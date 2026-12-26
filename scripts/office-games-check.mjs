@@ -324,12 +324,18 @@ const parts = {
       .waitFor();
     await screenshot("game-line-two");
     await line("Line 1").check();
-    await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
+    await rink
+      .locator('[data-place="C"]')
+      .getByText("Lee", { exact: true })
+      .waitFor();
     // Back leaves the step, not one line choice; forward returns to the line.
     await page.goBack();
     await game.getByRole("button", { name: "Lineup", exact: true }).waitFor();
     await page.goForward();
-    await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
+    await rink
+      .locator('[data-place="C"]')
+      .getByText("Lee", { exact: true })
+      .waitFor();
 
     await page.goto(at("/games/g-held"));
     const held = pane(page, "Orcas");

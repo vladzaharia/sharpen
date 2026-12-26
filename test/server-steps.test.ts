@@ -55,7 +55,21 @@ function shape(sql: SqlStorage) {
   return lines;
 }
 
-/** What each step did to an empty server's tables. */
+/**
+ * A step's own code, without the numbers the test build gives its imports. An
+ * update of the build tools can change it with no step touched: compare the
+ * step's own lines with main before taking a new number.
+ */
+const source = (step: Migration) =>
+  step.run
+    .toString()
+    .replace(/__vi\w*?_import_\d+__\./g, "")
+    .replace(/\s+/g, " ");
+
+/**
+ * What each step did to an empty server's tables. A step that changes rows
+ * alone leaves them as they were, so its own code stands in.
+ */
 function effects(storage: DurableObjectStorage) {
   const found: Record<string, string> = {};
   let before = new Set<string>();
@@ -68,7 +82,7 @@ function effects(storage: DurableObjectStorage) {
         ...[...after].filter((line) => !before.has(line)).map((l) => `+${l}`),
       ].sort();
       found[step.name] = sha256Hex(
-        new TextEncoder().encode(changed.join("\n")),
+        new TextEncoder().encode(changed.join("\n") || source(step)),
       ).slice(0, 12);
       before = after;
     }
@@ -121,6 +135,28 @@ describe("the steps that build a server's tables", () => {
     await evictDurableObject(server);
     await runInDurableObject(server, (_, { storage }) =>
       expect([...shape(storage.sql)].sort()).toEqual(today),
+    );
+  });
+
+  it("brings a server from before the film numbers to a new server's tables", async () => {
+    const fresh = await runInDurableObject(
+      namespace().getByName("new-server"),
+      (_, { storage }) => [...shape(storage.sql)].sort(),
+    );
+    const server = namespace().getByName("before-film-numbers");
+    await runInDurableObject(server, async (_, { storage }) => {
+      await storage.deleteAll();
+      for (const [module, steps] of LISTS)
+        runMigrations(
+          storage,
+          steps.filter((step) => step.name !== "team-0103-film-numbers"),
+          module,
+        );
+      expect([...shape(storage.sql)].sort()).not.toEqual(fresh);
+    });
+    await evictDurableObject(server);
+    await runInDurableObject(server, (_, { storage }) =>
+      expect([...shape(storage.sql)].sort()).toEqual(fresh),
     );
   });
 });

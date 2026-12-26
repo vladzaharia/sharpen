@@ -1,6 +1,6 @@
 /** What the Captain or Alternate who asked reads: one message of an ask, edited as it goes. */
 
-import { REQUEST_OUT_OF_DATE, SPOT_TAKEN } from "../copy";
+import { firstYes, REQUEST_OUT_OF_DATE, SPOT_TAKEN } from "../copy";
 import { gameDateTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
@@ -29,6 +29,7 @@ import {
   ASK_MORE_AT_ONCE,
   captainPrefix,
   newerAsk,
+  placesOf,
   queueCaptain,
   replyAskFor,
   spotTaken,
@@ -105,6 +106,65 @@ const discordOf = (core: Core, personId: string) =>
     )
     .toArray()[0]?.discord_id ?? "";
 
+/** How many yeses an ask still lacks: none once the team holds every spot without them. */
+function lacking(sql: SqlStorage, ask: Ask) {
+  if (spotTaken(sql, ask)) return 0;
+  const { n } = sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM sub_ask_people WHERE ask_id = ? AND state = 'accepted'",
+      ask.id,
+    )
+    .one();
+  return Math.max(0, placesOf(sql, ask.id) - n);
+}
+
+/** Who said yes, and where they will be; undefined while nobody has. */
+function whoIsIn(core: Core, ask: Ask, night: string) {
+  const who = core.storage.sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM sub_ask_people WHERE ask_id = ? AND state = 'accepted' ORDER BY seq",
+      ask.id,
+    )
+    .toArray()
+    .map((one) => name(first(core, one.person_id)));
+  if (!who.length) return;
+  return `${list(who)} ${who.length === 1 ? "is" : "are"} ${ask.kind === "goalie" ? "in goal" : "playing"} ${night}`;
+}
+/** Who is in and how many spots are left, while one is taken and one still open. */
+function partly(core: Core, ask: Ask, night: string) {
+  const playing = whoIsIn(core, ask, night);
+  const left = lacking(core.storage.sql, ask);
+  return playing && left
+    ? `${playing}. ${left} ${left === 1 ? "spot" : "spots"} left`
+    : undefined;
+}
+
+/** Under "are asked": who is already in, and how many yeses still play. */
+function underAsked(core: Core, ask: Ask, night: string, asked: number) {
+  return (
+    [
+      partly(core, ask, night),
+      asked > 1 && `The ${firstYes(lacking(core.storage.sql, ask))}`,
+    ]
+      .filter(Boolean)
+      .join("\n") || undefined
+  );
+}
+
+/** The lines under "are asked" for the day's message. */
+export function askedNote(core: Core, askId: string, asked: number) {
+  const ask = askOf(core, askId);
+  const game =
+    ask &&
+    core.storage.sql
+      .exec<{ starts_at: number; time_zone: string }>(
+        "SELECT starts_at, time_zone FROM games WHERE id = ?",
+        ask.game_id,
+      )
+      .toArray()[0];
+  return ask && game ? underAsked(core, ask, nightOf(game), asked) : undefined;
+}
+
 /** Undefined once the ask or its game is gone, or its asker no longer wears that team's C or A. */
 export function captainView(core: Core, askId: string): Message | undefined {
   const { sql, kv } = core.storage;
@@ -161,8 +221,11 @@ export function captainView(core: Core, askId: string): Message | undefined {
   const others = free(core, ask, discordOf(core, ask.started_by));
   const otherNames = others.map((one) => name(first(core, one.personId)));
 
-  if (ask.state === "filled") {
-    const yes = people.find((one) => one.state === "accepted");
+  const playing = whoIsIn(core, ask, night);
+  const count = partly(core, ask, night);
+  if (ask.state === "filled" && !count) {
+    const yeses = people.filter((one) => one.state === "accepted");
+    const yes = yeses[0];
     if (!yes) return;
     const still = people
       .filter((one) => one.state === "taken" && one.asked_at !== null)
@@ -170,7 +233,7 @@ export function captainView(core: Core, askId: string): Message | undefined {
     const one = still.length === 1;
     return sentence({
       mark: "complete",
-      say: `${team}: ${name(first(core, yes.person_id))} is ${goalie ? "in goal" : "playing"} ${night}`,
+      say: `${team}: ${playing}`,
       note: still.length
         ? yes.answered_by
           ? `${list(still)} ${one ? "was" : "were"} still asked. ${one ? "They read" : "Each reads"} that you have it`
@@ -190,7 +253,7 @@ export function captainView(core: Core, askId: string): Message | undefined {
     const verb = who.length === 1 ? "is" : "are";
     return alert({
       say: `${team}: ${list(who)} ${verb} asked${until ? ` until <t:${until}:t>` : ""}`,
-      note: who.length > 1 ? "The first yes plays" : undefined,
+      note: underAsked(core, ask, night, who.length),
       facts: otherNames.length
         ? [[goalie ? "pos_g" : "people", "Also free", list(otherNames)]]
         : [],
@@ -201,19 +264,31 @@ export function captainView(core: Core, askId: string): Message | undefined {
   }
 
   const no = named("declined");
-  const unheard = people.filter((one) => one.state !== "waiting");
-  const said = no.length
+  const notIn = people.filter((one) => one.state !== "accepted");
+  const unheard = notIn.filter((one) => one.state !== "waiting");
+  // Everybody asked who gave no answer; one passed over unasked (a block, the day's limit) reads the same.
+  const silent = (unheard.length ? unheard : notIn).map((one) =>
+    name(first(core, one.person_id)),
+  );
+  const rest = no.length
     ? `${list(no)} can't ${night}`
     : ask.state === "stopped"
-      ? `nobody is being asked ${night}`
-      : // Everybody asked who gave no answer; one passed over unasked (a block, the day's limit) reads the same.
-        `${list((unheard.length ? unheard : people).map((one) => name(first(core, one.person_id))))} did not answer`;
+      ? playing
+        ? "nobody else is being asked"
+        : `nobody is being asked ${night}`
+      : silent.length
+        ? `${list(silent)} did not answer`
+        : undefined;
+  // Who is in reads under what the others did, so no line runs a yes into "did not answer".
+  const said = rest ?? playing;
+  const under = rest ? count : undefined;
   // Once a newer ask stands for this spot, this message offers nobody.
-  if (newerAsk(sql, ask.id)) return sentence({ say: `${team}: ${said}` });
+  if (newerAsk(sql, ask.id))
+    return sentence({ say: `${team}: ${said}`, note: under });
   if (!others.length)
     return sentence({
       say: `${team}: ${said}`,
-      note: "Nobody else is free",
+      note: [under, "Nobody else is free"].filter(Boolean).join("\n"),
       buttons: [open],
     });
   const offer = goalie ? others.slice(0, 1) : others.slice(0, 2);
@@ -227,11 +302,12 @@ export function captainView(core: Core, askId: string): Message | undefined {
       data: { ...spec.data, seat: "skater" },
     },
     say: `${team}: ${
-      goalie
+      goalie || playing
         ? said
         : `${skaters === 1 ? "1 skater" : `${skaters} skaters`} for ${night}`
     }`,
     note: [
+      ...(under ? [under] : []),
       `${list(offered)} ${offered.length === 1 ? "is" : "are"} free. Ask ${
         goalie ? "him" : "them"
       }?`,
@@ -271,12 +347,19 @@ function choose(core: Core, ask: Ask, discordId: string): Message {
     .toArray();
   const until = Math.max(0, ...asked.map((one) => one.until ?? 0));
   const who = asked.map((one) => name(first(core, one.person_id)));
+  const night = nightOf(game);
+  const left = lacking(sql, ask);
   return only(
     sentence({
-      say: `Who else for ${nightOf(game)}?`,
-      note: who.length
-        ? `${list(who)} ${who.length === 1 ? "is" : "are"} asked${until ? ` until <t:${until}:t>` : ""}. The first yes plays`
-        : undefined,
+      say: `Who else for ${night}?`,
+      note:
+        [
+          partly(core, ask, night),
+          who.length &&
+            `${list(who)} ${who.length === 1 ? "is" : "are"} asked${until ? ` until <t:${until}:t>` : ""}. The ${firstYes(left)}`,
+        ]
+          .filter(Boolean)
+          .join("\n") || undefined,
       select: pick(
         dmId(guildId, ask.id, "cap-pick"),
         goalie ? "Pick goalies to ask" : "Pick players to ask",
@@ -301,7 +384,7 @@ function askThem(
   const { sql } = core.storage;
   const quiet = quietTimes(core);
   if (!quiet) return ask.id;
-  if (ask.state === "filled" || spotTaken(sql, ask))
+  if ((ask.state === "filled" && !lacking(sql, ask)) || spotTaken(sql, ask))
     throw new InputError(SPOT_TAKEN);
   if (newerAsk(sql, ask.id)) throw new InputError(REQUEST_OUT_OF_DATE);
   const next = startAsk(

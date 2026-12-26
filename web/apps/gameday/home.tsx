@@ -1,5 +1,10 @@
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { type ComponentProps, type ComponentType, Suspense } from "react";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
+import { type ComponentProps, type ComponentType, lazy, Suspense } from "react";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { CA_ONLY } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
@@ -79,7 +84,12 @@ export function Lost({
 export const refusal = (error: ApiError) =>
   mayPass(error) ? error.message : CA_ONLY;
 
-/** A list that would not load: offline with Try again, or the Captains-only refusal. */
+const CalendarUnread = lazy(() =>
+  import("./views/calendar").then((view) => ({ default: view.CalendarUnread })),
+);
+
+/** A list that would not load: offline with Try again, or the Captains-only refusal.
+ * The calendar keeps its head and its week, and says it where the days go. */
 export function ListFailure({
   error,
   online,
@@ -89,9 +99,17 @@ export function ListFailure({
   online: boolean;
   retry: () => void;
 }) {
+  const calendar = useParams({ strict: false }).view === "calendar";
   if (error instanceof ApiError && error.status === 403)
     return <Empty>{refusal(error)}</Empty>;
-  return <Failure error={readFailure(error, online)} retry={retry} />;
+  const failed = readFailure(error, online);
+  if (calendar && !(error instanceof ApiError && error.status === 401))
+    return (
+      <Suspense fallback={<Pending />}>
+        <CalendarUnread retry={retry} />
+      </Suspense>
+    );
+  return <Failure error={failed} retry={retry} />;
 }
 
 /** While its view loads, the head already has the title and colour it will keep. */

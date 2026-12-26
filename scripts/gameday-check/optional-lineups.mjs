@@ -106,7 +106,8 @@ export async function run(h, size) {
   await p
     .getByRole("link", { name: /^Change game, / })
     .waitFor({ timeout: 5000 });
-  await p.getByRole("button", { name: /Maybe 0/ }).waitFor();
+  // A group with nobody in it has no chip.
+  assert.equal(await p.getByRole("button", { name: /^Maybe/ }).count(), 0);
   await p
     .getByRole("list", { name: "Players" })
     .getByRole("button", { name: /Kim Lee$/ })
@@ -135,7 +136,6 @@ export async function run(h, size) {
     .getByRole("list", { name: "Players" })
     .getByRole("button", { name: /Kim Lee$/ })
     .waitFor();
-  await p.getByRole("button", { name: /Maybe 0/ }).click();
   await openSetup();
   await choice(() => team.click(), "lineupEnabled", true);
   await shutSetup();
@@ -243,8 +243,8 @@ export async function run(h, size) {
     .getByRole("button", { name: /Alex Wu$/ })
     .waitFor();
   await openSetup(page);
-  await page.getByRole("link", { name: "Find skater" }).click();
-  await page.getByRole("heading", { name: "Find skater" }).waitFor();
+  await page.getByRole("link", { name: "Find sub" }).click();
+  await page.getByRole("heading", { name: "Find sub" }).waitFor();
   await page.getByRole("button", { name: "Start asking" }).waitFor();
   await noOverflow(bare, "find skater from replies");
   assert.deepEqual(bare.errors, []);

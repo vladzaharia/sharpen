@@ -13,6 +13,7 @@ import {
   heldAnswersFor,
   shownAnswers,
 } from "./availability";
+import { forgetSeats } from "./captain/first-evening";
 import { GAME_SQL, lineupRowFor, opponentImage, teamMemberIds } from "./card";
 import {
   changeEditTarget,
@@ -1339,6 +1340,8 @@ const KEPT_FOR_NOTICE = [
 ];
 /** How often somebody was said to be late: the key ends with the game and the person. */
 const LATE_TOLD = "late-told:";
+/** Whether somebody was asked which player they are: the key ends with the person. */
+export const WHICH_ASKED = "which-asked:";
 
 /**
  * Clears what is kept for a message once its notice is gone (sent, or dropped), and late counts of games that are over.
@@ -1365,11 +1368,24 @@ function pruneKept(core: Core, now: number): void {
     const game = findGame(sql, key.split(":")[1] ?? "");
     if (!game || game.ends_at <= now) kv.delete(key);
   }
+  // Two records were joined, and this one is gone.
+  for (const [key] of [...kv.list({ prefix: WHICH_ASKED })])
+    if (
+      !sql
+        .exec(
+          "SELECT 1 FROM people WHERE id = ?",
+          key.slice(WHICH_ASKED.length),
+        )
+        .toArray().length
+    )
+      kv.delete(key);
 }
 
 /** Drops what is kept in `kv` about one person, when their records are deleted on request. */
 export function forgetKeptFor(core: Core, personId: string): void {
   const { sql, kv } = core.storage;
+  forgetSeats(sql, personId);
+  kv.delete(WHICH_ASKED + personId);
   const ends = sql
     .exec<{ discord_id: string }>(
       "SELECT discord_id FROM profiles WHERE person_id = ?",

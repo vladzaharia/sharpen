@@ -12,6 +12,8 @@ export type GoalieAsk = {
   left: number;
   /** Who can play, best first. Missing until it is read. */
   can?: (Candidate & { number?: string })[];
+  /** The list of who can play did not come. */
+  failed: boolean;
   /** Whose turn it is, when somebody is being asked. */
   asking?: string;
   /** The ask that is out, whose turn it is and until when he can answer. */
@@ -94,6 +96,7 @@ export function useGoalieAsk(game: Game, beforeStart: boolean): GoalieAsk {
     now,
     left: stops - now,
     can,
+    failed: Boolean(read.error),
     ...(live &&
       !closed && {
         asking: askingNow(live, stops, game.timeZone, now),

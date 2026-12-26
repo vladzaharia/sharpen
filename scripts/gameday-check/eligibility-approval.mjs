@@ -102,7 +102,7 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
-    await t.page.getByRole("button", { name: /^Confirmed by Sam/ }).click();
+    await t.page.getByRole("button", { name: /^Roll call by Sam/ }).click();
     await t.page
       .getByRole("list", { name: "Players" })
       .getByRole("button", { name: "Mark, Riley Fox" })

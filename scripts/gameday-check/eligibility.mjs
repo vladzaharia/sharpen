@@ -247,7 +247,7 @@ export async function run(h, size) {
     const named = (name) => t.page.getByRole("heading", { level: 2, name });
     await t.page.getByRole("link", { name: /Kim/ }).click();
     await named("Kim Lee").waitFor();
-    await t.page.getByRole("heading", { name: "Record" }).waitFor();
+    await t.page.locator(".rally-roster__reach .rally-contact").waitFor();
     assert.equal(
       await t.page.getByRole("heading", { name: "Suspensions" }).count(),
       0,
@@ -255,7 +255,7 @@ export async function run(h, size) {
     await t.page.getByRole("button", { name: "All 2" }).click();
     await t.page.getByRole("link", { name: /Sam/ }).click();
     await named("Sam Ortiz").waitFor();
-    const sheet = t.page.getByRole("region", { name: "Suspensions" });
+    const sheet = t.page.locator(".rally-roster__beside");
     await sheet.getByRole("heading", { name: "Suspensions" }).waitFor();
     await sheet.getByText("Next vs Owls").waitFor();
     await sheet.getByText("Appeal sent").waitFor();

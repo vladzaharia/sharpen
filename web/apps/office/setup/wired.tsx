@@ -50,7 +50,8 @@ export function Wired() {
         ))}
     </RowList>
   );
-  const posted = data.channels.some((item) => channels.has(item.id));
+  const all = [...data.channels, ...(data.forums ?? [])];
+  const posted = all.some((item) => channels.has(item.id));
   const held = (data.roles ?? []).some((item) => roles.has(item.id));
   if (!posted && !held) return null;
   return (
@@ -58,7 +59,7 @@ export function Wired() {
       title={posted ? "Where posts go" : "Roles"}
       body={
         <>
-          {posted && list("Channels", channels, data.channels, Hash)}
+          {posted && list("Channels", channels, all, Hash)}
           {posted && held && <h2>Roles</h2>}
           {held && list("Roles", roles, data.roles ?? [], AtSign)}
         </>

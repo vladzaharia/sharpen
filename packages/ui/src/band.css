@@ -57,6 +57,10 @@
     font-weight: 800;
     font-size: var(--t-lead, 1.25rem);
   }
+  .ui-band__way {
+    display: flex;
+    flex: none;
+  }
   .ui-band__action {
     display: flex;
     flex-wrap: wrap;
@@ -87,7 +91,7 @@
   }
   .ui-band--low
     > .ui-band__field
-    > :not(.ui-band__sign, .ui-climb, .ui-band__action) {
+    > :not(.ui-band__way, .ui-band__sign, .ui-climb, .ui-band__action) {
     flex-basis: 100%;
   }
   .ui-band--low .ui-band__sign > svg {

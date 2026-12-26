@@ -41,6 +41,8 @@ export type Post = {
   /** The drawing on the message and Discord's id of its file; empty without one. */
   picture_key?: string | null;
   attachment_id?: string | null;
+  /** What the post is about: a game's id for what is said about that game. */
+  subject?: string | null;
   /** How often its message was deleted by somebody, when it was last written, and a hash of what was sent. */
   lost?: number;
   edited_at?: number | null;
@@ -94,6 +96,11 @@ export interface PostKind {
   ring: PostRing | ((core: Core, post: Post) => PostRing);
   /** The game the post is about, in epoch seconds: one that starts soon does not wait for the morning. */
   startsAt?(core: Core, post: Post): number | undefined;
+  /** What the game's post in a forum is called and tagged now; a null name keeps the one it has. */
+  face?: (
+    core: Pick<Core, "storage">,
+    post: Post,
+  ) => import("../team/ticket/room").Face | null;
   /** Who the first publish may mention; reposts and edits never ping. */
   mentions?(core: Core, post: Post): AllowedMentions;
   /** True to delete the message and post again at this phase change. */
@@ -118,8 +125,8 @@ export interface Module {
   tick(core: Core): Promise<void>;
   /** A league response for one of this module's jobs, in one transaction; a throw rolls it back and `LeagueFeed` retries the delivery. */
   league?(core: Core, jobId: string, response: FeedResponse): void;
-  /** Re-checks a queued notice of this module just before it is sent: "drop" deletes it, and it may rewrite its message. A throw retries the notice with its backoff. */
-  noticeReady?(core: Core, noticeId: string): "send" | "drop";
+  /** Re-checks a queued notice of this module just before it is sent: "drop" deletes it, "wait" leaves it for the time the module has moved it to, and it may rewrite its message. A throw retries the notice with its backoff. */
+  noticeReady?(core: Core, noticeId: string): "send" | "drop" | "wait";
   /** A notice of this module was sent, or given up as undeliverable: it is never tried again. */
   noticeDone?(core: Core, noticeId: string): void;
   /** A notice of this module reached Discord as this message (a sent DM, or an edit of one). */

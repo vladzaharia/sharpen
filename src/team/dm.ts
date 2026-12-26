@@ -3,7 +3,7 @@ import type { Interaction, MessageRows } from "../protocol";
 
 /** `tm:dm:<guildId>:<subject>:<action>` (design 8.9); the only interaction accepted outside a server. */
 export const DM_ID =
-  /^(?:tm|sharpen|sp):dm:(\d{17,20}):([0-9a-f-]{36}(?:\.[0-9a-f]{8}){0,4}|[a-z0-9:-]{1,40}|-):([a-z-]{1,20})(?::(\d{1,2}(?:-\d{1,2}){3}))?$/;
+  /^(?:tm|sharpen|sp):dm:(\d{17,20}):([0-9a-f-]{36}(?:\.[0-9a-f]{8}){0,4}|[a-z0-9:-]{1,40}|-):([a-z-]{1,20})(?::(\d{1,2}(?:-\d{1,2}){3}|\d{1,10}|[0-9a-f]{8}))?$/;
 
 /** The server a direct-message component belongs to, or undefined for every other interaction. */
 export function dmGuild(i: Interaction): string | undefined {

@@ -311,7 +311,7 @@ export async function checkGrants(page, origin, guild, path) {
     await button("Grant credits to Kim Lee #19").click();
     await page.locator(".layer-heading").getByText("Kim Lee #19").waitFor();
     assert.equal(await input.inputValue(), "");
-    await button("Cancel").click();
+    await button("Close").click();
     await input.waitFor({ state: "hidden" });
   }
   await button("Grant team credits").click();

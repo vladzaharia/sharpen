@@ -11,11 +11,12 @@ import {
 } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
-import { alertRef, resolveAlert } from "../src/team/alerts";
+import { alertRef, raiseAlert, resolveAlert } from "../src/team/alerts";
 import { appealOf, type SuspensionRow } from "../src/team/discipline";
 import {
   detectDiscipline,
   disciplineAlert,
+  disciplineNoticeReady,
   dmAppealSent,
   dmAppeals,
 } from "../src/team/discipline-alerts";
@@ -195,7 +196,7 @@ describe("discipline messages", () => {
     const raised = await alerts();
     expect(raised.map((a) => a.kind)).toEqual(["suspension"]);
     expect(raised[0]?.title).toContain("Pat");
-    expect(raised[0]?.title).toContain("suspended 3 games");
+    expect(raised[0]?.title).toContain("suspended for 3 games");
     const first = await dms();
     expect(first.filter((n) => n.id.startsWith("disc:s1:"))).toHaveLength(1);
     expect(first.find((n) => n.id.startsWith("disc:"))?.user_id).toBe(pat);
@@ -247,14 +248,14 @@ describe("discipline messages", () => {
     await inServer((_, sql) =>
       sql.exec(
         `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at)
-         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, 'x', 'open', 0)`,
+         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, '{"penalties":[]}', 'open', 0)`,
         g,
       ),
     );
     await detect();
     await detect();
     const [alert] = await alerts();
-    expect(alert?.title).toContain("Suspension likely");
+    expect(alert?.title).toContain("may miss");
     expect(await dms()).toEqual([]);
     expect(await alerts()).toHaveLength(1);
   });
@@ -347,7 +348,7 @@ describe("discipline messages", () => {
         ),
       );
       expect(reply).toContain("This warning changed");
-      expect(reply).toContain("Suspension likely");
+      expect(reply).toContain("may miss");
       expect(reply).toContain(`tm:alert:${ref}:dismiss:1`);
     }
     expect(await stored()).toEqual({ warning: "open" });
@@ -410,7 +411,7 @@ describe("discipline messages", () => {
     await inServer((_, sql) =>
       sql.exec(
         `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at)
-         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, 'x', 'open', 0)`,
+         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, '{"penalties":[]}', 'open', 0)`,
         g,
       ),
     );
@@ -531,8 +532,12 @@ describe("discipline messages", () => {
     await detect();
     const pen = (await alerts()).filter((a) => a.kind === "penalty-check");
     expect(pen).toHaveLength(2);
-    expect(pen.map((a) => a.title).join("|")).toContain("Unlinked penalty");
-    expect(pen.map((a) => a.title).join("|")).toContain("Penalty to check");
+    expect(pen.map((a) => a.title).join("|")).toContain(
+      "a penalty on P. Smith, and nobody here matches",
+    );
+    expect(pen.map((a) => a.title).join("|")).toContain(
+      "has a penalty to check",
+    );
   });
 
   it("records an appeal from the player's message, and says when the deadline has passed", async () => {
@@ -559,7 +564,7 @@ describe("discipline messages", () => {
         .one(),
     );
     expect(sent.appeal_sent_on).toBe("2030-01-01");
-    expect(reply).toContain("Appeal recorded");
+    expect(reply).toContain("your appeal is noted");
   });
 });
 
@@ -819,7 +824,7 @@ describe("a league game's long id", () => {
     await inServer((_, sql) => {
       sql.exec(
         `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at)
-         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, 'x', 'open', 0)`,
+         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, '{"penalties":[]}', 'open', 0)`,
         g,
       );
       sql.exec(
@@ -835,5 +840,68 @@ describe("a league game's long id", () => {
       "penalty-check",
       "suspension",
     ]);
+  });
+});
+
+describe("suspension messages under a second press or a change", () => {
+  const lead = [role, captainRole];
+  const second = [role, alternateRole];
+
+  it("records an appeal once when two Captains press Appeal sent", async () => {
+    await seed();
+    await suspend("s1");
+    await detect();
+    const ref = await inServer((core) => {
+      const { id } = raiseAlert(core, {
+        kind: "appeal-due",
+        teamId: "t1",
+        key: "appeal:s1",
+        title: "Due",
+        lines: [],
+        mention: false,
+        now: nowSeconds(),
+      });
+      return alertRef(id);
+    });
+    const first = await press("appeal-sent", ref, kim, lead);
+    const other = await press("appeal-sent", ref, raj, second);
+    expect(JSON.stringify(first)).toContain("Appeal recorded");
+    expect(JSON.stringify(other)).toContain("Appeal already recorded");
+  });
+
+  it("does not send a suspension that was lifted while the message was on the way", async () => {
+    await seed();
+    await suspend("s1");
+    await detect();
+    const [queued] = await dms();
+    const id = queued?.id.replace(/^.*?(?=disc:)/, "") ?? "";
+    await inServer((core, sql) => {
+      expect(disciplineNoticeReady(core, id)).toBe("send");
+      sql.exec(
+        "UPDATE suspensions SET state = 'lifted', lifted_at = ? WHERE id = 's1'",
+        nowSeconds(),
+      );
+      expect(disciplineNoticeReady(core, id)).toBe("drop");
+    });
+  });
+
+  it("names to a player on two teams only the team the suspension is on", async () => {
+    await seed();
+    await seedOthers();
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'pat'",
+        JSON.stringify([role, role2]),
+      ),
+    );
+    await suspend("s1");
+    await detect();
+    const sent = await inServer((_, sql) =>
+      JSON.stringify(
+        sql.exec("SELECT * FROM notices WHERE user_id = ?", pat).toArray(),
+      ),
+    );
+    expect(sent).toContain("Blue Team: you are suspended for 3 games");
+    expect(sent).not.toContain("Red Team");
   });
 });

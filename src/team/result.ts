@@ -199,17 +199,17 @@ export function scoreWords(
   };
 }
 
-/** The outcome's emoji, then the score in words (8.5). */
-export function scoreLine(game: ResultGame): string {
-  const { goals_for: gf, goals_against: ga } = game;
-  const words = scoreWords(game, true);
-  if (gf === null || ga === null || !words)
-    return `${textEmoji("game_final")} Final`;
+/** The emoji of how a game with a score ended. */
+export function outcomeEmoji(game: ResultGame) {
   const forfeit = game.status === "forfeit";
-  const word = outcomeWord(gf, ga, game.result);
+  const word = outcomeWord(
+    game.goals_for as number,
+    game.goals_against as number,
+    game.result,
+  );
   const win = word === OUTCOME_WORDS.won;
   const tie = word === OUTCOME_WORDS.tied;
-  const emoji = forfeit
+  return forfeit
     ? "game_forfeit"
     : tie
       ? "result_tie"
@@ -220,6 +220,15 @@ export function scoreLine(game: ResultGame): string {
         : win
           ? "result_win"
           : "result_loss";
+}
+
+/** The outcome's emoji, then the score in words (8.5). */
+export function scoreLine(game: ResultGame): string {
+  const { goals_for: gf, goals_against: ga } = game;
+  const words = scoreWords(game, true);
+  if (gf === null || ga === null || !words)
+    return `${textEmoji("game_final")} Final`;
+  const emoji = outcomeEmoji(game);
   return `${textEmoji(emoji)} ${words.text}${words.unofficial ? ` · ${UNOFFICIAL}` : ""}`;
 }
 

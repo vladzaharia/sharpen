@@ -61,16 +61,11 @@ import {
 } from "./bench";
 import { calendarLink } from "./calendar-search";
 import { useHome } from "./data";
-import {
-  ACTION,
-  inAction,
-  ourDeepPaint,
-  ownCrest,
-  theirCrest,
-} from "./day/parts";
+import { ACTION, inAction } from "./day/parts";
 import { against, firstName, isPractice, markLetter } from "./day/words";
 import { useDuties } from "./duties";
 import type { ScreenProps } from "./frame";
+import { teamsOf } from "./game/scorers";
 import { GoalsBody } from "./goals";
 import type { DayGame } from "./jobs";
 import { goalsToName } from "./night-goals";
@@ -96,19 +91,6 @@ const ENDED = [
   { value: "SO", label: "Shootout" },
 ] satisfies { value: Ended; label: string }[];
 const words = ({ home, away }: Score) => `${home}–${away}`;
-
-/** The two teams of the scoreboard, ours on the left. */
-const teamsOf = (props: ScreenProps) => {
-  const { game } = props;
-  const theirs = game.opponentColor as string | null;
-  return {
-    home: { ...ownCrest(homeOf(props)), paint: ourDeepPaint(homeOf(props)) },
-    away: {
-      ...theirCrest(game as unknown as DayGame),
-      paint: (theirs ? { team: theirs, deep: true } : "steel") as Paint,
-    },
-  };
-};
 
 /** The one row of quiet actions under a job: what it adds, the game's pages, "Details". */
 function Quiet({

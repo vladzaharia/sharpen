@@ -174,7 +174,7 @@ function examples(core: Core, guildId: string) {
   );
   sql.exec(
     `INSERT INTO discipline_events (id,kind,person_id,team_id,game_id,local_date,ordinal,minimum,basis,warning,opened_at)
-     VALUES ('major','major','mendoza',?,'wolves','2026-12-10',1,1,'major','open',?)`,
+     VALUES ('major','major','mendoza',?,'wolves','2026-12-10',1,1,'{}','open',?)`,
     team,
     reviewed,
   );

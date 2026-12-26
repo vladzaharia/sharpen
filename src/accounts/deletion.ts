@@ -65,6 +65,9 @@ const signedIn = async (request: Request, env: Env) =>
     ? null
     : await loginSession(request, env, true);
 
+const forgetAsks = (env: Env, discordIds: string[]) =>
+  env.WORKSHOPS.getByName("member-directory").forgetAsks(discordIds);
+
 export async function deleteAccount(
   request: Request,
   env: Env,
@@ -100,6 +103,17 @@ export async function deleteAccount(
         person.id,
       )
       .run();
+    // Every Discord account linked to this one, from the session alone.
+    const linked = await env.ACCOUNTS.prepare(
+      `SELECT discordId AS id FROM "user" WHERE id = ?1
+       UNION SELECT accountId FROM "account" WHERE userId = ?1 AND providerId = 'discord'`,
+    )
+      .bind(person.accountId)
+      .all<{ id: string }>();
+    await forgetAsks(
+      env,
+      linked.results.map((row) => row.id),
+    );
     return redirect(url);
   }
   const look = readAppearance(request);
@@ -151,6 +165,11 @@ export async function deletionRequests(
       !(await secretMatches(form.get("csrf"), operator.csrf))
     )
       return again(request, DELETION_REQUESTS);
+    const asked = await env.ACCOUNTS.prepare(
+      "SELECT discord_id AS id FROM account_deletions WHERE id = ? AND discord_id IS NOT NULL",
+    )
+      .bind(Number(id))
+      .first<{ id: string }>();
     // This only records an outcome. It cannot delete a user, session or team record.
     const updated = await env.ACCOUNTS.prepare(
       `
@@ -167,6 +186,8 @@ export async function deletionRequests(
         link(inbox, "Reload requests"),
         409,
       );
+    // Again once it is done: a yes may have been said while it waited.
+    if (asked) await forgetAsks(env, [asked.id]);
     return redirect(inbox);
   }
   if (!read) return appDocument(env, request, "dashboard");

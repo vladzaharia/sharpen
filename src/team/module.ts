@@ -4,10 +4,23 @@ import type { Core, Module } from "../core/module";
 import {
   ALERT_POSTS,
   alertNoticeReady,
+  alertNoticeSent,
   alertWakes,
   dispatchAlerts,
 } from "./alerts";
 import { autoPublish, autoPublishWakes } from "./auto-publish";
+import { SEAT_POST, seatPost } from "./captain/first-evening";
+import {
+  handoverEdit,
+  handoverPrefix,
+  handoverReady,
+  handoverSent,
+  handoverWake,
+  sweepHandovers,
+} from "./captain/handover";
+import { QUESTION_POST, questionPost } from "./captain/question";
+import { closeDueQuestions, questionWake } from "./captain/question-store";
+import { WORD_POST, wordPost } from "./captain/words";
 import {
   captainDayEdit,
   captainDayPrefix,
@@ -35,8 +48,14 @@ import {
   pruneInteractionReplies,
 } from "./gameday";
 import { onGameChanged } from "./games";
+import { joinAnswerReady } from "./join-discord";
 import { JOIN_POST, joinPost } from "./join-post";
-import { endDeletedJoins, joinWakes, settleJoins } from "./join-requests";
+import {
+  endDeletedJoins,
+  joinAnswerPrefix,
+  joinWakes,
+  settleJoins,
+} from "./join-requests";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
@@ -59,6 +78,7 @@ import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { scheduleWakes, syncScheduleAlerts } from "./schedule-alerts";
 import { countEvenings, eveningWake } from "./season-goal-evenings";
 import { keepReachedGames } from "./season-goals-store";
+import { seasonNewsPrefix, sweepSeasonNews } from "./season-news";
 import { captainEdit, captainReady, captainSent } from "./sub-captain";
 import { askEdit, askEditReady } from "./sub-messages";
 import {
@@ -68,9 +88,17 @@ import {
   finalReady,
   finalSent,
 } from "./ticket/captain";
+import { sweepWants, wantsPrefix, wantsReady, wantsWake } from "./wants";
 import "./merge-owners";
 import { matchTick } from "./players-discord";
-import { gameCard, gameWeek, nextPlanning, planGamePosts } from "./posts";
+import {
+  gameCard,
+  gameWeek,
+  goneReady,
+  goneSent,
+  nextPlanning,
+  planGamePosts,
+} from "./posts";
 import { teamProfileSection } from "./profile";
 import { rinkWake, syncRinks } from "./rink/link";
 import { markTimeChanged } from "./roster";
@@ -117,6 +145,23 @@ function subAskSent(
   if (sent) keepSubAskMessage(sql, noticeId, userId, sent);
 }
 
+type NoticeReady = NonNullable<Module["noticeReady"]>;
+/** Who answers whether a notice still goes, by how its id begins. The first match counts. */
+const NOTICE_READY: [string, NoticeReady][] = [
+  [seasonNewsPrefix, () => "send"],
+  [wantsPrefix, wantsReady],
+  [handoverPrefix, handoverReady],
+  [joinAnswerPrefix, joinAnswerReady],
+  [captainDayPrefix, captainDayReady],
+  ["final:", finalReady],
+  ["clip:", (core, id) => clipNoticeReady(core.storage.sql, id)],
+  ["ca:", alertNoticeReady],
+  ["ca-kept:", alertNoticeReady],
+  ["sub:", subNoticeReady],
+  [askEditPrefix, askEditReady],
+  [captainPrefix, captainReady],
+];
+
 export const teamModule: Module = {
   id: "team",
   migrations: TEAM_SCHEMA_MIGRATIONS,
@@ -130,6 +175,9 @@ export const teamModule: Module = {
     ...ALERT_POSTS,
     [BENCH_POST]: benchPost,
     [JOIN_POST]: joinPost,
+    [SEAT_POST]: seatPost,
+    [WORD_POST]: wordPost,
+    [QUESTION_POST]: questionPost,
   },
   wake: (core) => {
     // One failing source must not hide the other's wake; retry the failed one in a minute.
@@ -159,6 +207,9 @@ export const teamModule: Module = {
         const at = changeWake(core.storage.sql);
         return at === null ? [] : [at];
       },
+      () => questionWake(core.storage.sql),
+      () => handoverWake(core),
+      () => wantsWake(core, Math.floor(Date.now() / 1000)),
     ]) {
       try {
         times.push(...source());
@@ -179,6 +230,7 @@ export const teamModule: Module = {
     // Before planning: an archived season plans nothing, a started one plans its cards.
     await runModuleStep(core.storage, "team", "tick:season", async () => {
       seasonTick(core, Math.floor(Date.now() / 1000));
+      sweepSeasonNews(core, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:rules", async () => {
       seedRules(core.storage);
@@ -186,6 +238,12 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:evenings", async () => {
       countEvenings(core, Math.floor(Date.now() / 1000));
       keepReachedGames(core.storage.sql);
+    });
+    await runModuleStep(core.storage, "team", "tick:handovers", async () =>
+      sweepHandovers(core, Math.floor(Date.now() / 1000)),
+    );
+    await runModuleStep(core.storage, "team", "tick:questions", async () => {
+      closeDueQuestions(core.storage.sql, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:plan", async () => {
       planGamePosts(core, Math.floor(Date.now() / 1000));
@@ -247,6 +305,7 @@ export const teamModule: Module = {
     );
     await runModuleStep(core.storage, "team", "tick:captain-day", async () => {
       sweepCaptainDay(core, Math.floor(Date.now() / 1000));
+      sweepWants(core, Math.floor(Date.now() / 1000));
       planBench(core, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:offer-edits", () =>
@@ -266,42 +325,40 @@ export const teamModule: Module = {
     });
   },
   noticeReady: (core, noticeId) =>
-    noticeId.startsWith(captainDayPrefix)
-      ? captainDayReady(core, noticeId)
-      : noticeId.startsWith("final:")
-        ? finalReady(core, noticeId)
-        : noticeId.startsWith("clip:")
-          ? clipNoticeReady(core.storage.sql, noticeId)
-          : noticeId.startsWith("ca:")
-            ? alertNoticeReady(core, noticeId)
-            : noticeId.startsWith("sub:")
-              ? subNoticeReady(core, noticeId)
-              : noticeId.startsWith(askEditPrefix)
-                ? askEditReady(core, noticeId)
-                : noticeId.startsWith(captainPrefix)
-                  ? captainReady(core, noticeId)
-                  : isDisciplineNotice(noticeId)
-                    ? disciplineNoticeReady(core, noticeId)
-                    : noticeReady(core, noticeId),
+    NOTICE_READY.find(([start]) => noticeId.startsWith(start))?.[1](
+      core,
+      noticeId,
+    ) ??
+    (noticeId.includes(":gone:") ? goneReady(core, noticeId) : undefined) ??
+    (isDisciplineNotice(noticeId)
+      ? disciplineNoticeReady(core, noticeId)
+      : noticeReady(core, noticeId)),
   noticeDone: (core, noticeId) => {
     movedManyDone(core, noticeId);
     answeredForDone(core, noticeId);
   },
-  noticeSent: (core, noticeId, userId, sent) =>
-    noticeId.startsWith(captainDayPrefix)
-      ? captainDaySent(core, noticeId, sent)
-      : noticeId.startsWith("final:")
-        ? finalSent(core, noticeId, sent)
-        : noticeId.startsWith("sub:")
-          ? subAskSent(core, noticeId, userId, sent)
-          : noticeId.startsWith(captainPrefix)
-            ? captainSent(core, noticeId, sent)
-            : recordGameDayDm(core, noticeId, userId, sent),
+  noticeSent: (core, noticeId, userId, sent) => {
+    if (sent && noticeId.includes(":gone:")) goneSent(core, noticeId);
+    return noticeId.startsWith(handoverPrefix)
+      ? handoverSent(core, noticeId, sent)
+      : noticeId.startsWith(captainDayPrefix)
+        ? captainDaySent(core, noticeId, sent)
+        : noticeId.startsWith("final:")
+          ? finalSent(core, noticeId, sent)
+          : noticeId.startsWith("ca:") || noticeId.startsWith("ca-kept:")
+            ? alertNoticeSent(core, noticeId)
+            : noticeId.startsWith("sub:")
+              ? subAskSent(core, noticeId, userId, sent)
+              : noticeId.startsWith(captainPrefix)
+                ? captainSent(core, noticeId, sent)
+                : recordGameDayDm(core, noticeId, userId, sent);
+  },
   noticeEdit: (core, noticeId) =>
     finalEdit(core, noticeId) ??
     askEdit(core, noticeId) ??
     captainEdit(core, noticeId) ??
     captainDayEdit(core, noticeId) ??
+    handoverEdit(core, noticeId) ??
     gameDayEditTarget(core, noticeId),
   league: (core, jobId, response) => {
     scoutResponse(core, jobId, response);

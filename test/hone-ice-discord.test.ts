@@ -262,7 +262,7 @@ it("keeps Going private and optional across both recent session kinds and both a
     );
     expect(page.type).toBe(7);
     expect(page.text).toContain(
-      `<t:${iceNow - 17100}:f> to <t:${iceNow - 13200}:t>`,
+      `<t:${iceNow - 16200}:f> to <t:${iceNow - 13200}:t>`,
     );
     expect(page.text.includes("Going")).toBe(staff);
     expect(page.has("Review request")).toBe(true);
@@ -386,11 +386,11 @@ const ask = async (actor = me, scope = train) =>
   click((await session(actor, scope)).id("Review request"), actor);
 
 it.each([
-  { actor: me, scope: train, kind: KIND_NAMES["stick-puck"], minutes: 60 },
-  { actor: alternate, scope: group, kind: KIND_NAMES["drop-in"], minutes: 65 },
+  { actor: me, scope: train, kind: KIND_NAMES["stick-puck"], own: true },
+  { actor: alternate, scope: group, kind: KIND_NAMES["drop-in"], own: false },
 ])(
   "reserves $kind once after consent and eviction",
-  async ({ actor, scope, kind, minutes }) => {
+  async ({ actor, scope, kind, own }) => {
     const selected = await session(actor, scope, kind);
     const sessionId = selected.url("Open session").searchParams.get("detail");
     const preview = press(selected.id("Review request"), actor);
@@ -399,12 +399,12 @@ it.each([
       "whole team can watch the recording and see the shared review",
     );
     expect(first.text).toContain("Captains and Alternates");
-    expect(first.text).toContain(`${minutes} min of video`);
+    expect(first.text).toContain(`50 min of video`);
     expect(first.text).toContain("Film this long may not finish.");
     expect(first.text).toContain(
-      minutes === 60 ? "6 credits · Your credits" : "15 credits",
+      own ? "6 credits · Your credits" : "15 credits",
     );
-    expect(first.has("Credits from")).toBe(minutes !== 60);
+    expect(first.has("Credits from")).toBe(!own);
     const order = await db((sql) => {
       const row = sql
         .exec<{ result: string }>(
@@ -447,9 +447,9 @@ it.each([
           .toArray(),
       ).toEqual([
         {
-          account: minutes === 60 ? actor.user.id : "",
-          amount: minutes === 60 ? 6 : 15,
-          feature: minutes === 60 ? "stickPuck" : "dropIn",
+          account: own ? actor.user.id : "",
+          amount: own ? 6 : 15,
+          feature: own ? "stickPuck" : "dropIn",
           state: "reserved",
         },
       ]);
@@ -694,9 +694,11 @@ it("gives the limit and a disabled request for a session that is too long", asyn
   expect((await session()).control(label)).not.toMatchObject({
     disabled: true,
   });
-  await length(66);
+  await length(60);
   const page = await session();
-  expect(page.text).toContain("The limit is 65 minutes.");
+  expect(page.text).toContain(
+    "The limit is 55 minutes. Choose a shorter session.",
+  );
   expect(page.control(label)).toMatchObject({ disabled: true });
   await noHold();
 });
@@ -727,10 +729,10 @@ async function recorded(kind: string = KIND_NAMES["stick-puck"]) {
       JSON.stringify(prints),
       JSON.stringify({
         complete: false,
-        seconds: 3600,
-        sampledFrames: 18000,
+        seconds: 3000,
+        sampledFrames: 15000,
         mode: "full",
-        intervals: [{ start: 0, end: 3600 }],
+        intervals: [{ start: 0, end: 3000 }],
         replay: { parts: 180, mapped: true },
         screening: { reviewed: 2, reviewedSeconds: 12.5 },
       }),

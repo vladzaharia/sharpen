@@ -23,6 +23,7 @@ import {
   knownSlotHealth,
   memberMayPost,
   readGuildList,
+  rightsOn,
   slotHealth,
   validateSlotChannel,
 } from "./channel-permissions";
@@ -80,6 +81,7 @@ import {
   USE_LEAGUE,
   WALK_IN,
   WALK_IN_CHANGED,
+  YES_ELSEWHERE,
 } from "./copy";
 import {
   type Access,
@@ -115,6 +117,7 @@ import {
   runModuleStep,
 } from "./core/delivery";
 import {
+  clock,
   dayAndTime,
   daysAway,
   gameDateTime,
@@ -167,6 +170,7 @@ import {
   moduleOffered,
   readInit,
   readOnboarding,
+  type SetupPlace,
   type SetupView,
   setupView,
   stepEntries,
@@ -253,6 +257,7 @@ import {
   tourById,
   toursFor,
 } from "./core/tours";
+import { CORE_NOTICES, welcomeMessage, welcomeOffered } from "./core/welcome";
 import type { CreditGrant } from "./credits/catalog";
 import { checkGrant, type GrantResult, giveCredits } from "./credits/grants";
 import { type CreditPage, creditStatement } from "./credits/ledger";
@@ -514,6 +519,16 @@ import {
   forgetTeamThreads,
 } from "./team/alerts";
 import { dismissAnnouncement } from "./team/announcements";
+import {
+  askSent,
+  claimsWake,
+  claimYes,
+  countAsk,
+  emptyLedgers,
+  pressOver,
+  releaseClaims,
+  settleClaims,
+} from "./team/ask-claims";
 import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
 import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
@@ -580,10 +595,21 @@ import { dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { memberEvent } from "./team/event-answers";
 import { ianaZone } from "./team/league/zone";
+import { refusedPresses } from "./team/refused-presses";
 import { levelSends } from "./team/reminders";
 import { lineupSettings } from "./team/smartmatch/method";
+import { passOver } from "./team/sub-asks";
+import { tellClash } from "./team/sub-messages";
 import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
+import {
+  forgetOldHandovers,
+  oldHandoversWake,
+} from "./team/captain/handover-store";
+import {
+  forgetOldQuestions,
+  oldQuestionsWake,
+} from "./team/captain/question-store";
 import { honePrivacy, privacyReader } from "./team/coaching/privacy";
 import { saveDefault, serverDefault } from "./team/defaults";
 import {
@@ -742,7 +768,12 @@ import {
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
 import {
+  candidates,
+  cardOpensAt,
   followChannels,
+  forumFace,
+  forumHome,
+  forumMove,
   nightfall,
   quietTimes,
   turnOnCounts,
@@ -787,6 +818,20 @@ import {
 } from "./team/settings";
 import { forget as forgetLineupRows } from "./team/smartmatch/store";
 import { runTeamSweeps, teamWake } from "./team/sweeps";
+import {
+  closedPost,
+  findPost,
+  isForum,
+  isForumPost,
+  keepPost,
+  keptPost,
+  noteForums,
+  opened,
+  opening,
+  openPost,
+  reopened,
+  retitle,
+} from "./team/ticket/room";
 import { forgetOldTrips, oldTripsWake } from "./team/time-away";
 import { rebalanceTeam } from "./team/waitlist";
 import {
@@ -1342,6 +1387,7 @@ export class Workshop extends DurableObject<Env> {
       this.ctx.storage.kv.put("deletion-floor", now);
     }
     joins.endAllJoins(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+    await releaseClaims(this.ctx.storage, this.ledgers);
     await this.schedule();
   }
   /** Gives a departed server's emojis back to the shared application, or makes them again once it returns. */
@@ -1415,6 +1461,8 @@ export class Workshop extends DurableObject<Env> {
       const state = storeMayGo(id.name, storage.kv);
       if (this.review || !state) return false;
       try {
+        // The claim ids are only here: released before the store goes.
+        await releaseClaims(storage, this.env);
         await storage.deleteAll();
         await storage.sync();
       } catch (error) {
@@ -2043,6 +2091,7 @@ export class Workshop extends DurableObject<Env> {
     if (outcome === "busy") return false;
     await withdrawInterest(this.leagueCore());
     await this.tellRinks();
+    await releaseClaims(this.ctx.storage, this.ledgers);
     await this.schedule();
     return true;
   }
@@ -2105,6 +2154,10 @@ export class Workshop extends DurableObject<Env> {
     const look = personLook(this.ctx.storage.sql, String(personId));
     if (!look) throw new InputError("Player not found.");
     return look;
+  }
+  /** A deleted account: the ledgers of its Discord accounts are emptied. */
+  async forgetAsks(discordIds: string[]) {
+    await emptyLedgers(this.ctx.storage, this.ledgers, discordIds);
   }
   /** An operator's deletion on request: the person's lineup ratings, pair scores and film links go and they count as having no stats from now on. */
   async platformForget(personId: string, operatorId: string, shown: Shown) {
@@ -2393,9 +2446,17 @@ export class Workshop extends DurableObject<Env> {
     );
     const on = this.enabledModules().has("team");
     const core = { storage: this.ctx.storage };
+    // What the address with more rights is worked out from; managers only.
+    const rights = access.manager
+      ? rightsOn(
+          this.slotCore(),
+          result.links.map((link) => link.id),
+        )
+      : null;
     // Why a team has no Captains thread, and who it could not add, for the badges; none while Teams is off.
     return {
       ...result,
+      rights,
       links: result.links.map((link) => ({
         ...link,
         thread: on ? (caThreadNote(core, link.id) ?? null) : null,
@@ -3726,6 +3787,20 @@ export class Workshop extends DurableObject<Env> {
         action.action === "reserve" && this.serverIdOrNull() && !replayed
           ? await this.visibleChannelsIn(this.serverId(), actor)
           : new Set<string>();
+      const yes =
+        action.action === "sub-reply" && action.reply === "accept" && !replayed
+          ? action.askId
+          : undefined;
+      if (
+        yes &&
+        (await claimYes(this.ctx.storage, this.ledgers, {
+          askId: yes,
+          discordId: actor.id,
+          press: requestId,
+          now: Math.floor(Date.now() / 1000),
+        }))
+      )
+        throw new InputError(YES_ELSEWHERE);
       const stored = runMutation(
         this.ctx.storage,
         "mutations",
@@ -3789,6 +3864,7 @@ export class Workshop extends DurableObject<Env> {
           ),
         };
       }
+      if (yes) pressOver(this.ctx.storage, yes, actor.id);
       await this.schedule();
       return { result };
     } catch (error) {
@@ -4832,8 +4908,13 @@ export class Workshop extends DurableObject<Env> {
     else if (payload.action === "team-link-channel") {
       saveChannel(sql, access, actor.id, payload, state);
       // The route found it among this server's channels.
-      if (state && state !== "missing")
+      if (state && state !== "missing") {
         recordVerified(this.ctx.storage, [payload.channelId]);
+        if (payload.channelForum)
+          noteForums(this.ctx.storage, [
+            { id: String(payload.channelId), forum: true },
+          ]);
+      }
       followChannels({ storage: this.ctx.storage });
     } else if (payload.action === "team-link-check" && state)
       recordChannelCheck(sql, access, String(payload.teamId ?? ""), state);
@@ -7129,15 +7210,22 @@ export class Workshop extends DurableObject<Env> {
           held,
         )
         .toArray();
-    const batch = this.modules
-      .filter((module) => enabled.has(module.id))
-      .flatMap((module) =>
-        due(module.id).map((notice) => ({
-          ...notice,
-          module,
-          team: module.id === "team",
-        })),
-      );
+    const batch = [
+      ...this.modules
+        .filter((module) => enabled.has(module.id))
+        .flatMap((module) =>
+          due(module.id).map((notice) => ({
+            ...notice,
+            module,
+            team: module.id === "team",
+          })),
+        ),
+      ...due("core").map((notice) => ({
+        ...notice,
+        module: CORE_NOTICES,
+        team: false,
+      })),
+    ];
     for (const notice of batch) {
       if (this.discordHold() > Date.now()) return;
       const drop = () =>
@@ -7240,15 +7328,15 @@ export class Workshop extends DurableObject<Env> {
         };
         // A queued DM is re-checked by its module from stored state first; a throw retries it with its backoff.
         if (!offer) {
-          if (
-            notice.module.noticeReady?.(
-              { storage: this.ctx.storage },
-              notice.id,
-            ) === "drop"
-          ) {
+          const ready = notice.module.noticeReady?.(
+            { storage: this.ctx.storage },
+            notice.id,
+          );
+          if (ready === "drop") {
             drop();
             continue;
           }
+          if (ready === "wait") continue;
           // The check may have rebuilt the message from the stored game.
           notice.message =
             sql
@@ -7334,7 +7422,7 @@ export class Workshop extends DurableObject<Env> {
             this.env.DISCORD_BOT_TOKEN,
           );
           channelId = channel?.id;
-          if (notice.team && channelId)
+          if ((notice.team || notice.module === CORE_NOTICES) && channelId)
             sql.exec(
               "INSERT INTO dm_channels (user_id, channel_id, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET channel_id = excluded.channel_id, checked_at = excluded.checked_at",
               notice.user_id,
@@ -7350,6 +7438,23 @@ export class Workshop extends DurableObject<Env> {
                 : noticeSaid(this.ctx.storage, notice.id),
             )
           : notice.id.slice(-25);
+        // Asked too often today over all servers: passed over, like this server's own limit.
+        const asked = Math.floor(Date.now() / 1000);
+        if (
+          notice.team &&
+          !(await countAsk(
+            this.ctx.storage,
+            this.ledgers,
+            notice.id,
+            notice.user_id,
+            asked,
+          ))
+        ) {
+          const quiet = quietTimes(this.leagueCore());
+          if (quiet) passOver(sql, notice.id, asked, quiet);
+          drop();
+          continue;
+        }
         // While the picture was drawn or the channel made, a player can answer,
         // turn messages off or leave the team, a sender can be blocked, a game
         // can move or the rink can post an official locker room.
@@ -7357,6 +7462,7 @@ export class Workshop extends DurableObject<Env> {
           notice.team &&
           (drawnLate ||
             notice.id.startsWith("sub:") ||
+            notice.id.startsWith("ca-kept:") ||
             notice.id.startsWith("ca:") ||
             notice.id.startsWith("clip:") ||
             notice.id.includes(":answered:") ||
@@ -7366,15 +7472,15 @@ export class Workshop extends DurableObject<Env> {
             notice.id.includes(":gameday:"))
         ) {
           if (!notice.module.enabled({ storage: this.ctx.storage })) continue;
-          if (
-            notice.module.noticeReady?.(
-              { storage: this.ctx.storage },
-              notice.id,
-            ) === "drop"
-          ) {
+          const ready = notice.module.noticeReady?.(
+            { storage: this.ctx.storage },
+            notice.id,
+          );
+          if (ready === "drop") {
             drop();
             continue;
           }
+          if (ready === "wait") continue;
           const pending = sql
             .exec<{ message: string }>(
               "SELECT message FROM notices WHERE id=? AND user_id=?",
@@ -7402,6 +7508,7 @@ export class Workshop extends DurableObject<Env> {
           enforce_nonce: true,
         });
         dropSentNotice(this.ctx.storage, notice.id, queued);
+        askSent(this.ctx.storage, notice.id);
         if (sent?.id && channelId)
           notice.module.noticeSent?.(
             { storage: this.ctx.storage },
@@ -7813,6 +7920,20 @@ export class Workshop extends DurableObject<Env> {
       )
         ? await this.visibleChannelsIn(guildId, actor)
         : undefined;
+    // The person's own yes takes the hour first; the ask is read again when it is written.
+    const askId = /^tm:dm:\d+:([0-9a-f-]{36}):sub-accept$/.exec(
+      String(interaction.data?.custom_id),
+    )?.[1];
+    if (
+      askId &&
+      (await claimYes(this.ctx.storage, this.ledgers, {
+        askId,
+        discordId: actor.id,
+        press: interaction.id,
+        now: Math.floor(Date.now() / 1000),
+      }))
+    )
+      refusedPresses.add(interaction);
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
@@ -7857,6 +7978,7 @@ export class Workshop extends DurableObject<Env> {
         ),
       );
     }
+    if (askId) pressOver(this.ctx.storage, askId, actor.id);
     await this.schedule();
     return response;
   }
@@ -10214,6 +10336,8 @@ export class Workshop extends DurableObject<Env> {
     const { lists, listWaits } = this;
     try {
       const found = await readGuildList(this.env, guildId, list);
+      if (list === "channels")
+        noteForums(this.ctx.storage, found as GuildLists["channels"]);
       lists[list] = { at: Date.now(), found } as (typeof lists)[List];
       return found;
     } catch (error) {
@@ -10699,10 +10823,64 @@ export class Workshop extends DurableObject<Env> {
     throw new InputError(EDITOR_REFUSED.manager);
   }
   /** `GET /api/setup`: each step's state, derived from the data, and the initialise steps. */
-  async setupRead(actor: Actor): Promise<SetupView> {
+  async setupRead(actor: Actor) {
     // Like the settings read, a paused server is still read.
     this.requireManager(actor);
-    return this.setupState();
+    const places = this.setupPlaces();
+    return {
+      ...this.setupState(),
+      places,
+      rights: rightsOn(
+        this.slotCore(),
+        places.map((place) => place.teamId),
+      ),
+    };
+  }
+  private setupPlaces(): SetupPlace[] {
+    const storage = this.ctx.storage;
+    if (teamBroken({ storage })) return [];
+    const core = this.leagueCore();
+    const time = quietTimes(core);
+    if (!time) return [];
+    const now = Math.floor(Date.now() / 1000);
+    const games = candidates(core, now).sort(
+      (a, b) => a.starts_at - b.starts_at,
+    );
+    const local = (at: number) =>
+      Temporal.Instant.fromEpochMilliseconds(at * 1000).toZonedDateTimeISO(
+        time.timeZone,
+      );
+    return storage.sql
+      .exec<{ id: string; name: string }>(
+        "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name",
+      )
+      .toArray()
+      .map((team) => {
+        const game = games.find((next) => next.team_id === team.id);
+        const opens = game && cardOpensAt(storage.sql, game, time);
+        return {
+          teamId: team.id,
+          name: team.name,
+          channelId: teamPostChannel(core, team.id)?.channelId ?? null,
+          roleIds: storage.sql
+            .exec<{ role_id: string }>(
+              "SELECT role_id FROM team_roles WHERE team_id = ?",
+              team.id,
+            )
+            .toArray()
+            .map((row) => row.role_id),
+          rings: !!gameSettings(storage.sql, team.id).ping_role,
+          first:
+            game && opens && opens > now
+              ? {
+                  days: local(opens)
+                    .toPlainDate()
+                    .until(local(game.starts_at).toPlainDate()).days,
+                  at: clock(opens, time.timeZone),
+                }
+              : null,
+        };
+      });
   }
   private setupState(): SetupView {
     const storage = this.ctx.storage;
@@ -12209,6 +12387,8 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    for (const sub of await settleClaims(this.ctx.storage, this.ledgers))
+      tellClash(this.leagueCore(), sub.askId, sub.discordId);
     // Finish committed deletions even after a pause or Teams switch-off.
     if (!this.review)
       await drainReplayCleanup(
@@ -12220,8 +12400,11 @@ export class Workshop extends DurableObject<Env> {
       "DELETE FROM held_forms WHERE until<=?",
       Date.now(),
     );
-    if (!teamBroken({ storage: this.ctx.storage }))
+    if (!teamBroken({ storage: this.ctx.storage })) {
       forgetOldTrips(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+      forgetOldQuestions(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+      forgetOldHandovers(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+    }
     forgetOldMarks(this.ctx.storage.kv, Date.now());
     if (!teamBroken({ storage: this.ctx.storage }))
       forgetOldMessages(this.ctx.storage.sql, Date.now());
@@ -12488,10 +12671,12 @@ export class Workshop extends DurableObject<Env> {
           this.ctx.storage.transactionSync(() => this.fulfilRequests()),
       );
     // Before delivery, so a sub ask's DM queued now goes out in this pass.
-    if (enabled.has("team"))
+    if (enabled.has("team")) {
       await runModuleStep(this.ctx.storage, "team", "sweeps", async () =>
         runTeamSweeps(this.leagueCore(), Math.floor(Date.now() / 1000)),
       );
+      await joins.readUnsentAnswers(this.leagueCore());
+    }
     await this.deliverNotices();
     // Module ticks come after every sharpening step; a throwing one is isolated and backed off.
     for (const module of this.modules)
@@ -12935,7 +13120,14 @@ export class Workshop extends DurableObject<Env> {
   /** A first message may have gone out to a channel the post has since left, with no id stored. The recorded intent (send_channel) names that channel: one read of its recent messages finds the bot's own by nonce or by the post's own control ids, and queues it as a stray. Nothing is ever sent to find it. send_channel is cleared only together with the outcome. Returns false while the old channel is held, so the post waits instead of losing its trail. */
   private async reconcileSent(post: Post): Promise<boolean> {
     const sentTo = post.send_channel;
-    if (!sentTo || sentTo === post.channel_id || post.message_id) return true;
+    // A forum holds no message to look for.
+    if (
+      !sentTo ||
+      sentTo === post.channel_id ||
+      post.message_id ||
+      isForum(this.ctx.storage, sentTo)
+    )
+      return true;
     const now = Date.now();
     const wait = Math.max(this.discordHold(), this.channelHold(sentTo));
     if (wait > now) {
@@ -13101,6 +13293,7 @@ export class Workshop extends DurableObject<Env> {
       post.pin !== 1
     )
       return;
+    if (forumMove({ storage: this.ctx.storage, env: this.env }, post)) return;
     if (this.kind(post).waits?.({ storage: this.ctx.storage }, post)) {
       this.ctx.storage.sql.exec(
         "UPDATE posts SET next_attempt = ? WHERE id = ?",
@@ -13240,6 +13433,13 @@ export class Workshop extends DurableObject<Env> {
       }
       mentions = named.value;
     }
+    // A forum takes no message: a new one opens a post, whose first message it is.
+    const forum =
+      !post.message_id &&
+      !post.original &&
+      isForum(this.ctx.storage, post.channel_id)
+        ? post.channel_id
+        : null;
     // Only a message create or edit in the channel speaks for the channel's bucket.
     let writing = false;
     try {
@@ -13331,16 +13531,35 @@ export class Workshop extends DurableObject<Env> {
             channel_id?: string;
             attachments?: { id: string }[];
           };
-          return file
-            ? discordUpload<Sent>(method, path, payload, [file], token, onRate)
-            : discordRequest<Sent>(
-                method,
-                path,
-                payload,
-                token,
-                undefined,
-                onRate,
-              );
+          if (forum)
+            return this.forumPost(
+              post,
+              kind,
+              tried,
+              payload,
+              file,
+            ) as Promise<Sent>;
+          const request = () =>
+            file
+              ? discordUpload<Sent>(
+                  method,
+                  path,
+                  payload,
+                  [file],
+                  token,
+                  onRate,
+                )
+              : discordRequest<Sent>(
+                  method,
+                  path,
+                  payload,
+                  token,
+                  undefined,
+                  onRate,
+                );
+          return isForumPost(post)
+            ? reopened(this.env.DISCORD_BOT_TOKEN, post.channel_id, request)
+            : request();
         };
         let sentHash: string | null = sha256Hex(
           new TextEncoder().encode(
@@ -13357,6 +13576,7 @@ export class Workshop extends DurableObject<Env> {
           post.pin !== 1
         ) {
           // The message says it already.
+          await this.retitleGame(post, kind);
           this.ctx.storage.sql.exec(
             "UPDATE posts SET published_revision = ?, published_phase = ?, attempts = 0, next_attempt = CASE WHEN revision = ? THEN 0 ELSE next_attempt END, last_error = NULL WHERE id = ? AND channel_id = ?",
             post.revision,
@@ -13377,8 +13597,12 @@ export class Workshop extends DurableObject<Env> {
         try {
           result = await send(drawn?.file);
         } catch (error) {
-          // The words alone go once, and their answer is the card's.
-          if (!drawn || !(await refusesFile(core, post.channel_id, error)))
+          // The words alone go once, and their answer is the card's. A closed forum post is no fault of the file.
+          if (
+            !drawn ||
+            (isForumPost(post) && closedPost(error)) ||
+            !(await refusesFile(core, post.channel_id, error))
+          )
             throw error;
           drawn = null;
           // The next edit tries the picture again.
@@ -13431,7 +13655,7 @@ export class Workshop extends DurableObject<Env> {
           this.ctx.storage.sql.exec(
             "INSERT OR IGNORE INTO post_strays (message_id, channel_id, post_id) VALUES (?, ?, ?)",
             messageId,
-            post.channel_id,
+            forum ? messageId : post.channel_id,
             post.id,
           );
           this.ctx.storage.sql.exec(
@@ -13440,8 +13664,23 @@ export class Workshop extends DurableObject<Env> {
           );
           return;
         }
+        if (forum) {
+          // From here the row's channel is the post itself, so every later write finds it.
+          this.ctx.storage.sql.exec(
+            "UPDATE posts SET channel_id = ?, pin = 0 WHERE id = ?",
+            messageId,
+            post.id,
+          );
+          keepPost(
+            this.ctx.storage,
+            messageId,
+            forum,
+            forumFace({ storage: this.ctx.storage }, kind, post),
+          );
+          recordVerified(this.ctx.storage, [messageId]);
+        } else await this.retitleGame(post, kind);
       }
-      if (post.pin === 1 && messageId) {
+      if (post.pin === 1 && messageId && !forum) {
         try {
           await discordRequest(
             "PUT",
@@ -13499,18 +13738,23 @@ export class Workshop extends DurableObject<Env> {
       }
       if (
         error instanceof DiscordError &&
-        error.code === MESSAGE_GONE &&
         post.message_id &&
+        (error.code === MESSAGE_GONE ||
+          (isForumPost(post) && closedPost(error))) &&
         kind.deletedTwice
       ) {
-        const core = { storage: this.ctx.storage };
+        const core = { storage: this.ctx.storage, env: this.env };
+        // A forum post that is locked, archived or gone is followed by a new one where the game is posted.
+        const home = isForumPost(post)
+          ? forumHome(core, post)
+          : post.channel_id;
         this.ctx.storage.transactionSync(() => {
           const again = !post.lost;
           this.ctx.storage.sql.exec(
             again
-              ? "UPDATE posts SET lost = 1, message_id = NULL, generation = generation + 1, published_revision = -1, sent_hash = NULL, attempts = 0, next_attempt = 0 WHERE id = ?"
-              : "UPDATE posts SET lost = lost + 1, active = 0, last_error = ? WHERE id = ?",
-            ...(again ? [post.id] : [POST_DELETED, post.id]),
+              ? "UPDATE posts SET lost = 1, channel_id = ?, message_id = NULL, generation = generation + 1, published_revision = -1, sent_hash = NULL, attempts = 0, next_attempt = 0 WHERE id = ?"
+              : "UPDATE posts SET lost = lost + 1, active = 0, last_error = ?, channel_id = ?, message_id = CASE WHEN message_id = channel_id THEN NULL ELSE message_id END WHERE id = ?",
+            ...(again ? [home, post.id] : [POST_DELETED, home, post.id]),
           );
           if (!again) kind.deletedTwice?.(core, post);
         });
@@ -13583,6 +13827,63 @@ export class Workshop extends DurableObject<Env> {
         );
       }
     }
+  }
+  /** Opens the forum post a new message starts; one whose answer was lost is found, not opened again. */
+  private async forumPost(
+    post: Post,
+    kind: PostKind,
+    tried: boolean,
+    message: object & { flags?: number },
+    file: Drawn["file"] | undefined,
+  ) {
+    const face = forumFace({ storage: this.ctx.storage }, kind, post);
+    const token = this.env.DISCORD_BOT_TOKEN;
+    const row = `${post.id}:${post.generation}`;
+    const since = opening(this.ctx.storage, row);
+    const found =
+      tried && since !== undefined
+        ? await findPost(
+            token,
+            this.serverId(),
+            this.env.DISCORD_APPLICATION_ID,
+            post.channel_id,
+            face.name,
+            since,
+            (thread) =>
+              !!keptPost(this.ctx.storage, thread) ||
+              this.ctx.storage.sql
+                .exec(
+                  "SELECT 1 FROM posts WHERE message_id = ? AND id != ?",
+                  thread,
+                  post.id,
+                )
+                .toArray().length > 0,
+          )
+        : null;
+    const made =
+      found ??
+      (await openPost(
+        this.ctx.storage,
+        token,
+        post.channel_id,
+        face,
+        message,
+        file,
+      ));
+    opened(this.ctx.storage, row);
+    return made;
+  }
+  /** Brings a forum post's name and tags up to its game, after its ticket is. */
+  private async retitleGame(post: Post, kind: PostKind) {
+    if (!isForumPost(post) || !kind.face) return;
+    const face = kind.face({ storage: this.ctx.storage }, post);
+    if (face)
+      await retitle(
+        this.ctx.storage,
+        this.env.DISCORD_BOT_TOKEN,
+        post.channel_id,
+        face,
+      );
   }
   /** A game's post stopped or was sent: the game's Game Day revision moves with it, in the same step as the post's own write. */
   private touchGameOfPost(post: Pick<Post, "module" | "id">) {
@@ -13677,8 +13978,12 @@ export class Workshop extends DurableObject<Env> {
   }
   private oldTripsDue(now: number): number[] {
     if (teamBroken({ storage: this.ctx.storage })) return [];
-    const next = oldTripsWake(this.ctx.storage.sql);
-    return next === null ? [] : [Math.max(now + 100, next * 1000)];
+    const trips = oldTripsWake(this.ctx.storage.sql);
+    return [
+      trips === null ? undefined : trips * 1000,
+      oldQuestionsWake(this.ctx.storage.sql),
+      oldHandoversWake(this.ctx.storage.sql),
+    ].flatMap((at) => (at === undefined ? [] : [Math.max(now + 100, at)]));
   }
   private oldMarksDue(now: number): number[] {
     const next = oldMarksWake(this.ctx.storage.kv);
@@ -13689,6 +13994,11 @@ export class Workshop extends DurableObject<Env> {
     const next = oldMessagesWake(this.ctx.storage.sql);
     return next === null ? [] : [Math.max(now + 100, next)];
   }
+  /** The ledgers of asks across servers; a review server has none. */
+  private get ledgers() {
+    return this.review ? undefined : this.env;
+  }
+
   private async schedule(): Promise<void> {
     if (this.review) return;
     const cleanup = this.serverIdOrNull()
@@ -13705,6 +14015,7 @@ export class Workshop extends DurableObject<Env> {
         ...this.oldTripsDue(Date.now()),
         ...this.oldMarksDue(Date.now()),
         ...this.oldMessagesDue(Date.now()),
+        ...claimsWake(this.ctx.storage, this.ledgers, Date.now()),
       );
       if (wake.length)
         return this.ctx.storage.setAlarm(
@@ -13719,6 +14030,7 @@ export class Workshop extends DurableObject<Env> {
       ...this.oldTripsDue(now),
       ...this.oldMarksDue(now),
       ...this.oldMessagesDue(now),
+      ...claimsWake(this.ctx.storage, this.ledgers, now),
     ];
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
     if (this.serverIdOrNull() && !this.teamOff()) {
@@ -13830,10 +14142,11 @@ export class Workshop extends DurableObject<Env> {
       }
       for (const time of film) times.push(Math.max(now + 100, time, held));
     }
+    const sends = [...enabled, "core"];
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
-        `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,
-        ...enabled,
+        `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${sends.map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,
+        ...sends,
         offersOn(this.ctx.storage) ? 0 : 1,
       )
       .one();
@@ -13852,6 +14165,32 @@ export class Workshop extends DurableObject<Env> {
       times.push(Math.max(now + 100, replies.expires_at));
     if (times.length) await this.ctx.storage.setAlarm(Math.min(...times));
     else await this.ctx.storage.deleteAlarm();
+  }
+
+  /** Discord's signed event says somebody added Sharpen here: one message to them, and nothing else. */
+  async sharpenAdded(
+    guildId: string,
+    userId: string,
+    server: string | null,
+    origin: string,
+  ) {
+    const { storage } = this.ctx;
+    if (this.review || isReviewGuild(guildId) || this.suspended()) return null;
+    storage.kv.put("guild-id", guildId);
+    runMutation(storage, "mutations", "installed", () => {
+      if (welcomeOffered(storage))
+        enqueueNotice(storage, {
+          id: `welcome:${guildId}`,
+          userId,
+          message: welcomeMessage(server, guildId, origin),
+          ring: "setup.welcome",
+          startsAt: null,
+          module: "core",
+        });
+      return null;
+    });
+    await this.schedule();
+    return null;
   }
 }
 

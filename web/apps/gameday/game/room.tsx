@@ -33,6 +33,7 @@ export function RoomTask({
   const context = rallyRoom(game, guild);
   const guide = rinkGuideFor(game.rink);
   const room = displayRoom(context);
+  const label = room?.label || game.lockerRoom;
   // Who says it is this room, or where to look while nobody does.
   const source = room?.label
     ? roomOrigin(room)
@@ -44,7 +45,13 @@ export function RoomTask({
     </>
   );
   return (
-    <Task title="Locker room" paint="black" onClose={onClose}>
+    <Task title="Locker room" paint="snow" onClose={onClose}>
+      {label && (
+        <p className="rally-game__room">
+          {/^\d/.test(label) && <span>Room </span>}
+          <b data-short={label.length < 4 || undefined}>{label}</b>
+        </p>
+      )}
       {guide ? (
         <EventRink
           rink={game.rink}
@@ -63,10 +70,7 @@ export function RoomTask({
           }}
         />
       ) : (
-        <div className="rally-game__room">
-          <strong>{roomWords(game, context)}</strong>
-          {report}
-        </div>
+        <div className="rally-game__report">{report}</div>
       )}
     </Task>
   );

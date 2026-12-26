@@ -1,4 +1,5 @@
 import { SlidersHorizontal } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Choice } from "../../../packages/ui/src";
 import {
   ALLOW_HONE,
@@ -12,8 +13,64 @@ import {
 } from "../../../src/copy";
 import { LineupOptions } from "../../team/lineup-options";
 import { describe } from "../../team/messages";
-import { SelectField, Switch } from "../../ui";
+import { Button, NumberField, Switch } from "../../ui";
 import type { Act, TeamData } from "./team-data";
+
+/** The stepper Bookings uses, saved once the number has settled. */
+function Count({
+  label,
+  value,
+  min,
+  max,
+  disabled,
+  onCount,
+}: {
+  label: string;
+  value: number | null;
+  min: number;
+  max: number;
+  disabled: boolean;
+  onCount: (next: number | null) => Promise<void> | undefined;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const saving = useRef(false);
+  const commit = useRef<(typed?: string) => Promise<void>>(undefined);
+  commit.current = async (typed = draft) => {
+    // While another count is saved this one waits for its turn.
+    if (typed === undefined || disabled || saving.current) return;
+    const next = typed === "" ? null : Number(typed);
+    const fits =
+      next === null || (Number.isInteger(next) && next >= min && next <= max);
+    saving.current = true;
+    // The number stays the one typed until the saved one is back.
+    if (fits && next !== value) await onCount(next);
+    saving.current = false;
+    setDraft(undefined);
+  };
+  useEffect(() => {
+    if (draft === undefined || disabled) return;
+    const settle = setTimeout(() => void commit.current?.(), 700);
+    return () => clearTimeout(settle);
+  }, [draft, disabled]);
+  // A tab left before the number has settled saves it too.
+  useEffect(() => () => void commit.current?.(), []);
+  return (
+    <span className="office-team__count">
+      <NumberField
+        label={label}
+        hideLabel
+        inputMode="numeric"
+        min={min}
+        max={max}
+        placeholder="None"
+        disabled={disabled}
+        value={draft ?? (value === null ? "" : String(value))}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        onBlur={(event) => void commit.current?.(event.currentTarget.value)}
+      />
+    </span>
+  );
+}
 
 /** How the team's lines are made. */
 export function TeamLineups({
@@ -99,22 +156,25 @@ export function TeamLineups({
           facts.map(({ key, label, of }) => (
             <li key={key} className="office-team__fact">
               {editable ? (
-                <SelectField
-                  label={label}
-                  value={String(settings[key])}
-                  disabled={busy}
-                  options={[...new Set([...of, Number(settings[key])])]
-                    .sort((a, b) => a - b)
-                    .map((n) => ({ value: String(n), label: String(n) }))}
-                  onValueChange={(next) => {
-                    if (next !== String(settings[key]))
-                      void act({
-                        action: "settings-team",
-                        patch: { [key]: Number(next) },
-                        base: settings,
-                      });
-                  }}
-                />
+                <>
+                  <span className="office-team__name">{label}</span>
+                  <Count
+                    label={label}
+                    value={Number(settings[key])}
+                    min={Math.min(...of)}
+                    max={Math.max(...of, Number(settings[key]))}
+                    disabled={busy}
+                    onCount={(next) =>
+                      next === null
+                        ? undefined
+                        : act({
+                            action: "settings-team",
+                            patch: { [key]: next },
+                            base: settings,
+                          })
+                    }
+                  />
+                </>
               ) : (
                 <>
                   <span className="office-team__name">{label}</span>
@@ -128,45 +188,49 @@ export function TeamLineups({
         {settings &&
           (
             [
-              ["max_skaters", FIELD_LABELS.maxSkaters, range(1, 40)],
-              ["max_goalies", FIELD_LABELS.maxGoalies, range(1, 4)],
+              ["max_skaters", FIELD_LABELS.maxSkaters, 40],
+              ["max_goalies", FIELD_LABELS.maxGoalies, 4],
             ] as const
-          ).map(([key, label, of]) => {
+          ).map(([key, label, limit]) => {
             const most = settings[key];
             const own = data.messages?.overrides.includes(key);
+            const save = (next: number | null) =>
+              act({
+                action: "settings-team",
+                patch: { [key]: next },
+                base: settings,
+              });
             return (
               <li key={key} className="office-team__fact">
+                <span className="office-team__name office-team__most">
+                  {label}
+                  {/* Its own number goes back to the team default here or by emptying it. */}
+                  {editable &&
+                    (own ? (
+                      <Button
+                        variant="quiet"
+                        disabled={busy}
+                        onClick={() => void save(null)}
+                      >
+                        Use team default
+                      </Button>
+                    ) : (
+                      <small>Team default</small>
+                    ))}
+                </span>
                 {editable ? (
-                  <SelectField
-                    label={label}
-                    value={own ? String(most) : ""}
-                    disabled={busy}
-                    options={[
-                      {
-                        value: "",
-                        label: own
-                          ? "Team default"
-                          : `Team default: ${most ?? "none"}`,
-                      },
-                      ...of.map((n) => ({
-                        value: String(n),
-                        label: String(n),
-                      })),
-                    ]}
-                    onValueChange={(next) => {
-                      if (next !== (own ? String(most) : ""))
-                        void act({
-                          action: "settings-team",
-                          patch: { [key]: next ? Number(next) : null },
-                          base: settings,
-                        });
-                    }}
-                  />
-                ) : (
                   <>
-                    <span className="office-team__name">{label}</span>
-                    <span className="office-team__end">{most ?? "None"}</span>
+                    <Count
+                      label={label}
+                      value={most}
+                      min={1}
+                      max={limit}
+                      disabled={busy}
+                      onCount={save}
+                    />
                   </>
+                ) : (
+                  <span className="office-team__end">{most ?? "None"}</span>
                 )}
               </li>
             );

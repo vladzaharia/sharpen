@@ -52,7 +52,7 @@ export function iceSchedule(core: Core, adjust?: (s: Session[]) => Session[]) {
       ref: "p",
       rinkId: "kraken",
       surface: "Rink 2",
-      startsAt: iceNow - 6300,
+      startsAt: iceNow - 5700,
       endsAt: iceNow - 2700,
     },
     {
@@ -61,7 +61,7 @@ export function iceSchedule(core: Core, adjust?: (s: Session[]) => Session[]) {
       name: "Lunch hockey",
       rinkId: "kraken",
       surface: "Rink 2",
-      startsAt: iceNow - 17100,
+      startsAt: iceNow - 16200,
       endsAt: iceNow - 13200,
     },
   ];

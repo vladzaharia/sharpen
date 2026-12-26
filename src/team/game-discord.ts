@@ -82,6 +82,7 @@ import { dutyVersion, passDuty } from "./duties-discord";
 import { SuspendedError } from "./eligibility";
 import { gameEvents } from "./events";
 import { gameWho } from "./games";
+import { joinUnder } from "./join-discord";
 import { gameSync } from "./league/discord";
 import {
   clashWith,
@@ -95,6 +96,7 @@ import { nightMessage } from "./night-dm";
 import { askedMessage, cardUrl, isToday, redrawAsked } from "./nudges";
 import { withOffer } from "./offer-discord";
 import { answerWithOffer, dropOutSpot, type ShownOffer } from "./offer-store";
+import { whichAfterIn } from "./players-discord";
 import { personOf } from "./positions";
 import { gameTicket, postAgain } from "./posts";
 import { effectiveRank, isOnTeam } from "./ranks";
@@ -724,11 +726,30 @@ const tellHere: TeamHandler = (context) =>
     },
   );
 
+/** Whoever asks still plays for the team. */
+export function playingSeat(
+  context: TeamContext,
+  teamId: string,
+  team: string,
+):
+  | { seat: Standing; error?: undefined }
+  | { error: ReturnType<typeof refuse>; seat?: undefined } {
+  const seat = standing(context, context.actor);
+  if (!seat?.who.rank(teamId)) {
+    const join = joinUnder(context, teamId);
+    const rows: MessageRows = join.button
+      ? [{ type: 1, components: [join.button] }, ...dmRows()]
+      : dmRows();
+    return { error: privateReply(says("not_on", { team }), rows, join.say) };
+  }
+  return { seat };
+}
+
 /** Whoever asks still plays for the team, and the game is still on. */
 function onTeam(context: TeamContext, game: CardGame, now: number) {
-  const seat = standing(context, context.actor);
-  if (!seat?.who.rank(game.team_id))
-    return { error: refuse(says("not_on", { team: game.team_name })) };
+  const at = playingSeat(context, game.team_id, game.team_name);
+  if (at.error) return { error: at.error };
+  const { seat } = at;
   if (game.status === "final" || game.status === "forfeit")
     return { error: played(context, game, now) };
   if (game.status === "cancelled" || game.status === "postponed")
@@ -1107,7 +1128,11 @@ function record(context: TeamContext, gameId: string, change: Change) {
           "UPDATE posts SET sent_hash = NULL WHERE id = ?",
           cardPostId(game.id),
         );
-        return { ticketFor: game.id };
+        // The first In on a card may be somebody the league knows under a name.
+        return {
+          ticketFor: game.id,
+          asks: change.status === "in" && !privately,
+        };
       }
       if (i.type === 5 && privately) return { moreFor: seat.personId };
     }
@@ -1150,6 +1175,15 @@ function record(context: TeamContext, gameId: string, change: Change) {
   }
   if ("ticketFor" in receipt) {
     const game = find(sql, gameId);
+    if (game && receipt.asks) {
+      // The answer is saved: a question that cannot be drawn leaves the ticket as it is.
+      try {
+        const question = whichAfterIn(context, game);
+        if (question) return privateMessage(question, i);
+      } catch (error) {
+        console.error("Which one are you? was not asked", error);
+      }
+    }
     const shown = game && gameTicket(core, game, Date.now() / 1000);
     return shown
       ? { type: 7, data: redrawn(shown, i.message) }

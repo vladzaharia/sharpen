@@ -22,6 +22,7 @@ import type { Search } from "../router";
 import { Button, IconButton } from "../ui";
 import { APP_MARK, DIALOG, over as dialogOver, POPUP, target } from "./anchors";
 import { follow } from "./follow";
+import { climbs, type Hole, Light, RIM, slat } from "./light";
 import {
   arrival,
   canGoBack,
@@ -50,8 +51,8 @@ const SEEK_MS = 1500;
 const LOOK_MS = 100;
 /** How long a showing step may be without its anchor before it looks for it again. */
 const LOST_MS = 170;
-/** Room between the anchor and the spotlight's outline. */
-const SPOT_PAD = 5;
+/** How long the light and the card take from one step to the next, with a moment to stand still. */
+const MOVE_MS = 430;
 const NARROW = `(max-width: ${DOCK_WIDTH}px)`;
 const anchorOf = (tour: TourDescriptor | null, index: number) => {
   const step = tour?.steps[index];
@@ -175,14 +176,60 @@ function lower(anchor: HTMLElement, short: number) {
   return true;
 }
 
+/** The name of the part the anchor belongs to, which the card leaves in sight if it can. */
+function headingOf(anchor: HTMLElement) {
+  const part = anchor.closest(
+    `section, article, form, fieldset, main, ${DIALOG}`,
+  );
+  const name = part?.querySelector("h1, h2, h3, legend");
+  if (!name || anchor.contains(name) || name.contains(anchor)) return;
+  return round(name.getBoundingClientRect());
+}
+
 const focusable =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const actionOf = (anchor: HTMLElement | null | undefined) =>
   anchor?.matches(focusable)
     ? anchor
-    : (anchor?.querySelector<HTMLElement>(focusable) ??
+    : // In a row of radios the chosen one is where the keys go.
+      (anchor?.querySelector<HTMLElement>(
+        "input[type=radio]:checked:not(:disabled)",
+      ) ??
+      anchor?.querySelector<HTMLElement>(focusable) ??
       anchor?.closest("label")?.control);
+
+const HEADLINE = ".ui-poster";
+// A headline that climbs stands above its own box, and seldom fills it: the light takes in its words.
+// Its edges climb as the words do, so a short first line needs more room above it than its own box says.
+const litBox = (anchor: Element, tan: number) => {
+  const own = anchor.getBoundingClientRect();
+  const alone =
+    anchor.matches(HEADLINE) ||
+    (anchor.childElementCount === 1 &&
+      !!anchor.firstElementChild?.matches(HEADLINE));
+  const boxes = [
+    ...anchor.querySelectorAll(".ui-poster__lede, .ui-poster__text"),
+  ].flatMap((line) => {
+    const words = document.createRange();
+    words.selectNodeContents(line);
+    const box = words.getBoundingClientRect();
+    return box.width && box.height ? [box] : [];
+  });
+  if (!boxes.length) return own;
+  if (!alone) boxes.push(own);
+  const left = Math.min(...boxes.map((box) => box.left));
+  const width = Math.max(...boxes.map((box) => box.right)) - left;
+  // More than the headline is lit whole, as it stands.
+  const climb = alone ? tan : 0;
+  const top =
+    Math.min(...boxes.map((box) => box.top + (box.right - left) * climb)) -
+    width * climb;
+  const bottom = Math.max(
+    ...boxes.map((box) => box.bottom + (box.left - left) * climb),
+  );
+  return new DOMRect(left, top, width, bottom - top);
+};
 
 const sameBox = (a: Box | null, b: Box | null) =>
   a === b ||
@@ -229,9 +276,15 @@ export default function TourEngine({
   const { pathname } = location;
   const [state, dispatch] = useReducer(tourReducer, IDLE);
   const [spot, setSpot] = useState<Box | null>(null);
-  const [place, setPlace] = useState<(Placement & { across: boolean }) | null>(
-    null,
-  );
+  const [light, setLight] = useState<{
+    hole: Hole;
+    slat: string | null;
+  } | null>(null);
+  /** The light opens on the first step, and moves with the card to each step after it. */
+  const [moves, setMoves] = useState<"open" | "on" | null>("open");
+  const [place, setPlace] = useState<
+    (Placement & { across: boolean; level: boolean }) | null
+  >(null);
   const [host, setHost] = useState<Element | null>(null);
   const [reading, setReading] = useState<{
     track: number;
@@ -484,16 +537,20 @@ export default function TourEngine({
   useLayoutEffect(() => {
     if (state.phase === "idle" || state.hidden) {
       setSpot(null);
+      setLight(null);
       setPlace(null);
       return;
     }
-    // While the next step is sought only the last card stays; a spotlight would mark a stale place.
+    // While the next step is sought the last card stays and the page stays dark: the light then
+    // moves on instead of going out and coming back.
     if (state.phase !== "showing") {
       setSpot(null);
       return;
     }
     let lost = 0;
     let watched: Element | null = null;
+    // The width at which this step found too little room: from then on its card stands level.
+    let tight = 0;
     let previous: {
       spot: Box;
       layer: Box;
@@ -504,7 +561,6 @@ export default function TourEngine({
     const measure = () => {
       const anchor = anchorOf(state.tour, state.index);
       if (!anchor) {
-        setSpot(null);
         previous = null;
         // A moment's grace: a list that re-renders brings its anchor straight back.
         lost ||= window.setTimeout(() => {
@@ -558,7 +614,14 @@ export default function TourEngine({
             : { track, top, length, offset },
         );
       } else setReading(null);
-      const rect = anchor.getBoundingClientRect();
+      // The app's own look, also over a panel that stands level in it: the card is one card
+      // through the whole tour.
+      const tan =
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue("--tan"),
+        ) || 0;
+      const calm = !tan;
+      const rect = litBox(anchor, tan);
       // The input alone may not identify the decision (for example,
       // two scores). Reserve its label as part of the same target.
       const caption = anchor
@@ -567,6 +630,7 @@ export default function TourEngine({
         ?.getBoundingClientRect();
       const fieldTop =
         caption?.height && caption.bottom <= rect.top ? caption.top : rect.top;
+      const pad = calm ? 5 : 7;
       const frame = clearOf(
         layer.current.getBoundingClientRect(),
         !!host,
@@ -589,18 +653,17 @@ export default function TourEngine({
         dialog: host && round(host.getBoundingClientRect()),
         spot: round({
           // An anchor from edge to edge keeps its outline on the screen.
-          left: Math.max(0, rect.left - SPOT_PAD),
-          top: fieldTop - SPOT_PAD,
+          left: Math.max(0, rect.left - pad),
+          top: fieldTop - pad,
           width:
-            Math.min(innerWidth, rect.right + SPOT_PAD) -
-            Math.max(0, rect.left - SPOT_PAD),
-          height: rect.bottom - fieldTop + 2 * SPOT_PAD,
+            Math.min(innerWidth, rect.right + pad) -
+            Math.max(0, rect.left - pad),
+          height: rect.bottom - fieldTop + 2 * pad,
         }),
         layer: round(layer.current.getBoundingClientRect()),
         height:
           card.current.offsetHeight +
-          // A pointing arrow extends beyond an unrestricted card. Only
-          // measure overflowing text when layout actually caps its height.
+          // Only measure overflowing text when layout actually caps its height.
           (card.current.style.maxBlockSize
             ? Math.max(0, card.current.scrollHeight - card.current.clientHeight)
             : 0) +
@@ -633,8 +696,14 @@ export default function TourEngine({
         frame,
         next.spot,
         next.height,
-        across ? 462 : Math.max(328, Math.min(384, next.layer.width * 0.295)),
-        { across, dialog: next.dialog ?? undefined },
+        across ? 462 : calm ? 344 : 400,
+        {
+          across,
+          dialog: next.dialog ?? undefined,
+          heading: headingOf(anchor),
+          inset: calm ? 8 : 0,
+          rim: calm ? 0 : RIM,
+        },
       );
       if (
         entering &&
@@ -645,9 +714,43 @@ export default function TourEngine({
         measure();
         return;
       }
+      const flat = across && placed.width >= ACROSS_MIN;
+      if (placed.maxHeight) tight = frame.width;
+      const level = !flat && tight === frame.width;
+      // The light's own edge stays on the screen.
+      const edge = calm ? 6 : 5;
+      const lit = {
+        left: Math.max(edge, next.spot.left),
+        top: Math.max(edge, next.spot.top),
+        right: Math.min(innerWidth - edge, next.spot.left + next.spot.width),
+        bottom: Math.min(innerHeight - edge, next.spot.top + next.spot.height),
+      };
+      const width = Math.max(0, lit.right - lit.left);
+      const height = Math.max(0, lit.bottom - lit.top);
+      const hole: Hole = {
+        left: lit.left,
+        top: lit.top,
+        width,
+        height,
+        rise: calm || !climbs(anchor) ? 0 : Math.min(width * tan, height * 0.7),
+        calm,
+      };
+      setLight({
+        hole,
+        slat: slat(
+          hole,
+          {
+            ...placed,
+            height: placed.maxHeight ?? next.height,
+            rise: flat || level ? 0 : placed.width * tan,
+          },
+          placed.side,
+        ),
+      });
       setPlace({
         ...placed,
-        across: across && placed.width >= ACROSS_MIN,
+        across: flat,
+        level,
         left: placed.left - left,
         top: placed.top - top,
       });
@@ -660,6 +763,35 @@ export default function TourEngine({
       watching.stop();
     };
   }, [state.phase, state.hidden, state.index, state.tour, host]);
+
+  // From one step to the next the light and the card move together. While the page scrolls or
+  // changes under them they follow at once.
+  const placed = !!place;
+  useEffect(() => {
+    if (!placed) setMoves("open");
+    else if (state.phase === "seeking") setMoves("on");
+    else {
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const rest = setTimeout(() => setMoves(null), still ? 0 : MOVE_MS);
+      return () => clearTimeout(rest);
+    }
+  }, [placed, state.phase]);
+
+  // The new words come in with the card's own move.
+  const told = useRef(-1);
+  useLayoutEffect(() => {
+    if (!placed || state.phase !== "showing" || told.current === state.index)
+      return;
+    const way = Math.sign(state.index - told.current);
+    const first = told.current < 0;
+    told.current = state.index;
+    if (first || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const node of copy.current?.querySelectorAll("h2, p") ?? [])
+      node.animate?.([{ opacity: 0, translate: `${way * 28}px 0` }, {}], {
+        duration: 260,
+        easing: "cubic-bezier(0.2, 0.9, 0.25, 1)",
+      });
+  }, [placed, state.phase, state.index]);
 
   // Focus moves to the card once per step, when it first shows.
   useEffect(() => {
@@ -707,24 +839,34 @@ export default function TourEngine({
   if (!view || state.hidden) return null;
   const busy = !showing;
   const { n, of } = view;
-  const cardStyle: CSSProperties = place
-    ? {
-        left: place.left,
-        top: place.top,
-        inlineSize: place.width,
-        maxBlockSize: place.maxHeight,
-        overflowY: place.maxHeight !== undefined ? "auto" : undefined,
-      }
-    : { left: 0, top: 0, visibility: "hidden" };
+  const cardStyle = (
+    place
+      ? {
+          "--wide": `${place.width}px`,
+          translate: `${place.left}px ${place.top}px`,
+          maxBlockSize: place.maxHeight,
+          overflowY: place.maxHeight !== undefined ? "auto" : undefined,
+        }
+      : { visibility: "hidden" }
+  ) as CSSProperties;
   return createPortal(
     <div
       className="tour-layer"
+      data-volume={document.documentElement.dataset.volume}
       data-in-dialog={host ? "" : undefined}
       // A sheet clips everything inside it to its cut head; the top layer is
       // the way out that leaves the card inside the dialog's focus trap.
       popover={host ? "manual" : undefined}
       ref={attachLayer}
     >
+      {light && (
+        <Light
+          hole={light.hole}
+          sought={busy}
+          moves={!!moves}
+          use={view.step.kind === "do"}
+        />
+      )}
       {spot && (
         <div
           className="tour-spot"
@@ -739,65 +881,83 @@ export default function TourEngine({
       )}
       <section
         ref={card}
-        className="coach"
+        className="coach tour-card"
+        data-paint="snow"
         role="dialog"
         aria-modal="false"
         aria-busy={busy || undefined}
         aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
         data-anchor={view.step.anchor}
         data-across={place?.across ? "" : undefined}
+        data-level={place?.level ? "" : undefined}
         // From this height the title and the buttons both fit with text at twice
         // its size, and only the words between them scroll.
         data-limited={
           place?.maxHeight && place.maxHeight >= 128 ? "" : undefined
         }
+        data-moves={moves === "on" ? "" : undefined}
         aria-describedby={view.step.body ? bodyId : undefined}
         data-side={place?.side}
         style={cardStyle}
       >
-        {place?.arrow !== undefined && (
-          <i className="coach-arrow" style={{ left: place.arrow }} />
-        )}
         {!!reading?.track && (
           <span
             aria-hidden
-            className="coach-scroll"
+            className="tour-card__scroll"
             style={{ top: reading.top, height: reading.track }}
           >
             <i style={{ top: reading.offset, height: reading.length }} />
           </span>
         )}
         <section
-          className="coach-copy"
+          className="coach-copy tour-card__copy"
           ref={copy}
           aria-labelledby={reading ? titleId : undefined}
           tabIndex={reading ? 0 : undefined}
         >
-          <header className="coach-heading">
-            <h2 id={titleId} ref={heading} tabIndex={-1}>
+          <header className="tour-card__head">
+            <h2
+              className="tour-card__name"
+              id={titleId}
+              ref={heading}
+              tabIndex={-1}
+            >
               {view.step.title}
             </h2>
             <IconButton
+              className="tour-card__close"
               label={TOUR_COPY.close}
               variant="quiet"
               onClick={() => dispatch({ type: "close" })}
             >
-              <X size={16} aria-hidden />
+              <X size={20} aria-hidden />
             </IconButton>
           </header>
-          {view.step.body && <p id={bodyId}>{view.step.body}</p>}
+          {view.step.body && (
+            <p className="tour-card__say" id={bodyId}>
+              {view.step.body}
+            </p>
+          )}
         </section>
-        <footer className="coach-footer">
+        <footer className="coach-footer tour-card__foot">
           {of > 1 && (
-            <span id={positionId} className="coach-position">
+            <span id={positionId} className="coach-position tour-card__at">
               {TOUR_COPY.position(n, of)}
-              <span aria-hidden>
-                <i style={{ transform: `scaleX(${n / of})` }} />
+              <span className="tour-card__ticks" aria-hidden>
+                {Array.from({ length: of }, (_, i) => (
+                  <i
+                    // biome-ignore lint/suspicious/noArrayIndexKey: one tick for each step, in order
+                    key={i}
+                    data-on={i < n ? "" : undefined}
+                    data-here={i === n - 1 ? "" : undefined}
+                  />
+                ))}
               </span>
             </span>
           )}
           {view.back && (
             <Button
+              className="tour-card__act"
               variant="quiet"
               disabled={busy}
               onClick={() => dispatch({ type: "back" })}
@@ -809,7 +969,7 @@ export default function TourEngine({
             // Move only keyboard focus. A person always activates their
             // control themselves, including when it opens a real dialog.
             <Button
-              variant="quiet"
+              className="tour-card__act--go"
               disabled={busy}
               onClick={() => {
                 if (tour.overview) dispatch({ type: "skip" });
@@ -823,6 +983,7 @@ export default function TourEngine({
             </Button>
           ) : (
             <Button
+              className="tour-card__act--go"
               variant="primary"
               disabled={busy}
               onClick={() => dispatch({ type: "next" })}
@@ -832,6 +993,13 @@ export default function TourEngine({
           )}
         </footer>
       </section>
+      {light?.slat && !busy && !moves && (
+        <i
+          className="tour-light__slat"
+          aria-hidden="true"
+          style={{ clipPath: light.slat }}
+        />
+      )}
     </div>,
     host ?? document.body,
   );

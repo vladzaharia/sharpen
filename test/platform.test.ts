@@ -728,11 +728,14 @@ describe("a paused server", () => {
     joinView:
       "read; creates only the asker's own empty profile and ends run-out requests",
     joinRequests: "read; ends run-out requests",
+    forgetAsks:
+      "account deletion: the person's own ledgers, no server's records",
   };
   /** Gated, but a pause is a quiet no-op rather than an error. */
   const QUIET: Record<string, string> = {
     refreshEquipment:
       "a pool's notice is delivered again after the resume, not failed",
+    sharpenAdded: "a paused server gets no hello",
   };
   // Only the session directory can redeem or save these, even if the
   // server is active. The same no-write assertion applies below.

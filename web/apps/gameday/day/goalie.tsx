@@ -31,6 +31,7 @@ import {
   ASK_STOP,
   ASKING_TWO,
   askToo,
+  couldntLoad,
   findWho,
   NO_GOALIE,
   SAID_NO,
@@ -351,14 +352,19 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
                       ]
                     : [
                         {
-                          sign: MASK,
-                          // The words hold their place while the list loads, so the actions stay put.
+                          // The fact holds its place while the list loads, so the actions stay put.
+                          sign:
+                            ask.can || ask.failed ? (
+                              MASK
+                            ) : (
+                              <span className="rally-day__later">{MASK}</span>
+                            ),
                           text: ask.can ? (
                             `${can} can play`
+                          ) : ask.failed ? (
+                            couldntLoad("subs")
                           ) : (
-                            <span style={{ visibility: "hidden" }}>
-                              0 can play
-                            </span>
+                            <span className="rally-day__later">0 can play</span>
                           ),
                         },
                       ]),

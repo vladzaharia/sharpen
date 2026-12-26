@@ -26,12 +26,59 @@
   .rally-subs [data-dragging] .rally-subs__grip {
     cursor: grabbing;
   }
-  .rally-subs__who {
-    display: flex;
-    align-items: center;
-    gap: 16px;
+  /* When they are asked, as large as the sweater. */
+  .rally-subs__card {
+    position: relative;
+    box-sizing: border-box;
+    block-size: clamp(300px, 46dvh, 480px);
+    padding: 8px var(--layer-end) calc(var(--rise, 0px) + 20px)
+      var(--layer-start);
+    overflow: clip;
+    background: var(--paint);
+    color: var(--paint-ink);
+    container: rally-sub / size;
   }
-  .rally-subs__who > :last-child,
+  /* The pane beside the page: the colour runs from under its head to both edges. */
+  @media (min-width: 68.75em) {
+    .rally-subs__fill {
+      margin: calc(-15px - 100cqi * var(--tan)) calc(var(--layer-end) * -1) 0
+        calc(var(--layer-start) * -1);
+    }
+    .rally-subs__card {
+      block-size: clamp(340px, 54dvh, 560px);
+      padding-block-start: calc(15px + 100cqi * var(--tan));
+    }
+  }
+  .rally-subs__card > p {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    align-content: center;
+    block-size: 100%;
+    margin: 0;
+    font: 850 var(--t-lead) / 1 var(--heading);
+    font-stretch: 78%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 50%;
+  }
+  .rally-subs__card b {
+    font-size: min(44cqh, 34cqi);
+    font-stretch: 70%;
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    line-height: 0.86;
+  }
+  .rally-subs__card p > span {
+    margin-block-start: 6px;
+    font-size: min(3rem, 11cqi);
+  }
+  .rally-subs__card > .ui-sweater {
+    position: absolute;
+    inset-block-end: calc(var(--rise, 0px) + 6cqh);
+    inset-inline-end: var(--layer-end);
+    inline-size: min(46cqi, 76cqh);
+    block-size: auto;
+  }
   .rally-subs__do {
     flex: 1;
     min-inline-size: 0;

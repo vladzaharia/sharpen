@@ -146,7 +146,11 @@ export async function run(h, size) {
     });
     await t.page.goto(url("/g1"));
     await kim(t).click();
-    await measure(t, "saving", t.page.getByText("1 to send"));
+    await measure(
+      t,
+      "saving",
+      t.page.getByText(/^(1 mark waits for a signal|Sending 1 mark)$/),
+    );
     await t.context.close();
   }
   {

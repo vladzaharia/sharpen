@@ -40,7 +40,7 @@ The same thing looks and reads the same in every app. `scripts/check-one-form.mj
 - An answer is one joined control, In, Maybe, Out. Its words come from `src/core/answers.ts`, results ("Lost 2–3 OT") from `src/core/results.ts`.
 - `Place` heads a page: the name of its menu entry (`src/copy.ts`), one fact, one action at the end of the line. Its sign comes from `web/shell/meanings.ts`.
 - What one does and finishes is a `Task`, a yes or no a `ConfirmDialog`. The word is "Save"; a page of settings has the bar of `web/shell/save-bar.tsx`.
-- Empty: one fact without a period and one button. Failed: one strip, "Couldn't load games", with Try again, none on a refusal. Gone: "Drill not found" and the way to its list.
+- Empty: one fact without a period and one button. Failed: in Front Office a page names the thing, "Couldn't load games", with Try again, a refusal keeps the server's words, and one strip stands only where older content stays beneath it. Gone: "Drill not found" and the way to its list.
 - "Add <thing>" with a plus (`AddButton`, `AddAction`), Edit with a pencil, Share with the share sign. A session keeps "Schedule".
 - The way back is one arrow at the left of the title.
 

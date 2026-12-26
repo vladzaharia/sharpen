@@ -165,9 +165,9 @@ export function RulebookPage({
   }
   if (data.groups.length === 0)
     return (
-      <BookFrame {...stand} view="none" paint="steel">
+      <BookFrame {...stand} view="none" paint="accent">
         <Nothing
-          lines={["No rulebook", "yet"]}
+          lines={["No rulebook yet"]}
           says="An administrator turns one on."
         />
       </BookFrame>

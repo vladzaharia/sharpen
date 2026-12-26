@@ -66,6 +66,10 @@
       max-inline-size: none;
       overflow-wrap: anywhere;
     }
+    /* The line under the name says what is missing, so the name keeps its line. */
+    .office-teams__what {
+      display: none;
+    }
   }
   /* Too many columns for a laptop: the roles leave first, then what the team's pane also says.
      The table names the places its columns stand at. */

@@ -18,8 +18,8 @@ const listed = (page, text) => button(page, `Edit announcement ${text}`);
 // Writing is a sheet, or takes the side pane where there is one.
 const composer = (page) =>
   page
-    .getByRole("dialog", { name: "Announcement", exact: true })
-    .or(page.getByRole("region", { name: "Announcement", exact: true }));
+    .getByRole("dialog", { name: /^Announce(ment)?$/ })
+    .or(page.getByRole("region", { name: /^Announce(ment)?$/ }));
 
 /** Two authorized devices use the same game. The Workshop suite exercises
  * their real role grants and request ledger with the network blocked. */
@@ -172,6 +172,8 @@ export async function run(h, size) {
     if (!(await details(p).isVisible())) return;
     await p.keyboard.press("Escape");
     await details(p).waitFor({ state: "hidden" });
+    // The press on Details may have scrolled the page: the line stands at its top.
+    await p.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
   };
   const acknowledgements = await dismissals(page, h.origin, {
     guildId: h.guildId,
@@ -188,11 +190,11 @@ export async function run(h, size) {
   await h.noOverflow(captain, "Announce");
   await h.shot(captain, "announcement-add");
   await field.fill("    ");
-  await button(add, "Post").click();
+  await button(add, "Announce").click();
   await add.getByText("Use 1 to 300 characters.").waitFor();
   assert.equal(posts.length, 0);
   await field.fill(first);
-  await button(add, "Post").click();
+  await button(add, "Announce").click();
   if (phone) {
     const terms = page.getByRole("dialog", { name: "Accept the terms?" });
     assert.equal(
@@ -202,7 +204,7 @@ export async function run(h, size) {
     await button(terms, "Not now").click();
     assert.equal(await field.inputValue(), first);
     assert.equal(posts.length, 0);
-    await button(add, "Post").click();
+    await button(add, "Announce").click();
     await button(terms, "Accept and share").click();
   }
   await add.waitFor({ state: "hidden" });
@@ -306,7 +308,7 @@ export async function run(h, size) {
   await button(other, "Announce").click();
   const more = composer(other);
   await more.getByRole("textbox").fill(second);
-  await button(more, "Post").click();
+  await button(more, "Announce").click();
   await more.waitFor({ state: "hidden" });
   await menu(other, second).waitFor();
   const sends = posts.filter((p) => p.text === second);
@@ -373,10 +375,10 @@ export async function run(h, size) {
   await pane();
   await button(page, "Announce").click();
   await field.fill("Claim free Nitro https://spam.example");
-  await button(add, "Post").click();
+  await button(add, "Announce").click();
   await add.getByText("Remove threats or spam before sharing.").waitFor();
   await field.fill("Room 5 after all.");
-  await button(add, "Post").click();
+  await button(add, "Announce").click();
   await add.waitFor({ state: "hidden" });
   await page
     .getByRole("listitem")
@@ -456,7 +458,7 @@ export async function run(h, size) {
   await theirPane(other);
   await button(other, "Announce").click();
   await more.getByRole("textbox").fill("Use the west stairs.");
-  await button(more, "Post").click();
+  await button(more, "Announce").click();
   await more.waitFor({ state: "hidden" });
   await theirAway(other);
   await otherNotice.shows("Use the west stairs.");
@@ -470,7 +472,7 @@ export async function run(h, size) {
       json: { error: "Captains and Alternates only.", code: "not-captain" },
     }),
   );
-  await button(more, "Post").click();
+  await button(more, "Announce").click();
   await section.waitFor({ state: "hidden" });
   await more.waitFor({ state: "hidden" });
   assert.equal(await button(other, "Announce").count(), 0);

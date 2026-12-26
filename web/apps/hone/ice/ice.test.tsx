@@ -75,7 +75,7 @@ const ice: IceSession = {
   id: "a".repeat(32),
   kind: "stick-puck",
   startsAt,
-  endsAt: startsAt + 3600,
+  endsAt: startsAt + 3000,
   venue: "First Arena",
   surface: "South",
   going: false,
@@ -94,7 +94,7 @@ const preview: IcePreview = {
   clips: 3,
   credits: 6,
   payer: "player",
-  minutes: 60,
+  minutes: 50,
   duplicate: false,
 };
 const blue: IcePrint = { number: 0, color: 9, at: 37.95 };
@@ -471,7 +471,9 @@ describe("Open ice film", () => {
 
   it("gives the limit in place of a price when a session is too long", () => {
     const html = markup({ ...ice, long: true });
-    expect(html.match(/The limit is 65 minutes\./g)).toHaveLength(1);
+    expect(
+      html.match(/The limit is 55 minutes\. Choose a shorter session\./g),
+    ).toHaveLength(1);
     expect(html).toMatch(/aria-label="Analyze session" disabled/);
     expect(html).not.toMatch(/data-priced|Your credits/);
     expect(markup(ice)).not.toContain("The limit is");
@@ -495,7 +497,7 @@ describe("Open ice film", () => {
     expect(html).toContain("First Arena · South");
     expect(html).toContain('aria-current="true"');
     expect(recording(ice).time.replaceAll("\u00a0", " ")).toBe(
-      "Sun Jan 6, 8:30 PM – 9:30 PM PT",
+      "Sun Jan 6, 8:30 PM – 9:20 PM PT",
     );
     expect(markup(ice)).toContain("Analyze session");
     expect(markup({ ...ice, requestable: false })).not.toContain("Analyze");

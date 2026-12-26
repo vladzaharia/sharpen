@@ -7,6 +7,8 @@ export type BandProps = Omit<ComponentProps<"section">, "children"> & {
   quiet?: boolean;
   /** A list, a table or settings: one unpainted line, and the page starts at once. */
   low?: boolean;
+  /** The one way back, before the sign and the name. */
+  way?: ReactNode;
   /** Decorative: the words beside it speak. */
   sign?: ReactElement;
   name?: ReactNode;
@@ -24,6 +26,7 @@ export function Band({
   paint,
   quiet,
   low,
+  way,
   sign,
   name,
   fact,
@@ -39,6 +42,7 @@ export function Band({
   const painted = paintProps(paint, quiet);
   const line = (name || fact || action) && (
     <>
+      {way && <div className="ui-band__way">{way}</div>}
       {sign && (
         <span className="ui-band__sign" aria-hidden="true">
           {sign}

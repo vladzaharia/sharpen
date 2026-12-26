@@ -13,12 +13,17 @@ import {
   ADMINISTRATOR,
   CREATE_PRIVATE_THREADS,
   INSTALL_PERMISSIONS,
+  KNOWN_PERMISSIONS,
+  MENTION_EVERYONE,
   PIN_MESSAGES,
+  type RightsOn,
+  rightsFor,
   SEND_IN_THREADS,
   SEND_MESSAGES,
   VIEW_CHANNEL,
 } from "./install-permissions.ts";
 import type { Actor } from "./settings";
+import { FORUM, forumsKnown } from "./team/ticket/room";
 
 export { INSTALL_PERMISSIONS };
 
@@ -30,16 +35,107 @@ export interface ChannelOverwrite {
 }
 
 /** The bot's install link; with a guild it re-authorises the bot in that server only. */
-export function installUrl(applicationId: string, guildId?: string | null) {
+export function installUrl(
+  applicationId: string,
+  guildId?: string | null,
+  permissions = INSTALL_PERMISSIONS,
+) {
   const url = new URL("https://discord.com/oauth2/authorize");
   url.searchParams.set("client_id", applicationId);
   url.searchParams.set("scope", "bot applications.commands");
-  url.searchParams.set("permissions", INSTALL_PERMISSIONS.toString());
+  url.searchParams.set("permissions", permissions.toString());
   if (guildId) {
     url.searchParams.set("guild_id", guildId);
     url.searchParams.set("disable_guild_select", "true");
   }
   return url.toString();
+}
+
+/** The role Discord made for the bot when it was added. */
+const ownRole = (roles: GuildLists["roles"], applicationId: string) =>
+  roles.find((role) => role.tags?.bot_id === applicationId);
+
+/**
+ * The address that asks Discord for what this server needs, for a manager of it. Adding again
+ * replaces the role's rights, so it carries the install set, what is on and what the role holds
+ * now, also a right to ring everyone that the server gave by hand: its roles ring because of it.
+ * Null while the role cannot be read.
+ */
+export function allowUrl(
+  applicationId: string,
+  guildId: string,
+  roles: GuildLists["roles"] | null,
+  on: RightsOn,
+) {
+  const own = roles && ownRole(roles, applicationId);
+  if (!own) return null;
+  return installUrl(
+    applicationId,
+    guildId,
+    INSTALL_PERMISSIONS |
+      rightsFor(on) |
+      (BigInt(own.permissions) & (KNOWN_PERMISSIONS | MENTION_EVERYONE)),
+  );
+}
+
+/** What is on in a server that needs more than the install set, from what is stored. */
+export function rightsOn(core: Core, teamIds: readonly string[]): RightsOn {
+  const channel = (slotId: SlotId, teamId?: string) =>
+    channelOf(resolveChannel(core, slotId, teamId)) ||
+    storedChannel(core, slotId, teamId);
+  const forums = forumsKnown(core.storage);
+  return {
+    panel: !!channelOf(resolveChannel(core, "sharpening.panel")),
+    captains: [undefined, ...teamIds].some(
+      (teamId) => !!channelOf(resolveChannel(core, "team.captains", teamId)),
+    ),
+    forum: [
+      channel("team.games"),
+      ...teamIds.map((teamId) => channel("team.channel", teamId)),
+    ].some((id) => !!id && forums.includes(id)),
+  };
+}
+
+/**
+ * The roles the bot cannot ring: not open to being mentioned, and the bot may not ring
+ * everyone. It is never asked for that right.
+ */
+export function silentRoles(
+  roles: GuildLists["roles"],
+  guildId: string,
+  applicationId: string,
+) {
+  const own = ownRole(roles, applicationId);
+  const held = [guildId, own?.id];
+  const granted = roles
+    .filter((role) => held.includes(role.id))
+    .reduce((all, role) => all | BigInt(role.permissions), 0n);
+  if (granted & (MENTION_EVERYONE | ADMINISTRATOR)) return [];
+  return roles.filter((role) => !role.mentionable).map((role) => role.id);
+}
+
+/** Who reads a channel, by roles: everyone, or the roles let in by name. */
+export function channelReaders(
+  guildId: string,
+  roles: { id: string; permissions: string }[],
+  overwrites: ChannelOverwrite[],
+) {
+  const everyone = canViewChannel(
+    channelPermissions(guildId, "0", [], roles, overwrites),
+  );
+  return {
+    everyone,
+    roleIds: everyone
+      ? []
+      : overwrites
+          .filter(
+            (o) =>
+              o.type === 0 &&
+              o.id !== guildId &&
+              (BigInt(o.allow) & VIEW_CHANNEL) === VIEW_CHANNEL,
+          )
+          .map((o) => o.id),
+  };
 }
 
 export function channelPermissions(
@@ -102,7 +198,12 @@ type ChannelInfo = {
 type GuildRole = { id: string; permissions: string };
 /** Text and announcement channels take posts and pins; private threads need a text channel. */
 const slotTypes = (slotId: SlotId) =>
-  SLOT_REGISTRY[slotId].needs === "thread" ? [0] : [0, 5];
+  SLOT_REGISTRY[slotId].needs === "thread"
+    ? [0]
+    : // A forum takes one post a game: only the two channels game posts go to.
+      slotId === "team.channel" || slotId === "team.games"
+      ? [0, 5, FORUM]
+      : [0, 5];
 
 /** Whether a channel Discord returned can serve the slot in this server. */
 export const channelFits = (
@@ -124,7 +225,13 @@ type Choice = { id: string; name: string };
 /** A server's channels and roles as Discord lists them. */
 export type GuildLists = {
   channels: (ChannelInfo & Choice)[];
-  roles: (GuildRole & Choice & { managed?: boolean; color?: number })[];
+  roles: (GuildRole &
+    Choice & {
+      managed?: boolean;
+      color?: number;
+      mentionable?: boolean;
+      tags?: { bot_id?: string };
+    })[];
 };
 /** Null is a list Discord will not give just now. */
 export type KnownLists = {
@@ -151,11 +258,11 @@ export function guildChoices(
 ) {
   if (!channels || !guildRoles) return null;
   const choice = ({ id, name }: Choice) => ({ id, name });
-  return {
-    channels: channels
+  const offered = (...types: number[]) =>
+    channels
       .filter(
         (channel) =>
-          (channel.type === 0 || channel.type === 5) &&
+          types.includes(channel.type) &&
           (manager ||
             canViewChannel(
               channelPermissions(
@@ -167,7 +274,11 @@ export function guildChoices(
               ),
             )),
       )
-      .map(choice),
+      .map(choice);
+  return {
+    channels: offered(0, 5),
+    /** Offered only where game posts go. */
+    forums: offered(FORUM),
     roles: guildRoles.filter((role) => roleFits(role, guildId)).map(choice),
   };
 }
@@ -323,7 +434,11 @@ export async function botChannelPermissions(
 }
 
 /** The permissions a slot needs and the bot does not have, as Discord names them. */
-export const lackingPermissions = (slotId: SlotId, granted: bigint) =>
+export const lackingPermissions = (
+  slotId: SlotId,
+  granted: bigint,
+  forum = false,
+) =>
   (
     [
       [VIEW_CHANNEL, "View Channel"],
@@ -332,7 +447,12 @@ export const lackingPermissions = (slotId: SlotId, granted: bigint) =>
             [CREATE_PRIVATE_THREADS, "Create Private Threads"],
             [SEND_IN_THREADS, "Send Messages in Threads"],
           ] as const)
-        : ([[SEND_MESSAGES, "Send Messages"]] as const)),
+        : forum
+          ? ([
+              [SEND_MESSAGES, "Create Posts"],
+              [SEND_IN_THREADS, "Send Messages in Threads"],
+            ] as const)
+          : ([[SEND_MESSAGES, "Send Messages"]] as const)),
       ...(SLOT_REGISTRY[slotId].needs === "pin"
         ? ([[PIN_MESSAGES, "Pin Messages"]] as const)
         : []),
@@ -361,6 +481,11 @@ export function knownSlotHealth(
     "unknown"
   );
 }
+
+/** A forum: start a post, and reply in it. */
+export const hasForumPermissions = (granted: bigint) =>
+  hasPostPermissions(granted) &&
+  (granted & SEND_IN_THREADS) === SEND_IN_THREADS;
 
 /**
  * The one answer to whether a slot works, for the effective channel it resolves to; Settings,
@@ -397,8 +522,10 @@ export async function slotHealth(
       state = "missing";
     } else {
       const needs = SLOT_REGISTRY[slotId].needs;
-      const allowed =
-        needs === "thread"
+      const forum = channel?.type === FORUM;
+      const allowed = forum
+        ? hasForumPermissions
+        : needs === "thread"
           ? hasThreadPermissions
           : needs === "pin"
             ? hasPanelPermissions
@@ -408,7 +535,8 @@ export async function slotHealth(
         : allowed(granted)
           ? "ok"
           : "cant-post";
-      if (state === "cant-post") lacks?.(lackingPermissions(slotId, granted));
+      if (state === "cant-post")
+        lacks?.(lackingPermissions(slotId, granted, forum));
     }
   } catch (error) {
     if (
@@ -420,4 +548,36 @@ export async function slotHealth(
   }
   core.storage.kv.put(known, state);
   return state;
+}
+
+/** What the dashboard's last step checks in Discord: who else reads each team's channel, which roles cannot be rung, and the address that asks for more. */
+export function setupReach(
+  applicationId: string,
+  guildId: string,
+  lists: GuildLists,
+  places: { channelId: string | null }[],
+  on: RightsOn,
+) {
+  const bots = new Set(
+    lists.roles.filter((role) => role.managed).map((role) => role.id),
+  );
+  const reach: Record<string, { everyone: boolean; roleIds: string[] }> = {};
+  for (const { channelId } of places) {
+    const channel = lists.channels.find((found) => found.id === channelId);
+    if (!channel) continue;
+    const readers = channelReaders(
+      guildId,
+      lists.roles,
+      channel.permission_overwrites ?? [],
+    );
+    reach[channel.id] = {
+      everyone: readers.everyone,
+      roleIds: readers.roleIds.filter((id) => !bots.has(id)),
+    };
+  }
+  return {
+    reach,
+    silent: silentRoles(lists.roles, guildId, applicationId),
+    allow: allowUrl(applicationId, guildId, lists.roles, on),
+  };
 }

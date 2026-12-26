@@ -10,7 +10,13 @@ import {
   everythingView,
 } from "../discord/views/everything";
 import { NEXT_HANDLERS, nextView } from "../discord/views/next";
-import { answerTo, four, guildOf, plusTeams } from "../discord/views/private";
+import {
+  answerTo,
+  four,
+  guildOf,
+  plusTeams,
+  under,
+} from "../discord/views/private";
 import { CHANGE_HANDLERS } from "../discord/views/what-changed";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
@@ -19,6 +25,11 @@ import type { Actor } from "../settings";
 import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { APPEAL_HANDLERS } from "./appeal-discord";
 import { takeAnswer } from "./captain/answers";
+import { openAdd } from "./captain/games";
+import { HANDOVER_HANDLERS } from "./captain/handover";
+import { playersOf } from "./captain/players";
+import { QUESTION_HANDLERS } from "./captain/question";
+import { teamWords, WORD_HANDLERS } from "./captain/words";
 import { DM_DAY_HANDLERS } from "./captain-day";
 import {
   type CardGame,
@@ -87,7 +98,7 @@ import {
   rulesCommand,
   rulesComponent,
 } from "./rules/discord";
-import { scheduleAlert } from "./schedule-alerts";
+import { DM_SCHEDULE_HANDLERS, scheduleAlert } from "./schedule-alerts";
 import { lineupSettings } from "./smartmatch/method";
 import {
   filmHandler,
@@ -99,6 +110,7 @@ import {
 import { DM_CAPTAIN_HANDLERS } from "./sub-captain";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
 import { DM_FINAL_HANDLERS } from "./ticket/captain";
+import { DM_WANTS_HANDLERS } from "./wants";
 import { people } from "./whos-in";
 
 export {
@@ -121,7 +133,9 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
       ROOM_HANDLERS[action] ??
       GAME_EXTRAS_HANDLERS[action] ??
       MANAGE_HANDLERS[action] ??
-      SUB_HANDLERS[action];
+      SUB_HANDLERS[action] ??
+      WORD_HANDLERS[action] ??
+      QUESTION_HANDLERS[action];
     if (!handler) throw unknownControl();
     return handler(context);
   },
@@ -133,7 +147,11 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     )
       return alertManage(context);
     if (context.target.action === "retry") return alertRetry(context);
-    if (["sched-use", "sched-keep"].includes(context.target.action ?? ""))
+    if (
+      ["sched-use", "sched-keep", "sched-all"].includes(
+        context.target.action ?? "",
+      )
+    )
       return scheduleAlert(context);
     if (["use-sheet", "keep-mine"].includes(context.target.action ?? ""))
       return alertSheet(context);
@@ -150,6 +168,7 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
         "dismiss",
         "dismiss-submit",
         "appeal-sent",
+        "pull",
       ].includes(context.target.action ?? "")
     )
       return disciplineAlert(context);
@@ -292,12 +311,50 @@ function forOthers(context: TeamContext) {
   );
 }
 
+/** Add a game or practice: the form at once for one team, the teams first for more. */
+const ownGame: TeamHandler = (context) => {
+  const teams = written(context.core, context.actor);
+  const [only, ...more] = teams;
+  if (only && !more.length)
+    return openAdd({
+      ...context,
+      target: { ...context.target, subject: only.id },
+    });
+  return answerTo(
+    context,
+    view({
+      body: [
+        text("### Add a game or practice"),
+        row(
+          teams.slice(0, 4).map((team) =>
+            press("open", `tm:game:${team.id}:add`, {
+              label: team.name,
+              look: "plain",
+            }),
+          ) as unknown as Parameters<typeof row>[0],
+        ),
+      ],
+      ways: under(context, "everything"),
+    }),
+  );
+};
+
+const teamPlayers: TeamHandler = (context) =>
+  playersOf(context, written(context.core, context.actor));
+
 const ownViews = (
   context: TeamContext,
 ): Partial<Record<string, TeamHandler>> => {
   const rules: TeamHandler = (own) =>
     answerTo(own, rulebooks(own.core, own.dm).open());
-  if (context.dm) return { ...DM_HANDLERS, rules };
+  if (context.dm) {
+    const { handover, ...rest } = DM_HANDLERS;
+    return {
+      ...rest,
+      rules,
+      ...(written(context.core, context.actor).length && { handover }),
+    };
+  }
   return {
     ...ME_HANDLERS,
     rules,
@@ -305,7 +362,17 @@ const ownViews = (
       if (!own.core.profileCard) throw unknownControl();
       return answerTo(own, own.core.profileCard());
     },
-    ...(written(context.core, context.actor).length && { manage }),
+    ...(written(context.core, context.actor).length && {
+      manage,
+      "own-game": ownGame,
+      "team-words": (own: TeamContext) =>
+        teamWords(
+          own,
+          written(own.core, own.actor).map((team) => team.id),
+        ),
+      players: teamPlayers,
+      handover: HANDOVER_HANDLERS.handover,
+    }),
   };
 };
 /** The private place: the same handlers in a server and in a direct message. */
@@ -347,7 +414,15 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...ROOM_HANDLERS,
   ...DM_SUB_HANDLERS,
   ...DM_CAPTAIN_HANDLERS,
+  ...HANDOVER_HANDLERS,
+  ...DM_WANTS_HANDLERS,
+  "handover-lines": (context) =>
+    (SCOPE_HANDLERS.game as TeamHandler)({
+      ...context,
+      target: { ...context.target, action: "lineup" },
+    }),
   ...DM_DAY_HANDLERS,
+  ...DM_SCHEDULE_HANDLERS,
   ...PREFS_HANDLERS,
   ...VIEW_HANDLERS,
   "no-thanks": noThanks,

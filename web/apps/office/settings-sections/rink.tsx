@@ -210,6 +210,7 @@ export function RinkSchedules({
         <LoadingRows what="the rink schedule" rows={3} />
       ) : query.error ? (
         <FailedRead
+          strip
           what="the rink schedule"
           error={query.error}
           retry={() => void query.refetch()}

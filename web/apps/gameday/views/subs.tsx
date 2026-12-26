@@ -3,15 +3,16 @@ import { ChevronDown, ChevronUp, Phone } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   AddButton,
-  Facts,
   Foot,
   Group,
   IconButton,
   ListRow,
   Plate,
   RowList,
+  Sweater,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { paintProps } from "../../../../packages/ui/src/paint";
 import { Slab } from "../../../../packages/ui/src/slab";
 import {
   ASK_AWAY,
@@ -30,6 +31,7 @@ import {
   subMoved,
   subRemove,
 } from "../../../../src/copy";
+import { type Look, lookOf } from "../../../parts/season/look";
 import { Task } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
 import {
@@ -268,6 +270,7 @@ export default function Subs({ team, guild }: ViewProps) {
           sub={open}
           guild={guild}
           team={team.id}
+          look={lookOf(team, true)}
           onClose={selected.close}
           onRemove={() => remove(open)}
         />
@@ -281,12 +284,14 @@ function Person({
   sub,
   guild,
   team,
+  look,
   onClose,
   onRemove,
 }: {
   sub: ListedSub;
   guild: string;
   team: string;
+  look: Look;
   onClose: () => void;
   onRemove: () => void;
 }) {
@@ -296,6 +301,7 @@ function Person({
     <Task
       {...SHARED}
       title={sub.name}
+      paint={look.hero}
       onClose={onClose}
       footer={
         <Foot className="rally-subs__do">
@@ -322,18 +328,17 @@ function Person({
         </Foot>
       }
     >
-      <div className="rally-subs__who">
-        <Plate number={sub.numeral} size={56} />
-        <Facts
-          items={[
-            {
-              text:
-                POSITION_NAMES[sub.position as keyof typeof POSITION_NAMES] ??
-                sub.position,
-            },
-            { text: `Asked ${ordinal(sub.place)}` },
-          ]}
-        />
+      <div className="layer-fill rally-subs__fill">
+        <div className="rally-subs__card" {...paintProps(look.hero)}>
+          <p>
+            Asked <b>{ordinal(sub.place)}</b>{" "}
+            <span>
+              {POSITION_NAMES[sub.position as keyof typeof POSITION_NAMES] ??
+                sub.position}
+            </span>
+          </p>
+          <Sweater number={sub.numeral} name={sub.name} colors={look.dark} />
+        </div>
       </div>
       {sure && (
         <ConfirmDialog

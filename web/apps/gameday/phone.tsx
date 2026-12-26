@@ -5,7 +5,7 @@ import { ApiError, embedded, get, openOutside, post } from "../../client";
 import { showPhone } from "../../profile-phone";
 import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
 import { Styles } from "../../shell/styles";
-import { Button, Form, TextField, toast } from "../../ui";
+import { Button, Failure, Form, TextField, toast } from "../../ui";
 import styles from "./contact.css?url";
 
 /**
@@ -110,6 +110,7 @@ export function PhoneRow({
   const {
     contact,
     setContact,
+    failed,
     again: readAgain,
   } = useContact(guild, team, personId);
   const [editing, setEditing] = useState(false);
@@ -137,22 +138,32 @@ export function PhoneRow({
       }}
     />
   ) : (
+    // The row keeps its height while the number is read.
     <p className="rally-contact__line">
-      <Smartphone aria-hidden />
-      <span>
-        {read.phone && <b>{showPhone(read.phone)}</b>}
-        {read.discordName && <small>@{read.discordName}</small>}
-      </span>
       {contact && (
-        <Button
-          className="rally-contact__edit"
-          onClick={() => setEditing(true)}
-        >
-          {read.phone ? "Edit" : "Add number"}
-        </Button>
+        <>
+          <Smartphone aria-hidden />
+          <span>
+            {read.phone ? <b>{showPhone(read.phone)}</b> : "No number"}
+            {read.discordName && <small>@{read.discordName}</small>}
+          </span>
+          <Button
+            className="rally-contact__edit"
+            onClick={() => setEditing(true)}
+          >
+            Edit
+          </Button>
+        </>
       )}
     </p>
   );
+  if (failed)
+    return (
+      <div className="rally-contact" data-failed="">
+        <Styles href={styles} />
+        <Failure what="contact" retry={readAgain} />
+      </div>
+    );
   if (blocked)
     return (
       <div className="rally-contact" data-ready="">

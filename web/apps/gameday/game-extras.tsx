@@ -51,6 +51,9 @@ function GameEvents({ game }: { game: Game }) {
           ))}
         </RowList>
       )}
+      {!events.rows.length && !events.denied && !events.failure && (
+        <p>No team events</p>
+      )}
       <EventNotes events={events} />
     </Group>
   );

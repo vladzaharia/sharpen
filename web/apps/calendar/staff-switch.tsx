@@ -1,19 +1,28 @@
-import { Slab } from "../../../packages/ui/src/slab";
+import { createContext } from "react";
+import { Slab, type SlabOption } from "../../../packages/ui/src/slab";
 import { filterCount } from "./kinds";
 import type { CalendarFilters } from "./model";
 
-type View = "all" | "asks" | "events";
+type View = "mine" | "all" | "asks" | "events";
+
+/** Whether the page has the staff's switch, so that its filter has the same choices. */
+export const Staff = createContext(false);
+
+const OPTIONS: Record<View, SlabOption<View>> = {
+  mine: { value: "mine", label: "My plans" },
+  all: { value: "all", label: "All events" },
+  asks: { value: "asks", label: "No reply" },
+  events: { value: "events", label: "Team events" },
+};
 
 const view = ({ mode, types, include }: CalendarFilters): View =>
   types.length === 1 && include?.length && !include.includes("game")
     ? "events"
-    : mode === "asks"
-      ? "asks"
-      : "all";
+    : mode;
 
 /** What the filter button counts: not what the switch already shows. */
 export const staffCount = (filters: CalendarFilters) =>
-  filterCount(filters) - (view(filters) === "all" ? 0 : 1);
+  filterCount(filters) - (["mine", "all"].includes(view(filters)) ? 0 : 1);
 
 /** The filters of a view: the chosen types that it can show are kept. */
 export function viewFilters(
@@ -35,32 +44,38 @@ export function viewFilters(
   }
   return {
     ...filters,
-    mode: next === "asks" ? "asks" : "mine",
+    mode: next,
     // Nothing but a team's plans waits for a reply.
     types: next === "asks" ? types.filter((type) => type === "team") : types,
     include,
   };
 }
 
-/** A team's staff choose among all of it, what waits for players, and events. */
+/** A team's staff choose among all plans, what waits for players, and events.
+ * Public ice is chosen in the filter, and the first choice then says so. */
 export function StaffSwitch({
   filters,
+  inFilter,
   apply,
 }: {
+  /** Among the filter's choices, with public ice beside the plans when there is some. */
+  inFilter?: { ice: boolean };
   filters: CalendarFilters;
   apply(next: CalendarFilters): void;
 }) {
+  const value = view(filters);
+  const first: View[] = inFilter?.ice
+    ? ["mine", "all"]
+    : [value === "all" ? "all" : "mine"];
   return (
     <Slab
-      views
-      label="Show"
-      options={[
-        { value: "all", label: "All" },
-        { value: "asks", label: "No reply" },
-        { value: "events", label: "Events" },
-      ]}
-      value={view(filters)}
-      onChange={(next) => apply(viewFilters(filters, next as View))}
+      views={!inFilter}
+      label={inFilter ? "Whose" : "Show"}
+      options={[...first, "asks" as const, "events" as const].map(
+        (one) => OPTIONS[one],
+      )}
+      value={value}
+      onChange={(next) => apply(viewFilters(filters, next))}
     />
   );
 }

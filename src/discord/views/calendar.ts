@@ -22,6 +22,7 @@ import type { Answer } from "../../team/availability";
 import { type CardGame, GAME_SQL, versus } from "../../team/card";
 import type { TeamContext, TeamHandler } from "../../team/discord-controls";
 import { askSpots, atStake } from "../../team/game-discord";
+import { joinUnder } from "../../team/join-discord";
 import { SKIP_GAMES } from "../../team/my-games";
 import { withOffer } from "../../team/offer-discord";
 import { answerWithOffer, type ShownOffer } from "../../team/offer-store";
@@ -256,12 +257,18 @@ export function calendarView(context: TeamContext, done?: string, page = 0) {
   const mine = seat(context);
   const ways = four(context, "calendar");
   const ahead = mine ? listed(context, mine) : [];
-  if (!mine)
+  if (!mine) {
+    const join = joinUnder(context);
     return view({
       done,
-      body: [text("### No team here yet, so no next game")],
+      body: [
+        text("### No team here yet, so no next game"),
+        ...(join.say ? [text(join.say)] : []),
+        ...(join.button ? [row([join.button])] : []),
+      ],
       ways,
     });
+  }
   const trips = tripList(context, mine, page);
   const timeAway = press("open", idOf(context, "away"), { label: "Time away" });
   if (!ahead.length)
