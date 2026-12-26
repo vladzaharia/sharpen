@@ -19,13 +19,15 @@ FEWEST_CLIPS = 12  # The search ends while this many can still be rendered.
 # The rest of the search beside the looks, as a share of them, until a film minute is timed.
 _BESIDE = 0.65
 _MINUTES = 10  # The last film minutes tell the speed.
-# Ranking, as processor/screening.py does it: three calls of four windows of 8 s go at once,
-# and a pair of calls starts only with 135 s ahead of it (reviewer/screen_providers.py).
-_PAIR, _WAVE_FILM = 135, 3 * 4 * 8
+# Ranking, as processor/screening.py does it: three calls of four windows of 8 s go at once.
+_WAVE_FILM = 3 * 4 * 8
 # One wave. None is ranked before the search ends, so there is none to measure.
 _WAVE = 30
-# The search takes this much longer for the recording beside it: on two processors, on more.
-_SHARE_TWO, _SHARE_MORE = 1.3, 1.2
+# Seconds a film minute that the recording beside it costs the search: on two processors,
+# on more.
+_RECORDING_TWO, _RECORDING_MORE = 101, 40
+# Under this many pictures a second, looks 3.75 a second can be too far apart to follow.
+_SLOWS_FPS = 23.9
 # The least and most from one look to the next that the replay can follow.
 _NEAR, _FAR = 0.099999, 0.300001
 
@@ -37,7 +39,7 @@ def last(export_by: float, clips: int) -> float:
 
 def ranking(seconds: float) -> float:
     """The time to leave for ranking `seconds` of the game."""
-    return _PAIR + math.ceil(seconds / _WAVE_FILM) * _WAVE
+    return math.ceil(seconds / _WAVE_FILM) * _WAVE
 
 
 class Pace:
@@ -80,9 +82,10 @@ class Pace:
         """
         now = self.clock()
         self.beside = bool(beside)
-        share = 1.0 if not beside else _SHARE_TWO if beside <= 2 else _SHARE_MORE
         if look is not None:
-            need = share * 1.1 * (1 + _BESIDE) * look * self.film * RATES[0]
+            need = 1.1 * (1 + _BESIDE) * look * self.film * RATES[0]
+            if beside:
+                need += self.film / 60 * (_RECORDING_TWO if beside <= 2 else _RECORDING_MORE)
             if now + need + self._ranking(self.film) > self.full:
                 self.rate = RATES[-1]
         self._mark = now, 0.0
@@ -113,10 +116,13 @@ class Pace:
 
     def rates(self, fps: float) -> tuple[float, ...]:
         """What a source must be decoded for: the rate in use and any it may drop to."""
-        # Under 23.976 pictures a second, looks 3.75 a second can be too far apart to follow.
-        if fps < 23.9:
+        if fps < _SLOWS_FPS:
             return RATES[:1]
         return (_FILL,) if self.floor else (RATES[0], _FILL)
+
+    def rate_of(self, fps: float) -> float:
+        """Looks a second at a source of `fps` pictures."""
+        return RATES[0] if fps < _SLOWS_FPS else self.rate
 
     def looks(
         self, film: Iterator[tuple[int, Any]], tick: float, rates: tuple[float, ...]

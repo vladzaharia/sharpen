@@ -230,10 +230,11 @@ def collect(
             def searched(
                 seconds: float, before: float = looked, one: Numbers | None = reading
             ) -> None:
-                # The pace goes down before numbers are given up, and film searched beside
-                # the recording says nothing of the rest.
-                if one is not None and (pace is None or (pace.floor and not pace.beside)):
-                    one.searched(before + seconds, film)
+                if one is not None:
+                    # The pace goes down before numbers are given up, and film searched
+                    # beside the recording says nothing of the rest.
+                    steady = pace is None or (pace.floor and not pace.beside)
+                    one.searched(before + seconds, film, steady=steady)
                 if pace is not None:
                     pace.searched(before + seconds)
 
@@ -265,7 +266,8 @@ def collect(
     context.apply(included, proposals)
     report = _coverage_us(spans, full, count)
     if pace is not None:
-        report["sampleHz"] = pace.rate  # Where the search ended up.
+        # Where the search ended up.
+        report["sampleHz"] = min((pace.rate_of(s.fps) for s in included), default=pace.rate)
         if unseen:
             report["cut"] = min(unseen)[1] / US
     return report, proposals

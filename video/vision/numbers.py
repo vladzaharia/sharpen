@@ -126,19 +126,23 @@ class Numbers:
             return None
         return {box: said for box, said in found.items() if said is not None}
 
-    def searched(self, done: float, film: float) -> None:
+    def searched(self, done: float, film: float, *, steady: bool = True) -> None:
         """How much of the job's film is looked at. Reading never costs the search its end:
         once the rest of the film alone, without reading, takes all the time that is left,
-        no more is read. Told only of film searched at the slowest pace, with nothing
-        else made beside it.
+        no more is read. Judged only from film searched while `steady`: at the slowest
+        pace, with nothing else made beside it.
         """
         if self.failed or self.stopped or _until == math.inf:
             return
         now = time.monotonic()
-        if self._began is None:
+        if not steady:
+            self._began = None
+        elif self._began is None:
             self._began = now, done, self._spent
-        start, first, spent = self._began
         if now < _until:
+            if self._began is None:
+                return
+            start, first, spent = self._began
             if done - first < _MEASURED:
                 return
             # The finders go on while one of them would be reading.

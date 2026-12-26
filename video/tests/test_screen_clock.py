@@ -221,9 +221,9 @@ class ScreenClockTests(TestCase):
         order = screened("own", 40, seconds=28 * 60)
         with patch("processor.job.numbers.finish_by") as until:
             self.searched_beside(order, "awaited")
-        # Off the window: delivery, the record, a pair, the ranking's own room, 12 clips
-        # of 9 s and the 18 waves of 28 minutes.
-        after = 150 + 120 + 195 + 330 + 12 * 9 + 135 + 18 * 30
+        # Off the window: delivery, the record, a pair, the room the last wave needs, 12
+        # clips of 9 s and the 18 waves of 28 minutes.
+        after = 150 + 120 + 195 + 330 + 12 * 9 + 18 * 30
         until.assert_any_call(ORIGIN + 10800 - after)
 
     def test_the_recording_starts_after_the_blank_looks_and_is_awaited(self) -> None:
@@ -232,8 +232,8 @@ class ScreenClockTests(TestCase):
         self.assertEqual(seen, ["timed", "started", True, True])
 
     def test_a_recording_that_would_cost_clips_is_awaited_after_the_ranking(self) -> None:
-        # 40 clips and one wave need 525 s; the window leaves the search 450 s.
-        order = {**screened("own", 40, seconds=8), "windowSeconds": 600}
+        # 40 clips and four waves need 480 s; the window leaves the search 450 s.
+        order = {**screened("own", 40, seconds=304), "windowSeconds": 600}
         seen, end = self.searched_beside(order, "ranked")
         self.assertEqual(seen, ["timed", "started", True, True])
         # The record still has its room: the delivery and 120 s come off the window.

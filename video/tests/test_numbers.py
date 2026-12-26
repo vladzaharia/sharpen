@@ -269,7 +269,9 @@ class NumberTests(unittest.TestCase):
             reader.ask(PICTURE.copy(), some, some, lambda *_: None)
         self.assertEqual((reader.failed, reader.read_upto()), (True, 5.0))
 
-    def reads(self, film: float, look: float, crops: float) -> numbers.Numbers:
+    def reads(
+        self, film: float, look: float, crops: float, steady: bool = True
+    ) -> numbers.Numbers:
         """A film's search on a given clock, five looks a second."""
         clock = [0.0]
 
@@ -287,7 +289,7 @@ class NumberTests(unittest.TestCase):
                 clock[0] += look
                 reader.at = i / 5
                 reader.look(PICTURE.copy(), [BOX], [BOX])
-                reader.searched(i / 5, film)
+                reader.searched(i / 5, film, steady=steady)
         self.took = clock[0]
         return reader
 
@@ -305,6 +307,10 @@ class NumberTests(unittest.TestCase):
         # With more finders a second of reading holds the search up by less.
         with patch.object(numbers, "FINDERS", 4):
             self.assertAlmostEqual(self.reads(600, 0.3, 0.1).read_upto() or 0, 10.2)
+        # Beside the recording only the end itself counts.
+        numbers.finish_by(120)
+        self.assertAlmostEqual(self.reads(600, 0.2, 0.1, steady=False).read_upto() or 0, 80.2)
+        numbers.finish_by(1000)
         # The search alone is too long already.
         self.assertAlmostEqual(self.reads(600, 0.5, 0.1).read_upto() or 0, 10.2)
 
