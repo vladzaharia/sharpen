@@ -123,6 +123,12 @@ export async function run(h, size) {
       "Contact load keeps the page still",
     );
     await t.context.setOffline(true);
+    // The shell's strip takes its room under the header once. The button holds from there on.
+    await t.page
+      .getByRole("status")
+      .filter({ hasText: "No signal." })
+      .waitFor();
+    const unsignalled = await h.placed(button);
     await button.click();
     await t.page
       .getByRole("dialog", { name: /Remove Kim/ })
@@ -130,7 +136,7 @@ export async function run(h, size) {
       .click();
     await t.page.getByText("Not saved").waitFor();
     assert.equal(await button.isDisabled(), true, "it looks disabled");
-    assert.deepEqual(await h.placed(button), before, "the page holds");
+    assert.deepEqual(await h.placed(button), unsignalled, "the page holds");
     await shot(t, "remove-offline");
     await t.context.close();
   }
