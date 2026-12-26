@@ -584,6 +584,10 @@ import { lineupSettings } from "./team/smartmatch/method";
 import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
 import {
+  forgetOldHandovers,
+  oldHandoversWake,
+} from "./team/captain/handover-store";
+import {
   forgetOldQuestions,
   oldQuestionsWake,
 } from "./team/captain/question-store";
@@ -12210,6 +12214,7 @@ export class Workshop extends DurableObject<Env> {
     if (!teamBroken({ storage: this.ctx.storage })) {
       forgetOldTrips(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
       forgetOldQuestions(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+      forgetOldHandovers(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
     }
     forgetOldMarks(this.ctx.storage.kv, Date.now());
     if (!teamBroken({ storage: this.ctx.storage }))
@@ -13670,6 +13675,7 @@ export class Workshop extends DurableObject<Env> {
     return [
       trips === null ? undefined : trips * 1000,
       oldQuestionsWake(this.ctx.storage.sql),
+      oldHandoversWake(this.ctx.storage.sql),
     ].flatMap((at) => (at === undefined ? [] : [Math.max(now + 100, at)]));
   }
   private oldMarksDue(now: number): number[] {

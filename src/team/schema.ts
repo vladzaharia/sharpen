@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
+import { handoverSchema } from "./captain/handover-store";
 import { initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
 import { initForgotten } from "./coaching/forgotten";
@@ -2408,6 +2409,12 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           PRIMARY KEY (question_id, person_id)
         )`,
       );
+    },
+  },
+  {
+    name: "team-0098-captain-handover",
+    run(sql) {
+      handoverSchema(sql);
     },
   },
 ];

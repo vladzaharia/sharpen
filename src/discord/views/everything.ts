@@ -35,6 +35,7 @@ const VIEWS = [
     team: true,
   },
   { value: "manage", label: "Manage", emoji: "settings", team: true },
+  { value: "handover", label: "Hand over", emoji: "rank_a", team: true },
 ] as const;
 const lastKey = (context: TeamContext) => `views:${context.actor.id}`;
 const lastUsed = (context: TeamContext) =>
