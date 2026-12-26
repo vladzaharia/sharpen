@@ -226,11 +226,11 @@ function builtScenes() {
 }
 
 const scenes = values.list ? [] : builtScenes();
-// The built side shows the repository's artwork, under the plain name and under an uploaded one.
+// The built side shows the pictures that are uploaded, which carry the outline, under the plain name and under an uploaded one.
 const folder = join(root, "assets/emojis");
 const art = Object.fromEntries(
   readdirSync(folder)
-    .sort((a, b) => a.endsWith(".svg") - b.endsWith(".svg"))
+    .sort((a, b) => a.endsWith(".png") - b.endsWith(".png"))
     .map((name) => [name.replace(/\.\w+$/, ""), url(join(folder, name))]),
 );
 const browser =
