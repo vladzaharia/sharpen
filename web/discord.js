@@ -25,7 +25,7 @@ async function authorize() {
 const noticeStyle = `
 .discord-notice { --rise: calc(100vw * var(--tan, .0875)); position: fixed; z-index: 60; inset: auto 0 var(--app-nav-clearance, var(--notice-foot, 0px)); box-sizing: border-box; width: auto; max-width: none; margin: 0; border: 0; padding: calc(var(--rise) + 5px) 0 0; overflow: hidden; background: #000; color: #000; clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%); }
 .discord-notice::before { content: ""; position: absolute; inset: 0; background: #f3f7f8; clip-path: polygon(0 calc(var(--rise) + 5px), 100% 5px, 100% 100%, 0 100%); }
-.discord-notice > div { position: relative; display: flex; align-items: center; min-height: 60px; padding: 0 16px max(0px, env(safe-area-inset-bottom)); font: 800 1.25rem/1.05 var(--font-display, var(--heading, sans-serif)); font-stretch: 82%; word-spacing: .06em; transform: skewY(-5deg); transform-origin: 0 0; }
+.discord-notice > div { position: relative; display: flex; align-items: center; min-height: 60px; padding: 0 16px max(0px, env(safe-area-inset-bottom)); font: 800 1.25rem/1.05 var(--heading, sans-serif); font-stretch: 82%; word-spacing: .06em; transform: skewY(-5deg); transform-origin: 0 0; }
 .discord-notice svg { position: relative; flex: none; width: 24px; height: 24px; margin-inline: 4px 24px; color: #fff; }
 .discord-notice > div::before { content: ""; position: absolute; inset: 0 auto -40px 0; width: 58px; background: #2d3438; clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
 @media (min-width: 48em) {

@@ -409,7 +409,7 @@
       opacity: 1;
     }
     b {
-      font-family: var(--font-display);
+      font-family: var(--heading);
       font-size: 1.125rem;
       font-stretch: 86%;
     }

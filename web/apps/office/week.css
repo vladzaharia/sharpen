@@ -47,7 +47,7 @@
     line-height: 1.1;
   }
   .office-week__row-day b {
-    font: 800 var(--t-lead, 1.25rem) / 1.1 var(--font-display);
+    font: 800 var(--t-lead, 1.25rem) / 1.1 var(--heading);
     font-variant-numeric: tabular-nums;
   }
   .office-week__row-day small {
@@ -140,7 +140,7 @@
     }
     .office-week__lanes-axis b {
       color: var(--snow);
-      font: 800 var(--t-lead, 1.25rem) / 1 var(--font-display);
+      font: 800 var(--t-lead, 1.25rem) / 1 var(--heading);
       font-variant-numeric: tabular-nums;
     }
     .office-week__lanes-axis [data-today] b {

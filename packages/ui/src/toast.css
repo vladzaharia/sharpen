@@ -57,7 +57,7 @@
     align-items: center;
     min-block-size: var(--band);
     padding-inline: max(var(--toast-pad), env(safe-area-inset-left)) 6px;
-    font: 800 var(--t-lead) / 1.05 var(--font-display);
+    font: 800 var(--t-lead) / 1.05 var(--heading);
     font-stretch: 82%;
     letter-spacing: -0.015em;
     transform: skewY(var(--cut, 0deg));

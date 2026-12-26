@@ -62,7 +62,7 @@
   }
   .settings-group .fieldset-plain > legend,
   .settings-group .fieldset-plain > .message-group-heading {
-    font-family: var(--font-display);
+    font-family: var(--heading);
     font-weight: var(--display-weight);
     font-stretch: var(--display-width);
     font-size: var(--text-xl);

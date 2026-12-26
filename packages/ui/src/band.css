@@ -44,7 +44,7 @@
     margin: 0;
     min-inline-size: 0;
     overflow-wrap: break-word;
-    font-family: var(--font-display);
+    font-family: var(--heading);
     font-stretch: 78%;
     font-weight: 800;
     font-size: var(--t-title, 1.75rem);
@@ -52,7 +52,7 @@
   }
   .ui-band__fact {
     overflow-wrap: break-word;
-    font-family: var(--font-display);
+    font-family: var(--heading);
     font-stretch: 82%;
     font-weight: 800;
     font-size: var(--t-lead, 1.25rem);

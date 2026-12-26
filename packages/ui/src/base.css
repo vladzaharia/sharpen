@@ -133,7 +133,7 @@
   h1,
   h2,
   .display {
-    font-family: var(--font-display);
+    font-family: var(--heading);
     font-weight: var(--display-weight);
     font-stretch: var(--display-width);
     letter-spacing: var(--display-tracking);

@@ -65,7 +65,7 @@
     display: none;
   }
   .grind-preview > summary > strong {
-    font: var(--display-weight) 1.2rem / 1.2 var(--font-display);
+    font: var(--display-weight) 1.2rem / 1.2 var(--heading);
     font-stretch: var(--display-width);
   }
   .grind-preview > summary > span {

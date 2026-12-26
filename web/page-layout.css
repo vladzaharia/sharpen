@@ -6,7 +6,7 @@
     padding-inline-start: 0.5rem;
     min-block-size: var(--control-height);
     text-decoration: none;
-    font-family: var(--font-display);
+    font-family: var(--heading);
     font-size: calc(var(--text-lg) * var(--display-scale));
     font-weight: 700;
   }

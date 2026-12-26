@@ -130,7 +130,7 @@
     flex-wrap: wrap;
     gap: 4px 14px;
     margin: 9px 0 0;
-    font: 750 var(--t-lead) / 1.05 var(--font-display);
+    font: 750 var(--t-lead) / 1.05 var(--heading);
     font-stretch: 82%;
     transform: skewY(var(--slope));
     transform-origin: 0 0;
@@ -239,7 +239,7 @@
   }
   .hone-workouts__names b,
   .hone-workouts__names-probe {
-    font: 780 1rem / 1 var(--font-display);
+    font: 780 1rem / 1 var(--heading);
     font-stretch: 76%;
     letter-spacing: -0.01em;
   }
@@ -386,7 +386,7 @@
     background: var(--film);
     transform: skewY(var(--slope));
     transform-origin: 0 0;
-    font: 800 1.125rem / 1 var(--font-display);
+    font: 800 1.125rem / 1 var(--heading);
     font-stretch: 80%;
   }
   .hone-workouts__deck-row > b {
@@ -447,7 +447,7 @@
     font-weight: 650;
   }
   .hone-workouts__toscale > p b {
-    font: 850 var(--t-lead) / 1.2 var(--font-display);
+    font: 850 var(--t-lead) / 1.2 var(--heading);
     font-stretch: 78%;
   }
   .hone-workouts__scale {
@@ -577,7 +577,7 @@
     bottom: 0;
     left: var(--pad);
     padding-block-end: 10px;
-    font: 750 1rem / 1 var(--font-display);
+    font: 750 1rem / 1 var(--heading);
     font-stretch: 82%;
     transform: skewY(var(--slope));
     transform-origin: 0 100%;
@@ -754,7 +754,7 @@
   .hone-workouts__tile b {
     display: block;
     margin-block-start: 7px;
-    font: 780 1.0625rem / 1.1 var(--font-display);
+    font: 780 1.0625rem / 1.1 var(--heading);
     font-stretch: 82%;
     text-wrap: balance;
   }
@@ -868,7 +868,7 @@
   .hone-workouts__steps > li::before {
     content: counter(step);
     padding-block-start: 11px;
-    font: 900 1.5rem / 1 var(--font-display);
+    font: 900 1.5rem / 1 var(--heading);
     font-stretch: 70%;
     color: var(--muted);
   }
@@ -936,7 +936,7 @@
   }
   .hone-workouts__bars em {
     align-self: end;
-    font: 850 var(--t-lead) / 1 var(--font-display);
+    font: 850 var(--t-lead) / 1 var(--heading);
     font-stretch: 74%;
   }
   .hone-workouts__bars i {
@@ -966,7 +966,7 @@
   }
   .hone-workouts__budget button {
     padding-inline: 0;
-    font: 850 1.25rem / 1 var(--font-display);
+    font: 850 1.25rem / 1 var(--heading);
     font-stretch: 78%;
   }
   .hone-workouts__duo {
@@ -997,7 +997,7 @@
     gap: 4px;
   }
   .hone-workouts__sums b {
-    font: 850 var(--t-title) / 1 var(--font-display);
+    font: 850 var(--t-title) / 1 var(--heading);
     font-stretch: 72%;
   }
 
