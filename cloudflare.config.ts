@@ -65,6 +65,7 @@ export default defineConfig({
       EquipmentPool: exports.durableObject({ storage: "sqlite" }),
       LeagueFeed: exports.durableObject({ storage: "sqlite" }),
       RinkFeed: exports.durableObject({ storage: "sqlite" }),
+      AskLedger: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
       ASSETS: bindings.assets(),
@@ -102,6 +103,10 @@ export default defineConfig({
       RINK_FEEDS: bindings.durableObject({
         worker: "sharpen",
         exportName: "RinkFeed",
+      }),
+      ASK_LEDGERS: bindings.durableObject({
+        worker: "sharpen",
+        exportName: "AskLedger",
       }),
       DISCORD_APPLICATION_ID: bindings.secret(),
       DISCORD_PUBLIC_KEY: bindings.secret(),
