@@ -17,9 +17,9 @@ import {
   workspaceKey,
 } from "../../client";
 import { download } from "../../dashboard";
-import { SeasonPick } from "../../parts/season/top";
 import { isFire, rim } from "../../hollows/blade";
 import { Ring } from "../../hollows/ring";
+import { SeasonPick } from "../../parts/season/top";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Button, toast } from "../../ui";
