@@ -1,23 +1,10 @@
-import type { ReactNode } from "react";
-import { ListRow, RowList, SelectField } from "../../../../packages/ui/src";
-import type { TRAINING_TITLES } from "../../../../src/copy";
 import {
   matchesRating,
   type Position,
-  positionName,
   type Rating,
 } from "../../../../src/training/platform";
-import { TrainingStats } from "../lesson";
-import styles from "./library.css?url";
-
-export function LibraryStyles() {
-  return styles ? (
-    <link rel="stylesheet" href={styles} precedence="hone-library" />
-  ) : null;
-}
 
 export type TrainingPage = "sessions" | "skills" | "library" | "log";
-export type Surface = keyof typeof TRAINING_TITLES;
 
 export type Selection = {
   query?: string;
@@ -51,101 +38,8 @@ export function fitsTime(minutes: number, filter?: string) {
   }
 }
 
-export function Choice({
-  label,
-  options,
-  value,
-  set,
-  hidden,
-  name,
-}: {
-  label: string;
-  options: readonly string[];
-  value?: string;
-  set: (value: string) => void;
-  hidden?: boolean;
-  name?: (value: string) => string;
-}) {
-  return (
-    <SelectField
-      label={label}
-      hideLabel={hidden}
-      value={value ?? options[0] ?? ""}
-      options={options.map((value) => ({
-        value,
-        label: name?.(value) ?? value,
-      }))}
-      onValueChange={set}
-    />
-  );
-}
-
-type BaseRow = {
-  id: string;
-  title: string;
-  role: Position;
-  preview: ReactNode;
-  meta: ReactNode;
-  choose: () => void;
-};
-export type RatedRow = BaseRow & {
-  audience?: string;
-  rating: Rating;
-  minutes?: number;
-  menu?: ReactNode;
-};
-
-export function TrainingList({
-  label,
-  rows,
-  ordered,
-  singleRole,
-}: {
-  singleRole?: boolean;
-  label: string;
-  rows: RatedRow[];
-  ordered?: boolean;
-}) {
-  return (
-    <RowList
-      label={label}
-      ordered={ordered}
-      className="hp-drills hp-training-rows"
-      cells={{ lead: true, last: true }}
-    >
-      {rows.map((r) => (
-        <ListRow
-          key={r.id}
-          item={r.id}
-          className="hp-rated"
-          name={r.title}
-          lead={r.preview}
-          meta={
-            <>
-              <span className="hp-drill-meta">
-                {!singleRole && (
-                  <span className="hp-position">
-                    {r.audience ?? positionName(r.role)}
-                  </span>
-                )}
-                {r.minutes !== undefined && (
-                  <strong className="hp-minutes">{r.minutes} min</strong>
-                )}
-                <span>{r.meta}</span>
-              </span>
-              <TrainingStats rating={r.rating} />
-            </>
-          }
-          menu={r.menu}
-          open={<button type="button" onClick={r.choose} />}
-        />
-      ))}
-    </RowList>
-  );
-}
-
 export function fitsTraining(
-  row: Pick<RatedRow, "role" | "rating" | "minutes">,
+  row: { role: Position; rating: Rating; minutes?: number },
   f: Selection,
 ) {
   return (

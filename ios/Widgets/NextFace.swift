@@ -83,20 +83,21 @@ struct NextFace: View {
             let expected = roll?.expected ?? tally.value
             let waiting = roll?.missing ?? 0
             let all = expected + waiting
+            let day = state.sameDay(state.start, now) ? nil : Fact(sign: .calendar, text: state.widgetDate(state.start))
+            // On its own evening the roll call's time counts, also for a game after midnight.
+            let ahead = state.sameDay(state.rollCall, now) ? nil : day
+            let reply = waiting > 0 ? Fact(sign: .reply, text: "\(waiting) to reply") : nil
             glance = Glance(paint: .accent, lede: "Expected", word: Phrase("\(expected) of \(all)"))
             glance.facts = [
-                goalies(roll, here: false),
-                waiting > 0 ? Fact(sign: .reply, text: "\(waiting) to reply") : nil,
-                state.sameDay(state.start, now) ? nil : Fact(sign: .calendar, text: state.widgetDate(state.start)),
-                opponent, stamp,
+                goalies(roll, here: false), ahead, reply, ahead == nil ? day : nil, opponent, stamp,
             ].compactMap { $0 }
             if waiting > 0 {
                 glance.smallLede = "To reply"
                 glance.smallWord = Phrase("\(waiting)")
-                glance.foot = .fact(Fact(sign: .clock, text: "Opens \(state.time(state.rollCall))"))
+                glance.foot = .fact(ahead ?? Fact(sign: .clock, text: "Opens \(state.time(state.rollCall))"))
             } else {
                 glance.smallWord = Phrase("\(expected)/\(all)")
-                glance.foot = .fact(goalies(roll, here: false) ?? name)
+                glance.foot = .fact(ahead ?? goalies(roll, here: false) ?? name)
             }
         case .arrivals(let here, let expected):
             glance = Glance(paint: .accent, lede: "Here", word: Phrase("\(here) of \(expected)"))
@@ -137,6 +138,7 @@ struct NextFace: View {
                 facts: [opponent, club, stamp].compactMap { $0 }, foot: .fact(name))
         }
         let opens = entry.kind.counts && day?.phase == .replies
+        if opens, !state.sameDay(state.rollCall, now) { return ahead(note, stamp) }
         let step = now < state.start
             ? GameDay.Step(target: .start, time: opens ? state.rollCall : state.start)
             : GameDay.Step(target: .end, time: state.end)
@@ -149,6 +151,18 @@ struct NextFace: View {
         }
         glance.foot = .fact(state.rinkChanged == true ? glance.facts[0] : goalie || entry.kind.counts ? note : name)
         return glance
+    }
+
+    /// Before game day the day is the answer. A time alone would read as tonight's.
+    private func ahead(_ note: Fact, _ stamp: Fact?) -> Glance {
+        let opens = Fact(sign: .clock, text: "Opens \(state.time(state.rollCall))")
+        let moved = state.rinkChanged == true ? Fact(sign: .place, text: "Rink changed") : nil
+        // A game after midnight has its roll call the evening before.
+        let night = state.sameDay(state.rollCall, state.start)
+            ? nil : Fact(sign: .calendar, text: state.widgetDate(state.start))
+        return Glance(
+            paint: .accent, lede: "Roll call", word: Phrase(state.widgetDay(state.rollCall)),
+            facts: [moved, opponent, opens, night, note, club, stamp].compactMap { $0 }, foot: .fact(moved ?? opens))
     }
 
     private func goalies(_ roll: GameActivity.Roll?, here: Bool) -> Fact? {

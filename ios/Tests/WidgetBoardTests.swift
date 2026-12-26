@@ -194,6 +194,29 @@ final class WidgetBoardTests: XCTestCase {
             return try XCTUnwrap(schedule.glance(at: schedule.at).games.first)
         }
 
+        func testTheRollCallShowsTheNextGameDaysAhead() throws {
+            var schedule = PhoneFixture.schedule()
+            schedule.at = start - 4 * 24 * 60 * 60_000
+            schedule.expires = schedule.at + 36 * 60 * 60_000
+            schedule.plans[0].captain = true
+            schedule.plans[0].roll = .init(
+                expected: 12, arrived: 0, goalies: 1, missing: 3, active: false, short: 0, goaliesHere: 0)
+            let read = schedule.at.date
+            for (seen, focus) in [
+                (read, WidgetBoard.Focus.tally(.replies(3))), (read.addingTimeInterval(3600), .task("Check replies")),
+            ] {
+                let entry = NextGameEntry(at: seen, kind: .roll, card: schedule.glance(at: schedule.at))
+                let game = try XCTUnwrap(entry.game)
+                XCTAssertEqual(game.state.start, start.date)
+                XCTAssertEqual(WidgetBoard(game, at: seen).focus, focus)
+                XCTAssertFalse(game.state.sameDay(game.state.start, seen))
+                XCTAssertTrue(game.state.widgetDate(game.state.start).hasPrefix(game.state.widgetDay(game.state.start).prefix(3)))
+            }
+            schedule.plans[0].captain = nil
+            schedule.plans[0].roll = nil
+            XCTAssertNil(NextGameEntry(at: read, kind: .roll, card: schedule.glance(at: schedule.at)).game)
+        }
+
         func testScoreFollowsRepliesAndActualArrivalsWithoutLeakingStaleData() throws {
             for (minutes, expected, fallback) in [
                 (-400, TeamDay.Tally.replies(3), "Check replies"),

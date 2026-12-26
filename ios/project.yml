@@ -21,6 +21,7 @@ targetTemplates:
     sources:
       - path: Shared
         excludes:
+          - HealthQuestion.swift
           - HealthWorkout.swift
           - WatchTraining.swift
       - path: ${target_name}/Assets.xcassets
@@ -96,6 +97,12 @@ targetTemplates:
       - path: Watch
         excludes: [Info.plist]
       - path: ${application}/Icons/AppIcon.icon
+      # The watch draws the skate, the heading and the cut of the widgets.
+      - path: ${application}/Assets.xcassets
+      - path: Widgets/GlanceType.swift
+      - path: Widgets/HoneGlyph.swift
+      - path: ../assets/native/archivo.ttf
+        buildPhase: resources
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "4"
@@ -181,6 +188,7 @@ targets:
     templates: [Product]
     templateAttributes: { product: STRIDE }
     sources:
+      - path: Shared/HealthQuestion.swift
       - path: Shared/HealthWorkout.swift
       - path: Shared/WatchTraining.swift
       - path: Training

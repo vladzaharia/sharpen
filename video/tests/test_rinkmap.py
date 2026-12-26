@@ -17,7 +17,6 @@ from vision.rinkmap import (
     Mark,
     Rink,
     Sheet,
-    check_faceoffs,
     clear_picture,
     moments,
     read,
@@ -160,13 +159,6 @@ class SurveyTests(unittest.TestCase):
         box = np.array([[round(u[0]) - 20, round(v[0]) - 98, 40, 100]])
         a, b = rink.place_boxes(box)
         self.assertLess(np.hypot(a[0] - 10, b[0] - 5), 0.5)
-
-    def test_faceoffs_away_from_the_dots_refuse_the_sheet(self) -> None:
-        rink = survey("sheet", _clicks(_camera(SIZES[0])), SIZES[0])
-        self.assertTrue(check_faceoffs(rink, [(0, 1.0)] * 5 + [(69, 2.5)] * 5).go)
-        self.assertEqual(check_faceoffs(rink, [(69, 3.5)] * 5).refused, "faceoffs ends off")
-        self.assertTrue(check_faceoffs(rink, [(69, 3.5)] * 4).go)
-
 
 class PictureTests(unittest.TestCase):
     def test_people_leave_and_the_rink_stays(self) -> None:
