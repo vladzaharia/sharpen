@@ -132,12 +132,8 @@ function capsule([x, y]: Point, [u, v]: Point, r: number, s: number) {
   return `M${r1(x + dx * r)} ${r1(y + dy * r)}L${r1(u + dx * s)} ${r1(v + dy * s)}a${s} ${s} 0 0 1 ${r1(-2 * dx * s)} ${r1(-2 * dy * s)}L${r1(x - dx * r)} ${r1(y - dy * r)}a${r} ${r} 0 0 1 ${r1(2 * dx * r)} ${r1(2 * dy * r)}Z`;
 }
 
-type Look = { lit?: Set<string>; map?: boolean; load?: number };
-export function parts(
-  p: Pose,
-  cam: Camera,
-  { lit, map = false, load = 0 }: Look = {},
-) {
+type Look = { lit?: Set<string>; map?: boolean };
+export function parts(p: Pose, cam: Camera, { lit, map = false }: Look = {}) {
   const yaw = cam.yaw * rad,
     pitch = cam.pitch * rad,
     C = lit || map ? grey : real;
@@ -360,28 +356,6 @@ export function parts(
       skin,
       o + 2,
     );
-    if (load > 0) {
-      // a dumbbell in each hand, its heads as large as the load
-      const grip = s.hand ?? add(wrist, unit(diff(wrist, elbow)), 5),
-        big = Math.min(9, 5 + load / 16);
-      for (const d of [-1, 1])
-        part(
-          add(grip, chest, d * 7),
-          add(grip, chest, d * 12),
-          big,
-          big * 0.92,
-          near ? C.lens : "#6b767d",
-          o + 3,
-        );
-      part(
-        add(grip, chest, -8),
-        add(grip, chest, 8),
-        1.9,
-        1.9,
-        near ? C.bar : "#8d989f",
-        o + 2.5,
-      );
-    }
     if (s.thumb && s.hand) part(s.hand, s.thumb, 1.9, 1.5, skin, o + 3);
     if (muscles) {
       const thigh = unit(diff(knee, hip)),

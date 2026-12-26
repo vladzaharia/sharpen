@@ -84,26 +84,6 @@ struct Glance: Sendable {
 
 // MARK: - The cut
 
-struct Cut: Shape {
-    var edge = false
-
-    func path(in rect: CGRect) -> Path {
-        let rise = rect.width * FaceStyle.slope
-        return Path {
-            if edge {
-                $0.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-                $0.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - rise))
-                return
-            }
-            $0.move(to: rect.origin)
-            $0.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-            $0.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - rise))
-            $0.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-            $0.closeSubpath()
-        }
-    }
-}
-
 struct Pane: Shape {
     let lean: CGFloat
     var edge = false
@@ -121,13 +101,6 @@ struct Pane: Shape {
             $0.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
             $0.closeSubpath()
         }
-    }
-}
-
-extension View {
-    /// Everything on the cut leans with it, from the left edge of the face.
-    func sloped() -> some View {
-        transformEffect(CGAffineTransform(a: 1, b: -FaceStyle.slope, c: 0, d: 1, tx: 0, ty: 0))
     }
 }
 

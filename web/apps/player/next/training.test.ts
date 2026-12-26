@@ -89,7 +89,7 @@ describe("the drill", () => {
       });
       return card?.step.id;
     };
-    expect(at(false)).toBe("keep-spacing");
+    expect(at(false)).toBe("short-shifts");
     expect(at(true)).toBe("g-stance");
     expect(at(true, { goals: { goalie: "posts" } })).toBe("posts");
   });

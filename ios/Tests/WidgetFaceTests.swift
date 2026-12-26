@@ -116,6 +116,9 @@ final class WidgetFaceTests: XCTestCase {
         #else
             // The counts are written at the first time and read at the second.
             let rolls: [(String, Int64, Int64, PhonePlan.Roll)] = [
+                ("ahead", -5000, 0, .init(expected: 11, arrived: 0, goalies: 1, missing: 1, active: false, short: 0, goaliesHere: 0)),
+                ("ahead-all", -5000, 0, .init(expected: 12, arrived: 0, goalies: 1, missing: 0, active: false, short: 0, goaliesHere: 0)),
+                ("old-ahead", -5000, 20, .init(expected: 11, arrived: 0, goalies: 1, missing: 1, active: false, short: 0, goaliesHere: 0)),
                 ("before", -300, 0, .init(expected: 11, arrived: 0, goalies: 1, missing: 1, active: false, short: 0, goaliesHere: 0)),
                 ("replies", -120, 0, .init(expected: 11, arrived: 0, goalies: 1, missing: 1, active: false, short: 0, goaliesHere: 0)),
                 ("here", -40, 0, .init(expected: 11, arrived: 9, goalies: 1, missing: 0, active: true, short: 0, goaliesHere: 1)),

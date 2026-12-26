@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Generator
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import cv2 as cv
 import numpy as np
@@ -33,6 +33,7 @@ class Sample:
     pucks: list[Point]
     signature: bytes
     cut: bool
+    goalies: list[tuple[float, float, float, float]] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -334,7 +335,7 @@ def scan(
             points = dark_points(gray, [p.box for p in players])
             pucks = puck.update(points, camera, w)
             signature = cv.resize(image, (24, 14), interpolation=cv.INTER_AREA).tobytes()
-            sample = Sample(pts, ms, linked, movement, pucks, signature, cut)
+            sample = Sample(pts, ms, linked, movement, pucks, signature, cut, seen.goalies)
             if screen is not None:
                 screen.add(sample, image, camera, ambiguous=tracker.ambiguous)
             yield sample

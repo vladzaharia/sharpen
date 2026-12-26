@@ -10,19 +10,27 @@ from pathlib import Path
 
 import record_made_up
 from vision.record.form import (
+    HEAD_BYTES,
     MAX_OF,
     PARTS,
+    _json,
     check_head,
     check_part,
     made,
     pack,
-    read_head,
     read_maps,
     record_file,
     unpack,
 )
 
 FOLDER = record_made_up.FOLDER
+
+
+def as_it_lies(data: bytes):
+    """head.json as a file: its size first, as the page reads it."""
+    if len(data) > HEAD_BYTES:
+        raise ValueError
+    return check_head(_json(data))
 
 
 def plain(data: str):
@@ -63,10 +71,10 @@ class FormTest(unittest.TestCase):
         for case in self.cases["heads"]:
             with self.subTest(case["name"]):
                 if case["good"]:
-                    read_head(case["text"].encode())
+                    as_it_lies(case["text"].encode())
                 else:
                     with self.assertRaises(ValueError):
-                        read_head(case["text"].encode())
+                        as_it_lies(case["text"].encode())
 
     def test_files(self):
         for case in self.cases["files"]:

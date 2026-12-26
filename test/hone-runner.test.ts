@@ -34,7 +34,10 @@ import {
   screenRates,
   verificationPacket,
 } from "../src/team/coaching/budget-pricing";
-import { canonicalBlocks } from "../src/team/coaching/coordinator";
+import {
+  canonicalBlocks,
+  handInWindow,
+} from "../src/team/coaching/coordinator";
 import type { FilmProfile } from "../src/team/coaching/film-limits";
 import { forgetFilm } from "../src/team/coaching/forget";
 import { forgottenIn } from "../src/team/coaching/forgotten";
@@ -52,7 +55,11 @@ import { mapReader } from "../src/team/coaching/record/feet";
 import { type Head, headKey } from "../src/team/coaching/record/form";
 import type { RecordGrant } from "../src/team/coaching/record/grant";
 import { numbersOf } from "../src/team/coaching/record/numbers";
-import { storedTally, storeWait } from "../src/team/coaching/record/store";
+import {
+  lateWait,
+  storedTally,
+  storeWait,
+} from "../src/team/coaching/record/store";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import type {
   ReplayManifest,
@@ -280,6 +287,8 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     // The call never comes back by itself: what would end it late is kept here.
     hung: undefined as ((update: Update) => boolean) | undefined,
     unanswered: [] as ((error: Error) => void)[],
+    // How long the Workshop takes over every call, on the fake clock.
+    slow: 0,
     postStatus: 202,
     unavailable: false,
     runtime: { ...policy },
@@ -310,9 +319,9 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
           body,
         });
         if (path === "/authorize") return new Response(null, { status: 204 });
-        if (path === "/status") return Response.json(host.status);
         const respond = host.responses.get(path);
         if (respond) return respond();
+        if (path === "/status") return Response.json(host.status);
         if (method === "PUT") return new Response(null, { status: 204 });
         if (path === "/run") {
           host.checkpoint = beforePost();
@@ -334,8 +343,15 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
         return new Promise<never>((_, reject) => {
           host.unanswered.push(reject);
           // Once the runner waits, its limit passes. Not a wall-clock wait.
-          queueMicrotask(() => vi.advanceTimersByTime(12_000));
+          queueMicrotask(() => vi.advanceTimersByTime(30_000));
         });
+      if (host.slow)
+        await new Promise<void>((resolve) =>
+          queueMicrotask(() => {
+            vi.advanceTimersByTime(host.slow);
+            resolve();
+          }),
+        );
       const reply = await (env as Env).WORKSHOPS.getByName(guild).honeLifecycle(
         t,
         update,
@@ -3130,7 +3146,7 @@ describe("One failed call to the Workshop", () => {
     },
   );
 
-  it("holds the money once the job's time is up", async () => {
+  it("holds the money once the time to hand a review in is over", async () => {
     const { h } = await launchedUpload(request("medium"));
     h.host.status = complete();
     const metered = breakCalls(h, "meter", Number.POSITIVE_INFINITY);
@@ -3189,7 +3205,8 @@ describe("One failed call to the Workshop", () => {
     const { h } = await launchedUpload(request("medium"));
     h.host.status = complete();
     breakCalls(h, "meter", 5);
-    for (const ms of [5000, 10000, 20000, 30000, 30000]) {
+    // A finished review waits at most 20 seconds, so the container stays up.
+    for (const ms of [5000, 10000, 20000, 20000, 20000]) {
       await h.step();
       await waits(h, ms);
       await evictDurableObject(h.stub);
@@ -3289,15 +3306,217 @@ describe("One failed call to the Workshop", () => {
     await closed(h);
   });
 
-  it("never waits past the job's time", async () => {
+  it("hands in a finished review to a server that takes 13 seconds each time", async () => {
     const { h } = await launchedUpload(request("medium"));
     h.host.status = complete();
+    h.host.slow = 13_000;
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
+
+  it("never waits past the job's time", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = { state: "running", downloads: h.quote.downloads };
     breakCalls(h, "meter");
     const { run } = await h.snapshot();
     const { deadline } = run as { deadline: number };
     vi.setSystemTime(deadline - 3000);
     await h.step();
     expect((await h.snapshot()).alarm).toBe(deadline);
+  });
+
+  // The review is finished 3 seconds before the job's time is up.
+  async function finishedLate(refusals: number) {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    const metered = breakCalls(h, "meter", refusals);
+    const { run } = await h.snapshot();
+    const { deadline } = run as { deadline: number };
+    vi.setSystemTime(deadline - 3000);
+    const until = Date.now() + handInWindow;
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({
+      done: true,
+      deadline: until,
+    });
+    return { h, metered, deadline, until };
+  }
+
+  it("takes a review finished just before the job's time is up", async () => {
+    const { h, metered, deadline } = await finishedLate(3);
+    for (const ms of [5000, 10000, 20000]) {
+      await waits(h, ms);
+      vi.setSystemTime(Date.now() + ms);
+      await h.step();
+    }
+    expect(Date.now()).toBeGreaterThan(deadline);
+    expect(metered()).toHaveLength(4);
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
+
+  it("keeps the time to hand a review in across a restart, and gives no second one", async () => {
+    const { h, until } = await finishedLate(2);
+    await evictDurableObject(h.stub);
+    vi.setSystemTime(Date.now() + 5000);
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({ deadline: until });
+    await evictDurableObject(h.stub);
+    vi.setSystemTime(Date.now() + 10000);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
+
+  it("publishes nothing for a team cancelled while its review waits to be taken", async () => {
+    const { h } = await finishedLate(1);
+    await disable();
+    vi.setSystemTime(Date.now() + 5000);
+    await h.step();
+    expect(await h.job()).toMatchObject({
+      state: "cancelled",
+      clips: 0,
+      heldMicros: 0,
+    });
+    await closed(h);
+  });
+
+  it("counts a status cut off as one failed call", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    h.host.responses.set("/status", () => {
+      h.host.responses.delete("/status");
+      return new Response(
+        new ReadableStream({
+          pull: (c) => c.error(new Error("Connection reset")),
+        }),
+      );
+    });
+    await h.step();
+    await waits(h);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
+
+  it.each([1_000, 18_000, 40_000])(
+    "asks the container again before it sleeps, after writes of %i ms fail",
+    async (ms) => {
+      const { h } = await launchedUpload(request("medium"));
+      h.host.status = complete();
+      h.host.film = {
+        put: async () => {
+          vi.setSystemTime(Date.now() + ms);
+          throw new Error("Took too long");
+        },
+        delete: film.delete.bind(film),
+      } as unknown as R2Bucket;
+      for (let i = 0; i < 7; i++) {
+        const asked = Date.now();
+        await h.step();
+        const { alarm } = await h.snapshot();
+        expect((alarm as number) - asked).toBeLessThan(45_000);
+        vi.setSystemTime(alarm as number);
+      }
+      expect((await h.snapshot()).run).toMatchObject({ deliveryRetries: 7 });
+    },
+  );
+
+  it("ends a transfer that hangs, and tries it again", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    // 10 seconds, and 64 MiB at 2 MiB a second.
+    let limit = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const one = new AbortController();
+      if (ms === 42_000) limit = one;
+      return one.signal;
+    });
+    let hung = false;
+    h.host.film = {
+      put: (...args: Parameters<R2Bucket["put"]>) => {
+        if (hung) return film.put(...args);
+        hung = true;
+        queueMicrotask(() => limit.abort());
+        return new Promise(() => {});
+      },
+      delete: film.delete.bind(film),
+    } as unknown as R2Bucket;
+    await h.step();
+    expect(hung).toBe(true);
+    expect((await h.snapshot()).run).toMatchObject({ deliveryRetries: 1 });
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
+
+  it.each([
+    ["missing", () => new Response(null, { status: 404 })],
+    [
+      "too large",
+      () =>
+        new Response("x", {
+          headers: { "Content-Length": String(65 * 1024 ** 2) },
+        }),
+    ],
+  ])("ends at once on a file that is %s", async (_, answer) => {
+    const { h } = await launchedUpload(request("medium"));
+    const result = complete();
+    h.host.status = result;
+    for (const c of result.clips) h.host.responses.set(`/clip/${c.id}`, answer);
+    await h.step();
+    await closed(h);
+    expect(await h.job()).toMatchObject({ state: "failed" });
+  });
+
+  it("writes no run back for a job stopped while its status arrives", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    let instance: { stop(): Promise<void> } | undefined;
+    let stopped: Promise<void> | undefined;
+    await runInDurableObject(h.stub, (i) => {
+      instance = i as unknown as typeof instance;
+    });
+    h.host.responses.set(
+      "/status",
+      () =>
+        new Response(
+          new ReadableStream({
+            async pull(c) {
+              stopped ??= instance?.stop();
+              await stopped;
+              c.enqueue(
+                new TextEncoder().encode(JSON.stringify(h.host.status)),
+              );
+              c.close();
+            },
+          }),
+        ),
+    );
+    await h.step();
+    await runInDurableObject(h.stub, () => stopped);
+    expect(stopped).toBeDefined();
+    expect((await h.snapshot()).run).toBeUndefined();
+  });
+
+  it("writes no run back for a job stopped while a clip is asked for", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    let instance: { stop(): Promise<void> } | undefined;
+    let stopped = false;
+    await runInDurableObject(h.stub, (i) => {
+      instance = i as unknown as typeof instance;
+    });
+    h.host.responses.set("/clip/play-0", (async () => {
+      await instance?.stop();
+      stopped = true;
+      return new Response("video", { headers: { "Content-Length": "5" } });
+    }) as unknown as () => Response);
+    await h.step();
+    expect(stopped).toBe(true);
+    expect((await h.snapshot()).run).toBeUndefined();
   });
 
   it("asks again when the check before the review fails", async () => {
@@ -4026,7 +4245,7 @@ describe("Replay delivery failures", () => {
   });
 
   it.each(["/clip/play-0", "/replay/1.mp4", "/cache"])(
-    "bounds a persistent 503 on %s to three delivery attempts and removes every scouting object",
+    "retries a persistent 503 on %s until the time to hand in is over, then removes every scouting object",
     async (path) => {
       const h = await setup(request("medium"));
       await launch(h);
@@ -4036,16 +4255,19 @@ describe("Replay delivery failures", () => {
         path,
         () => new Response("offline", { status: 503 }),
       );
-      for (const attempt of [1, 2, 3]) {
+      for (const [i, ms] of [1000, 2000, 4000, 8000].entries()) {
         await h.step();
-        expect(h.traffic.filter((r) => r.path === path)).toHaveLength(attempt);
-        if (attempt === 3) break;
-        expect((await h.snapshot()).run).toMatchObject({
-          deliveryRetries: attempt,
-        });
+        expect(h.traffic.filter((r) => r.path === path)).toHaveLength(i + 1);
+        const { alarm, run } = await h.snapshot();
+        expect(run).toMatchObject({ deliveryRetries: i + 1 });
+        expect(alarm).toBe(Date.now() + ms);
         expect((await balance()).heldMicros).toBe(h.quote.totalMicros);
         await evictDurableObject(h.stub);
       }
+      const { run } = await h.snapshot();
+      vi.setSystemTime((run as { deadline: number }).deadline - 1);
+      await h.step();
+      expect(h.traffic.filter((r) => r.path === path)).toHaveLength(5);
       expect(await h.job()).toMatchObject({
         state: "failed",
         coverage: null,
@@ -4072,7 +4294,34 @@ describe("Replay delivery failures", () => {
     },
   );
 
-  it("never extends the processing deadline for delivery backoff", async () => {
+  it("counts the tries of a recording's parts one by one while the review runs", async () => {
+    const h = await setup();
+    await launch(h);
+    const master = manifest(false, 3);
+    h.host.status = { state: "running", downloads: h.quote.downloads, master };
+    for (let i = 0; i < 3; i++) {
+      const path = `/replay/${i}.mp4`;
+      h.host.responses.set(path, () => {
+        h.host.responses.delete(path);
+        return new Response(null, { status: 503 });
+      });
+    }
+    for (let i = 0; i < 3; i++) {
+      await h.step();
+      expect((await h.snapshot()).run).toMatchObject({
+        deliveryRetries: 1,
+        master: { next: i },
+      });
+      expect((await h.job())?.state).toBe("running");
+      await evictDurableObject(h.stub);
+    }
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({
+      master: { next: 3, published: true },
+    });
+  });
+
+  it("keeps trying a finished review's file until the time to hand it in is over", async () => {
     const h = await setup();
     await launch(h);
     await stageMaster(h, manifest(false, 1));
@@ -4082,8 +4331,15 @@ describe("Replay delivery failures", () => {
       "/clip/play-0",
       () => new Response(null, { status: 502 }),
     );
+    const until = Date.now() + handInWindow;
     await h.step();
-    expect(h.traffic.filter((r) => r.path === "/clip/play-0")).toHaveLength(1);
+    expect((await h.snapshot()).run).toMatchObject({
+      deadline: until,
+      deliveryRetries: 1,
+    });
+    vi.setSystemTime(until - 1);
+    await h.step();
+    expect(h.traffic.filter((r) => r.path === "/clip/play-0")).toHaveLength(2);
     expect(await h.job()).toMatchObject({
       state: "failed",
       heldMicros: 0,
@@ -4768,7 +5024,9 @@ describe("Hone+ replay transfer", () => {
       const h = await reviewed();
       await runInDurableObject(h.stub, (_, { storage }) => {
         const run = storage.kv.get<{ deadline: number }>("run");
-        storage.kv.put("run", { ...run, deadline: Date.now() + 30_000 });
+        // Its time to be handed in has begun and is almost over.
+        const deadline = Date.now() + 30_000;
+        storage.kv.put("run", { ...run, done: true, deadline });
       });
       await h.step();
       expect(h.traffic.filter((t) => t.path.startsWith("/record/"))).toEqual(
@@ -6712,7 +6970,7 @@ describe("Recording balance and media delivery", () => {
     expect((await balance()).spent.downloads).toBe(0);
     await closed(h);
   });
-  it("settles confirmed costs after three failed private clip writes across eviction", async () => {
+  it("settles confirmed costs after private clip writes fail for the whole hand-in time", async () => {
     const h = await setup();
     await launch(h);
     const result = complete();
@@ -6724,7 +6982,7 @@ describe("Recording balance and media delivery", () => {
       put,
       delete: film.delete.bind(film),
     } as unknown as R2Bucket;
-    for (const retry of [1, 2]) {
+    for (const retry of [1, 2, 3]) {
       await h.step();
       expect(put).toHaveBeenCalledTimes(retry);
       expect((await h.snapshot()).run).toMatchObject({
@@ -6734,8 +6992,10 @@ describe("Recording balance and media delivery", () => {
       expect((await balance()).heldMicros).toBe(h.quote.totalMicros);
       await evictDurableObject(h.stub);
     }
+    const { run } = await h.snapshot();
+    vi.setSystemTime((run as { deadline: number }).deadline - 1);
     await h.step();
-    expect(put).toHaveBeenCalledTimes(3);
+    expect(put).toHaveBeenCalledTimes(4);
     expect(h.posts()).toHaveLength(1);
     const charged = await balance();
     expect(charged.heldMicros).toBe(0);
@@ -6905,10 +7165,10 @@ describe("Still pictures", () => {
     );
     await h.step();
     expect(await film.head(clipKey(h))).not.toBeNull();
-    for (let i = 0; i < 2; i++) {
-      await evictDurableObject(h.stub);
-      await h.step();
-    }
+    await evictDurableObject(h.stub);
+    const { run } = await h.snapshot();
+    vi.setSystemTime((run as { deadline: number }).deadline - 1);
+    await h.step();
     expect(await h.job()).toMatchObject({ state: "failed", clips: 0 });
     expect(await film.head(clipKey(h))).toBeNull();
     expect(await film.head(clipKey(h, "play-0", "mp4"))).toBeNull();
@@ -7279,6 +7539,143 @@ describe("What made a review", () => {
     expect(await run(h)).toMatchObject({ versions: null, evidence: "none" });
     await closed(h);
   });
+});
+
+describe("Film writes that land late", () => {
+  const listed = () =>
+    film.list().then(({ objects }) => objects.map((o) => o.key).sort());
+  const stored = <T>(h: Harness, read: (kv: SyncKvStorage) => T) =>
+    runInDurableObject(h.stub, (_, { storage }) => read(storage.kv));
+  const noted = (h: Harness) =>
+    stored(h, (kv) => kv.get<{ keys: string[] }>("late")?.keys);
+  const stop = (h: Harness) =>
+    runInDurableObject(h.stub, (instance) => instance.stop());
+  /** The bucket takes every byte of one file and never answers: the write is
+   * given up at its limit, and lands when `land` is called. */
+  function hang(h: Harness, chosen: (key: string) => boolean) {
+    let limit = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      limit = new AbortController();
+      return limit.signal;
+    });
+    const late = { key: "", land: async (): Promise<unknown> => undefined };
+    h.host.film = {
+      get: film.get.bind(film),
+      delete: film.delete.bind(film),
+      put: (key: string, data: ReadableStream, options?: R2PutOptions) => {
+        if (late.key || !chosen(key)) return film.put(key, data, options);
+        const bytes = new Response(data).arrayBuffer();
+        late.key = key;
+        late.land = async () => film.put(key, await bytes, options);
+        // The write's limit is made as soon as this returns.
+        queueMicrotask(() => limit.abort());
+        return new Promise(() => {});
+      },
+    } as unknown as R2Bucket;
+    return late;
+  }
+  async function hungClip() {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    return { h, late: hang(h, (key) => key.startsWith("clips/")) };
+  }
+  async function hungMap() {
+    const h = await setup();
+    await launch(h);
+    await stageMaster(h, manifest(false, 2));
+    const result = { ...complete(), highlights: [shot] };
+    offerReplay(h, manifest(true, 2), result);
+    return { h, late: hang(h, (key) => key === `${ownPrefix(h)}1.json`) };
+  }
+
+  it.each([
+    ["a clip", "switched off", hungClip],
+    ["a clip", "stopped", hungClip],
+    ["a map of the replay", "switched off", hungMap],
+    ["a map of the replay", "stopped", hungMap],
+  ])("clears %s that lands after the job is %s", async (_, ending, hung) => {
+    const { h, late } = await hung();
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({ deliveryRetries: 1 });
+    // Another job of the same team.
+    const other = [
+      clipPath(guildId, teamId, "other-job", "play-0"),
+      `${archivePrefix(guildId, teamId, "other-job", true)}1.json`,
+    ];
+    for (const key of other) await film.put(key, "kept");
+    if (ending === "stopped") await stop(h);
+    else {
+      await disable();
+      await h.step();
+    }
+    const ended = await listed();
+    expect(ended).toEqual(expect.arrayContaining(other));
+    expect(ended).not.toContain(late.key);
+    // One name for each file, however often the job is stopped.
+    const note = await noted(h);
+    expect(note).toContain(late.key);
+    expect(new Set(note).size).toBe(note?.length);
+    if (ending === "stopped") {
+      await stop(h);
+      expect(await noted(h)).toEqual(note);
+    }
+
+    await late.land();
+    expect(await film.head(late.key)).not.toBeNull();
+    await evictDurableObject(h.stub);
+    const queue = vi.fn();
+    h.host.coordinator = {
+      getByName: queue,
+    } as unknown as typeof h.host.coordinator;
+    const asked = [h.updates.length, h.traffic.length];
+    await h.start();
+    vi.setSystemTime(Date.now() + lateWait);
+    await h.step();
+    expect(await listed()).toEqual(ended);
+    expect([h.updates.length, h.traffic.length]).toEqual(asked);
+    expect(queue).not.toHaveBeenCalled();
+    expect(await h.snapshot()).toEqual({
+      alarm: null,
+      run: undefined,
+      closed: true,
+    });
+    expect(await stored(h, (kv) => [...kv.list()].map(([key]) => key))).toEqual(
+      ["closed"],
+    );
+  });
+
+  it.each([
+    ["is kept", "play-0"],
+    ["the Workshop gives back", "play-1"],
+  ])(
+    "clears only what goes when a finished review's late write is of a clip that %s",
+    async (_, hung) => {
+      const h = await setup();
+      await launch(h);
+      const result = complete(2);
+      // Our side is not confirmed, so the Workshop gives the second clip back.
+      for (const read of result.clips[1]?.reads ?? [])
+        read.sideConfidence = 0.89;
+      h.host.status = result;
+      const clip = (id: string) => clipPath(guildId, teamId, h.ticket.id, id);
+      const late = hang(h, (key) => key === clip(hung));
+      while ((await h.snapshot()).run) await h.step();
+      expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+      const kept = await listed();
+      expect(kept).toContain(clip("play-0"));
+      expect(kept).not.toContain(clip("play-1"));
+      await late.land();
+      expect(await film.head(late.key)).not.toBeNull();
+      await evictDurableObject(h.stub);
+      vi.setSystemTime(Date.now() + lateWait);
+      await h.step();
+      expect(await listed()).toEqual(kept);
+      expect(await (await film.get(clip("play-0")))?.text()).toBe(
+        "/clip/play-0",
+      );
+      expect(await h.snapshot()).toMatchObject({ alarm: null, closed: true });
+    },
+  );
 });
 
 describe("Open ice runner", () => {

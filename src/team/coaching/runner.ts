@@ -8,7 +8,11 @@ import {
   minimumRunSeconds,
   processingWindow,
 } from "./budget-pricing";
-import { canonicalBlocks, type RecordingQuote } from "./coordinator";
+import {
+  canonicalBlocks,
+  handInWindow,
+  type RecordingQuote,
+} from "./coordinator";
 import { expectVideo, jobKey } from "./evidence";
 import { iceRink } from "./ice-rinks";
 import {
@@ -30,7 +34,12 @@ import {
   transferRecord,
   within,
 } from "./record/store";
-import { cachedClipCount, type ReplayManifest } from "./replay-format";
+import {
+  cachedClipCount,
+  mapBytes,
+  movieBytes,
+  type ReplayManifest,
+} from "./replay-format";
 import { type ReplayHighlight, validHighlights } from "./replay-highlights";
 import { validColor } from "./replay-print";
 import type { ReplayPuckPath } from "./replay-puck";
@@ -59,7 +68,12 @@ import {
   validVersions,
 } from "./run-evidence";
 import { checkedScreening } from "./screening";
-import { clipStillBytes, clipStillLimit, validStills } from "./stills";
+import {
+  clipStillBytes,
+  clipStillLimit,
+  replayStillBytes,
+  validStills,
+} from "./stills";
 import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
 import { type Handover, handover, handWeights } from "./weights";
 
@@ -131,10 +145,14 @@ type Run = {
     fails: number;
     until: number;
   };
+  /** Tries in a row for one file, and how many files were through at the last. */
   deliveryRetries?: number;
+  triedAt?: number;
   /** The call that failed last, and how often in a row. */
   unanswered?: { call: string; times: number };
   resultVersion?: string;
+  /** The container's result is in: handing it in has its own time. */
+  done?: boolean;
   // The evidence list first seen. A later one leaves the review as it was.
   evidenceVersion?: string;
   expires?: number;
@@ -148,6 +166,9 @@ type Run = {
 // The coordinator may hold a place, or a turn in line, for this run. A deadline
 // means it was asked for one, whether or not its answer arrived.
 const placed = (run: Run) => !!(run.admitted || run.waiting || run.deadline);
+/** The files sent or taken so far. */
+const passed = (run: Run) =>
+  run.staged + run.received + (run.master?.next ?? 0) + (run.replay?.next ?? 0);
 const SECOND = 1000;
 // The longest wait between tries and one unanswered call < this < the 60 seconds
 // budget-pricing.ts keeps for the end of a job.
@@ -162,6 +183,67 @@ const tallyWait = 3600 * SECOND;
 const tallyLongest = 24 * tallyWait;
 type Waiting = { until: number; data: ArrayBuffer };
 const CALL_LIMIT = 12 * SECOND;
+// A server that always takes longer than the limit would never take a finished
+// review, however long it is asked, so a call about one gets longer. Its wait is
+// shorter, to keep the sum under IDLE.
+const HAND_IN = 20 * SECOND;
+const callLimit = (run: Run) => (run.done ? HAND_IN : CALL_LIMIT);
+// Each transfer has its own time, so that one that hangs leaves some for another
+// try: 10 seconds, and the largest file of its kind at 2 MiB a second.
+function transferLimit(name: string) {
+  const mib =
+    name === "/cache" || name.endsWith(".zip")
+      ? 256
+      : name.endsWith(".json")
+        ? mapBytes / 1024 ** 2
+        : name.endsWith(".bin")
+          ? replayStillBytes / 1024 ** 2
+          : movieBytes / 1024 ** 2;
+  return (10 + mib / 2) * SECOND;
+}
+// A write that hangs fails like any other.
+function timed(bucket: R2Bucket) {
+  return {
+    get: (key: string) => bucket.get(key),
+    delete: (keys: string | string[]) => bucket.delete(keys),
+    put: (...args: Parameters<R2Bucket["put"]>) =>
+      within(bucket.put(...args), AbortSignal.timeout(transferLimit(args[0]))),
+  } as R2Bucket;
+}
+/** Files to clear once more, when a write that was not seen to end has landed.
+ * One job names them, so the note is as small as the job. */
+type Late = {
+  keys: string[];
+  strip?: { prefix: string; parts: number };
+  /** The job was stopped: nothing of it goes on. */
+  stopped?: true;
+};
+/** Every file a job may have written beside its game's record. */
+function written(run: Run, j: Dispatch) {
+  const own = j.level === "own";
+  const prefix = archivePrefix(j.guildId, j.teamId, j.id, own);
+  return [
+    ...run.stored,
+    ...keysForReplay(prefix, run.master),
+    ...keysForReplay(prefix, run.replay),
+  ];
+}
+/** What a finished review staged and never shows: stills of a clip that goes
+ * out without them, and evidence that was not all stored. */
+function unused(run: Run, j: Dispatch, receipt: Update) {
+  if (receipt.action !== "complete") return [];
+  const shown = new Set(
+    run.pictured?.map((id) => stillsPath(j.guildId, j.teamId, j.id, id)),
+  );
+  const own = j.level === "own";
+  const evidence = evidencePrefix(j.guildId, j.teamId, j.id, own);
+  const lost = receipt.receipt?.evidence !== "stored";
+  return run.stored.filter((key) =>
+    key.endsWith(".stills")
+      ? !shown.has(key)
+      : lost && key.startsWith(evidence),
+  );
+}
 // A complete receipt must fit atomically alongside the job and transfer
 // cursors after eviction. Real full-size reviews use well under 1 MiB.
 const maxReceiptBytes = 2 * 1024 ** 2;
@@ -314,6 +396,8 @@ export class HoneRunner extends DurableObject<Env> {
     const run = storage.kv.get<Run>("run");
     storage.kv.put("closed", true);
     this.dropTally();
+    // A write under way can land after the server's folders were cleared.
+    if (run?.job && this.unsettled()) this.clearLater(written(run, run.job));
     this.stopping.abort();
     await this.ctx.container?.destroy().catch(() => {});
     // A release that fails is told to the caller, who stops the job once more.
@@ -324,27 +408,68 @@ export class HoneRunner extends DurableObject<Env> {
     storage.kv.delete("run");
     storage.kv.delete("numbers");
     storage.kv.delete("held");
+    storage.kv.delete("writing");
+    const late = storage.kv.get<Late>("late");
+    if (late) storage.kv.put<Late>("late", { ...late, stopped: true });
     await storage.deleteAlarm();
     await this.sweep();
   }
-  /** Clears the folder a record was written to, and once more when the last
-   * write that could have been under way has landed. */
+  /** The film bucket, counting the writes that have not ended. One given up, or
+   * cut off by a restart, can still land: the count then stays up. */
+  private film(): R2Bucket {
+    const { kv } = this.ctx.storage;
+    const bucket = this.env.HONE_FILM;
+    const count = (by: number) =>
+      kv.put("writing", (kv.get<number>("writing") ?? 0) + by);
+    return {
+      get: (key: string) => bucket.get(key),
+      delete: (keys: string | string[]) => bucket.delete(keys),
+      put: (...args: Parameters<R2Bucket["put"]>) => {
+        this.open();
+        count(1);
+        const work = bucket.put(...args);
+        // Once the job is closed nothing more is kept of it.
+        const ended = () => {
+          if (!kv.get("closed")) count(-1);
+        };
+        work.then(ended, ended).catch(() => {});
+        return work;
+      },
+    } as R2Bucket;
+  }
+  private unsettled() {
+    return (this.ctx.storage.kv.get<number>("writing") ?? 0) > 0;
+  }
+  private clearLater(keys: string[], strip?: Late["strip"]) {
+    const { kv } = this.ctx.storage;
+    const before = kv.get<Late>("late");
+    kv.put<Late>("late", {
+      keys: [...new Set([...(before?.keys ?? []), ...keys])],
+      strip: strip ?? before?.strip,
+    });
+  }
+  /** Clears the folder a record was written to and the files noted for later,
+   * and once more when the last write that could have been under way has
+   * landed. */
   private async sweep(last = false) {
     const { storage } = this.ctx;
     const prefix = storage.kv.get<string>("record");
-    if (!prefix) return;
+    const late = storage.kv.get<Late>("late");
+    if (!prefix && !late) return;
+    const bucket = this.env.HONE_FILM;
     try {
-      await clearRecord(
-        this.env.HONE_FILM,
-        prefix,
-        storage.kv.get("held") === true,
-      );
+      if (prefix)
+        await clearRecord(bucket, prefix, storage.kv.get("held") === true);
+      if (late) await clearFilm(bucket, late.keys);
+      if (late?.strip)
+        await stripNumbers(bucket, late.strip.prefix, late.strip.parts);
     } catch {
       last = false;
     }
     if (!last) return storage.setAlarm(Date.now() + lateWait);
     storage.kv.delete("record");
     storage.kv.delete("held");
+    storage.kv.delete("late");
   }
   private stopping = new AbortController();
   private open() {
@@ -357,15 +482,16 @@ export class HoneRunner extends DurableObject<Env> {
         run.ticket,
         update,
       ),
+      callLimit(run),
     );
   }
   // A call that hangs would hold the alarm, and with it the container and the
   // place. Past the limit it is a failed call: what it does later is ignored, so
   // only a call that is safe to repeat goes through here.
-  private async answered<T>(asked: PromiseLike<T>) {
+  private async answered<T>(asked: PromiseLike<T>, ms = CALL_LIMIT) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("No answer")), CALL_LIMIT);
+      timer = setTimeout(() => reject(new Error("No answer")), ms);
     });
     try {
       return await Promise.race([asked, limit]);
@@ -398,7 +524,8 @@ export class HoneRunner extends DurableObject<Env> {
   private again(run: Run) {
     const wait = 5000 * 2 ** ((run.unanswered?.times ?? 1) - 1);
     const left = run.review ? LONGEST_WAIT : (run.deadline ?? 0) - Date.now();
-    return this.next(run, Math.max(1, Math.min(wait, LONGEST_WAIT, left)));
+    const longest = run.done ? HAND_IN : LONGEST_WAIT;
+    return this.next(run, Math.max(1, Math.min(wait, longest, left)));
   }
   private async next(run: Run, delay: number) {
     this.open();
@@ -448,6 +575,7 @@ export class HoneRunner extends DurableObject<Env> {
             : null;
       await this.answered(
         this.coordinator().release(this.ctx.id.toString(), debit ?? null, true),
+        callLimit(run),
       );
     }
     // Read here and not kept in the receipt, which has little room.
@@ -463,7 +591,8 @@ export class HoneRunner extends DurableObject<Env> {
     );
     const paths = run.job ? sources(run.job) : [];
     if (reply.state !== "complete") paths.push(...run.stored);
-    else if (run.job && reply.discard) {
+    else if (run.job) paths.push(...unused(run, run.job, receipt));
+    if (reply.state === "complete" && run.job && reply.discard) {
       const j = run.job;
       const staged = new Set(run.stored);
       for (const source of reply.discard) {
@@ -520,6 +649,8 @@ export class HoneRunner extends DurableObject<Env> {
       paths.push(
         cachePath(run.ticket.guildId, run.ticket.teamId, run.job.previous),
       );
+    // Read before the clearing: a write that ends after this is cleared again.
+    const unsettled = this.unsettled();
     if (paths.length) await clearFilm(this.env.HONE_FILM, paths);
     // Only now is the record known to be kept. The review is already out, and
     // the film is cleared first, so a failure here never leaves it behind.
@@ -538,11 +669,19 @@ export class HoneRunner extends DurableObject<Env> {
       ).catch(() => {});
     this.dropTally();
     if (record && !held) await clearRecord(this.env.HONE_FILM, record);
+    // Only what this job writes can land late, and only what goes is cleared.
+    if (unsettled && run.job) {
+      const mine = new Set(written(run, run.job));
+      const again = paths.filter((key) => mine.has(key));
+      if (again.length || numbered) this.clearLater(again, numbered);
+    }
     this.ctx.storage.kv.put("closed", true);
     this.ctx.storage.kv.delete("run");
     this.ctx.storage.kv.delete("numbers");
-    if (!record) return this.ctx.storage.deleteAlarm();
-    this.ctx.storage.kv.put("held", held);
+    this.ctx.storage.kv.delete("writing");
+    if (record) this.ctx.storage.kv.put("held", held);
+    else if (!this.ctx.storage.kv.get("late"))
+      return this.ctx.storage.deleteAlarm();
     await this.ctx.storage.setAlarm(Date.now() + lateWait);
   }
   private async numbers(run: Run): Promise<FilmNumbers | undefined> {
@@ -672,25 +811,30 @@ export class HoneRunner extends DurableObject<Env> {
       const deadline = AbortSignal.timeout(
         Math.max(1, (run.deadline ?? 0) - Date.now()),
       );
+      const signals = [deadline];
+      if (init.signal) signals.push(init.signal);
+      // The files read from the container, not what is sent to it.
+      if (!init.method && /^\/(clip\/|replay\/|cache$)/.test(path))
+        signals.push(AbortSignal.timeout(transferLimit(path)));
       return port.fetch(`http://hone.internal${path}`, {
         ...init,
         headers,
         redirect: "error",
-        signal: init.signal
-          ? AbortSignal.any([deadline, init.signal])
-          : deadline,
+        signal: AbortSignal.any(signals),
       });
     };
   }
   private async progress(run: Run, job: Dispatch, container: Container) {
     const fetch = this.fetcher(run, container);
-    const status = await fetch("/status").catch(() => null);
-    if (!status?.ok) {
+    // A body that is cut off is a failed call like any other.
+    const result = await fetch("/status")
+      .then((r) => (r.ok ? r.json<Status>() : null))
+      .catch(() => null);
+    if (!result) {
       if (Date.now() - (run.started ?? 0) < 90000 || run.launched)
         return this.next(run, 5000);
       return this.finish(run, preflight(run, "expired"));
     }
-    const result = await status.json<Status>();
     if (!run.launched && result.state !== "empty")
       return this.finish(run, preflight(run, "incompatible"));
     if (result.state === "empty") {
@@ -855,7 +999,7 @@ export class HoneRunner extends DurableObject<Env> {
           if (!check.allowed) return this.finish(run, unconfirmed);
           if (
             !(await transferParts(
-              this.env.HONE_FILM,
+              timed(this.film()),
               fetch,
               job,
               result.master,
@@ -879,6 +1023,14 @@ export class HoneRunner extends DurableObject<Env> {
     // The processor has already reported the transfer. A reset or stale
     // terminal response cannot lower that checkpoint, even after eviction.
     expectVideo(result.state === "complete" || result.state === "failed");
+    // What is finished is not lost to the job's own time. Once only, so that a
+    // restart gets no second window.
+    if (!run.done) {
+      this.open();
+      run.done = true;
+      run.deadline = Math.max(run.deadline ?? 0, Date.now() + handInWindow);
+      this.ctx.storage.kv.put("run", run);
+    }
     // The persisted ledger retains the second-provider column for older
     // jobs. Protocol 3 sends only a single provider total.
     const other =
@@ -939,7 +1091,7 @@ export class HoneRunner extends DurableObject<Env> {
         if (
           check.allowed &&
           !(await transferParts(
-            this.env.HONE_FILM,
+            timed(this.film()),
             fetch,
             job,
             result.replay,
@@ -1089,13 +1241,14 @@ export class HoneRunner extends DurableObject<Env> {
           bytes > 0 &&
           bytes <= limit,
       );
+      this.open();
       if (!run.stored.includes(key)) {
         run.stored.push(key);
         this.ctx.storage.kv.put("run", run);
       }
       const body = media.body;
       await delivery(() =>
-        this.env.HONE_FILM.put(key, body, {
+        timed(this.film()).put(key, body, {
           httpMetadata: {
             contentType: mime,
             cacheControl: "private, no-store",
@@ -1115,6 +1268,7 @@ export class HoneRunner extends DurableObject<Env> {
       const pictures: unknown = c.stills;
       if (pictures !== undefined && !run.unpictured) {
         const key = stillsPath(job.guildId, job.teamId, job.id, c.id);
+        this.open();
         if (!run.stored.includes(key)) {
           run.stored.push(key);
           this.ctx.storage.kv.put("run", run);
@@ -1122,7 +1276,7 @@ export class HoneRunner extends DurableObject<Env> {
         try {
           if (
             (await copyStills(
-              this.env.HONE_FILM,
+              timed(this.film()),
               fetch,
               `/stills/${c.id}`,
               key,
@@ -1156,7 +1310,7 @@ export class HoneRunner extends DurableObject<Env> {
       run.revision ??= check.revision;
       if (
         !(await transferParts(
-          this.env.HONE_FILM,
+          timed(this.film()),
           fetch,
           job,
           keep.replay,
@@ -1203,7 +1357,7 @@ export class HoneRunner extends DurableObject<Env> {
     let late = false;
     const evidence = await within(
       copyEvidence(
-        this.env.HONE_FILM,
+        this.film(),
         fetch,
         job,
         run.evidenceVersion === evidenceVersion ? listed : undefined,
@@ -1289,8 +1443,12 @@ export class HoneRunner extends DurableObject<Env> {
   async alarm(): Promise<void> {
     this.dropTally(true);
     const run = this.ctx.storage.kv.get<Run>("run");
-    // A closed job has nothing left but the second clearing of its record.
-    if (!run) return this.sweep(true);
+    // A closed job has nothing left but the second clearing. A step that was
+    // under way when the job was stopped can have saved the run again.
+    if (!run || this.ctx.storage.kv.get<Late>("late")?.stopped) {
+      this.ctx.storage.kv.delete("run");
+      return this.sweep(true);
+    }
     if (run.receipt) return this.finish(run, run.receipt);
     // Past this point the container and the job's deadline no longer matter.
     if (run.review) return this.keep(run, run.review);
@@ -1356,6 +1514,7 @@ export class HoneRunner extends DurableObject<Env> {
       );
     // Ensure the persisted watchdog survives an eviction during staging.
     await this.next(run, 30000);
+    const began = Date.now();
     try {
       if (!container.running) {
         if (run.started)
@@ -1381,11 +1540,20 @@ export class HoneRunner extends DurableObject<Env> {
     } catch (error) {
       if (this.ctx.storage.kv.get("closed")) return;
       if (run.receipt || run.review) throw error;
-      if (error instanceof DeliveryError && (run.deliveryRetries ?? 0) < 2) {
-        const n = run.deliveryRetries ?? 0;
-        const delay = 1000 * 2 ** n;
+      // A film that cannot be sent is given three tries. A finished one has
+      // been made: the container or the store may answer later.
+      const through = passed(run);
+      const n = run.triedAt === through ? (run.deliveryRetries ?? 0) : 0;
+      if (error instanceof DeliveryError && (run.done || n < 2)) {
+        // With the result in, what the try took counts against the wait, so
+        // that the container is asked again before it shuts down.
+        const longest = run.done
+          ? HAND_IN - (Date.now() - began)
+          : LONGEST_WAIT;
+        const delay = Math.max(SECOND, Math.min(1000 * 2 ** n, longest));
         if ((run.deadline ?? 0) > Date.now() + delay) {
           run.deliveryRetries = n + 1;
+          run.triedAt = through;
           return this.next(run, delay);
         }
       }
