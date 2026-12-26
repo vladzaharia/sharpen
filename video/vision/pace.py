@@ -19,9 +19,13 @@ FEWEST_CLIPS = 12  # The search ends while this many can still be rendered.
 # The rest of the search beside the looks, as a share of them, until a film minute is timed.
 _BESIDE = 0.65
 _MINUTES = 10  # The last film minutes tell the speed.
-# Seconds of ranking that a second of ranked film may take: a wave is 96 s of film,
-# and 60 s is the longest one model call is waited for. Not measured.
-_RANKED = 60 / 96
+# Ranking, as processor/screening.py does it: three calls of four windows of 8 s go at once,
+# and a pair of calls starts only with 135 s ahead of it (reviewer/screen_providers.py).
+_PAIR, _WAVE_FILM = 135, 3 * 4 * 8
+# One wave. None is ranked before the search ends, so there is none to measure.
+_WAVE = 30
+# The search takes this much longer for the recording beside it: on two processors, on more.
+_SHARE_TWO, _SHARE_MORE = 1.3, 1.2
 # The least and most from one look to the next that the replay can follow.
 _NEAR, _FAR = 0.099999, 0.300001
 
@@ -29,6 +33,11 @@ _NEAR, _FAR = 0.099999, 0.300001
 def last(export_by: float, clips: int) -> float:
     """The latest moment the search may run to, on the clock of `export_by`."""
     return export_by - min(clips, FEWEST_CLIPS) * CLIP_SECONDS
+
+
+def ranking(seconds: float) -> float:
+    """The time to leave for ranking `seconds` of the game."""
+    return _PAIR + math.ceil(seconds / _WAVE_FILM) * _WAVE
 
 
 class Pace:
@@ -53,6 +62,7 @@ class Pace:
         self.last = last(export_by, clips)
         self.ranked, self.done = ranked, 0.0  # `done`: film seconds searched.
         self.seen = self.cut = False  # Some film was looked at; some was left out.
+        self.beside = False  # The recording is being made: the looks are not judged.
         self._mark = clock(), 0.0
         self._seconds: deque[float] = deque(maxlen=_MINUTES)  # Of one look, by film minute.
 
@@ -62,20 +72,31 @@ class Pace:
 
     def _ranking(self, seconds: float) -> float:
         """The time to leave for ranking what `seconds` of film hold."""
-        return _RANKED * min(self.ranked, seconds)
+        return ranking(min(self.ranked, seconds)) if self.ranked else 0
 
-    def start(self, look: float | None) -> None:
-        """Before the film. `look`: seconds a blank look took with every finder busy."""
+    def start(self, look: float | None, *, beside: int = 0) -> None:
+        """Before the film. `look`: seconds a blank look took with every finder busy.
+        `beside`: the finders, if the recording is now started beside the search.
+        """
         now = self.clock()
+        self.beside = bool(beside)
+        share = 1.0 if not beside else _SHARE_TWO if beside <= 2 else _SHARE_MORE
         if look is not None:
-            need = 1.1 * (1 + _BESIDE) * look * self.film * RATES[0]
+            need = share * 1.1 * (1 + _BESIDE) * look * self.film * RATES[0]
             if now + need + self._ranking(self.film) > self.full:
                 self.rate = RATES[-1]
         self._mark = now, 0.0
 
+    def recorded(self) -> None:
+        """The recording is made: the speed is measured anew from the film second reached."""
+        self._mark = self.clock(), self.done
+        self.beside = False
+
     def searched(self, done: float) -> None:
         """Film seconds looked at. After each minute the need is worked out again."""
         self.done = done
+        if self.beside:  # Read before the mark: `recorded` sets that one first.
+            return
         at, before = self._mark
         if done - before < 60:
             return

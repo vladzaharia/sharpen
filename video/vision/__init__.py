@@ -16,7 +16,7 @@ import cv2 as cv
 
 from .closeups import layouts
 from .end_motion import EndScan
-from .index import collect, coverage
+from .index import Recording, collect, coverage
 from .jersey import palette
 from .media import MAX_FEED_MS, US, Record, VisionError, probe, render
 from .motion_cue import movement
@@ -250,6 +250,7 @@ def process(
     ended: Ended | None = None,
     screening: Screening | None = None,
     export_in: float | None = None,
+    recording: Recording | None = None,
 ) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
 
@@ -389,6 +390,7 @@ def process(
             **({"ended": ended} if ended is not None else {}),
             provider_start=options.get("providerStart"),
             pace=pace,
+            **({"recording": recording} if recording else {}),
             **({"screen": screening.frames} if screening is not None else {}),
         )
         hints = screening.rank(report) if screening is not None else None
