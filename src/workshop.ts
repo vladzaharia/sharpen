@@ -516,8 +516,10 @@ import {
 } from "./team/alerts";
 import { dismissAnnouncement } from "./team/announcements";
 import {
+  askSent,
   claimsWake,
   claimYes,
+  countAsk,
   pressOver,
   settleClaims,
 } from "./team/ask-claims";
@@ -589,6 +591,7 @@ import { ianaZone } from "./team/league/zone";
 import { refusedPresses } from "./team/refused-presses";
 import { levelSends } from "./team/reminders";
 import { lineupSettings } from "./team/smartmatch/method";
+import { passOver } from "./team/sub-asks";
 import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
 import {
@@ -7360,6 +7363,23 @@ export class Workshop extends DurableObject<Env> {
                 : noticeSaid(this.ctx.storage, notice.id),
             )
           : notice.id.slice(-25);
+        // Asked too often today over all servers: passed over, like this server's own limit.
+        const asked = Math.floor(Date.now() / 1000);
+        if (
+          notice.team &&
+          !(await countAsk(
+            this.ctx.storage,
+            this.ledgers,
+            notice.id,
+            notice.user_id,
+            asked,
+          ))
+        ) {
+          const quiet = quietTimes(this.leagueCore());
+          if (quiet) passOver(sql, notice.id, asked, quiet);
+          drop();
+          continue;
+        }
         // While the picture was drawn or the channel made, a player can answer,
         // turn messages off or leave the team, a sender can be blocked, a game
         // can move or the rink can post an official locker room.
@@ -7412,6 +7432,7 @@ export class Workshop extends DurableObject<Env> {
           enforce_nonce: true,
         });
         dropSentNotice(this.ctx.storage, notice.id, queued);
+        askSent(this.ctx.storage, notice.id);
         if (sent?.id && channelId)
           notice.module.noticeSent?.(
             { storage: this.ctx.storage },
