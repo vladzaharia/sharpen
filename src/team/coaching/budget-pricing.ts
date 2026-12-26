@@ -128,15 +128,15 @@ export function processingWindow(q: BudgetQuote) {
   return Math.max(0, Math.min(maximum, seconds - shutdownSeconds)) * 1000;
 }
 
-/** The most film of the whole rink that can finish in six hours, in minutes:
- * (21,600 - 345) / 365 = 58, less a little for startup and download. Each minute
- * took at least 365 seconds, measured on Cloudflare, December 25, 2026. */
-export const rinkFilmMinutes = 55;
+/** The most film of the whole rink that can finish in six hours, in minutes. A
+ * minute of film took about 626 seconds on the slowest machine seen (Cloudflare,
+ * December 25, 2026): 28 fit there with 80 clips and 15 minutes encoded anew. */
+export const rinkFilmMinutes = 28;
 
-/** Above this it may not finish: at the slow end, 430 seconds a minute, 49
- * minutes fit, less a margin. Measured on Cloudflare, December 25, 2026.
- * Nothing longer is ordered automatically, and a person is told. */
-export const likelyRinkFilmMinutes = 40;
+/** Above this it may not finish: with 11 clips a minute and up to 30 minutes
+ * encoded anew, 24 fit on that machine, and 21 leaves room for more work on each
+ * minute. Nothing longer is ordered automatically, and a person is told. */
+export const likelyRinkFilmMinutes = 21;
 
 /** After this many searches of a team ran out of time in a calendar month, a
  * person can order no more than `likelyRinkFilmMinutes` until the next. Each

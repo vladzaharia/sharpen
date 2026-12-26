@@ -4,6 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { ConfirmDialog, Modal } from "../../../../packages/ui/src";
 import { gameSheet } from "../../../../src/core/rink-guides";
+import {
+  likelyRinkFilmMinutes,
+  rinkFilmMinutes,
+} from "../../../../src/team/coaching/budget-pricing";
 import type {
   IcePreview,
   IcePrint,
@@ -465,15 +469,19 @@ describe("Open ice film", () => {
         event: { ...ice, endsAt: ice.startsAt + minutes * 60 },
         preview: { ...preview, minutes },
       });
-    expect(at(41)).toContain("Film this long may not finish.");
-    expect(at(40)).not.toContain("may not finish");
+    expect(at(likelyRinkFilmMinutes + 1)).toContain(
+      "Film this long may not finish.",
+    );
+    expect(at(likelyRinkFilmMinutes)).not.toContain("may not finish");
   });
 
   it("gives the limit in place of a price when a session is too long", () => {
     const html = markup({ ...ice, long: true });
     expect(
-      html.match(/The limit is 55 minutes\. Choose a shorter session\./g),
-    ).toHaveLength(1);
+      html.split(
+        `The limit is ${rinkFilmMinutes} minutes. Choose a shorter session.`,
+      ),
+    ).toHaveLength(2);
     expect(html).toMatch(/aria-label="Analyze session"[^>]* disabled/);
     expect(html).not.toMatch(/data-priced|Your credits/);
     expect(markup(ice)).not.toContain("The limit is");

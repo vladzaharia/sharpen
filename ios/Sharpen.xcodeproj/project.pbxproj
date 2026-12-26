@@ -139,6 +139,7 @@
 		623EB69664C70140C3943526 /* Cover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D56257C7CA6C75E7DE822ECE /* Cover.swift */; };
 		64E56086D834E65C4929A0D4 /* GameControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C15F04D9D4D2CA7CEDA5881A /* GameControls.swift */; };
 		666D28FFB365C20BB2ECF712 /* NewYear.icon in Resources */ = {isa = PBXBuildFile; fileRef = 42D32D63D6CE9D808D7EE04E /* NewYear.icon */; };
+		69F41A5292E20098E3B6E4C7 /* RinkWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4641E035DD50B20763A5ADBD /* RinkWords.swift */; };
 		6A0F0DF658435822721349D3 /* SearchShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31EB73449CA8DC630DA99129 /* SearchShortcutTests.swift */; };
 		6A7A7E13F72319ADDD7D6639 /* TeamOrange.icon in Resources */ = {isa = PBXBuildFile; fileRef = 6EA7529AC2E2A4994E19C47E /* TeamOrange.icon */; };
 		6B7E2235206706DF3B6F6E4A /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = F3BBAEFDF58D25BF5A36CC2E /* AppIcon.icon */; };
@@ -273,6 +274,7 @@
 		CAF3E59751B69C687FF0336B /* NextGameWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0FCD8ACCB17043BA023366 /* NextGameWidget.swift */; };
 		CB3CF57A7C2E7C41BF85ED3A /* Halloween.icon in Resources */ = {isa = PBXBuildFile; fileRef = 8526442670C915A99624ADB6 /* Halloween.icon */; };
 		CBEA15F62353E11C816F0E23 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FCE03979195E6F20B5BDE76D /* PrivacyInfo.xcprivacy */; };
+		CD9497B57CD2C53524E6117E /* RinkWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4641E035DD50B20763A5ADBD /* RinkWords.swift */; };
 		CE2C14FB463E09B637903EBB /* WinterClassic.icon in Resources */ = {isa = PBXBuildFile; fileRef = FBCFF34E70FEB0E63899EBCF /* WinterClassic.icon */; };
 		CF2DBF4F84AC1B2720E6EE7C /* GameGlanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57AA611E0D21CE1A0E97F8A2 /* GameGlanceTests.swift */; };
 		CF441934BE4F72D1D1F965B5 /* CalendarShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CD5991DCABA3F3A77C0729D /* CalendarShortcut.swift */; };
@@ -488,6 +490,7 @@
 		42D32D63D6CE9D808D7EE04E /* NewYear.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = NewYear.icon; sourceTree = "<group>"; };
 		442F6A4F08F60170D44030BB /* WristSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WristSession.swift; sourceTree = "<group>"; };
 		45669C00806BA2BC7A78D096 /* LimeClean.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = LimeClean.icon; sourceTree = "<group>"; };
+		4641E035DD50B20763A5ADBD /* RinkWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RinkWords.swift; sourceTree = "<group>"; };
 		4877A6653C7E5AB01BEF2C63 /* LightSilver.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = LightSilver.icon; sourceTree = "<group>"; };
 		493B7B2B7B6DB4FBD08CC7FF /* PlanNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanNotifications.swift; sourceTree = "<group>"; };
 		4B745A4677508A660BB6987B /* AppSteel.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppSteel.icon; sourceTree = "<group>"; };
@@ -737,6 +740,7 @@
 				7E624EA990EFD343C3538A67 /* PlanSheets.swift */,
 				FCE03979195E6F20B5BDE76D /* PrivacyInfo.xcprivacy */,
 				F504DA4FB13DAB8120877B30 /* Product.swift */,
+				4641E035DD50B20763A5ADBD /* RinkWords.swift */,
 				E4FAF6652E437421E5B6FBDD /* SessionPrivacy.swift */,
 				87144A7D707647828A5DF751 /* SimulatorPreview.swift */,
 				74C43F1C1C1F18E1F0168E08 /* WakeAlarm.swift */,
@@ -1416,6 +1420,7 @@
 				D3196BE3B1959F86B483DDAB /* PlanNotifications.swift in Sources */,
 				ADB07477D3B577F2A23D5E87 /* PlanSheets.swift in Sources */,
 				DECBFBD7B6173D97D43CAA6D /* Product.swift in Sources */,
+				CD9497B57CD2C53524E6117E /* RinkWords.swift in Sources */,
 				E23EA220B391EC204258DD09 /* SessionPrivacy.swift in Sources */,
 				B147722494C0B7C53CC34C28 /* SimulatorPreview.swift in Sources */,
 				0DBEB4320D645D36771D9E97 /* TeamDay.swift in Sources */,
@@ -1540,6 +1545,7 @@
 				F038247240E0A2D4FF5180AC /* PlanSheets.swift in Sources */,
 				9108153C10043B5921A97DA2 /* Product.swift in Sources */,
 				E2305BEF2E02F4BCAC0F181B /* RinkPlacement.swift in Sources */,
+				69F41A5292E20098E3B6E4C7 /* RinkWords.swift in Sources */,
 				D91D4A909BCEBDC5B04AC51A /* SessionPrivacy.swift in Sources */,
 				37AFB393549ECD21B232D435 /* SimulatorPreview.swift in Sources */,
 				FB32855A7AE7BE391BBDE021 /* TeamDay.swift in Sources */,

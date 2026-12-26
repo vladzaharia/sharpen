@@ -7,6 +7,10 @@ import { publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Interaction, Message } from "../src/protocol";
 import { sessionKey } from "../src/stick-puck/types";
+import {
+  likelyRinkFilmMinutes,
+  rinkFilmMinutes,
+} from "../src/team/coaching/budget-pricing";
 import type { IcePreview } from "../src/team/coaching/ice-api";
 import { reservedWake } from "../src/team/coaching/jobs";
 import { parseTeamId } from "../src/team/discord";
@@ -263,7 +267,7 @@ it("keeps Going private and optional across both recent session kinds and both a
     );
     expect(page.type).toBe(7);
     expect(page.text).toContain(
-      `${dayAndTime(iceNow - 16200, iceNow, undefined, "context")} to ${clock(iceNow - 13200, undefined, "context")}`,
+      `${dayAndTime(iceNow - 16200, iceNow, undefined, "context")} to ${clock(iceNow - 15000, undefined, "context")}`,
     );
     expect(page.text.includes("Going")).toBe(staff);
     expect(page.has("Review request")).toBe(true);
@@ -394,6 +398,8 @@ it.each([
 ])(
   "reserves $kind once after consent and eviction",
   async ({ actor, scope, kind, own }) => {
+    const minutes = likelyRinkFilmMinutes + 1;
+    await length(minutes);
     const selected = await session(actor, scope, kind);
     const sessionId = selected.url("Open session").searchParams.get("detail");
     const preview = press(selected.id("Review request"), actor);
@@ -402,7 +408,7 @@ it.each([
       "whole team can watch the recording and see the shared review",
     );
     expect(first.text).toContain("Captains and Alternates");
-    expect(first.text).toContain(`50 min of video`);
+    expect(first.text).toContain(`${minutes} min of video`);
     expect(first.text).toContain("Film this long may not finish.");
     expect(first.text).toContain(
       own ? "6 credits · Your credits" : "15 credits",
@@ -686,9 +692,9 @@ const length = (minutes: number) =>
   });
 
 it("says nothing about the length of film that probably finishes", async () => {
-  await length(40);
+  await length(likelyRinkFilmMinutes);
   const page = await ask();
-  expect(page.text).toContain("40 min of video");
+  expect(page.text).toContain(`${likelyRinkFilmMinutes} min of video`);
   expect(page.text).not.toContain("may not finish");
 });
 
@@ -700,7 +706,7 @@ it("gives the limit and a disabled request for a session that is too long", asyn
   await length(60);
   const page = await session();
   expect(page.text).toContain(
-    "The limit is 55 minutes. Choose a shorter session.",
+    `The limit is ${rinkFilmMinutes} minutes. Choose a shorter session.`,
   );
   expect(page.control(label)).toMatchObject({ disabled: true });
   await noHold();
@@ -732,10 +738,10 @@ async function recorded(kind: string = KIND_NAMES["stick-puck"]) {
       JSON.stringify(prints),
       JSON.stringify({
         complete: false,
-        seconds: 3000,
+        seconds: 1200,
         sampledFrames: 15000,
         mode: "full",
-        intervals: [{ start: 0, end: 3000 }],
+        intervals: [{ start: 0, end: 1200 }],
         replay: { parts: 180, mapped: true },
         screening: { reviewed: 2, reviewedSeconds: 12.5 },
       }),

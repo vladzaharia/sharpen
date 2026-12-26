@@ -33,8 +33,24 @@ final class GameTime {
         return format(plan, millis, use24 ? "H:mm" : "h:mm");
     }
 
-    static String changeTime(Plan plan, long millis) {
-        return format(plan, millis, "h:mm a z · MMM d");
+    static String noticeDay(Plan plan, long millis) {
+        return format(plan, millis, "EEE MMM d");
+    }
+
+    /** The zone is said only when the rink's clock differs from the phone's. */
+    static String noticeClock(Plan plan, long millis) {
+        return format(plan, millis, away(plan, millis) ? "h:mm a z" : "h:mm a");
+    }
+
+    /** "Fri Jan 15, 1:40 AM", the one form of a day and a time. */
+    static String noticeWhen(Plan plan, long millis) {
+        return noticeDay(plan, millis) + ", " + noticeClock(plan, millis);
+    }
+
+    /** A time on the day of the game needs no day. */
+    static String noticeStep(Plan plan, long millis) {
+        return noticeDay(plan, millis).equals(noticeDay(plan, plan.start()))
+                ? noticeClock(plan, millis) : noticeWhen(plan, millis);
     }
 
     static String when(Plan plan, long millis) {
@@ -43,9 +59,12 @@ final class GameTime {
 
     /** A day as a widget writes it. The zone is named only where it is not the phone's. */
     static String day(Plan plan, long millis) {
+        return format(plan, millis, away(plan, millis) ? "EEE MMM d z" : "EEE MMM d");
+    }
+
+    private static boolean away(Plan plan, long millis) {
         Instant at = Instant.ofEpochMilli(millis);
-        boolean away = !plan.zone().getRules().getOffset(at).equals(ZoneId.systemDefault().getRules().getOffset(at));
-        return format(plan, millis, away ? "EEE MMM d z" : "EEE MMM d");
+        return !plan.zone().getRules().getOffset(at).equals(ZoneId.systemDefault().getRules().getOffset(at));
     }
 
     static String format(Plan plan, long millis, String pattern) {
