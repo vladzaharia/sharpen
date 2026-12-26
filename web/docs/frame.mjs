@@ -133,8 +133,8 @@ export const shell = (inside, app = "") =>
   `<div class="shell site" id="top"${app}>${inside}</div>`;
 
 /** The pages for developers: one quiet line at the foot of the guides. */
-const developers = ({ name, pages }, here) =>
-  `<details class="devs" data-group="${esc(name)}"${pages.some((page) => page.path === here) ? " open" : ""}><summary>For developers</summary>${list(pages, here)}</details>`;
+const developers = ({ name, pages }, here, rest = "") =>
+  `<details class="devs" data-group="${esc(name)}"${pages.some((page) => page.path === here) ? " open" : ""}><summary>For developers</summary>${list(pages, here)}${rest}</details>`;
 
 /** Every guide by role: beside a guide, or in a sheet on a phone. */
 function rail(groups, here) {
@@ -204,7 +204,7 @@ export function start({ page, groups, every }) {
       )
       .join(
         "",
-      )}</div>${apart.map((group) => developers({ ...group, pages: every.find(({ key }) => key === group.key).pages })).join("")}{{slot:body}}</article><div class="hits38" hidden><ul class="hits"></ul>${none}</div></main>${foot}`,
+      )}</div>${apart.map((group) => developers(group, "", tucked(group.key, group.pages))).join("")}{{slot:body}}</article><div class="hits38" hidden><ul class="hits"></ul>${none}</div></main>${foot}`,
   );
 }
 

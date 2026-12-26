@@ -244,7 +244,8 @@ function sections(html, look) {
       ? 0
       : 1;
   // The title is a field already: nothing but words stands right under it.
-  const field = painted === groups.findIndex((some) => some.length) ? -1 : painted;
+  const field =
+    painted === groups.findIndex((some) => some.length) ? -1 : painted;
   const wrap = (some, kind = "", attrs = "") =>
     some.length
       ? `<section class="part${kind}"${attrs}>${text(some)}</section>`
@@ -412,16 +413,16 @@ const navigation = groups.map((group) =>
         pages: [...group.pages, { path: "/emojis", title: "Emoji gallery" }],
       }
     : group.key !== "development"
-    ? group
-    : {
-        ...group,
-        pages: [
-          ...group.pages,
-          { path: uiResources.instructions, title: "AGENTS.md" },
-          { path: uiResources.index, title: "llms.txt" },
-          { path: "/bot", title: "Our web crawler" },
-        ],
-      },
+      ? group
+      : {
+          ...group,
+          pages: [
+            ...group.pages,
+            { path: uiResources.instructions, title: "AGENTS.md" },
+            { path: uiResources.index, title: "llms.txt" },
+            { path: "/bot", title: "Our web crawler" },
+          ],
+        },
 );
 
 // The Guide home links to the component directory. Individual chapters
