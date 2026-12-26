@@ -9,19 +9,22 @@ import {
   releaseIceJersey,
 } from "../src/team/coaching/people";
 import { carry, him, type NumberRow } from "../src/team/coaching/record/carry";
+import { changeNumber, numberFixes } from "../src/team/coaching/record/fixes";
 import {
   type Head,
+  headKey,
   type Loaded,
   type PartName,
   type PathRow,
+  recordKey,
   type Shift,
   unpackPart,
 } from "../src/team/coaching/record/form";
 import {
-  correctNumber,
   figuresOf,
   type RecordGrant,
   recordGrant,
+  toldBy,
 } from "../src/team/coaching/record/grant";
 import { openRecord } from "../src/team/coaching/record/judge";
 import {
@@ -228,64 +231,6 @@ describe("9 leaves a path to 17", () => {
       expect(granted(sql, "t-a").figures).toEqual([]);
       sql.exec("UPDATE hone_numbers SET number=9 WHERE person_id='t-b'");
       expect(counted(granted(sql, "t-b"), drawn)[1]).toEqual(before);
-    });
-  });
-
-  it("lets staff correct the stretch of one moment, and says who did and when", async () => {
-    const drawn = await seed();
-    await db((sql) => {
-      const say = (patch: object = {}, who = viewer(null, true)) =>
-        correctNumber(sql, who, "game-first", {
-          ...{ path: 1, at: 10, number: 19, color: 1 },
-          ...patch,
-        });
-      const refuses = (patch: object, who = viewer(null, true)) =>
-        expect(() => say(patch, who)).toThrow(
-          "That number can't be changed here.",
-        );
-      const stored = () => sql.exec("SELECT * FROM hone_paths").toArray();
-      const before = stored();
-      refuses({}, viewer("t-a"));
-      refuses({}, { ...viewer(null, true), teamId: "u" });
-      // Before the stretch, between two, after the last, and on no path.
-      for (const at of [5, 33, 69]) refuses({ at });
-      refuses({ path: 99 });
-      for (const number of [100, -1, 1.5]) refuses({ number });
-      // An opponent's path takes no number of ours, nor theirs from us, and ours none of theirs.
-      for (const color of [1, 6]) refuses({ path: 11, at: 54, color });
-      refuses({ color: 6 });
-      expect(stored()).toEqual(before);
-
-      say();
-      expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([19, 17]);
-      expect(stored()).toEqual(
-        before.map((row) =>
-          row.path === 1 && row.number === 9
-            ? {
-                ...{ ...row, number: 19, sure: 100 },
-                ...{ corrected_by: userId, corrected_at: now },
-              }
-            : row,
-        ),
-      );
-      // It counts for whoever wears it now.
-      expect(whose(granted(sql, "t-a"), drawn)).toEqual([]);
-
-      // Neither onto the sweater of somebody left out or forgotten nor on their path, in the same words.
-      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('t-c',1)");
-      refuses({ number: 22 });
-      refuses({ path: 9, at: 31 });
-      sql.exec("DELETE FROM lineup_excluded");
-      forgetFilm(sql, "t-c", now);
-      sql.exec("DELETE FROM lineup_excluded");
-      refuses({ number: 22 });
-      refuses({ path: 9, at: 31 });
-      // Who corrected another stretch is still said.
-      expect(
-        sql
-          .exec("SELECT number FROM hone_paths WHERE corrected_by=?", userId)
-          .toArray(),
-      ).toEqual([{ number: 19 }]);
     });
   });
 
@@ -1696,6 +1641,246 @@ describe("a number on a path of a side", () => {
       );
       expect(players).toEqual([[2]]);
       expect([his(2, 10), his(5, 25), his(2, 25)]).toEqual([true, true, false]);
+    });
+  });
+});
+
+describe("a wrong number, put right by hand", () => {
+  const no = "That number can't be changed here.";
+  const film = () => (env as Env).HONE_FILM;
+  /** The drawn game with the head and paths of its record in storage. */
+  async function filmed(kind = "game") {
+    const drawn = await seed(kind);
+    // In a scrimmage a sweater is its color and number, and the film's request names those there are.
+    if (kind === "scrimmage")
+      await db((sql) => {
+        sql.exec("UPDATE hone_numbers SET color=1");
+        sql.exec(
+          "UPDATE hone_jobs SET request=?",
+          JSON.stringify({
+            assignment: {
+              numbers: wears.map(([, number]) => ({
+                ...{ number, color: 1, goalie: false },
+              })),
+            },
+          }),
+        );
+      });
+    const prefix = await db((sql) => granted(sql, null, true).prefix);
+    const { make, files } = head.parts.paths ?? { make: "", files: 0 };
+    const gz = (madeUp.files.paths as Record<string, string>)["0"] ?? "";
+    await film().put(headKey(prefix), JSON.stringify(head));
+    await film().put(
+      recordKey(prefix, "paths", make, 0, files),
+      Uint8Array.from(atob(gz), (c) => c.charCodeAt(0)),
+    );
+    return drawn;
+  }
+  const captain = () => ({ ...viewer(null, true), userId: "captain" });
+  const change = (body: object, who = captain(), id = "game-first") =>
+    runInDurableObject(workshop(), (_, ctx) =>
+      changeNumber(
+        ctx.storage,
+        film(),
+        who,
+        id,
+        body as Record<string, unknown>,
+      ),
+    );
+  const list = (who = captain()) =>
+    runInDurableObject(workshop(), (_, ctx) =>
+      numberFixes(ctx.storage.sql, film(), who, "game-first"),
+    );
+  const to = (number: number | null, was = 9, path = 1, at = 10) => ({
+    ...{ path, at, was, number },
+  });
+  const fixed = (sql: SqlStorage) =>
+    sql.exec("SELECT * FROM hone_number_fixes").toArray().length;
+  const rows = (sql: SqlStorage) =>
+    JSON.stringify(numbersOf(sql, "t", "game-first"));
+  const stored = (sql: SqlStorage) =>
+    sql.exec("SELECT * FROM hone_paths ORDER BY path,first").toArray();
+
+  // 9 is what was read and 22 what it was changed to: either of them closes the whole shift.
+  it.each(["t-a", "t-c"])(
+    "closes the whole shift when %s is left out or forgotten",
+    async (who) => {
+      const drawn = await filmed();
+      expect(await change(to(22))).toEqual({ ok: true });
+      await db((sql) => {
+        sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES (?,1)", who);
+        expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([]);
+        expect(
+          new Set(wornOn(numbersForMaking(sql, "t", "game-first"), 1)),
+        ).toEqual(new Set([null]));
+        for (const staff of [false, true])
+          expect(counted(granted(sql, "t-b", staff), drawn)).not.toHaveProperty(
+            "1",
+          );
+        sql.exec("DELETE FROM lineup_excluded");
+        // Open again once they are back, with the change.
+        expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([22, 17]);
+      });
+      // A closed stretch is in no list and takes no change, in the same words as any other refusal.
+      await db((sql) =>
+        sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES (?,1)", who),
+      );
+      expect(await list()).toEqual([]);
+      for (const body of [to(19), { path: 1, at: 10, undo: true }])
+        await expect(change(body)).rejects.toThrow(no);
+      await db((sql) => {
+        forgetFilm(sql, who, now);
+        sql.exec("DELETE FROM lineup_excluded");
+        expect(fixed(sql)).toBe(0);
+        expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([]);
+        expect(stored(sql).filter((r) => r.path === 1 && r.number)).toEqual([]);
+      });
+      await expect(change(to(who === "t-a" ? 9 : 22, 10, 2))).rejects.toThrow(
+        no,
+      );
+    },
+  );
+
+  it("counts the shift for the new number, and takes it back byte for byte", async () => {
+    const drawn = await filmed();
+    const before = await db((sql) => {
+      sql.exec("UPDATE hone_studies SET status='ready'");
+      return {
+        rows: rows(sql),
+        stored: stored(sql),
+        b: counted(granted(sql, "t-b"), drawn)[1]?.[2] ?? 0,
+      };
+    });
+    const study = (sql: SqlStorage) =>
+      sql
+        .exec("SELECT status FROM hone_studies WHERE source='game-first'")
+        .one().status;
+    expect(await change(to(17))).toEqual({ ok: true });
+    expect(await list()).toEqual([{ at: 10, path: 1, was: 9, number: 17 }]);
+    await db((sql) => {
+      expect(study(sql)).toBe("queued");
+      expect(whose(granted(sql, "t-a"), drawn)).toEqual([]);
+      expect(counted(granted(sql, "t-b"), drawn)[1]?.[2]).toBeGreaterThan(
+        before.b,
+      );
+      // One number for the whole shift now: staff see the same as the player.
+      expect(counted(granted(sql, null, true), drawn)[1]).toEqual(
+        counted(granted(sql, "t-b"), drawn)[1],
+      );
+      // What was read stays as it was.
+      expect(stored(sql)).toEqual(before.stored);
+      sql.exec("UPDATE hone_studies SET status='ready'");
+    });
+    // The page is out of date, and the second stretch of the path was left alone.
+    await expect(change(to(19))).rejects.toThrow("Film changed. Try again.");
+    expect(await change({ path: 1, at: 10, undo: true })).toEqual({ ok: true });
+    await db((sql) => {
+      expect(study(sql)).toBe("queued");
+      expect(rows(sql)).toBe(before.rows);
+      expect(fixed(sql)).toBe(0);
+    });
+  });
+
+  // In a scrimmage the team plays itself.
+  it.each(["game", "scrimmage"])(
+    "tells nothing of a number nobody can tell in a %s",
+    async (kind) => {
+      const drawn = await filmed(kind);
+      const b = await db((sql) => counted(granted(sql, "t-b"), drawn));
+      expect(await change(to(null))).toEqual({ ok: true });
+      expect(await list()).toEqual([{ at: 10, path: 1, was: 9, number: null }]);
+      await db((sql) => {
+        const grant = granted(sql, null, true);
+        expect(wornOn(toldBy(grant).rows as NumberRow[], 1)).toEqual([17]);
+        expect(whose(granted(sql, "t-a"), drawn)).toEqual([]);
+        // The other number is not carried across it.
+        expect(counted(granted(sql, "t-b"), drawn)).toEqual(b);
+      });
+      // What was read, chosen again, is the change taken back.
+      await expect(change(to(9))).rejects.toThrow("Film changed. Try again.");
+    },
+  );
+
+  it("counts for neither while two wear one number at once", async () => {
+    const drawn = await filmed();
+    expect(await change(to(9, 10, 2))).toEqual({ ok: true, twice: true });
+    await db((sql) => expect(whose(granted(sql, "t-a"), drawn)).toEqual([]));
+    expect(await change(to(19))).toEqual({ ok: true });
+    await db((sql) =>
+      expect(whose(granted(sql, "t-a"), drawn)).not.toEqual([]),
+    );
+  });
+
+  it("answers others as for a film that is not there, and refuses what is not a stretch of ours", async () => {
+    await filmed();
+    const before = await db(stored);
+    for (const who of [
+      { ...viewer("t-a"), userId: "captain" },
+      { ...captain(), admin: true },
+      { ...captain(), review: true },
+      { ...captain(), readOnly: true },
+      { ...captain(), teamId: "u" },
+    ]) {
+      expect(await change(to(19), who)).toBeUndefined();
+      expect(await list(who)).toBeUndefined();
+    }
+    expect(await change(to(19), captain(), "game-none")).toBeUndefined();
+    for (const body of [
+      // Before the stretch, between two, after the last, and on no path.
+      ...[5, 33, 69].map((at) => to(19, 9, 1, at)),
+      to(19, 9, 99),
+      ...[100, -1, 1.5].map((n) => to(n)),
+      to("07" as unknown as number),
+      // An opponent's path.
+      to(19, 10, 11, 54),
+      { path: 1, at: 10, undo: true },
+    ])
+      await expect(change(body)).rejects.toThrow(no);
+    await db((sql) => {
+      expect(stored(sql)).toEqual(before);
+      expect(fixed(sql)).toBe(0);
+    });
+  });
+
+  it("keeps a change while the film reads as before, up to 400, and drops it with the film", async () => {
+    const drawn = await filmed();
+    await change(to(19));
+    await db((sql) => {
+      const again = (set = read, record = drawn) =>
+        expect(writeNumbers(sql, "t", "game-first", set, record)).toBe(true);
+      const shown = () => wornOn(numbersOf(sql, "t", "game-first"), 1);
+      again();
+      expect(shown()).toEqual([19, 17]);
+      // It reads 19 by now.
+      again(read.map((r) => (r === nine ? (r.with(1, 19) as NumberRow) : r)));
+      expect(fixed(sql)).toBe(0);
+      expect(writeNumbers(sql, "t", "game-first", read, drawn)).toBe(true);
+    });
+    await change(to(19));
+    await db((sql) => {
+      // The path is shorter now.
+      const end = seventeen[6];
+      const shifts = drawn.shifts.map((s) => ({
+        ...s,
+        parts: s.parts.map(([path, first, last]): [number, number, number] => [
+          path,
+          first,
+          path === 1 ? Math.min(last, end - 40) : last,
+        ]),
+      }));
+      writeNumbers(sql, "t", "game-first", read, { ...drawn, shifts });
+      expect(fixed(sql)).toBe(0);
+      writeNumbers(sql, "t", "game-first", read, drawn);
+      for (let i = 0; i < 400; i++)
+        sql.exec(
+          "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) VALUES ('t','game-first',?,0,0,1,'captain',1)",
+          1000 + i,
+        );
+    });
+    await expect(change(to(19))).rejects.toThrow(no);
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_path_films WHERE film='game-first'");
+      expect(fixed(sql)).toBe(0);
     });
   });
 });

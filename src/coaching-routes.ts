@@ -6,7 +6,12 @@ import {
 } from "./auth";
 import type { Env } from "./env";
 import { InputError } from "./errors";
-import { figuresResponse, movieResponse, replayResponse } from "./replay-route";
+import {
+  figuresResponse,
+  missing,
+  movieResponse,
+  replayResponse,
+} from "./replay-route";
 import { jsonObject } from "./request-body";
 import { sessionWorkshop } from "./review/access";
 import { stillsResponse } from "./stills-route";
@@ -31,7 +36,7 @@ export async function coachingRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const match =
-    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|figures|stills|goalie|ice|privacy))?$/.exec(
+    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|figures|stills|goalie|ice|privacy|number))?$/.exec(
       url.pathname,
     );
   if (!match) return null;
@@ -97,7 +102,9 @@ export async function coachingRoute(
     }
     if (upload && body.action === "part") return bad("Choose a recording.");
   }
-  const team = body ? body.team : url.searchParams.get("team");
+  // A number's address says whose film it is, also for a change: its body is the change alone.
+  const team =
+    body && resource !== "number" ? body.team : url.searchParams.get("team");
   const workshop = sessionWorkshop(env, session, guildId);
   await workshop.bootstrap(guildId);
   // Private movies expose no validators, so an If-Range cannot match.
@@ -143,6 +150,14 @@ export async function coachingRoute(
         (await workshop.honeFigures(actor, surface, team, id, sweater))
           .result as FiguresAnswer | undefined,
     );
+  }
+  if (resource === "number") {
+    const id = url.searchParams.get("id") ?? "";
+    const reply = await workshop.honeNumber(actor, surface, team, id, body);
+    // Someone who may not ask is answered as if there were nothing there.
+    if (reply.denied) return missing();
+    if (reply.error) return bad(reply.error);
+    return reply.result ? success(reply.result) : missing();
   }
   if (resource === "stills") {
     const lists = url.searchParams.getAll("ids");

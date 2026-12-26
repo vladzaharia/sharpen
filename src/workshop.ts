@@ -578,6 +578,7 @@ import {
   reconcileFilm,
 } from "./team/coaching/reconciliation";
 import { filmFigures } from "./team/coaching/record/figures";
+import { changeNumber, numberFixes } from "./team/coaching/record/fixes";
 import { recordGrant } from "./team/coaching/record/grant";
 import {
   drainReplayCleanup,
@@ -3549,6 +3550,40 @@ export class Workshop extends DurableObject<Env> {
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  /**
+   * A Captain's or Alternate's change of a number of a film, or with no body the list of them. Nothing: not theirs to
+   * see, the same for everybody who may not.
+   */
+  async honeNumber(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    id: string,
+    body?: Record<string, unknown>,
+  ) {
+    let who: CoachingActor;
+    try {
+      this.pauseRefusal();
+      who = this.honeActor(actor, surface, team);
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, denied: true };
+      throw error;
+    }
+    const { storage } = this.ctx;
+    const bucket = this.env.HONE_FILM;
+    try {
+      if (!body)
+        return { result: await numberFixes(storage.sql, bucket, who, id) };
+      const result = await changeNumber(storage, bucket, who, id, body);
+      // The study of the film is due again.
+      if (result) await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
       throw error;
     }
   }

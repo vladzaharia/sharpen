@@ -1,6 +1,5 @@
-import { InputError } from "../../../errors";
 import { teamMemberIds } from "../../whos-in";
-import { hiddenIn, type Mark, marked } from "../forgotten";
+import { hiddenIn, type Mark } from "../forgotten";
 import { assignedNumbers } from "../identity";
 import { printColor, printNumber, validColor } from "../replay-print";
 import { replayLocation } from "../replays";
@@ -9,7 +8,7 @@ import { type Carried, carry, him, type NumberRow } from "./carry";
 import type { Told } from "./feet";
 import { type Head, type PathRow, RATE, type Shift } from "./form";
 import type { GameRecord, Spot } from "./judge";
-import { filmOf, numbersOf } from "./numbers";
+import { filmOf, numbersOf, UNKNOWN } from "./numbers";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Viewer = Pick<
@@ -245,7 +244,8 @@ export const ourRows = (
 
 /** The same for the map, the jumps and one sweater's chart. Where the team plays itself they tell every number. */
 export const toldBy = (grant: RecordGrant): Told => ({
-  rows: grant.numbers,
+  // A stretch nobody can tell has no number to show.
+  rows: grant.numbers?.filter((row) => row[1] !== UNKNOWN),
   marks: grant.marks,
   bySide: grant.game
     ? (sides, paths) => ourRows(grant, sides, paths)
@@ -459,43 +459,3 @@ export const todayFor = (
   number: number,
   color: number,
 ) => grant.today === "all" || among(grant.today, number, color);
-
-/**
- * Staff say who this is: that stretch of the path changes, and nothing else of it. It lasts until the film's numbers are
- * written again. Never on a path of the other color, and one refusal for all: it must not tell that somebody asked to be
- * forgotten.
- */
-export function correctNumber(
-  sql: Sql,
-  viewer: Viewer & Pick<CoachingActor, "userId">,
-  id: string,
-  { path, at, number, color }: { path: number; at: number } & Mark,
-) {
-  const grant = viewer.staff ? recordGrant(sql, viewer, id) : undefined;
-  const m = Math.floor(at * RATE + 0.5);
-  const row = grant?.numbers?.find(
-    (r) => r[0] === path && r[5] <= m && m <= r[6],
-  );
-  if (
-    !grant ||
-    !row ||
-    row[2] !== color ||
-    !Number.isInteger(number) ||
-    number < 0 ||
-    number > 99 ||
-    !among(grant.figures, number, color) ||
-    marked(grant.marks, number, color)
-  )
-    throw new InputError("That number can't be changed here.");
-  sql.exec(
-    `UPDATE hone_paths SET number=?,sure=100,corrected_by=?,corrected_at=?
-      WHERE team_id=? AND film=? AND path=? AND first=?`,
-    number,
-    viewer.userId,
-    viewer.now,
-    viewer.teamId,
-    filmOf(grant.prefix),
-    path,
-    row[5],
-  );
-}

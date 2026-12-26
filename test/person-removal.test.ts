@@ -228,7 +228,6 @@ const ASKED: Record<string, Record<string, unknown>> = {
   games: { source: "manual" },
   // One of the two names what a film's numbers are of.
   hone_path_films: { recording: "recording" },
-  hone_paths: { corrected_at: 1 },
   hone_scrimmages: {
     local_date: "2027-01-01",
     report: '{"date":"2027-01-01","skaters":[]}',
