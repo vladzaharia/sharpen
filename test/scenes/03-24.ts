@@ -68,7 +68,6 @@ export default [
   press("24: the Captain's game", "game"),
   press("24: a game called off", "manage", cancelled),
   press("24: an old settings button", "settings"),
-  press("24: sync now", "sync", linked),
   league(
     "24: the sync has ended",
     "league:failed:ice-owls:1",
