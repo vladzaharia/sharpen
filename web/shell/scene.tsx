@@ -45,18 +45,20 @@ const cover = (by: number) => {
 };
 
 /** One error scene: in the app's frame where that stands, else the whole window, or a card where
- * a part of a page failed.
+ * a part of a page failed. `under` fills what a page's own title and views leave of it.
  * The same tree as `sceneMarkup` in src/scene-page.ts. */
 export function Scene({
   scene,
   words,
   card,
+  under,
   children,
   more,
 }: {
   scene: SceneName;
   words: SceneWords;
   card?: boolean;
+  under?: boolean;
   /** The way on, with the class "er__btn". */
   children: ReactNode;
   /** The quieter ways beside it. */
@@ -64,7 +66,8 @@ export function Scene({
 }) {
   const root = useRef<HTMLElement>(null);
   // The app's own bar and places stay and work around a scene that stands in its frame.
-  const framed = useContext(FrameContext) !== null && !card;
+  const part = card || under;
+  const framed = useContext(FrameContext) !== null && !part;
   const { n, m } = sceneMeasure(words.title);
   const heading = words.title.join(" ");
   useEffect(() => {
@@ -82,7 +85,7 @@ export function Scene({
     };
   }, []);
   useLayoutEffect(() => {
-    if (card) return;
+    if (part) return;
     document.title = `${heading} · Sharpen`;
     root.current
       ?.querySelector<HTMLElement>("h1")
@@ -90,8 +93,8 @@ export function Scene({
     if (framed) return;
     cover(1);
     return () => cover(-1);
-  }, [card, framed, heading]);
-  const Heading = card ? "h2" : "h1";
+  }, [part, framed, heading]);
+  const Heading = part ? "h2" : "h1";
   const title = (
     <Heading className="er__title" tabIndex={-1}>
       {words.title.map((text, line) => (
@@ -122,7 +125,9 @@ export function Scene({
       data-n={n}
       data-m={m}
       data-form={card ? "card" : undefined}
+      role={under ? "alert" : undefined}
       data-frame={framed || undefined}
+      data-under={under || undefined}
       data-scheme={light ? "light" : undefined}
     >
       <link rel="stylesheet" href="/scenes.css" precedence="default" />
@@ -155,6 +160,6 @@ export function Scene({
       </div>
     </section>
   );
-  if (card || framed || typeof document === "undefined") return page;
+  if (part || framed || typeof document === "undefined") return page;
   return createPortal(<div className="er-cover">{page}</div>, document.body);
 }

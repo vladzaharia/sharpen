@@ -32,7 +32,7 @@ const panel = (open: Panel) => {
 describe("the rink panels", () => {
   it("offers a choice of activity and checkboxes to pack", () => {
     const hockey = panel("hockey");
-    expect(hockey).toContain(">Activity</legend>");
+    expect(hockey).toContain('role="group" aria-label="Activity"');
     expect(hockey).toContain('type="checkbox"');
   });
   it("says which clock the hours are on", () => {

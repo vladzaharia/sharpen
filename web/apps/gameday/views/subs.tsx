@@ -22,9 +22,9 @@ import {
   POSITION_GROUP_NAMES,
   POSITION_NAMES,
   SUB_ADD,
-  SUB_LIST,
   SUB_NOT_SAVED,
   SUB_REMOVE,
+  SUBS,
   subAddAs,
   subFree,
   subMove,
@@ -181,7 +181,7 @@ export default function Subs({ team, guild }: ViewProps) {
   const page = (children: ReactNode, footer?: ReactNode, over?: ReactNode) => (
     <Task
       {...SHARED}
-      title={SUB_LIST}
+      title={SUBS}
       paint={teamPaint(team.color)}
       onClose={close}
       footer={footer}
@@ -194,7 +194,7 @@ export default function Subs({ team, guild }: ViewProps) {
   if (!read.data && (read.error || read.isPaused))
     return page(
       <Failure
-        error={readFailure(read.error, online, "Couldn’t load subs.")}
+        error={readFailure(read.error, online, "Couldn’t load subs")}
         retry={() => void read.refetch()}
       />,
     );

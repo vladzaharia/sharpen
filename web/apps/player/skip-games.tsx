@@ -4,6 +4,7 @@ import {
   ConfirmDialog,
   DateField,
   Form,
+  Refusal,
 } from "../../../packages/ui/src";
 import { matchupName, OPPONENT_FALLBACK } from "../../../src/copy";
 import { Crest, clubCrest } from "../../brand";
@@ -39,6 +40,7 @@ export function SkipGames({
   const { busy, write, reload } = useWrite();
   const [range, setRange] = useState({ from: "", to: "" });
   const [checked, setChecked] = useState<string[]>([]);
+  const [failed, setFailed] = useState<string | null>(null);
   const [asking, setAsking] = useState<SkipGame[] | null>(null);
   const candidates = games.filter(
     (game) => team === ALL_TEAMS.id || game.teamId === team,
@@ -61,6 +63,7 @@ export function SkipGames({
       setAsking(chosen);
       return;
     }
+    setFailed(null);
     const outcome = await write(
       "skip",
       "skip-games",
@@ -75,8 +78,12 @@ export function SkipGames({
         })),
         ...(confirmed ? { confirmed: true } : {}),
       },
-      { waitForRead: true },
+      { waitForRead: true, inlineFailure: true },
     );
+    if (!outcome.ok && outcome.kind === "failed") {
+      setAsking(null);
+      setFailed(outcome.message);
+    }
     if (outcome.ok) {
       outcome.notify(`Skipped ${plural(outcome.data.skipped, "game")}.`);
       onClose();
@@ -118,16 +125,19 @@ export function SkipGames({
       onClose={onClose}
       busy={busy !== null}
       footer={
-        <Button
-          type="submit"
-          form="player-skip"
-          variant="primary"
-          size="big"
-          wide
-          disabled={busy !== null || !on}
-        >
-          {on ? `Skip ${plural(on, "game")}` : "Skip games"}
-        </Button>
+        <>
+          {failed && <Refusal>{failed}</Refusal>}
+          <Button
+            type="submit"
+            form="player-skip"
+            variant="primary"
+            size="big"
+            wide
+            disabled={busy !== null || !on}
+          >
+            {on ? `Skip ${plural(on, "game")}` : "Skip games"}
+          </Button>
+        </>
       }
     >
       <Styles href={styles} />

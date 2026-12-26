@@ -74,7 +74,7 @@ it("only prints role-specific handouts, with the correct brand and task", () => 
     ["player", "Stride for players", "#14d6ff", "Leave now.", "Rally"],
     [
       "gameday",
-      "Rally for captains and alternates",
+      "Rally for Captains and Alternates",
       "#ff5064",
       "Your goalie just texted.",
       "Stride",
@@ -133,7 +133,7 @@ it("keeps a playing captain’s own trip and team roster together with the right
   );
   expect(copy.slice(split)).toEqual(
     expect.arrayContaining([
-      "Captains and alternates",
+      "Captains and Alternates",
       "Tap Follow team",
       "Check the roster. Ask a sub.",
       "Mark arrivals in Roll call.",
@@ -225,7 +225,7 @@ it("only asks invited testers to report their build, including iPhone-only packs
 it("uses the requested product and channel without inventing any other availability", () => {
   for (const [app, fact] of [
     ["player", "Stride lists your bag"],
-    ["gameday", "Captains and alternates: Rally shows"],
+    ["gameday", "Captains and Alternates: Rally shows"],
   ] as const) {
     const copy = words(
       artwork("game-day", {

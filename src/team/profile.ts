@@ -7,6 +7,7 @@ import {
   RANK_WORDS,
   TEST_DM_SEND,
 } from "../copy";
+import { dayAndTime } from "../core/game-clock";
 import type { Core, ProfileSection } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
 import { positionEmoji, textEmoji } from "../emojis";
@@ -78,12 +79,9 @@ const onATeam = (sql: SqlStorage, personId: string) =>
 
 /** The member's own suspension lines: what is left and the next game it covers. The web profile reads the same `ownDiscipline`. */
 export function disciplineLines(core: Core, personId: string): string[] {
-  const own = ownDiscipline(
-    core.storage.sql,
-    personId,
-    Math.floor(Date.now() / 1000),
-    settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE,
-  );
+  const now = Math.floor(Date.now() / 1000);
+  const zone = settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE;
+  const own = ownDiscipline(core.storage.sql, personId, now, zone);
   if (!own?.suspensions.length) return [];
   const left = own.suspensions.some((row) => row.left === null)
     ? null
@@ -91,7 +89,7 @@ export function disciplineLines(core: Core, personId: string): string[] {
   return [
     `${textEmoji("susp_active")} Suspended · ${gamesLeft(left)}${
       own.next
-        ? ` · ${escapeMarkdown(own.next.teamName)} vs ${escapeMarkdown(own.next.opponent)} <t:${own.next.startsAt}:f>`
+        ? ` · ${escapeMarkdown(own.next.teamName)} vs ${escapeMarkdown(own.next.opponent)} ${dayAndTime(own.next.startsAt, now, zone, "context")}`
         : ""
     }`,
   ];

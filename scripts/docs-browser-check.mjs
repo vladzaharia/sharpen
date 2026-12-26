@@ -70,10 +70,10 @@ async function checkGuideSearch(drawer) {
   const search = drawer.getByRole("searchbox");
   const results = drawer.locator(".hits a:visible");
   for (const [query, ...paths] of [
-    ["Grind", "/docs/player/sharpeners"],
+    ["Grind", "/docs/sharpeners"],
     ["download Stride", "/docs/player/app"],
     ["install Rally", "/docs/captain/game-day"],
-    ["For Sharpeners", "/docs/player/sharpeners"],
+    ["For Sharpeners", "/docs/sharpeners"],
     ["  front   OFFICE ", "/docs/admin"],
     ["Managers and administrators", "/docs/admin"],
     ["setup", "/docs/start"],
@@ -161,7 +161,7 @@ async function checkGuideSearch(drawer) {
       "/docs/development/sharpen-ui/hockey#SegmentTime",
       "/docs/development/sharpen-ui/hockey#SegmentScore",
     ],
-    ["walk in", "/docs/player/sharpeners", "/docs/admin/sharpening"],
+    ["walk in", "/docs/sharpeners", "/docs/admin/sharpening"],
     [
       "announcements",
       "/docs/player/games",
@@ -254,7 +254,6 @@ const tokens = (page) =>
       "--primary-hover",
       "--muted",
       "--focus",
-      "--button-height",
       "--control-height",
       "--radius",
       "--heading",
@@ -272,7 +271,13 @@ const shared = async (page) => {
   const values = await tokens(page);
   return Object.fromEntries(
     ["--ground", "--accent", "--heading", "--body", "--control-height"].map(
-      (key) => [key, values[key].replace(/^#000$/, "#000000")],
+      (key) => [
+        key,
+        // The guides add a measured fallback face while the real one loads.
+        values[key]
+          .replace(/^#000$/, "#000000")
+          .replace(/, ?"(Inter|Archivo) Stand-in"/, ""),
+      ],
     ),
   );
 };
@@ -410,7 +415,7 @@ try {
             const edge = document
               .querySelector(".rail38 .seek38")
               .getBoundingClientRect().bottom;
-            return [...document.querySelectorAll(".rail38 .tree :is(h3, a)")]
+            return [...document.querySelectorAll(".rail38 .tree :is(h2, a)")]
               .filter((line) => {
                 const box = line.getBoundingClientRect();
                 // The last 8px of a line are its padding.
@@ -725,7 +730,7 @@ try {
     await page.locator(".foot-bar > :first-child").click();
     const drawer = scripts ? list(page) : page.locator("#drawer");
     await drawer
-      .getByRole("link", { name: "For Sharpeners", exact: true })
+      .getByRole("link", { name: "Sharpening a session", exact: true })
       .waitFor();
     await drawer.getByRole("link", { name: "SharpenUI" }).click();
     await page.waitForURL(guideUrl("/docs/development/sharpen-ui"));

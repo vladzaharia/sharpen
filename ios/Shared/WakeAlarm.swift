@@ -58,15 +58,14 @@ import Foundation
 
         @MainActor
         mutating func confirm(_ plan: PhonePlan, sheets: PlanSheets) async throws {
-            let date = plan.time(time, day: true)
-            let zone = plan.timeZone.abbreviation(for: time.date) ?? plan.zone
+            let date = plan.noticeWhen(time)
             if #available(iOS 26.0, *) {
                 if AlarmManager.shared.authorizationState != .denied {
-                    _ = try await sheets.ask("Wake up \(date) \(zone)?", ["Set alarm"])
+                    _ = try await sheets.ask("Wake up \(date)?", ["Set alarm"])
                     if try await AlarmManager.shared.requestAuthorization() == .authorized { return }
                 }
                 let choice = try await sheets.ask(
-                    "Alarm access is off", ["Set a reminder for \(date) \(zone)", "Open Settings"])
+                    "Alarm access is off", ["Set a reminder for \(date)", "Open Settings"])
                 if choice == 1 {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         await UIApplication.shared.open(url)
@@ -74,14 +73,14 @@ import Foundation
                     throw DeviceFailure.denied
                 }
             } else {
-                _ = try await sheets.ask("Reminder for \(date) \(zone)?", ["Set reminder"])
+                _ = try await sheets.ask("Reminder for \(date)?", ["Set reminder"])
             }
             guard try await PlanNotifications.requestAccess() else { throw DeviceFailure.denied }
             reminder = true
         }
 
         @MainActor
-        func schedule(key: String) async throws {
+        func schedule(key: String, words: String = "") async throws {
             if #available(iOS 26.0, *), !reminder {
                 let alert: AlarmPresentation.Alert
                 if #available(iOS 26.1, *) {
@@ -102,6 +101,7 @@ import Foundation
             } else {
                 let content = UNMutableNotificationContent()
                 content.title = "Early ice"
+                content.body = words
                 content.sound = .default
                 content.userInfo = ["plan": key]
                 var calendar = Calendar(identifier: .gregorian)
@@ -176,7 +176,9 @@ import Foundation
                         if alarm.time > now { try alarm.cancel() }
                         continue
                     }
-                    if update.time != alarm.time { try await update.schedule(key: schedule.key(planID)) }
+                    if update.time != alarm.time {
+                        try await update.schedule(key: schedule.key(planID), words: schedule.wakeWords(planID))
+                    }
                     result.records[planID] = update
                 } catch {
                     // Keep the old identifier available for manual cancellation

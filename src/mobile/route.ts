@@ -122,7 +122,7 @@ export async function agendaRoute(
     return Response.json(
       {
         code: "rally-seat",
-        error: "Team schedules are for captains and alternates.",
+        error: "Team schedules are for Captains and Alternates.",
       },
       { status: 403, headers },
     );

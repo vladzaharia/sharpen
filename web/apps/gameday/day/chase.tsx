@@ -25,6 +25,7 @@ import {
   DUTY_NO_ONE_IN,
   DUTY_OPEN,
   DUTY_TOLD,
+  dutyQuestion,
   NO_REPLY,
 } from "../../../../src/copy";
 import { noReplyCount } from "../../../../src/core/answers";
@@ -117,7 +118,10 @@ function replyFacts(game: Reply["game"], person: Person | undefined, day: Day) {
     ? known
     : [
         ...known,
-        { icon: Clock3, text: `${leftWords(game.startsAt - now)} left` },
+        {
+          icon: Clock3,
+          text: `Puck drop in ${leftWords(game.startsAt - now)}`,
+        },
       ];
 }
 const alone = ({ people, count }: Reply) =>
@@ -281,12 +285,11 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
 }
 
 type Duty = JobOf<"duty">;
-const dutyAsk = (duty: string) => `${dutyName(duty).toLowerCase()}?`;
 export const dutyLook = ({ game, duty }: Duty, { home }: Day): Look => ({
   paint: ourDeepPaint(home),
   shut: {
     sign: dutySign(duty),
-    name: `Who has ${dutyAsk(duty)}`,
+    name: dutyQuestion(duty),
     fact: DUTY_OPEN,
   },
   opened: gameLine(game, home),
@@ -334,7 +337,10 @@ export function DutyBody({ job, turn }: { job: Duty; turn: Turn }) {
   return (
     <>
       <div className="rally-day__first">
-        <Poster lede="Who has" lines={[dutyAsk(job.duty)]} />
+        <Poster
+          lede={dutyQuestion(job.duty).split(" ").slice(0, 2).join(" ")}
+          lines={[dutyQuestion(job.duty).split(" ").slice(2).join(" ")]}
+        />
       </div>
       <div className="rally-day__board">
         <DutyBoard duty={job.duty} big />

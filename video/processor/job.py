@@ -274,8 +274,9 @@ def _run(
         end = max(held, min(latest, monotonic() + game_record.SECONDS))
         if end > monotonic():
             export_by = end
-    # The search of the film comes first: reading numbers gives way to it.
-    numbers.finish_by(pace.last(export_by, job["maxClips"]))
+    # The search of the film comes first, then its ranking: reading numbers gives way.
+    ranked = pace.ranking(job["endsAt"] - job["startsAt"]) if "screenWindows" in job else 0
+    numbers.finish_by(pace.last(export_by, job["maxClips"]) - ranked)
     report, candidates, receipt = _candidates(
         job,
         scope,

@@ -20,15 +20,18 @@ export function SeasonPick({
   all,
   season = ALL.id,
   onPick,
+  label = "Season",
 }: {
   seasons: Season[];
   /** They can stand together. */
   all: boolean;
   season?: string;
   onPick: (season?: string) => void;
+  /** What is chosen, where it is not a season. */
+  label?: string;
 }) {
   if (!seasons.length) return null;
-  const word = <span className="sr-only">Season, </span>;
+  const word = <span className="sr-only">{label}, </span>;
   if (!all && seasons.length === 1)
     return (
       <p className="calendar-results__season">
@@ -39,7 +42,7 @@ export function SeasonPick({
   const names = all ? [ALL, ...seasons] : seasons;
   return (
     <Menu
-      label="Season"
+      label={label}
       align="start"
       trigger={
         <button type="button" className="calendar-results__season">

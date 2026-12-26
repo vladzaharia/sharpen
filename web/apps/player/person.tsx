@@ -22,6 +22,7 @@ import {
 } from "../../parts/season/person";
 import { playerPaths } from "../../routes";
 import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
+import { Failed, useFailedPaint } from "../../shell/failed";
 import { useFrame } from "../../shell/frame";
 import { Missing } from "../../shell/missing";
 import { Styles } from "../../shell/styles";
@@ -44,6 +45,7 @@ const TITLE = "Player";
 
 export function PersonPage({ id }: { id: string }) {
   const { guild, team } = useSeasonPlace();
+  const lost = useFailedPaint();
   const person = useQuery(personQuery(guild, id));
   const mine = usePlayerIdentity().data;
   if (person.data)
@@ -53,6 +55,7 @@ export function PersonPage({ id }: { id: string }) {
         retry={person.isError ? () => void person.refetch() : undefined}
       />
     );
+  const unread = person.isError || person.isPaused;
   const look = lookOf(
     mine?.teams.find((entry) => entry.id === team) ?? mine?.teams[0],
     false,
@@ -78,13 +81,19 @@ export function PersonPage({ id }: { id: string }) {
       of={id}
       title={TITLE}
       view="team"
-      paint={person.isError ? "steel" : look.hero}
-      waits={!person.isError}
+      paint={unread ? lost : look.hero}
+      waits={!unread}
       picked={team}
       team={mine?.teams.find((entry) => entry.id === team) ?? mine?.teams[0]}
     >
-      {person.isError ? (
-        <Failure error={person.error} retry={() => void person.refetch()} />
+      {unread ? (
+        <Failed
+          under
+          scene="unread"
+          what="this player"
+          error={person.error}
+          retry={() => void person.refetch()}
+        />
       ) : (
         <div className="stride-season__card" aria-busy="true">
           <div className="stride-season__card-side" data-side>
@@ -223,7 +232,7 @@ function Ready({
           ) : undefined)
         }
       >
-        {retry && <Failure error="Couldn’t load the latest." retry={retry} />}
+        {retry && <Failure error="Couldn’t load the latest" retry={retry} />}
         {line ? (
           <div className="stride-season__card" ref={sweater}>
             <div className="stride-season__card-side" data-side>

@@ -76,7 +76,9 @@
     letter-spacing: -0.02em;
   }
   .rally-duties__crate > span:last-child {
-    font-size: min(1em, 4.6cqi);
+    font-size: min(1em, 3.4cqi);
+    /* The slat leans, so its middle at the foot is left of the tile's. */
+    translate: calc(tan(var(--slant)) * 64px) 0;
   }
   .rally-duties__crate[data-state="open"] {
     color: var(--snow);

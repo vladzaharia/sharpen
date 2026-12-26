@@ -390,7 +390,7 @@ export function checkLearning(capture) {
     // Beside the page from 1100 px, below that a sheet.
     const finder = page.locator(".hf-finder");
     if (!(await finder.isVisible())) await button("Find a play").click();
-    await finder.getByLabel("Search plays").fill("Pass");
+    await finder.getByRole("searchbox", { name: "Find a play" }).fill("Pass");
     await capture(t, `${name}-examples`);
     await finder.getByRole("button", { name: /^Pass ·/ }).click();
     await screen.getByRole("heading", { name: "Pass", exact: true }).waitFor();

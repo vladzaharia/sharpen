@@ -9,6 +9,7 @@ import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
 import { teamField } from "../../../parts/season/results";
 import { SeasonPick } from "../../../parts/season/top";
+import { Failed, useFailedPaint } from "../../../shell/failed";
 import { useTop } from "../../../shell/stage";
 import { Pending } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
@@ -92,8 +93,6 @@ export default function Season({ team, guild }: ViewProps) {
   const bare = !missing && !games.isError && seasonBare(segment, data);
   const tabs = useSeasonTabs(segment);
   const past = !!season && !!current && season !== current.id;
-  const field = bare ? "steel" : fieldOf(team);
-  useTop(field);
   const failure = (read: typeof games, words: string) => {
     if (!read.error && (!read.isPaused || read.data)) return null;
     // The server's own word stays when it says who may read.
@@ -104,8 +103,18 @@ export default function Season({ team, guild }: ViewProps) {
   const read = naming ? first : games;
   const error = failure(
     read,
-    leaders ? "Couldn’t load leaders." : "Couldn’t load results.",
+    leaders ? "Couldn’t load leaders" : "Couldn’t load results",
   );
+  const waiting = (games.isPending && !error) || missing;
+  const shown = leaders ? null : keptResults(data, last, games.isPending);
+  const lost = useFailedPaint();
+  const field =
+    error && !waiting && (leaders || !(shown || data))
+      ? lost
+      : bare
+        ? "steel"
+        : fieldOf(team);
+  useTop(field);
   const line = seasons.length > 0 && (
     <SeasonPick
       seasons={seasons}
@@ -134,8 +143,17 @@ export default function Season({ team, guild }: ViewProps) {
         line={line}
         ghosts={<Pending />}
         read={{ data, error, retry: () => void read.refetch() }}
-        shown={leaders ? null : keptResults(data, last, games.isPending)}
-        waiting={(games.isPending && !error) || missing}
+        failed={
+          <Failed
+            under
+            scene="broke"
+            what={segment}
+            error={read.error}
+            retry={() => void read.refetch()}
+          />
+        }
+        shown={shown}
+        waiting={waiting}
         team={team.name}
         colors={team.jerseyColors?.home}
         bare={bare}
@@ -154,7 +172,7 @@ export default function Season({ team, guild }: ViewProps) {
         <NextPane
           read={{
             data: coming.data,
-            error: failure(coming, "Couldn’t load upcoming games."),
+            error: failure(coming, "Couldn’t load upcoming games"),
             retry: () => void coming.refetch(),
           }}
           hold

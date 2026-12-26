@@ -482,7 +482,7 @@ describe("Open ice film", () => {
         `The limit is ${rinkFilmMinutes} minutes. Choose a shorter session.`,
       ),
     ).toHaveLength(2);
-    expect(html).toMatch(/aria-label="Analyze session" disabled/);
+    expect(html).toMatch(/aria-label="Analyze session"[^>]* disabled/);
     expect(html).not.toMatch(/data-priced|Your credits/);
     expect(markup(ice)).not.toContain("The limit is");
   });
@@ -509,7 +509,9 @@ describe("Open ice film", () => {
     );
     expect(markup(ice)).toContain("Analyze session");
     expect(markup({ ...ice, requestable: false })).not.toContain("Analyze");
-    expect(markup(ice, true)).toMatch(/aria-label="Analyze session" disabled/);
+    expect(markup(ice, true)).toMatch(
+      /aria-label="Analyze session"[^>]* disabled/,
+    );
     expect(() => catalog({ teamId: team, events: [ice, ice] }, team)).toThrow();
   });
 

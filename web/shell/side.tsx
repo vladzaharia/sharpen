@@ -1,5 +1,5 @@
 import { useBlocker } from "@tanstack/react-router";
-import { ArrowLeft, Ellipsis, X } from "lucide-react";
+import { ArrowLeft, List, X } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -315,7 +315,7 @@ export function Touches({
                 data-tour={tour}
                 data-tour-through={tour && ""}
                 aria-label={news ? "Details, new announcement" : undefined}
-                sign={<Ellipsis aria-hidden="true" />}
+                sign={<List aria-hidden="true" />}
                 aria-haspopup="dialog"
                 onClick={details.show}
               >
@@ -562,7 +562,7 @@ function TaskFrame({
     <ConfirmDialog
       title="Discard changes?"
       tone="danger"
-      confirm="Discard"
+      confirm="Discard changes"
       onClose={() => {
         setAsking(undefined);
         settle(true);

@@ -330,6 +330,33 @@
     font-weight: 650;
     overflow-wrap: anywhere;
   }
+  /* The sign says it failed, the words keep the text colour. */
+  .refusal {
+    display: flex;
+    flex: 1 0 100%;
+    grid-column: 1 / -1;
+    align-items: flex-start;
+    gap: 10px;
+    min-inline-size: 0;
+    margin: 0;
+    font-weight: 650;
+    line-height: 1.3;
+    text-align: start;
+  }
+  .refusal > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    margin-block-start: calc((1.3em - 20px) / 2);
+    color: var(--danger);
+  }
+  .refusal > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
   .notice--neutral {
     border-inline-start-color: var(--line-strong);
   }

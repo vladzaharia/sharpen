@@ -39,7 +39,7 @@ describe("what the calendar shows", () => {
 });
 
 it("shows nothing chosen on the switch over unanswered plans only, and counts that as a filter", () => {
-  expect(ownView("asks")).toBeNull();
+  expect(ownView("asks")).toBe("mine");
   expect(ownView("mine")).toBe("mine");
   expect(ownView("all")).toBe("all");
   expect(filterCount({ ...none, mode: "asks" })).toBe(1);

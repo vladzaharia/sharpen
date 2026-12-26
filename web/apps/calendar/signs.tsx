@@ -1,3 +1,4 @@
+import { TrafficCone } from "lucide-react";
 import type { ReactNode } from "react";
 
 type GlyphProps = { size?: number };
@@ -44,15 +45,9 @@ export const GoalieMask = (props: GlyphProps) => (
     <path d="M7.5 9.5h9M8 13.5h8M10 17.5h4" />
   </Glyph>
 );
+/** The one cone: a practice wears it wherever it stands. */
 export const Cone = (props: GlyphProps) => (
-  <Glyph {...props}>
-    <path d="M2.5 21h19M5 21l5.2-17.2a1 1 0 0 1 1-.8h1.6a1 1 0 0 1 1 .8L19 21M8.3 10h7.4M6.5 16h11" />
-  </Glyph>
-);
-export const Stone = (props: GlyphProps) => (
-  <Glyph {...props}>
-    <path d="M2 14.5 7 10h15l-5 4.5ZM2 14.5V20h15v-5.5M17 20l5-4.5V10M9 6.5 7.5 4M13 6V2.5M17 6.5 18.5 4" />
-  </Glyph>
+  <TrafficCone aria-hidden="true" {...props} />
 );
 export const Skate = (props: GlyphProps) => (
   <Glyph {...props}>

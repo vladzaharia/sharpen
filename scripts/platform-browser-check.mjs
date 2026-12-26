@@ -1717,13 +1717,13 @@ try {
       await noOverflow("account with email");
       await shot("email");
       const removal = page.getByRole("dialog", {
-        name: `Remove Email from ${skater.name}?`,
+        name: `Remove email from ${skater.name}?`,
       });
       await removeEmail.click();
       await removal.getByText("They can no longer sign in with it.").waitFor();
       assert.deepEqual(
         (await removal.getByRole("button").allTextContents()).slice(-2),
-        ["Cancel", "Remove"],
+        ["Cancel", "Remove email"],
       );
       await noOverflow("remove confirmation");
       await shot("email-confirm");
@@ -1732,7 +1732,7 @@ try {
       assert.deepEqual(removedMethods, []);
       await removeEmail.click();
       await removal
-        .getByRole("button", { name: "Remove", exact: true })
+        .getByRole("button", { name: "Remove email", exact: true })
         .click();
       await page.getByText(`Email removed from ${skater.name}.`).waitFor();
       await removal.waitFor({ state: "hidden" });
@@ -1910,7 +1910,7 @@ try {
       await preview.evaluate((image) => image.decode());
       assert.match(
         await preview.getAttribute("alt"),
-        /Rally.*Captains and alternates.*TestFlight.*Google Play/,
+        /Rally.*Captains and Alternates.*TestFlight.*Google Play/,
       );
       assert.doesNotMatch(await preview.getAttribute("alt"), /Stride/);
       await choose("Print size", "Print shop, ⅛ in bleed");
@@ -1931,7 +1931,7 @@ try {
         assert.match(svg, /Rally/.test(alt) ? /Follow team/ : /Follow trip/);
         await noOverflow("game-day steps");
       };
-      await checkSteps(/Rally.*Captains and alternates.*iPhone.*TestFlight/);
+      await checkSteps(/Rally.*Captains and Alternates.*iPhone.*TestFlight/);
       await pick("Phone", "Android");
       await checkSteps(/Rally.*Android.*Google Play/);
       await page.screenshot({

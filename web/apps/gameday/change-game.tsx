@@ -13,18 +13,16 @@ import {
 } from "../../../src/team/limits";
 import { useRinkDay } from "../../session-clock";
 import { Task } from "../../shell/side";
-import { dayLabel } from "../../team/format";
+import { dayLabel, fieldZone, GAME_KINDS } from "../../team/format";
 import { CancelIt } from "./change-event";
 import { type CalendarRead, readFailure } from "./data";
 import { editFields, type GameDraft, twiceOf } from "./entry-model";
 import {
   EntrySheet,
   FoldSlab,
-  GAME_KINDS,
   KindSlab,
   MinutesField,
   Pair,
-  timeLabel,
 } from "./entry-parts";
 import { safeDate } from "./event-form";
 import {
@@ -35,6 +33,7 @@ import {
   useListSend,
   useOneGame,
 } from "./game-actions";
+import { gameTitle } from "./gameday";
 import type { Game } from "./ops";
 
 const draftOf = (game: Game): GameDraft => ({
@@ -92,7 +91,6 @@ function GameForm({
       action="Save"
       refusal={atTime ? null : op.error?.message}
       busy={op.pending}
-      disabled={!!twice && !now.pick}
       onClose={onClose}
     >
       <Form
@@ -138,7 +136,8 @@ function GameForm({
             onChange={set("date")}
           />
           <TextField
-            label={timeLabel("Time", zone, safeDate(now.date))}
+            label="Time"
+            suffix={fieldZone(zone, safeDate(now.date))}
             type="time"
             required
             error={atTime ? op.error?.message : null}
@@ -230,7 +229,7 @@ export function ChangeGame({
           error={readFailure(
             read.error,
             navigator.onLine,
-            "Couldn’t load the game.",
+            "Couldn’t load the game",
           )}
           retry={() => void read.refetch()}
         />
@@ -243,11 +242,13 @@ export function ChangeGame({
 
 export function CancelGame({
   game,
+  team,
   guild,
   zone,
   onClose,
 }: {
   game: CalendarRead["games"][number];
+  team: string;
   guild: string;
   zone: string;
   onClose: () => void;
@@ -256,6 +257,11 @@ export function CancelGame({
   return (
     <CancelIt
       what={game.kind === "practice" ? "practice" : "game"}
+      name={
+        game.kind === "practice"
+          ? `${team} practice`
+          : gameTitle({ team: { name: team }, opponent: game.opponent })
+      }
       said={game.standing?.in}
       told={`${GAME_TELLS}.`}
       busy={op.pending}

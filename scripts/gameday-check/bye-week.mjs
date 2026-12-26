@@ -36,8 +36,8 @@ const sheet = (p, name) =>
 const SIDES = {
   none: async () => {},
   "sub list": async (p) => {
-    await p.getByRole("link", { name: "Sub list" }).last().click();
-    await sheet(p, "Sub list");
+    await p.getByRole("link", { name: "Subs" }).last().click();
+    await sheet(p, "Subs");
   },
   games: async (p) => {
     await p.getByRole("button", { name: "Games" }).last().click();

@@ -27,11 +27,9 @@ function plain(
 ) {
   const guide = id ? rinkGuide(id) : null;
   const body = guide
-    ? `<address>${guide.address.replace(/ (\d{5})$/, "\u00a0$1")}</address><p>${guide.checkIn}</p><div class="rink-plain__acts"><a class="button button--primary button--big" href="tel:${guide.phone}">Call rink</a><a class="button button--default button--big" href="${href()}">Seattle rink guides</a></div><figure><img src="${rinkFront(guide.id)}" alt="">${guide.id === "iceplex" ? `<figcaption>${PHOTO}</figcaption>` : ""}</figure>`
+    ? `<address>${guide.address.replace(/ (\d{5})$/, "\u00a0$1")}</address><p>${guide.checkIn}</p><div class="rink-plain__acts"><a class="button button--primary button--big" href="tel:${guide.phone}">Call</a><a class="button button--default button--big" href="${href()}">All rinks</a></div><figure><img src="${rinkFront(guide.id)}" alt="">${guide.id === "iceplex" ? `<figcaption>${PHOTO}</figcaption>` : ""}</figure>`
     : `<ul>${RINK_GUIDES.map((g) => `<li><a href="${href(g.id)}"><b>${g.name}</b><span>${g.address}</span></a></li>`).join("")}</ul>`;
-  const name = guide
-    ? guide.name
-    : "<span>Seattle</span> <span>rink guides</span>";
+  const name = guide ? guide.name : "Rink guides";
   return `<link rel="stylesheet" href="/entry/rink.css"><div class="rink-plain"><header><img src="/app-icons/launcher/ink.svg" alt="">Sharpen<a href="${signIn}">Sign in</a></header><main><h1><span>${name}</span></h1>${body}</main></div>`;
 }
 const PHOTO =
@@ -40,14 +38,26 @@ const PHOTO =
 /** A public guide is safe to open from an ice listing or a shared link.
  * Only the signed game route reads a team's posting. Even a link preview
  * or a browser without JavaScript gets the venue and contact information. */
-export async function rinkPage(request: Request, assets: Fetcher) {
+export async function rinkPage(
+  request: Request,
+  assets: Fetcher,
+  /** Where "Add to Discord" leads. */
+  install?: string,
+): Promise<Response | null> {
   const url = new URL(request.url);
   const path = internalPath(url).replace(/\/+$/, "");
   const id = guideId(path.slice("/rinks/".length));
-  if (path !== publicRinkPath(id))
-    return new Response("Rink not found", { status: 404 });
+  // No such rink: the caller draws the page that says so.
+  if (path !== publicRinkPath(id)) return null;
+  if (url.searchParams.get("section") === "arrival") {
+    url.searchParams.set("section", "getting-here");
+    return Response.redirect(
+      new URL(publicUrl(path + url.search, url.origin), url).href,
+      301,
+    );
+  }
   const guide = id ? rinkGuide(id) : null;
-  const title = guide ? `${guide.name} · Rink guide` : "Seattle rink guides";
+  const title = `${guide ? guide.name : "Rink guides"} · Sharpen`;
   const page = await assets.fetch(new Request(new URL("/index.html", url)));
   if (!page.ok) return page;
   const href = (slug?: typeof id) =>
@@ -81,7 +91,7 @@ export async function rinkPage(request: Request, assets: Fetcher) {
     .on("head", {
       element(el) {
         el.append(
-          `<link rel="canonical" href="${href(id)}"><meta property="og:title" content="${title}">${share}<meta name="description" content="${guide ? guide.address : "Seattle area hockey rinks, floor plans, parking and directions."}">${themeLink(look.attributes["data-worn"])}`,
+          `<link rel="canonical" href="${href(id)}"><meta property="og:title" content="${title}">${share}<meta name="description" content="${guide ? guide.address : "Seattle area hockey rinks, floor plans, parking and directions."}">${install ? `<meta name="install" content="${install.replaceAll("&", "&amp;")}">` : ""}${themeLink(look.attributes["data-worn"])}`,
           { html: true },
         );
       },

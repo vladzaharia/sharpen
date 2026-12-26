@@ -230,8 +230,9 @@ def collect(
             def searched(
                 seconds: float, before: float = looked, one: Numbers | None = reading
             ) -> None:
-                # The pace goes down before numbers are given up.
-                if one is not None and (pace is None or pace.floor):
+                # The pace goes down before numbers are given up, and film searched beside
+                # the recording says nothing of the rest.
+                if one is not None and (pace is None or (pace.floor and not pace.beside)):
                     one.searched(before + seconds, film)
                 if pace is not None:
                     pace.searched(before + seconds)

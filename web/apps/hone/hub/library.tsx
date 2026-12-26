@@ -36,9 +36,9 @@ export function Library({
     <Task title={DRILLS} paint="steel" onClose={onClose}>
       <div className="hone-home__library">
         <SearchField
-          label="Search drills"
+          label="Find a drill"
           hideLabel
-          placeholder="Search drills"
+          placeholder="Find a drill"
           value={words}
           onChange={(event) => setWords(event.target.value)}
         />

@@ -243,7 +243,12 @@ const snapshot = () => db((sql) => honeView(sql, actor));
 // Exercise the real builders against a partially refreshed projection.
 function projected(data: HoneData) {
   const c: Training = Object.create(Training.prototype);
-  Object.assign(c, { actor, context: { i: {} }, data });
+  // A page tells its times in the game's zone, so it asks for the game and the settings.
+  const storage = {
+    sql: { exec: () => ({ toArray: () => [] }) },
+    kv: { get: () => undefined },
+  };
+  Object.assign(c, { actor, context: { i: {}, core: { storage } }, data });
   const message = lineup(c).data;
   withinLimits(message);
   return partsOf(message);

@@ -15,8 +15,16 @@ import {
 import type { TeamEvent } from "../../../src/team/events";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { Button, Failure, Field, Form, Notice, TextField } from "../../ui";
-import { timeLabel } from "./entry-parts";
+import { fieldZone } from "../../team/format";
+import {
+  Button,
+  Failure,
+  Field,
+  Form,
+  Notice,
+  Refusal,
+  TextField,
+} from "../../ui";
 import {
   type EventFormProps,
   fixtureLabel,
@@ -58,17 +66,12 @@ export function EventSheet(
     <Task
       title={event ? EVENT_EDIT : EVENT_ADD}
       paint="snow"
-      className={`rally-event-sheets${trouble ? " rally-event-sheets--refused" : ""}`}
+      className="rally-event-sheets"
       busy={busy}
       onClose={onClose}
       footer={
         <>
-          {trouble && (
-            <p className="rally-event-sheets__refused" role="alert">
-              <CircleAlert size={20} strokeWidth={2.6} aria-hidden />
-              <span>{trouble}</span>
-            </p>
-          )}
+          {trouble && <Refusal>{trouble}</Refusal>}
           <Button
             type="submit"
             form={form}
@@ -139,7 +142,8 @@ export function EventSheet(
             onChange={set("date")}
           />
           <TextField
-            label={timeLabel(EVENT_START_LABEL, zone, safeDate(fields.date))}
+            label={EVENT_START_LABEL}
+            suffix={fieldZone(zone, safeDate(fields.date))}
             error={on("start")}
             type="time"
             value={fields.start}
@@ -153,7 +157,8 @@ export function EventSheet(
             onChange={set("endDate")}
           />
           <TextField
-            label={timeLabel(EVENT_END_LABEL, zone, safeDate(fields.endDate))}
+            label={EVENT_END_LABEL}
+            suffix={fieldZone(zone, safeDate(fields.endDate))}
             error={on("end")}
             type="time"
             value={fields.end}
@@ -190,7 +195,7 @@ export function EventSheet(
           />
         )}
         {picker.failed && (
-          <Failure error="Couldn’t load games." retry={picker.retry} />
+          <Failure error="Couldn’t load games" retry={picker.retry} />
         )}
         {keepable && (
           <Button disabled={disabled} onClick={() => void submit(false, true)}>

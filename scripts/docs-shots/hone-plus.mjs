@@ -128,6 +128,7 @@ export async function run(browser) {
   await scene(browser, "phone", "review", { progress: true }, async (page) => {
     await visitHone(page, "Reviews");
     await heading(page, "Reviews");
+    await page.getByText("On-time entries").first().waitFor();
   });
   // A goalie at a drop-in that has ended, before a file is chosen.
   await scene(

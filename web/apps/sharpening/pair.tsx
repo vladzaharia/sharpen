@@ -1,5 +1,5 @@
 import { type Ref, useEffect, useRef, useState } from "react";
-import { Empty } from "../../../packages/ui/src";
+import { Empty, Refusal } from "../../../packages/ui/src";
 import { UNDO_MS } from "../../../src/session-state";
 import { bookedWork, bookingOutcome } from "../../../src/sharpening/work";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
@@ -12,7 +12,6 @@ import { Failure, Pending } from "../../ui";
 import { SignIn, useWorkspace } from "../../workspace";
 import { type Attempt, type PairSet, walkedOf } from "./jobs";
 import { PairPage, saidOf, type Ways } from "./pair-page";
-import { Said } from "./pair-parts";
 import { usePairWays } from "./pair-ways";
 import { type Trouble, unreadPair } from "./pair-work";
 import { useWorkProfile } from "./player-query";
@@ -80,12 +79,12 @@ export function PairWork({
     return (
       <Task
         title={listed ?? "Pair"}
-        className={`grind-pair${denied ? " grind-pair--said" : ""}`}
+        className="grind-pair"
         onClose={onClose}
         footer={
           denied && (
             <>
-              <Said>Sharpening access required</Said>
+              <Refusal>Sharpening access required</Refusal>
               <SignIn />
             </>
           )

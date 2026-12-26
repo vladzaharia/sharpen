@@ -118,6 +118,6 @@ final class WidgetPreview {
                 "", true, true, false, captain, false, title, "",
                 start - 60 * MINUTE, start - 30 * MINUTE, start - 10 * MINUTE, 0, 0, start - 75 * MINUTE,
                 captain ? "" : "dark", "", "", List.of(), List.of(), "",
-                List.of(), 0, roll, TeamTask.NONE);
+                List.of(), 0, roll, TeamTask.NONE, "");
     }
 }

@@ -62,6 +62,8 @@ function RemoveMethod({
   invalidate: QueryKey;
 }) {
   const [confirming, setConfirming] = useState(false);
+  // "email" is a common noun; Apple and Google keep their capital.
+  const noun = method.id === "email" ? "email" : method.label;
   const client = useQueryClient();
   const send = useMutationPost(path, "", csrf);
   const remove = useMutation({
@@ -81,8 +83,8 @@ function RemoveMethod({
       <Button onClick={() => setConfirming(true)}>{REMOVE}</Button>
       {confirming && (
         <ConfirmDialog
-          title={removeMethodTitle(method.label, name)}
-          confirm={REMOVE}
+          title={removeMethodTitle(noun, name)}
+          confirm={`Remove ${noun}`}
           tone="danger"
           busy={remove.isPending}
           error={remove.error}

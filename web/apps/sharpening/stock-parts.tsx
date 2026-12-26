@@ -7,7 +7,7 @@ import {
   useContext,
   useId,
 } from "react";
-import { IconButton, type Sheet } from "../../../packages/ui/src";
+import { IconButton, Refusal, type Sheet } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import { counted, cyclesLeft } from "../../../src/copy";
 import { hollowLabel } from "../../../src/hollows";
@@ -20,7 +20,7 @@ import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Failure, PageHeading } from "../../ui";
 import { Alert } from "./alert";
-import { Skate } from "./bench/art";
+import { BrokenWheel } from "./bench/art";
 import bench from "./bench.css?url";
 import { life, type Ring } from "./stock";
 
@@ -282,14 +282,7 @@ export function Count({
 export const whole = (value: string, min: number, max: number) =>
   value !== "" && Number(value) >= min && Number(value) <= max;
 
-/** Why a task was not saved, over its button. */
-export function Refusal({ children }: { children: ReactNode }) {
-  return (
-    <Alert className="grind-rings-page__refusal">
-      <CircleAlert size={20} aria-hidden /> <span>{children}</span>
-    </Alert>
-  );
-}
+export { Refusal };
 
 /** What could not be read. With `page` nothing of the page stands, and it says
  * so the way the bench does. */
@@ -311,7 +304,7 @@ export function Unread({
         page && (
           <>
             <Styles href={bench} />
-            <Skate />
+            <BrokenWheel />
           </>
         )
       }

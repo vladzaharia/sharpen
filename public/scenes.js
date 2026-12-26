@@ -1,4 +1,4 @@
-/* Error pages: one small clock and ten machines. No library, no inline code, nothing fetched.
+/* Error pages: one small clock and eleven machines. No library, no inline code, nothing fetched.
    Every scene is a function of time: f(t) puts each named group of the drawing where it belongs at t milliseconds.
    So a scene can be held, hurried, shown as a still or stepped by a test. */
 (() => {
@@ -20,7 +20,7 @@ const seed = (i, k = 1) => { const v = sin(i * 127.1 + k * 311.7) * 43758.5453; 
 /* ---------- the machines ----------
    What each needs: least width, height under the headline, and where in a wider room it stands (0 left, 1 right).
    In a scene x 0 to 390 is its own ground, s.L and s.R are the page's edges, s.T the foot of the headline, s.Top the top of the page. */
-const ROOM = { missing: [390, 290, .06], broke: [330, 372, .5], down: [390, 262, .44], limited: [330, 268, .3], update: [1, 1, 0], offline: [390, 262, .5], denied: [390, 262, .6], label: [350, 235, .5], expired: [390, 272, .46], old: [340, 262, .5] };
+const ROOM = { missing: [390, 290, .06], broke: [330, 372, .5], down: [390, 262, .44], limited: [330, 268, .3], update: [1, 1, 0], offline: [390, 262, .5], denied: [390, 262, .6], label: [350, 235, .5], expired: [390, 272, .46], old: [340, 262, .5], unread: [372, 258, .5] };
 const SCENES = {
   /* The puck always finds another way past. */
   missing(s) {
@@ -430,6 +430,39 @@ const SCENES = {
     }, end() { at = end.rest; } }; };
     return { still: () => [peel(false), 1530], arrive: () => { n = 0; return peel(false); }, press: () => peel(true) };
   },
+  /* The helmet is thrown in, its cage and both screws come off. It goes back on, and off again. */
+  unread(s) {
+    const O = [236, 0], C = [126, -54], RIM = [[-14, -54], [-58, -34], [-72, 8], [-56, 46], [-24, 54], [32, 44], [58, 6], [72, -40]];
+    const held = ({ x = 0, y = 0, r = 0 }) => { const a = r * PI / 180, u = C[0] - O[0], v = C[1] - O[1]; return { x: x + u * cos(a) - v * sin(a) - u, y: y + u * sin(a) + v * cos(a) - v, r }; };
+    const lies = (r) => { const a = r * PI / 180; return -C[1] - 5 - max(...RIM.map(([x, y]) => x * sin(a) + y * cos(a))); }; /* on the ice at any angle: it rocks on its own curve */
+    const bits = s.pool("bits", 6, "path", "s", (i) => ({ d: `M0 0l${7 + 8 * seed(i)} ${3 + 3 * seed(i, 2)} -${4 + 5 * seed(i, 3)} 4z` }));
+    const far = C[0] - 100 + (s.low ? 0 : min(230, max(0, -s.L - 40) * .5)), roll = min(s.R - 16, 352 + max(0, s.R - 400) * .3), REST = 20; /* in a wide room the cage and a screw go further */
+    s.shift(["helmet", "cage", "screw0", "screw1", "bits"], -8);
+    let off = false, first = true;
+    const fall = () => { const enter = first; first = false; const hit = enter ? 560 : 900; return { d: hit + 2400, f(t) {
+      const u = t - hit, cage = [-far, 0, -436];
+      const h = u < 0 ? (enter ? { x: kf(t, s.R - 60, [hit, 0, lin]), y: kf(t, -70, [140, -78, out], [hit, 0, inn]), r: kf(t, 74, [hit, -8, lin]) } : { y: kf(t, 0, [420, -96, out], [560, -100], [hit, 0, inn]), r: kf(t, 0, [420, 7], [hit, -8, inn]) })
+        : { y: kf(u, 0, [170, -38, out], [360, 0, inn], [440, -8, out], [520, 0, inn]), r: kf(u, -8, [360, REST + 7, out], [1000, REST, spring]) };
+      s.put("helmet", h); s.put("strap", { r: u < 0 ? kf(t, 0, [hit, 14, inn]) : kf(u, 14, [360, -34, out], [1100, -24, spring]) });
+      if (u < 0) { s.put("cage", held(h)); for (const n of ["screw0", "screw1"]) s.put(n, { o: 0 }); }
+      else {
+        s.once("hit", () => s.jolt(1.2)); const from = held({ r: -8 }), r = kf(u, -8, [760, -420, lin], [1000, -454, out], [1300, -424], [1600, -444], [1880, -432], [2150, cage[2]]);
+        s.put("cage", { x: kf(u, from.x, [760, cage[0] + 14, lin], [1100, cage[0], out]), y: u < 760 ? kf(u, from.y, [330, -150, out], [760, lies(-420), inn]) : lies(r) - abs(shake(u, 760, 260, 16, 1.9)), r });
+        s.put("screw0", { x: kf(u, 116, [640, 172, lin], [900, 178, out]), y: kf(u, -130, [240, -230, out], [640, -5, inn], [740, -22, out], [840, -5, inn]), r: kf(u, 0, [840, 540, lin]), o: 1 });
+        s.put("screw1", { x: kf(u, 200, [700, roll - 26, lin], [1300, roll, out]), y: kf(u, -124, [280, -250, out], [700, -5, inn], [800, -26, out], [900, -5, inn]), r: kf(u, 0, [900, 720, lin], [1300, 900, out]), o: 1 });
+      }
+      bits.forEach((b, i) => s.move(b, { x: 236 + (seed(i, 5) - .5) * u * .5, y: -6 - seed(i, 6) * u * .5 + u * u * .0011, r: u * (seed(i, 7) - .5) * 2, o: u > 0 && u < 460 ? 1 : 0 }));
+    }, end() { off = true; } }; };
+    const mend = () => ({ d: 1700, f(t) {
+      const h = { y: kf(t, 0, [420, 0], [640, -26, out], [860, 0, inn]), r: kf(t, REST, [420, REST + 4], [860, 0, io], [1300, 0]) + shake(t, 900, 600, 4, 4) }, to = held(h), k = (a, b) => kf(t, a, [700, b, io]);
+      s.put("helmet", h); s.put("strap", { r: kf(t, -24, [420, -24], [1300, 0, spring]) });
+      s.put("cage", t < 700 ? { x: k(-far, to.x), y: kf(t, lies(-436), [340, -130, out], [700, to.y, inn]), r: k(-436, -360 + h.r) } : to);
+      s.put("screw0", { x: kf(t, 178, [520, 178], [900, 122, io]), y: kf(t, -5, [520, -5], [900, -112, out]), r: 540 - t, o: t < 900 ? 1 : 0 });
+      s.put("screw1", { x: kf(t, roll, [520, roll], [900, 196, io]), y: kf(t, -5, [520, -5], [900, -104, out]), r: 900 - t, o: t < 900 ? 1 : 0 });
+      bits.forEach((b) => s.move(b, { o: 0 })); if (t > 900) s.once("clip", () => s.jolt(.3));
+    }, end() { off = false; } });
+    return { still: () => [fall(), 2960], arrive: fall, press: () => (off ? mend() : fall()), name: () => (off ? "Put the cage on" : "Drop the helmet") };
+  },
 };
 let uid = 0;
 
@@ -466,7 +499,7 @@ class Scene {
     else {
       const pad = parseFloat(getComputedStyle(this.head).paddingLeft), top = parseFloat(getComputedStyle(this.head).paddingTop), foot = this.root.querySelector(".er__foot");
       if (this.low) { this.fit(w * .44 - pad, f.offsetHeight - top - foot.offsetHeight - ice - 34 - 14); from = max(...[...this.head.children].map((x) => x.offsetLeft + x.offsetWidth), foot.offsetWidth) + 18; room = h - ice - climb - 6; U = min((w - from) / mw, room / mh); }
-      else { const size = this.fit(w - 2 * pad, (h - top) * (this.head.children[0].offsetTop === this.head.lastElementChild.offsetTop ? .4 : .5)); room = h - ice - this.head.offsetTop - this.head.offsetHeight - size * .13; U = min(w / mw, room / mh); }
+      else { const size = this.fit(w - pad - parseFloat(getComputedStyle(this.head).paddingRight), (h - top) * (this.head.children[0].offsetTop === this.head.lastElementChild.offsetTop ? .4 : .5)); room = h - ice - this.head.offsetTop - this.head.offsetHeight - size * .13; U = min(w / mw, room / mh); }
     }
     /* A room not laid out yet has no size; a viewBox is never negative. */
     U = max(U, .2);

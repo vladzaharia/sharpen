@@ -1,21 +1,4 @@
 @layer screens {
-  .office-pane__refusal {
-    display: flex;
-    flex: 1 1 100%;
-    align-items: center;
-    gap: 12px;
-    margin: 0;
-    padding: 12px 14px;
-    border-block-start: 3px solid var(--danger);
-    background: var(--ground);
-    color: var(--snow);
-    text-align: start;
-  }
-  .office-pane__refusal > svg {
-    flex: none;
-    color: var(--danger);
-  }
-
   /* Who is told stands above the save that tells them. */
   .office-pane .office-tells {
     flex: 1 1 100%;

@@ -248,7 +248,7 @@ export function History({ desk }: { desk: Desk }) {
               ? "Withdraw this replay?"
               : "Withdraw this review?"
           }
-          confirm="Withdraw"
+          confirm={selected.replayOnly ? "Withdraw replay" : "Withdraw review"}
           tone="danger"
           busy={busy}
           onClose={() => select(undefined)}

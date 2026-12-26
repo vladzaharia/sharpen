@@ -630,6 +630,8 @@ describe("sign-in screen", () => {
       ["Skip to content", "#main"],
       ["Continue with Discord", "/auth/discord?next=%2Fgo"],
       ["Guides", "/docs"],
+      ["Rinks", "/rinks"],
+      ["Get the app", "/docs/start/apps"],
       ["Terms", "/terms"],
       ["Privacy", "/privacy"],
       ["support@sharpen.here", "mailto:support@sharpen.here"],

@@ -16,7 +16,7 @@ import {
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
-import { lateMinutesWords } from "../../../../src/copy";
+import { lateMinutesWords, UPCOMING } from "../../../../src/copy";
 import { moduleOn } from "../../../../src/core/module-registry";
 import type { WhosIn } from "../../../../src/team/whos-in";
 import { rinkPositionForSlot } from "../../../brand";
@@ -395,7 +395,7 @@ export function ComingUp({ rows }: { rows: Ahead[] }) {
   );
   return (
     <Group
-      name="Coming up"
+      name={UPCOMING}
       action={
         <Link
           className={buttonClass({ variant: "quiet" })}
@@ -406,7 +406,7 @@ export function ComingUp({ rows }: { rows: Ahead[] }) {
         </Link>
       }
     >
-      <AheadList label="Coming up">
+      <AheadList label={UPCOMING}>
         {rows.slice(0, 5).map((row) => (
           <AheadRow
             key={row.id}

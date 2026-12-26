@@ -217,6 +217,15 @@ class ScreenClockTests(TestCase):
             job.execute(root, {**order, "archiveFirst": True})
         return seen, ends[0]
 
+    def test_reading_numbers_leaves_the_clips_and_the_ranking_their_time(self) -> None:
+        order = screened("own", 40, seconds=28 * 60)
+        with patch("processor.job.numbers.finish_by") as until:
+            self.searched_beside(order, "awaited")
+        # Off the window: delivery, the record, a pair, the ranking's own room, 12 clips
+        # of 9 s and the 18 waves of 28 minutes.
+        after = 150 + 120 + 195 + 330 + 12 * 9 + 135 + 18 * 30
+        until.assert_any_call(ORIGIN + 10800 - after)
+
     def test_the_recording_starts_after_the_blank_looks_and_is_awaited(self) -> None:
         order = screened("own", 1, seconds=8)
         seen, _ = self.searched_beside(order, "awaited")

@@ -38,7 +38,7 @@ export function cameraPage(c: Training, action: "net-games" | "net-game") {
     return c.page(
       escapeMarkdown(gameTitle(game)),
       [
-        `${textEmoji("game")} <t:${game.starts_at}:f> to <t:${game.ends_at}:t>`,
+        `${textEmoji("game")} ${c.when(game.starts_at)} to ${clock(game.ends_at, c.zone(game.starts_at), "context")}`,
         game.rink ? `${textEmoji("rink")} ${escapeMarkdown(game.rink)}` : "",
       ],
       [

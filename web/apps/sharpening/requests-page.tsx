@@ -1,5 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { CircleMinus, Ellipsis, Inbox, Send } from "lucide-react";
+import { CircleMinus, Ellipsis, Send } from "lucide-react";
 import { useState } from "react";
 import {
   Button,
@@ -251,9 +251,9 @@ function List({
       data-tour="requests-list"
     >
       <SearchField
-        label="Search requests"
+        label="Find a request"
         hideLabel
-        placeholder="Search requests"
+        placeholder="Find a request"
         value={query}
         onChange={(event) => setQuery(event.currentTarget.value)}
       />

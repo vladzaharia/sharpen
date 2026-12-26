@@ -108,9 +108,9 @@ export function Sessions({
     <div className="hone-ice__sessions">
       <div className="hone-ice__find">
         <SearchField
-          label="Search sessions"
+          label="Find a session"
           hideLabel
-          placeholder="Search sessions"
+          placeholder="Find a session"
           value={filter}
           disabled={busy}
           onChange={(e) => search(e.currentTarget.value)}

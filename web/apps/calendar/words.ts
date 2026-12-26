@@ -35,6 +35,11 @@ export function rangeWords({ day, today, view }: CalendarRange) {
 /** "Dec 13". */
 export const dayWords = (day: string) => dateLabel(day, null);
 
+/** The number under a weekday. A day outside the month the page is on says its month: "Jan 7". */
+export function dayNumberOn(day: string, on: string) {
+  return monthOf(day) === monthOf(on) ? date(day).day : dayWords(day);
+}
+
 /** The two halves of a line's date: "Wed" and 23. */
 export function dayParts(day: string) {
   return { weekday: weekdayOf(day), number: date(day).day };

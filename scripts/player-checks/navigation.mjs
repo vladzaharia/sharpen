@@ -776,8 +776,12 @@ export default async function ({ browser, origin, output }) {
       await late.waitFor();
       await settle(page);
       assert.equal(requests, 1);
+      // Once it has failed, the list of apps says who this is.
       await header
-        .getByRole("button", { name: "My account", exact: true })
+        .getByRole("button", {
+          name: `My account, Kim Lee ${numeral}`,
+          exact: true,
+        })
         .waitFor();
     }
     if (width === 390) {

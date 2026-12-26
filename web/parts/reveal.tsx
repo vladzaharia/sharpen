@@ -48,7 +48,7 @@ function InSheet() {
             sign={<Hand />}
             value={sub}
             onChange={setSub}
-            note="For captains and alternates who list you as a sub"
+            note="For Captains and Alternates who list you as a sub"
           >
             <Field label="Puck drop before">
               <input type="time" defaultValue="20:00" />

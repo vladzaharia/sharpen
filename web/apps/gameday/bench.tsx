@@ -4,6 +4,7 @@ import {
   CloudOff,
   Ellipsis,
   Info,
+  List,
   MapPin,
   Pencil,
 } from "lucide-react";
@@ -147,11 +148,7 @@ const OpenDetails = createContext<(() => void) | null>(null);
 export function BenchDetails() {
   const open = useContext(OpenDetails);
   return open ? (
-    <Action
-      sign={<Ellipsis aria-hidden />}
-      aria-haspopup="dialog"
-      onClick={open}
-    >
+    <Action sign={<List aria-hidden />} aria-haspopup="dialog" onClick={open}>
       Details
     </Action>
   ) : (
@@ -400,7 +397,10 @@ export function Queue({ props }: { props: ScreenProps }) {
   }
   return (
     <>
-      {(conflicts.length > 0 || props.held || !props.online) && (
+      {/* The shell says there is no signal; this says what of the game is not saved. */}
+      {(conflicts.length > 0 ||
+        props.held ||
+        (!props.online && props.ops.length > 0)) && (
         <div className="rally-roll__meanwhile" {...paintProps("black")}>
           <DockStatus
             home

@@ -107,19 +107,23 @@ const iceplex: Facilities = {
   hours: [
     [
       "Iceplex",
-      "Usually 6 am–midnight daily. Opening times depend on the ice schedule.",
+      "Usually 6:00\u00a0AM–Midnight daily. Opening times depend on the ice schedule.",
       link("Rink hours", ice.faq),
       link("Ice calendar", ice.book),
     ],
-    ["Starbucks", "Daily 6:30 am–8 pm.", link("Coffee hours", ice.coffee)],
+    [
+      "Starbucks",
+      "Daily 6:30\u00a0AM–8:00\u00a0PM.",
+      link("Coffee hours", ice.coffee),
+    ],
     [
       "Kraken Team Store",
-      "Mon–Sat 9:30 am–8 pm. Sun 10 am–6 pm.",
+      "Mon–Sat 9:30\u00a0AM–8:00\u00a0PM. Sun 10:00\u00a0AM–6:00\u00a0PM.",
       link("Store hours", ice.store),
     ],
     [
       "32 Bar & Grill",
-      "Usually 11 am–12:30 am daily. Closing time varies.",
+      "Usually 11:00\u00a0AM–12:30\u00a0AM daily. Closing time varies.",
       link("Restaurant hours", ice.grill),
     ],
   ],
@@ -290,7 +294,7 @@ const olympicview: Facilities = {
     ],
     [
       "Breakaway Hockey",
-      "Mon–Fri 3–9 pm. Sat 9 am–7 pm. Sun 10 am–6 pm.",
+      "Mon–Fri 3:00–9:00\u00a0PM. Sat 9:00\u00a0AM–7:00\u00a0PM. Sun 10:00\u00a0AM–6:00\u00a0PM.",
       link("Shop hours", olympic.shop),
       call("Call shop", olympic.phone),
     ],
@@ -311,9 +315,9 @@ const lynnwood: Facilities = {
     ],
     [
       "Session payment",
-      "Prepay for public skating and Stick & Puck online. The desk cannot take these payments.",
+      "Prepay for public skating and Stick and Puck online. The desk cannot take these payments.",
       link("Public sessions", lynn.skate),
-      link("Stick & Puck", lynn.stick),
+      link("Stick and Puck", lynn.stick),
     ],
   ],
   visit: [
@@ -356,7 +360,11 @@ const lynnwood: Facilities = {
       link("Ice schedule", lynn.calendar),
       callRink("lynnwood"),
     ],
-    ["Rink office", "Mon–Fri 10 am–4 pm.", link("Office contact", lynn.office)],
+    [
+      "Rink office",
+      "Mon–Fri 10:00\u00a0AM–4:00\u00a0PM.",
+      link("Office contact", lynn.office),
+    ],
   ],
 };
 
@@ -368,7 +376,7 @@ const everettLost: Detail = [
 ];
 const garageHours: Detail = [
   "County garage",
-  "Weekdays 6 am–6 pm. Evening and weekend access varies by event.",
+  "Weekdays 6:00\u00a0AM–6:00\u00a0PM. Evening and weekend access varies by event.",
   link("Garage hours", everett.garage),
   call("Parking office", "+14253883348"),
 ];
@@ -378,7 +386,7 @@ const pickup: Detail = [
   link("Parking and pickup", everett.parking),
 ];
 const everettPractice: Detail = [
-  "Stick & Puck",
+  "Stick and Puck",
   `Check in and pay at the front desk. ${everettPunch}`,
   link("Check-in policy", everett.practice),
   link("Session prices", everett.adult),
@@ -433,7 +441,7 @@ const everettIce: Facilities = {
     ],
     [
       "Morning scrimmage",
-      "Usually Tue and Thu 6–7 am. Confirm your session is a scrimmage before you play.",
+      "Usually Tue and Thu 6:00–7:00\u00a0AM. Confirm your session is a scrimmage before you play.",
       link("Adult hockey", everett.adult),
     ],
     garageHours,
@@ -442,7 +450,7 @@ const everettIce: Facilities = {
 
 const leagueHours: Detail = [
   "League games",
-  "Use the start time on your schedule. Ask your captain when the player entrance opens.",
+  "Use the start time on your schedule. Ask your Captain when the player entrance opens.",
   link("League schedule", scheduleLink),
 ];
 const angel: Facilities = {
@@ -575,7 +583,7 @@ const kentValley: Facilities = {
     ],
     [
       "Pro shop",
-      "Mon, Wed and Thu 10 am–6 pm. Tue and Fri 10 am–7 pm. Sat 9:30 am–7 pm. Sun 10 am–3 pm. Call ahead on holidays.",
+      "Mon, Wed and Thu 10:00\u00a0AM–6:00\u00a0PM. Tue and Fri 10:00\u00a0AM–7:00\u00a0PM. Sat 9:30\u00a0AM–7:00\u00a0PM. Sun 10:00\u00a0AM–3:00\u00a0PM. Call ahead on holidays.",
       link("Shop hours", kent.shop),
       callRink("kent-valley"),
     ],
@@ -661,7 +669,7 @@ const showare: Facilities = {
     ],
     [
       "The Hockey Store",
-      "During Thunderbirds season, Mon, Wed and Fri 10 am–3 pm. Opens at 2 pm on Thunderbirds game days.",
+      "During Thunderbirds season, Mon, Wed and Fri 10:00\u00a0AM–3:00\u00a0PM. Opens at 2:00\u00a0PM on Thunderbirds game days.",
       link("Arena amenities", show.amenities),
     ],
     [

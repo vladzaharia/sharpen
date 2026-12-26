@@ -161,7 +161,7 @@ it("prints both widgets for one phone with one shared setup code", () => {
       },
     ]);
     expect(svg).toContain("Ice &amp; Co");
-    expect(svg).toContain("Captains and alternates");
+    expect(svg).toContain("Captains and Alternates");
     expect(svg).toContain("Mark who’s here in Roll call.");
     expect(svg).toContain(
       phone === "iPhone" ? "iPhone preview" : "Tap Widgets.",

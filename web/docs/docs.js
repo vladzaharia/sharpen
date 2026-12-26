@@ -101,7 +101,9 @@
       ];
     };
     let applied = "";
+    const wipe = $(".find38__x", form);
     const filter = () => {
+      wipe.hidden = !input.value;
       const query = normalize(input.value);
       if (query === applied) return;
       applied = query;
@@ -146,7 +148,8 @@
         if (!hits.hidden && first) first.click();
       }
     });
-    $("button", none).addEventListener("click", clear);
+    for (const button of [wipe, $("button", none)])
+      button.addEventListener("click", clear);
     // Back and Forward can restore the field after the page is ready, without an input event.
     addEventListener("pageshow", filter);
     filter();
@@ -239,15 +242,16 @@
       // A short way is no way: it would only push the first heading under the search box.
       const way = here.offsetTop - Math.max(seen / 2, 140);
       rail.scrollTop = way < 64 ? 0 : way;
-      // The last guides cannot scroll that far up: give the list room below.
-      const under = here.getBoundingClientRect().bottom + 8 - innerHeight;
+      // The last guides cannot scroll that far up: give the list room below,
+      // with a line to spare for the step back at the end.
+      const under = here.getBoundingClientRect().bottom + 48 - innerHeight;
       if (under > 0) {
         $(".rail38__in", rail).style.paddingBottom = `${under}px`;
         rail.scrollTop += under;
       }
       // No line stands half under the search box: go back to its top edge.
       const edge = $(".seek38", rail).getBoundingClientRect().bottom + 8;
-      const cut = $$(".tree :is(h3, a)", rail)
+      const cut = $$(".tree :is(h2, a)", rail)
         .map((line) => line.getBoundingClientRect())
         .find((line) => line.bottom > edge);
       if (cut && cut.top < edge) rail.scrollTop -= edge - cut.top;
@@ -259,7 +263,7 @@
     if (!links.length) return;
     const heads = links.map((a) => document.getElementById(a.hash.slice(1)));
     const header = $(".h-bar");
-    const label = $(".foot-bar :nth-child(2) span");
+    const label = $(".foot-bar > :last-child span");
     let current = -1;
     const sync = () => {
       const top = Math.max(0, header.getBoundingClientRect().bottom);
@@ -419,6 +423,8 @@
         const img = $("img", link);
         big.src = link.href;
         big.alt = img.alt;
+        // A phone's screen shows at the size that it has in the hand.
+        box.classList.toggle("is-phone", Boolean(link.closest(".phone")));
         big.width = img.naturalWidth || img.width;
         big.height = img.naturalHeight || img.height;
         enlarge(false);

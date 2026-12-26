@@ -5,8 +5,10 @@ const grid = $("#emoji-grid");
 const search = $("#emoji-search");
 const group = $("#emoji-group");
 const state = $("#emoji-state");
-const count = $("#emoji-count");
+const status = $("#emoji-status");
+const clear = $("#emoji-clear");
 const refresh = $("#emoji-refresh");
+const sections = [...grid.querySelectorAll("section")];
 const toast = $("#emoji-toast");
 const parts = $("#emoji-parts").content;
 let emojis = [];
@@ -50,13 +52,26 @@ const category = (name) => {
   return "service";
 };
 
+/** The section of a group, which shows only with emojis in it. */
+function fill(section, items) {
+  section.hidden = !items.length;
+  section.querySelector("ul").replaceChildren(...items);
+}
+
+/** One card at a time shows its buttons after a tap; a pointer and the keyboard need no tap. */
+function open(item) {
+  for (const other of grid.querySelectorAll(".is-open"))
+    if (other !== item) other.classList.remove("is-open");
+  item?.classList.add("is-open");
+}
+
 function card(emoji, index) {
   const item = document.createElement("li");
   const art = parts.querySelector(".emos__art").cloneNode();
   const image = document.createElement("img");
   image.alt = "";
-  image.width = 56;
-  image.height = 56;
+  image.width = 64;
+  image.height = 64;
   image.decoding = "async";
   if (index >= 24) image.loading = "lazy";
   image.addEventListener("error", () => {
@@ -80,17 +95,18 @@ function card(emoji, index) {
   );
   actions.append(download);
   if (emoji.id && navigator.clipboard) {
-    const copy = document.createElement("button");
-    copy.type = "button";
-    copy.className = "btn";
-    copy.textContent = "Copy";
+    const copy = parts.querySelector(".emos__copy").cloneNode(true);
+    let done;
     copy.setAttribute("aria-label", `Copy ${emoji.name} for Discord`);
     copy.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(
           `<${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`,
         );
-        say(`Copied ${emoji.name}`, "copy");
+        copy.classList.add("is-done");
+        status.textContent = `Copied ${emoji.name}`;
+        clearTimeout(done);
+        done = setTimeout(() => copy.classList.remove("is-done"), 2000);
       } catch {
         say(
           "Copying is blocked here. Download the picture instead.",
@@ -100,7 +116,7 @@ function card(emoji, index) {
     });
     actions.append(copy);
   }
-  item.append(art, name, actions);
+  item.append(art, actions, name);
   return item;
 }
 
@@ -114,35 +130,49 @@ function render() {
           ? emoji.animated
           : category(emoji.name) === group.value)),
   );
-  grid.replaceChildren(...found.map(card));
-  count.textContent = found.length
+  let index = 0;
+  for (const section of sections)
+    fill(
+      section,
+      found
+        .filter((emoji) => category(emoji.name) === section.dataset.group)
+        .map((emoji) => card(emoji, index++)),
+    );
+  clear.hidden = !search.value;
+  status.textContent = found.length
     ? `${found.length} ${found.length === 1 ? "emoji" : "emojis"}`
     : "";
   if (!emojis.length) notice("No emojis");
   else if (!found.length)
-    notice("No matches", "Clear search", () => {
-      search.value = "";
+    notice("No emojis found", "Clear search", () => {
       group.value = "all";
-      render();
-      search.focus();
+      empty();
     });
   else state.replaceChildren();
+}
+
+/** Back to every emoji, with the field ready for another word. */
+function empty() {
+  search.value = "";
+  render();
+  search.focus();
 }
 
 async function load() {
   refresh.disabled = true;
   emojis = [];
-  count.textContent = "Loading…";
+  status.textContent = "Loading…";
   state.replaceChildren();
   grid.setAttribute("aria-busy", "true");
-  grid.replaceChildren(
-    ...Array.from({ length: 12 }, () => {
+  for (const section of sections) fill(section, []);
+  fill(
+    sections[0],
+    Array.from({ length: 24 }, () => {
       const item = document.createElement("li");
       item.className = "is-wait";
       item.append(
         parts.querySelector(".emos__art").cloneNode(),
         document.createElement("code"),
-        document.createElement("div"),
       );
       return item;
     }),
@@ -153,8 +183,8 @@ async function load() {
     emojis = (await response.json()).emojis;
     render();
   } catch {
-    grid.replaceChildren();
-    count.textContent = "";
+    for (const section of sections) fill(section, []);
+    status.textContent = "";
     const box = notice("", "Try again", load);
     box.classList.add("nohits--bad");
     box.setAttribute("role", "alert");
@@ -166,9 +196,19 @@ async function load() {
 }
 function filter() {
   if (emojis.length) render();
+  else clear.hidden = !search.value;
 }
 search.addEventListener("input", filter);
 group.addEventListener("change", filter);
+clear.addEventListener("click", () => {
+  search.value = "";
+  filter();
+  search.focus();
+});
 refresh.addEventListener("click", load);
+// Where nothing hovers, a tap on an emoji shows its two buttons and a tap elsewhere puts them away.
+document.addEventListener("click", ({ target }) =>
+  open(target.closest?.(".emos li:not(.is-wait)")),
+);
 prepareDiscord().catch((error) => say(error.message, "circle-alert"));
 load();

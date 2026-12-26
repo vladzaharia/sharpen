@@ -280,7 +280,7 @@ export function useGameRead(
           before.id !== id ||
           before.guildId !== guild
         )
-          throw new ApiError("Couldn’t load the game.", 409);
+          throw new ApiError("Couldn’t load the game", 409);
         const game = {
           ...before,
           csrf: next.csrf,

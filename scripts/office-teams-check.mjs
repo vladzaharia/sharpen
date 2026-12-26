@@ -339,7 +339,8 @@ export async function checkTeamEditors({
     assert.equal(moved.move, true);
     assert.deepEqual(moved.roleIds, [roles[0].id, roles[1].id]);
     await menu(first.name, "Edit roles");
-    await button(role, "Clear").click();
+    await role.getByRole("checkbox", { name: "None" }).check();
+    await button(role, "Save").click();
     const cleared = await clickSave(
       dialog("Clear roles for Ice Owls?"),
       "Clear roles",
@@ -361,7 +362,8 @@ export async function checkTeamEditors({
     assert.equal(linked.move, true);
     assert.equal(linked.channelId, channels[1].id);
     await menu(first.name, "Edit channel");
-    await button(channel, "Clear").click();
+    await channel.getByRole("radio", { name: "None" }).check();
+    await button(channel, "Save").click();
     const clear = dialog("Clear channel?");
     await clear.getByText("4 scheduled posts").waitFor();
     await screenshot("team-posts-clear");

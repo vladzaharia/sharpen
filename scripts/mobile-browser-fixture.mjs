@@ -75,16 +75,16 @@ export async function accountControls(page, shot) {
     [
       "Sub requests",
       "Discord reminders",
-      "Blocked people",
       "Trips and alarms",
       "Credits",
       "Rulebook",
-      "Report abuse",
+      "Blocked people",
+      "Report a person or content",
       "Account",
     ],
   );
   assert.equal(
-    await row("Report abuse").evaluate((link) => link.href),
+    await row("Report a person or content").evaluate((link) => link.href),
     new URL(
       publicUrl("/signin?report=abuse", new URL(page.url()).origin),
       new URL(page.url()).origin,
@@ -533,7 +533,7 @@ export async function signInControls(page, shot) {
   await shot("sign-in-methods");
   await unlink.click();
   const remove = page.getByRole("dialog", { name: "Remove email?" });
-  await button(remove, "Remove").click();
+  await button(remove, "Remove email").click();
   await remove.waitFor({ state: "hidden" });
   await add.waitFor();
 }

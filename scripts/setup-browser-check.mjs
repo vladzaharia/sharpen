@@ -919,7 +919,7 @@ async function setupRecovery({
   await edit("Announcements");
   const search = dialog.getByRole("searchbox");
   await search.fill("unmatched");
-  await dialog.getByText("No matches.").waitFor();
+  await dialog.getByText("No matching channels").waitFor();
   await choose("Clear search");
   await search.fill("games");
   await dialog.getByRole("radio", { name: "#team-games" }).check();

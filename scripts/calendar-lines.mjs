@@ -2,7 +2,7 @@
 // In the month the region carries the name of its day.
 export const days = (page) =>
   page.getByRole("region", {
-    name: /^(Days|Coming up|(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \w{3} \d+)$/,
+    name: /^(Days|Upcoming|(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \w{3} \d+)$/,
   });
 
 /** Opens the line and gives it back. A lone line, or one kept in the address, is open already. */

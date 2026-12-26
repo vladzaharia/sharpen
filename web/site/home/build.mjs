@@ -11,6 +11,7 @@ import { appGround } from "../../../src/core/app-names.ts";
 import { emojiDefs } from "../emoji.mjs";
 import { assets, digest, writeAsset } from "../ice/assets.mjs";
 import { browserModule, renderModule, root } from "../ice/compile.mjs";
+import { foot, more, placeRows, places } from "../links.mjs";
 import { markSvg } from "../mark.mjs";
 import * as parts from "./parts.mjs";
 
@@ -170,7 +171,17 @@ export function expand(html, sprite, emojis, states = HOME_STATES) {
     },
     plate: (a) => parts.plate(a.n, a["aria-label"]),
     clock: (a) => parts.clock(a.value, a.suffix, a.id),
-    store: (a) => sprite.store(a.app, a.platform),
+    places: () => places(),
+    placerows: () => placeRows(),
+    more() {
+      icon("menu");
+      return more;
+    },
+    foot() {
+      icon("arrow-up");
+      return foot;
+    },
+    downloads: (a) => sprite.downloads(a.app),
     // Its parts move, so the drawing stands in the page itself.
     blade: (a) =>
       `<s-blade role="img" aria-label="${a["aria-label"]}">${art("sharpening")}</s-blade>`,
@@ -231,11 +242,14 @@ export async function buildHome(emojis, metadata) {
   const sprite = await renderModule("../home/sprite.tsx");
   const { body, symbols } = expand(file("page.html"), sprite, emojis);
   const asset = await scriptOf("../home/client.mjs");
-  const { code: css } = transformSync(file("home.css"), {
-    loader: "css",
-    minify: true,
-    target: "es2022",
-  });
+  const { code: css } = transformSync(
+    `${file("home.css")}${file("../../brand/css/downloads.css")}`,
+    {
+      loader: "css",
+      minify: true,
+      target: "es2022",
+    },
+  );
   const page = `<!doctype html><html lang="en" data-app="home" data-noscript>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 ${metadata.replace("{{theme}}", appGround("launcher"))}

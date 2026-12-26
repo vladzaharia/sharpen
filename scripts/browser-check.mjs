@@ -1036,7 +1036,7 @@ try {
     await screenshot("session-complete");
     await dismissSession();
     await screenshot("sessions");
-    await chip("Coming up");
+    await chip("Upcoming");
     await openSession(
       sessionRows.filter({ hasText: "Sunday team game" }),
       "Sunday team game",
@@ -1074,9 +1074,15 @@ try {
     await form.getByLabel("Ends", { exact: true }).selectOption("count");
     await form.getByLabel("How many", { exact: true }).fill("3");
     await form.getByText("Priority booking", { exact: true }).click();
-    await form
-      .locator('[name="priorityRoleId"]')
-      .selectOption(fixture.roles[0].id);
+    await form.locator('[name="priorityRoleId"]').click();
+    // Beside the page on a wide screen it is a region, not a dialog.
+    const books = page
+      .getByRole("dialog", { name: "Books first" })
+      .or(page.getByRole("region", { name: "Books first" }));
+    await books
+      .getByRole("radio", { name: `@${fixture.roles[0].name}` })
+      .check();
+    await books.getByRole("button", { name: "Done", exact: true }).click();
     await form.locator('[name="publicAt"]').fill("2030-02-01T09:00");
     await form.locator('[name="publicAt"]').blur();
     await screenshot("schedule");
@@ -1468,8 +1474,10 @@ try {
       .getByRole("combobox", { name: "Group", exact: true })
       .selectOption("hollows");
     assert.equal(await page.locator("#emoji-grid li").count(), 17);
-    await page.getByLabel("Search emojis", { exact: true }).fill("hollow_1_2");
+    await page.getByLabel("Find an emoji", { exact: true }).fill("hollow_1_2");
     assert.equal(await page.locator("#emoji-grid li").count(), 1);
+    // A pointer over the emoji shows its buttons, and so does a tap.
+    await page.locator("#emoji-grid li code").click();
     const downloadPromise = page.waitForEvent("download");
     await page
       .getByRole("link", {
@@ -1492,7 +1500,7 @@ try {
     await refresh.click();
     const failure = page.getByRole("alert");
     await failure.waitFor();
-    await page.getByLabel("Search emojis", { exact: true }).fill("hollow");
+    await page.getByLabel("Find an emoji", { exact: true }).fill("hollow");
     assert.match(await failure.textContent(), /^Emojis did not load/);
     assert.equal(await page.locator("#emoji-grid li").count(), 0);
     await refresh.click();
@@ -1571,7 +1579,7 @@ try {
     await page.screenshot({ path: `${output}/sign-in-${name}.png` });
     // The header theme trigger follows the lockup and precedes sign-in.
     const order = [];
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < 12; index += 1) {
       await page.keyboard.press("Tab");
       order.push(
         await page.evaluate(
@@ -1589,6 +1597,8 @@ try {
       "Email",
       "Continue",
       "Guides",
+      "Rinks",
+      "Get the app",
       "Terms",
       "Privacy",
       "support@sharpen.here",

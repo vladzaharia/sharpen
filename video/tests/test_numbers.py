@@ -269,33 +269,44 @@ class NumberTests(unittest.TestCase):
             reader.ask(PICTURE.copy(), some, some, lambda *_: None)
         self.assertEqual((reader.failed, reader.read_upto()), (True, 5.0))
 
+    def reads(self, film: float, look: float, crops: float) -> numbers.Numbers:
+        """A film's search on a given clock, five looks a second."""
+        clock = [0.0]
+
+        def forward() -> NDArray[np.float32]:
+            clock[0] += crops
+            return np.tile(chance(37, 0.99), (8, 1))
+
+        second = Mock()
+        second.forward.side_effect = forward
+        first = Mock()
+        first.forward.return_value = np.tile(chance(37, 0.99), (8, 1))
+        reader = numbers.Numbers(first, second)
+        with patch.object(numbers, "time", Mock(monotonic=lambda: clock[0])):
+            for i in range(int(film * 5)):
+                clock[0] += look
+                reader.at = i / 5
+                reader.look(PICTURE.copy(), [BOX], [BOX])
+                reader.searched(i / 5, film)
+        self.took = clock[0]
+        return reader
+
     def test_reading_never_costs_the_search_its_end(self) -> None:
-        def read(seconds: float) -> numbers.Numbers:
-            clock = [0.0]
-
-            def forward() -> NDArray[np.float32]:
-                clock[0] += seconds
-                return np.tile(chance(37, 0.99), (8, 1))
-
-            second = Mock()
-            second.forward.side_effect = forward
-            first = Mock()
-            first.forward.return_value = np.tile(chance(37, 0.99), (8, 1))
-            reader = numbers.Numbers(first, second)
-            with patch.object(numbers, "time", Mock(monotonic=lambda: clock[0])):
-                for i in range(300):
-                    reader.at = i / 5
-                    reader.look(PICTURE.copy(), [BOX], [BOX])
-                    reader.searched(i / 5, 600)
-            return reader
-
         self.addCleanup(numbers.finish_by, numbers.math.inf)
         numbers.finish_by(1000)
-        quick = read(0.01)
+        quick = self.reads(film=600, look=0.2, crops=0.1)
         self.assertEqual((quick.stopped, quick.read_upto()), (False, None))
-        slow = read(5)
+        # The search alone takes 900 of 1000 seconds: numbers are read for what is left.
+        with patch.object(numbers, "FINDERS", 1):
+            slow = self.reads(film=600, look=0.3, crops=0.1)
         self.assertTrue(slow.stopped)
-        self.assertAlmostEqual(slow.read_upto() or 0, 10.2)
+        self.assertAlmostEqual(slow.read_upto() or 0, 200, delta=2)
+        self.assertLess(self.took, 1001)
+        # With more finders a second of reading holds the search up by less.
+        with patch.object(numbers, "FINDERS", 4):
+            self.assertAlmostEqual(self.reads(600, 0.3, 0.1).read_upto() or 0, 10.2)
+        # The search alone is too long already.
+        self.assertAlmostEqual(self.reads(600, 0.5, 0.1).read_upto() or 0, 10.2)
 
     def test_a_rested_skater_is_still_read_for_the_review(self) -> None:
         both = numbers.Numbers(net(chance(37, 0.999)), net(chance(37, 0.999)))

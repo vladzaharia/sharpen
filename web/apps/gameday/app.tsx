@@ -119,6 +119,7 @@ export function RallyFrame() {
       name: next.opponent ? String(next.opponent) : titleOf(next),
       when: `${dayWord(next.startsAt, now, day.timeZone)} ${timeParts(next.startsAt, day.timeZone).time}`,
       opponent: !!next.opponent,
+      practice: next.kind === "practice",
       lineup: next.lineupEnabled !== false,
       openGoal: next.startsAt > now && goalieMissing(next),
       roll:

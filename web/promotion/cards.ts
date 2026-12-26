@@ -27,7 +27,7 @@ export function card({ app, team, links }: Card) {
   const cap = 38;
   const base = 556;
   const club = clean(team);
-  const who = `${name} for ${audience.toLowerCase()}`;
+  const who = `${name} for ${audience.replace("Players", "players")}`;
   const room = Math.max(block, 420);
   return sheet(
     `${look.time} PM. ${look.say} ${who}${club ? `. ${club}` : ""}`,

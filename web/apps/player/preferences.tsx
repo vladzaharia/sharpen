@@ -302,7 +302,7 @@ export function Duties({ data, asked }: { data: Mine; asked: string }) {
       )}
       <ul
         className="stride-settings__flips"
-        aria-label="Duties captains can pick you for"
+        aria-label="Duties Captains can pick you for"
       >
         {DUTIES.map((duty) => {
           const row = `${team.id}:${duty}`;

@@ -192,9 +192,7 @@ describe("public rink pages", () => {
     expect(assets.map((r) => r.url)).toEqual([`${rinks}/index.html`]);
     expect(assets[0]?.headers.has("cookie")).toBe(false);
     expect(response.status).toBe(200);
-    expect(html).toContain(
-      "<title>Kraken Community Iceplex · Rink guide</title>",
-    );
+    expect(html).toContain("<title>Kraken Community Iceplex · Sharpen</title>");
     expect(html).toContain(`rel="canonical" href="${rinks}/iceplex"`);
     expect(html).toContain(rinkGuide("iceplex").address);
     expect(html).toContain(rinkGuide("iceplex").checkIn);
@@ -280,7 +278,7 @@ describe("public rink pages", () => {
 
 describe("a public rink page in a theme", () => {
   it("links the worn theme's sheet before its first paint", async () => {
-    const response = await rinkPage(
+    const response = (await rinkPage(
       new Request(`${origin}/rinks`, {
         headers: { cookie: "sharpen_theme=pride" },
       }),
@@ -288,7 +286,7 @@ describe("a public rink page in a theme", () => {
         fetch: async () =>
           new Response("<html><head><title></title></head></html>"),
       } as unknown as Fetcher,
-    );
+    )) as Response;
     const html = await response.text();
     expect([response.status, html]).toEqual([
       200,

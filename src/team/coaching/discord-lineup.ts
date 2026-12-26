@@ -247,7 +247,7 @@ export function lineup(c: Training) {
   const names = enhanced ? rosterNames(c, draft) : undefined;
   const heading = "Why these lines";
   const lines = [
-    `${textEmoji("game")} ${escapeMarkdown(next.title)} · <t:${next.startsAt}:f>`,
+    `${textEmoji("game")} ${escapeMarkdown(next.title)} · ${c.when(next.startsAt)}`,
     draftSummary(draft),
   ];
   const notes = [

@@ -23,7 +23,7 @@ import numpy as np
 from numpy.typing import NDArray
 from processor import weights
 
-from .detection import Box
+from .detection import FINDERS, Box
 from .media import Image
 
 # A read at least this sure is right 99 times in 100: the line for one shown by itself.
@@ -67,13 +67,16 @@ class Numbers:
         self._said: dict[Box, Said | None] = {}
         self._asked: dict[Box, _Waiting] = {}
         self._queue: list[_Waiting] = []
+        self._spent = 0.0  # Seconds that reading took.
         self._ran = False
         self._answered = False  # The large network has said something.
         self.failed = False  # A file could not say: today's reader goes on.
         self.stopped = False  # Past the time for reading: no more numbers are read.
         self.at = 0.0  # Film seconds of the look that is asked about.
         self.upto = math.inf  # The first film second that was left unread.
-        self._began: tuple[float, float] | None = None
+        # Where the pace is measured from: the time, the film second, and what reading
+        # had taken by then.
+        self._began: tuple[float, float, float] | None = None
 
     def ask(self, picture: Image, boxes: Sequence[Box], others: Iterable[Box], tell: Tell) -> None:
         """Say what is in the clear boxes of one look, now or when eight crops wait.
@@ -125,18 +128,22 @@ class Numbers:
 
     def searched(self, done: float, film: float) -> None:
         """How much of the job's film is looked at. Reading never costs the search its end:
-        at the present pace past its deadline, no more is read.
+        once the rest of the film alone, without reading, takes all the time that is left,
+        no more is read. Told only of film searched at the slowest pace, with nothing
+        else made beside it.
         """
         if self.failed or self.stopped or _until == math.inf:
             return
         now = time.monotonic()
         if self._began is None:
-            self._began = now, done
-        start, first = self._began
+            self._began = now, done, self._spent
+        start, first, spent = self._began
         if now < _until:
             if done - first < _MEASURED:
                 return
-            if now + (film - done) * (now - start) / (done - first) <= _until:
+            # The finders go on while one of them would be reading.
+            alone = now - start - (self._spent - spent) / FINDERS
+            if now + (film - done) * alone / (done - first) <= _until:
                 return
         self._stop()
 
@@ -188,6 +195,7 @@ class Numbers:
     def _chances(self, net: cv.dnn.Net, cuts: list[Image]) -> NDArray[np.float32] | None:
         if self.failed:
             return None
+        began = time.monotonic()
         try:
             out = _timed(net, cuts)
         except (cv.error, ValueError, TimeoutError):
@@ -195,6 +203,7 @@ class Numbers:
             self._miss()
             self.failed, self._queue = True, []
             return None
+        self._spent += time.monotonic() - began
         self._ran = True
         return out
 
@@ -345,6 +354,7 @@ def forget() -> None:
 
 
 def finish_by(until: float) -> None:
+    """When the search must have ended."""
     global _until
     _until = until
 

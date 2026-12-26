@@ -103,7 +103,7 @@ export function Exercises(room: Browse) {
         }
       >
         <Seek
-          label="Search exercises"
+          label="Find an exercise"
           {...{ filters, filter, count: used(filters, room.role) }}
           more={() => ask(true)}
         />

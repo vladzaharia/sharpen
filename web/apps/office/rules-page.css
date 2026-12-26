@@ -83,6 +83,12 @@
   .office-rules-page__books:has(input) {
     flex: 0 1 auto;
   }
+  /* The switch of two books fills the width of a phone. */
+  @media (max-width: 47.99em) {
+    .office-rules-page__books:has(input[type="radio"]) {
+      flex: 1 1 100%;
+    }
+  }
   .office-rules-page__topic {
     display: flex;
     flex: 1;

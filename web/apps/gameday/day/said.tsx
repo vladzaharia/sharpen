@@ -57,7 +57,7 @@ export function Said({ events }: { events: TeamEvents }) {
             item={note.id}
             lead={author(note.by)}
             name={note.text}
-            meta={at(note.updatedAt)}
+            meta={[note.by, at(note.updatedAt)].filter(Boolean).join(", ")}
             action={
               <Button
                 aria-label={`Edit announcement ${note.text}`}

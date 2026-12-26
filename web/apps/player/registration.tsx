@@ -4,7 +4,7 @@ import {
   Button,
   Crest,
   Form,
-  Notice,
+  Refusal,
   SelectField,
   Switch,
   TextField,
@@ -170,7 +170,7 @@ export function useRegistration(
                   value: entry.id,
                   label: entry.name,
                 })),
-                { value: CUSTOM, label: "Other / Independent" },
+                { value: CUSTOM, label: "Other team" },
               ]}
               value={selected}
               disabled={working}
@@ -224,7 +224,7 @@ export function useRegistration(
       )}
       {needsTeam && teamOn && selected === CUSTOM && (
         <TextField
-          label="Custom team"
+          label="Team name"
           name="customTeam"
           maxLength={80}
           value={custom}
@@ -273,7 +273,7 @@ export function useRegistration(
       : teamOn
         ? "Teammates see your name and number. Sharpeners see your hollow."
         : "Sharpeners see your name, number and hollow.",
-    failure: failure && <Notice tone="error">{failure}</Notice>,
+    failure,
     unsaved:
       name !== saved.name ||
       number !== saved.number ||
@@ -312,10 +312,7 @@ export function RegistrationFoot({
 }) {
   return form.stale ? (
     <>
-      <p className="stride-register__refused" role="alert">
-        <CircleAlert aria-hidden />
-        <span>Your teams changed. Check your jersey number.</span>
-      </p>
+      <Refusal>Your teams changed. Check your jersey number.</Refusal>
       <Button
         key="review"
         variant="primary"
@@ -328,18 +325,22 @@ export function RegistrationFoot({
       </Button>
     </>
   ) : (
-    <Button
-      key="save"
-      type="submit"
-      form={FORM}
-      variant="primary"
-      size="big"
-      wide
-      blocked={form.noSignal}
-      disabled={form.working || busy}
-    >
-      {label}
-    </Button>
+    <>
+      {form.failure && <Refusal>{form.failure}</Refusal>}
+      <Button
+        key="save"
+        type="submit"
+        form={FORM}
+        variant="primary"
+        size="big"
+        wide
+        blocked={form.noSignal}
+        working={form.working}
+        disabled={busy}
+      >
+        {label}
+      </Button>
+    </>
   );
 }
 
@@ -380,7 +381,6 @@ export function RegisterTask({
           {form.hollow}
           <p className="field-hint">{form.seen}</p>
         </div>
-        {form.failure}
       </Form>
     </Task>
   );

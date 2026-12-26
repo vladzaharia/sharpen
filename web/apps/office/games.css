@@ -85,6 +85,10 @@
     .office-games__when {
       flex-wrap: wrap;
     }
+    /* The switch fills the width of a phone. */
+    .office-games__when > [data-tour] {
+      flex: 1 1 100%;
+    }
     .office-games__when > :not([data-tour]) {
       flex: 1 1 8em;
     }
@@ -260,8 +264,8 @@
     }
   }
 
-  /* Room beside the name for the longest state. A long name wraps and the
-     state stays beside its first line. */
+  /* The state stands beside the name where both fit on one line, and under it
+     where they do not. */
   @container office-games (inline-size >= 64em) {
     .office-games__table[data-teams] thead th:nth-child(3) {
       inline-size: 20%;
@@ -272,15 +276,12 @@
     }
     .office-games__who > span {
       display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
-      gap: 6px;
+      column-gap: 6px;
     }
     .office-games__who a {
       min-inline-size: 0;
-    }
-    .office-games__who small {
-      flex: none;
-      white-space: nowrap;
     }
   }
 

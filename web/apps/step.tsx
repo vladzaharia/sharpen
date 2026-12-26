@@ -176,7 +176,7 @@ function Step({
         <ConfirmDialog
           title="Discard changes?"
           tone="danger"
-          confirm="Discard"
+          confirm="Discard changes"
           onClose={() => ask(false)}
           onConfirm={() => {
             ask(false);

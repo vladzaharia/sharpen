@@ -4,7 +4,7 @@ import { useState } from "react";
 
 const room = {
   color: "var(--accent)",
-  fontFamily: "var(--font-display)",
+  fontFamily: "var(--heading)",
   fontSize: "var(--text-display)",
   fontWeight: "var(--display-weight)",
   fontStretch: "var(--display-width)",

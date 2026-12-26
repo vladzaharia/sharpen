@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ApiError, embedded, workspaceKey } from "./client";
-import { Button, Notice } from "./ui";
+import { Button, Refusal } from "./ui";
 import { signInUrl } from "./workspace";
 import "./write-error.css";
 
@@ -44,7 +44,7 @@ export function WriteError({
         <Button onClick={() => location.reload()}>Reload</Button>
       </div>
     );
-  if (!expired) return <Notice tone="error">{error.message}</Notice>;
+  if (!expired) return <Refusal>{error.message}</Refusal>;
   return (
     <div className="notice notice--error write-expired" role="alert">
       <span>Session expired.</span>

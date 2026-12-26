@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import {
   EVENT_BAD_DATE,
   EVENT_DATE_MISSING,
@@ -10,6 +9,7 @@ import {
 } from "../../../src/copy";
 import { gameDateTime } from "../../../src/core/game-clock";
 import type { EventGame, TeamEvent } from "../../../src/team/events";
+import { comingDay } from "../../team/format";
 import type { Op } from "../queue-store";
 import { startOf } from "./entry-model";
 
@@ -68,9 +68,7 @@ export function afterGame(endsAt: number, zone: string): Fields {
 
 /** A new event stands on the coming Saturday evening until someone moves it. */
 export function comingEvening(today: string, day?: string): Fields {
-  const from = Temporal.PlainDate.from(today);
-  const date =
-    day ?? from.add({ days: (6 - from.dayOfWeek + 7) % 7 || 7 }).toString();
+  const date = day ?? comingDay(today);
   return {
     title: "",
     place: "",

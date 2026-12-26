@@ -369,7 +369,7 @@ export async function office({
     const schedule = async () => {
       await open(`/games?team=${team.id}&q=Fog`, manager, ["team"]);
       const dates = target(page, "office-game-dates");
-      for (const view of ["Coming up", "Played"])
+      for (const view of ["Upcoming", "Played"])
         await dates.getByText(view, { exact: true }).waitFor();
     };
     const lines = page.locator(
@@ -537,7 +537,7 @@ export async function office({
     await page.keyboard.press("Escape");
     await button(
       page.getByRole("dialog", { name: "Discard changes?" }),
-      "Discard",
+      "Discard changes",
     ).click();
     await name.waitFor({ state: "detached" });
 

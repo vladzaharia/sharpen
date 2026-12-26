@@ -9,9 +9,9 @@ import {
 } from "../../../packages/ui/src";
 import { EVENT_NO_MESSAGE } from "../../../src/copy";
 import type { TeamEvent } from "../../../src/team/events";
-import { plural } from "../../team/format";
+import { fieldZone, plural } from "../../team/format";
 import { EventName, EventRest } from "./entry-event";
-import { EntrySheet, Pair, timeLabel } from "./entry-parts";
+import { EntrySheet, Pair } from "./entry-parts";
 import { type EventFormProps, safeDate, useEventForm } from "./event-form";
 import type { ListedEvent, Saved } from "./event-model";
 
@@ -55,7 +55,8 @@ export function ChangeEvent(props: EventFormProps) {
             onChange={set("date")}
           />
           <TextField
-            label={timeLabel("Time", zone, safeDate(fields.date))}
+            label="Time"
+            suffix={fieldZone(zone, safeDate(fields.date))}
             error={on("start")}
             type="time"
             required
@@ -87,6 +88,7 @@ export function ChangeEvent(props: EventFormProps) {
 /** Whether to cancel, on snow: how many come, and who hears of it. */
 export function CancelIt({
   what,
+  name,
   said,
   told,
   busy,
@@ -95,6 +97,7 @@ export function CancelIt({
   onClose,
 }: {
   what: "game" | "practice" | "event";
+  name: string;
   said?: number;
   told: string;
   busy: boolean;
@@ -104,7 +107,7 @@ export function CancelIt({
 }) {
   return (
     <ConfirmDialog
-      title={`Cancel this ${what}?`}
+      title={`Cancel ${name}?`}
       confirm={`Cancel ${what}`}
       cancel={`Keep ${what}`}
       tone="danger"
@@ -136,6 +139,7 @@ export function CancelEntry({
   return (
     <CancelIt
       what="event"
+      name={event.title}
       said={event.counts?.in}
       told={EVENT_NO_MESSAGE}
       busy={busy}

@@ -106,6 +106,8 @@ const PROPER = new Set([
   "Sharpen",
   "Captain",
   "Captains",
+  "Alternate",
+  "Alternates",
   "Hone",
   "MVP",
   "I",

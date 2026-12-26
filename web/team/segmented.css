@@ -1,0 +1,57 @@
+@layer components {
+  /* Filters and single-choice groups. */
+  .segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    min-block-size: var(--control-height);
+    max-inline-size: 100%;
+    gap: 2px;
+    padding: 2px;
+    border-radius: calc(var(--radius-control) + 3px);
+    background: var(--raised);
+  }
+  .segmented > .button {
+    flex: 1 1 auto;
+    min-block-size: max(44px, calc(var(--control-height) - 4px));
+    padding-inline: clamp(8px, 0.8rem, 16px);
+    background: transparent;
+    color: var(--muted);
+  }
+  /* Use the whole count for the flex minimum. With anywhere, Firefox can
+     round a digit up and push the label's last letter onto its own line. */
+  .segmented > .button > :where(b, .roster-count) {
+    overflow-wrap: break-word;
+  }
+  .segmented--fill {
+    display: flex;
+    inline-size: 100%;
+  }
+  .segmented--fill > .button {
+    flex: 1 1 max-content;
+  }
+  .segmented > .button[aria-pressed="true"],
+  /* A main button keeps its accent on hover, which this ink cannot be read on. */
+  .segmented
+  > .button[aria-pressed="true"]:is(.button, :hover):not(:disabled):hover {
+    background: var(--segment-active);
+    color: var(--ink);
+  }
+  @media screen {
+    :root[data-dark-fill]
+      .segmented
+      > .button[aria-pressed="true"]:not(:disabled) {
+      background: var(--primary);
+      color: var(--primary-ink);
+      border-color: var(--primary-edge);
+    }
+  }
+  :where(.segmented) > .button:focus-visible {
+    outline-offset: 0;
+  }
+  @media (forced-colors: active) {
+    .segmented > .button:where([aria-pressed="true"]) {
+      outline: 3px solid SelectedItem;
+      outline-offset: -3px;
+    }
+  }
+}

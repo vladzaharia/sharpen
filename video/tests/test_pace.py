@@ -6,6 +6,7 @@ import itertools
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Callable
 from fractions import Fraction
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -285,6 +286,34 @@ class Cameras(unittest.TestCase):
                 )
         self.assertEqual(order, ["timed", "recording"])
         self.assertTrue(search.beside)
+
+    def test_numbers_are_judged_at_the_slowest_pace_with_nothing_beside(self) -> None:
+        search, _ = pace(film=10)
+        search.rate = 3.75
+        reader = Mock()
+        told: list[Callable[[], None]] = []
+
+        def scanned(*_: object, searched: Callable[[float], None], **__: object) -> object:
+            searched(1)  # Beside the recording.
+            told[0]()
+            searched(2)
+            search.rate = 5
+            searched(3)  # The pace can still go down.
+            return 0, b""
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "rink"
+            path.write_text("rink")
+            fields = (0, path, "rink", 0, 10_000, 640, 360, Fraction(1, 1000), 30, 0)
+            with (
+                patch("vision.index._index", scanned),
+                patch("vision.index.Detector"),
+                patch("vision.index.numbers.reader", return_value=reader),
+            ):
+                index.collect(
+                    [media.Source(*fields)], None, True, [], pace=search, recording=told.append
+                )
+        reader.searched.assert_called_once_with(2, 10)
 
 
 if __name__ == "__main__":

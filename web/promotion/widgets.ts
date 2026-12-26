@@ -81,7 +81,7 @@ export function widgetCaption(team: string, channels: Channels, phone: Phone) {
       .filter(Boolean)
       .join(" · "),
     "Stride shows when to leave, arrive and get dressed. Tap Rink details to check your room.",
-    "Captains and alternates can add Rally too. Check goalie coverage, then tap Roll call to mark who’s here.",
+    "Captains and Alternates can add Rally too. Check goalie coverage, then tap Roll call to mark who’s here.",
     `Add the widgets\n${widgetUrl(phone)}`,
     installAdvice(
       downloads.map((link) => link.channel ?? ""),

@@ -227,8 +227,11 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
       force: true,
     });
     await page.getByText("Link account", { exact: true }).first().click();
-    await page.getByRole("combobox", { name: "Account" }).click();
-    await page.getByRole("option", { name: /^Jamie H/ }).click();
+    await page.getByRole("button", { name: /^Account Choose/ }).click();
+    await page
+      .locator(".shell-pick__people")
+      .getByRole("button", { name: /^Jamie H/ })
+      .click({ timeout: 5000 });
     await button("Link account").click();
     await heading("Merge profiles").waitFor();
     await screenshot("link");
@@ -343,9 +346,12 @@ async function checkAskedToJoin(browser, origin, output) {
       row(name).getByRole("button", { name: button, exact: true }).click();
     await asked.getByRole("heading", { name: /Asked to join/ }).waitFor();
     await asked
-      .getByRole("combobox", { name: "Roster name for Ann Ray" })
+      .getByRole("button", { name: /^Roster name for Ann Ray/ })
       .click();
-    await page.getByRole("option", { name: "Sam Hall, 12" }).click();
+    await page
+      .locator(".shell-pick__people")
+      .getByRole("button", { name: "Sam Hall", exact: true })
+      .click();
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: `${output}/people-asked.png` });
     await press("Ann Ray", "Accept");
@@ -841,7 +847,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     await page.goto(`${path}&team=gone`);
     await button(list, "Player 100").waitFor();
     await page.waitForURL((url) => !url.searchParams.has("team"));
-    const search = page.getByRole("searchbox", { name: "Search people" });
+    const search = page.getByRole("searchbox", { name: "Find a person" });
     await screenshot("decide-many");
     assert.equal(await rows_.count(), 100);
     await button(page, "Load more").click();

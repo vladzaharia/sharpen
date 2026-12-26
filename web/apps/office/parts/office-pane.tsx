@@ -1,4 +1,3 @@
-import { CircleAlert } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -7,20 +6,10 @@ import {
   useEffect,
   useRef,
 } from "react";
-import { Plate } from "../../../../packages/ui/src";
+import { Plate, Refusal } from "../../../../packages/ui/src";
 import { type Leaving, Task, type TaskProps } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
 import css from "./pane.css?url";
-
-/** What stopped a press, said over the buttons that can answer it. */
-export function Refusal({ children }: { children: ReactNode }) {
-  return (
-    <p className="office-pane__refusal" role="alert">
-      <CircleAlert aria-hidden size={20} />
-      <span>{children}</span>
-    </p>
-  );
-}
 
 const PaneLeaving = createContext<RefObject<Leaving | null> | undefined>(
   undefined,
@@ -38,6 +27,8 @@ export function useSwap() {
     )).current,
   };
 }
+
+export { Refusal };
 
 /** The pane beside a list of the Front Office. One stands at a time. */
 export function OfficePane({

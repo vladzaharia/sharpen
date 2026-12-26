@@ -35,8 +35,8 @@ describe("words of a guide", () => {
     expect(halves("Elevator")).toEqual(["Elevator"]);
   });
   it("writes a room by its number and the desk by what the rink calls it", () => {
-    expect(placePoster("snoqualmie", "l5", "Room 5")).toEqual(["Room 5"]);
-    expect(placePoster("iceplex", "desk", "Guest Services")).toEqual([
+    expect(placePoster("l5", "Room 5")).toEqual(["Room 5"]);
+    expect(placePoster("desk", "Guest Services")).toEqual([
       "Guest",
       "Services",
     ]);

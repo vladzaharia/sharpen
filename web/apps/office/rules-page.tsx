@@ -19,6 +19,7 @@ import {
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import {
   counted,
+  editionWords,
   FIND_RULE,
   RULEBOOK,
   RULES_CLEAR,
@@ -395,7 +396,11 @@ function Rules({
         inLeague && (
           <>
             <VersionButton onClick={() => setVersions(true)}>
-              {draft ? "Draft" : league ? league.revision_label : "Version"}
+              {draft
+                ? "Draft"
+                : league
+                  ? editionWords(league.revision_label)
+                  : "Version"}
             </VersionButton>
             {(published || draft) && (
               <Button
@@ -443,7 +448,7 @@ function Rules({
       )}
       {mark && (
         <div className="office-rules-page__note">
-          <b>{`Draft ${(replaced?.league ?? draft).revision_label}`}</b>
+          <b>{`Draft ${editionWords((replaced?.league ?? draft).revision_label)}`}</b>
           <span>Only administrators see it</span>
         </div>
       )}
@@ -453,7 +458,7 @@ function Rules({
         inUse?.league &&
         inUse.league.id !== league.id && (
           <div className="office-rules-page__note">
-            <b>{league.revision_label}</b>
+            <b>{editionWords(league.revision_label)}</b>
             <Button onClick={() => go("")}>Current rules</Button>
           </div>
         )}
@@ -476,7 +481,7 @@ function Rules({
               onValueChange={setBook}
               options={data.groups.map((one) => ({
                 value: one.id,
-                label: one.id === league?.id ? "League" : one.title,
+                label: one.title,
               }))}
             />
           ) : (
@@ -647,7 +652,7 @@ function Rules({
           title={
             changed.length
               ? `Publish ${counted(changed.length, "change")}?`
-              : rulesPublishTitle(draft.revision_label)
+              : rulesPublishTitle(editionWords(draft.revision_label))
           }
           confirm={RULES_PUBLISH}
           cancel="Keep the draft"
@@ -759,7 +764,7 @@ function Versions({
               }}
             >
               <span>
-                <b>{one.revision_label}</b>
+                <b>{editionWords(one.revision_label)}</b>
                 <small>
                   {one.state === "draft"
                     ? "Draft"

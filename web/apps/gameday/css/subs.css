@@ -62,15 +62,6 @@
     grid-auto-columns: minmax(0, 1fr);
     gap: 10px;
   }
-  /* Somebody to ask who stands on no list. */
-  .gd-pick {
-    display: grid;
-    gap: 12px;
-  }
-  .gd-pick > input {
-    inline-size: 100%;
-    min-block-size: 48px;
-  }
   .gd-ask-foot {
     flex: 1 1 100%;
   }

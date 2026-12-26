@@ -1,6 +1,7 @@
 import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { HONE_PLUS, TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
+import { dayAndTime } from "../core/game-clock";
 import type { Core } from "../core/module";
 import {
   fitted,
@@ -618,7 +619,9 @@ function teamCommand(
   const lines =
     next?.lines ??
     (recent
-      ? [`${escapeMarkdown(versus(recent))} · <t:${recent.starts_at}:f>`]
+      ? [
+          `${escapeMarkdown(versus(recent))} · ${dayAndTime(recent.starts_at, now, recent.time_zone, "context")}`,
+        ]
       : ["No games yet"]);
   if (
     rank &&

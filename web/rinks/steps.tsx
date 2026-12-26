@@ -32,16 +32,23 @@ export function useSteps(
 export function Steps({
   steps: { list, step, walking, go },
   tips,
+  place,
 }: {
   steps: ReturnType<typeof useSteps>;
   tips?: string[];
+  /** Where the way ends, in large letters once they are there. */
+  place: string;
 }) {
+  const last = list.length - 1;
   return (
     <ol className="rinks-guide__steps" data-walking={walking || undefined}>
       {list.map(([title, detail], index) => (
         <li
           // biome-ignore lint/suspicious/noArrayIndexKey: a way may pass one door twice
           key={`${index} ${title}`}
+          data-arrived={
+            (walking && step === last && index === last) || undefined
+          }
           data-state={index === step ? "now" : index < step ? "past" : "next"}
         >
           <button
@@ -49,11 +56,13 @@ export function Steps({
             aria-current={index === step ? "step" : undefined}
             onClick={() => go(index)}
           >
-            <b>{title}</b>
+            {walking && step === last && index === last ? (
+              <b>{place}</b>
+            ) : (
+              <b>{title}</b>
+            )}
             <small>
-              {index === list.length - 1
-                ? [detail, ...(tips ?? [])].join(" ")
-                : detail}
+              {index === last ? [detail, ...(tips ?? [])].join(" ") : detail}
             </small>
           </button>
         </li>

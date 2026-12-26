@@ -36,27 +36,6 @@
   .office-week__lanes-grid {
     display: none;
   }
-  .office-week__row-lead {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .office-week__row-day {
-    display: grid;
-    min-inline-size: 2.2rem;
-    line-height: 1.1;
-  }
-  .office-week__row-day b {
-    font: 800 var(--t-lead, 1.25rem) / 1.1 var(--font-display);
-    font-variant-numeric: tabular-nums;
-  }
-  .office-week__row-day small {
-    color: var(--muted);
-    font-size: var(--t-small, 0.8125rem);
-  }
-  .office-week__row-day[data-today] b {
-    color: var(--accent-ink);
-  }
   .office-week__row-mark {
     display: grid;
     place-items: center;
@@ -140,7 +119,7 @@
     }
     .office-week__lanes-axis b {
       color: var(--snow);
-      font: 800 var(--t-lead, 1.25rem) / 1 var(--font-display);
+      font: 800 var(--t-lead, 1.25rem) / 1 var(--heading);
       font-variant-numeric: tabular-nums;
     }
     .office-week__lanes-axis [data-today] b {

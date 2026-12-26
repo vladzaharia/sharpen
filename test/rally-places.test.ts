@@ -61,6 +61,7 @@ describe("Rally's places", () => {
       name: "Northshore",
       when: "Tonight 9:30",
       opponent: true,
+      practice: false,
       lineup: true,
       openGoal: true,
       roll: { here: 6, total: 11 },

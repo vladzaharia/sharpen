@@ -52,23 +52,6 @@
   .shell-save-bar [aria-disabled="true"] {
     cursor: progress;
   }
-  .shell-save-bar__refused {
-    display: flex;
-    flex: 1 0 100%;
-    align-items: center;
-    gap: 10px;
-    margin: 0;
-    font-weight: 650;
-  }
-  .shell-save-bar[data-refused] {
-    border-block-start: 3px solid var(--danger);
-    background: var(--ground);
-    color: var(--snow);
-  }
-  .shell-save-bar[data-refused] s {
-    color: inherit;
-    opacity: 0.75;
-  }
   @keyframes shell-save-bar__in {
     from {
       transform: translateY(100%);
@@ -84,12 +67,6 @@
     .shell-save-bar__count {
       display: block;
     }
-  }
-  .shell-save-bar__refused > svg {
-    flex: none;
-    inline-size: 18px;
-    block-size: 18px;
-    color: var(--danger);
   }
   /* The buttons share a narrow line evenly, so that a longer label on one moves neither. */
   @media (max-width: 24rem) {

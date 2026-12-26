@@ -218,7 +218,7 @@ export function RallyAccount({
         )
       }
     >
-      {onRetry && <Lost what="Couldn’t load teams." onRetry={onRetry} />}
+      {onRetry && <Lost what="Couldn’t load teams" onRetry={onRetry} />}
       {stripes && !team && (
         <h2 className="shell-account__heading">Choose team</h2>
       )}

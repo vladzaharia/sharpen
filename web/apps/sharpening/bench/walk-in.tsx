@@ -165,9 +165,9 @@ export function WalkInBody({
       size="big"
       wide
       blocked={noSignal}
+      working={write.isPending}
       disabled={
         !context ||
-        write.isPending ||
         write.isSuccess ||
         !bench.canWork ||
         !!bench.fault ||

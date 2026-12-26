@@ -355,7 +355,7 @@ function Workspace(props: Props) {
       return (
         <div className="hone-ice__alone">
           <Failure
-            error={failure(query.error, "Couldn’t load open ice.")}
+            error={failure(query.error, "Couldn’t load open ice")}
             retry={again}
           />
         </div>

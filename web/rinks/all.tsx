@@ -151,13 +151,13 @@ export function AllRinks({
                 name: "Everett to Kent",
               }}
             >
-              <Poster lines={["Seattle rinks"]} />
+              <Poster lines={["Rink guides"]} />
             </Block>
           </Stack>
         </div>
       )}
       {wide ? (
-        <Touches of="rinks" title="All rinks">
+        <Touches of="rinks" title="Rink guides">
           {list}
           {foot}
         </Touches>
