@@ -654,7 +654,12 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
         ](
           `${escapeMarkdown(row.name)}${row.roster_number ? `, number ${escapeMarkdown(`${row.roster_number}`)}` : ""}`,
         )}`,
-        buttons: [press("next", "tm:me:-:next")],
+        buttons: [
+          press(
+            "next",
+            `tm:dm:${core.storage.kv.get<string>("guild-id")}:-:next`,
+          ),
+        ],
       }),
     });
   }

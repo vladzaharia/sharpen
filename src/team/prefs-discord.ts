@@ -4,7 +4,7 @@ import {
   POSITION_NAMES,
   SUB_REQUEST_WORDS,
 } from "../copy";
-import { clock } from "../core/game-clock";
+import { clock, dayLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { subWindows } from "../core/sub-window";
 import {
@@ -84,8 +84,14 @@ const cardGame = (sql: TeamContext["core"]["storage"]["sql"], gameId: string) =>
 /** The next duty the player has on a game, when they have one. */
 const turn = (sql: TeamContext["core"]["storage"]["sql"], personId: string) =>
   sql
-    .exec<{ duty: Duty; game_id: string; team_id: string }>(
-      "SELECT d.duty, d.game_id, g.team_id FROM game_duties d JOIN games g ON g.id = d.game_id WHERE d.person_id = ? AND d.skipped = 0 AND g.status = 'scheduled' AND g.starts_at > ? ORDER BY g.starts_at, d.duty LIMIT 1",
+    .exec<{
+      duty: Duty;
+      game_id: string;
+      team_id: string;
+      starts_at: number;
+      time_zone: string;
+    }>(
+      "SELECT d.duty, d.game_id, g.team_id, g.starts_at, g.time_zone FROM game_duties d JOIN games g ON g.id = d.game_id WHERE d.person_id = ? AND d.skipped = 0 AND g.status = 'scheduled' AND g.archived_at IS NULL AND g.starts_at > ? ORDER BY g.starts_at, d.duty LIMIT 1",
       personId,
       nowSeconds(),
     )
@@ -130,6 +136,18 @@ function dutiesView(context: TeamContext, seat: Seat, page = 0, done?: string) {
     ...(done && { done }),
     ...(picture && { picture }),
     body: [
+      // In words too: a picture may not be drawn, or not be shown.
+      ...(next
+        ? [
+            text(
+              fact(
+                "calendar",
+                "Your turn",
+                `${dayLabel(next.starts_at, nowSeconds(), next.time_zone)}, ${DUTY_NAMES[next.duty].toLowerCase()}`,
+              ),
+            ),
+          ]
+        : []),
       text(
         [
           chosen.length

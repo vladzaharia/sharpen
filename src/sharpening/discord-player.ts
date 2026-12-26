@@ -437,6 +437,7 @@ function inOffer(
       userId,
       "reserved",
       dm,
+      h.storage.kv.get<string>("guild-id"),
     ),
   } as Message;
 }
@@ -764,7 +765,15 @@ function fullOffer(
     );
   return {
     flags: ((i.message?.flags ?? 0) & ~64) | COMPONENTS_V2,
-    components: swapOffer(components, sql, sessionId, actor.id, "full", dm),
+    components: swapOffer(
+      components,
+      sql,
+      sessionId,
+      actor.id,
+      "full",
+      dm,
+      h.storage.kv.get<string>("guild-id"),
+    ),
   } as Message;
 }
 export function canBook(

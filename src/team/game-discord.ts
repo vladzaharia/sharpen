@@ -1455,7 +1455,14 @@ function openSkip(context: TeamContext) {
     privateMessage(
       sentence({
         say: "No games to skip yet",
-        buttons: [press("calendar", "tm:me:-:calendar")],
+        buttons: [
+          press(
+            "calendar",
+            context.dm
+              ? `tm:dm:${guildOf(context)}:-:calendar`
+              : "tm:me:-:calendar",
+          ),
+        ],
       }),
     )
   );

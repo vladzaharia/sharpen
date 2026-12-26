@@ -825,6 +825,8 @@ export function statistics(
   const [busiest] = stats.hollows;
   const [top] = stats.members.filter((m) => m.pairs);
   const one = stats.members.find((m) => m.id === member);
+  // The picture has five bars: whoever comes after them stands in words.
+  const rest = (lines: readonly string[]) => lines.slice(5, 20);
   const [say, facts]: [string, Fact[]] = member
     ? [
         one
@@ -840,9 +842,24 @@ export function statistics(
     : !stats.pairs
       ? ["No sharpenings yet", []]
       : tab === "hollows" && busiest
-        ? [`${hollowSize(busiest.id)} does most of the work`, []]
+        ? [
+            `${hollowSize(busiest.id)} does most of the work, ${counted(busiest.pairs)}`,
+            rest(
+              stats.hollows.map(
+                (h) =>
+                  `${hollowMark(h.id)} **${hollowSize(h.id)}:** ${counted(h.pairs)}`,
+              ),
+            ),
+          ]
         : tab === "people" && top
-          ? [`${name(top.name)} had the most, ${counted(top.pairs)}`, []]
+          ? [
+              `${name(top.name)} had the most, ${counted(top.pairs)}`,
+              rest(
+                stats.members
+                  .filter((m) => m.pairs)
+                  .map((m) => `**${name(m.name)}** ${counted(m.pairs)}`),
+              ),
+            ]
           : [
               `${counted(stats.pairs)} sharpened${stats.skipped ? `, ${stats.skipped} not` : ""}`,
               [
