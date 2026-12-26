@@ -185,7 +185,7 @@
           "style": 2
         },
         {
-          "label": "{{e:rules}} Rule",
+          "label": "{{e:rules}} The rule",
           "style": 2
         }
       ],
@@ -206,7 +206,7 @@
     "rows": [
       [
         {
-          "label": "{{e:rules}} Rule",
+          "label": "{{e:rules}} The rule",
           "style": 2
         }
       ],
@@ -228,7 +228,7 @@
     "rows": [
       [
         {
-          "label": "{{e:rules}} Rule",
+          "label": "{{e:rules}} The rule",
           "style": 2
         }
       ],
@@ -306,7 +306,7 @@
     "lines": [
       "### {{e:warning}} Goalie out vs Northshore",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM",
-      "A Captain is on it · 6:31 PM"
+      "A Captain is on it · 6:31 PM"
     ],
     "rows": [
       [
@@ -411,8 +411,8 @@
     "lines": [
       "### Thu 9:30 PM vs Northshore: 1 thing open",
       "{{e:pos_g}} **Goalie:** Goldberg",
-      "{{e:lineup_draft}} **Lines:** open",
-      "{{e:answer_in}} **In:** 8, and 1 to answer"
+      "{{e:lineup_draft}} **Lines:** not set",
+      "{{e:answer_in}} **In:** 8, and 1 has not answered"
     ],
     "rows": [
       [
@@ -421,7 +421,7 @@
           "style": 1
         },
         {
-          "label": "{{e:lineup_draft}} Lineup",
+          "label": "Lineup",
           "style": 2
         }
       ]
@@ -448,7 +448,7 @@
     "rows": [
       [
         {
-          "label": "{{e:activity}} My stats",
+          "label": "{{e:stats}} My stats",
           "style": 2
         }
       ]
@@ -512,7 +512,7 @@
     "rows": [
       [
         {
-          "label": "{{e:game}} My games",
+          "label": "Next",
           "style": 2
         }
       ],
@@ -537,7 +537,7 @@
           "style": 3
         },
         {
-          "label": "{{e:answer_out}} Can't",
+          "label": "Can't",
           "style": 2
         }
       ]
@@ -556,7 +556,7 @@
           "style": 3
         },
         {
-          "label": "{{e:answer_out}} Can't",
+          "label": "Can't",
           "style": 2
         }
       ]
@@ -642,7 +642,7 @@
     "rows": [
       [
         {
-          "label": "Can't do it",
+          "label": "Can't do pucks",
           "style": 2
         }
       ]
@@ -663,7 +663,7 @@
       ],
       [
         {
-          "label": "{{e:servers}} Game card",
+          "label": "Open the game",
           "style": 5
         }
       ]
@@ -749,7 +749,7 @@
           "style": 4
         },
         {
-          "label": "Change it",
+          "label": "Change",
           "style": 2
         }
       ]
@@ -783,7 +783,7 @@
           "style": 3
         },
         {
-          "label": "Not me",
+          "label": "That’s not me",
           "style": 2
         },
         {
@@ -799,7 +799,7 @@
     "rows": [
       [
         {
-          "label": "{{e:next}} Next",
+          "label": "Next",
           "style": 2
         }
       ]
@@ -811,7 +811,7 @@
     "rows": [
       [
         {
-          "label": "{{e:next}} Next",
+          "label": "Next",
           "style": 2
         }
       ]
@@ -823,7 +823,7 @@
     "rows": [
       [
         {
-          "label": "{{e:next}} Next",
+          "label": "Next",
           "style": 2
         }
       ]
@@ -1041,7 +1041,7 @@
           "style": 2
         },
         {
-          "label": "{{e:next}} Next",
+          "label": "Next",
           "style": 2
         }
       ]
