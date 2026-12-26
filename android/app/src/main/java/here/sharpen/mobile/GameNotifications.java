@@ -24,6 +24,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -152,10 +153,10 @@ class GameNotifications {
     private String revisedTime(int label, Plan plan, long time, long old) {
         String current = context.getString(label, GameTime.noticeStep(plan, time));
         if (time == old || old <= 0) return current;
-        return context.getString(R.string.trip_time_change, current, GameTime.noticeStep(plan, old));
+        return current + "\n" + context.getString(R.string.change_was, GameTime.noticeStep(plan, old));
     }
 
-    /** What holds now, then only what it was. */
+    /** What holds now, then only what it was, on its own line. */
     private String movedWords(Plan plan, Plan old) {
         boolean ends = plan.start() == old.start() && plan.zone().equals(old.zone()) && plan.end() != old.end();
         String now = ends ? GameTime.noticeDay(plan, plan.start()) + ", "
@@ -170,7 +171,20 @@ class GameNotifications {
         String rink = rink(plan);
         if (!rink(old).isEmpty() && !rink(old).equals(rink)) was.add(RinkWords.former(rink, old.place()));
         String words = listed(now, rink);
-        return was.isEmpty() ? words : context.getString(R.string.change_was, words, String.join(", ", was));
+        return was.isEmpty() ? words : words + "\n" + context.getString(R.string.change_was, String.join(", ", was));
+    }
+
+    /** The title names what it is, never who it is against. */
+    private String titled(int form, Plan plan) {
+        int noun = switch (plan.kind()) {
+            case "game" -> R.string.noun_game;
+            case "practice" -> R.string.noun_practice;
+            case "ice" -> R.string.noun_ice;
+            case "event" -> R.string.noun_event;
+            default -> 0;
+        };
+        String words = context.getString(form, noun == 0 ? "" : context.getString(noun)).trim();
+        return words.substring(0, 1).toUpperCase(Locale.getDefault()) + words.substring(1);
     }
 
     private String leaveBy(Plan plan) {
@@ -180,32 +194,34 @@ class GameNotifications {
     }
 
     void game(String key, Plan plan, Plan previous, long timeout, boolean ask, boolean trip) {
-        int title;
+        String title;
         String body;
         String expanded = null;
         if (previous == null) {
-            title = R.string.game_answer;
+            title = context.getString(R.string.game_answer);
             body = whenAndWhere(plan);
         } else if (plan.cancelled()) {
-            title = R.string.cancel_title;
+            title = titled(R.string.cancel_title, previous);
             body = whenAndWhere(previous);
         } else if (previous.cancelled()) {
-            title = R.string.restored_title;
+            title = titled(R.string.restored_title, plan);
             body = intervalAndPlace(plan);
         } else {
             boolean departure = routes.product.equals("stride") && plan.leave() > 0;
             if (trip) {
-                title = routes.product.equals("stride") ? R.string.trip_changed : R.string.dress_changed;
+                title = context.getString(routes.product.equals("stride") ? R.string.trip_changed
+                        : R.string.dress_changed);
                 expanded = revisedTime(R.string.game_dress, plan, plan.dress(), previous.dress());
                 if (departure) {
                     expanded = revisedTime(R.string.game_leave, plan, plan.leave(), previous.leave()) + "\n" + expanded;
                 }
-                expanded += "\n" + whenAndWhere(plan);
+                expanded += "\n" + listed(GameTime.noticeDay(plan, plan.start()), rink(plan));
                 body = expanded;
             } else {
                 boolean moved = plan.start() != previous.start() || !plan.zone().equals(previous.zone());
-                title = moved ? R.string.change_start
-                        : !plan.place().equals(previous.place()) ? R.string.change_rink : R.string.change_ends;
+                title = moved ? titled(R.string.change_start, plan)
+                        : !plan.place().equals(previous.place()) ? context.getString(R.string.change_rink)
+                        : titled(R.string.change_ends, plan);
                 // A collapsed notification can show just one line, so what holds now comes first.
                 body = movedWords(plan, previous);
                 expanded = body;
@@ -218,8 +234,10 @@ class GameNotifications {
         }
         NotificationCompat.BigTextStyle style = new NotificationCompat.BigTextStyle();
         style.bigText(expanded == null ? body : expanded);
+        // A collapsed notification runs lines together, so it gets the first alone: the new time, whole.
+        body = body.split("\n", 2)[0];
         NotificationCompat.Builder builder = base(previous == null ? ROUTINE : CHANGES, key, plan, timeout)
-                .setContentTitle(context.getString(title)).setContentText(body).setStyle(style);
+                .setContentTitle(title).setContentText(body).setStyle(style);
         if (ask) {
             String[] choices = {"in", "maybe", "out"};
             int[] labels = {R.string.answer_in, R.string.answer_maybe, R.string.answer_out};

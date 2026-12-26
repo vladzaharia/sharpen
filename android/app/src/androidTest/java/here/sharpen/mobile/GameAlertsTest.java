@@ -127,12 +127,12 @@ public class GameAlertsTest {
         assertNotNull(change);
         String body = change.extras.getCharSequence(Notification.EXTRA_TEXT).toString();
         Plan now = store.read().snapshot().plans().get(GAME);
-        assertTrue(body.startsWith(GameTime.noticeWhen(now, now.start()) + ", West, was "));
-        assertTrue(body.endsWith(", East"));
+        assertEquals(GameTime.noticeWhen(now, now.start()) + ", West", body);
         String title = change.extras.getCharSequence(Notification.EXTRA_TITLE).toString();
-        assertEquals("Moved", title);
+        assertEquals("Game moved", title);
         String expanded = change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
-        assertTrue(expanded.startsWith(body));
+        assertTrue(expanded.startsWith(body + "\nWas "));
+        assertTrue(expanded.split("\n")[1].endsWith(", East"));
         assertFalse(expanded.contains("·"));
         assertEquals(stride, expanded.contains("\nLeave "));
         assertEquals(Notification.VISIBILITY_PRIVATE, change.visibility);
@@ -140,12 +140,12 @@ public class GameAlertsTest {
         assertNull(save(game(), NOW, null));
         Notification cancellation = notification(GameNotifications.GAME);
         assertNotNull(cancellation);
-        assertTrue(cancellation.extras.getCharSequence(Notification.EXTRA_TITLE).toString().equals("Cancelled"));
+        assertTrue(cancellation.extras.getCharSequence(Notification.EXTRA_TITLE).toString().equals("Game cancelled"));
         assertTrue(cancellation.actions == null || cancellation.actions.length == 0);
         save(moved.put("cancelled", false), NOW + 3, null);
         Notification restored = notification(GameNotifications.GAME);
-        assertTrue(restored.extras.getCharSequence(Notification.EXTRA_TITLE).toString().equals("Back on"));
-        assertFalse(restored.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("was "));
+        assertTrue(restored.extras.getCharSequence(Notification.EXTRA_TITLE).toString().equals("Game back on"));
+        assertFalse(restored.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Was "));
     }
 
     @Test public void aRevisedEndTimeLeadsTheCollapsedNoticeEvenWithALongTeamName() throws Exception {
@@ -154,10 +154,10 @@ public class GameAlertsTest {
         Sample update = save(game.put("end", START + 120 * DeviceMessage.MINUTE), NOW + 1, null);
         Plan plan = update.snapshot().plans().get(GAME);
         Notification change = notification(GameNotifications.GAME);
-        assertEquals("End changed", change.extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertEquals("Game end changed", change.extras.getCharSequence(Notification.EXTRA_TITLE));
         assertTrue(change.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
                 .contains("ends " + GameTime.noticeStep(plan, plan.end())));
-        assertTrue(change.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains(", was "));
+        assertTrue(change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().contains("\nWas "));
     }
 
     @Test public void onlyTeamChangesAlertWhenTheTripMovesButPuckDropDoesNot() throws Exception {
@@ -174,7 +174,7 @@ public class GameAlertsTest {
         assertEquals(stride ? "Trip changed" : "Dressed-by time changed",
                 change.extras.getCharSequence(Notification.EXTRA_TITLE));
         String text = change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
-        assertTrue(text.contains("Dressed by") && text.contains(", was " + GameTime.noticeStep(plan, START - 10 * DeviceMessage.MINUTE)));
+        assertTrue(text.contains("Dressed by") && text.contains("\nWas " + GameTime.noticeStep(plan, START - 10 * DeviceMessage.MINUTE)));
         assertEquals(stride, text.contains("Leave "));
         save(game, NOW + 3, null);
         assertSame(change, notification(GameNotifications.GAME));
