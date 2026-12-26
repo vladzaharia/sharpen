@@ -117,9 +117,9 @@ export function Finder({
         )}
       </div>
       <SearchField
-        label="Search plays"
+        label="Find a play"
         hideLabel
-        placeholder="Search"
+        placeholder="Find a play"
         value={filters.query ?? ""}
         onChange={(e) => set({ ...filters, query: e.currentTarget.value })}
       />

@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
@@ -22,7 +23,6 @@ import {
 } from "lucide-react";
 import {
   type CSSProperties,
-  type KeyboardEvent,
   type ReactNode,
   useId,
   useLayoutEffect,
@@ -43,6 +43,7 @@ import {
   dayLabel,
   dayOfDate,
   gameDateTime,
+  monthAndYear,
   monthDay,
   monthOf,
 } from "../../../src/core/game-clock";
@@ -58,7 +59,7 @@ import { useSessionClock } from "../../session-clock";
 import { Place } from "../../shell/place";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
-import { zoneLabel } from "../../team/format";
+import { fieldZone } from "../../team/format";
 import { useTourPlan } from "../../tour/context";
 import {
   Button,
@@ -72,6 +73,10 @@ import {
 import { useCurrentPage } from "../../use-current-page";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { calendarGrid } from "../calendar/dates";
+import type { CalendarItem } from "../calendar/model";
+import { CalendarMonth } from "../calendar/month";
+import monthCss from "../calendar/schedule.css?url";
 import { OfficePane } from "../office/parts/office-pane";
 import css from "./plan.css?url";
 import {
@@ -90,7 +95,6 @@ import {
   rhythm,
   ruleOf,
   weekday,
-  weeks,
   whole,
   withoutLine,
 } from "./plan-model";
@@ -100,13 +104,12 @@ import {
   type ScheduleInput,
   schedulePlan,
 } from "./schedule-model";
-import { ChannelField, WhenFields } from "./session-fields";
+import { ChannelField, RoleField, WhenFields } from "./session-fields";
 import { split12 } from "./session-panes";
 import { Shelf } from "./session-parts";
 import sessions from "./sessions.css?url";
 import { Count, StockPlace, Unread } from "./stock-parts";
 
-const WEEKS = 5;
 const FREQUENCIES = [
   { value: "once", label: "Once" },
   { value: "daily", label: "Daily" },
@@ -129,6 +132,7 @@ const Sheets = () => (
   <>
     <Styles href={rings} />
     <Styles href={sessions} />
+    <Styles href={monthCss} />
     <Styles href={css} />
   </>
 );
@@ -511,6 +515,7 @@ function PlanForm({
     <div className="grind-plan" ref={form}>
       <Form
         id={formId}
+        inert={busy}
         className="grind-plan__form"
         data-import={importing || undefined}
         onSubmit={(event) => {
@@ -653,21 +658,16 @@ function PlanForm({
                   Priority booking
                 </summary>
                 <div className="grind-plan__two">
-                  <Field label="Books first" error={problem("priorityRoleId")}>
-                    <Options
-                      name="priorityRoleId"
-                      value={input.priorityRoleId}
-                      onChange={(event) =>
-                        update({
-                          priorityRoleId: event.currentTarget.value,
-                        })
-                      }
-                      options={[{ id: "", name: "Nobody" }, ...roles]}
-                      disabled={busy}
-                    />
-                  </Field>
+                  <RoleField
+                    value={input.priorityRoleId}
+                    roles={roles}
+                    onChange={(priorityRoleId) => update({ priorityRoleId })}
+                    error={problem("priorityRoleId")}
+                    disabled={busy}
+                  />
                   <Field
-                    label={`Opens to everyone ${zoneLabel(zone, isDay(input.publicAt.slice(0, 10)) ? input.publicAt.slice(0, 10) : undefined)}`}
+                    label="Opens to everyone"
+                    suffix={fieldZone(zone, input.publicAt.slice(0, 10))}
                     error={problem("publicAt")}
                   >
                     <input
@@ -753,6 +753,7 @@ function PlanForm({
                 variant="primary"
                 type="submit"
                 form={formId}
+                working={busy}
                 disabled={blocked}
               >
                 {done}
@@ -772,7 +773,7 @@ function PlanForm({
         <ConfirmDialog
           title="Discard changes?"
           tone="danger"
-          confirm="Discard"
+          confirm="Discard changes"
           cancel="Keep editing"
           onConfirm={question.proceed}
           onClose={question.reset}
@@ -1098,134 +1099,68 @@ function Calendar({
   onPick: (date: string) => void;
 }) {
   const today = localDay(now, zone);
-  const [from, setFrom] = useState(today);
+  const open = (date: string) => (date < today ? today : date);
+  const [cursor, setCursor] = useState(() => open(value || today));
   const [seen, setSeen] = useState(value);
-  const [at, setAt] = useState("");
-  const grid = useRef<HTMLDivElement>(null);
-  const days = weeks(from, WEEKS);
-  const first = days[0] ?? today;
-  const last = days.at(-1) ?? today;
-  // A day that is typed brings its weeks.
+  // A day that is typed brings its month.
   if (value !== seen) {
     setSeen(value);
-    if (value && (value < first || value > last) && value >= today)
-      setFrom(value);
+    if (value && value >= today) setCursor(value);
   }
-  const on = lit(last);
+  const last = calendarGrid(cursor, true).from.add({ days: 41 }).toString();
   const held = new Map<string, number>();
   for (const session of sessions) {
     if (sessionStatus(session, now) === "cancelled") continue;
     const date = localDay(session.startsAt, zone);
     held.set(date, (held.get(date) ?? 0) + 1);
   }
-  const year =
-    last.slice(0, 4) === today.slice(0, 4) ? "" : ` ${last.slice(0, 4)}`;
-  const inside = (date: string) => date >= first && date <= last;
-  const stop =
-    at && inside(at)
-      ? at
-      : value && inside(value)
-        ? value
-        : first > today
-          ? first
-          : today;
-  const page = (weeksOn: number) => {
-    const to = moved(first, weeksOn * 7);
-    // biome-ignore lint/complexity/useMathMinMax: these are days, not numbers
-    setFrom(to < today ? today : to);
-    setAt("");
-  };
-  function move(event: KeyboardEvent<HTMLButtonElement>, date: string) {
-    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[
-      event.key
-    ];
-    if (!by) return;
-    event.preventDefault();
-    const to = moved(date, by);
-    if (to < today) return;
-    if (!inside(to)) setFrom(by < 0 ? moved(first, -28) : moved(first, 28));
-    setAt(to);
-    requestAnimationFrame(() =>
-      grid.current?.querySelector<HTMLElement>(`[data-day="${to}"]`)?.focus(),
-    );
-  }
+  const month = Temporal.PlainDate.from(cursor);
+  const turn = (months: number) =>
+    setCursor(open(month.add({ months }).toString()));
   return (
     <div className="grind-plan__cal">
       <div className="grind-plan__month">
-        <b aria-live="polite">
-          {first.slice(0, 7) === last.slice(0, 7)
-            ? `${monthOf(first, true)}${year}`
-            : `${monthOf(first)} to ${monthOf(last)}${year}`}
-        </b>
+        <b aria-live="polite">{monthAndYear(month)}</b>
         <IconButton
           label="Earlier"
-          disabled={first <= today}
-          onClick={() => page(-4)}
+          disabled={cursor.slice(0, 7) <= today.slice(0, 7)}
+          onClick={() => turn(-1)}
         >
           <ChevronLeft size={20} aria-hidden />
         </IconButton>
-        <IconButton label="Later" onClick={() => page(4)}>
+        <IconButton label="Later" onClick={() => turn(1)}>
           <ChevronRight size={20} aria-hidden />
         </IconButton>
       </div>
-      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would be a field of the form */}
-      <div
-        className="grind-plan__grid"
-        role="group"
-        aria-label="Days"
-        ref={grid}
-      >
-        {WEEK.map((day) => (
-          <span key={day} aria-hidden="true">
-            {dayNames[day - 1]?.slice(0, 3)}
-          </span>
-        ))}
-        {days.map((date, index) => {
-          const count = held.get(date) ?? 0;
-          const here = on.has(date);
-          const label = dayOfDate(date, clubToday());
-          return (
-            <button
-              key={date}
-              type="button"
-              data-day={date}
-              data-on={here || undefined}
-              data-today={date === today || undefined}
-              disabled={date < today}
-              tabIndex={date === stop ? 0 : -1}
-              aria-pressed={here}
-              aria-label={[
-                label,
-                count && `${counted(count, "session")} already`,
-              ]
-                .filter(Boolean)
-                .join(", ")}
-              onClick={() => {
-                feel("tick");
-                setAt(date);
-                onPick(date);
-              }}
-              onKeyDown={(event) => move(event, date)}
-            >
-              {Number(date.slice(8))}
-              {(index === 0 || date.endsWith("-01")) && (
-                <small>{monthOf(date)}</small>
-              )}
-              {count > 0 && (
-                <span aria-hidden="true">
-                  {Array.from({ length: Math.min(3, count) }, (_, bar) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: a bar is one session
-                    <i key={bar} />
-                  ))}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <CalendarMonth
+        range={{ day: cursor, today }}
+        byDay={NOTHING}
+        choose={(date) => setCursor(open(date))}
+        pick={{
+          on: lit(last),
+          from: today,
+          held,
+          label: (date) => {
+            const count = held.get(date) ?? 0;
+            return [
+              dayOfDate(date, clubToday()),
+              count && `${counted(count, "session")} already`,
+            ]
+              .filter(Boolean)
+              .join(", ");
+          },
+          toggle: (date) => {
+            feel("tick");
+            setCursor(date);
+            onPick(date);
+          },
+        }}
+      />
     </div>
   );
 }
+
+const NOTHING = new Map<string, CalendarItem[]>();
 
 export function Dated({
   at,

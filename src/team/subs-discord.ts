@@ -11,8 +11,8 @@ import {
   REQUEST_OUT_OF_DATE,
   SUB_ASK_ENDED,
   SUB_ASK_GONE,
-  SUB_LIST,
   SUB_REQUESTS,
+  SUBS,
   subUntil,
   TEAMS_UNAVAILABLE,
   WAITLIST,
@@ -170,7 +170,7 @@ const gameId = (id: string, action: string, arg?: string) =>
 
 const SOURCES = {
   waitlist: WAITLIST,
-  team: SUB_LIST,
+  team: SUBS,
   server: SUB_REQUESTS.any,
 } as const;
 const ENDED = { asking: "", ...SUB_ASK_ENDED } as const;
@@ -277,7 +277,7 @@ function findPanel(
             open.length === 1 ? "Cancel ask" : `Cancel ${ask.word} ask`,
           ),
         ),
-      button(gameId(game.id, "sub-list"), SUB_LIST),
+      button(gameId(game.id, "sub-list"), SUBS),
     ],
   });
   return ticket({
@@ -314,7 +314,7 @@ const subsRow = (id: string) => ({
   components: [
     button(gameId(id, "find-sub"), "Find sub"),
     button(gameId(id, "find-goalie"), "Find goalie"),
-    button(gameId(id, "sub-list"), SUB_LIST),
+    button(gameId(id, "sub-list"), SUBS),
   ],
 });
 
@@ -483,7 +483,7 @@ function listPanel(
     ],
   });
   return ticket({
-    say: SUB_LIST,
+    say: SUBS,
     facts: fitted(lines),
     above: rowsOfFour(rows),
   });

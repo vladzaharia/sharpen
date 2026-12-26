@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { Stack } from "../../../packages/ui/src";
+import { UPCOMING } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { isRefusal, profileQuery } from "../../client";
@@ -18,6 +19,7 @@ import { roomRefresh } from "../../rinks/room";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
+import { Failed } from "../../shell/failed";
 import { Styles } from "../../shell/styles";
 import { Failure, focusAfterDialog, Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -211,6 +213,23 @@ function StrideCalendar({ home }: { home: boolean }) {
         busy={loading}
       />
     );
+  // Neither the plans nor the rinks' sessions could be read: no calendar is left to show.
+  if (
+    failed &&
+    !finder.on &&
+    (ice.unavailable === true || !moduleOn(scope, "stick-puck"))
+  )
+    return (
+      <Failed
+        scene="unread"
+        what="the calendar"
+        error={query.error}
+        retry={() => {
+          void query.refetch();
+          ice.retry?.();
+        }}
+      />
+    );
   return (
     <PlayerPage
       title={finder.on ? menu.ice : "Calendar"}
@@ -348,7 +367,7 @@ function PersonalAgenda({
         busy={(busy || ice.busy) && <PlayerLoading rows={3} hero={false} />}
         plans={
           visible.length ? (
-            <Stack label="Coming up" open={open} onOpen={setOpen} shuts>
+            <Stack label={UPCOMING} open={open} onOpen={setOpen} shuts>
               {dayBlocks(visible, zone, range.today, open)}
             </Stack>
           ) : undefined

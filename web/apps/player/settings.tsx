@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect } from "react";
 import { Failure } from "../../../packages/ui/src";
-import { SUB_REQUESTS } from "../../../src/copy";
+import { REPORT_LABEL, SUB_REQUESTS } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { appHref, embedded, framed, isRefusal } from "../../client";
@@ -97,7 +97,7 @@ function Rows({ me }: { me: Read<PlayerMe> }) {
         />
         <PrivacyRow guild={guild} staff={false} />
         <SettingsRow
-          name="Report abuse"
+          name={REPORT_LABEL}
           sign="complaints"
           open={<a href={appHref(REPORT_ABUSE)} />}
         />

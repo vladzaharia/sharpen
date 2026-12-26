@@ -1,6 +1,5 @@
-import { CircleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
-import { Button, InFlight } from "../../packages/ui/src";
+import { Button, InFlight, Refusal } from "../../packages/ui/src";
 import { buttonClass } from "../../packages/ui/src/buttons";
 import { counted, SAVE } from "../../src/copy";
 import { ApiError, embedded } from "../client";
@@ -171,17 +170,10 @@ export function SaveBar({
       ref={bar}
       className="shell-save-bar"
       aria-label="Changes not saved"
-      data-refused={failure ? "" : undefined}
       data-counts={counts || undefined}
-      data-night={failure ? "" : undefined}
     >
       <Styles href={css} />
-      {failure && (
-        <p className="shell-save-bar__refused" role="alert">
-          <CircleAlert aria-hidden />
-          <span>{refusal(failure)}</span>
-        </p>
-      )}
+      {failure && <Refusal>{refusal(failure)}</Refusal>}
       <div className="shell-save-bar__what">
         <Changes diffs={diffs} most={3} />
         <span className="shell-save-bar__count">

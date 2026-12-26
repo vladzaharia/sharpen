@@ -535,11 +535,8 @@ export function Everything({
       />
       <div ref={list} className="shell-everything__list">
         {/* In Front Office the front page is one of the entries. */}
-        {!finding && app !== "dashboard" && (
-          <ul
-            className="shell-everything__first"
-            data-once={bar.once || undefined}
-          >
+        {!finding && app !== "dashboard" && !bar.once && (
+          <ul className="shell-everything__first">
             <li>
               <a
                 className="shell-everything__row shell-everything__next"
@@ -691,7 +688,9 @@ function GroupName({ group, plus }: { group: Group; plus: boolean }) {
 function Inside({ group, words }: { group: Group; words: boolean }) {
   return words ? (
     <span className="shell-everything__words" aria-hidden="true">
-      {group.entries.map(({ name }) => name).join(", ")}
+      {group.entries.map(({ id, name }) => (
+        <span key={id}>{name}</span>
+      ))}
     </span>
   ) : (
     <span className="shell-everything__signs" aria-hidden="true">

@@ -682,7 +682,7 @@ async function actions(h) {
   await page.keyboard.press("Escape");
   await button(
     page.getByRole("dialog", { name: /Discard/ }),
-    "Discard",
+    "Discard changes",
   ).click();
   await sheet.waitFor({ state: "detached" });
   await openPlan(page, "game-g1");
@@ -708,7 +708,7 @@ async function actions(h) {
   await openPlan(page, "game-g1");
   await more(page, game, "Cancel game");
   await page
-    .getByRole("dialog", { name: "Cancel this game?" })
+    .getByRole("dialog", { name: /^Cancel .+\?$/ })
     .getByRole("button", { name: "Cancel game" })
     .click();
   await game.getByText("Cancelled").first().waitFor();

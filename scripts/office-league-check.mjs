@@ -236,7 +236,7 @@ export async function checkLeagueControls({
       await ask.getByRole("button", { name: "Cancel" }).click();
       await form.waitFor();
       await seasons.click();
-      await button("Discard", ask).click();
+      await button("Discard changes", ask).click();
       await page.waitForURL(
         (url) => url.searchParams.get("part") === "seasons",
       );
@@ -276,7 +276,7 @@ export async function checkLeagueControls({
       await ask.getByRole("button", { name: "Cancel" }).click();
       assert.equal(new URL(page.url()).searchParams.get("guild"), guildId);
       await pick();
-      await button("Discard", ask).click();
+      await button("Discard changes", ask).click();
       await page.waitForURL((now) => now.searchParams.get("guild") === other);
       assert.equal(await ask.count(), 0);
       await page.unroute(lists, two);

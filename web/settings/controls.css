@@ -91,9 +91,6 @@
   .module-toggle:has(:checked:not(:disabled)) label > svg {
     color: var(--accent);
   }
-  .setting-scope {
-    color: var(--muted);
-  }
   .setting-choices {
     min-inline-size: 0;
     display: grid;

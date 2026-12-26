@@ -137,6 +137,7 @@ export async function run(h, size) {
     await t.page.goto(url("/g1"));
     await kim(t).waitFor();
     await t.context.setOffline(true);
+    await kim(t).click();
     await measure(t, "offline", line(t, "offline"));
     await t.context.close();
   }

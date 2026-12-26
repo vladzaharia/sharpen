@@ -113,7 +113,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     );
     const dialog = by(
       "dialog",
-      name === "Cancel session" ? "Cancel session?" : name,
+      name === "Cancel session" ? /^Cancel .+\?$/ : name,
     );
     await dialog.waitFor();
     return dialog;
@@ -162,11 +162,11 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     );
     await page.goBack();
     // Leaving a changed draft asks first.
-    await button("Discard", by("dialog", "Discard changes?")).tap();
+    await button("Discard changes", by("dialog", "Discard changes?")).tap();
     await edit.waitFor({ state: "hidden" });
     await detail.waitFor();
     const channel = await menu("Change channel");
-    await by("combobox", "Channel", channel).selectOption(spare.id);
+    await channel.locator(`input[value="${spare.id}"]`).check();
     refusal = { error: "Channel unavailable." };
     await button("Post there", channel).tap();
     await channel.getByText(refusal.error).waitFor();
@@ -371,7 +371,7 @@ async function checkStock({
   );
   await page.goto(`${origin}/requests?guild=${north}`);
   await page.getByText("Latest 200 requests").waitFor();
-  const search = by("searchbox", "Search requests");
+  const search = by("searchbox", "Find a request");
   await search.fill("Player 153");
   await page
     .getByRole("button", { name: /^Actions for / })
@@ -432,7 +432,7 @@ async function checkLabels(page, origin, by, button) {
   await page.getByText("101 of 101").waitFor();
   await by("link", "Previous").tap();
   await by("link", `Unassigned, ${inventory[0].code}`).waitFor();
-  const search = by("searchbox", "Search labels");
+  const search = by("searchbox", "Find a label");
   await search.fill("no such code");
   await page.getByText("No labels match", { exact: true }).waitFor();
   await button("Clear filters").tap();

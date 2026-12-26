@@ -5,12 +5,13 @@ import {
   DateField,
   NumberField,
   Segmented,
-  SelectField,
   TextArea,
 } from "../../../packages/ui/src";
+import { DISC_ADD } from "../../../src/copy";
 import { today as clubToday } from "../../../src/core/game-clock";
 import { SUSPENSION_NOTE_MAX } from "../../../src/team/limits";
 import { ApiError } from "../../client";
+import { PersonField } from "../../shell/pick-person";
 import { Styles } from "../../shell/styles";
 import { dateLabel as day } from "../../team/format";
 import css from "./discipline.css?url";
@@ -99,7 +100,7 @@ export function SuspensionForm({
 
   return (
     <OfficePane
-      title={base ? `Edit ${base.name}’s suspension` : "Suspend a player"}
+      title={base ? `Edit ${base.name}’s suspension` : DISC_ADD}
       fact={lead ? undefined : teamName}
       onClose={onClose}
       busy={busy}
@@ -119,7 +120,7 @@ export function SuspensionForm({
           variant="primary"
           disabled={busy || missing || !!changed}
         >
-          {base ? "Save" : player ? `Suspend ${player.name}` : "Suspend"}
+          {base ? "Save" : DISC_ADD}
         </Button>
       }
     >
@@ -191,18 +192,17 @@ export function SuspensionForm({
         {lead}
         {!base && !form.personId && (
           <div>
-            <SelectField
+            <PersonField
               label="Player"
               empty="Choose a player"
-              options={members.map((member) => ({
-                value: member.personId,
-                label: member.number
-                  ? `${member.name}, ${member.number}`
-                  : member.name,
+              people={members.map((member) => ({
+                id: member.personId,
+                name: member.name,
+                number: member.number,
               }))}
               disabled={busy}
               value={who}
-              onValueChange={(value) => {
+              onChange={(value) => {
                 reset();
                 setWho(value);
               }}

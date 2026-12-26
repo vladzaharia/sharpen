@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, SelectField } from "../../../packages/ui/src";
-import { counted } from "../../../src/copy";
+import { counted, DISC_ADD } from "../../../src/copy";
 import { AppealDeadline } from "../../appeal-deadline";
 import { useRinkDay } from "../../session-clock";
+import { PersonField } from "../../shell/pick-person";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
@@ -131,11 +132,11 @@ export function SuspendSide({
     );
   return (
     <OfficePane
-      title="Suspend a player"
+      title={DISC_ADD}
       onClose={onClose}
       footer={
         <Button className="office-discipline__wide" variant="primary" disabled>
-          Suspend
+          {DISC_ADD}
         </Button>
       }
     >
@@ -152,13 +153,13 @@ export function SuspendSide({
         ) : picked ? (
           <LoadingRows what="the team" rows={3} />
         ) : (
-          <SelectField
+          <PersonField
             label="Player"
             empty="Choose a player"
-            options={[]}
+            people={[]}
             value=""
             disabled
-            onValueChange={() => {}}
+            onChange={() => {}}
           />
         )}
       </div>

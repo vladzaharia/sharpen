@@ -4,6 +4,7 @@ import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
 import { useSignal } from "../../offline/signal";
 import { PLAYER_POLL_MS } from "../../poll";
+import { Failed } from "../../shell/failed";
 import { rememberedFor } from "../../shell/memory";
 import { Next } from "../../shell/next";
 import { Styles } from "../../shell/styles";
@@ -12,7 +13,7 @@ import { Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { STRIDE_TEAM } from "../device/privacy";
 import { homeQuery, type PlayerHome, type Read } from "./api";
-import { PlayerPage, usePlayerIdentity } from "./app";
+import { usePlayerIdentity } from "./app";
 import { strideJobs, trainingTeam } from "./jobs";
 import { Join } from "./join";
 import { HomeProvider } from "./next/context";
@@ -59,12 +60,14 @@ function TeamHome() {
           <Loaded data={read} {...training} />
         </GameClock>
       ) : home.isError || home.isPaused ? (
-        <PlayerPage title="Next" kind="bare" className="app-content">
-          <Failure
-            error={home.error ?? new Error("No signal")}
-            retry={() => void home.refetch()}
-          />
-        </PlayerPage>
+        <Failed
+          scene="unread"
+          what="your games"
+          error={home.error}
+          retry={() => void home.refetch()}
+          // A read that waits for the network was never asked.
+          online={home.isPaused ? false : undefined}
+        />
       ) : (
         <Next jobs={undefined} render={{}} />
       )}

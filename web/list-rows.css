@@ -1,0 +1,16 @@
+@layer features {
+  /* A 32px row logo spans the plate's width (36 of 40), so its gap to the name matches a lettered crest. */
+  .list-row__lead > .crest--logo[width="32"] {
+    inline-size: 29px;
+    block-size: 29px;
+  }
+  /* A row whose dim line carries facts wraps instead of cutting them. */
+  .list-rows .list-row--wrap .list-row__name,
+  .list-rows .list-row--wrap .list-row__meta {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .list-row__name > code {
+    letter-spacing: 0.035em;
+  }
+}

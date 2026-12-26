@@ -15,7 +15,7 @@ import {
   DUTY_SAVING,
   DUTY_SKIPPED,
   NO_REPLY,
-  SUB_LIST,
+  SUBS,
   SUSPENDED,
   WATCH_HEADING,
 } from "../../../../src/copy";
@@ -161,7 +161,7 @@ export function Who() {
         ))}
         <ListRow
           lead={<UserPlus aria-hidden />}
-          name={SUB_LIST}
+          name={SUBS}
           action={<ChevronRight aria-hidden />}
           open={
             <Link
@@ -188,7 +188,7 @@ export function Duties() {
     return (
       <Group name={DUTIES_HEADING}>
         <Failure
-          error={readFailure(read.error, online, "Couldn’t load duties.")}
+          error={readFailure(read.error, online, "Couldn’t load duties")}
           retry={() => void read.refetch()}
         />
       </Group>

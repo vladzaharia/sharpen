@@ -250,7 +250,7 @@
   /* The account button stays in the corner, over the page's own top. A page that
      opens with a band runs under it, as it does for a player. */
   @media (min-width: 68.75em) {
-    .rally-page.old-page--own:not(:has(.hone-practice--page)) {
+    .rally-page.old-page--own:not(.rally-field, :has(.hone-practice--page)) {
       padding-block-start: calc(var(--head) + var(--safe-top));
     }
   }
@@ -259,7 +259,7 @@
     padding-block-start: 0;
   }
   /* Leave space beside a replay for cues or a rink plan for walking directions. */
-  .gd-home:not(:has(.rule-lookup, .hone-finding)) {
+  .gd-home:not(:has(.hone-finding)) {
     --gutter: max(var(--pad), (100% - 54rem) / 2);
   }
   /* The dock: one line that keeps its height, then the buttons in one row. */

@@ -312,7 +312,7 @@ export function Workouts(room: Browse) {
           onSeek={(max) => filter({ ...filters, max })}
         />
         <Seek
-          label="Search workouts"
+          label="Find a workout"
           {...{ filters, filter, count }}
           more={() => ask("filters")}
         />
@@ -346,7 +346,7 @@ export function Workouts(room: Browse) {
       {asked === "discard" && state.active && (
         <ConfirmDialog
           title="Discard workout?"
-          confirm="Discard"
+          confirm="Discard workout"
           cancel="Keep it"
           tone="danger"
           busy={busy}

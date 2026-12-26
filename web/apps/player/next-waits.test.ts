@@ -525,7 +525,7 @@ describe("Next when a read does not come", () => {
     server.home = { networkMode: "online" };
     onlineManager.setOnline(false);
     identity.now = { data: me, isLoading: false };
-    expect(draw(new QueryClient())).toContain("failure: No signal");
+    expect(draw(new QueryClient())).toContain('data-scene="offline"');
   });
 
   it("asks first for this person's own team, until sign-out", async () => {

@@ -337,10 +337,18 @@ export async function run(h, size) {
           return [rect.height, count.x, count.y - rect.y].map(Math.round);
         });
       const before = await geometry();
+      // The strip at the head takes room, so the count may give way. It never grows, and stays put.
+      const holds = (after, said) => {
+        assert.deepEqual(after.slice(1), before.slice(1), said);
+        if (state === "offline") assert.ok(after[0] <= before[0], said);
+        else assert.equal(after[0], before[0], said);
+      };
       if (state === "offline") {
         await t.context.setOffline(true);
-        await p.getByText("Offline").first().waitFor();
-        assert.deepEqual(await geometry(), before);
+        // The shell says it, once: the roll call adds a line only for what is not saved.
+        await p.getByText("No signal.").first().waitFor();
+        assert.equal(await p.locator(".rally-roll__meanwhile").count(), 0);
+        holds(await geometry(), "offline");
         await header.getByText("0 of 6 here").waitFor();
       }
       await board.getByRole("button", { name: "Lee, 19, not marked" }).tap();
@@ -362,7 +370,7 @@ export async function run(h, size) {
         await status.getByRole("button", { name: /^Keep / }).waitFor();
         await status.getByRole("button", { name: /^Use here$/ }).waitFor();
       }
-      assert.deepEqual(await geometry(), before, state);
+      holds(await geometry(), state);
       await header.getByText(/of 6 here/).waitFor();
       await shot(t, `board-${scenario}`);
       if (state === "offline") {

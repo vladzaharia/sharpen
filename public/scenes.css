@@ -26,6 +26,7 @@
 .er[data-scene="update"] { --accent: #24fa94; --field: #24fa94; }
 .er[data-scene="offline"] { --field: #0b0e10; --ink: #f3f7f8; --go: #c9fa3d; }
 .er[data-scene="denied"] { --accent: #14d6ff; --field: #14d6ff; }
+.er[data-scene="unread"] { --accent: #14d6ff; --field: #14d6ff; }
 .er[data-scene="label"] { --accent: #ffd31a; --field: #ffd31a; }
 .er[data-scene="expired"] { --accent: #ff941a; --field: #ff941a; }
 .er[data-n="8"] { --n: 8.4; } .er[data-n="10"] { --n: 10; } .er[data-n="11"] { --n: 11; } .er[data-n="12"] { --n: 12; }
@@ -61,7 +62,7 @@
 .er__line { margin: 0; min-height: 1.4em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .er__acts { display: grid; }
 .er__btn {
-  display: inline-flex; align-items: center; justify-content: center; min-height: 56px; padding: 6px 22px; border: 0; border-radius: 8px; background: var(--go); color: #000;
+  display: inline-flex; align-items: center; justify-content: center; min-height: 56px; padding: 6px 22px; border: 0; border-radius: 8px; background: var(--go); color: var(--on-go, #000);
   font: 800 1.25rem/1.05 "Scene Heading", sans-serif; font-stretch: 88%; text-align: center; text-decoration: none; cursor: pointer;
 }
 .er__btn[aria-disabled="true"] { background: color-mix(in srgb, var(--text) 14%, var(--ground)); color: color-mix(in srgb, var(--text) 62%, var(--ground)); cursor: not-allowed; }
@@ -185,7 +186,7 @@
 .er .cable { fill: none; stroke: color-mix(in srgb, var(--ink) 32%, var(--field)); stroke-width: 6; }
 .er .ring { fill: none; stroke: var(--ink); stroke-width: 7; stroke-linecap: round; }
 .er .beam { fill: var(--lamp); opacity: .5; }
-.er .w3 { stroke-width: 3; } .er .w4 { stroke-width: 4; } .er .w5 { stroke-width: 5; } .er .w6 { stroke-width: 6; } .er .w7 { stroke-width: 7; } .er .w9 { stroke-width: 9; } .er .w12 { stroke-width: 12; }
+.er .w3 { stroke-width: 3; } .er .w4 { stroke-width: 4; } .er .w5 { stroke-width: 5; } .er .w6 { stroke-width: 6; } .er .w7 { stroke-width: 7; } .er .w9 { stroke-width: 9; } .er .w12 { stroke-width: 12; } .er .w14 { stroke-width: 14; }
 .er .cone { fill: #f3f7f8; fill-opacity: .1; }
 .er .off { opacity: 0; }
 
@@ -204,10 +205,20 @@
 .er[data-frame] { box-sizing: border-box; height: calc(var(--screen, 100dvh) - var(--nav, 0px) - var(--safe-bottom, 0px)); padding-top: calc(var(--head, 56px) + var(--safe-top, 0px)); }
 .er[data-frame] .er__page.er__page { --head: 0px; --drop: 0px; }
 .er[data-frame] .er__head { visibility: hidden; overflow: hidden; }
+/* Under a page's own title and views it takes what they leave, on the page's colour. */
+.er[data-under] { flex: 1 0 300px; height: 300px; }
+.er[data-under] .er__page.er__page { --head: 0px; --drop: 0px; }
+.er[data-under] .er__head { visibility: hidden; overflow: hidden; }
+/* An app's own colour, as its theme has it. */
+.er:is([data-frame], [data-under]):is([data-scene="unread"], [data-scene="broke"]) { --accent: var(--theme-paint, #14d6ff); --field: var(--accent); --ink: var(--theme-paint-ink, #000); --on-go: var(--ink); }
 .er .er__title:focus { outline: none; }
 .shell-shell:not(:has(.shell-shell__side > :not(.shell-side--touches))) .shell-shell__main:has(.er[data-frame]) { grid-column-end: -1; }
 .shell-shell:not(:has(.shell-shell__side > :not(.shell-side--touches))):has(.shell-shell__main .er[data-frame]) > :is(.shell-shell__side, .shell-shell__lit) { display: none; }
 .shell-shell:has(.shell-shell__side > :not(.shell-side--touches)) .er[data-frame] .er__foot { padding-inline-end: calc(var(--pad) + var(--lean, 0px)); }
+/* Beside a side that leans in, words and button keep clear of its edge. */
+.shell-shell:has(.shell-shell__side > *) .er[data-under] :is(.er__title, .er__foot) { padding-inline-end: calc(var(--pad) + var(--lean, 0px)); }
+.shell-shell:not(:has(.shell-shell__side > *)) .shell-shell__main:has(.er[data-under]) { grid-column-end: -1; }
+.shell-shell:not(:has(.shell-shell__side > *)):has(.shell-shell__main .er[data-under]) > :is(.shell-shell__side, .shell-shell__lit) { display: none; }
 
 /* A server page's own body, and the button that starts Discord sign-in. */
 body.er-body { --legal: calc(48px + env(safe-area-inset-bottom)); margin: 0; background: #000; }

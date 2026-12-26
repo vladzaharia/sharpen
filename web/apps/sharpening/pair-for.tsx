@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronRight, UserPlus } from "lucide-react";
+import { CalendarClock, ChevronRight, DoorOpen } from "lucide-react";
 import { useRef, useState } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { WALK_IN } from "../../../src/copy";
@@ -105,7 +105,7 @@ export function PairFor({
           ))}
           <ListRow
             item="adhoc"
-            lead={<UserPlus aria-hidden />}
+            lead={<DoorOpen aria-hidden />}
             name={WALK_IN}
             meta="No session"
             open={<button type="button" onClick={() => setTarget(ADHOC)} />}

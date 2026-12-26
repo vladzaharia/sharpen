@@ -8,7 +8,7 @@ import {
   OPEN_SHARPEN,
   PLAYER_STATS,
 } from "../copy";
-import { monthDay } from "../core/game-clock";
+import { dayLabel, monthDay } from "../core/game-clock";
 import {
   type Buttons,
   type Fact,
@@ -554,7 +554,7 @@ export function filmHandler(context: TeamContext) {
   if (review && facts) {
     const plan = filmPlan(history.slice(index));
     lines.push(
-      `<t:${review.startsAt}:D> · ${review.role === "goalie" ? "Goalie" : "Skater"} #${review.number}`,
+      `${dayLabel(review.startsAt, Date.now() / 1000, zoneOf(context))} · ${review.role === "goalie" ? "Goalie" : "Skater"} #${review.number}`,
       ...facts.lines,
       `On ice · ${review.goalsFor} for · ${review.goalsAgainst} against`,
       plan.strength,

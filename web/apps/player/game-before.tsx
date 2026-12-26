@@ -22,6 +22,7 @@ import { rinkPositionForSlot } from "../../brand";
 import { rinkPositionName } from "../../brand/rink";
 import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
+import { Failed } from "../../shell/failed";
 import { useStage, useTop } from "../../shell/stage";
 import { useMedia } from "../../shell/standing";
 import { Styles } from "../../shell/styles";
@@ -31,7 +32,6 @@ import { useWorkspace } from "../../workspace";
 import { HoneMark } from "../hone/mark";
 import { homeQuery, type PlayerAsk, type PlayerGameRow } from "./api";
 import { endedFor } from "./calendar-look";
-import { CenterIce } from "./game/center-ice";
 import { GameFace, ON_ICE, SeamClock } from "./game/face";
 import { forfeitWords } from "./game/final";
 import { LineBody } from "./game/line";
@@ -178,15 +178,14 @@ export function Unread({
     error instanceof ApiError && error.status < 500
       ? error.message
       : GAME_FAILED;
+  // Nothing of the game is known, not even who plays.
   if (!game || !home)
-    return (
-      <div
-        className="stride-game-before__unread"
-        data-failed={error ? "" : undefined}
-        {...(error && paintProps("steel"))}
-      >
+    return error ? (
+      <Failed scene="unread" what="the game" error={error} retry={retry} />
+    ) : (
+      <div className="stride-game-before__unread">
         <Styles href={styles} />
-        {error ? <Unreadable said={said} retry={retry} /> : <Pending page />}
+        <Pending page />
       </div>
     );
   const rest = error ? (
@@ -212,18 +211,6 @@ export function Unread({
         },
       ]}
     />
-  );
-}
-
-/** Nothing of the game is known, not even who plays: the ice waits without them. */
-function Unreadable({ said, retry }: { said: string; retry(): void }) {
-  // On a phone the bar keeps its own field, so the red line never runs through the team's name.
-  useTop(useMedia(media.side) ? "snow" : "steel");
-  return (
-    <>
-      <CenterIce />
-      <Failure poster error={said} retry={retry} />
-    </>
   );
 }
 

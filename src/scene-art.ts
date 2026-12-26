@@ -47,6 +47,21 @@ export const SCENE_ART: Record<SceneName, string> = {
 <g data-p="roll" data-o="0 0" class="off"><circle class="k" r="24"/><circle class="s" r="20"/><circle class="k2" r="10"/><path class="lg" d="M-15 0A15 15 0 0 1 0 -15"/></g>
 <g data-p="bits"></g>
 </svg>`,
+
+  unread: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
+<g data-p="helmet" data-o="236 0">
+<g data-p="strap" data-o="218 -28"><path class="lk w12" d="M218 -28Q196 -2 164 -10"/><path class="ln" d="M218 -28Q196 -2 164 -10"/><path class="k" d="M170 -18l-20 -4q-8 6 -2 14l18 4z"/></g>
+<path class="k" d="M102 -110Q100 -166 144 -198 184 -226 234 -222 294 -218 324 -174 346 -140 340 -92 336 -60 320 -34H272Q268 -72 240 -80 214 -84 202 -62L194 -88Q150 -98 112 -96 102 -98 102 -110z"/>
+<path class="k" d="M202 -68Q190 0 232 0 274 0 274 -42L258 -46Q256 -16 234 -16 212 -18 220 -62z"/>
+<path class="f" d="M146 -172l34 -22 6 9 -34 22zM238 -204l40 8 -2 11 -40 -8zM296 -182l18 28 -9 6 -18 -28zM230 -176l46 10 -2 11 -46 -10z"/>
+<path class="lg" d="M206 -221Q224 -160 200 -92M114 -112Q160 -117 196 -103M325 -70L280 -62"/>
+<circle class="s" cx="122" cy="-123" r="5"/><circle class="s" cx="193" cy="-113" r="5"/>
+</g>
+<g data-p="bits"></g>
+<g data-p="screw0" data-o="0 0" class="off"><path class="k" d="M-12 -7h7v14h-7zM-5 -3h18v6h-18z"/></g>
+<g data-p="screw1" data-o="0 0" class="off"><path class="k" d="M-12 -7h7v14h-7zM-5 -3h18v6h-18z"/></g>
+<g data-p="cage" data-o="126 -54"><g transform="translate(112 -108)"><path class="lk w14" d="M0 0C-38 6 -58 34 -58 62 -58 90 -42 106 -10 108L46 98Q74 70 86 14 44 2 0 0zM-26 10Q-30 58 -30 101M6 1Q12 56 8 105M36 5Q46 54 36 100M-50 32Q10 18 82 34M-58 62Q4 50 74 62M-50 88Q6 78 58 85"/><path class="ln w5" d="M-26 10Q-30 58 -30 101M6 1Q12 56 8 105M36 5Q46 54 36 100M-50 32Q10 18 82 34M-58 62Q4 50 74 62M-50 88Q6 78 58 85"/><path class="ln w7" d="M0 0C-38 6 -58 34 -58 62 -58 90 -42 106 -10 108L46 98Q74 70 86 14 44 2 0 0z"/></g></g>
+</svg>`,
   down: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
 <path class="water" data-l="wet" d="M-60 0H40V6H-60z"/><path class="shine" data-l="wet2" d="M-40 1.500H10V3.500H-40z"/>
 <g data-p="puffs"></g>

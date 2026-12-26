@@ -102,8 +102,8 @@
     "sent": "Dec 14, 9:30 PM",
     "lines": [
       "### {{e:game_moved}} Moved · vs Northshore",
-      "Now Thursday, December 17, 2026 at 9:30 PM",
-      "Was Dec 16, 9:30 PM",
+      "Now Thu Dec 17, 9:30 PM",
+      "Was Wed Dec 16, 9:30 PM",
       "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3"
     ],
     "rows": [
@@ -119,7 +119,7 @@
     "sent": "Dec 17, 6:30 PM",
     "lines": [
       "### {{e:game_cancelled}} Cancelled · vs Northshore",
-      "Was Dec 17, 9:30 PM"
+      "Was Thu Dec 17, 9:30 PM"
     ],
     "rows": [
       [
@@ -176,7 +176,7 @@
     "sent": "Dec 17, 11:30 PM",
     "lines": [
       "### {{e:warning}} Played while suspended · Mendoza",
-      "{{e:susp_active}} Mendoza played · vs Northshore · Dec 17, 9:30 PM"
+      "{{e:susp_active}} Mendoza played · vs Northshore · Thu Dec 17, 9:30 PM"
     ],
     "rows": [
       [
@@ -951,7 +951,7 @@
     "lines": [
       "### Ice Owls: Mendoza is suspended for 3 games",
       "{{e:susp_active}} **Out:** Thu Dec 17",
-      "{{e:appeal}} **Appeal:** until Fri Dec 18"
+      "{{e:appeal}} **Appeal by:** Fri Dec 18"
     ],
     "rows": [
       [

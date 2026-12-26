@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { player, SUB_GOALIES } from "../src/review/cast.ts";
+import { SUB_GOALIES } from "../src/review/cast.ts";
 
 /** Inspect the committed frame directly. No waiting on playback duration or
  * assuming a fast machine can catch a moving element with a screenshot. */

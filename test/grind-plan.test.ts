@@ -8,7 +8,6 @@ import {
   readLines,
   readPlan,
   rhythm,
-  weeks,
   whole,
   withoutLine,
 } from "../web/apps/sharpening/plan-model";
@@ -185,12 +184,6 @@ describe("a pasted schedule", () => {
     expect(good).toHaveLength(60);
     expect(bad).toMatchObject([{ line: 61 }]);
   });
-});
-
-it("starts the calendar on a Sunday", () => {
-  const days = weeks("2026-12-17", 5);
-  expect(days).toHaveLength(35);
-  expect(days[0]).toBe("2026-12-13");
 });
 
 it("lights the days of a repeat", () => {

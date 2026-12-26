@@ -1,6 +1,7 @@
-import { RotateCw, TriangleAlert, WifiOff } from "lucide-react";
+import { CircleAlert, RotateCw, TriangleAlert, WifiOff } from "lucide-react";
 import {
   type ReactNode,
+  type Ref,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -27,6 +28,24 @@ export function Notice({
       role={tone === "error" ? "alert" : "status"}
     >
       {children}
+    </p>
+  );
+}
+
+/** A refused save: over the button that was pressed, on the foot's own ground.
+ * The same words are then not said again in a banner. */
+export function Refusal({
+  children,
+  ref,
+}: {
+  children: ReactNode;
+  ref?: Ref<HTMLParagraphElement>;
+}) {
+  useInlineFailure(children);
+  return (
+    <p ref={ref} className="refusal" role="alert">
+      <CircleAlert aria-hidden />
+      <span>{children}</span>
     </p>
   );
 }

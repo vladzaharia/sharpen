@@ -1,7 +1,8 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Plus, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { useState } from "react";
 import {
+  AddButton,
   Button,
   Chips,
   DataTable,
@@ -11,6 +12,7 @@ import {
 } from "../../../packages/ui/src";
 import {
   counted,
+  DISC_ADD,
   gamesLeft,
   MANAGERS_ONLY,
   SUSPENSIONS,
@@ -146,7 +148,7 @@ export function SuspensionsPage() {
   };
   const beside = !!side || !!detail.value;
   const add = (
-    <Button
+    <AddButton
       variant={beside ? "secondary" : "primary"}
       disabled={!data || !teams.length}
       onClick={() => {
@@ -154,18 +156,8 @@ export function SuspensionsPage() {
         setSide("suspend");
       }}
     >
-      <Plus aria-hidden />
-      <span>
-        Suspend
-        <span
-          className="office-discipline__more"
-          data-beside={beside || undefined}
-        >
-          {" "}
-          a player
-        </span>
-      </span>
-    </Button>
+      {DISC_ADD}
+    </AddButton>
   );
   return (
     <Place

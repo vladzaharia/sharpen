@@ -382,7 +382,7 @@ export async function run(h, size) {
 
       const settings = `${h.url("/team/settings")}&team=t1`;
       const device = `${h.origin}/api/gameday/device**`;
-      const denied = "Team schedules are for captains and alternates.";
+      const denied = "Team schedules are for Captains and Alternates.";
       await page.route(
         device,
         (route) =>

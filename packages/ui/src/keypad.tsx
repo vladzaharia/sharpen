@@ -1,4 +1,4 @@
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useId } from "react";
 import { feel } from "./feel.js";
 
@@ -70,8 +70,9 @@ export function Keypad({
         }}
       />
       {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(digit)}
-      <button {...key("")} aria-label="Clear">
-        <X aria-hidden />
+      {/* In words: a cross closes things, and the sheet around the pad has one. */}
+      <button {...key("")}>
+        <span>Clear</span>
       </button>
       {digit(0)}
       <button {...key(value.slice(0, -1))} aria-label="Delete">

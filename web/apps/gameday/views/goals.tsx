@@ -18,6 +18,7 @@ import {
 } from "../../../parts/season/goals-words";
 import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
+import { Failed, useFailedPaint } from "../../../shell/failed";
 import { useFrame } from "../../../shell/frame";
 import { Button, Failure, Pending } from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
@@ -38,6 +39,7 @@ const kindOf = (value: string | undefined, before: string) => {
 /** What the team plays for this season. The Captain and the Alternates set it here. */
 export default function Goals({ team, guild, today }: ViewProps) {
   const online = useOnline();
+  const lost = useFailedPaint();
   const { pane } = useFrame();
   const read = useQuery({
     ...goalsQuery(guild, { team: team.id }),
@@ -52,17 +54,14 @@ export default function Goals({ team, guild, today }: ViewProps) {
   const line = <p>{SEASON_GOALS}</p>;
   if (read.error || (!read.data && read.isPaused))
     return (
-      <RosterFrame title={title} paint="steel" line={line}>
-        <div className="stride-season__none">
-          <Failure
-            error={readFailure(
-              read.error,
-              online,
-              "Couldn’t load season goals.",
-            )}
-            retry={() => void read.refetch()}
-          />
-        </div>
+      <RosterFrame title={title} paint={lost} line={line}>
+        <Failed
+          under
+          scene="broke"
+          what="season goals"
+          error={read.error}
+          retry={() => void read.refetch()}
+        />
       </RosterFrame>
     );
   const held = read.data?.goals;

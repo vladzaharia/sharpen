@@ -1,4 +1,4 @@
-import { Ellipsis, Navigation, Phone, SquarePen } from "lucide-react";
+import { List, Navigation, Phone, SquarePen } from "lucide-react";
 import { Action, Actions, Button, Foot } from "../../packages/ui/src";
 import type { States } from "./main";
 import { OnPaints } from "./shared/paints";
@@ -10,7 +10,7 @@ const Four = () => (
     <Action sign={<Navigation aria-hidden />} href="#rink">
       Directions
     </Action>
-    <Action sign={<Ellipsis aria-hidden />}>Details</Action>
+    <Action sign={<List aria-hidden />}>Details</Action>
   </Actions>
 );
 
@@ -32,7 +32,7 @@ export const states: States = {
       <Action sign={<SquarePen aria-hidden />} disabled>
         Note
       </Action>
-      <Action sign={<Ellipsis aria-hidden />}>Details</Action>
+      <Action sign={<List aria-hidden />}>Details</Action>
     </Actions>
   ),
   "On every paint": () => (

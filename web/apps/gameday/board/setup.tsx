@@ -15,7 +15,7 @@ import {
   LINEUP_METHOD_HELD_CLOSED,
   LINEUP_METHOD_HELD_SAVING,
   LINEUP_METHOD_LABEL,
-  SUB_LIST,
+  SUBS,
 } from "../../../../src/copy";
 import { LineupOptions } from "../../../team/lineup-options";
 import { scopedSearch } from "../../../workspace";
@@ -121,7 +121,7 @@ export function LineupSetup({
           )}
           <ListRow
             lead={<ListOrdered aria-hidden />}
-            name={SUB_LIST}
+            name={SUBS}
             open={
               <Link
                 to="/apps/gameday/team/$view"

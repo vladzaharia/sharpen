@@ -1,4 +1,4 @@
-import { NO_RULEBOOK } from "../../../src/copy";
+import { editionWords, NO_RULEBOOK } from "../../../src/copy";
 import type { RulebookSettings } from "../../../src/team/rules/books/settings";
 
 export type Book = RulebookSettings["books"][number];
@@ -56,6 +56,6 @@ export function teamLine(books: readonly Book[], team: BookTeam) {
 export function usedLine(book: Book, teams: readonly BookTeam[]) {
   const by = teams.filter((team) => team.selected.includes(book.id));
   return by.length
-    ? `${book.edition} · Used by ${by.map((team) => team.name).join(", ")}`
-    : book.edition;
+    ? `${editionWords(book.edition)} · Used by ${by.map((team) => team.name).join(", ")}`
+    : editionWords(book.edition);
 }

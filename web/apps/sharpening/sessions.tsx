@@ -23,7 +23,6 @@ import {
   Fault,
   Menu,
   MenuItem,
-  MenuLink,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { wearOf } from "../../../packages/ui/src/wear";
@@ -101,7 +100,7 @@ export function Sessions() {
   return (
     <StockGate
       title="Sessions"
-      sign={<Sign of="sessions" />}
+      sign={<Sign of="calendar" />}
       unread="Couldn’t load sessions"
     >
       {(data) => <Directory key={guild} data={data} />}
@@ -343,7 +342,7 @@ function Directory({ data }: { data: Dashboard }) {
       data-tour="sessions-schedule"
     >
       <Plus size={18} aria-hidden />
-      Schedule
+      <span className="ui-add__word">Schedule</span>
     </Link>
   );
   const tools = schedule && (
@@ -421,9 +420,9 @@ function Directory({ data }: { data: Dashboard }) {
       )}
       <div className="grind-sessions__bar">
         <SearchField
-          label="Search sessions"
+          label="Find a session"
           hideLabel
-          placeholder="Search sessions"
+          placeholder="Find a session"
           value={term}
           onChange={(event) => setTerm(event.currentTarget.value)}
         />
@@ -488,7 +487,7 @@ function Directory({ data }: { data: Dashboard }) {
       <StockPlace
         id="Sessions"
         title={next ? next.description : "Sessions"}
-        sign={<Sign of="sessions" />}
+        sign={<Sign of="calendar" />}
         fact={next && gameDay(next.startsAt, now, zone)}
         poster={
           next ? (

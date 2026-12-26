@@ -492,7 +492,7 @@ async function trip(t, platform) {
   await task(page, "Drive time").getByText("5:53 PM").first().waitFor();
   await snap(t, "manual");
   await page.keyboard.press("Escape");
-  await button(page, "Discard").click();
+  await button(page, "Discard changes").click();
   await task(page, "Drive time").waitFor({ state: "detached" });
   // Leaving without saving changes nothing, and another trip starts clean.
   await chooseTrip(page, /Purple Team practice/);
@@ -1220,7 +1220,7 @@ async function playerControls(t, shot) {
         .evaluate((node) => node.href),
       new URL(publicUrl(path, origin), origin).href,
     );
-  await external("Report abuse", "/signin?report=abuse");
+  await external("Report a person or content", "/signin?report=abuse");
   await page.getByRole("link", { name: "Blocked people" }).first().waitFor();
   // The row under Settings: from 1100 px the menu beside it names the same door.
   await page

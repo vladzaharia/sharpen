@@ -191,9 +191,14 @@ function revealLayerFailure(layer: HTMLElement, alert: HTMLElement) {
   const bottom =
     bounds.bottom - (Number.parseFloat(style.scrollPaddingBottom) || 0);
   const box = alert.getBoundingClientRect();
-  if (box.top < top || box.height > bottom - top)
+  if (
+    !alert.closest(".layer-footer") &&
+    (box.top < top || box.height > bottom - top)
+  )
     scroller.scrollTop += box.top - top;
-  else if (box.bottom > bottom) scroller.scrollTop += box.bottom - bottom;
+  // The foot is always in sight: what stands there moves no field.
+  else if (box.bottom > bottom && !alert.closest(".layer-footer"))
+    scroller.scrollTop += box.bottom - bottom;
   alert.tabIndex = -1;
   alert.focus({ preventScroll: true });
 }
@@ -221,7 +226,7 @@ function useLayerSubmission(busy: boolean) {
       return;
     const errors = () =>
       layer.querySelectorAll<HTMLElement>(
-        ".notice--error, .failure, .field-error",
+        ".notice--error, .refusal, .failure, .field-error",
       );
     const before = new Map(
       Array.from(errors(), (node) => [node, node.textContent]),
@@ -401,6 +406,27 @@ type Opener = ReturnType<typeof layerOpener>;
  * sheet it is shown in: a layer in it that came first would lie beneath that sheet. */
 export const LayerBase = createContext(true);
 
+/** A refusal takes its room from the body: the layer keeps the height it had,
+ * so its head, its fields and the pressed button stay where they were. */
+function holdHeight(footer: HTMLElement) {
+  const layer = footer.parentElement as HTMLElement;
+  const refused = () => footer.querySelector('[role="alert"]');
+  let height = layer.offsetHeight;
+  const sizes = new ResizeObserver(() => {
+    if (!refused()) height = layer.offsetHeight;
+  });
+  const said = new MutationObserver(() => {
+    layer.style.blockSize = refused() ? `${height}px` : "";
+  });
+  sizes.observe(layer);
+  said.observe(footer, { childList: true, subtree: true });
+  return () => {
+    sizes.disconnect();
+    said.disconnect();
+    layer.style.blockSize = "";
+  };
+}
+
 /** What a layer still waits for, its styles above all, holds up that layer
  * alone. Without a boundary of its own the page and every layer under it would
  * go and come back. */
@@ -562,7 +588,11 @@ function Panel({
               {fill && <div className="layer-fill">{fill}</div>}
               {children}
             </div>
-            {footer && <footer className="layer-footer">{footer}</footer>}
+            {footer && (
+              <footer ref={holdHeight} className="layer-footer">
+                {footer}
+              </footer>
+            )}
           </Dialog.Popup>
         </Dialog.Viewport>
         {onStand && <Standing onStand={onStand} />}

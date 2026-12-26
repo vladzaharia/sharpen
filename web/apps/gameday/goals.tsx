@@ -3,6 +3,7 @@ import {
   Board,
   move,
   Plate,
+  Refusal,
   type Score,
   toast,
 } from "../../../packages/ui/src";
@@ -283,11 +284,7 @@ function NameGoals({
       busy={busy}
       footer={
         <>
-          {refused && (
-            <p className="rally-wrap-up__strip-refused" role="alert">
-              {refused}
-            </p>
-          )}
+          {refused && <Refusal>{refused}</Refusal>}
           <Button disabled={!before.length || busy} onClick={undo}>
             Undo
           </Button>

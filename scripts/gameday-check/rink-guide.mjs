@@ -125,7 +125,7 @@ export async function run(h, size) {
     // What there is to know of the rink stands under its plan.
     await page.locator(".rinks-guide__about").getByText("Check-in").waitFor();
     await page.goBack();
-    const now = page.getByRole("button", { name: "Room 11" });
+    const now = page.getByRole("button", { name: "Locker room 11" });
     await now.click();
     await room.getByText("Posted by the rink").waitFor();
     assert.equal(reports.length, 1);

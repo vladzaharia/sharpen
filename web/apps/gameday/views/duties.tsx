@@ -78,8 +78,6 @@ type Season = NonNullable<ReturnType<typeof useDuties>["read"]["data"]>;
 const NOBODY: never[] = [];
 /** So many games that were played are shown at first. */
 const SHOWN = 4;
-const columnName = (duty: string) =>
-  duty === "scorekeeper" ? "Score" : dutyName(duty);
 const PLAIN = { name: DUTIES_HEADING };
 
 /** The day as a button says it: "Tonight", "Wed 23". */
@@ -366,7 +364,7 @@ function Band({
     : open.length > 1
       ? [`${open.length} open`]
       : open[0]
-        ? [`${columnName(open[0].duty)} is`, "open"]
+        ? [`${dutyName(open[0].duty)} is`, "open"]
         : ["All set"];
   const chosen = may && duties.find((row) => row.duty === duty && row.mayEdit);
   const { turns = NOBODY, season = NOBODY } = read.data ?? {};
@@ -433,7 +431,7 @@ function Band({
         </div>
         <div className="rally-duties__crates">
           {duties.map((row) => {
-            const name = columnName(row.duty);
+            const name = dutyName(row.duty);
             const holder = row.holder ? nameOf(row.holder) : "";
             const person = people.find(({ id }) => id === row.holder);
             const says = row.pending
@@ -506,7 +504,7 @@ function Band({
                 if (words) setFirst(words);
               }}
             >
-              {columnName(next.duty)} to {firstName(up.name)}
+              {dutyName(next.duty)} to {firstName(up.name)}
             </Button>
           ) : may && next ? (
             <Button
@@ -676,7 +674,7 @@ function SeasonTable({
             <th scope="col">Game</th>
             {columns.map((duty) => (
               <th scope="col" key={duty}>
-                {columnName(duty)}
+                {dutyName(duty)}
               </th>
             ))}
           </tr>

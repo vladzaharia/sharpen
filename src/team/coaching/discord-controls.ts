@@ -1,6 +1,7 @@
 import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import {
   clock,
+  dayAndTime,
   dayLabel,
   gameDateTime,
   weekdayOf,
@@ -105,6 +106,10 @@ export class Training {
   /** "Sat Dec 19", with the year when it is another one. */
   day(at: number) {
     return dayLabel(at, this.data.now, this.zone(at));
+  }
+  /** "Sat Dec 19, 12:30 PM" */
+  when(at: number) {
+    return dayAndTime(at, this.data.now, this.zone(at), "context");
   }
   /** "12:30 PM" */
   time(at: number) {

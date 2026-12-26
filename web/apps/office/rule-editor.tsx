@@ -1,16 +1,20 @@
 import { ChevronRight, CircleAlert, ExternalLink } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import {
+  Badge,
   Button,
   Checkbox,
   ConfirmDialog,
   Field,
   Form,
+  Refusal,
   TextField,
   toast,
 } from "../../../packages/ui/src";
 import {
+  GAME_LEAGUE_DECIDES,
   RULES_EDIT,
+  RULES_EDITED,
   RULES_FIELD_CITATION,
   RULES_FIELD_PAGE,
   RULES_FIELD_TEXT,
@@ -23,7 +27,6 @@ import {
 import type { RuleView } from "../../../src/team/rules/store";
 import { ApiError } from "../../client";
 import { Task } from "../../shell/side";
-import { RuleText } from "../../team/rule-library";
 import type { useScheduleWrite } from "../../team/schedule";
 import {
   kept,
@@ -187,12 +190,7 @@ export function RuleEditor({
         className="office-rule-editor"
         footer={
           <div className="office-rule-editor__foot">
-            {trouble && (
-              <p className="office-rule-editor__trouble" role="alert">
-                <CircleAlert size={18} aria-hidden />
-                {trouble}
-              </p>
-            )}
+            {trouble && <Refusal>{trouble}</Refusal>}
             <Button
               disabled={busy}
               onClick={() => {
@@ -399,7 +397,14 @@ export function RuleReader({
       }
     >
       <div className="office-rule-editor__read">
-        <RuleText rule={rule} source={`${book}, ${rule.citation}`} />
+        <article className="office-rule-editor__text">
+          <p className="office-rule-editor__source">{`${book}, ${rule.citation}`}</p>
+          <p>{rule.body}</p>
+          <div className="office-rule-editor__source">
+            {rule.league_decides === 1 && <Badge>{GAME_LEAGUE_DECIDES}</Badge>}
+            {rule.edited && <Badge>{RULES_EDITED}</Badge>}
+          </div>
+        </article>
         <div>
           <BookPage rule={rule} />
           {rule.related?.map((other) => (

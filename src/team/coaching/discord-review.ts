@@ -530,7 +530,7 @@ function review(c: Training, action: string) {
   const game = keyOf(date.id);
   const recap = recaps.find((r) => r.gameId === date.id);
   const scoped = forGame(source, date.id);
-  const label = `${escapeMarkdown(date.title)} · <t:${date.at}:f>`;
+  const label = `${escapeMarkdown(date.title)} · ${c.when(date.at)}`;
   const version = c.data.reviewVersions?.[date.id];
   if (correcting) {
     check(

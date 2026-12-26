@@ -268,7 +268,7 @@ export function whatIsUp(
               type: 10,
               content: [
                 `**${escapeMarkdown(question.text)}**`,
-                openUntil(question),
+                openUntil(question, settingsOf(context.core)?.timeZone),
               ]
                 .filter(Boolean)
                 .join("\n"),

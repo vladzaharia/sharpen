@@ -424,6 +424,16 @@ try {
           (url) =>
             url.pathname === path && url.searchParams.get("guild") === guild,
         );
+        // Behind Everything the sheet shuts after the press. A next look
+        // while it is still going would take it for open.
+        if (
+          await page
+            .getByRole("button", { name: "Everything", exact: true })
+            .isVisible()
+        )
+          await page
+            .getByRole("navigation", { name: "Everything", exact: true })
+            .waitFor({ state: "hidden" });
       };
       await body({
         page,
@@ -578,6 +588,7 @@ try {
             // A wide screen lists the team's places once the teams are read.
             if (page.viewportSize().width >= 768)
               await officeBar(page)
+                .locator("a.shell-everything__row")
                 .getByText("People", { exact: true })
                 .waitFor({ state: "attached" });
             const tabs = officeBar(page).locator(
@@ -736,7 +747,7 @@ try {
           await page
             .getByRole("dialog", { name: "Discard changes?" })
             .or(page.getByRole("alertdialog", { name: "Discard changes?" }))
-            .getByRole("button", { name: "Discard", exact: true })
+            .getByRole("button", { name: "Discard changes", exact: true })
             .click();
           await page.waitForURL(
             (url) => url.searchParams.get("guild") === second.id,

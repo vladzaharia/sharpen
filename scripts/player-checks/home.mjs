@@ -168,7 +168,7 @@ export default async function ({ browser, origin, output }) {
         scheduleSharpening: true,
       },
     });
-    await main.getByRole("heading", { name: "Coming up" }).waitFor();
+    await main.getByRole("heading", { name: "Upcoming" }).waitFor();
     const line = main.locator(".calendar-schedule__day").first();
     await line.waitFor();
     await page.waitForFunction(
@@ -242,7 +242,7 @@ async function answers(browser, origin) {
   // Out of a published lineup is asked first, and staying in sends nothing.
   const ask = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   await press("Maybe");
-  await ask.getByText("Your spot opens up: Line 2, left wing.").waitFor();
+  await ask.getByText("Your spot on Line 2 opens up.").waitFor();
   await ask.getByRole("button", { name: "Keep spot" }).click();
   await ask.waitFor({ state: "detached" });
   assert.equal(state.actions.length, 0, "nothing is sent before the yes");
@@ -537,7 +537,9 @@ async function reads(browser, origin) {
   const failed = await open(browser, origin, 390, {
     mock: { homeFail: true },
   });
-  await failed.main.getByText("Couldn’t load that.").waitFor();
+  await failed.main
+    .getByRole("heading", { name: "Couldn’t load your games" })
+    .waitFor();
   failed.state.homeFail = false;
   await failed.main.getByRole("button", { name: "Try again" }).click();
   await failed.main.getByText("Running late", { exact: true }).waitFor();

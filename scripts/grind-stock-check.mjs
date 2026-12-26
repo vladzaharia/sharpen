@@ -128,7 +128,11 @@ export async function checkGrindStock({
   assert.equal(writes.length, before);
   // A typed count is asked about before it is thrown away.
   await page.goBack();
-  await by("button", "Discard", by("dialog", "Discard changes?")).click();
+  await by(
+    "button",
+    "Discard changes",
+    by("dialog", "Discard changes?"),
+  ).click();
   await adjust.waitFor({ state: "hidden" });
 
   await by("button", "Ring history").click();
@@ -192,9 +196,11 @@ export async function checkGrindStock({
     route.fulfill({ status: 503, json: { error: "Still saving." } }),
   );
   await record.press("Enter");
-  // Read out, and the pressed button is still the one to press again.
+  // Read out: the refusal takes the focus, and the button to press again is next.
   await said.getByText("Still saving.").waitFor();
+  await said.and(page.locator(":focus")).waitFor();
   const again = by("button", "Try again", usage);
+  await page.keyboard.press("Tab");
   await again.and(page.locator(":focus")).waitFor();
   const attempt = writes.at(-1);
   assert.equal(attempt.generation, low.generation);
@@ -229,7 +235,9 @@ export async function checkGrindStock({
   held.resolve();
   await replace.getByRole("alert").getByText("Still saving.").waitFor();
   assert.equal(writes.length, sent + 1);
-  await confirm.and(page.locator(":focus:not([aria-disabled])")).waitFor();
+  // The refusal takes the focus, and the question's button can be pressed again.
+  await replace.getByRole("alert").and(page.locator(":focus")).waitFor();
+  await confirm.and(page.locator(":not([aria-disabled])")).waitFor();
   await by("button", "Keep ring", replace).click();
   await replace.waitFor({ state: "hidden" });
 
@@ -267,7 +275,7 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   const stock = structuredClone(dashboard.hollows);
   await page.reload();
 
-  const search = by("searchbox", "Search requests");
+  const search = by("searchbox", "Find a request");
   const actions = page.getByRole("button", { name: /^Actions for / });
   const actionsFor = (request) =>
     page.getByRole("button", {

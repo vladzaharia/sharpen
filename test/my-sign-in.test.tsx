@@ -308,6 +308,6 @@ describe("dialogs", () => {
     expect(out).toContain(
       "You can’t sign in with skater@example.com until you add it again.",
     );
-    expect(out.indexOf("Cancel")).toBeLessThan(out.indexOf(">Remove<"));
+    expect(out.indexOf("Cancel")).toBeLessThan(out.indexOf(">Remove email<"));
   });
 });

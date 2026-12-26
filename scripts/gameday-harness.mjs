@@ -1323,7 +1323,10 @@ export const guide = async (t, name) => {
         ) &&
         getComputedStyle(node).position !== "fixed"
       )
-        wide.push(`${node.tagName}.${node.className}`);
+        // Which one of many: its parent and how far it reaches.
+        wide.push(
+          `${node.tagName}.${node.className} in ${node.parentElement?.className} to ${Math.round(box.right)}`,
+        );
       if (
         getComputedStyle(node).boxShadow !== "none" &&
         // An inset ring draws a border, as the kit's jersey disc does: only a cast shadow counts.

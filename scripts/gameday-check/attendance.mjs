@@ -150,7 +150,6 @@ export async function run(h, size) {
     const p = t.page;
     await p.goto(url("/g1"));
     await button(p, "Find player").click();
-    await p.getByLabel("Name or number").fill("#19");
     await button(p, /Kim Lee/).click();
     const chosen = h.layer(t, "Kim Lee");
     await button(chosen, "Here").click();

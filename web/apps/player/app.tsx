@@ -28,7 +28,7 @@ import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
 import { Crest, clubCrest } from "../../brand";
-import { profileQuery } from "../../client";
+import { appsQuery, profileQuery } from "../../client";
 import { appWindow } from "../../hosts";
 import { useFill } from "../../offline/fill";
 import { figureOf, inGoal, lineOf } from "../../parts/season/log";
@@ -56,12 +56,13 @@ import { headerOf } from "./header";
 import { PlayerIdentity, usePlayerIdentity } from "./identity";
 import { strideJobs } from "./jobs";
 import { useJobsRead, useKept } from "./next/data";
+import { dayWord, timeParts } from "./next/words";
 import { strideFacts } from "./notices";
 import { useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
 import { usePreferredTeam } from "./preferred-team";
-import { opponentTeam, relativeDay } from "./shared";
+import { opponentTeam } from "./shared";
 import { strideSides } from "./sides";
 
 const TripPage = lazy(() => import("../device/trip"));
@@ -148,6 +149,15 @@ export function StrideFrame() {
           : undefined,
     [known, teamOn, identity.error, saved.data],
   );
+  // Once the read has failed, the list of apps says who this is. Not before: the
+  // header would name the server and then the team.
+  const apps = useQuery({ ...appsQuery(), enabled: false }).data;
+  const listed =
+    header || !identity.isError
+      ? undefined
+      : apps?.apps
+          .find((app) => app.id === "player")
+          ?.servers.find((item) => item.guildId === guild);
   const current = useSearch({ strict: false });
   // The trip has a page of its own under the address that phones and tests know.
   const phone = usePhone();
@@ -216,6 +226,9 @@ export function StrideFrame() {
         shown ??
         (memberships.length === 1 ? memberships[0] : undefined) ??
         (server && { name: server.name, logo: server.icon }));
+  // Where the team cannot be read the server stands for it, as in the other apps.
+  const standing =
+    named ?? (listed && { name: listed.name, logo: listed.icon });
 
   // Discord's own parameters stay with every link inside its window.
   const kept = JSON.stringify(scopedSearch(current, guild));
@@ -272,7 +285,7 @@ export function StrideFrame() {
           team: teamOn,
           phone: installed("player"),
           when: (row) =>
-            relativeDay(row.startsAt, read?.now ?? row.startsAt, row.timeZone),
+            `${dayWord(row.startsAt, read?.now ?? row.startsAt, row.timeZone)} ${timeParts(row.startsAt, row.timeZone).time}`,
         },
         level,
       ),
@@ -325,18 +338,21 @@ export function StrideFrame() {
       jobs={jobs}
       bar={bar}
       teams={crests}
-      viewer={{ name: header?.name, number }}
+      viewer={{
+        name: header?.name ?? listed?.identity?.name,
+        number: number ?? listed?.identity?.number,
+      }}
       where={
-        named && {
-          name: named.name,
-          sign: <Crest team={clubCrest(named)} size={28} decorative />,
+        standing && {
+          name: standing.name,
+          sign: <Crest team={clubCrest(standing)} size={28} decorative />,
         }
       }
       tools={
         teamOn && me?.gameDay && !appWindow()
           ? [
               {
-                name: APP_NAMES.gameday,
+                name: `Open in ${APP_NAMES.gameday}`,
                 word: APP_NAMES.gameday,
                 sign: <AppMark app="gameday" />,
                 to: link("/apps/gameday"),

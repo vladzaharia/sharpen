@@ -508,7 +508,7 @@ export default async function check({ browser, origin, output }) {
     // Next: the announcement of the game and what comes after it.
     await onNext.dot.click();
     await onNext.shows(notice.text);
-    assert.match(await onNext.said.textContent(), /Sam Ortiz · 11:59\s*AM\sPT/);
+    assert.match(await onNext.said.textContent(), /Sam Ortiz, 11:59\s*AM\sPT/);
     await onNext.sheet.getByText("1 more", { exact: true }).waitFor();
     await onNext.sheet.getByText("Team breakfast").first().waitFor();
     assert.match(await onNext.sheet.textContent(), /11:35\s*PM/);

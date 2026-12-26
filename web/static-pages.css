@@ -1,0 +1,57 @@
+@layer components {
+  .button--discord {
+    background: #5865f2;
+    color: #fff;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .button--discord {
+      transition: background-color var(--motion-veil);
+    }
+  }
+  @media (hover: hover) {
+    .button--discord:hover {
+      background: #4752c4;
+    }
+  }
+}
+@layer features {
+  @media (forced-colors: active) {
+    /* Keep only the mark on its paired ground. The surrounding link and
+       focus ring still follow the person's contrast palette. */
+    img[src^="/app-icons/"][src$="/snow.svg"] {
+      forced-color-adjust: none;
+      background: var(--bar);
+    }
+    img[src^="/app-icons/"][src$="/ink.svg"] {
+      forced-color-adjust: none;
+      background: var(--snow);
+    }
+  }
+  /* Home, sign-in, account and recovery share one wardrobe and one action column. */
+  .access-page > .skip-link:focus-visible {
+    inset-block-start: max(6px, env(safe-area-inset-top));
+    inset-inline-start: max(6px, env(safe-area-inset-left));
+    min-block-size: var(--control-height);
+    border-radius: var(--radius-control);
+  }
+  .site-top {
+    background: var(--background);
+    border-block-end: 1px solid var(--line);
+  }
+  .site-lockup {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-block-size: var(--control-height);
+    border-radius: var(--radius-control);
+    text-decoration: none;
+    font-family: var(--heading);
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .site-lockup > img {
+    inline-size: 2rem;
+    block-size: 2rem;
+  }
+}

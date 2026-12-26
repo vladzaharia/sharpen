@@ -25,7 +25,7 @@ import {
 } from "./line-change.js";
 import { grab, type Motion, move, unseen, volumeOf } from "./motion.js";
 import { type Paint, paintProps } from "./paint.js";
-import { givePosters } from "./poster.js";
+import { givePosters, posterGave } from "./poster.js";
 import {
   type Form,
   follow,
@@ -529,10 +529,11 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     const { open } = this.state;
     const item = root && open !== null && block(root, open);
     if (!root || !item) return;
+    const gave = posterGave(item);
     givePosters(item, 0);
     const over =
       root.offsetHeight - Number.parseFloat(getComputedStyle(root).minHeight);
-    if (over > 0) givePosters(item, over);
+    if (over > 0) givePosters(item, over, gave);
   }
 
   /** What had the focus keeps it. When it is gone, the line of the open job

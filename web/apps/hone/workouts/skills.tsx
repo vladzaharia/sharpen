@@ -205,7 +205,7 @@ export function Skills(room: Browse & Ice) {
         }
       >
         <Seek
-          label="Search skills"
+          label="Find a skill"
           {...{ filters, filter, count: used(filters, room.role) }}
           more={() => ask(true)}
         />

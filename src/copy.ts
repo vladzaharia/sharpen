@@ -205,8 +205,8 @@ export const FIELD_LABELS = {
   messages: "Messages",
   area: "Area",
   follow: "Rinks",
-  channelId: "Stick and Puck channel",
-  dropInChannelId: "Drop-in channel",
+  channelId: "Stick and Puck",
+  dropInChannelId: "Drop-in",
   groups: "Also post",
   postDay: "Post day",
   postHour: "Post time",
@@ -325,11 +325,11 @@ export const SLOT_COPY = {
     receives: "Season and schedule problems",
   },
   "stick-puck.schedule": {
-    label: "Stick and Puck channel",
+    label: "Stick and Puck",
     receives: "The weekly Stick and Puck post",
   },
   "stick-puck.dropIn": {
-    label: "Drop-in channel",
+    label: "Drop-in",
     receives: "The weekly Drop-in post",
   },
 } as const;
@@ -1155,11 +1155,11 @@ export const dutyWords = {
   head: (when: string) => `Duties ${when}`,
   nobody: (duty: string, when: string) => `Nobody has the ${duty} ${when}`,
   who: {
-    beer: "Who brings the beer?",
-    pucks: "Who brings the pucks?",
-    water: "Who brings the water?",
-    snacks: "Who brings the snacks?",
-    laundry: "Who does the laundry?",
+    beer: "Who has beer?",
+    pucks: "Who has pucks?",
+    water: "Who has water?",
+    snacks: "Who has snacks?",
+    laundry: "Who has laundry?",
     scorekeeper: "Who keeps score?",
   },
   change: (duties: string[]) =>
@@ -1170,10 +1170,27 @@ export const dutyWords = {
   set: (duty: string) => `${duty} set`,
   left: (duty: string) => `${duty} left open`,
 };
+/** A rulebook's stored "rev 9/15/2026" as every other date is written. */
+export const editionWords = (label: string) =>
+  label.replace(
+    /\brev (\d{1,2})\/(\d{1,2})\/(\d{4})\b/,
+    (_, month, day, year) =>
+      `${dateLabel(`${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`, null)}, ${year}`,
+  );
+/** The question an open duty asks, the same in Rally and Discord. */
+export const dutyQuestion = (duty: string) =>
+  dutyWords.who[duty as keyof typeof dutyWords.who] ?? `Who has ${duty}?`;
+/** "Wing, center": positions as a sentence says them. */
+export const positionsSaid = (positions: (keyof typeof POSITION_NAMES)[]) => {
+  const words = positions
+    .map((position) => POSITION_NAMES[position])
+    .join(", ")
+    .toLowerCase();
+  return words && words[0]?.toUpperCase() + words.slice(1);
+};
 export const WAITLIST = "Waitlist";
 export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
-export const SUB_LIST = "Sub list";
 export const NO_PUBLISHED_SPOT = "No published spot";
 /** A second goalie, asked while the first has not answered. */
 export const askToo = (name: string) => `Ask ${name} too`;
@@ -1235,8 +1252,8 @@ export function subAudience(
   compact = false,
 ) {
   const group = scope === "teams" ? "who list you as a sub" : "on this server";
-  if (compact) return `For captains and alternates ${group}`;
-  const audience = `Captains and alternates ${group}`;
+  if (compact) return `For Captains and Alternates ${group}`;
+  const audience = `Captains and Alternates ${group}`;
   return active
     ? `${audience} can see your availability.`
     : `${audience} will see your availability if you share it.`;
@@ -1744,7 +1761,6 @@ export const NEEDS_SIGNAL = "Needs a signal";
 export const SIGNALS_TITLE = "Signals";
 export const HIDE_NAMES = "Hide names";
 export const SHOW_NAME = "Show name";
-export const RULES_ALL_TOPICS = "All";
 export const rulesPublishTitle = (revision: string) => `Publish ${revision}?`;
 /** A rule topic as a heading or chip. */
 const topicLabels: Readonly<Record<string, string>> = {
@@ -1765,7 +1781,6 @@ export const RULES_RESTORE = "Restore";
 export const RULES_EDIT = "Edit";
 export const RULES_SAVE = "Save";
 export const RULES_CLEAR = "Clear";
-export const RULES_TOPIC = "Topic";
 export const RULES_NONE = "No rules yet.";
 export const RULES_OFFLINE = "No signal.";
 export const RULES_FAILED = "Couldn’t do that. Try again.";
@@ -2164,6 +2179,7 @@ export const JOIN_ENDED = {
 export type SceneName =
   | "missing"
   | "broke"
+  | "unread"
   | "down"
   | "limited"
   | "update"
@@ -2191,6 +2207,12 @@ export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
     line: "The stick went with it.",
     action: "Try again",
     press: "Tape the stick",
+  },
+  unread: {
+    title: ["Couldn’t", "load"],
+    line: "",
+    action: "Try again",
+    press: "Put the cage on",
   },
   down: {
     title: ["Sharpen", "is down"],
@@ -2515,7 +2537,7 @@ export const suspTeamLead = (team: string | undefined, said: string) =>
     : `${said.slice(0, 1).toUpperCase()}${said.slice(1)}`;
 const suspFor = (games: number | null) =>
   games === null
-    ? "until the league rules"
+    ? "until the league decides"
     : `for ${games} ${games === 1 ? "game" : "games"}`;
 export const suspYouAre = (games: number | null) =>
   `you are suspended ${suspFor(games)}`;
@@ -2530,8 +2552,6 @@ export const suspPractice = (day: string) => `practice ${day}`;
 export const SUSP_BACK_ON = "Back on";
 export const SUSP_OUT = "Out";
 export const SUSP_FOR = "For";
-export const SUSP_APPEAL = "Appeal";
-export const suspUntil = (day: string) => `until ${day}`;
 export const suspAppealNoted = "your appeal is noted";
 export const suspStands = (seen: string, many: boolean) =>
   `The suspension stands until the league decides${seen ? `. ${seen} ${many ? "see" : "sees"} that you sent one` : ""}`;
@@ -2560,7 +2580,7 @@ export const suspPenaltyAt = (
 ) => [what, period, clock, game].filter(Boolean).join(", ");
 export const suspIsOut = (who: string) => `${who} is out`;
 export const SUSP_BY_GAMES = "For a number of games";
-export const SUSP_BY_LEAGUE = "Until the league rules";
+export const SUSP_BY_LEAGUE = "Until the league decides";
 export const SUSP_DECIDED_ON = "Decided on";
 export const suspPutAway = (who: string) => `Put it away: ${who}'s suspension`;
 export const suspWhyPlays = (who: string) => `Why does ${who} play?`;

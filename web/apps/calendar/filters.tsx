@@ -1,4 +1,4 @@
-import { PartyPopper } from "lucide-react";
+import { IceSkate, PartyPopper } from "lucide-react";
 import { type ReactElement, useContext, useState } from "react";
 import {
   Button,
@@ -8,6 +8,7 @@ import {
   Empty,
   Field,
   Group,
+  SearchField,
 } from "../../../packages/ui/src";
 import { Slab, type SlabOption } from "../../../packages/ui/src/slab";
 import { CALENDAR_ICE_NAMES } from "../../../src/copy";
@@ -28,7 +29,7 @@ import {
   listedRinks,
   visibleRinks,
 } from "./selection";
-import { Cone, GoalNet, Puck, Stick, Stone } from "./signs";
+import { Cone, GoalNet, Puck, Stick } from "./signs";
 import { Staff, StaffSwitch } from "./staff-switch";
 import { countWords } from "./words";
 
@@ -45,7 +46,7 @@ const WHAT: Record<What, { label: string; sign: ReactElement }> = {
     label: CALENDAR_ICE_NAMES["stick-puck"],
     sign: <Stick size={20} />,
   },
-  sharpening: { label: "Sharpening", sign: <Stone size={20} /> },
+  sharpening: { label: "Sharpening", sign: <IceSkate size={20} aria-hidden /> },
   event: { label: "Team events", sign: <PartyPopper size={20} aria-hidden /> },
 };
 
@@ -180,10 +181,13 @@ export function CalendarFilter({
               apply={update}
             />
           ) : (
-            <ModeSlab
-              value={filters.mode}
-              all={ice.types.length > 0}
-              onChange={(mode) => update({ ...filters, mode })}
+            <Chips
+              label="Reply"
+              options={[{ value: "asks", label: MODES.asks }]}
+              value={filters.mode === "asks" ? ["asks"] : []}
+              onChange={(next) =>
+                update({ ...filters, mode: next.length ? "asks" : "mine" })
+              }
             />
           ))}
         {possible.length > 0 && (
@@ -263,25 +267,6 @@ export function CalendarFilter({
   );
 }
 
-export function ModeSlab({
-  value,
-  all,
-  onChange,
-}: {
-  value: CalendarMode;
-  all: boolean;
-  onChange(mode: CalendarMode): void;
-}) {
-  const options: SlabOption<CalendarMode>[] = [
-    { value: "mine", label: "My plans" },
-    ...(all ? [{ value: "all" as const, label: "All events" }] : []),
-    { value: "asks", label: "No reply" },
-  ];
-  return (
-    <Slab label="Whose" options={options} value={value} onChange={onChange} />
-  );
-}
-
 const toggle = <T,>(values: T[], value: T) =>
   values.includes(value)
     ? values.filter((item) => item !== value)
@@ -346,13 +331,11 @@ function Rinks({
     <Group name="Rinks">
       <fieldset className="calendar-schedule__filter-list" aria-label="Rinks">
         <div className="calendar-schedule__filter-search">
-          <Field label="Search rinks">
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </Field>
+          <SearchField
+            label="Find a rink"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
           {regions.length > 0 && (
             <Field label="Region">
               <select

@@ -230,7 +230,10 @@ describe("same game in Discord and Rally", () => {
     const sql = { exec: () => ({ toArray: () => [] }) };
     Object.assign(c, {
       actor,
-      context: { i: {}, core: { storage: { sql } } },
+      context: {
+        i: {},
+        core: { storage: { sql, kv: { get: () => undefined } } },
+      },
       data: { ...d, now: 250, name: "Otters", hone: true, plus: true },
     });
     return JSON.stringify(discordPrep(c).data);

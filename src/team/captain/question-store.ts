@@ -1,5 +1,6 @@
 /** The Captain's questions to the team and the answers: one answer a person, closed once, gone after 90 days. */
 
+import { dayAndTime } from "../../core/game-clock";
 import { onGameMerged } from "../league/game-merged";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -21,11 +22,11 @@ export type Question = {
   ends_at: number | null;
 };
 
-export const openUntil = (question: Question) =>
+export const openUntil = (question: Question, timeZone?: string) =>
   question.at_drop
     ? "Open until puck drop"
     : question.until_at
-      ? `Open until <t:${question.until_at}:f>`
+      ? `Open until ${dayAndTime(question.until_at, Date.now() / 1000, timeZone, "context")}`
       : "";
 
 export const questionPostId = (id: string) => `question:${id}`;

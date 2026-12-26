@@ -334,7 +334,7 @@ export function Editor(props: Props) {
             title="Remove exercise?"
             busy={busy}
             tone="danger"
-            confirm="Remove"
+            confirm="Remove exercise"
             onClose={close}
             onConfirm={async () => {
               if (await apply({ move: "remove", exercise: line.id })) close();
@@ -379,7 +379,7 @@ export function Editor(props: Props) {
         <ConfirmDialog
           title="Discard changes?"
           tone="danger"
-          confirm="Discard"
+          confirm="Discard changes"
           busy={busy}
           onClose={close}
           onConfirm={back}

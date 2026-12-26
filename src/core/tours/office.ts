@@ -83,7 +83,7 @@ export const OFFICE_TOURS: readonly TourDescriptor[] = [
         anchor: "office-team-ranks",
         kind: "point",
         title: "Team leaders",
-        body: "Captain and alternate roles apply only to members’ own teams.",
+        body: "Captain and Alternate roles apply only to members’ own teams.",
       },
       {
         route: "/teams",

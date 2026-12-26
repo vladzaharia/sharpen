@@ -10,14 +10,14 @@ import {
 import {
   CalendarPlus,
   Camera,
+  DoorOpen,
   History,
   QrCode,
   RefreshCw,
   ScanLine,
-  UserPlus,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Action, Button } from "../../../packages/ui/src";
+import { Action, Button, Pending } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { passes, WALK_IN } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
@@ -45,7 +45,7 @@ import {
   useWorkspace,
 } from "../../workspace";
 import { rememberRun, runKey, storedRun } from "../run";
-import { inches } from "./bench/art";
+import { BrokenWheel, inches } from "./bench/art";
 import { Glove } from "./bench/pair";
 import { SessionTask, Way } from "./bench/sessions";
 import { Bare, BenchState, Fault } from "./bench/state";
@@ -177,7 +177,7 @@ export function Scanner() {
           </Bare>
         </BenchState>
       );
-    if (!events.error) return <LoadingBench />;
+    if (!events.error) return <Pending page name="Session" />;
     return (
       <FailedBench
         error={events.error}
@@ -203,21 +203,6 @@ const MAIN = buttonClass(
   "grind-bench__done",
 );
 
-function LoadingBench({ name = "Session" }: { name?: string }) {
-  return (
-    <BenchState name={name}>
-      <span className="sr-only" role="status">
-        Loading
-      </span>
-      <Bare skate="ghost">
-        <Button variant="primary" size="big" wide disabled>
-          {WALK_IN}
-        </Button>
-      </Bare>
-    </BenchState>
-  );
-}
-
 function FailedBench({
   name = "Session",
   error,
@@ -236,7 +221,7 @@ function FailedBench({
   return (
     <BenchState name={name}>
       {said && <Fault said={said} />}
-      <Bare lines={["Couldn’t load the bench"]}>
+      <Bare lines={["Couldn’t load the bench"]} drawing={<BrokenWheel />}>
         {denied && signIn ? (
           <a className={MAIN} href={signIn}>
             Sign in
@@ -364,7 +349,7 @@ function NoSession({
           )}
           <Glove>
             {gone && (
-              <Way to={grindPaths.walkIn} search={kept} sign={UserPlus}>
+              <Way to={grindPaths.walkIn} search={kept} sign={DoorOpen}>
                 {WALK_IN}
               </Way>
             )}
@@ -663,7 +648,7 @@ function WorkSurface({
             onSwitch={() => chooseSessions()}
           />
         ) : (
-          <LoadingBench name={event.description} />
+          <Pending page name={event.description ?? "Session"} />
         )}
         {chooser}
       </>

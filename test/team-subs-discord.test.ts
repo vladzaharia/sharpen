@@ -240,7 +240,7 @@ describe("Find sub", () => {
     expect(text(reply)).not.toContain("tm:game:g1:find-sub");
   });
 
-  it("a Captain sees Find sub, Find goalie and Sub list in the game's Subs part, a player is refused it", async () => {
+  it("a Captain sees Find sub, Find goalie and Subs in the game's Subs part, a player is refused it", async () => {
     allowNoControl();
     await seed();
     const mine = text(await send(click("tm:game:g1:part", captain, ["subs"])));

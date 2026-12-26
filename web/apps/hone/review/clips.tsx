@@ -58,7 +58,7 @@ class PlaybackError extends Error {
   constructor(readonly code: "load" | "format") {
     super(
       code === "load"
-        ? "Couldn’t load this clip."
+        ? "Couldn’t load this clip"
         : "This clip can’t play on this device.",
     );
     this.name = "PlaybackError";

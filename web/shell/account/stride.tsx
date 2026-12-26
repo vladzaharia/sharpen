@@ -114,7 +114,7 @@ export function PlayerAccount({
         });
       }}
     >
-      {onRetry && <Lost what="Couldn’t load teams." onRetry={onRetry} />}
+      {onRetry && <Lost what="Couldn’t load teams" onRetry={onRetry} />}
       {registered === false && (
         <Link
           className="shell-account__stripe"

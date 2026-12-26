@@ -74,7 +74,7 @@ export function grindPlaces(
         words: "print batch revoke editor download",
       },
       {
-        ...entry(signFor("sessions"), "Sessions", link(grindPaths.sessions)),
+        ...entry(signFor("calendar"), "Sessions", link(grindPaths.sessions)),
         words: "schedule repeat import upcoming past complete correct",
         also: [grindPaths.history, grindPaths.schedule, grindPaths.import],
       },

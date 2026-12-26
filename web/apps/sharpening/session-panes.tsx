@@ -26,7 +26,8 @@ import {
 } from "../../../src/session-state";
 import type { Dashboard } from "../../client";
 import { grindPaths, routePaths } from "../../routes";
-import { Button, Field, Form, Notice, Options } from "../../ui";
+import { ServerList } from "../../shell/pick-server";
+import { Button, Field, Form, Notice } from "../../ui";
 import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
 import { PageSheet, PageTools } from "../page-actions";
 import { cancels, dayName, sharpened } from "./session-facts";
@@ -455,19 +456,6 @@ export function EditPane({
   );
 }
 
-function Named({
-  session,
-  now,
-  zone,
-}: Omit<Common, "data" | "busy"> & { session: Session }) {
-  return (
-    <p className="grind-sessions__named">
-      <strong>{session.description}</strong>
-      {dayName(session.startsAt, now, zone)}, {clock(session.startsAt, zone)}
-    </p>
-  );
-}
-
 export function CancelDialog({
   data,
   session,
@@ -489,7 +477,7 @@ export function CancelDialog({
   const channel = data.channels.find((item) => item.id === session.channelId);
   return (
     <ConfirmDialog
-      title="Cancel session?"
+      title={`Cancel ${session.description}?`}
       confirm={
         gone.sessions > 1
           ? `Cancel ${counted(gone.sessions, "session")}`
@@ -510,7 +498,10 @@ export function CancelDialog({
       }
     >
       <div className="grind-sessions__cancel">
-        <Named session={session} now={now} zone={zone} />
+        <p className="grind-sessions__named">
+          {dayName(session.startsAt, now, zone)},{" "}
+          {clock(session.startsAt, zone)}
+        </p>
         {session.seriesId && sessionStatus(session, now) === "scheduled" && (
           <Slab
             label="Sessions to cancel"
@@ -597,19 +588,16 @@ export function ChannelPane({
         <p>
           {session.description}, {dayName(session.startsAt, now, zone)}
         </p>
-        <Field label="Channel">
-          <Options
-            name="channelId"
-            disabled={busy}
-            options={data.channels
-              .filter((channel) => channel.id !== session.channelId)
-              .map((item) => ({ ...item, name: `#${item.name}` }))}
-            empty="Choose a channel"
-            value={channelId}
-            onChange={(event) => setChannel(event.currentTarget.value)}
-            required
-          />
-        </Field>
+        <ServerList
+          what="channel"
+          label="Channel"
+          rows={data.channels
+            .filter((item) => item.id !== session.channelId)
+            .map((item) => ({ id: item.id, name: `#${item.name}` }))}
+          value={channelId ? [channelId] : []}
+          busy={busy}
+          onChange={([id = ""]) => setChannel(id)}
+        />
         {error && <Refusal>{error.message}</Refusal>}
       </Form>
     </Pane>

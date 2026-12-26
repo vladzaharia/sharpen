@@ -1,6 +1,6 @@
 import { CircleAlert, Plus, Upload } from "lucide-react";
 import { useRef, useState } from "react";
-import { ListRow, Plate, RowList } from "../../../packages/ui/src";
+import { ListRow, Plate, Refusal, RowList } from "../../../packages/ui/src";
 import { JERSEY_SIDES, type JerseyHint } from "../../../src/core/jerseys";
 import { validFilmDetail } from "../../../src/team/film-detail";
 import { filmClock } from "../../../src/team/film-facts";
@@ -8,16 +8,10 @@ import type { Film, Review } from "../../../src/team/film-types";
 import { get } from "../../client";
 import { HockeySweater } from "../../entry-sweater";
 import { appWindow } from "../../hosts";
+import { PersonField } from "../../shell/pick-person";
 import { Task } from "../../shell/side";
 import { plural } from "../../team/format";
-import {
-  Button,
-  ConfirmDialog,
-  Field,
-  Form,
-  SelectField,
-  toast,
-} from "../../ui";
+import { Button, ConfirmDialog, Field, Form, toast } from "../../ui";
 import { PlusMark } from "../hone/mark";
 import { useTeamText } from "../team-text";
 import { filmSeconds } from "./film-time";
@@ -174,6 +168,7 @@ export function FilmEditor({
   const [editing, setEditing] = useState<number>();
   const [asking, setAsking] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const link = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const skaters = game.kind === "scrimmage";
@@ -290,12 +285,7 @@ export function FilmEditor({
   const open = rows.find((row) => row.key === editing);
   const stale = revision !== game.revision;
   const problem = stale ? "Game changed" : error;
-  const refusal = problem && (
-    <p className="gd-film-problem" role="alert">
-      <CircleAlert size={18} aria-hidden />
-      {problem}
-    </p>
-  );
+  const refusal = problem && <Refusal>{problem}</Refusal>;
   const full = rows.length >= 50;
 
   function reportTask(row: Row) {
@@ -347,7 +337,6 @@ export function FilmEditor({
         // What is typed here is kept by the reports under it.
         unsaved={false}
         onClose={() => setEditing(undefined)}
-        className={error ? "gd-film-task--refused" : undefined}
         footer={
           <>
             {error && refusal}
@@ -377,14 +366,15 @@ export function FilmEditor({
           }}
         >
           <div className={r.url ? undefined : "gd-film-who"}>
-            <SelectField
+            <PersonField
               label={r.url ? `Player ${jerseyOf(r)}`.trim() : "Player"}
               empty="Choose player"
               value={row.personId}
-              onValueChange={(personId) => update(row.key, { personId })}
-              options={game.people.map((p) => ({
-                value: p.id,
-                label: p.number ? `${p.name} · #${p.number}` : p.name,
+              onChange={(personId) => update(row.key, { personId })}
+              people={game.people.map((p) => ({
+                id: p.id,
+                name: p.name,
+                number: p.number,
               }))}
             />
             {!r.url && number(fields[0])}
@@ -419,7 +409,6 @@ export function FilmEditor({
       busy={busy}
       onClose={close}
       over={open && reportTask(open)}
-      className={problem ? "gd-film-task--refused" : undefined}
       footer={
         <>
           {refusal}
@@ -447,7 +436,7 @@ export function FilmEditor({
       {asking && (
         <ConfirmDialog
           title="Discard changes?"
-          confirm="Discard"
+          confirm="Discard changes"
           tone="danger"
           onClose={() => setAsking(false)}
           onConfirm={refresh}
@@ -553,6 +542,7 @@ export function FilmEditor({
           <div className="gd-film-link">
             <Field label="Scrimmage report link">
               <input
+                ref={link}
                 type="url"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -562,8 +552,16 @@ export function FilmEditor({
             </Field>
             <Button
               aria-label="Import report"
-              disabled={!online || busy || !source.trim()}
-              onClick={() => void importLink()}
+              disabled={!online || busy}
+              onClick={() => {
+                // Required for the import alone: the reports save without a link.
+                const field = link.current;
+                if (!field) return;
+                field.required = true;
+                const filled = field.reportValidity();
+                field.required = false;
+                if (filled) void importLink();
+              }}
             >
               Import
             </Button>
@@ -587,7 +585,7 @@ export function FilmEditor({
               }}
             />
           </Field>
-          <p className="gd-film-seen">Captains and alternates see this.</p>
+          <p className="gd-film-seen">Captains and Alternates see this.</p>
         </div>
         {game.film?.jerseyColors && (
           <FilmJerseys

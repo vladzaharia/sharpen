@@ -20,7 +20,7 @@
   html {
     background: var(--background);
     color: var(--ink);
-    font: var(--weight-regular) 100% / var(--leading) var(--font-body);
+    font: var(--weight-regular) 100% / var(--leading) var(--body);
     font-variant-numeric: tabular-nums;
     letter-spacing: var(--body-tracking);
     /* A permanent toast allowance can push the top of a large focused
@@ -55,9 +55,10 @@
   :root[data-worn]:not([data-volume="calm"])
     :is(
       .ui-stack__block:not([data-form="shut"])[data-paint="accent"],
-      /* A band keeps the app's own paint, so the header over one does too. */
+      /* A band keeps the app's own paint, and so does the picture of a page that
+         could not load, so the header over one does too. */
       .shell-header__side:where(
-        :not(:root:has(.ui-band[data-paint="accent"]) *)
+        :not(:root:has(:is(.ui-band[data-paint="accent"], .er[data-under])) *)
       )[data-paint="accent"],
       [data-dress]:not([data-form="shut"], [data-dress="trim"]),
       /* The header lies over a dressed surface at the head of the page. */
@@ -133,7 +134,7 @@
   h1,
   h2,
   .display {
-    font-family: var(--font-display);
+    font-family: var(--heading);
     font-weight: var(--display-weight);
     font-stretch: var(--display-width);
     letter-spacing: var(--display-tracking);

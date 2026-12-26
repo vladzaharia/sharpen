@@ -30,7 +30,7 @@ export function StayUntilUp() {
       {question.status === "blocked" && (
         <ConfirmDialog
           title="Stop the upload?"
-          confirm="Leave"
+          confirm="Leave page"
           cancel="Stay"
           tone="danger"
           onConfirm={question.proceed}

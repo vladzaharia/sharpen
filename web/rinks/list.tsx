@@ -103,9 +103,9 @@ export function RinkList({
       <Styles href={styles} />
       <search className="rinks-all__list">
         <SearchField
-          label="Search rinks"
+          label="Find a rink"
           hideLabel
-          placeholder="Search rinks"
+          placeholder="Find a rink"
           value={wanted}
           onChange={(event) => want(event.target.value)}
         />

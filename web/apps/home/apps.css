@@ -39,6 +39,12 @@
   .home-apps[data-look="light"] .shell-door__mark > img {
     opacity: 0;
   }
+  /* On a phone the way back stands in the bar. */
+  @media (max-width: 47.99em) {
+    .home-apps .home-me h1 > a {
+      display: none;
+    }
+  }
   /* My profile as a page of Home: its field runs up behind the header. */
   .home-apps .home-me {
     --head: calc(max(62px, 3rem) + var(--room));
@@ -52,6 +58,22 @@
   }
   .home-apps .home-me .stride-season {
     margin-block-start: 0;
+  }
+  /* The strip hangs by the header's slant: what is written here starts under it. */
+  .home-apps .shell-door[data-strip] .home-me {
+    --head: calc(var(--head-own) + var(--strip, 44px) + 100vw * var(--tan));
+  }
+  /* On a phone the yoke's stitching dips below the strip: the way back clears it. */
+  @media (max-width: 47.99em) {
+    .home-apps .shell-door[data-strip] .home-me {
+      --head: calc(
+        var(--head-own) +
+        var(--strip, 44px) +
+        100vw *
+        var(--tan) +
+        2rem
+      );
+    }
   }
   /* The page is as long as it is: the footer stays under it. */
   .home-apps:has(.home-me) .shell-door {

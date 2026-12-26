@@ -9,7 +9,7 @@ import bot from "../web/generated/bot.html?raw";
 import emojis from "../web/generated/emojis.html?raw";
 import privacy from "../web/generated/privacy.html?raw";
 import terms from "../web/generated/terms.html?raw";
-import styles from "../web/styles.css?raw";
+import styles from "../web/static-pages.css?raw";
 import { expectLogs, outbound } from "./setup";
 
 const origin = "https://sharpen.example";
@@ -131,7 +131,7 @@ describe("static and access pages", () => {
     expect(signIn).toContain("button--discord");
   });
   it("adds no colour or font of its own to the shared styles", () => {
-    const block = styles.slice(styles.indexOf("/* Static and access pages"));
+    const block = styles.slice(styles.indexOf(".site-top"));
     expect(block).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(block).not.toMatch(/font-family:(?!\s*var\()/);
   });

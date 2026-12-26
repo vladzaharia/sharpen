@@ -102,7 +102,7 @@
   }
   .grind-plan__two {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
     gap: 16px 10px;
     align-items: start;
   }
@@ -130,6 +130,9 @@
     font-variant-numeric: tabular-nums;
     white-space: pre-wrap;
     resize: vertical;
+  }
+  .grind-plan__form .grind-rings-page__count > div {
+    flex-wrap: wrap;
   }
   .grind-plan__form .grind-rings-page__count :is(button, input) {
     block-size: var(--control-height, 48px);
@@ -224,72 +227,7 @@
     font: 850 var(--t-lead) / 1.2 var(--heading);
     font-stretch: 80%;
   }
-  .grind-plan__grid {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 3px;
-  }
-  .grind-plan__grid > span {
-    padding: 4px 0 6px;
-    color: var(--muted);
-    font: 600 var(--t-small) / 1 var(--heading);
-    text-align: center;
-  }
-  .grind-plan__grid > button {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 0;
-    min-block-size: 52px;
-    padding: 0;
-    border: 0;
-    border-radius: 6px;
-    background: var(--raised);
-    color: var(--snow);
-    font: 800 1.125rem / 1 var(--heading);
-    font-stretch: 84%;
-    font-variant-numeric: tabular-nums;
-    outline-offset: -3px;
-    cursor: pointer;
-  }
-  .grind-plan__grid > button:nth-of-type(n + 29) {
-    display: none;
-  }
-  .grind-plan__grid > button small {
-    margin-block-start: 2px;
-    font: 600 0.75rem / 1 var(--heading);
-  }
-  .grind-plan__grid > button > span {
-    position: absolute;
-    inset-block-end: 5px;
-    display: flex;
-    gap: 2px;
-  }
-  .grind-plan__grid > button i {
-    inline-size: 12px;
-    block-size: 3px;
-    background: var(--muted);
-  }
-  .grind-plan__grid > button:disabled {
-    background: none;
-    color: var(--muted);
-    opacity: 0.6;
-    cursor: default;
-  }
-  .grind-plan__grid > button[data-today] {
-    box-shadow: inset 0 0 0 2px var(--steel);
-  }
-  .grind-plan__grid > button[data-on] {
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-  .grind-plan__grid > button[data-on] i {
-    background: currentColor;
-  }
   @media (hover: hover) {
-    .grind-plan__grid > button:not(:disabled, [data-on]):hover,
     .grind-plan__days button:not([aria-pressed="true"]):hover {
       background: var(--steel);
     }
@@ -485,20 +423,7 @@
       row-gap: 18px;
     }
     .grind-plan__rest {
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: 18px 10px;
-    }
-    .grind-plan__rest > * {
-      grid-column: 1 / -1;
-    }
-    .grind-plan__form:not([data-import]) .grind-plan__rest > .grind-plan__two {
-      grid-column: span 8;
-    }
-    .grind-plan__form:not([data-import])
-      .grind-plan__rest
-      > .grind-plan__two
-      + * {
-      grid-column: span 4;
+      gap: 18px;
     }
     .grind-plan__rest > h2 {
       position: absolute;
@@ -509,9 +434,6 @@
     }
   }
   @media (min-width: 768px) {
-    .grind-plan__grid > button:nth-of-type(n) {
-      display: flex;
-    }
     .grind-plan__foot {
       inset-block-end: 0;
       grid-column: 1 / -1;
@@ -521,11 +443,6 @@
     .grind-plan__foot > div {
       grid-column: 2;
       grid-auto-columns: minmax(132px, auto);
-    }
-  }
-  @media (max-width: 380px) {
-    .grind-plan__grid {
-      gap: 2px;
     }
   }
   @media (prefers-reduced-motion: reduce) {

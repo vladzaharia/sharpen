@@ -1,6 +1,7 @@
 import { env, evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ICE_JERSEY, KIND_NAMES } from "../src/copy";
+import { clock, dayAndTime } from "../src/core/game-clock";
 import { COMPONENTS_V2, messageSize } from "../src/discord-layout";
 import { publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
@@ -266,7 +267,7 @@ it("keeps Going private and optional across both recent session kinds and both a
     );
     expect(page.type).toBe(7);
     expect(page.text).toContain(
-      `<t:${iceNow - 16200}:f> to <t:${iceNow - 15000}:t>`,
+      `${dayAndTime(iceNow - 16200, iceNow, undefined, "context")} to ${clock(iceNow - 15000, undefined, "context")}`,
     );
     expect(page.text.includes("Going")).toBe(staff);
     expect(page.has("Review request")).toBe(true);
@@ -330,7 +331,9 @@ it("opens a goalie clip only after choosing a finished game or practice", async 
     expect(menu.has("Upload goalie clip")).toBe(false);
     const panel = await pick(menu, choose, "Wolves", actor);
     link(panel, "Upload goalie clip", staff, { section: "camera", game: id });
-    expect(panel.text).toContain(`<t:${iceNow - 7200}:f>`);
+    expect(panel.text).toContain(
+      dayAndTime(iceNow - 7200, iceNow, undefined, "context"),
+    );
   }
   expect(await offers(await click(train, peer), peer)).toBe(false);
   const menu = await open();

@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Board, Poster } from "../../../packages/ui/src";
 import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { KEEP_OURS, PENALTY_CLASS_NAMES, USE_LEAGUE } from "../../../src/copy";
 import type { PenaltyLine } from "../../../src/team/penalty-view";
+import { PersonField } from "../../shell/pick-person";
 import { Task } from "../../shell/side";
 import {
   Badge,
@@ -303,8 +304,8 @@ export function Penalties({
       )}
       {removing && (
         <ConfirmDialog
-          title="Remove penalty"
-          confirm="Remove"
+          title={`Remove ${removing.name}’s penalty?`}
+          confirm="Remove penalty"
           cancel="Keep penalty"
           tone="danger"
           onClose={() => setRemoving(null)}
@@ -318,9 +319,7 @@ export function Penalties({
             });
           }}
         >
-          <p>
-            {removing.name} · {detail(removing)}
-          </p>
+          <p>{detail(removing)}</p>
         </ConfirmDialog>
       )}
     </section>
@@ -353,15 +352,11 @@ function AddPenalty({
   const [klass, setKlass] = useState("minor");
   const [period, setPeriod] = useState("");
   const [minutes, setMinutes] = useState("2");
+  const [missing, setMissing] = useState(false);
   const people = game.people.map((item) => ({
-    value: item.id,
-    label: item.name,
-    content: (
-      <span className="logo-name">
-        {item.number ? `#${item.number} ` : ""}
-        {item.name}
-      </span>
-    ),
+    id: item.id,
+    name: item.name,
+    number: item.number,
   }));
   return (
     <Task
@@ -378,6 +373,7 @@ function AddPenalty({
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
+          if (!personId) return setMissing(true);
           const form = new FormData(event.currentTarget);
           const clock = String(form.get("clock") ?? "").trim();
           onSave({
@@ -392,13 +388,13 @@ function AddPenalty({
           });
         }}
       >
-        <SelectField
+        <PersonField
           label="Player"
-          required
           value={personId}
-          onValueChange={setPersonId}
-          options={people}
+          onChange={setPersonId}
+          people={people}
           empty="Choose a player"
+          error={missing && !personId ? "Choose a player" : null}
         />
         <Field label="Infraction">
           <input name="infraction" maxLength={40} />
@@ -457,12 +453,13 @@ function PickClass({
   onClose: () => void;
 }) {
   const [pick, setPick] = useState("");
+  const form = useId();
   return (
     <Task
       title="Class"
       onClose={onClose}
       footer={
-        <Button variant="primary" disabled={!pick} onClick={() => onSave(pick)}>
+        <Button variant="primary" type="submit" form={form}>
           Save class
         </Button>
       }
@@ -471,23 +468,32 @@ function PickClass({
         {row.name}
         {row.infraction ? ` · ${row.infraction}` : ""}
       </p>
-      <fieldset className="work-choice work-choice--list pick-list">
-        <legend className="sr-only">Class</legend>
-        {CLASSES.map((item) => (
-          <label className="work-option" key={item.value}>
-            <input
-              type="radio"
-              name="class"
-              value={item.value}
-              checked={pick === item.value}
-              onChange={() => setPick(item.value)}
-            />
-            <span className="work-option-label">
-              <strong>{item.label}</strong>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <form
+        id={form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave(pick);
+        }}
+      >
+        <fieldset className="work-choice work-choice--list pick-list">
+          <legend className="sr-only">Class</legend>
+          {CLASSES.map((item) => (
+            <label className="work-option" key={item.value}>
+              <input
+                type="radio"
+                name="class"
+                required
+                value={item.value}
+                checked={pick === item.value}
+                onChange={() => setPick(item.value)}
+              />
+              <span className="work-option-label">
+                <strong>{item.label}</strong>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      </form>
     </Task>
   );
 }

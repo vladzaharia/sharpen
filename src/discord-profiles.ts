@@ -98,7 +98,7 @@ export function registrationModal(
         emoji: teamEmoji(t),
       })),
       {
-        label: "Other / Independent",
+        label: "Other team",
         value: "custom",
         default: !profile.team || Boolean(profile.person.team_override),
       },
@@ -140,7 +140,7 @@ export function registrationModal(
                 .setStringSelectMenuComponent(team),
               input(
                 "team_override",
-                "Custom team",
+                "Team name",
                 profile.person.team_override,
                 80,
                 false,
