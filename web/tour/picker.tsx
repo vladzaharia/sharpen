@@ -212,7 +212,11 @@ export default function Guides({
               <ListRow
                 name={TOUR_COPY.write}
                 lead={<Mail aria-hidden />}
-                open={<a href="mailto:support@sharpen.here" />}
+                open={
+                  <ExternalLink href="mailto:support@sharpen.here">
+                    {null}
+                  </ExternalLink>
+                }
               />
               <ListRow
                 name={TOUR_COPY.terms}
