@@ -88,6 +88,8 @@ export type Heading = {
     name: string;
     opponent: string;
     startsAt: number;
+    /** An ice session: nobody was played, so there is no crest. */
+    ice: boolean;
   }[];
   game?: string;
   select?(id: string): void;
@@ -285,7 +287,7 @@ function OtherGames({ heading }: { heading: Heading }) {
               item={game.id}
               lead={
                 <RowLead at={game.startsAt} zone={clubZone()}>
-                  <Crest team={{ name }} size={32} decorative />
+                  {!game.ice && <Crest team={{ name }} size={32} decorative />}
                 </RowLead>
               }
               name={name}

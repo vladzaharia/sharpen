@@ -61,6 +61,7 @@ describe("a game without film", () => {
           name: "Wed Dec 9 · Ice Hogs",
           opponent: "Ice Hogs",
           startsAt: game.startsAt,
+          ice: false,
         },
       ],
       select,
@@ -91,6 +92,11 @@ describe("a game without film", () => {
     expect(html).toContain("list-row__dated");
     expect(html).toContain("list-row__chevron");
     expect(html).toContain("Ice Hogs");
+  });
+  it("gives an ice session no crest", () => {
+    const session = { ...game, sessionId: "s", opponent: "Drop-in · Rink" };
+    expect(page({}, [game])).toContain('class="crest');
+    expect(page({}, [session])).not.toContain('class="crest');
   });
   it("says it as every empty page does", () => {
     const html = page({});

@@ -112,6 +112,7 @@ export function Replays({
           name: title(other),
           opponent: against(other),
           startsAt: other.startsAt,
+          ice: !!other.sessionId,
         })),
     select,
   };
