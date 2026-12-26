@@ -130,7 +130,7 @@ export function isThisYouMessage(
   const us = top.roster_number ? club?.(top.team_id) : undefined;
   const face = us && {
     face: "sweater" as const,
-    alt: `Sweater number ${top.roster_number}`,
+    alt: numbered(top.roster_number ?? ""),
     data: { us, who: sweaterName(top.name), number: top.roster_number },
   };
   return {
@@ -274,6 +274,25 @@ export function matchTick(core: Core) {
 
 type Reply = { type: number; data: Message };
 
+const numbered = (number: string) => `Sweater number ${number}`;
+
+/** The sweater the pressed message showed, when it is the one of this number: this answer carries no file. */
+function sweaterShown(context: TeamContext, number: string | null | undefined) {
+  if (!number) return;
+  const parts = (context.i.message?.components ?? []) as unknown as {
+    type: number;
+    accessory?: { media?: { url?: string }; description?: string };
+  }[];
+  const shown = parts.find(
+    (part) =>
+      part.type === 9 && part.accessory?.description === numbered(number),
+  )?.accessory;
+  const url = shown?.media?.url;
+  return url?.startsWith("https://")
+    ? { type: 11 as const, media: { url }, description: numbered(number) }
+    : undefined;
+}
+
 /** After That's me in a direct message: who they are now, and the next game to answer. */
 function welcome(context: TeamContext, target: string) {
   const sql = context.core.storage.sql;
@@ -281,7 +300,7 @@ function welcome(context: TeamContext, target: string) {
   const team = row ? teamOf(sql, row.team_id) : undefined;
   const next = team ? nextGame(sql, team.id) : undefined;
   const guildId = context.i.data?.custom_id?.split(":")[2] ?? "";
-  return sentence({
+  const said = sentence({
     mark: "link_linked",
     say: `${name(team?.name ?? "Your team")}: you are ${row ? who(row) : "linked"}`,
     note: "Your goals and games come with you",
@@ -299,6 +318,13 @@ function welcome(context: TeamContext, target: string) {
       },
     ] as NonNullable<Message["components"]>,
   });
+  const accessory = sweaterShown(context, row?.roster_number);
+  const [first, ...rest] = said.components ?? [];
+  if (!accessory || first?.type !== 10) return said;
+  return {
+    ...said,
+    components: [{ type: 9, components: [first], accessory }, ...rest],
+  } as Message;
 }
 
 /** The card a server claim or Not Me leaves: the profile again, with the link line updated. */

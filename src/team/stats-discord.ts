@@ -36,12 +36,13 @@ import {
 import { escapeMarkdown, playerGameLink } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
-import { numberOf } from "../people/facts";
-import { pictured } from "../pictures/attach";
+import { namesOf, numberOf } from "../people/facts";
+import { besides, pictured } from "../pictures/attach";
 import { teamClub } from "../pictures/club";
-import { nightPicture } from "../pictures/team";
+import { mvpPicture, nightPicture } from "../pictures/team";
 import type { Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
+import { mvpRow } from "./captain/score";
 import {
   type CardGame,
   GAME_SQL,
@@ -971,6 +972,8 @@ export function gameStatsHandler(context: TeamContext) {
         (me !== null && p.personId === me)),
   );
   const minutes = boxed.reduce((sum, p) => sum + (p.pim ?? 0), 0);
+  const mvp = mvpRow(context.core, game.id)?.person_id;
+  const best = mvp ? namesOf(sql, [mvp]).get(mvp) : undefined;
   const groups = [
     ...(lines.length ? [{ say: "Goals", facts: lines as Fact[] }] : []),
     ...(totals.length ? [{ facts: totals }] : []),
@@ -1013,5 +1016,19 @@ export function gameStatsHandler(context: TeamContext) {
         ),
       ]
     : [];
-  return privateMessage(only(sheetMessage({ say, groups, picks, buttons })));
+  const face = best ? mvpPicture(context.core, game.team_id, mvp) : undefined;
+  const shown = only(
+    besides(
+      sheetMessage({
+        say: best ? `${say}\n${fact("mvp", "MVP", escapeMarkdown(best))}` : say,
+        groups,
+        picks,
+        buttons,
+      }),
+      face,
+    ),
+  );
+  return face && context.core.respond
+    ? context.core.respond(shown)
+    : privateMessage(shown);
 }

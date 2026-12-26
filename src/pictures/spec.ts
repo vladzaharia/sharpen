@@ -125,8 +125,11 @@ export type PictureSpec =
         number?: string;
         /** The front, with the letter a Captain or Alternate wears. */
         letter?: "A" | "C";
+        /** Nobody wears it yet: the word on the dashed one. */
+        open?: string;
       };
     }
+  | { face: "crest"; alt: string; data: { them: PictureClub } }
   | {
       face: "season";
       alt: string;

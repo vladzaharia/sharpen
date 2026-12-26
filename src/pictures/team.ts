@@ -148,6 +148,28 @@ export function nightPicture(
   );
 }
 
+/** The sweater of the MVP, or the one nobody wears before there is one. */
+export function mvpPicture(
+  core: Core,
+  teamId: string,
+  personId?: string | null,
+): PictureSpec | undefined {
+  const us = teamClub(core, teamId);
+  if (!us) return;
+  if (!personId)
+    return {
+      face: "sweater",
+      alt: "No MVP yet",
+      data: { us, open: "MVP" },
+    };
+  const his = worn(core, teamId, personId);
+  return {
+    face: "sweater",
+    alt: `${his.who}'s sweater`,
+    data: { us, ...his },
+  };
+}
+
 /** The front of a sweater with the letter just sewn on. */
 export function letterPicture(
   core: Core,

@@ -14,7 +14,7 @@ import { filled, hole, room, started, time } from "./faces/night";
 import { cancelled, postponed } from "./faces/off";
 import { season } from "./faces/season";
 import { pair, rack, ring, swap, tallied } from "./faces/sharpening";
-import { sweaterBack } from "./faces/sweater";
+import { crest, sweaterBack } from "./faces/sweater";
 import { doneWorkout, drill, exerciseSet, play } from "./faces/training";
 import { week } from "./faces/week";
 import { yours } from "./faces/yours";
@@ -157,6 +157,8 @@ function drawn(
         { ...spec.data, us: club(spec.data.us, logos) },
         spec.alt,
       );
+    case "crest":
+      return crest(club(spec.data.them, logos), spec.alt);
     case "season":
       return season({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
     case "duty":
