@@ -12,7 +12,6 @@ import {
 import type { Env } from "../src/env";
 import type { FilmConfirmation, FilmReservation } from "../src/platform-film";
 import {
-  type BudgetConfig,
   getBudget,
   holdBudget,
   recordBudgetUsage,
@@ -36,21 +35,6 @@ const operator = "100000000000000900";
 const created = Date.parse("2025-01-31T23:59:00-08:00") / 1000;
 const later = created + 3600;
 const directory = () => namespace().getByName("member-directory");
-const config: BudgetConfig = {
-  teamId,
-  month: "2025-01",
-  verified: true,
-  fixedMicros: 0,
-  subscriptionMicros: 0,
-  perGameMicros: 10000,
-  perDownloadMicros: 2000,
-  perFeedHourMicros: 413390,
-  perIngestMicros: 4901,
-  perAttemptMicros: 75000,
-  footageMinutes: 600,
-  downloads: 20,
-  downloadMinutes: 600,
-};
 const withStorage = <T>(fn: (storage: DurableObjectStorage) => T) =>
   runInDurableObject(workshop(), (_, state) => fn(state.storage));
 const ticket = { id: jobId, guildId, teamId };
@@ -70,7 +54,7 @@ function seed(storage: DurableObjectStorage) {
   const { sql } = storage;
   return storage.transactionSync(() => {
     sql.exec("INSERT INTO teams(id,name) VALUES(?, 'Private club')", teamId);
-    const hold = holdBudget(sql, request, created, config);
+    const hold = holdBudget(sql, request, created, true);
     sql.exec(
       `INSERT INTO hone_jobs
       (id,team_id,fixture,level,kind,owner,state,created,updated,starts_at,
@@ -85,7 +69,7 @@ function seed(storage: DurableObjectStorage) {
       created - 86400,
       JSON.stringify(hold),
     );
-    holdBudget(sql, { ...request, jobId: aliasId }, created, config);
+    holdBudget(sql, { ...request, jobId: aliasId }, created, true);
     recordBudgetUsage(
       sql,
       {
@@ -93,7 +77,6 @@ function seed(storage: DurableObjectStorage) {
         jobId,
         actual: {
           ...emptyUsage(),
-          recordingMicros: 12000,
           downloads: 1,
           downloadMinutes: 30,
         },
@@ -140,7 +123,6 @@ describe("analysis reconciliation", () => {
         heldMicros: 0,
         spent: before.held,
         spentMicros: before.heldMicros,
-        remaining: before.remaining,
       });
       expect(getBudget(sql, teamId, later)).toEqual(next);
       expect(jobs(sql, teamId)).toEqual([

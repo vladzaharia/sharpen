@@ -25,13 +25,7 @@ import {
   settleCredits,
 } from "../src/credits/ledger";
 import { platformCredits } from "../src/credits/report";
-import {
-  type BudgetConfig,
-  holdBudget,
-  monthConfig,
-  settleBudget,
-} from "../src/team/coaching/budget";
-import { providerRates } from "../src/team/coaching/budget-pricing";
+import { holdBudget, settleBudget } from "../src/team/coaching/budget";
 import { filmPlans } from "../src/team/coaching/film-limits";
 import { teamModule } from "../src/team/module";
 import { guildId, namespace, userId, workshop } from "./helpers";
@@ -85,7 +79,6 @@ afterEach(() => expect(outbound).not.toHaveBeenCalled());
 it("holds a full month of team and player reviews without a dollar allocation and reconciles each receipt", () =>
   run((sql) => {
     const { teamId } = team;
-    const rates = providerRates(teamId, creditMonth(now));
     const staff = { teamId, userId, now, staff: true };
     const player = { ...staff, staff: false };
     const jobs = [];
@@ -118,7 +111,7 @@ it("holds a full month of team and player reviews without a dollar allocation an
             rankedClips: camera ? 12 : plan.clips,
           },
           now,
-          rates,
+          true,
         );
         expect(quote.clips).toBe(camera ? 12 : plan.clips);
         const who = personal || camera ? player : staff;
@@ -144,15 +137,16 @@ it("holds a full month of team and player reviews without a dollar allocation an
       held: total,
       total: 0,
     });
-    const frozen = monthConfig(sql, teamId, rates.month);
-    if (!frozen) throw new Error("Missing monthly receipt rates.");
-    const costs = (config?: BudgetConfig) =>
-      platformCredits(sql, now, { teamId }, () => config).report?.costs;
+    const costs = (ready: boolean) =>
+      platformCredits(sql, now, { teamId }, ready).report?.costs;
     expect(total).toBeGreaterThan(100_000_000);
-    expect(costs(frozen)).not.toHaveProperty("funding");
-    expect(costs(frozen)).not.toHaveProperty("analysisUnavailable");
-    expect(costs(frozen)).toMatchObject({ priced: false, held: total });
-    expect(costs()).toMatchObject({ analysisUnavailable: true, held: total });
+    expect(costs(true)).not.toHaveProperty("funding");
+    expect(costs(true)).not.toHaveProperty("analysisUnavailable");
+    expect(costs(true)).toMatchObject({ held: total });
+    expect(costs(false)).toMatchObject({
+      analysisUnavailable: true,
+      held: total,
+    });
     for (const jobId of jobs) {
       settleBudget(sql, { teamId, jobId, completed: true }, now);
       settleCredits(sql, teamId, filmReference(jobId), true, now);
@@ -589,11 +583,10 @@ it("reports costs independently of credits, including uploads, failed runs, outs
     expect(report?.players).toHaveLength(2);
     expect(report?.summary).toEqual({ used: 0, reserved: 0, granted: 0 });
     expect(report?.costs).toMatchObject({
-      fixed: 1110,
       staging: 123,
       openai: 2_002_468,
       held: row.totalMicros,
-      total: 2 * row.totalMicros + 1233,
+      total: 2 * row.totalMicros + 123,
     });
     expect(report?.entries[0]).toMatchObject({
       state: "released",
@@ -607,14 +600,10 @@ it("reports costs independently of credits, including uploads, failed runs, outs
     expect(
       platformCredits(sql, now, { teamId: "u" }).report?.costs,
     ).not.toHaveProperty("funding");
-    const historic = platformCredits(
-      sql,
-      now + 1,
-      { teamId: "t", month: "2030-06" },
-      () => {
-        throw new Error("Historical costs must use the original rates.");
-      },
-    );
+    const historic = platformCredits(sql, now + 1, {
+      teamId: "t",
+      month: "2030-06",
+    });
     expect(historic.report?.costs).toEqual(report?.costs);
     const player = { ...me, staff: false, now };
     const goalie = { ...job, ...team, reference: "new", amount: 301 };

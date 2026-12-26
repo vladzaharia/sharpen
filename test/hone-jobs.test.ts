@@ -13,7 +13,6 @@ import { platformCredits } from "../src/credits/report";
 import { InputError } from "../src/errors";
 import { admit, blocks } from "../src/team/coaching/admission";
 import {
-  type BudgetConfig,
   type BudgetQuote,
   debitStaging,
   getBudget,
@@ -46,7 +45,6 @@ import {
   allowances,
   cachePath,
   clipPath,
-  filmRates,
   type Runtime,
   stillsPath,
   uploadPath,
@@ -88,24 +86,7 @@ const captain: CoachingActor = {
   admin: false,
   review: false,
 };
-const rates: BudgetConfig & { guildId: string } = {
-  guildId,
-  teamId: "t",
-  month: "2030-01",
-  verified: true,
-  fixedMicros: 0,
-  subscriptionMicros: 0,
-  perGameMicros: 10_000,
-  perDownloadMicros: 2_000,
-  perFeedHourMicros: 400_000,
-  perIngestMicros: 5_000,
-  perAttemptMicros: 75_000,
-  footageMinutes: 240,
-  downloads: 2,
-  downloadMinutes: 60,
-};
 const runtime: Runtime = {
-  HONE_VIDEO_POLICY: JSON.stringify([rates, { ...rates, teamId: "u" }]),
   HONE_PROCESSING: "on",
   HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
   HONE_LIVEBARN_PASSWORD: "test-only-password",
@@ -198,8 +179,7 @@ function harness(storage: DurableObjectStorage, policy = runtime) {
     if (!dispatch) throw new Error("Expected a running job");
     return dispatch;
   };
-  const budget = (team = "t") =>
-    getBudget(sql, team, now, filmRates(policy, guildId, team, now));
+  const budget = (team = "t") => getBudget(sql, team, now);
   const view = (team = "t") => evidence(sql, team, now, "t-a", true);
   return {
     storage,
@@ -372,7 +352,6 @@ describe("Hone+ video admission", () => {
         total: 1234,
         openai: 1234,
         held: q.totalMicros - 1234,
-        priced: true,
       });
       expect(pending?.entries[0]).toMatchObject({
         state: "reserved",
@@ -604,7 +583,6 @@ describe("Hone+ video admission", () => {
       sql.exec("INSERT INTO server_hone(id,enabled) VALUES(1,0)");
       deny();
       expect(allowances(sql, captain, runtime)).toMatchObject({
-        enabled: false,
         upload: false,
         livebarn: false,
       });
@@ -612,23 +590,13 @@ describe("Hone+ video admission", () => {
       expect(jobs(sql, "t")).toEqual([]);
     }));
 
-  it("requires the processor and key, with optional rates scoped to the exact server, team and month", () =>
+  it("requires the processor and key", () =>
     run(({ sql, estimate, commit }) => {
-      const policy = (...rules: unknown[]) => ({
-        ...runtime,
-        HONE_VIDEO_POLICY: JSON.stringify(rules),
-      });
-      const invalid: Runtime[] = [
+      for (const env of [
         { ...runtime, HONE_PROCESSING: "off" },
         { ...runtime, HONE_OPENAI_API_KEY: "" },
-        { ...runtime, HONE_VIDEO_POLICY: "{" },
-        policy(rates, rates),
-        policy({ ...rates, verified: false }),
-      ];
-      for (const env of invalid) {
-        expect(filmRates(env, guildId, "t", now)).toBeUndefined();
+      ]) {
         expect(allowances(sql, captain, env)).toMatchObject({
-          enabled: false,
           upload: false,
           livebarn: false,
         });
@@ -637,34 +605,22 @@ describe("Hone+ video admission", () => {
           commit(own(), Number.MAX_SAFE_INTEGER, captain, env),
         ).toThrow(InputError);
       }
-      for (const env of [
-        { ...runtime, HONE_VIDEO_POLICY: "" },
-        policy(),
-        policy({ ...rates, guildId: "other" }),
-        policy({ ...rates, teamId: "u" }),
-        policy({ ...rates, month: "2029-12" }),
-      ]) {
-        expect(allowances(sql, captain, env)).toMatchObject({
-          enabled: true,
-          upload: true,
-          livebarn: true,
-          budget: { remaining: null },
-        });
-        expect(estimate(own(), captain, env).quote).toMatchObject({
-          providerMetered: true,
-          clips: 384,
-          downloads: 2,
-          openaiMicros: fullScreen("detailed") + 384 * pair,
-        });
-      }
+      expect(allowances(sql, captain, runtime)).toMatchObject({
+        upload: true,
+        livebarn: true,
+      });
+      expect(estimate(own()).quote).toMatchObject({
+        providerMetered: true,
+        clips: 384,
+        downloads: 2,
+        openaiMicros: fullScreen("detailed") + 384 * pair,
+      });
       const noRecording = {
         ...runtime,
-        HONE_VIDEO_POLICY: "",
         HONE_LIVEBARN_EMAIL: "",
         HONE_LIVEBARN_PASSWORD: "",
       };
       expect(allowances(sql, captain, noRecording)).toMatchObject({
-        enabled: true,
         upload: true,
         livebarn: false,
       });
@@ -727,7 +683,7 @@ describe("Hone+ video admission", () => {
         downloads: 2,
         downloadMinutes: 60,
         footageMinutes: 20,
-        recordingMicros: 14_000,
+        recordingMicros: 0,
       });
       expect(budget().heldMicros).toBe(0);
       expect(() => commit(request, quote.totalMicros - 1)).toThrow(
@@ -752,15 +708,9 @@ describe("Hone+ video admission", () => {
       expect(reservedWake(sql)).toEqual([(now + 60) * 1000]);
     }));
 
-  // Room in the month for several films of the whole rink.
-  const wide = { footageMinutes: 600, downloads: 10, downloadMinutes: 300 };
-  const longFilms = {
-    ...runtime,
-    HONE_VIDEO_POLICY: JSON.stringify([{ ...rates, ...wide }]),
-  };
   it("accepts the whole rink up to its limit and refuses more before anything is held", () =>
     run(({ storage }) => {
-      const { sql, estimate, commit, budget } = harness(storage, longFilms);
+      const { sql, estimate, commit, budget } = harness(storage);
       const last = (minutes: number) =>
         sql.exec(
           "UPDATE games SET starts_at=ends_at-? WHERE id='game'",
@@ -800,7 +750,7 @@ describe("Hone+ video admission", () => {
 
   it("limits a team's film for the month after three searches ran out of time", () =>
     run(({ storage }) => {
-      const h = harness(storage, longFilms);
+      const h = harness(storage);
       const { sql, estimate, reserve, begin, update } = h;
       const last = (minutes: number) =>
         sql.exec(
@@ -853,15 +803,7 @@ describe("Hone+ video admission", () => {
       sql.exec("DELETE FROM hone_jobs");
       expect(() => estimate(own())).toThrow(refused);
       const next = Date.parse("2030-02-01T00:00:00-08:00") / 1000;
-      const february = {
-        ...runtime,
-        HONE_VIDEO_POLICY: JSON.stringify([
-          { ...rates, ...wide, month: "2030-02" },
-        ]),
-      };
-      expect(estimate(own(), { ...captain, now: next }, february).tight).toBe(
-        true,
-      );
+      expect(estimate(own(), { ...captain, now: next }).tight).toBe(true);
     }));
 
   const tooLong =
@@ -915,19 +857,10 @@ describe("Hone+ video admission", () => {
       }),
   );
 
-  it("isolates holds and recording allowances for a shared fixture across teams", () =>
+  it("isolates holds for a shared fixture across teams", () =>
     run(({ sql, reserve, tx, budget }) => {
       const first = reserve(scout()).quote;
-      expect(budget("u")).toMatchObject({
-        heldMicros: 0,
-        remaining: { downloads: 2 },
-      });
-      expect(() =>
-        reserve({
-          ...scout(),
-          fixture: { ...fixture, startsAt: startsAt - 86400 },
-        }),
-      ).toThrowError(expect.objectContaining({ code: "allowance" }));
+      expect(budget("u")).toMatchObject({ heldMicros: 0 });
       const second = reserve(scout(), { ...captain, teamId: "u" }).quote;
       expect(second.duplicate).toBe(false);
       expect(
@@ -947,7 +880,6 @@ describe("Hone+ video admission", () => {
         expect(budget(q.teamId)).toMatchObject({
           scout: { heldMicros: q.totalMicros },
           own: { heldMicros: 0 },
-          remaining: { downloads: 0 },
         });
       }
     }));
@@ -1126,7 +1058,7 @@ describe("Workshop timeline screening", () => {
     expect(filmLimits.deep - filmLimits.medium).toBe(40);
   });
 
-  it("meters upload staging independently of an obsolete provider balance", () =>
+  it("meters upload staging apart from the review hold", () =>
     run(({ sql, tx }) => {
       const start = {
         teamId: "t",
@@ -1137,8 +1069,7 @@ describe("Workshop timeline screening", () => {
       };
       const { action, wide } = screenRates("balanced");
       const batch = action + wide;
-      const previous = { ...rates, openaiMicros: 0, anthropicMicros: 0 };
-      expect(tx(() => debitStaging(sql, start, now, previous))).toBe(7500);
+      expect(tx(() => debitStaging(sql, start, now, true))).toBe(752);
       const q = quoteBudget(
         sql,
         {
@@ -1153,7 +1084,7 @@ describe("Workshop timeline screening", () => {
           profile: "balanced",
         },
         now,
-        previous,
+        true,
       );
       expect(q).toMatchObject({
         clips: 384,
@@ -1161,7 +1092,7 @@ describe("Workshop timeline screening", () => {
         openaiMicros: batch + 384 * pair,
         anthropicMicros: 0,
       });
-      expect(getBudget(sql, "t", now).spentMicros).toBe(7500);
+      expect(getBudget(sql, "t", now).spentMicros).toBe(752);
     }));
 
   it.each(reviews)(
@@ -1295,38 +1226,28 @@ describe("Workshop timeline screening", () => {
       expect(jobs(sql, "t")).toEqual([]);
     }));
 
-  it.each([
-    { openaiMicros: 0 },
-    { fixedMicros: 100_000_000, monthlyLimitMicros: 1 },
-  ])(
-    "keeps the full Deep request and reservation under legacy rate rows (%o)",
-    (legacy) =>
-      run(({ sql, estimate, commit }) => {
-        const env = {
-          ...runtime,
-          HONE_VIDEO_POLICY: JSON.stringify([{ ...rates, ...legacy }]),
-        };
-        const request = scout("deep");
-        const openaiMicros = fullScreen("detailed") + 120 * pair;
-        const totalMicros = 341_501 + openaiMicros;
-        expect(estimate(request, captain, env).quote).toMatchObject({
-          clips: 120,
-          profile: "detailed",
-          openaiMicros,
-          totalMicros,
-        });
-        expect(jobs(sql, "t")).toEqual([]);
-        expect(commit(request, totalMicros, captain, env).quote).toMatchObject({
-          state: "held",
-          clips: 120,
-          openaiMicros,
-          totalMicros,
-        });
-        expect(
-          creditBalance(sql, { teamId: "t", userId: null }, now),
-        ).toMatchObject({ reserved: 7, available: 293 });
-      }),
-  );
+  it("keeps the full Deep request and reservation", () =>
+    run(({ sql, estimate, commit }) => {
+      const request = scout("deep");
+      const openaiMicros = fullScreen("detailed") + 120 * pair;
+      const totalMicros = openaiMicros;
+      expect(estimate(request).quote).toMatchObject({
+        clips: 120,
+        profile: "detailed",
+        openaiMicros,
+        totalMicros,
+      });
+      expect(jobs(sql, "t")).toEqual([]);
+      expect(commit(request, totalMicros).quote).toMatchObject({
+        state: "held",
+        clips: 120,
+        openaiMicros,
+        totalMicros,
+      });
+      expect(
+        creditBalance(sql, { teamId: "t", userId: null }, now),
+      ).toMatchObject({ reserved: 7, available: 293 });
+    }));
 
   it("counts only recorded seconds across gaps and publishes the exact review sample after eviction", async () => {
     const spans = [
@@ -1848,16 +1769,8 @@ describe("Scouting one fixture", () => {
     });
   });
   // Already-launched work settles at the issued rates without the old API key.
-  const priorPolicy = {
-    ...runtime,
-    HONE_VIDEO_POLICY: JSON.stringify([
-      { ...rates, anthropicMicros: 100_000_000 },
-    ]),
-  };
   const runIssued = <T>(fn: (h: ReturnType<typeof harness>) => T) =>
-    runInDurableObject(workshop(), (_, state) =>
-      fn(harness(state.storage, priorPolicy)),
-    );
+    runInDurableObject(workshop(), (_, state) => fn(harness(state.storage)));
 
   function issuedHold(
     h: ReturnType<typeof harness>,
@@ -1911,7 +1824,7 @@ describe("Scouting one fixture", () => {
       clips: 40,
       openaiMicros: 785_000,
       anthropicMicros: 1_440_000,
-      totalMicros: 2_566_501,
+      totalMicros: 2_225_000,
     });
     return { legacy, fresh };
   }
@@ -2261,7 +2174,7 @@ describe("Scouting one fixture", () => {
       expect(held).toMatchObject({
         openaiMicros: 72_000,
         anthropicMicros: 144_000,
-        totalMicros: 328_500,
+        totalMicros: 216_000,
       });
       return held;
     });
@@ -2350,7 +2263,7 @@ describe("Scouting one fixture", () => {
       expect(update(legacy.jobId, done)).toEqual({ state: "complete" });
       expect(budget()).toMatchObject({
         heldMicros: 0,
-        spentMicros: 2_261_501,
+        spentMicros: 1_920_000,
         spent: done.result.usage,
       });
       expect(videoJobs(sql, "t")[0]?.coverage).toStrictEqual(
@@ -2364,7 +2277,7 @@ describe("Scouting one fixture", () => {
         protocol: 3,
         openaiMicros: pair,
         anthropicMicros: 0,
-        totalMicros: 112_500 + pair,
+        totalMicros: pair,
       });
       expect(deep).not.toHaveProperty("screenWindows");
       expect(deep).not.toHaveProperty("profile");
@@ -3032,7 +2945,6 @@ describe("Team film lifecycle", () => {
       expect(budget()).toMatchObject({
         spentMicros: 0,
         heldMicros: 0,
-        remaining: { downloads: 2 },
       });
     }));
 
@@ -3152,17 +3064,7 @@ describe("Team film lifecycle", () => {
     "ends repeated orders with the credits when %s",
     (_, change, back, goalie) =>
       run(({ storage }) => {
-        const { sql, reserve, begin, update } = harness(storage, {
-          ...runtime,
-          HONE_VIDEO_POLICY: JSON.stringify([
-            {
-              ...rates,
-              footageMinutes: 9000,
-              downloads: 900,
-              downloadMinutes: 9000,
-            },
-          ]),
-        });
+        const { sql, reserve, begin, update } = harness(storage);
         const order = () => {
           const q = reserve(own()).quote;
           if (goalie) {
