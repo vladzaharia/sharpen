@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import threading
 import unittest
 from hashlib import sha256
 from pathlib import Path
@@ -234,6 +235,44 @@ class NumberTests(unittest.TestCase):
         self.assertEqual((both.stopped, both.failed, first.forward.call_count), (True, False, 1))
         both.named()
         self.assertEqual(weights.ran(), {"numbers": "a" * 64, "numbers-stopped": "a" * 64})
+
+    def test_a_call_that_hangs_is_left_behind(self) -> None:
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+        second = Mock()
+        second.forward.side_effect = lambda: gate.wait()
+        reader = numbers.Numbers(net(chance(37, 0.99)), second)
+        with patch.object(numbers, "CALL", 0.2):
+            self.assertIsNone(reader.look(PICTURE, [BOX], [BOX]))
+        self.assertTrue(reader.failed)
+
+    def test_reading_never_costs_the_search_its_end(self) -> None:
+        def read(seconds: float) -> numbers.Numbers:
+            clock = [0.0]
+
+            def forward() -> NDArray[np.float32]:
+                clock[0] += seconds
+                return np.tile(chance(37, 0.99), (8, 1))
+
+            second = Mock()
+            second.forward.side_effect = forward
+            first = Mock()
+            first.forward.return_value = np.tile(chance(37, 0.99), (8, 1))
+            reader = numbers.Numbers(first, second)
+            with patch.object(numbers, "time", Mock(monotonic=lambda: clock[0])):
+                for i in range(300):
+                    reader.at = i / 5
+                    reader.look(PICTURE.copy(), [BOX], [BOX])
+                    reader.searched(i / 5, 600)
+            return reader
+
+        self.addCleanup(numbers.finish_by, numbers.math.inf)
+        numbers.finish_by(1000)
+        quick = read(0.01)
+        self.assertEqual((quick.stopped, quick.read_upto()), (False, None))
+        slow = read(5)
+        self.assertTrue(slow.stopped)
+        self.assertAlmostEqual(slow.read_upto() or 0, 10.2)
 
     def test_a_rested_skater_is_still_read_for_the_review(self) -> None:
         both = numbers.Numbers(net(chance(37, 0.999)), net(chance(37, 0.999)))

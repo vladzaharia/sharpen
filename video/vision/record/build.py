@@ -71,10 +71,15 @@ def build(
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
+    of["read"] is the film second up to which numbers were read, where reading
+    ended early. Only the shifts carry it.
+
     reads are every number reading, for the shifts, and are never written. closed
     are the paths of forgotten players: no number may reach them. blind are the
     spans of film with no places. check raises when the time is used up.
     """
+    of = dict(of)
+    read = {"read": of.pop("read")} if "read" in of else {}
     seconds = ceil(index["seconds"])
     looks = [
         (at, None if any(a <= at < b for a, b in blind) else spots)
@@ -105,7 +110,7 @@ def build(
     # Other readings, or somebody forgotten, make other shifts of the same paths.
     asked = json.dumps([sorted(reads.items()), sorted(closed)])
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]
-    add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told)
+    add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
     # puck: write "puck" here, after the clock.
     camera = rink.camera
     head: Head = {

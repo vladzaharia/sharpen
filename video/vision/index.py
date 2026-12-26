@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from fractions import Fraction
 
+from . import numbers
 from .continuity import Context
 from .detection import Detector
 from .jersey import Palette
@@ -19,6 +20,7 @@ from .media import (
     VisionError,
     repeated_opening,
 )
+from .numbers import Numbers
 from .screen import Capture, Frames
 from .selection import similar
 from .tracking import Ended, Observer, Sample, scan
@@ -35,6 +37,7 @@ def _index(
     *,
     ended: Ended | None = None,
     screen: Capture | None = None,
+    searched: Callable[[float], None] | None = None,
 ) -> tuple[int, bytes]:
     window: list[Sample] = []
     begin = src.offset_ms * 1000
@@ -60,6 +63,8 @@ def _index(
                     begin = src.measured_us(src.window.pts[0])
                     duration = min(duration, src.window.end_us // 1000 - first)
             count += 1
+            if searched is not None:
+                searched((sample.ms - src.offset_ms) / 1000)
             # Compare a few evenly spaced, colour-aware images across the feed.
             # This catches shifted re-encodes even when metadata and digests differ.
             if len(marks) < 7 and sample.ms - first >= (len(marks) + 0.5) * duration / 7:
@@ -171,6 +176,9 @@ def collect(
     count = 0
     seen = set()
     sequences: list[tuple[int, bytes]] = []
+    reading = numbers.reader()
+    film = sum(s.duration_ms for s in sources) / 1000
+    looked = 0.0
     for digest, src in _scan_order(sources, provider_start):
         if len(sources) > 1:
             # Conflicting clocks are not additional footage. Keep the first
@@ -199,7 +207,14 @@ def collect(
         if screen is not None and src.window is not None and src.angle in ("rink", "goalie"):
             provider = screen.provider_start if provider_start is None else provider_start
             hook["screen"] = Capture(screen, src, master_priority(src, provider))
+        if reading is not None:
+
+            def searched(seconds: float, before: float = looked, one: Numbers = reading) -> None:
+                one.searched(before + seconds, film)
+
+            hook["searched"] = searched
         scanned, marks = _index(src, detector, colors, candidates, ranges, observer, **hook)
+        looked += src.duration_ms / 1000
         if not scanned:
             continue
         if len(sources) > 1:

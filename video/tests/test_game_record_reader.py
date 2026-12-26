@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import gzip
+import io
 import json
+import os
+import re
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
@@ -16,6 +21,7 @@ from reviewer.contract import Record
 from test_game_record import PANO, _rink
 from test_numbers import chance, tiny
 from test_processor import START, Local, Offline, request
+from vision import numbers
 from vision.detection import Detector, Found
 from vision.media import Image
 
@@ -23,8 +29,11 @@ STORE = Path.home() / "hone-measure" / "weights"
 REAL = {"numbers-first": "numbers-first-look.onnx", "numbers": "numbers-reader.onnx"}
 
 
-def _film(seconds: int) -> bytes:
-    """One skater in a red sweater with a large white 17, gliding across the ice."""
+def _film(seconds: int, crossing: bool = False) -> bytes:
+    """One skater in a red sweater with a large white 17, gliding across the ice.
+
+    `crossing` adds one in blue who comes the other way and passes in front.
+    """
     import cv2 as cv
 
     ice = np.full((960, 1920, 3), 225, np.uint8)
@@ -35,6 +44,8 @@ def _film(seconds: int) -> bytes:
         x = 420 + i % 100 * 9
         image[408:630, x : x + 96] = (22, 32, 182)
         cv.putText(image, "17", (x + 8, 505), cv.FONT_HERSHEY_DUPLEX, 2.0, (255, 255, 255), 6)
+        if crossing:
+            image[498:720, 1320 - i * 9 : 1416 - i * 9] = (182, 60, 22)
         frames.append(image.tobytes())
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "skater.mp4"
@@ -56,10 +67,13 @@ def _red(_: Detector, image: Image, floor: float) -> list[Found]:
     """Stands for the person finder, whose model is only in the job's image."""
     import cv2 as cv
 
-    mask = cv.inRange(image, (0, 0, 120), (90, 90, 255))
-    mask = cv.morphologyEx(mask, cv.MORPH_CLOSE, np.ones((41, 41), np.uint8))
-    spots = cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)[0]
-    boxes = [cv.boundingRect(spot) for spot in spots]
+    boxes = []
+    # Each color by itself, so that two who overlap stay two.
+    for low, high in (((0, 0, 120), (90, 90, 255)), ((120, 0, 0), (255, 110, 90))):
+        mask = cv.inRange(image, low, high)
+        mask = cv.morphologyEx(mask, cv.MORPH_CLOSE, np.ones((41, 41), np.uint8))
+        spots = cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)[0]
+        boxes += [cv.boundingRect(spot) for spot in spots]
     return [Found(box, 0.9, "person") for box in boxes if box[2] * box[3] > 200]
 
 
@@ -88,12 +102,89 @@ class ReaderTests(Offline):
         result = self.reviewed(_film(4), 4, {"numbers-first": said, "numbers": said})
         self.assertIn(37, [row[1] for row in result["numbers"]])
 
+    def test_every_name_a_job_can_have_still_fits_in_the_record(self) -> None:
+        said = tiny(chance(37, 0.999))
+        with tempfile.NamedTemporaryFile(suffix=".onnx") as finder:
+            self.enterContext(patch.dict(os.environ, {"HONE_YOLOX_PATH": finder.name}))
+            result = self.reviewed(_film(4), 4, {"numbers-first": said, "numbers": said})
+        self.assertIn(37, [row[1] for row in result["numbers"]])
+        parts = result["record"]["parts"]
+        self.assertIn("finder", parts["places"]["of"])
+        self.assertNotIn("read", parts["shifts"]["of"])
+
+    def test_past_the_time_for_reading_the_record_says_up_to_when(self) -> None:
+        said = tiny(chance(37, 0.999))
+        with patch.object(numbers, "LIMIT", 0.0):
+            result = self.reviewed(_film(4), 4, {"numbers-first": said, "numbers": said})
+        self.assertIn(37, [row[1] for row in result["numbers"]])
+        parts = result["record"]["parts"]
+        self.assertEqual(parts["shifts"]["of"]["read"], "0")
+        self.assertNotIn("read", parts["places"]["of"])
+
+    def test_two_who_cross_each_keep_their_own_number(self) -> None:
+        def said(_: object, cuts: list[Image]) -> np.ndarray:
+            worn = [17 if cut[..., 2].mean() > cut[..., 0].mean() else 58 for cut in cuts]
+            return np.stack([chance(number, 0.999) for number in worn])
+
+        files = tiny(chance(37, 0.999))
+        with patch.object(numbers, "_chances", said):
+            result = self.reviewed(
+                _film(9, crossing=True), 9, {"numbers-first": files, "numbers": files}
+            )
+        paths: dict[int, set[int]] = {}
+        for row in result["numbers"]:
+            paths.setdefault(row[0], set()).add(row[1])
+        self.assertEqual({n for worn in paths.values() for n in worn}, {17, 58}, result["numbers"])
+        self.assertTrue(all(len(worn) == 1 for worn in paths.values()), result["numbers"])
+
+    def test_what_was_read_is_nowhere_but_in_the_number_rows(self) -> None:
+        film = _film(4)
+        written = []
+        for number in (37, 58):
+            said = tiny(chance(number, 0.999))
+            printed = io.StringIO()
+            with redirect_stdout(printed), redirect_stderr(printed):
+                written.append(self.written(film, {"numbers-first": said, "numbers": said}))
+            written[-1]["printed"] = printed.getvalue()
+        one, other = written
+        self.assertEqual(one.keys(), other.keys())
+        self.assertTrue(one["printed"])
+        self.assertTrue(any("clip-tracks" in name for name in one))
+        self.assertEqual([name for name in one if one[name] != other[name]], ["numbers"])
+        self.assertEqual({row[1] for row in json.loads(str(one["numbers"]))}, {37})
+        self.assertEqual({row[1] for row in json.loads(str(other["numbers"]))}, {58})
+
+    def written(self, film: bytes, models: dict[str, bytes]) -> dict[str, object]:
+        with self.service() as api:
+            _hand_over(api, models)
+            self.assertEqual(api.call("PUT", "/input/0", film)[0], 204)
+            job = request(feeds=[{**PANO, "seconds": 4}], endsAt=START + 4)
+            self.assertEqual(api.run(job), 202)
+            result = api.finish()
+            root = api.server.root
+            out: dict[str, object] = {
+                _plain(str(path.relative_to(root))): _plain(_opened(path))
+                for path in root.rglob("*")
+                if path.is_file() and path.parent.name != "weights"
+            }
+        return {**out, **{key: _plain(json.dumps(value)) for key, value in result.items()}}
+
     @unittest.skipUnless(all((STORE / f).is_file() for f in REAL.values()), "no model files")
     def test_a_drawn_minute_with_the_real_files(self) -> None:
         models = {name: (STORE / file).read_bytes() for name, file in REAL.items()}
         result = self.reviewed(_film(60), 60, models)
         self.assertLessEqual({"places", "paths", "clock"}, result["record"]["parts"].keys())
         self.assertEqual({row[1] for row in result["numbers"]}, {17})
+
+
+def _opened(path: Path) -> str:
+    data = path.read_bytes()
+    return (gzip.decompress(data) if path.suffix == ".gz" else data).decode("latin-1")
+
+
+def _plain(text: str) -> str:
+    """Without the hashes, which tell the two files apart."""
+    return re.sub(r"[0-9a-f]{12,64}", "#", text)
 
 
 def _hand_over(api: Local, models: dict[str, bytes]) -> None:

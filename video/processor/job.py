@@ -88,6 +88,10 @@ def _record(
         of = {**evidence.versions(True), **weights.ran()}
     except Exception:  # noqa: BLE001 - the replay and review stand without them
         of = {}
+    reader = numbers.reader()
+    upto = reader.read_upto() if reader else None
+    if upto is not None:
+        of["read"] = str(int(upto))
     archive.record = game_record.record(
         job,
         inputs,
@@ -191,6 +195,10 @@ def _run(
     inputs: list[Record] = []
     pano: set[int] = set()
     observations: list[Observation] = []
+    if deadline is not None:
+        # The search of the film comes first: reading numbers gives way to it.
+        until = _review_until(job, deadline, archive, job["maxClips"])
+        numbers.finish_by(until - game_record.SECONDS)
     report, candidates, receipt = _candidates(
         job, scope, raw, work, usage, gate, inputs, pano, observations, archive, deadline
     )

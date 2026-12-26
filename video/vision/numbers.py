@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import os
+import threading
 import time
 import weakref
 from collections import Counter
@@ -40,6 +41,13 @@ _SAME = 0.3
 REVIEW = 1.0
 # All reading of one job together. Past it no more numbers are read.
 LIMIT = 45 * 60.0
+# One call of a network. It cannot be interrupted, so past this it is left to its
+# thread and no more is read with these files.
+CALL = 60.0
+# This much film shows the search's pace.
+_MEASURED = 10.0
+# When the search of this job must have ended, on the monotonic clock.
+_until = math.inf
 
 Said = tuple[int, float]  # Number, and the chance that it is right.
 Tell = Callable[[Box, Said | None], None]
@@ -65,6 +73,10 @@ class Numbers:
         self._ran = False
         self.failed = False  # A file could not say: today's reader goes on.
         self.stopped = False  # Past the time for reading: no more numbers are read.
+        self.at = 0.0  # Film seconds of the look that is asked about.
+        self.upto = math.inf  # The first film second that was left unread.
+        self._since = math.inf  # The film second of the oldest crop that waits.
+        self._began: tuple[float, float] | None = None
 
     def ask(self, picture: Image, boxes: Sequence[Box], others: Iterable[Box], tell: Tell) -> None:
         """Say what is in the clear boxes of one look, now or when eight crops wait.
@@ -75,6 +87,7 @@ class Numbers:
         """
         self._limit()
         if self.failed or self.stopped:
+            self._miss()
             return
         self._turn(picture)
         everybody = list(others)
@@ -93,6 +106,7 @@ class Numbers:
             for (box, cut), ink in zip(new, 1 - chances[:, 100], strict=True):
                 if ink >= _INK:
                     self._asked[box] = cut, box, [self._said.__setitem__, tell]
+                    self._since = min(self._since, self.at)
                     self._queue.append(self._asked[box])
                 else:
                     self._said[box] = None
@@ -116,6 +130,33 @@ class Numbers:
             return None
         return {box: said for box, said in found.items() if said is not None}
 
+    def searched(self, done: float, film: float) -> None:
+        """How much of the job's film is looked at. Reading never costs the search its end:
+        at the present pace past its deadline, no more is read.
+        """
+        if self.failed or self.stopped or _until == math.inf:
+            return
+        now = time.monotonic()
+        if self._began is None:
+            self._began = now, done
+        start, first = self._began
+        if now < _until:
+            if done - first < _MEASURED:
+                return
+            if now + (film - done) * (now - start) / (done - first) <= _until:
+                return
+        self._stop()
+
+    @property
+    def ran(self) -> bool:
+        return self._ran
+
+    def read_upto(self) -> float | None:
+        """The film second from which numbers are missing. None: nothing was left out."""
+        if self.upto == math.inf or not (self.stopped or self._ran):
+            return None
+        return self.upto
+
     def named(self) -> None:
         """At the end of a film: for the review's versions, if the files read it."""
         if not self.failed and self._ran:
@@ -127,8 +168,14 @@ class Numbers:
     def _limit(self) -> None:
         """Past the time for all reading, what waits is read out and reading stops."""
         if self._spent > LIMIT and not (self.failed or self.stopped):
-            self._drain(1)
-            self.stopped = True
+            self._stop()
+
+    def _stop(self) -> None:
+        self._drain(1)
+        self.stopped = True
+
+    def _miss(self) -> None:
+        self.upto = min(self.upto, self.at, self._since)
 
     def _turn(self, picture: Image) -> None:
         if self._picture is None or self._picture() is not picture:
@@ -136,10 +183,13 @@ class Numbers:
 
     def _drain(self, least: int) -> None:
         while not (self.failed or self.stopped) and len(self._queue) >= least:
-            part, self._queue = self._queue[:_BATCH], self._queue[_BATCH:]
+            part = self._queue[:_BATCH]
             chances = self._chances(self._second, [cut for cut, _, _ in part])
             if chances is None:
                 return
+            self._queue = self._queue[_BATCH:]
+            if not self._queue:
+                self._since = math.inf
             for (_, box, tells), chance in zip(part, chances, strict=True):
                 said = _one(chance)
                 for tell in tells:
@@ -150,9 +200,10 @@ class Numbers:
             return None
         began = time.monotonic()
         try:
-            out = _chances(net, cuts)
-        except (cv.error, ValueError):
+            out = _timed(net, cuts)
+        except (cv.error, ValueError, TimeoutError):
             # A model's file never ends a review. Today's reader goes on.
+            self._miss()
             self.failed, self._queue = True, []
             return None
         self._spent += time.monotonic() - began
@@ -213,6 +264,7 @@ class Pace:
         tell: Tell,
     ) -> None:
         """Ask about this look's clear boxes, leaving out whoever rests."""
+        reader.at = at
         if cut or not 0 < at - self._at <= 0.300001:
             self._last = {}
         near = {box: [old for old in self._last if _overlap(box, old) >= _SAME] for box in boxes}
@@ -264,6 +316,25 @@ def _cut(picture: Image, box: Box) -> Image:
     return np.asarray(cut, np.uint8)
 
 
+def _timed(net: cv.dnn.Net, cuts: list[Image]) -> NDArray[np.float32]:
+    done: list[NDArray[np.float32] | Exception] = []
+
+    def call() -> None:
+        try:
+            done.append(_chances(net, cuts))
+        except Exception as error:  # noqa: BLE001 - raised again by the caller
+            done.append(error)
+
+    thread = threading.Thread(target=call, daemon=True)
+    thread.start()
+    thread.join(CALL)
+    if not done:
+        raise TimeoutError
+    if isinstance(done[0], Exception):
+        raise done[0]
+    return done[0]
+
+
 def _chances(net: cv.dnn.Net, cuts: list[Image]) -> NDArray[np.float32]:
     """Always eight at once, the last eight filled up with zeros."""
     out = []
@@ -281,7 +352,13 @@ def _chances(net: cv.dnn.Net, cuts: list[Image]) -> NDArray[np.float32]:
 
 def forget() -> None:
     """Before each job: its own time for reading."""
+    finish_by(math.inf)
     _open.cache_clear()
+
+
+def finish_by(until: float) -> None:
+    global _until
+    _until = until
 
 
 def reader() -> Numbers | None:

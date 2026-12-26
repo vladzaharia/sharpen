@@ -16,6 +16,7 @@ from reviewer.contract import REGISTRY, SIDES, Record, integer, topics
 from reviewer.control import NEUTRAL
 from reviewer.highlights import KINDS
 from reviewer.providers import SOL, TERRA
+from vision import numbers
 
 from .contract import NAME
 from .director import Observation
@@ -175,9 +176,12 @@ def _answers(answers: list[Record], tables: dict[str, list[list[object]]]) -> No
 
 
 def _clip_tracks(clip: Record) -> Iterator[list[object]]:
+    # What the store's readers read leaves a job only as the record's number rows.
+    reader = numbers.reader()
+    hidden = reader is not None and reader.ran
     for track in clip["tracks"]:
         times = [seen["at"] for seen in track["observations"]]
-        number = track.get("number")
+        number = None if hidden else track.get("number")
         if times:
             yield [
                 clip["id"],
