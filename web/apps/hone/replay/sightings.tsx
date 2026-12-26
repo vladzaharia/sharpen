@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { IconButton } from "../../../../packages/ui/src";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
 import {
@@ -49,11 +49,13 @@ export function useSightings(
     load: ReadReplay;
     index: ReplayIndex;
     list: Catalog;
+    only: number | undefined;
   }>();
-  const list =
+  const current =
     data?.id === id && data.load === load && data.index === index
-      ? data.list
+      ? data
       : undefined;
+  const list = current?.list;
   const reject = useEffectEvent(unavailable);
   const [again, setAgain] = useState(0);
   const [retry, setRetry] = useState<() => void>();
@@ -72,6 +74,7 @@ export function useSightings(
           reject();
           return;
         }
+        const only = response.headers.get("X-Replay-Chart-Color");
         const rows: unknown = await response.json();
         if (!signal.aborted)
           set({
@@ -79,6 +82,7 @@ export function useSightings(
             load,
             index,
             list: validSightings(rows, index) ? byNumber(rows) : none,
+            only: only === null ? undefined : Number(only),
           });
       } catch (error) {
         if (signal.aborted) return;
@@ -94,6 +98,8 @@ export function useSightings(
     catalog: enabled ? (list ?? none) : none,
     loading: enabled && !list,
     retry: enabled && !list ? retry : undefined,
+    /** The one color whose charts are open: undefined where every one is. */
+    only: current?.only,
   };
 }
 

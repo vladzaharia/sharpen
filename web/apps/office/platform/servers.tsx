@@ -44,6 +44,7 @@ import { STATUS } from "../../../ui";
 import { EmptyPage } from "../states";
 import { day, inside, lately } from "./days";
 import { FilmReview } from "./film";
+import { LeaveOpponent } from "./leave-opponent";
 import { LeaveOut } from "./leave-out";
 import { CopyRow, Facts, Screen, useGo } from "./parts";
 import { RemovePerson } from "./remove-person";
@@ -730,11 +731,13 @@ function Server({
   detail,
   film,
   leaveOut,
+  leaveOpponent,
   removePerson,
 }: {
   detail: Detail;
   film: () => void;
   leaveOut: () => void;
+  leaveOpponent: () => void;
   removePerson: () => void;
 }) {
   const { server, live, league, csrf } = detail;
@@ -872,6 +875,11 @@ function Server({
               </button>
             )}
             {!isReviewGuild(server.id) && (
+              <button type="button" onClick={leaveOpponent}>
+                Leave an opponent out <ChevronRight size={18} aria-hidden />
+              </button>
+            )}
+            {!isReviewGuild(server.id) && (
               <button type="button" onClick={removePerson}>
                 Remove a person <ChevronRight size={18} aria-hidden />
               </button>
@@ -962,6 +970,7 @@ function ServerPane({ id }: { id: string }) {
   const query = useQuery(detailQuery(id));
   const [film, setFilm] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [opponent, setOpponent] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const server = query.data?.server;
   // The list knows the name already. Without it the place for it waits, so that
@@ -991,6 +1000,7 @@ function ServerPane({ id }: { id: string }) {
               detail={detail}
               film={() => setFilm(true)}
               leaveOut={() => setLeaving(true)}
+              leaveOpponent={() => setOpponent(true)}
               removePerson={() => setRemoving(detail.server.name)}
             />
           )}
@@ -998,6 +1008,9 @@ function ServerPane({ id }: { id: string }) {
       </Task>
       {film && <FilmReview guild={id} close={() => setFilm(false)} />}
       {leaving && <LeaveOut guild={id} close={() => setLeaving(false)} />}
+      {opponent && (
+        <LeaveOpponent guild={id} close={() => setOpponent(false)} />
+      )}
       {removing !== null && (
         <RemovePerson
           guild={id}

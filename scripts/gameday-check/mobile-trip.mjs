@@ -175,7 +175,7 @@ export async function run(h, size) {
     plan.roll.active = true;
     // Roll call is a place of the game, reached without leaving the app.
     await page.getByRole("link", { name: /^Change game, / }).click();
-    if (size[1] < 1100) await button(page, "Everything").click();
+    if (size[0] === "phone") await button(page, "Everything").click();
     await page
       .getByRole("link", { name: /^Roll call/ })
       .filter({ visible: true })

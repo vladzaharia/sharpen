@@ -2,6 +2,7 @@ import { spellingsOf } from "../../people/facts";
 import { isSnowflake } from "../../protocol";
 import { lineupRows } from "../smartmatch/store";
 import { type FilmKind, filmCounts, samePerson } from "./forget";
+import { forgetOtherSide } from "./forgotten";
 import { plainName } from "./plain-name";
 
 /** What an operator reads to leave one person out of game film and lineups. No Discord ID, contact or film. */
@@ -146,4 +147,71 @@ export function personLook(sql: Sql, personId: string): PersonLook | undefined {
       ...filmCounts(sql, root.id),
     ],
   };
+}
+
+/** A team's games against another team, with film or still to get one, newest first. */
+export type OpposedTeam = {
+  id: string;
+  name: string;
+  games: { id: string; startsAt: number; opponent: string }[];
+};
+
+const OPPOSED = "g.kind IN ('game','playoff')";
+
+export function opposedGames(sql: Sql): OpposedTeam[] {
+  if (!has(sql, "hone_jobs")) return [];
+  const teams = new Map<string, OpposedTeam>();
+  for (const { teamId, team, ...game } of sql
+    .exec<{
+      teamId: string;
+      team: string;
+      id: string;
+      startsAt: number;
+      opponent: string;
+    }>(
+      `SELECT t.id teamId,t.name team,g.id,g.starts_at startsAt,g.opponent
+        FROM games g JOIN teams t ON t.id=g.team_id WHERE ${OPPOSED} ORDER BY t.name,t.id,g.starts_at DESC`,
+    )
+    .toArray()) {
+    const found = teams.get(teamId) ?? { id: teamId, name: team, games: [] };
+    found.games.push(game);
+    teams.set(teamId, found);
+  }
+  return [...teams.values()];
+}
+
+/**
+ * Takes the number of somebody on the other team out of a team's film of one game, also for film that comes later.
+ * Nothing comes back for a game, team or number that is none.
+ */
+export function leaveOtherOut(
+  sql: Sql,
+  {
+    teamId,
+    gameId,
+    number,
+  }: { teamId: string; gameId: string; number: number },
+  now: number,
+): "done" | undefined {
+  if (
+    !has(sql, "hone_jobs") ||
+    !Number.isInteger(number) ||
+    number < 0 ||
+    number > 99
+  )
+    return;
+  const found = sql
+    .exec(
+      `SELECT 1 FROM games g WHERE g.team_id=? AND g.id=? AND ${OPPOSED}`,
+      teamId,
+      gameId,
+    )
+    .toArray();
+  if (!found.length) return;
+  forgetOtherSide(
+    sql,
+    { team_id: teamId, film: `game-${gameId}`, number },
+    now,
+  );
+  return "done";
 }
