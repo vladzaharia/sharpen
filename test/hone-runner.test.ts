@@ -4586,6 +4586,45 @@ describe("Hone+ replay transfer", () => {
           ).replay,
       );
 
+    // The review itself tells our color, and the mark is read by it from then on.
+    it.each([-1, 0])(
+      "is kept when a number was left out before the film came (%i)",
+      async (color) => {
+        const h = await reviewed();
+        const [clip] = complete(1, 0).clips;
+        if (!clip) throw new Error("no clip");
+        clip.reads.push({
+          ...{ side: "away", metric: "touch", number: 18 },
+          ...{ numberConfidence: 0.99, confidence: 0.95, sideConfidence: 0.99 },
+          ...{ at: clip.at, observed: true, mapColor: 9 },
+          seenAt: [clip.at - 0.2, clip.at + 0.2],
+          jerseyPoints: [
+            [900, 900],
+            [910, 910],
+          ],
+        } as never);
+        h.host.status = {
+          ...(h.host.status as object),
+          ...complete(1),
+          clips: [clip],
+        } as typeof h.host.status;
+        await db((sql) =>
+          sql.exec(
+            `INSERT INTO hone_forgotten(team_id,film,number,color,at)
+              SELECT team_id,'game-'||coalesce(game_id,id),44,?,0 FROM hone_jobs WHERE id=?`,
+            color,
+            h.ticket.id,
+          ),
+        );
+        for (let i = 0; i < 3 && (await h.job())?.state === "running"; i++)
+          await h.step();
+        expect(await h.job()).toMatchObject({ state: "complete" });
+        expect(await replayOf(h)).toMatchObject({ record: true });
+        expect(await kept()).not.toEqual([]);
+        await done(h);
+      },
+    );
+
     it("is kept beside the film, with its numbers in the table", async () => {
       const h = await reviewed();
       await h.step();

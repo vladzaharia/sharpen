@@ -288,14 +288,19 @@ export function writeNumbers(
   return true;
 }
 
-/** For the making of a record alone: the closed paths are in it, as rows without a number. Never sent to a page. */
+/**
+ * For the making of a record alone: the closed paths are in it, as rows without a number. Never sent to a page. A mark
+ * for the other team closes nothing here: it is asked at reading, and moves with the colors.
+ */
 export function numbersForMaking(
   sql: Sql,
   team: string,
   film: string,
 ): NumberRow[] | undefined {
   const found = stored(sql, team, film);
-  return found && close(found.rows, found.parts, hiddenIn(sql, team, film));
+  return (
+    found && close(found.rows, found.parts, hiddenIn(sql, team, film, true))
+  );
 }
 
 /**
@@ -345,7 +350,7 @@ export function filmRevision(
     new TextEncoder().encode(
       JSON.stringify([
         found.state,
-        hiddenIn(sql, team, film).map((m) => [m.number, m.color]),
+        hiddenIn(sql, team, film, true).map((m) => [m.number, m.color]),
         closed ?? [],
       ]),
     ),

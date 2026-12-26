@@ -166,7 +166,10 @@ export function LeaveOpponent({
           }}
           onClose={() => setAsked(false)}
         >
-          <p>This can’t be undone.</p>
+          <p>
+            This can’t be undone. While the game’s colors are not set, the
+            team’s own {Number(number)} is hidden too.
+          </p>
           <Field label="Their number">
             <input
               value={typed}

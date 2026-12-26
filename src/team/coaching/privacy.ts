@@ -54,7 +54,7 @@ export const HONE_PRIVACY = {
       title: "Remove something",
       lines: [
         "Email support@sharpen.here with your team, your number and the dates you played.",
-        "This also works for a game you played against a team with Hone+.",
+        "This also works for a game you played against a team with Hone+. Nobody then sees what we read or counted for your number in that game.",
       ],
     },
   ],
