@@ -15,7 +15,7 @@ const nowhere: Entry = {
   id: "rinks",
   group: "ice",
   sign: "icon:Map",
-  name: "All rinks",
+  name: "Rink guides",
   to: "/rinks",
 };
 const roomy = "(min-width: 68.75em)";

@@ -600,7 +600,7 @@ async function keyboard({ browser, origin }) {
       .waitFor();
 
     const find = page
-      .getByRole("button", { name: "Find", exact: true })
+      .getByRole("button", { name: "Find a place", exact: true })
       .first();
     await tabTo(page, find, "Find");
     await page.keyboard.press("Enter");

@@ -15,7 +15,7 @@ export const kentValley: Survey = {
   landmark:
     "Face the glass corner under 6015. Pass the column and use the right-hand doors marked Entrance. The left pair is the exit.",
   evidence:
-    "The rink reports 12 locker rooms. Images show the lobby, stairs and viewing side. The July 2026 Stick & Puck instructions identify the lobby TV. No public plan locates the numbered doors.",
+    "The rink reports 12 locker rooms. Images show the lobby, stairs and viewing side. The July 2026 Stick and Puck instructions identify the lobby TV. No public plan locates the numbered doors.",
   rooms:
     "Check the lobby TV and confirm the player hallway with staff. The number on a club or spectator sign may have nothing to do with your room.",
   floor: {

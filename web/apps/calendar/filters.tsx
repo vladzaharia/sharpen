@@ -384,9 +384,7 @@ function Rinks({
           );
         })}
         {!list.length && <Empty>No rink by that name.</Empty>}
-        {guides && (
-          <Button onClick={() => browser.show()}>Seattle rink guides</Button>
-        )}
+        {guides && <Button onClick={() => browser.show()}>Rink guides</Button>}
       </fieldset>
     </Group>
   );

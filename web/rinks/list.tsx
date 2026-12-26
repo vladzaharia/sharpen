@@ -13,7 +13,7 @@ import { PhotoCredit } from "./credits";
 import { media } from "./maps/model";
 import { surveys } from "./maps/surveys";
 import type { Reader } from "./reader";
-import { foundRinks, shortAddress } from "./words";
+import { foundRinks, rinkCount, shortAddress } from "./words";
 
 function Row({
   guide,
@@ -62,8 +62,7 @@ function Row({
             <em>{fact.what}</em>
           </span>
         ) : (
-          !reader?.reading &&
-          guide.sheets.length > 1 && <em>{guide.sheets.length} rinks</em>
+          !reader?.reading && <em>{rinkCount(guide)}</em>
         )}
       </a>
     </li>

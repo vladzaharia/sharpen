@@ -33,6 +33,7 @@ import { shelves } from "./shelf";
 import {
   addressLines,
   factSign,
+  hoursSign,
   hoursWord,
   roomNumber,
   tripSign,
@@ -116,7 +117,7 @@ export function RinkFacts({
           Call
         </ActionLink>
         <Button onClick={() => onPanel("hours")}>
-          <RinkSign name="hours" />
+          <RinkSign name={hoursSign(guide.id)} />
           {hoursWord(guide.id)}
         </Button>
         <Button onClick={() => onPanel("hockey")}>

@@ -53,7 +53,7 @@ const signs: Record<string, SignName> = {
   "Snack bar": "utensils",
   Starbucks: "coffee",
   "Step-free access": "accessible",
-  "Stick & Puck": "hockey",
+  "Stick and Puck": "hockey",
   "Two entrances": "door",
   "Viewing and sled hockey": "seat",
   "Visitor rooms": "room",
@@ -109,38 +109,46 @@ const said: Partial<Record<RinkGuideId, Record<string, Said>>> = {
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const named = weekdays.join("|");
 
-/** When today's sentence of a facility's hours says it closes. `day` is the
- *  weekday in Seattle, 7 for Sunday. */
-function closing(hours: string | undefined, day: number) {
+/** The weekday in Seattle, 7 for Sunday. */
+export const seattleDay = (now: Date) =>
+  weekdays.indexOf(
+    new Intl.DateTimeFormat("en-US", {
+      weekday: "short",
+      timeZone: "America/Los_Angeles",
+    }).format(now),
+  ) + 1;
+
+const span = /[\d:]+(?:\u00a0[AP]M)?\u2013([\d:]+\u00a0[AP]M|Midnight|Noon)/;
+const days = new RegExp(`\\b(${named})(?:\u2013(${named}))?\\b`, "g");
+
+/** When the sentence for this weekday says a facility closes. */
+export function closes(hours: string | undefined, day: number) {
   for (const sentence of hours?.split(". ") ?? []) {
-    const [, end] = /[\d:]+ [ap]m\u2013([\d:]+ [ap]m)/.exec(sentence) ?? [];
+    const end = span.exec(sentence)?.[1];
     if (!end) continue;
-    const [, from, to] =
-      new RegExp(`\\b(${named})(?:\u2013(${named}))?\\b`).exec(sentence) ?? [];
-    const first = from ? weekdays.indexOf(from) + 1 : 1;
-    const last = from ? weekdays.indexOf(to ?? from) + 1 : 7;
-    if (day >= first && day <= last) return `to ${end.toUpperCase()}`;
+    if (/^Weekdays\b/.test(sentence) && day > 5) continue;
+    const spans = [...sentence.matchAll(days)];
+    const today = spans.some(
+      ([, from = "", to = from]) =>
+        day >= weekdays.indexOf(from) + 1 && day <= weekdays.indexOf(to) + 1,
+    );
+    if (today || !spans.length) return end;
   }
 }
 
 /** The facts about a building, on the shelves a person looks along. */
 export function shelves(id: RinkGuideId, now: Date) {
-  const day =
-    weekdays.indexOf(
-      new Intl.DateTimeFormat("en-US", {
-        weekday: "short",
-        timeZone: "America/Los_Angeles",
-      }).format(now),
-    ) + 1;
+  const day = seattleDay(now);
   const row = ([title, text, ...links]: Detail): Row => {
     const { short, end } = said[id]?.[title] ?? {};
+    const until = closes(hours.find(([name]) => name === title)?.[1], day);
     return {
       title,
       text,
       links,
       sign: signs[title] ?? "route",
       short,
-      end: end ?? closing(hours.find(([name]) => name === title)?.[1], day),
+      end: end ?? (until && `to ${until}`),
     };
   };
   const { gear, visit, help, access, hours } = facilities[id];

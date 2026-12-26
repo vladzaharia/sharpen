@@ -93,8 +93,8 @@ describe("a closing time", () => {
         .flatMap(({ rows }) => rows)
         .find(({ title }) => title === "Starbucks")?.end;
     try {
-      fact[1] = "Daily 6:30 am–9:15 pm.";
-      expect(end()).toBe("to 9:15 PM");
+      fact[1] = "Daily 6:30\u00a0AM–9:15\u00a0PM.";
+      expect(end()).toBe("to 9:15\u00a0PM");
       fact[1] = "Hours vary.";
       expect(end()).toBeUndefined();
     } finally {

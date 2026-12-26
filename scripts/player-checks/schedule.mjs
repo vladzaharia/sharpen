@@ -380,7 +380,7 @@ async function agenda(browser, origin, output, width) {
   await dialog.getByLabel(/^Iceplex/).check();
   await search.fill("Kraken");
   await dialog.getByText("No rink by that name.").waitFor();
-  const guides = button(dialog, "Seattle rink guides");
+  const guides = button(dialog, "Rink guides");
   await assertTouchLink(guides);
   await guides.click();
   // At a wide width the list stands in the pane beside the map.

@@ -27,11 +27,9 @@ function plain(
 ) {
   const guide = id ? rinkGuide(id) : null;
   const body = guide
-    ? `<address>${guide.address.replace(/ (\d{5})$/, "\u00a0$1")}</address><p>${guide.checkIn}</p><div class="rink-plain__acts"><a class="button button--primary button--big" href="tel:${guide.phone}">Call rink</a><a class="button button--default button--big" href="${href()}">Seattle rink guides</a></div><figure><img src="${rinkFront(guide.id)}" alt="">${guide.id === "iceplex" ? `<figcaption>${PHOTO}</figcaption>` : ""}</figure>`
+    ? `<address>${guide.address.replace(/ (\d{5})$/, "\u00a0$1")}</address><p>${guide.checkIn}</p><div class="rink-plain__acts"><a class="button button--primary button--big" href="tel:${guide.phone}">Call</a><a class="button button--default button--big" href="${href()}">All rinks</a></div><figure><img src="${rinkFront(guide.id)}" alt="">${guide.id === "iceplex" ? `<figcaption>${PHOTO}</figcaption>` : ""}</figure>`
     : `<ul>${RINK_GUIDES.map((g) => `<li><a href="${href(g.id)}"><b>${g.name}</b><span>${g.address}</span></a></li>`).join("")}</ul>`;
-  const name = guide
-    ? guide.name
-    : "<span>Seattle</span> <span>rink guides</span>";
+  const name = guide ? guide.name : "Rink guides";
   return `<link rel="stylesheet" href="/entry/rink.css"><div class="rink-plain"><header><img src="/app-icons/launcher/ink.svg" alt="">Sharpen<a href="${signIn}">Sign in</a></header><main><h1><span>${name}</span></h1>${body}</main></div>`;
 }
 const PHOTO =
@@ -47,7 +45,7 @@ export async function rinkPage(request: Request, assets: Fetcher) {
   if (path !== publicRinkPath(id))
     return new Response("Rink not found", { status: 404 });
   const guide = id ? rinkGuide(id) : null;
-  const title = guide ? `${guide.name} · Rink guide` : "Seattle rink guides";
+  const title = `${guide ? guide.name : "Rink guides"} · Sharpen`;
   const page = await assets.fetch(new Request(new URL("/index.html", url)));
   if (!page.ok) return page;
   const href = (slug?: typeof id) =>

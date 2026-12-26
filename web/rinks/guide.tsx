@@ -38,9 +38,11 @@ import {
   factSign,
   gamePoster,
   halves,
+  hoursSign,
   hoursWord,
   placePoster,
   railPlaces,
+  rinkCount,
   rinkWords,
   roomNumber,
   tripFacts,
@@ -63,15 +65,18 @@ export type GuideGame = {
   number?: string;
   share?: ReactNode;
 };
-const sheets = ({ sheets: { length } }: RinkGuide) =>
-  length > 1 ? `${length} rinks` : undefined;
 
 /** The levels and the signs of the places people look for. */
 function Rail({ way, onFind }: { way: RinkWay; onFind: () => void }) {
   const { id, survey, layer } = way;
   const levels = id === "iceplex";
   return (
-    <div className="rinks-guide__rail" data-bare={levels || undefined}>
+    <div className="rinks-guide__rail">
+      {levels && (
+        <span className="rinks-guide__level" aria-hidden="true">
+          Level
+        </span>
+      )}
       <Slab<Layer>
         label={levels ? "Level" : "View"}
         value={layer}
@@ -96,7 +101,6 @@ function Rail({ way, onFind }: { way: RinkWay; onFind: () => void }) {
               key={place.id}
               type="button"
               aria-pressed={on}
-              aria-label={levels ? place.label : undefined}
               onClick={() => (on ? way.room() : way.pick(place.id))}
             >
               <RinkSign name={placeSign(place.id)} />
@@ -104,11 +108,7 @@ function Rail({ way, onFind }: { way: RinkWay; onFind: () => void }) {
             </button>
           );
         })}
-        <button
-          type="button"
-          aria-label={levels ? "Find a place" : undefined}
-          onClick={onFind}
-        >
+        <button type="button" aria-label="Find a place" onClick={onFind}>
           <RinkSign name="find" />
           <span>Find</span>
         </button>
@@ -262,7 +262,10 @@ export function Guide({
     </Action>
   );
   const hours = (
-    <Action sign={<RinkSign name="hours" />} onClick={() => open("hours")}>
+    <Action
+      sign={<RinkSign name={hoursSign(id)} />}
+      onClick={() => open("hours")}
+    >
       {hoursWord(id)}
     </Action>
   );
@@ -339,7 +342,7 @@ export function Guide({
   const rinkName = {
     sign: <RinkSign name="pin" />,
     name: guide.name,
-    fact: sheets(guide),
+    fact: rinkCount(guide),
   };
   const [street] = addressLines(guide);
   const rink = (
@@ -352,7 +355,7 @@ export function Guide({
         sign: <RinkSign name="door" />,
         // Beside a page the head already names the rink.
         name: `${words.over && !side ? `${words.over}, ` : ""}${door.name}`,
-        fact: sheets(guide),
+        fact: rinkCount(guide),
       }}
     >
       <div className="rinks-guide__goto">
