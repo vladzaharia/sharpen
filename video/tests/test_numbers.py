@@ -240,7 +240,7 @@ class NumberTests(unittest.TestCase):
         gate = threading.Event()
         self.addCleanup(gate.set)
         second = Mock()
-        second.forward.side_effect = lambda: gate.wait()
+        second.forward.side_effect = lambda: gate.wait(5)
         reader = numbers.Numbers(net(chance(37, 0.99)), second)
         with patch.object(numbers, "CALL", 0.2):
             self.assertIsNone(reader.look(PICTURE, [BOX], [BOX]))
@@ -252,7 +252,7 @@ class NumberTests(unittest.TestCase):
         gate = threading.Event()
         self.addCleanup(gate.set)
         good = tiny(chance(37, 0.999))
-        hang = patch.object(numbers, "_chances", lambda *_: gate.wait())
+        hang = patch.object(numbers, "_chances", lambda *_: gate.wait(5))
         with patch.object(numbers, "CALL", 0.2), hang:
             self.assertIsNone(self.files(numbers_first=good, numbers=good))
 

@@ -137,7 +137,8 @@ class TableTests(TestCase):
 
     def test_a_path_keeps_its_span_and_no_number(self) -> None:
         def seen(serial: int, number: int, quality: int, color: int) -> list[int]:
-            return [serial, 0, 0, 10, 10, 0, 0, number, quality, color]
+            # The last value is the finder's kind.
+            return [serial, 0, 0, 10, 10, 0, 0, number, quality, color, 3]
 
         rows = evidence._tracks(
             [
