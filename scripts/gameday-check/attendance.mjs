@@ -133,7 +133,7 @@ export async function run(h, size) {
     await h.closeList(t);
     await shot(t, "attendance-recovered");
     await button(p, "Wrap-up").click();
-    await button(p, "Who played?").click();
+    await button(p, /^Who played\?/).click();
     await filters(h, t, "Not marked 1");
     await button(p, "Here 1").click();
     const rows = p.getByRole("list", { name: "Players" }).getByRole("listitem");
@@ -160,7 +160,7 @@ export async function run(h, size) {
     await filters(h, t, "All 1", "Here 1");
     await h.closeList(t);
     await button(p, "Wrap-up").click();
-    await button(p, "Who played?").click();
+    await button(p, /^Who played\?/).click();
     await filters(h, t, "Here 1");
     await p
       .getByRole("list", { name: "Players" })

@@ -130,7 +130,14 @@ export async function run(h, size) {
     await closeAccount(p);
 
     await p.goto(url());
-    await h.toPlace(p, "Roll call");
+    // The place says how many are here, so its name is more than two words.
+    if (size[0] !== "desktop")
+      await p.getByRole("button", { name: "Everything", exact: true }).click();
+    await p
+      .getByRole("link", { name: /^Roll call/ })
+      .filter({ visible: true })
+      .first()
+      .click();
     await p.waitForURL(/gameday\/g1\?.*tab=roll/);
     const board = p.locator(".rally-roll__page");
     await board.getByText("0 of 6 here").waitFor();
@@ -181,7 +188,9 @@ export async function run(h, size) {
       await board.getByRole("radio", { name: "Here" }).isChecked(),
       "a press marks here",
     );
-    const mark = board.getByRole("button", { name: "Park, 12, not marked" });
+    const mark = board.getByRole("button", {
+      name: "Park, 12, running late, not marked",
+    });
     await mark.focus();
     const send = t.answered((payload) => payload.action === "attendance-mark");
     await mark.press("Enter");
