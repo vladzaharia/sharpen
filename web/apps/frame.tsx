@@ -148,6 +148,7 @@ export function AppFrame({
         >
           {children}
           <SideArea sides={sides} />
+          {chooser.guides}
           <AccountTheme.Provider value={theme}>{account}</AccountTheme.Provider>
         </Shell>
       </AccountDoor.Provider>
@@ -163,7 +164,11 @@ export function AppFrame({
       )}
       {slot && !chooser.open && (
         <Portal container={slot}>
-          <GeneralTools app={app} theme={theme} />
+          <GeneralTools
+            app={app}
+            theme={theme}
+            openGuides={chooser.openGuides}
+          />
         </Portal>
       )}
     </SettingsTarget.Provider>

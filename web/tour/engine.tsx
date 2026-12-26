@@ -192,8 +192,44 @@ const focusable =
 const actionOf = (anchor: HTMLElement | null | undefined) =>
   anchor?.matches(focusable)
     ? anchor
-    : (anchor?.querySelector<HTMLElement>(focusable) ??
+    : // In a row of radios the chosen one is where the keys go.
+      (anchor?.querySelector<HTMLElement>(
+        "input[type=radio]:checked:not(:disabled)",
+      ) ??
+      anchor?.querySelector<HTMLElement>(focusable) ??
       anchor?.closest("label")?.control);
+
+const HEADLINE = ".ui-poster";
+// A headline that climbs stands above its own box, and seldom fills it: the light takes in its words.
+// Its edges climb as the words do, so a short first line needs more room above it than its own box says.
+const litBox = (anchor: Element, tan: number) => {
+  const own = anchor.getBoundingClientRect();
+  const alone =
+    anchor.matches(HEADLINE) ||
+    (anchor.childElementCount === 1 &&
+      !!anchor.firstElementChild?.matches(HEADLINE));
+  const boxes = [
+    ...anchor.querySelectorAll(".ui-poster__lede, .ui-poster__text"),
+  ].flatMap((line) => {
+    const words = document.createRange();
+    words.selectNodeContents(line);
+    const box = words.getBoundingClientRect();
+    return box.width && box.height ? [box] : [];
+  });
+  if (!boxes.length) return own;
+  if (!alone) boxes.push(own);
+  const left = Math.min(...boxes.map((box) => box.left));
+  const width = Math.max(...boxes.map((box) => box.right)) - left;
+  // More than the headline is lit whole, as it stands.
+  const climb = alone ? tan : 0;
+  const top =
+    Math.min(...boxes.map((box) => box.top + (box.right - left) * climb)) -
+    width * climb;
+  const bottom = Math.max(
+    ...boxes.map((box) => box.bottom + (box.left - left) * climb),
+  );
+  return new DOMRect(left, top, width, bottom - top);
+};
 
 const sameBox = (a: Box | null, b: Box | null) =>
   a === b ||
@@ -578,7 +614,14 @@ export default function TourEngine({
             : { track, top, length, offset },
         );
       } else setReading(null);
-      const rect = anchor.getBoundingClientRect();
+      // The app's own look, also over a panel that stands level in it: the card is one card
+      // through the whole tour.
+      const tan =
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue("--tan"),
+        ) || 0;
+      const calm = !tan;
+      const rect = litBox(anchor, tan);
       // The input alone may not identify the decision (for example,
       // two scores). Reserve its label as part of the same target.
       const caption = anchor
@@ -587,13 +630,6 @@ export default function TourEngine({
         ?.getBoundingClientRect();
       const fieldTop =
         caption?.height && caption.bottom <= rect.top ? caption.top : rect.top;
-      // The app's own look, also over a panel that stands level in it: the card is one card
-      // through the whole tour.
-      const tan =
-        Number.parseFloat(
-          getComputedStyle(document.documentElement).getPropertyValue("--tan"),
-        ) || 0;
-      const calm = !tan;
       const pad = calm ? 5 : 7;
       const frame = clearOf(
         layer.current.getBoundingClientRect(),

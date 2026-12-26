@@ -76,7 +76,8 @@ export function GameAnswer({
       data-tour={
         again ? "player-reconfirm" : full ? "player-full" : "player-answer"
       }
-      data-tour-control="button"
+      // At a full position the light is on "In": it joins the waitlist.
+      data-tour-control={full && !again ? "button" : undefined}
       className="stride-next__answer"
       data-waiting={answerWaits(answerer.row)}
     >

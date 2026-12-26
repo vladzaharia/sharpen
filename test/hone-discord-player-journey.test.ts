@@ -109,7 +109,7 @@ async function handle(request: Interaction) {
     // The existing picker edits the private response in place.
     expect(request.message?.flags).toBe(64);
     expect(response.type).toBe(7);
-    expect(data.flags).toBe(32768);
+    expect(data.flags).toBe(32832);
   } else expect(data.flags).toBeOneOf([32832, 32836]);
   expect(data.allowed_mentions).toEqual({ parse: [] });
   expect(messageSize(data).components).toBeLessThanOrEqual(40);
@@ -229,8 +229,9 @@ describe("Private scrimmage jerseys in Discord", () => {
     const picker = await click(
       (await filmList(hub)).id("Review my roster match"),
     );
-    expect(picker.options("Pick yourself").map((item) => item.value)).toEqual([
+    expect(picker.options("Pick your name").map((item) => item.value)).toEqual([
       "p:l:ref-t-a",
+      "none",
     ]);
     expect(
       (await filmList(await training(peer), peer)).has(
