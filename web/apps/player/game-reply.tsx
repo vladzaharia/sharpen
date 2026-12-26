@@ -82,19 +82,15 @@ export function NoteModal({
             Done
           </Button>
         ) : (
-          <>
-            <Button onClick={onClose} disabled={busy !== null}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="pgame-note"
-              variant="primary"
-              working={busy !== null}
-            >
-              {removing ? "Remove note" : "Save"}
-            </Button>
-          </>
+          <Button
+            type="submit"
+            form="pgame-note"
+            variant="primary"
+            wide
+            working={busy !== null}
+          >
+            {removing ? "Remove note" : "Save"}
+          </Button>
         )
       }
     >
