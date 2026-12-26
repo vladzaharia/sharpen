@@ -290,8 +290,9 @@ describe("module tick and wake", () => {
     expect(runs).toBeGreaterThan(1);
   });
 
-  const wakesWhileLogosWait = (due: number[], backedOff = true) =>
+  const wakesWhileLogosWait = (due: number[], backedOff = true, ran?: number) =>
     runInDurableObject(workshop(), (_, { storage }) => {
+      if (ran) storage.kv.put("module-ran:probe:tick", ran);
       if (backedOff)
         storage.kv.put("module-backoff:probe:tick:logos", {
           until: Date.now() + 3_600_000,
@@ -306,8 +307,18 @@ describe("module tick and wake", () => {
   });
 
   it("a failed step's overdue work asks for one wake, at the end of its backoff", async () => {
-    const wakes = await wakesWhileLogosWait([Date.now() - 1000]);
+    const wakes = await wakesWhileLogosWait(
+      [Date.now() - 1000],
+      true,
+      Date.now(),
+    );
     expect(new Set(wakes)).toEqual(new Set([Date.now() + 3_600_000]));
+  });
+
+  it("a reminder that came due since the last tick waits out its minute, not the backoff", async () => {
+    const ran = Date.now() - 40_000;
+    const wakes = await wakesWhileLogosWait([ran + 30_000], true, ran);
+    expect(Math.min(...wakes)).toBe(ran + MODULE_TICK_INTERVAL_MS);
   });
 
   it("without a backoff, a time ahead is kept and overdue work is due now", async () => {
