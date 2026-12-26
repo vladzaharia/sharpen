@@ -3,6 +3,7 @@ import type { GameRow } from "../games";
 import { budgetMonth } from "./budget";
 import { unfinishedFilms } from "./budget-pricing";
 import { gameRecording } from "./ice-rinks";
+import type { CoachingActor } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -19,12 +20,18 @@ export const unbought = (j: string) =>
       +coalesce(b.actual->>'$.anthropicMicros',0)+coalesce(b.actual->>'$.recordingMicros',0)>0)))`;
 
 /** Too many of the team's searches ran out of time this month. Counted in the
- * ledger, so that neither withdrawing the film nor deleting its game resets it. */
-export const filmLimited = (sql: Sql, teamId: string, now: number) =>
+ * ledger, so that neither withdrawing the film nor deleting its game resets it:
+ * 1 for film a Captain, an Alternate or the automatic order asked for, 2 for a
+ * player's. A player's never limits the Captains. */
+export const filmLimited = (
+  sql: Sql,
+  { teamId, staff, now }: Pick<CoachingActor, "teamId" | "staff" | "now">,
+) =>
   sql
     .exec<{ at: number }>(
-      "SELECT settled_at at FROM hone_budget_jobs WHERE team_id=? AND unfinished=1 AND settled_at>?",
+      "SELECT settled_at at FROM hone_budget_jobs WHERE team_id=? AND unfinished BETWEEN 1 AND ? AND settled_at>?",
       teamId,
+      staff ? 1 : 2,
       now - 32 * 86400,
     )
     .toArray()

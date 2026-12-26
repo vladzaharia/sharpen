@@ -147,7 +147,7 @@ beforeEach(() =>
   run((sql) => {
     seedTeam(sql, "t");
     seedGame(sql, "t", "game", 1, {});
-    sql.exec("UPDATE games SET home=1,season_ref='s'");
+    sql.exec("UPDATE games SET home=1,season_ref='s',ends_at=starts_at+3000");
     sql.exec(
       "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('t',1,1)",
     );
@@ -437,7 +437,7 @@ it("never accepts a player on an opponent recording", () =>
     r.fixture = {
       home: "Other A",
       away: "Other B",
-      minutes: 60,
+      minutes: 50,
       startsAt: now - 7200,
     };
     expect(() => order(storage, r)).toThrow(InputError);

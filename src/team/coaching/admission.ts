@@ -885,15 +885,16 @@ function consider(
   const likely = likelyRinkFilmMinutes * 60;
   const tight = rinkFilm > likely;
   const long = rinkFilm > rinkFilmMinutes * 60 || (auto && tight);
-  // Here an upload counts whether or not it is marked: it may be the whole rink.
-  const searched = feeds.reduce(
-    (total, f) => total + (f.angle === "rink" ? f.seconds : 0),
-    recording ? seconds : 0,
-  );
-  const limited = searched > likely && filmLimited(sql, a.teamId, a.now);
+  // Here film from every camera counts, and a rink upload need not be marked:
+  // it may be the whole rink.
+  const limited = duration > likely && filmLimited(sql, a);
   if (long || limited)
     throw new LongFilmError(
-      ice ? "none" : recording && !game.id && !game.key ? "choose" : "upload",
+      ice
+        ? "session"
+        : recording && !game.id && !game.key
+          ? "choose"
+          : "upload",
       limited,
     );
   const charge = filmCharge(a, quote, {
