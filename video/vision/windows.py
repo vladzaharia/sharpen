@@ -257,18 +257,24 @@ def propose(src: Source, samples: list[Sample], end_pts: int) -> Proposal | None
         signature,
         token,
         refused,
-        strip=_strip(src, samples, anchor, end_pts),
+        strip=_strip(src, samples, anchor, frames[0].pts, end_pts),
     )
 
 
-def _strip(src: Source, samples: list[Sample], anchor: Sample, end_pts: int) -> strip.Strip | None:
+def _strip(
+    src: Source, samples: list[Sample], anchor: Sample, start_pts: int, end_pts: int
+) -> strip.Strip | None:
     if not (src.panorama and src.window):
         return None
-    return strip.plan(
-        [(s.pts, s.ms, s.goalies) for s in samples],
-        src.window.pts,
-        float(src.time_base) * 1_000_000,
-        src.panorama.size,
-        anchor.pts,
-        end_pts,
-    )
+    try:
+        return strip.plan(
+            [(s.pts, s.ms, s.goalies) for s in samples],
+            src.window.pts,
+            float(src.time_base) * 1_000_000,
+            src.panorama.size,
+            anchor.pts,
+            start_pts,
+            end_pts,
+        )
+    except Exception:  # noqa: BLE001 - an extra picture never ends the film job
+        return None

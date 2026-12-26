@@ -784,8 +784,26 @@ def render(
     strip: strips.Strip | None = None,
 ) -> bool:
     """Extract stills and a muted normal-speed H.264 view in one indexed seek."""
-    if strip and not (src.panorama and src.window):
-        strip = None
+    if strip and src.panorama and src.window:
+        try:
+            return _extract(src, folder, start_pts, end_pts, pts, layout, strip)
+        except Exception:  # noqa: BLE001 - cut again without it, as if never planned
+            for made in ("clip.mp4", "strip.raw", "strip.jpg", "detail.yuv"):
+                (folder / made).unlink(missing_ok=True)
+            for still in folder.glob("frame-*.jpg"):
+                still.unlink()
+    return _extract(src, folder, start_pts, end_pts, pts, layout, None)
+
+
+def _extract(
+    src: Source,
+    folder: Path,
+    start_pts: int,
+    end_pts: int,
+    pts: list[int],
+    layout: closeups.Layout | None,
+    strip: strips.Strip | None,
+) -> bool:
     if not layout:
         _render(src, folder, start_pts, end_pts, pts, strip=strip)
         return False
@@ -951,8 +969,8 @@ def _render(
     if strip and cut:
         try:
             strips.compose(folder / "strip.raw", strip, folder / "strip.jpg")
-        except (cv.error, OSError, ValueError):
-            raise VisionError("render_failed", src.index) from None
+        except Exception:  # noqa: BLE001 - the moment keeps its other pictures
+            (folder / "strip.jpg").unlink(missing_ok=True)
         finally:
             (folder / "strip.raw").unlink(missing_ok=True)
     if not (folder / "clip.mp4").stat().st_size or (

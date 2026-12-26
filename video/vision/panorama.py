@@ -171,7 +171,13 @@ def players(
                 boxes, scored = strong(found), found[:96]
                 if proposals is not None:
                     goalies = strong([one for one in found if one.kind == "goalie"])
-                    proposals.goalies = [(a / w, b / h, c / w, d / h) for a, b, c, d in goalies]
+                    # On the ice as a skater must be. No map of the rink is known here, so
+                    # nearness to a net is not asked: the bench is left out by this alone.
+                    proposals.goalies = [
+                        (a / w, b / h, c / w, d / h)
+                        for a, b, c, d in goalies
+                        if _on_ice((a, b, c, d), (w, h), ice)
+                    ]
             if proposals is not None:
                 proposals.tiles.append(_Tile(left, y0, width, ice, scored))
         said = {one.box: one for one in scored}

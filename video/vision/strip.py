@@ -10,11 +10,15 @@ from statistics import median
 import cv2 as cv
 import numpy as np
 
-# Ten looks 0.15 s apart, five to a row: 840 x 252, 270 picture tokens.
-LOOKS, COLUMNS, STEP_US = 10, 5, 150_000
+# Looks 0.2 s apart: any instant within their reach lies at most 0.1 s from one. Ten fill
+# two rows of five: 840 x 252, 270 picture tokens.
+LOOKS, COLUMNS, STEP_US = 10, 5, 200_000
 CELL_W, CELL_H, LABEL = 168, 112, 14
 FEWEST = 6  # Slower film repeats times: fewer than this is no sequence.
-DOWN = 0.85  # His box is this much of its height of the second before: down.
+# Down: his box has this much of its height of the second before. Its two edges each
+# wander by some 3 % of a standing man, so his height by some 5 %: 15 % is three times
+# that, and less than the quarter or more he loses going from his stance to his knees.
+DOWN = 0.85
 
 Box = tuple[float, float, float, float]  # x, y, width, height as parts of the picture
 
@@ -26,16 +30,22 @@ class Strip:
     crop: tuple[int, int, int, int]  # width, height, x, y in the camera's own pixels
 
 
-def _his(boxes: list[Box], x: float, bottom: float, tall: float) -> list[float]:
-    """Heights of the boxes that stand where this goalie does. There are two goalies."""
+def _his(boxes: list[Box], x: float, bottom: float, tall: float, shape: float) -> list[float]:
+    """Heights of the boxes that stand where this goalie does. There are two goalies.
+
+    Across is in parts of the width, the rest in parts of the height: `shape` is the
+    picture's height over its width.
+    """
     return [
         h
         for a, b, w, h in boxes
-        if abs(a + w / 2 - x) < tall and abs(b + h - bottom) < tall / 2
+        if abs(a + w / 2 - x) < tall * shape and abs(b + h - bottom) < tall / 2
     ]
 
 
-def fall(looks: list[tuple[int, list[Box]]]) -> tuple[int, float, float, float] | None:
+def fall(
+    looks: list[tuple[int, list[Box]]], shape: float
+) -> tuple[int, float, float, float] | None:
     """The sharpest fall of a goalie's box: look, his middle, his feet, his height."""
     best: tuple[float, tuple[int, float, float, float]] | None = None
     for i, (ms, boxes) in enumerate(looks):
@@ -46,15 +56,20 @@ def fall(looks: list[tuple[int, list[Box]]]) -> tuple[int, float, float, float] 
                 tall
                 for then, others in looks[:i]
                 if ms - then <= 1000
-                for tall in _his(others, middle, bottom, 2 * h)
+                for tall in _his(others, middle, bottom, 2 * h, shape)
             ]
             if len(stood) < 2:
                 continue
             high = median(stood)
-            low = median(
-                [h]
-                + [t for _, others in looks[i + 1 : i + 3] for t in _his(others, middle, bottom, high)]
-            )
+            after = [
+                t
+                for _, others in looks[i + 1 : i + 3]
+                for t in _his(others, middle, bottom, high, shape)
+            ]
+            # One low box alone is no fall: ask for a second.
+            if sum(t <= DOWN * high for t in [h, *after]) < 2:
+                continue
+            low = median([h, *after])
             drop = 1 - low / high
             if low <= DOWN * high and (best is None or drop > best[0]):
                 best = drop, (i, middle, bottom, high)
@@ -67,9 +82,10 @@ def plan(
     tick: float,  # microseconds of one pts
     size: tuple[int, int],
     focus: int,
+    start: int,  # The clip's first still.
     end: int,
 ) -> Strip | None:
-    found = fall([(ms, boxes) for _, ms, boxes in looks])
+    found = fall([(ms, boxes) for _, ms, boxes in looks], size[1] / size[0])
     if found is None:
         return None
     i, middle, bottom, tall = found
@@ -78,7 +94,7 @@ def plan(
         wanted = looks[i][0] + (k - (LOOKS - 1) / 2) * STEP_US / tick
         at = bisect_left(film, wanted)
         near = min(film[max(0, at - 1) : at + 1], key=lambda t: abs(t - wanted))
-        if looks[0][0] <= near < end and near not in pts:
+        if start <= near < end and near not in pts:
             pts.append(near)
     if len(pts) < FEWEST:
         return None

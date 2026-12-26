@@ -123,4 +123,7 @@ def frames(clip: Record, root: Path) -> list[Frame]:
 def strip(clip: Record, root: Path) -> Frame | None:
     """The one picture of many looks. It is no view: nothing counts or cites it."""
     path = clip.get("strip")
-    return None if path is None else _load(root, path, clip["at"])
+    try:
+        return None if path is None else _load(root, path, clip["at"])
+    except ReviewError:
+        return None

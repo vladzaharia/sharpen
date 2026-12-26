@@ -359,36 +359,44 @@ def packet(
         result = candidate
         remaining.remove(extra)
         fillers.append(extra)
+
+    def checked(result: Packet) -> Packet:
+        # Without an assignment both readers must independently supply the entire
+        # print. A local camera hint may select pictures, never suggest an answer.
+        if scope.open_ice:
+            return result
+        # No check may displace a frame. Use only the remaining input allowance.
+        prefix = "\nHints only. Verify kit & digits twice. Never cite. Frame@x%,y% (rink top left)."
+        for check in checks(scope, clip, check_actors, result.frames):
+            amended = replace(result, checks=(result.checks or prefix) + "\n" + check)
+            if amended.input_bound() <= INPUT_LIMIT:
+                result = amended
+        if motion and {f.at for f in result.frames}.issuperset(motion):
+            # Both reviewers see identical pixels. Only the second gets a place
+            # to inspect. Coordinates refer to the rink above the black strip.
+            cue = clip["motionCue"]
+            index = next(i for i, f in enumerate(result.frames, 1) if f.at == motion[1])
+            x, y = round(cue["x"] * 100, 1), round(cue["y"] * 100, 1)
+            hint = f"\nVerify moving spot: frame {index} at {x}%,{y}% of rink from top left. Never cite hint."
+            hinted = replace(result, checks=result.checks + hint)
+            if hinted.input_bound() <= INPUT_LIMIT:
+                result = hinted
+        return result
+
+    final = checked(result)
     if strip is not None and angle == "rink" and scope.goalies:
-        # Where six views fit, the last gap filler gives the strip its room.
+        # The strip comes after the checks and costs none of them. Where six views
+        # fit, the last gap filler gives it its room.
         kept = list(result.frames)
         while True:
-            base = build(kept)
-            trial = replace(base, prompt=base.prompt + _STRIP, strip=strip)
-            if trial.input_bound() <= INPUT_LIMIT:
-                result = trial
-                break
+            done = checked(build(kept))
+            trial = replace(done, prompt=done.prompt + _STRIP, strip=strip)
+            if (
+                trial.input_bound() <= INPUT_LIMIT
+                and trial.checks.count("\n") >= final.checks.count("\n")
+            ):
+                return trial
             if len(kept) <= 5 or not fillers:
                 break
             kept.remove(fillers.pop())
-    # Without an assignment both readers must independently supply the entire
-    # print. A local camera hint may select pictures, never suggest an answer.
-    if scope.open_ice:
-        return result
-    # No check may displace a frame. Use only the remaining input allowance.
-    prefix = "\nHints only. Verify kit & digits twice. Never cite. Frame@x%,y% (rink top left)."
-    for check in checks(scope, clip, check_actors, result.frames):
-        amended = replace(result, checks=(result.checks or prefix) + "\n" + check)
-        if amended.input_bound() <= INPUT_LIMIT:
-            result = amended
-    if motion and {f.at for f in result.frames}.issuperset(motion):
-        # Both reviewers see identical pixels. Only the second gets a place
-        # to inspect. Coordinates refer to the rink above the black strip.
-        cue = clip["motionCue"]
-        index = next(i for i, f in enumerate(result.frames, 1) if f.at == motion[1])
-        x, y = round(cue["x"] * 100, 1), round(cue["y"] * 100, 1)
-        hint = f"\nVerify moving spot: frame {index} at {x}%,{y}% of rink from top left. Never cite hint."
-        checked = replace(result, checks=result.checks + hint)
-        if checked.input_bound() <= INPUT_LIMIT:
-            result = checked
-    return result
+    return final
