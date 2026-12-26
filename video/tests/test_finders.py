@@ -60,6 +60,8 @@ def film(path: Path) -> Path:
             *("-video_size", f"{SIZE[0]}x{SIZE[1]}", "-framerate", "5", "-i", "pipe:0"),
             *("-vf", f"setpts='PTS+if(gte(N,{GAP}),2/TB,0)'", "-fps_mode", "passthrough"),
             *("-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", "-threads:v", "2"),
+            # FFmpeg 7 leaves the last picture no time of its own after setpts.
+            *("-bsf:v", "setts=duration='if(DURATION,DURATION,1/(5*TB))'"),
             *("-pix_fmt", "yuv420p", str(path)),
         ],
         input=b"".join(drawn(i).tobytes() for i in range(PICTURES)),
