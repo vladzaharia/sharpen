@@ -191,6 +191,16 @@ public class BenchSheetTest {
         check(sheet(with(full, "Goalie · #33 Greg Goldberg", "Goalie · #1 Julie Gaffney")), "full-42", false);
     }
 
+    @Test public void aNameWiderThanItsPlaceIsCutShort() throws Exception {
+        String one = String.join("\u200D", java.util.Collections.nCopies(10, "\uD83D\uDE00"));
+        for (String name : List.of(one, "\u1100".repeat(32), "W".repeat(32))) {
+            check(sheet(List.of("Line 1 · #9 Sanguinet · #19 " + name + " · #18 Michaels",
+                    "Pair 1 · #4 " + name + " · #5 " + name, "Goalie · #1 " + name, "Spare · " + name,
+                    "Spare · #" + one + " Averman", "Spare · #WWWW Averman · #17 Banks · #6 Hanson", name)),
+                    "wide", false);
+        }
+    }
+
     @Test public void anythingElseIsPrintedAsItCame() throws Exception {
         check(sheet("Fog Hawks at the North Shore Wolverines, first round of the winter tournament",
                 "Yerba Buena Ice Skating and Bowling Center, the smaller of the two rinks, upstairs",

@@ -105,7 +105,7 @@ record LiveNotice(String title, String text, boolean moved) {
         if (roll != null && game && roll.goalies() == 0) {
             shortage = words.getQuantityString(R.plurals.roll_goalies, 1, 1);
         } else if (roll != null && day.shortfall() > 0) {
-            shortage = context.getString(R.string.live_short, day.shortfall());
+            shortage = words.getQuantityString(R.plurals.live_short, day.shortfall(), day.shortfall());
         }
         String lede = card.schedule();
         String word = card.title();

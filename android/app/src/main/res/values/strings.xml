@@ -229,7 +229,10 @@
         <item quantity="other">%1$d skates</item>
     </plurals>
     <string name="live_short_to_start">Short to start</string>
-    <string name="live_short">%1$d short</string>
+    <plurals name="live_short">
+        <item quantity="one">%1$d short</item>
+        <item quantity="other">%1$d short</item>
+    </plurals>
     <string name="live_here">Here</string>
     <string name="live_of">%1$d of %2$d</string>
     <string name="live_to_reply">To reply</string>
