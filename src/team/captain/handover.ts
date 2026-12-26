@@ -96,6 +96,8 @@ const what = (game: CardGame) =>
   game.opponent && game.kind !== "practice" ? `vs ${game.opponent}` : game.kind;
 const titleOf = (game: CardGame) =>
   `${dayClock(game.starts_at, game.time_zone)} ${what(game)}`;
+const capitalized = (words: string) =>
+  words.charAt(0).toUpperCase() + words.slice(1);
 const inCount = (core: Core, gameId: string) =>
   core.storage.sql
     .exec<{ n: number }>(
@@ -277,7 +279,7 @@ function homeMessage(
               [
                 "calendar",
                 dayClock(next.starts_at, next.time_zone),
-                `${what(next)}, ${inCount(core, next.id)} in`,
+                `${capitalized(what(next))}, ${inCount(core, next.id)} in`,
               ] as const,
             ],
           },
