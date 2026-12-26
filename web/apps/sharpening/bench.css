@@ -121,6 +121,10 @@
     --d: 17;
     --block: var(--frost);
     --ink: var(--ground);
+    /* The field above may wear a theme with a white main button. */
+    --on: var(--ground);
+    --on-ink: var(--block);
+    --focus: var(--ground);
     --dim: var(--steel);
     --off: var(--muted);
     position: relative;
