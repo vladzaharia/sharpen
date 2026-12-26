@@ -1,6 +1,7 @@
 // The frame of a guide: the home page's bar and foot, a painted title, the list
 // of guides, this page's sections and the guides before and after it.
 import { icon } from "../site/home/parts.mjs";
+import { foot, more, placeRows, places } from "../site/links.mjs";
 import { markSvg } from "../site/mark.mjs";
 import { markup, poster } from "./look.mjs";
 
@@ -52,13 +53,13 @@ const none = `<div class="nohits" hidden><p>No guides found</p><button class="bt
 
 const signIn = { href: "{{signin}}", label: "Sign in" };
 export function bar(guides = false, account = signIn) {
-  const links = (kind) =>
-    `<a class="${kind}" href="/docs"${guides ? ' aria-current="page"' : ""}>Guides</a><a class="${kind}" href="${account.href}">${account.label}</a>`;
-  return `<a class="btn jump" href="#main">Skip to content</a><header class="h-bar"><div class="h-bar__in"><a class="h-logo" href="/">${markSvg("var(--mark-cut, var(--accent))")}Sharpen</a>${links("h-bar__link")}<a class="btn btn--main only-wide" href="{{install}}">Add to Discord</a><button class="h-bar__more" type="button" popovertarget="h-menu" aria-label="Menu">${icon("menu")}</button></div></header><div class="menu h-menu" id="h-menu" popover aria-label="Menu">${links("menu__row")}<a class="menu__row" href="{{install}}">Add to Discord</a></div>`;
+  const current = guides ? "/docs" : "";
+  const way = (kind) =>
+    `<a class="${kind}" href="${account.href}">${account.label}</a>`;
+  const add = (kind) =>
+    `<a class="${kind}" href="{{install}}">Add to Discord</a>`;
+  return `<a class="btn jump" href="#main">Skip to content</a><header class="h-bar"><div class="h-bar__in"><a class="h-logo" href="/">${markSvg("var(--mark-cut, var(--accent))")}Sharpen</a>${places(current)}${way("h-bar__link h-bar__account")}${add("btn btn--main only-wide")}${more}</div><nav class="menu h-menu" id="h-menu" popover aria-label="Menu">${placeRows(current)}${way("menu__row h-menu__account")}${add("btn btn--main h-menu__add")}</nav></header>`;
 }
-
-export const foot = (operator = "") =>
-  `<footer class="h-foot"><a href="/docs">Guides</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a>${operator}<a href="#top">Back to top${icon("arrow-up")}</a></footer>`;
 
 export function top({
   title,
@@ -129,7 +130,7 @@ export function frame({
       ],
       look: paint(page.group, page.path),
       after: sign,
-    })}<div class="cols">${rail(groups, page.path)}<article class="prose">{{slot:body}}</article>${contents(toc)}</div>${turns}</main>${foot()}${thumb(toc)}${sheets}${hasShots ? viewer : ""}`,
+    })}<div class="cols">${rail(groups, page.path)}<article class="prose">{{slot:body}}</article>${contents(toc)}</div>${turns}</main>${foot}${thumb(toc)}${sheets}${hasShots ? viewer : ""}`,
     ROLES[page.group] ? ` data-app="${ROLES[page.group][0]}"` : "",
   );
 }
@@ -163,7 +164,7 @@ export function start({ page, groups, every }) {
       )
       .join(
         "",
-      )}</div>{{slot:body}}</article><div class="hits38" hidden><ul class="hits"></ul>${none}</div></main>${foot()}`,
+      )}</div>{{slot:body}}</article><div class="hits38" hidden><ul class="hits"></ul>${none}</div></main>${foot}`,
   );
 }
 
@@ -180,5 +181,5 @@ export const plain = ({
   kind = "top38--page top38--legal",
 }) =>
   shell(
-    `${bar(false, account)}<main id="main" tabindex="-1">${top({ title, crumb, look, cap, kind })}${groups ? `<div class="cols cols--plain">${rail(groups)}<article class="prose">${body}</article>${contents(toc)}</div>` : body}</main>${foot()}${groups ? `${thumb(toc)}${sheets}` : ""}`,
+    `${bar(false, account)}<main id="main" tabindex="-1">${top({ title, crumb, look, cap, kind })}${groups ? `<div class="cols cols--plain">${rail(groups)}<article class="prose">${body}</article>${contents(toc)}</div>` : body}</main>${foot}${groups ? `${thumb(toc)}${sheets}` : ""}`,
   );

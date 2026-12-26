@@ -83,6 +83,7 @@ import {
   nativeClient,
   nativeUpdateHref,
 } from "./core/native-client.ts";
+import { footLinks } from "./core/site-links.ts";
 import { chooseJersey, entryApp, plateName } from "./core/sweater.ts";
 import {
   type Appearance,
@@ -312,7 +313,9 @@ export function shell({
 }
 /** The foot of every page of this host. */
 const legalLinks = (site: (path: string) => string) =>
-  `<nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav>`;
+  `<nav aria-label="Legal and support">${footLinks(site)
+    .map(({ href, label }) => `<a href="${href}">${label}</a>`)
+    .join("")}</nav>`;
 const login = (next: string) =>
   `${DISCORD_METHOD.start}?next=${encodeURIComponent(next)}`;
 const icon = (
