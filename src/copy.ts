@@ -2526,3 +2526,6 @@ export const SUSP_AWAY = [
 export const SUSP_OUT_OF_LINES = "Out of the lines";
 export const SUSP_NOT_ON_LINES = "Not on the lines any more";
 export const SUSP_LINES_UNSENT = "The new lines are not sent yet";
+
+/** Another server's game at the same hour. Never which. */
+export const YES_ELSEWHERE = "You said yes to another game then";

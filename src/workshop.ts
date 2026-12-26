@@ -80,6 +80,7 @@ import {
   USE_LEAGUE,
   WALK_IN,
   WALK_IN_CHANGED,
+  YES_ELSEWHERE,
 } from "./copy";
 import {
   type Access,
@@ -514,6 +515,12 @@ import {
   forgetTeamThreads,
 } from "./team/alerts";
 import { dismissAnnouncement } from "./team/announcements";
+import {
+  claimsWake,
+  claimYes,
+  pressOver,
+  settleClaims,
+} from "./team/ask-claims";
 import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
 import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
@@ -579,6 +586,7 @@ import { dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { memberEvent } from "./team/event-answers";
 import { ianaZone } from "./team/league/zone";
+import { refusedPresses } from "./team/refused-presses";
 import { levelSends } from "./team/reminders";
 import { lineupSettings } from "./team/smartmatch/method";
 import { teamMemberIds } from "./team/whos-in";
@@ -3713,6 +3721,20 @@ export class Workshop extends DurableObject<Env> {
         action.action === "reserve" && this.serverIdOrNull() && !replayed
           ? await this.visibleChannelsIn(this.serverId(), actor)
           : new Set<string>();
+      const yes =
+        action.action === "sub-reply" && action.reply === "accept" && !replayed
+          ? action.askId
+          : undefined;
+      if (
+        yes &&
+        (await claimYes(this.ctx.storage, this.ledgers, {
+          askId: yes,
+          discordId: actor.id,
+          press: requestId,
+          now: Math.floor(Date.now() / 1000),
+        }))
+      )
+        throw new InputError(YES_ELSEWHERE);
       const stored = runMutation(
         this.ctx.storage,
         "mutations",
@@ -3776,6 +3798,7 @@ export class Workshop extends DurableObject<Env> {
           ),
         };
       }
+      if (yes) pressOver(this.ctx.storage, yes, actor.id);
       await this.schedule();
       return { result };
     } catch (error) {
@@ -7800,6 +7823,20 @@ export class Workshop extends DurableObject<Env> {
       )
         ? await this.visibleChannelsIn(guildId, actor)
         : undefined;
+    // The person's own yes takes the hour first; the ask is read again when it is written.
+    const askId = /^tm:dm:\d+:([0-9a-f-]{36}):sub-accept$/.exec(
+      String(interaction.data?.custom_id),
+    )?.[1];
+    if (
+      askId &&
+      (await claimYes(this.ctx.storage, this.ledgers, {
+        askId,
+        discordId: actor.id,
+        press: interaction.id,
+        now: Math.floor(Date.now() / 1000),
+      }))
+    )
+      refusedPresses.add(interaction);
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
@@ -7844,6 +7881,7 @@ export class Workshop extends DurableObject<Env> {
         ),
       );
     }
+    if (askId) pressOver(this.ctx.storage, askId, actor.id);
     await this.schedule();
     return response;
   }
@@ -12196,6 +12234,7 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    await settleClaims(this.ctx.storage, this.ledgers);
     // Finish committed deletions even after a pause or Teams switch-off.
     if (!this.review)
       await drainReplayCleanup(
@@ -13681,6 +13720,11 @@ export class Workshop extends DurableObject<Env> {
     const next = oldMessagesWake(this.ctx.storage.sql);
     return next === null ? [] : [Math.max(now + 100, next)];
   }
+  /** The ledgers of asks across servers; a review server has none. */
+  private get ledgers() {
+    return this.review ? undefined : this.env;
+  }
+
   private async schedule(): Promise<void> {
     if (this.review) return;
     const cleanup = this.serverIdOrNull()
@@ -13697,6 +13741,7 @@ export class Workshop extends DurableObject<Env> {
         ...this.oldTripsDue(Date.now()),
         ...this.oldMarksDue(Date.now()),
         ...this.oldMessagesDue(Date.now()),
+        ...claimsWake(this.ctx.storage, this.ledgers, Date.now()),
       );
       if (wake.length)
         return this.ctx.storage.setAlarm(
@@ -13711,6 +13756,7 @@ export class Workshop extends DurableObject<Env> {
       ...this.oldTripsDue(now),
       ...this.oldMarksDue(now),
       ...this.oldMessagesDue(now),
+      ...claimsWake(this.ctx.storage, this.ledgers, now),
     ];
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
     if (this.serverIdOrNull() && !this.teamOff()) {

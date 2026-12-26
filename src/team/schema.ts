@@ -2410,4 +2410,30 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       );
     },
   },
+  {
+    name: "team-0099-ask-claim",
+    run(sql) {
+      sql.exec(
+        `CREATE TABLE IF NOT EXISTS sub_ask_claims (
+          ask_id TEXT NOT NULL,
+          discord_id TEXT NOT NULL,
+          id TEXT NOT NULL UNIQUE,
+          starts_at INTEGER NOT NULL,
+          ends_at INTEGER NOT NULL,
+          state TEXT NOT NULL,
+          press TEXT NOT NULL,
+          at INTEGER NOT NULL,
+          PRIMARY KEY (ask_id, discord_id)
+        )`,
+      );
+      sql.exec(
+        `CREATE TABLE IF NOT EXISTS sub_ask_counts (
+          id TEXT PRIMARY KEY,
+          discord_id TEXT NOT NULL,
+          at INTEGER NOT NULL,
+          sent INTEGER NOT NULL
+        )`,
+      );
+    },
+  },
 ];
