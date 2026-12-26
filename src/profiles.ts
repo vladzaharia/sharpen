@@ -15,6 +15,7 @@ import {
   spellingsOf,
   storedNumber,
 } from "./people/facts";
+import { isKeptAway, liftMark } from "./people/removed";
 import { agreedNumber, type Membership } from "./player/registration";
 import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
@@ -256,9 +257,18 @@ export class Profiles {
   initialize() {
     this.createTables();
     // Preserve identities, reservations, requests, and history from before profiles existed.
-    this.sql.exec(`INSERT OR IGNORE INTO members(id, name)
-      SELECT user_id, user_id FROM events UNION SELECT user_id, user_id FROM reservations
-      UNION SELECT user_id, user_id FROM requests`);
+    for (const { id } of this.sql
+      .exec<{ id: string }>(
+        `SELECT user_id AS id FROM events UNION SELECT user_id FROM reservations
+         UNION SELECT user_id FROM requests`,
+      )
+      .toArray())
+      if (!isKeptAway(this.sql, id))
+        this.sql.exec(
+          "INSERT OR IGNORE INTO members(id, name) VALUES (?, ?)",
+          id,
+          id,
+        );
     for (const member of this.sql
       .exec<{ id: string; name: string }>(
         "SELECT id, name FROM members WHERE id NOT IN (SELECT discord_id FROM profiles)",
@@ -267,7 +277,12 @@ export class Profiles {
       this.ensure({ ...member, roles: [], permissions: "0" });
   }
 
+  /**
+   * Saves the person behind a request or a sync. Somebody removed stays away: nothing is written
+   * for them until their own press or a write (`press`).
+   */
   ensure(actor: Actor) {
+    if (isKeptAway(this.sql, actor.id)) return;
     this.sql.exec(
       "INSERT INTO members(id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name",
       actor.id,
@@ -298,6 +313,15 @@ export class Profiles {
   }
 
   /**
+   * `ensure` for their own press or a write: somebody who was removed is a new, empty person from
+   * here on. Never for a read, a sync or what somebody else does about them.
+   */
+  press(actor: Actor) {
+    if (!liftMark(this.sql, actor.id, () => this.ensure(actor)))
+      this.ensure(actor);
+  }
+
+  /**
    * A member object came with this request: they are in the server. Only somebody marked as missing
    * changes, and takes this request's roles; `ensure` cannot tell, so it clears nothing.
    */
@@ -320,6 +344,7 @@ export class Profiles {
     let count = 0;
     for (const member of members) {
       if (member.user.bot || !isSnowflake(member.user.id)) continue;
+      if (isKeptAway(this.sql, member.user.id)) continue;
       this.ensure({
         id: member.user.id,
         name:
@@ -566,6 +591,28 @@ export class Profiles {
         .one().total,
     };
   }
+  /** What somebody who was removed reads of themselves: not signed up, and nothing is saved. */
+  blank(actor: Actor): Profile {
+    return this.profile(
+      {
+        discord_id: actor.id,
+        discord_name: actor.name,
+        person_id: "",
+        roles: JSON.stringify(actor.roles),
+        avatar: null,
+        name: "",
+        number: "",
+        team_id: null,
+        team_override: "",
+        registered_at: null,
+        preferred_hollow: null,
+        current_hollow: null,
+      },
+      "sharpening",
+      this.teams(),
+    );
+  }
+
   read(id: string, detail: ProfileDetail = "sharpening"): Profile {
     const row = this.sql
       .exec<ProfileRow>(

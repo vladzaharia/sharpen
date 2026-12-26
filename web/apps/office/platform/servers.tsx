@@ -46,6 +46,7 @@ import { day, inside, lately } from "./days";
 import { FilmReview } from "./film";
 import { LeaveOut } from "./leave-out";
 import { CopyRow, Facts, Screen, useGo } from "./parts";
+import { RemovePerson } from "./remove-person";
 
 type Servers = {
   csrf: string;
@@ -729,10 +730,12 @@ function Server({
   detail,
   film,
   leaveOut,
+  removePerson,
 }: {
   detail: Detail;
   film: () => void;
   leaveOut: () => void;
+  removePerson: () => void;
 }) {
   const { server, live, league, csrf } = detail;
   const go = useGo();
@@ -868,6 +871,11 @@ function Server({
                 Leave a person out <ChevronRight size={18} aria-hidden />
               </button>
             )}
+            {!isReviewGuild(server.id) && (
+              <button type="button" onClick={removePerson}>
+                Remove a person <ChevronRight size={18} aria-hidden />
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -954,6 +962,7 @@ function ServerPane({ id }: { id: string }) {
   const query = useQuery(detailQuery(id));
   const [film, setFilm] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
   const server = query.data?.server;
   // The list knows the name already. Without it the place for it waits, so that
   // no other title is read first.
@@ -982,12 +991,20 @@ function ServerPane({ id }: { id: string }) {
               detail={detail}
               film={() => setFilm(true)}
               leaveOut={() => setLeaving(true)}
+              removePerson={() => setRemoving(detail.server.name)}
             />
           )}
         </PrivateRead>
       </Task>
       {film && <FilmReview guild={id} close={() => setFilm(false)} />}
       {leaving && <LeaveOut guild={id} close={() => setLeaving(false)} />}
+      {removing !== null && (
+        <RemovePerson
+          guild={id}
+          server={removing}
+          close={() => setRemoving(null)}
+        />
+      )}
     </>
   );
 }
