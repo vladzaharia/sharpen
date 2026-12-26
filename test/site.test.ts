@@ -200,7 +200,7 @@ describe("the marketing page at /", () => {
     )?.[0];
     expect(lineup).toContain('id="hone"');
     expect(lineup).toContain(
-      'href="https://guides.sharpen.here/captain/game-day">Hone can suggest a lineup</a>',
+      'href="https://guides.sharpen.here/captain/lineups#hone">Hone can suggest a lineup</a>',
     );
     expect(html).not.toMatch(/Hone\s*(\+|Plus)|hone-plus/i);
     const destinations = [...html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)].map(

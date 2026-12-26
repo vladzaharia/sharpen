@@ -195,7 +195,7 @@ function card() {
     button.setAttribute("aria-pressed", String(i === day));
     button.setAttribute(
       "aria-label",
-      `${DAYS[i]}, Dec ${FIRST + i}. ${i === 7 ? "The lines are out" : `${n} skaters in`}`,
+      `${DAYS[i]} Dec ${FIRST + i}. ${i === 7 ? "The lines are out" : `${n} skaters in`}`,
     );
     button.style.setProperty("--v", n / 11);
     if (i < 7) $("b", button).textContent = n;
@@ -467,36 +467,36 @@ for (const box of $$("[data-shots]")) {
 const at = (place) => [icon("map-pin"), place];
 const PLANS = [
   {
-    day: "Thu, Dec 17, 9:30 PM",
+    day: "Thu Dec 17, 9:30\u00a0PM",
     what: "Northshore",
     facts: [at("Iceplex Rink 2"), [icon("shirt"), "Dark jersey"]],
     jobs: true,
   },
   {
-    day: "Fri, Dec 18, 9:45 PM",
+    day: "Fri Dec 18, 9:45\u00a0PM",
     what: "Drop-in",
     facts: [at("Iceplex Rink 2"), [glyph("goalie-mask"), "1 goalie spot"]],
     open: true,
   },
   {
-    day: "Sat, Dec 19, 12:30 PM",
+    day: "Sat Dec 19, 12:30\u00a0PM",
     what: "Stick and Puck",
-    facts: [at("Iceplex Rink 3"), [icon("ice-skate"), "Skates at 11:40 AM"]],
+    facts: [at("Iceplex Rink 3"), [icon("ice-skate"), "Skates at 11:40\u00a0AM"]],
     open: true,
   },
   undefined,
   {
-    day: "Mon, Dec 21, 7:00 PM",
+    day: "Mon Dec 21, 7:00\u00a0PM",
     what: "Team dinner",
     facts: [at("32 Bar and Grill"), [icon("users"), "9 going"]],
   },
   {
-    day: "Tue, Dec 22, 8:15 PM",
+    day: "Tue Dec 22, 8:15\u00a0PM",
     what: "Practice",
     facts: [at("Iceplex Rink 3"), [icon("users"), "10 in"]],
   },
   {
-    day: "Wed, Dec 23, 9:00 PM",
+    day: "Wed Dec 23, 9:00\u00a0PM",
     what: "Fog Hawks",
     facts: [at("Iceplex Rink 1"), [icon("shirt"), "Light jersey"]],
   },

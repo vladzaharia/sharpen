@@ -141,7 +141,7 @@ async function checkLinks(page) {
         .waitFor({ state: "attached" });
   }
   const questions = page.locator("#questions details");
-  assert.equal(await questions.count(), 8);
+  assert.equal(await questions.count(), 10);
   for (const question of await questions.all()) {
     const summary = question.locator("summary");
     await summary.press("Enter");
@@ -526,7 +526,7 @@ async function visit(
       assert.equal(await page.locator("#count .vh").textContent(), "10");
       assert.equal(await page.locator("#start li:visible").count(), 4);
       assert.ok(
-        await page.getByRole("link", { name: "Answer for a game" }).isVisible(),
+        await page.getByRole("link", { name: "Answer a game card" }).isVisible(),
       );
       assert.ok(await page.locator("#questions details").first().isVisible());
       assert.equal(await overflow(page), 0);
