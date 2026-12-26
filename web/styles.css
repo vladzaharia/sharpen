@@ -281,10 +281,6 @@
     padding: 0.35rem 2rem;
     border-block-end: 1px solid var(--line);
   }
-  .server-name {
-    color: var(--muted);
-    font-weight: var(--weight-strong);
-  }
   .page {
     grid-area: page;
     width: 100%;
@@ -295,14 +291,6 @@
     align-content: start;
     gap: var(--space);
     min-inline-size: 0;
-  }
-  .legal {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0 1rem;
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
   @media (max-width: 850px) {
     .desktop-only {
@@ -947,8 +935,7 @@
     border-radius: 7px;
     box-shadow: none;
   }
-  .app-header .button--quiet,
-  .app-header :is(.server-name) {
+  .app-header .button--quiet {
     color: var(--snow);
   }
   .app-header .button--quiet:hover,
