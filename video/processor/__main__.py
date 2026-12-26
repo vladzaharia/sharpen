@@ -1,10 +1,25 @@
 """Run with python3 -m processor inside one isolated container."""
 
+import logging
 import os
 import subprocess
+import sys
+import threading
 from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+
+def _fault(*_: object) -> None:
+    # An exception's words and traceback can name a file, an address or the film's text.
+    with suppress(BaseException):
+        sys.stderr.write("film_fault\n")
+        sys.stderr.flush()
+
+
+# The container's log is kept. Before the other imports, so a fault in one says no more.
+sys.excepthook = threading.excepthook = sys.unraisablehook = _fault
+logging.disable(logging.CRITICAL)  # concurrent.futures logs a done-callback's traceback.
 
 from vision.confine import confined, private
 from vision.media import media_env

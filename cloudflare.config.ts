@@ -9,7 +9,8 @@ const video = defineContainer({
   // longest job, or every merge would end the game being reviewed.
   rollout: { activeGracePeriod: 7 * 3600 },
   ssh: { enabled: false },
-  observability: { enabled: false },
+  // The program prints only fixed words and numbers.
+  observability: { enabled: true },
 });
 // Tests and local previews use an isolated R2 and DO without starting a paid container.
 const buildVideo = Boolean(

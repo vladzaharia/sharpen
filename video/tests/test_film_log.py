@@ -1,0 +1,183 @@
+"""The film container's log is kept: it may hold fixed words and numbers, nothing else."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+from vision import times
+
+VIDEO = Path(__file__).parents[1]
+MARKER = "MARKER_rink7_sweater_42"
+
+# Every line the log may hold. A new word goes here and nowhere else.
+LINES = (
+    r"record_no_rink",
+    r"record_no_clock",
+    r"record_no_time",
+    r"record_failed",
+    r"record_paths_over_limit \d+",
+    r"livebarn_refused_(sign_in_page|password|token|account)",
+    r"sign_in_browser_without_sandbox",
+    r"missing_run_token",
+    r"media_tools_unavailable",
+    r"film_fault",
+    r"film_times \{.*\}",  # Its keys and values are checked below.
+)
+# Every place in the program that can write to the log, as its source line stands.
+WRITES = Counter(
+    {
+        ("processor/__main__.py", 'sys.stderr.write("film_fault\\n")'): 1,
+        ("processor/__main__.py", "sys.stderr.flush()"): 1,
+        ("processor/game_record.py", 'print("record_no_rink", file=sys.stderr)'): 1,
+        ("processor/game_record.py", "print(word, file=sys.stderr)"): 1,
+        ("processor/media.py", 'print(f"livebarn_refused_{error.step}", file=sys.stderr)'): 1,
+        ("livebarn/signin.py", 'print("sign_in_browser_without_sandbox", file=sys.stderr)'): 1,
+        ("vision/record/build.py", 'print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)'): 1,
+        ("vision/record/build.py", 'print("record_no_clock", file=sys.stderr)'): 1,
+        ("vision/times.py", "print(job.line(), file=sys.stderr, flush=True)"): 1,
+    }
+)  # fmt: skip
+WRITE = re.compile(r"(?<![\w.])print\(|sys\.(__)?std(out|err)|os\.write\([12]\b")
+
+# Loaded by Python before `-m processor`: stands in for the server, keeping the real __main__.
+FAULTS = """
+import os, sys, threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+from processor import game_record, job, server
+
+MARKER = os.environ["MARKER"]
+
+
+def fail(*_, **__):
+    raise RuntimeError(MARKER)
+
+
+class Unraisable:
+    def __del__(self):
+        fail()
+
+
+class Deaf:
+    write = fail
+
+    def flush(self):
+        pass
+
+
+def work(root, request, usage, gate, archive):
+    with patch.object(game_record, "_one_camera", fail):
+        game_record.write({}, [], root, {0: None}, {}, None, None, float("inf"))
+    fail()
+
+
+class Server:
+    def __init__(self, address, token, root):
+        self.root = root
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def serve_forever(self):
+        if os.environ["FAULT"] == "deaf":
+            sys.stderr = Deaf()
+            fail()
+        thread = threading.Thread(target=fail, name=MARKER)
+        thread.start()
+        thread.join(30)
+        with ThreadPoolExecutor(1) as pool:
+            gate = threading.Event()
+            future = pool.submit(gate.wait, 30)
+            future.add_done_callback(fail)
+            gate.set()
+        Unraisable()
+        with patch.object(job, "_run", work):
+            assert job.execute(self.root, {})["error"] == "processing_failed"
+        fail()
+
+
+server.Server = Server
+"""
+
+
+class Log(unittest.TestCase):
+    def run_program(self, **env: str) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "sitecustomize.py").write_text(FAULTS if "FAULT" in env else "")
+            done = subprocess.run(
+                [sys.executable, "-m", "processor"],
+                cwd=tmp,
+                env={
+                    "PATH": os.environ.get("PATH", os.defpath),
+                    "PYTHONPATH": os.pathsep.join((tmp, str(VIDEO))),
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                    # As the image sets them.
+                    "PYTHONWARNINGS": "ignore",
+                    "OPENCV_LOG_LEVEL": "SILENT",
+                    "ORT_DISABLE_TELEMETRY": "1",
+                    "MARKER": MARKER,
+                    **env,
+                },
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        said = done.stdout + done.stderr
+        self.assertNotIn(MARKER, said)
+        for line in said.splitlines():
+            self.assertTrue(any(re.fullmatch(x, line) for x in LINES), line)
+            if line.startswith("film_times "):
+                for key, value in json.loads(line.removeprefix("film_times ")).items():
+                    self.assertIn(key, times._KEYS)
+                    self.assertIn(type(value), (int, float))
+        return done
+
+    def test_thread_callback_finaliser_job_and_program_faults_say_one_word(self) -> None:
+        done = self.run_program(HONE_RUN_TOKEN="token", FAULT="all")
+        lines = done.stderr.splitlines()
+        self.assertEqual((done.returncode, done.stdout), (1, ""))
+        # The thread, the finaliser and the program. The done-callback says nothing.
+        self.assertEqual(lines.count("film_fault"), 3, lines)
+        self.assertIn("record_failed", lines)
+        self.assertEqual(sum(x.startswith("film_times ") for x in lines), 1, lines)
+
+    def test_a_log_that_cannot_be_written_is_passed_over(self) -> None:
+        done = self.run_program(HONE_RUN_TOKEN="token", FAULT="deaf")
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (1, "", ""))
+
+    def test_a_failed_start_says_its_word_and_exits_1(self) -> None:
+        for word, env in (
+            ("missing_run_token", {}),
+            ("media_tools_unavailable", {"HONE_RUN_TOKEN": "token", "PATH": ""}),
+        ):
+            done = self.run_program(**env)
+            self.assertEqual((done.returncode, done.stderr), (1, word + "\n"))
+
+    def test_nothing_else_in_the_sources_writes_to_the_log(self) -> None:
+        found = Counter(
+            (path.relative_to(VIDEO).as_posix(), line.strip())
+            for folder in ("processor", "vision", "reviewer", "livebarn")
+            for path in (VIDEO / folder).rglob("*.py")
+            for line in path.read_text().splitlines()
+            if WRITE.search(line)
+        )
+        self.assertEqual(found, WRITES)
+
+
+if __name__ == "__main__":
+    unittest.main()
