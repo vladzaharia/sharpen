@@ -1500,7 +1500,7 @@ function submitSkip(context: TeamContext) {
         );
       if (!done.skipped)
         return refuse(
-          done.message || "Choose the games to skip",
+          done.message || "Pick the games to skip",
           refusalRows(context.dm),
         );
       return myGamesReceipt(core.storage.sql, seat.personId, selected);

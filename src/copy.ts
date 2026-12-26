@@ -44,7 +44,7 @@ export const SEASON_GOAL = "Season goal";
 export const SEASON_GOAL_ADD = "Add season goal";
 export const SEASON_GOAL_SAVED = "Season goal saved";
 export const SEASON_GOAL_REMOVE = "Remove goal";
-export const SEASON_GOAL_WHO = "The team sees it.";
+export const SEASON_GOAL_WHO = "The team sees it";
 export const SEASON_GOAL_NAMES = {
   wins: "Wins",
   points: "Points",
@@ -1210,7 +1210,7 @@ export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
 export const PHONE_WHO = "Your Captains, Alternates and managers see it";
 export const PHONE_WHO_THEIRS =
-  "Their Captains, Alternates and managers see it.";
+  "Their Captains, Alternates and managers see it";
 /** What a write refuses with when the person asked that nobody keep a number for them. */
 export const PHONE_REFUSED = "They asked us not to keep a number";
 /** The DM that tells a person a number was saved for them, and what clearing it says. */
@@ -2499,7 +2499,7 @@ export const SCORE_WORDS = {
   gone: "Did not come",
   extra: "Came without being in",
   why: "Did they say so?",
-  whoSees: "Captains and managers see it",
+  whoSees: "Captains, Alternates and managers see it",
   rollSaved: "Attendance saved",
 } as const;
 

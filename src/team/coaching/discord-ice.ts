@@ -61,7 +61,7 @@ function picker(c: Training, events: IceSession[]) {
   const older = events[page + pageSize];
   return c.page("Open ice", options.length ? [] : ["No recent sessions"], [
     ...(options.length
-      ? [c.select("ice-session", "Choose a session", options)]
+      ? [c.select("ice-session", "Pick a session", options)]
       : []),
     row(
       ...(newer ? [c.button("ice-page", "Newer sessions", newer.id)] : []),
@@ -174,7 +174,7 @@ function session(
       value: choice(c, s, p, "pick"),
       default: selected && p === anchor,
     }));
-    rows.push(c.select("ice-jersey", "Choose a jersey", options, s.id));
+    rows.push(c.select("ice-jersey", "Pick a jersey", options, s.id));
     const previous = prints[start - pageSize];
     const more = prints[start + pageSize];
     if (previous || more)
@@ -219,7 +219,7 @@ function session(
       lines.push(
         anchor.mine
           ? "This removes your match for this recording."
-          : "Only you, Captains and Alternates can see your coaching for this jersey.",
+          : "Only you, Captains and Alternates see it",
       );
       actions.push(
         c.button(
@@ -382,7 +382,7 @@ function preview(c: Training, s: IceSession, payer?: Payer) {
       `${request.minutes} min of video · Up to ${counted(request.clips, "clip")}`,
       ...(request.minutes > likelyRinkFilmMinutes ? [tightFilm] : []),
       "The whole team can watch the recording and see the shared review.",
-      "Only you, Captains and Alternates can see your personal coaching.",
+      "Only you, Captains and Alternates see it",
     ],
     [
       ...(payers ? [payers.row] : []),

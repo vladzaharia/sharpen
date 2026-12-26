@@ -117,7 +117,7 @@ function compose(s: View) {
       .addLabelComponents(
         new LabelBuilder()
           .setLabel("Room number or name")
-          .setDescription("Everyone who can read the team's channel sees it")
+          .setDescription("Everyone who can read the team channel sees it")
           .setTextInputComponent(input),
       )
       .toJSON(),

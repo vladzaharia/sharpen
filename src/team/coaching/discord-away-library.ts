@@ -239,7 +239,7 @@ function skills(c: Training) {
     body: [
       pick(
         c.id("away-skill"),
-        "Choose a skill",
+        "Pick a skill",
         awaySkills
           .filter((s) => !c.practice.position || s.role === c.practice.position)
           .map((s) => ({

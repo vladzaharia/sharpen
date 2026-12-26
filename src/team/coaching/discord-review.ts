@@ -161,7 +161,7 @@ function games(
 ) {
   return c.select(
     "review",
-    "Choose a game",
+    "Pick a game",
     dates.slice(start, start + 25).map((d) => ({
       label: d.title || "Game",
       value: keyOf(d.id),
@@ -363,7 +363,7 @@ function clipScreen(c: Training, given: ClipScreen) {
           ? [
               c.select(
                 "review",
-                "Choose a game",
+                "Pick a game",
                 dates.slice(from, from + 25).map((d) => {
                   const count = gameClips(
                     c.data.evidence?.personal ?? [],

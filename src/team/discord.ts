@@ -546,7 +546,7 @@ function teamPicker(
   const offset = page * TEAM_PAGE;
   const select = new StringSelectMenuBuilder()
     .setCustomId("tm:me:-:train")
-    .setPlaceholder("Choose a team")
+    .setPlaceholder("Pick a team")
     .addOptions(
       teams.slice(offset, offset + TEAM_PAGE).map((team) => ({
         label: team.name.slice(0, 100),

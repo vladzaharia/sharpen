@@ -245,7 +245,7 @@ export const noteForm = (
     choose("timing", "Timing", NOTE_TIMING_CHOICES, mine?.timing ?? "on_time"),
     {
       ...F.write("note", "Note", { max: 60, value: mine?.note ?? "" }),
-      description: "Everyone who can read the team's channel sees it",
+      description: "Everyone who can read the team channel sees it",
     },
   ]);
 };

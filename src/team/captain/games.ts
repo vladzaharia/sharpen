@@ -386,7 +386,7 @@ export function kept(
 }
 
 const unread = (typed: string) =>
-  `"${typed.slice(0, 16)}" is not a time. Nothing was saved`;
+  `“${typed.slice(0, 16)}” is not a time. Nothing was saved`;
 
 /** `8:15 PM`, `20:15`, or `1:30 AM PST` to choose the one of a time that happens twice. */
 function typedTime(typed: string) {
