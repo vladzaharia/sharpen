@@ -137,7 +137,7 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
     const listed =
       row.number == null
         ? "on the league's list"
-        : `number ${row.number} on the league's list`;
+        : `number ${name(String(row.number))} on the league's list`;
     return {
       team: teamId,
       teamName: team,

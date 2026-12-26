@@ -1056,6 +1056,15 @@ function send(core: Core, row: Row, discordId: string) {
   });
 }
 
+/** Their direct messages are closed to Sharpen. */
+const closed = (sql: Core["storage"]["sql"], discordId: string) =>
+  sql
+    .exec(
+      "SELECT 1 FROM dm_channels WHERE user_id = ? AND blocked_at IS NOT NULL",
+      discordId,
+    )
+    .toArray().length > 0;
+
 /** The games somebody dropped out of, with the newest drop: each is asked about once. */
 function* troubles(core: Core, now: number) {
   const { sql } = core.storage;
@@ -1088,8 +1097,9 @@ function askCaptain(core: Core, now: number) {
     const ranked = currentCa(core, team.id).sort(
       (a, b) => Number(b.rank === "captain") - Number(a.rank === "captain"),
     );
-    if (!ranked.length && kind === "skater")
-      settleSeats(sql, game.id, now, true);
+    // Nobody holds the letters, or none of them can be written to: the waitlist fills the place.
+    if (kind === "skater" && ranked.every((one) => closed(sql, one.discordId)))
+      core.storage.transactionSync(() => settleSeats(sql, game.id, now, true));
     // Who has the team first, then as before; never somebody first about their own dropping out.
     const order = new Set([
       ...ranked.map((one) =>
