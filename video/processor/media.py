@@ -26,12 +26,11 @@ from vision.shape import MAX_PIXELS
 from .contract import JobError, require
 
 CLIP_BYTES = 64 * 1024**2
-# Seconds of the job's window for each second of film that must be shrunk. An estimate:
-# cutting, reading, archiving and finding skaters took 13 to 14 on the slowest machine
-# seen, less what the finder has since become quicker. 30 minutes of film then fill the
-# six hours. Film that does not fit is refused as too long, so 32, the longest that may
-# be ordered, is refused when it must be shrunk.
-_SHRINK_SECONDS = 12
+# Seconds of the job's window for each second of film that must be shrunk. An estimate for
+# the slowest machine seen: 3 to encode it, 6.5 to search it at the slower pace beside the
+# recording, and what 25 minutes of start, delivery and review add. 32 minutes, the longest
+# that may be ordered, just fit six hours. Film that does not is refused as too long.
+_SHRINK_SECONDS = 11
 # A head encoded anew carries its parameter sets under this id, apart from a camera's.
 _HEAD_SETS = 7
 # The profiles of a film a newly encoded head can be written in.

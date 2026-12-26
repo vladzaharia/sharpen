@@ -451,7 +451,7 @@ class ShapeTests(unittest.TestCase):
             media.acquire(job, raw, self.usage, self.gate)
 
     def test_large_film_too_long_for_its_window_is_refused_before_it_is_ordered(self) -> None:
-        for seconds, window in ((75 * 60, WINDOW), (30 * 60, WINDOW), (600, 7199)):
+        for seconds, window in ((75 * 60, WINDOW), (33 * 60, WINDOW), (600, 6599)):
             with self.subTest(seconds=seconds), self.assertRaisesRegex(JobError, "^too_long$"):
                 self.order(seconds, LARGEST, window)
             self.gate.request_recording.assert_not_called()
@@ -464,7 +464,7 @@ class ShapeTests(unittest.TestCase):
             (75 * 60, (4080, 1360), "pano", 1),
             (75 * 60, None, "pano", 1),
             (75 * 60, LARGEST, "auto", 0),
-            (28 * 60, LARGEST, "pano", 0),
+            (32 * 60, LARGEST, "pano", 0),
         ):
             with (
                 self.subTest(size=size, view=view),
