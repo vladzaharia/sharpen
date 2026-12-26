@@ -11,6 +11,7 @@ import { volumes } from "../packages/ui/src/tokens.ts";
 import { chromium } from "./browsers.mjs";
 import { buildTokens } from "./build-tokens.mjs";
 import { deal, takeShard } from "./ci/deal.mjs";
+import { keepFailure } from "./failed-page.mjs";
 
 const shard = takeShard();
 const args = process.argv.slice(2);
@@ -135,7 +136,14 @@ await buildTokens();
 const server = await createServer({
   configFile: join(folder, "vite.config.ts"),
   logLevel: "error",
-  server: { host: "127.0.0.1", port: 0, open: false },
+  // Nothing is edited while a check runs, and a page must not change under a press.
+  server: {
+    host: "127.0.0.1",
+    port: 0,
+    open: false,
+    hmr: false,
+    watch: null,
+  },
 });
 await server.listen();
 const browser = await chromium.launch();
@@ -180,7 +188,13 @@ try {
         ...(await checkFocus(page)),
       );
       const drive = new URL(`./parts/${part}.mjs`, import.meta.url);
-      if (existsSync(drive)) await (await import(drive.href)).check({ page });
+      if (existsSync(drive))
+        try {
+          await (await import(drive.href)).check({ page });
+        } catch (error) {
+          await keepFailure(page, `${part} ${name}`);
+          throw error;
+        }
     } else
       await page.screenshot({
         path: join(output, `${part}-${name}.png`),
