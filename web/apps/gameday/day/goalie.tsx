@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   Ban,
   Check,
@@ -128,7 +128,6 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
   const { ask, findGoalie } = useNight();
   const { game, trouble } = job;
   const open = useGameLink(game);
-  const _search = useSearch({ strict: false });
   const skaters = skatersIn(game);
   const people = new Map(game.people.map((person) => [person.id, person]));
   const gone = goneGoalie(game);

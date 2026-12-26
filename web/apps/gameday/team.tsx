@@ -1,11 +1,15 @@
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
+import { SIDE } from "../../shell/history";
 import { scopedSearch } from "../../workspace";
 import { rememberRun, runKey, storedRun } from "../run";
 import { rallySelection } from "./calendar-search";
 import type { Today } from "./ops";
 
 type Team = Today["teams"][number];
+
+/** Sides that name a game or a player of one team: they close when the team changes. */
+const OF_ONE_TEAM = ["find-sub", "player", "notices"];
 
 /**
  * The team Game Day shows: `team=` in the address, else the one picked last
@@ -46,6 +50,11 @@ export function useTeam(
         to: gameId || view === "find-sub" ? "/apps/gameday" : ".",
         search: scopedSearch(search, guild, {
           ...(view === "calendar" && rallySelection(search)),
+          ...(OF_ONE_TEAM.includes(
+            String(search[SIDE]).split("/")[0] ?? "",
+          ) && {
+            [SIDE]: undefined,
+          }),
           team: next,
         }),
       } as never);

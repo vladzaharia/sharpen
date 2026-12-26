@@ -81,7 +81,6 @@ function GoalieChange({
 }) {
   const { data, error } = useSubsRead(game.guildId, game.teamId, game.id);
   const { now, startTime } = useAskClock(game.startsAt, game.serverClock, data);
-  const _search = useSearch({ strict: false });
   const window = askWindow(
     startTime,
     now,

@@ -34,9 +34,10 @@ export async function checkGrindReports({
     assert.equal(download.suggestedFilename(), filename);
     return readFile(await download.path(), "utf8");
   };
-  for (const [link, people, switcher] of [
-    [office("people"), officePeople, "radio"],
-    [url("reports", { by: "people" }), grindPeople, "radio"],
+  for (const [link, people, switcher, beside] of [
+    // In Front Office a person opens beside the report.
+    [office("people"), officePeople, "radio", true],
+    [url("reports", { by: "people" }), grindPeople, "radio", false],
   ]) {
     await page.goto(link);
     await people.waitFor();
@@ -46,8 +47,11 @@ export async function checkGrindReports({
       link,
     );
     assert.equal(player.searchParams.get("guild"), guild);
-    assert.equal(player.pathname, "/people");
-    assert.equal(player.searchParams.get("player"), person.id);
+    assert.equal(player.pathname, beside ? "/sessions" : "/people");
+    assert.equal(
+      player.searchParams.get(beside ? "side" : "player"),
+      beside ? `person/${person.id}` : person.id,
+    );
     const personal = await csv("sharpen-people.csv");
     assert.ok(personal.startsWith('"Person","Discord ID"'));
     assert.ok(personal.includes('"\u0027  =2+3,""test"""'));

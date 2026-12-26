@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
 import type { SideProps } from "../../../shell/area";
@@ -26,6 +27,9 @@ export default function Player({
     refetchOnMount: unwatched,
     retry: retryRead,
   });
+  // Known since the side opened: a later read does not take the report away for a moment.
+  const [known, setKnown] = useState(false);
+  if (!known && read.data && !read.isFetching) setKnown(true);
   const players = read.data?.groups.flatMap((group) => group.players) ?? [];
   const player = players.find((item) => item.personId === rest);
   const alone = (body: React.ReactNode) => (
@@ -58,7 +62,7 @@ export default function Player({
         team={team.id}
         onClose={onClose}
       >
-        {online && !read.isPaused && !read.isFetching && (
+        {online && !read.isPaused && known && (
           <PlayerReport
             team={team}
             today={today.data}

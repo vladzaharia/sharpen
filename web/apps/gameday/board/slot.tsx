@@ -1,4 +1,3 @@
-import { useSearch } from "@tanstack/react-router";
 import { UserPlus } from "lucide-react";
 import { ListRow, Plate, RowList } from "../../../../packages/ui/src";
 import { FIND_SUB, findWho } from "../../../../src/copy";
@@ -27,7 +26,6 @@ export function FillSlot({
   move?: (from: string, to: string) => void;
   onClose: () => void;
 }) {
-  const _scope = useSearch({ strict: false });
   const board = boardOf(lineup);
   const spot = [
     ...board.goalies,

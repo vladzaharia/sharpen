@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense } from "react";
+import type { Paint } from "../../../packages/ui/src/paint";
 import { SUBS } from "../../../src/copy";
 import { type SideProps, useSide } from "../../shell/area";
 import { Task } from "../../shell/side";
@@ -20,20 +21,23 @@ const Subs = lazy(() => import("./views/subs"));
 const FindSub = lazy(() => import("./views/find-sub"));
 const Player = lazy(() => import("./views/player"));
 
-/** A side of one team: the team of the game it names or stands beside, else the team in hand.
- * What the page under it has read is not read again. */
+/** A side of one team: the team of the game it stands beside, else the team in hand, and then
+ * only for that team's games. What the page under it has read is not read again. */
 function OfTeam({
   title,
+  paint = "steel",
   game,
   onClose,
   children,
 }: {
   title: string;
+  paint?: Paint;
   game?: string;
   onClose: () => void;
   children: (props: Pick<ViewProps, "team" | "guild">) => ReactNode;
 }) {
   const { guild } = useWorkspace();
+  const { gameId } = useParams({ strict: false });
   const online = useOnline();
   const today = useQuery({
     ...todayQuery(guild),
@@ -50,7 +54,7 @@ function OfTeam({
   const of = listed?.teamId ?? read.data?.teamId;
   const team = hand.teams.find((item) => item.id === of) ?? hand.team;
   const alone = (body: ReactNode) => (
-    <Task title={title} paint="steel" onClose={onClose}>
+    <Task title={title} paint={paint} onClose={onClose}>
       {body}
     </Task>
   );
@@ -65,6 +69,9 @@ function OfTeam({
   if (!today.data || (game && !listed && read.isLoading))
     return alone(<Pending />);
   if (!team) return alone(<Empty>No team.</Empty>);
+  // A named game of another team is not opened under this one's name.
+  if (game && game !== gameId && hand.team && team.id !== hand.team.id)
+    return alone(<Empty>Game not found.</Empty>);
   return (
     <RallyQueues
       guild={guild}
@@ -118,7 +125,7 @@ export function FindSubSide({ rest, onClose }: SideProps) {
   const game = named === "next" ? undefined : named;
   const position = seat === "S" ? null : seat;
   return (
-    <OfTeam title="Find sub" game={game} onClose={onClose}>
+    <OfTeam title="Find sub" paint="trouble" game={game} onClose={onClose}>
       {(of) => (
         <>
           <Asked guild={of.guild} />
