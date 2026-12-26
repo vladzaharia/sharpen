@@ -110,6 +110,7 @@ class ChargeTests(Offline):
                         "committed": False,
                         "downloads": 0,
                         "openaiMicros": 0,
+                        "protocol": 3,
                     },
                 )
                 self.assertEqual(api.run(job), 202)

@@ -587,7 +587,7 @@ export async function run(h, size) {
     );
     await t.page.getByRole("link", { name: /Kim/ }).click();
     const sheet = t.page.locator(".rally-roster__facts");
-    await t.page.locator(".rally-roster__reach").getByText("Call").waitFor();
+    await t.page.locator(".rally-roster__reach .rally-contact").waitFor();
     await asked;
     assert.equal(await sheet.getByText("Answered").count(), 0);
     await t.context.close();

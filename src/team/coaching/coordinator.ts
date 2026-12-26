@@ -68,6 +68,7 @@ export function canonicalBlocks(job: Dispatch, quote: RecordingQuote) {
 }
 
 type Lease = { until: number; recording: boolean; blocks?: string[] };
+type Waiting = { recording: boolean; seen: number };
 const untilExpiry = 181 * 86400000;
 
 /** The installation has one LiveBarn subscription. This private object
@@ -97,17 +98,38 @@ export class HoneCoordinator extends DurableObject<Env> {
       deadline > now + 6 * 3600000
     )
       return false;
+    const { kv } = this.ctx.storage;
     const leases = this.leases();
     if (leases[token]) return true;
-    if (
+    // A runner asks every 15 seconds. One that stopped asking loses its place.
+    const waiting = Object.entries(
+      kv.get<Record<string, Waiting>>("waiting") ?? {},
+    ).filter(([, w]) => w.seen > now - 120000);
+    const blocked = (r: boolean) =>
       Object.keys(leases).length >= processorSlots ||
-      (recording && Object.values(leases).some((l) => l.recording))
-    )
+      (r && Object.values(leases).some((l) => l.recording));
+    // Oldest first, but nobody waits behind a job that could not start itself.
+    const place = waiting.findIndex(([key]) => key === token);
+    const before = place < 0 ? waiting : waiting.slice(0, place);
+    if (blocked(recording) || before.some(([, w]) => !blocked(w.recording))) {
+      kv.put(
+        "waiting",
+        Object.fromEntries([
+          ...before,
+          [token, { recording, seen: now }],
+          ...(place < 0 ? [] : waiting.slice(place + 1)),
+        ]),
+      );
       return false;
+    }
+    kv.put(
+      "waiting",
+      Object.fromEntries(waiting.filter(([key]) => key !== token)),
+    );
     // Outlive a stopped runner and its last container inactivity window.
     leases[token] = { until: deadline + 120000, recording };
     this.ctx.storage.sql.exec("DELETE FROM blocks WHERE expires<=?", now);
-    this.ctx.storage.kv.put("leases", leases);
+    kv.put("leases", leases);
     return true;
   }
   authorize(token: string, blocks: string[]) {
@@ -151,8 +173,15 @@ export class HoneCoordinator extends DurableObject<Env> {
   release(token: string, downloads: number | null, finished: boolean) {
     const leases = this.leases();
     const slot = leases[token];
-    if (!slot) return;
     const { storage } = this.ctx;
+    if (!slot) {
+      const waiting = storage.kv.get<Record<string, Waiting>>("waiting");
+      if (waiting?.[token]) {
+        delete waiting[token];
+        storage.kv.put("waiting", waiting);
+      }
+      return;
+    }
     storage.transactionSync(() => {
       if (
         slot.recording &&

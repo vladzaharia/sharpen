@@ -227,6 +227,11 @@ export function checkedScreening(
         result.clips.length <= crossChecks,
     );
   }
+  if (result.offered !== undefined)
+    expectVideo(
+      count(reviewed, 1, quote.clips) &&
+        count(result.offered, reviewed + 1, quote.clips),
+    );
   if (limit === undefined) {
     expectVideo(s === undefined);
     if (!current && quote.upgrade) {

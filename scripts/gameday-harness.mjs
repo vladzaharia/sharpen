@@ -1289,6 +1289,8 @@ export const guide = async (t, name) => {
           node.ownerSVGElement &&
           getComputedStyle(node.ownerSVGElement).overflow !== "visible"
         ) &&
+        // So does the field of an error page.
+        !(node.ownerSVGElement && node.closest(".er__field")) &&
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
         // A slab's thumb cuts off its fill, which runs past it on purpose. The thumb itself is measured.
         !(

@@ -27,7 +27,7 @@ const clockAt = (seconds) =>
 
 /** Until when to ask, which names the day too once it is past midnight. */
 const closing = (seconds) =>
-  new RegExp(`^By (?:.+ )?${clockAt(seconds).replace(/\s/, "\\s")}$`);
+  new RegExp(`^Ask by (?:.+ )?${clockAt(seconds).replace(/\s/, "\\s")}$`);
 
 /** A step of the game by its place, which may say beside its name what waits there. */
 async function goTo(p, name) {

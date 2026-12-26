@@ -389,14 +389,30 @@ const FIELDS =
  * is not blank until its styles are here, and they are here without a signal too. */
 function useScenesReady() {
   useEffect(() => {
+    let here = true;
+    // Fetched first: a stylesheet that fails would stay failed for this page.
     const read = () =>
-      preinit("/scenes.css", { as: "style", precedence: "default" });
+      void fetch("/scenes.css").then(
+        ({ ok }) => {
+          if (ok && here)
+            preinit("/scenes.css", { as: "style", precedence: "default" });
+        },
+        () => {},
+      );
+    let drop: () => void;
     if ("requestIdleCallback" in window) {
       const asked = requestIdleCallback(read, { timeout: 5000 });
-      return () => cancelIdleCallback(asked);
+      drop = () => cancelIdleCallback(asked);
+    } else {
+      const asked = setTimeout(read, 1000);
+      drop = () => clearTimeout(asked);
     }
-    const asked = setTimeout(read, 1000);
-    return () => clearTimeout(asked);
+    addEventListener("online", read, { once: true });
+    return () => {
+      here = false;
+      drop();
+      removeEventListener("online", read);
+    };
   }, []);
 }
 

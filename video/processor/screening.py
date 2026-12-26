@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
 from pathlib import Path
@@ -94,11 +95,17 @@ def _schedule(times: tuple[int, ...], report: Record) -> dict[int, tuple[int, ..
 
 class Screening:
     def __init__(
-        self, root: Path, job: Record, usage: Usage, provider: int | None, until: float | None
+        self,
+        root: Path,
+        job: Record,
+        usage: Usage,
+        provider: int | None,
+        ready: Callable[[], float | None],
     ):
         self.job = job
         self.usage = usage
-        self.until = until
+        self.ready = ready
+        self.until: float | None = None
         self.frames = Frames(root, job["endsAt"] - job["startsAt"], provider)
         self.receipt: Record | None = None
         self.started = False
@@ -107,6 +114,7 @@ class Screening:
     def rank(self, report: Record) -> dict[int, ScreenHint]:
         require(not self.started)
         self.started = True
+        self.until = self.ready()
         times = self.frames.times()
         schedule = _schedule(times, coverage(report, self.job))
         require(len(schedule) <= self.job["screenWindows"], "invalid_coverage")
@@ -121,7 +129,7 @@ class Screening:
                             "invalid_coverage",
                         )
                 if self.until is not None and monotonic() + MINIMUM_SECONDS > self.until:
-                    raise ReviewError("timeout")
+                    raise ReviewError("search_timeout")
                 for chunk in self._run(pool, group):
                     hints.update(chunk)
         require(not schedule, "invalid_coverage")

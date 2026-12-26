@@ -102,6 +102,9 @@
     background: none;
     box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink) 55%, var(--block));
   }
+  .hone-cost-sheet__note {
+    margin: 0;
+  }
   .hone-cost-sheet__refusal {
     display: flex;
     align-items: center;

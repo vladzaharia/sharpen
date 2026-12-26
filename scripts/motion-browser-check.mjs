@@ -14,7 +14,7 @@ export async function checkHockeyMotion(page) {
       ["[data-move]", ".sport-reading", "10:30 PM"],
       ["button[data-answer]", ".nr-headcount b", "In 10"],
       ['[data-section="sport"] input[value="out"]', ".answer-control", "Out"],
-      [".rink-line button", ".rink-plate", "Cole Reed"],
+      [".rink-line button", ".rink-plate", "Reed"],
       ["[data-review]", ".session-reviewed", "4 of 4 reviewed"],
       ["[data-final]", ".sport-ice", "1–0"],
       ["[data-final]", ".nr-seg", "2–0"],

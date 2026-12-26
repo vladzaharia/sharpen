@@ -76,6 +76,8 @@ type Cut = Window & { id: string; job: string; expires: number };
 export type StoredRequest = RunRequest & {
   previous?: { id: string; version?: string };
   replayParent?: string;
+  // Set while the job waits for its turn.
+  waiting?: 1;
 };
 
 function parse<T>(value: string) {

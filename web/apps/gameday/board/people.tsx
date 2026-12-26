@@ -56,9 +56,10 @@ export function LineupPeople({
   const update = usePageChange();
   const [text, setText] = useState("");
   const chip = chipOf(search.show) ?? (enabled ? undefined : "in");
-  const waiting = waitingCount(
-    useWaitlist(game, online, chip === "waitlist").data,
-  );
+  // The answers say how many wait until the list itself is read.
+  const waiting =
+    waitingCount(useWaitlist(game, online, chip === "waitlist").data) ??
+    game.answers.filter((answer) => answer.waiting).length;
   const query = text.trim().toLowerCase().replace("#", "");
   const statusOf = (id: string) => answers.get(id)?.status ?? null;
   const warns = (person: Person) =>

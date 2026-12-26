@@ -20,10 +20,15 @@ import {
   priorAlias,
   quoteBudget,
 } from "./budget";
+import {
+  LongFilmError,
+  likelyRinkFilmMinutes,
+  rinkFilmMinutes,
+} from "./budget-pricing";
 import { expectVideo } from "./evidence";
 import { gameFacts, type Missing, sheetJerseys } from "./film-facts";
 import { filmPlans } from "./film-limits";
-import { sheetReview, unbought } from "./film-standing";
+import { filmLimited, sheetReview, unbought } from "./film-standing";
 import { checkForgotten } from "./forgotten";
 import { visiblePlayers } from "./game-jerseys";
 import { type Camera, cameraBudget, cameraRequest } from "./goalie-camera";
@@ -364,6 +369,8 @@ type Decision = {
   charge?: CreditCharge;
   dispatch?: VideoDispatch;
   game?: Fixture;
+  /** The film may not finish. */
+  tight?: boolean;
 };
 /** The caller pairs admission and the hold in a single transaction. */
 export function admit(
@@ -441,7 +448,8 @@ export function admitCamera(
   return dispatch;
 }
 
-export type FilmSkip = Missing | "credits" | "reviewed" | "unavailable";
+export type FilmSkip =
+  Missing | "credits" | "reviewed" | "long" | "unavailable";
 type AutoOrder =
   | { dispatch: VideoDispatch; reason?: never }
   | { reason: FilmSkip; dispatch?: never };
@@ -597,12 +605,17 @@ export function admitGame(
         decision = attempt(numbers);
       } catch (error) {
         // Whatever else disagrees with the sheet: name nobody.
-        if (!(error instanceof InputError) || !numbers.length) throw error;
+        if (
+          !(error instanceof InputError) ||
+          error instanceof LongFilmError ||
+          !numbers.length
+        )
+          throw error;
         decision = attempt([]);
       }
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      return skip("unavailable");
+      return skip(error instanceof LongFilmError ? "long" : "unavailable");
     }
     // Without a dispatch, a standing review already answers for this game.
     const { dispatch } = decision;
@@ -862,6 +875,27 @@ function consider(
   expectVideo(quote.clips > 0, "No new clips qualify for review.");
   expectVideo(!old || (quote.upgrade && quote.clips <= old.cache));
   if (quote.duplicate) return { quote };
+  // The hold above is taken back with the caller's transaction. An upload not
+  // marked as the whole rink is searched as one picture, not in parts: several
+  // times faster, so this limit is not its limit.
+  const rinkFilm = feeds.reduce(
+    (total, f) => total + (f.panorama ? f.seconds : 0),
+    recording ? seconds : 0,
+  );
+  const likely = likelyRinkFilmMinutes * 60;
+  const tight = rinkFilm > likely;
+  const long = rinkFilm > rinkFilmMinutes * 60 || (auto && tight);
+  // Here an upload counts whether or not it is marked: it may be the whole rink.
+  const searched = feeds.reduce(
+    (total, f) => total + (f.angle === "rink" ? f.seconds : 0),
+    recording ? seconds : 0,
+  );
+  const limited = searched > likely && filmLimited(sql, a.teamId, a.now);
+  if (long || limited)
+    throw new LongFilmError(
+      ice ? "none" : recording && !game.id && !game.key ? "choose" : "upload",
+      limited,
+    );
   const charge = filmCharge(a, quote, {
     kind: game.kind,
     skills: input.skills,
@@ -869,7 +903,7 @@ function consider(
     sessionKind: ice?.kind,
     payer,
   });
-  if (!commit) return { quote, game, charge };
+  if (!commit) return { quote, game, charge, tight };
   expectVideo(quote.state === "held");
   expectVideo(
     camera ||
