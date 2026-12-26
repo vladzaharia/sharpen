@@ -6,12 +6,12 @@ import { SEATTLE } from "../src/stick-puck/packs/index";
 import { dueWeeks, publishAt, pullWeeks } from "../src/stick-puck/schedule";
 import { STICK_PUCK_MIGRATIONS } from "../src/stick-puck/schema";
 import {
+  kindChannel,
   SP_HOURS,
   saveSpSettings,
-  spChannel,
   spSettings,
 } from "../src/stick-puck/settings";
-import { zoneLabel, zoneName } from "../src/zones";
+import { zoneLabel } from "../src/zones";
 import { workshop } from "./helpers";
 
 const LA = "America/Los_Angeles";
@@ -107,9 +107,6 @@ describe("zone names", () => {
       /^[A-Z][a-z]+( [A-Z][a-z]+)* time$/,
     );
     expect(zoneLabel("Europe/London")).not.toContain("/");
-    expect(zoneName("America/Los_Angeles")).toBe("Pacific");
-    expect(zoneName("America/New_York")).toBe("Eastern");
-    expect(zoneName("Europe/London")).toBe("United Kingdom");
   });
 });
 
@@ -138,7 +135,7 @@ describe("settings", () => {
       recordVerified(storage, ["100000000000000009"]);
       return {
         settings: spSettings(storage.sql),
-        channel: spChannel({ storage }),
+        channel: kindChannel({ storage }, "stick-puck"),
       };
     });
     expect(result).toEqual({

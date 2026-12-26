@@ -221,9 +221,6 @@ export function jerseyChoiceEmoji(number: string) {
     ? componentEmoji(`number_${text.padStart(2, "0")}` as EmojiName)
     : undefined;
 }
-/** A score: one digit emoji per digit. */
-export const scoreEmoji = (score: number) =>
-  Array.from(String(score), (digit) => textEmoji(`number_${digit}`)).join("");
 
 const position = /^(?:c|w|d|g)$/;
 export const positionEmoji = (position_: string, lower = false): EmojiName => {
@@ -239,10 +236,3 @@ export const pairEmoji = (pair: number): EmojiName => `pair_${pair}`;
 export const answerEmoji = (
   answer: "in" | "maybe" | "out" | "none" | "late" | "early",
 ): EmojiName => `answer_${answer}` as EmojiName;
-export const rollEmoji = (
-  state: "here" | "late" | "noshow" | "excused" | "unmarked",
-): EmojiName => `roll_${state}` as EmojiName;
-export const resultEmoji = (
-  result: "win" | "loss" | "tie" | "otw" | "otl",
-): EmojiName => `result_${result}`;
-export const rankEmoji = (rank: "c" | "a"): EmojiName => `rank_${rank}`;

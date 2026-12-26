@@ -67,7 +67,6 @@ import {
   dashboardOpens,
   hasDashboardShell,
   managerLands,
-  resolveTeamScope,
   teamPage,
 } from "./navigation";
 import { offlineOf } from "./offline/attached";
@@ -1340,22 +1339,4 @@ export function useTeamOverview(
     ...read,
     enabled: enabled && scope.manager && moduleOn(scope, "team"),
   });
-}
-
-/**
- * The team a manager or administrator is looking at. Returns `{ ready, team }`: `team` is 'all' or the id
- * of a team of this server (an unknown id reads as 'all'), never the raw `team` parameter; `ready` is
- * false until the team list has loaded, and true at once for anyone with no team control. A page adopts
- * the scope by listing itself in `teamScoped` (navigation.ts), gating its query with `enabled: ready`,
- * and building every in-dashboard link with `linkSearch`.
- */
-export function useTeamScope(): { ready: boolean; team: "all" | string } {
-  const { guild } = useWorkspace();
-  const { team } = useSearch({ strict: false });
-  const overview = useTeamOverview(guild);
-  return {
-    // A query that is not running (no dashboard shell) is not one to wait for.
-    ready: !(overview.isPending && overview.fetchStatus !== "idle"),
-    team: resolveTeamScope(team, overview.data?.teams),
-  };
 }

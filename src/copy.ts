@@ -990,15 +990,6 @@ export const lockerRoomName = (raw: string) => {
   return match ? `Locker room ${(match[1] ?? "").toUpperCase()}` : value;
 };
 
-/** Where a game is played, in words: the rink, then the locker room when it is known. */
-/** Either part may be missing: a game kept on a phone from before locker rooms has none. */
-export const placeWords = (
-  rink: string | null | undefined,
-  lockerRoom: string | null | undefined,
-) =>
-  [(rink ?? "").trim(), lockerRoomName(lockerRoom ?? "")]
-    .filter(Boolean)
-    .join(" · ");
 /** The toast for a nudge that quiet hours left no time to send. */
 export const NUDGE_QUIET = "Too late to nudge";
 

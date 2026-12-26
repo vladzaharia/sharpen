@@ -143,16 +143,6 @@ export async function imageHash(bytes: Uint8Array<ArrayBuffer>) {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
 }
 
-/** The image of the selected source: the effective logo. */
-export function effectiveLogo(state: LogoState) {
-  return {
-    source: state.source,
-    hash: state.source === "upload" ? state.upload : state.league,
-    emojiId: state.emojiId,
-    emojiName: state.emojiName,
-  };
-}
-
 /**
  * Logo columns and the uploaded image store, inside the Workshop. Only the
  * selected source holds an emoji; `teams.logo_emoji_id` stays the effective

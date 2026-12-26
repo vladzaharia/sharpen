@@ -137,14 +137,6 @@ export function activeTeam(
   return team?.id ? team : undefined;
 }
 
-export function activeTeamColor(
-  teams?: readonly TeamColor[],
-  selected?: string | null,
-) {
-  const team = activeTeam(teams, selected);
-  return isColor(team?.color) ? team.color : undefined;
-}
-
 export function themeColor(app: Product, choice: Theme, team?: string) {
   if (isEdition(choice)) return EDITIONS[choice].primary;
   if (choice === "lime") return APP_ACCENT;

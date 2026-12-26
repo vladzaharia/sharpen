@@ -161,29 +161,6 @@ export function useChangeMotion<T extends Element>(
   return ref;
 }
 
-const rolling = new WeakMap<object, Animation>();
-
-/** Roll in the real count in place. Never show invented intermediate values
- * or wait for a timer before the correct count reaches assistive technology. */
-export function countRoll(
-  element: { textContent: string | null } & MotionElement,
-  to: number,
-  from = 0,
-  win?: MotionWindow,
-): () => void {
-  rolling.get(element)?.cancel();
-  rolling.delete(element);
-  element.textContent = String(to);
-  if (from === to) return () => {};
-  const animation = play(element, "count", win);
-  if (!animation) return () => {};
-  rolling.set(element, animation);
-  return () => {
-    animation.cancel();
-    if (rolling.get(element) === animation) rolling.delete(element);
-  };
-}
-
 export type Motion = {
   /** Resolves at the end, and also when something else took over. */
   finished: Promise<void>;

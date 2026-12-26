@@ -52,8 +52,6 @@ export const untilOwn = (
 ) => confirmed + OWN_DAYS[app] * 24 * HOUR;
 /** What names others in a game, from the game's end in epoch seconds. */
 export const untilOthersInGame = (end: number) => end * 1000 + 24 * HOUR;
-/** A sharpening session's queue and names, from the session's end in epoch seconds. */
-export const untilSession = (end: number) => end * 1000 + 12 * HOUR;
 
 /** The named fields and nothing else. */
 export function pick<Value extends object, Key extends keyof Value>(
