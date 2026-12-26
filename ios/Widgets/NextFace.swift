@@ -176,13 +176,7 @@ struct NextFace: View {
         return Fact(sign: .goalie, text: text)
     }
 
-    private func name(_ target: GameDay.Target) -> String {
-        switch target {
-        case .end: "Ends"
-        case .home: "Home"
-        default: target.label(practice: state.practice, short: true)
-        }
-    }
+    private func name(_ target: GameDay.Target) -> String { target.label(practice: state.practice) }
 
     // MARK: The ways on
 
@@ -305,7 +299,7 @@ struct NextFace: View {
         }
         return [
             day?.phase == .replies ? clock("Roll call opens", state.rollCall) : nil,
-            state.dress.flatMap { now < state.start && $0 < state.start ? clock("Dressed by", $0) : nil },
+            state.dress.flatMap { now < state.start && $0 < state.start ? clock("Dressed", $0) : nil },
             day?.phase == .replies ? nil : clock(name(.start), state.start),
             clock("Ends", state.end),
         ].compactMap { $0 }
