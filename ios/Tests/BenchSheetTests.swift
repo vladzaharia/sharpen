@@ -134,6 +134,26 @@
                 ]), "names")
         }
 
+        /// Its end is given up for "…", wherever it stands. Nobody else leaves the sheet for it.
+        @MainActor
+        func testANameWiderThanItsPlace() throws {
+            let one = Array(repeating: "\u{1F600}", count: 10).joined(separator: "\u{200D}")
+            for name in [one, String(repeating: "\u{1100}", count: 32), String(repeating: "W", count: 32)] {
+                for row in [
+                    "Line 3 · #9 Sanguinet · #19 \(name) · #18 Michaels", "Pair 3 · #4 \(name) · #5 \(name)",
+                    "Spare · \(name)", "Goalie · #1 \(name)", "Spare · #\(one) Averman", name,
+                ] {
+                    let plan = plan(Self.lines + [Self.goalie, row])
+                    let document = try XCTUnwrap(PDFDocument(data: BenchSheet.pdf(plan)), row)
+                    XCTAssertEqual(document.pageCount, 1, row)
+                    let text = try XCTUnwrap(document.string)
+                    for other in ["Dunlop", "Hollander", "Mendoza", "Hitch", "Conway", "Goldberg"] {
+                        XCTAssertTrue(text.contains(other), "\(other) is not on the page beside \(row)")
+                    }
+                }
+            }
+        }
+
         @MainActor
         func testAnythingElseIsPrintedAsItCame() throws {
             var plan = plan([

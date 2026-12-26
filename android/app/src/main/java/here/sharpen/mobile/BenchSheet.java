@@ -482,11 +482,15 @@ final class BenchSheet extends PrintDocumentAdapter {
         static Cell of(Player player, Size size, Cut cut, float width) {
             Ink number = player.number() == null ? null : new Ink(player.number(), numbers(size.number()));
             float room = width - indent(number);
-            if (room <= 0) return null;
             // An empty spot is not a name: it stays light.
             TextPaint face = face(size.name(), player.name().equals("Open") ? 400 : 700, cut);
-            List<Ink> name = size.cuts() ? BenchSheet.cut(player.name(), face, room)
+            List<Ink> name = room <= 0 ? null : size.cuts() ? BenchSheet.cut(player.name(), face, room)
                     : wrap(player.name(), face, room, size.anywhere());
+            if (name == null && size.cuts() && number != null) {
+                // A number that leaves no room for a name is part of the name.
+                number = null;
+                name = BenchSheet.cut("#" + player.number() + " " + player.name(), face, width);
+            }
             return name == null ? null : new Cell(number, name);
         }
 

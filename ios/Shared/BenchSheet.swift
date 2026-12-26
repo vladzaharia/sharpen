@@ -173,6 +173,17 @@
             return lines
         }
 
+        /// One line, its end given up for "…". The last resort, when not even the floor size holds every letter.
+        private static func cut(_ text: String, _ font: UIFont, width: CGFloat) -> [Ink]? {
+            var letters = text.trimmingCharacters(in: .whitespaces).unicodeScalars
+            var line = Ink(String(letters), font)
+            while line.width > width, !letters.isEmpty {
+                letters.removeLast()
+                line = Ink(String(letters).trimmingCharacters(in: .whitespaces) + "…", font)
+            }
+            return line.width <= width ? [line] : nil
+        }
+
         // MARK: Top
 
         @MainActor
@@ -190,7 +201,7 @@
                             }
                         }
                     }
-                    return nil
+                    return steps.last.flatMap { cut(text, $0.0, width: width) }
                 }
                 // The band climbs over the right end of this row, so the row stops before it.
                 let small: [(UIFont, Int)] =
@@ -243,20 +254,24 @@
             /// Goalies and rows of players with room to spare take larger names than the rest.
             var grows = false
             var anywhere = false
+            var cuts = false
 
-            init(name: CGFloat, columns: Int = 1, grows: Bool = false, anywhere: Bool = false) {
+            init(
+                name: CGFloat, columns: Int = 1, grows: Bool = false, anywhere: Bool = false, cuts: Bool = false
+            ) {
                 self.name = name
                 number = name >= 28 ? 48 : 22 + (name - 16) * 26 / 12
                 self.columns = columns
                 self.grows = grows
                 self.anywhere = anywhere
+                self.cuts = cuts
             }
 
-            /// Air in a row above and below its tallest player.
-            var air: CGFloat { 2.5 + (name - 16) * 0.8 }
+            /// Air in a row above and below its tallest player. Where names are cut there is none to spare.
+            var air: CGFloat { cuts ? 0 : 2.5 + (name - 16) * 0.8 }
             /// Spares stand smaller, never under the floor.
             var small: Size {
-                Size(name: max(16, name * 0.65), columns: columns, anywhere: anywhere)
+                Size(name: max(16, name * 0.65), columns: columns, anywhere: anywhere, cuts: cuts)
             }
 
             /// The sizes to try before this one is taken as it is, largest first, to 0.8 of the number.
@@ -274,6 +289,7 @@
                 let single = names.flatMap { name in [true, false].map { Size(name: name, grows: $0) } }
                 return single + names.map { Size(name: $0, columns: 2) }
                     + [1, 2].map { Size(name: 16, columns: $0, anywhere: true) }
+                    + [1, 2].map { Size(name: 16, columns: $0, cuts: true) }
             }()
         }
 
@@ -292,15 +308,26 @@
 
             init?(_ player: Player, _ size: Size, _ cut: UIFont.Width, width: CGFloat) {
                 let number = player.number.map { Ink($0, font(size.number, .black, .condensed)) }
-                self.number = number
                 descent = size.name * 0.21
                 let indent = number.map { $0.width + max(4.5, $0.font.capHeight * 0.22) } ?? 0
                 // An empty spot is not a name: it stays light.
                 let face = font(size.name, player.name == "Open" ? .regular : .bold, cut)
-                guard width > indent,
-                    let name = wrap(player.name, face, width: width - indent, anywhere: size.anywhere)
-                else { return nil }
-                self.name = name
+                if width > indent,
+                    let name = size.cuts
+                        ? BenchSheet.cut(player.name, face, width: width - indent)
+                        : wrap(player.name, face, width: width - indent, anywhere: size.anywhere)
+                {
+                    self.number = number
+                    self.name = name
+                } else if size.cuts, let number = player.number,
+                    let name = BenchSheet.cut("#\(number) \(player.name)", face, width: width)
+                {
+                    // A number that leaves no room for a name is part of the name.
+                    self.number = nil
+                    self.name = name
+                } else {
+                    return nil
+                }
             }
 
             /// The baseline of the numbers, this high, is the one of every name of one line, also without a number.
@@ -379,11 +406,18 @@
                 self.places = places
                 self.smallPlaces = smallPlaces
 
-                func strips(_ players: [Player], _ places: [Int: Places]) -> [[Cell]] {
-                    Self.abreast(players).map { strip in
-                        let places = places[strip.count]!
-                        return zip(strip, places.widths).compactMap { Cell($0, places.size, places.cut, width: $1) }
+                /// Every player, or none: a sheet never misses somebody.
+                func strips(_ players: [Player], _ places: [Int: Places]) -> [[Cell]]? {
+                    var strips: [[Cell]] = []
+                    for strip in Self.abreast(players) {
+                        guard let places = places[strip.count] else { return nil }
+                        let cells = zip(strip, places.widths).compactMap {
+                            Cell($0, places.size, places.cut, width: $1)
+                        }
+                        guard cells.count == strip.count else { return nil }
+                        strips.append(cells)
                     }
+                    return strips
                 }
                 func need(_ strips: [[Cell]], _ size: Size) -> CGFloat {
                     strips.reduce(0) { $0 + ($1.map { $0.height + $0.descent }.max() ?? 0) + size.air }
@@ -393,7 +427,8 @@
                     switch row {
                     case .goalie(let players):
                         for player in players {
-                            let wide = (size.larger + [size]).lazy
+                            // A cut name is one line, but it is not the whole name.
+                            let wide = (size.cuts ? [] : size.larger + [size]).lazy
                                 .compactMap { Cell(player, $0, .standard, width: width - 108) }
                                 .first { $0.name.count == 1 }
                             guard let cell = wide ?? Cell(player, size, .condensed, width: width - 108) else {
@@ -405,14 +440,14 @@
                                     need: cell.height + size.name / 2 + 8, limit: 62))
                         }
                     case .unit(_, _, let players):
-                        let strips = strips(players, places)
+                        guard let strips = strips(players, places) else { return nil }
                         let share = 0.5 + CGFloat(strips.count) * 0.5
                         blocks.append(
                             Block(
                                 row: row, strips: strips, share: share, need: need(strips, size) + 1,
                                 limit: tall * share))
                     case .group(_, let players):
-                        let strips = strips(players, smallPlaces)
+                        guard let strips = strips(players, smallPlaces) else { return nil }
                         let share = 0.62 * CGFloat(strips.count)
                         blocks.append(
                             Block(
@@ -420,7 +455,11 @@
                                 limit: tall * share))
                     case .whole(let text):
                         let face = font(size.name, .bold, .condensed)
-                        guard let lines = wrap(text, face, width: column, anywhere: size.anywhere) else { return nil }
+                        guard
+                            let lines = size.cuts
+                                ? cut(text, face, width: column)
+                                : wrap(text, face, width: column, anywhere: size.anywhere)
+                        else { return nil }
                         let height = face.capHeight + CGFloat(lines.count - 1) * size.name + size.name * 0.21
                         blocks.append(
                             Block(
@@ -497,7 +536,10 @@
                                 size: size, cut: cut, widths: widest.map { $0 + free / CGFloat(count) })
                         }
                     }
-                    guard result[count] != nil else { return nil }
+                    if result[count] == nil {
+                        guard size.cuts else { return nil }
+                        result[count] = Places(size: size, cut: .condensed, widths: equal)
+                    }
                 }
                 return result
             }
@@ -510,7 +552,7 @@
                 let parts = broken ? words(player.name).map { String($0.prefix(longest)) } : [player.name]
                 return parts.map { part in
                     Cell(Player(number: player.number, name: part), size, cut, width: .infinity)?.width ?? 0
-                }.max()! + 0.01
+                }.reduce(0, max) + 0.01
             }
 
             func draw(in context: CGContext) {
@@ -555,9 +597,9 @@
                     let descent = strip.map(\.descent).max() ?? 0
                     let middle = top + (part - descent) / 2 + (small ? 0 : 7 * open)
                     if index == 0 { baseline = middle + max(cap, strip.map { $0.name[0].font.capHeight }.max() ?? 0) / 2 }
-                    let places = (small ? smallPlaces : places)[strip.count]!
+                    let widths = (small ? smallPlaces : places)[strip.count]?.widths ?? []
                     var left = x + gutter
-                    for (cell, place) in zip(strip, places.widths) {
+                    for (cell, place) in zip(strip, widths) {
                         cell.draw(x: left, middle: middle, cap: cap)
                         left += place + Self.gap
                     }
