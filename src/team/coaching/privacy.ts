@@ -33,7 +33,7 @@ export const HONE_PRIVACY = {
     {
       title: "Counted from your games",
       lines: [
-        "From your team’s recordings we count what happens on the ice for each sweater number, in each game and over a season, such as ice time, rest, speed, distance, passes and shots. Your team can see where each of its players skated and how long in each zone. Everything else we count about you opens only to you and your Captains and Alternates.",
+        "From your team’s recordings we count what happens on the ice for each sweater number, in each game and over a season, such as ice time, rest, speed and distance, and later passes and shots. Your team can see where each of its players skated and how long in each zone. Everything else we count about you opens only to you and your Captains and Alternates. The time you share on the ice with a teammate opens to that teammate too.",
         "We count the team you played too, by sweater number and without names. Everyone on your team sees the numbers on the sweaters in a replay. Only your Captains and Alternates see what we count for a number on the other team. All of it goes when the game’s film goes.",
       ],
     },
