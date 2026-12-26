@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { keyOf } from "../src/team/coaching/report-key.ts";
 import topics from "../src/team/coaching/topics.json" with { type: "json" };
 import { openDoor } from "./hone-menu.mjs";
+import { asSaid } from "./said.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
@@ -59,7 +60,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await lit("Wide entries", "0 of 3");
   assert.equal(picked(), "scouting-game");
   await versus.waitFor();
-  await page.getByText("No matching plays in this game.").waitFor();
+  await page.getByText(asSaid("No matching plays in this game.")).waitFor();
   assert.equal(await page.getByText(topics.scout1.observed).count(), 0);
   assert.equal(await page.getByText(topics.scout1.action).count(), 0);
   assert.equal(await button(/^Practice ·/).count(), 0);

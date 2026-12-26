@@ -45,7 +45,6 @@ vi.mock("./runner-options.css?url", () => ({
   default: "/runner-options.css",
 }));
 vi.mock("./plan.css?url", () => ({ default: "/plan.css" }));
-vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));
 vi.mock("./drill-page.css?url", () => ({ default: "/drill-page.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));

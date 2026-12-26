@@ -4,7 +4,7 @@
   .page-heading h1:has(.roster-count) {
     gap: var(--space-sm);
     flex-wrap: wrap;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .roster-count {
     color: var(--muted);

@@ -330,10 +330,10 @@
 
 /* The marks at Next: four fuses. */
 [data-worn="fourth"] .shell-bar__slats > i {
-  --th-slat: linear-gradient(90deg, #0000 25%, #7db4ff 0 75%, #0000 0);
+  --th-slat: #7db4ff;
 }
 [data-worn="fourth"] .shell-bar__slats > i:nth-child(even) {
-  --th-slat: linear-gradient(90deg, #0000 25%, #fff 0 75%, #0000 0);
+  --th-slat: #fff;
 }
 
 /* The house round the pages: a menu of night blue with the flag's stars gone dark, fuses

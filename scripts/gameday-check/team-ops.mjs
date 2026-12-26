@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { Temporal } from "@js-temporal/polyfill";
+import { asSaid } from "../said.mjs";
 
 const player = (id, name, number, over = {}) => ({
   personId: id,
@@ -73,7 +74,9 @@ export async function run(h, size) {
     await confirm.waitFor();
     await confirm
       .getByText(
-        "Their answers, lineup spots and duties in coming games and events go. Past games keep them.",
+        asSaid(
+          "Their answers, lineup spots and duties in coming games and events go. Past games keep them.",
+        ),
       )
       .waitFor();
     await shot(t, "remove-confirm");
@@ -223,7 +226,7 @@ export async function run(h, size) {
     await menu.click();
     await sync.click();
     await t.page
-      .getByText("Synced at 12:01. Try again after 12:16.")
+      .getByText(asSaid("Synced at 12:01. Try again after 12:16."))
       .first()
       .waitFor();
     await shot(t, "sync-now-refused");

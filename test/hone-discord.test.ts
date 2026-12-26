@@ -323,7 +323,7 @@ async function build(
     ? plan
     : await choose(plan, "More on this plan", member, "presets");
   const modal = await click(from.id("Build a plan"), member);
-  return form(modal, { group, minutes, focus: "0" }, member);
+  return form(modal, { group, minutes }, member);
 }
 function choose(page: Page, label: string, member = me, value?: string) {
   const menu = page.control(label);

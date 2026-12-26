@@ -98,7 +98,7 @@
   }
   .setting-choices .check-row {
     min-block-size: var(--control-height);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .setting-choices .check-row:has(:disabled) {
     color: var(--muted);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { assertLayerFits, assertStyleOrder } from "./browser-media.mjs";
+import { asSaid } from "./said.mjs";
 
 /** The signed-in viewer, person being edited and read grants can all change independently. */
 export async function checkProfileEditors({
@@ -135,7 +136,7 @@ export async function checkProfileEditors({
     assert.ok(await button(dialog, "Save").isDisabled());
     await number.fill("0");
     await button(dialog, "Save").click();
-    await dialog.getByText("Could not save the profile.").waitFor();
+    await dialog.getByText(asSaid("Could not save the profile.")).waitFor();
     assert.equal(await number.inputValue(), "0");
     await button(dialog, "Save").click();
     await dialog.waitFor({ state: "hidden" });
@@ -185,14 +186,18 @@ export async function checkProfileEditors({
     await input.waitFor();
     assert.equal(await input.inputValue(), "(415) 555-0132");
     await button(contact, "Clear").click();
-    await page.getByText("They can still add a number later.").waitFor();
+    await page
+      .getByText(asSaid("They can still add a number later."))
+      .waitFor();
     await page.keyboard.press("Escape");
     await page
-      .getByText("They can still add a number later.")
+      .getByText(asSaid("They can still add a number later."))
       .waitFor({ state: "hidden" });
     await input.fill("4155550119");
     await button(contact, "Save").click();
-    await contact.getByText("They asked us not to keep a number.").waitFor();
+    await contact
+      .getByText(asSaid("They asked us not to keep a number."))
+      .waitFor();
     assert.equal(await input.count(), 0);
     assert.equal(await button(contact, "Save").count(), 0);
     assert.equal(writes.length, 3);
@@ -246,13 +251,13 @@ export async function checkProfileEditors({
     );
     await editPhone.click();
     await contact
-      .getByText("Your Captains, Alternates and managers see it.")
+      .getByText(asSaid("Your Captains, Alternates and managers see it."))
       .waitFor();
     await button(contact, "Clear").click();
-    await page.getByText("Only you can add a number again.").waitFor();
+    await page.getByText(asSaid("Only you can add a number again.")).waitFor();
     await page.keyboard.press("Escape");
     await page
-      .getByText("Only you can add a number again.")
+      .getByText(asSaid("Only you can add a number again."))
       .waitFor({ state: "hidden" });
     await page.keyboard.press("Escape");
     await contact.waitFor({ state: "hidden" });

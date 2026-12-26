@@ -21,7 +21,6 @@ const options = {
   jobs: [],
   teams: [],
   used: { downloads: 0, downloadMinutes: 0, footageMinutes: 0 },
-  remaining: { downloads: 4, downloadMinutes: 120, footageMinutes: 120 },
 } satisfies VideoOptions;
 const confirmation = "80000000-0000-4000-8000-000000000001";
 function scout(id: string): Item {
@@ -85,7 +84,7 @@ describe("Video review", () => {
       { month: "2026-13" },
       { enabled: 1 },
       { used: null },
-      { remaining: { ...options.remaining, downloads: -1 } },
+      { used: { ...options.used, downloads: -1 } },
     ]) {
       vi.mocked(get).mockResolvedValueOnce({ ...options, ...changes });
       await expect(load()).rejects.toThrow(FilmError);
@@ -93,15 +92,10 @@ describe("Video review", () => {
     vi.mocked(get).mockResolvedValueOnce(options);
     await expect(load()).resolves.toEqual(options);
   });
-  it("previews a full order when recording availability is checked directly with the provider", async () => {
-    const direct = { ...options, remaining: null };
-    vi.mocked(get).mockResolvedValueOnce(direct);
-    await expect(
-      readOptions("guild", "team", new AbortController().signal),
-    ).resolves.toEqual(direct);
+  it("previews a full order of several games", async () => {
     const batch = [scout("one"), scout("two"), scout("three")];
     const reply = response(...batch.map((item) => game(item)));
-    const checked = await preview(direct, batch, async () => reply);
+    const checked = await preview(options, batch, async () => reply);
     expect(checked.review).toEqual(reply);
   });
   it("previews a team upload without starting it and passes the exact confirmation on run", async () => {
@@ -157,14 +151,13 @@ describe("Video review", () => {
         }),
       ),
     );
-    const empty = { ...options, remaining: options.used };
-    const existing = await preview(empty, [first], async () =>
+    const existing = await preview(options, [first], async () =>
       response(game(first, { duplicate: true })),
     );
-    await runApproved(empty, existing, run);
+    await runApproved(options, existing, run);
     expect(run).not.toHaveBeenCalled();
-    const upgrade = await preview(empty, [first], run);
-    await runApproved(empty, upgrade, run);
+    const upgrade = await preview(options, [first], run);
+    await runApproved(options, upgrade, run);
     expect(run).toHaveBeenCalledTimes(2);
   });
   it("refuses invalid batches before sending", async () => {
@@ -199,15 +192,12 @@ describe("Video review", () => {
       response(a, { ...b, downloads: -1 }),
       response(a, { ...b, downloadMinutes: NaN }),
       response(a, { ...b, footageMinutes: Infinity }),
-      response(a, { ...b, downloads: 3 }),
-      response(a, { ...b, downloadMinutes: 61 }),
-      response(a, { ...b, footageMinutes: 61 }),
     ])
       await expect(
         preview(options, [first, second], async () => result),
       ).rejects.toThrow(FilmError);
   });
-  it("rechecks access, source availability and combined limits before submitting", async () => {
+  it("rechecks access, and source availability before submitting", async () => {
     const checked = await preview(options, [first, second], async () =>
       response(game(first), game(second)),
     );
@@ -216,7 +206,6 @@ describe("Video review", () => {
       { teamId: "other" },
       { enabled: false },
       { livebarn: false },
-      { remaining: { ...options.remaining, downloads: 3 } },
     ])
       await expect(
         runApproved({ ...options, ...changes }, checked, run),

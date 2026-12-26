@@ -23,7 +23,7 @@
   .grind-pair__group > header h3 {
     min-inline-size: 0;
     padding: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .grind-pair__group > header button {
     flex: none;

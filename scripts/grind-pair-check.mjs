@@ -2,12 +2,14 @@
 // Kept elsewhere: a lost record tried again with the same request, a corrected
 // hollow asked about, and a moved reservation are in scan-browser-check; the draft shared with the bench is in
 // grind-bench-check; the ring's own ledger is in grind-stock-check.
+
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { Resvg } from "@resvg/resvg-js";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSvg } from "../src/labels.ts";
 import { chromium } from "./browsers.mjs";
+import { asSaid } from "./said.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 const preview = new URL(
@@ -669,7 +671,7 @@ const checks = {
       await route.fallback();
     });
     await t.click("Save hollows", pair);
-    await t.page.getByText("Hollows saved.").first().waitFor();
+    await t.page.getByText(asSaid("Hollows saved.")).first().waitFor();
     // The passes are still the old ones: nothing is recorded until the profile is read.
     assert.equal(await main.isDisabled(), true);
     await t.shot("hollows-reading");

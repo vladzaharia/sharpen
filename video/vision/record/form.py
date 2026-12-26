@@ -148,7 +148,6 @@ class Shift(TypedDict):
 RATE = 10
 MINUTE = 60 * RATE
 HEAD_BYTES = 16 * 1024
-RECORD_BYTES = 16 * 1024 * 1024  # Packed, everything together.
 MAX_PARTS = 16
 MAX_OF = 16  # Versions a make names.
 MAX_MINUTES = 240
@@ -660,13 +659,6 @@ def _json(data: bytes) -> object:
         return json.loads(data.decode(), parse_float=_float, parse_constant=_never)
     except (ValueError, RecursionError):
         raise ValueError(_REFUSED) from None
-
-
-def read_head(data: bytes) -> Head:
-    """head.json as it lies: its size first."""
-    if len(data) > HEAD_BYTES:
-        raise ValueError(_REFUSED)
-    return check_head(_json(data))
 
 
 def pack(rows: object) -> bytes:

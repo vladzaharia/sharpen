@@ -97,7 +97,7 @@ button.btn:disabled { cursor:not-allowed; }
 .example .dc-head svg { flex: none; color: var(--dc-dim); }
 .example .dc-ring { float: inline-end; inline-size: min(3.75rem, 26%); block-size: auto; margin-inline-start: 8px; }
 .example .btns { clear: both; }
-.example .btn { padding-block: 6px; line-height: 1.35; overflow-wrap: anywhere; }
+.example .btn { padding-block: 6px; line-height: 1.35; overflow-wrap: break-word; }
 .example .btn svg { flex: none; }
 .example .btn.disabled { opacity: .56; }
 .example .card > p + .when { font-size: .875em; }

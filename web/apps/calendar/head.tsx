@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  LocateFixed,
   SlidersHorizontal,
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
@@ -97,8 +98,13 @@ export function CalendarHead({
           <ChevronDown size={18} aria-hidden />
         </button>
         {day !== today && (
-          <Button variant="quiet" onClick={() => choose(today)}>
-            Today
+          <Button
+            variant="quiet"
+            className="calendar-schedule__today"
+            onClick={() => choose(today)}
+          >
+            <LocateFixed size={22} aria-hidden />
+            <span>Today</span>
           </Button>
         )}
         <IconButton

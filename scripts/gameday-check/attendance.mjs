@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 const button = (page, name) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
@@ -248,7 +249,7 @@ export async function run(h, size) {
     await p.goto(`${url("/g1")}&tab=roll`);
     const turn = (tab) => p.goto(`${url("/g1")}&tab=${tab}`);
     const shut = (words) =>
-      p.getByText(words).filter({ visible: true }).first().waitFor();
+      p.getByText(asSaid(words)).filter({ visible: true }).first().waitFor();
     await shut(/^Opens /);
     await allClosed(p);
     await turn("after");

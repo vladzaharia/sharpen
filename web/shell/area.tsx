@@ -22,6 +22,7 @@ import type { Search } from "../router";
 import { usePane } from "./frame";
 import { SIDE } from "./history";
 import { closeSide } from "./layers";
+import { onSignalBack } from "./online";
 import { Addressed, Task } from "./side";
 
 // What a person opened has one field in the address, written like a path: `settings/duties`.
@@ -62,6 +63,13 @@ export function sidePart(load: () => Promise<ComponentType<SideProps>>) {
       held.Part = own();
     },
   });
+}
+
+/** A side that could not be drawn. Code lost with the signal is asked for again when the signal
+ * returns, as a paused read is. */
+function SideLost({ error, retry }: { error: Error; retry: () => void }) {
+  useEffect(() => onSignalBack(retry), [retry]);
+  return <Failure error={error} retry={retry} />;
 }
 
 type EntryState = (entry: object) => object;
@@ -220,7 +228,7 @@ export function SideArea({ sides, place }: { sides: Sides; place?: string }) {
         getResetKey={() => side.name}
         errorComponent={({ error, reset }) => (
           <Task title={title} paint={paint} onClose={side.close}>
-            <Failure
+            <SideLost
               error={error as Error}
               retry={() => {
                 Side.renew?.();

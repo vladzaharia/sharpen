@@ -132,8 +132,6 @@ export const monthOf = (at: number) => part(at, { month: "short" });
 export const dateOf = (at: number) =>
   part(at, { month: "short", day: "numeric" });
 export const monthName = (at: number) => part(at, { month: "long" });
-export const inMonth = (at: number) =>
-  part(at, { month: "numeric", year: "numeric" });
 
 export type Logged = { item: WorkoutLog; sheet: Workout };
 export const logged = (log: readonly WorkoutLog[]) =>

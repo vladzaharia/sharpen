@@ -1,4 +1,5 @@
 // @ts-check
+
 import assert from "node:assert/strict";
 import { filmPlans } from "../src/team/coaching/film-limits.ts";
 import { keyOf } from "../src/team/coaching/report-key.ts";
@@ -13,6 +14,7 @@ import {
 } from "./hone-desk-fixture.mjs";
 import { visitHone } from "./hone-menu.mjs";
 import { person } from "./player-checks/fixture.mjs";
+import { asSaid } from "./said.mjs";
 
 /** @typedef {import("playwright").Page} Page */
 /** @typedef {import("playwright").Locator} Locator */
@@ -243,7 +245,7 @@ async function depth(ctx, desk) {
       "Opening a saved report must not request film",
     );
     await button(report.page(), "Back").click();
-    await video.getByText("Video analysis is unavailable.").waitFor();
+    await video.getByText(asSaid("Video analysis is unavailable.")).waitFor();
     return;
   }
   await noPrices(ctx.page);
@@ -319,7 +321,7 @@ async function openDesk(ctx, desk) {
   assert.equal(desk.reads, 0, "Saved reports are read-only");
   await button(page, "Manage film").click();
   const video = page.locator(".hone-video, .hv-side");
-  await video.getByText("Video analysis is unavailable.").waitFor();
+  await video.getByText(asSaid("Video analysis is unavailable.")).waitFor();
   assert.equal(await video.locator("form,input[type=file]").count(), 0);
   const href = await video
     .getByRole("link", { name: "Import reports" })
@@ -501,7 +503,7 @@ async function session(ctx, desk) {
     await color.waitFor({ state: "hidden" });
   };
   await button(page, "Save").click();
-  await page.getByText("Required.", { exact: true }).waitFor();
+  await page.getByText(asSaid("Required.", true)).waitFor();
   assert.equal(desk.previews.length, before);
   await color.selectOption("11");
   await save();
@@ -527,7 +529,7 @@ async function session(ctx, desk) {
   await confirm.check();
   await go(page).click();
   await page
-    .getByText("Use each number once per sweater color.", { exact: true })
+    .getByText(asSaid("Use each number once per sweater color.", true))
     .waitFor();
   assert.equal(desk.previews.length, before);
   await step(page, "numbers");
@@ -572,7 +574,7 @@ async function own(ctx, desk) {
     "Editing a kit invalidates confirmation",
   );
   await go(page).click();
-  await page.getByText("Required.", { exact: true }).waitFor();
+  await page.getByText(asSaid("Required.", true)).waitFor();
   assert.equal(desk.previews.length, before);
   await confirm.check();
   await step(page, "numbers");

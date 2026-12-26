@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 const score = (goalsFor, goalsAgainst, over = {}) => ({
   goalsFor,
@@ -193,7 +194,7 @@ export async function run(h, size) {
     await t.page
       .locator(".layer-footer")
       .getByRole("alert")
-      .getByText("The league's goals are in.")
+      .getByText(asSaid("The league's goals are in."))
       .waitFor();
     await noOverflow(t, "goals refused");
     await shot(t, "goals-refused");

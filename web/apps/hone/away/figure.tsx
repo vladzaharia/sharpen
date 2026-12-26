@@ -29,13 +29,13 @@ function outline([x, y]: Projected, [u, v]: Projected, r: number, s: number) {
   return `M${round(x + dx * r)} ${round(y + dy * r)}L${round(u + dx * s)} ${round(v + dy * s)}a${s} ${s} 0 0 1 ${round(-2 * dx * s)} ${round(-2 * dy * s)}L${round(x - dx * r)} ${round(y - dy * r)}a${r} ${r} 0 0 1 ${round(2 * dx * r)} ${round(2 * dy * r)}Z`;
 }
 
-type Props = { id: ExerciseId; time: number; other?: boolean; label?: string };
+type Props = { id: ExerciseId; time: number };
 // A projected skeletal model, not a sequence of remote images. Draw each
 // segment back to front so the moving leg stays readable in both views.
-export const Figure = memo(function Figure({ id, time, other, label }: Props) {
+export const Figure = memo(function Figure({ id, time }: Props) {
   const p = pose(id, time);
   const { pelvis, spine, across, chest, height } = p;
-  const camera = view(p, other);
+  const camera = view(p);
   const yaw = camera.yaw * rad;
   const pitch = camera.pitch * rad;
   const w = height * 1.62;
@@ -177,9 +177,7 @@ export const Figure = memo(function Figure({ id, time, other, label }: Props) {
       viewBox={`0 0 ${w} ${height}`}
       width="100%"
       fill="none"
-      aria-hidden={label ? undefined : true}
-      role={label ? "img" : undefined}
-      aria-label={label}
+      aria-hidden
     >
       <rect width={w} height={height} fill={fill} />
       {camera.pitch < 20 && (

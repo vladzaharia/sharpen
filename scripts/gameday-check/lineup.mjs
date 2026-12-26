@@ -422,7 +422,7 @@ export async function run(h, size) {
     await pick("Hone");
     await t.page
       .locator(".toast-title", {
-        hasText: "Your last change is still being saved.",
+        hasText: "Your last change is still being saved",
       })
       .waitFor();
     assert.equal(
@@ -467,7 +467,7 @@ export async function run(h, size) {
     await pick("Traditional");
     await t.page
       .locator(".toast-title", {
-        hasText: "The method can't change for this game.",
+        hasText: "The method can't change for this game",
       })
       .waitFor();
     await radio("Hone").focus();

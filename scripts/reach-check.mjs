@@ -457,9 +457,10 @@ function blocked() {
     const over = main.scrollWidth - main.clientWidth;
     if (!main.checkVisibility() || !main.clientWidth || over <= 1) continue;
     const far = (node) => node.getBoundingClientRect().right;
-    const widest = [...main.querySelectorAll("*")]
+    // The innermost of those that reach furthest is the one that needs the room.
+    const widest = [...main.querySelectorAll("*:not(svg *)")]
       .filter((node) => node.checkVisibility())
-      .reduce((a, b) => (far(b) > far(a) ? b : a));
+      .reduce((a, b) => (far(b) >= far(a) ? b : a));
     found.push(`main is ${over}px wider than itself, by ${name(widest)}`);
   }
   return { found, untested };
@@ -578,7 +579,6 @@ async function visit(
         month: new Date(PINNED_NOW * 1000).toISOString().slice(0, 7),
         enabled: true,
         used: { downloads: 0, downloadMinutes: 0, footageMinutes: 0 },
-        remaining: null,
         livebarn: true,
         upload: true,
         colors: jerseys,

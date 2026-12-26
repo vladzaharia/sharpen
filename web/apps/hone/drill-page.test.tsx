@@ -7,7 +7,6 @@ import { draftOf } from "./practice/session";
 
 const noop = () => {};
 vi.mock("./drill-page.css?url", () => ({ default: "/drill-page.css" }));
-vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 vi.mock("./film/reel.css?url", () => ({ default: "/reel.css" }));
 vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));

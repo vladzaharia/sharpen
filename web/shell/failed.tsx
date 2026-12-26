@@ -1,22 +1,7 @@
-import { useSyncExternalStore } from "react";
 import { SCENES } from "../../src/copy";
 import { ApiError } from "../client";
+import { useOnline } from "./online";
 import { Scene } from "./scene";
-
-function onSignal(change: () => void) {
-  addEventListener("online", change);
-  addEventListener("offline", change);
-  return () => {
-    removeEventListener("online", change);
-    removeEventListener("offline", change);
-  };
-}
-const useOnline = () =>
-  useSyncExternalStore(
-    onSignal,
-    () => navigator.onLine,
-    () => true,
-  );
 
 /** The field that a page's own top takes on over `Failed`, so that both are one. */
 export const useFailedPaint = () => (useOnline() ? "accent" : "black");

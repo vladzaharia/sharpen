@@ -543,7 +543,6 @@ function jobFor(
     startsAt: 1,
     endsAt: index.seconds + 1,
     kind: "game",
-    perDownloadMicros: 0,
     request: {
       id,
       level,

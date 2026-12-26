@@ -234,7 +234,8 @@
   }
   .hone-runner__gloves > button[data-main] {
     flex: 1 1 0;
-    font-size: 1.625rem;
+    /* Beside its neighbours the word fits at any text size. */
+    font-size: min(1.625rem, 8dvw);
   }
   .hone-runner__gloves[data-water] > button:first-child {
     flex-basis: 104px;

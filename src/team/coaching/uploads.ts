@@ -12,7 +12,7 @@ import {
   cameraInput,
   cameraPermission,
 } from "./goalie-camera";
-import { filmRates, mediaPermission, uploadPath } from "./resources";
+import { filmReady, mediaPermission, uploadPath } from "./resources";
 import { PART_SIZE, SOURCE_LIMIT } from "./staging";
 import type { RunRequest } from "./video-api";
 import type { CoachingActor } from "./view";
@@ -179,7 +179,7 @@ function prepare(
 ): { reply: Start; stale?: Stale[] } {
   const { sql } = storage;
   const { bytes, level, id: requestId, ceiling } = body;
-  const { teamId, guildId, now, userId } = a;
+  const { teamId, now, userId } = a;
   expectVideo(
     isMutationId(requestId) &&
       (ceiling === undefined ||
@@ -244,7 +244,7 @@ function prepare(
     sql,
     { teamId, requestId, id, level, bytes, ceiling },
     now,
-    filmRates(env, guildId, teamId, now),
+    filmReady(env),
   );
   // Check the whole review before asking for any bytes. Admission checks
   // again at completion, since another game may have spent capacity.
@@ -255,7 +255,7 @@ function prepare(
       sql,
       cameraBudget(a, id, source),
       now,
-      filmRates(env, guildId, teamId, now),
+      filmReady(env),
     );
     checkFilmCredits(
       sql,

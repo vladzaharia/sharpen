@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { assertTouchLink, fixtureMedia } from "../browser-media.mjs";
+import { asSaid } from "../said.mjs";
 import {
   mockPlayer,
   PINNED_NOW,
@@ -629,7 +630,7 @@ export default async function ({ browser, origin, output }) {
     await confirm.click();
     await page
       .getByRole("alert")
-      .filter({ hasText: "Couldn’t save that." })
+      .filter({ hasText: "Couldn’t save that" })
       .waitFor();
     assert.equal(await confirm.isEnabled(), true);
     await confirm.click();
@@ -664,7 +665,7 @@ export default async function ({ browser, origin, output }) {
     await button("Cancel slot").click();
     state.refuse = "fail";
     await dialog.getByRole("button", { name: "Cancel slot" }).click();
-    await dialog.getByText("Couldn’t save that.").waitFor();
+    await dialog.getByText(asSaid("Couldn’t save that.")).waitFor();
     assert.equal(
       await dialog.getByRole("button", { name: "Cancel slot" }).isEnabled(),
       true,

@@ -1,5 +1,4 @@
 import { namesOf, numbersOf } from "../people/facts";
-import { type BudgetConfig, monthConfig } from "../team/coaching/budget";
 import { teamMemberIds } from "../team/whos-in";
 import type { CreditEntry } from "./catalog";
 import {
@@ -51,8 +50,6 @@ function roster(sql: CreditSql, teamId: string) {
     );
 }
 
-type FilmRates = (teamId: string) => BudgetConfig | undefined;
-
 // A checkpoint is cumulative confirmed spending within the original hold.
 // Show it immediately, leaving just the unused part on hold. A final receipt
 // replaces the checkpoint. Neither projection changes the authorization.
@@ -70,18 +67,8 @@ const filmCosts = `WITH receipts AS (
   SELECT *,openai+anthropic+recording+processing+attempts cost FROM amounts
 )`;
 
-function costs(
-  sql: CreditSql,
-  teamId: string,
-  month: string,
-  current?: FilmRates,
-) {
-  // The first debit freezes a month. Never reprice receipts against a
-  // later policy or expose provider credentials in this projection.
-  const stored = monthConfig(sql, teamId, month);
-  const live = current?.(teamId);
-  const rates = stored ?? live;
-  const fixed = rates ? rates.fixedMicros + rates.subscriptionMicros : 0;
+function costs(sql: CreditSql, teamId: string, month: string, ready?: boolean) {
+  // Never expose provider credentials in this projection.
   const { staging } = sql
     .exec<{ staging: number }>(
       "SELECT coalesce(sum(micros),0) staging FROM hone_budget_staging WHERE team_id=? AND month=?",
@@ -109,7 +96,6 @@ function costs(
     )
     .one();
   const total =
-    fixed +
     staging +
     jobs.openai +
     jobs.anthropic +
@@ -117,12 +103,10 @@ function costs(
     jobs.processing +
     jobs.attempts;
   return {
-    fixed,
     staging,
     ...jobs,
     total,
-    priced: !!rates?.verified,
-    ...(current && !live && { analysisUnavailable: true as const }),
+    ...(ready === false && { analysisUnavailable: true as const }),
   };
 }
 
@@ -131,7 +115,7 @@ export function platformCredits(
   sql: CreditSql,
   now: number,
   page: ReportPage = {},
-  filmRates?: FilmRates,
+  ready?: boolean,
 ) {
   const teams = teamsForReport(sql);
   const teamId = page.teamId ?? teams[0]?.id;
@@ -186,12 +170,7 @@ export function platformCredits(
       balance: balance(null),
       players,
       summary,
-      costs: costs(
-        sql,
-        teamId,
-        month,
-        month === current ? filmRates : undefined,
-      ),
+      costs: costs(sql, teamId, month, month === current ? ready : undefined),
       entries: entries.slice(0, pageSize),
       more: entries.length > pageSize,
     },

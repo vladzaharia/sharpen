@@ -367,7 +367,7 @@
     min-block-size: var(--control-height);
     min-inline-size: var(--control-height);
     max-inline-size: 100%;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   @media (prefers-reduced-motion: no-preference) {
     .in-flight > svg {

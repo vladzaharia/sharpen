@@ -43,11 +43,7 @@ export const DrillPreview = memo(
     const kit = useJerseys();
     if (!validScene(scene)) return null;
     const { decision, focus, cones, targetRing, guideLine } = scene;
-    const numbered = className === "hp-route";
-    const { box, actors, skaters, puck, facing, places } = layout(
-      scene,
-      numbered,
-    );
+    const { box, actors, skaters, puck, facing, places } = layout(scene, false);
     const { width, height, unit } = box;
     const skater = skaters.find(({ id }) => id === focus)?.frames;
     const route = skater && trace(skater, 0, 100, unit);
@@ -71,8 +67,8 @@ export const DrillPreview = memo(
 
     // A still is shown whole in any frame: a sweater on the edge has its full
     // size, and the ground runs on to fill what is left over.
-    const edge = numbered ? 0 : unit * 24 * (scene.markerScale ?? 1);
-    const over = numbered ? 0 : 3;
+    const edge = unit * 24 * (scene.markerScale ?? 1);
+    const over = 3;
 
     return (
       <svg
@@ -81,7 +77,7 @@ export const DrillPreview = memo(
         display="block"
         width="100%"
         viewBox={`${box.x - edge} ${box.y - edge} ${width + 2 * edge} ${height + 2 * edge}`}
-        preserveAspectRatio={`xMidYMid ${numbered ? "slice" : "meet"}`}
+        preserveAspectRatio="xMidYMid meet"
         fill="none"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -152,7 +148,7 @@ export const DrillPreview = memo(
               <Skater
                 id={id}
                 team={side(scene, id)}
-                size={sizeOf(scene, id) * (numbered ? 1 : 1.15)}
+                size={sizeOf(scene, id) * 1.15}
                 number={markerNumber(scene, id, kit)}
                 offset={places.get(id)}
                 facing={active && facing ? at(facing, decision)[0] : undefined}
@@ -163,7 +159,7 @@ export const DrillPreview = memo(
         {puck && (
           <circle
             transform={place(at(puck, decision), unit)}
-            r={numbered ? 6 : 10}
+            r={10}
             fill="#101214"
             stroke="#f3f7f8"
             strokeWidth={4}
