@@ -1479,16 +1479,6 @@
 }
 
 /* Front Office game detail. The rink and the roster use the same panel heading. */
-@layer features {
-  .game-form {
-    container: game-form / inline-size;
-  }
-  @container game-form (width < 30rem) {
-    .game-form .form-grid--two {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-}
 
 /* team page: message groups (DB13) */
 @layer features {
