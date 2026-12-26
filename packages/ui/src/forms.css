@@ -234,9 +234,6 @@
   [data-volume="calm"] [data-paint] .field-hint {
     color: var(--muted);
   }
-  .field-error--reserved {
-    min-block-size: 1.5em;
-  }
   .form-grid {
     /* One field gap before and after validation, including text zoom. */
     --field-gap: 0.375rem;
