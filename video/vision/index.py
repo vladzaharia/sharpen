@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator
 from contextlib import closing
 from fractions import Fraction
 
-from . import numbers
+from . import numbers, times
 from .continuity import Context
 from .detection import FINDERS, Detector
 from .jersey import Palette
@@ -187,15 +187,18 @@ def collect(
     reading = numbers.reader()
     film = sum(s.duration_ms for s in sources) / 1000
     looked = 0.0
+    times.put("film", film / 60)
     # The cameras the time ran out on: the rink's before others, seen up to when.
     unseen: list[tuple[bool, int]] = []
     if pace is not None:
         rink = next((s for s in sources if s.angle == "rink" and s.panorama), None)
         # Timed first: the recording then takes a share of the processors.
-        look = detector.look_seconds(rink.width, rink.height, pace.clock) if rink else None
+        with times.span("blank"):
+            look = detector.look_seconds(rink.width, rink.height, pace.clock) if rink else None
         pace.start(look, beside=FINDERS if recording else 0)
         if recording is not None:
             recording(pace.recorded)
+    times.looked(0, pace is not None and pace.beside, pace and pace.rate)
     for digest, src in _scan_order(sources, provider_start):
         src.pace = pace
         if len(sources) > 1:
@@ -237,6 +240,7 @@ def collect(
                     one.searched(before + seconds, film, steady=steady)
                 if pace is not None:
                     pace.searched(before + seconds)
+                times.looked(before + seconds, bool(pace and pace.beside), pace and pace.rate)
 
             hook["searched"] = searched
         scanned, marks = _index(src, detector, colors, candidates, ranges, observer, **hook)
@@ -270,4 +274,5 @@ def collect(
         report["sampleHz"] = min((pace.rate_of(s.fps) for s in included), default=pace.rate)
         if unseen:
             report["cut"] = min(unseen)[1] / US
+            times.put("cut_at", report["cut"])
     return report, proposals

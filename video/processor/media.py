@@ -18,6 +18,7 @@ from livebarn.client import MAX_SHORTFALL_MS
 from livebarn.signin import sign_in
 from livebarn.transport import Session, Transport
 from reviewer.contract import Record, integer
+from vision import times
 from vision.confine import CODECS, confined
 from vision.media import MAX_BYTES, Source, VisionError, media_env, probe
 from vision.shape import MAX_PIXELS
@@ -27,9 +28,9 @@ from .contract import JobError, require
 CLIP_BYTES = 64 * 1024**2
 # Seconds of the job's window for each second of film that must be shrunk. An estimate:
 # cutting, reading, archiving and finding skaters took 13 to 14 on the slowest machine
-# seen, less what the finder has since become quicker. 28 minutes of film, the longest
-# that may be ordered, then need 5.6 of the six hours. Film that does not fit is refused
-# as too long.
+# seen, less what the finder has since become quicker. 30 minutes of film then fill the
+# six hours. Film that does not fit is refused as too long, so 32, the longest that may
+# be ordered, is refused when it must be shrunk.
 _SHRINK_SECONDS = 12
 # A head encoded anew carries its parameter sets under this id, apart from a camera's.
 _HEAD_SETS = 7
@@ -806,8 +807,11 @@ def _trim(
         if prefix
         else _join_head(source, video, path, pts, stop, available)
     ):
+        times.low("joined", 0)
         codec = _encode_cut(source, pts, stop, video.pixels, available)
         _mux(source, path, pts, stop, available, _input(source, pts[0]), codec)
+    else:
+        times.low("joined", 1)
     item.path.unlink()
     return {"path": str(path), "angle": "rink", "offset": float(offset)}
 
@@ -915,7 +919,8 @@ def _download(
         raise JobError("recording_conflict")
     usage.uncertain = True
     try:
-        files = client.download(quote, raw, max_minutes=limit * 30, max_bytes=available)
+        with times.span("download"):
+            files = client.download(quote, raw, max_minutes=limit * 30, max_bytes=available)
     except LiveBarnError as error:
         usage.debited(error.charged_minutes, limit, error.uncertain)
         raise
@@ -963,11 +968,11 @@ def acquire(job: Record, raw: Path, usage: Usage, gate: RecordingGate | None) ->
             if length:
                 spare = spare * length // encoded
                 encoded -= length
-            inputs.append(
-                _trim(
-                    item, target, job["startsAt"] * 1000, size + spare, pano=pano, shrink=shrink
+            with times.span("cut"):
+                start = job["startsAt"] * 1000
+                inputs.append(
+                    _trim(item, target, start, size + spare, pano=pano, shrink=shrink)
                 )
-            )
             pending -= size
             available -= target.stat().st_size
     usage.committed = True

@@ -13,6 +13,7 @@ from time import monotonic
 
 import numpy as np
 from reviewer.contract import Record
+from vision import times
 from vision.media import _FFMPEG, Source, _run, probe
 from vision.record.build import Reads, build
 from vision.record.form import check_head, record_file
@@ -172,8 +173,9 @@ def record(
     """Rink search and record together, stopped at until."""
     if index["seconds"] > MAX_FILM:
         return {"numbers": []}
-    rinks = find_rinks(job, inputs, pano & set(sources), planes, until)
-    return write(index, sources, dest, rinks, of, hints, reads, until)
+    with times.span("record"):
+        rinks = find_rinks(job, inputs, pano & set(sources), planes, until)
+        return write(index, sources, dest, rinks, of, hints, reads, until)
 
 
 def record_path(status: Record, part: str, n: int) -> str | None:

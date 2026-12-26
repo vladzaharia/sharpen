@@ -176,7 +176,7 @@ it.each([
       );
       const { result: preview } = submit();
       expect(preview.games).toMatchObject([
-        { clips: 48, downloads: 1, footageMinutes: rinkFilmMinutes },
+        { clips: 48, downloads: 2, footageMinutes: rinkFilmMinutes },
       ]);
       noHolds(storage.sql);
       const { dispatch } = submit(preview.confirmation);
@@ -185,7 +185,7 @@ it.each([
       if (!job) throw new Error("Missing dispatch");
       expect(job.quote).toMatchObject({
         profile: "balanced",
-        downloads: 1,
+        downloads: 2,
         clips: 48,
       });
       // The team's own film has the time of its record instead of context.

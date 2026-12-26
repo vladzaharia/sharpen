@@ -23,6 +23,7 @@ import numpy as np
 from numpy.typing import NDArray
 from processor import weights
 
+from . import times
 from .detection import FINDERS, Box
 from .media import Image
 
@@ -208,6 +209,7 @@ class Numbers:
             self.failed, self._queue = True, []
             return None
         self._spent += time.monotonic() - began
+        times.took("read", time.monotonic() - began)
         self._ran = True
         return out
 
