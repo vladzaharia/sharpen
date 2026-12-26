@@ -87,7 +87,7 @@ export function LeaveOpponent({
         <PrivateRead query={read} what="games">
           {({ teams }) =>
             teams.length === 0 ? (
-              <Empty>No games with film</Empty>
+              <Empty>No scheduled games with film</Empty>
             ) : (
               <Form
                 id={form}

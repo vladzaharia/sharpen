@@ -743,7 +743,9 @@ export async function platformRoute(
       session.id,
     );
     return result.refused === "color"
-      ? refused("Our color isn’t known for this game.")
+      ? refused(
+          "Our color isn’t known for this game. A Captain or Alternate can set it.",
+        )
       : json(result);
   }
   // A pause and a remove need the server's name, as the dialog asks for it.

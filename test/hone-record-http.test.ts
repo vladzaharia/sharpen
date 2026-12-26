@@ -1300,22 +1300,26 @@ describe("The other team's number, on request", () => {
         full,
       ),
     );
-  it("takes theirs out of the record and the study, and leaves ours whole", async () => {
+  const wore = (home: number | null, away: number | null, source = full) =>
+    db((sql) =>
+      sql.exec(
+        "UPDATE hone_studies SET home_color=?,away_color=? WHERE source=?",
+        home,
+        away,
+        source,
+      ),
+    );
+  it("takes theirs out of the record, leaves ours whole and deletes nothing stored", async () => {
     await setup();
     await storeStudy();
     const before = await record();
+    const held = await studied();
     expect(before.ten).toEqual([2, 11]);
     expect(await out()).toEqual({ done: true });
     const after = await record();
     expect(after.ten).toEqual([2]);
     expect(after.rest).toEqual(before.rest);
-    const one = { number: 10, color: 1 };
-    expect(await studied()).toEqual({
-      jerseys: [one],
-      pairs: [{ a: 10, b: 9, color: 1 }],
-      routes: [one],
-      observations: { positions: [one] },
-    });
+    expect(await studied()).toEqual(held);
     // Twice changes nothing.
     const stored = await marks();
     expect(stored).toEqual([
@@ -1347,6 +1351,13 @@ describe("The other team's number, on request", () => {
     expect(await told()).toEqual({ digits: ["11", "2"], jumps: colors });
     expect(await out()).toEqual({ done: true });
     expect(await told()).toEqual({ digits: ["2"], jumps: [1] });
+    // The other side is whichever one is not ours when the film is read.
+    await wore(6, 1);
+    expect(await told()).toEqual({ digits: ["11"], jumps: [6] });
+    await wore(null, null);
+    expect(await told()).toEqual({ digits: [], jumps: [] });
+    await wore(1, 6);
+    expect(await told()).toEqual({ digits: ["2"], jumps: [1] });
   });
 
   it("holds for a later reading that names their color otherwise, and for another camera", async () => {
@@ -1372,10 +1383,67 @@ describe("The other team's number, on request", () => {
       paths: await part<PathRow[]>("paths"),
       shifts: await part<Shift[]>("shifts"),
     };
+    // That camera names our color otherwise, and each film decides for itself.
     await db((sql) =>
-      expect(writeNumbers(sql, "t", `game-${second}`, again, drawn)).toBe(true),
+      sql.exec(
+        "INSERT OR IGNORE INTO hone_studies(team_id,source) VALUES ('t',?)",
+        `game-${second}`,
+      ),
+    );
+    await wore(2, 6, `game-${second}`);
+    const otherwise = again.map((row) =>
+      row[0] === 2 ? ([2, 10, 2, ...row.slice(3)] as typeof row) : row,
+    );
+    await db((sql) =>
+      expect(writeNumbers(sql, "t", `game-${second}`, otherwise, drawn)).toBe(
+        true,
+      ),
     );
     expect((await record(`game-${second}`)).ten).toEqual([2]);
+    expect(await out()).toEqual({ done: true });
+    expect((await record(`game-${second}`)).ten).toEqual([2]);
+    expect((await record()).ten).toEqual([2]);
+  });
+
+  it("gives ours back whole when the two colors are corrected afterwards", async () => {
+    await setup();
+    const before = await record();
+    await wore(6, 1);
+    expect(await out()).toEqual({ done: true });
+    expect((await record()).ten).toEqual([11]);
+    await writeRows();
+    await wore(1, 6);
+    expect((await record()).ten).toEqual([2]);
+    expect((await record()).rest).toEqual(before.rest);
+    await writeRows();
+    expect((await record()).ten).toEqual([2]);
+    expect(await out()).toEqual({ done: true });
+    expect((await record()).ten).toEqual([2]);
+    expect((await marks()).length).toBe(1);
+  });
+
+  it("hides both while our color becomes unknown, and only for that long", async () => {
+    await setup();
+    await out();
+    await wore(null, null);
+    expect((await record()).ten).toEqual([]);
+    await writeRows();
+    await wore(1, 6);
+    expect((await record()).ten).toEqual([2]);
+  });
+
+  it("hides ours too where ours was asked for by itself", async () => {
+    await setup();
+    await out();
+    await db((sql) =>
+      markForgotten(sql, { team_id: "t", film: full, number: 10, color: 1 }, 0),
+    );
+    await writeRows();
+    expect((await record()).ten).toEqual([]);
+    await wore(6, 1);
+    expect((await record()).ten).toEqual([11]);
+    await wore(1, 6);
+    expect((await record()).ten).toEqual([]);
   });
 
   it("does nothing while our color is not known", async () => {

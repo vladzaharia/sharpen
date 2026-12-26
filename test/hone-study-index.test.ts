@@ -2327,6 +2327,19 @@ describe("Our own rows of a game", () => {
     },
   );
 
+  it("stay whole when the colors are corrected after the other team's number was taken out", async () => {
+    await game();
+    await finish();
+    await chosen(4, 9);
+    await finish();
+    expect(
+      await workshop().platformForgetOther("t", "job", 8, "100000000000000900"),
+    ).toEqual({ done: true });
+    await chosen(9, 4);
+    await finish();
+    expect(await motion()).toEqual({ colors, ...rows(9) });
+  });
+
   it("are none until our color is known", async () => {
     await game();
     await db(({ sql }) => sql.exec("DELETE FROM hone_reads"));

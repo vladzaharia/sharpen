@@ -183,8 +183,8 @@ export function filmedGames(sql: Sql): FilmedTeam[] {
 }
 
 /**
- * Takes the number of somebody on the other team out of a team's film of one game. It needs the one color we wore:
- * without it nothing is done. Nothing comes back for a game, team or number that is none.
+ * Takes the number of somebody on the other team out of a team's film of one game. It needs a film of the game that knows
+ * the color we wore: without one nothing is done. Nothing comes back for a game, team or number that is none.
  */
 export function leaveOtherOut(
   sql: Sql,
@@ -212,13 +212,12 @@ export function leaveOtherOut(
     .toArray();
   const [film] = films;
   if (!film) return;
-  const colors = new Set(films.flatMap(({ id }) => ownColor(sql, id) ?? []));
-  const [own] = colors;
-  if (!own || colors.size !== 1) return "color";
+  // Each film decides for itself which color is ours; the step needs one that does.
+  if (!films.some(({ id }) => ownColor(sql, id))) return "color";
   // Every film of the game is under the one name the mark gets.
   forgetOtherSide(
     sql,
-    { team_id: teamId, film: `game-${film.id}`, number, own },
+    { team_id: teamId, film: `game-${film.id}`, number },
     now,
   );
   return "done";
