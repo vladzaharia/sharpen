@@ -55,6 +55,11 @@ import type {
 } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { answerCounts, lastGoalieOut } from "./availability";
+import {
+  forgetTeamSeats,
+  seatCaptains,
+  welcomeCaptain,
+} from "./captain/first-evening";
 import { told } from "./captain/handover-store";
 import { publishFillLineup } from "./captain/lineup";
 import { benchChannel } from "./captain-ticket";
@@ -1666,6 +1671,7 @@ export function forgetTeamThreads(
   ])
     markGone(storage, old.thread, old.members, now);
   storage.sql.exec("DELETE FROM ca_threads WHERE team_id = ?", teamId);
+  forgetTeamSeats(storage.sql, teamId);
   storage.sql.exec("DELETE FROM ca_thread_members WHERE team_id = ?", teamId);
   for (const key of [
     moveKey(teamId),
@@ -2087,6 +2093,7 @@ async function resumeMove(
         now,
       );
       rehome(core, team.id, thread);
+      seatCaptains(core, team.id, thread, now);
       kv.put(parentKey(team.id), move.to);
       kv.delete(stateKey(team.id));
       save({ ...move, step: "notice", oldMembers });
@@ -2210,6 +2217,7 @@ async function syncMembers(
     core.storage.kv.delete(addKey(teamId, user));
     roster.add(user);
     have.add(user);
+    welcomeCaptain(core, teamId, user, thread, now);
   }
   for (const user of [...have].filter((id) => !want.has(id)).sort()) {
     await removeMember(thread, user, token);

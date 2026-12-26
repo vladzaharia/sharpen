@@ -13,6 +13,7 @@ import {
   heldAnswersFor,
   shownAnswers,
 } from "./availability";
+import { forgetSeats } from "./captain/first-evening";
 import { GAME_SQL, lineupRowFor, opponentImage, teamMemberIds } from "./card";
 import {
   changeEditTarget,
@@ -1370,6 +1371,7 @@ function pruneKept(core: Core, now: number): void {
 /** Drops what is kept in `kv` about one person, when their records are deleted on request. */
 export function forgetKeptFor(core: Core, personId: string): void {
   const { sql, kv } = core.storage;
+  forgetSeats(sql, personId);
   const ends = sql
     .exec<{ discord_id: string }>(
       "SELECT discord_id FROM profiles WHERE person_id = ?",

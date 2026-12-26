@@ -8,6 +8,7 @@ import {
   dispatchAlerts,
 } from "./alerts";
 import { autoPublish, autoPublishWakes } from "./auto-publish";
+import { SEAT_POST, seatPost } from "./captain/first-evening";
 import {
   handoverEdit,
   handoverPrefix,
@@ -149,6 +150,7 @@ export const teamModule: Module = {
     ...ALERT_POSTS,
     [BENCH_POST]: benchPost,
     [JOIN_POST]: joinPost,
+    [SEAT_POST]: seatPost,
     [WORD_POST]: wordPost,
     [QUESTION_POST]: questionPost,
   },
