@@ -107,31 +107,14 @@
   .button:not(:disabled, [aria-disabled="true"]):active {
     scale: 0.97;
   }
-  /* The base file fades what is disabled. Text stays readable here. */
+  /* What cannot be pressed has no edge and next to no field, on every ground, so it
+     never looks stronger than what can. Its words stay readable. */
   .button.button:is(:disabled, [aria-disabled="true"], [data-disabled]) {
-    --button: var(--surface);
-    --button-ink: var(--muted);
-    --button-line: var(--rule);
-    cursor: not-allowed;
-    opacity: 1;
-  }
-  .button.button:where([data-paint] *):is(
-    :disabled,
-    [aria-disabled="true"],
-    [data-disabled]
-  ) {
-    --button: var(--off);
+    --button: color-mix(in srgb, var(--ink) 7%, transparent);
     --button-ink: var(--dim);
     --button-line: transparent;
-  }
-  .button.button:where([data-volume="calm"] *):is(
-    :disabled,
-    [aria-disabled="true"],
-    [data-disabled]
-  ) {
-    --button: var(--surface);
-    --button-ink: var(--muted);
-    --button-line: var(--rule);
+    cursor: not-allowed;
+    opacity: 1;
   }
   .button.button--quiet:is(:disabled, [aria-disabled="true"], [data-disabled]) {
     --button: transparent;
