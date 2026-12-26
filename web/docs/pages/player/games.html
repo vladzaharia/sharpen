@@ -1,7 +1,7 @@
 <!--
 title: Answering for games
-description: Reply to a game, read team announcements, answer for a gathering and update your arrival time.
-aliases: running late, game replies, announcements, team events, Skip games, reminder levels, game changes
+description: Reply to a game, read team news, answer for a gathering and update your arrival time.
+aliases: running late, game replies, team news, announcements, My games, team events, Skip games, reminder levels, game changes
 group: player
 order: 1
 -->
@@ -9,8 +9,8 @@ order: 1
 <p>Open the game in your team’s Discord channel or use <strong>/team</strong>. The card normally appears a week before the game. You can also answer in a reminder or in <a href="/docs/player/app#home">Stride</a>.</p>
 <ol class="steps">
 <li><h3>Check the game</h3><p>Look for the opponent, date and rink. If you see <strong>Moved from</strong>, the first time is the new one.</p></li>
-<li><h3 id="press-an-answer">Choose In, Maybe or Out</h3><p>Read your private confirmation. If the bench is full, check your <a href="/docs/player/team#waitlist">waitlist</a> place.</p></li>
-<li><h3 id="check-the-card">Check for updates</h3><p>Open <strong>Announcements &amp; events</strong> for team instructions and a separate reply to any linked gathering.</p></li>
+<li><h3 id="press-an-answer">Choose In, Maybe or Out</h3><p>The card shows your answer. If the bench is full, check your <a href="/docs/player/team#waitlist">waitlist</a> place.</p></li>
+<li><h3 id="check-the-card">Check for updates</h3><p>Choose <strong>More</strong>, then <strong>Team news</strong> for team instructions and a separate reply to any linked gathering.</p></li>
 </ol>
 {{post:card:ice-owls}}
 <h3 id="the-card-line-by-line">Read the card</h3>
@@ -24,7 +24,7 @@ order: 1
 <p>A team may turn on a role mention for the first post. A practice can appear without an opponent. When the opponent has a logo, it can appear beside the title.</p>
 
 <h2 id="locker-room">Find and share your locker room</h2>
-<p>On the Discord game card, choose <strong>Rink &amp; room</strong> for a private reply. In Stride or Rally, open the game or its Calendar reply. When a map is available, tap a room or a sheet to find it. Choose <strong>Rink guide</strong> for the full plan and entrances.</p>
+<p>In Discord, open <strong>/next</strong> and choose <strong>Rink &amp; room</strong> for a private reply. In Stride or Rally, open the game or its Calendar reply. When a map is available, tap a room or a sheet to find it. Choose <strong>Rink guide</strong> for the full plan and entrances.</p>
 <ol class="steps">
 <li><h3>Check the screens</h3><p>Match your team, sheet and game time. If you can’t find the assignment or the door, ask rink staff.</p></li>
 <li><h3>Share the room</h3><p>Choose <strong>Share room</strong> and enter the number or name on the display. Everyone who can read the team's channel sees it. Only your team sees your name for this game.</p></li>
@@ -39,7 +39,7 @@ order: 1
 <h2>What your answer does</h2>
 <p><strong>In</strong> tells your team you can play. <strong>Maybe</strong> leaves the spot open. Choose <strong>Out</strong> if you can’t make it. Wait for the published lineup to see your position.</p>
 <figure class="dc">
-<figcaption class="sr">A private You’re in reply for Northshore on December 17 offers Note, Out, Positions and Open Sharpen.</figcaption>
+<figcaption class="sr">The private view under More says you are in for Northshore on Thursday and offers Add a note, Rink guide, Next, Calendar, Training and Everything.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
 <div class="dc-body">
 <div class="msg">
@@ -48,19 +48,18 @@ order: 1
 <p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:31 PM</span></p>
 <div class="card">
 <div aria-hidden="true">
-<p class="title">{{e:answer_in}} You're in</p>
-<p>Ice Owls vs Northshore · December 17, 2026 at 9:30 PM · in 7 days</p>
+<p class="title">{{e:answer_in}} You are in: Thu 9:30 PM vs Northshore</p>
 </div>
-<div class="btns" role="group" aria-label="Your answer"><button type="button" class="btn">{{e:note}}Note</button><button type="button" class="btn">{{e:answer_out}}Out</button><button type="button" class="btn">{{e:positions}}Positions</button></div>
-<div class="btns" role="group" aria-label="Open"><button type="button" class="btn link">{{e:sharpen}}Open Sharpen<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
+<div class="btns" role="group" aria-label="Your answer"><button type="button" class="btn">{{e:note}}Add a note</button><button type="button" class="btn link">{{e:rink}}Rink guide<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
+<div class="btns" role="group" aria-label="Open"><button type="button" class="btn">Next</button><button type="button" class="btn">Calendar</button><button type="button" class="btn">Training</button><button type="button" class="btn">Everything</button></div>
 </div>
 </div>
 </div>
 </div>
 </figure>
-<p>In Discord, check for <strong>You’re in</strong>, <strong>You’re a maybe</strong> or <strong>You’re out</strong>. The buttons let you change the answer, add a note or set positions. <strong>Open Sharpen</strong> takes you to this game in Stride.</p>
+<p>Choose <strong>More</strong> on the card to see your answer, <strong>Add a note</strong> or open the <strong>Rink guide</strong>.</p>
 <ul>
-<li><strong>No positions set</strong> means you can use <a href="/docs/player/team#positions">Positions</a> to tell the team where you play.</li>
+<li><strong>No positions set</strong> means you can use <a href="/docs/player/team#positions">Positions</a> to tell the team where you play. It’s under <strong>/everything</strong>.</li>
 <li><strong>Lineup is full</strong> means you have no spot in the published lineup.</li>
 <li><strong>Same day</strong> flags another game you’re In for within three hours. Read the other team’s name before using its Out button.</li>
 <li>If you can play but can’t cover a duty, use <strong>Can’t do it</strong> to hand it over.</li>
@@ -75,10 +74,10 @@ order: 1
 <p>If a <a href="/docs/player/app#phone-calendar">calendar check</a> finds a conflict, use <strong>Cancel</strong> to review it or <strong>Reply In</strong> to play anyway. If the reminder is out of date, choose <strong>Dismiss</strong> and answer on the current game.</p>
 
 <h2>Change your answer</h2>
-<p>Choose a different answer on the card, in <strong>My games</strong> or in Stride. If the start time changed, check the new date and rink. When asked, confirm your earlier answer or pick a different one. In Stride, choose <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> again.</p>
+<p>Choose a different answer on the card, in <strong>/next</strong> or in Stride. If the start time changed, check the new date and rink. When asked, confirm your earlier answer or pick a different one. In Stride, choose <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> again.</p>
 <figure class="shot phone"><img src="/docs/img/player-moved-phone.webp" alt="The Wolves game on January 7 is now 9:30 PM, marked Time changed from 8:45 PM, with In, Maybe and Out."><figcaption>Check your <a href="/docs/player/app#phone">new departure time</a> before confirming a move.</figcaption></figure>
 <figure class="dc">
-<figcaption class="sr">Discord asks whether to drop out as a wing on Line 2. Choose Drop out or Stay in.</figcaption>
+<figcaption class="sr">Discord asks whether to drop out of Line 2. Choose Drop out or Stay in.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
 <div class="dc-body">
 <div class="msg">
@@ -87,9 +86,7 @@ order: 1
 <p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:40 PM</span></p>
 <div class="card grey">
 <div aria-hidden="true">
-<p class="title">Drop out of the lineup?</p>
-<p>Ice Owls vs Northshore · in 7 days</p>
-<p>{{e:line_2}} You're on Line 2 · {{e:pos_w}} Wing</p>
+<p class="title">Drop out of Line 2?</p>
 </div>
 <div class="btns" role="group" aria-label="Choice"><button type="button" class="btn red">{{e:answer_out}}Drop out</button><button type="button" class="btn">{{e:answer_in}}Stay in</button></div>
 </div>
@@ -102,13 +99,13 @@ order: 1
 <h2>Add a note</h2>
 <p>Captains and Alternates can read your note. Teammates may see the timing mark beside your name. Keep the note to 60 characters or fewer.</p>
 <h3>In Discord</h3>
-<p id="add-a-note-if-it-helps" tabindex="-1">Choose <strong>Note</strong> on the game card or confirmation. Check <strong>Answer</strong>, choose <strong>Timing</strong>, add optional text and choose <strong>Submit</strong>.</p>
+<p id="add-a-note-if-it-helps" tabindex="-1">Choose <strong>More</strong> on the game card, then <strong>Add a note</strong> or <strong>Change your note</strong>. Check <strong>Your answer</strong>, choose <strong>Timing</strong>, add optional text and choose <strong>Submit</strong>.</p>
 <figure class="dc modal">
-<figcaption class="sr">The Note form for Northshore shows In, Running late and the note “Stuck on the bridge.” The buttons are Cancel and Submit.</figcaption>
+<figcaption class="sr">The Add a note form shows In, Running late and the note “Stuck on the bridge.” The buttons are Cancel and Submit.</figcaption>
 <div aria-hidden="true">
-<div class="mh"><p class="mt">Note vs Northshore</p><svg class="ic" viewBox="0 0 24 24"><use href="#i-x"/></svg></div>
+<div class="mh"><p class="mt">Add a note</p><svg class="ic" viewBox="0 0 24 24"><use href="#i-x"/></svg></div>
 <div class="mbd">
-<div><p class="fl">Answer</p><div class="sel"><span class="face">In</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
+<div><p class="fl">Your answer</p><div class="sel"><span class="face">In</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
 <div><p class="fl">Timing</p><div class="sel"><span class="face">Running late</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
 <div><p class="fl">Note</p><div class="inp">Stuck on the bridge</div></div>
 </div>
@@ -130,10 +127,10 @@ order: 1
 </ol>
 <figure class="shot phone"><img src="/docs/img/player-late-phone.webp" alt="Running late offers On time, 5, 10, 15, 20 and 30 or more minutes, with Done."><figcaption>In Stride, tapping a delay sends it right away.</figcaption></figure>
 <p>To clear a delay in Stride, select the minutes shown and choose <strong>On time</strong>. In Discord, open <strong>Running late</strong> again, choose <strong>On time</strong> and submit.</p>
-<p>If you see <strong>Answer in first</strong>, check your game reply. If your plans change again, use <strong>Can’t make it</strong> in the game-day message. Recheck the same message if the rink, locker room or game time changes.</p>
+<p>If you see that you are not in, choose <strong>In, and late</strong> or <strong>Out</strong>. If your plans change again, use <strong>Can’t make it</strong> in the game-day message. Recheck the same message if the rink, locker room or game time changes.</p>
 
 <h2>When answers close</h2>
-<p>Replies close at puck drop. At the start or on a <strong>Cancelled</strong> or <strong>Postponed</strong> card, you can still open <strong>My games</strong> and <strong>Announcements &amp; events</strong>.</p>
+<p>Replies close at puck drop.</p>
 <h3>If you are suspended</h3>
 <p>See <a href="/docs/discord/league#discipline">suspension and appeal messages</a>, including when you can play again.</p>
 <p>You can choose Maybe or Out for a covered game. An In reply shows <strong>Suspended</strong> with the game and remaining term. An open-ended suspension says <strong>Until the league decides</strong>.</p>
@@ -154,10 +151,10 @@ order: 1
 <figure class="shot phone"><img src="/docs/img/player-lineup-phone.webp" alt="Line 1 shows Hollander’s number 24 between Dunlop and Shoresy, with Dolo and Hitch on defense and Goldberg in goal."></figure>
 <p>After the game, open <strong>Games → Results</strong> and select the game. Check the score, <strong>Game recap</strong> and <strong>Published lineup</strong> when available. The lineup shows assignments. Roll call records who played. To count this skate toward your next sharpening, <a href="/docs/player/app#count-skates-between-sharpenings">log a skate</a>.</p>
 
-<h2>My games</h2>
-<p>In Discord, choose <strong>My games</strong> on a game card or on <strong>/profile</strong>. Check up to five upcoming games across your teams. Select a different answer to update the message. The last row includes <strong>Positions</strong>, <strong>Reminders</strong>, <a href="/docs/player/team#sub">Sub requests</a> and, on a team, <a href="/docs/player/team#duties">Duties</a>.</p>
+<h2 id="my-games">Next games</h2>
+<p>In Discord, use <strong>/next</strong> for the next night to answer and <strong>/calendar</strong> for your nights ahead. <strong>/everything</strong> has <strong>Positions</strong>, <strong>Reminders</strong>, <a href="/docs/player/team#sub">Sub requests</a> and, on a team, <a href="/docs/player/team#duties">Duties</a>.</p>
 <h3>Skip games</h3>
-<p>To mark several games Out in Discord, choose <strong>Skip games</strong>. Use the <strong>Games</strong> list to select from your next 25, then submit. Previously skipped games start checked.</p>
+<p>To answer several games at once in Discord, choose <strong>Pick the games</strong>, check nights under <strong>In</strong> and <strong>Out</strong>, then submit. For dates you’re away, choose <strong>Time away</strong> in <strong>/calendar</strong>.</p>
 <ol class="steps">
 <li><h3>In Stride, open Games</h3><p>Choose <strong>Upcoming</strong>, then <strong>Skip games</strong>.</p></li>
 <li><h3>Pick the games</h3><p>Check individual games or enter <strong>From</strong> and <strong>To</strong> dates to preselect a range. Uncheck any game or practice you’ll attend.</p></li>
@@ -165,13 +162,13 @@ order: 1
 </ol>
 <figure class="shot phone"><img src="/docs/img/player-skip-phone.webp" alt="Skip games from December 17 to 23 has Northshore and Fog Hawks checked and Sunday practice unchecked. The button says Skip 2 games."><figcaption>Only the games with checks will change to Out.</figcaption></figure>
 
-<h2 id="team-events">Announcements and team events</h2>
-<p>Only team members can read announcements. In Stride, you can <a href="/docs/player/app#announcements">dismiss a message</a> and still find it in <strong>Game details</strong>. A gathering such as drinks has its own time, place and reply. Your reply applies only to that gathering.</p>
+<h2 id="team-events">Team news and team events</h2>
+<p>Only team members can read team news. In Stride, you can <a href="/docs/player/app#announcements">dismiss a message</a> and still find it in <strong>Game details</strong>. A gathering such as drinks has its own time, place and reply. Your reply applies only to that gathering.</p>
 <h3>Read a notice in Discord</h3>
 <ol class="steps">
-<li><h3>Open Announcements &amp; events</h3><p>Use the game card or <strong>/team</strong>. Only you see the panel. To switch within the team, choose <strong>Other games</strong>, then <strong>Choose a game</strong>.</p></li>
-<li><h3>Check the date</h3><p>Browse announcements with <strong>Newer</strong> and <strong>Older</strong>. Use <strong>Next event</strong> and <strong>Previous event</strong> for multiple gatherings.</p></li>
-<li><h3>Reply to the gathering</h3><p>Choose <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong>. Check <strong>Your reply</strong>. The other answers remain available. Use <strong>Refresh</strong> to see changes or <strong>Back to team</strong> to return.</p></li>
+<li><h3>Open Team news</h3><p>Choose <strong>More</strong> on the game card, or use <strong>/next</strong>. <strong>Team news</strong> shows when the team wrote something. Only you see it.</p></li>
+<li><h3>Check the date</h3><p>Browse messages with <strong>Previous page</strong> and <strong>Next page</strong>. Use <strong>Next event</strong> and <strong>Previous event</strong> for multiple gatherings.</p></li>
+<li><h3>Reply to the gathering</h3><p>Choose <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong>. Check <strong>Your answer</strong>.</p></li>
 </ol>
 <figure class="dc">
 <figcaption class="sr">Dunlop’s private view for Northshore shows Dolo’s west entrance notice. Drinks at Kirkland Taproom run from Thursday at 11:15 PM to Friday at 12:15 AM Pacific. Dunlop replied Maybe and can switch to In or Out.</figcaption>
@@ -202,7 +199,7 @@ order: 1
 
 <h2>Reminders and messages</h2>
 <p>See the <a href="/docs/discord/players">direct messages</a> for replies, assignments and schedule changes.</p>
-<p>Choose <strong>Reminders</strong> in My games or <strong>Discord reminders</strong> in <a href="/docs/player/app#settings">Stride settings</a>. Your choice applies when the message goes out. Set <a href="#notification-reply">phone alerts</a> separately.</p>
+<p>Choose <strong>Reminders</strong> under <strong>/everything</strong> or <strong>Discord reminders</strong> in <a href="/docs/player/app#settings">Stride settings</a>. Your choice applies when the message goes out. Set <a href="#notification-reply">phone alerts</a> separately.</p>
 <dl class="defs">
 <div><dt>Everything</dt><dd>Who’s in, reminders to answer and everything in Your night.</dd></div>
 <div><dt>Your night</dt><dd>The game-day message, answers set for you, sharpening offers and everything in Changes only.</dd></div>
