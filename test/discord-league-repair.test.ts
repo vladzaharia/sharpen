@@ -231,3 +231,47 @@ describe("two asks for one league player", () => {
     );
   });
 });
+
+describe("an ask about a person", () => {
+  const long = "Mike O_Real of the Far North Rink";
+  const named = (b: Bench) =>
+    b.inServer((_, sql) =>
+      sql.exec(
+        "UPDATE members SET name = ? WHERE id = ?",
+        long,
+        PEOPLE.Reed.id,
+      ),
+    );
+
+  it("says the whole name and which account it is, and rings nobody", async () => {
+    await asking(named, async (b) => {
+      const message = b.out.at(-1)?.message;
+      expect(shown(b)).toContain(
+        `Does Mike O\\\\_Real of the Far North Rink (<@${PEOPLE.Reed.id}>) join?`,
+      );
+      expect(shown(b)).toMatch(
+        new RegExp(
+          `Is [^|]*\\(<@${PEOPLE.Reed.id}>\\) your Gaffney, number 1\\?`,
+        ),
+      );
+      expect(message?.allowed_mentions).toEqual({ parse: [] });
+    });
+  });
+
+  it("puts no escape signs on a control", async () => {
+    await asking(
+      (b) =>
+        b.inServer((_, sql) =>
+          sql.exec(
+            "UPDATE members SET name = 'J_R' WHERE id = ?",
+            PEOPLE.Reed.id,
+          ),
+        ),
+      async (b) => {
+        expect(shown(b)).toContain("| Let J_R in |");
+        await b.press("Say no to one", "Hollander");
+        expect(shown(b)).toContain("| J_R |");
+      },
+    );
+  });
+});
