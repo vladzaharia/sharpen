@@ -504,12 +504,6 @@ export function takeLeaguePenalties(
     );
 }
 
-/** Penalties of a game with no class a person could read: they count 0 until one is picked (18.5). */
-export const unknownPenalties = (sql: Sql, gameId: string) =>
-  rowsOf(sql, gameId).filter(
-    (row) => row.class === "unknown" && row.superseded_at === null,
-  );
-
 // Evaluation (18.6 item 3).
 
 /** The rules that applied when the penalty occurred, also shared with the Game Day view. */

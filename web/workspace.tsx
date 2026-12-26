@@ -8,7 +8,7 @@ import {
   useRouterState,
   useSearch,
 } from "@tanstack/react-router";
-import { LayoutGrid, Plus, RotateCw, ScanLine, UserRound } from "lucide-react";
+import { Plus, RotateCw, UserRound } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
@@ -69,7 +69,6 @@ import {
   managerLands,
   resolveTeamScope,
   teamPage,
-  teamScoped,
 } from "./navigation";
 import { offlineOf } from "./offline/attached";
 import { Onward } from "./onward";
@@ -160,24 +159,6 @@ export function ViewerScope({
       {children}
     </WorkspaceContext.Provider>
   );
-}
-
-/**
- * The search of a link inside the dashboard: what `scopedSearch` carries, plus the team in view when the
- * page linked to uses it. `team` is the scope `useTeamScope()` validated, never the raw parameter; every
- * page builds its in-dashboard links with this.
- */
-export function linkSearch(
-  search: Search,
-  guild: string,
-  to: string,
-  team: string,
-  values: Search = {},
-) {
-  return scopedSearch(search, guild, {
-    ...(team !== "all" && teamScoped(to) ? { team } : {}),
-    ...values,
-  });
 }
 
 export function ExternalLink({

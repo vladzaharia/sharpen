@@ -42,9 +42,6 @@ export type KeptPart<Data, Part, Fields = unknown> = Stored<Data, Fields> & {
   opens?: undefined;
 };
 
-/** Whether a write waits for a signal. "waits": through the queue; "needs": the control is disabled without one. */
-export type WriteMode = "waits" | "needs";
-
 const HOUR = 3_600_000;
 const OWN_DAYS = { stride: 14, rally: 7 } as const;
 

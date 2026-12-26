@@ -206,19 +206,7 @@ export function textEmoji(key: EmojiName) {
 export function hollowRingEmoji(id: string) {
   return componentEmoji(id.startsWith("fire-") ? "fire_ring" : "radius_ring");
 }
-export function textHollowEmoji(id: string) {
-  const ring = textEmoji(id.startsWith("fire-") ? "fire_ring" : "radius_ring");
-  const size = textEmoji(
-    `hollow_${id.replace(/^(radius|fire)-/, "").replaceAll("-", "_")}`,
-  );
-  return [ring, size].filter(Boolean).join(" ");
-}
-/** A hollow's emojis with its size in words: the emoji pair alone does not carry the size on every theme. */
-export function hollowWords(id: string) {
-  return [textHollowEmoji(id), hollowSize(id)].filter(Boolean).join(" ");
-}
 
-export const hollowTextEmoji = textHollowEmoji;
 /** A jersey number: the two-digit emoji (7 is `number_07`), or `#7` in text when there is none. Never a score digit. */
 export function jerseyEmoji(number: string) {
   const text = number.trim();

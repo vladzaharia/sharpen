@@ -37,7 +37,6 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { sweaterKit } from "../../../packages/ui/src/ice.ts";
 import { Cloth, Sweater } from "../../../packages/ui/src/sweater.tsx";
-import { downloadLinks } from "../../download-links.ts";
 
 export const icons: Record<string, LucideIcon> = {
   "arrow-up": ArrowUp,
@@ -155,18 +154,3 @@ export function sweater(kit: Kit, number: string, name = "", whole = false) {
     .replaceAll(`fill="${from.stripe}"`, `fill="${to.stripe}"`)
     .replaceAll(`fill="${from.number}"`, `fill="${to.number}"`);
 }
-
-export const downloads = (app: "player" | "gameday") =>
-  renderToStaticMarkup(
-    downloadLinks(app, {
-      button: "btn",
-      stores: false,
-      // The Worker leads each path of this page to its own host.
-      at: (path) => path,
-      outside: (place) => ({
-        "data-out": place,
-        "data-needs": "signal",
-        "data-why": "The download needs a signal",
-      }),
-    }),
-  );

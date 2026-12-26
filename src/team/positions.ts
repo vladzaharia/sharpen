@@ -22,11 +22,6 @@ export type Ranking = Record<SkaterPosition, number | null>;
 export type Positions =
   { kind: "skater"; ranking: Ranking } | { kind: "goalie"; ranking: null };
 type Source = "import" | "self" | "ca";
-export type SavedRanking = {
-  ranking: Ranking;
-  source: Source;
-  updatedAt: number;
-};
 type Sql = Pick<SqlStorage, "exec">;
 
 /** Whose ranking wins, best first: the player's own, then a Captain's, then an import. */
