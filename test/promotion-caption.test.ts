@@ -63,7 +63,7 @@ describe("Social captions", () => {
       if (!paired)
         expect(copy).not.toContain(product === "player" ? "Rally" : "Stride");
       if (product === "gameday") {
-        expect(copy).toContain("Captains and alternates");
+        expect(copy).toContain("Captains and Alternates");
         expect(copy).not.toMatch(/Follow trip|when to leave/);
         if (kind === "square")
           expect(copy).toContain("30 minutes before puck drop");

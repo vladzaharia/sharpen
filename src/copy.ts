@@ -1252,8 +1252,8 @@ export function subAudience(
   compact = false,
 ) {
   const group = scope === "teams" ? "who list you as a sub" : "on this server";
-  if (compact) return `For captains and alternates ${group}`;
-  const audience = `Captains and alternates ${group}`;
+  if (compact) return `For Captains and Alternates ${group}`;
+  const audience = `Captains and Alternates ${group}`;
   return active
     ? `${audience} can see your availability.`
     : `${audience} will see your availability if you share it.`;

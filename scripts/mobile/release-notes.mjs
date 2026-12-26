@@ -188,7 +188,7 @@ Pride is always available. Each new edition unlocks two weeks before its event a
 
 ## Rally
 
-• Captains and alternates can tap Follow team. Check replies and goalie coverage before the game. Compare arrivals in Roll call at the rink. After play, open Wrap-up for attendance or MVP.
+• Captains and Alternates can tap Follow team. Check replies and goalie coverage before the game. Compare arrivals in Roll call at the rink. After play, open Wrap-up for attendance or MVP.
 • Playing too? Follow the same game in Stride for your trip. Tap Unpin on Rally and check that Stride stays visible.
 • Sign in from a team link and return to your team.
 • In Settings → Calendar sync, check the next game. Sign out to clear the team notification.

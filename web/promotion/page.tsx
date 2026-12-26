@@ -89,7 +89,7 @@ const products: Record<Selection, string> = {
   player: APP_NAMES.player,
   gameday: APP_NAMES.gameday,
 };
-const audiences = { players: "Players", captains: "Captains and alternates" };
+const audiences = { players: "Players", captains: "Captains and Alternates" };
 const papers = { letter: "Letter", a4: "A4" };
 const cardSizes = {
   "cards-letter": "Letter, 10 cards",

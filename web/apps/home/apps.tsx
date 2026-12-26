@@ -754,7 +754,7 @@ function Foot({
   }
   const why =
     state === "none"
-      ? "Ask your captain or manager for a role in Discord."
+      ? "Ask your Captain or manager for a role in Discord."
       : lost
         ? "Sharpen isn’t in this server, or you have no role there."
         : waiting

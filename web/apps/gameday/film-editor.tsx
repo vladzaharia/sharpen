@@ -585,7 +585,7 @@ export function FilmEditor({
               }}
             />
           </Field>
-          <p className="gd-film-seen">Captains and alternates see this.</p>
+          <p className="gd-film-seen">Captains and Alternates see this.</p>
         </div>
         {game.film?.jerseyColors && (
           <FilmJerseys

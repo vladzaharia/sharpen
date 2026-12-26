@@ -31,7 +31,7 @@ export type Data = {
 export const products = {
   sharpen: { name: "Sharpen", audience: "" },
   player: { name: APP_NAMES.player, audience: "Players" },
-  gameday: { name: APP_NAMES.gameday, audience: "Captains and alternates" },
+  gameday: { name: APP_NAMES.gameday, audience: "Captains and Alternates" },
 };
 
 /** Include the caption in the PDF link, in untransformed sheet coordinates. */

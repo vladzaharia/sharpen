@@ -1910,7 +1910,7 @@ try {
       await preview.evaluate((image) => image.decode());
       assert.match(
         await preview.getAttribute("alt"),
-        /Rally.*Captains and alternates.*TestFlight.*Google Play/,
+        /Rally.*Captains and Alternates.*TestFlight.*Google Play/,
       );
       assert.doesNotMatch(await preview.getAttribute("alt"), /Stride/);
       await choose("Print size", "Print shop, ⅛ in bleed");
@@ -1931,7 +1931,7 @@ try {
         assert.match(svg, /Rally/.test(alt) ? /Follow team/ : /Follow trip/);
         await noOverflow("game-day steps");
       };
-      await checkSteps(/Rally.*Captains and alternates.*iPhone.*TestFlight/);
+      await checkSteps(/Rally.*Captains and Alternates.*iPhone.*TestFlight/);
       await pick("Phone", "Android");
       await checkSteps(/Rally.*Android.*Google Play/);
       await page.screenshot({

@@ -36,7 +36,7 @@ const looks = {
     field: ink,
     figures: VIVID.gameday,
     words: white,
-    fact: "Captains and alternates: Rally asks every goalie who can play.",
+    fact: "Captains and Alternates: Rally asks every goalie who can play.",
   },
   room: {
     time: "9:14",
@@ -52,7 +52,7 @@ const looks = {
     field: VIVID.gameday,
     figures: ink,
     words: ink,
-    fact: "Captains and alternates: Rally counts In, Maybe and Out.",
+    fact: "Captains and Alternates: Rally counts In, Maybe and Out.",
   },
   jersey: {
     time: "9:19",
@@ -168,7 +168,7 @@ const holes = {
     field: VIVID.gameday,
     paint: VIVID.gameday,
     say: "Nine in. Need ten.",
-    fact: "Captains and alternates: Rally shows who’s in, days before the ice does.",
+    fact: "Captains and Alternates: Rally shows who’s in, days before the ice does.",
   },
   sharpen: {
     field: VIVID.sharpen,

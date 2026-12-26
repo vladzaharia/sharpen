@@ -1040,7 +1040,7 @@ export async function run(h, size) {
       s.today = (route) =>
         route.fulfill({
           status: 403,
-          json: { error: "Captains and alternates only.", code: "not-captain" },
+          json: { error: "Captains and Alternates only.", code: "not-captain" },
         });
     });
     for (const path of ["/team/subs", `/team/find-sub`]) {
