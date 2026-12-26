@@ -830,7 +830,9 @@ describe("Behind-net reviews", () => {
       const { sql } = storage;
       sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-a',1)");
       const send = (who: CoachingActor) => submit(who, { ...start(), camera });
-      await expect(send(actor)).rejects.toThrow(/asked to be left out/);
+      await expect(send(actor)).rejects.toThrow(
+        /^Choose another player for \d+\.$/,
+      );
       expect(sql.exec("SELECT * FROM hone_uploads").toArray()).toEqual([]);
       sql.exec(
         "INSERT OR REPLACE INTO profiles(discord_id,person_id) VALUES(?,'t-a')",

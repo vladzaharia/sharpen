@@ -107,7 +107,9 @@ describe("Scrimmage jersey identities", () => {
       sql.exec(
         "INSERT INTO lineup_excluded(person_id,at) VALUES('t-b',1),('t-d',1)",
       );
-      expect(() => assign(sql, "t-d")).toThrow(/asked to be left out/);
+      expect(() => assign(sql, "t-d")).toThrow(
+        /^Choose another player for \d+\.$/,
+      );
       expect(sql.exec("SELECT * FROM hone_scrimmage_links").toArray()).toEqual(
         [],
       );

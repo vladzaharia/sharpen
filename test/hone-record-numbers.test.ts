@@ -1507,7 +1507,9 @@ describe("the table", () => {
           const day = filmOf(
             historyPrefix(guildId, "t", scrimmageFixture("2030-01-08")),
           );
-          for (const film of ["game-one", "game-two", "scrimmage-x", day])
+          // Also a job that is gone and a name nothing knows.
+          const films = ["game-one", "game-two", "game-gone", "scrimmage-x"];
+          for (const film of [...films, day])
             sql.exec(
               "INSERT INTO hone_forgotten(team_id,film,number,color,at) VALUES ('t',?,9,1,1)",
               film,
@@ -1531,8 +1533,9 @@ describe("the table", () => {
           last
             ? [
                 { film: "day-2030-01-08", color: 0 },
-                { film: "game-first", color: 1 },
-                { film: "scrimmage-x", color: 1 },
+                { film: "game-first", color: 0 },
+                { film: "game-gone", color: 0 },
+                { film: "scrimmage-x", color: 0 },
               ]
             : [],
         );

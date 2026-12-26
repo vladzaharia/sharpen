@@ -46,9 +46,8 @@ export function checkForgotten(
     )
     .toArray();
   if (row)
-    throw new InputError(
-      `Leave ${row.number} without a player. They asked to be left out of film.`,
-    );
+    // Says nothing of why: that somebody asked to be left out is not told.
+    throw new InputError(`Choose another player for ${row.number}.`);
 }
 
 /** The film's own folder: the last piece of its prefix. */
@@ -218,7 +217,7 @@ export function dropMarks(sql: Sql, team: string, film: string) {
 
 /**
  * Before this step a review's marks had its own name and a recording's its folder's. Now they are the game's, and go when
- * it does, and the day's, in every color.
+ * it does, and the day's. All are in every color: another camera or a new reading may see the sweater in another one.
  */
 export function marksOfGames(sql: Sql) {
   sql.exec(`UPDATE OR IGNORE hone_forgotten SET film='game-'||j.game_id FROM hone_jobs j
@@ -233,16 +232,16 @@ export function marksOfGames(sql: Sql) {
       "SELECT team_id,film,number,color,at FROM hone_forgotten",
     )
     .toArray()) {
-    const names = markNames(sql, mark.team_id, mark.film);
-    const moved = !names.includes(mark.film);
-    markForgotten(sql, moved ? { ...mark, color: 0 } : mark, at);
-    if (moved)
+    markForgotten(sql, { ...mark, color: 0 }, at);
+    if (!markNames(sql, mark.team_id, mark.film).includes(mark.film))
       sql.exec(
         "DELETE FROM hone_forgotten WHERE team_id=? AND film=?",
         mark.team_id,
         mark.film,
       );
   }
+  // The loop left each of these a mark in every color.
+  sql.exec("DELETE FROM hone_forgotten WHERE color<>0");
 }
 
 /** Whether a sweater is one of these. A color nobody knows, on either side, is every color. */

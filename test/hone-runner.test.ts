@@ -4645,6 +4645,28 @@ describe("Hone+ replay transfer", () => {
       await without(h);
     });
 
+    it("holds nothing for a server that never answers", async () => {
+      const h = await waiting();
+      const leases = () =>
+        runInDurableObject(
+          (env as Env).HONE_COORDINATOR.getByName("installation"),
+          (_, { storage }) => Object.keys(storage.kv.get("leases") ?? {}),
+        );
+      await change(h, (run) => {
+        run.deadline = run.record.until = Date.now() - 1;
+      });
+      expect(await leases()).toContain(h.stub.id.toString());
+      h.host.broken = () => true;
+      for (let i = 0; i < 3; i++) await h.step().catch(() => {});
+      expect(h.container.running).toBe(false);
+      expect(await leases()).not.toContain(h.stub.id.toString());
+      expect((await h.snapshot()).alarm).not.toBeNull();
+      h.host.broken = undefined;
+      await evictDurableObject(h.stub);
+      await h.step();
+      await without(h);
+    });
+
     it("is not begun when the job has too little time left", async () => {
       const h = await reviewed();
       await runInDurableObject(h.stub, (_, { storage }) => {

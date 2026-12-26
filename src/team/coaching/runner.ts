@@ -554,12 +554,14 @@ export class HoneRunner extends DurableObject<Env> {
     // Also the watchdog, and the names of the files before the first write.
     await this.next(run, 30000);
     const check = await this.ask(run, { action: "check", delivery: true });
-    if (!check) return this.again(run);
     const state = run.record;
     const container = this.ctx.container;
     const left = (state?.until ?? 0) - Date.now();
+    // A server that does not answer is asked again only while the record has
+    // time. After that the container and the place are not held for it.
+    if (!check && left > 0) return this.again(run);
     if (
-      check.allowed &&
+      check?.allowed &&
       state?.head &&
       state.next !== "done" &&
       left > 0 &&

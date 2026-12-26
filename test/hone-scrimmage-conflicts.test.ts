@@ -263,7 +263,9 @@ describe("Dated links and analyzed scrimmages", () => {
   it("imports no film of a player who asked to be left out, except by themself", () =>
     run((sql) => {
       sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-a',1)");
-      expect(() => save(sql, reports)).toThrow(/asked to be left out/);
+      expect(() => save(sql, reports)).toThrow(
+        /^Choose another player for \d+\.$/,
+      );
       expect(sql.exec("SELECT * FROM game_film").toArray()).toEqual([]);
       sql.exec(
         "INSERT INTO profiles(discord_id,person_id) VALUES('captain','t-a')",

@@ -1042,7 +1042,7 @@ it("tells no player who wears a sweater or who said so", () =>
     });
     expect(() =>
       change(staff, { ...link(staff, red, "assign"), person: "t-b" }),
-    ).toThrow(/left out of film/);
+    ).toThrow(/^Choose another player for \d+\.$/);
     change(staff, { ...link(staff, red, "assign"), person: "t-d" });
     expect(worn(sql)).toEqual([{ person_id: "t-d", disputed: 0 }]);
   }));
