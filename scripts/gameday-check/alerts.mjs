@@ -280,7 +280,7 @@ export async function run(h, size) {
     await item(t, "League result")
       .getByRole("button", { name: "Keep ours" })
       .click();
-    await t.page.locator(".toast", { hasText: "Already decided." }).waitFor();
+    await t.page.locator(".toast", { hasText: "Already decided" }).waitFor();
     await item(t, "League result")
       .getByText("Decided.")
       .waitFor({ timeout: 20_000 });

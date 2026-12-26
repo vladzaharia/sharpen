@@ -26,7 +26,7 @@ export default async function feedback({ browser, origin }) {
     const reject = async (target) => {
       state.refuse = "fail";
       await target.tap();
-      await failure.filter({ hasText: "Couldn’t save that." }).waitFor();
+      await failure.filter({ hasText: "Couldn’t save that" }).waitFor();
     };
     const settled = async () => {
       await page.clock.fastForward(6000);
@@ -66,7 +66,7 @@ export default async function feedback({ browser, origin }) {
       .locator(".toast--success:visible", { hasText: "Skills night" })
       .waitFor();
     await page.clock.fastForward(6000);
-    assert.equal(await failure.textContent(), "Couldn’t save that.");
+    assert.equal(await failure.textContent(), "Couldn’t save that");
     await (await choose("Team dinner")).tap();
     await answered("Team dinner");
     await settled();

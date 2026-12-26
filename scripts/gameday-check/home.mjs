@@ -136,7 +136,7 @@ export async function run(h, size) {
     assert.equal(edited.rink, undefined, "only what changed is sent");
     await edit.waitFor({ state: "detached" });
 
-    const receipt = t.page.locator(".toast", { hasText: "Game saved." });
+    const receipt = t.page.locator(".toast", { hasText: "Game saved" });
     await receipt.waitFor();
     // It slides in from the side.
     await receipt.evaluate((node) =>
