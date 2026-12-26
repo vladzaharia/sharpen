@@ -205,8 +205,8 @@ export const FIELD_LABELS = {
   messages: "Messages",
   area: "Area",
   follow: "Rinks",
-  channelId: "Stick and Puck channel",
-  dropInChannelId: "Drop-in channel",
+  channelId: "Stick and Puck",
+  dropInChannelId: "Drop-in",
   groups: "Also post",
   postDay: "Post day",
   postHour: "Post time",
@@ -325,11 +325,11 @@ export const SLOT_COPY = {
     receives: "Season and schedule problems",
   },
   "stick-puck.schedule": {
-    label: "Stick and Puck channel",
+    label: "Stick and Puck",
     receives: "The weekly Stick and Puck post",
   },
   "stick-puck.dropIn": {
-    label: "Drop-in channel",
+    label: "Drop-in",
     receives: "The weekly Drop-in post",
   },
 } as const;

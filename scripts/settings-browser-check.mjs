@@ -1459,13 +1459,13 @@ try {
       );
       await open("/channels");
       await ice.waitFor();
-      await pick(ice, "Drop-in channel", "rink-alerts");
+      await pick(ice, "Drop-in", "rink-alerts");
       saved = await written(() => save.click());
       assert.equal(saved.section, "ice-times");
       assert.equal(saved.values.dropInChannelId, CHANNELS[1].id);
       await page.getByText("Channels saved", { exact: true }).waitFor();
       assert.ok(own["ice-times"].dropInChannelId);
-      await pick(ice, "Stick and Puck channel", "None");
+      await pick(ice, "Stick and Puck", "None");
       saved = await written(() => save.click());
       assert.equal(saved.values.channelId, "");
       await page.getByText("Channels saved", { exact: true }).waitFor();
