@@ -36,8 +36,12 @@
     margin: 0;
     overflow-wrap: break-word;
   }
-  :where(a, code, button, h1, h2, h3, summary) {
+  :where(a, code, h1, h2, h3) {
     overflow-wrap: anywhere;
+  }
+  /* A row never squeezes a button below its longest word. */
+  :where(button, summary) {
+    overflow-wrap: break-word;
   }
   :where(h1, h2, h3) {
     text-wrap: balance;
@@ -417,7 +421,7 @@
   .check-row {
     min-block-size: var(--control-height);
     flex-wrap: nowrap;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .check-row :is(input[type="checkbox"], input[type="radio"]) {
     flex: none;

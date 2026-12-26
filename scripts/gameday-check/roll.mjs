@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { assertReadable, assertToastClear } from "../browser-media.mjs";
+import { asSaid } from "../said.mjs";
 
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 /** The same box, give or take the half pixel a scrolled page rounds away. */
@@ -225,10 +226,10 @@ export async function run(h, size) {
     await shot(t, "rollcall-offline");
     const before = t.writes.length;
     await t.context.setOffline(false);
-    await t.page.getByText("2 changes saved.").waitFor();
+    await t.page.getByText(asSaid("2 changes saved.")).waitFor();
     await assertToastClear(t.page, `offline ${size[0]}`);
     // A press on it puts it away.
-    await t.page.getByText("2 changes saved.").click();
+    await t.page.getByText(asSaid("2 changes saved.")).click();
     await t.page.locator(".toast").waitFor({ state: "detached" });
     const seen = t.writes.slice(before);
     assert.deepEqual(
@@ -309,7 +310,7 @@ export async function run(h, size) {
     const t = await open(size, samMarkedKim);
     await t.page.goto(roll);
     await disc(t, "Kim Lee").click();
-    await meanwhile(t).getByText("Sam: Kim is late.").waitFor();
+    await meanwhile(t).getByText(asSaid("Sam: Kim is late.")).waitFor();
     await shot(t, "rollcall-conflict");
     const replaced = await t.written(() => button(t.page, "Use here").click());
     assert.equal(replaced.status, "here");

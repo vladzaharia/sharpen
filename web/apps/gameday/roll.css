@@ -117,7 +117,7 @@
   .rally-roll__unsent {
     position: absolute;
     inset-block-start: calc(100% - 10px);
-    font-size: 0.8125rem;
+    font-size: min(0.8125rem, 4.2vw);
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -139,6 +139,12 @@
     margin-block-start: 14px;
   }
   .rally-roll__foot--choose {
+    background: var(--block);
+  }
+  /* A floor as wide as the page: no sweater shows between two buttons. */
+  .rally-roll__foot--marks {
+    margin: 6px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    padding: 8px var(--pad-r) 0 var(--pad);
     background: var(--block);
   }
   .rally-roll__foot--marks,

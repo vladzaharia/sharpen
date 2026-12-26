@@ -165,7 +165,7 @@ export async function assertLayerFits(dialog, label) {
  * from under it.
  */
 export async function assertToastClear(page, label) {
-  const covered = await page.evaluate(() => {
+  const covered = await page.evaluate(async () => {
     const toast = document.querySelector(".toast");
     if (!toast) return ["no toast is showing"];
     // Judge where it comes to rest, not where its arrival has it now.
@@ -207,19 +207,24 @@ export async function assertToastClear(page, label) {
     ]
       .filter((node) => node.scrollTop || node.scrollHeight > node.clientHeight)
       .map((node) => [node, node.scrollLeft, node.scrollTop]);
-    const hidden = [...controls].flatMap((control) => {
+    const hidden = [];
+    for (const control of controls) {
       // Nobody can press what lies behind an open dialog.
       const away = "[inert], [data-base-ui-inert], [aria-hidden=true]";
-      if (toast.contains(control) || control.closest(away)) return [];
-      if (!control.checkVisibility({ visibilityProperty: true })) return [];
+      if (toast.contains(control) || control.closest(away)) continue;
+      if (!control.checkVisibility({ visibilityProperty: true })) continue;
       control.scrollIntoView({ block: "center", behavior: "instant" });
+      // The notice finds its new place in the frame after a scroll.
+      await new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
       const rect = control.getBoundingClientRect();
       const hit = document.elementFromPoint(
         rect.left + rect.width / 2,
         rect.top + rect.height / 2,
       );
-      return hit && toast.contains(hit) ? [named(control)] : [];
-    });
+      if (hit && toast.contains(hit)) hidden.push(named(control));
+    }
     for (const [node, left, top] of places)
       node.scrollTo({ left, top, behavior: "instant" });
     // A strip over a sheet reaches into the corner that the slope leaves free.

@@ -4,6 +4,7 @@ import { publicUrl } from "../src/hosts.ts";
 import { openAccount, openClubs } from "./account-controls.mjs";
 import { chromium } from "./browsers.mjs";
 import { checkGrindTools } from "./grind-tools-check.mjs";
+import { asSaid } from "./said.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -52,7 +53,7 @@ try {
   );
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
   const alert = page.getByRole("alert");
-  await alert.getByText("Sign in with Discord.").waitFor();
+  await alert.getByText(asSaid("Sign in with Discord.")).waitFor();
   assert.equal(
     await alert.getByRole("button", { name: "Try again" }).count(),
     0,
@@ -699,7 +700,7 @@ try {
   assert.ok(await noel.isVisible());
   complete(directory[2]);
   saving.resolve();
-  await page.getByText("Noel Lewis · Sharpened.").waitFor();
+  await page.getByText(asSaid("Noel Lewis · Sharpened.")).waitFor();
   if (await noel.isVisible()) await page.goBack();
   await noel.waitFor({ state: "hidden" });
   // A pair recorded from the scanner has its Undo too.
@@ -802,7 +803,7 @@ try {
   await page.goto(grind);
   await sharpened.click();
   await by("button", "Undo").click();
-  await page.getByText("Too late to undo.").first().waitFor();
+  await page.getByText(asSaid("Too late to undo.")).first().waitFor();
 
   // Without a signal a pair is not held back to record later, unasked. It
   // says it was not saved, and the retry carries the same request.

@@ -10,6 +10,7 @@ import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
 import { unfold } from "./hone-training-check.mjs";
 import { guildId, PINNED_NOW as now } from "./player-checks/fixture.mjs";
+import { asSaid } from "./said.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
@@ -387,7 +388,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await page.evaluate(() =>
       window.dispatchEvent(new Event("visibilitychange")),
     );
-    await dialog.getByText("Session changed. Open it again.").waitFor();
+    await dialog.getByText(asSaid("Session changed. Open it again.")).waitFor();
     assert.ok(await button("Match jersey").isDisabled());
     await button("Cancel").click();
     assert.equal(posts.length, 3);

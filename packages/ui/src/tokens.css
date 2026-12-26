@@ -233,7 +233,7 @@
     --off-ink: var(--snow);
     --held: var(--accent-tint);
     --edge: var(--accent);
-    --focus: var(--accent);
+    --focus: var(--ink);
     --solid: var(--raised);
     --solid-ink: var(--snow);
     --solid-muted: var(--muted);
@@ -282,7 +282,7 @@
     --off-ink: var(--snow);
     --held: var(--accent-tint);
     --edge: var(--accent);
-    --focus: var(--accent);
+    --focus: var(--ink);
     --solid: var(--raised);
     --solid-ink: var(--snow);
     --solid-muted: var(--muted);
@@ -333,7 +333,7 @@
     --off-ink: var(--snow);
     --held: var(--accent-tint);
     --edge: var(--accent);
-    --focus: var(--accent);
+    --focus: var(--ink);
     --solid: var(--raised);
     --solid-ink: var(--snow);
     --solid-muted: var(--muted);
@@ -371,7 +371,7 @@
     --off-ink: var(--snow);
     --held: var(--accent-tint);
     --edge: var(--accent);
-    --focus: var(--accent);
+    --focus: var(--ink);
     --solid: var(--raised);
     --solid-ink: var(--snow);
     --solid-muted: var(--muted);
@@ -665,7 +665,7 @@
     --off-ink: var(--snow);
     --held: var(--accent-tint);
     --edge: var(--paint-sign);
-    --focus: var(--accent);
+    --focus: var(--ink);
     --solid: var(--raised);
     --solid-ink: var(--snow);
     --solid-muted: var(--muted);

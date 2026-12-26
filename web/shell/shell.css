@@ -198,7 +198,7 @@
       scrollbar-width: none;
     }
     .shell-shell__main:focus-visible {
-      outline: 3px solid var(--accent);
+      outline: 3px solid var(--focus);
       outline-offset: -3px;
     }
     /* A page that narrows for a side, or widens after it, keeps its scroll
@@ -249,7 +249,8 @@
       /* The bell and the number stand over the end of this column's first line. */
       --corner: 12rem;
     }
-    /* The views of a page keep one place and one width, with a pane beside it or without. */
+    /* The views of a page keep one place and run its whole length, with a pane beside it or
+       without: never shorter. */
     .shell-shell__views {
       position: absolute;
       z-index: 4;

@@ -41,6 +41,7 @@ import { ApiError, type Hollow } from "./client";
 import { Onward } from "./onward";
 import { ProductIcon } from "./product-icon";
 import { FrameContext } from "./shell/frame";
+import { onSignalBack, useOnline } from "./shell/online";
 import { Scene } from "./shell/scene";
 import { useTop } from "./shell/stage";
 import { useMedia } from "./shell/standing";
@@ -143,16 +144,21 @@ export class ErrorBoundary extends Component<
   }
 }
 
-/** What a crashed page shows in place of React's or the router's own error screen. */
+/** What a crashed page shows in place of React's or the router's own error screen. A page whose
+ * code was lost with the signal did not break: it says so and loads again when the signal returns. */
 export function Crashed() {
+  const online = useOnline();
+  // Kept while the page stands: a new drawing as the signal returns would drop it before its turn.
+  useEffect(() => onSignalBack(() => location.reload()), []);
+  const shown = online ? "broke" : "offline";
   return (
-    <Scene scene="broke" words={SCENES.broke}>
+    <Scene key={shown} scene={shown} words={SCENES[shown]}>
       <button
         type="button"
         className="er__btn"
         onClick={() => location.reload()}
       >
-        {SCENES.broke.action}
+        {SCENES[shown].action}
       </button>
     </Scene>
   );

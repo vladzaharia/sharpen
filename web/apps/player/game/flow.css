@@ -220,7 +220,7 @@
   }
   .stride-flow__do {
     /* Painted steel in both themes; the ring stays the page's. */
-    --focus: var(--accent);
+    --focus: var(--ink);
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 8px;

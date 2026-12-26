@@ -121,6 +121,19 @@
 }
 
 /* The slats at Next: X, O, X, O. */
+/* Small pictures stand in a row. A job still open is a short flat slat. */
+[data-worn="valentine"] .shell-bar__slats {
+  flex-direction: row;
+  align-items: center;
+}
+[data-worn="valentine"] .shell-bar__slats > i {
+  flex-basis: 14px;
+  block-size: 5px;
+}
+[data-worn="valentine"] .shell-bar__slats > i[data-done] {
+  block-size: 18px;
+  transform: skewX(var(--slant));
+}
 [data-worn="valentine"] .shell-bar__slats > i:nth-child(odd) {
   --th-slat:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath stroke='%23ff9ab4' stroke-width='2.6' d='M1.6 1.6l6.8 6.8M8.4 1.6L1.6 8.4'/%3E%3C/svg%3E")

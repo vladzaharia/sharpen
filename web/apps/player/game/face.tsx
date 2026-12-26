@@ -6,6 +6,10 @@ import {
   FaceOff,
 } from "../../../../packages/ui/src";
 import { ICE } from "../../../../packages/ui/src/ice";
+import type { Paint } from "../../../../packages/ui/src/paint";
+import { media } from "../../../../packages/ui/src/tokens";
+import { useTop } from "../../../shell/stage";
+import { useMedia } from "../../../shell/standing";
 import type { PlayerGameRow } from "../api";
 import { iso } from "../next/parts";
 import { isPractice, timeParts } from "../next/words";
@@ -26,6 +30,17 @@ const side = (team: CrestTeam) => ({
   crest: <Crest team={team} size={160} decorative />,
 });
 
+/** The two teams' fields run up under the bar: ours at its left end, theirs at its right. Beside
+ * the menu only the right end lies on the page. */
+export function useTeamsTop(game: PlayerGameRow | null) {
+  const beside = useMedia(media.side);
+  const field = (team: CrestTeam): Paint => ({ team: side(team).team });
+  const ours = game && field(ownTeam(game));
+  const theirs =
+    game && (isPractice(game) ? { team: NO_COLOR } : field(opponentTeam(game)));
+  useTop(beside ? theirs : ours, false, theirs ?? undefined);
+}
+
 /** The two teams, with the time or the word of the game on the seam. */
 export function GameFace({
   game,
@@ -36,6 +51,7 @@ export function GameFace({
   children: ReactNode;
   fresh?: boolean;
 }) {
+  useTeamsTop(game);
   return (
     <div
       className="stride-game-before__face"

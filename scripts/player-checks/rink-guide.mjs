@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 import {
   guildId,
   mockPlayer,
@@ -126,7 +127,9 @@ async function publicPages({ browser, origin, output }) {
           .waitFor();
         await click(page, "Find a place");
         await dialog.getByRole("searchbox").fill("LR17");
-        await dialog.getByText("Confirm the door with rink staff.").waitFor();
+        await dialog
+          .getByText(asSaid("Confirm the door with rink staff."))
+          .waitFor();
         await dialog.getByRole("searchbox").press("Enter");
         await picked("desk");
         assert.equal(new URL(page.url()).search, "?place=desk");
@@ -269,7 +272,7 @@ async function gamePage({ browser, origin, output }) {
     const unknown = page.getByRole("dialog", { name: "Locker room" });
     await unknown.getByText("Not posted yet").waitFor();
     await unknown
-      .getByText("Check the screens outside Rinks 2 and 3.")
+      .getByText(asSaid("Check the screens outside Rinks 2 and 3."))
       .waitFor();
     await page.keyboard.press("Escape");
     await unknown.waitFor({ state: "detached" });

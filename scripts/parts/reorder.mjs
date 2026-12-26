@@ -18,7 +18,7 @@ export async function check({ page }) {
   assert(await grip.evaluate((node) => node === document.activeElement));
   await page
     .getByRole("status")
-    .filter({ hasText: "Tight turns moved to 2 of 4." })
+    .filter({ hasText: "Tight turns moved to 2 of 4" })
     .waitFor({ state: "attached" });
   // The next key does not wait for the rows.
   await page.keyboard.press("End");

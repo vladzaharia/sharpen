@@ -1,8 +1,10 @@
 // @ts-check
+
 import assert from "node:assert/strict";
 import { isMutationId } from "../src/core/ledger.ts";
 import { factorKeys, premiumFactor } from "../src/team/coaching/factors.ts";
 import { assertLayerFits } from "./browser-media.mjs";
+import { asSaid } from "./said.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 /** @typedef {import("../src/team/coaching/video-api").VideoOptions} VideoOptions */
@@ -318,7 +320,7 @@ export async function checkOfficeHone({
     disabled.unshift("equalTime");
     revision++;
     await toggle("Scoring balance").click();
-    await page.getByText(stale, { exact: true }).waitFor();
+    await page.getByText(asSaid(stale, true), { exact: true }).waitFor();
     await sources
       .getByRole("switch", {
         name: "Even rotation",
