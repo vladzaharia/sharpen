@@ -415,7 +415,7 @@ async function asking(browser, origin) {
   ]) {
     refusal = { status, json: { error } };
     await ask.first().click();
-    await page.getByText(error).first().waitFor();
+    await page.getByText(asSaid(error)).first().waitFor();
     await poster(/No team\s*yet/);
     assert.equal(await ask.first().isEnabled(), true, `${error} can retry`);
   }

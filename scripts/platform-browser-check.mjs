@@ -988,7 +988,9 @@ try {
         await page.screenshot({ path: `${output}/retry-pending-${name}.png` });
         busy.resolve();
         busy = undefined;
-        const warning = page.getByRole("alert").filter({ hasText: failed });
+        const warning = page
+          .getByRole("alert")
+          .filter({ hasText: asSaid(failed) });
         await warning.waitFor();
         assert.equal(await page.locator(".toast").count(), 0);
         await page.screenshot({ path: `${output}/retry-refused-${name}.png` });
@@ -1430,7 +1432,10 @@ try {
         await typed.fill(servers[0].id);
         failed = "Couldn’t remove Sharpen from this server. It stays paused.";
         await confirm("Remove Sharpen").click();
-        await dialog.getByRole("alert").filter({ hasText: failed }).waitFor();
+        await dialog
+          .getByRole("alert")
+          .filter({ hasText: asSaid(failed) })
+          .waitFor();
         assert.equal(await typed.inputValue(), servers[0].id);
         await page.screenshot({ path: `${output}/remove-failed-${name}.png` });
         failed = undefined;

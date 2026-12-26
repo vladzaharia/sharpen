@@ -271,7 +271,7 @@ export default async function decisions({ browser, origin, output }) {
   await passDuty();
   await page
     .locator(".toast--success")
-    .getByText(/passed\./)
+    .getByText(/passed/)
     .waitFor();
   await page.clock.fastForward(6000);
   await page.locator(".toast--success:visible").waitFor({ state: "hidden" });

@@ -385,7 +385,7 @@ async function trip(t, platform) {
   const reminders = toggle(page, "Duties in Reminders");
   await reminders.click();
   const denied = "Allow access to Reminders in your device’s settings.";
-  await page.getByText(denied).waitFor();
+  await page.getByText(asSaid(denied)).waitFor();
   assert.equal(await reminders.isChecked(), false);
   assert.ok(
     await reminders.evaluate(

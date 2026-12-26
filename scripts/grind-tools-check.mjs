@@ -188,7 +188,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     await field("publicAt", form).fill("2030-02-02T09:00");
     failure = { status: 503, message: "No reply. Try again." };
     await create.click();
-    await form.getByText(failure.message).waitFor();
+    await form.getByText(asSaid(failure.message)).waitFor();
     assert.equal(await field("description", form).inputValue(), "Open skate");
     assert.equal(await field("count", form).inputValue(), "9");
     assert.equal(writes.length, 1);
@@ -237,7 +237,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     await field("schedule", paste).fill(`${rows}10`);
     failure = { status: 400, message: "Choose a Discord channel." };
     await submit.click();
-    await paste.getByText(failure.message).waitFor();
+    await paste.getByText(asSaid(failure.message)).waitFor();
     assert.equal(await field("schedule", paste).inputValue(), `${rows}10`);
     assert.equal(writes[2].sessions.length, 2);
     failure = undefined;
@@ -420,7 +420,7 @@ export async function checkGrindTools(browser, origin, fixture) {
       },
     };
     await by("button", "Repost", details).click();
-    await details.getByText(failure.message).waitFor();
+    await details.getByText(asSaid(failure.message)).waitFor();
     assert.equal(await by("button", "Repost", details).count(), 0);
     failure = undefined;
     session.messageId = "100000000000000127";
@@ -534,7 +534,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     const cancel = await cancelSession();
     failure = { status: 400, message: "Session is unavailable." };
     await by("button", "Cancel 2 sessions", cancel).click();
-    await cancel.getByText(failure.message).waitFor();
+    await cancel.getByText(asSaid(failure.message)).waitFor();
     assert.ok(await by("radio", "This and following", cancel).isChecked());
     assert.equal(writes.at(-1).scope, "following");
     failure = undefined;

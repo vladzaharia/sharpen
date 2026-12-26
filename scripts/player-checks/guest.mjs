@@ -407,7 +407,10 @@ export default async function ({ browser, origin, output }) {
         .tap();
     // A spot that is gone is said on the poster; an answer, in a toast.
     if (typeof receipt === "string")
-      await page.getByText(receipt, { exact: true }).first().waitFor();
+      await page
+        .getByText(asSaid(receipt, true), { exact: true })
+        .first()
+        .waitFor();
     else {
       await page.getByRole("paragraph").filter({ hasText: receipt }).waitFor();
       await button(choice).waitFor({ state: "detached" });
@@ -510,13 +513,14 @@ export default async function ({ browser, origin, output }) {
     await goto("");
     await page.getByText(/spot is still open/).waitFor();
     await button("I’m in").tap();
-    await page.getByText("Try again.").first().waitFor();
+    const lost = page.locator(".toast").getByText(asSaid("Try again."));
+    await lost.first().waitFor();
     await button("I’m in").tap();
     await page.getByText(/You’re the starting goalie/).waitFor();
     assert.equal(state.actions[0].requestId, state.actions[1].requestId);
     await page.clock.fastForward(6000);
     await page.locator(".toast--success:visible").waitFor({ state: "hidden" });
-    assert.equal(await page.getByText("Try again.").count(), 0);
+    assert.equal(await lost.count(), 0);
     await context.close();
   }
   {
