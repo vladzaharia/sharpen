@@ -332,7 +332,8 @@ try {
     const friday = Date.parse("2026-12-26T03:00:00Z") / 1000;
     let refused = null;
     let stale = false;
-    let removalStep = "pools";
+    let removalStep = "asks";
+    let removalLeft = {};
     let removalReads = 0;
     const counted7 = {
       answers: 41,
@@ -367,7 +368,8 @@ try {
       id: "r1",
       name: "",
       records: 79,
-      left: 0,
+      left: Object.values(removalLeft).reduce((sum, n) => sum + n, 0),
+      kinds: Object.keys(removalLeft),
       step: removalStep,
     });
     const written = (table, team) => ({
@@ -1222,7 +1224,14 @@ try {
               node.closest(".platform-pane").getBoundingClientRect().y,
           );
       const before = await under();
+      removalStep = "proof";
+      removalLeft = { sharpening: 2, settings: 1 };
+      await removing
+        .getByText("79 records · 3 left: Sharpening, Settings and phone")
+        .waitFor();
+      await removeShot("left");
       removalStep = "done";
+      removalLeft = {};
       await removing.getByText("Removed", { exact: true }).waitFor();
       assert.equal(await under(), before, "nothing jumps when it is done");
       await removeShot("done");

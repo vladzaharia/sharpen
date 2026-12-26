@@ -541,7 +541,7 @@ export const CORE_MIGRATIONS: Migration[] = [
         );
         CREATE TABLE IF NOT EXISTS person_removals (
           id TEXT PRIMARY KEY, operator TEXT NOT NULL, at INTEGER NOT NULL,
-          count INTEGER NOT NULL, step TEXT NOT NULL, ids TEXT
+          count INTEGER NOT NULL, step TEXT NOT NULL, ids TEXT, claims TEXT, remains TEXT
         );
       `);
     },

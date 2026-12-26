@@ -1,9 +1,9 @@
 import type { Env } from "../env";
-import { isSnowflake } from "../protocol";
 import { type Deletion, poolsOf } from "../server-deletion";
-import { emptyLedgers } from "../team/ask-claims";
+import { type NotedClaim, releaseNoted } from "../team/ask-claims";
 import type { Removal } from "./api";
-import { clearAgain } from "./store";
+import type { KindCount } from "./look";
+import { clearAgain, Left } from "./store";
 
 /**
  * What a removal does after the one change to the store. In this order; each step can run twice, the row moves
@@ -26,8 +26,12 @@ type Row = {
   at: number;
   count: number;
   /** `store` when the change has just ended. */
-  step: Step | "store";
+  step: Step;
   ids: string | null;
+  /** Their hours at the ledgers that this server held. */
+  claims: string | null;
+  /** What the last search still found, by kind. */
+  remains: string | null;
 };
 
 export type RemovalHost = {
@@ -36,24 +40,13 @@ export type RemovalHost = {
   serverId: string;
 };
 
-/** A place in the store that still holds something of theirs. */
-class Left extends Error {
-  constructor(readonly table: string) {
-    super("Something is left.");
-  }
-}
-
-/** Their hours held for asks. */
-const releaseAsks = (
-  { storage, env }: RemovalHost,
-  discordIds: readonly string[],
-) => emptyLedgers(storage, env, discordIds);
-
 const RUN: Record<
   Exclude<Step, "done">,
   (host: RemovalHost, row: Row, ids: string[]) => unknown
 > = {
-  asks: (host, _, ids) => releaseAsks(host, ids.filter(isSnowflake)),
+  // By name: what they hold through other servers stays.
+  asks: ({ env }, { claims }) =>
+    releaseNoted(env, JSON.parse(claims ?? "[]") as NotedClaim[]),
   async pools({ storage, env, serverId }, _, ids) {
     for (const pool of poolsOf(storage, serverId))
       await env.EQUIPMENT_POOLS.getByName(pool).forgetPeople(serverId, ids);
@@ -71,10 +64,7 @@ const RUN: Record<
       records: count,
       at: at * 1000,
     }),
-  proof({ storage }, _, ids) {
-    const table = clearAgain(storage, ids);
-    if (table !== undefined) throw new Left(table);
-  },
+  proof: ({ storage }, _, ids) => clearAgain(storage, ids),
 };
 
 /** A store without the team part has no table for removals. */
@@ -109,7 +99,7 @@ export async function continueRemovals(host: RemovalHost) {
   if (kv.get<Deletion>("deletion")?.step) return;
   for (const row of rows(sql, "step<>'done'")) {
     if ((kv.get<number>(waitKey(row.id)) ?? 0) > Date.now()) continue;
-    let step: Step = row.step === "store" ? "asks" : row.step;
+    let step = row.step;
     const ids = JSON.parse(row.ids ?? "[]") as string[];
     try {
       while (step !== "done") {
@@ -117,7 +107,7 @@ export async function continueRemovals(host: RemovalHost) {
         step = STEPS[STEPS.indexOf(step) + 1] as Step;
         sql.exec(
           step === "done"
-            ? "UPDATE person_removals SET step=?,ids=NULL WHERE id=?"
+            ? "UPDATE person_removals SET step=?,ids=NULL,claims=NULL,remains=NULL WHERE id=?"
             : "UPDATE person_removals SET step=? WHERE id=?",
           step,
           row.id,
@@ -125,11 +115,19 @@ export async function continueRemovals(host: RemovalHost) {
       }
       kv.delete(waitKey(row.id));
     } catch (error) {
+      if (error instanceof Left)
+        sql.exec(
+          "UPDATE person_removals SET remains=? WHERE id=?",
+          JSON.stringify(error.counts()),
+          row.id,
+        );
       console.error(
         JSON.stringify({
           event: "person_removal_waits",
           step,
-          ...(error instanceof Left ? { table: error.table } : {}),
+          ...(error instanceof Left
+            ? { table: error.tables[0] || "the stored keys" }
+            : {}),
           error: error instanceof Error ? error.name : "unknown",
         }),
       );
@@ -138,16 +136,17 @@ export async function continueRemovals(host: RemovalHost) {
   }
 }
 
-/** What the page reads while the outside steps run. The records are gone before the first of them. */
+/** What the page reads while the outside steps run. The first search came out clean, or there would be no row. */
 export function removalOf(sql: SqlStorage, id: string): Removal | undefined {
   const [row] = rows(sql, "id=?", id);
-  return (
-    row && {
-      id: row.id,
-      name: "",
-      records: row.count,
-      left: 0,
-      step: row.step === "store" || row.step === "asks" ? "pools" : row.step,
-    }
-  );
+  if (!row) return;
+  const remains = JSON.parse(row.remains ?? "[]") as KindCount[];
+  return {
+    id: row.id,
+    name: "",
+    records: row.count,
+    left: remains.reduce((sum, { count }) => sum + count, 0),
+    kinds: remains.map(({ kind }) => kind),
+    step: row.step,
+  };
 }

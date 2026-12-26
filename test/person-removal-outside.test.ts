@@ -6,6 +6,7 @@ import {
   SELF,
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import type { AskLedger } from "../src/ask-ledger";
 import type { Core } from "../src/core/module";
 import { openGeneration, recordPage } from "../src/core/platform";
 import type { Env } from "../src/env";
@@ -210,9 +211,15 @@ it("goes on after a restart at each outside step, twice each", async () => {
   await run(id);
   expect((await removals(id))[0]).toMatchObject({ step: "proof", ids });
   expect(loggedLines().join()).toContain('"table":"ring_history"');
+  const said = async () => {
+    const { id: removal } = (await removals(id))[0] as { id: string };
+    return server(id).platformRemoval(removal);
+  };
+  expect(await said()).toMatchObject({ left: 1, kinds: ["sharpening"] });
   await inside(id, ({ sql }) => sql.exec("DROP TRIGGER stays"));
   await ripe(id);
   await run(id);
+  expect(await said()).toMatchObject({ left: 0, kinds: [], step: "done" });
   expect((await removals(id))[0]).toMatchObject({ step: "done", ids: null });
   for (const step of STEPS)
     for (let time = 0; time < 2; time++) {
@@ -237,6 +244,56 @@ it("goes on after a restart at each outside step, twice each", async () => {
   expect(await pooled(id)).toContain(`${id}:manual:gone:r1`);
   for (const line of loggedLines())
     expect(line).not.toMatch(new RegExp(`${ACCOUNT}|${THEM}|${NAME}`));
+});
+
+it("gives back the hours this server held and no others", async () => {
+  expectLogs("person_removal_waits");
+  const id = nextServer();
+  await club(id);
+  const from = Math.floor(Date.now() / 1000) + 86_400;
+  const ledger = (
+    env.ASK_LEDGERS as unknown as DurableObjectNamespace<AskLedger>
+  ).getByName(ACCOUNT);
+  await ledger.claim("here", from, from + 3600);
+  await ledger.claim("elsewhere", from + 7200, from + 10_800);
+  await inside(id, ({ sql }) => {
+    for (const [claim, state] of [
+      ["here", "held"],
+      ["never-taken", "clash"],
+    ])
+      sql.exec(
+        "INSERT INTO sub_ask_claims (ask_id,discord_id,id,starts_at,ends_at,state,press,at) VALUES (?1,?2,?1,?3,?4,?5,'p',1)",
+        claim as string,
+        ACCOUNT,
+        from,
+        from + 3600,
+        state as string,
+      );
+  });
+  await remove(id);
+  const claims = () =>
+    inside(
+      id,
+      ({ sql }) =>
+        sql
+          .exec<{ claims: string | null }>("SELECT claims FROM person_removals")
+          .one().claims,
+    );
+  const noted = JSON.stringify([{ id: "here", discordId: ACCOUNT }]);
+  expect(await claims()).toBe(noted);
+  // Without an answer it is tried again after the hour.
+  await run(id, { ASK_LEDGERS: { getByName: () => ({ release: down }) } });
+  await run(id);
+  expect((await removals(id))[0]?.step).toBe("asks");
+  expect(await claims()).toBe(noted);
+  await ripe(id);
+  await run(id);
+  expect((await removals(id))[0]?.step).toBe("done");
+  expect(await claims()).toBeNull();
+  const held = await runInDurableObject(ledger, (_, { storage }) =>
+    storage.sql.exec("SELECT id FROM claims").toArray(),
+  );
+  expect(held).toEqual([{ id: "elsewhere" }]);
 });
 
 it("a message that was on its way is cleared by the second search", async () => {

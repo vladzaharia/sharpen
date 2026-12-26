@@ -6,6 +6,7 @@ import { isKeptAway } from "../people/removed";
 import { isSnowflake } from "../protocol";
 import { sessionStatus } from "../session-state";
 import { afterAnswer } from "../team/answer-effects";
+import { notedClaims } from "../team/ask-claims";
 import { forgetHandoversOf } from "../team/captain/handover";
 import { forgetPersonQuestions } from "../team/captain/question-store";
 import { forgetFilm } from "../team/coaching/forget";
@@ -20,7 +21,14 @@ import { advanceAsks, replyAsk } from "../team/sub-asks";
 import { bumpSubLists } from "../team/subs";
 import { type Person, personOf, tablesOf } from "./ids";
 import { type KindCount, lookAt } from "./look";
-import { columnsWith, KEYS, PLACES, type Place, rolesOf } from "./places";
+import {
+  columnsWith,
+  KEYS,
+  type Kind,
+  PLACES,
+  type Place,
+  rolesOf,
+} from "./places";
 import {
   jsonIn,
   type Named,
@@ -458,18 +466,30 @@ export function refusalOf(
   }
 }
 
+/** What still holds something of theirs, once for each row. Names nothing but the table. */
+export class Left extends Error {
+  constructor(readonly tables: readonly string[]) {
+    super("Something is left.");
+  }
+  counts(): KindCount[] {
+    const counts = new Map<Kind, number>();
+    for (const table of this.tables) {
+      const kind = PLACES[table]?.kind ?? "other";
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    }
+    return [...counts].map(([kind, count]) => ({ kind, count }));
+  }
+}
+
 /**
- * The second proof: whatever found its way back is cleared again and the search runs again. Names nothing but
- * the place that still holds something. Whoever has joined again keeps what is theirs since.
+ * The second proof: whatever found its way back is cleared again and the search runs again. Fails with what is
+ * left. Whoever has joined again keeps what is theirs since.
  */
-export function clearAgain(
-  storage: Core["storage"],
-  ids: readonly string[],
-): string | undefined {
+export function clearAgain(storage: Core["storage"], ids: readonly string[]) {
   const { sql } = storage;
-  return storage.transactionSync(() => {
+  const tables = storage.transactionSync(() => {
     const gone = ids.filter((id) => !isSnowflake(id) || isKeptAway(sql, id));
-    if (!gone.length) return;
+    if (!gone.length) return [];
     const person: Person = {
       people: gone.filter((id) => !isSnowflake(id)),
       accounts: gone.filter(isSnowflake),
@@ -478,15 +498,26 @@ export function clearAgain(
       userNames: [],
       phones: [],
     };
+    const broken = new Set(brokenLinks(sql).map(({ link }) => link));
     sql.exec("PRAGMA defer_foreign_keys=ON");
     const search = searchStore(storage, person);
     wipe(storage, person, tablesOf(sql), search);
+    // Clearing again breaks no link either: then everything stands as before.
+    const loose = brokenLinks(sql).filter(({ link }) => !broken.has(link));
+    if (loose.length) throw new Left(loose.map(({ table }) => table));
     const { left } = proofOf(storage, person, {
       except: ["person_removals"],
       search,
     });
-    return left[0] && (left[0].table || "the stored keys");
+    const rows = new Map(
+      left.map(({ table, column, row }) => [
+        table ? `${table} ${JSON.stringify(row)}` : column,
+        table,
+      ]),
+    );
+    return [...rows.values()];
   });
+  if (tables.length) throw new Left(tables);
 }
 
 /**
@@ -530,6 +561,7 @@ export function removePerson(
     const search = searchStore(storage, person);
     refuse(sql, tables, person, search, now);
 
+    const claims = notedClaims(sql, person.accounts);
     // One that was broken before is not of this change.
     const broken = new Set(brokenLinks(sql).map(({ link }) => link));
     // Rows go in the order of the list, so what hangs on them is compared at the end.
@@ -590,12 +622,13 @@ export function removePerson(
     const removal = crypto.randomUUID();
     const records = look.counts.reduce((sum, { count }) => sum + count, 0);
     sql.exec(
-      "INSERT INTO person_removals (id,operator,at,count,step,ids) VALUES (?,?,?,?,'store',?)",
+      "INSERT INTO person_removals (id,operator,at,count,step,ids,claims) VALUES (?,?,?,?,'asks',?,?)",
       removal,
       operatorId,
       now,
       records,
       JSON.stringify(person.ids),
+      JSON.stringify(claims),
     );
     return { removed: true, id: removal, records, texts };
   });

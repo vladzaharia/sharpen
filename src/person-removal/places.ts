@@ -1090,8 +1090,12 @@ export const PLACES: Record<string, Place> = {
   },
   person_removals: {
     kind: "other",
-    stays: { operator: OPERATOR, ids: "Kept until the outside steps end" },
-    plain: "id at count step",
+    stays: {
+      operator: OPERATOR,
+      ids: "Kept until the outside steps end",
+      claims: "Kept until the outside steps end",
+    },
+    plain: "id at count step remains",
   },
 };
 

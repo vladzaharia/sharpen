@@ -73,6 +73,7 @@ const WRITTEN: Record<string, string> = {
 };
 /** The steps outside the server, in the order they run. */
 const STEPS: readonly Removal["step"][] = [
+  "asks",
   "pools",
   "directory",
   "record",
@@ -136,7 +137,7 @@ function Receipt({
     refetchInterval: (query) =>
       query.state.data?.removal.step === "done" ? false : EVERY,
   });
-  const { records, left, step } = data.removal;
+  const { records, left, kinds, step } = data.removal;
   return (
     <>
       <output className="platform-section">
@@ -153,6 +154,8 @@ function Receipt({
         </div>
         <span>
           {plural(records, "record")} · {left} left
+          {kinds.length > 0 &&
+            `: ${kinds.map((kind) => KINDS[kind]).join(", ")}`}
         </span>
         <span>Sharpen doesn’t tell the team.</span>
       </output>
