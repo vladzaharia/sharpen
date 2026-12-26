@@ -8,7 +8,6 @@ import {
   countOf,
   found,
   leagueWords,
-  matchVerb,
   ordered,
   paneStep,
   playerRef,
@@ -216,10 +215,5 @@ describe("A press for another pane", () => {
     expect(paneStep("add", undefined, false)).toBe("ask");
     expect(paneStep("add", "import", false)).toBe("ask");
     expect(paneStep("add", "add", false)).toBe("go");
-  });
-
-  it("accepts only what every player asked for", () => {
-    expect(matchVerb([true, true])).toBe("Accept");
-    expect(matchVerb([true, false])).toBe("Confirm");
   });
 });

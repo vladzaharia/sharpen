@@ -265,6 +265,37 @@ describe("the people index", () => {
       expect(refs({ show: "nonsense" })).toHaveLength(8);
     }));
 
+  it("sorts by what a season counts, for a manager only, and keeps those without a count last", () =>
+    inServer((sql) => {
+      cast(sql);
+      const entries = peopleEntries(context(sql, manager)).map((entry) => {
+        const goals = { "Cy Linked": 2, "Ed Review": 9, "Alex Member": 0 }[
+          entry.name
+        ];
+        return goals === undefined
+          ? { ...entry, stats: undefined }
+          : { ...entry, stats: { games: 5, goals, assists: 1 } };
+      });
+      const refs = (dir: string) =>
+        searchPeople(
+          entries,
+          peopleQuery({ sort: "goals", dir }, manager),
+        ).page.map((row) => row.name);
+      const most = refs("desc");
+      expect(most.slice(0, 3)).toEqual([
+        "Ed Review",
+        "Cy Linked",
+        "Alex Member",
+      ]);
+      expect(refs("asc")).toEqual([
+        "Alex Member",
+        "Cy Linked",
+        "Ed Review",
+        ...most.slice(3),
+      ]);
+      expect(peopleQuery({ sort: "goals" }, sharpener).sort).toBeUndefined();
+    }));
+
   it("shows a sharpener the Discord half only, and reads no team table", () =>
     inServer((sql) => {
       cast(sql);
