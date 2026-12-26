@@ -1,0 +1,142 @@
+@layer features {
+  .hone-figures {
+    container-type: inline-size;
+    display: grid;
+    gap: var(--space-sm);
+    padding-block: var(--space-sm);
+  }
+  .hone-figures[aria-busy] {
+    opacity: 0.6;
+  }
+  .hone-figures h3 {
+    margin: 0;
+    font-size: var(--t-title);
+  }
+  .hone-figures__six,
+  .hone-figures__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* One panel: the dividers are the gaps, and a short last row fills it. */
+  .hone-figures__six {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    background: var(--rule);
+  }
+  .hone-figures__six > li {
+    display: grid;
+    flex: 1 1 30%;
+    min-width: 0;
+    background: var(--surface);
+  }
+  @container (max-width: 30rem) {
+    .hone-figures__six > li {
+      flex-basis: 45%;
+    }
+    .hone-figures__cell .ui-metric > strong:not([data-missing]) {
+      font-size: var(--text-lg);
+    }
+  }
+  .hone-figures__cell,
+  .hone-figures__row,
+  .hone-figures__all,
+  .hone-figures__back {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+  .hone-figures__cell {
+    display: grid;
+    align-content: start;
+    padding: var(--space-md);
+    text-align: start;
+  }
+  .hone-figures__cell .ui-metric > strong:not([data-missing]) {
+    overflow-wrap: normal;
+    font-size: var(--text-xl);
+  }
+  .hone-figures__cell small,
+  .hone-figures__row small {
+    font-size: var(--t-small);
+    font-weight: normal;
+    color: var(--muted);
+  }
+  button:is(.hone-figures__cell, .hone-figures__row),
+  .hone-figures__all,
+  .hone-figures__back {
+    cursor: pointer;
+  }
+  button.hone-figures__cell .ui-metric > span:not(.ui-roll),
+  button.hone-figures__row > span:first-child {
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.25em;
+  }
+  button:is(.hone-figures__cell, .hone-figures__row):hover {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+  button.hone-figures__cell[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .hone-figures__all,
+  .hone-figures__back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    justify-self: start;
+    min-height: 44px;
+    padding-inline: var(--space-md);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    font-weight: var(--weight-strong);
+  }
+  .hone-figures__list > li + li {
+    border-top: 1px solid var(--rule);
+  }
+  .hone-figures__row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-md);
+    width: 100%;
+    min-height: 48px;
+    padding: var(--space-sm) 0;
+    text-align: start;
+  }
+  .hone-figures__row > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .hone-figures__row > span:last-child {
+    display: grid;
+    justify-items: end;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-figures__row > span[data-missing] {
+    color: var(--muted);
+  }
+  .hone-figures__rink {
+    display: block;
+    width: 100%;
+    margin-bottom: var(--space-md);
+  }
+  .hone-figures__rink circle {
+    fill: var(--surface);
+    stroke: var(--ink);
+  }
+  .hone-figures__rink text {
+    fill: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+}
