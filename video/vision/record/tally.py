@@ -375,8 +375,8 @@ def tally(
 
     team: tuple[tuple[int, Side], ...] = ((0, "a"), (-1, "b"))
     for shift, side in team:
+        _shape(out, shift, sides[side], period, play if clock else np.ones(moments, bool), lim)
         if clock:
-            _shape(out, shift, sides[side], period, play, lim)
             _play(out, shift, sides[side], clock, period, play, lim)
 
     at = {key: n for n, key in enumerate(out.keys)}
