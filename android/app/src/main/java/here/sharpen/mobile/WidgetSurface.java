@@ -345,7 +345,7 @@ final class WidgetSurface {
         if (personal != null) {
             Figure sets = personal.figure();
             look = paint(R.color.widget_plus, count(sets.progress(), sets.total()), null, personal.primary().tap(),
-                    R.drawable.widget_sign_duty, R.drawable.widget_sign_cone, R.drawable.widget_sign_reply,
+                    R.drawable.widget_sign_duty, R.drawable.widget_hone_plus, R.drawable.widget_sign_blank,
                     R.drawable.widget_sign_people, R.drawable.widget_sign_clock);
             return personal;
         }

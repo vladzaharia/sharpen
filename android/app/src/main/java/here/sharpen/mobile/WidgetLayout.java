@@ -416,7 +416,9 @@ final class WidgetLayout {
                 root.setImageViewResource(ICONS[i], look.icons()[i]);
                 root.setInt(ICONS[i], "setColorFilter", ink);
             }
-            if (i == 0) root.setTextViewCompoundDrawablesRelative(R.id.widget_name, 0, 0, mark, 0);
+            // The mark stands once: beside the line it signs where that line is shown, or else after the title.
+            boolean signed = mark != 0 && look.icons()[1] == mark && signs.subList(0, kept).contains(1);
+            if (i == 0) root.setTextViewCompoundDrawablesRelative(R.id.widget_name, 0, 0, signed ? 0 : mark, 0);
         }
     }
 

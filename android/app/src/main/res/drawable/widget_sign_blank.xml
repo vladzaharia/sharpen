@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Holds a line that has no sign of its own in step with the lines that do. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <size android:width="17dp" android:height="17dp" />
+</shape>
