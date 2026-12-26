@@ -563,7 +563,11 @@ async function route(
       ? !/^\/(?:api|auth|health)(?:\/|$)|\./.test(url.pathname)
       : role === "apex" && ownerOf(url.pathname) === "rinks")
   )
-    return rinkPage(request, env.ASSETS);
+    return rinkPage(
+      request,
+      env.ASSETS,
+      installUrl(env.DISCORD_APPLICATION_ID),
+    );
   if (request.method === "GET" && role === "apex") {
     // For teams with an invitation: open to anyone with the link, listed nowhere.
     if (url.pathname === "/hone+")

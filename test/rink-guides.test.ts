@@ -192,9 +192,7 @@ describe("public rink pages", () => {
     expect(assets.map((r) => r.url)).toEqual([`${rinks}/index.html`]);
     expect(assets[0]?.headers.has("cookie")).toBe(false);
     expect(response.status).toBe(200);
-    expect(html).toContain(
-      "<title>Kraken Community Iceplex · Rink guide</title>",
-    );
+    expect(html).toContain("<title>Kraken Community Iceplex · Sharpen</title>");
     expect(html).toContain(`rel="canonical" href="${rinks}/iceplex"`);
     expect(html).toContain(rinkGuide("iceplex").address);
     expect(html).toContain(rinkGuide("iceplex").checkIn);
