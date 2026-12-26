@@ -91,7 +91,6 @@
     gap: 0.75rem;
     min-inline-size: 0;
   }
-  .jersey,
   .avatar,
   .team-logo {
     display: inline-grid;
@@ -101,13 +100,6 @@
     object-fit: cover;
     border-radius: var(--radius-control);
     color: var(--ink);
-  }
-  .jersey {
-    inline-size: 2.65rem;
-    block-size: 2.65rem;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
-    font-variant-numeric: tabular-nums;
   }
   .avatar {
     border-radius: 50%;
@@ -140,18 +132,6 @@
   }
   td .hollow-value {
     white-space: nowrap;
-  }
-  /* Rail: a 4 px left edge. Clock when an answer is needed, Amber for an alert. */
-  .rail {
-    position: relative;
-  }
-  .rail::before {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    inline-size: var(--rail-width);
-    background: var(--rail-answer);
   }
 }
 @layer features {

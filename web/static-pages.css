@@ -28,7 +28,7 @@
     }
   }
   /* Home, sign-in, account and recovery share one wardrobe and one action column. */
-  :is(.access-page, .platform) > .skip-link:focus-visible {
+  .access-page > .skip-link:focus-visible {
     inset-block-start: max(6px, env(safe-area-inset-top));
     inset-inline-start: max(6px, env(safe-area-inset-left));
     min-block-size: var(--control-height);
