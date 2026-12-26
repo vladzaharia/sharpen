@@ -77,6 +77,7 @@ import {
   type StatLine,
   savePct,
 } from "./stats";
+import { headline } from "./ticket/final";
 
 const statsButton = (label: string, customId: string) =>
   new ButtonBuilder()
@@ -930,7 +931,7 @@ export function gameStatsHandler(context: TeamContext) {
   };
   const [taken, given] = [faced(false), faced(true)];
   const say = [
-    result ? `${result.word} ${result.score}` : gameName(game),
+    result ? headline(game) : gameName(game),
     taken !== null && given !== null && `${taken} shots to ${given}`,
   ]
     .filter(Boolean)
