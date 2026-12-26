@@ -13,6 +13,7 @@ import type { FilmSkip } from "../../../src/team/coaching/admission";
 import { rinkFilmMinutes } from "../../../src/team/coaching/budget-pricing";
 import { filmClock, filmFacts } from "../../../src/team/film-facts";
 import { GameFigures, goalieLine, skaterLine } from "../../brand/game-figures";
+import { PersonField } from "../../shell/pick-person";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { dayLabel, plural } from "../../team/format";
@@ -87,13 +88,15 @@ function PlayerNotes({
       }
     >
       <div className="gd-film-notes">
-        <SelectField
+        <PersonField
           label="Player"
+          empty="Choose a player"
           value={r.personId}
-          onValueChange={choose}
-          options={reviews.map((one) => ({
-            value: one.personId,
-            label: `${one.number} ${one.name}`,
+          onChange={choose}
+          people={reviews.map((one) => ({
+            id: one.personId,
+            name: one.name,
+            number: one.number,
           }))}
         />
         <Slab

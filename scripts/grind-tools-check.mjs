@@ -175,7 +175,12 @@ export async function checkGrindTools(browser, origin, fixture) {
       .waitFor();
     await form.getByLabel("Time", { exact: true }).waitFor();
     await form.getByText("Priority booking", { exact: true }).click();
-    await field("priorityRoleId", form).selectOption(dashboard.roles[0].id);
+    await field("priorityRoleId", form).click();
+    const books = by("dialog", "Books first");
+    await books
+      .getByRole("radio", { name: `@${dashboard.roles[0].name}` })
+      .check();
+    await by("button", "Done", books).click();
     await create.click();
     await form.getByText("Say when it opens to everyone").first().waitFor();
     assert.deepEqual(writes, []);
@@ -540,7 +545,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     await by("button", "More", band).click();
     await by("menuitem", "Change channel").click();
     const move = by("dialog", "Change channel");
-    await field("channelId", move).selectOption(otherChannel.id);
+    await move.getByRole("radio", { name: `#${otherChannel.name}` }).check();
     result = (body) => {
       session.channelId = body.channelId;
       return { saved: true };

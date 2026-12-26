@@ -19,6 +19,7 @@ import {
   type RoleSlotId,
   type SlotId,
 } from "../../src/core/module-registry";
+import { ServerPick } from "../shell/pick-server";
 import { Task } from "../shell/side";
 import { Button, Empty, Field, Switch } from "../ui";
 import type { ControlProps } from "./fields";
@@ -152,112 +153,40 @@ export function DiscordPicker(
   const { channel, slot, items, blank, name, isForum } = choices(props);
   const multi = field.kind === "roles";
   const limit = slot?.many ?? 1;
-  const [selected, setSelected] = useState(() => chosen(draft));
+  const opened = chosen(draft);
   const tip = channel
-    ? selected.some(isForum)
+    ? opened.some(isForum)
       ? FORUM_POSTS
       : SLOT_COPY[field.slot as SlotId]?.receives
     : ROLE_SLOT_COPY[field.slot as RoleSlotId]?.grants;
-  const [search, filter] = useState("");
-  const id = useId();
-  const ids = [
-    ...(multi ? [] : [""]),
-    ...items.map((item) => item.id),
-    ...chosen(draft).filter((key) => !items.some((item) => item.id === key)),
-  ];
-  const visible = ids.filter((key) =>
-    (key ? name(key) : blank)
-      .toLocaleLowerCase()
-      .includes(search.trim().toLocaleLowerCase()),
-  );
-  const value = multi ? selected : (selected[0] ?? "");
-  const removed = selected.some(
-    (key) =>
-      !items.some((item) => item.id === key) && !chosen(draft).includes(key),
-  );
+  const gone = opened.filter((key) => !items.some((item) => item.id === key));
   return (
-    <Task
+    <ServerPick
+      what={channel ? "channel" : "role"}
       title={label}
-      onClose={close}
+      tip={tip}
+      none={blank}
+      rows={[...items.map((item) => item.id), ...gone].map((id) => ({
+        id,
+        name: name(id),
+        closed: gone.includes(id),
+      }))}
+      opened={opened}
+      multi={multi}
+      limit={limit}
+      action={action}
       busy={busy}
-      unsaved={selected.join() !== chosen(draft).join()}
-      footer={
-        <>
-          <Button disabled={busy} onClick={close}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={busy || removed}
-            onClick={() => commit(value)}
-          >
-            {action}
-          </Button>
-        </>
+      error={error}
+      // One that was gone when this opened may stay; no other may be added.
+      blocked={(value) =>
+        value.some(
+          (key) =>
+            !items.some((item) => item.id === key) && !opened.includes(key),
+        )
       }
-    >
-      {tip && <p className="setting-scope">{tip}</p>}
-      {items.length > 0 && (
-        <Field label={channel ? FIND_CHANNEL : FIND_ROLE}>
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => filter(event.target.value)}
-            disabled={busy}
-          />
-        </Field>
-      )}
-      {visible.length ? (
-        <div className="setting-choices">
-          {visible.map((key) => {
-            const checked = key ? selected.includes(key) : !selected.length;
-            const missing = !!key && !items.some((item) => item.id === key);
-            return (
-              <label className="check-row" key={key}>
-                <input
-                  name={id}
-                  type={multi ? "checkbox" : "radio"}
-                  value={key}
-                  checked={checked}
-                  disabled={
-                    busy ||
-                    (!checked &&
-                      (missing || (selected.length >= limit && multi)))
-                  }
-                  onChange={(event) =>
-                    setSelected(
-                      multi
-                        ? event.target.checked
-                          ? [...selected, key]
-                          : selected.filter((choice) => choice !== key)
-                        : key
-                          ? [key]
-                          : [],
-                    )
-                  }
-                />
-                <span>{key ? name(key) : blank}</span>
-              </label>
-            );
-          })}
-        </div>
-      ) : (
-        <Empty
-          action={
-            search ? (
-              <Button onClick={() => filter("")}>Clear search</Button>
-            ) : undefined
-          }
-        >
-          {search
-            ? "No matches."
-            : channel
-              ? "No channels available."
-              : "No roles available."}
-        </Empty>
-      )}
-      {error}
-    </Task>
+      onClose={close}
+      onDone={(value) => commit(multi ? value : (value[0] ?? ""))}
+    />
   );
 }
 

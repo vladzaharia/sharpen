@@ -8,6 +8,7 @@ import {
   Empty,
   Field,
   Group,
+  SearchField,
 } from "../../../packages/ui/src";
 import { Slab, type SlabOption } from "../../../packages/ui/src/slab";
 import { CALENDAR_ICE_NAMES } from "../../../src/copy";
@@ -330,13 +331,11 @@ function Rinks({
     <Group name="Rinks">
       <fieldset className="calendar-schedule__filter-list" aria-label="Rinks">
         <div className="calendar-schedule__filter-search">
-          <Field label="Find a rink">
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </Field>
+          <SearchField
+            label="Find a rink"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
           {regions.length > 0 && (
             <Field label="Region">
               <select

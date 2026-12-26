@@ -21,8 +21,6 @@ import {
   Wrench,
 } from "lucide-react";
 import {
-  FIND_CHANNEL,
-  FIND_ROLE,
   FORUM_KIND,
   FORUM_POSTS,
   hourName,
@@ -42,6 +40,7 @@ import {
   fieldSummary,
   type Renderer,
 } from "../../../settings/fields";
+import { ServerList } from "../../../shell/pick-server";
 import { problemOf } from "../form-fields";
 import { ZonePicks } from "../zones";
 import { type Ask, type Option, Picks, Stepper } from "./answers";
@@ -138,19 +137,18 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
           : SLOT_COPY[field.slot as SlotId]?.receives
         : ROLE_SLOT_COPY[field.slot as RoleSlotId]?.grants,
       body: (held, change) => (
-        <Picks
-          name={label}
-          search={
-            items.length ? (channel ? FIND_CHANNEL : FIND_ROLE) : undefined
-          }
-          none={channel ? "No channels available." : "No roles available."}
-          limit={multi ? (slot?.many ?? 1) : undefined}
-          options={[
-            ...(multi ? [] : [{ value: "", label: blank }]),
-            ...items.map((item) => ({ value: item.id, label: name(item.id) })),
-            ...gone.map((id) => ({ value: id, label: name(id), closed: true })),
-          ]}
-          value={multi || asList(held).length ? asList(held) : [""]}
+        <ServerList
+          what={channel ? "channel" : "role"}
+          label={label}
+          none={blank}
+          rows={[...items.map((item) => item.id), ...gone].map((id) => ({
+            id,
+            name: name(id),
+            closed: gone.includes(id),
+          }))}
+          value={asList(held)}
+          multi={multi}
+          limit={slot?.many ?? 1}
           onChange={(next) => change(multi ? next : (next[0] ?? ""))}
         />
       ),

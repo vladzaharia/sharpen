@@ -8,8 +8,9 @@ import {
   JOIN_HEADING,
   JOIN_NO_NAME,
 } from "../../../src/copy";
+import { PersonField } from "../../shell/pick-person";
 import { Styles } from "../../shell/styles";
-import { Button, SelectField } from "../../ui";
+import { Button } from "../../ui";
 import { askedWhen, type useJoinAsks } from "../join-requests";
 import css from "./asked.css?url";
 
@@ -40,19 +41,19 @@ export function AskedToJoin({
             resolved={asks.said(ask.id)}
             action={
               <>
-                <SelectField
+                <PersonField
                   label={`Roster name for ${ask.name}`}
                   hideLabel
                   empty={JOIN_NO_NAME}
+                  none={JOIN_NO_NAME}
                   value={names[ask.id] ?? ""}
-                  onValueChange={(value) =>
+                  onChange={(value) =>
                     setNames((before) => ({ ...before, [ask.id]: value }))
                   }
-                  options={(ask.roster ?? []).map((entry) => ({
-                    value: entry.ref,
-                    label: entry.number
-                      ? `${entry.name}, ${entry.number}`
-                      : entry.name,
+                  people={(ask.roster ?? []).map((entry) => ({
+                    id: entry.ref,
+                    name: entry.name,
+                    number: entry.number,
                   }))}
                 />
                 <Button

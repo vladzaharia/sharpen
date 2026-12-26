@@ -8,16 +8,10 @@ import type { Film, Review } from "../../../src/team/film-types";
 import { get } from "../../client";
 import { HockeySweater } from "../../entry-sweater";
 import { appWindow } from "../../hosts";
+import { PersonField } from "../../shell/pick-person";
 import { Task } from "../../shell/side";
 import { plural } from "../../team/format";
-import {
-  Button,
-  ConfirmDialog,
-  Field,
-  Form,
-  SelectField,
-  toast,
-} from "../../ui";
+import { Button, ConfirmDialog, Field, Form, toast } from "../../ui";
 import { PlusMark } from "../hone/mark";
 import { useTeamText } from "../team-text";
 import { filmSeconds } from "./film-time";
@@ -378,14 +372,15 @@ export function FilmEditor({
           }}
         >
           <div className={r.url ? undefined : "gd-film-who"}>
-            <SelectField
+            <PersonField
               label={r.url ? `Player ${jerseyOf(r)}`.trim() : "Player"}
               empty="Choose player"
               value={row.personId}
-              onValueChange={(personId) => update(row.key, { personId })}
-              options={game.people.map((p) => ({
-                value: p.id,
-                label: p.number ? `${p.name} · #${p.number}` : p.name,
+              onChange={(personId) => update(row.key, { personId })}
+              people={game.people.map((p) => ({
+                id: p.id,
+                name: p.name,
+                number: p.number,
               }))}
             />
             {!r.url && number(fields[0])}

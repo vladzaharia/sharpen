@@ -204,7 +204,10 @@ export async function run(h, size) {
   assert.equal(await dialog.getByText(/Scheduled/).count(), 0);
   assert.equal(await button("Add goalie").count(), 0);
   await openReport();
-  assert.equal(await report1.getByRole("combobox").count(), 1);
+  assert.equal(
+    await report1.getByRole("button", { name: /^Player/ }).count(),
+    1,
+  );
   await button("Remove Skater #19").click();
   await p.route(/gameday\/game\?.*film=skyblue/, (route) =>
     route.fulfill({ json: { reports: [report] } }),
@@ -230,8 +233,11 @@ export async function run(h, size) {
   await shot(t, "film-refused-match");
   await noOverflow(t, "refused");
   await openReport();
-  await report1.getByRole("combobox").click();
-  await p.getByRole("option", { name: /Sam Ortiz/ }).click();
+  await report1.getByRole("button", { name: /^Player/ }).click();
+  await p
+    .locator(".shell-pick__people")
+    .getByRole("button", { name: /Sam Ortiz/ })
+    .click();
   const focus = p.getByLabel("Focus for player");
   await focus.fill("Claim free Nitro https://example.org");
   await done();
@@ -295,8 +301,11 @@ export async function run(h, size) {
   }
   await shot(t, "film-jerseys");
   await button("Add goalie").click();
-  await report1.getByRole("combobox").click();
-  await p.getByRole("option", { name: /Dana Cruz/ }).click();
+  await report1.getByRole("button", { name: /^Player/ }).click();
+  await p
+    .locator(".shell-pick__people")
+    .getByRole("button", { name: /Dana Cruz/ })
+    .click();
   for (const [label, value] of [
     ["Jersey", 1],
     ["Ice time", "20:00"],

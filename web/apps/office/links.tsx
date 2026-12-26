@@ -8,11 +8,12 @@ import {
   Users,
 } from "lucide-react";
 import { useState } from "react";
-import { Button, Segmented, SelectField } from "../../../packages/ui/src";
+import { Button, Segmented } from "../../../packages/ui/src";
 import { UNDO_MERGE, UNLINK_LEAGUE } from "../../../src/copy";
 import { monthDay } from "../../../src/core/game-clock";
 import type { PlayerRow } from "../../../src/team/players";
 import { Crest, emojiCrest } from "../../brand";
+import { PersonField } from "../../shell/pick-person";
 import { Styles } from "../../shell/styles";
 import css from "./links.css?url";
 import { OfficePane, type PaneRow, PaneRows } from "./parts/office-pane";
@@ -71,16 +72,18 @@ export function LinkAccountPane({
         </Button>
       }
     >
-      <SelectField
+      <PersonField
         label="Account"
-        options={accounts.map((a) => ({
-          value: a.discordId,
-          label: a.number ? `${accountName(a)} #${a.number}` : accountName(a),
+        what="accounts"
+        people={accounts.map((a) => ({
+          id: a.discordId,
+          name: accountName(a),
+          number: a.number,
         }))}
         value={discordId}
         empty="Choose an account"
         disabled={busy}
-        onValueChange={setDiscordId}
+        onChange={setDiscordId}
       />
     </OfficePane>
   );

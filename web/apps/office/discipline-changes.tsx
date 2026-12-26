@@ -16,6 +16,7 @@ import {
   USE_LEAGUE,
 } from "../../../src/copy";
 import { today } from "../../../src/core/game-clock";
+import { PersonField } from "../../shell/pick-person";
 import { dateLabel as day } from "../../team/format";
 import {
   type Action,
@@ -215,29 +216,35 @@ export function LeagueChanges({
           {changed ? (
             <Notice tone="error">This change was updated.</Notice>
           ) : (
-            applying.options && (
-              <SelectField
-                label={
-                  applying.field === "person"
-                    ? "Player"
-                    : applying.field === "origin"
-                      ? "Team"
-                      : "Suspension"
-                }
+            applying.options &&
+            (applying.field === "person" ? (
+              <PersonField
+                label="Player"
                 empty="Choose one"
-                options={applying.options.map((option) => {
-                  const one =
-                    applying.field === "person" &&
-                    members.find((item) => item.personId === option.value);
-                  return one
-                    ? { ...option, label: `${one.name}, ${one.number}` }
-                    : option;
+                people={applying.options.map((option) => {
+                  const one = members.find(
+                    (item) => item.personId === option.value,
+                  );
+                  return {
+                    id: option.value,
+                    name: one?.name ?? option.label,
+                    number: one?.number,
+                  };
                 })}
+                disabled={busy}
+                value={target}
+                onChange={setTarget}
+              />
+            ) : (
+              <SelectField
+                label={applying.field === "origin" ? "Team" : "Suspension"}
+                empty="Choose one"
+                options={applying.options}
                 disabled={busy}
                 value={target}
                 onValueChange={setTarget}
               />
-            )
+            ))
           )}
         </ConfirmDialog>
       )}

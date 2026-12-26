@@ -127,6 +127,12 @@ export async function checkRulings({
     await choice.click();
     await choice.waitFor({ state: "hidden" });
   };
+  const choosePerson = async (root, name) => {
+    await root.getByRole("button", { name: /^Player / }).click();
+    const people = page.getByRole("dialog", { name: "Player", exact: true });
+    await people.getByRole("button", { name }).click();
+    await people.waitFor({ state: "hidden" });
+  };
   const closed = (modal) => modal.waitFor({ state: "hidden" });
   const submit = async (modal, label) => {
     const before = writes.length;
@@ -147,7 +153,7 @@ export async function checkRulings({
     const choose = dialog("Which player is Liu, Grace?");
     await choose.waitFor();
     assert.ok(await button(choose, "Choose").isDisabled());
-    await select(choose, "Player", /Grace Liu/);
+    await choosePerson(choose, /Grace Liu/);
     await screenshot("discipline-choose");
     const matched = await submit(choose, "Choose");
     assert.equal(matched.target, "p4");
@@ -163,7 +169,7 @@ export async function checkRulings({
     await button(add, "Add suspension").click();
     await add.getByText("Choose a player", { exact: true }).last().waitFor();
     assert.equal(writes.length, 1);
-    await select(add, "Player", /Grace Liu/);
+    await choosePerson(add, /Grace Liu/);
     const games = add.getByRole("spinbutton", { name: "Games" });
     await games.fill("0");
     await button(add, "Add suspension").click();
@@ -209,7 +215,7 @@ export async function checkRulings({
     await button(nadia, "Add suspension").click();
     await button(add, "Add suspension").waitFor();
     assert.equal(
-      await add.getByRole("combobox", { name: "Player" }).count(),
+      await add.getByRole("button", { name: /^Player / }).count(),
       0,
     );
     await page.keyboard.press("Escape");

@@ -166,7 +166,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     await edit.waitFor({ state: "hidden" });
     await detail.waitFor();
     const channel = await menu("Change channel");
-    await by("combobox", "Channel", channel).selectOption(spare.id);
+    await channel.locator(`input[value="${spare.id}"]`).check();
     refusal = { error: "Channel unavailable." };
     await button("Post there", channel).tap();
     await channel.getByText(refusal.error).waitFor();

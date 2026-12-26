@@ -1,0 +1,131 @@
+@layer shell {
+  .shell-pick__list {
+    display: grid;
+    gap: 8px;
+    min-inline-size: 0;
+  }
+  .shell-pick__people {
+    display: grid;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+  .shell-pick__tip {
+    color: var(--muted);
+  }
+  .shell-pick__rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .shell-pick__rows > li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .shell-pick__rows > li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  /* A row with a warning keeps its words wide: the buttons go under them. */
+  .shell-pick__rows > li:has(.shell-pick__warn) {
+    flex-wrap: wrap;
+    padding-block-end: 8px;
+    > label {
+      flex-basis: 16em;
+    }
+  }
+  .shell-pick__rows label {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    min-inline-size: 0;
+    min-block-size: max(52px, var(--control-height));
+    padding-block: 6px;
+    cursor: pointer;
+  }
+  .shell-pick__rows label:has(input:disabled) {
+    cursor: default;
+  }
+  .shell-pick__rows input:disabled ~ .shell-pick__who {
+    color: var(--muted);
+  }
+  .shell-pick__rows input {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    margin: 0;
+  }
+  .shell-pick__rows input:not(:checked, :disabled) {
+    appearance: none;
+    border: 2px solid var(--muted);
+    border-radius: 4px;
+  }
+  .shell-pick__rows input[type="radio"]:not(:checked, :disabled) {
+    border-radius: 50%;
+  }
+  .shell-pick__dot {
+    flex: none;
+    inline-size: 12px;
+    block-size: 12px;
+    border-radius: 50%;
+    background: var(--line-strong);
+  }
+  .shell-pick__who {
+    display: grid;
+    flex: 1 1 6em;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .shell-pick__who b {
+    font-weight: 600;
+  }
+  .shell-pick__who small {
+    color: var(--muted);
+  }
+  .shell-pick__who .shell-pick__warn,
+  .shell-pick__who .shell-pick__no {
+    color: var(--warning);
+  }
+  .shell-pick__field > span {
+    font-weight: 700;
+  }
+  .shell-pick__field {
+    display: grid;
+    justify-items: stretch;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+  .shell-pick__field > button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+    min-block-size: var(--control-height);
+    padding-inline: 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    background: var(--input);
+    color: var(--ink);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  /* The number of a chosen person stands before it and keeps its own width. */
+  .shell-pick__field > button > span:last-of-type {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .shell-pick__field > button > svg {
+    flex: none;
+    color: var(--muted);
+  }
+  .shell-pick__field > button[aria-invalid] {
+    border-color: var(--danger);
+  }
+  .shell-pick__field > button:disabled {
+    color: var(--muted);
+    cursor: default;
+  }
+}
