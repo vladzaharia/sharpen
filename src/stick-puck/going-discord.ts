@@ -184,7 +184,7 @@ function saved(
       note: [
         ...times.map((time) => {
           const who = others(time, user, skating);
-          return `${upper(whenAt(time, week.today))}${time.inGoal.includes(user) ? ", in goal" : ""}${who ? `, with ${who}` : ""}`;
+          return `${upper(whenAt(time, week.today)).replace(" at ", ", ")}${time.inGoal.includes(user) ? ", in goal" : ""}${who ? `, with ${who}` : ""}`;
         }),
         stays,
         `${seen(side, week)}. Spots are booked at the arena`,

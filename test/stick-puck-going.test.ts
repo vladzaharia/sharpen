@@ -399,7 +399,7 @@ describe("the private Going message", () => {
     expect(done.type).toBe(7);
     expect(messageViolations(done.data as never)).toEqual([]);
     expect(words(done)).toContain("**You're going tomorrow**");
-    expect(words(done)).toContain("Tomorrow at 5:00 AM\nTomorrow at 7:00 AM");
+    expect(words(done)).toContain("Tomorrow, 5:00 AM\nTomorrow, 7:00 AM");
     expect(selects(done)).toEqual([]);
     expect(await rows()).toHaveLength(2);
     const one = await handled(press(PICK("kraken"), MAYA, [b]));
