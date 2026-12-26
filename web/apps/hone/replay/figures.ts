@@ -1,8 +1,10 @@
-import list from "../../../../src/team/coaching/record/stats.json";
-
 /** One number as the server answers it. Moments are film seconds. */
 export type Shown = {
   id: string;
+  name: string;
+  unit: string;
+  /** The speeds, in mph, that part the shares of time at each speed. */
+  bounds?: number[];
   value: number | number[] | null;
   low: number | null;
   high: number | null;
@@ -10,7 +12,7 @@ export type Shown = {
   moments?: [from: number, to: number][];
   /** The teammate's sweater number, on rows of `together`. */
   with?: number;
-  name?: string;
+  mate?: string;
 };
 export type FiguresAnswer = { about: "player" | "team"; figures: Shown[] };
 
@@ -31,27 +33,27 @@ export type Figure = {
   moments?: [from: number, to: number][];
 };
 
-type Stat = { id: string; name: string; unit: string; limits?: object };
-const stats = new Map((list.stats as Stat[]).map((stat) => [stat.id, stat]));
-
 // The record counts time in moments, ten to a second.
 const RATE = 10;
 const MPH = 3600 / 5280;
 const tidy = (n: number) => String(Math.round(n * 10) / 10);
 
+/**
+ * A time, rounded to the second before its unit is taken: minutes from `from` seconds on, which is 180 for the
+ * length of a shift or a rest and 60 for time added up. `by` settles the unit for both ends of a range.
+ */
+const time = (seconds: number, from: number, by = seconds): [string, string] =>
+  Math.round(by) >= from
+    ? [String(Math.round(Math.round(seconds) / 60)), " min"]
+    : [String(Math.round(seconds)), " s"];
+
 /** A number and the words after it. */
-function written(unit: string, value: number): [string, string] {
+function written(unit: string, value: number, by = value): [string, string] {
   switch (unit) {
-    case "moments": {
-      const seconds = value / RATE;
-      return seconds >= 120
-        ? [String(Math.round(seconds / 60)), " min"]
-        : [String(Math.round(seconds)), " s"];
-    }
+    case "moments":
+      return time(value / RATE, 60, by / RATE);
     case "seconds":
-      return value >= 180
-        ? [String(Math.round(value / 60)), " min"]
-        : [String(Math.round(value)), " s"];
+      return time(value, 180, by);
     case "share":
       return [String(Math.round(value * 100)), "%"];
     case "feet":
@@ -78,7 +80,7 @@ function pace(ratio: number) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function rangeText(unit: string, low: number, high: number) {
+function rangeText(unit: string, low: number, high: number, value: number) {
   if (unit === "ratio") {
     const [from, to] = [change(low), change(high)];
     if (from === to) return undefined;
@@ -89,17 +91,12 @@ function rangeText(unit: string, low: number, high: number) {
     }
     return `${difference(from)} to ${difference(to)}`;
   }
-  const [from, fromUnit] = written(unit, low);
-  const [to, toUnit] = written(unit, high);
-  if (from === to && fromUnit === toUnit) return undefined;
-  return `${from}${fromUnit === toUnit ? "" : fromUnit} to ${to}${toUnit}`;
+  const [from] = written(unit, low, value);
+  const [to, words] = written(unit, high, value);
+  return from === to ? undefined : `${from} to ${to}${words}`;
 }
 
-function paceBands(limits: object | undefined) {
-  const at = (limits ?? {}) as Record<string, number>;
-  const [a, b, c] = [at.slow_ft_s, at.middle_ft_s, at.fast_ft_s].map((v) =>
-    Math.round((v ?? 0) * MPH),
-  );
+function paceBands([a, b, c]: number[]) {
   return [
     `Under ${a} mph`,
     `${a} to ${b} mph`,
@@ -113,12 +110,12 @@ export function readFigures(shown: Shown[]): Figure[] {
   const rows = new Map<string, Shown[]>();
   for (const row of shown) rows.set(row.id, [...(rows.get(row.id) ?? []), row]);
   return [...rows].flatMap(([id, group]): Figure[] => {
-    const stat = stats.get(id);
     const first = group[0];
-    if (!stat || !first) return [];
-    if (id === "together") return together(stat.name, group);
+    if (!first) return [];
+    const { name, unit } = first;
+    if (id === "together") return together(name, group);
     const moments = group.find((row) => row.moments?.length)?.moments;
-    const base = { id, name: stat.name, moments };
+    const base = { id, name, moments };
     const values = group.flatMap((row) => row.value);
     if (first.why || values.every((value) => value === null))
       return [{ ...base, value: null, text: "Not enough seen" }];
@@ -130,10 +127,10 @@ export function readFigures(shown: Shown[]): Figure[] {
         {
           ...base,
           value: one,
-          text: say(stat.unit, one),
+          text: say(unit, one),
           range:
             low !== null && high !== null
-              ? rangeText(stat.unit, low, high)
+              ? rangeText(unit, low, high, one)
               : undefined,
         },
       ];
@@ -144,39 +141,32 @@ export function readFigures(shown: Shown[]): Figure[] {
         {
           ...base,
           value: total,
-          text: say(stat.unit, total),
+          text: say(unit, total),
           counts: numbers,
         },
       ];
     }
     if (id === "pace") {
-      const bands = paceBands(stat.limits).map((band, i): [string, string] => [
-        band,
-        say("share", numbers[i] ?? 0),
-      ]);
+      const bands = paceBands(first.bounds ?? []).map(
+        (band, i): [string, string] => [band, say("share", numbers[i] ?? 0)],
+      );
       const text = bands.map((band) => band.join(" ")).join(", ");
       return [{ ...base, value: one, text, bands }];
     }
     const parts =
       id === "long_wide"
         ? [`${say("feet", one)} long`, `${say("feet", numbers[1] ?? 0)} wide`]
-        : numbers.map((n) => say(stat.unit, n));
+        : numbers.map((n) => say(unit, n));
     return [{ ...base, value: one, text: parts.join(", "), parts }];
   });
 }
-
-// Minutes from the first one, so the rows compare.
-const shared = (seconds: number) =>
-  seconds >= 60
-    ? `${Math.round(seconds / 60)} min`
-    : `${Math.round(seconds)} s`;
 
 /** Time together: a line for each teammate, the longest five. */
 function together(name: string, group: Shown[]): Figure[] {
   const longest = group
     .flatMap((row) =>
       row.with !== undefined && typeof row.value === "number" && !row.why
-        ? [{ number: row.with, name: row.name, seconds: row.value }]
+        ? [{ number: row.with, name: row.mate, seconds: row.value }]
         : [],
     )
     .sort((a, b) => b.seconds - a.seconds)
@@ -186,7 +176,7 @@ function together(name: string, group: Shown[]): Figure[] {
   const mates = longest.map((mate) => ({
     number: String(mate.number),
     name: mate.name,
-    time: shared(mate.seconds),
+    time: time(mate.seconds, 60).join(""),
   }));
   const text = mates
     .map((m) => [m.number, m.name, m.time].filter(Boolean).join(" "))

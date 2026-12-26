@@ -120,6 +120,13 @@ const tally: Tally = {
   ),
 };
 
+const put = (name: PartName, data: ArrayBuffer, n = 0) => {
+  const { make, files: many } = head.parts[name] ?? { make: "", files: 0 };
+  return film().put(recordKey(prefix, name, make, n, many), data, {
+    customMetadata: name === "tally" ? { side: "a" } : undefined,
+  });
+};
+
 async function setup() {
   await workshop().bootstrap(guildId);
   const now = Math.floor(Date.now() / 1000);
@@ -165,12 +172,6 @@ async function setup() {
     );
   });
   await film().put(headKey(prefix), JSON.stringify(head));
-  const put = (name: PartName, data: ArrayBuffer, n = 0) => {
-    const { make, files: many } = head.parts[name] ?? { make: "", files: 0 };
-    return film().put(recordKey(prefix, name, make, n, many), data, {
-      customMetadata: name === "tally" ? { side: "a" } : undefined,
-    });
-  };
   for (const [name, some] of Object.entries(files))
     for (const [n, gz] of Object.entries(some))
       await put(name as PartName, raw(gz), Number(n));
@@ -232,9 +233,10 @@ const answer = async (reply: Promise<Response>) =>
 const rowsOf = (got: FiguresAnswer, id: string) =>
   got.figures.filter((f) => f.id === id);
 const one = (got: FiguresAnswer, id: string) => rowsOf(got, id)[0];
-const withHim = (number: number, name: string) => ({
-  ...{ id: "together", value: 5, low: null, high: null },
-  ...{ with: number, name },
+const withHim = (number: number, mate: string) => ({
+  ...{ id: "together", name: "Time together", unit: "seconds" },
+  ...{ value: 5, low: null, high: null },
+  ...{ with: number, mate },
 });
 /** Refused a player's numbers: the very bytes of asking for nobody. */
 async function teamOnly(get: Get, query: string, app = "player") {
@@ -242,7 +244,7 @@ async function teamOnly(get: Get, query: string, app = "player") {
   expect(await text(get(query, { app })), query).toBe(nobody);
   const got = JSON.parse(nobody) as FiguresAnswer;
   expect(got.about).toBe("team");
-  expect(got.figures.some((f) => f.moments || f.with || f.name)).toBe(false);
+  expect(got.figures.some((f) => f.moments || f.with || f.mate)).toBe(false);
 }
 
 describe("The counted numbers of one film", () => {
@@ -343,6 +345,18 @@ describe("The counted numbers of one film", () => {
           0,
         ),
     ],
+    [
+      "has no number",
+      (sql: SqlStorage) =>
+        sql.exec("DELETE FROM hone_numbers WHERE person_id='q'"),
+    ],
+    [
+      "left, and whose number is disputed",
+      (sql: SqlStorage) => {
+        sql.exec("UPDATE profiles SET roles='[]' WHERE person_id='q'");
+        sql.exec("UPDATE hone_numbers SET disputed=1 WHERE person_id='q'");
+      },
+    ],
   ])("tells nobody of a person who %s", async (_, close) => {
     const { get, as } = await setup();
     as(member, captain);
@@ -352,16 +366,6 @@ describe("The counted numbers of one film", () => {
     expect(rowsOf(await answer(get(jersey(22), { app })), "together")).toEqual(
       [],
     );
-  });
-
-  it("names no teammate whose sweater is nobody's in this game", async () => {
-    const { get } = await setup();
-    await db((sql) => {
-      sql.exec("DELETE FROM hone_numbers WHERE person_id='q'");
-    });
-    const [row] = rowsOf(await answer(get(jersey(22))), "together");
-    expect(row).toMatchObject({ with: 10, value: 5 });
-    expect(row).not.toHaveProperty("name");
   });
 
   it("follows a corrected number and a merged person", async () => {
@@ -425,6 +429,77 @@ describe("The counted numbers of one film", () => {
       list.stats.push(...rest);
     }
     expect((await ids(jersey(22))).has("late")).toBe(true);
+  });
+
+  it("sends with each number its name and unit, and the bounds of the speeds in mph", async () => {
+    const { get } = await setup();
+    for (const query of ["", jersey(22)])
+      for (const f of (await answer(get(query))).figures) {
+        const stat = list.stats.find((s) => s.id === f.id);
+        expect([f.name, f.unit], f.id).toEqual([stat?.name, stat?.unit]);
+        expect(f.bounds, f.id).toEqual(
+          f.id === "pace" ? [2, 7, 12] : undefined,
+        );
+      }
+  });
+
+  it("gives shares of time at each speed that add up to 100", async () => {
+    const { get } = await setup();
+    // Eight sweaters, so that there is a usual to pull toward, and 22 far from it.
+    const numbers = [22, 10, 31, 32, 33, 34, 35, 36];
+    const each = 6;
+    const many = numbers.flatMap((_, i) =>
+      Array.from({ length: each }, (_, k) => {
+        const on = 100 + k * 100;
+        return shift(1 + i * each + k, i + 1, on, on + 98);
+      }),
+    ) as unknown as Shift[];
+    const paths = numbers.map((_, i) => [
+      ...[i + 1, "skater", 95, "a", 95, 0, 700],
+    ]) as unknown as PathRow[];
+    const speeds = ["still", "slow", "middle", "fast"];
+    const top = (i: number, sum: string) =>
+      (i ? [125, 485, 300, 90] : [700, 100, 106, 94])[speeds.indexOf(sum)] ??
+      500;
+    await put("paths", await pack(paths));
+    await put("shifts", await pack(many));
+    await put(
+      "tally",
+      await pack({
+        ...tally,
+        rows: many.flatMap(({ id }) =>
+          list.sums.map(({ key }, at) => [
+            ...[id, 1, at, top(Math.floor((id - 1) / each), key), 1000],
+          ]),
+        ),
+        bins: [],
+      }),
+    );
+    await db((sql) =>
+      writeNumbers(
+        sql,
+        "t",
+        full,
+        numbers.map((number, i) => [
+          ...[i + 1, number, 1, 50, 95, 0, 700],
+        ]) as unknown as typeof rows,
+        { paths, shifts: many },
+      ),
+    );
+    const shares = one(await answer(get(jersey(22))), "pace")?.value;
+    // As seen, not pulled toward the others, in whole percent.
+    expect((shares as number[]).map((x) => x * 100)).toEqual([70, 10, 11, 9]);
+  });
+
+  it("answers no figures for a film with shifts and no counts", async () => {
+    const { get } = await setup();
+    const { tally: _, ...parts } = head.parts;
+    await film().put(headKey(prefix), JSON.stringify({ ...head, parts }));
+    for (const query of ["", jersey(22), jersey(10)])
+      expect(await answer(get(query)), query).toEqual({
+        about: "team",
+        figures: [],
+      });
   });
 
   it("answers no figures for a film with nothing counted", async () => {

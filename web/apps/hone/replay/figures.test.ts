@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
+import list from "../../../../src/team/coaching/record/stats.json";
 import { pickSix, readFigures, type Shown } from "./figures";
 
+// As the server answers: each row with its name and unit.
 const row = (
   id: string,
   value: Shown["value"],
   more: Partial<Shown> = {},
-): Shown => ({ id, value, low: null, high: null, ...more });
+): Shown => {
+  const { name = "", unit = "" } = list.stats.find((s) => s.id === id) ?? {};
+  return { id, name, unit, value, low: null, high: null, ...more };
+};
 const ids = (rows: { id: string }[]) => rows.map((figure) => figure.id);
 
 describe("the film's numbers", () => {
@@ -20,6 +25,48 @@ describe("the film's numbers", () => {
     expect([shift?.text, shift?.range]).toEqual(["41 s", "38 to 44 s"]);
     expect(top?.text).toBe("13.6 mph");
     expect(ice?.text).toBe("14 min");
+  });
+
+  it("rounds a time first and then takes its unit, by one rule", () => {
+    const text = (id: string, value: number, more?: Partial<Shown>) =>
+      readFigures([row(id, value, more)])[0]?.text;
+    // A shift or a rest: seconds under three minutes.
+    expect([text("shift", 120), text("rest", 60)]).toEqual(["120 s", "60 s"]);
+    expect([text("shift", 179.4), text("rest", 179.6)]).toEqual([
+      "179 s",
+      "3 min",
+    ]);
+    // Time added up: minutes from the first one.
+    expect([text("ice", 594), text("ice", 596), text("change", 900)]).toEqual([
+      "59 s",
+      "1 min",
+      "2 min",
+    ]);
+    const mates = readFigures([row("together", 59.6, { with: 9 })])[0]?.mates;
+    expect(mates?.[0]?.time).toBe("1 min");
+    // The range is in the unit of the value.
+    const range = (value: number, low: number, high: number) =>
+      readFigures([row("shift", value, { low, high })])[0]?.range;
+    expect(range(170, 150, 200)).toBe("150 to 200 s");
+    expect(range(200, 150, 250)).toBe("3 to 4 min");
+  });
+
+  it("writes the name, the unit and the speeds that the answer carries", () => {
+    const [pace] = readFigures([
+      row("pace", [0.7, 0.1, 0.11, 0.09], {
+        name: "Speeds",
+        bounds: [1, 2, 3],
+      }),
+    ]);
+    expect([pace?.name, pace?.bands]).toEqual([
+      "Speeds",
+      [
+        ["Under 1 mph", "70%"],
+        ["1 to 2 mph", "10%"],
+        ["2 to 3 mph", "11%"],
+        ["Over 3 mph", "9%"],
+      ],
+    ]);
   });
 
   it("takes entries of one number together and says when it saw too little", () => {
@@ -114,7 +161,7 @@ describe("the film's numbers", () => {
     const rows = [200, 360, 100, 240, 300, 130].map((seconds, i) =>
       row("together", seconds, {
         with: i + 4,
-        name: i === 1 ? "Sam Reed" : undefined,
+        mate: i === 1 ? "Sam Reed" : undefined,
       }),
     );
     const [together, ...others] = readFigures(rows);

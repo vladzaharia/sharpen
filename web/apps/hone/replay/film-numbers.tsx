@@ -74,7 +74,13 @@ export function useFilmNumbers(desk: Desk, way: string, studying: unknown) {
     key,
     !studying && (way === "film" || way === "line" || way === "heat"),
   );
-  const [chosen, choose] = useState<{ owner: string; figure: string }>();
+  const [chosen, choose] = useState<{
+    owner: string;
+    key?: number;
+    figure: string;
+  }>();
+  // A change of player closes the narrowed clips, and going back does not open them again.
+  if (chosen && chosen.key !== key) choose(undefined);
   const wants = useRef(false);
   const owner = `${desk.id}:${held?.key}`;
   const shown = held && { ...held, ...pickSix(held.answer) };
@@ -106,7 +112,7 @@ export function useFilmNumbers(desk: Desk, way: string, studying: unknown) {
     narrowed,
     select: (id: string) => {
       wants.current = true;
-      choose({ owner, figure: id });
+      choose({ owner, key, figure: id });
     },
   };
 }

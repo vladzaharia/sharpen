@@ -5,16 +5,18 @@ import { AllFigures, FilmNumbers } from "./film-numbers";
 
 vi.mock("../../../shell/side", () => ({ Task: () => null }));
 
+const row = (id: string, moments?: [number, number][]) => ({
+  ...{ id, name: "Set at the faceoff", unit: "share" },
+  ...{ value: 0.5, low: null, high: null, moments },
+});
+
 const shown = (moments?: [number, number][]) => ({
   id: "preview",
   key: undefined,
   stale: false,
   answer: { about: "team" as const, figures: [] },
   read: undefined,
-  ...pickSix({
-    about: "team",
-    figures: [{ id: "ready", value: 0.5, low: null, high: null, moments }],
-  }),
+  ...pickSix({ about: "team", figures: [row("ready", moments)] }),
 });
 const draw = (moments?: [number, number][]) =>
   renderToStaticMarkup(

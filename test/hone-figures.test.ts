@@ -1,9 +1,13 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Env } from "../src/env";
 import { forgetFilm } from "../src/team/coaching/forget";
 import { markForgotten } from "../src/team/coaching/forgotten";
-import { type Ask, figures } from "../src/team/coaching/record/figures";
+import {
+  type Ask,
+  figures,
+  filmFigures,
+} from "../src/team/coaching/record/figures";
 import {
   type Head,
   headKey,
@@ -16,6 +20,7 @@ import {
 } from "../src/team/coaching/record/form";
 import { writeNumbers } from "../src/team/coaching/record/numbers";
 import list from "../src/team/coaching/record/stats.json";
+import * as store from "../src/team/coaching/record/store";
 import { storeTally } from "../src/team/coaching/record/store";
 import { archivePrefix } from "../src/team/coaching/replays";
 import madeUp from "./fixtures/record/made-up.json";
@@ -102,7 +107,7 @@ async function addGame(
       gameOf(i),
     );
     sql.exec(
-      "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES (?,22,'p',0)",
+      "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES (?1,22,'p',0),(?1,10,'q',0)",
       job,
     );
   });
@@ -149,6 +154,12 @@ async function setup(game: Parameters<typeof addGame>[1] = {}) {
     sql.exec("INSERT INTO teams(id,name) VALUES ('t','Blue')");
     sql.exec("INSERT INTO people(id,name) VALUES ('p','Skater'),('q','Other')");
     sql.exec(
+      "INSERT INTO team_roles(team_id,role_id,confirmed_by,confirmed_at) VALUES ('t','r','test',0)",
+    );
+    sql.exec(
+      `INSERT INTO profiles(discord_id,person_id,roles) VALUES ('1','p','["r"]'),('2','q','["r"]')`,
+    );
+    sql.exec(
       "INSERT INTO team_hone(team_id,enabled,plus_enabled,plus_granted) VALUES ('t',1,1,1)",
     );
   });
@@ -171,6 +182,23 @@ const ask = (
       { games, about, ids },
     ),
   );
+
+/** Shifts of 22 alone, each 0.2 s after the one before, in place of the drawn ones. */
+async function resting(i: number) {
+  const prefix = archivePrefix(guildId, "t", jobOf(i), true);
+  const { make, files: many } = head.parts.shifts ?? { make: "", files: 0 };
+  const shifts = [0, 1, 2, 3, 4, 5].map((k) => {
+    const [on, off] = [300 + k * 5, 303 + k * 5];
+    return {
+      ...{ id: 21 + k, side: "a", kind: "skater", on, off },
+      ...{ parts: [[9, on, off]], sure: [[95, 4]], fill: [] },
+    };
+  });
+  await bucket().put(
+    recordKey(prefix, "shifts", make, 0, many),
+    await pack(shifts),
+  );
+}
 
 const mine = { player: 22, color: 1 };
 const teammate = { player: 10, color: 1 };
@@ -237,6 +265,11 @@ describe("Who is told a figure", () => {
           { team_id: "t", film: gameOf(1), number: 22, color: 1 },
           0,
         ),
+    ],
+    [
+      "gone from the team",
+      (sql: SqlStorage) =>
+        sql.exec("UPDATE profiles SET roles='[]' WHERE person_id='p'"),
     ],
   ])("has nothing of somebody %s, and nothing of the two", async (_, close) => {
     await setup();
@@ -357,6 +390,63 @@ describe("What a figure is made of", () => {
     expect(ready).toMatchObject({ games: 20, level: true });
     expect(ready?.low).toBeLessThan(ready?.value as number);
     expect(ready?.high).toBeGreaterThan(ready?.value as number);
+  });
+
+  it("reads the rows of a film through once, however many numbers it answers", async () => {
+    await setup();
+    let read = 0;
+    let rows = 0;
+    const counted = <T extends unknown[]>(all: T) => {
+      rows += all.length;
+      return new Proxy(all, {
+        get: (target, key, receiver) => {
+          if (typeof key === "string" && /^\d+$/.test(key)) read++;
+          return Reflect.get(target, key, receiver);
+        },
+      });
+    };
+    const real = store.storedTally;
+    const watched = vi
+      .spyOn(store, "storedTally")
+      .mockImplementation(async (...args) => {
+        const tally = await real(...args);
+        return (
+          tally && {
+            ...tally,
+            rows: counted(tally.rows),
+            bins: counted(tally.bins),
+          }
+        );
+      });
+    onTestFinished(() => watched.mockRestore());
+    const got = await runInDurableObject(workshop(), (_, state) =>
+      filmFigures(
+        state.storage.sql,
+        bucket(),
+        {
+          ...{ teamId: "t", guildId, now: Math.floor(Date.now() / 1000) },
+          ...{ admin: false, review: false, staff: false, personId: "p" },
+        },
+        gameOf(1),
+        { number: 22, color: 1 },
+      ),
+    );
+    expect(got?.about).toBe("player");
+    expect(got?.figures.length).toBeGreaterThan(10);
+    expect(rows).toBeGreaterThan(0);
+    expect(read).toBe(rows);
+  });
+
+  it("says the exact middle rest of one film, and the steps over a season", async () => {
+    const games = [await setup()];
+    await resting(1);
+    expect((await one(mine, ["rest"], { games }))?.value).toBeCloseTo(0.2);
+    games.push(await addGame(2));
+    await resting(2);
+    expect(await one(mine, ["rest"], { games })).toMatchObject({
+      value: 10,
+      games: 2,
+    });
   });
 
   it("calls too few chances few, with no number", async () => {
