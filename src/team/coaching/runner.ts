@@ -267,11 +267,11 @@ export class HoneRunner extends DurableObject<Env> {
     const run = storage.kv.get<Run>("run");
     storage.kv.put("closed", true);
     await this.ctx.container?.destroy().catch(() => {});
-    // Unanswered, the place lasts until its lease ends.
+    // A release that fails is told to the caller, who stops the job once more.
     if (run && placed(run))
       await this.answered(
         this.coordinator().release(this.ctx.id.toString(), null, true),
-      ).catch(() => {});
+      );
     storage.kv.delete("run");
     await storage.deleteAlarm();
   }
