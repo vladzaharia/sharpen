@@ -369,6 +369,8 @@ class ShiftsTest(unittest.TestCase):
             ([(0, five), (0.7, five)], [(0, 7)]),
             ([(0, five), (0.2, [1, 2, 3, 8, 9])], []),
             ([(0, five), (0.2, [1, 6, 7, 8, 9])], [(0, 2)]),
+            ([(0, range(1, 5)), (0.2, [1, 2, 8, 9])], [(0, 2)]),  # Exactly half go on.
+            ([(0, five), (1, []), (1.2, five)], [(0, 10)]),  # Nobody to compare with.
             ([(0, five), (0.2, []), (0.4, range(6, 11))], [(0, 4)]),
             ([(0, five), (0.4, []), (0.8, five)], []),
         ):
@@ -383,13 +385,21 @@ class ShiftsTest(unittest.TestCase):
             [(range(100, 101), 17, 0.99)],
             [(range(100, 103, 2), 17, 0.99)],  # One picture.
             [(range(100, 121, 3), 17, 0.99)],
-            # A glance later does not make a second look of one.
-            [(range(50, 57, 3), 17, 0.99), (range(150, 151), 17, 0.3)],
-            # Nor does a stray reading in a look that shows another number.
+            # A pause of two seconds does not part a look in two.
+            [(range(50, 57, 3), 17, 0.99), (range(76, 83, 3), 17, 0.99)],
+            # A glance later does not make a second look of one, however sure.
+            [(range(50, 57, 3), 17, 0.99), (range(150, 151), 17, 0.99)],
+            # Nor do two readings of which one is poor.
+            [
+                (range(50, 57, 3), 17, 0.99),
+                (range(150, 151), 17, 0.6),
+                (range(153, 154), 17, 0.3),
+            ],
+            # Nor do two stray readings in a look that shows another number.
             [
                 (range(50, 71, 3), 17, 0.99),
-                (range(150, 157, 3), 71, 0.7),
-                (range(159, 160), 17, 0.6),
+                (range(150, 157, 3), 71, 0.8),
+                (range(159, 163, 3), 17, 0.55),
             ],
         ):
             with self.subTest(reads):
@@ -402,7 +412,7 @@ class ShiftsTest(unittest.TestCase):
                 self.assertLess(max(r.sure for r in rows), HIM)
         # Two looks do, and the longer one is still only one of them.
         drawn = Drawn()
-        drawn.path(1, "a", 0, way, [(range(50, 71, 3), 17, 0.99), (range(150, 151), 17, 0.6)])
+        drawn.path(1, "a", 0, way, [(range(50, 71, 3), 17, 0.99), (range(150, 154, 3), 17, 0.5)])
         made, rows = drawn.solve()
         self.assertIn(carry(None, made, rows).at(1, 6).sure, range(HIM, 99))
 
@@ -421,6 +431,35 @@ class ShiftsTest(unittest.TestCase):
                 made, rows = drawn.solve()
                 self.assertEqual(len(made), 2)
                 self.assertIsNone(carry(None, made, rows).whole(1))
+
+    def test_a_look_cut_by_a_meeting_counts_once(self):
+        drawn = Drawn()
+        way = line((20, 40), (170, 40), 600)
+        x, y = way[150]
+        looks = [(range(144, 156, 2), 71), (range(400, 410, 2), 17, 0.95)]
+        drawn.path(1, "a", 0, way, looks)
+        cross = line((x + 5, 84), (x, y + 0.8), 150) + line((x, y + 0.8), (x - 10, 5), 450)
+        drawn.path(2, "a", 0, cross, [(range(30, 46, 2), 44, 0.97), (range(300, 316, 2), 44, 0.97)])
+        _, rows = drawn.solve()
+        # Counted once on each side of the meeting, the wrong look would outweigh the right one.
+        self.assertEqual([r.number for r in rows if r.path == 1], [17])
+
+    def test_a_whole_look_outweighs_a_number_that_was_read_more_often(self):
+        drawn = Drawn()
+        often = [(range(m, m + 20, 2), 9) for m in (50, 150, 450, 550)]
+        drawn.path(1, "a", 0, line((20, 20), (170, 20), 600), often)
+        drawn.path(2, "a", 200, line((20, 70), (170, 70), 200), [(range(300, 310, 2), 17)])
+        made, rows = drawn.solve()
+        self.assertEqual(carry(None, made, rows).whole(2), 17)
+
+    def test_a_look_seldom_shows_another_number_than_the_skater_wears(self):
+        """One goes off at the door and another comes on: not one skater, read wrong once."""
+        drawn = Drawn()
+        drawn.path(1, "a", 0, line((100, 40), (60, 1), 200), [(range(50, 56, 2), 17)])
+        drawn.path(2, "a", 201, line((60, 1), (100, 40), 200), [(range(300, 306, 2), 11)])
+        made, rows = drawn.solve()
+        self.assertEqual(len(made), 2)
+        self.assertEqual([(r.path, r.number) for r in rows], [(1, 17), (2, 11)])
 
     def test_a_reading_beyond_a_weak_join_says_less(self):
         def piece(on, a, b, reads):

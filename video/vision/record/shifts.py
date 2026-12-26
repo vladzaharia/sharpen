@@ -107,6 +107,8 @@ class Piece:
     y: Floats
     how: str
     reads: list[Read]
+    # Those of the stretch it was cut from, where a look may lie in several pieces.
+    stretch: list[Read] = field(default_factory=list)
 
 
 class Meeting(NamedTuple):
@@ -219,8 +221,9 @@ def _shown(
 
 def _most(shown: list[tuple[list[Read], float]]) -> float:
     """The surest a number may be said, by the stays that show it. A look may be wholly
-    somebody else's, all its readings alike: one, with whatever glances, never judges."""
-    surely = sum(any(v >= 0.5 for _, _, v in at) for at, _ in shown)
+    somebody else's, all its readings alike, and a lone reading may be a stray: without two
+    stays of two readings the number never judges."""
+    surely = sum(sum(v >= 0.5 for _, _, v in at) > 1 for at, _ in shown)
     return 1.0 if surely > 1 else _ONE
 
 
@@ -267,7 +270,7 @@ def _of_side(w: Walk, row: Row) -> Floats:
     return np.array([math.log(p if s == w.side else 1 - p if s else 0.03) for s, _ in row.ids])
 
 
-def _of_reads(reads: list[Read], closed: bool, row: Row) -> Floats:
+def _of_reads(reads: list[Read], closed: bool, row: Row, stretch: list[Read]) -> Floats:
     """What the readings of a piece say of every name.
 
     Each reading counts with the reader's own certainty. A whole look may still
@@ -276,7 +279,12 @@ def _of_reads(reads: list[Read], closed: bool, row: Row) -> Floats:
     if closed:  # Somebody who was forgotten: no number may ever reach them.
         return np.array([0.0 if n is None else -60.0 for _, n in row.ids])
     out = np.zeros(len(row.ids))
+    looks = bursts(stretch)
     for b in bursts(reads):
+        # A look that a meeting cut counts once: each piece of it its share.
+        once = next((o for o in looks if o.first <= b.first <= o.last), b)
+        here = sum(b.first <= r[0] <= b.last for r in reads)
+        part = min(1.0, here / max(1, sum(once.first <= r[0] <= once.last for r in stretch)))
         some = {n for _, n, _ in b.reads}
         fit = {n: _fits(b.reads, n) for n in some | {n for _, n in row.ids if n is not None}}
         top = max(fit[n] for n in some)
@@ -291,7 +299,7 @@ def _of_reads(reads: list[Read], closed: bool, row: Row) -> Floats:
             slip = math.log(_SLIP) + math.log(
                 0.03 if number is None else 1 if number == b.number else _taken(b.number, number)
             )
-            out[k] += np.logaddexp(says - top, slip)
+            out[k] += part * np.logaddexp(says - top, slip)
     return out
 
 
@@ -480,14 +488,15 @@ def _pieces(walks: list[Walk], meetings: Iterable[Meeting], film: Film) -> list[
             start, end = max(w.on + low, first), min(w.on + high, last + 1)
             if start >= end:
                 continue
+            stretch = [r for r in w.reads if start <= r[0] < end]
             cuts = [start]
             for m in sorted(at[k]):
                 if m - cuts[-1] >= 6 and end - m >= 6:
                     cuts.append(m)
             for a, b in pairwise([*cuts, end]):
                 s = slice(a - w.on, b - w.on)
-                reads = [r for r in w.reads if a <= r[0] < b]
-                pieces.append(Piece(k, a, b - 1, w.x[s], w.y[s], w.how[s], reads))
+                reads = [r for r in stretch if a <= r[0] < b]
+                pieces.append(Piece(k, a, b - 1, w.x[s], w.y[s], w.how[s], reads, stretch))
     return sorted(pieces, key=lambda p: (p.on, p.walk))
 
 
@@ -524,7 +533,7 @@ class _Net:
             w = walks[p.walk]
             # The side is one judgment a path, so a short piece of it says less.
             part = min(1.0, max(len(p.x) / len(w.x), len(p.x) / RATE / 5))
-            evidence.append(_of_reads(p.reads, w.closed, row) + part * sides[p.walk])
+            evidence.append(_of_reads(p.reads, w.closed, row, p.stretch) + part * sides[p.walk])
         self.raw = np.array(evidence).reshape(size, len(row.ids))
         self.evidence = self.raw
         self.begin, self.end = [], []
@@ -1344,7 +1353,8 @@ def breaks(looks: list[Look]) -> list[tuple[int, int]]:
         ids = {s[0] for s in spots if s[0] is not None}
         # Compared across empty looks: a cut may lie among them.
         few = max(len(there), len(ids)) >= 4
-        few = few and 2 * len(there & ids) < min(len(there), len(ids))
+        fewer = min(len(there), len(ids))
+        few = few and fewer > 0 and 2 * len(there & ids) <= fewer
         if last is not None and (few or at - last > _BREAK):
             first = math.floor(at * RATE + 0.5)
             out.append((min(first - 1, math.floor((seen if few else last) * RATE + 0.5)), first))
