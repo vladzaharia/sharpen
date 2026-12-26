@@ -605,9 +605,15 @@ describe("A record at its public address", () => {
       ...stretches: [number: number, first: number, last: number][]
     ) =>
       writeRows(
-        stretches.map(([number, first, last]) => [
-          ...[1, number, 1, 20, 94, first, last],
-        ]) as typeof read,
+        stretches.map(([number, first, last]): (typeof read)[number] => [
+          1,
+          number,
+          1,
+          20,
+          94,
+          first,
+          last,
+        ]),
       );
     /** The moments with a value, as runs. The answer holds nothing but the values of these. */
     const runs = async (reply: Promise<Response>, n = 0) => {
