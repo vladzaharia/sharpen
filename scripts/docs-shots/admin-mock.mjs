@@ -531,7 +531,7 @@ export const gameDetail = (id) => {
       ? { id: team2.id, name: team2.name, logo_emoji_id: null }
       : null,
     season: "Winter 2026",
-    opponentLogo: null,
+    opponentLogo: "/team-logos/northshore.png",
     deletable: row.source === "manual",
     // The league's last game can be asked about again.
     checkable: id === "g-last",
