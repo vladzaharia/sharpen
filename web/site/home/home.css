@@ -2000,25 +2000,57 @@ html:has(.site) {
   --icon-stroke: 2.5;
   --icon-size: 24px;
 }
-@container h-bar (max-width: 33.99rem) {
-  .h-bar .only-wide {
+/* The menu holds only what the bar has no room for, so nothing is there twice. */
+.h-menu :is(.h-menu__place, .h-menu__account, .h-menu__add, hr) {
+  display: none;
+}
+@container h-bar (max-width: 83.99rem) {
+  .h-bar__in:has(.chapters) :is(.h-bar__place, .h-bar__more) {
+    display: none;
+  }
+  .h-bar__in:has(.chapters) .h-bar__more {
+    display: grid;
+  }
+  .h-bar__in:has(.chapters) ~ .h-menu .h-menu__place {
+    display: flex;
+  }
+}
+@container h-bar (min-width: 48rem) {
+  .h-bar__in:has(.chapters) ~ .h-menu [href^="#"]:not([data-setup]) {
     display: none;
   }
 }
 @container h-bar (max-width: 47.99rem) {
-  .h-bar__in:has(.chapters) .h-bar__more {
-    display: grid;
-  }
-  .h-bar__in:has(.chapters) {
-    padding-inline-end: calc(var(--side) - 10px);
-  }
-}
-@container h-bar (max-width: 16.99rem) {
-  .h-bar__link {
+  .h-bar .h-bar__place {
     display: none;
   }
   .h-bar .h-bar__more {
     display: grid;
+  }
+  .h-bar__in {
+    padding-inline-end: calc(var(--side) - 10px);
+  }
+  .h-menu .h-menu__place {
+    display: flex;
+  }
+  .h-menu hr {
+    display: block;
+  }
+}
+@container h-bar (max-width: 33.99rem) {
+  .h-bar .only-wide {
+    display: none;
+  }
+  .h-menu .h-menu__add {
+    display: flex;
+  }
+}
+@container h-bar (max-width: 16.99rem) {
+  .h-bar .h-bar__link {
+    display: none;
+  }
+  .h-menu .h-menu__account {
+    display: flex;
   }
 }
 .h-menu {
@@ -2031,7 +2063,50 @@ html:has(.site) {
   overflow-y: auto;
 }
 .h-menu .menu__row {
-  font-size: 1.0625rem;
+  font: 750 1.125rem / 1.2 var(--heading);
+  font-stretch: 88%;
+  word-spacing: 0.1em;
+}
+.h-menu .h-menu__add {
+  justify-content: center;
+  min-height: 56px;
+  margin: 10px 0 0;
+  font-size: 1.1875rem;
+}
+/* On a phone the menu is a sheet of the bar itself, cut along the slant. */
+@media (max-width: 543.98px) {
+  .h-menu {
+    inset: calc(var(--bar) + var(--safe-top)) 0 auto;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - var(--bar) - var(--safe-top));
+    padding: 4px calc(var(--side) - 10px) calc(20px + 100vw * var(--tan));
+    border-radius: 0;
+    background: #000;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - 100vw * var(--tan)),
+      0 100%
+    );
+  }
+  .h-menu .menu__row {
+    min-height: 52px;
+    font-size: 1.25rem;
+  }
+  .h-menu .h-menu__add {
+    margin: 12px 10px 0;
+  }
+}
+@media (max-width: 543.98px) and (prefers-reduced-motion: no-preference) {
+  .h-menu:popover-open {
+    animation: menu-drops 260ms var(--ease);
+  }
+}
+@keyframes menu-drops {
+  from {
+    clip-path: polygon(0 0, 100% 0, 100% 0, 0 0);
+  }
 }
 .h-menu [data-app] .mark {
   --mark-cut: var(--accent);
@@ -2576,7 +2651,7 @@ html:has(.site) {
 .versus s-clock small {
   font-size: 0.45em;
 }
-.versus b {
+.versus > b {
   font: inherit;
 }
 .where {
@@ -2711,19 +2786,18 @@ html:has(.site) {
   gap: 8px;
 }
 .ways h2 {
-  font-size: var(--t-title);
+  font-size: 2.25rem;
   font-stretch: 74%;
   font-weight: 850;
+  line-height: 1;
 }
 .ways p {
-  color: #c9d2d7;
+  color: var(--snow);
+  font-size: 1.125rem;
   font-weight: 550;
 }
 .ways .btn {
   margin-top: 4px;
-}
-.ways b {
-  color: var(--snow);
 }
 .ways .btns {
   width: 100%;
@@ -2999,17 +3073,7 @@ html:has(.site) {
   margin-top: 14px;
 }
 .gets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
   margin-top: 16px;
-}
-.gets .btn {
-  flex: 1 1 auto;
-  padding-inline: 12px;
-}
-.gets svg {
-  flex: none;
 }
 .shots {
   min-width: 0;
@@ -3853,9 +3917,6 @@ html:has(.site) {
   gap: 14px;
   align-content: start;
 }
-.h-start__say .h-lead {
-  color: #d5dcdf;
-}
 .four {
   counter-reset: s;
   display: grid;
@@ -3971,25 +4032,6 @@ html:has(.site) {
 :is(.asks, .points) details[open]::details-content {
   block-size: auto;
 }
-.finale {
-  padding: 0;
-}
-.finale .h-rink {
-  padding-top: calc(var(--rise) * 0.55);
-}
-.finale__go {
-  position: relative;
-  margin-top: calc(var(--rise) * -0.2);
-  padding: calc(var(--rise) + 18px) var(--side) calc(var(--rise) + 24px);
-  background: #c9fa3d;
-  clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
-}
-.finale .finale__go .btn {
-  width: 100%;
-  background: #000;
-  color: #fff;
-  --focus: #000;
-}
 .instead {
   display: none;
   margin-top: 16px;
@@ -4036,9 +4078,6 @@ html:has(.site) {
   .hero__in {
     grid-template-columns: minmax(0, 1fr);
     gap: 22px;
-  }
-  .hero__game {
-    max-width: 560px;
   }
   .hero .h-hook:nth-child(n + 11) {
     display: none;
@@ -4118,10 +4157,6 @@ html:has(.site) {
   .shots__bar {
     max-width: 560px;
     margin-inline: auto;
-  }
-  .gets .btn {
-    flex: 0 0 auto;
-    padding-inline: 18px;
   }
   .h-app--wide .h-shot {
     width: 86cqi;
@@ -4220,10 +4255,6 @@ html:has(.site) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 32px;
     align-items: end;
-  }
-  .finale .finale__go .btn {
-    width: auto;
-    min-width: 280px;
   }
   .four {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4367,7 +4398,7 @@ html:has(.site) {
     display: grid;
   }
   .hero__in {
-    grid-template-columns: minmax(0, 1fr) 420px;
+    grid-template-columns: minmax(0, 1fr) minmax(440px, 36cqi);
     gap: 64px;
     align-items: end;
     padding-bottom: 6px;
@@ -4375,14 +4406,7 @@ html:has(.site) {
   .hangers {
     height: calc(var(--rail) + var(--pitch) * 1.02);
   }
-  .hero__say .h-lead {
-    margin-top: -6px;
-  }
-  .hero__say .h-lead {
-    max-width: 33em;
-  }
   .hero__game {
-    max-width: none;
     padding-bottom: 10px;
   }
   .apps {
@@ -4620,13 +4644,6 @@ html:has(.site) {
   .faceoff .h-rink {
     margin-bottom: calc(var(--rise) * -0.9);
   }
-  .finale .h-rink {
-    margin-bottom: calc(var(--rise) * -0.7);
-  }
-  .finale .h-rink__sheet {
-    width: 150%;
-    margin-left: 0;
-  }
   .zam {
     --h: 150px;
     --ride: 128px;
@@ -4690,9 +4707,6 @@ html:has(.site) {
 }
 @media (min-width: 768px) {
   .faceoff,
-  .finale {
-    padding: 0;
-  }
   .apps {
     margin-bottom: 0;
   }
@@ -4721,9 +4735,6 @@ html:has(.site) {
 @media (min-width: 1100px) {
   .hangers {
     height: calc(var(--rail) + var(--pitch) * 1.2);
-  }
-  .hero__say .h-lead {
-    margin-top: -22px;
   }
   .seven {
     margin-top: 88px;
@@ -4817,19 +4828,73 @@ html:has(.site) {
     font-size: 4.5rem;
   }
 }
-.hero__add {
-  width: 100%;
-  margin-top: 16px;
+.hero__go {
+  display: grid;
+  gap: 16px;
+}
+.adds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.adds > .btn--main {
+  flex: 1 0 auto;
+}
+.adds > b {
+  font: 850 1.625rem / 1 var(--heading);
+  font-stretch: 74%;
+}
+.adds > .demo {
+  flex: 1 1 100%;
 }
 @media (min-width: 768px) {
-  .hero__add {
-    display: none;
+  .hero__go {
+    grid-template-columns: minmax(0, 30em) auto;
+    justify-content: space-between;
+    align-items: center;
+    gap: 40px;
+  }
+  .adds > .btn--main,
+  .adds > .demo {
+    flex: none;
+  }
+}
+@media (min-width: 768px) and (max-width: 1099px) {
+  .versus {
+    gap: 12px;
+    font-size: 2rem;
+  }
+  .versus s-crest {
+    --s-size: 64px;
+  }
+  .versus s-clock {
+    font-size: 4rem;
+  }
+}
+@media (min-width: 1100px) {
+  .versus {
+    gap: 14px;
+  }
+  .versus s-crest {
+    --s-size: 104px;
+  }
+  .versus s-clock {
+    font-size: 6rem;
+  }
+  .versus > b {
+    order: 3;
+    flex-basis: 100%;
+    font-size: 2.75rem;
+  }
+  .where {
+    font-size: 1.125rem;
   }
 }
 .versus {
   flex-wrap: wrap;
 }
-.versus b {
+.versus > b {
   min-width: 0;
 }
 .apps a > span {
@@ -4906,10 +4971,6 @@ html:has(.site) {
   --up: calc(var(--rise) * 0.2 + 16px);
 }
 .faceoff .h-rink,
-.finale .h-rink {
-  padding-top: 0;
-  margin-bottom: calc(var(--rise) * -1);
-}
 .zam {
   --up: calc(var(--rise) + 16px);
 }
@@ -4933,16 +4994,6 @@ html:has(.site) {
   .h-pic--four {
     grid-column: 1 / -1;
   }
-}
-.finale__go {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.finale .finale__go .btn:not(.btn--main) {
-  background: none;
-  box-shadow: inset 0 0 0 2px #000;
-  color: #000;
 }
 @media (max-width: 767px) {
   .h-app--wide .shots__bar .slab button {
@@ -5006,6 +5057,11 @@ html:has(.site) {
 }
 .h-start {
   padding-bottom: 0;
+}
+@media (min-width: 768px) and (max-width: 1099px) {
+  .h-start {
+    padding-bottom: calc(100cqi * var(--tan) + 28px);
+  }
 }
 .asks {
   padding-top: 64px;
@@ -5266,4 +5322,17 @@ html:has(.site) {
   text-decoration: underline;
   text-underline-offset: 3px;
   outline-offset: -4px;
+}
+
+/* Forced colours drop fills and shadows: a line says where a button or a field ends. */
+@media (forced-colors: active) {
+  :is(
+    button,
+    .btn,
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+    select,
+    textarea
+  ):not(#_) {
+    border: 1px solid ButtonBorder;
+  }
 }

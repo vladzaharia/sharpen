@@ -27,7 +27,7 @@ describe("static and access pages", () => {
     expect(day(privacy)).toBe(day(terms));
     expect(teamText.match(/`terms\.([\d-]+)\./)?.[1]).toBe(day(terms));
   });
-  it("serves the not-found page in the brand with one link home", async () => {
+  it("serves the not-found page in the brand with its ways on", async () => {
     const response = await SELF.fetch(`${origin}/no-such-page`, {
       headers: { Accept: "text/html" },
     });
@@ -35,8 +35,9 @@ describe("static and access pages", () => {
     const html = await response.text();
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     expect(main).toContain("<b>Page</b> <b>not</b>");
-    expect(main.match(/<a /g)).toHaveLength(1);
+    expect(main.match(/<a /g)).toHaveLength(2);
     expect(main).toContain('<a class="er__btn" href="/">');
+    expect(main).toContain('href="/apps"');
   });
   it("gives the app without scripts the same sign-in page with one way on", () => {
     const tags = (html: string) => html.replace(/\s+|\//g, "");

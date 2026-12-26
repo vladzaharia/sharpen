@@ -18,7 +18,6 @@ const NAMES = {
   zam: "the resurfacer",
   sharpener: "the ring",
   setup: "the setup",
-  rink: "the goal",
 };
 /** Opened at a part of the page, only what comes into view later plays. */
 let quiet = !!location.hash;

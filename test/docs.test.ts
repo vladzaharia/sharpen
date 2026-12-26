@@ -186,7 +186,7 @@ describe("the guides under /docs", () => {
     const guides = {
       player: "/docs/player/app",
       gameday: "/docs/captain/game-day",
-      sharpening: "/docs/player/sharpeners",
+      sharpening: "/docs/sharpeners",
       dashboard: "/docs/admin",
     };
     for (const { surface, label } of TOURS) {
@@ -226,15 +226,14 @@ describe("the guides under /docs", () => {
       expect(html).toContain(`>${permission}<`);
   });
   it("shows each message in its destination without working Discord controls", () => {
-    const entries = Object.entries(pages).filter(([path]) =>
-      path.startsWith("/docs/discord"),
-    );
-    const samples = entries.flatMap(([, html]) => [
+    // A message stands in the Discord guides and in the guide of the role that
+    // reads it.
+    const samples = Object.values(pages).flatMap((html) => [
       ...html.matchAll(
         /<figure class="dc example" data-message="(\w+)">[\s\S]*?<\/figure>/g,
       ),
     ]);
-    expect(samples.map((match) => match[1]).sort()).toEqual(
+    expect([...new Set(samples.map((match) => match[1]))].sort()).toEqual(
       Object.keys(messages).sort(),
     );
     for (const [figure, name] of samples) {
@@ -676,6 +675,8 @@ describe("the guides under /docs", () => {
     const visible = (html: string) =>
       html
         .replace(/<(style|script)[\s\S]*?<\/\1>/g, " ")
+        // The list of a page's headings is not the start of its first sentence.
+        .replace(/<\/nav>/g, " . ")
         .replace(
           /\s(?:alt|aria-label|title|content)="([^"]*)"/g,
           (_, text: string) => `> ${text}. <`,
@@ -755,7 +756,7 @@ describe("the guides under /docs", () => {
         "/docs/admin",
         "/docs/captain/game-day",
         "/docs/player/app",
-        "/docs/player/sharpeners",
+        "/docs/sharpeners",
       ])
         expect(html, guide).toContain(`href="${publicUrl(guide, base)}"`);
     },
@@ -763,6 +764,12 @@ describe("the guides under /docs", () => {
 
   it("serves each guide at its canonical URL with direct navigation", async () => {
     const base = "https://guides.sharpen.here";
+    const ways = [
+      "/apps/player",
+      "/apps/gameday",
+      "/apps/sharpening",
+      "/dashboard",
+    ].map((path) => publicUrl(path, base));
     for (const path of paths) {
       const url = new URL(publicUrl(path, base));
       const { response, html } = await fetchPage(url.pathname, base);
@@ -774,6 +781,8 @@ describe("the guides under /docs", () => {
       expect(html).toContain('class="h-logo" href="https://sharpen.here/"');
       for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)) {
         const { hostname } = new URL(href ?? "", url);
+        // A role's guide ends on the way into its app.
+        if (ways.includes(href ?? "")) continue;
         expect(["apex", "docs", "auth", "rinks"], `${path}: ${href}`).toContain(
           hostRole(hostname),
         );

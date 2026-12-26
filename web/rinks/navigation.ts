@@ -44,7 +44,7 @@ export function mapDirections(
 
 /** The shared link may describe a travel option or a hockey program, never a
  * private room, a teammate, the contents of the bag or a pending action. */
-export type GuideSection = "map" | "arrival" | "hockey" | "services";
+export type GuideSection = "map" | "getting-here" | "hockey" | "services";
 export type GuideNavigation = {
   section?: string;
   topic?: string;
@@ -69,7 +69,7 @@ export function sharePath(
 ) {
   const path = publicRinkPath(id, sheet);
   const join = path.includes("?") ? "&" : "?";
-  return `${path}${join}section=arrival&topic=${mode}.${site}`;
+  return `${path}${join}section=getting-here&topic=${mode}.${site}`;
 }
 
 export function chosenSite(mode: TravelMode, survey: Survey) {

@@ -11,7 +11,7 @@ type Short = {
   flag?: string;
   check: string;
   fact: string;
-  /** Beside its name in the list of rinks. */
+  /** The corner people know it by, which a search finds. */
   street?: string;
   /** Initials the game listings call it, which a search finds. */
   listed?: string;
@@ -54,13 +54,13 @@ const shorts: Record<RinkGuideId, Short> = {
   everett: {
     poster: ["Everett"],
     check: "Screens, or skate counter",
-    fact: "Community Rink",
+    fact: "1 rink",
     street: "Hewitt and Broadway, Everett",
   },
   angel: {
     poster: ["Angel of", "the Winds"],
     check: "Screens, or skate counter",
-    fact: "Main Rink",
+    fact: "1 rink",
     street: "Hewitt and Oakes, Everett",
   },
   "kent-valley": {
@@ -132,7 +132,7 @@ export function halves(name: string): string[] {
 export const roomNumber = (place: string) => /^l(\d+)$/.exec(place)?.[1];
 
 /** What stands in poster letters over the way to a place. */
-export function placePoster(rink: RinkGuideId, place: string, name: string) {
+export function placePoster(place: string, name: string) {
   const room = roomNumber(place);
   if (room) return [`Room ${room}`];
   if (place === "roomArea") return ["Screens"];
@@ -141,13 +141,12 @@ export function placePoster(rink: RinkGuideId, place: string, name: string) {
 
 /** The room of a game, said first where the plan has no numbered door for it. */
 export function gamePoster(
-  rink: RinkGuideId,
   place: string,
   name: string,
   label: string | null | undefined,
 ) {
   const posted = label?.trim();
-  if (!posted || roomNumber(place)) return placePoster(rink, place, name);
+  if (!posted || roomNumber(place)) return placePoster(place, name);
   const number = /^(?:(?:lr|locker\s*room|room)\s*)?[-#:.]?\s*(\d{1,2})$/i.exec(
     posted,
   );
@@ -244,13 +243,17 @@ export function addressLines(guide: RinkGuide): [string, string] {
   const [street = guide.address, ...town] = guide.address.split(", ");
   return [street, town.join(", ")];
 }
+export const rinkCount = ({ sheets: { length } }: RinkGuide) =>
+  length === 1 ? "1 rink" : `${length} rinks`;
 /** Street and town, the way they stand under a name in a list. */
 export const shortAddress = (guide: RinkGuide) =>
-  shorts[guide.id].street ?? guide.address.split(", ").slice(0, 2).join(", ");
+  guide.address.split(", ").slice(0, 2).join(", ");
 
 /** These rinks print their public hours nowhere; they have a schedule. */
 export const hoursWord = (id: RinkGuideId) =>
   shorts[id].over ? "Schedule" : "Hours";
+export const hoursSign = (id: RinkGuideId): SignName =>
+  shorts[id].over ? "calendar" : "hours";
 
 const plain = (text: string) => text.toLowerCase().replaceAll("-", " ").trim();
 /** The rinks a search leaves. */

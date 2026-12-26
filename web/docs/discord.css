@@ -102,3 +102,7 @@ button.btn:disabled { cursor:not-allowed; }
 .example .btn.disabled { opacity: .56; }
 .example .card > p + .when { font-size: .875em; }
 .example .card > .when + p { margin-top: .25rem; }
+/* The menu of an open select stands in its message, not over the page as the bar's menu does. */
+.dc .menu{position:static;min-width:0;box-shadow:none}
+.dc button.btn:focus-visible{outline:2px solid #00a8fc;outline-offset:2px}
+@media (forced-colors:active){.dc button.btn{border:1px solid ButtonBorder}}

@@ -69,7 +69,7 @@ export function RinkSide({
         <Empty
           action={<Button onClick={() => browser.show()}>All rinks</Button>}
         >
-          No guide for this rink.
+          No guide for this rink
         </Empty>
       </Task>
     );

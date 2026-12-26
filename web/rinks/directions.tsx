@@ -66,7 +66,6 @@ export function Directions({
       {choose && <ComeBy mode={mode} choose={choose} />}
       <div className="rinks-panels__maps">
         <ActionLink
-          variant="primary"
           size="big"
           href={mapDirections(guide, mode, "apple")}
           target="_blank"

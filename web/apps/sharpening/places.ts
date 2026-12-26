@@ -107,7 +107,7 @@ export function grindPlaces(
           ]
         : []),
       {
-        ...foot(signFor("help"), "Help", "/docs/player/sharpeners"),
+        ...foot(signFor("help"), "Help", "/docs/sharpeners"),
         words: "guide",
       },
     ],

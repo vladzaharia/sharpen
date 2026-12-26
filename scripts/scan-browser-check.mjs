@@ -191,7 +191,7 @@ try {
   for (const [name, path] of [
     ["Session posts", "/settings/sharpening?part=posts"],
     ["Account", "/apps?from=app&side=account"],
-    ["Help", "/docs/player/sharpeners"],
+    ["Help", "/docs/sharpeners"],
   ]) {
     const href = await by("link", name, everything).getAttribute("href");
     const to = new URL(href, page.url());

@@ -123,6 +123,7 @@ export async function playerTraining(browser) {
       teams: [
         {
           ...teams.ice,
+          logo: "/team-logos/ice-owls.png",
           role: "player",
           numeral: self.number,
           hone: "training",

@@ -238,6 +238,8 @@ describe("the auth page", () => {
       "https://auth.sharpen.here/?report=abuse",
       "https://auth.sharpen.here/?delete=account",
       "https://guides.sharpen.here/",
+      "https://rinks.sharpen.here/",
+      "https://guides.sharpen.here/start/apps",
       "https://sharpen.here/terms",
       "https://sharpen.here/privacy",
       "mailto:support@sharpen.here",
