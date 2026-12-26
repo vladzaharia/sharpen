@@ -265,13 +265,9 @@ function form(c: Training, build: boolean) {
 
 function setup(c: Training, build: boolean) {
   const input = (name: string) => modalValue(c.context.i, name);
-  // A form opened before this one typed the minutes and named one focus.
-  const minutes = (
-    input("minutes")?.values?.[0] ?? input("minutes")?.value
-  )?.trim();
+  const minutes = input("minutes")?.values?.[0];
   const group = groups.find((g) => g.value === input("group")?.values?.[0]);
   const work = input("focus")?.values ?? [];
-  const mode = /^\d$/.test(work[0] ?? "") ? Number(work[0]) : 0;
   const when = input("when")?.values?.[0];
   check(
     minutes &&
@@ -286,8 +282,8 @@ function setup(c: Training, build: boolean) {
     minutes: Number(minutes),
     people,
     goalie,
-    small: mode >= 2 || work.includes("small"),
-    basics: mode % 2 === 1 || work.includes("basics"),
+    small: work.includes("small"),
+    basics: work.includes("basics"),
   };
   const plan = c.practice.plan;
   if (build) {
@@ -475,7 +471,7 @@ function planPage(c: Training, editing?: number, done?: string) {
   const more = [
     ...(drills.length
       ? [{ label: "Session timer", value: "timer" }]
-      : [{ label: "Change minutes or players", value: "adjust" }]),
+      : [{ label: "Adjust plan", value: "adjust" }]),
     ...(drills.length && !c.staff
       ? [{ label: "Log the whole session", value: "finish" }]
       : []),
@@ -484,7 +480,7 @@ function planPage(c: Training, editing?: number, done?: string) {
       : []),
     ...(drills.length
       ? [
-          { label: "Change minutes or players", value: "adjust" },
+          { label: "Adjust plan", value: "adjust" },
           { label: "Ready-made plans", value: "presets" },
         ]
       : []),
@@ -508,7 +504,7 @@ function planPage(c: Training, editing?: number, done?: string) {
       ? [
           pick(
             c.id("planat", c.stamp()),
-            "Choose a drill",
+            "Pick a drill",
             planned.map((x, n) => ({
               label: `${n + 1}. ${x.title}`,
               value: String(n),

@@ -213,16 +213,6 @@ export function PlayerCard({
             </div>
           </div>
         </div>
-        {plus && (
-          <FilmSeason
-            key={id}
-            app="gameday"
-            about="player"
-            guild={guild}
-            team={team}
-            person={id}
-          />
-        )}
         {kept && (
           <div className="stride-season__rest">
             <div className="rally-roster__beside">
@@ -287,6 +277,17 @@ export function PlayerCard({
               )}
             </div>
           </div>
+        )}
+        {/* Last: it may come late. */}
+        {plus && (
+          <FilmSeason
+            key={id}
+            app="gameday"
+            about="player"
+            guild={guild}
+            team={team}
+            person={id}
+          />
         )}
       </div>
     </Task>

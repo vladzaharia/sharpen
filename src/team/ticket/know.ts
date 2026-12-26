@@ -68,7 +68,7 @@ export function wayDown(core: Core, gameId: string): Rows {
       press(
         "down",
         `https://discord.com/channels/${guildId}${posted ? `/${card.channel_id}/${posted}` : ""}`,
-        { label: posted ? "The ticket" : "Open the server" },
+        { label: posted ? "Open the game" : "Open the server" },
       ),
     ],
   ];
@@ -129,8 +129,8 @@ export function lateForm(
         ...(late ? [{ value: "0", label: ON_TIME }] : []),
       ],
       captain
-        ? `Everyone who can read the team's channel sees it, and ${first(captain)} gets a message`
-        : "Everyone who can read the team's channel sees it",
+        ? `Everyone who can read the team channel sees it, and ${first(captain)} gets a message`
+        : "Everyone who can read the team channel sees it",
     ),
   ]);
 }

@@ -41,7 +41,7 @@ const ask = async (
 };
 const night = club(
   "2026-12-17T16:51",
-  game({ rink: "Iceplex 2" }),
+  game({ rink: "Iceplex, Rink 2" }),
   answers(
     Object.fromEntries(
       [

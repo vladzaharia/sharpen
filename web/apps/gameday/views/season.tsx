@@ -109,12 +109,8 @@ export default function Season({ team, guild }: ViewProps) {
   const waiting = (games.isPending && !error) || missing;
   const shown = leaders ? null : keptResults(data, last, games.isPending);
   const lost = useFailedPaint();
-  const field =
-    error && !waiting && (leaders || !(shown || data))
-      ? lost
-      : bare
-        ? "steel"
-        : fieldOf(team);
+  const unread = !!error && !waiting && (leaders || !(shown || data));
+  const field = unread ? lost : bare ? "steel" : fieldOf(team);
   useTop(field);
   const line = seasons.length > 0 && (
     <SeasonPick
@@ -158,22 +154,6 @@ export default function Season({ team, guild }: ViewProps) {
         team={team.name}
         colors={team.jerseyColors?.home}
         bare={bare}
-        under={
-          // Captains and Alternates with Hone+, of one season.
-          team.hone === "plus" &&
-          !naming &&
-          !missing &&
-          chosen !== ALL_SEASONS && (
-            <FilmSeason
-              key={`${team.id}/${season}`}
-              app="gameday"
-              about="team"
-              guild={guild}
-              team={team.id}
-              season={season}
-            />
-          )
-        }
         nothing={past && !leaders ? ["No games", "that season"] : undefined}
         empty={
           past ? (
@@ -196,6 +176,23 @@ export default function Season({ team, guild }: ViewProps) {
           action={calendar()}
         />
       )}
+      {/* Captains and Alternates with Hone+, of one season. Last, under the
+          games to come where those stand below: it may come late. */}
+      {team.hone === "plus" &&
+        !leaders &&
+        !unread &&
+        !naming &&
+        !missing &&
+        chosen !== ALL_SEASONS && (
+          <FilmSeason
+            key={`${team.id}/${season}`}
+            app="gameday"
+            about="team"
+            guild={guild}
+            team={team.id}
+            season={season}
+          />
+        )}
     </SeasonLinksProvider>
   );
 }

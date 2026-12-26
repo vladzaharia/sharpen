@@ -242,9 +242,9 @@ describe("/rules", () => {
       data: Card;
     };
     expect(reply.type).toBe(4);
-    expect(text(reply)).toContain('No rule says \\"zzzzqx\\"');
+    expect(text(reply)).toContain("No rule says “zzzzqx”");
     expect(flat(reply).some((n) => n.type === 3)).toBe(false);
-    const asked = await press(buttonId(reply, "Another word"));
+    const asked = await press(buttonId(reply, "Search again"));
     expect(asked).toMatchObject({ type: 9 });
     const found = await workshop().handle(
       interaction({
@@ -267,7 +267,7 @@ describe("/rules", () => {
   it("offers the rules closest to a word of a search nothing answers", async () => {
     await setup();
     const reply = await workshop().handle(search("zzzzqx penalties"));
-    expect(text(reply)).toContain("Two are close.");
+    expect(text(reply)).toContain("Two are close");
     const near = menu(reply, "Read one of them");
     expect(near.options).toHaveLength(2);
     const card = await press(near.custom_id, near.options[0]?.value);

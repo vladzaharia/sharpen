@@ -1,11 +1,13 @@
 import {
   band,
+  edge,
   escapeXml,
   field,
   figures,
   HEIGHT,
   INK,
   paint,
+  STUB_X,
   sign,
   split,
   stub,
@@ -35,7 +37,8 @@ function named(
         line(parts.slice(half).join(" "), 304, 100)
       : line(big, 262, 150)) +
     words("Moved", 26, 396, 40, 370, INK, { wide: 88 }) +
-    (them ? sign(them, 412, 276, 112) : "")
+    (them ? sign(them, 412, 276, 112) : "") +
+    edge(WHITE, [0, 338], [0, HEIGHT], [STUB_X, HEIGHT])
   );
 }
 

@@ -8,7 +8,14 @@ import { DUTIES, saveDutiesOn } from "../src/team/duties";
 import { teamModule } from "../src/team/module";
 import { saveGameSettings } from "../src/team/settings";
 import { expectRich } from "./discord-expect";
-import { channelId, guildId, interaction, userId, workshop } from "./helpers";
+import {
+  channelId,
+  guildId,
+  interaction,
+  shown,
+  userId,
+  workshop,
+} from "./helpers";
 import { allowNoControl } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -131,14 +138,20 @@ describe("every part of a game stays inside Discord's limits", () => {
       allowNoControl();
       await seed();
       await click("tm:game:g1:ask-all:w");
-      expectWithinLimits(await click("tm:game:g1:part", [part]), part);
+      expectWithinLimits(
+        await shown(await click("tm:game:g1:part", [part])),
+        part,
+      );
     },
   );
   it.each(PARTS)(
     "%s, with duties on and over the maximum before a sub ask",
     async (part) => {
       await seed();
-      expectWithinLimits(await click("tm:game:g1:part", [part]), part);
+      expectWithinLimits(
+        await shown(await click("tm:game:g1:part", [part])),
+        part,
+      );
     },
   );
 });

@@ -37,9 +37,8 @@ const now = Date.parse("2030-01-31T23:59:59-08:00") / 1000;
 const pair = openaiPacket + verificationPacket;
 const full = screenRates("detailed");
 const screening = 38 * (full.action + full.wide);
-// Twenty minutes, two recording blocks and one attempt, before OpenAI usage.
-const recording = 215_001 + 14_000 + 112_500;
-const mediumCost = recording + 38 * (15_000 + 1_500) + 48 * pair;
+// Twenty minutes of screening, then 48 clips, at the OpenAI maximum.
+const mediumCost = 38 * (15_000 + 1_500) + 48 * pair;
 const captain: CoachingActor = {
   guildId,
   userId,
@@ -54,32 +53,8 @@ const clubs = [
   { id: '["club","south"]', name: "South" },
 ] as const;
 
-function runtime(
-  downloads = 32,
-  fixedMicros = 0,
-  openaiMicros = 100_000_000,
-): Runtime {
-  const rules = ["t", "u"].flatMap((teamId) =>
-    ["2030-01", "2030-02"].map((month) => ({
-      guildId,
-      teamId,
-      month,
-      verified: true,
-      fixedMicros,
-      subscriptionMicros: 0,
-      perGameMicros: 10_000,
-      perDownloadMicros: 2_000,
-      perFeedHourMicros: 400_000,
-      perIngestMicros: 5_000,
-      perAttemptMicros: 75_000,
-      openaiMicros,
-      footageMinutes: 960,
-      downloads,
-      downloadMinutes: 960,
-    })),
-  );
+function runtime(): Runtime {
   return {
-    HONE_VIDEO_POLICY: JSON.stringify(rules),
     HONE_PROCESSING: "on",
     HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
     HONE_LIVEBARN_PASSWORD: "test-only-password",
@@ -189,7 +164,7 @@ afterEach(() => {
   expect(outbound).not.toHaveBeenCalled();
 });
 
-it("keeps prices private for the captain flow without a monthly policy", async () => {
+it("keeps prices private for the captain flow", async () => {
   await runInDurableObject(workshop(), async (_, ctx) => {
     const start = vi.fn(async () => {});
     const schedule = vi.fn(async () => {});
@@ -200,7 +175,6 @@ it("keeps prices private for the captain flow without a monthly policy", async (
       schedule,
       env: {
         ...runtime(),
-        HONE_VIDEO_POLICY: "",
         HONE_RUNNERS: { getByName: () => ({ start }) },
       } as unknown as Env,
     };
@@ -214,7 +188,6 @@ it("keeps prices private for the captain flow without a monthly policy", async (
     };
     expect(await submit()).toMatchObject({
       enabled: true,
-      remaining: null,
       livebarn: true,
       jobs: [],
     });
@@ -256,11 +229,10 @@ it.each(["own", "deep"] as const)(
   (level) =>
     run(({ sql, submit, receipts }) => {
       const clips = level === "own" ? 384 : 120;
-      const perGame = recording + screening + clips * pair;
-      const fixed = 500_000_000;
+      const perGame = screening + clips * pair;
       const request = level === "own" ? own() : { ...scout(1), level };
       receipts();
-      const env = runtime(32, fixed);
+      const env = runtime();
       const { result } = submit([request], undefined, captain, env);
       expect(result.games).toMatchObject([{ clips }]);
       const { dispatch } = submit([request], result.confirmation, captain, env);
@@ -279,7 +251,7 @@ it.each(["own", "deep"] as const)(
         },
       ]);
       expect(getBudget(sql, captain.teamId, now)).toMatchObject({
-        spentMicros: fixed,
+        spentMicros: 0,
         heldMicros: perGame,
         own: { heldMicros: level === "own" ? perGame : 0, spentMicros: 0 },
         scout: { heldMicros: level === "deep" ? perGame : 0, spentMicros: 0 },
@@ -295,10 +267,7 @@ it.each(["own", "deep"] as const)(
 it("checks the complete batch twice and can use a team grant without a provider allocation", () =>
   run(({ sql, submit: order, receipts }) => {
     const submit = (requests: RunRequest[], confirmation?: string) =>
-      order(requests, confirmation, captain, {
-        ...runtime(),
-        HONE_VIDEO_POLICY: "",
-      });
+      order(requests, confirmation, captain, runtime());
     const team = { teamId: captain.teamId, userId: null };
     const batch = [scout(1), scout(2)];
     const preview = submit(batch).result;
@@ -621,7 +590,7 @@ it("prices ten Basic games identically on the first and last Pacific day and com
       now: Date.parse("2030-01-01T00:00:00-08:00") / 1000,
     };
     const total = 10 * mediumCost;
-    const exact = runtime(32, 100_000_000, 0);
+    const exact = runtime();
     const early = submit(requests, undefined, first, exact).result;
     const { confirmation, games } = submit(
       requests,
@@ -642,7 +611,7 @@ it("prices ten Basic games identically on the first and last Pacific day and com
         totalMicros: mediumCost,
       });
     expect(getBudget(sql, captain.teamId, now)).toMatchObject({
-      spentMicros: 100_000_000,
+      spentMicros: 0,
       heldMicros: total,
       own: { heldMicros: 0, spentMicros: 0 },
       scout: { heldMicros: total, spentMicros: 0 },
@@ -682,29 +651,14 @@ it("allows one uploaded scout and only claims its source on confirmation", () =>
     expect(owner()).toBe(request.id);
   }));
 
-it("checks combined recording use even when each game would fit on its own", () =>
-  run(({ submit, receipts }) => {
-    const env = runtime(3);
-    const first = scout(1),
-      second = scout(2);
-    for (const request of [first, second])
-      expect(
-        submit([request], undefined, captain, env).result.games[0]?.downloads,
-      ).toBe(2);
-    expect(() => submit([first, second], undefined, captain, env)).toThrow(
-      InputError,
-    );
-    receipts();
-  }));
-
-it("includes both checks per Deep clip even when the obsolete provider balance is zero", () =>
+it("includes both checks per Deep clip", () =>
   run(({ sql, submit, receipts }) => {
     const requests = [scout(1), scout(2)].map((r) => ({
       ...r,
       level: "deep" as const,
     }));
     const perGame = screening + 120 * pair;
-    const exact = runtime(32, 0, 0);
+    const exact = runtime();
     for (const request of requests) {
       const preview = submit([request], undefined, captain, exact);
       expect(preview.result.games[0]?.clips).toBe(120);
@@ -725,22 +679,31 @@ it("includes both checks per Deep clip even when the obsolete provider balance i
     receipts(...requests.map((r) => r.id));
     expect(getBudget(sql, captain.teamId, now)).toMatchObject({
       held: { openaiMicros: 2 * perGame, anthropicMicros: 0 },
-      remaining: { downloads: 28, downloadMinutes: 840, footageMinutes: 920 },
     });
   }));
 
-it("rolls back the whole batch when another captain takes part of the available capacity", () =>
-  run(({ submit, receipts }) => {
-    const env = runtime(4);
+it("rolls back the whole batch when another captain takes part of the available credits", () =>
+  run(({ sql, submit, receipts }) => {
+    reserveCredits(
+      sql,
+      {
+        teamId: captain.teamId,
+        userId: null,
+        amount: 294,
+        feature: "game",
+        reference: "earlier",
+      },
+      now,
+    );
     const batch = [scout(1), scout(2)];
-    const { confirmation } = submit(batch, undefined, captain, env).result;
+    const { confirmation } = submit(batch).result;
     const other = { ...captain, userId: nextId() };
     const single = scout(3);
-    const review = submit([single], undefined, other, env).result;
-    expect(
-      submit([single], review.confirmation, other, env).dispatch,
-    ).toHaveLength(1);
-    expect(() => submit(batch, confirmation, captain, env)).toThrow(InputError);
+    const review = submit([single], undefined, other).result;
+    expect(submit([single], review.confirmation, other).dispatch).toHaveLength(
+      1,
+    );
+    expect(() => submit(batch, confirmation)).toThrow(InputError);
     receipts(single.id);
   }));
 
@@ -752,8 +715,8 @@ it("preserves a team preview across eviction when scouting uses separate credits
     now: Date.parse("2030-01-15T00:00:00-08:00") / 1000,
   };
   const other = { ...earlier, userId: nextId() };
-  const teamCost = recording + screening + 384 * pair;
-  const env = runtime(32, 100_000_000, 0);
+  const teamCost = screening + 384 * pair;
+  const env = runtime();
   const confirmation = await run(({ submit, receipts, sql }) => {
     const preview = submit([team], undefined, earlier, env).result;
     expect(preview.games[0]?.clips).toBe(384);

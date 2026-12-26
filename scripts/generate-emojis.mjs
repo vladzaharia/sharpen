@@ -49,7 +49,7 @@ for (let n = 0; n < 100; n++) {
 // tile, so these carry no rings, frames or small marks; a whole inch alone keeps its inch mark, which tells it
 // from the jersey of the same number.
 function tile(title, body) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>${title}</title><defs>${keyline.replace('radius="3.5"', 'radius="2.5"')}</defs><g filter="url(#k)">${body}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>${title}</title><defs>${keyline.replace('radius="3.5"', 'radius="3.2"')}</defs><g filter="url(#k)">${body}</g></svg>`;
 }
 
 // `label` centred on x, standing on `baseline`, stretched or condensed towards `width` so counters stay open.
@@ -74,22 +74,29 @@ function lettering(label, x, baseline, height, width) {
   return `<g transform="translate(${+(x - (ink * across) / 2).toFixed(2)} ${baseline}) scale(${+across.toFixed(5)} ${+scale.toFixed(5)})" fill="#fff">${paths.join("")}</g>`;
 }
 
+// Signs stand one above the other in a list, so a fraction keeps to the middle 70 % of the tile and leans: numerator
+// up left, denominator down right, the lime stroke between them.
 function hollow(size) {
   const parts = size.split("_");
-  const title = `${size.replace(/^1_(?=\d)/, "1-").replace("_", "/")} inch hollow`;
+  const [whole] = parts;
+  const [numerator, denominator] = parts.slice(-2);
+  const title = `${parts.length === 3 ? `${whole}-` : ""}${parts.length === 1 ? whole : `${numerator}/${denominator}`} inch hollow`;
   if (parts.length === 1)
     return tile(
       title,
-      `${lettering(size, 26, 61, 56, 30)}<path d="M46 5v14M57 5v14" stroke="#c9fa3d" stroke-width="6"/>`,
+      `${lettering(size, 25, 54.5, 45, 25)}<path d="M43 9.5v13M54 9.5v13" stroke="#c9fa3d" stroke-width="5.6"/>`,
     );
-  const [numerator, denominator] = parts.slice(-2);
   const mixed = parts.length === 3;
-  const x = mixed ? 42 : 32;
-  const width = mixed ? 36 : 56;
-  const bar = mixed || numerator.length + denominator.length < 3 ? 18 : 27;
+  const [left, right] = mixed
+    ? [27, 52]
+    : [numerator.length > 1 ? 16 : 15.5, denominator.length > 1 ? 47 : 48];
+  const [over, under] = mixed
+    ? [15, 18]
+    : [numerator, denominator].map((figures) => (figures.length > 1 ? 27 : 22));
+  const middle = mixed ? 39 : 32;
   return tile(
     title,
-    `${mixed ? lettering(parts[0], 11, 54, 44, 17) : ""}${lettering(numerator, x, 28.5, 26, width)}<path d="M${x - bar} 32h${bar * 2}" stroke="#c9fa3d" stroke-width="4.5"/>${lettering(denominator, x, 61.5, 26, width)}`,
+    `${mixed ? lettering(whole, 10, 54.5, 45, 14) : ""}<path d="M${middle + 7.5} 9.5L${middle - 7.5} 54.5" stroke="#c9fa3d" stroke-width="5"/>${lettering(numerator, left, 36, 26.5, over)}${lettering(denominator, right, 54.5, 26.5, under)}`,
   );
 }
 

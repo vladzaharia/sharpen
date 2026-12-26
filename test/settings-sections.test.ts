@@ -6,7 +6,6 @@ import {
   SECTION_NAMES,
   SETTING_GROUP_NAMES,
   SETTINGS_STALE,
-  TEAM_SETTINGS_ON_DASHBOARD,
   TEAMS_ON_DASHBOARD,
 } from "../src/copy";
 import { computeAccess } from "../src/core/access";
@@ -440,8 +439,18 @@ describe("team and game controls that left Discord", () => {
     [3, "teams:edit", TEAMS_ON_DASHBOARD, "/teams"],
     [5, "teams:save:new", TEAMS_ON_DASHBOARD, "/teams"],
     [5, "teams:save:t1", TEAMS_ON_DASHBOARD, "/teams"],
-    [3, "tm:game:g1:settings", TEAM_SETTINGS_ON_DASHBOARD, "/teams"],
-    [5, "tm:game:g1:settings-submit", TEAM_SETTINGS_ON_DASHBOARD, "/teams"],
+    [
+      3,
+      "tm:game:g1:settings",
+      "Settings are on the dashboard. Nothing changed",
+      "/teams",
+    ],
+    [
+      5,
+      "tm:game:g1:settings-submit",
+      "Settings are on the dashboard. Nothing changed",
+      "/teams",
+    ],
   ];
   for (const who of [admin, manager, captain, player])
     it(`answer ${who.id} with the link only for a manager and store nothing`, async () => {

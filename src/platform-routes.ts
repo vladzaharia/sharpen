@@ -58,6 +58,7 @@ const WRITES = [
   "retry/posts",
   "retry/notices",
   "forget",
+  "forget-other",
   "remove-person",
   "hold",
   "release",
@@ -350,9 +351,15 @@ export async function platformRoute(
     const read = target(url.pathname);
     if (
       !read ||
-      !["", "film", "credits", "people", "forget", "remove-person"].includes(
-        read.action,
-      )
+      ![
+        "",
+        "film",
+        "credits",
+        "people",
+        "forget",
+        "forget-other",
+        "remove-person",
+      ].includes(read.action)
     )
       return notFound();
     const server = await directory.platformServer(read.guildId);
@@ -420,6 +427,14 @@ export async function platformRoute(
           (url.searchParams.get("find") ?? "").slice(0, 100),
           session.id,
         ),
+      });
+    }
+    if (read.action === "forget-other") {
+      if (server.deletedAt !== null || isReviewGuild(server.id))
+        return notFound();
+      return json({
+        csrf: session.csrf,
+        teams: await env.WORKSHOPS.getByName(server.id).platformOpposedGames(),
       });
     }
     if (read.action === "film") {
@@ -709,6 +724,24 @@ export async function platformRoute(
     });
     if (result.refused === "name") return refused("Type their name.");
     if (result.refused === "changed") return numbersMoved();
+    return json(result);
+  }
+  if (action === "forget-other") {
+    if (isReviewGuild(guildId)) return notFound();
+    const number = body?.number;
+    if (
+      typeof body?.teamId !== "string" ||
+      typeof body.game !== "string" ||
+      typeof number !== "number"
+    )
+      return refused("Choose a game and a number.");
+    if (body.typed !== String(number)) return refused("Type the number.");
+    const result = await workshop.platformForgetOther(
+      body.teamId,
+      body.game,
+      number,
+      session.id,
+    );
     return json(result);
   }
   // A pause and a remove need the server's name, as the dialog asks for it.

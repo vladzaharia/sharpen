@@ -5,6 +5,8 @@ import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
 
 export const processorSlots = 2;
+/** How long a finished review has to be taken, past the job's time if need be. */
+export const handInWindow = 600_000;
 export type RecordingQuote = {
   state: "recording";
   key: string;
@@ -129,7 +131,7 @@ export class HoneCoordinator extends DurableObject<Env> {
       Object.fromEntries(waiting.filter(([key]) => key !== token)),
     );
     // Outlive a stopped runner and its last container inactivity window.
-    leases[token] = { until: deadline + 120000, recording };
+    leases[token] = { until: deadline + handInWindow + 120000, recording };
     this.ctx.storage.sql.exec("DELETE FROM blocks WHERE expires<=?", now);
     kv.put("leases", leases);
     return true;

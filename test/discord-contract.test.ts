@@ -19,6 +19,7 @@ import {
   interaction,
   nextId,
   registeredHandle,
+  shown,
   userId,
   workshop,
 } from "./helpers";
@@ -72,7 +73,11 @@ describe("rich empty states, errors, and request controls", () => {
       }),
     )) as unknown as { type: number; data: Message };
     if (custom_id === "hollows:configure") expect(result.type).toBe(9);
-    else {
+    else if (custom_id === "sharpen:stats:overview") {
+      // The statistics are drawn after the press: a private answer first.
+      expect(result).toEqual({ type: 5, data: { flags: 64 } });
+      expectRich(((await shown(result)) as { data: Message }).data);
+    } else {
       expect(result.type).toBe(4);
       expectRich(result.data);
     }
@@ -162,11 +167,10 @@ describe("rich empty states, errors, and request controls", () => {
       data: { custom_id: "sharpen:stats:member", values: [userId] },
     });
     if (input.member) input.member.permissions = "32";
-    const result = (await registeredHandle(input)) as unknown as {
-      type: number;
-      data: Message;
-    };
-    expect(result.type).toBe(7);
+    const answer = await registeredHandle(input);
+    // Answered in place first and filled in after.
+    expect(answer).toEqual({ type: 6 });
+    const result = (await shown(answer)) as { data: Message };
     expectRich(result.data);
     expect(JSON.stringify(result)).toContain('"type":5');
     expect(JSON.stringify(result)).toContain("No sharpenings yet");
@@ -242,7 +246,7 @@ describe("emoji carry meaning", () => {
       "sharpen:cancel:s": "cancel",
       "sharpen:close:s": "cancel",
       "sharpen:confirm-close:s": "cancel",
-      "hollows:withdraw:radius-1_2": "cancel",
+      "hollows:withdraw:radius-1_2": "undo",
       "sharpen:confirm-hollow:p": "reserved",
       "sharpen:finish-confirm:p": null,
       "hollows:usage:radius-1_2": null,

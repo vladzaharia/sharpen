@@ -70,8 +70,10 @@ describe("From film over a season", () => {
     expect(state.keys.at(-1)).toContain("gameday");
   });
 
-  it("opens no moments", () => {
-    expect(draw(answer("player", 5))).not.toContain("aria-pressed");
+  it("shows the six with no spread under them", () => {
+    const html = draw(answer("player", 5));
+    expect(html.match(/<small>/g)).toHaveLength(6);
+    expect(html).not.toContain("In each game");
   });
 
   it("is not there with fewer than two games", () => {

@@ -1,113 +1,14 @@
-import { type CSSProperties, useState } from "react";
+import type { CSSProperties } from "react";
 import { ICE } from "../../../packages/ui/src/ice";
-import { Metric } from "../../../packages/ui/src/metrics";
 import { Plate } from "../../../packages/ui/src/plate";
 import { ListRow, RowList } from "../../../packages/ui/src/rows";
 import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { FilmStyles } from "../../apps/hone/film/styles";
 import { Ice } from "../../apps/hone/replay/ice-map";
 import rink from "../../apps/hone/replay/rink.css?url";
-import { Task } from "../../shell/side";
 import type { Figure } from "./figures";
 
-/**
- * The six numbers from film, and the way to the rest. With `select` a number that has moments opens them;
- * without it every number is plain text.
- */
-export function FigureTiles({
-  six,
-  rest,
-  pressed,
-  select,
-}: {
-  six: Figure[];
-  rest: Figure[];
-  /** The number whose moments are shown. */
-  pressed?: string;
-  select?: (id: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  // The dots have no room in the six, so they are in the side as well.
-  const more = [...six.filter((figure) => figure.counts), ...rest];
-  return (
-    <>
-      <ul className="parts-figures__six">
-        {six.map((figure) => (
-          <li key={figure.id}>
-            <Tile
-              figure={figure}
-              pressed={pressed === figure.id}
-              select={select}
-            />
-          </li>
-        ))}
-      </ul>
-      {more.length > 0 && (
-        <button
-          type="button"
-          className="parts-figures__all"
-          aria-haspopup="dialog"
-          onClick={() => setOpen(true)}
-        >
-          All figures
-        </button>
-      )}
-      {open && more.length > 0 && (
-        <Task title="All figures" paint="plus" onClose={() => setOpen(false)}>
-          <AllFigures
-            figures={more}
-            select={
-              select &&
-              ((id) => {
-                setOpen(false);
-                select(id);
-              })
-            }
-          />
-        </Task>
-      )}
-    </>
-  );
-}
-
-function Tile({
-  figure,
-  pressed,
-  select,
-}: {
-  figure: Figure;
-  pressed: boolean;
-  select?: (id: string) => void;
-}) {
-  // Several values do not fit a tile: the first leads, the rest follow.
-  const [lead = figure.text, ...others] = figure.parts ?? [];
-  const metric = (
-    <Metric
-      label={figure.name}
-      value={figure.value}
-      missing={figure.text}
-      formatValue={() => lead}
-    >
-      {(figure.range || others.length > 0) && (
-        <small>{figure.range ?? others.join(", ")}</small>
-      )}
-    </Metric>
-  );
-  if (!figure.moments || !select)
-    return <div className="parts-figures__cell">{metric}</div>;
-  return (
-    <button
-      type="button"
-      className="parts-figures__cell"
-      data-figure={figure.id}
-      aria-pressed={pressed}
-      onClick={() => select(figure.id)}
-    >
-      {metric}
-    </button>
-  );
-}
-
+/** Every number with what it is made of. With `select` a number that has moments opens them. */
 export function AllFigures({
   figures,
   select,
@@ -123,18 +24,16 @@ export function AllFigures({
           <>
             <span>{figure.name}</span>
             <span data-missing={figure.value === null || undefined}>
-              {!figure.bands &&
-                !figure.mates &&
-                (figure.parts ?? [figure.text]).map((part) => (
-                  <b key={part}>{part}</b>
-                ))}
+              <b>{figure.text}</b>
               {figure.range && <small>{figure.range}</small>}
             </span>
           </>
         );
         return (
           <li key={figure.id}>
-            {figure.moments && select ? (
+            {figure.bands || figure.mates ? (
+              <h3 className="parts-figures__head">{figure.name}</h3>
+            ) : figure.moments && select ? (
               <button
                 type="button"
                 className="parts-figures__row"

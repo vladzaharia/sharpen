@@ -108,7 +108,6 @@ function playersView(
             ),
           ]
         : []),
-      ...(rest > 0 ? [text(captainWords.namesFit(PAGE))] : []),
       row(
         rest > 0
           ? [
@@ -155,6 +154,7 @@ function oneView(
           ? [
               press("removeit", gid(gameId, `player-remove:${personId}`), {
                 label: words.takeOff,
+                look: "plain",
               }),
               everyone(teamId, gameId),
             ]

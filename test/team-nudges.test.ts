@@ -21,11 +21,10 @@ import {
   type DmGame,
   movedMessage,
 } from "../src/team/dm-messages";
-import { nextGame } from "../src/team/game-discord";
 import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
-import { nightMessage } from "../src/team/night-dm";
+import { nightMessage, planOf } from "../src/team/night-dm";
 import {
   forgetUnsent,
   gameDayDueAt,
@@ -1077,14 +1076,6 @@ describe("DM answer buttons", () => {
       expect(reply, subject).toContain("1st on the waitlist");
       expect(reply, subject).not.toContain("You're in");
     }
-    const next = await inServer((_, sql) =>
-      nextGame(sql, "t1", {
-        id: pa.discord,
-        roles: [role],
-      } as Parameters<typeof nextGame>[2]),
-    );
-    expect(text(next?.lines)).toContain("1st on the waitlist");
-    expect(text(next?.lines)).not.toContain("You're in");
     for (const message of [
       movedMessage(dmGame, "1", true, {
         status: "in",
@@ -1860,6 +1851,32 @@ describe("moves and cancellations", () => {
     const cancelled = `game:${off}:cancelled:1:${guest.discord}`;
     expect(await mine()).toContain(cancelled);
     expect(await ready(cancelled)).toBe("send");
+  });
+
+  it("names the team's next game under a cancelled one to a player, never to a sub", async () => {
+    await seed();
+    const off = await game(GAME);
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET opponent = 'Northshore' WHERE id = ?", off),
+    );
+    const later = await game(GAME + 7 * 86400);
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET opponent = 'Fog Hawks' WHERE id = ?", later),
+    );
+    await answer(off, pb.id, "in");
+    await subIn(off);
+    await callOff(off);
+    const said = async (who: { discord: string }) => {
+      const id = `game:${off}:cancelled:1:${who.discord}`;
+      expect(
+        await inServer((core) => noticeReady(core, id, AFTER * 1000)),
+      ).toBe("send");
+      return messageOf(id);
+    };
+    expect(await said(pb)).toContain("Fog Hawks");
+    const sub = await said(guest);
+    expect(sub).toContain("Northshore");
+    expect(sub).not.toContain("Fog Hawks");
   });
 
   const held = (id: string) =>
@@ -2682,25 +2699,19 @@ describe("games to answer, all in one message", () => {
 describe("his night at practice", () => {
   const starts = utc("2030-01-02T04:15:00Z");
   let id = "";
+  const practice = () =>
+    ({
+      id,
+      team_id: "t1",
+      team_name: "Owls",
+      kind: "practice",
+      starts_at: starts,
+      time_zone: "America/Los_Angeles",
+      rink: "Harbor Ice, Rink 1",
+      opponent: "",
+    }) as DmGame;
   const read = () =>
-    inServer((core) =>
-      text(
-        nightMessage(
-          core,
-          {
-            id,
-            team_id: "t1",
-            team_name: "Owls",
-            kind: "practice",
-            starts_at: starts,
-            time_zone: "America/Los_Angeles",
-            rink: "Harbor Ice, Rink 1",
-            opponent: "",
-          } as DmGame,
-          pa.id,
-        ),
-      ),
-    );
+    inServer((core) => text(nightMessage(core, practice(), pa.id)));
 
   it("names the rink, and a Captain's plan only when one is set", async () => {
     await seed();
@@ -2721,7 +2732,12 @@ describe("his night at practice", () => {
     const said = await read();
     expect(said).toContain("Kim's plan");
     expect(said).toMatch(/\d+ minutes/);
-    expect(said).toContain("section=shared");
+    // The plan opens from More, so the evening's answers stay on one line.
+    expect(said).not.toContain("section=shared");
+    expect(said).toContain(`${id}:more`);
+    expect(
+      JSON.stringify(await inServer((core) => planOf(core, practice(), pa.id))),
+    ).toContain("section=shared");
   });
 });
 

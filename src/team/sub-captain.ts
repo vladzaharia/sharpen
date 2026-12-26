@@ -1,7 +1,7 @@
 /** What the Captain or Alternate who asked reads: one message of an ask, edited as it goes. */
 
 import { firstYes, REQUEST_OUT_OF_DATE, SPOT_TAKEN } from "../copy";
-import { gameDateTime } from "../core/game-clock";
+import { clock, gameDateTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { gameRinkPath } from "../core/rink-guides";
@@ -13,13 +13,16 @@ import {
   pick,
   press,
   sentence,
+  ticket,
 } from "../discord/parts";
 import { webUrl } from "../discord-layout";
 import { InputError } from "../errors";
-import { nameOf } from "../people/facts";
-import { gamePicture } from "../pictures/game";
+import { nameOf, namesOf, numberOf } from "../people/facts";
+import { gamePicture, yoursPicture } from "../pictures/game";
+import { orWords } from "../pictures/post";
 import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
+import type { CardGame } from "./card";
 import type { TeamHandler } from "./discord";
 import { queueAnsweredFor } from "./nudges";
 import { personOf } from "./positions";
@@ -39,6 +42,7 @@ import {
 import { dmId } from "./sub-messages";
 import { allowed, askable, codeFor, values } from "./subs-discord";
 import { redrawn } from "./ticket/answers";
+import { faceOf } from "./ticket/night";
 import { dayClock } from "./ticket/times";
 import { benchCount } from "./waitlist";
 
@@ -231,8 +235,23 @@ export function captainView(core: Core, askId: string): Message | undefined {
       .filter((one) => one.state === "taken" && one.asked_at !== null)
       .map((one) => name(first(core, one.person_id)));
     const one = still.length === 1;
-    return sentence({
-      mark: "complete",
+    const filled = orWords(() =>
+      goalie
+        ? faceOf(
+            core,
+            game as unknown as CardGame,
+            "filled",
+            `${first(core, yes.person_id)} is in`,
+            "",
+          )
+        : yoursPicture(core, game, {
+            who: namesOf(sql, [yes.person_id]).get(yes.person_id) ?? "",
+            number: numberOf(sql, yes.person_id, game.team_id) || undefined,
+            word: `${first(core, yes.person_id)} is in`,
+          }),
+    );
+    return ticket({
+      face: filled,
       say: `${team}: ${playing}`,
       note: still.length
         ? yes.answered_by
@@ -252,7 +271,7 @@ export function captainView(core: Core, askId: string): Message | undefined {
     const until = Math.max(...asked.map((one) => one.until ?? 0));
     const verb = who.length === 1 ? "is" : "are";
     return alert({
-      say: `${team}: ${list(who)} ${verb} asked${until ? ` until <t:${until}:t>` : ""}`,
+      say: `${team}: ${list(who)} ${verb} asked${until ? ` until ${clock(until, game.time_zone, "context")}` : ""}`,
       note: underAsked(core, ask, night, who.length),
       facts: otherNames.length
         ? [[goalie ? "pos_g" : "people", "Also free", list(otherNames)]]
@@ -295,24 +314,27 @@ export function captainView(core: Core, askId: string): Message | undefined {
   const offered = offer.map((one) => name(first(core, one.personId)));
   const spec = goalie ? undefined : gamePicture(core, game);
   const skaters = benchCount(sql, game.id).skaters.in;
+  const opening = `${team}: ${
+    goalie || playing
+      ? said
+      : `${skaters === 1 ? "1 skater" : `${skaters} skaters`} for ${night}`
+  }`;
+  const theyAre = `${list(offered)} ${offered.length === 1 ? "is" : "are"} free`;
+  // Who is free reads in the first line while that stays short.
+  const fits = `${opening}. ${theyAre}. Ask them?`.length <= 60;
   return alert({
     face: spec && {
       face: "hole",
       alt: spec.alt,
       data: { ...spec.data, seat: "skater" },
     },
-    say: `${team}: ${
-      goalie || playing
-        ? said
-        : `${skaters === 1 ? "1 skater" : `${skaters} skaters`} for ${night}`
-    }`,
-    note: [
-      ...(under ? [under] : []),
-      `${list(offered)} ${offered.length === 1 ? "is" : "are"} free. Ask ${
-        goalie ? "him" : "them"
-      }?`,
-      ...(offered.length > 1 ? ["The first yes plays"] : []),
-    ].join("\n"),
+    say: fits ? `${opening}. ${theyAre}. Ask them?` : `${opening}. Ask them?`,
+    note:
+      [
+        ...(under ? [under] : []),
+        ...(fits ? [] : [theyAre]),
+        ...(offered.length > 1 ? ["The first yes plays"] : []),
+      ].join("\n") || undefined,
     buttons: [
       press("ask", to("cap-next", ...offer.map((one) => ref(one.personId))), {
         label:
@@ -356,7 +378,7 @@ function choose(core: Core, ask: Ask, discordId: string): Message {
         [
           partly(core, ask, night),
           who.length &&
-            `${list(who)} ${who.length === 1 ? "is" : "are"} asked${until ? ` until <t:${until}:t>` : ""}. The ${firstYes(left)}`,
+            `${list(who)} ${who.length === 1 ? "is" : "are"} asked${until ? ` until ${clock(until, game.time_zone)}` : ""}. The ${firstYes(left)}`,
         ]
           .filter(Boolean)
           .join("\n") || undefined,

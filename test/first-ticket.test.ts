@@ -4,7 +4,7 @@ import { CHANNELS, club, game } from "./scenes/club";
 import { brokenMode } from "./team-stub";
 
 describe.skipIf(brokenMode)("The first ticket of a team", () => {
-  it("alone says that reminders come, and keeps saying it", async () => {
+  it("has no more than four buttons and three lines, like every other", async () => {
     let seen: string[] = [];
     await stored(
       club(
@@ -27,8 +27,14 @@ describe.skipIf(brokenMode)("The first ticket of a team", () => {
       },
     ).build();
     expect(seen).toHaveLength(2);
-    const told = seen.filter((message) => message.includes("Reminders come"));
-    expect(told).toHaveLength(1);
-    expect(told[0]).toContain("tm:me:-:reminders");
+    for (const ticket of seen) {
+      const { components } = JSON.parse(ticket) as {
+        components: { type: number; components?: unknown[] }[];
+      };
+      const rows = components.filter((part) => part.type === 1);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.components?.length).toBeLessThanOrEqual(4);
+      expect(ticket).not.toContain("tm:me:-:reminders");
+    }
   });
 });

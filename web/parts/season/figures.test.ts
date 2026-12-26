@@ -157,6 +157,12 @@ describe("the film's numbers", () => {
     expect([all[0]?.range, all[3]?.range]).toEqual(["12 to 15", "1.9 to 3.1"]);
   });
 
+  it("says a length and a width as one number with one unit", () => {
+    const [shape] = readFigures([row("long_wide", [62.2, 33.8])]);
+    expect(shape?.text).toBe("62 by 34 ft");
+    expect(shape?.range).toBeUndefined();
+  });
+
   it("names the five teammates with the longest time together", () => {
     const rows = [200, 360, 100, 240, 300, 130].map((seconds, i) =>
       row("together", seconds, {

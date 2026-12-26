@@ -1,5 +1,10 @@
-import { DUTY_NAMES, POSITION_NAMES, SUB_REQUEST_WORDS } from "../copy";
-import { clock, shortDay } from "../core/game-clock";
+import {
+  counted,
+  DUTY_NAMES,
+  POSITION_NAMES,
+  SUB_REQUEST_WORDS,
+} from "../copy";
+import { clock, dayLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { subWindows } from "../core/sub-window";
 import {
@@ -16,6 +21,8 @@ import { escapeMarkdown } from "../discord-layout";
 import { privateReply } from "../discord-ui";
 import { positionEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { dutyPicture } from "../pictures/team";
+import { type CardGame, GAME_SQL } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import {
@@ -23,7 +30,9 @@ import {
   type Duty,
   dutiesOn,
   dutyOptIns,
+  dutyTurns,
   saveDutyOptIns,
+  seasonOf,
 } from "./duties";
 import { standing } from "./game-discord";
 import {
@@ -69,11 +78,20 @@ const listed = (words: readonly string[]) =>
 /** Teams in one message: Discord allows 40 components, and each team takes 3. */
 const TEAMS_PER_PAGE = 8;
 
+const cardGame = (sql: TeamContext["core"]["storage"]["sql"], gameId: string) =>
+  sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, gameId).one();
+
 /** The next duty the player has on a game, when they have one. */
 const turn = (sql: TeamContext["core"]["storage"]["sql"], personId: string) =>
   sql
-    .exec<{ duty: Duty; starts_at: number }>(
-      "SELECT d.duty, g.starts_at FROM game_duties d JOIN games g ON g.id = d.game_id WHERE d.person_id = ? AND d.skipped = 0 AND g.status = 'scheduled' AND g.starts_at > ? ORDER BY g.starts_at, d.duty LIMIT 1",
+    .exec<{
+      duty: Duty;
+      game_id: string;
+      team_id: string;
+      starts_at: number;
+      time_zone: string;
+    }>(
+      "SELECT d.duty, d.game_id, g.team_id, g.starts_at, g.time_zone FROM game_duties d JOIN games g ON g.id = d.game_id WHERE d.person_id = ? AND d.skipped = 0 AND g.status = 'scheduled' AND g.archived_at IS NULL AND g.starts_at > ? ORDER BY g.starts_at, d.duty LIMIT 1",
       personId,
       nowSeconds(),
     )
@@ -95,17 +113,52 @@ function dutiesView(context: TeamContext, seat: Seat, page = 0, done?: string) {
     [...held.values()].some((duties) => duties.includes(duty)),
   ).map((duty) => DUTY_NAMES[duty].toLowerCase());
   const next = turn(sql, seat.personId);
+  // The ticket says which duty and when; the words, how often.
+  const times = next
+    ? (dutyTurns(sql, next.team_id, {
+        duty: next.duty,
+        season: seasonOf(sql, next.game_id) ?? undefined,
+      }).get(seat.personId)?.turns ?? 0)
+    : 0;
+  const picture =
+    next &&
+    dutyPicture(
+      context.core,
+      cardGame(sql, next.game_id),
+      next.duty,
+      seat.personId,
+    );
   const to = (go: number, way: "newer" | "older") =>
     press(way, idOf(context, "duties", String(go)), {
       label: way === "newer" ? "Previous teams" : "More teams",
     });
   return view({
     ...(done && { done }),
+    ...(picture && { picture }),
     body: [
+      // In words too: a picture may not be drawn, or not be shown.
+      ...(next
+        ? [
+            text(
+              fact(
+                "calendar",
+                "Your turn",
+                `${dayLabel(next.starts_at, nowSeconds(), next.time_zone)}, ${DUTY_NAMES[next.duty].toLowerCase()}`,
+              ),
+            ),
+          ]
+        : []),
       text(
-        chosen.length
-          ? `### Captains can give you ${listed(chosen)}`
-          : "### Captains give you no duties",
+        [
+          chosen.length
+            ? `### Your turns: ${listed(chosen)}`
+            : "### No turns for you",
+          next &&
+            times > 0 &&
+            `${DUTY_NAMES[next.duty]}: ${counted(times, "time")} this season`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
       ),
       ...teams
         .slice(at * TEAMS_PER_PAGE, (at + 1) * TEAMS_PER_PAGE)
@@ -132,17 +185,6 @@ function dutiesView(context: TeamContext, seat: Seat, page = 0, done?: string) {
             ),
           ];
         }),
-      ...(next
-        ? [
-            text(
-              fact(
-                "calendar",
-                "Your turn",
-                `${shortDay(next.starts_at, "America/Los_Angeles")}, ${DUTY_NAMES[next.duty].toLowerCase()}`,
-              ),
-            ),
-          ]
-        : []),
       ...(pages > 1
         ? [
             row(

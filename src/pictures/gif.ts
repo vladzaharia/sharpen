@@ -1,11 +1,17 @@
 // The moving win: the score from the first frame, then the stub torn off. A GIF
 // that plays once, written here from raw frames.
 
-/** How far the stub is torn in each frame, and how long it stands in hundredths of a second. */
-export const TEAR_FRAMES: readonly { at: number; delay: number }[] = Array.from(
-  { length: 11 },
-  (_, i) => ({ at: 1 - (1 - i / 10) ** 3, delay: i ? 6 : 40 }),
-);
+/**
+ * How far the stub is torn in each frame, and how long it stands in hundredths of a second.
+ * The first is the torn ticket too: a phone that shows no motion shows only that one.
+ */
+export const TEAR_FRAMES: readonly { at: number; delay: number }[] = [
+  { at: 1, delay: 2 },
+  ...Array.from({ length: 11 }, (_, i) => ({
+    at: 1 - (1 - i / 10) ** 3,
+    delay: i ? 6 : 40,
+  })),
+];
 
 export type Frame = { pixels: Uint8Array; delay: number };
 

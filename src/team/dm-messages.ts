@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import {
   CONFIRM_IN,
   counted,
+  DUTY_NAMES,
   NO_PUBLISHED_SPOT,
   PHONE_CHANGE_IT,
   PHONE_CLEARED,
@@ -11,12 +12,10 @@ import {
   PHONE_SAVED_YOURS,
   PHONE_SET_TITLE,
   PHONE_WHO,
-  TEST_DM,
   testDmWait,
   yesWords,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { dayAndTime as gameDayAndTime } from "../core/game-clock";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
   type Buttons,
@@ -29,15 +28,16 @@ import {
   type Thumb,
   ticket,
 } from "../discord/parts";
-import { escapeMarkdown, keepOrder, webUrl } from "../discord-layout";
 import {
-  componentEmoji,
-  type EmojiName,
-  lineEmoji,
-  pairEmoji,
-  textEmoji,
-} from "../emojis";
+  escapeMarkdown,
+  keepOrder,
+  webUrl,
+  withoutEmoji,
+} from "../discord-layout";
+import { type EmojiName, lineEmoji, pairEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { pictured } from "../pictures/attach";
+import { PICTURE_FILE, type PictureSpec } from "../pictures/spec";
 import type { Message, MessageRows } from "../protocol";
 import { capital, dayAndTime } from "../sharpening/words";
 import type { Answer, AnswerRow } from "./availability";
@@ -49,6 +49,7 @@ import { reminderIds } from "./reminders";
 import type { TeamRoom } from "./rink/room";
 import { roomEntry } from "./rink/room-controls";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
+import { wordsAlone } from "./ticket/buttons";
 import { movedTo, movedWords, offWords } from "./ticket/changed";
 import {
   clock,
@@ -57,6 +58,7 @@ import {
   sameEvening,
   weekday,
 } from "./ticket/times";
+import { gameWords, kitFact } from "./ticket/week";
 
 /** A game as the player DMs read it. */
 export type DmGame = CardGame & { locker_room: string };
@@ -66,9 +68,6 @@ const STATES: Record<Answer, [EmojiName, string]> = {
   maybe: ["answer_maybe", "You said Maybe"],
   out: ["answer_out", "You're out"],
 };
-
-const _GREY = 0x747f8d;
-const _AMBER = 0xdb8e3c;
 
 export const dmId = (guildId: string, subject: string, action: string) =>
   `tm:dm:${guildId}:${subject}:${action}`;
@@ -81,13 +80,12 @@ const cardLink = (url: string | undefined): MessageRows =>
         {
           type: 1,
           components: [
-            {
+            withoutEmoji({
               type: 2,
               style: 5,
-              label: "Game card",
+              label: "Open the game",
               url,
-              emoji: componentEmoji("game"),
-            },
+            }),
           ],
         },
       ]
@@ -253,12 +251,12 @@ export const remindersButton = (guildId: string): MessageRows[number] => ({
   ],
 });
 
-/** My Games, for the DMs that lead the player to their games. */
+/** Next, for the DMs that lead the player to their games. */
 const myGamesButton = (guildId: string) =>
   ({
     type: 2,
     style: 2,
-    label: "My games",
+    label: "Next",
     custom_id: myGamesId({ dm: true, guildId }),
   }) as const;
 
@@ -309,8 +307,7 @@ function stateOf(
 /** The Test DM (design 8.8): what a player gets after asking whether DMs reach them. */
 export function testDmMessage(guildId: string): Message {
   return sentence({
-    say: TEST_DM,
-    note: "DMs from your teams reach you here",
+    say: "Messages from your teams reach you here",
     more: rowsOfFour(
       keepOrder([
         {
@@ -360,7 +357,7 @@ export function spotLine(
         ? `${icon("goalie_start")}You're ${now}the starting goalie`
         : `${icon("pos_g")}You're ${now}the backup goalie`;
     case "spare":
-      return `${icon("roster_spare")}You're ${now}a spare`;
+      return `${icon("roster_spare")}You're ${now}a spare, not on a line yet`;
     case "unplaced":
       return awaiting;
     case "scratch":
@@ -388,11 +385,7 @@ export function answeredForMessage(
   const day = weekday(game.starts_at, game.time_zone);
   const answers = guest
     ? guest.noted && status !== "out"
-      ? [
-          press("drop", dmId(guildId, guest.askId, "sub-decline"), {
-            label: "Can't",
-          }),
-        ]
+      ? [press("cant", dmId(guildId, guest.askId, "sub-decline"))]
       : []
     : (["in", "maybe", "out"] as const)
         .filter((action) => action !== status)
@@ -423,7 +416,7 @@ export function movedUpMessage(
   guildId: string,
   spot?: Spot,
   room?: TeamRoom,
-  thumb?: Thumb,
+  face?: PictureSpec,
 ): Message {
   const [entry] = room ? roomEntry(game, guildId, true) : [];
   // The guide opens where it does on the ticket. A rink without one keeps its room.
@@ -433,26 +426,15 @@ export function movedUpMessage(
       ? press("guide", String(entry.custom_id), { label: "Rink & room" })
       : undefined;
   const out = press("drop", dmId(guildId, game.id, "out"));
-  const kit = [
-    game.rink.trim() && name(game.rink.trim()),
-    game.jersey === "dark" || game.jersey === "light"
-      ? `${game.jersey} jersey`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
-  return stubs({
+  return ticket({
+    face,
     say: `${name(cut(game.team_name, 20))}: a spot opened. You are in ${dayClock(game.starts_at, game.time_zone)}`,
-    items: [
-      {
-        say: `${name(game.team_name)} ${game.opponent ? `vs ${name(game.opponent)}` : versus(game)}`,
-        note: [kit, spot !== undefined && spotLine(spot)]
-          .filter(Boolean)
-          .join("\n"),
-        ...(thumb && { thumb }),
-      },
-    ],
-    buttons: place ? [out, place] : [out],
+    // Without its picture the message still says which game.
+    note: face
+      ? undefined
+      : `${name(game.team_name)} ${game.opponent ? `vs ${name(game.opponent)}` : versus(game)}`,
+    facts: [kitFact(game, !face), spot !== undefined && spotLine(spot)],
+    buttons: wordsAlone(place ? [out, place] : [out]),
   });
 }
 
@@ -473,6 +455,7 @@ export function dutyMessage(
   duty: Duty,
   /** What became of the duty after a press: the DM keeps the game and shows this in place of the offer. */
   outcome?: string,
+  face?: PictureSpec,
 ): Message {
   const team = name(cut(game.team_name, 20));
   const when = dayClock(game.starts_at, game.time_zone);
@@ -483,18 +466,21 @@ export function dutyMessage(
         press("calendar", meId({ dm: true, guildId }, "-", "calendar")),
       ],
     });
-  return sentence({
-    mark: `duty_${duty}`,
-    say: `${team}: ${DUTY_YOURS[duty].replace(/^./, (c) => c.toLowerCase())} ${when}`,
-    buttons: [
-      {
-        type: 2,
-        style: 2,
-        label: "Can't do it",
-        custom_id: dmId(guildId, withKind("du", game.id), dutyDmAction(duty)),
-      },
-    ],
-  });
+  return pictured(
+    sentence({
+      ...(!face && { mark: `duty_${duty}` as const }),
+      say: `${team}: ${DUTY_YOURS[duty].replace(/^./, (c) => c.toLowerCase())} ${when}`,
+      buttons: [
+        {
+          type: 2,
+          style: 2,
+          label: `Can't do ${DUTY_NAMES[duty].toLowerCase()}`,
+          custom_id: dmId(guildId, withKind("du", game.id), dutyDmAction(duty)),
+        },
+      ],
+    }),
+    face,
+  );
 }
 
 /** The action of a duty's Can't do it in the DM: the duty rides in it, as the id has room for no more. */
@@ -515,13 +501,26 @@ const calendarButton = (guildId: string) =>
 export function cancelledMessage(
   game: DmGame,
   guildId: string,
+  face?: PictureSpec,
+  next?: CardGame,
   now = Math.floor(Date.now() / 1000),
 ): Message {
-  return sentence({
-    mark: game.status === "postponed" ? undefined : "game_cancelled",
+  const said = {
     say: owned(game.team_name, offWords(game, now)),
-    buttons: [[calendarButton(guildId)]],
-  });
+    buttons: [[calendarButton(guildId)]] as const,
+  };
+  const after = next && gameWords(next);
+  return face
+    ? ticket({
+        face,
+        ...said,
+        facts: [after ? ["calendar", "Next game", after] : false],
+      })
+    : sentence({
+        mark: game.status === "postponed" ? undefined : "game_cancelled",
+        ...said,
+        note: after && `Next game: ${after}`,
+      });
 }
 
 /** What the Moved DM knows of the player: their answer, and whether a date change still waits for it. */
@@ -545,6 +544,8 @@ export function movedMessage(
   notedBy?: string,
   /** Where it was, when it is the rink that changed. */
   rinkWas?: string,
+  /** The game with its change across it. */
+  face?: PictureSpec,
 ): Message {
   const kind = reask ? "mr" : "mv";
   const answered = reask && mine !== null && !mine.reconfirm;
@@ -561,7 +562,7 @@ export function movedMessage(
     );
   const own = (action: "sub-accept" | "sub-decline", label: string) =>
     press(
-      action === "sub-accept" ? "in" : "out",
+      action === "sub-accept" ? "in" : "cant",
       dmId(guildId, askId ?? "", action),
       { label, look: "plain" },
     );
@@ -602,8 +603,7 @@ export function movedMessage(
           : mine?.status === "out"
             ? "You are out"
             : `You are ${mine?.status === "maybe" ? "maybe" : "in"} until you say otherwise`;
-  return sentence({
-    mark: "game_moved",
+  const said = {
     say: owned(game.team_name, movedWords(game, was, rinkWas)),
     note: [before, standing].filter(Boolean).join(". "),
     buttons: [
@@ -611,8 +611,11 @@ export function movedMessage(
         ...choices,
         ...(askId ? [] : [calendarButton(guildId)]),
       ] as unknown as Buttons,
-    ],
-  });
+    ] as const,
+  };
+  return face
+    ? ticket({ face, ...said })
+    : sentence({ mark: "game_moved", ...said });
 }
 
 /** One game of the Games moved DM: the game as it is now, and what the player said. */
@@ -621,6 +624,8 @@ export type MovedLine = {
   was: number;
   to: number;
   thumb?: Thumb;
+  /** The opponent's letters, where it has no logo. */
+  crest?: PictureSpec;
   status?: Answer;
   /** The game went to another date, so it is asked again. */
   dated?: boolean;
@@ -630,6 +635,9 @@ export type MovedLine = {
 export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
   const teams = new Set(moves.map(({ game }) => game.team_name));
   const team = teams.size === 1 ? moves[0]?.game.team_name : undefined;
+  // A message carries one drawn picture, so the letters stand only where a single club has no logo.
+  const bare = moves.slice(0, 5).filter((one) => !one.thumb);
+  const crest = bare.length === 1 ? bare[0]?.crest : undefined;
   const items = moves.slice(0, 5).map(({ game, was, thumb, status, dated }) => {
     const off = game.status !== "scheduled";
     const day = weekday(game.starts_at, game.time_zone);
@@ -643,7 +651,12 @@ export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
         : was === game.starts_at
           ? undefined
           : `Was ${sameEvening(was, game.starts_at, game.time_zone) ? clock(was, game.time_zone) : dateClock(was, game.time_zone)}`,
-      thumb,
+      thumb:
+        thumb ??
+        (crest && {
+          url: `attachment://${PICTURE_FILE}`,
+          description: crest.alt,
+        }),
       buttons: off
         ? undefined
         : [
@@ -658,7 +671,7 @@ export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
     };
   });
   const moved = moves.filter(({ game }) => game.status === "scheduled").length;
-  return stubs({
+  const said = stubs({
     say: owned(
       team,
       `${counted(moves.length, "game")} ${moved === moves.length ? "moved" : "changed"}`,
@@ -675,13 +688,14 @@ export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
         ...(moves.length > items.length
           ? [
               press("next", myGamesId({ dm: true, guildId }), {
-                label: "My games",
+                label: "Next",
               }),
             ]
           : []),
       ] as unknown as Buttons,
     ],
   });
+  return crest ? { ...said, pictures: [crest] } : said;
 }
 
 /**
@@ -701,10 +715,8 @@ export function lineupChangedMessage(
   const out = mine?.status === "out";
   const id = (action: string) => dmId(guildId, withKind("lc", game.id), action);
   return ticket({
-    say: `${textEmoji("lineup_published")} Lineup changed`,
+    say: `${escapeMarkdown(game.team_name)}: the lines changed for ${today ? `today, ${clock(game.starts_at, game.time_zone)}` : dayClock(game.starts_at, game.time_zone)}`,
     facts: [
-      // One line names the game and its day and time.
-      `${textEmoji(today ? "game_day" : "game")} ${gameName(game)} · ${today ? `Today, ${clock(game.starts_at, game.time_zone)}` : gameDayAndTime(game.starts_at, null, game.time_zone)}`,
       spotLine(spot, true),
       // The row's heading repeats the spot line; keep the partners under it.
       ...(row?.includes("\n") ? [row.slice(row.indexOf("\n") + 1)] : []),

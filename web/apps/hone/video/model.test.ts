@@ -38,7 +38,6 @@ const options: VideoOptions = {
   month: "2026-12",
   enabled: true,
   used: usage,
-  remaining: { downloads: 6, downloadMinutes: 180, footageMinutes: 240 },
   upload: true,
   livebarn: true,
   colors,

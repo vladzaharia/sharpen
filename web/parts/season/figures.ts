@@ -23,8 +23,6 @@ export type Figure = {
   /** The value in words, or what stands in its place. */
   text: string;
   range?: string;
-  /** Parts of a number with several. */
-  parts?: string[];
   counts?: number[];
   /** Time at each speed, slowest first. */
   bands?: [band: string, share: string][];
@@ -57,9 +55,8 @@ function written(unit: string, value: number, by = value): [string, string] {
     case "share":
       return [String(Math.round(value * 100)), "%"];
     case "feet":
-      return [String(Math.round(value)), " ft"];
     case "feet a minute":
-      return [String(Math.round(value)), " ft/min"];
+      return [Math.round(value).toLocaleString("en-US"), " ft"];
     case "feet a second":
       return [tidy(value * MPH), " mph"];
     default:
@@ -153,11 +150,9 @@ export function readFigures(shown: Shown[]): Figure[] {
       const text = bands.map((band) => band.join(" ")).join(", ");
       return [{ ...base, value: one, text, bands }];
     }
-    const parts =
-      id === "long_wide"
-        ? [`${say("feet", one)} long`, `${say("feet", numbers[1] ?? 0)} wide`]
-        : numbers.map((n) => say(unit, n));
-    return [{ ...base, value: one, text: parts.join(", "), parts }];
+    // What is left with two values: the length and the width.
+    const text = `${Math.round(one)} by ${say(unit, numbers[1] ?? 0)}`;
+    return [{ ...base, value: one, text }];
   });
 }
 

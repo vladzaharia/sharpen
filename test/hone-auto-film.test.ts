@@ -27,26 +27,6 @@ const HOUR = 3600;
 const GAME = likelyRinkFilmMinutes * 60;
 const runtime: Runtime = {
   HONE_PROCESSING: "on",
-  HONE_VIDEO_POLICY: JSON.stringify([
-    {
-      guildId,
-      teamId: "t",
-      month: "2030-01",
-      verified: true,
-      fixedMicros: 0,
-      subscriptionMicros: 0,
-      perGameMicros: 10000,
-      perDownloadMicros: 2000,
-      perFeedHourMicros: 400000,
-      perIngestMicros: 5000,
-      perAttemptMicros: 75000,
-      openaiMicros: 50000000,
-      anthropicMicros: 50000000,
-      footageMinutes: 480,
-      downloads: 12,
-      downloadMinutes: 360,
-    },
-  ]),
   HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
   HONE_LIVEBARN_PASSWORD: "test-only-password",
   HONE_OPENAI_API_KEY: "test-only",
@@ -233,14 +213,7 @@ it("orders for each of two teams on one server, one review at a time", () =>
       now - 28 * HOUR - GAME,
       now - 28 * HOUR,
     );
-    const policy = JSON.parse(runtime.HONE_VIDEO_POLICY as string);
-    const { core, started } = served(storage, {
-      ...runtime,
-      HONE_VIDEO_POLICY: JSON.stringify([
-        ...policy,
-        { ...policy[0], teamId: "u" },
-      ]),
-    });
+    const { core, started } = served(storage, runtime);
     await runAutoFilm(core, now);
     await runAutoFilm(core, now);
     expect(started).toHaveLength(1);
@@ -410,15 +383,6 @@ it.each(["withdrawn", "uncertain", "complete"])(
 
 const idle = emptyUsage();
 const paid = { ...idle, openaiMicros: 100 };
-const bothMonths: Runtime = {
-  ...runtime,
-  HONE_VIDEO_POLICY: JSON.stringify(
-    ["2030-01", "2030-02"].map((month) => ({
-      ...JSON.parse(runtime.HONE_VIDEO_POLICY as string)[0],
-      month,
-    })),
-  ),
-};
 function end(
   storage: DurableObjectStorage,
   id: string,
@@ -495,18 +459,18 @@ it("orders again when the month ended under a claimed order", () =>
     sheet(sql, "a", "9");
     const before = Date.UTC(2030, 1, 1, 7, 50) / 1000;
     const after = before + 20 * 60;
-    const id = started(storage, before, bothMonths);
-    expect(
-      end(storage, id, { action: "check" }, after, bothMonths),
-    ).toMatchObject({ allowed: false });
+    const id = started(storage, before, runtime);
+    expect(end(storage, id, { action: "check" }, after, runtime)).toMatchObject(
+      { allowed: false },
+    );
     end(
       storage,
       id,
       { action: "failed", uncertain: false, usage: idle, error: "disabled" },
       after,
-      bothMonths,
+      runtime,
     );
-    expect(order(storage, after, bothMonths)?.dispatch).toBeDefined();
+    expect(order(storage, after, runtime)?.dispatch).toBeDefined();
   }));
 
 it("orders again after a failure that bought nothing, never after one that did", () =>
@@ -648,10 +612,10 @@ it("orders with the new month's credits a game the last month could not", () =>
     sql.exec("UPDATE games SET starts_at=?,ends_at=?", ends - GAME, ends);
     sheet(sql, "a", "9");
     used(sql, 300);
-    expect(order(storage, ends + 2 * HOUR, bothMonths)).toEqual({
+    expect(order(storage, ends + 2 * HOUR, runtime)).toEqual({
       reason: "credits",
     });
-    expect(order(storage, ends + 8 * HOUR, bothMonths)?.dispatch).toBeDefined();
+    expect(order(storage, ends + 8 * HOUR, runtime)?.dispatch).toBeDefined();
   }));
 
 it("orders a game once another order's credits come back", () =>
@@ -1011,11 +975,9 @@ it("wakes when a game is next due, and not while nothing can change", () =>
     expect(autoFilmWake(sql, now)).toEqual([]);
   }));
 
-// The alarm reads the real clock: a game that ended 26 hours ago by it, and this
-// month's rates.
+// The alarm reads the real clock: a game that ended 26 hours ago by it.
 function live(instance: object, sql: SqlStorage) {
   const at = Math.floor(Date.now() / 1000);
-  const month = new Date().toISOString().slice(0, 7);
   sql.exec(
     "UPDATE games SET starts_at=?,ends_at=?",
     at - 26 * HOUR - GAME,
@@ -1026,10 +988,6 @@ function live(instance: object, sql: SqlStorage) {
   own.env = {
     ...own.env,
     ...runtime,
-    HONE_VIDEO_POLICY: (runtime.HONE_VIDEO_POLICY as string).replace(
-      "2030-01",
-      month,
-    ),
     HONE_RUNNERS: {
       getByName: () => ({
         start: async ({ id }: { id: string }) => void started.push(id),
@@ -1243,11 +1201,6 @@ it("orders both of two games that only touch, and of two sheets", () =>
 it("lets another team on the same sheet order its own", () =>
   run((storage) => {
     const { sql } = storage;
-    const [policy] = JSON.parse(runtime.HONE_VIDEO_POLICY as string);
-    const both = {
-      ...runtime,
-      HONE_VIDEO_POLICY: JSON.stringify([policy, { ...policy, teamId: "u" }]),
-    };
     sql.exec(
       "INSERT INTO team_hone(team_id,plus_enabled,plus_granted,film_from) VALUES('u',1,1,1)",
     );
@@ -1256,12 +1209,8 @@ it("lets another team on the same sheet order its own", () =>
       "theirs",
       "team_id='u',home=0,opponent='Team t',opponent_ref=NULL,opponent_team_id='t'",
     );
-    expect(orderFor(storage, "game", now, "t", both)).toHaveProperty(
-      "dispatch",
-    );
-    expect(orderFor(storage, "theirs", now, "u", both)).toHaveProperty(
-      "dispatch",
-    );
+    expect(orderFor(storage, "game", now, "t")).toHaveProperty("dispatch");
+    expect(orderFor(storage, "theirs", now, "u")).toHaveProperty("dispatch");
   }));
 
 it("never buys a game again when it is moved after its order", () =>

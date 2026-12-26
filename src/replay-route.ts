@@ -7,6 +7,7 @@ import {
 } from "./team/coaching/record/feet";
 import type { FiguresAnswer } from "./team/coaching/record/figures";
 import {
+  chartColor,
   type RecordGrant,
   todayFor,
   toldBy,
@@ -301,12 +302,16 @@ export async function replayResponse(
   }
   if (sightings) {
     if (!index.lens || !grant) return missing();
+    // The page offers no chart that would be refused.
+    const color = chartColor(grant);
+    const headers =
+      color === undefined
+        ? privateHeaders
+        : { ...privateHeaders, "X-Replay-Chart-Color": String(color) };
     const head = await recordHead(bucket, prefix);
     const rows = await toldRows(bucket, prefix, told, head);
     if (rows)
-      return Response.json(sightingsOf(rows, manifest.parts), {
-        headers: privateHeaders,
-      });
+      return Response.json(sightingsOf(rows, manifest.parts), { headers });
     const list = await metadata(
       bucket,
       `${prefix}sightings.json`,
@@ -318,7 +323,7 @@ export async function replayResponse(
             ([, jersey, color]) => !marked(told.marks, jersey, color ?? 0),
           )
         : [],
-      { headers: privateHeaders },
+      { headers },
     );
   }
   if (plays) {

@@ -89,7 +89,7 @@ order: 5
 <figure class="shot phone"><img src="/docs/img/admin-grind-reports-phone.webp" alt="Reports shows 18 sharpened by hollow, with reserved, sharpened and cycles left. By person and Export CSV are above."></figure>
 </div>
 <p>For a requested hollow, open <strong>Hollow requests</strong>. Check the player and hollow before choosing <strong>Mark done</strong>. See <a href="/docs/admin/sharpening#requests">hollow requests</a>.</p>
-<p>In Discord, open <code>/profile</code> and choose <strong>Manage rings</strong>. Choose the hollow to <strong>Enable</strong> or <strong>Disable</strong> it, <strong>Replace ring</strong>, <strong>Set ring life</strong> or <strong>Log sharpening</strong>. Only log work you haven’t recorded already.</p>
+<p>In Discord, open <code>/profile</code> and choose <strong>Manage rings</strong>. Choose the hollow to <strong>Log sharpening</strong>, <strong>Replace ring</strong>, <strong>Set ring life</strong> or <strong>Take out of use</strong>. <strong>Put it back in use</strong> returns it. Only log work you haven’t recorded already.</p>
 
 <h2>Labels</h2>
 <p>Open <strong>More</strong>, then <strong>Labels</strong>. Choose <strong>Add batch</strong> for unused labels, or search for a code or player. Check the name, jersey and crest in the preview before printing. If the label changed while you were editing it, choose <strong>Refresh label</strong> and check it again.</p>
@@ -108,7 +108,7 @@ order: 5
 <ol class="steps">
 <li><h3>Pick the reservation</h3><p id="pick-a-reservation" tabindex="-1">On the booking post, choose <strong>See the slots</strong>. In the private reply, choose <strong>Manage session</strong>. Under <strong>Confirm sharpening</strong>, pick the pending player by name, slot and hollow.</p></li>
 <li><h3>Fill in the form</h3><p id="fill-in-the-form" tabindex="-1">Choose <strong>Actual hollow</strong>, <strong>Result</strong> and <strong>Passes per blade</strong>. Set the result to <strong>Sharpened</strong> or <strong>Not sharpened</strong>. <strong>Note (optional)</strong> takes up to 200 characters. Choose <strong>Submit</strong>.</p></li>
-<li><h3>Confirm a hollow change</h3><p id="confirm-a-hollow-change" tabindex="-1">Check the confirmation if you chose <strong>Sharpened</strong> and the actual hollow differs from the booking. It uses at least 10 passes per blade and keeps a higher number you entered. Confirm the count, choose <strong>Go back</strong> to edit or <strong>Cancel</strong> to stop.</p></li>
+<li><h3>Confirm a hollow change</h3><p id="confirm-a-hollow-change" tabindex="-1">Check the confirmation if you chose <strong>Sharpened</strong> and the actual hollow differs from the booking. It uses at least 10 passes per blade and keeps a higher number you entered. Confirm the count, or choose <strong>Back</strong> to edit.</p></li>
 </ol>
 <figure class="dc modal">
 <figcaption class="sr">Hollander’s Discord form has Actual hollow 5/8 inch, Result Sharpened, 13 passes per blade and a blank optional note.</figcaption>
@@ -124,17 +124,16 @@ order: 5
 </div>
 </figure>
 <figure class="dc">
-<figcaption class="sr">The private Hollow changed message shows a change from 1/2 inch to 5/8 inch at 13 passes per blade. The buttons are Confirm 13 passes, Go back and Cancel.</figcaption>
+<figcaption class="sr">The private message says Hollander booked 1/2 inch and you picked 5/8 inch at 13 passes per blade. The buttons are Confirm 13 passes and Back.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>sessions</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
 <p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 8:48 PM</span></p>
 <div class="card" aria-hidden="true">
-<p class="title">{{e:complete}} Hollow changed</p>
-<p>From {{e:radius_ring}} {{e:hollow_1_2}} 1/2″ {{e:next}} {{e:radius_ring}} {{e:hollow_5_8}} 5/8″</p>
-<p>13 passes per blade</p>
-<div class="btns"><span class="btn blurple">{{e:complete}}Confirm 13 passes</span><span class="btn">Go back</span><span class="btn">{{e:cancel}}Cancel</span></div>
+<p class="title">Hollander booked 1/2″. You picked 5/8″</p>
+<p>That is a hollow change, 13 passes per blade</p>
+<div class="btns"><span class="btn blurple">Confirm 13 passes</span><span class="btn">Back</span></div>
 </div></div></div></div>
 </figure>
 <p>Look for <strong>Sharpening confirmed</strong> or <strong>Not sharpened</strong>. A session creator who only has scheduling access sees <strong>See the slots</strong> in place of the work controls.</p>

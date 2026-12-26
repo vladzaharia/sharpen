@@ -41,7 +41,6 @@ const options: VideoOptions = {
   jobs: [],
   colors,
   used: { downloads: 0, downloadMinutes: 0, footageMinutes: 0 },
-  remaining: { downloads: 4, downloadMinutes: 120, footageMinutes: 120 },
 };
 const recording = { venue: "Rink", surface: "South", view: "pano" } as const;
 

@@ -31,7 +31,8 @@ vi.mock("./motion-chart.css?url", () => ({ default: "/chart.css" }));
 vi.mock("./surface.css?url", () => ({ default: "/surface.css" }));
 vi.mock("../../../shell/styles", () => ({ Styles: () => null }));
 vi.mock("../../../shell/stage", () => ({ useTop: () => {} }));
-vi.mock("../../../offline/signal", () => ({
+vi.mock("../../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../../offline/signal")>()),
   useSignal: () => ({ on: true }),
 }));
 
@@ -629,7 +630,8 @@ describe("Practice from an authorized replay", () => {
         { game: game.id, at: shot.at, read: highlightId(shot) },
         { ...data(competition), ...changes },
       );
-      expect(html).toContain("No film of this game");
+      // The large line is set in two.
+      expect(html.replace(/<[^>]*>/g, "")).toContain("No film of this game");
       expect(html).not.toMatch(
         /Practice from film|Low sweep shot|Watch highlight|North/,
       );

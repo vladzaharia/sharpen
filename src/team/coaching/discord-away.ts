@@ -1,4 +1,5 @@
 import { counted, TRAINING_TITLES } from "../../copy";
+import { gameDateTime } from "../../core/game-clock";
 import { pick, press } from "../../discord/parts";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
@@ -38,8 +39,8 @@ import {
 } from "../../training/away/workout";
 import { ratingText } from "../../training/platform";
 import { awayLibrary, browse } from "./discord-away-library";
-import { check, keyOf, type Training } from "./discord-controls";
-import { panel, some, usClub } from "./discord-library";
+import { check, keyOf, link, type Training } from "./discord-controls";
+import { five, panel, some, usClub } from "./discord-library";
 import { gearWords, routines } from "./discord-routines";
 import { trainingLog } from "./discord-sessions";
 import { editWorkout } from "./discord-workout";
@@ -65,11 +66,7 @@ function partLines(x: Exercise, part: keyof typeof parts) {
     ];
   if (part === "easier")
     return [`**Easier:** ${x.easier}`, `**Harder:** ${x.harder}`];
-  return [
-    `**Form check:** ${x.fix}`,
-    `**Target:** ${x.target}`,
-    `[Exercise guide](${x.source})`,
-  ];
+  return [`**Form check:** ${x.fix}`, `**Target:** ${x.target}`];
 }
 const address = (button: object) => (button as { url: string }).url;
 
@@ -106,7 +103,7 @@ function detail(c: Training, key: string, from?: string, part?: string) {
         : plan.title,
       lines: [
         gearWords(plan.gear),
-        ...plan.moves.map((m) => `${m.title}: ${sets(m)}`),
+        ...five(plan.moves.map((m) => `**${m.title}:** ${sets(m)}`)),
       ],
       body: [
         some(
@@ -127,6 +124,7 @@ function detail(c: Training, key: string, from?: string, part?: string) {
     return panel(c, {
       title: `${x.title}: ${parts[part as keyof typeof parts].toLowerCase()}`,
       lines: partLines(x, part as keyof typeof parts),
+      body: [part === "watch" && some(link("Exercise guide", x.source))],
       back: c.id("away-show", from ? `${x.id}_${from}` : x.id),
     });
   const ids = c.practice.strength?.plan ?? [];
@@ -161,7 +159,7 @@ function detail(c: Training, key: string, from?: string, part?: string) {
           choice(label, "away-part", `${id}_${at}`),
         ),
         choice(
-          saved ? "Unsave it" : "Save it",
+          saved ? "Unsave" : "Save",
           saved ? "away-unsave" : "away-save",
           from ? `${c.stamp(x.id)}_${from}` : c.stamp(x.id),
         ),
@@ -174,7 +172,7 @@ function detail(c: Training, key: string, from?: string, part?: string) {
 function planLines(plan: Routine) {
   return [
     gearWords(plan.gear),
-    ...plan.moves.map((x) => `${x.title}: ${sets(x)}`),
+    ...five(plan.moves.map((x) => `**${x.title}:** ${sets(x)}`)),
   ];
 }
 const planTitle = (plan?: Routine) =>
@@ -235,7 +233,7 @@ function changePlan(c: Training) {
     body: [
       pick(c.id("away-also"), "Change the plan", [
         ...each("Move up", "away-earlier", 1),
-        ...each("Take out", "away-remove", 0),
+        ...each("Remove", "away-remove", 0),
       ]),
     ],
     back: c.id("away-plan"),
@@ -289,6 +287,34 @@ function finished(sheet: Workout) {
   const seconds = measure(x).timed ? " seconds" : "";
   return `${x.title}, ${counted(line.sets.length, "set")} of ${first.value}${seconds}${sideWord(x)}`;
 }
+/** The ticket of a workout that was done, torn: how long it took, or how much of it was done. */
+function usedTicket(
+  c: Training,
+  at: number,
+  sheet: Workout,
+  total: number,
+  seconds?: number,
+) {
+  const done = setCount(sheet);
+  const took = seconds === undefined ? "" : minutesOf(seconds);
+  const [big = "", word = ""] = (
+    done < total
+      ? `${done} of ${counted(total, "set")}`
+      : took || counted(done, "set")
+  ).split(/ (.*)/);
+  return {
+    face: "workout",
+    alt: `${sheet.name}, ${done < total ? "" : "done, "}${big} ${word}`,
+    data: {
+      us: usClub(c),
+      name: sheet.name,
+      big,
+      word,
+      day: c.weekday(at, false),
+      date: String(gameDateTime(at, c.zone(at)).day),
+    },
+  } as const;
+}
 /** A workout just logged: how long it took and what was done. */
 function logged(c: Training, total?: number, id?: string) {
   const state = c.practice.strength;
@@ -296,15 +322,13 @@ function logged(c: Training, total?: number, id?: string) {
   const sheet = item && loggedSheet(item);
   if (!item || !sheet) return trainingLog(c);
   const day = c.weekday(item.at);
+  const planned = total ?? setCount(sheet);
+  const seconds = elapsedSeconds(item, item.at);
   return panel(c, {
     done: `${day} is logged`,
-    title: doneTitle(
-      escapeMarkdown(sheet.name),
-      sheet,
-      total ?? setCount(sheet),
-      elapsedSeconds(item, item.at),
-    ),
-    lines: doneLines(sheet, state?.unit ?? DEFAULT_LOAD_UNIT),
+    title: doneTitle(escapeMarkdown(sheet.name), sheet, planned, seconds),
+    picture: usedTicket(c, item.at, sheet, planned, seconds),
+    lines: five(doneLines(sheet, state?.unit ?? DEFAULT_LOAD_UNIT)),
     body: [
       some(
         press("routine", c.id("away-keep", c.stamp(keyOf(item.id)))),
@@ -628,9 +652,12 @@ export function awayAction(c: Training, action: string) {
             : "",
         ],
         body: [
-          some(press("endit", c.id("away-stop", c.arg), { look: "danger" })),
+          some(
+            press("endit", c.id("away-stop", c.arg), { look: "danger" }),
+            press("keepit", c.id("away-resume")),
+          ),
         ],
-        back: c.id("away-resume"),
+        back: "",
       });
     }
     case "away-start":
@@ -688,8 +715,13 @@ export function awayAction(c: Training, action: string) {
         check(c.arg === id);
         return panel(c, {
           title: `Remove ${c.weekday(item.at)}'s ${escapeMarkdown(plan.name)} from the log?`,
-          body: [some(press("removeit", c.id("away-forget", id)))],
-          back: c.id("away-log"),
+          body: [
+            some(
+              press("removeit", c.id("away-forget", id)),
+              press("keepit", c.id("away-log")),
+            ),
+          ],
+          back: "",
         });
       }
       const duration = elapsedSeconds(item, item.at);
@@ -702,9 +734,8 @@ export function awayAction(c: Training, action: string) {
           escapeText(plan.note ?? ""),
           ...plan.lines.map((line) => {
             const x = movementFor(line.id);
-            return `${x.title}: ${line.sets.map((s) => doseText(x, s, unit)).join(", ")}`;
+            return `**${x.title}:** ${line.sets.map((s) => doseText(x, s, unit)).join(", ")}`;
           }),
-          `[Workout details](${address(c.open("Workout details", { away: "log" }))})`,
         ],
         body: [
           some(
@@ -713,6 +744,7 @@ export function awayAction(c: Training, action: string) {
               : press("repeat", c.id("away-repeat", id)),
             press("routine", c.id("away-keep", id)),
             press("removelog", c.id("away-delete", id)),
+            c.open("Workout details", { away: "log" }),
           ),
         ],
         back: c.id("away-log"),

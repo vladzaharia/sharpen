@@ -37,9 +37,8 @@ function onto(p: XY, a: XY, b: XY): XY {
   return [a[0] + dx * t, a[1] + dy * t];
 }
 
-/** What is around player `id` if he stood at `place`. Places are the record's,
- * in feet. The others moved are taken where they were put. A passing line is
- * judged as `lanes()` in video/vision/record/room.py judges it. */
+/** What is around player `id` if they stood at `place`. Places are the record's,
+ * in feet. The others moved are taken where they were put. */
 export function around(
   record: GameRecord,
   at: number,

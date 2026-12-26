@@ -16,7 +16,7 @@ import {
 } from "vitest";
 import type { Core } from "../src/core/module";
 import type { Env } from "../src/env";
-import { budgetMonth, holdBudget } from "../src/team/coaching/budget";
+import { holdBudget } from "../src/team/coaching/budget";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import {
   drainReplayCleanup,
@@ -125,21 +125,7 @@ async function running() {
           downloads: 0,
         },
         now,
-        {
-          teamId: "t",
-          month: budgetMonth(now),
-          verified: true,
-          fixedMicros: 0,
-          subscriptionMicros: 0,
-          perGameMicros: 10000,
-          perDownloadMicros: 2000,
-          perFeedHourMicros: 400000,
-          perIngestMicros: 5000,
-          perAttemptMicros: 75000,
-          footageMinutes: 600,
-          downloads: 20,
-          downloadMinutes: 600,
-        },
+        true,
       );
       sql.exec("DELETE FROM hone_clips");
       sql.exec(

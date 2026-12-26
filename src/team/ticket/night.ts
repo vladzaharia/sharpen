@@ -1,7 +1,7 @@
 /** The second ticket: Tonight, from the day of the game until it is over, and the line the first one shrinks to. */
 
 import { Temporal } from "@js-temporal/polyfill";
-import { lateMinutesWords } from "../../copy";
+import { IM_LATE, lateMinutesWords } from "../../copy";
 import type { Core, Post, PostKind } from "../../core/module";
 import { gameRinkPath, rinkGuideFor } from "../../core/rink-guides";
 import {
@@ -13,7 +13,6 @@ import {
   ticket,
 } from "../../discord/parts";
 import { webUrl } from "../../discord-layout";
-import { lineEmoji } from "../../emojis";
 import { nameOf, numberOf } from "../../people/facts";
 import { gamePicture } from "../../pictures/game";
 import { orWords } from "../../pictures/post";
@@ -23,14 +22,14 @@ import type { Message } from "../../protocol";
 import { type CardGame, versus } from "../card";
 import { cardPostId } from "../card-post";
 import { gameDuties } from "../duties";
-import { slotKind, slotLine, slotOrder } from "../lineup-slots";
 import { playerKind } from "../positions";
-import { readRoster } from "../roster";
 import { whoIsIn } from "../whos-in";
 import { whoFacts } from "../whos-in-discord";
+import { wordsAlone } from "./buttons";
+import { lineupFacts } from "./lines";
 import { isNight, type TicketFacts, type TicketState } from "./state";
 import { clock, dayClock, eveningWord } from "./times";
-import { gameWords, kitFact } from "./week";
+import { brief, gameWords, kitFact } from "./week";
 
 /** The states the second ticket draws itself; a move or a call off reads the same day and night. */
 export const NIGHT_STATES = new Set<TicketState>([
@@ -153,7 +152,9 @@ export function nightTicket(
   const short = facts.needs.players - facts.skaters.in - facts.goalies.in;
   const goalie = state === "filled" ? goalieIn(core, game.id)?.name : undefined;
 
+  const lines = lineupFacts(core, game.id, goalie);
   let say: string;
+  let under: string | undefined;
   if (practice)
     say = [`Practice ${word.toLowerCase()}`, at, rink, roomSaid]
       .filter(Boolean)
@@ -164,15 +165,25 @@ export function nightTicket(
   else if (state === "room")
     say = `${[roomSaid, rink].filter(Boolean).join(", ")}. Dressed by ${clock(game.starts_at - DRESSED_BEFORE, game.time_zone)}`;
   else if (state === "started") say = `Started at ${where}`;
-  else
-    say = `${word}, ${where}${state === "tonight_open" && open > 0 ? `. ${open} ${open === 1 ? "spot" : "spots"} open` : ""}`;
+  else {
+    const spots =
+      state === "tonight_open" && open > 0
+        ? `${open} ${open === 1 ? "spot" : "spots"} open`
+        : "";
+    say = [`${word}, ${where}`, spots].filter(Boolean).join(". ");
+    // Over a phone's first line the spots go below; without lines the facts already count them.
+    if (spots && [...say].length > 60) {
+      say = `${word}, ${where}`;
+      if (lines) under = spots;
+    }
+  }
 
-  const lines = lineupFacts(core, game.id, goalie);
   const who = () =>
     whoFacts(
       whoIsIn(core.storage.sql, game.id, ""),
       true,
       state === "started" ? 0 : open,
+      true,
     );
   const beer = gameDuties(core.storage.sql, game.id).find(
     (duty) => duty.duty === "beer",
@@ -180,7 +191,7 @@ export function nightTicket(
   const beerName = beer && personName(core, beer);
   const listed: (Fact | string | false | undefined)[] =
     state === "hole"
-      ? [["rink", "", where]]
+      ? []
       : [
           // The jersey, then the game: the face says neither. A practice is the game.
           state === "room" &&
@@ -192,7 +203,6 @@ export function nightTicket(
                     rink: `${at} ${game.opponent ? `vs ${game.opponent}` : against}`,
                   },
             ),
-          state === "filled" && !!rink && ["rink", "", where],
           ...(lines ?? who()),
           state !== "started" && lateFact(core, game.id),
           state !== "started" &&
@@ -208,7 +218,7 @@ export function nightTicket(
   const answering = [press("in", to("in")), press("out", to("out"))];
   // Running late is offered only while it is taken.
   const late = runningLateOpen(game, Date.now() / 1000)
-    ? [press("late", to("late"))]
+    ? [press("late", to("late"), { label: IM_LATE })]
     : [];
   const playing =
     open > 0
@@ -222,15 +232,15 @@ export function nightTicket(
   const buttons =
     state === "started"
       ? []
-      : hole
-        ? hole
-        : practice || (state === "tonight_open" && !lines)
-          ? answering
-          : playing;
-  // The hole is one question: the rink guide waits behind More.
-  const row = guide && !hole ? [...buttons, guide] : buttons;
-  // A rink with no guide still leaves a started ticket one way in.
-  if (!row.length) row.push(press("more", to("more")));
+      : practice || (state === "tonight_open" && !lines)
+        ? answering
+        : playing;
+  // The rink guide waits behind More, until the way in is all that is left. A rink with no guide leaves More.
+  const row = hole
+    ? hole
+    : buttons.length
+      ? wordsAlone([...buttons, press("more", to("more"))])
+      : [guide || press("more", to("more"))];
 
   return ticket({
     // A practice says its room in words and keeps the time on its face.
@@ -244,9 +254,10 @@ export function nightTicket(
       ),
     ),
     say,
+    ...(under && { note: under }),
     ...(state === "hole" && { note: holeNote(core, game, noGoalie) }),
-    facts: listed as Fact[],
-    buttons: (row.length ? [row] : []) as Rows,
+    facts: lines ? (listed as Fact[]) : brief(listed.filter(Boolean) as Fact[]),
+    buttons: [row] as Rows,
   });
 }
 
@@ -276,50 +287,6 @@ function holeNote(core: Core, game: CardGame, noGoalie: boolean) {
   ]
     .filter(Boolean)
     .join(". ");
-}
-
-/** A published lineup, one fact a line, then the defense and who is in goal. Whoever has since dropped is left out. */
-function lineupFacts(
-  core: Core,
-  gameId: string,
-  goalie: string | undefined,
-): Fact[] | undefined {
-  const roster = readRoster(core.storage.sql, gameId);
-  if (roster?.state !== "published") return;
-  const out = new Set(
-    core.storage.sql
-      .exec<{ person_id: string }>(
-        "SELECT person_id FROM availability WHERE game_id = ? AND status = 'out'",
-        gameId,
-      )
-      .toArray()
-      .map((row) => row.person_id),
-  );
-  const slots = (roster.publishedSlots ?? [])
-    .filter(({ personId }) => !out.has(personId))
-    .sort((a, b) => slotOrder(a.slot, b.slot));
-  const names = (ids: string[]) =>
-    ids.map((id) => name(personName(core, id))).join(", ");
-  const on = (kind: string, line?: number) =>
-    slots
-      .filter(
-        ({ slot }) =>
-          slotKind(slot) === kind && (!line || slotLine(slot) === line),
-      )
-      .map(({ personId }) => personId);
-  const goal = goalie ? [goalie] : on("goal");
-  return [
-    ...new Set(
-      slots.flatMap(({ slot }) =>
-        slotKind(slot) === "line" ? [slotLine(slot)] : [],
-      ),
-    ),
-  ]
-    .map((n): Fact => [lineEmoji(n), `Line ${n}`, names(on("line", n))])
-    .concat(
-      on("pair").length ? [["pos_d", "Defense", names(on("pair"))]] : [],
-      goal.length ? [["goalie_start", "Goalie", names(goal)]] : [],
-    );
 }
 
 type Card = {
@@ -376,7 +343,7 @@ export function weekLine(
             `https://discord.com/channels/${guildId}/${card.channel_id}/${card.message_id}`,
             isNight(factsOf(core, game), Date.now() / 1000)
               ? {}
-              : { label: "The ticket" },
+              : { label: "Open the game" },
           ),
         ],
       });

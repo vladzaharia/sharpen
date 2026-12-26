@@ -181,7 +181,6 @@ jobs:
           DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
           PLATFORM_OPERATORS: ${{ secrets.PLATFORM_OPERATORS }}
-          HONE_VIDEO_POLICY: ${{ secrets.HONE_VIDEO_POLICY }}
           HONE_OPENAI_API_KEY: ${{ secrets.HONE_OPENAI_API_KEY }}
           HONE_LIVEBARN_EMAIL: ${{ secrets.HONE_LIVEBARN_EMAIL }}
           HONE_LIVEBARN_PASSWORD: ${{ secrets.HONE_LIVEBARN_PASSWORD }}
@@ -199,7 +198,6 @@ jobs:
           # An unset optional secret arrives as an empty string; the deploy script would send it and clear the Worker's value.
           [ -n "$SESSION_SECRET" ] || unset SESSION_SECRET
           [ -n "$PLATFORM_OPERATORS" ] || unset PLATFORM_OPERATORS
-          [ -n "$HONE_VIDEO_POLICY" ] || unset HONE_VIDEO_POLICY
           [ -n "$HONE_OPENAI_API_KEY" ] || unset HONE_OPENAI_API_KEY
           [ -n "$HONE_LIVEBARN_EMAIL" ] || unset HONE_LIVEBARN_EMAIL
           [ -n "$HONE_LIVEBARN_PASSWORD" ] || unset HONE_LIVEBARN_PASSWORD

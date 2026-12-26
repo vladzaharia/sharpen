@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Group } from "../../../packages/ui/src";
 import plus from "../../apps/hone/film/plus.css?url";
@@ -6,8 +7,9 @@ import { PlusMark } from "../../apps/hone/mark";
 import mark from "../../apps/hone/mark.css?url";
 import { get, workspaceKey } from "../../client";
 import { read } from "../../offline/read";
+import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { FigureTiles } from "./figure-tiles";
+import { AllFigures } from "./figure-list";
 import { type FiguresAnswer, pickSix } from "./figures";
 import figures from "./figures.css?url";
 import film from "./film.css?url";
@@ -67,17 +69,12 @@ export function FilmSeason({
   const { data } = query;
   // What comes after the page was drawn fades in.
   const [late] = useState(!data);
+  const [open, setOpen] = useState(false);
   const counted =
     !query.isError && data?.about === about && data.games >= 2
       ? data
       : undefined;
-  // Nothing opens moments here.
-  const shown =
-    counted &&
-    pickSix({
-      about: counted.about,
-      figures: counted.figures.map(({ moments: _, ...figure }) => figure),
-    });
+  const { six, rest } = counted ? pickSix(counted) : { six: [], rest: [] };
   return (
     <>
       {/* Asked for before the answer is there, so it never holds up the page when it comes. */}
@@ -85,11 +82,13 @@ export function FilmSeason({
       <Styles href={plus} />
       <Styles href={figures} />
       <Styles href={film} />
-      {counted && shown && shown.six.length > 0 && (
+      {counted && six.length > 0 && (
         <Group
-          className="parts-film parts-figures"
+          className="parts-film"
           aria-label="From film"
           data-late={late || undefined}
+          // Somebody else's stands at the side, where only two fit a row.
+          data-beside={person ? true : undefined}
           name={
             <>
               From film <PlusMark size="0.7em" label="Hone+" />
@@ -97,8 +96,38 @@ export function FilmSeason({
           }
           fact={`${counted.games} ${counted.games === 1 ? "game" : "games"} on film`}
         >
-          <FigureTiles six={shown.six} rest={shown.rest} />
+          <button
+            type="button"
+            className="parts-film__open"
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+          >
+            <span className="parts-film__six">
+              {six.map((figure) => (
+                <span key={figure.id}>
+                  <small>{figure.name}</small>
+                  <b data-missing={figure.value === null || undefined}>
+                    {figure.text}
+                  </b>
+                </span>
+              ))}
+            </span>
+            <span className="sr-only">All figures</span>
+            <ChevronRight aria-hidden="true" />
+          </button>
         </Group>
+      )}
+      {open && six.length > 0 && (
+        <Task title="All figures" paint="plus" onClose={() => setOpen(false)}>
+          <AllFigures
+            figures={[...six, ...rest].map((figure) =>
+              // Over a season the spread is of games, and says so.
+              figure.range
+                ? { ...figure, range: `In each game: ${figure.range}` }
+                : figure,
+            )}
+          />
+        </Task>
       )}
     </>
   );

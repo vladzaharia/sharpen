@@ -170,12 +170,12 @@ describe("Manage game access", () => {
     expect(open.type).toBe(7);
     const body = text(open);
     expect(body).toContain("Rookie");
-    expect(body).toContain("Not answered");
+    expect(body).toContain("No reply");
     expect(body).toContain("cannot be reached here");
     expect(body).toContain(`tm:game:${id}:part`);
     const refused = text(await send(click(`tm:game:${id}:manage`, player)));
     expect(refused).toContain(said);
-    expect(refused).toContain("My games");
+    expect(refused).toContain("Next");
     expect(text(await send(click(`tm:game:${id}:game`, player)))).toContain(
       said,
     );
@@ -231,13 +231,13 @@ describe("Manage game on a game that was called off", () => {
       sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", id),
     );
     const panel = text(await send(click(`tm:game:${id}:manage`)));
-    expect(panel).toContain("Cancelled");
+    expect(panel).toContain("is cancelled");
     expect(panel).toContain("Restore game");
     expect(panel).toContain("Rally");
     expect(panel).not.toContain(`tm:game:${id}:part`);
     const ask = text(await send(click(`tm:game:${id}:restore`)));
     expect(ask).toContain("restore-confirm");
-    expect(ask).toContain("Keep cancelled");
+    expect(ask).toContain("Keep it");
     expect(await status(id)).toBe("cancelled");
     expect(
       text(await send(click(`tm:game:${id}:restore-confirm`, player))),
@@ -254,24 +254,17 @@ describe("Manage game on a game that was called off", () => {
       sql.exec("UPDATE games SET status = 'postponed' WHERE id = ?", id),
     );
     const panel = text(await send(click(`tm:game:${id}:manage`)));
-    expect(panel).toContain("Postponed");
+    expect(panel).toContain("is postponed");
     await send(click(`tm:game:${id}:restore-confirm`));
     expect(await status(id)).toBe("scheduled");
   });
 });
 
 describe("the Game part", () => {
-  it("counts the lineup shape with real plurals, and lists the parts of the game", async () => {
+  it("lists the parts of the game", async () => {
     await seed();
     const id = await game();
-    await inServer((sql) =>
-      sql.exec(
-        "UPDATE team_settings SET max_lines = 1, max_pairs = 1 WHERE team_id = 't1'",
-      ),
-    ).catch(() => {});
     const tab = text(await send(click(`tm:game:${id}:game`)));
-    expect(tab).toMatch(/\d forward lines?/);
-    expect(tab).toMatch(/\d D pairs?/);
     expect(tab).toContain(`tm:game:${id}:part"`);
     expect(tab).toContain('"value":"lines"');
   });
@@ -478,7 +471,7 @@ describe("Dressed by", () => {
     await submit("20", player);
     expect(await minutes()).toBeNull();
     expect(text(await submit("10.5"))).toContain("whole minutes");
-    expect(text(await submit("15"))).toContain("Dressed by <t:");
+    expect(text(await submit("15"))).toMatch(/Dressed by \d{1,2}:\d{2} [AP]M/);
     expect(await minutes()).toBe(15);
     await submit("");
     expect(await minutes()).toBeNull();
@@ -486,11 +479,11 @@ describe("Dressed by", () => {
 });
 
 describe("Team settings", () => {
-  it("shows the settings in words with no button to change them", async () => {
+  it("has no settings on the game page", async () => {
     await seed();
     const id = await game();
     const tab = text(await send(click(`tm:game:${id}:game`)));
-    expect(tab).toContain("forward line");
+    expect(tab).not.toContain("forward line");
     expect(tab).not.toContain(":settings");
     expect(tab).not.toContain("/games/");
   });
@@ -503,22 +496,20 @@ describe("Team settings", () => {
       await send(click(`tm:game:${id}:settings`)),
       await send(settingsForm(id, { max_lines: "4" })),
     ]) {
-      expect(text(reply)).toContain("Team settings are on the dashboard");
+      expect(text(reply)).toContain("Settings are on the dashboard");
       expect(text(reply)).not.toContain("/teams");
       expect(text(reply)).not.toContain("settings-submit");
     }
     expect(await settings()).toEqual(before);
   });
 
-  it("offers a Captain the game and a player their profile on an old settings button", async () => {
+  it("offers a Captain the game and a player their next one on an old settings button", async () => {
     await seed();
     const id = await game();
     const asCaptain = text(await send(click(`tm:game:${id}:settings`)));
-    expect(asCaptain).toContain("Manage game");
-    expect(asCaptain).not.toContain("profile:view");
+    expect(asCaptain).toContain(`tm:game:${id}:manage`);
     const asPlayer = text(await send(click(`tm:game:${id}:settings`, player)));
-    expect(asPlayer).toContain("profile:view");
-    expect(asPlayer).not.toContain("Manage game");
+    expect(asPlayer).toContain("tm:me:-:next");
     expect(asPlayer).not.toContain(`tm:game:${id}:manage`);
   });
 });
@@ -530,7 +521,7 @@ describe("Nudge Now in quiet hours", () => {
     at("2030-01-02T07:30:00Z"); // 23:30 in Los Angeles
     const id = await game(Date.parse("2030-01-02T20:00:00Z") / 1000);
     const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
-    expect(sent).toContain("Reminder held until <t:1893600000:t>");
+    expect(sent).toContain("Reminder held until 8:00 AM");
     expect(sent).not.toContain("is reminded");
     expect(await nudges()).toHaveLength(1);
   });

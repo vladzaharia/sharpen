@@ -35,12 +35,12 @@ const unavailable = "Scrimmage unavailable.";
 const day = (s: Scrimmage) =>
   `${dayLabel(s.startsAt, null)}, ${s.date.slice(0, 4)}`;
 const menus = {
-  date: ["Choose a scrimmage", "Newer dates", "Older dates"],
+  date: ["Pick a scrimmage", "Newer dates", "Older dates"],
   compare: ["Compare dates", "Newer dates", "Older dates"],
-  jersey: ["Choose a jersey", "Lower numbers", "Higher numbers"],
-  goal: ["Choose a goal", "Earlier goals", "Later goals"],
-  shift: ["Choose a shift", "Earlier shifts", "Later shifts"],
-  study: ["Choose a team resource", "Previous examples", "More examples"],
+  jersey: ["Pick a jersey", "Lower numbers", "Higher numbers"],
+  goal: ["Pick a goal", "Earlier goals", "Later goals"],
+  shift: ["Pick a shift", "Earlier shifts", "Later shifts"],
+  study: ["Pick a team resource", "Previous examples", "More examples"],
 } as const;
 
 // Buttons carry the target choice in the id. A select appends the same
@@ -382,7 +382,7 @@ function skater(
     row(
       ...study.more,
       ...(version
-        ? [c.button("mismatch", "Wrong player?", `${s.date}.${version}`)]
+        ? [c.button("mismatch", "That's not me", `${s.date}.${version}`)]
         : []),
       c.button("scrim-date", "Back to scrimmage", s.date),
       c.home,

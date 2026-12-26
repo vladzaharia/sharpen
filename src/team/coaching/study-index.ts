@@ -78,15 +78,16 @@ const batch = 8;
 
 /**
  * Whoever a study does not count. In a game also who is left out by now: its map is read again when our color is chosen.
- * Elsewhere they are left out where the study is read.
+ * Elsewhere they are left out where the study is read. What is counted is stored, so a mark for the other team takes
+ * nothing out here: a game keeps only our rows, whichever color that turns out to be.
  */
 const marksOf = (sql: Sql, team: string, source: string, film: string) =>
-  (isGame(sql, source) ? hiddenIn : forgottenIn)(sql, team, film);
+  (isGame(sql, source) ? hiddenIn : forgottenIn)(sql, team, film, true);
 
 /** The numbers a study counts, of both sides: a game keeps the colors of both. */
 function toldOf(sql: Sql, team: string, source: string, prefix: string): Told {
   const film = filmOf(prefix);
-  const numbers = numbersOf(sql, team, film);
+  const numbers = numbersOf(sql, team, film, true);
   const game = isGame(sql, source);
   return {
     rows: numbers,

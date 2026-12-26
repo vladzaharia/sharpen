@@ -35,7 +35,7 @@ import {
 } from "../../team/availability";
 import { type CardGame, GAME_SQL, gameName, versus } from "../../team/card";
 import type { TeamContext, TeamHandler } from "../../team/discord-controls";
-import { spotLine } from "../../team/dm-messages";
+import { type DmGame, dmSubject, spotLine } from "../../team/dm-messages";
 import { gameDuties } from "../../team/duties";
 import {
   type AskedSpots,
@@ -50,6 +50,7 @@ import {
 } from "../../team/game-discord";
 import { joinUnder } from "../../team/join-discord";
 import { clashWith } from "../../team/my-games";
+import { planOf } from "../../team/night-dm";
 import { leagueOnly } from "../../team/night-goals";
 import { withSharpening } from "../../team/offer-discord";
 import { answerWithOffer, type ShownOffer } from "../../team/offer-store";
@@ -61,6 +62,7 @@ import { privatePlaceLine, roomEntry } from "../../team/rink/room-controls";
 import { publishedSpot } from "../../team/roster";
 import { currentSeason, gameStats, myStats } from "../../team/stats";
 import { lineFact } from "../../team/ticket/answers";
+import { wordsAlone } from "../../team/ticket/buttons";
 import { faceOf } from "../../team/ticket/night";
 import { waitlistPlace } from "../../team/waitlist";
 import { whoIsIn } from "../../team/whos-in";
@@ -101,6 +103,8 @@ const unanswered = (mine: Seat) =>
   mine.games.filter((game) => !mine.answers.has(game.id));
 
 /** `mark`: the answer a press saved, said by its own emoji. */
+import { hasNews } from "../../team/game-extras";
+
 type Shown = {
   done?: string;
   about?: string;
@@ -123,9 +127,7 @@ function known(context: TeamContext, mine: Seat, game: CardGame) {
     own?.status === "out"
       ? undefined
       : clashWith(sql, mine.personId, game, mine.now, mine.who.rank);
-  const clash = other
-    ? [sameDayWords(gameName(other), `<t:${other.starts_at}:t>`)]
-    : [];
+  const clash = other ? [sameDayWords(gameName(other), clock(other))] : [];
   const place = privatePlaceLine(game, room);
   const rest = [
     own && isLate(own.timing) && `${textEmoji("answer_late")} Running late`,
@@ -149,11 +151,11 @@ export const nightName = (game: CardGame) =>
   game.kind === "practice" && game.rink
     ? `Practice ${weekday(game)} ${clock(game)}, ${escapeMarkdown(game.rink)}`
     : full(game);
-/** When it starts, what to wear and where: the facts an unanswered night shows. */
-export function whenAndWear(game: CardGame) {
+/** When it starts, what to wear and where: the facts an unanswered night shows. A picture says the rink itself. */
+export function whenAndWear(game: CardGame, pictured = false) {
   const worn = [
     jersey(game),
-    game.kind === "practice" ? "" : escapeMarkdown(game.rink),
+    pictured || game.kind === "practice" ? "" : escapeMarkdown(game.rink),
   ]
     .filter(Boolean)
     .join(", ");
@@ -189,17 +191,14 @@ const answersRow = (context: TeamContext, game: CardGame) =>
     press("out", idOf(context, "next-out", game.id)),
   ]);
 
-/** What a night has beside its answers: announcements and the room. */
+/** What a night has beside its answers: what the team wrote about it, and the room. */
 export function nightRow(context: TeamContext, game: CardGame) {
   const guild = guildId(context);
   const more = [
-    ...(context.dm
-      ? []
-      : [
-          press("open", `tm:game:${game.id}:gameday:${guild}`, {
-            label: "Announcements & events",
-          }),
-        ]),
+    ...(!context.dm &&
+    hasNews(context.core.storage.sql, game.team_id, game.id, context.actor.id)
+      ? [press("news", `tm:game:${game.id}:gameday:${guild}`)]
+      : []),
     // The room is for the ice to come: a game that is over offers no way in.
     ...(game.ends_at > Date.now() / 1000
       ? (roomEntry(game, guild, context.dm) as Button[])
@@ -233,14 +232,15 @@ function ask(
   { done, mark }: Shown,
 ) {
   const own = known(context, mine, game);
+  const picture = gamePicture(context.core, game);
   return view({
     done,
     mark,
-    picture: gamePicture(context.core, game),
+    picture,
     body: [
       text(`### ${nightName(game)}. In or out?`),
       ...lines([
-        ...whenAndWear(game),
+        ...whenAndWear(game, !!picture),
         // A locker room somebody knows is said here too; the rink is already.
         ...own.locker,
         ...own.clash,
@@ -249,7 +249,7 @@ function ask(
       ...lastGame(context, mine),
       answersRow(context, game),
     ],
-    ways: four(context, "next"),
+    ways: wordsAlone(four(context, "next")),
   });
 }
 
@@ -276,7 +276,7 @@ export function ownPicture(
   });
 }
 
-/** A game already answered: his own ticket. The answer is changed from Calendar. */
+/** A game already answered: their own ticket, with the way to take the answer back. */
 function settled(
   context: TeamContext,
   mine: Seat,
@@ -290,6 +290,7 @@ function settled(
     ? { line: undefined, facts: [] }
     : placed(context, mine, game);
   const own = known(context, mine, game);
+  const planned = !out && planOf(context.core, game as DmGame, mine.personId);
   const at = place.line;
   const head = at
     ? `You are on ${at.pair ? "Pair" : "Line"} ${at.number}`
@@ -298,13 +299,14 @@ function settled(
       : status === "in"
         ? yesWords(waitlistPlace(sql, game.id, mine.personId), "You are in")
         : "You are out";
+  const picture =
+    status === "in"
+      ? ownPicture(context, mine, game, at)
+      : gamePicture(context.core, game);
   return view({
     done,
     mark,
-    picture:
-      status === "in"
-        ? ownPicture(context, mine, game, at)
-        : gamePicture(context.core, game),
+    picture,
     body: [
       text(`### ${head}: ${nightName(game)}`),
       ...lines([
@@ -316,17 +318,26 @@ function settled(
               .map((one) =>
                 fact(dutyFact(one.duty)[0], "", dutyFact(one.duty)[1]),
               )),
-        whenAndWear(game)[1],
+        whenAndWear(game, !!picture)[1],
         ...own.locker,
         ...own.rest,
       ]),
       ...lastGame(context, mine),
       row([
+        ...(status === "in"
+          ? [press("drop", idOf(context, "next-out", game.id))]
+          : [
+              press("in", idOf(context, "next-in", game.id)),
+              ...(out
+                ? []
+                : [press("out", idOf(context, "next-out", game.id))]),
+            ]),
         press("note", idOf(context, "note", game.id)),
+        ...(planned ? [planned] : []),
         ...guide(context, game),
       ] as unknown as Buttons),
     ],
-    ways: four(context, "next"),
+    ways: wordsAlone(four(context, "next")),
   });
 }
 
@@ -334,21 +345,22 @@ function settled(
 function started(context: TeamContext, mine: Seat, game: CardGame) {
   const own = known(context, mine, game);
   const buttons = guide(context, game) as unknown as Buttons;
+  const picture = faceOf(context.core, game, "started", "", "");
   return view({
-    picture: faceOf(context.core, game, "started", "", ""),
+    picture,
     body: [
       text(
         `### ${escapeMarkdown(cut(`Started at ${clock(game)} ${versus(game)}`, 60))}`,
       ),
       ...lines([
         ...placed(context, mine, game).facts,
-        whenAndWear(game)[1],
+        whenAndWear(game, !!picture)[1],
         ...own.locker,
         ...own.rest,
       ]),
       ...(buttons.length ? [row(buttons)] : []),
     ],
-    ways: four(context, "next"),
+    ways: wordsAlone(four(context, "next")),
   });
 }
 
@@ -433,7 +445,7 @@ function played(context: TeamContext, mine: Seat, game: CardGame) {
       ...(open ? [row([answer("in"), answer("maybe"), answer("out")])] : []),
       ...nightRow(context, game),
     ],
-    ways: four(context, "next"),
+    ways: wordsAlone(four(context, "next")),
   });
 }
 
@@ -481,7 +493,7 @@ function moved(context: TeamContext, mine: Seat, game: CardGame) {
       ]),
       answersRow(context, game),
     ],
-    ways: four(context, "next"),
+    ways: wordsAlone(four(context, "next")),
   });
 }
 
@@ -526,14 +538,14 @@ function oneOfThem(
         }),
         press("in", idOf(context, "one-of", second.id), {
           label: name(second),
-          look: "main",
+          look: "plain",
         }),
         press("out", idOf(context, "neither", first.id), {
           label: "Neither",
         }),
       ]),
     ],
-    ways: four(context, "next"),
+    ways: wordsAlone(four(context, "next")),
   });
 }
 
@@ -594,7 +606,7 @@ function allAnswered(
         }),
       ]),
     ],
-    ways: four(context, "next"),
+    ways: wordsAlone(four(context, "next")),
   });
 }
 
@@ -621,7 +633,7 @@ function together(
         }),
       ]),
     ],
-    ways: four(context, "next"),
+    ways: wordsAlone(four(context, "next")),
   });
 }
 
@@ -674,7 +686,7 @@ export function nextView(context: TeamContext, shown: Shown = {}) {
 function nextAt(context: TeamContext, shown: Shown) {
   const { done, about } = shown;
   const mine = seat(context);
-  const ways = four(context, "next");
+  const ways = wordsAlone(four(context, "next"));
   if (!mine) {
     const join = joinUnder(context);
     const buttons = [
@@ -1063,6 +1075,9 @@ const severalSubmit: TeamHandler = (context) => {
 
 export const NEXT_HANDLERS: Partial<Record<string, TeamHandler>> = {
   next: (context) => respond(context),
+  // From the evening's own message: that game, whatever else is still to answer.
+  more: (context) =>
+    respond(context, { about: dmSubject(context.target.subject).id }),
   "next-in": answerNext("in"),
   "next-maybe": answerNext("maybe"),
   "next-out": answerNext("out"),

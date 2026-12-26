@@ -1,4 +1,4 @@
-import { counted, TRAINING_TITLES } from "../../copy";
+import { ALL_DRILLS, counted, TRAINING_TITLES } from "../../copy";
 import { isReviewGuild } from "../../core/review-scope";
 import { refused } from "../../discord/refusals";
 import { escapeMarkdown } from "../../discord-layout";
@@ -97,7 +97,7 @@ function hub(c: Training, picker: MessageRows) {
         ]
       : []),
     row(
-      c.button("library", "Drill library", group),
+      c.button("library", ALL_DRILLS, group),
       c.button("saved", "Saved drills", group),
       ...cameraMenu(c),
       c.plan,
@@ -119,7 +119,7 @@ function hub(c: Training, picker: MessageRows) {
   if (plus) game.push(c.button("scout", "Scouting"));
   if (plus && c.data.replays?.length)
     game.push(c.open("Game replays", "replays"));
-  if (next) game.push(button(`tm:game:${next.id}:manage`, "Manage game"));
+  if (next) game.push(button(`tm:game:${next.id}:manage`, "Who's in"));
   if (game.length) rows.push(row(...game));
   if (c.captain)
     rows.push(

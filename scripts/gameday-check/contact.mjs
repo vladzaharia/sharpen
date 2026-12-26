@@ -267,7 +267,7 @@ export async function run(h, size) {
     const sheet = await reach(t, "Ned");
     await sheet.getByRole("button", { name: "Edit" }).click();
     await sheet
-      .getByText("Their Captains, Alternates and managers see it.")
+      .getByText("Their Captains, Alternates and managers see it")
       .waitFor();
     await sheet.getByLabel("Phone").fill("12345");
     await sheet.getByRole("button", { name: "Save" }).click();
@@ -362,7 +362,7 @@ export async function run(h, size) {
     assert.equal(t.page.url(), form.href);
     assert.equal(seen.writes.length, 0);
     await sheet
-      .getByText("Their Captains, Alternates and managers see it.")
+      .getByText("Their Captains, Alternates and managers see it")
       .waitFor();
     for (const label of ["Name", "Jersey number", "Phone"])
       await sheet.getByLabel(label).waitFor();

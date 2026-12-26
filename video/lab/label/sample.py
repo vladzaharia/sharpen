@@ -26,7 +26,7 @@ _INKS = {
     "teal": (150, 150, 20), "blue": (214, 104, 28), "navy": (88, 42, 20), "purple": (142, 42, 104),
 }  # fmt: skip
 _LIGHT = ("white", "yellow", "orange", "gray")
-_HALF_LENGTH, _HALF_WIDTH, _BLUE, _TALL = 100.0, 42.5, 25.5, 10.0
+_HALF_LENGTH, _BLUE, _TALL = 100.0, 25.5, 10.0
 _GOAL = _HALF_LENGTH - 11
 _END_DOT = _HALF_LENGTH - 31
 _FONT = cv2.FONT_HERSHEY_SIMPLEX

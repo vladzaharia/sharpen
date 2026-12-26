@@ -45,6 +45,16 @@ const as = (personId: string): Answerer => ({
   onTeam: () => true,
 });
 
+/** The reply that waits for its picture. */
+const waiting = () =>
+  inServer(
+    (sql) =>
+      sql
+        .exec<{ response: string }>(
+          "SELECT response FROM replies ORDER BY rowid DESC LIMIT 1",
+        )
+        .toArray()[0]?.response ?? "",
+  );
 const inServer = <T>(run: (sql: SqlStorage, core: Core) => T) =>
   runInDurableObject(workshop(), async (_, state) =>
     run(state.storage.sql, { storage: state.storage } as Core),
@@ -175,7 +185,7 @@ describe("captain controls", () => {
     const panel = text(await open("p16"));
     expect(panel).toContain("Move in");
     const asked = text(await click(await seatButton("move-in", "p16")));
-    expect(asked).toContain("Skaters 16 of 15");
+    expect(asked).toContain("That makes 16 skaters of 15");
     expect(asked).toContain("Move in anyway");
     expect(await card()).toContain("15 in");
     await click(await seatButton("move-in-yes", "p16"));
@@ -287,7 +297,7 @@ describe("captain controls", () => {
       `tm:game:g1:cant-do-it:pucks.${v}`,
       memberOf(2),
     );
-    expect(text(refused)).toContain("That duty is not yours");
+    expect(text(refused)).toContain("has pucks duty");
     await inServer((sql) => expect(duties(sql)).toEqual(["pucks:p1"]));
   });
 
@@ -374,7 +384,8 @@ describe("captain controls", () => {
       answer(sql, as("p3"), nowSeconds(), { gameId: "g1", status: "out" });
       setDuty(sql, captainWho, "g1", "pucks", "p1", nowSeconds());
     });
-    const picker = text(await click("tm:game:g1:seat", captain, ["d:pucks"]));
+    await click("tm:game:g1:seat", captain, ["d:pucks"]);
+    const picker = await waiting();
     expect(picker).toContain("Kim");
     expect(picker).toContain("Bo");
     expect(picker).not.toContain("Ann");
@@ -383,9 +394,8 @@ describe("captain controls", () => {
     await click("tm:game:g1:set-duty:pucks", captain, [`open.${v}`]);
     await inServer((sql) => expect(duties(sql)).toEqual(["pucks:null"]));
     expect(await card()).not.toContain("Pucks");
-    const stale = text(
-      await click("tm:game:g1:set-duty:pucks", captain, [`p2.${v}`]),
-    );
+    await click("tm:game:g1:set-duty:pucks", captain, [`p2.${v}`]);
+    const stale = await waiting();
     expect(stale).toContain("Duty changed");
     await inServer((sql) => expect(duties(sql)).toEqual(["pucks:null"]));
   });
@@ -397,7 +407,7 @@ describe("captain controls", () => {
       sayIn(sql, 1);
       sayIn(sql, 2);
     });
-    expect(await bench()).toContain("**Pucks:** open");
+    expect(await bench()).toContain("**Pucks:** nobody yet");
     await inServer((sql) =>
       setDuty(sql, captainWho, "g1", "pucks", "p1", nowSeconds()),
     );
@@ -448,7 +458,7 @@ describe("captain controls", () => {
           ),
         ),
       );
-      expect(shown).toContain("Can't do it");
+      expect(shown).toContain("Can't do pucks");
       expect(shown).toContain("pucks are on you");
       expect(shown).toContain(`tm:dm:${guildId}:du:g1:cant-pucks`);
       expect(shown).toContain(`${textEmoji("duty_pucks")} **`);
