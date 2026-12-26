@@ -64,3 +64,5 @@ export const rallySides = [
   "blocked",
   "rink",
 ];
+/** The same beside a page of Grind. */
+export const grindSides = ["find"];

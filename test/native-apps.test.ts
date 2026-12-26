@@ -89,6 +89,7 @@ describe("verified app domains", () => {
         "/apps/gameday/team/players",
       );
     expect(of("/players?side=settings")).toBe("/players");
+    expect(of("/apps/sharpening?side=find")).toBe("/apps/sharpening?side=find");
   });
 
   it("opens an app at the panel that is open beside the page", () => {
