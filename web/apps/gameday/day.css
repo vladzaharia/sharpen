@@ -312,6 +312,16 @@
   .rally-day .ui-strip[data-form="open"] .ui-strip__words {
     flex-wrap: nowrap;
   }
+  /* Large text: the name has the line, and the clock the next one. */
+  @container (inline-size < 14rem) {
+    .rally-day .ui-strip[data-form="open"] .ui-strip__words {
+      flex-wrap: wrap;
+    }
+    .rally-day .ui-strip[data-form="open"] .ui-strip__name {
+      min-inline-size: min-content;
+      white-space: normal;
+    }
+  }
   /* The games of the week end at the foot of the window: the open field takes the rest. */
   .rally-day .shell-next__jobs:has(> .shell-next__under) {
     display: flex;
