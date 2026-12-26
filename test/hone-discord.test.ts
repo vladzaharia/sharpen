@@ -516,7 +516,7 @@ describe("Private training in Discord", () => {
           `${personal}-library${String(menu.custom_id).endsWith("g") ? ":g" : ""}`,
         );
         expect(lesson.has("Training")).toBe(false);
-        for (const label of ["1. ", "Target"])
+        for (const label of ["**The mistake:**", "**Better:**"])
           expect(lesson.text).toContain(label);
         const url = lesson.url("Open it");
         expect(internalPath(url)).toBe("/apps/player/hone");
@@ -604,7 +604,7 @@ describe("Private training in Discord", () => {
     await seed();
     const drill = await click(`${personal}-drill:8.1s`);
     expect(drill.has("My plan")).toBe(false);
-    const save = press(drill.id("Save it"));
+    const save = press(drill.id("Save"));
     const [saved] = await Promise.all([handle(save), handle(save)]);
     expect((await state()).revision).toBe(1);
     expect(saved.has("Unsave")).toBe(true);
@@ -816,7 +816,7 @@ describe("Practice sessions in Discord", () => {
     expect(skill.has("TrainAway")).toBe(false);
     const drill = await choose(skill, "Practice a drill", captain);
     expect(drill.has("Log it")).toBe(false);
-    expect(drill.has("Save it")).toBe(true);
+    expect(drill.has("Save")).toBe(true);
     const detail = await choose(groupList, menu, captain, "11");
     const url = detail.url("Open in app");
     expect(internalPath(url)).toBe("/apps/gameday/team/hone");
@@ -1962,7 +1962,8 @@ describe("Review and game prep", () => {
       expect(page.has("Watch replay")).toBe(false);
     }
     expect(stats.type).toBe(4);
-    expect(clip.type).toBe(4);
+    // The review comes with its picture, drawn after the answer.
+    expect(clip.type).toBe(7);
     expect(await workshop().handle(press(training))).toMatchObject({
       type: 7,
       data: { flags: 32768 | 64 },
@@ -2141,7 +2142,7 @@ describe("Review and game prep", () => {
     const home = await click(personal);
     const clip = await click(home.id("Reviews"), me, undefined, 0);
     const review = await gameNotes(clip);
-    expect(clip.type).toBe(4);
+    expect(clip.type).toBe(7);
     expect(review.text).toContain("My cue");
     expect(review.text).toContain("Wall receptions");
     expect(review.text).toContain("0 of 1");
@@ -2159,12 +2160,12 @@ describe("Review and game prep", () => {
     expect(url.searchParams.has("sig")).toBe(true);
     const drill = await choose(review, "Practice a drill", me, "2.2s");
     expect(drill.has("Add to my plan")).toBe(true);
-    const confirm = await click(review.id("Wrong player?"));
+    const confirm = await click(review.id("That's not me"));
     expect(confirm.text).toContain("Official results stay");
-    const submit = confirm.id("Report mismatch");
+    const submit = confirm.id("Remove it");
     expect((await click(submit, peer)).text).toContain("Review changed");
     const request = press(submit);
-    expect((await handle(request)).text).toContain("Mismatch reported");
+    expect((await handle(request)).text).toContain("Removed from your reviews");
     await handle(request);
     expect((await click(home.id("Reviews"))).text).toContain("No reviews yet");
     expect((await click(home.id("Reviews"), peer)).text).toContain(
@@ -2225,8 +2226,8 @@ describe("Review and game prep", () => {
     await seed();
     await db(film);
     const review = await click(`${personal}-report`);
-    const confirm = await click(review.id("Wrong player?"));
-    const submit = confirm.id("Report mismatch");
+    const confirm = await click(review.id("That's not me"));
+    const submit = confirm.id("Remove it");
     await db((sql) => {
       sql.exec("UPDATE hone_reads SET observed=1 WHERE metric='touch'");
     });
@@ -2278,7 +2279,7 @@ describe("Review and game prep", () => {
       "scouting",
     );
     const teamReport = await click(page.id("Reviews"), alternate);
-    expect(teamReport.has("Wrong player?")).toBe(false);
+    expect(teamReport.has("That's not me")).toBe(false);
     for (const screen of [page, prep, scout, teamReport])
       expect(JSON.stringify(screen.data)).not.toMatch(
         /Private partner cue|My cue|private-marker|private-source/,
@@ -2451,7 +2452,7 @@ describe("Player review positions in Discord", () => {
     expect(empty.text).not.toMatch(/Wall receptions|My cue/);
     const switcher = empty.id("Skater reviews");
     expect((await click(hub.id("Skater reviews"))).text).toContain(
-      "Wall receptions",
+      "### Your first touch got away from you",
     );
     expect(switcher).toContain("-review");
     const review = await gameNotes(await click(switcher));
@@ -2520,20 +2521,18 @@ describe("Player review positions in Discord", () => {
     );
     const saved = await state();
     const review = await gameNotes(await click(home.id("Skater reviews")));
-    const confirm = await click(review.id("Wrong player?"));
-    expect((await gameNotes(await click(confirm.id("Back")))).text).toBe(
+    const confirm = await click(review.id("That's not me"));
+    expect((await gameNotes(await click(confirm.id("Keep it")))).text).toBe(
       review.text,
     );
-    const stale = confirm.id("Report mismatch");
+    const stale = confirm.id("Remove it");
     expect((await click(stale, peer)).text).toContain("Review changed");
     await db((sql) =>
       sql.exec("UPDATE hone_reads SET observed=1 WHERE metric='touch'"),
     );
     expect((await click(stale)).text).toContain("Review changed");
     const updated = await gameNotes(await click(home.id("Skater reviews")));
-    const submit = (await click(updated.id("Wrong player?"))).id(
-      "Report mismatch",
-    );
+    const submit = (await click(updated.id("That's not me"))).id("Remove it");
     await db((sql) => sql.exec("UPDATE team_hone SET plus_granted=0"));
     expect((await click(submit)).text).toContain("Review unavailable");
     await db((sql) => {
@@ -2544,7 +2543,7 @@ describe("Player review positions in Discord", () => {
     });
     await evictDurableObject(workshop());
     const request = press(submit);
-    expect((await handle(request)).text).toContain("Mismatch reported");
+    expect((await handle(request)).text).toContain("Removed from your reviews");
     await handle(request);
     await db((sql) => {
       expect(
@@ -2673,18 +2672,18 @@ describe("Player review positions in Discord", () => {
     });
     const shifts = await click(old.id("My shifts"));
     expect(shifts.text).toContain("Your jersey");
-    const chart = await click(shifts.id("Wrong player?"));
+    const chart = await click(shifts.id("That's not me"));
     expect(chart.text).toContain("#41");
-    expect((await click(chart.id("Back"))).text).toBe(shifts.text);
-    const recap = await click(old.id("Wrong player?"));
-    expect((await click(recap.id("Back"))).text).toBe(old.text);
+    expect((await click(chart.id("Keep it"))).text).toBe(shifts.text);
+    const recap = await click(old.id("That's not me"));
+    expect((await click(recap.id("Keep it"))).text).toBe(old.text);
     expect((await click(shifts.id("Reviews"))).text).toBe(old.text);
     expect((await click(old.id("Overall"))).text).toBe(skating.text);
     expect((await click(old.id("Goalie reviews"))).text).toContain("Net cue");
-    expect((await click(chart.id("Report mismatch"))).text).toContain(
-      "Mismatch reported",
+    expect((await click(chart.id("Remove it"))).text).toContain(
+      "Removed from your reviews",
     );
-    expect((await click(recap.id("Report mismatch"))).text).toContain(
+    expect((await click(recap.id("Remove it"))).text).toContain(
       "Review unavailable",
     );
     const stale = await choose(
@@ -3253,7 +3252,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
         ).toContain("No shots");
       }
       const suffix = title === "Goalies" ? "g" : "s";
-      const library = await click(p.id("Drill library"));
+      const library = await click(p.id("All drills"));
       const drills = drillMenus(library).flatMap((m) => m.options ?? []);
       expect(drills.length).toBeGreaterThan(0);
       expect(
@@ -3421,12 +3420,12 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       me,
       "away-show:squat_moves.skater.0",
     );
-    const saved = await opened(x, "More on this exercise", "Save it");
+    const saved = await opened(x, "More on this exercise", "Save");
     const unsave = () =>
       saved
         .control("More on this exercise")
         .options?.find((o) => o.value.includes("save"))?.label;
-    expect(unsave()).toBe("Unsave it");
+    expect(unsave()).toBe("Unsave");
     expect((await state(peer)).strength).toBeUndefined();
     expect((await menu(skater, "Saved exercises")).text).toContain(
       "1 exercise",
@@ -3434,12 +3433,12 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect((await menu(keeper, "Saved exercises")).text).toContain(
       "1 exercise",
     );
-    const gone = await opened(saved, "More on this exercise", "Unsave it");
+    const gone = await opened(saved, "More on this exercise", "Unsave");
     expect(
       gone
         .control("More on this exercise")
         .options?.find((o) => o.value.includes("save"))?.label,
-    ).toBe("Save it");
+    ).toBe("Save");
   });
   it("connects all TrainAway skills to the same on-ice role and filters both workout lists", async () => {
     await seed();
@@ -3602,7 +3601,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const finished = await click(stoppedAgain.id("Log it"));
     expect(finished.text).toContain("After work, 1 of");
     expect(finished.text).toContain("is logged");
-    const log = await click(finished.id("Training log"));
+    const log = await click(finished.id("Workout log"));
     const entry = await choose(log, "Open one");
     expect(entry.text).toContain("12.5 lb × 9 reps");
     expect(entry.text).toContain("After work");
@@ -3685,7 +3684,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       "away-show:steady-start",
     );
     const exercise = await choose(workout, "More on this workout");
-    const saved = await opened(exercise, "More on this exercise", "Save it");
+    const saved = await opened(exercise, "More on this exercise", "Save");
     expect((await click(saved.id("Back"))).text).toBe(workout.text);
   });
   it("keeps Undo on a set whose rest has run out", async () => {
@@ -3759,7 +3758,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const last = await click(finalSet.id("Skip the rest"));
     const done = await click(last.id("Finish workout"));
     expect(done.text).toContain("Bodyweight squat, done in");
-    const log = await click(done.id("Training log"));
+    const log = await click(done.id("Workout log"));
     const entry = await choose(log, "Open one");
     const remove = await click(entry.id("Remove from log"));
     expect((await state()).strength?.log).toHaveLength(1);

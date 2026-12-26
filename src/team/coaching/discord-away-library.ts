@@ -46,7 +46,7 @@ function search(c: Training, mode: Search) {
   const plans = mode === "workouts";
   const options = trainingOptions(plans ? undefined : mode);
   const modal = new ModalBuilder()
-    .setTitle(plans ? "Find workouts" : "Find exercises")
+    .setTitle(plans ? "Find workouts" : "Find an exercise")
     .setCustomId(c.id("away-find", mode))
     .addLabelComponents(
       new LabelBuilder()

@@ -305,7 +305,7 @@ function history(
         : count(c, entries),
     lines: items.slice(0, 5).map((item) =>
       [
-        `${c.day(item.at)}: ${escapeMarkdown(item.about)}`,
+        `**${c.day(item.at)}:** ${escapeMarkdown(item.about)}`,
         // Only the reader's own log carries these. The list shows how a note
         // begins, so that five of them fit in one message; its own page has all.
         ...(shared
@@ -419,8 +419,14 @@ function entry(c: Training, action: string) {
     return panel(c, {
       title,
       lines,
-      body: [some(yes)],
-      back: c.id(shared ? "skate" : "entry", key),
+      body: [
+        some(
+          yes,
+          action !== "copy" &&
+            press("keepit", c.id(shared ? "skate" : "entry", key)),
+        ),
+      ],
+      back: action === "copy" ? c.id("skate", key) : "",
     });
   }
   return panel(c, {
@@ -444,9 +450,10 @@ function entry(c: Training, action: string) {
         ...(shared
           ? [
               press("copysession", c.id("copy", key), { look: "plain" }),
-              mine && press("stopsharing", c.id("unshare", key)),
+              mine &&
+                press("stopsharing", c.id("unshare", key), { look: "plain" }),
             ]
-          : [press("forget", c.id("forget", key))]),
+          : [press("forget", c.id("forget", key), { look: "plain" })]),
       ),
     ],
     back: c.id(list, listArg),

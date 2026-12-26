@@ -8,7 +8,6 @@ import { type Club, chroma, type Logo } from "./draw";
 import { announced } from "./faces/announced";
 import { board, duty, votes } from "./faces/board";
 import { clash } from "./faces/clash";
-import { clip } from "./faces/clip";
 import { final } from "./faces/final";
 import { moved } from "./faces/moved";
 import { filled, hole, room, started, time } from "./faces/night";
@@ -16,7 +15,7 @@ import { cancelled, postponed } from "./faces/off";
 import { season } from "./faces/season";
 import { pair, rack, ring, swap } from "./faces/sharpening";
 import { sweaterBack } from "./faces/sweater";
-import { drill, exerciseSet } from "./faces/training";
+import { doneWorkout, drill, exerciseSet, play } from "./faces/training";
 import { week } from "./faces/week";
 import { yours } from "./faces/yours";
 import { type Frame, gif, TEAR_FRAMES } from "./gif";
@@ -147,6 +146,8 @@ function drawn(
       return swap(spec.data, spec.alt);
     case "drill":
       return drill(spec.data, club(spec.data.us, logos), spec.alt);
+    case "workout":
+      return doneWorkout(spec.data, club(spec.data.us, logos), spec.alt);
     case "set":
       return exerciseSet(spec.data, club(spec.data.us, logos), spec.alt);
     case "sweater":
@@ -164,8 +165,8 @@ function drawn(
       return board({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
     case "ring":
       return ring(spec.data, spec.alt);
-    case "clip":
-      return clip(spec.alt, spec.data);
+    case "play":
+      return play(spec.data, club(spec.data.us, logos), spec.alt);
   }
   const { us, them, ...when } = spec.data;
   const game = {

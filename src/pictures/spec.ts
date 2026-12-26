@@ -2,10 +2,9 @@ import { hex } from "../bytes";
 import { COMPONENTS_V2 } from "../discord-layout";
 import type { Message } from "../protocol";
 import type { Board, Duty, Votes } from "./faces/board";
-import type { Clip } from "./faces/clip";
 import type { Season } from "./faces/season";
 import type { Pair, Rack, Ring, Swap } from "./faces/sharpening";
-import type { Drill, ExerciseSet } from "./faces/training";
+import type { DoneWorkout, Drill, ExerciseSet } from "./faces/training";
 
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
 const ART_VERSION = 5;
@@ -110,6 +109,7 @@ export type PictureSpec =
   | { face: "pair"; alt: string; data: Pair }
   | { face: "swap"; alt: string; data: Swap }
   | { face: "drill"; alt: string; data: Drill & { us: PictureClub } }
+  | { face: "workout"; alt: string; data: DoneWorkout & { us: PictureClub } }
   | { face: "set"; alt: string; data: ExerciseSet & { us: PictureClub } }
   | {
       face: "sweater";
@@ -139,7 +139,11 @@ export type PictureSpec =
       data: Omit<Board, "us"> & { us: PictureClub };
     }
   | { face: "ring"; alt: string; data: Ring }
-  | { face: "clip"; alt: string; data: Clip };
+  | {
+      face: "play";
+      alt: string;
+      data: Omit<Drill, "stub"> & { us: PictureClub };
+    };
 
 export async function pictureKey(spec: PictureSpec): Promise<string> {
   const text = JSON.stringify([ART_VERSION, spec.face, spec.data]);

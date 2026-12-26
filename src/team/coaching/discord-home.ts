@@ -1,6 +1,12 @@
 // Training's first screen for a player: one drill to work on, and everything
 // else behind "More training", or "More from Hone+".
-import { counted, PRIVACY, REVIEW_ROSTER_MATCH, REVIEWS } from "../../copy";
+import {
+  ALL_DRILLS,
+  counted,
+  PRIVACY,
+  REVIEW_ROSTER_MATCH,
+  REVIEWS,
+} from "../../copy";
 import {
   type Button,
   type Buttons,
@@ -278,7 +284,7 @@ export function home(
         ? `${counted(plan.minutes, "minute")}, ${counted(plan.drills.length, "drill")}`
         : undefined,
     },
-    { label: "Drill library", value: "library" },
+    { label: ALL_DRILLS, value: "library" },
     {
       label: "Saved drills",
       value: "saved",
