@@ -126,7 +126,10 @@ export function wantsMessage(core: Core, who: Who, teamId: string) {
     items: shown.map((want) => ({
       say: want.say,
       note: want.note,
-      button: press("accept", id([want], "wants-yes"), { label: want.yes }),
+      button: press("accept", id([want], "wants-yes"), {
+        label: want.yes,
+        look: "plain",
+      }),
     })),
     buttons: buttonsFor(shown, id),
   });
@@ -245,7 +248,7 @@ export const DM_WANTS_HANDLERS: Partial<Record<string, TeamHandler>> = {
 };
 
 /* ---- once a day */
-function* captains(core: Core) {
+export function* captains(core: Core) {
   for (const { id } of core.storage.sql
     .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
     .toArray()) {
