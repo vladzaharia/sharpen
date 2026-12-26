@@ -112,17 +112,20 @@ describe("the film's numbers", () => {
 
   it("names the five teammates with the longest time together", () => {
     const rows = [200, 360, 100, 240, 300, 130].map((seconds, i) =>
-      row("together", seconds, { with: i + 4 }),
+      row("together", seconds, {
+        with: i + 4,
+        name: i === 1 ? "Sam Reed" : undefined,
+      }),
     );
     const [together, ...others] = readFigures(rows);
     expect(others).toEqual([]);
     expect(together?.name).toBe("Time together");
-    expect(together?.bands).toEqual([
-      ["With #5", "6 min"],
-      ["With #8", "5 min"],
-      ["With #7", "4 min"],
-      ["With #4", "3 min"],
-      ["With #9", "2 min"],
+    expect(together?.mates?.map((m) => [m.number, m.name, m.time])).toEqual([
+      ["5", "Sam Reed", "6 min"],
+      ["8", undefined, "5 min"],
+      ["7", undefined, "4 min"],
+      ["4", undefined, "3 min"],
+      ["9", undefined, "2 min"],
     ]);
     expect(readFigures([row("together", null, { why: "few" })])).toEqual([]);
   });

@@ -10,6 +10,7 @@ export type Shown = {
   moments?: [from: number, to: number][];
   /** The teammate's sweater number, on rows of `together`. */
   with?: number;
+  name?: string;
 };
 export type FiguresAnswer = { about: "player" | "team"; figures: Shown[] };
 
@@ -25,6 +26,8 @@ export type Figure = {
   counts?: number[];
   /** Time at each speed, slowest first. */
   bands?: [band: string, share: string][];
+  /** Time shared with each teammate, longest first. */
+  mates?: { number: string; name?: string; time: string }[];
   moments?: [from: number, to: number][];
 };
 
@@ -113,7 +116,7 @@ export function readFigures(shown: Shown[]): Figure[] {
     const stat = stats.get(id);
     const first = group[0];
     if (!stat || !first) return [];
-    if (id === "together") return mates(stat.name, group);
+    if (id === "together") return together(stat.name, group);
     const moments = group.find((row) => row.moments?.length)?.moments;
     const base = { id, name: stat.name, moments };
     const values = group.flatMap((row) => row.value);
@@ -169,23 +172,26 @@ const shared = (seconds: number) =>
     : `${Math.round(seconds)} s`;
 
 /** Time together: a line for each teammate, the longest five. */
-function mates(name: string, group: Shown[]): Figure[] {
+function together(name: string, group: Shown[]): Figure[] {
   const longest = group
     .flatMap((row) =>
       row.with !== undefined && typeof row.value === "number" && !row.why
-        ? [{ mate: row.with, seconds: row.value }]
+        ? [{ number: row.with, name: row.name, seconds: row.value }]
         : [],
     )
     .sort((a, b) => b.seconds - a.seconds)
     .slice(0, 5);
   const first = longest[0];
   if (!first) return [];
-  const bands = longest.map(({ mate, seconds }): [string, string] => [
-    `With #${mate}`,
-    shared(seconds),
-  ]);
-  const text = bands.map((band) => band.join(" ")).join(", ");
-  return [{ id: "together", name, value: first.seconds, text, bands }];
+  const mates = longest.map((mate) => ({
+    number: String(mate.number),
+    name: mate.name,
+    time: shared(mate.seconds),
+  }));
+  const text = mates
+    .map((m) => [m.number, m.name, m.time].filter(Boolean).join(" "))
+    .join(", ");
+  return [{ id: "together", name, value: first.seconds, text, mates }];
 }
 
 // The six, in the order to take them. Later ones fill in while others are

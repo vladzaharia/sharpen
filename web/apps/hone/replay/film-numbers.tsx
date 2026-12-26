@@ -1,6 +1,15 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { ICE } from "../../../../packages/ui/src/ice";
 import { Metric } from "../../../../packages/ui/src/metrics";
-import { RinkLines } from "../../../../packages/ui/src/rink-lines";
+import { Plate } from "../../../../packages/ui/src/plate";
+import { ListRow, RowList } from "../../../../packages/ui/src/rows";
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import {
   printColor,
   printLabel,
@@ -9,9 +18,12 @@ import {
 } from "../../../../src/team/coaching/replay-print";
 import type { Film } from "../../../../src/team/film-types";
 import { Task } from "../../../shell/side";
+import { FilmStyles } from "../film/styles";
 import type { Narrowed } from "./clips-list";
 import { ReadContext } from "./context";
 import { type Figure, type FiguresAnswer, pickSix } from "./figures";
+import { Ice } from "./ice-map";
+import rink from "./rink.css?url";
 import type { Desk } from "./use-desk";
 
 /** The numbers for whoever is picked, or the team's. Nothing is kept. */
@@ -144,7 +156,7 @@ export function FilmNumbers({
         </button>
       )}
       {open && more.length > 0 && (
-        <Task title="Figures" paint="plus" onClose={() => setOpen(false)}>
+        <Task title="All figures" paint="plus" onClose={() => setOpen(false)}>
           <AllFigures
             figures={more}
             select={(id) => {
@@ -205,12 +217,14 @@ export function AllFigures({
 }) {
   return (
     <ul className="hone-figures__list">
+      {figures.some((figure) => figure.counts) && <FilmStyles href={rink} />}
       {figures.map((figure) => {
         const row = (
           <>
             <span>{figure.name}</span>
             <span data-missing={figure.value === null || undefined}>
               {!figure.bands &&
+                !figure.mates &&
                 (figure.parts ?? [figure.text]).map((part) => (
                   <b key={part}>{part}</b>
                 ))}
@@ -234,18 +248,48 @@ export function AllFigures({
             {figure.bands && (
               <dl className="hone-figures__bands">
                 {figure.bands.map(([band, share]) => (
-                  <div key={band}>
+                  <div key={band} style={{ "--share": share } as CSSProperties}>
                     <dt>{band}</dt>
                     <dd>{share}</dd>
                   </div>
                 ))}
               </dl>
             )}
+            {figure.mates && <Mates name={figure.name} mates={figure.mates} />}
             {figure.counts && <Dots counts={figure.counts} />}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+function Mates({
+  name,
+  mates,
+}: {
+  name: string;
+  mates: NonNullable<Figure["mates"]>;
+}) {
+  const names = mates.flatMap((mate) => mate.name ?? []);
+  return (
+    <RowList label={name} cells={{ lead: true, fact: true }}>
+      {mates.map((mate) => (
+        <ListRow
+          key={mate.number}
+          item={mate.number}
+          lead={
+            <Plate
+              number={mate.number}
+              size={32}
+              label={mate.name ? undefined : `Number ${mate.number}`}
+            />
+          }
+          name={mate.name ? sweaterNameAmong(mate.name, names) : ""}
+          fact={mate.time}
+        />
+      ))}
+    </RowList>
   );
 }
 
@@ -256,15 +300,26 @@ const DOTS = [31, 31, 80, 80, 100, 120, 120, 169, 169].map((x, i) => ({
   y: i === 4 ? 42.5 : (i < 4 ? i % 2 === 0 : i % 2 === 1) ? 64.5 : 20.5,
 }));
 
+// The ice is the same colours in every theme.
+const sheet = {
+  "--film-ice": ICE.sheet,
+  "--film-red": ICE.red,
+  "--film-blue": ICE.blue,
+  "--sheet-crease": ICE.crease,
+  "--sheet-board": ICE.boards,
+  "--sheet-ink": ICE.ink,
+} as CSSProperties;
+
 function Dots({ counts }: { counts: number[] }) {
   return (
     <svg
+      style={sheet}
       className="hone-figures__rink"
       viewBox="0 0 200 85"
       role="img"
       aria-label={`Faceoffs by dot: ${counts.join(", ")}`}
     >
-      <RinkLines px={0.6} />
+      <Ice />
       {DOTS.map((dot, i) => (
         <g key={`${dot.x}-${dot.y}`}>
           <circle cx={dot.x} cy={dot.y} r="11" />

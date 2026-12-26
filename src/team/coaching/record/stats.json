@@ -211,7 +211,7 @@
     },
     {
       "id": "change",
-      "name": "Fewer than five",
+      "name": "Under five skaters",
       "row": 157,
       "kind": "count",
       "sums": ["short"],
@@ -355,7 +355,7 @@
     },
     {
       "id": "crowd",
-      "name": "Out of the crowd",
+      "name": "Away from teammates",
       "row": 2,
       "kind": "share",
       "sums": ["apart"],
