@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Above } from "./above";
-import { type Picture, usePictures } from "./pictures";
+import { type Picture, putBack, usePictures } from "./pictures";
 
 // No DOM here: just enough of React's hooks to run `usePictures`.
 const hooks = vi.hoisted(() => ({
@@ -134,7 +134,16 @@ describe("the picture a film shows", () => {
     expect(leave).toHaveBeenCalledTimes(1);
   });
 
-  it("goes back after a gap to the way chosen last", async () => {
+  it("stays on the film after a gap: nothing opens unasked", async () => {
+    await into3d();
+    found.here = false;
+    expect(over()).toBeNull();
+    found.here = true;
+    expect(over()).toBeNull();
+    expect(row().shown).toBe("film");
+  });
+
+  it("stays on the film where the record ends as the camera climbs", async () => {
     await into3d();
     // From above is pressed, and the record ends while the camera climbs.
     row().pick("above");
@@ -142,15 +151,7 @@ describe("the picture a film shows", () => {
     found.here = false;
     render();
     found.here = true;
-    expect(over()?.type).toBe(Above);
-  });
-
-  it("returns to 3D where that was chosen last", async () => {
-    await into3d();
-    found.here = false;
     expect(over()).toBeNull();
-    found.here = true;
-    expect(over()?.type).toBe(Space);
   });
 
   it("says why and asks again while a part has failed", () => {
@@ -174,5 +175,31 @@ describe("the picture a film shows", () => {
     row().pick("above");
     expect(found.retry).not.toHaveBeenCalled();
     expect(row().line).toBeUndefined();
+  });
+});
+
+describe("putting everybody back", () => {
+  /** A picture that holds these, by selector. */
+  function press(detail: number, holds: Record<string, string>) {
+    const focused: string[] = [];
+    const back = vi.fn();
+    const find = (query: string) => {
+      const key = Object.keys(holds).find((one) => query.includes(one));
+      return key ? { focus: () => focused.push(holds[key] as string) } : null;
+    };
+    const ownerDocument = {
+      querySelector: () => ({ querySelector: find }),
+    } as unknown as Document;
+    putBack({ detail, currentTarget: { ownerDocument } }, 3, back);
+    expect(back).toHaveBeenCalledTimes(1);
+    return focused;
+  }
+
+  it("hands the focus to the moved player, else to the picture", () => {
+    const both = { 'data-id="3"': "player", ".hone-world,": "picture" };
+    expect(press(0, both)).toEqual(["player"]);
+    expect(press(0, { ".hone-world,": "picture" })).toEqual(["picture"]);
+    // A finger or a mouse leaves the focus alone.
+    expect(press(1, both)).toEqual([]);
   });
 });

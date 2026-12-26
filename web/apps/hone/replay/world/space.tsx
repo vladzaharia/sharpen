@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { SpaceProps, Stage, Tag } from "./floor";
 import { step } from "./move";
-import { nextSeen, note, said, scene, who } from "./seen";
+import { nextSeen, note, said, scene, toNet, who } from "./seen";
 
 export type { SpaceProps } from "./floor";
 
@@ -14,6 +14,7 @@ export function Tags({ tags }: { tags: Tag[] }): ReactNode {
       key={tag.key}
       className={`hone-space__tag hone-space__tag--${tag.kind}`}
       style={{ left: tag.x, top: tag.y }}
+      title={tag.kind === "net" ? toNet : undefined}
     >
       {tag.kind === "net" && (
         <svg viewBox="0 0 16 12" aria-hidden="true">
@@ -90,6 +91,7 @@ export function Words({
             <button
               key={one.id}
               type="button"
+              data-id={one.id}
               className="hone-space__grab"
               style={{ left: at.x, top: at.y }}
               aria-label={`${who(one, ours)}${one.known === "hollow" ? ", not seen" : ""}${speed ? `, ${speed.text} mph` : ""}. Move`}
@@ -174,7 +176,7 @@ export function Space(props: SpaceProps) {
   });
 
   return (
-    <div className="hone-space" ref={box}>
+    <div className="hone-space" ref={box} tabIndex={-1}>
       <div className="hone-space__safe" />
       <div className="hone-space__tags">
         <Tags tags={tags} />

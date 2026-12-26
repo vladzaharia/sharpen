@@ -325,6 +325,9 @@ export function who(one: Skater, ours?: "a" | "b" | null) {
   return `${name}${whose}${doubt}`;
 }
 
+/** What the sign of the net on a distance means. */
+export const toNet = "Distance to the net";
+
 /** What the last move changed, said once for a screen reader. */
 export function said(found: Scene, ours?: "a" | "b" | null, last?: Skater) {
   if (!last) return "";
@@ -332,7 +335,9 @@ export function said(found: Scene, ours?: "a" | "b" | null, last?: Skater) {
     who(found.skaters.find((one) => one.id === id) ?? last, ours);
   return [
     ...found.tags.map((tag) =>
-      tag.net ? `Net ${tag.text} ft.` : `${name(tag.id)}: ${tag.text} ft away.`,
+      tag.net
+        ? `${toNet}: ${tag.text} ft.`
+        : `${name(tag.id)}: ${tag.text} ft away.`,
     ),
     ...found.lanes.map(
       (lane) => `Line to ${name(lane.to)}: ${lane.open ? "open" : "closed"}.`,

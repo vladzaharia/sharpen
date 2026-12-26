@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "../../../../../packages/ui/src";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import { replayClock } from "../clock";
@@ -32,6 +33,25 @@ export const movedTitle = (number: number | null | undefined, far: number) =>
   number === null || number === undefined
     ? `Moved ${far} ft`
     : `${number} moved ${far} ft`;
+
+/** Puts everybody back. Pressed by keyboard, the focus goes to the player who
+ * was moved, or to the picture when he is not there: not to the page. */
+export function putBack(
+  event: { detail: number; currentTarget: { ownerDocument: Document } },
+  id: number | undefined,
+  back: () => void,
+) {
+  const page = event.currentTarget.ownerDocument;
+  // The button goes with the move: all is drawn before the focus is handed on.
+  flushSync(back);
+  if (event.detail) return;
+  const picture = page.querySelector(".hone-room__picture");
+  (
+    picture?.querySelector<HTMLElement>(
+      `.hone-world__grab[data-id="${id}"], .hone-space__grab[data-id="${id}"]`,
+    ) ?? picture?.querySelector<HTMLElement>(".hone-world, .hone-space")
+  )?.focus({ preventScroll: true });
+}
 
 export function movedBy(record: GameRecord, now: number, one: Moved) {
   const spot = record.show(one.id, now);
@@ -126,6 +146,8 @@ export function usePictures({
 
   const offered = had === id && !!id;
   const gap = offered && known && !record?.present(now).ids.length;
+  // Who is shown the film stays on it: nothing opens again unasked.
+  if (gap && wanted !== "film") want("film");
   const plain = gap || away || !known || !record || !head;
   const shown = plain ? "film" : rising ? "space" : wanted;
   // A climb that is cut short has no more to show.
@@ -206,6 +228,7 @@ export function usePictures({
       ? undefined
       : {
           text: movedTitle(number, far),
+          id: last?.id,
           back: () => place(undefined),
         };
 
@@ -234,7 +257,7 @@ export function usePictures({
     toggle,
   };
   let over = null;
-  if (seen && shown === "above") over = <Above {...seen} />;
+  if (seen && shown === "above") over = <Above {...seen} lens={film} />;
   else if (seen && shown === "space" && Space)
     over = (
       <Space

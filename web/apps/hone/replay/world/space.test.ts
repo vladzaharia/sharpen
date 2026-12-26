@@ -2,14 +2,30 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Group, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import type {
-  SentHead,
-  XY,
+import {
+  type Head,
+  type Loaded,
+  type PartName,
+  type SentHead,
+  sentHead,
+  unpackPart,
+  type XY,
 } from "../../../../../src/team/coaching/record/form";
-import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
+import {
+  type GameRecord,
+  openRecord,
+} from "../../../../../src/team/coaching/record/judge";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
 import { camera as filmCamera } from "../lens";
-import { camPlace, filled, filmView, framed, ofRink, project } from "./camera";
+import {
+  camPlace,
+  filled,
+  filmView,
+  framed,
+  ofRink,
+  onSheet,
+  project,
+} from "./camera";
 import { type Env, lanes, open3d, type SpaceProps } from "./floor";
 import { netOf } from "./reached";
 import { scene } from "./seen";
@@ -607,6 +623,118 @@ describe("3D view's words", () => {
   });
 
   it("says the distances after a move as the view from above does", () => {
-    expect(words({ moved: [{ id: 1, at: [150, 40] }] })).toContain("Net ");
+    expect(words({ moved: [{ id: 1, at: [150, 40] }] })).toContain(
+      "Distance to the net: ",
+    );
+  });
+});
+
+const parts: Loaded = {};
+for (const [name, files] of Object.entries(madeUp.files)) {
+  const minutes: Record<number, unknown> = {};
+  for (const [n, text] of Object.entries(files))
+    minutes[Number(n)] = await unpackPart(
+      name as PartName,
+      Uint8Array.from(atob(text as string), (c) => c.charCodeAt(0)).buffer,
+      sentHead(madeUp.head as unknown as Head),
+    );
+  parts[name as PartName] = minutes;
+}
+const made = openRecord(sentHead(madeUp.head as unknown as Head), parts);
+
+describe("3D keeps them in the picture", () => {
+  const frames = [
+    { w: 390, h: 270 },
+    { w: 620, h: 560 },
+    { w: 430, h: 330 },
+    { w: 1200, h: 500 },
+  ];
+  const { rink } = head;
+
+  it("has a goalie and whoever a line goes to wholly inside", () => {
+    let goalies = 0;
+    let lines = 0;
+    for (const frame of frames)
+      for (const moved of [
+        [],
+        [{ id: 1, at: [12, 1] as XY }],
+        [{ id: 1, at: [190, 80] as XY }],
+      ]) {
+        const look: SpaceProps["look"] = (id) => ({
+          side: id % 2 ? "a" : "b",
+          kind: made.present(20).ids.indexOf(id) > 4 ? "goalie" : "skater",
+          kindSure: 100,
+          color: 1,
+          number: id,
+          sure: 100,
+        });
+        const over = { record: made, now: 20, moved, look };
+        const { stage, rest, run } = world(over, true, undefined, frame);
+        run();
+        rest();
+        if (!stage) throw new Error("no stage");
+        const found = scene({ ...over, head, playing: false, figures: "all" });
+        const linked = new Set(found.lanes.map((lane) => lane.to));
+        for (const one of found.skaters) {
+          const goalie = one.look.kind === "goalie";
+          if (!goalie && !linked.has(one.id)) continue;
+          const corners = [-2.4, 2.4].flatMap((side) =>
+            [0.6, 4.5].map((up) => {
+              const at = new Vector3(
+                ...ofRink([one.x, rink.width - one.y], rink, up),
+              );
+              const across = new Vector3().setFromMatrixColumn(
+                stage.camera.matrixWorld,
+                0,
+              );
+              return at.addScaledVector(across, side).project(stage.camera);
+            }),
+          );
+          const inside = (n: Vector3) =>
+            Math.abs(n.x) <= 1 && Math.abs(n.y) <= 1;
+          if (goalie && !corners.some(inside)) continue;
+          if (goalie) goalies++;
+          else lines++;
+          for (const n of corners)
+            expect(inside(n), `${frame.w}x${frame.h} ${one.id}`).toBe(true);
+        }
+      }
+    expect(goalies).toBeGreaterThan(0);
+    expect(lines).toBeGreaterThan(0);
+  });
+});
+
+describe("3D on a phone stays inside the boards", () => {
+  it("shows no hall beside the play in the lower corners", () => {
+    let checked = 0;
+    for (const frame of [
+      { w: 390, h: 650 },
+      { w: 390, h: 430 },
+      { w: 390, h: 270 },
+    ])
+      for (let now = 0; now <= 30; now += 2) {
+        if (!made.present(now).ids.length) continue;
+        const { stage, rest, run } = world(
+          { record: made, now, moved: [] },
+          true,
+          undefined,
+          frame,
+        );
+        run();
+        rest();
+        if (!stage) throw new Error("no stage");
+        for (const x of [-0.98, 0.98]) {
+          const from = stage.camera.position;
+          const way = new Vector3(x, -0.98, 0.5)
+            .unproject(stage.camera)
+            .sub(from);
+          expect(
+            onSheet([from.x, from.y, from.z], [way.x, way.y, way.z], head.rink),
+            `${frame.w}x${frame.h} at ${now}, ${x}`,
+          ).toBe(true);
+          checked++;
+        }
+      }
+    expect(checked).toBeGreaterThan(0);
   });
 });

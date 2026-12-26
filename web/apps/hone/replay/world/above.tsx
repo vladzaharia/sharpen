@@ -1,6 +1,7 @@
 // The view "From above": every player as a numbered sweater on the rink. A
 // moment that passes changes only the places that moved; the sweaters and the
 // rink are drawn again only when they look different.
+import { Maximize2, Minimize2 } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -16,6 +17,8 @@ import type {
   SentHead,
   XY,
 } from "../../../../../src/team/coaching/record/form";
+import type { Camera as Lens } from "../lens";
+import { filmView, ofRink, project } from "./camera";
 import { crease, Spots } from "./markings";
 import { fingers, step } from "./move";
 import { netOf, reached } from "./reached";
@@ -35,7 +38,9 @@ import {
   type Skater,
   said,
   scene,
+  followed as skating,
   type Tag,
+  toNet,
   who,
   widen,
 } from "./seen";
@@ -292,6 +297,7 @@ function Tags({
         data-tag={tag.net ? "net" : tag.unit}
       >
         <rect width={box.w} height={box.h} />
+        {tag.net && <title>{toNet}</title>}
         {tag.net && <path d="M5 6h12v10H5zM9 6v10M13 6v10M5 11h12" />}
         <text x={box.w / 2 + (tag.net ? 9 : 0)} y="16">
           {tag.text}
@@ -314,7 +320,31 @@ export type AboveProps = ViewProps & {
   toggle?(): void;
   /** The stage before it is measured. */
   size?: { w: number; h: number };
+  /** Where the film's picture looks, if it looks anywhere. */
+  lens?(): Lens | null | undefined;
 };
+
+/** The shape of the film's picture. */
+/** Who is not drawn for being cut by an edge: never the chosen, a moved one
+ * or one a line goes to. */
+export function leftOut(
+  { skaters, lanes }: Pick<Scene, "skaters" | "lanes">,
+  cut: (one: Skater) => boolean,
+) {
+  const linked = new Set(lanes.map((lane) => lane.to));
+  return new Set(
+    skaters
+      .filter(
+        (one) => !one.chosen && !one.moved && !linked.has(one.id) && cut(one),
+      )
+      .map((one) => one.id),
+  );
+}
+
+const FILM = 16 / 9;
+const span = (at: number[]) => [Math.min(...at), Math.max(...at)] as const;
+/** Seconds of film the nearer view must hold before it comes back. */
+const CALM = 3;
 
 export function Above(props: AboveProps) {
   const { record, head, now, playing, chosen, moved } = props;
@@ -357,10 +387,14 @@ export function Above(props: AboveProps) {
   // After a move it goes out further to hold the player and the net, but the
   // dark above and below the ice stays at most a sixth of the picture.
   const floor = Math.max(fit, (h * 5) / (6 * width));
-  const closeness = (part: Part) =>
+  // Only the whole rink goes further out than that.
+  const closeness = (part: Part & { out?: boolean }) =>
     Math.min(
       most,
-      Math.max(measured ? floor : least, Math.min(w / part.w, h / part.h)),
+      Math.max(
+        part.out ? roomy : measured ? floor : least,
+        Math.min(w / part.w, h / part.h),
+      ),
     );
   const narrowest =
     typeof window !== "undefined" && window.innerWidth >= 700 ? 34 : 32;
@@ -389,18 +423,24 @@ export function Above(props: AboveProps) {
           Math.max(view / ppf / 2 - edge, want),
         );
   };
-  /** Cut by an edge of what is seen: neither wholly in nor wholly out. */
-  const cut = (x: number, y: number, ppf: number, at: XY) => {
+  /** A sweater on the screen, the view's middle being at `x`, `y`. */
+  const worn = (x: number, y: number, ppf: number, at: XY) => {
     const s = sizeAt(ppf);
     const [px, py] = [w / 2 + (at[0] - x) * ppf, h / 2 + (at[1] - y) * ppf];
-    const box = { x: px - s / 2, y: py - s * 0.42, w: s, h: s * 0.92 };
-    const [l, r, t, b] = [box.x, box.x + s, box.y, box.y + box.h];
+    return { x: px - s / 2, y: py - s * 0.42, w: s, h: s * 0.92 };
+  };
+  /** All of it can be seen, the button in the corner not over it. */
+  const clearly = (box: Box) =>
+    !(box.x < 110 && box.y < safe.y + 44) && seen(box, size, safe);
+  /** Cut by an edge of what is seen: neither wholly in nor wholly out. */
+  const cut = (x: number, y: number, ppf: number, at: XY) => {
+    const box = worn(x, y, ppf, at);
+    const [l, r, t, b] = [box.x, box.x + box.w, box.y, box.y + box.h];
     // The top and bottom edges rise to the right.
     const top = safe.y * (1 - Math.max(0, l) / w);
     const bottom = h - (safe.y * Math.min(w, r)) / w;
     if (r <= 0 || l >= w - safe.x || b <= top || t >= bottom) return false;
-    // Under the button in the corner counts too.
-    return (l < 110 && t < safe.y + 44) || !seen(box, size, safe);
+    return !clearly(box);
   };
   /** Moves a wished view a little, so that nobody near an edge is cut. */
   const nudge = (part: Part, skaters: Skater[]): Part => {
@@ -426,13 +466,44 @@ export function Above(props: AboveProps) {
   // The view goes calmly with the play while it plays, goes there at once when
   // the film is moved or a player has been, and holds still otherwise, so
   // nothing walks away under a finger.
-  const followed = useRef<Part & { now: number; moved: Moved[] }>(undefined);
+  const followed = useRef<
+    Part & {
+      now: number;
+      moved: Moved[];
+      /** What it was worked out for. */
+      key: string;
+      /** The whole rink: the nearer view cannot hold who it must. */
+      out: boolean;
+      /** Since when it could again. */
+      since?: number;
+    }
+  >(undefined);
   const holding = useRef(false);
   const [, setLetGo] = useState(0);
   const had = followed.current;
+  // Who has to be in the picture: whoever a line goes to, and whoever the film
+  // shows of those playing. Without the film's own camera, everybody playing.
+  const lens = props.lens?.();
+  const film = lens ? filmView(head, lens, FILM) : null;
+  const must = new Set([
+    ...found.lanes.map((lane) => lane.to),
+    ...skating(found.skaters)
+      .filter((one) => {
+        if (!film) return true;
+        const at = project(
+          film,
+          FILM,
+          ofRink([one.x, width - one.y], head.rink, 3),
+        );
+        return !!at && at.every((n) => n >= 0 && n <= 1);
+      })
+      .map((one) => one.id),
+  ]);
+  const key = `${w} ${h} ${safe.x} ${safe.y} ${[...must]}`;
   if (
     !had ||
-    (!holding.current && (playing || had.now !== now || had.moved !== moved))
+    (!holding.current &&
+      (playing || had.now !== now || had.moved !== moved || had.key !== key))
   ) {
     const play = playPart(found.skaters);
     const last = measured
@@ -450,7 +521,7 @@ export function Above(props: AboveProps) {
     if (want) {
       const by = closeness(want);
       const fits = want.w <= w / by + 0.1 && want.h <= h / by + 0.1;
-      let towards = want;
+      let towards: Part = want;
       if (!fits && last && net) {
         // Too much to hold: the moved player and his net stay in, and the
         // view leans from them toward everybody else.
@@ -462,6 +533,29 @@ export function Above(props: AboveProps) {
           y: lean(
             want.y,
             [last.y, net[1]],
+            h / by,
+            side + safe.y / by,
+            side + safe.y / by,
+          ),
+        };
+      }
+      // The view leans far enough to take in all who must be there.
+      const asked = found.skaters.filter((one) => must.has(one.id));
+      if (fits && asked.length) {
+        const s = sizeAt(by);
+        const side = s / 2 / by;
+        towards = {
+          ...towards,
+          x: lean(
+            towards.x,
+            span(asked.map((one) => one.x)),
+            w / by,
+            side,
+            side + safe.x / by,
+          ),
+          y: lean(
+            towards.y,
+            span(asked.map((one) => one.y)),
             h / by,
             side + safe.y / by,
             side + safe.y / by,
@@ -492,35 +586,97 @@ export function Above(props: AboveProps) {
           h: aim.h / k,
         };
       }
-      const step = had ? Math.abs(now - had.now) : 0;
-      const next = had && playing && step < 2 ? ease(had, aim, step) : aim;
       // The chosen player, or the one just moved, never leaves the view.
       const him = last ?? found.skaters.find((one) => one.chosen);
-      const near = closeness(next);
       const hold = (at: number, his: number, half: number) =>
         Math.min(his + half, Math.max(his - half, at));
+      const kept = (part: Part): Part => {
+        if (!him) return part;
+        const reach = closeness(part);
+        return {
+          ...part,
+          x: hold(part.x, him.x, Math.max(0, w / reach / 2 - 6)),
+          y: hold(part.y, him.y, Math.max(0, h / reach / 2 - 6)),
+        };
+      };
+      /** Whether this view holds all who must be there, and every line from
+       * one end to the other. */
+      const holds = (part: Part) => {
+        const ppf = closeness(part);
+        const under = measured ? safe : { x: 0, y: 0 };
+        const x = centre(part.x, ppf, w, length, under.x);
+        const y = centre(part.y, ppf, h, width, under.y);
+        const spots = apart(found.skaters, sizeAt(ppf) / ppf);
+        return (
+          asked.every((one) =>
+            clearly(worn(x, y, ppf, spots.get(one.id) ?? [one.x, one.y])),
+          ) &&
+          found.lanes.every((lane) =>
+            [lane.from, lane.end].every(([ex, ey]) =>
+              seen(
+                {
+                  x: w / 2 + (ex - x) * ppf - 2,
+                  y: h / 2 + (ey - y) * ppf - 2,
+                  w: 4,
+                  h: 4,
+                },
+                size,
+                safe,
+              ),
+            ),
+          )
+        );
+      };
+      const lost = !holds(kept(aim));
+      const step = had ? Math.abs(now - had.now) : 0;
+      const going = !!had && playing && step < 2;
+      // Playing, the view does not come back the moment it can.
+      const since = going && had.out && !lost ? (had.since ?? now) : undefined;
+      const out = lost || (since !== undefined && now - since < CALM);
+      if (out)
+        aim = { x: length / 2, y: width / 2, w: w / roomy, h: h / roomy };
+      const eased = going ? ease(had, { ...aim }, step) : aim;
+      // On its way back in, it is still allowed to be that far out.
+      const next = {
+        ...eased,
+        out: out || (going && had.out && w / eased.w < least),
+      };
       followed.current = {
-        ...next,
+        ...(next.out ? next : { ...next, ...kept(next) }),
         now,
         moved,
-        ...(him && {
-          x: hold(next.x, him.x, Math.max(0, w / near / 2 - 6)),
-          y: hold(next.y, him.y, Math.max(0, h / near / 2 - 6)),
-        }),
+        key,
+        ...(since !== undefined && { since }),
       };
     }
   }
-  const part = followed.current ?? { x: length / 2, y: width / 2, w: 0, h: 0 };
+  const part = followed.current ?? {
+    x: length / 2,
+    y: width / 2,
+    w: 0,
+    h: 0,
+    out: false,
+  };
   const whole = camera.zoom < 1;
   const ppf = whole
     ? roomy
-    : Math.min(most * 4, Math.max(fit, closeness(part) * camera.zoom));
+    : Math.min(
+        most * 4,
+        Math.max(part.out ? roomy : fit, closeness(part) * camera.zoom),
+      );
   const sweater = sizeAt(ppf);
-  const under = measured && !whole ? safe : { x: 0, y: 0 };
+  const under = measured && !whole && !part.out ? safe : { x: 0, y: 0 };
   const cx = centre(part.x + camera.x, ppf, w, length, under.x);
   const cy = centre(part.y + camera.y, ppf, h, width, under.y);
   const [ox, oy] = [w / 2 - cx * ppf, h / 2 - cy * ppf];
   const screen = (x: number, y: number): XY => [ox + x * ppf, oy + y * ppf];
+
+  // The film's camera is read after it has drawn: looked for once more.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new moment is looked at again, though nothing here reads it.
+  useEffect(() => {
+    const later = setTimeout(() => setLetGo((was) => was + 1), 400);
+    return () => clearTimeout(later);
+  }, [now, playing]);
 
   // Where the sweaters are drawn and taken: apart, so every number reads.
   const shown = apart(found.skaters, sweater / ppf);
@@ -528,15 +684,10 @@ export function Above(props: AboveProps) {
 
   // Nobody is shown half: one still cut by an edge is left out. Never the
   // chosen or a moved one.
-  const left = new Set(
-    whole
-      ? []
-      : found.skaters
-          .filter(
-            (one) => !one.chosen && !one.moved && cut(cx, cy, ppf, spot(one)),
-          )
-          .map((one) => one.id),
-  );
+  const linked = new Set(found.lanes.map((lane) => lane.to));
+  const left = whole
+    ? new Set<number>()
+    : leftOut(found, (one) => cut(cx, cy, ppf, spot(one)));
 
   // Everything the handlers need, as it is now.
   const live = useRef({ props, found, ppf, screen, sweater, cx, cy, spot });
@@ -690,12 +841,17 @@ export function Above(props: AboveProps) {
     const [x, y] = screen(gx, width - gy);
     return { x: x - 4.5 * ppf, y: y - 4 * ppf, w: 9 * ppf, h: 8 * ppf };
   });
+  // The button is offered once somebody has zoomed, slid or moved; until then
+  // it is there for the keyboard alone. None where it would do nothing.
+  const offers = !(part.out && camera.zoom === 1);
+  const touched =
+    camera.zoom !== 1 || !!camera.x || !!camera.y || moved.length > 0;
   // The slants, the button and the count.
   const covered = [
     { x: 0, y: 0, w, h: safe.y },
     { x: 0, y: h - safe.y, w, h: safe.y },
     { x: w - safe.x, y: 0, w: safe.x, h },
-    { x: 0, y: safe.y, w: 110, h: 44 },
+    ...(offers && touched ? [{ x: 0, y: safe.y, w: 124, h: 44 }] : []),
     ...(found.hidden ? [{ x: w - 110, y: safe.y, w: 110, h: 44 }] : []),
   ];
   const boxes: Box[] = [];
@@ -731,6 +887,8 @@ export function Above(props: AboveProps) {
       ref={root}
       aria-label="The rink from above"
       className="hone-world"
+      // Where the focus goes when there is no player to hand it to.
+      tabIndex={-1}
       data-paused={!playing}
       onPointerDown={(event) => {
         if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -863,7 +1021,7 @@ export function Above(props: AboveProps) {
         there.map((one) => {
           const [x, y] = screen(...spot(one));
           const gone = x < -22 || x > w + 22 || y < -22 || y > h + 22;
-          if (gone) return null;
+          if (gone && !linked.has(one.id)) return null;
           const speed = found.tags.find(
             (tag) => tag.id === one.id && tag.unit === "mph",
           );
@@ -897,16 +1055,24 @@ export function Above(props: AboveProps) {
       <p className="hone-world__said" role="status">
         {said(found, ours, lastMoved)}
       </p>
-      <button
-        type="button"
-        className="hone-world__all"
-        // Its own press: the ice under it is not taken.
-        onPointerDown={(event) => event.stopPropagation()}
-        onPointerUp={(event) => event.stopPropagation()}
-        onClick={() => setCamera({ zoom: whole ? 1 : 0.5, x: 0, y: 0 })}
-      >
-        {whole ? "Follow play" : "Whole rink"}
-      </button>
+      {offers && (
+        <button
+          type="button"
+          className="hone-world__all"
+          data-quiet={!touched || undefined}
+          // Its own press: the ice under it is not taken.
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}
+          onClick={() => setCamera({ zoom: whole ? 1 : 0.5, x: 0, y: 0 })}
+        >
+          {whole ? (
+            <Minimize2 size={14} aria-hidden />
+          ) : (
+            <Maximize2 size={14} aria-hidden />
+          )}
+          {whole ? "Follow play" : "Whole rink"}
+        </button>
+      )}
     </section>
   );
 }

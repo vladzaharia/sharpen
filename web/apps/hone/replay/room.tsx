@@ -68,7 +68,7 @@ import {
   type Way,
 } from "./way";
 import { Ways } from "./ways";
-import { usePictures } from "./world/pictures";
+import { putBack, usePictures } from "./world/pictures";
 import spaceStyles from "./world/space.css?url";
 import worldStyles from "./world/world.css?url";
 
@@ -308,13 +308,13 @@ export function NoFilm({
 }
 
 /** The way back after a move. */
-function Back({ back }: { back(): void }) {
+function Back({ back, id }: { back(): void; id?: number }) {
   return (
     <button
       type="button"
       className="hone-room__back"
-      aria-label="Put everybody back"
-      onClick={back}
+      aria-label="Put back everybody"
+      onClick={(event) => putBack(event, id, back)}
     >
       Put back
     </button>
@@ -789,7 +789,7 @@ export function Room({
               {desk.wide && pictures.field && (
                 <div className="hone-room__moved">
                   <p className="hone-room__live-who">{pictures.field.text}</p>
-                  <Back back={pictures.field.back} />
+                  <Back back={pictures.field.back} id={pictures.field.id} />
                 </div>
               )}
             </div>
@@ -889,7 +889,7 @@ export function Room({
               >
                 {pictures.field.text}
               </p>
-              <Back back={pictures.field.back} />
+              <Back back={pictures.field.back} id={pictures.field.id} />
             </>
           ) : aside && mapped && way === "heat" ? (
             <div className="hone-rink__live" ref={setZone} />

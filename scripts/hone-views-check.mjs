@@ -28,13 +28,17 @@ async function record(route) {
   if (!what) return route.fallback();
   if (what === "head")
     return route.fulfill({ json: { ...head, figures: "all", today: "all" } });
-  if (what === "numbers")
+  if (what === "numbers") {
+    // Rows stay inside the minute asked for, or the page refuses them all.
+    const minute = Number(query.get("minute") ?? 0);
+    const [from, to] = [minute * 600, minute === 1 ? 700 : minute * 600 + 599];
     return route.fulfill({
       json: [
-        [1, 18, 1, 0, 699, 99],
-        [3, 44, 6, 0, 699, 60],
+        [1, 18, 1, from, to, 99],
+        [3, 44, 6, from, to, 60],
       ],
     });
+  }
   const file = made.files[what]?.[query.get("minute") ?? "0"];
   if (!file) return route.fulfill({ status: 404, json: {} });
   return route.fulfill({
@@ -70,6 +74,12 @@ try {
     .click();
   await page.locator(".hone-world__grab").first().waitFor();
   await page.waitForTimeout(1500);
+  // Which skaters the moment holds differs between engines.
+  assert(
+    (await page.locator(".hone-world text", { hasText: /^(18|44)$/ }).count()) >
+      0,
+    "Sweaters carry their numbers",
+  );
 
   /** Where the ways to watch are, and whether anything lies over them. */
   const ways = () =>
@@ -115,14 +125,21 @@ try {
   await page.mouse.down();
   await page.mouse.move(from[0] + 40, from[1] + 30, { steps: 8 });
   await page.mouse.up();
-  await page
-    .getByRole("button", { name: "Put everybody back" })
-    .waitFor({ timeout: 5000 });
+  const back = page.getByRole("button", { name: "Put back everybody" });
+  await back.waitFor({ timeout: 5000 });
   await page.waitForTimeout(900);
 
   assert.deepEqual(await ways(), before, "Nothing under the title moves");
   assert.deepEqual(await title(), titled, "The title stays in its place");
   assert.equal(before.covered, 0, "The ways to watch are clear of the bar");
+  await back.focus();
+  await page.keyboard.press("Enter");
+  await back.waitFor({ state: "detached", timeout: 5000 });
+  assert.match(
+    await page.evaluate(() => document.activeElement?.className ?? ""),
+    /^hone-world/,
+    "The focus stays with the picture",
+  );
   assert.deepEqual(t.errors, []);
   await t.context.close();
   console.log("hone views: phone passed");
