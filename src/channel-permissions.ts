@@ -19,6 +19,7 @@ import {
   VIEW_CHANNEL,
 } from "./install-permissions.ts";
 import type { Actor } from "./settings";
+import { FORUM } from "./team/ticket/room";
 
 export { INSTALL_PERMISSIONS };
 
@@ -102,7 +103,12 @@ type ChannelInfo = {
 type GuildRole = { id: string; permissions: string };
 /** Text and announcement channels take posts and pins; private threads need a text channel. */
 const slotTypes = (slotId: SlotId) =>
-  SLOT_REGISTRY[slotId].needs === "thread" ? [0] : [0, 5];
+  SLOT_REGISTRY[slotId].needs === "thread"
+    ? [0]
+    : // A forum takes one post a game: only the two channels game posts go to.
+      slotId === "team.channel" || slotId === "team.games"
+      ? [0, 5, FORUM]
+      : [0, 5];
 
 /** Whether a channel Discord returned can serve the slot in this server. */
 export const channelFits = (
@@ -151,11 +157,11 @@ export function guildChoices(
 ) {
   if (!channels || !guildRoles) return null;
   const choice = ({ id, name }: Choice) => ({ id, name });
-  return {
-    channels: channels
+  const offered = (...types: number[]) =>
+    channels
       .filter(
         (channel) =>
-          (channel.type === 0 || channel.type === 5) &&
+          types.includes(channel.type) &&
           (manager ||
             canViewChannel(
               channelPermissions(
@@ -167,7 +173,11 @@ export function guildChoices(
               ),
             )),
       )
-      .map(choice),
+      .map(choice);
+  return {
+    channels: offered(0, 5),
+    /** Offered only where game posts go. */
+    forums: offered(FORUM),
     roles: guildRoles.filter((role) => roleFits(role, guildId)).map(choice),
   };
 }
@@ -323,7 +333,11 @@ export async function botChannelPermissions(
 }
 
 /** The permissions a slot needs and the bot does not have, as Discord names them. */
-export const lackingPermissions = (slotId: SlotId, granted: bigint) =>
+export const lackingPermissions = (
+  slotId: SlotId,
+  granted: bigint,
+  forum = false,
+) =>
   (
     [
       [VIEW_CHANNEL, "View Channel"],
@@ -332,7 +346,12 @@ export const lackingPermissions = (slotId: SlotId, granted: bigint) =>
             [CREATE_PRIVATE_THREADS, "Create Private Threads"],
             [SEND_IN_THREADS, "Send Messages in Threads"],
           ] as const)
-        : ([[SEND_MESSAGES, "Send Messages"]] as const)),
+        : forum
+          ? ([
+              [SEND_MESSAGES, "Create Posts"],
+              [SEND_IN_THREADS, "Send Messages in Threads"],
+            ] as const)
+          : ([[SEND_MESSAGES, "Send Messages"]] as const)),
       ...(SLOT_REGISTRY[slotId].needs === "pin"
         ? ([[PIN_MESSAGES, "Pin Messages"]] as const)
         : []),
@@ -361,6 +380,11 @@ export function knownSlotHealth(
     "unknown"
   );
 }
+
+/** A forum: start a post, and reply in it. */
+export const hasForumPermissions = (granted: bigint) =>
+  hasPostPermissions(granted) &&
+  (granted & SEND_IN_THREADS) === SEND_IN_THREADS;
 
 /**
  * The one answer to whether a slot works, for the effective channel it resolves to; Settings,
@@ -397,8 +421,10 @@ export async function slotHealth(
       state = "missing";
     } else {
       const needs = SLOT_REGISTRY[slotId].needs;
-      const allowed =
-        needs === "thread"
+      const forum = channel?.type === FORUM;
+      const allowed = forum
+        ? hasForumPermissions
+        : needs === "thread"
           ? hasThreadPermissions
           : needs === "pin"
             ? hasPanelPermissions
@@ -408,7 +434,8 @@ export async function slotHealth(
         : allowed(granted)
           ? "ok"
           : "cant-post";
-      if (state === "cant-post") lacks?.(lackingPermissions(slotId, granted));
+      if (state === "cant-post")
+        lacks?.(lackingPermissions(slotId, granted, forum));
     }
   } catch (error) {
     if (

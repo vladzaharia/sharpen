@@ -63,6 +63,7 @@ export type Dashboard = Omit<Rpc<"sharpenerDashboard">, "ringHistory"> & {
 /** `GET /api/settings`: what the Settings page and the menu read, with no module work. */
 export type SettingsData = Rpc<"settingsRead"> & {
   channels: Choice[];
+  forums?: Choice[];
   roles?: Choice[];
   csrf: string;
 };
@@ -113,6 +114,7 @@ export type ChannelChoice = {
   name: string;
   state: "ok" | "public" | "no-access";
   viewRoleIds: string[];
+  forum?: boolean;
 };
 export type { LeagueLogoState } from "../src/team/league/logos";
 export type Teams = {

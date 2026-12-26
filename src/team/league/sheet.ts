@@ -693,6 +693,7 @@ function applyAttendance(
       teamId: game.team_id,
       gameId: game.id,
       key: alertKey(m.person_id, disagreement),
+      about: [m.person_id],
       ...sheetAlertText(name, m.status, disagreement),
       mention: false,
       now,

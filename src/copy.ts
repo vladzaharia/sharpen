@@ -2530,3 +2530,46 @@ export const SUSP_AWAY = [
 export const SUSP_OUT_OF_LINES = "Out of the lines";
 export const SUSP_NOT_ON_LINES = "Not on the lines any more";
 export const SUSP_LINES_UNSENT = "The new lines are not sent yet";
+
+/** The league's news to a Captain. */
+export const leagueSays = (
+  source: "league" | "rink",
+  theirs: string,
+  ours: string,
+) =>
+  `the ${source === "rink" ? "rink" : "league"} has ${theirs}, we have ${ours}. Which one?`;
+export const takeValue = (value: string) => `Use ${value}`;
+export const keepValue = (value: string) => `Keep ${value}`;
+export const leagueMoved = (
+  source: "league" | "rink",
+  games: number,
+  moved: boolean,
+) =>
+  `the ${source === "rink" ? "rink" : "league"} ${moved ? "moved" : "changed"} ${games === 1 ? "1 game" : `${games} games`}. Take the new ${moved ? "times" : "ones"}?`;
+export const leagueWas = (theirs: string, ours: string, past: boolean) =>
+  `${theirs}, was ${ours}${past ? ". That time has passed" : ""}`;
+export const keepOursOn = (day: string) => `Keep ours ${day}`;
+export const takeAll = (count: number) =>
+  count === 1 ? "Take it" : `Take all ${count}`;
+export const LEAGUE_ANSWERED = "The league's changes";
+
+/** A forum channel, where it is picked. */
+export const FORUM_KIND = "Forum";
+export const FORUM_POSTS = "Each game gets its own post";
+
+/** Another server's game at the same hour. Never which. */
+export const YES_ELSEWHERE = "You said yes to another game then";
+
+/** The rest of a long list of changes, each named. */
+export const andMore = (lines: readonly string[]) =>
+  `and ${lines.length} more\n${lines.join("\n")}`;
+export const timesRefused = (count: number) =>
+  count === 1
+    ? "1 new time could not be used"
+    : `${count} new times could not be used`;
+
+/** After "The" or "the": who gets the spots when several are asked at once. */
+export const firstYes = (places: number) =>
+  places > 1
+    ? `first ${["two", "three"][places - 2] ?? places} yeses play`
+    : "first yes plays";

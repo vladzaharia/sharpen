@@ -303,6 +303,35 @@ describe("merging an account into a player", () => {
       expect(authors()).toEqual([{ reported_by: "pa" }, { reported_by: "px" }]);
     }));
 
+  it("joins handovers: none to oneself, and one a team", () =>
+    inServer((sql) => {
+      seed(sql);
+      const hand = (id: string, team: string, from: string, to: string) =>
+        sql.exec(
+          `INSERT INTO captain_handovers (id, team_id, from_person, to_person, first_day, last_day, starts_at, ends_at, back_at, made_at)
+           VALUES (?, ?, ?, ?, '2026-12-22', '2026-12-28', 1, 2, 2, ?)`,
+          id,
+          team,
+          from,
+          to,
+          id === "newer" ? 2 : 1,
+        );
+      hand("self", "blue", "pa", "px");
+      hand("older", "red", "pa", "pz");
+      hand("newer", "red", "px", "pz");
+      hand("theirs", "red", "pz", "pa");
+      act(sql, manager, merge());
+      expect(
+        rows(
+          sql,
+          "SELECT id, from_person, to_person FROM captain_handovers ORDER BY id",
+        ),
+      ).toEqual([
+        { id: "newer", from_person: "px", to_person: "pz" },
+        { id: "theirs", from_person: "pz", to_person: "px" },
+      ]);
+    }));
+
   it("keeps the account holder's fields by default and falls back to the player's when empty", () =>
     inServer((sql) => {
       seed(sql);
@@ -1939,6 +1968,8 @@ describe("every table that names a person", () => {
     "announcement_dismissals.discord_id":
       "the Discord account keeps its own dismissed announcements",
     "member_sync_seen.discord_id": "Discord id: transient member pass list",
+    "sub_ask_claims.discord_id": "Discord id: the account's own press",
+    "sub_ask_counts.discord_id": "Discord id: the account's own daily count",
     "people.merged_into": "the tombstone's own pointer",
     "player_merges.from_person": "the merge's own record",
     "player_merges.to_person": "the merge's own record",

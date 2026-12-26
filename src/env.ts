@@ -1,3 +1,4 @@
+import type { AskLedger } from "./ask-ledger";
 import type { EquipmentPool } from "./equipment";
 import type { RinkFeed } from "./stick-puck/feed";
 import type { HoneCoordinator } from "./team/coaching/coordinator";
@@ -14,6 +15,7 @@ export type Env = Omit<
   | "EQUIPMENT_POOLS"
   | "LEAGUE_FEEDS"
   | "RINK_FEEDS"
+  | "ASK_LEDGERS"
 > & {
   HONE_COORDINATOR: DurableObjectNamespace<HoneCoordinator>;
   HONE_RUNNERS: DurableObjectNamespace<HoneRunner>;
@@ -22,4 +24,5 @@ export type Env = Omit<
   EQUIPMENT_POOLS: DurableObjectNamespace<EquipmentPool>;
   LEAGUE_FEEDS: DurableObjectNamespace<LeagueFeed>;
   RINK_FEEDS: DurableObjectNamespace<RinkFeed>;
+  ASK_LEDGERS: DurableObjectNamespace<AskLedger>;
 };

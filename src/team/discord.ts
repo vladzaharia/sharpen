@@ -26,6 +26,7 @@ import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { APPEAL_HANDLERS } from "./appeal-discord";
 import { takeAnswer } from "./captain/answers";
 import { openAdd } from "./captain/games";
+import { HANDOVER_HANDLERS } from "./captain/handover";
 import { playersOf } from "./captain/players";
 import { QUESTION_HANDLERS } from "./captain/question";
 import { teamWords, WORD_HANDLERS } from "./captain/words";
@@ -97,7 +98,7 @@ import {
   rulesCommand,
   rulesComponent,
 } from "./rules/discord";
-import { scheduleAlert } from "./schedule-alerts";
+import { DM_SCHEDULE_HANDLERS, scheduleAlert } from "./schedule-alerts";
 import { lineupSettings } from "./smartmatch/method";
 import {
   filmHandler,
@@ -109,6 +110,7 @@ import {
 import { DM_CAPTAIN_HANDLERS } from "./sub-captain";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
 import { DM_FINAL_HANDLERS } from "./ticket/captain";
+import { DM_WANTS_HANDLERS } from "./wants";
 import { people } from "./whos-in";
 
 export {
@@ -145,7 +147,11 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     )
       return alertManage(context);
     if (context.target.action === "retry") return alertRetry(context);
-    if (["sched-use", "sched-keep"].includes(context.target.action ?? ""))
+    if (
+      ["sched-use", "sched-keep", "sched-all"].includes(
+        context.target.action ?? "",
+      )
+    )
       return scheduleAlert(context);
     if (["use-sheet", "keep-mine"].includes(context.target.action ?? ""))
       return alertSheet(context);
@@ -341,7 +347,14 @@ const ownViews = (
 ): Partial<Record<string, TeamHandler>> => {
   const rules: TeamHandler = (own) =>
     answerTo(own, rulebooks(own.core, own.dm).open());
-  if (context.dm) return { ...DM_HANDLERS, rules };
+  if (context.dm) {
+    const { handover, ...rest } = DM_HANDLERS;
+    return {
+      ...rest,
+      rules,
+      ...(written(context.core, context.actor).length && { handover }),
+    };
+  }
   return {
     ...ME_HANDLERS,
     rules,
@@ -358,6 +371,7 @@ const ownViews = (
           written(own.core, own.actor).map((team) => team.id),
         ),
       players: teamPlayers,
+      handover: HANDOVER_HANDLERS.handover,
     }),
   };
 };
@@ -400,7 +414,15 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...ROOM_HANDLERS,
   ...DM_SUB_HANDLERS,
   ...DM_CAPTAIN_HANDLERS,
+  ...HANDOVER_HANDLERS,
+  ...DM_WANTS_HANDLERS,
+  "handover-lines": (context) =>
+    (SCOPE_HANDLERS.game as TeamHandler)({
+      ...context,
+      target: { ...context.target, action: "lineup" },
+    }),
   ...DM_DAY_HANDLERS,
+  ...DM_SCHEDULE_HANDLERS,
   ...PREFS_HANDLERS,
   ...VIEW_HANDLERS,
   "no-thanks": noThanks,

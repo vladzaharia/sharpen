@@ -728,6 +728,8 @@ describe("a paused server", () => {
     joinView:
       "read; creates only the asker's own empty profile and ends run-out requests",
     joinRequests: "read; ends run-out requests",
+    forgetAsks:
+      "account deletion: the person's own ledgers, no server's records",
   };
   /** Gated, but a pause is a quiet no-op rather than an error. */
   const QUIET: Record<string, string> = {
