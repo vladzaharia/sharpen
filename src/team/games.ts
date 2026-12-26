@@ -7,6 +7,7 @@ import { InputError } from "../errors";
 import { requestReconfirm } from "./availability";
 import { forgetTeamHandovers } from "./captain/handover-store";
 import { forgetTeamQuestions } from "./captain/question-store";
+import { opponentLogoPaths } from "./card";
 import { lineDue, lineTakenBack, newDate } from "./change-notices";
 import { holdForReview } from "./coaching/review-hold";
 import { recountGame, recountTeamPeople } from "./discipline";
@@ -39,7 +40,7 @@ import { seasonKey, seasonName } from "./season-label";
 import { gameSettings } from "./settings";
 import { forgetTeam, markDirty } from "./smartmatch/store";
 import { forgetGameAsks } from "./sub-asks";
-import { type MarkRow, teamMark } from "./team-marks";
+import { type MarkRow, opponentMark, teamMark, teamMarks } from "./team-marks";
 import { gameWords } from "./ticket/week";
 import { localInstant, quietAdjust } from "./timing";
 import { maximums } from "./waitlist";
@@ -1462,6 +1463,16 @@ export function gamesView(
     const held = seats.get(game.id);
     return held ? { ...held, most: most.get(game.team_id) ?? null } : null;
   };
+  // The other club's logo: a club of the server's own, else the league's. Only clubs outside the list are read.
+  const marks = new Map(teams.map((team) => [team.id, teamMark(team)]));
+  for (const [id, mark] of teamMarks(
+    sql,
+    games
+      .map((game) => game.opponent_team_id)
+      .filter((id) => id && !marks.has(id)),
+  ))
+    marks.set(id, mark);
+  const leagueLogo = opponentLogoPaths(core, games);
   return {
     manager: who.access.manager,
     now,
@@ -1476,6 +1487,11 @@ export function gamesView(
       const live = game.status === "scheduled" || game.status === "postponed";
       return {
         ...game,
+        opponentLogo: opponentMark(
+          { opponent_team_id: game.opponent_team_id, kind: game.kind },
+          marks,
+          () => leagueLogo(game),
+        ).opponentLogo,
         seats: seatsOf(game),
         seasonKey: keyOf(game),
         problem:
