@@ -529,11 +529,6 @@
     opacity: 0.38;
     cursor: default;
   }
-  @media (hover: hover) {
-    .stride-skates__curves button:not([aria-pressed="true"], :disabled):hover {
-      background: var(--steel);
-    }
-  }
 
   /* What a choice comes to, on one line. */
   .stride-skates__sum {

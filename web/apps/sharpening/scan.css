@@ -287,9 +287,6 @@
     text-align: start;
     cursor: pointer;
   }
-  .grind-scan__find li > button:hover:enabled {
-    background: var(--held);
-  }
   .grind-scan__find li > button:disabled {
     opacity: 0.55;
     cursor: default;
