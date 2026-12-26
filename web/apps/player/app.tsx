@@ -154,7 +154,7 @@ export function StrideFrame() {
     ? undefined
     : apps?.apps
         .find((app) => app.id === "player")
-        ?.servers.find((item) => item.guildId === guild)?.identity;
+        ?.servers.find((item) => item.guildId === guild);
   const current = useSearch({ strict: false });
   // The trip has a page of its own under the address that phones and tests know.
   const phone = usePhone();
@@ -223,6 +223,9 @@ export function StrideFrame() {
         shown ??
         (memberships.length === 1 ? memberships[0] : undefined) ??
         (server && { name: server.name, logo: server.icon }));
+  // Before the team is known the server stands for it, as in the other apps.
+  const standing =
+    named ?? (listed && { name: listed.name, logo: listed.icon });
 
   // Discord's own parameters stay with every link inside its window.
   const kept = JSON.stringify(scopedSearch(current, guild));
@@ -333,13 +336,13 @@ export function StrideFrame() {
       bar={bar}
       teams={crests}
       viewer={{
-        name: header?.name ?? listed?.name,
-        number: number ?? listed?.number,
+        name: header?.name ?? listed?.identity?.name,
+        number: number ?? listed?.identity?.number,
       }}
       where={
-        named && {
-          name: named.name,
-          sign: <Crest team={clubCrest(named)} size={28} decorative />,
+        standing && {
+          name: standing.name,
+          sign: <Crest team={clubCrest(standing)} size={28} decorative />,
         }
       }
       tools={
