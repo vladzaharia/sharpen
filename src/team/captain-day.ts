@@ -226,7 +226,7 @@ function goalieItem(
       say: `No goalie ${day}`,
       note: "Nobody on the list is free",
       action: "open",
-      label: "Someone else",
+      label: "Find one",
     };
   return {
     key,
@@ -266,7 +266,7 @@ function skaterItem(
       ...item,
       note: "Nobody on the list is free",
       action: "open",
-      label: "Someone else",
+      label: "Find one",
     };
   return {
     ...item,
@@ -327,14 +327,21 @@ function openThings(
     const waiting = near ? unanswered(core, game, row.made_at) : [];
     if (waiting.length) {
       const names = waiting.map((id) => first(core, id));
-      const said =
-        names.length > 3 ? `${names.length} players` : list(names, "and");
+      // Past three the names do not fit a title, so they read under it.
+      const many = names.length > 3;
+      const more = names.length - 6;
       items.push({
         key: `roll|${game.id}`,
         game,
         head: `${names.length} ${names.length === 1 ? "has" : "have"} not answered for ${day}`,
-        say: said,
-        note: `Not answered for ${day} yet`,
+        say: many
+          ? `${names.length} have not answered ${day}`
+          : list(names, "and"),
+        note: many
+          ? more > 0
+            ? `${names.slice(0, 6).join(", ")} and ${more} more`
+            : list(names, "and")
+          : `Not answered for ${day} yet`,
         action: "remind",
         label: names.length === 1 ? `Remind ${names[0]}` : "Remind them",
         people: waiting,
@@ -356,7 +363,7 @@ function openThings(
           label: `Give it to ${firstOnButton(core, next)}`,
           people: [next],
         }),
-        ...(!next && { action: "open" as const, label: "Open the game" }),
+        ...(!next && { action: "open" as const, label: "Open" }),
       });
     }
     if (near && row.kind !== "week" && !readRoster(sql, game.id)?.publishedAt) {
@@ -828,15 +835,15 @@ function rowsOf(guildId: string, rowId: string) {
       : press(
           item.label === "Lineup"
             ? "lines"
-            : item.label === "Someone else"
-              ? "else"
+            : item.label === "Find one"
+              ? "find"
               : "open",
           webUrl(gameRinkPath(item.game.id), guildId),
           { label: item.label },
         );
   const stop = (one: Waiting) =>
     press("stop", dmId(guildId, `${one.askId}.${rowId}`, "list-stop"), {
-      label: `Stop asking ${one.who}`.slice(0, 80),
+      label: "Stop asking",
     });
   const lines = (items: Item[], waiting: Waiting[]) => [
     ...items.map((item) => ({

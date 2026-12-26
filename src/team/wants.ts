@@ -42,8 +42,6 @@ type Want = {
   team: string;
   teamName: string;
   key: string;
-  /** The same question without the mention, for the top line. */
-  head: string;
   say: string;
   note: string;
   yes: string;
@@ -75,15 +73,15 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 const plain = (typed: string, most?: number) =>
   cut(typed, most).replace(/@/g, "@\u200b");
 
-/** The whole name as Rally shows it, and the mention that says which account that is. */
-function whole(sql: Core["storage"]["sql"], personId: string, full: string) {
+/** The note under a whole name: the mention that says which account that is, then what they did. */
+function noted(sql: Core["storage"]["sql"], personId: string, did: string) {
   const id = sql
     .exec<{ discord_id: string }>(
       "SELECT discord_id FROM profiles WHERE person_id = ?",
       personId,
     )
     .toArray()[0]?.discord_id;
-  return `${escapeMarkdown(cut(full, 80))}${id ? ` (<@${id}>)` : ""}`;
+  return id ? `<@${id}>, ${did}` : did.replace(/^./, (c) => c.toUpperCase());
 }
 
 /** What is open for this team and this reader, read through each kind's own right check. */
@@ -115,9 +113,12 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
       team: teamId,
       teamName: team,
       key: short(`${teamId}|join|${row.id}`),
-      head: `Does ${escapeMarkdown(cut(row.name, 80))} join?`,
-      say: `Does ${whole(sql, personId, row.name)} join?`,
-      note: `Asked ${dayOfDate(gameDateTime(row.askedAt, zone).toPlainDate(), today)}`,
+      say: `Does ${escapeMarkdown(cut(row.name, 80))} join?`,
+      note: noted(
+        sql,
+        personId,
+        `asked ${dayOfDate(gameDateTime(row.askedAt, zone).toPlainDate(), today)}`,
+      ),
       yes: `Let ${plain(row.name.split(" ")[0] ?? "")} in`,
       no: { who: cut(row.name, 80), gets: "Not now" },
       answer: (accept) => {
@@ -131,15 +132,19 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
     who.access.manager || rank === "captain" || rank === "alternate";
   const claims = (leads ? openClaims(sql, teamId) : []).map((row): Want => {
     const full = nameOf(sql, row.personId);
-    const yours = ` your ${name(row.player)}${row.number == null ? "" : `, number ${row.number}`}?`;
+    const yours = ` your ${name(row.player)}?`;
+    // The number would take the title to a third line.
+    const listed =
+      row.number == null
+        ? "on the league's list"
+        : `number ${row.number} on the league's list`;
     return {
       team: teamId,
       teamName: team,
       key: short(`${teamId}|claim|${row.personId}|${row.target}`),
       claim: { person: row.personId, player: row.target },
-      head: `Is ${escapeMarkdown(cut(full, 80))}${yours}`,
-      say: `Is ${whole(sql, row.personId, full)}${yours}`,
-      note: "On the league's list",
+      say: `Is ${escapeMarkdown(cut(full, 80))}${yours}`,
+      note: noted(sql, row.personId, listed),
       yes: `That is ${plain(row.player)}`,
       no: { who: cut(full, 80), gets: `Is not ${cut(row.player)}` },
       answer: (accept) => {
@@ -175,7 +180,7 @@ export function wantsMessage(
     dmId(guildId, keys.map((w) => w.key).join(":"), action);
   const more = all.length - 1;
   return jobs({
-    say: `${name(first.teamName)}: ${first.head.replace(/^./, (c) => c.toLowerCase())}${more ? ` And ${more} more to settle` : ""}`,
+    say: `${name(first.teamName)}: ${first.say.replace(/^./, (c) => c.toLowerCase())}${more ? ` And ${more} more to settle` : ""}`,
     note,
     items: shown.map((want) => ({
       say: want.say,

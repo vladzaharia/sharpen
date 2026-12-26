@@ -167,7 +167,7 @@ describe("the Captain's list of what is open", () => {
         TEAM,
       ),
     );
-    await made.press("Stop asking Gaffney", "Hollander");
+    await made.press("Stop asking", "Hollander");
     expect(await asks(made)).toEqual([{ state: "asking" }]);
   });
 
