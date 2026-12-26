@@ -712,7 +712,7 @@ describe("a paused server", () => {
     platformFindPeople: "platform: an operator's recorded search",
     platformForgetLook: "platform: read of what leaving out would clear",
     platformForget: "platform: an operator's deletion on request",
-    platformFilmedGames: "platform: read of the games with film",
+    platformOpposedGames: "platform: read of the games against other teams",
     platformForgetOther: "platform: an operator's removal on request",
     platformForgetAudit: "platform: the directory's write",
     platformRemoveFind: "platform: an operator's recorded search",

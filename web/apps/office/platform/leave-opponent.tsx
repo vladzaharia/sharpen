@@ -9,7 +9,7 @@ import {
   Pending,
   SelectField,
 } from "../../../../packages/ui/src";
-import type { FilmedTeam } from "../../../../src/team/coaching/leave-out";
+import type { OpposedTeam } from "../../../../src/team/coaching/leave-out";
 import { get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { accessRefused } from "../../../query-client";
@@ -17,7 +17,7 @@ import { Task } from "../../../shell/side";
 import { day } from "./days";
 import { once } from "./parts";
 
-type Read = { csrf: string; teams: FilmedTeam[] };
+type Read = { csrf: string; teams: OpposedTeam[] };
 
 /** Somebody of the other team, left out of one game's film by their number. */
 export function LeaveOpponent({
@@ -87,7 +87,7 @@ export function LeaveOpponent({
         <PrivateRead query={read} what="games">
           {({ teams }) =>
             teams.length === 0 ? (
-              <Empty>No scheduled games with film</Empty>
+              <Empty>No scheduled games</Empty>
             ) : (
               <Form
                 id={form}

@@ -2340,6 +2340,51 @@ describe("Our own rows of a game", () => {
     expect(await motion()).toEqual({ colors, ...rows(9) });
   });
 
+  it("keep their numbers in the record through the other team's removal and a color correction", async () => {
+    await game();
+    await finish();
+    const head = madeUp.head as unknown as Head;
+    const open = (name: "paths" | "shifts") =>
+      unpackPart(
+        name,
+        Uint8Array.from(atob(madeUp.files[name as "paths"][0]), (c) =>
+          c.charCodeAt(0),
+        ).buffer,
+        head,
+      );
+    const record = {
+      paths: (await open("paths")) as PathRow[],
+      shifts: (await open("shifts")) as Shift[],
+    };
+    const rows = (madeUp.numbers as unknown as NumberRow[])
+      .filter((row) => row[1] !== null)
+      .map(
+        (row, i) => [row[0], 8, i % 2 ? 4 : 9, ...row.slice(3)] as NumberRow,
+      );
+    const next = () =>
+      db(({ sql }) =>
+        expect(writeNumbers(sql, "t", "game-job", rows, record)).toBe(true),
+      );
+    const stored = () =>
+      db(({ sql }) =>
+        sql
+          .exec(
+            "SELECT path,first,number,color FROM hone_paths WHERE film='game-job' ORDER BY path,first",
+          )
+          .toArray(),
+      );
+    await chosen(4, 9);
+    await next();
+    const before = await stored();
+    expect(before.map((row) => row.number)).toEqual(rows.map(() => 8));
+    await workshop().platformForgetOther("t", "job", 8, "100000000000000900");
+    await next();
+    await chosen(9, 4);
+    await finish();
+    await next();
+    expect(await stored()).toEqual(before);
+  });
+
   it("are none until our color is known", async () => {
     await game();
     await db(({ sql }) => sql.exec("DELETE FROM hone_reads"));

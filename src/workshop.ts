@@ -559,9 +559,9 @@ import {
   videoJobs,
 } from "./team/coaching/jobs";
 import {
-  filmedGames,
   findPeople,
   leaveOtherOut,
+  opposedGames,
   type PersonLook,
   personLook,
   type Shown,
@@ -2213,9 +2213,9 @@ export class Workshop extends DurableObject<Env> {
     return look;
   }
   /** The games an operator can take an opponent's number out of. */
-  platformFilmedGames() {
+  platformOpposedGames() {
     this.leaveOutRefusal();
-    return filmedGames(this.ctx.storage.sql);
+    return opposedGames(this.ctx.storage.sql);
   }
   /** An operator's removal on request of somebody of the other team, by number, from one game's film. */
   async platformForgetOther(
@@ -2234,7 +2234,6 @@ export class Workshop extends DurableObject<Env> {
       ),
     );
     if (!outcome) throw new InputError("Player not found.");
-    if (outcome === "color") return { refused: outcome };
     const guildId = this.serverId();
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
       { operatorId, action: "forget-other", guildId },

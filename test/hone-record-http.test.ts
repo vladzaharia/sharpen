@@ -1446,15 +1446,34 @@ describe("The other team's number, on request", () => {
     expect((await record()).ten).toEqual([]);
   });
 
-  it("does nothing while our color is not known", async () => {
+  it("is taken on while our color is not known, and hides both until it is", async () => {
+    await setup();
+    await wore(null, null);
+    expect(await out()).toEqual({ done: true });
+    expect((await record()).ten).toEqual([]);
+    await wore(1, 6);
+    expect((await record()).ten).toEqual([2]);
+  });
+
+  it("is noted for a game whose film comes later", async () => {
     await setup();
     await db((sql) =>
-      sql.exec("UPDATE hone_studies SET home_color=NULL,away_color=NULL"),
+      sql.exec(
+        `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+          VALUES ('another','t',100,3700,'America/Los_Angeles','2030-01-01','02:00','Red','manual','final',1,1)`,
+      ),
     );
-    const before = await record();
-    expect(await out()).toEqual({ refused: "color" });
-    expect(await marks()).toEqual([]);
-    expect(await record()).toEqual(before);
+    const filmOf = (game: string) =>
+      db((sql) =>
+        sql.exec("UPDATE hone_jobs SET game_id=? WHERE id=?", game, job),
+      );
+    await filmOf("another");
+    expect(await out()).toEqual({ done: true });
+    await filmOf("game");
+    await writeRows();
+    // The film is new to this game, so its colors are still to be picked.
+    await wore(1, 6);
+    expect((await record()).ten).toEqual([2]);
   });
 
   it("knows no other game, team or number", async () => {

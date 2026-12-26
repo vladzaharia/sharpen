@@ -434,7 +434,7 @@ export async function platformRoute(
         return notFound();
       return json({
         csrf: session.csrf,
-        teams: await env.WORKSHOPS.getByName(server.id).platformFilmedGames(),
+        teams: await env.WORKSHOPS.getByName(server.id).platformOpposedGames(),
       });
     }
     if (read.action === "film") {
@@ -742,11 +742,7 @@ export async function platformRoute(
       number,
       session.id,
     );
-    return result.refused === "color"
-      ? refused(
-          "Our color isn’t known for this game. A Captain or Alternate can set it.",
-        )
-      : json(result);
+    return json(result);
   }
   // A pause and a remove need the server's name, as the dialog asks for it.
   const typed = body?.name;

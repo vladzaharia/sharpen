@@ -4,7 +4,6 @@ import { lineupRows } from "../smartmatch/store";
 import { type FilmKind, filmCounts, samePerson } from "./forget";
 import { forgetOtherSide } from "./forgotten";
 import { plainName } from "./plain-name";
-import { ownColor } from "./record/grant";
 
 /** What an operator reads to leave one person out of game film and lineups. No Discord ID, contact or film. */
 type Sql = Pick<SqlStorage, "exec">;
@@ -150,19 +149,18 @@ export function personLook(sql: Sql, personId: string): PersonLook | undefined {
   };
 }
 
-/** A team's games against another team that have film, newest first. */
-export type FilmedTeam = {
+/** A team's games against another team, with film or still to get one, newest first. */
+export type OpposedTeam = {
   id: string;
   name: string;
   games: { id: string; startsAt: number; opponent: string }[];
 };
 
-/** Against another team, and with a film of ours. */
-const FILMED = `g.kind IN ('game','playoff') AND EXISTS (SELECT 1 FROM hone_jobs j WHERE j.team_id=g.team_id AND j.game_id=g.id)`;
+const OPPOSED = "g.kind IN ('game','playoff')";
 
-export function filmedGames(sql: Sql): FilmedTeam[] {
+export function opposedGames(sql: Sql): OpposedTeam[] {
   if (!has(sql, "hone_jobs")) return [];
-  const teams = new Map<string, FilmedTeam>();
+  const teams = new Map<string, OpposedTeam>();
   for (const { teamId, team, ...game } of sql
     .exec<{
       teamId: string;
@@ -172,7 +170,7 @@ export function filmedGames(sql: Sql): FilmedTeam[] {
       opponent: string;
     }>(
       `SELECT t.id teamId,t.name team,g.id,g.starts_at startsAt,g.opponent
-        FROM games g JOIN teams t ON t.id=g.team_id WHERE ${FILMED} ORDER BY t.name,t.id,g.starts_at DESC`,
+        FROM games g JOIN teams t ON t.id=g.team_id WHERE ${OPPOSED} ORDER BY t.name,t.id,g.starts_at DESC`,
     )
     .toArray()) {
     const found = teams.get(teamId) ?? { id: teamId, name: team, games: [] };
@@ -183,8 +181,8 @@ export function filmedGames(sql: Sql): FilmedTeam[] {
 }
 
 /**
- * Takes the number of somebody on the other team out of a team's film of one game. It needs a film of the game that knows
- * the color we wore: without one nothing is done. Nothing comes back for a game, team or number that is none.
+ * Takes the number of somebody on the other team out of a team's film of one game, also for film that comes later.
+ * Nothing comes back for a game, team or number that is none.
  */
 export function leaveOtherOut(
   sql: Sql,
@@ -194,7 +192,7 @@ export function leaveOtherOut(
     number,
   }: { teamId: string; gameId: string; number: number },
   now: number,
-): "done" | "color" | undefined {
+): "done" | undefined {
   if (
     !has(sql, "hone_jobs") ||
     !Number.isInteger(number) ||
@@ -202,22 +200,17 @@ export function leaveOtherOut(
     number > 99
   )
     return;
-  const films = sql
-    .exec<{ id: string }>(
-      `SELECT j.id FROM games g JOIN hone_jobs j ON j.team_id=g.team_id AND j.game_id=g.id
-        WHERE g.team_id=? AND g.id=? AND ${FILMED}`,
+  const found = sql
+    .exec(
+      `SELECT 1 FROM games g WHERE g.team_id=? AND g.id=? AND ${OPPOSED}`,
       teamId,
       gameId,
     )
     .toArray();
-  const [film] = films;
-  if (!film) return;
-  // Each film decides for itself which color is ours; the step needs one that does.
-  if (!films.some(({ id }) => ownColor(sql, id))) return "color";
-  // Every film of the game is under the one name the mark gets.
+  if (!found.length) return;
   forgetOtherSide(
     sql,
-    { team_id: teamId, film: `game-${film.id}`, number },
+    { team_id: teamId, film: `game-${gameId}`, number },
     now,
   );
   return "done";
