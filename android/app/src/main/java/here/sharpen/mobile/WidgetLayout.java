@@ -281,7 +281,9 @@ final class WidgetLayout {
         }
 
         String[] lines = {summary.title(), summary.focus(), summary.detail(), summary.extra(), figure.note()};
-        boolean footed = !large && !controls && !tiny && height >= 100 && !wide && look.bar() == null && look.foot() == null;
+        // The foot names the game itself unless a wide card has rows to put there.
+        boolean footed = !large && !controls && !tiny && height >= 100 && look.bar() == null && look.foot() == null
+                && !(wide && page.rows().stream().anyMatch(row -> row.key().isEmpty() && !row.value().isEmpty()));
         List<Integer> signs = new ArrayList<>();
         boolean counted = look.bar() != null && look.bar().progress();
         // One cell holds one short fact: an arrival count, or a note still readable at that width.
