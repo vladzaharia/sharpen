@@ -55,7 +55,7 @@ const blue = { number: 8, color: 9 };
 
 function driver(storage: DurableObjectStorage) {
   const { sql } = storage;
-  const policy = { ...(env as Env), ...icePolicy(guildId, teamId) };
+  const policy = { ...(env as Env), ...icePolicy() };
   const core = { storage, env: policy };
   const list = (actor = player) => iceCatalog(core, actor);
   const change = (actor: CoachingActor, action: unknown) =>

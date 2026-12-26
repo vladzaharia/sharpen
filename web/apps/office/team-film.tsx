@@ -276,32 +276,24 @@ function Film(scope: Omit<Scope, "plus">) {
 }
 
 function Used({ usage }: { usage: VideoUsage }) {
-  const { enabled, upload, livebarn, used } = usage;
-  const sources = [upload && "Uploads", livebarn && "LiveBarn"]
-    .filter(Boolean)
-    .join(" and ");
+  const { enabled, livebarn, used } = usage;
   const amount = (key: keyof VideoMeters, unit = " min") =>
     used[key].toLocaleString("en-US") + unit;
   const rows = [
     ["Video", amount("footageMinutes")],
     ["Recording", amount("downloadMinutes")],
     ["Recording blocks", amount("downloads", "")],
-    ...(enabled && sources ? [["Comes from", sources]] : []),
+    ...(enabled
+      ? [["Comes from", livebarn ? "Uploads and LiveBarn" : "Uploads"]]
+      : []),
   ];
   return (
     <>
-      {!enabled ? (
+      {!enabled && (
         <Notice tone="warning">
           <TriangleAlert size={18} aria-hidden />
           Video analysis is off
         </Notice>
-      ) : (
-        !sources && (
-          <Notice tone="warning">
-            <TriangleAlert size={18} aria-hidden />
-            No video sources
-          </Notice>
-        )
       )}
       <dl className="office-team__used">
         {rows.map(([name, value]) => (

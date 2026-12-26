@@ -44,7 +44,7 @@ const scenes: Scene[] = [
     "A time nobody can read",
     refuse(
       "unread",
-      { typed: "half nine", kind: "time", like: "18:30" },
+      { typed: "half nine", kind: "time", like: "8:15 PM" },
       { reopen: "tm:v:-:form:00000000-0000-4000-8000-000000000000" },
     ),
   ),

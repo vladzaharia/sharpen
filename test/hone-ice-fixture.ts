@@ -7,31 +7,12 @@ import { seattleStatuses } from "./stick-puck-fixtures";
 
 export const iceNow = Date.parse("2026-12-20T21:45:00-08:00") / 1000;
 
-export function icePolicy(guildId: string, teamId: string) {
+export function icePolicy() {
   return {
     HONE_PROCESSING: "on",
     HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
     HONE_LIVEBARN_PASSWORD: "test-only-password",
     HONE_OPENAI_API_KEY: "synthetic-review",
-    HONE_VIDEO_POLICY: JSON.stringify([
-      {
-        guildId,
-        teamId,
-        month: "2026-12",
-        verified: true,
-        fixedMicros: 0,
-        subscriptionMicros: 0,
-        perGameMicros: 10000,
-        perDownloadMicros: 2000,
-        perIngestMicros: 5000,
-        perAttemptMicros: 75000,
-        perFeedHourMicros: 400000,
-        openaiMicros: 100000000,
-        downloads: 24,
-        downloadMinutes: 720,
-        footageMinutes: 960,
-      },
-    ]),
   } as Partial<Env>;
 }
 

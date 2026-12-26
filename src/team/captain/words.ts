@@ -516,7 +516,7 @@ const askDown = (
           "take",
           `${gid(game.id, "word-drop")}:${note.id}.${note.version}`,
         ),
-        press("keepit", gid(game.id, "words"), { label: "Leave it up" }),
+        press("keepit", gid(game.id, "words")),
       ]),
     ],
     ways: under(context, "everything"),

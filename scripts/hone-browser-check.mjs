@@ -22,6 +22,7 @@ import {
   teamKits,
 } from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
+import { checkFigures } from "./hone-figures-check.mjs";
 import { checkGoalie } from "./hone-goalie-check.mjs";
 import { checkIce } from "./hone-ice-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
@@ -952,7 +953,7 @@ async function finalReview(t, traffic) {
   const seen = through.getByRole("radio", { name: "Seen 50", exact: true });
   await seen.waitFor();
   const jersey = page.getByRole("button", {
-    name: "Choose jersey, now #19 · Blue",
+    name: "Pick a jersey, now #19 · Blue",
     exact: true,
   });
   await jersey.waitFor();
@@ -1213,9 +1214,7 @@ async function gated(t, traffic, { staff, tier }) {
       await page.goto(entry.href);
       await hubHeading(page, "Training");
       assert.equal(
-        await page
-          .locator(".hone-away,.hone-review,.hone-learn,.hone-coach")
-          .count(),
+        await page.locator(".hone-review,.hone-learn,.hone-coach").count(),
         0,
       );
     }
@@ -1326,6 +1325,22 @@ async function replayControls(t) {
     assert.ok(await gear.evaluate((e) => e === document.activeElement));
   }
 
+  // The angles stand over the page and give the focus back.
+  const angle = page.getByRole("button", { name: /^Angle, / });
+  const angles = page.getByRole("group", { name: "Angle", exact: true });
+  await angle.click();
+  await angles.waitFor();
+  assert.equal(await angles.locator("button[aria-pressed=true]").count(), 1);
+  await page.keyboard.press("Escape");
+  await angles.waitFor({ state: "detached" });
+  await page.waitForFunction(() =>
+    document.activeElement?.getAttribute("aria-label")?.startsWith("Angle, "),
+  );
+  await angle.click();
+  await angles.waitFor();
+  await page.mouse.click(5, 5);
+  await angles.waitFor({ state: "detached" });
+
   // Nobody has a jersey read in the film's first moment, so it is taken five
   // seconds on, and stepped to a still picture: Safari's clock can move on
   // after a plain pause, and a choice made before it moved is refused.
@@ -1335,7 +1350,7 @@ async function replayControls(t) {
   await knobs.getByRole("button", { name: "Pick a jersey" }).click();
   // A jersey on this picture: those seen elsewhere in the film move the film
   // first.
-  const picker = knobs.getByLabel("Follow a jersey");
+  const picker = knobs.getByLabel("Pick a jersey");
   const here = picker.locator('option[value^="frame-"]').first();
   await here.waitFor({ state: "attached" });
   await picker.selectOption((await here.getAttribute("value")) ?? "");
@@ -2095,10 +2110,7 @@ async function teamPractice(t, traffic) {
     current.searchParams.set("detail", "log");
     await page.goto(current.href);
     await heading(page, section === "onice" ? "OnIce Training" : "Hone+");
-    assert.equal(
-      await page.locator(".hone-away, .hone-library__log").count(),
-      0,
-    );
+    assert.equal(await page.locator(".hone-library__log").count(), 0);
     assert.equal(await radio(page, "Log").count(), 0);
   }
   // It holds what the team works on, so it leads the library.
@@ -2364,7 +2376,7 @@ async function whichWay(t) {
     .getByRole("button", { name: "Heat map", exact: true })
     .click();
   await page
-    .getByRole("button", { name: /^Choose jersey/ })
+    .getByRole("button", { name: /^Pick a jersey/ })
     .first()
     .click();
   await page
@@ -2578,6 +2590,10 @@ async function runChecks() {
       );
     return;
   }
+  for (const size of [sizes[0], sizes[2]])
+    for (const staff of [false, true])
+      await check(size, { tier: "plus", staff }, checkFigures);
+  if (process.argv.includes("--figures")) return;
   await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
   await parts.run("Hone Stride watch", () => checkWatch(false));
   await parts.run("Hone Rally watch", () => checkWatch(true));

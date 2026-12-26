@@ -234,11 +234,9 @@ export async function checkGrants(page, origin, guild, path) {
             anthropic: 0,
             staging: 104000,
             processing: unavailable ? 200000 : 0,
-            fixed: 0,
             attempts: 0,
             recording: 0,
             held: 8100000,
-            priced: unavailable,
             ...(unavailable && { analysisUnavailable: true }),
           },
           entries: [
@@ -282,7 +280,6 @@ export async function checkGrants(page, origin, guild, path) {
   const total = page.getByText("Recorded total", { exact: true });
   await total.waitFor();
   await page.getByText("Upload estimate", { exact: true }).waitFor();
-  assert.equal(await page.getByText("Fixed fees", { exact: true }).count(), 0);
   assert.equal(
     await page
       .getByText(/^(?:Film funding|Monthly limit|Reserve|Uncommitted)$/)
@@ -352,7 +349,6 @@ export async function checkGrants(page, origin, guild, path) {
   );
   await analysis.waitFor();
   await page.getByText("Unavailable", { exact: true }).waitFor();
-  await page.getByText("Fixed fees", { exact: true }).waitFor();
   await page.getByText("$14.424001", { exact: true }).waitFor();
   await center(analysis);
   await page.screenshot({ path: `${path}-unavailable.png` });

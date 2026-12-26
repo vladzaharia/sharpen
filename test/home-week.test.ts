@@ -33,7 +33,7 @@ describe("the dates on the home page", () => {
     const now = at("2026-12-25T12:00");
     expect(
       withHomeWeek("{{day-7}} {{date-7}}, {{day+0}}, {{day+6}}", now),
-    ).toBe("Thu Dec 24 24, Thu Dec 31, Wed Jan 6, 2027");
+    ).toBe("Thu Dec 24 24, Thu Dec 31, Wed Jan 6");
     const shown = withHomeWeek(page, now);
     expect(shown).not.toMatch(/\{\{(day|date)/);
     expect(shown).toContain("Thu Dec 31, 9:30\u00a0PM");

@@ -30,6 +30,7 @@ const ACTIONS: Record<string, string> = {
   "film-reconcile": "Counted an analysis reservation in full",
   suspend: "Paused",
   forget: "Left a player out of film and lineups",
+  "forget-other": "Took an opponent’s number out of film",
   "person-removed": "Removed a person",
   "find-player": "Looked for a player",
   resume: "Resumed",

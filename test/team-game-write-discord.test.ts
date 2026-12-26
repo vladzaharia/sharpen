@@ -251,13 +251,13 @@ describe("Add game from Discord", () => {
     await seed();
     const player_ = text(await send(click("tm:game:t1:add", player)));
     expect(player_).toContain(said(WRITE_REFUSAL));
-    expect(player_).toContain("My games");
+    expect(player_).toContain("Next");
     const boss = text(await send(click("tm:game:t1:add", manager)));
     expect(boss).toContain(CA_ONLY);
-    expect(boss).toContain("My games");
+    expect(boss).toContain("Next");
     for (const who of [player, manager]) {
       const reply = text(await added({}, who));
-      expect(reply).toContain("My games");
+      expect(reply).toContain("Next");
     }
     expect(await count()).toBe(0);
     expect(text(await send(click("tm:game:nope:add")))).toContain(
@@ -391,7 +391,7 @@ describe("Edit game from Discord", () => {
         text(await send(click(`tm:game:${id}:edit`, who))),
         text(await edit(id, { ...same, rink: "Elsewhere" }, who)),
       ]) {
-        expect(reply).toContain("My games");
+        expect(reply).toContain("Next");
         expect(reply).toMatch(new RegExp(`${said(WRITE_REFUSAL)}|${CA_ONLY}`));
       }
     }
@@ -453,7 +453,7 @@ describe("Cancel game from Discord", () => {
     for (const who of [player, manager])
       for (const action of ["cancel", "cancel-confirm"]) {
         const reply = text(await send(click(`tm:game:${id}:${action}`, who)));
-        expect(reply).toContain("My games");
+        expect(reply).toContain("Next");
       }
     expect((await row(id)).status).toBe("scheduled");
     const request = click(`tm:game:${id}:cancel-confirm`);
@@ -479,7 +479,7 @@ describe("Cancel game from Discord", () => {
     );
     const reply = text(await send(click(`tm:game:${id}:cancel-confirm`)));
     expect(reply).toContain("This game is over");
-    expect(reply).toContain("Manage game");
+    expect(reply).toContain("Open the game");
   });
 });
 
@@ -487,35 +487,65 @@ const customIds = (value: unknown): string[] =>
   [...text(value).matchAll(/"custom_id":"(tm:[^"]+)"/g)].map((m) => m[1] ?? "");
 
 describe("where the controls are", () => {
-  it("the Game tab offers Edit, Cancel and Add to a Captain, and nothing of the kind to a manager with no rank", async () => {
+  it("the Game page offers Change, Cancel and Add player to a Captain, and nothing of the kind to a manager with no rank", async () => {
     await seed();
     const id = await game();
     const tab = await send(click(`tm:game:${id}:game`));
-    for (const action of ["edit", "cancel", "add"])
-      expect(customIds(tab)).toContain(
-        `tm:game:${action === "add" ? "t1" : id}:${action}`,
-      );
+    for (const to of [`${id}:change`, `${id}:cancel`, `t1:player-add:${id}`])
+      expect(customIds(tab)).toContain(`tm:game:${to}`);
     const boss = customIds(await send(click(`tm:game:${id}:game`, manager)));
-    expect(boss.filter((id_) => /:(edit|cancel|add)$/.test(id_))).toEqual([]);
+    expect(
+      boss.filter((id_) => /:(change|cancel|player-add)(:|$)/.test(id_)),
+    ).toEqual([]);
   });
 
-  it("Manage offers Add game with no game, beside Manage game with one, and never to a player", async () => {
+  it("Everything offers a game and Manage to a Captain, and never to a player", async () => {
     await seed();
-    const command = (who: Actor) =>
-      send(
-        interaction({
-          member: member(who),
-          type: 3,
-          data: { custom_id: "tm:me:-:team" },
-        }),
-      );
-    expect(customIds(await command(captain))).toContain("tm:game:t1:add");
-    expect(customIds(await command(player))).not.toContain("tm:game:t1:add");
+    const everything = async (who: Actor) =>
+      text(await send(click("tm:me:-:everything", who)));
+    expect(await everything(captain)).toContain('"own-game"');
+    expect(await everything(player)).not.toContain('"own-game"');
     const id = await game();
-    const ids = customIds(await command(captain));
-    expect(ids).toContain(`tm:game:${id}:manage`);
-    expect(ids).toContain("tm:game:t1:add");
-    expect(customIds(await command(player))).not.toContain("tm:game:t1:add");
+    expect(await everything(captain)).toContain('"manage"');
+    expect(await everything(player)).not.toContain('"manage"');
+    // The team panel of an old message is the next game now.
+    expect(customIds(await send(click("tm:me:-:team", captain)))).not.toContain(
+      `tm:game:${id}:manage`,
+    );
+  });
+
+  it("Manage lists more than four teams, 25 to a page, and checks the one picked", async () => {
+    await seed();
+    const roles = Array.from(
+      { length: 26 },
+      (_, n) => `2000000000000000${n + 10}`,
+    );
+    const lead = { ...captain, roles: [...captain.roles, ...roles] };
+    await inServer((sql) => {
+      for (let n = 2; n <= 27; n++) {
+        const id = `t${String(n).padStart(2, "0")}`;
+        sql.exec(
+          "INSERT INTO teams (id, name) VALUES (?, ?)",
+          id,
+          `Team ${id}`,
+        );
+        sql.exec(
+          "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+          id,
+          roles[n - 2],
+        );
+      }
+    });
+    const first = await send(click("tm:me:-:manage", lead));
+    expect(customIds(first)).toContain("tm:me:-:manage:1");
+    expect(text(first).match(/"value":"t/g)).toHaveLength(25);
+    const second = await send(click("tm:me:-:manage:1", lead));
+    expect(text(second).match(/"value":"t/g)).toHaveLength(2);
+    expect(customIds(second)).not.toContain("tm:me:-:manage:2");
+    const picked = await send(click("tm:me:-:manage", lead, ["t27"]));
+    expect(text(picked)).toContain("Team t27 has no games yet");
+    const forged = await send(click("tm:me:-:manage", lead, ["nobody"]));
+    expect(text(forged)).toContain("Which team?");
   });
 
   it("every control fits Discord's limit and routes after a restart", async () => {
@@ -628,7 +658,7 @@ describe("fixes from review", () => {
       "tm:game:t1:add",
     ]) {
       const reply = text(await send(click(customId, other, ["game"])));
-      expect(reply).toContain("My games");
+      expect(reply).toContain("Next");
     }
     expect(
       text(
@@ -636,8 +666,8 @@ describe("fixes from review", () => {
           submit(`tm:game:${id}:change-submit`, { rinkname: "Mine" }, other),
         ),
       ),
-    ).toContain("My games");
-    expect(text(await added({}, other))).toContain("My games");
+    ).toContain("Next");
+    expect(text(await added({}, other))).toContain("Next");
     expect(await row(id)).toEqual(before);
     expect(await count()).toBe(1);
   });

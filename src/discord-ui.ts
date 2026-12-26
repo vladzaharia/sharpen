@@ -63,7 +63,7 @@ export function sessionModal(settings: Settings, channelId?: string) {
   const usual = settings.announcementDaysBefore;
   return form(
     `sharpen:create${channelId ? `:${channelId}` : ""}`,
-    "Create session",
+    "Schedule a session",
     [
       F.write("date", "Date", { must: true, max: 20 }),
       F.write("time", "Time", { must: true, max: 10 }),

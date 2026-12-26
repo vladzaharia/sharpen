@@ -64,6 +64,19 @@ export function sidePart(load: () => Promise<ComponentType<SideProps>>) {
   });
 }
 
+/** Runs `run` each time the browser says that the signal is back. */
+export function onSignalBack(run: () => void, target: EventTarget = window) {
+  target.addEventListener("online", run);
+  return () => target.removeEventListener("online", run);
+}
+
+/** A side that could not be drawn. Code lost with the signal is asked for again when the signal
+ * returns, as a paused read is. */
+function SideLost({ error, retry }: { error: Error; retry: () => void }) {
+  useEffect(() => onSignalBack(retry), [retry]);
+  return <Failure error={error} retry={retry} />;
+}
+
 type EntryState = (entry: object) => object;
 
 export function useSide() {
@@ -220,7 +233,7 @@ export function SideArea({ sides, place }: { sides: Sides; place?: string }) {
         getResetKey={() => side.name}
         errorComponent={({ error, reset }) => (
           <Task title={title} paint={paint} onClose={side.close}>
-            <Failure
+            <SideLost
               error={error as Error}
               retry={() => {
                 Side.renew?.();

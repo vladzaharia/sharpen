@@ -120,7 +120,6 @@ it("names every folder of the film bucket", () => {
       .sort(),
   ).toEqual([
     "src/coaching-routes.ts",
-    "src/pictures/store.ts",
     "src/server-deletion.ts",
     "src/team/coaching/runner.ts",
     "src/team/coaching/uploads.ts",

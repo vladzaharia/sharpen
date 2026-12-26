@@ -1,3 +1,5 @@
+import { Button } from "../../../../packages/ui/src/buttons";
+import { Empty } from "../../../../packages/ui/src/states";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
   printKey,
@@ -25,10 +27,15 @@ type Props = {
   bookmark?: ReplayReturn;
   practice: (drill: number, setup: string, bookmark: ReplayReturn) => void;
   learn?: (detail: string, bookmark: ReplayReturn) => void;
+  /** Where a Captain or Alternate adds film. */
+  addFilm?: () => void;
 };
 
+const against = (game: ReplayListing) =>
+  !game.sessionId && game.kind === "scrimmage" ? "Scrimmage" : game.opponent;
+
 function title(game: ReplayListing) {
-  return `${clubDay(game.startsAt)} · ${!game.sessionId && game.kind === "scrimmage" ? "Scrimmage" : game.opponent}`;
+  return `${clubDay(game.startsAt)} · ${against(game)}`;
 }
 
 // A bookmark can point to any visible sweater. Only the signed-in catalog
@@ -65,6 +72,7 @@ export function Replays({
   practice,
   learn,
   bookmark,
+  addFilm,
 }: Props) {
   const allowed = data.hone && data.plus;
   const session =
@@ -99,15 +107,40 @@ export function Replays({
     game: session?.date ?? game?.id,
     games: scrimmage
       ? []
-      : games.map((other) => ({ id: other.id, name: title(other) })),
+      : games.map((other) => ({
+          id: other.id,
+          name: title(other),
+          opponent: against(other),
+          startsAt: other.startsAt,
+          ice: !!other.sessionId,
+        })),
     select,
   };
-  if (!id)
+  if (!id) {
+    // A scrimmage's way on is its list, a game's the latest one with film.
+    const latest = games[0];
+    const [on, go] = addFilm
+      ? ["Add film", addFilm]
+      : scrimmage
+        ? ["Scrimmages", () => select?.("")]
+        : latest && select
+          ? ["Team replays", () => select(latest.id)]
+          : ["Back to Hone+", onBack];
     return (
       <NoFilm view="empty" heading={heading}>
-        <p role="status">No film of this game</p>
+        <Empty
+          poster
+          action={
+            <Button variant="primary" onClick={go}>
+              {on}
+            </Button>
+          }
+        >
+          No film of this game
+        </Empty>
       </NoFilm>
     );
+  }
   const saved = bookmark?.game === choice ? bookmark : undefined;
   return (
     <Viewer

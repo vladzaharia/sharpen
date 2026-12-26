@@ -6,7 +6,7 @@ import {
 } from "../channel-permissions";
 import type { Core } from "../core/module";
 import { DiscordError, type DiscordFile } from "../discord";
-import { MOVING_FILE, PICTURE_FILE, type PictureSpec } from "./spec";
+import { described, MOVING_FILE, PICTURE_FILE, type PictureSpec } from "./spec";
 import { hasPicture, type Painter, picture, REFUSED } from "./store";
 
 const REFUSED_MS = 86_400_000;
@@ -73,7 +73,7 @@ async function drawnFile(
       key,
       file: {
         name: moving ? MOVING_FILE : PICTURE_FILE,
-        description: spec.alt.slice(0, 1024),
+        description: described(spec),
         bytes,
       },
     };

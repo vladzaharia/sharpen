@@ -1,12 +1,14 @@
 import {
   band,
   beside,
+  edge,
   escapeXml,
   field,
   HEIGHT,
   INK,
   paint,
   read,
+  STUB_X,
   sign,
   split,
   stub,
@@ -50,6 +52,7 @@ export function final(game: Final, alt: string, at = 1) {
     words(word, 26, y + 52, 40, tie ? 490 : 322, INK, { wide: 88 }) +
     (tie || !winner
       ? ""
-      : sign(winner, 362, Math.min(236, Math.max(24, y - 88)), 160));
+      : sign(winner, 362, Math.min(236, Math.max(24, y - 88)), 160)) +
+    edge(low, [0, y + 30], [0, HEIGHT], [STUB_X, HEIGHT]);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${torn(body, stub(game, u.deep, u.onDeep), at)}</svg>`;
 }

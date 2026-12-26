@@ -606,7 +606,7 @@ describe("Discord delivery", () => {
     await workshop().handle(queuedReply());
     outbound.mockImplementation(async (url, init) =>
       String(url).includes("/webhooks/") &&
-      !String(init?.body).includes("Something broke on our end")
+      !String(init?.body).includes("Something of ours broke")
         ? new Response("{}", { status: 400 })
         : Response.json({ id: nextId() }),
     );
@@ -615,7 +615,7 @@ describe("Discord delivery", () => {
     const sent = webhooks().length;
     expect(
       webhooks().some(([, init]) =>
-        String(init?.body).includes("Something broke on our end"),
+        String(init?.body).includes("Something of ours broke"),
       ),
     ).toBe(true);
     expect(
@@ -655,7 +655,7 @@ describe("Discord delivery", () => {
       state.storage.sql.exec("DELETE FROM replies"),
     );
     outbound.mockImplementation(async (_url, init) =>
-      String(init?.body).includes("Something broke on our end")
+      String(init?.body).includes("Something of ours broke")
         ? Response.json({ id: nextId() })
         : new Response("{}", { status: 403 }),
     );

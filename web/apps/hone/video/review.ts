@@ -105,15 +105,6 @@ function check(
     throw new FilmError("review", "Check the credits for this review.");
   if (!count(sum("clips")) || active.some((g) => !g.clips))
     throw new FilmError("review", "No new clips qualify for review.");
-  const { remaining } = options;
-  if (
-    remaining !== null &&
-    (!validMeters(remaining) || meters.some((key) => sum(key) > remaining[key]))
-  )
-    throw new FilmError(
-      "review",
-      "Not enough video or recording time left. Choose fewer games or shorter videos.",
-    );
 }
 
 export async function preview(

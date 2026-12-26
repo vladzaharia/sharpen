@@ -239,7 +239,7 @@ describe("I'm going for drop-ins", () => {
     const option = selects(again)[0]?.options?.find(
       (o) => o.value === sessionKey(planned),
     );
-    expect(option?.label).toBe("Thu 17, 6:00 AM, Rink 2, Novice");
+    expect(option?.label).toBe("Thu Dec 17, 6:00 AM, Rink 2, Novice");
     expect(option?.description?.replaceAll("\u00a0", " ")).toBe(
       "12 skater and 1 goalie spot",
     );
@@ -395,7 +395,7 @@ describe("I'm going for drop-ins", () => {
   it("says who sees the name after several times are saved", async () => {
     const keys = [...new Set(dropIns().map(sessionKey))].slice(0, 2);
     const reply = await handled(press(PICK, MAYA, keys));
-    expect(words(reply)).toContain("sees your name");
+    expect(words(reply)).toContain("sees it");
   });
 
   it("a restart between opening the picker and picking still works", async () => {

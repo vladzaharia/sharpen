@@ -66,25 +66,20 @@ export function Examples({
   );
 }
 
-export function ReadRows({
+function ReadRows({
   items,
   label,
   open,
-  mode = "action",
 }: {
   items: Read[];
   label: string;
   open: Open;
-  mode?: "action" | "observed" | "before" | "bench" | "after";
 }) {
-  if (!items.length) return null;
   return (
     <RowList label={label} cells={{ last: true }}>
       {items.map(({ finding, subject, game }) => {
         const topic = topics[finding.key];
         const answer = counter(finding.key, subject) ?? topic;
-        const bench = mode === "bench";
-        const cue = mode === "observed" ? topic.observed : answer.action;
         return (
           <ListRow
             key={`${subject.kind}-${finding.key}`}
@@ -92,28 +87,15 @@ export function ReadRows({
             name={
               <span className="hr-spread">
                 <strong>{topic.name}</strong>
-                {!bench && <span className="hr-count">{count(finding)}</span>}
+                <span className="hr-count">{count(finding)}</span>
               </span>
             }
             meta={
               <>
-                {!bench && (
-                  <span className="hr-meta">
-                    {unitOf(finding.key, finding.seen)}
-                  </span>
-                )}
-                {mode === "before" && (
-                  <span className="hr-body">{topic.observed}</span>
-                )}
-                <span className="hr-body">{cue}</span>
-                {(bench || mode === "before") && topic.more && (
-                  <span className="hr-meta">{topic.more}</span>
-                )}
-                {mode === "after" && (
-                  <span className="hr-meta">
-                    {summaries[answer.drill]?.title}
-                  </span>
-                )}
+                <span className="hr-meta">
+                  {unitOf(finding.key, finding.seen)}
+                </span>
+                <span className="hr-body">{answer.action}</span>
               </>
             }
             open={
@@ -137,14 +119,12 @@ export function Findings({
   findings,
   game,
   open,
-  observed = false,
 }: {
   title: string;
   subject: Subject;
   findings: Finding[];
   game?: string;
   open: Open;
-  observed?: boolean;
 }) {
   if (!findings.length) return null;
   return (
@@ -154,7 +134,6 @@ export function Findings({
         items={findings.map((finding) => ({ finding, subject, game }))}
         label={title}
         open={open}
-        mode={observed ? "observed" : "action"}
       />
     </section>
   );

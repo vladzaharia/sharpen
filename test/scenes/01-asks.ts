@@ -36,7 +36,7 @@ export const asked =
     await club(
       "2026-12-17T16:51",
       // A rink with a guide, and nine skaters in.
-      game({ rink: "Iceplex 2" }),
+      game({ rink: "Iceplex, Rink 2" }),
       answers(
         Object.fromEntries(
           [

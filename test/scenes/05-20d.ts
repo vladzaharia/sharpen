@@ -1,9 +1,4 @@
 /** The private messages about a player's own review. */
-import { env } from "cloudflare:test";
-import still from "../../public/rink-cards/kirkland.jpg?inline";
-import type { Env } from "../../src/env";
-import { stillsPath } from "../../src/team/coaching/resources";
-import { guildId } from "../helpers";
 import { clock, stored } from "./bench";
 import { club, PEOPLE } from "./club";
 import type { Scene } from "./scene";
@@ -12,9 +7,6 @@ type Bench = Parameters<Parameters<typeof stored>[1]>[0];
 
 /** Thursday's game on film, with two clips of Moreau. */
 const filmed = async (bench: Bench) => {
-  const picture = Uint8Array.from(atob(still.split(",")[1] ?? ""), (c) =>
-    c.charCodeAt(0),
-  );
   const number = Number(PEOPLE.Moreau.number);
   const clips = [
     ["one", "support", 724],
@@ -40,11 +32,10 @@ const filmed = async (bench: Bench) => {
     );
     for (const [clip, metric, second] of clips) {
       sql.exec(
-        "INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires,stills) VALUES(?1,'film',?1,'rink',?2,?2+12,?2+4,95,?3,?4)",
+        "INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES(?1,'film',?1,'rink',?2,?2+12,?2+4,95,?3)",
         clip,
         second,
         at + 864000,
-        JSON.stringify([[second + 4, "l", 0, picture.length]]),
       );
       sql.exec(
         "INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at) VALUES(?,'home',?,1,0.95,?,?)",
@@ -55,11 +46,6 @@ const filmed = async (bench: Bench) => {
       );
     }
   });
-  for (const [clip] of clips)
-    await (env as unknown as Env).HONE_FILM.put(
-      stillsPath(guildId, "ice-owls", "film", clip),
-      picture,
-    );
 };
 
 /** The first look is on Thursday; the film is ready by Friday morning. */
@@ -72,7 +58,7 @@ const morning = async (bench: Bench) => {
 };
 const asked = async (bench: Bench) => {
   await morning(bench);
-  return bench.press("Not me", "Moreau");
+  return bench.press("That's not me", "Moreau");
 };
 const scene = (title: string, act: Parameters<typeof stored>[1]): Scene => ({
   page: "05",
@@ -82,10 +68,10 @@ const scene = (title: string, act: Parameters<typeof stored>[1]): Scene => ({
 
 const scenes: Scene[] = [
   scene("With Hone+: from Friday to Thursday: The morning after", morning),
-  scene("Not me", asked),
+  scene("That's not me", asked),
   scene("Put right", async (bench) => {
     await asked(bench);
-    return bench.press("Report mismatch", "Moreau");
+    return bench.press("Remove it", "Moreau");
   }),
   scene("A review is waiting", async (bench) => {
     await morning(bench);

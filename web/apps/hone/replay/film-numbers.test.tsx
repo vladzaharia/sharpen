@@ -1,9 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { pickSix } from "./figures";
-import { AllFigures, FilmNumbers } from "./film-numbers";
+import { AllFigures, AllFiguresSide, FilmNumbers } from "./film-numbers";
 
-vi.mock("../../../shell/side", () => ({ Task: () => null }));
+vi.mock("../../../shell/side", () => ({
+  Task: ({ title }: { title: string }) => <aside>{title}</aside>,
+}));
 
 const row = (id: string, moments?: [number, number][]) => ({
   ...{ id, name: "Set at the faceoff", unit: "share" },
@@ -25,6 +27,7 @@ const draw = (moments?: [number, number][]) =>
         shown: shown(moments),
         narrowed: undefined,
         select: () => {},
+        all: { open: false, set: () => {} },
       }}
     />,
   );
@@ -37,6 +40,7 @@ it("is nothing without numbers", () => {
           shown: undefined,
           narrowed: undefined,
           select: () => {},
+          all: { open: false, set: () => {} },
         }}
       />,
     ),
@@ -55,4 +59,26 @@ it("lists the rest as plain text without moments", () => {
   );
   expect(html).toContain("Set at the faceoff");
   expect(html).not.toContain("<button");
+});
+
+// It is drawn once for the page, so that what loads under the figures cannot close it.
+it("opens all figures apart from the six", () => {
+  const side = (open: boolean, rows = [row("ready"), row("lines")]) =>
+    renderToStaticMarkup(
+      <AllFiguresSide
+        figures={{
+          shown: {
+            ...shown(),
+            six: [],
+            rest: pickSix({ about: "team", figures: rows }).six,
+          },
+          narrowed: undefined,
+          select: () => {},
+          all: { open, set: () => {} },
+        }}
+      />,
+    );
+  expect(side(true)).toContain("All figures");
+  expect(side(false)).toBe("");
+  expect(side(true, [])).toBe("");
 });

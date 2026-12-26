@@ -6,23 +6,19 @@ import { pose } from "./floor";
 import { diff, length, mix, shoe } from "./rig";
 
 describe("Off-ice movement demonstrations", () => {
-  it("shows every exercise from both angles without moving controls or changing the frame", () => {
+  it("shows every exercise moving without changing the frame", () => {
     for (const id of exerciseIds) {
       const distinct = new Set<string>();
       const viewBoxes = new Set<string>();
-      for (const other of [false, true]) {
-        for (const time of [0, 50, 100]) {
-          const html = renderToStaticMarkup(
-            <Figure id={id} time={time} other={other} label={id} />,
-          );
-          expect(html, id).not.toMatch(/NaN|Infinity|(?:src|href)=/);
-          expect(html).toContain('role="img"');
-          viewBoxes.add(html.match(/viewBox="([^"]+)"/)?.[1] ?? "");
-          distinct.add(html);
-        }
+      for (const time of [0, 50, 100]) {
+        const html = renderToStaticMarkup(<Figure id={id} time={time} />);
+        expect(html, id).not.toMatch(/NaN|Infinity|(?:src|href)=/);
+        expect(html).toContain('aria-hidden="true"');
+        viewBoxes.add(html.match(/viewBox="([^"]+)"/)?.[1] ?? "");
+        distinct.add(html);
       }
       expect(viewBoxes.size, id).toBe(1);
-      expect(distinct.size, id).toBeGreaterThanOrEqual(4);
+      expect(distinct.size, id).toBeGreaterThanOrEqual(2);
     }
   });
   it("keeps arm and leg lengths consistent through the movement", () => {

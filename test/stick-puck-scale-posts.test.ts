@@ -665,8 +665,8 @@ describe("a server following many rinks", () => {
     expect(snapshotIndexBuilds.count).toBe(builds);
 
     feed.snapshot = snapshotOf("v2", {
-      "r07:stick-puck": 3,
-      "r31:drop-in": 4,
+      "r07:stick-puck": 0,
+      "r31:drop-in": 0,
     });
     vi.setSystemTime(Date.now() + 2 * 60 * 60_000);
     await start();

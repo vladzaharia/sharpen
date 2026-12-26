@@ -31,7 +31,6 @@ export async function readOptions(
     typeof options.livebarn !== "boolean" ||
     typeof options.upload !== "boolean" ||
     !validMeters(options.used) ||
-    (options.remaining !== null && !validMeters(options.remaining)) ||
     !Array.isArray(options.games) ||
     !Array.isArray(options.teams) ||
     !Array.isArray(options.jobs)

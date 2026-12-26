@@ -51,7 +51,7 @@ export function stepCard(
     x,
     /** The setup the drill opens with, as its address has it. */
     detail: `${x.selectedCount}${x.selectedGoalie ? "g" : "s"}`,
-    line: card.why ?? (place ? LINE[place] : "A good next step."),
+    line: card.why ?? (place ? LINE[place] : ""),
     groups: stepGroups(place ?? "forward", card.step),
     suggested: stepsFor(place ?? "forward")[0],
   };

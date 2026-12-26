@@ -2,7 +2,7 @@
 
 import { firstYes, YES_ELSEWHERE } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { gameDateTime } from "../core/game-clock";
+import { gameDateTime, weekdayOf } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
@@ -18,6 +18,7 @@ import { nameOf, namesOf, numberOf } from "../people/facts";
 import { gamePicture, yoursPicture } from "../pictures/game";
 import type { GameSpec } from "../pictures/spec";
 import type { Message } from "../protocol";
+import { DEFAULT_TIMEZONE } from "../zones";
 import { cannotContact } from "./contact";
 import { tableExists } from "./games";
 import { teamMembership } from "./league/matching";
@@ -135,16 +136,24 @@ export function askView(
     ],
   ];
   /** A yes elsewhere at this hour: said here, with both answers still to press. */
-  const clash = () =>
+  const clash = (say: string) =>
     sentence({
-      say: `${name(team)}: ${YES_ELSEWHERE.charAt(0).toLowerCase()}${YES_ELSEWHERE.slice(1)}`,
+      say,
       note: listed,
       buttons: [
         press("mein", dmId(guildId, ask.id, "sub-accept")),
         press("cant", dmId(guildId, ask.id, "sub-decline")),
       ],
     });
-  if (moved) return clash();
+  const theirs = `${name(team)}: ${YES_ELSEWHERE.charAt(0).toLowerCase()}${YES_ELSEWHERE.slice(1)}`;
+  if (moved) {
+    const day = weekdayOf(
+      gameDateTime(game.starts_at, game.time_zone).toPlainDate(),
+    );
+    return clash(
+      `${name(team)}: ${day} moved to ${clock(game.starts_at, game.time_zone)}. You have another game then`,
+    );
+  }
   // Their own yes was held back with a warning; the next press says it.
   const warned =
     tableExists(sql, "sub_ask_claims") &&
@@ -227,29 +236,25 @@ export function askView(
       .toArray()[0]?.person_id;
     return sentence({
       say: who
-        ? `${name(team)}: the spot is taken. ${first(core, who)} is ${goalie ? "in goal" : "playing"} ${night}`
-        : `${name(team)}: the spot is taken, ${night}`,
+        ? `${name(team)}: never mind, ${first(core, who)} ${goalie ? "is in goal" : "plays"} ${night}`
+        : `${name(team)}: never mind, the spot is filled`,
       buttons: [subs],
     });
   }
   if (ask.state !== "asking")
     return sentence({
-      say: `${name(team)}: never mind, ${captain} has it`,
+      say: `${name(team)}: never mind, nobody is needed`,
       note: listed,
       buttons: [subs],
     });
   const elsewhere = subbingThen(sql, personId, game.id);
   if (elsewhere)
     return sentence({
-      say: `${name(team)}: you are ${elsewhere.kind === "goalie" ? "in goal" : "playing"} for the ${name(elsewhere.team)} then`,
-      note: listed,
-      buttons: [
-        press("cant", dmId(guildId, ask.id, "sub-decline"), {
-          label: `Can't ${team}`,
-        }),
-      ],
+      say: `${name(team)}, ${when}`,
+      note: `You are ${elsewhere.kind === "goalie" ? "in goal" : "playing"} for the ${name(elsewhere.team)} then`,
+      buttons: [press("cant", dmId(guildId, ask.id, "sub-decline"))],
     });
-  if (warned) return clash();
+  if (warned) return clash(theirs);
   const others = sql
     .exec<{ n: number }>(
       "SELECT COUNT(*) AS n FROM sub_ask_people WHERE ask_id = ? AND state = 'asked'",
@@ -272,6 +277,7 @@ export function askView(
         )
         .one().n,
     until: ask.mode === "order" ? ask.until : null,
+    zone: game.time_zone,
     face: wanted(),
     facts: facts.filter((fact) => fact !== false),
     guide: guide || undefined,
@@ -291,6 +297,8 @@ export function askMessage(
     /** How many yeses the ask still takes; one where it is not said. */
     places?: number;
     until: number | null;
+    /** The game's own zone, for the hour the ask ends. */
+    zone?: string;
     face?: GameSpec;
     facts?: readonly Fact[];
     guide?: Button;
@@ -305,7 +313,7 @@ export function askMessage(
       ask.asked > 1
         ? `${ask.asked} are asked, the ${firstYes(ask.places ?? 1)}`
         : ask.until
-          ? `Only you are asked, until <t:${ask.until}:t>`
+          ? `Only you are asked, until ${clock(ask.until, ask.zone ?? DEFAULT_TIMEZONE)}`
           : "The first yes plays"
     }`,
     facts: ask.facts,

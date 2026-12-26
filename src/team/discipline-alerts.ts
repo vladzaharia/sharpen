@@ -12,7 +12,6 @@ import {
   DISC_EXPIRED,
   DISC_GAME,
   DISC_GAMES,
-  DISC_MY_GAMES,
   DISC_OVERTIME,
   DISC_PENALTY,
   DISC_REASONS,
@@ -332,7 +331,7 @@ function playAgain(
         {
           type: 2,
           style: 2,
-          label: DISC_MY_GAMES,
+          label: "Next",
           custom_id: myGamesId({ dm: true, guildId }),
         },
       ],

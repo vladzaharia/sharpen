@@ -56,7 +56,7 @@ describe("the Captain's open asks", () => {
     await run(wanting, async (bench) => {
       await day(bench);
       const [first] = asks(bench);
-      await bench.press("Yes to all 2", "Hollander");
+      await bench.press("Yes to both", "Hollander");
       const answered = async () =>
         bench.inServer((_, sql) => ({
           join: sql
