@@ -162,11 +162,7 @@ export const Skate = ({ off }: { off?: boolean }) => (
 
 /** A grinding wheel split in two, for what would not load. */
 export const BrokenWheel = () => (
-  <svg
-    className="grind-skate"
-    viewBox="16 16 184 176"
-    aria-hidden="true"
-  >
+  <svg className="grind-skate" viewBox="16 16 184 176" aria-hidden="true">
     <path className="grind-bench__wheel-floor" d="M20 184H196" />
     <path
       className="grind-bench__wheel-stone"
@@ -178,7 +174,10 @@ export const BrokenWheel = () => (
         className="grind-bench__wheel-stone"
         d="M108 24.4A72 72 0 0 1 104 167.9L94 126 112 90 92 60Z"
       />
-      <path className="grind-bench__wheel-grain" d="M118 42A56 56 0 0 1 118 149" />
+      <path
+        className="grind-bench__wheel-grain"
+        d="M118 42A56 56 0 0 1 118 149"
+      />
     </g>
     <circle className="grind-bench__wheel-flange" cx="88" cy="96" r="21" />
     <path className="grind-bench__wheel-nut" d="M80 88h16v16H80z" />

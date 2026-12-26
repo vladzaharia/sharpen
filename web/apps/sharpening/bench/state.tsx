@@ -20,8 +20,8 @@ export function Bare({
 }: {
   lines?: string[];
   lede?: string;
-  /** Grey where it is switched off or closed, faint while it loads. */
-  skate?: "off" | "ghost";
+  /** Grey where it is switched off or closed. */
+  skate?: "off";
   /** Stands where the skate does. */
   drawing?: ReactNode;
   /** What must be told, under the words. */
@@ -31,11 +31,7 @@ export function Bare({
   return (
     <div className="grind-bench__bare" data-skate={skate}>
       <div className="grind-bench__say">
-        {skate === "ghost" ? (
-          <span className="grind-bench__ghost" aria-hidden="true" />
-        ) : (
-          <Poster as="p" lines={lines} lede={lede} cap={0.17} />
-        )}
+        <Poster as="p" lines={lines} lede={lede} cap={0.17} />
       </div>
       {strip}
       {drawing ?? <Skate off={!!skate} />}

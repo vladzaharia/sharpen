@@ -366,21 +366,11 @@
     filter: grayscale(1);
     opacity: 0.34;
   }
-  .grind-bench__bare[data-skate="ghost"] .grind-skate {
-    opacity: 0.16;
-  }
   .grind-bench__unsaved {
     margin-block: 28px 12px;
   }
   .grind-bench__unsaved + .grind-skate {
     align-self: center;
-  }
-  .grind-bench__ghost {
-    display: block;
-    block-size: 5.5rem;
-    background: currentcolor;
-    opacity: 0.26;
-    transform: skewY(var(--cut));
   }
   .grind-bench__pairof {
     display: grid;
@@ -723,9 +713,6 @@
     }
     .grind-bench__passes button {
       min-block-size: 92px;
-    }
-    .grind-bench__ghost {
-      block-size: 9rem;
     }
     .grind-bench__passes button svg {
       inline-size: 40px;
