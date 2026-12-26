@@ -77,6 +77,7 @@ import {
   TEAMS_ON_DASHBOARD,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
+  TIME_LIKE,
   teamOffRefusal,
   USE_LEAGUE,
   WALK_IN,
@@ -12936,7 +12937,7 @@ export class Workshop extends DurableObject<Env> {
       return refuse(
         "unread",
         error.field === "time"
-          ? { typed, kind: "time", like: "18:30" }
+          ? { typed, kind: "time", like: TIME_LIKE }
           : { typed, kind: "day", like: "2026-12-29" },
         { reopen },
       );

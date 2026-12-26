@@ -12,7 +12,13 @@
  * Kinds: ticket, stubs, sentence, sheet, view, form, refusal, alert, jobs. A refusal is made with `refuse`
  * (`refusals.ts`), which knows the next step. A button's emoji comes from the action map, by its custom id.
  */
-import { ALL_DRILLS, JOIN_ACCEPT, JOIN_DECLINE, WORKOUT_LOG } from "../copy";
+import {
+  ALL_DRILLS,
+  JOIN_ACCEPT,
+  JOIN_DECLINE,
+  JOIN_TAKE_BACK,
+  WORKOUT_LOG,
+} from "../copy";
 import {
   actionEmoji,
   built,
@@ -108,10 +114,10 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   stay: false,
   again: "sync",
   back: "back",
-  next: "next",
+  next: false,
   calendar: "calendar",
   leavelist: "waitlist",
-  mine: "activity",
+  mine: "stats",
   lines: "lineup_draft",
   else: "people",
   find: "people",
@@ -223,7 +229,7 @@ export const ACTIONS = {
   days: ["Other days", "plain"],
   source: ["League's own page", "plain"],
   websearch: ["Search on the web", "plain"],
-  byhand: ["Another word", "main"],
+  byhand: ["Search again", "main"],
   week: ["This week's post", "plain"],
   card: ["Change", "main"],
   register: ["Register", "main"],
@@ -240,7 +246,7 @@ export const ACTIONS = {
   unsave: ["Unsave", "plain"],
   howto: ["Open it", "plain"],
   logit: ["Log it", "plain"],
-  search: ["Search", "plain"],
+  search: ["Search drills", "plain"],
   searchagain: ["Search again", "main"],
   saved: ["Saved drills", "plain"],
   surprise: ["Surprise me", "plain"],
@@ -353,7 +359,7 @@ export const ACTIONS = {
   ownappeal: ["I sent an appeal", "main"],
   finish: ["Finish on the dashboard", "plain"],
   teammates: ["Ask to join", "main"],
-  takeback: ["Take back", "plain"],
+  takeback: [JOIN_TAKE_BACK, "plain"],
   opensharpen: ["Open Sharpen", "plain"],
   findgoalie: ["Ask for a goalie", "main"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
@@ -714,20 +720,28 @@ export function view({
     ),
   );
 }
-/** The four tabs of the private place; the one shown is the main one. */
+type Place = "next" | "calendar" | "training" | "hone" | "all";
+/**
+ * The row of the private place, never with a button for the page it stands on:
+ * on one of the four the other three, on any other page Next, Calendar,
+ * Everything.
+ */
 export const tabs = (
-  on: "next" | "calendar" | "training" | "hone" | "all",
-  to: (view: "next" | "calendar" | "training" | "hone" | "all") => string,
+  on: Place | undefined,
+  to: (view: Place) => string,
   plus = false,
 ): Buttons => {
-  const tab = (view: Parameters<typeof to>[0]) =>
-    press(view, to(view), { look: view === on ? "main" : "plain" });
-  return [
-    tab("next"),
-    tab("calendar"),
-    tab(plus ? "hone" : "training"),
-    tab("all"),
+  const places: Place[] = [
+    "next",
+    "calendar",
+    plus ? "hone" : "training",
+    "all",
   ];
+  const shown =
+    on && places.includes(on)
+      ? places.filter((view) => view !== on)
+      : (["next", "calendar", "all"] as const);
+  return shown.map((view) => press(view, to(view))) as unknown as Buttons;
 };
 
 /** Nothing was saved. `say`: what did not happen and the fact behind it; `note`: what now. Use `refuse`. */

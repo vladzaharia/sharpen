@@ -219,11 +219,7 @@ function firstEvening(core: Core, id: string, now: number): Message | null {
           label: "Ask for a goalie",
         }),
       press("lines", `tm:game:${game.id}:lineup`),
-      press(
-        "rally",
-        webUrl("/apps/gameday", kv.get<string>("guild-id") ?? ""),
-        { label: "Open Rally" },
-      ),
+      press("rally", webUrl("/apps/gameday", kv.get<string>("guild-id") ?? "")),
     ].filter((one) => !!one) as unknown as Buttons,
   });
   const parts = message.components as { type: number }[];

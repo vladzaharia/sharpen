@@ -1,7 +1,12 @@
 /** A game's lines to its Captain: send them, swap two, rebuild. Once they are out, a change goes out as it is made. */
 
 import { lineWords } from "../../copy";
-import { gameDateTime, monthDay, weekdayOf } from "../../core/game-clock";
+import {
+  clock,
+  dayLabel,
+  gameDateTime,
+  weekdayOf,
+} from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
 import type { Core } from "../../core/module";
 import {
@@ -516,7 +521,7 @@ const write =
       try {
         if (!isOpen(game, now))
           throw new InputError(
-            says("underway", { time: `<t:${game.starts_at}:t>` }),
+            says("underway", { time: clock(game.starts_at, game.time_zone) }),
           );
         result = act(context, game, seat, now);
       } catch (error) {
@@ -770,7 +775,7 @@ const openApprove =
       )
       .toArray()[0];
     const only = ids.length === 1 ? ids[0] : undefined;
-    const day = `${weekdayOf(gameDateTime(game.starts_at, game.time_zone))}, ${monthDay(game.starts_at, nowSeconds(), game.time_zone)}`;
+    const day = dayLabel(game.starts_at, nowSeconds(), game.time_zone);
     // Discord takes no list of one: without a season the approval is for this game.
     const scope = found?.season_ref
       ? [

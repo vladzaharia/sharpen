@@ -18,6 +18,7 @@ import { nameOf, namesOf, numberOf } from "../people/facts";
 import { gamePicture, yoursPicture } from "../pictures/game";
 import type { GameSpec } from "../pictures/spec";
 import type { Message } from "../protocol";
+import { DEFAULT_TIMEZONE } from "../zones";
 import { cannotContact } from "./contact";
 import { tableExists } from "./games";
 import { teamMembership } from "./league/matching";
@@ -267,6 +268,7 @@ export function askView(
         )
         .one().n,
     until: ask.mode === "order" ? ask.until : null,
+    zone: game.time_zone,
     face: wanted(),
     facts: facts.filter((fact) => fact !== false),
     guide: guide || undefined,
@@ -286,6 +288,8 @@ export function askMessage(
     /** How many yeses the ask still takes; one where it is not said. */
     places?: number;
     until: number | null;
+    /** The game's own zone, for the hour the ask ends. */
+    zone?: string;
     face?: GameSpec;
     facts?: readonly Fact[];
     guide?: Button;
@@ -300,7 +304,7 @@ export function askMessage(
       ask.asked > 1
         ? `${ask.asked} are asked, the ${firstYes(ask.places ?? 1)}`
         : ask.until
-          ? `Only you are asked, until <t:${ask.until}:t>`
+          ? `Only you are asked, until ${clock(ask.until, ask.zone ?? DEFAULT_TIMEZONE)}`
           : "The first yes plays"
     }`,
     facts: ask.facts,

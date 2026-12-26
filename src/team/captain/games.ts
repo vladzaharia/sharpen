@@ -6,6 +6,7 @@ import {
   GAME_SAVED,
   PLAYER_ADD,
   SYNC_NOW,
+  TIME_LIKE,
   WRITE_REFUSAL,
 } from "../../copy";
 import { clockOfDay, dayOfDate } from "../../core/game-clock";
@@ -64,7 +65,6 @@ const KINDS = [
 ] as const;
 const DAYS = 24;
 const OTHER = "other";
-const TIME_LIKE = "8:15 PM";
 const DRESSED = [10, 15, 20, 30];
 const ZONE_NOTE = "Add the zone after the time, like 1:30 AM PST";
 
@@ -221,7 +221,7 @@ const ways = (game: CardGame, early: boolean) =>
       ? [press("post", gid(game.id, "post-now"), { label: "Post it now" })]
       : []),
     press("card", gid(game.id, "change"), {
-      label: "Change it",
+      label: "Change",
       look: "plain",
     }),
     press("callsession", gid(game.id, "cancel"), {
@@ -232,7 +232,11 @@ const ways = (game: CardGame, early: boolean) =>
 
 const dressedBy = (game: CardGame) =>
   game.dress_minutes
-    ? [text(`Dressed by <t:${game.starts_at - 60 * game.dress_minutes}:t>`)]
+    ? [
+        text(
+          `Dressed by ${clock(game.starts_at - 60 * game.dress_minutes, game.time_zone)}`,
+        ),
+      ]
     : [];
 
 /** A game as the team will see it, with the way to post, change and call it off. */

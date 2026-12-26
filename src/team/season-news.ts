@@ -66,7 +66,7 @@ export function sweepSeasonNews(core: Core, now: number) {
       say: `${name(row.team)}: ${name(row.season)} is up: ${row.games} ${row.games === 1 ? "game" : "games"} from ${day(row.first)}`,
       buttons: [
         press("rally", webUrl("/apps/gameday", guildId), {
-          label: "Look in Rally",
+          label: "Open in Rally",
         }),
       ],
     });

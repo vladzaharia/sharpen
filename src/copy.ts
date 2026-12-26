@@ -1007,7 +1007,9 @@ export const OUTCOME_WORDS = {
 } as const;
 /** What one person says to a game or an event. `src/core/answers.ts` reads them. */
 export const ANSWER_WORDS = { in: "In", maybe: "Maybe", out: "Out" } as const;
-export const NO_REPLY = "No reply";
+export const NO_REPLY = "Not answered";
+/** The hour a form shows as its example. */
+export const TIME_LIKE = "8:15 PM";
 /** Beside a scoreboard, where the digits do not stand in the same line. */
 export const DECIDED_IN_WORDS: Record<string, string> = {
   OT: "in overtime",
@@ -1219,7 +1221,7 @@ export const PHONE_SET_TITLE = {
 } as const;
 export const PHONE_CLEAR = "Clear";
 export const PHONE_DELETE = "Delete my number";
-export const PHONE_CHANGE_IT = "Change it";
+export const PHONE_CHANGE_IT = "Change";
 export const PHONE_ENDS_IN = (digits: string) => `Ends in ${digits}.`;
 export const PHONE_SAVED_YOURS = (who: string) =>
   `${who} saved your phone number`;
@@ -1852,7 +1854,7 @@ export const gamesOfMinimum = (games: number, minimum: number) =>
 // Discipline messages: suspension, appeal and penalty alerts and the player's messages.
 export const DISC_ADD = "Add suspension";
 export const DISC_DISMISS = "Dismiss";
-export const DISC_RULE = "Rule";
+export const DISC_RULE = "The rule";
 export const DISC_MY_GAMES = "My games";
 export const DISC_ALERT_GONE = "Alert not found";
 export const DISC_SUSP_GONE = "Suspension not found";
@@ -2157,7 +2159,7 @@ export const JOIN_LIMIT_REFUSAL = "Try again tomorrow.";
 export const JOIN_ANSWER_REFUSAL = "You can’t answer this.";
 export const JOIN_ROSTER_REFUSAL = "That roster name is taken.";
 export const JOIN_ACCEPT = "Accept";
-export const JOIN_DECLINE = "Not now";
+export const JOIN_DECLINE = "Say no";
 export const JOIN_HEADING = "Asked to join";
 export const JOIN_NO_NAME = "No roster name";
 export const JOIN_ASK = "Ask to join";

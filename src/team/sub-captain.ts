@@ -1,7 +1,7 @@
 /** What the Captain or Alternate who asked reads: one message of an ask, edited as it goes. */
 
 import { firstYes, REQUEST_OUT_OF_DATE, SPOT_TAKEN } from "../copy";
-import { gameDateTime } from "../core/game-clock";
+import { clock, gameDateTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { gameRinkPath } from "../core/rink-guides";
@@ -271,7 +271,7 @@ export function captainView(core: Core, askId: string): Message | undefined {
     const until = Math.max(...asked.map((one) => one.until ?? 0));
     const verb = who.length === 1 ? "is" : "are";
     return alert({
-      say: `${team}: ${list(who)} ${verb} asked${until ? ` until <t:${until}:t>` : ""}`,
+      say: `${team}: ${list(who)} ${verb} asked${until ? ` until ${clock(until, game.time_zone, "context")}` : ""}`,
       note: underAsked(core, ask, night, who.length),
       facts: otherNames.length
         ? [[goalie ? "pos_g" : "people", "Also free", list(otherNames)]]
@@ -373,7 +373,7 @@ function choose(core: Core, ask: Ask, discordId: string): Message {
         [
           partly(core, ask, night),
           who.length &&
-            `${list(who)} ${who.length === 1 ? "is" : "are"} asked${until ? ` until <t:${until}:t>` : ""}. The ${firstYes(left)}`,
+            `${list(who)} ${who.length === 1 ? "is" : "are"} asked${until ? ` until ${clock(until, game.time_zone)}` : ""}. The ${firstYes(left)}`,
         ]
           .filter(Boolean)
           .join("\n") || undefined,

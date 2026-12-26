@@ -22,6 +22,7 @@ import {
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import {
+  clock as clockWords,
   dayAndTime,
   daysAway,
   gameDateTime,
@@ -689,10 +690,10 @@ function filledDone(
         ? ca
           ? [
               `${escapeMarkdown(mover.name)} ${rankTag(ca.rank)}`,
-              `Moved ${first(filler)} in · <t:${now}:t>`,
+              `Moved ${first(filler)} in · ${timeOf(core, now)}`,
             ]
           : [
-              `${escapeMarkdown(mover.name)} moved ${first(filler)} in · <t:${now}:t>`,
+              `${escapeMarkdown(mover.name)} moved ${first(filler)} in · ${timeOf(core, now)}`,
             ]
         : []),
     ],
@@ -811,12 +812,12 @@ export function alertMessage(
       (c) => c.personId === alert.claimed_by,
     );
     lines.push(
-      `${isOnIt(`${escapeMarkdown(claimant ?? "A Captain")}${ca ? ` ${rankTag(ca.rank)}` : ""}`)} · <t:${alert.claimed_at}:t>`,
+      `${isOnIt(`${escapeMarkdown(claimant ?? "A Captain")}${ca ? ` ${rankTag(ca.rank)}` : ""}`)} · ${timeOf(core, alert.claimed_at as number)}`,
     );
   }
   if (resolved && !done)
     lines.push(
-      `${claimant ? `${escapeMarkdown(claimant)} took care of it` : "Settled"} <t:${alert.resolved_at}:R>`,
+      `${claimant ? `${escapeMarkdown(claimant)} took care of it` : "Settled"} ${timeOf(core, alert.resolved_at as number)}`,
     );
   const plainly = (title: string) =>
     title.replace(" · vs ", " vs ").replace(" · ", ": ");
@@ -1134,6 +1135,9 @@ const upcoming = (core: Core, now: number) =>
     .toArray();
 
 const clock = (seconds: number) => `<t:${seconds}:R>`;
+/** When something was done, in the server's own zone. */
+const timeOf = (core: Core, seconds: number) =>
+  clockWords(seconds, quietTimes(core)?.timeZone);
 
 /** The new time and the old one, the old day only when it was another. */
 function movedLines(game: CardGame, now: number) {
@@ -1176,7 +1180,7 @@ export function detectAlerts(core: Core, now: number) {
           mention: true,
           title: `Goalie out · ${vs}`,
           lines: [
-            `${textEmoji("goalie_start")} ${goalie.number ? `${jerseyEmoji(goalie.number)} ` : ""}${escapeMarkdown(goalie.name)} dropped out · <t:${goalie.at}:t>`,
+            `${textEmoji("goalie_start")} ${goalie.number ? `${jerseyEmoji(goalie.number)} ` : ""}${escapeMarkdown(goalie.name)} dropped out · ${timeOf(core, goalie.at)}`,
           ],
         });
       }
@@ -1527,7 +1531,7 @@ function lateAlerts(
         title: `Late out · ${vs}`,
         lines: [
           `${textEmoji("answer_out")} ${mark(late.personId)}`,
-          `Dropped out${at ? ` · <t:${at}:t>` : ""}`,
+          `Dropped out${at ? ` · ${timeOf(core, at)}` : ""}`,
           ...fill,
         ],
       });
@@ -1543,8 +1547,10 @@ function lateAlerts(
         title: `Late in · ${vs}`,
         lines: [
           mark(late.personId),
-          `${textEmoji("lineup_published")} Lineup out <t:${roster.publishedAt}:t>`,
-          ...(at ? [`${textEmoji("answer_in")} Answered <t:${at}:t>`] : []),
+          `${textEmoji("lineup_published")} Lineup out ${timeOf(core, roster.publishedAt as number)}`,
+          ...(at
+            ? [`${textEmoji("answer_in")} Answered ${timeOf(core, at)}`]
+            : []),
           ...fill,
         ],
       });
@@ -3244,9 +3250,16 @@ export function lateAction(
   return { kind: "done", notice, told };
 }
 
-/** A game's start, as Discord shows it to each reader. */
-const startOf = (core: Core, gameId: string | null) =>
-  `<t:${core.storage.sql.exec<{ starts_at: number }>("SELECT starts_at FROM games WHERE id = ?", gameId).one().starts_at}:t>`;
+/** A game's start, in words. */
+const startOf = (core: Core, gameId: string | null) => {
+  const game = core.storage.sql
+    .exec<{ starts_at: number; time_zone: string }>(
+      "SELECT starts_at, time_zone FROM games WHERE id = ?",
+      gameId,
+    )
+    .one();
+  return clockWords(game.starts_at, game.time_zone);
+};
 
 /** A late change that is over: who put it away and when, where the alert says. */
 const dealtReply = (
@@ -3264,7 +3277,7 @@ const dealtReply = (
   return by && alert.resolved_at !== null && custom && "custom_id" in custom
     ? refuse(
         "put_away",
-        { by, time: `<t:${alert.resolved_at}:t>` },
+        { by, time: timeOf(core, alert.resolved_at) },
         { open: custom.custom_id as string },
       )
     : privateReply(says("settled", {}), rows);

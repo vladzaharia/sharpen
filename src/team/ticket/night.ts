@@ -376,7 +376,7 @@ export function weekLine(
             `https://discord.com/channels/${guildId}/${card.channel_id}/${card.message_id}`,
             isNight(factsOf(core, game), Date.now() / 1000)
               ? {}
-              : { label: "The ticket" },
+              : { label: "Open the game" },
           ),
         ],
       });

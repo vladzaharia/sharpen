@@ -371,7 +371,7 @@ function clipScreen(c: Training, given: ClipScreen) {
                   ).length;
                   return {
                     // As drawn: "Thu, Dec 17 vs Northshore".
-                    label: `${c.day(d.at).replace(" ", ", ")}${
+                    label: `${c.day(d.at)}${
                       d.title && d.title !== "Scrimmage"
                         ? ` vs ${d.title}`
                         : `, ${d.title === "Scrimmage" ? "scrimmage" : "game"}`

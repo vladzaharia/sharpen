@@ -1,6 +1,6 @@
 /** The one message of a request to join, in the Captains' thread. */
 import { JOIN_ENDED } from "../copy";
-import { dayAndTime } from "../core/game-clock";
+import { clock, dayAndTime } from "../core/game-clock";
 import type { Core, PostKind } from "../core/module";
 import { alert, press } from "../discord/parts";
 import { escapeMarkdown, webUrl } from "../discord-layout";
@@ -46,7 +46,7 @@ export function joinMessage(core: Core, id: string) {
   return alert({
     say: `${who} asked to join`,
     note: answer?.by
-      ? `${JOIN_ENDED[row.state]}. ${name(answer.by)} answered <t:${answer.at}:t>`
+      ? `${JOIN_ENDED[row.state]}. ${name(answer.by)} answered ${clock(answer.at ?? 0, settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE)}`
       : JOIN_ENDED[row.state],
     buttons: [press("rally", webUrl("/gameday"))],
   });

@@ -68,7 +68,7 @@ export function wayDown(core: Core, gameId: string): Rows {
       press(
         "down",
         `https://discord.com/channels/${guildId}${posted ? `/${card.channel_id}/${posted}` : ""}`,
-        { label: posted ? "The ticket" : "Open the server" },
+        { label: posted ? "Open the game" : "Open the server" },
       ),
     ],
   ];

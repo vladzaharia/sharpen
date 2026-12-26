@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import {
   CONFIRM_IN,
   counted,
+  DUTY_NAMES,
   NO_PUBLISHED_SPOT,
   PHONE_CHANGE_IT,
   PHONE_CLEARED,
@@ -82,7 +83,7 @@ const cardLink = (url: string | undefined): MessageRows =>
             {
               type: 2,
               style: 5,
-              label: "Game card",
+              label: "Open the game",
               url,
               emoji: componentEmoji("game"),
             },
@@ -478,7 +479,7 @@ export function dutyMessage(
         {
           type: 2,
           style: 2,
-          label: "Can't do it",
+          label: `Can't do ${DUTY_NAMES[duty].toLowerCase()}`,
           custom_id: dmId(guildId, withKind("du", game.id), dutyDmAction(duty)),
         },
       ],

@@ -120,7 +120,7 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
         `asked ${dayOfDate(gameDateTime(row.askedAt, zone).toPlainDate(), today)}`,
       ),
       yes: `Let ${plain(row.name.split(" ")[0] ?? "")} in`,
-      no: { who: cut(row.name, 80), gets: "Not now" },
+      no: { who: cut(row.name, 80), gets: "Not accepted" },
       answer: (accept) => {
         answerJoin(core, who, { id: row.id, accept }, now);
       },

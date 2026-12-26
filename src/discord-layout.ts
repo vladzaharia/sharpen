@@ -231,7 +231,6 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "group-coaching",
     "group-why-lines",
   ]),
-  ...anyOf("next", ["next"]),
   ...anyOf("back", ["back"]),
   ...anyOf("activity", ["profile"]),
   ...anyOf("rules", ["rules", "appeals"]),
@@ -412,7 +411,7 @@ export function messageRows(rows: MessageRows): MessageRows {
         button = {
           type: 2,
           style: 5,
-          label: "Open dashboard",
+          label: "Open the dashboard",
           url: webUrl("/dashboard"),
           emoji: componentEmoji("dashboard"),
         };
