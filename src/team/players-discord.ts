@@ -1,11 +1,5 @@
 import { sweaterName } from "../../packages/ui/src/sweater-name";
-import {
-  accessAsked,
-  accessAskTitle,
-  CLAIM_CONTESTED,
-  NOT_ME,
-  THATS_ME,
-} from "../copy";
+import { accessAsked, accessAskTitle, NOT_ME, THATS_ME } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { leagueRef } from "../core/links";
@@ -34,7 +28,7 @@ import { teamClub } from "../pictures/club";
 import { outgoing, PICTURE_FILE, type PictureClub } from "../pictures/spec";
 import { Profiles } from "../profiles";
 import type { Message, MessageRows } from "../protocol";
-import { raiseAlert } from "./alerts";
+import { currentCa, raiseAlert } from "./alerts";
 import type { CardGame } from "./card";
 import type { TeamContext } from "./discord";
 import { DM_ID, refusalRows } from "./dm";
@@ -68,6 +62,7 @@ import {
 import { personOf } from "./positions";
 import { quietTimes, seasonStarted } from "./posts";
 import { positionsButton, positionsLine, teamProfileSection } from "./profile";
+import { captainName } from "./ticket/know";
 import { quietAdjust } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -340,6 +335,8 @@ function claim(context: TeamContext, target: string): Reply | Picked {
     );
     const row = rosterRow(sql, target);
     const player = row ? who(row) : "this player";
+    const captain = row && captainName(currentCa(core, row.team_id));
+    const sortsIt = `${captain ? `${name(captain)} or a manager` : "A manager"} will sort it out`;
     const links = row ? leagueButton(row) : [];
     if (result === "taken" || result === "contested") {
       // Nothing was linked or deleted for a contested player: a Captain or manager sorts it out.
@@ -347,8 +344,7 @@ function claim(context: TeamContext, target: string): Reply | Picked {
         result === "taken"
           ? `Somebody else is already ${player}`
           : "Someone else may match";
-      const note =
-        result === "taken" ? CLAIM_CONTESTED : `${player}\n${CLAIM_CONTESTED}`;
+      const note = result === "taken" ? sortsIt : `${player}\n${sortsIt}`;
       return {
         type: dm ? 7 : 4,
         data: dm

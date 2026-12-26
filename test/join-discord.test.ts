@@ -69,7 +69,7 @@ describe("asking to join from Discord", () => {
     await made.command("calendar", [], "Reed");
     await made.press("Ask to join", "Reed");
     const said = last(made);
-    expect(said).toContain("The Ice Owls’ Captains are asked");
+    expect(said).toContain("Ice Owls: Dolo and Hollander are asked");
     await made.alarm();
     const rings = made.out.length;
     await ask(made);

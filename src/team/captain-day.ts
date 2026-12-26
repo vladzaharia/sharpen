@@ -558,7 +558,7 @@ const titled = (team: string, line: string) => {
   return full.length <= 60 ? full : line;
 };
 
-/** "Goldberg is out tonight. Gaffney is free. Ask Gaffney?", and what became of it. */
+/** "Goldberg is out tonight. Ask Gaffney?", and what became of it. */
 function question(
   core: Core,
   row: Row,
@@ -647,8 +647,11 @@ function question(
   if (waiting)
     return {
       message: alert({
-        say: `${name(teamName)}: ${first(core, dropped.person_id)} is out ${day}`,
-        note: `${first(core, waiting)} is first on the waitlist. Ask ${first(core, waiting)}?`,
+        say: titled(
+          teamName,
+          `${first(core, dropped.person_id)} is out ${day}. Ask ${first(core, waiting)}?`,
+        ),
+        note: `${first(core, waiting)} is first on the waitlist`,
         facts: [without()],
         buttons: [
           press("ask", item("up", `skater|up|${waiting}`, waiting), {
@@ -809,9 +812,11 @@ function question(
   const out = first(core, dropped.person_id);
   return {
     message: alert({
-      say: `${name(teamName)}: ${out} is out ${day}`,
+      say: next
+        ? titled(teamName, `${out} is out ${day}. Ask ${first(core, next)}?`)
+        : `${name(teamName)}: ${out} is out ${day}`,
       note: next
-        ? `${first(core, next)} is free. Ask ${first(core, next)}?`
+        ? `${first(core, next)} is free`
         : "Nobody on the list is free",
       facts: [without(), also(others)],
       buttons: next

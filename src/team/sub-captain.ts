@@ -314,22 +314,27 @@ export function captainView(core: Core, askId: string): Message | undefined {
   const offered = offer.map((one) => name(first(core, one.personId)));
   const spec = goalie ? undefined : gamePicture(core, game);
   const skaters = benchCount(sql, game.id).skaters.in;
+  const opening = `${team}: ${
+    goalie || playing
+      ? said
+      : `${skaters === 1 ? "1 skater" : `${skaters} skaters`} for ${night}`
+  }`;
+  const theyAre = `${list(offered)} ${offered.length === 1 ? "is" : "are"} free`;
+  // Who is free reads in the first line while that stays short.
+  const fits = `${opening}. ${theyAre}. Ask them?`.length <= 60;
   return alert({
     face: spec && {
       face: "hole",
       alt: spec.alt,
       data: { ...spec.data, seat: "skater" },
     },
-    say: `${team}: ${
-      goalie || playing
-        ? said
-        : `${skaters === 1 ? "1 skater" : `${skaters} skaters`} for ${night}`
-    }`,
-    note: [
-      ...(under ? [under] : []),
-      `${list(offered)} ${offered.length === 1 ? "is" : "are"} free. Ask them?`,
-      ...(offered.length > 1 ? ["The first yes plays"] : []),
-    ].join("\n"),
+    say: fits ? `${opening}. ${theyAre}. Ask them?` : `${opening}. Ask them?`,
+    note:
+      [
+        ...(under ? [under] : []),
+        ...(fits ? [] : [theyAre]),
+        ...(offered.length > 1 ? ["The first yes plays"] : []),
+      ].join("\n") || undefined,
     buttons: [
       press("ask", to("cap-next", ...offer.map((one) => ref(one.personId))), {
         label:

@@ -20,6 +20,8 @@ import { InputError } from "../errors";
 import { nameOf, numberOf } from "../people/facts";
 import { yoursPicture } from "../pictures/game";
 import type { Message } from "../protocol";
+import { currentCa } from "./alerts";
+import { answerAndPlace } from "./availability";
 import { type CardGame, GAME_SQL } from "./card";
 import type { TeamContext } from "./discord-controls";
 import { dmId } from "./dm-messages";
@@ -32,17 +34,22 @@ import {
   takeBack,
 } from "./join-requests";
 import { personOf } from "./positions";
+import { captainNames } from "./ticket/know";
+import { gameDay } from "./ticket/week";
 
 const ID = (subject: string, action: string) => `tm:join:${subject}:${action}`;
 
-/** "The Ice Owls’", as the possessive is written here. */
-const teamsOwn = (team: string) =>
-  `${name(team)}${team.endsWith("s") ? "’" : "’s"}`;
-
-const asked = (team: string, id: string) => ({
-  say: `The ${teamsOwn(team)} Captains are asked`,
-  button: press("takeback", ID(id, "takeback")),
-});
+/** Who was asked, by first name; a team without a Captain is a manager's to answer. */
+const asked = (core: Core, team: { id: string; name: string }, id: string) => {
+  const cas = currentCa(core, team.id);
+  const who = cas.length
+    ? `${captainNames(cas)} ${cas.length === 1 ? "is" : "are"}`
+    : "A manager is";
+  return {
+    say: `${name(team.name)}: ${who} asked`,
+    button: press("takeback", ID(id, "takeback")),
+  };
+};
 
 const read = (core: Core, discordId: string) => {
   const sql = core.storage.sql;
@@ -64,7 +71,7 @@ export function joinOffer(
   const open = view.request?.state === "asked" ? view.request : undefined;
   const team = open && view.teams.find((one) => one.id === open.team);
   if (open && team && (!teamId || teamId === open.team))
-    return asked(team.name, open.id);
+    return asked(core, team, open.id);
   const may = view.teams.some(
     (one) => one.canAsk && (!teamId || one.id === teamId),
   );
@@ -161,22 +168,27 @@ function answerMessage(
       say,
       buttons: [press("calendar", webUrl("/apps/player"))],
     });
+  // Somebody who already said yes, as a sub for this game, is told so and not asked.
+  const mine = answerAndPlace(sql, game.id, personId);
+  const yours = mine?.status === "in" && !mine.place;
   return ticket({
     face: yoursPicture(core, game, {
       who: nameOf(sql, personId),
       number: numberOf(sql, personId, team.id) || undefined,
       word: "Welcome",
     }),
-    say,
+    say: yours ? `${say}. You are in for ${gameDay(game)}` : say,
     facts: [
       game.kind !== "practice" && `vs ${name(game.opponent)}`,
       ...whenAndWear(game),
     ],
-    buttons: [
-      press("in", dmId(guildId, game.id, "in")),
-      press("maybe", dmId(guildId, game.id, "maybe")),
-      press("out", dmId(guildId, game.id, "out")),
-    ],
+    buttons: yours
+      ? [press("drop", dmId(guildId, game.id, "out"))]
+      : [
+          press("in", dmId(guildId, game.id, "in")),
+          press("maybe", dmId(guildId, game.id, "maybe")),
+          press("out", dmId(guildId, game.id, "out")),
+        ],
   });
 }
 

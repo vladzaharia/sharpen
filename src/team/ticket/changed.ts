@@ -55,8 +55,8 @@ export const movedWords = (
 ) =>
   `${shortGame(game, was ?? game.starts_at)} moved to ${rinkWas ? name(game.rink.trim()) : movedTo(game, was)}`;
 
-/** The next game of the team, for the foot of a cancelled ticket. */
-function nextAfter(core: Core, game: CardGame, now: number) {
+/** The next game of the team, for the foot of a cancelled ticket and its direct message. */
+export function nextAfter(core: Core, game: CardGame, now: number) {
   return core.storage.sql
     .exec<CardGame>(
       "SELECT * FROM games WHERE team_id = ? AND id <> ? AND status = 'scheduled' AND archived_at IS NULL AND starts_at > ? ORDER BY starts_at, id LIMIT 1",

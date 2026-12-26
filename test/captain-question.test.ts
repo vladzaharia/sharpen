@@ -107,7 +107,7 @@ describe("two can't make a moved game", () => {
       people: ["Braden accepted", "Wu accepted", "Reed taken"],
     });
     await made.press("I'm in", "Reed");
-    expect(JSON.stringify(made.out.at(-1))).toMatch(/taken|filled/i);
+    expect(JSON.stringify(made.out.at(-1))).toMatch(/never mind|taken|filled/i);
     expect((await state()).people).toContain("Reed taken");
   });
 });

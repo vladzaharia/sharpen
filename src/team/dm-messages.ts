@@ -58,7 +58,7 @@ import {
   sameEvening,
   weekday,
 } from "./ticket/times";
-import { kitFact } from "./ticket/week";
+import { gameWords, kitFact } from "./ticket/week";
 
 /** A game as the player DMs read it. */
 export type DmGame = CardGame & { locker_room: string };
@@ -507,17 +507,24 @@ export function cancelledMessage(
   game: DmGame,
   guildId: string,
   face?: PictureSpec,
+  next?: CardGame,
   now = Math.floor(Date.now() / 1000),
 ): Message {
   const said = {
     say: owned(game.team_name, offWords(game, now)),
     buttons: [[calendarButton(guildId)]] as const,
   };
+  const after = next && gameWords(next);
   return face
-    ? ticket({ face, ...said })
+    ? ticket({
+        face,
+        ...said,
+        facts: [after ? ["calendar", "Next game", after] : false],
+      })
     : sentence({
         mark: game.status === "postponed" ? undefined : "game_cancelled",
         ...said,
+        note: after && `Next game: ${after}`,
       });
 }
 

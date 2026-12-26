@@ -59,6 +59,7 @@ import {
 } from "./roster";
 import { gameSettings } from "./settings";
 import { lineupOptions } from "./smartmatch/method";
+import { nextAfter } from "./ticket/changed";
 import { quietAdjust } from "./timing";
 import { waitlistPlace } from "./waitlist";
 
@@ -1080,6 +1081,9 @@ function changeReady(
           game,
           guildId,
           orWords(() => changedPicture(core, game)),
+          game.status === "cancelled"
+            ? nextAfter(core, game, Math.floor(nowMs / 1000))
+            : undefined,
         ),
       ),
       noticeId,
