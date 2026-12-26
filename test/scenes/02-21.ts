@@ -17,6 +17,7 @@ export default [
     ...stored(club("2026-12-10T18:23", game()), async (bench) => {
       await closed("Moreau")(bench);
       await bench.command("next", [], "Moreau");
+      return bench.out.findLast((out) => out.private);
     }),
   },
 ] satisfies Scene[];
