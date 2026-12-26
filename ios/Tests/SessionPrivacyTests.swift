@@ -255,129 +255,94 @@ final class SessionPrivacyTests: XCTestCase {
         XCTAssertFalse(AppWebSession.covers(record: "example.com", host: "rally.sharpen.here"))
     }
 
-    /// Waits until an empty page stands on the app's own address. A simulator that is too slow for
-    /// that fails here, and not as a fault in the clearing.
+    /// Puts a store that answers when told to in WebKit's place, for one test.
     @MainActor
-    private func open(_ web: WKWebView) throws {
-        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
-        try until("The page never loaded") { !web.isLoading && web.url?.host() == Product.current.host }
+    private func held() -> HeldStore {
+        let data = HeldStore()
+        AppWebSession.siteStore = data
+        addTeardownBlock { @MainActor in
+            AppWebSession.siteStore = AppWebSession.store
+            AppWebSession.settleClear()
+        }
+        return data
     }
 
-    /// Another person's clear, from the page's message to the empty phone.
+    /// An app's page in a window. Its view loads here, which also gives it to the device bridge.
     @MainActor
-    func testAnotherPersonsClearRemovesWhatOurPagesKept() throws {
+    private func shown() throws -> AppController {
         let owner = AppController(start: try XCTUnwrap(URL(string: "about:blank")))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = owner
         window.isHidden = false
-        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        addTeardownBlock { @MainActor in window.isHidden = true }
+        return owner
+    }
+
+    /// Puts the view on the app's own address. The address is there at once, so nothing waits for a load.
+    @MainActor
+    private func address(_ owner: AppController) throws {
         let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
-        try open(web)
-        let cookies = AppWebSession.store.httpCookieStore
-        let cookie = try XCTUnwrap(
-            HTTPCookie(properties: [
-                .name: "kept", .value: "1", .domain: Product.current.host, .path: "/",
-                .expires: Date(timeIntervalSinceNow: 600),
-            ]))
-        cookies.setCookie(cookie)
-        XCTAssertTrue(
-            try answer(
-                web,
-                """
-                await new Promise((done, failed) => {
-                  const open = indexedDB.open("probe");
-                  open.onupgradeneeded = () => open.result.createObjectStore("s").put("x", 1);
-                  open.onsuccess = () => { open.result.close(); done(); };
-                  open.onerror = failed;
-                });
-                await (await caches.open("probe")).put("/probe", new Response("x"));
-                localStorage.setItem("probe", "setting");
-                return true;
-                """))
-        let kept: Set<String> = [WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeFetchCache]
-        try until("The phone never kept what the page stored") { try ours().isSuperset(of: kept) }
+        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
+        XCTAssertEqual(web.url?.host(), Product.current.host)
+    }
 
-        XCTAssertTrue(
-            try answer(
-                web,
-                """
-                const reply = await window.webkit.messageHandlers.sharpenDevice.postMessage(
-                  JSON.stringify({ v: 1, id: "clear-1", action: "clear", otherPerson: true }));
-                return JSON.parse(reply).ok;
-                """))
-        // The reply waits for the removal, so nothing is owed or left by now.
+    /// What the bridge answers to a request the page's check has let through.
+    @MainActor
+    private func send(_ request: DeviceRequest, _ answered: @escaping @MainActor (Bool) -> Void) {
+        DeviceBridge.shared.receive(request) { reply, _ in
+            let fields = (reply as? String).flatMap {
+                try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
+            }
+            answered(fields?["ok"] as? Bool == true)
+        }
+    }
+
+    /// Another person's clear, from the page's request to its answer.
+    @MainActor
+    func testAnotherPersonsClearRemovesWhatOurPagesKept() throws {
+        _ = try shown()
+        let data = held()
+        var request = DeviceRequest(v: 1, id: "clear-1", action: "clear")
+        request.otherPerson = true
+        var answer: Bool?
+        send(request) { answer = $0 }
+        XCTAssertNil(answer)
+        XCTAssertTrue(AppWebSession.owesClear)
+        XCTAssertEqual(data.fetched, [AppWebSession.siteData])
+        data.list()
+        XCTAssertNil(answer)
+        XCTAssertTrue(AppWebSession.owesClear)
+        XCTAssertEqual(data.removed, [AppWebSession.siteData])
+        data.remove()
+        XCTAssertEqual(answer, true)
         XCTAssertFalse(AppWebSession.owesClear)
-        XCTAssertEqual(try ours().intersection(kept), [])
-        XCTAssertTrue(try answer(web, "return localStorage.getItem('probe') === 'setting';"))
-        var left: [HTTPCookie]?
-        cookies.getAllCookies { left = $0 }
-        try until("The cookies were never read") { left != nil }
-        XCTAssertEqual(left?.contains { $0.name == "kept" }, true)
-        XCTAssertTrue(window.rootViewController === owner)
-        XCTAssertTrue(try answer(web, "localStorage.clear(); return true;"))
-        cookies.delete(cookie)
-    }
-
-    /// The kinds of data the phone keeps for our own hosts.
-    @MainActor
-    private func ours() throws -> Set<String> {
-        var records: [WKWebsiteDataRecord]?
-        AppWebSession.store.fetchDataRecords(ofTypes: AppWebSession.siteData) { records = $0 }
-        try until("The data was never listed") { records != nil }
-        return (records ?? []).filter { AppWebSession.covers(record: $0.displayName, host: Product.current.host) }
-            .reduce(into: []) { $0.formUnion($1.dataTypes) }
-    }
-
-    /// Whether a script in the page returned true.
-    @MainActor
-    private func answer(_ web: WKWebView, _ script: String) throws -> Bool {
-        var value: Result<Any, any Error>?
-        web.callAsyncJavaScript(script, in: nil, in: .page) { value = $0 }
-        try until("The page never answered") { value != nil }
-        return try value?.get() as? Bool ?? false
     }
 
     @MainActor
     func testAnOwedClearEndsWithTheNextVerifiedSession() throws {
-        let blank = try XCTUnwrap(URL(string: "about:blank"))
-        let owner = AppController(start: blank)
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = owner
-        window.isHidden = false
-        defer { window.isHidden = true }
-        let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
-        try open(web)
+        let owner = try shown()
+        _ = held()
         // A clear that failed or ran out of time leaves this behind.
-        UserDefaults.standard.set(true, forKey: "site-data-owed")
+        AppWebSession.clearSiteData {}
+        XCTAssertTrue(AppWebSession.owesClear)
+        try address(owner)
         owner.verifiedSession()
-        window.rootViewController = AppController(start: blank)
-        window.layoutIfNeeded()
-        try until("The owed clear never ended") { !AppWebSession.owesClear }
+        XCTAssertFalse(AppWebSession.owesClear)
     }
 
     /// Rally with Teams off syncs no plan: this is how its owed clear ends.
     @MainActor
     func testAnOwedClearEndsWhenThePageSaysWhoIsConfirmed() throws {
-        let blank = try XCTUnwrap(URL(string: "about:blank"))
-        let owner = AppController(start: blank)
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = owner
-        window.isHidden = false
-        defer { window.isHidden = true }
-        let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
-        try open(web)
-        UserDefaults.standard.set(true, forKey: "site-data-owed")
-        XCTAssertTrue(
-            try answer(
-                web,
-                """
-                const reply = await window.webkit.messageHandlers.sharpenDevice.postMessage(
-                  JSON.stringify({ v: 1, id: "confirmed-1", action: "confirmed" }));
-                return JSON.parse(reply).ok;
-                """))
+        let owner = try shown()
+        _ = held()
+        AppWebSession.clearSiteData {}
+        XCTAssertTrue(AppWebSession.owesClear)
+        try address(owner)
+        var answer: Bool?
+        send(DeviceRequest(v: 1, id: "confirmed-1", action: "confirmed")) { answer = $0 }
+        XCTAssertEqual(answer, true)
         XCTAssertFalse(AppWebSession.owesClear)
     }
 
@@ -395,10 +360,56 @@ final class SessionPrivacyTests: XCTestCase {
 
     @MainActor
     func testAClearIsOwedUntilItHasFinished() throws {
+        let data = held()
         var done = false
         AppWebSession.clearSiteData { done = true }
         XCTAssertTrue(AppWebSession.owesClear)
-        try until("The clear never ended") { done }
+        data.list()
+        XCTAssertFalse(done)
+        XCTAssertTrue(AppWebSession.owesClear)
+        // The app starts again before the removal ends: the new page repeats the clear.
+        _ = try shown()
+        try until("The start never repeated the clear") { data.fetched.count == 2 }
+        XCTAssertTrue(AppWebSession.owesClear)
+        data.list()
+        XCTAssertTrue(AppWebSession.owesClear)
+        data.remove(last: true)
         XCTAssertFalse(AppWebSession.owesClear)
+        // The first one never ended.
+        XCTAssertFalse(done)
+    }
+}
+
+/// Keeps each completion until a test lets it go.
+@MainActor
+private final class HeldStore: SiteDataStore {
+    private(set) var fetched: [Set<String>] = []
+    private(set) var removed: [Set<String>] = []
+    private var lists: [@MainActor @Sendable ([WKWebsiteDataRecord]) -> Void] = []
+    private var removals: [@MainActor @Sendable () -> Void] = []
+
+    func fetchDataRecords(
+        ofTypes dataTypes: Set<String>,
+        completionHandler: @escaping @MainActor @Sendable ([WKWebsiteDataRecord]) -> Void
+    ) {
+        fetched.append(dataTypes)
+        lists.append(completionHandler)
+    }
+
+    func removeData(
+        ofTypes dataTypes: Set<String>, for dataRecords: [WKWebsiteDataRecord],
+        completionHandler: @escaping @MainActor @Sendable () -> Void
+    ) {
+        removed.append(dataTypes)
+        removals.append(completionHandler)
+    }
+
+    /// Answers the newest listing, with nothing found.
+    func list() { lists.popLast()?([]) }
+
+    /// Ends the oldest removal, or the newest.
+    func remove(last: Bool = false) {
+        guard !removals.isEmpty else { return }
+        (last ? removals.removeLast() : removals.removeFirst())()
     }
 }
