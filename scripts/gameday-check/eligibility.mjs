@@ -123,14 +123,16 @@ export async function run(h, size) {
         .boundingBox();
       return [box.x, box.y, box.width, box.height].map(Math.round);
     };
-    // All showed asks first, naming the suspended player, before anyone is marked.
+    // Marking everybody asks first, naming the suspended player, before anyone is marked.
     // Below the desktop width the players are behind Details.
     const narrow = t.page.viewportSize().width < 1024;
     if (narrow) await t.page.getByRole("button", { name: "Details" }).click();
-    await t.page.getByRole("button", { name: "All showed" }).click();
     await t.page
-      .getByRole("dialog", { name: "All showed" })
-      .getByRole("button", { name: "All showed" })
+      .getByRole("button", { name: /^Mark \d+ here and finish$/ })
+      .click();
+    await t.page
+      .getByRole("dialog", { name: /here and finish\?$/ })
+      .getByRole("button", { name: /^Mark \d+ here and finish$/ })
       .click();
     const all = t.page.getByRole("dialog", {
       name: /is suspended|are suspended/,

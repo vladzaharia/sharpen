@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
+import { useRef } from "react";
 import {
   Actions,
   Board,
@@ -16,32 +17,21 @@ import { useTourPlan } from "../../../tour/context";
 import { useRollRows } from "../attendance";
 import type { ScreenProps } from "../frame";
 import { goalieMissing } from "../jobs";
-import { MARK_WORDS, type Mark } from "../ops";
+import { fewOn, onBoard, onTheWay, onTheWayWords, useClocks } from "../marks";
 import { stepStarts } from "../steps";
 import { type Day, type JobOf, type Look, useNight } from "./context";
-import { gameLine, LaterAction, TabAction, useGameLink } from "./parts";
+import {
+  GameFacts,
+  gameLine,
+  LaterAction,
+  TabAction,
+  useGameLink,
+} from "./parts";
 import { Tonight } from "./tonight";
-import { firstName, markLetter } from "./words";
+import { markLetter } from "./words";
 
 type RollJob = JobOf<"roll">;
 const GOAL = "goal";
-/** A mark as the plate shows it. */
-export const MARKED: Record<
-  NonNullable<Mark> | "none",
-  NonNullable<BoardPlace["state"]>
-> = {
-  here: "here",
-  late: "late",
-  no_show: "out",
-  excused: "excused",
-  none: "unmarked",
-};
-
-/** A sweater's mark. A no-show is drawn as out and said in its own word: "Out" is an answer. */
-export const onBoard = (mark?: Mark) => ({
-  state: MARKED[mark ?? "none"],
-  said: mark === "no_show" ? MARK_WORDS.no_show.toLowerCase() : undefined,
-});
 
 const hereWords = ({ here, total }: RollJob["roll"]) => `${here} of ${total}`;
 export const rollLook = ({ game, roll }: RollJob, { home }: Day): Look => ({
@@ -84,7 +74,13 @@ export function useRollTour(props: ScreenProps) {
 export function RollBody({ job, turn }: { job: RollJob; turn: Turn }) {
   const { game, roll } = job;
   const { props, findGoalie } = useNight();
-  const { ids, rows, marks } = useRollRows(props);
+  const { ids, rows, marks, missing } = useRollRows(props);
+  const board = useRef<HTMLDivElement>(null);
+  const coming = onTheWay(rows, missing);
+  useClocks(
+    board,
+    coming.map(({ id }) => id),
+  );
   const navigate = useNavigate();
   const open = useGameLink(game);
   const noGoalie = props.time.beforeStart && goalieMissing(game);
@@ -92,6 +88,7 @@ export function RollBody({ job, turn }: { job: RollJob; turn: Turn }) {
   const rest = [
     late && `${late} late`,
     roll.missing && `${roll.missing} to mark`,
+    onTheWayWords(coming),
     noGoalie && "no goalie",
   ].filter(Boolean);
   const places = ids.flatMap((id): BoardPlace[] => {
@@ -106,7 +103,10 @@ export function RollBody({ job, turn }: { job: RollJob; turn: Turn }) {
         ),
         number: person.number,
         letter: markLetter(person.mark),
-        ...onBoard(marks.get(id)?.status),
+        ...onBoard(
+          marks.get(id)?.status,
+          coming.find((one) => one.id === id),
+        ),
       },
     ];
   });
@@ -129,7 +129,12 @@ export function RollBody({ job, turn }: { job: RollJob; turn: Turn }) {
           <ChevronRight aria-hidden />
         </Link>
       )}
-      <div className="rally-day__board rally-day__board--fill">
+      <GameFacts game={game} />
+      <div
+        ref={board}
+        className="rally-day__board rally-day__board--fill rally-roll__board"
+        data-few={fewOn(places.length)}
+      >
         <Board
           size="big"
           label="Roll call"

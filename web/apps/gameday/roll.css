@@ -94,9 +94,9 @@
     gap: 8px;
     min-inline-size: 0;
     margin-inline-start: auto;
-    font-size: 0.8125rem;
+    font-size: 1.0625rem;
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.15;
     text-align: end;
   }
   /* The words fold in their own height: the board under them does not move. */
@@ -107,7 +107,7 @@
     /* A long name ends in an ellipsis before it can grow the row. */
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
+    -webkit-line-clamp: 2;
     overflow: hidden;
   }
   .rally-roll__saved > .button {
@@ -123,6 +123,15 @@
     gap: 6px;
     font-weight: 700;
   }
+  /* With a signal it is said only once it takes a while. */
+  .rally-roll__unsent[data-online] {
+    animation: rally-roll-slow 1ms 1.5s both;
+  }
+  @keyframes rally-roll-slow {
+    from {
+      opacity: 0;
+    }
+  }
   .rally-roll__unsent > svg {
     inline-size: 20px;
     block-size: 20px;
@@ -132,6 +141,24 @@
     outline: 3px solid var(--ink, currentColor);
     outline-offset: 3px;
     border-radius: 9px;
+  }
+  /* On the way: a clock in the plate's own ink, opposite the letter. The colors of
+     the marks stay free for the marks. */
+  .rally-roll__board [data-clock] .ui-board__plate::after {
+    position: absolute;
+    z-index: 1;
+    inset: calc(var(--tick) * -0.35) auto auto calc(var(--tick) * -0.35);
+    inline-size: var(--tick);
+    block-size: var(--tick);
+    border-radius: 50%;
+    background: var(--ink, currentColor);
+    box-shadow: 0 0 0 2px var(--block, var(--ground));
+    content: "";
+    mask:
+      radial-gradient(circle, #000 72%, #000 100%),
+      linear-gradient(#000 0 0) 50% 32% / 12% 40% no-repeat,
+      linear-gradient(#000 0 0) 64% 50% / 34% 12% no-repeat;
+    mask-composite: exclude;
   }
   .rally-roll__foot {
     display: grid;
@@ -179,6 +206,10 @@
     font-size: var(--t-lead, 1.125rem);
     font-weight: 750;
     white-space: nowrap;
+  }
+  /* Its button is gone and its place is not: the other one neither moves nor grows. */
+  .rally-roll__main[data-gone] {
+    visibility: hidden;
   }
   .rally-roll__main[aria-disabled] {
     opacity: 0.62;

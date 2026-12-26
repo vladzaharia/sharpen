@@ -560,7 +560,7 @@ describe("reads", () => {
     expect(view.asks).toEqual([]);
   });
 
-  it("uses the same seats for Roll and All showed during recovery without a draft", async () => {
+  it("uses the same seats for Roll and everybody at once during recovery without a draft", async () => {
     const { g1: gameId } = await seed();
     const read = async () =>
       (await workshop().gamedayGame(alternate, gameId, null))

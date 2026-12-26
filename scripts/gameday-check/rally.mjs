@@ -105,19 +105,7 @@ export async function run(h, size) {
       }),
     );
     await p.goto(url());
-    // Below the desktop what stands beside the page is behind "Details".
-    if (size[0] !== "desktop")
-      await p.getByRole("button", { name: "Details", exact: true }).click();
-    const rollRow = p
-      .getByRole("list", { name: "Pages of the game" })
-      .getByRole("listitem")
-      .filter({ hasText: "0 of 6 here" })
-      .getByRole("link");
-    await rollRow.waitFor();
-    if (size[0] !== "desktop") {
-      await p.keyboard.press("Escape");
-      await rollRow.waitFor({ state: "hidden" });
-    }
+    await p.locator(".rally-day__first").first().waitFor();
     await accountTrigger(p)
       .and(p.getByRole("button", { name: "My account, Kim Lee 19" }))
       .getByText("19", { exact: true })

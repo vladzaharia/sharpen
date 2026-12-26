@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 
 const button = (page, name) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
+const FINISH = /^Mark \d+ here and finish$/;
 const dialog = (page, name) => page.getByRole("dialog", { name });
-/** "All showed" stands under the list of players. */
+/** The mark for everybody left stands under the list of players. */
 const confirmAll = async (h, t) => {
   await h.openList(t);
-  await button(t.page, "All showed").click();
-  const all = dialog(t.page, "All showed");
-  await button(all, "All showed").click();
+  await button(t.page, FINISH).click();
+  const all = dialog(t.page, /here and finish\?$/);
+  await button(all, FINISH).click();
 };
 /** The filters of the list say how many stand under each. */
 const filters = async (h, t, ...names) => {
@@ -25,7 +26,7 @@ const allClosed = async (p) => {
   assert.equal(
     await button(
       p,
-      /Find player|More for|All showed|Choose MVP|Confirm attendance|Mark here/,
+      /Find player|More for|here and finish|Choose MVP|Confirm attendance|Mark here/,
     ).count(),
     0,
   );
@@ -58,7 +59,7 @@ export async function run(h, size) {
       (await clear).request().postDataJSON().checkedSuspensions,
       [],
     );
-    await p.getByText("#19 Kim Lee · Here").waitFor();
+    await p.getByText("Lee here", { exact: true }).waitFor();
     await h.findPlayer(t, "Sam Ortiz");
     const change = (of) => {
       g.people = g.people.map((person) =>
@@ -124,9 +125,9 @@ export async function run(h, size) {
     const p = t.page;
     await p.goto(url("/g1"));
     await filters(h, t, "All 2", "Here 1", "Not marked 1");
-    await button(p, "All showed").click();
-    const all = dialog(p, "All showed");
-    await all.getByText("Mark 1 player here and confirm.").waitFor();
+    await button(p, FINISH).click();
+    const all = dialog(p, /here and finish\?$/);
+    await all.getByText("Alex Wu").waitFor();
     await button(all, "Cancel").click();
     await h.closeList(t);
     await shot(t, "attendance-recovered");
@@ -153,7 +154,7 @@ export async function run(h, size) {
     await button(p, /Kim Lee/).click();
     const chosen = h.layer(t, "Kim Lee");
     await button(chosen, "Here").click();
-    await p.getByText("#19 Kim Lee · Here").waitFor();
+    await p.getByText("Lee here", { exact: true }).waitFor();
     await filters(h, t, "All 1", "Here 1");
     await h.closeList(t);
     await button(p, "Wrap-up").click();
@@ -196,13 +197,13 @@ export async function run(h, size) {
     await noFilter(h, t, /^Here \d/);
     await h.closeList(t);
     assert.equal(await button(p, "Undo").count(), 0);
-    assert.equal(await p.getByText("#19 Kim Lee · Here").count(), 0);
+    assert.equal(await p.getByText("Lee here", { exact: true }).count(), 0);
     await shot(t, `attendance-${tab}-refused`);
     const refuse = t.server.action;
     t.server.action = null;
     const retry = await h.findPlayer(t, "Kim Lee");
     await button(retry, "Here").click();
-    await p.getByText("#19 Kim Lee · Here").waitFor();
+    await p.getByText("Lee here", { exact: true }).waitFor();
     await p
       .locator(".toast", { hasText: "Eligibility changed" })
       .waitFor({ state: "detached" });
