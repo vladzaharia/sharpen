@@ -48,6 +48,9 @@
     block-size: 28px;
     stroke-width: 2.8;
   }
+  .ui-keypad__key > span {
+    font-size: 1.25rem;
+  }
   .ui-keypad__key:where([data-volume="calm"] *) {
     min-block-size: 52px;
     background: var(--raised);
