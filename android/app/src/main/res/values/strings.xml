@@ -204,5 +204,32 @@
         <item quantity="one">%1$d outing since sharpening</item>
         <item quantity="other">%1$d outings since sharpening</item>
     </plurals>
+    <string name="live_pack">Pack</string>
+    <string name="live_leave">Leave</string>
+    <string name="live_arrive">Arrive</string>
+    <string name="live_dressed">Dressed by</string>
+    <string name="live_puck_drop">Puck drop</string>
+    <string name="live_practice">Practice</string>
+    <string name="live_ends">Ends</string>
+    <string name="live_head_home">Head home</string>
+    <string name="live_home">Home around</string>
+    <string name="live_rink_changed">Rink changed</string>
+    <string name="live_room">Room %1$s</string>
+    <string name="live_was">was %1$s</string>
+    <string name="live_beer">Beer is on you</string>
+    <plurals name="live_skates">
+        <item quantity="one">%1$d skate</item>
+        <item quantity="other">%1$d skates</item>
+    </plurals>
+    <string name="live_short_to_start">Short to start</string>
+    <string name="live_short">%1$d short</string>
+    <string name="live_here">Here</string>
+    <string name="live_of">%1$d of %2$d</string>
+    <string name="live_to_reply">To reply</string>
+    <string name="live_expected">Expected</string>
+    <string name="live_final">Final</string>
+    <string name="live_game_over">Game over</string>
+    <string name="live_lineup_posted">Lineup posted</string>
+    <string name="live_goalie_here">Goalie here</string>
     <item name="web" type="id" />
 </resources>

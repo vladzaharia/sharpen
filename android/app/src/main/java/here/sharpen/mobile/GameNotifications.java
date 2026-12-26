@@ -19,9 +19,11 @@ import androidx.core.graphics.drawable.IconCompat;
 import here.sharpen.mobile.DeviceMessage.Plan;
 import here.sharpen.mobile.DeviceMessage.Roll;
 import here.sharpen.mobile.DeviceMessage.Snapshot;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /** All team actions open the authenticated product. A tap never submits an RSVP. */
@@ -238,11 +240,10 @@ class GameNotifications {
         return context.getString(label, GameTime.timeline(plan, step.time(), use24));
     }
 
-    private ProgressStyle milestones(GameDay day) {
+    private ProgressStyle milestones(int completed, int count) {
         int color = context.getColor(R.color.accent);
-        int count = day.milestones();
         // Discrete steps, never simulated location or elapsed drive distance.
-        ProgressStyle style = new ProgressStyle().setProgress(day.completed())
+        ProgressStyle style = new ProgressStyle().setProgress(completed)
                 .addProgressSegment(new ProgressStyle.Segment(count).setColor(color))
                 .setProgressTrackerIcon(IconCompat.createWithResource(context, R.drawable.app_mark));
         for (int i = 1; i < count; i++) style.addProgressPoint(new ProgressStyle.Point(i).setId(i).setColor(color));
@@ -287,38 +288,71 @@ class GameNotifications {
         return brief ? shortage : shortage + " · " + goalies;
     }
 
-    private void tripCard(NotificationCompat.Builder builder, String key, Plan plan, GameDay day, Snapshot snapshot) {
+    private static String lines(String first, String next) {
+        return next.isEmpty() || next.equals(first) ? first : first + "\n" + next;
+    }
+
+    private void tripCard(NotificationCompat.Builder builder, String key, Plan plan, GameDay day, Snapshot snapshot,
+            String night) {
         boolean use24 = DateFormat.is24HourFormat(context);
         String title = time(plan, day.target(), use24, true);
         String body = supporting(plan, day, use24);
+        LiveNotice notice = LiveNotice.player(context, plan, day, night, snapshot.skates());
+        String text = notice.text().isEmpty() ? body : notice.text();
         // Inexact alarms can be late in Doze. Keep absolute targets instead of a negative timer.
-        builder.setContentTitle(title).setContentText(body).setShowWhen(false)
+        builder.setContentTitle(notice.title()).setContentText(text).setShowWhen(false)
                 .setContentIntent(trip(key, GameDay.Task.GAME))
                 .setShortCriticalText(GameTime.chip(plan, day.target().time(), use24))
                 .setColor(context.getColor(R.color.accent))
+                // A locked phone keeps the times alone: no opponent, room, jersey or beer.
                 .setPublicVersion(new NotificationCompat.Builder(context, LIVE).setSmallIcon(R.drawable.app_mark)
                         .setContentTitle(title).setContentText(body).setShowWhen(false)
                         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build());
         // The legacy progress bar replaces the next deadlines on a collapsed Lock Screen.
-        if (Build.VERSION.SDK_INT < 36) {
-            builder.setStyle(new NotificationCompat.BigTextStyle().bigText(body));
-        } else if (day.showProgress()) {
-            builder.setStyle(milestones(day));
+        if (Build.VERSION.SDK_INT >= 36 && day.showProgress()) {
+            builder.setStyle(milestones(day.completed(), day.milestones()));
+        } else {
+            builder.setStyle(new NotificationCompat.BigTextStyle().bigText(lines(text, body)));
         }
-        GameDay.Task task = day.task(!snapshot.skates().isEmpty());
+        tripActions(builder, key, plan, day, !snapshot.skates().isEmpty(), notice.moved());
+    }
+
+    /** The iPhone card's round buttons, in its order. */
+    private void tripActions(NotificationCompat.Builder builder, String key, Plan plan, GameDay day,
+            boolean skates, boolean moved) {
+        GameDay.Stage stage = day.target().stage();
         boolean map = day.directions() && !plan.place().trim().isEmpty();
+        List<GameDay.Task> tasks = new ArrayList<>();
+        if (moved && stage != GameDay.Stage.END) {
+            tasks.add(GameDay.Task.RINK);
+            tasks.add(GameDay.Task.GAME);
+        } else {
+            switch (stage) {
+                case PACK, LEAVE -> tasks.add(GameDay.Task.BAG);
+                case ARRIVE, DRESS, START, END -> tasks.add(GameDay.Task.RINK);
+                case HEAD_HOME, HOME -> tasks.add(skates ? GameDay.Task.SKATES : GameDay.Task.GAME);
+            }
+            if (map) tasks.add(GameDay.Task.MAP);
+            else if (stage == GameDay.Stage.DRESS || stage == GameDay.Stage.START || stage == GameDay.Stage.END) {
+                tasks.add(GameDay.Task.GAME);
+            }
+        }
         // The standard Android template shares one row between all three actions.
-        boolean compact = task != null && map && compact();
-        if (task != null) {
+        boolean compact = tasks.size() > 1 && compact();
+        for (GameDay.Task task : tasks) {
             int label = switch (task) {
                 case BAG -> compact ? R.string.my_bag : R.string.pack_bag;
                 case RINK -> compact ? R.string.rink : R.string.rink_details;
                 case SKATES -> R.string.skate_log;
+                case MAP -> compact ? R.string.map : R.string.directions;
+                case GAME -> R.string.open_game;
                 default -> throw new IllegalArgumentException("Unknown game task");
             };
-            builder.addAction(action(label, trip(key, task)));
+            // The body of the notice already opens the game; the button needs its own intent.
+            PendingIntent tap = task != GameDay.Task.GAME ? trip(key, task) : PendingIntent.getActivity(context,
+                    key.hashCode() + 1, GameLookupActivity.trip(context, key, task), PendingIntent.FLAG_IMMUTABLE);
+            builder.addAction(action(label, tap));
         }
-        if (map) builder.addAction(action(compact ? R.string.map : R.string.directions, trip(key, GameDay.Task.MAP)));
     }
 
     private NotificationCompat.Builder ongoing(String key, long timeout, long cutoff, boolean promote) {
@@ -339,7 +373,7 @@ class GameNotifications {
         post(key, FOLLOW, builder);
     }
 
-    void followTeam(String key, Plan plan, long now, long checked, long timeout, TeamDay day) {
+    void followTeam(String key, Plan plan, long now, long checked, long timeout, TeamDay day, String night) {
         TeamCard card = TeamCard.render(context, plan, day, checked, now);
         String body = card.schedule();
         String expanded = body;
@@ -352,12 +386,16 @@ class GameNotifications {
             expanded = split ? card.asOf() + "\n" + detail : body;
             if (!card.detail().isEmpty()) expanded += "\n" + card.schedule();
         }
+        LiveNotice notice = LiveNotice.team(context, plan, day, card, night, now);
+        String text = notice.text().isEmpty() ? card.schedule() : notice.text();
         NotificationCompat.Builder builder = ongoing(key, timeout, day.until(), day.promote())
-                .setContentTitle(card.title()).setContentText(body).setShowWhen(false)
+                .setContentTitle(notice.title()).setContentText(text).setShowWhen(false)
                 .setContentIntent(trip(key, GameDay.Task.GAME))
                 .setShortCriticalText(card.chip())
                 .setColor(context.getColor(R.color.accent))
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(expanded))
+                .setStyle(Build.VERSION.SDK_INT >= 36 ? milestones(day.phase().ordinal(), TeamDay.Phase.values().length)
+                        : new NotificationCompat.BigTextStyle().bigText(
+                                notice.title().equals(card.schedule()) ? text : lines(text, card.schedule())))
                 .setPublicVersion(new NotificationCompat.Builder(context, LIVE).setSmallIcon(R.drawable.app_mark)
                         .setContentTitle(card.title()).setContentText(body).setShowWhen(false)
                         .setStyle(new NotificationCompat.BigTextStyle().bigText(expanded))
@@ -366,7 +404,8 @@ class GameNotifications {
         postFollow(key, builder);
     }
 
-    void follow(String key, Plan plan, long now, Snapshot snapshot, long timeout, GameDay day, long countsUntil) {
+    void follow(String key, Plan plan, long now, Snapshot snapshot, long timeout, GameDay day, long countsUntil,
+            String night) {
         boolean fresh = countsUntil > 0;
         NotificationCompat.Builder builder = ongoing(key, timeout, countsUntil, day == null ? fresh : day.promote(now));
         if (day == null) {
@@ -385,7 +424,7 @@ class GameNotifications {
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .addAction(action(R.string.roll_review, review));
         } else {
-            tripCard(builder, key, plan, day, snapshot);
+            tripCard(builder, key, plan, day, snapshot, night);
         }
         postFollow(key, builder);
     }
