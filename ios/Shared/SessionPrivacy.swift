@@ -1,6 +1,19 @@
 import Foundation
 import WebKit
 
+/// The two calls a clear makes. A test holds their completions, so that it waits for no WebKit process.
+@MainActor
+protocol SiteDataStore {
+    func fetchDataRecords(
+        ofTypes dataTypes: Set<String>,
+        completionHandler: @escaping @MainActor @Sendable ([WKWebsiteDataRecord]) -> Void)
+    func removeData(
+        ofTypes dataTypes: Set<String>, for dataRecords: [WKWebsiteDataRecord],
+        completionHandler: @escaping @MainActor @Sendable () -> Void)
+}
+
+extension WKWebsiteDataStore: SiteDataStore {}
+
 /// Foreground navigation, reauthentication and background updates use one
 /// persistent store. A signed phone already isolates each app's default store.
 @MainActor
@@ -19,6 +32,13 @@ enum AppWebSession {
         }
     #else
         static let store = WKWebsiteDataStore.default()
+    #endif
+
+    // Where a clear happens. Only a test build can put another in its place.
+    #if DEBUG
+        static var siteStore: any SiteDataStore = store
+    #else
+        static let siteStore: any SiteDataStore = store
     #endif
 
     // What pages keep for use without a network. Cookies are not part of it.
@@ -58,11 +78,12 @@ enum AppWebSession {
     static func clearSiteData(then done: @escaping @MainActor () -> Void) {
         let hosts = [Product.current.host, Product.current.auth]
         UserDefaults.standard.set(true, forKey: owed)
-        store.fetchDataRecords(ofTypes: siteData) { found in
+        let data = siteStore
+        data.fetchDataRecords(ofTypes: siteData) { found in
             let records = found.filter { record in
                 hosts.contains { covers(record: record.displayName, host: $0) }
             }
-            store.removeData(ofTypes: siteData, for: records) {
+            data.removeData(ofTypes: siteData, for: records) {
                 settleClear()
                 done()
             }
