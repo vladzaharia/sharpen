@@ -1,5 +1,6 @@
 import { counted, POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core } from "../core/module";
+import { teamLogoPath } from "../core/team-logos";
 import type { Thumb } from "../discord/parts";
 import { escapeMarkdown, webUrl } from "../discord-layout";
 import {
@@ -89,9 +90,18 @@ export function opponentLogoPath(
   return `/league-logos/${game.provider}/${row.logo_hash}.${extension}`;
 }
 
-/** The opponent's logo as a card image; nothing until it is stored. */
+/** The opponent's logo as a card image, from the league or from its own team here; nothing until it is stored. */
 export function opponentImage(core: Core, game: CardGame): Thumb[] {
-  const path = opponentLogoPath(core, game);
+  const path =
+    opponentLogoPath(core, game) ??
+    teamLogoPath(
+      core.storage.sql
+        .exec<{ emoji: string | null }>(
+          "SELECT teams.logo_emoji_id AS emoji FROM games JOIN teams ON teams.id = games.opponent_team_id WHERE games.id = ?",
+          game.id,
+        )
+        .toArray()[0]?.emoji ?? null,
+    );
   return path ? [{ url: webUrl(path, ""), description: game.opponent }] : [];
 }
 

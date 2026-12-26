@@ -4,8 +4,9 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
-import type { Club, Logo } from "./draw";
+import { type Club, chroma, type Logo } from "./draw";
 import { announced } from "./faces/announced";
+import { board, duty, votes } from "./faces/board";
 import { clash } from "./faces/clash";
 import { clip } from "./faces/clip";
 import { final } from "./faces/final";
@@ -27,7 +28,7 @@ export const MOVING_WIDTH = 680;
 export const MOVING_BYTES = 1_000_000;
 
 /** A logo that was read, before anything is known of its colours. */
-export type LogoImage = Omit<Logo, "tones">;
+export type LogoImage = Omit<Logo, "tones" | "rim">;
 
 let ready: Promise<void> | undefined;
 const start = () => {
@@ -65,52 +66,66 @@ async function raster<T>(
   }
 }
 
-/** The colours that cover most of a logo; none when nothing of it can be seen. */
+type Tally = Map<number, [number, number, number, number]>;
+const tally = (found: Tally, [r, g, b]: [number, number, number]) => {
+  const bucket = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+  const sum = found.get(bucket) ?? [0, 0, 0, 0];
+  found.set(bucket, [sum[0] + r, sum[1] + g, sum[2] + b, sum[3] + 1]);
+};
+/** The colours that cover most of what was counted, the largest first. */
+function covering(found: Tally): string[] {
+  const seen = [...found.values()].reduce((sum, [, , , n]) => sum + n, 0);
+  const tones: string[] = [];
+  let covered = 0;
+  for (const [r, g, b, n] of [...found.values()].sort((a, b) => b[3] - a[3])) {
+    if (covered >= seen * 0.9 || tones.length === 4) break;
+    covered += n;
+    tones.push(
+      `#${[r, g, b]
+        .map((v) =>
+          Math.round(v / n)
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join("")}`,
+    );
+  }
+  return tones;
+}
+
+/** The colours that cover most of a logo, none when nothing of it can be seen, and the one of its outline. */
 function logoTones(href: string, w: number, h: number) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><image width="${w}" height="${h}" href="${href}"/></svg>`;
-  return raster(svg, 32, ({ pixels }) => {
-    const found = new Map<number, [number, number, number, number]>();
-    let seen = 0;
+  return raster(svg, 64, ({ pixels, width }) => {
+    const all: Tally = new Map();
+    const outline: Tally = new Map();
+    const alphaAt = (i: number) => pixels[i + 3] ?? 255;
     for (let i = 0; i + 3 < pixels.length; i += 4) {
-      const alpha = pixels[i + 3] as number;
+      const alpha = alphaAt(i);
       if (alpha < 200) continue;
       // The pixels come premultiplied.
-      const [r, g, b] = [0, 1, 2].map((c) =>
+      const color = [0, 1, 2].map((c) =>
         Math.min(255, Math.round(((pixels[i + c] as number) * 255) / alpha)),
       ) as [number, number, number];
-      const bucket = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
-      const sum = found.get(bucket) ?? [0, 0, 0, 0];
-      found.set(bucket, [sum[0] + r, sum[1] + g, sum[2] + b, sum[3] + 1]);
-      seen++;
+      tally(all, color);
+      const around = [i - 4, i + 4, i - width * 4, i + width * 4];
+      if (around.some((at) => alphaAt(at) < 200)) tally(outline, color);
     }
-    const tones: string[] = [];
-    let covered = 0;
-    for (const [r, g, b, n] of [...found.values()].sort(
-      (a, b) => b[3] - a[3],
-    )) {
-      if (covered >= seen * 0.9 || tones.length === 4) break;
-      covered += n;
-      tones.push(
-        `#${[r, g, b]
-          .map((v) =>
-            Math.round(v / n)
-              .toString(16)
-              .padStart(2, "0"),
-          )
-          .join("")}`,
-      );
-    }
-    return tones;
+    return { tones: covering(all), rim: covering(outline)[0] };
   });
 }
 
 const club = (of: PictureClub, logos: Map<string, Logo>): Club => {
   const logo = of.logo && logos.get(of.logo.hash);
+  // A logo's own colour is the club's, not the white or black round it.
+  const own = logo?.tones.find((tone) => chroma(tone) > 0.05) ?? logo?.tones[0];
   return {
     name: of.name,
     short: of.short,
-    primary: of.primary ?? logo?.tones[0] ?? "#5b6871",
-    secondary: of.primary ? of.secondary : logo?.tones[1],
+    primary: of.primary ?? own ?? "#5b6871",
+    secondary: of.primary
+      ? of.secondary
+      : logo?.tones.find((tone) => tone !== own),
     logo,
   };
 };
@@ -141,6 +156,12 @@ function drawn(
       );
     case "season":
       return season({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
+    case "duty":
+      return duty({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
+    case "votes":
+      return votes({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
+    case "board":
+      return board({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
     case "ring":
       return ring(spec.data, spec.alt);
     case "clip":
@@ -194,8 +215,8 @@ function drawn(
 async function logosOf(images: Map<string, LogoImage>) {
   const logos = new Map<string, Logo>();
   for (const [hash, image] of images) {
-    const tones = await logoTones(image.href, image.w, image.h);
-    if (tones.length) logos.set(hash, { ...image, tones });
+    const found = await logoTones(image.href, image.w, image.h);
+    if (found.tones.length) logos.set(hash, { ...image, ...found });
   }
   return logos;
 }

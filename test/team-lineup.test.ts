@@ -201,8 +201,20 @@ const click = (
       ...(extra.values ? { values: extra.values } : {}),
     },
   });
-const send = async (request: ReturnType<typeof interaction>) =>
-  text(await workshop().handle(request));
+/** What the presser reads: the answer itself, or the one that waits for its picture. */
+const send = async (request: ReturnType<typeof interaction>) => {
+  const answer = text(await workshop().handle(request));
+  const later = await inServer(
+    (sql) =>
+      sql
+        .exec<{ response: string }>(
+          "SELECT response FROM replies WHERE id = ?",
+          request.id,
+        )
+        .toArray()[0]?.response,
+  );
+  return later ?? answer;
+};
 const roster = (gameId: string) => inServer((sql) => readRoster(sql, gameId));
 const slotOf = async (gameId: string, personId: string) =>
   (await roster(gameId))?.slots.find((s) => s.personId === personId)?.slot;

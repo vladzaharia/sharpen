@@ -1154,7 +1154,7 @@ export const dutyWords = {
   head: (when: string) => `Duties ${when}`,
   nobody: (duty: string, when: string) => `Nobody has the ${duty} ${when}`,
   who: {
-    beer: "Who has beer?",
+    beer: "Who brings the beer?",
     pucks: "Who has pucks?",
     water: "Who has water?",
     snacks: "Who has snacks?",

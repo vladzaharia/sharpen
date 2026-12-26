@@ -28,6 +28,8 @@ import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { accountNames } from "../people/facts";
+import { changedPicture } from "../pictures/game";
+import { orWords } from "../pictures/post";
 import { runningLateOpen } from "../player/games";
 import { isSnowflake, type Message, type MessageRows } from "../protocol";
 import type { Actor } from "../settings";
@@ -1044,6 +1046,10 @@ function record(context: TeamContext, gameId: string, change: Change) {
             guildId,
             kind === "mr",
             mine,
+            undefined,
+            undefined,
+            undefined,
+            orWords(() => changedPicture(core, dmGame as never)),
           ),
         );
       if (kind === "lc" && dmGame.lineup_enabled !== 0) {

@@ -76,7 +76,7 @@ export function calledOffTicket(
   const off = game.status === "postponed";
   const next = off ? undefined : nextAfter(core, game, now);
   const words = gameWords(game);
-  const shown = ticket({
+  return ticket({
     face: orWords(() => offPicture(core, game)),
     say: off
       ? `Postponed: ${words}`
@@ -91,7 +91,6 @@ export function calledOffTicket(
       [press("calendar", meId({ dm: false, guildId: "" }, "-", "calendar"))],
     ],
   });
-  return shown;
 }
 
 /** The one line under the ticket for those whose direct messages are closed. */

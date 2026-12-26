@@ -1,12 +1,5 @@
 /** The ticket from the day it is posted until the night begins, and a practice's for good. It only draws what it is given. */
-import {
-  answers,
-  type Fact,
-  name,
-  press,
-  text,
-  ticket,
-} from "../../discord/parts";
+import { answers, type Fact, name, text, ticket } from "../../discord/parts";
 import type { PictureSpec } from "../../pictures/spec";
 import type { Message } from "../../protocol";
 import { type CardGame, versus } from "../card";
@@ -45,13 +38,30 @@ export const kitFact = (
   ];
 };
 
+/** At most so many lines: what is over goes into the last of them, so nothing said is lost. */
+export function brief(facts: readonly Fact[], most = 3): Fact[] {
+  const kept = facts.slice(0, most);
+  const last = kept.at(-1);
+  if (facts.length <= most || !last) return kept;
+  const rest = facts
+    .slice(most)
+    .map((one) =>
+      typeof one === "string" ? one : one.slice(1).filter(Boolean).join(": "),
+    );
+  if (typeof last === "string")
+    return [...kept.slice(0, -1), [last, ...rest].join("; ")];
+  return [
+    ...kept.slice(0, -1),
+    [last[0], last[1], [last[2], ...rest].join("; ")],
+  ];
+}
+
 export function weekTicket({
   game,
   state,
   who,
   lines,
   face,
-  first,
   roles = [],
   full = state === "full",
   was,
@@ -63,8 +73,6 @@ export function weekTicket({
   /** The lines, once they are out: they stand in place of who is in. */
   lines?: readonly string[];
   face?: PictureSpec;
-  /** The first ticket of a club says that reminders come. */
-  first?: boolean;
   /** The roles the first message rings; an edit names none. */
   roles?: readonly string[];
   /** Every spot is taken, whatever else the ticket has to say. */
@@ -78,10 +86,7 @@ export function weekTicket({
   const rink = game.rink.trim();
   const to = (action: string) => `tm:game:${game.id}:${action}`;
   // Another date starts the answers again, so the ticket asks for them.
-  const dated =
-    state === "moved_time" &&
-    !!was &&
-    !sameDate(was, game.starts_at, game.time_zone);
+  const dated = !!was && !sameDate(was, game.starts_at, game.time_zone);
   const newTime = state === "moved_time" && !!was && !dated;
   const newRink = state === "moved_rink" && !!rink && !!rinkWas;
   const moved = newTime || newRink;
@@ -101,37 +106,27 @@ export function weekTicket({
           : `${gameWords(game)}. In or out?`,
     note:
       [
+        !!was && !newRink && `Was ${dayClock(was, game.time_zone)}`,
+        newRink &&
+          `Was ${[was && dayClock(was, game.time_zone), name(rinkWas)].filter(Boolean).join(", ")}`,
         moved && "Who was in is still in",
         full && "Every spot is taken. In puts you on the waitlist",
       ]
         .filter(Boolean)
         .join(". ") || undefined,
     facts: [
-      newRink && [
-        "game_moved",
-        "Was",
-        [was && dayClock(was, game.time_zone), name(rinkWas)]
-          .filter(Boolean)
-          .join(", "),
-      ],
-      !newRink && !!was && ["game_moved", "Was", dayClock(was, game.time_zone)],
-      [
+      !face && [
         "clock",
         practice ? "On the ice" : "Puck drop",
         dateClock(game.starts_at, game.time_zone),
       ],
-      kitFact(game, !practice && !moved),
+      kitFact(game, !practice && !moved && !face),
       ...(lines ?? []),
-      ...whoFacts(who, !lines),
-      first && [
-        "reminder",
-        "",
-        "Reminders come if you have not answered, and on game day",
-      ],
+      ...(lines
+        ? whoFacts(who, false)
+        : brief(whoFacts(who, true, 0, true), 2)),
     ],
-    buttons: first
-      ? [answers(to), [press("reminders", "tm:me:-:reminders")]]
-      : answers(to),
+    buttons: answers(to),
     above: roles.length
       ? [text(roles.map((id) => `<@&${id}>`).join(" "))]
       : undefined,

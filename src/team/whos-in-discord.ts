@@ -10,7 +10,13 @@ const SPOTS: Partial<Record<GroupKey, string>> = {
 /** More than this many stand apart by where they play with a semicolon. */
 const MANY = 7;
 /** Who is in, maybe, out, late and waiting, one line each, for the ticket. `playing` is false where the lines say it. */
-export function whoFacts(who: WhosIn, playing = true, open = 0): Fact[] {
+export function whoFacts(
+  who: WhosIn,
+  playing = true,
+  open = 0,
+  /** On a ticket a full bench is a count and its first three names. */
+  brief = false,
+): Fact[] {
   const rows = (...keys: GroupKey[]) =>
     who.groups.flatMap((group) => (keys.includes(group.key) ? group.rows : []));
   const said = (list: readonly WhosInRow[]) => names(list.map((r) => r.name));
@@ -30,9 +36,16 @@ export function whoFacts(who: WhosIn, playing = true, open = 0): Fact[] {
     facts.push([
       "answer_in",
       `${seated.length} in`,
-      [...by]
-        .map(([spot, there]) => [said(there), spot].filter(Boolean).join(" "))
-        .join(by.size > 1 && seated.length > MANY ? "; " : ", "),
+      brief && seated.length > MANY
+        ? `${seated
+            .slice(0, 3)
+            .map((row) => name(row.name))
+            .join(", ")} and ${seated.length - 3} more`
+        : [...by]
+            .map(([spot, there]) =>
+              [said(there), spot].filter(Boolean).join(" "),
+            )
+            .join(by.size > 1 && seated.length > MANY ? "; " : ", "),
     ]);
   }
   const maybe = rows("maybe");

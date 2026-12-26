@@ -13,6 +13,17 @@ const KINDS: Record<string, string> = {
   scrimmage: "scrimmage",
 };
 
+/** "Iceplex 2" and "Iceplex, Rink 2" are Rink 2 of the Iceplex; a rink with no number is only its name. */
+export function rinkOf(rink: string): { rink: string; arena?: string } {
+  const parts = rink.split(", ");
+  const last = parts.at(-1) ?? "";
+  if (parts.length > 1) return { rink: last, arena: parts[0] };
+  const [, arena, number] = /^(.*\S)\s+(\d{1,2})$/.exec(last) ?? [];
+  return arena && !/^(rink|sheet|pad|ice)$/i.test(arena)
+    ? { rink: `Rink ${number}`, arena }
+    : { rink: last };
+}
+
 /** The other club: a team of this server, else what the league source knows. */
 function opponent(core: Core, game: CardGame): PictureClub | undefined {
   if (!game.opponent || game.kind === "practice") return;
@@ -96,6 +107,16 @@ export function offPicture(core: Core, game: CardGame): GameSpec | undefined {
   };
 }
 
+/** What became of a game, for the message of one person: off, at its new time, or at its new rink. */
+export const changedPicture = (core: Core, game: CardGame, rinkWas?: string) =>
+  game.status !== "scheduled"
+    ? offPicture(core, game)
+    : movedPicture(
+        core,
+        game,
+        rinkWas && game.rink.trim() ? game.rink.trim() : undefined,
+      );
+
 export function gamePicture(core: Core, game: CardGame): GameSpec | undefined {
   const us = teamClub(core, game.team_id);
   if (!us) return;
@@ -124,8 +145,7 @@ export function gamePicture(core: Core, game: CardGame): GameSpec | undefined {
       date: String(at.day),
       month,
       time,
-      // The stub names the rink, not the building before it.
-      rink: game.rink.split(", ").at(-1) ?? "",
+      ...rinkOf(game.rink),
     },
   };
 }

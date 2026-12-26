@@ -14,7 +14,14 @@ export const WHITE = "#ffffff";
 /** Somebody is missing. */
 export const AMBER = "#ffbd60";
 
-export type Logo = { href: string; w: number; h: number; tones: string[] };
+export type Logo = {
+  href: string;
+  w: number;
+  h: number;
+  tones: string[];
+  /** The colour of its outline, where it is cut out: what parts it from any field. */
+  rim?: string;
+};
 export type Club = {
   name: string;
   short: string;
@@ -80,7 +87,8 @@ const distance = (a: string, b: string) => {
   const y = oklab(b);
   return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
 };
-const chroma = (hex: string) => {
+/** How far a colour is from grey. */
+export const chroma = (hex: string) => {
   const [, a, b] = oklab(hex);
   return Math.hypot(a, b);
 };
@@ -160,8 +168,10 @@ export function paint(club: Club) {
 
 /** A plain logo gets the field on which it shows. */
 export function shows(club: Club, fields: [string, ...string[]]) {
-  const tones = club.logo?.tones;
+  const { tones, rim } = club.logo ?? {};
   if (!tones?.length) return fields[0];
+  const rimmed = rim && fields.find((c) => contrast(c, rim) >= 1.7);
+  if (rimmed) return rimmed;
   const part = (c: string) =>
     tones.filter((t) => contrast(c, t) >= 1.7).length / tones.length;
   return (
@@ -406,6 +416,11 @@ export const band = (y0: number, y1: number, color: string) =>
     [STUB_X, y1 - STUB_X * TAN],
     [0, y1],
   );
+/** A thin navy line where white paper ends, so that it ends on a white page too. */
+export const edge = (color: string, ...points: Point[]) =>
+  luminance(color) > 0.8
+    ? `<path fill="none" stroke="${INK}" stroke-width="7" d="M${points.map(([x, y]) => `${f1(x)} ${f1(y)}`).join("L")}"/>`
+    : "";
 /** The perforation: a bite at each end and small holes between. */
 export function holes(x = STUB_X, height = HEIGHT, r = 15) {
   const n = Math.floor((height - 2 * r - 20) / 19);
@@ -453,6 +468,8 @@ export type When = {
   month: string;
   time: string;
   rink: string;
+  /** The building, under the rink's own name. */
+  arena?: string;
 };
 
 /** A name's words over two lines, as even as they go. */
@@ -475,7 +492,7 @@ function halves(parts: string[]): [string, string] {
 
 /** The stub: day, date and rink, in the same place on every face. A long rink takes two lines. */
 export function stub(
-  game: Pick<When, "day" | "date" | "rink">,
+  game: Pick<When, "day" | "date" | "rink" | "arena">,
   bg: string,
   fg: string,
 ) {
@@ -483,8 +500,12 @@ export function stub(
   const room = 112;
   const rink = writable(game.rink);
   const centred = { wide: 80, align: "middle" as const, level: true };
-  let foot = words(rink, c, 330, 27, room, fg, centred);
-  if (rink.includes(" ") && line(rink, 62).w * (27 / cap()) > room) {
+  const arena = writable(game.arena);
+  let foot = arena
+    ? words(rink, c, 322, 27, room, fg, centred) +
+      words(arena, c, 354, 21, room, fg, { ...centred, small: 14 })
+    : words(rink, c, 330, 27, room, fg, centred);
+  if (!arena && rink.includes(" ") && line(rink, 62).w * (27 / cap()) > room) {
     // A line too long even when small loses the name's first words, not its last.
     let parts = rink.split(" ");
     while (

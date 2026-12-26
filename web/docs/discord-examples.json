@@ -327,12 +327,9 @@
     "sent": "Dec 14, 6:30 PM",
     "lines": [
       "### Thu 9:30 PM vs Northshore. In or out?",
-      "{{e:clock}} **Puck drop:** Thu Dec 17, 2026, 9:30 PM",
-      "{{e:jersey_dark}} Dark jersey, Iceplex, Rink 2",
-      "{{e:answer_in}} **9 in:** Germaine, Hollander, Braden, Conway, Dunlop and Shoresy up front; Dolo and Hitch on defense; Goldberg in goal",
-      "{{e:answer_maybe}} **1 maybe:** Mendoza",
-      "{{e:answer_out}} **1 out:** Jonesy",
-      "{{e:reminder}} Reminders come if you have not answered, and on game day"
+      "{{e:jersey_dark}} Dark jersey",
+      "{{e:answer_in}} **9 in:** Goldberg, Germaine, Hollander and 6 more",
+      "{{e:answer_maybe}} **1 maybe:** Mendoza; 1 out: Jonesy"
     ],
     "rows": [
       [
@@ -352,12 +349,6 @@
           "label": "More",
           "style": 2
         }
-      ],
-      [
-        {
-          "label": "{{e:reminder}} Reminders",
-          "style": 2
-        }
       ]
     ]
   },
@@ -365,8 +356,7 @@
     "sent": "Dec 14, 6:30 PM",
     "lines": [
       "### Thu 9:30 PM vs Northshore. In or out?",
-      "{{e:clock}} **Puck drop:** Thu Dec 17, 2026, 9:30 PM",
-      "{{e:jersey_dark}} Dark jersey, Iceplex, Rink 2",
+      "{{e:jersey_dark}} Dark jersey",
       "{{e:line_1}} Line 1",
       "{{e:pos_w}} {{e:number_07}} Dunlop",
       "{{e:pos_c}} {{e:number_24}} Hollander {{e:rank_c}}",
@@ -381,8 +371,7 @@
       "{{e:goalie_start}} Goalie",
       "{{e:pos_g}} {{e:number_33}} Goldberg",
       "{{e:answer_maybe}} **1 maybe:** Mendoza",
-      "{{e:answer_out}} **1 out:** Jonesy",
-      "{{e:reminder}} Reminders come if you have not answered, and on game day"
+      "{{e:answer_out}} **1 out:** Jonesy"
     ],
     "rows": [
       [
@@ -400,12 +389,6 @@
         },
         {
           "label": "More",
-          "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:reminder}} Reminders",
           "style": 2
         }
       ]
@@ -458,7 +441,10 @@
   },
   "result": {
     "sent": "Dec 17, 10:45 PM",
-    "lines": ["### Won 3–2 in overtime against Northshore"],
+    "lines": [
+      "### Won 3–2 in overtime against Northshore",
+      "Full points, half the lungs."
+    ],
     "rows": [
       [
         {
@@ -633,8 +619,8 @@
     "sent": "Dec 17, 6:30 PM",
     "lines": [
       "### Ice Owls: a spot opened. You are in Thu 9:30 PM",
-      "**Ice Owls vs Northshore**",
-      "Iceplex, Rink 2, dark jersey",
+      "Ice Owls vs Northshore",
+      "{{e:jersey_dark}} Dark jersey, Iceplex, Rink 2",
       "{{e:line_1}} You're on Line 1 · {{e:pos_w}} Wing"
     ],
     "rows": [

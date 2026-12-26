@@ -1,6 +1,7 @@
 import { hex } from "../bytes";
 import { COMPONENTS_V2 } from "../discord-layout";
 import type { Message } from "../protocol";
+import type { Board, Duty, Votes } from "./faces/board";
 import type { Clip } from "./faces/clip";
 import type { Season } from "./faces/season";
 import type { Pair, Rack, Ring, Swap } from "./faces/sharpening";
@@ -33,6 +34,8 @@ export type GamePicture = {
   month: string;
   time: string;
   rink: string;
+  /** The building, where the rink has a name of its own in it. */
+  arena?: string;
   /** The second game's time, where two clash. */
   other?: string;
   /** On his own ticket: his name, number, place and sweater. */
@@ -111,12 +114,29 @@ export type PictureSpec =
   | {
       face: "sweater";
       alt: string;
-      data: { us: PictureClub; who?: string; number?: string };
+      data: {
+        us: PictureClub;
+        who?: string;
+        number?: string;
+        /** The front, with the letter a Captain or Alternate wears. */
+        letter?: "A" | "C";
+      };
     }
   | {
       face: "season";
       alt: string;
       data: Omit<Season, "us"> & { us: PictureClub };
+    }
+  | { face: "duty"; alt: string; data: Omit<Duty, "us"> & { us: PictureClub } }
+  | {
+      face: "votes";
+      alt: string;
+      data: Omit<Votes, "us"> & { us: PictureClub };
+    }
+  | {
+      face: "board";
+      alt: string;
+      data: Omit<Board, "us"> & { us: PictureClub };
     }
   | { face: "ring"; alt: string; data: Ring }
   | { face: "clip"; alt: string; data: Clip };
