@@ -6,6 +6,7 @@ import {
   type Head,
   headKey,
   isPart,
+  isStoredTally,
   type Loaded,
   PARTS,
   type PartName,
@@ -14,9 +15,12 @@ import {
   recordBytes,
   recordKey,
   type Shift,
+  type StatList,
+  type Tally,
   unpackPart,
   validHead,
 } from "./form";
+import list from "./stats.json";
 
 const step = 24;
 /** How long one file, or one word with the bucket, may take. */
@@ -124,6 +128,131 @@ export async function storedPaths(
   };
 }
 
+/** The side of a record that wears our color. Nothing: not known. */
+function ourSide({ sides }: Head, own: number | undefined) {
+  if (own === undefined || sides.a === sides.b) return;
+  return sides.a === own ? "a" : sides.b === own ? "b" : undefined;
+}
+
+/**
+ * What was counted for our side, its team as shift 0: only shifts that are ours by their own side and by every path
+ * they stand on, only sums the list names. What the job says about sides is not asked.
+ */
+function ownTally(
+  { list: version, keys, rows, bins }: Tally,
+  { paths, shifts }: { paths: PathRow[]; shifts: Shift[] },
+  side: "a" | "b",
+): Tally {
+  const others = new Set(
+    paths.filter((p) => p[3] !== null && p[3] !== side).map((p) => p[0]),
+  );
+  const ours = new Map([
+    [side === "a" ? 0 : -1, 0],
+    ...shifts
+      .filter(
+        (s) => s.side === side && !s.parts.some(([path]) => others.has(path)),
+      )
+      .map((s) => [s.id, s.id] as const),
+  ]);
+  const named = new Set((list as StatList).stats.flatMap((one) => one.sums));
+  const kept = keys.filter((key) => named.has(key));
+  const at = keys.map((key) => kept.indexOf(key));
+  const own = <T extends [number, number, number, ...unknown[]]>(some: T[]) =>
+    some.flatMap((row) => {
+      const shift = ours.get(row[0]);
+      const key = at[row[2]] as number;
+      return shift !== undefined && key >= 0
+        ? [Object.assign([...row], { 0: shift, 2: key }) as unknown as T]
+        : [];
+    });
+  return { list: version, keys: kept, rows: own(rows), bins: own(bins) };
+}
+
+/**
+ * What was counted for our side of a stored record, `own` being our color now. Nothing: not counted, our side is not
+ * known, or it was corrected since, until the film is counted again.
+ */
+export async function storedTally(
+  bucket: R2Bucket,
+  prefix: string,
+  head: Head,
+  own: number | undefined,
+): Promise<Tally | undefined> {
+  const made = head.parts.tally;
+  const side = ourSide(head, own);
+  if (!made || !side) return;
+  const file = await within<R2ObjectBody | null>(
+    bucket.get(recordKey(prefix, "tally", made.make, 0, made.files)),
+  );
+  if (!file) return;
+  if (
+    file.customMetadata?.side !== side ||
+    file.size > partBytes("tally").packed
+  ) {
+    await file.body.cancel();
+    return;
+  }
+  const data = await within(file.arrayBuffer());
+  return unpackPart("tally", data, head).then(
+    (value) => (isStoredTally(value) ? value : undefined),
+    () => undefined,
+  );
+}
+
+/**
+ * Stores what waited until our color was known: our side of it, by the paths and shifts that lie in the store. The head
+ * names it last, and only where it still lies as it was read: a record that was removed meanwhile does not come back.
+ */
+export async function storeTally(
+  bucket: R2Bucket,
+  prefix: string,
+  data: ArrayBuffer,
+  own: number | undefined,
+  made: NonNullable<Head["parts"]["tally"]>,
+) {
+  const file = await within<R2ObjectBody | null>(bucket.get(headKey(prefix)));
+  if (!file) return;
+  const head = await within(file.json<Head>());
+  const side = ourSide(head, own);
+  if (!side || head.parts.tally || !head.parts.paths || !head.parts.shifts)
+    return;
+  const all = (await unpackPart("tally", data, head)) as Tally;
+  // Counted by another list: its names may mean something else by now.
+  if (all.list !== list.version) return;
+  const tally = ownTally(all, await storedPaths(bucket, prefix, head), side);
+  const packed = await new Response(
+    new Blob([JSON.stringify(tally)])
+      .stream()
+      .pipeThrough(new CompressionStream("gzip")),
+  ).arrayBuffer();
+  if (!isStoredTally(tally) || packed.byteLength > partBytes("tally").packed)
+    return;
+  const named = {
+    ...head,
+    parts: { ...head.parts, tally: made },
+  };
+  if (!validHead(named)) return;
+  const key = recordKey(prefix, "tally", made.make, 0, made.files);
+  const work = bucket.put(key, packed, {
+    ...options,
+    customMetadata: { side },
+  });
+  try {
+    await within(work);
+  } catch (error) {
+    // One that lands after all is named by nothing.
+    work.then(() => bucket.delete(key)).catch(() => {});
+    throw error;
+  }
+  const put = await within(
+    bucket.put(headKey(prefix), JSON.stringify(named), {
+      ...options,
+      onlyIf: { etagMatches: file.etag },
+    }),
+  );
+  if (!put) await within(bucket.delete(key));
+}
+
 /** The part each of these must fit, at the same number. */
 const needs: Partial<Record<PartName, PartName>> = {
   movement: "places",
@@ -143,6 +272,8 @@ export async function transferRecord(
   at: number,
   /** Ends every wait, and with it the writing. */
   limit?: AbortSignal,
+  /** Gets what was counted, checked and as it came, once the rest is stored. Nothing of it is stored here. */
+  counted?: (tally: ArrayBuffer) => void,
 ): Promise<number | "done" | "refused"> {
   const wait = () => {
     limit?.throwIfAborted();
@@ -176,18 +307,45 @@ export async function transferRecord(
   // when the clearing fails: the late write removes itself, and the folder is
   // cleared later.
   const givenUp = () => refuse().catch(() => "refused" as const);
-  // Only what can be checked here is kept.
+  // Only what can be checked here is kept. What was counted is of both sides, so it is not named before it is told apart.
   const { prior: _, ...rest } = head;
   const kept = {
     ...rest,
     parts: Object.fromEntries(
-      Object.entries(head.parts).filter(([name]) => isPart(name)),
+      Object.entries(head.parts).filter(
+        ([name]) => isPart(name) && name !== "tally",
+      ),
     ) as Head["parts"],
   };
   if (!validHead(kept)) return refuse();
   const files = filesOf(kept.parts);
   const sizes = new Map((await stored()).map((o) => [o.key, o.size]));
-  if (sizes.has(headKey(prefix))) return "done";
+  const { packed: most } = partBytes("tally");
+  // The record is whole by now: whatever is wrong with this, it is only left out.
+  const done = async () => {
+    if (!counted || !head.parts.tally) return "done" as const;
+    try {
+      const signal = wait();
+      const answer = await within(fetch("/record/tally/0", { signal }), signal);
+      if (
+        answer.status !== 200 ||
+        Number(answer.headers.get("Content-Length")) > most
+      ) {
+        await answer.body?.cancel();
+        return "done" as const;
+      }
+      const data = await readUpTo(answer, most, signal);
+      const all = (await stored()).reduce((sum, o) => sum + o.size, 0);
+      if (data && all + data.byteLength <= recordBytes) {
+        await unpackPart("tally", data, head);
+        counted(data);
+      }
+    } catch {
+      // No answer, or not in form.
+    }
+    return "done" as const;
+  };
+  if (sizes.has(headKey(prefix))) return done();
   let total = 0;
   for (const f of files.slice(0, at))
     total += sizes.get(keyOfFile(prefix, f)) ?? 0;
@@ -246,7 +404,7 @@ export async function transferRecord(
   const there = new Set((await stored()).map((o) => o.key));
   if (!files.every((f) => there.has(keyOfFile(prefix, f)))) return refuse();
   if (!(await put(headKey(prefix), JSON.stringify(kept)))) return givenUp();
-  return "done";
+  return done();
 }
 
 /** Counted as it arrives: the length a sender states is not trusted. */

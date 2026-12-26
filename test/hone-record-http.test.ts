@@ -56,14 +56,17 @@ const db = <T>(fn: (sql: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_, state) => fn(state.storage.sql));
 
 // The drawn film: path 1 is 9 until 20.0 and 17 from 50.0, 22 is on paths 8 and 9, 10 of the other team on path 11.
-const head = madeUp.head as unknown as Head;
+const head = {
+  ...madeUp.head,
+  parts: { ...madeUp.head.parts, tally: madeUp.tally.part },
+} as unknown as Head;
 const read = madeUp.numbers as unknown as Parameters<typeof writeNumbers>[3];
 const raw = (gz: string) =>
   Uint8Array.from(atob(gz), (c) => c.charCodeAt(0)).buffer;
-const files = madeUp.files as unknown as Record<
-  PartName,
-  Record<string, string>
->;
+const files = {
+  ...madeUp.files,
+  tally: { "0": madeUp.tally.file },
+} as unknown as Record<PartName, Record<string, string>>;
 const part = async <T>(name: PartName, n = 0) =>
   (await unpackPart(name, raw(files[name][n] ?? ""), head)) as T;
 const pack = (value: unknown) =>
@@ -439,6 +442,9 @@ describe("Who gets nothing of a record", () => {
       "minute=0",
       "record=",
       "record=toString",
+      // Kept for the figures only, for a Captain as well.
+      "record=tally",
+      "record=tally&minute=0",
       "record=__proto__",
       "record=../head",
       "record=head&minute=0",
