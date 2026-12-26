@@ -65,18 +65,24 @@ export function sheetChanges(detail: {
       (one) => [normalizeName(one.name), one.name],
     ),
   );
-  // Longest first, so one name inside another is not taken for it.
-  const known = [...names].sort((a, b) => b[0].length - a[0].length);
+  // Longest first, so one name inside another is not taken for it. A plain name is letters,
+  // digits and spaces, so it stands in a pattern as it is.
+  const known = [...names.keys()]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  // Whole names in one pass: what was put in is not read again.
+  const whole =
+    known.length > 0 &&
+    new RegExp(
+      `(?<![\\p{L}\\p{N}])(?:${known.join("|")})(?![\\p{L}\\p{N}])`,
+      "gu",
+    );
   const cased = (text: string) =>
-    known.reduce((out, [plain, name]) => out.replaceAll(plain, name), text);
+    whole ? text.replace(whole, (plain) => names.get(plain) ?? plain) : text;
   const by = (lines: string[] = []) =>
     new Map(
       lines.map((line) => {
-        const one = read(
-          line,
-          cased,
-          known.map(([plain]) => plain),
-        );
+        const one = read(line, cased, known);
         return [one.key, one] as const;
       }),
     );
