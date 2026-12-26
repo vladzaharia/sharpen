@@ -106,10 +106,10 @@
     transform-origin: 50% 100%;
     transition: transform 200ms var(--ease);
   }
-  .rinks-guide__signs > button[aria-pressed="true"] {
+  .rinks-guide__signs > button:is([aria-pressed="true"], [data-on]) {
     color: var(--on-accent);
   }
-  .rinks-guide__signs > button[aria-pressed="true"]::before {
+  .rinks-guide__signs > button:is([aria-pressed="true"], [data-on])::before {
     transform: skewX(var(--slant));
   }
   .rinks-guide__signs span {
@@ -124,8 +124,28 @@
   @container shell-main (max-width: 23.39rem) {
     .rinks-guide__rail
       .rinks-guide__signs
-      > button:nth-child(3):not(:last-child) {
+      > button:is(
+        [data-place="desk"]:has(+ * + [data-place="rooms"]),
+        :nth-child(3):not([data-place="rooms"], :last-child)
+      ) {
       display: none;
+    }
+  }
+  /* The two words stand on two lines, and every sign keeps its height. */
+  @container shell-main (max-width: 48.99rem) {
+    .rinks-guide__signs > button {
+      align-content: start;
+      min-inline-size: 44px;
+      min-block-size: 60px;
+      box-sizing: border-box;
+      padding-block: 4px;
+    }
+    .rinks-guide__signs > [data-place="rooms"] > span {
+      inline-size: min-content;
+      line-height: 1;
+      text-align: center;
+      white-space: normal;
+      overflow-wrap: normal;
     }
   }
   @container shell-main (min-width: 31rem) {
@@ -139,6 +159,13 @@
     .rinks-guide__rail
       .rinks-guide__signs
       > button:nth-child(5):not(:last-child) {
+      display: grid;
+    }
+  }
+  @container shell-main (min-width: 56rem) {
+    .rinks-guide__rail
+      .rinks-guide__signs
+      > button:nth-child(6):not(:last-child) {
       display: grid;
     }
   }
