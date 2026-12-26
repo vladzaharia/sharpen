@@ -40,6 +40,12 @@
     opacity: 0;
   }
   /* My profile as a page of Home: its field runs up behind the header. */
+  /* On a phone the way back stands in the bar. */
+  @media (max-width: 47.99em) {
+    .home-apps .home-me h1 > a {
+      display: none;
+    }
+  }
   .home-apps .home-me {
     --head: calc(max(62px, 3rem) + var(--room));
     --nav: 0px;

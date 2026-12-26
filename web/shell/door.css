@@ -183,6 +183,21 @@
   .shell-door__actions:popover-open {
     display: grid;
   }
+  .shell-door__back {
+    display: none;
+  }
+  @media (max-width: 47.99em) {
+    .shell-door__back {
+      display: block;
+    }
+    .shell-door__back > a {
+      display: grid;
+      place-items: center;
+      inline-size: 44px;
+      block-size: 44px;
+      color: inherit;
+    }
+  }
   /* A menu of actions has words only. */
   .shell-door__actions:popover-open svg {
     display: none;
