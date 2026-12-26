@@ -82,6 +82,7 @@ export function useFilmNumbers(desk: Desk, way: string, studying: unknown) {
   // A change of player closes the narrowed clips, and going back does not open them again.
   if (chosen && chosen.key !== key) choose(undefined);
   const wants = useRef(false);
+  const [open, setOpen] = useState(false);
   const owner = `${desk.id}:${held?.key}`;
   const shown = held && { ...held, ...pickSix(held.answer) };
   const figure =
@@ -114,22 +115,25 @@ export function useFilmNumbers(desk: Desk, way: string, studying: unknown) {
       wants.current = true;
       choose({ owner, key, figure: id });
     },
+    all: { open, set: setOpen },
   };
 }
+type FilmFigures = ReturnType<typeof useFilmNumbers>;
+
+// The dots have no room in the six, so they are in the side as well.
+const inSide = (shown: FilmFigures["shown"]) =>
+  shown ? [...shown.six.filter((figure) => figure.counts), ...shown.rest] : [];
 
 export function FilmNumbers({
   figures,
   report,
 }: {
-  figures: ReturnType<typeof useFilmNumbers>;
+  figures: FilmFigures;
   report?: Film;
 }) {
-  const [open, setOpen] = useState(false);
-  const { shown, narrowed, select } = figures;
+  const { shown, narrowed, select, all } = figures;
   if (!shown) return null;
-  const { six, rest, key, stale, answer } = shown;
-  // The dots have no room in the six, so they are in the side as well.
-  const more = [...six.filter((figure) => figure.counts), ...rest];
+  const { six, key, stale, answer } = shown;
   // Whose they are, unless the report above already says so.
   const heading =
     answer.about === "team"
@@ -151,28 +155,48 @@ export function FilmNumbers({
           </li>
         ))}
       </ul>
-      {more.length > 0 && (
+      {inSide(shown).length > 0 && (
         <button
           type="button"
           className="hone-figures__all"
           aria-haspopup="dialog"
-          onClick={() => setOpen(true)}
+          onClick={() => all.set(true)}
         >
           All figures
         </button>
       )}
-      {open && more.length > 0 && (
-        <Task title="All figures" paint="plus" onClose={() => setOpen(false)}>
-          <AllFigures
-            figures={more}
-            select={(id) => {
-              setOpen(false);
-              select(id);
-            }}
-          />
-        </Task>
-      )}
     </div>
+  );
+}
+
+/** Stands beside the ways to watch, not in one: what loads under the figures must not close it. */
+export function AllFiguresSide({ figures }: { figures: FilmFigures }) {
+  const { shown, select, all } = figures;
+  const some = inSide(shown);
+  if (!all.open || !some.length) return null;
+  return (
+    <Task
+      title="All figures"
+      paint="plus"
+      onClose={() => {
+        all.set(false);
+        // The button that opened it can have been drawn anew meanwhile.
+        setTimeout(() => {
+          if (document.activeElement === document.body)
+            document
+              .querySelector<HTMLElement>(".hone-figures__all")
+              ?.focus({ preventScroll: true });
+        });
+      }}
+    >
+      <AllFigures
+        figures={some}
+        select={(id) => {
+          all.set(false);
+          select(id);
+        }}
+      />
+    </Task>
   );
 }
 

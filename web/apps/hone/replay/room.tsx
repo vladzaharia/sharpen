@@ -34,7 +34,7 @@ import { marked } from "./event-filter";
 import { EventsPanel } from "./events";
 import eventsStyles from "./events.css?url";
 import figuresStyles from "./figures.css?url";
-import { FilmNumbers, useFilmNumbers } from "./film-numbers";
+import { AllFiguresSide, FilmNumbers, useFilmNumbers } from "./film-numbers";
 import { GameLine } from "./game-line";
 import gameLineStyles from "./game-line.css?url";
 import { atEvent, controlLabels } from "./game-log";
@@ -790,6 +790,7 @@ export function Room({
           </IceMap>
         </section>
       )}
+      <AllFiguresSide figures={figures} />
       {way === "events" && (
         <section aria-label="Events">
           <EventsPanel desk={{ ...desk, pick }} />

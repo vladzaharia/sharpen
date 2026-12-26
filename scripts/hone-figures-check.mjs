@@ -114,8 +114,8 @@ export async function pickJersey(page, /** @type {boolean} */ own) {
     .getByRole("navigation", { name: "Ways to watch" })
     .getByRole("button", { name: "Skate line", exact: true })
     .click();
-  await page.getByRole("button", { name: /^Choose jersey/ }).click();
-  const follow = task(page, "Follow");
+  await page.getByRole("button", { name: /^(Pick a|Choose) jersey/ }).click();
+  const follow = task(page, "Pick a jersey");
   // Named "You" to a player; a Captain reads the number.
   const mine = follow.getByRole("button").filter({ hasText: /^19/ });
   await mine.waitFor();
@@ -246,15 +246,32 @@ export async function checkFigures(t, _traffic, { staff = false }) {
   await panel.getByText("Not enough seen").first().waitFor();
   await fits(page, ".hone-figures");
 
-  // A teammate's: the Captain reads it with names, a player gets the team's.
+  // A teammate's: the Captain reads it with names, a player gets the team's. Their
+  // positions come late, and the open list stays while the rink is drawn under it.
+  const { promise: late, resolve: come } = Promise.withResolvers();
+  await page.route(
+    (url) => url.searchParams.has("motion"),
+    async (route) => {
+      await late;
+      await route.fallback();
+    },
+  );
   await pickJersey(page, false);
   if (!staff) {
     await panel.getByRole("heading", { name: "Team" }).waitFor();
     assert.equal(await panel.getByText("Shift length").count(), 0);
   } else await panel.getByText("46 s", { exact: true }).first().waitFor();
-  // The numbers are drawn anew when the rink positions arrive, which closes an open list.
-  await page.locator(".hone-rink__map").waitFor();
   await page.locator(".hone-figures:not([aria-busy])").waitFor();
+  assert.equal(await page.locator(".hone-rink__map").count(), 0);
+  await exactly(page, "All figures").click();
+  const open = task(page, "All figures");
+  await open.getByRole("listitem").first().waitFor();
+  come(undefined);
+  await page.locator(".hone-rink__map").waitFor({ state: "attached" });
+  assert.equal(await open.count(), 1);
+  await page.keyboard.press("Escape");
+  await open.waitFor({ state: "hidden" });
+  await focused(exactly(page, "All figures"));
   await allFigures(page, async (list) => {
     if (!staff) {
       assert.equal(await list.getByText("Time together").count(), 0);
