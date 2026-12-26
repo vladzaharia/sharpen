@@ -54,6 +54,16 @@ public class WidgetDataTest {
         return DeviceMessage.snapshot(data().put("training", values), routes);
     }
 
+    @Test public void onlyAMarkOnTheAppsOwnColourIsDrawnInInk() {
+        assertTrue(look(R.color.accent, true).wholeMark());
+        assertFalse(look(R.color.widget_quiet, true).wholeMark());
+        assertFalse(look(R.color.accent, false).wholeMark());
+    }
+
+    private static WidgetSurface.Look look(int paint, boolean mark) {
+        return new WidgetSurface.Look(paint, new int[5], null, null, mark, false, null);
+    }
+
     @Test public void trainingIsOptionalValidatedAndMinimized() throws JSONException {
         assertTrue(DeviceMessage.snapshot(data(), routes).training().isEmpty());
         Snapshot sample = training(team("blue").put("tier", "plus").put("film", "redacted")

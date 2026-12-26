@@ -278,6 +278,8 @@ final class WidgetLayout {
             float high = wide && !look.mark() ? (field - width * SLOPE - side) / 2 + 2 : top;
             box(root, R.id.widget_shirt, width - inset - side, high, inset, height - high - side);
             root.setImageViewResource(R.id.widget_shirt, shirt);
+            // A reapplied view keeps its filter; clearing it leaves a jersey and a dark field as drawn.
+            root.setInt(R.id.widget_shirt, "setColorFilter", look.wholeMark() ? ink : 0);
         }
 
         String[] lines = {summary.title(), summary.focus(), summary.detail(), summary.extra(), figure.note()};

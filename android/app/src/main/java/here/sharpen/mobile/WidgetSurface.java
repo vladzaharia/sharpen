@@ -33,7 +33,12 @@ final class WidgetSurface {
     record Bar(int[] parts, int from, int to, int[] icons, boolean progress) {}
 
     /** The paint and the signs of a face. A board shows its drill's diagram in place of the paint. */
-    record Look(int paint, int[] icons, Bar bar, Row foot, boolean mark, boolean board, PendingIntent open) {}
+    record Look(int paint, int[] icons, Bar bar, Row foot, boolean mark, boolean board, PendingIntent open) {
+        /** The mark on the app's own colour loses the part drawn in it, so it is drawn whole in ink there. */
+        boolean wholeMark() {
+            return mark && paint == R.color.accent;
+        }
+    }
 
     record Action(int label, PendingIntent tap) {}
     record Page(Figure figure, Summary summary, List<Row> rows, Action primary, Action secondary) {}
