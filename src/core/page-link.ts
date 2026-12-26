@@ -1,5 +1,6 @@
 import { hostMode, internalPath, ownerOf, publicUrl } from "../hosts.ts";
 import {
+  grindSides,
   movedProfile,
   officeSides,
   playerPaths,
@@ -93,17 +94,16 @@ function sharingApp(path: string, search: string) {
   if (owner === "sharpening" && path.startsWith("/apps/")) return owner;
 }
 
+const SIDES: { [app: string]: string[] } = {
+  player: playerSides,
+  gameday: rallySides,
+  sharpening: grindSides,
+  dashboard: officeSides,
+};
 /** What stood open beside: only a side there is, written as one. */
 const isSide = (app: string, value: string) =>
   /^[a-z]+(?:-[a-z]+)*(?:\/[\w-]{1,100}){0,4}$/.test(value) &&
-  (app === "player"
-    ? playerSides
-    : app === "gameday"
-      ? rallySides
-      : app === "dashboard"
-        ? officeSides
-        : []
-  ).includes(value.split("/")[0] ?? "");
+  !!SIDES[app]?.includes(value.split("/")[0] ?? "");
 
 /** The public Rally game URL is a bare UUID, while sign-in and the router
  * use the full path. Installed web apps may also be on a legacy origin. */
