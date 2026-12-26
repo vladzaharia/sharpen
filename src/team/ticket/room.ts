@@ -14,12 +14,19 @@ export const FORUM = 15;
 const FORUMS = "forum-channels";
 const TAGS = "forum-tags:";
 const POST = "forum-post:";
+const TRY = "forum-try:";
+/** When Discord's ids count from, and how far its clock may be behind ours. */
+const DISCORD_EPOCH = 1420070400000;
+const CLOCK_SLACK = 5000;
 const TAG_NAMES = {
   goalie: "Needs a goalie",
   won: "Won",
   lost: "Lost",
 } as const;
 export type Tag = keyof typeof TAG_NAMES;
+/** What every post carries where the forum takes none without a tag. */
+const PLAIN = "Game";
+const REQUIRE_TAG = 16;
 /** What a post is called and tagged; a null name keeps the one it has. */
 export type Face = { name: string | null; tags: Tag[] };
 
@@ -32,6 +39,32 @@ const OPEN_MINUTES = 10080;
 const POST_CLOSED = [10003, 10008, 50083, 160005];
 export const closedPost = (error: unknown) =>
   error instanceof DiscordError && POST_CLOSED.includes(error.code ?? 0);
+
+/** A week without a message puts a post away. Takes it out again and sends once more; refused, the first answer stands. */
+export async function reopened<T>(
+  token: string,
+  thread: string,
+  send: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await send();
+  } catch (error) {
+    if (!(error instanceof DiscordError && error.code === 50083)) throw error;
+    try {
+      await discordRequest(
+        "PATCH",
+        `/channels/${thread}`,
+        { archived: false },
+        token,
+      );
+    } catch (refused) {
+      if (!(refused instanceof DiscordError)) throw refused;
+      if (refused.status === 429 || refused.status >= 500) throw refused;
+      throw error;
+    }
+    return send();
+  }
+}
 
 export const isForum = (storage: Kv, channelId: string) =>
   !!storage.kv.get<string[]>(FORUMS)?.includes(channelId);
@@ -67,9 +100,10 @@ type Kept = {
 export const keptPost = (storage: Kv, thread: string) =>
   storage.kv.get<Kept>(`${POST}${thread}`);
 
+type TagIds = Partial<Record<Tag | "plain", string>>;
 const tagIds = (storage: Kv, forum: string, tags: Tag[]) => {
-  const ids = storage.kv.get<Partial<Record<Tag, string>>>(`${TAGS}${forum}`);
-  return tags.flatMap((tag) => ids?.[tag] ?? []);
+  const ids = storage.kv.get<TagIds>(`${TAGS}${forum}`);
+  return [...tags, "plain" as const].flatMap((tag) => ids?.[tag] ?? []);
 };
 
 type ForumTag = { id?: string; name: string; moderated?: boolean };
@@ -77,18 +111,20 @@ type ForumTag = { id?: string; name: string; moderated?: boolean };
 /** The forum's tags by name. Those it lacks are made where the bot may manage the channel; elsewhere the post has none. */
 async function readTags(storage: Kv, forum: string, token: string) {
   const path = `/channels/${forum}`;
-  let tags =
-    (
-      await discordRequest<{ available_tags?: ForumTag[] }>(
-        "GET",
-        path,
-        undefined,
-        token,
-      )
-    )?.available_tags ?? [];
+  const channel = await discordRequest<{
+    available_tags?: ForumTag[];
+    flags?: number;
+  }>("GET", path, undefined, token);
+  let tags = channel?.available_tags ?? [];
+  const names: [Tag | "plain", string][] = [
+    ...(Object.entries(TAG_NAMES) as [Tag, string][]),
+    ...((channel?.flags ?? 0) & REQUIRE_TAG
+      ? ([["plain", PLAIN]] as ["plain", string][])
+      : []),
+  ];
   const named = (name: string) =>
     tags.find((tag) => tag.name.toLowerCase() === name.toLowerCase());
-  const missing = Object.values(TAG_NAMES).filter((name) => !named(name));
+  const missing = names.flatMap(([, name]) => (named(name) ? [] : name));
   if (missing.length && tags.length + missing.length <= 20)
     try {
       const made = await discordRequest<{ available_tags?: ForumTag[] }>(
@@ -101,24 +137,43 @@ async function readTags(storage: Kv, forum: string, token: string) {
     } catch (error) {
       if (!(error instanceof DiscordError) || error.status === 429) throw error;
     }
-  const ids: Partial<Record<Tag, string>> = {};
-  for (const [tag, name] of Object.entries(TAG_NAMES)) {
+  const ids: TagIds = {};
+  for (const [tag, name] of names) {
     const found = named(name);
     // A moderated tag needs Manage Threads to set.
-    if (found?.id && !found.moderated) ids[tag as Tag] = found.id;
+    if (found?.id && !found.moderated) ids[tag] = found.id;
   }
   storage.kv.put(`${TAGS}${forum}`, ids);
 }
 
 export type Opened = { id: string; attachments?: { id: string }[] };
 
-/** A post whose answer was lost: the bot's own open one in this forum, by the same name. */
+/**
+ * When a row first tried to open its post: `opening` answers what an earlier try wrote, and writes this one.
+ * `opened` forgets it.
+ */
+export function opening(storage: Kv, row: string) {
+  const since = storage.kv.get<number>(`${TRY}${row}`);
+  if (since === undefined) storage.kv.put(`${TRY}${row}`, Date.now());
+  return since;
+}
+export const opened = (storage: Kv, row: string) =>
+  storage.kv.delete(`${TRY}${row}`);
+
+const madeAt = (id: string) => Number(BigInt(id) >> 22n) + DISCORD_EPOCH;
+
+/**
+ * A post whose answer was lost: the bot's own open one in this forum, by the same name, made since the first try
+ * and held by no one else.
+ */
 export async function findPost(
   token: string,
   guildId: string,
   botId: string,
   forum: string,
   name: string,
+  since: number,
+  held: (thread: string) => boolean,
 ): Promise<Opened | null> {
   const found = await discordRequest<{
     threads?: {
@@ -130,7 +185,11 @@ export async function findPost(
   }>("GET", `/guilds/${guildId}/threads/active`, undefined, token);
   const post = found?.threads?.find(
     (one) =>
-      one.parent_id === forum && one.owner_id === botId && one.name === name,
+      one.parent_id === forum &&
+      one.owner_id === botId &&
+      one.name === name &&
+      madeAt(one.id) >= since - CLOCK_SLACK &&
+      !held(one.id),
   );
   return post ? { id: post.id } : null;
 }
@@ -157,9 +216,9 @@ export async function openPost(
   };
   const path = `/channels/${forum}/threads`;
   type Made = { id: string; message?: { attachments?: { id: string }[] } };
-  const made = file
-    ? await discordUpload<Made>("POST", path, payload, [file], token)
-    : await discordRequest<Made>("POST", path, payload, token, 10_000);
+  const made = await (file
+    ? discordUpload<Made>("POST", path, payload, [file], token)
+    : discordRequest<Made>("POST", path, payload, token, 10_000));
   if (!made?.id) throw new Error("Missing Discord post ID");
   return { id: made.id, attachments: made.message?.attachments };
 }
@@ -206,19 +265,23 @@ export async function retitle(
     renamed: rename ? [...renamed, now] : renamed,
     ...(wait && { wait }),
   };
+  const change = (body: object) =>
+    reopened(token, thread, () =>
+      discordRequest("PATCH", `/channels/${thread}`, body, token),
+    );
   if (rename || retag)
     try {
-      await discordRequest(
-        "PATCH",
-        `/channels/${thread}`,
-        {
-          ...(rename && { name }),
-          ...(retag && {
-            applied_tags: tagIds(storage, kept.forum, face.tags),
-          }),
-        },
-        token,
-      );
+      await change({
+        ...(rename && { name }),
+        ...(retag && {
+          applied_tags: tagIds(storage, kept.forum, face.tags),
+        }),
+      }).catch((error) => {
+        // A forum that wants a tag keeps the ones it has; the name still changes.
+        if (!(error instanceof DiscordError && error.code === 40067 && rename))
+          throw error;
+        return change({ name });
+      });
     } catch (error) {
       if (!(error instanceof DiscordError)) throw error;
       if (closedPost(error)) throw error;

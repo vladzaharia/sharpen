@@ -50,6 +50,10 @@ let sent: Sent[] = [];
 /** The code Discord refuses the next message edit with. */
 let refuse: number | undefined;
 let posts: string[] = [];
+/** The forum wants a tag on every post. */
+let requireTag = false;
+/** The bot may not take a post out of the archive. */
+let shut = false;
 let tags: { id: string; name: string }[] = [];
 
 beforeEach(() => {
@@ -58,6 +62,8 @@ beforeEach(() => {
   posts = [];
   tags = [];
   refuse = undefined;
+  requireTag = false;
+  shut = false;
   outbound.mockImplementation(async (input: unknown, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const path = new URL(String(input)).pathname.replace("/api/v10", "");
@@ -75,7 +81,11 @@ beforeEach(() => {
         { status: code === 10008 ? 404 : 400 },
       );
     }
+    if (shut && body.archived === false)
+      return Response.json({ code: 50013, message: "No" }, { status: 403 });
     if (path === `/channels/${forum}/threads`) {
+      if (requireTag && !(body.applied_tags as string[]).length)
+        return Response.json({ code: 40067, message: "Tag" }, { status: 400 });
       const id = nextId();
       posts.push(id);
       return Response.json({
@@ -89,7 +99,10 @@ beforeEach(() => {
           ...tag,
           id: nextId(),
         }));
-      return Response.json({ available_tags: tags });
+      return Response.json({
+        available_tags: tags,
+        flags: requireTag ? 16 : 0,
+      });
     }
     return Response.json({
       id: path.match(/messages\/(\d+)/)?.[1] ?? nextId(),
@@ -198,7 +211,7 @@ it("names the score on the post when the game is over", async () => {
   expect(names()).toEqual(["Won 4–2 vs Northshore"]);
 });
 
-it.each([160005, 50083, 10008])(
+it.each([160005, 10003, 10008])(
   "opens a new post once when the old one refuses with %i",
   async (code) => {
     await posted();
@@ -213,6 +226,41 @@ it.each([160005, 50083, 10008])(
     });
   },
 );
+
+it("takes its post out again when a quiet week put it away", async () => {
+  await posted();
+  for (const opponent of ["Wolves", "Northshore"]) {
+    refuse = 50083;
+    await change("UPDATE games SET opponent = ?", opponent);
+    await wake();
+  }
+  expect(posts).toHaveLength(1);
+  expect(sent.filter((one) => one.body.archived === false)).toHaveLength(2);
+  expect((await card()).active).toBe(1);
+});
+
+it("opens a new post when the old one cannot be taken out again", async () => {
+  await posted();
+  shut = true;
+  refuse = 50083;
+  await change("UPDATE games SET opponent = 'Wolves'");
+  await wake();
+  expect(posts).toHaveLength(2);
+});
+
+it("puts a plain tag on a post where the forum takes none without one", async () => {
+  requireTag = true;
+  await posted();
+  expect(posts).toHaveLength(1);
+  expect(
+    sent.filter((one) => one.path.endsWith("/threads")).at(-1)?.body
+      .applied_tags,
+  ).toEqual(
+    ["Needs a goalie", "Game"].map(
+      (name) => tags.find((tag) => tag.name === name)?.id,
+    ),
+  );
+});
 
 it("posts the ticket in the text channel at its next change after a switch back", async () => {
   await posted();
