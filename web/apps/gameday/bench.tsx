@@ -397,7 +397,10 @@ export function Queue({ props }: { props: ScreenProps }) {
   }
   return (
     <>
-      {(conflicts.length > 0 || props.held || !props.online) && (
+      {/* The shell says there is no signal; this says what of the game is not saved. */}
+      {(conflicts.length > 0 ||
+        props.held ||
+        (!props.online && props.ops.length > 0)) && (
         <div className="rally-roll__meanwhile" {...paintProps("black")}>
           <DockStatus
             home

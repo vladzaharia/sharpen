@@ -24,6 +24,10 @@ function measure(text: HTMLElement): number | null {
   return width > 0 && size > 0 ? (width + 0.5) / size : null;
 }
 
+/** Whether a poster of this block has given way. */
+export const posterGave = (item: Element) =>
+  !!item.querySelector('.ui-poster__text[style*="--give"]');
+
 /** What stands in the corner moves under the poster when they would touch. */
 function drop(box: HTMLElement) {
   delete box.dataset.drop;
@@ -41,8 +45,10 @@ function drop(box: HTMLElement) {
 }
 
 /** For a stack that is `over` pixels too tall: its poster gives way, by a
- * quarter at most and only when that brings the last line into sight. */
-export function givePosters(item: Element, over: number) {
+ * quarter at most and only when that brings the last line into sight. One that
+ * has given way (`gave`) stays so when there is less room still: words never
+ * grow because something came above them. */
+export function givePosters(item: Element, over: number, gave = false) {
   for (const text of item.querySelectorAll<HTMLElement>(".ui-poster__text")) {
     text.style.removeProperty("--give");
     if (!over) continue;
@@ -52,7 +58,7 @@ export function givePosters(item: Element, over: number) {
       Number.parseFloat(lineHeight) *
       text.querySelectorAll(".ui-poster__line").length;
     const less = (over / tall) * size;
-    if (less <= size * 0.4)
+    if (gave || less <= size * 0.4)
       text.style.setProperty("--give", `${Math.min(less, size * 0.25)}px`);
     return;
   }
