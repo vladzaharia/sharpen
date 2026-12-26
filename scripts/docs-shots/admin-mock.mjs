@@ -164,6 +164,7 @@ export const leagueBase = {
     },
   ],
   held: [],
+  decided: [],
   runs: [
     {
       at: pinned - 3600,
@@ -1181,6 +1182,13 @@ const peopleRows = [
   ),
   ...listed.filter((row) => !row.discord),
 ];
+// A team's own list marks where each of its people is known from.
+for (const member of teamMembers)
+  member.known = peopleRows.find((row) => row.name === member.name)?.known ?? {
+    discord: member.name.toLowerCase(),
+    league: null,
+    missing: "league",
+  };
 function peopleList(query) {
   const term = (query.get("q") ?? "").toLowerCase();
   const found = peopleRows.filter((row) =>

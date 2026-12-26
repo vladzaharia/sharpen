@@ -160,16 +160,16 @@ const joinSetup = (height) => async (p, kind) => {
 };
 const sidePhoto = (_, kind) => ({ selector: side(kind), pad: 0 });
 const schedule = async (p) => {
-  await p.locator("input[name=description]").fill("Winter skills");
-  await p.locator("input[name=date]").fill("2026-12-22");
-  const time = p.locator("input[name=time]");
-  await time.fill("18:00");
-  await time.blur();
+  const field = (name) => p.getByRole("textbox", { name, exact: true });
+  await field("Name players see").fill("Winter skills");
+  await field("Day").fill("2026-12-22");
+  await field("Time PT").fill("18:00");
+  await field("Time PT").blur();
 };
 const settings = [
   ["roles", "roles", "Roles"],
   ["channels", "channels", "Channels"],
-  ["time", "time", "Time zone"],
+  ["time", "time", "Time zone and quiet hours"],
   ["teams", "teams?part=league", "League and rinks"],
   ["ice-times", "ice-times?part=posts", "Weekly posts"],
   ["rinks", "ice-times?part=rinks", "Area and rinks", "phone"],
@@ -194,7 +194,7 @@ const settings = [
     await pageTitle(p, title).waitFor();
     if (section === "teams") await button(p, "League for Ice Owls").waitFor();
     if (section === "messages")
-      await p.getByRole("region", { name: "Before the game" }).waitFor();
+      await p.getByRole("region", { name: "Before a game" }).first().waitFor();
   },
   photo: (_, kind) => {
     if (
@@ -336,16 +336,47 @@ const screens = [
     name: "discipline",
     path: `/suspensions?team=${team.id}`,
     role: "manager",
-    setup: (p) =>
-      p.route(`${origin}/api/team/discipline**`, (r) =>
-        r.fulfill({ json: disciplineExample() }),
-      ),
-    act: async (p, kind) => {
-      await p.getByText("League change", { exact: true }).waitFor();
-      if (kind === "phone") {
-        await p.getByRole("button", { name: /^Dolo Appeal/ }).click();
-        await p.getByRole("button", { name: /^Record an appeal/ }).waitFor();
-      }
+    setup: async (p) => {
+      const record = disciplineExample();
+      const [first] = record.suspensions;
+      const who = {
+        personId: first.personId,
+        name: "Dolo",
+        teamId: team.id,
+        team: "Ice Owls",
+        teamIds: [team.id],
+      };
+      await p.route(`${origin}/api/team/discipline**`, (r) =>
+        r.fulfill({ json: record }),
+      );
+      await p.route(`${origin}/api/team/suspensions**`, (r) =>
+        r.fulfill({
+          json: {
+            suspended: [
+              {
+                ...who,
+                number: "3",
+                logoEmojiId: null,
+                appealBy: first.appealDeadline,
+                appealSentOn: null,
+                kind: null,
+                openEnded: false,
+                remaining: 2,
+                served: 1,
+                games: 3,
+                back: null,
+              },
+            ],
+            likely: [],
+            changes: [{ id: "r1", ...who }],
+            record: [],
+          },
+        }),
+      );
+    },
+    act: async (p) => {
+      await button(p, "Review").first().click();
+      await p.getByRole("button", { name: /^Record an appeal/ }).waitFor();
     },
     photo: panel,
   },
@@ -405,16 +436,18 @@ const screens = [
     setup: (p, kind) =>
       kind === "desktop" && p.setViewportSize({ width: 1440, height: 1330 }),
     act: async (p, kind) => {
-      await button(p, "Schedule").click();
-      await dialog(p, "Schedule session").waitFor();
+      await p.getByRole("link", { name: "Schedule", exact: true }).click();
       await schedule(p);
       if (kind === "desktop") {
-        await p.locator("[name=frequency]").selectOption("weekly");
-        await p.getByLabel("Ends", { exact: true }).selectOption("count");
-        await p.getByLabel("Ends", { exact: true }).blur();
+        await p
+          .getByRole("radio", { name: "Weekly", exact: true })
+          .check({ force: true });
+        const ends = p.getByRole("combobox", { name: "Ends" });
+        await ends.selectOption("count");
+        await ends.blur();
       }
     },
-    photo: modal,
+    photo: panel,
   },
   {
     name: "organizer",
@@ -499,7 +532,7 @@ const screens = [
           },
         });
       }),
-    ready: (p) => button(p, "Retry Result").waitFor(),
+    ready: (p) => p.getByText("Post failed").first().waitFor(),
     // The sheet opens on its first link; the picture shows no focus ring.
     act: (p) => p.evaluate(() => document.activeElement?.blur()),
     photo: { fit: true },
@@ -510,7 +543,7 @@ const screens = [
     role: "manager",
     only: "phone",
     act: async (p) => {
-      await button(p, "Accept 1 match").click();
+      await button(p, "Review").click();
       await dialog(p, "Accept 1 match?").waitFor();
     },
     photo: modal,

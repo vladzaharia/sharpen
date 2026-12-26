@@ -90,10 +90,6 @@ const pick = (p, group, option) =>
     .getByRole("group", { name: group, exact: true })
     .getByRole("radio", { name: option, exact: true })
     .check();
-async function choose(p, label, option) {
-  await p.getByRole("combobox", { name: label, exact: true }).click();
-  await p.getByRole("option", { name: option, exact: true }).click();
-}
 const screens = [
   {
     name: "complete",
@@ -101,18 +97,17 @@ const screens = [
     role: "sharpener",
     act: async (p) => {
       await text(p, shift.description).click();
-      await button(p, "Sharpen").first().click();
-      const sheet = dialog(p, "Complete sharpening");
-      await sheet.getByText("Hollander", { exact: true }).waitFor();
-      await choose(p, "Actual hollow", "5/8″");
-      const passes = sheet.getByRole("spinbutton", {
-        name: "Passes per blade",
-      });
+      await p.getByRole("link", { name: "Open session" }).click();
+      await button(p, "Sharpen, Hollander").click();
+      const sheet = p.getByRole("region", { name: "Hollander" });
+      await sheet.getByRole("button", { name: /^Hollow/ }).click();
+      await sheet.getByRole("button", { name: "5/8″", exact: true }).click();
+      const passes = sheet.getByRole("textbox", { name: "Passes per blade" });
       await passes.fill("13");
       await passes.blur();
       await sheet.getByText("26 cycles").waitFor();
     },
-    photo: { selector: "[role=dialog]", pad: 0 },
+    photo: panel,
   },
   {
     name: "session-import",
@@ -120,7 +115,8 @@ const screens = [
     act: async (p) => {
       await button(p, "Session tools").click();
       await item(p, "Add sessions from a file").click();
-      const list = p.locator("textarea[name=schedule]");
+      const sheet = p.getByRole("region", { name: "Add sessions from a file" });
+      const list = sheet.getByRole("textbox", { name: /date \| time/ });
       await list.fill(
         [
           "2026-12-22 | 18:00 | Winter skills | 8",
@@ -128,9 +124,9 @@ const screens = [
         ].join("\n"),
       );
       await list.blur();
-      await p.locator(".grind-plan__side").getByText("2 sessions").waitFor();
+      await sheet.getByText("Before practice", { exact: true }).waitFor();
     },
-    photo: { selector: ".grind-plan__side", pad: 0 },
+    photo: panel,
   },
   {
     name: "availability",
@@ -161,6 +157,7 @@ const screens = [
     path: `/teams/${team.id}`,
     setup: (p) => p.setViewportSize({ width: 1280, height: 1230 }),
     act: async (p) => {
+      await p.getByRole("radio", { name: "Discord" }).check({ force: true });
       await p
         .locator(".shell-side")
         .getByRole("button", { name: /^Messages/ })
@@ -187,7 +184,9 @@ const screens = [
   {
     name: "team-ranks",
     path: `/teams/${team.id}?part=members`,
-    act: (p) => openMenu(p, "Change rank: Germaine", "Alternate"),
+    act: async (p) => {
+      await openMenu(p, "Change rank: Germaine", "Alternate");
+    },
     photo: panel,
   },
   {
