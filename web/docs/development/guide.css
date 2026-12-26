@@ -270,11 +270,6 @@ html:has(.example-app[open]) { overflow: hidden; }
 .kit-topic .kit-install {
   flex-basis: 100%;
 }
-/* The plan is read-only. Bring it forward on its own page without
-   changing the order of any controls. */
-.kit-example:has(#Agenda:target) .ui-agenda {
-  order: -1;
-}
 .kit-topic h2, .kit-example > h3 {
   color: #fff;
   font: 800 1.25rem/1.2 var(--heading);

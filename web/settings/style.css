@@ -9,7 +9,6 @@
       border-radius: var(--radius-control);
     }
   }
-  .settings-layout,
   .settings-main,
   .settings-group {
     display: grid;
@@ -18,18 +17,10 @@
     min-inline-size: 0;
     gap: var(--settings-gap, 24px);
   }
-  .settings-layout {
-    --settings-gap: clamp(20px, 2.5cqi, 28px);
-    inline-size: 100%;
-    max-inline-size: 68rem;
-    margin-inline: auto;
-    overflow-wrap: anywhere;
-  }
   .settings-index {
     max-inline-size: 78rem;
   }
-  .settings-index:not(:has(.settings-columns > .settings-menu)),
-  .settings-layout:has(> .settings-main:only-child) {
+  .settings-index:not(:has(.settings-columns > .settings-menu)) {
     max-inline-size: 42rem;
   }
   .settings-main {
@@ -37,9 +28,6 @@
   }
   .settings-group {
     gap: 12px;
-  }
-  .settings-main .setting-list:has(> :only-child) {
-    background: transparent;
   }
   .settings-main .setting-value:disabled {
     opacity: 1;
@@ -58,9 +46,6 @@
   }
   .settings-main .record-label a {
     color: var(--ink);
-  }
-  .settings-main .setting-list:has(> :only-child) .setting-value {
-    border-radius: var(--radius-control);
   }
   .settings-main .setting-value:disabled > span {
     color: var(--ink);
@@ -129,9 +114,6 @@
     .settings-main > .record-list:has(> :nth-child(2)),
     .settings-main .setting-choices {
       padding-inline: 10px;
-    }
-    .settings-layout .module-toggle label > svg {
-      display: none;
     }
   }
 }

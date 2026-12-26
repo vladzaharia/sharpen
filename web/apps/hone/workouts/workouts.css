@@ -662,7 +662,6 @@
   .hone-workouts__row {
     min-block-size: 76px;
   }
-  .hone-workouts__row .ui-row__lead,
   .hone-workouts__row [class*="lead"] {
     inline-size: auto;
     block-size: auto;

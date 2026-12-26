@@ -82,9 +82,6 @@
   .button--wide {
     inline-size: 100%;
   }
-  .button--compact {
-    justify-self: start;
-  }
   .icon-button {
     flex: none;
     inline-size: var(--control-height);
