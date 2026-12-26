@@ -1,5 +1,9 @@
 /* The calendar's one sheet: what is added, and what is changed. */
 @layer screens {
+  /* While it saves, the fields stand back: the form is inert. */
+  .rally-entry .rally-entry__form[inert] {
+    opacity: 0.5;
+  }
   .rally-entry .rally-entry__form {
     display: grid;
     gap: 18px;
