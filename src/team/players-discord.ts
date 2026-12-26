@@ -32,7 +32,7 @@ import { currentCa, raiseAlert } from "./alerts";
 import type { CardGame } from "./card";
 import type { TeamContext } from "./discord";
 import { DM_ID, refusalRows } from "./dm";
-import { answerButtons } from "./dm-messages";
+import { dmId } from "./dm-messages";
 import { nextGame } from "./game-discord";
 import {
   currentRoster,
@@ -61,7 +61,12 @@ import {
 } from "./players-card";
 import { personOf } from "./positions";
 import { quietTimes, seasonStarted } from "./posts";
-import { positionsButton, positionsLine, teamProfileSection } from "./profile";
+import {
+  NO_POSITIONS,
+  positionsButton,
+  positionsLine,
+  teamProfileSection,
+} from "./profile";
 import { captainName } from "./ticket/know";
 import { quietAdjust } from "./timing";
 
@@ -303,7 +308,12 @@ function welcome(context: TeamContext, target: string) {
         ? [
             rule,
             text(`### ${weekday(next)} ${what(next)}. In or out?`),
-            answerButtons(guildId, next.id, undefined),
+            {
+              type: 1,
+              components: (["in", "maybe", "out", "note"] as const).map(
+                (action) => press(action, dmId(guildId, next.id, action)),
+              ),
+            },
           ]
         : []),
       {
@@ -700,7 +710,12 @@ export function askAccess(
       lines: [
         `${logo(match.team)} On the ${escapeMarkdown(match.team.name)} roster`,
         jersey(match.row.roster_number, match.row.name),
-        position,
+        // The number is a sign beside the name: here it is in words too.
+        position === NO_POSITIONS
+          ? match.row.roster_number
+            ? `Number ${escapeMarkdown(match.row.roster_number)}, no position yet`
+            : "No position yet"
+          : position,
       ],
       mention: false,
       now: Math.floor(at / 1000),

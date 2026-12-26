@@ -75,7 +75,7 @@ import {
   gameDuties,
   cantDoIt as passOnDuty,
 } from "./duties";
-import { dutyVersion, passDuty } from "./duties-discord";
+import { DUTY_CHANGED, dutyVersion, passDuty } from "./duties-discord";
 import { SuspendedError } from "./eligibility";
 import { hasNews } from "./game-extras";
 import { gameWho } from "./games";
@@ -1595,7 +1595,23 @@ function cantDoIt(context: TeamContext) {
       passDuty(sql, game.id, seat.personId, arg, now);
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      return edit(error.message.replace(/\.$/, ""), "denied");
+      if (error.message === DUTY_CHANGED) return edit(DUTY_CHANGED, "denied");
+      // Somebody else's: one line that says whose, and the day.
+      const duty = arg.split(".")[0] as keyof typeof DUTY_NAMES;
+      const holder = gameDuties(sql, game.id).find(
+        (row) => row.duty === duty,
+      )?.personId;
+      const name = holder ? people(sql).get(holder)?.name : undefined;
+      return {
+        type: 7,
+        data: privateMessage(
+          sentence({
+            mark: "denied",
+            say: `${name ? escapeMarkdown(name) : "Nobody"} has ${DUTY_NAMES[duty].toLowerCase()} duty ${dayLabel(game.starts_at, now, game.time_zone)}`,
+            more: rowsOfFour(dmRows()),
+          }),
+        ).data,
+      };
     }
     return edit(
       `${DUTY_NAMES[arg.split(".")[0] as keyof typeof DUTY_NAMES]} duty handed on`,

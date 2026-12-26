@@ -39,7 +39,7 @@ export function positionsLine(
   const kind = playerKind(sql, personId, teamId);
   const ranked = rankedPositions(kind, skaterPositions(sql, personId, teamId));
   if (kind === "goalie") return `${textEmoji("pos_g")} ${POSITION_NAMES.G}`;
-  if (!ranked.length) return "No positions set";
+  if (!ranked.length) return NO_POSITIONS;
   return ranked
     .map(({ position, rank }) =>
       [
@@ -51,6 +51,8 @@ export function positionsLine(
     )
     .join(" · ");
 }
+
+export const NO_POSITIONS = "No positions set";
 
 /** The Positions button of the profile card and of the error that reopens the modal. */
 export const positionsButton = (customId = "tm:me:-:ranks") => ({

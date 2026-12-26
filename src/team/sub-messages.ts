@@ -2,7 +2,7 @@
 
 import { firstYes, YES_ELSEWHERE } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { gameDateTime } from "../core/game-clock";
+import { gameDateTime, weekdayOf } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
@@ -136,16 +136,24 @@ export function askView(
     ],
   ];
   /** A yes elsewhere at this hour: said here, with both answers still to press. */
-  const clash = () =>
+  const clash = (say: string) =>
     sentence({
-      say: `${name(team)}: ${YES_ELSEWHERE.charAt(0).toLowerCase()}${YES_ELSEWHERE.slice(1)}`,
+      say,
       note: listed,
       buttons: [
         press("mein", dmId(guildId, ask.id, "sub-accept")),
         press("cant", dmId(guildId, ask.id, "sub-decline")),
       ],
     });
-  if (moved) return clash();
+  const theirs = `${name(team)}: ${YES_ELSEWHERE.charAt(0).toLowerCase()}${YES_ELSEWHERE.slice(1)}`;
+  if (moved) {
+    const day = weekdayOf(
+      gameDateTime(game.starts_at, game.time_zone).toPlainDate(),
+    );
+    return clash(
+      `${name(team)}: ${day} moved to ${clock(game.starts_at, game.time_zone)}. You have another game then`,
+    );
+  }
   // Their own yes was held back with a warning; the next press says it.
   const warned =
     tableExists(sql, "sub_ask_claims") &&
@@ -246,7 +254,7 @@ export function askView(
       note: `You are ${elsewhere.kind === "goalie" ? "in goal" : "playing"} for the ${name(elsewhere.team)} then`,
       buttons: [press("cant", dmId(guildId, ask.id, "sub-decline"))],
     });
-  if (warned) return clash();
+  if (warned) return clash(theirs);
   const others = sql
     .exec<{ n: number }>(
       "SELECT COUNT(*) AS n FROM sub_ask_people WHERE ask_id = ? AND state = 'asked'",

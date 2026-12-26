@@ -27,7 +27,7 @@ export const phoneClearRow = (guildId: string): MessageRows[number] => ({
   components: [
     {
       type: 2,
-      style: 4,
+      style: 2,
       label: PHONE_DELETE,
       custom_id: phoneIds(guildId).clear,
     },

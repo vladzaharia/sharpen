@@ -297,7 +297,7 @@ describe("captain controls", () => {
       `tm:game:g1:cant-do-it:pucks.${v}`,
       memberOf(2),
     );
-    expect(text(refused)).toContain("You don't have pucks duty");
+    expect(text(refused)).toContain("has pucks duty");
     await inServer((sql) => expect(duties(sql)).toEqual(["pucks:p1"]));
   });
 
@@ -407,7 +407,7 @@ describe("captain controls", () => {
       sayIn(sql, 1);
       sayIn(sql, 2);
     });
-    expect(await bench()).toContain("**Pucks:** open");
+    expect(await bench()).toContain("**Pucks:** nobody yet");
     await inServer((sql) =>
       setDuty(sql, captainWho, "g1", "pucks", "p1", nowSeconds()),
     );
@@ -458,7 +458,7 @@ describe("captain controls", () => {
           ),
         ),
       );
-      expect(shown).toContain("Can't do it");
+      expect(shown).toContain("Can't do pucks");
       expect(shown).toContain("pucks are on you");
       expect(shown).toContain(`tm:dm:${guildId}:du:g1:cant-pucks`);
       expect(shown).toContain(`${textEmoji("duty_pucks")} **`);
