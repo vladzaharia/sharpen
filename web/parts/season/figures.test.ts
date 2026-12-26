@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import list from "../../../src/team/coaching/record/stats.json";
-import { pickSix, readFigures, type Shown } from "./figures";
+import { inSide, pickSix, readFigures, type Shown } from "./figures";
 
 // As the server answers: each row with its name and unit.
 const row = (
@@ -182,4 +182,21 @@ describe("the film's numbers", () => {
     ]);
     expect(readFigures([row("together", null, { why: "few" })])).toEqual([]);
   });
+});
+
+it("lists the single figures ahead of the groups", () => {
+  const { six, rest } = pickSix({
+    about: "player",
+    figures: [
+      ...["shift", "rest", "late", "still", "crowd", "sprints"].map((id) =>
+        row(id, 1),
+      ),
+      row("together", 600, { unit: "seconds", with: 9 }),
+      ...[0.4, 0.3, 0.2, 0.1].map((value) =>
+        row("pace", value, { bounds: [5, 10, 15] }),
+      ),
+      row("top", 1),
+    ],
+  });
+  expect(ids(inSide({ six, rest }))).toEqual(["top", "together", "pace"]);
 });

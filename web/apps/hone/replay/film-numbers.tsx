@@ -11,6 +11,7 @@ import { AllFigures } from "../../../parts/season/figure-list";
 import {
   type Figure,
   type FiguresAnswer,
+  inSide,
   pickSix,
 } from "../../../parts/season/figures";
 import { Task } from "../../../shell/side";
@@ -111,10 +112,6 @@ export function useFilmNumbers(desk: Desk, way: string, studying: unknown) {
   };
 }
 type FilmFigures = ReturnType<typeof useFilmNumbers>;
-
-// The dots have no room in the six, so they are in the side as well.
-const inSide = (shown: FilmFigures["shown"]) =>
-  shown ? [...shown.six.filter((figure) => figure.counts), ...shown.rest] : [];
 
 export function FilmNumbers({
   figures,

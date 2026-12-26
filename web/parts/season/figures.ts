@@ -218,3 +218,17 @@ export function pickSix(answer: FiguresAnswer) {
     .slice(0, 6);
   return { six, rest: all.filter((figure) => !six.includes(figure)) };
 }
+
+const single = (figure: Figure) =>
+  !figure.counts && !figure.mates && !figure.bands;
+
+/** What the six leave out, the single figures first. The dots have no room in the six, so they are here as well. */
+export function inSide(picked?: ReturnType<typeof pickSix>) {
+  if (!picked) return [];
+  const { six, rest } = picked;
+  return [
+    ...rest.filter(single),
+    ...six.filter((figure) => figure.counts),
+    ...rest.filter((figure) => !single(figure)),
+  ];
+}

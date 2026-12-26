@@ -10,7 +10,7 @@ import { read } from "../../offline/read";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { AllFigures } from "./figure-list";
-import { type FiguresAnswer, pickSix } from "./figures";
+import { type FiguresAnswer, inSide, pickSix } from "./figures";
 import figures from "./figures.css?url";
 import film from "./film.css?url";
 
@@ -74,7 +74,8 @@ export function FilmSeason({
     !query.isError && data?.about === about && data.games >= 2
       ? data
       : undefined;
-  const { six, rest } = counted ? pickSix(counted) : { six: [], rest: [] };
+  const picked = counted && pickSix(counted);
+  const six = picked?.six ?? [];
   return (
     <>
       {/* Asked for before the answer is there, so it never holds up the page when it comes. */}
@@ -120,7 +121,11 @@ export function FilmSeason({
       {open && six.length > 0 && (
         <Task title="All figures" paint="plus" onClose={() => setOpen(false)}>
           <AllFigures
-            figures={[...six, ...rest].map((figure) =>
+            // The six with the single figures, then the groups.
+            figures={[
+              ...six.filter((figure) => !figure.counts),
+              ...inSide(picked),
+            ].map((figure) =>
               // Over a season the spread is of games, and says so.
               figure.range
                 ? { ...figure, range: `In each game: ${figure.range}` }
