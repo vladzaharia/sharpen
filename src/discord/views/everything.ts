@@ -1,4 +1,6 @@
 /** Everything: one list of the player's other views, and the two used last. */
+import { actionEmoji, chosenEmoji } from "../../discord-layout";
+import { componentEmoji } from "../../emojis";
 import type { TeamContext, TeamHandler } from "../../team/discord-controls";
 import { type Button, pick, press, row, text, view } from "../parts";
 import { everythingNotes } from "./everything-notes";
@@ -57,14 +59,16 @@ export function everythingView(context: TeamContext, views: Views) {
   const two = lastUsed(context)
     .flatMap((used) => list.filter((one) => one.value === used))
     .slice(0, 2)
-    .map((one) =>
-      // "Sub requests" keeps its emoji; the others open a view and carry none.
-      press(
-        one.value === "sub-prefs" ? "subs" : "open",
-        idOf(context, one.value),
-        { label: one.label },
-      ),
-    );
+    .map((one) => {
+      // Each wears the sign its button wears wherever else it stands.
+      const id = idOf(context, one.value);
+      const button = press(one.value === "sub-prefs" ? "subs" : "open", id, {
+        label: one.label,
+      });
+      const sign = actionEmoji(id);
+      const emoji = sign && componentEmoji(sign);
+      return sign && emoji ? chosenEmoji({ ...button, emoji }, sign) : button;
+    });
   return view({
     body: [
       text("### Everything of yours"),

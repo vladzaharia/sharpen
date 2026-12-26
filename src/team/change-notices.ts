@@ -12,6 +12,7 @@ import { DiscordError, discordRequest } from "../discord";
 import { press, sentence } from "../discord/parts";
 import { rung } from "../discord/rings";
 import { webUrl } from "../discord-layout";
+import { crestPicture } from "../pictures/game";
 import type { Message } from "../protocol";
 import { type Answer, answerOf } from "./availability";
 import { type CardGame, opponentImage } from "./card";
@@ -179,6 +180,7 @@ export function severalChanged(
       was,
       to: game.starts_at,
       thumb: opponentImage(core, game)[0],
+      crest: crestPicture(core, game),
       status: mine?.status,
       dated: !!mine?.reconfirm,
     });

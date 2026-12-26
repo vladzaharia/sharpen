@@ -94,7 +94,11 @@ describe("sessions", () => {
     expect(gameDay(tonight.startsAt, now, zone)).toBe("Tonight");
     expect(gameDay(at("2026-12-18T20:00:00Z"), now, zone)).toBe("Tomorrow");
     expect(gameDay(later.startsAt, now, zone)).toBe("Sat Dec 19");
-    expect(gameDay(last.startsAt, now, zone)).toBe("Sat Jan 2, 2027");
+    expect(gameDay(last.startsAt, now, zone)).toBe("Sat Jan 2");
+    // Only a day 300 days or more away says its year.
+    expect(gameDay(at("2027-10-16T19:00:00Z"), now, zone)).toBe(
+      "Sat Oct 16, 2027",
+    );
   });
 
   it("finds a session by name, day and channel", () => {

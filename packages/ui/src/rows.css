@@ -202,8 +202,13 @@
     position: absolute;
     inset: 0;
   }
-  :where(.list-row__open:hover) .list-row__name {
-    text-decoration: underline;
+  @media (hover: hover) {
+    .list-row__open:not(:disabled, [aria-disabled="true"]):hover::after {
+      background: var(--wash);
+    }
+  }
+  .list-row__open:not(:disabled, [aria-disabled="true"]):active::after {
+    background: var(--wash-press);
   }
   /* The ring is drawn round the whole row, above. This one shows where the
      system draws its own. */

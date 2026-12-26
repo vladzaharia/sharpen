@@ -6,7 +6,18 @@ import type { Interaction } from "../protocol";
  *
  *   [/^tm:me:games:(\d+)$/, "tm:v:-:games:$1"],
  */
-export const OLD_IDS: readonly (readonly [old: RegExp, today: string])[] = [];
+export const OLD_IDS: readonly (readonly [old: RegExp, today: string])[] = [
+  // The team panel: a player's games are on Next.
+  [/^tm:me:[^:]+:team(?::\d+)?$/, "tm:me:-:next"],
+  // Skater and goalie ranks are one page.
+  [/^tm:(me:[^:]+|dm:\d+:[^:]+):ranks-(?:skater|goalie)$/, "tm:$1:ranks"],
+  // Announcements & events: a Captain writes, changes and takes down on "What is up"; other games are on Calendar.
+  [
+    /^(tm:game:[^:]+):announce(?:-(?:edit|remove|delete|post|save))?:.*$/,
+    "$1:words",
+  ],
+  [/^tm:game:[^:]+:(?:other-games|pick-game):.*$/, "tm:me:-:calendar"],
+];
 
 export const todaysId = (id: string, table = OLD_IDS) => {
   const line = table.find(([old]) => old.test(id));

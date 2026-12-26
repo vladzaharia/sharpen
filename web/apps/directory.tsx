@@ -100,8 +100,8 @@ export function plainClick(event: MouseEvent<HTMLAnchorElement>) {
   );
 }
 
-/** A jump replaces only the chooser's history entry. Cross-host links bypass the router. */
-function replaceChooser(event: MouseEvent<HTMLAnchorElement>) {
+/** A jump replaces only the history entry of the menu it was in. Cross-host links bypass the router. */
+export function replaceEntry(event: MouseEvent<HTMLAnchorElement>) {
   if (!plainClick(event) || event.currentTarget.origin === location.origin)
     return;
   // Keep the initiating tap for universal links and Android App Links.
@@ -129,7 +129,7 @@ export function MyAppsLink({
       to="/apps"
       search={scopedSearch(search, guild, { from: "app" })}
       replace={chooser}
-      onClick={chooser ? replaceChooser : undefined}
+      onClick={chooser ? replaceEntry : undefined}
     >
       <LayoutGrid size={18} aria-hidden /> {MY_APPS}
     </Link>
@@ -173,7 +173,7 @@ export function ClubProfileLink({
       onClick={(event) => {
         if (!plainClick(event)) return;
         if (event.currentTarget.href !== location.href)
-          return replaceChooser(event);
+          return replaceEntry(event);
         event.preventDefault();
         dismiss();
       }}
@@ -248,7 +248,7 @@ export function AppLinks({
                   to={app.route}
                   search={search}
                   replace
-                  onClick={replaceChooser}
+                  onClick={replaceEntry}
                   onPointerEnter={() => void preload?.()}
                   onFocus={() => void preload?.()}
                 >

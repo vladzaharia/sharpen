@@ -1,7 +1,7 @@
 /** What is open for a team, to its Captain: Monday's week, Tuesday's news, the noon of a game. */
 
 import type { Temporal } from "@js-temporal/polyfill";
-import { DUTY_NAMES, firstYes } from "../copy";
+import { DUTY_NAMES, firstYes, NO_REPLY } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { clock, dayOfDate, gameDateTime, weekdayOf } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
@@ -347,7 +347,7 @@ function openThings(
           ? more > 0
             ? `${names.slice(0, 6).join(", ")} and ${more} more`
             : list(names, "and")
-          : `Not answered for ${day} yet`,
+          : `No reply for ${day} yet`,
         action: "remind",
         label: names.length === 1 ? `Remind ${names[0]}` : "Remind them",
         people: waiting,
@@ -558,7 +558,7 @@ const titled = (team: string, line: string) => {
   return full.length <= 60 ? full : line;
 };
 
-/** "Goldberg is out tonight. Gaffney is free. Ask Gaffney?", and what became of it. */
+/** "Goldberg is out tonight. Ask Gaffney?", and what became of it. */
 function question(
   core: Core,
   row: Row,
@@ -584,7 +584,7 @@ function question(
   const to = (action: string, ref: string) =>
     dmId(guildId, `${row.id}-${ref}`, action);
   const link = webUrl(gameRinkPath(game.id), guildId);
-  const open = press("open", webUrl("/", guildId), { label: "Open Sharpen" });
+  const open = press("opensharpen", webUrl("/", guildId));
   const items: Item[] = [];
   const done = (say: string) => ({
     message: sentence({
@@ -647,8 +647,11 @@ function question(
   if (waiting)
     return {
       message: alert({
-        say: `${name(teamName)}: ${first(core, dropped.person_id)} is out ${day}`,
-        note: `${first(core, waiting)} is first on the waitlist. Ask ${first(core, waiting)}?`,
+        say: titled(
+          teamName,
+          `${first(core, dropped.person_id)} is out ${day}. Ask ${first(core, waiting)}?`,
+        ),
+        note: `${first(core, waiting)} is first on the waitlist`,
         facts: [without()],
         buttons: [
           press("ask", item("up", `skater|up|${waiting}`, waiting), {
@@ -792,7 +795,7 @@ function question(
               ] as const)
             : undefined,
           silent.length
-            ? (["answer_none", "Not answered", names(silent)] as const)
+            ? (["answer_none", NO_REPLY, names(silent)] as const)
             : undefined,
           ["game_forfeit", "", "Without them it counts as a loss"],
         ],
@@ -809,9 +812,11 @@ function question(
   const out = first(core, dropped.person_id);
   return {
     message: alert({
-      say: `${name(teamName)}: ${out} is out ${day}`,
+      say: next
+        ? titled(teamName, `${out} is out ${day}. Ask ${first(core, next)}?`)
+        : `${name(teamName)}: ${out} is out ${day}`,
       note: next
-        ? `${first(core, next)} is free. Ask ${first(core, next)}?`
+        ? `${first(core, next)} is free`
         : "Nobody on the list is free",
       facts: [without(), also(others)],
       buttons: next
@@ -960,7 +965,7 @@ function view(core: Core, row: Row, now: number) {
     ...(open > 1
       ? [
           press("doall", dmId(guildId, `${row.id}-all`, "list-all"), {
-            label: `Do all ${open}`,
+            label: open === 2 ? "Do both" : `Do all ${open}`,
             look: "main",
           }),
         ]
@@ -968,7 +973,7 @@ function view(core: Core, row: Row, now: number) {
     ...(lined ? [] : waiting.slice(0, 2).map(stop)),
     // Not twice: a line may be the way to the lineup itself.
     items.some((item) => item.label === "Lineup")
-      ? press("open", webUrl("/", guildId), { label: "Open Sharpen" })
+      ? press("opensharpen", webUrl("/", guildId))
       : press("lines", link(game)),
   ] as unknown as Buttons;
   const said = [
@@ -984,9 +989,22 @@ function view(core: Core, row: Row, now: number) {
     ? `${textEmoji("complete")} ${said.join(". ")}`
     : undefined;
   const lines = linesOf(items, lined ? waiting.slice(0, 8) : []);
-  const message = lines.length
-    ? jobs({ say, note, items: lines, buttons: ways })
-    : sentence({ mark: "complete", say, note, buttons: ways });
+  // The one row would say the first line again: its button moves under it.
+  const lone =
+    lines.length === 1 &&
+    items[0]?.say.toLowerCase() === items[0]?.head.toLowerCase() &&
+    row.kind !== "day"
+      ? lines[0]
+      : undefined;
+  const message = lone
+    ? sentence({
+        say,
+        note: [note, lone.note].filter(Boolean).join("\n") || undefined,
+        buttons: [lone.button, ...ways] as unknown as Buttons,
+      })
+    : lines.length
+      ? jobs({ say, note, items: lines, buttons: ways })
+      : sentence({ mark: "complete", say, note, buttons: ways });
   return { message, keys: items.map((item) => item.key), items };
 }
 
@@ -1365,7 +1383,7 @@ const privately = (say: string) => ({
   data: only(
     sentence({
       say,
-      buttons: [press("open", webUrl("/"), { label: "Open Sharpen" })],
+      buttons: [press("opensharpen", webUrl("/"))],
     }),
   ),
 });

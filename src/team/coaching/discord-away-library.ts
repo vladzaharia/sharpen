@@ -4,7 +4,7 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { counted } from "../../copy";
-import { pick, press } from "../../discord/parts";
+import { ACTIONS, pick, press } from "../../discord/parts";
 import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import type { Exercise } from "../../training/away/catalog";
@@ -46,7 +46,7 @@ function search(c: Training, mode: Search) {
   const plans = mode === "workouts";
   const options = trainingOptions(plans ? undefined : mode);
   const modal = new ModalBuilder()
-    .setTitle(plans ? "Find workouts" : "Find exercises")
+    .setTitle(plans ? "Find workouts" : "Find an exercise")
     .setCustomId(c.id("away-find", mode))
     .addLabelComponents(
       new LabelBuilder()
@@ -115,7 +115,8 @@ function workoutChoices(role: Role, filters: TrainingFilter) {
     }));
 }
 
-const PAGE = 25;
+/** A select holds 25 lines: these, "Find an exercise" above them and "Build a workout" below. */
+const PAGE = 23;
 /** One list: a role's workouts, its exercises, the saved ones or what a search found. */
 export function browse(
   c: Training,
@@ -147,15 +148,20 @@ export function browse(
   const at = Math.min(page, Math.max(0, pages - 1));
   const shown = options.slice(at * PAGE, (at + 1) * PAGE);
   const total = counted(options.length, noun);
-  const count = !options.length
+  // The first line says how many there are, or that there are none.
+  const title = !options.length
     ? saved
       ? "No saved exercises"
-      : `No ${noun}s match`
-    : action === "away-find" && options.length > PAGE
-      ? `${PAGE} of ${total} shown`
-      : home
-        ? ""
-        : total;
+      : plans
+        ? "No workouts match"
+        : `No ${role} exercises match`
+    : saved
+      ? counted(options.length, "saved exercise")
+      : action === "away-find" && options.length > PAGE
+        ? `${PAGE} of ${total} shown`
+        : plans && !home
+          ? total
+          : `${total} for ${role}s`;
   const named = home
     ? shown.slice(0, 5).map((w) => `**${w.label}:** ${w.note}`)
     : [];
@@ -164,41 +170,34 @@ export function browse(
       ...choice("Build a workout", "away-build"),
       note: "",
     });
+  const find = choice(
+    ACTIONS[plans && !home ? "findworkout" : "findmove"][0],
+    "away-search",
+    plans && !home ? "workouts" : role,
+  );
+  const listsSkills = !plans && !saved && action !== "away-find";
   const turn = (to: number) =>
     c.id(saved ? "away-saved" : "away-moves", `${role}.${to}`);
   return panel(c, {
     done,
-    title: home
-      ? `${total} for ${role}s`
-      : saved
-        ? "Saved exercises"
-        : plans
-          ? "Workouts"
-          : `${positionName(role)} exercises`,
+    title,
     lines: [
-      count,
       active
         ? `**${active.paused === undefined ? "In progress" : "Paused"}:** ${escapeMarkdown(activeSheet(active)?.name ?? "Workout")}, ${active.done ? `${counted(active.done, "set")} done` : "no sets done"}`
         : "",
       ...named,
     ],
     body: [
-      shown.length
-        ? pick(
-            c.id("away-also"),
-            home ? "Open one" : plans ? "Open a workout" : "Open an exercise",
-            shown,
-          )
-        : undefined,
+      pick(
+        c.id("away-also"),
+        home ? "Open one" : plans ? "Open a workout" : "Open an exercise",
+        [find, ...shown],
+      ),
+      listsSkills ? skillPick(c, role) : undefined,
       some(
         active && press("goon", c.id("away-resume")),
-        at > 0 && press("newer", turn(at - 1), { label: "Earlier exercises" }),
-        at < pages - 1 &&
-          press("older", turn(at + 1), { label: "More exercises" }),
-        press(
-          plans && !home ? "findworkout" : "findmove",
-          c.id("away-search", plans && !home ? "workouts" : role),
-        ),
+        at > 0 && press("newer", turn(at - 1)),
+        at < pages - 1 && press("older", turn(at + 1)),
         home && press("workoutlog", c.id("away-log")),
         press("more", c.id("away-menu", role)),
       ),
@@ -218,7 +217,6 @@ function menu(c: Training, role: Role) {
         choice("Saved exercises", "away-saved", role),
         choice("Find workouts", "away-search", "workouts"),
         choice(`${positionName(other)} workouts`, "away-home", other),
-        choice("Skills", "away-skills"),
         choice("My off-ice plan", "away-plan"),
         choice("My routines", "away-routines"),
         ...(c.practice.strength?.active
@@ -233,25 +231,18 @@ function menu(c: Training, role: Role) {
   });
 }
 
-function skills(c: Training) {
-  return panel(c, {
-    title: "Skills",
-    body: [
-      pick(
-        c.id("away-skill"),
-        "Choose a skill",
-        awaySkills
-          .filter((s) => !c.practice.position || s.role === c.practice.position)
-          .map((s) => ({
-            value: s.id,
-            label: s.title,
-            note: `${positionName(s.role)}, ${counted(s.moves.length, "exercise")}`,
-          })),
-      ),
-      some(press("myplan", c.id("away-plan"))),
-    ],
-    back: c.id("away", c.practice.position ?? "skater"),
-  });
+function skillPick(c: Training, role: Role) {
+  return pick(
+    c.id("away-skill"),
+    "Pick a skill",
+    awaySkills
+      .filter((s) => s.role === role)
+      .map((s) => ({
+        value: s.id,
+        label: s.title,
+        note: `${positionName(s.role)}, ${counted(s.moves.length, "exercise")}`,
+      })),
+  );
 }
 
 function skill(c: Training) {
@@ -275,7 +266,7 @@ function skill(c: Training) {
         press("onice", c.id("skill", s.onIce)),
       ),
     ],
-    back: c.id("away-skills"),
+    back: c.id("away-moves", `${s.role}.0`),
   });
 }
 
@@ -296,7 +287,8 @@ export function awayLibrary(c: Training, action: string) {
     case "away-search":
       return search(c, scope(c.arg));
     case "away-skills":
-      return skills(c);
+      // Skills and the exercises are one page.
+      return browse(c, c.practice.position ?? "skater", "away-moves");
     case "away-skill":
       return skill(c);
   }

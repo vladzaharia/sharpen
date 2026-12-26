@@ -90,6 +90,12 @@ async function staff(page, origin, club, writes) {
               embedded: "browser",
               servers: [{ ...server, guildId, context: "" }],
             },
+            {
+              id: "player",
+              route: "/apps/player",
+              embedded: "browser",
+              servers: [{ ...server, guildId, context: "" }],
+            },
           ],
         });
       case "/api/dashboard":

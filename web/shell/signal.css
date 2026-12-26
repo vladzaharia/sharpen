@@ -95,6 +95,10 @@
       0 100%
     );
   }
+  .shell-signal[data-where="head"]:where([data-volume="calm"] *) {
+    padding-block-end: 14px;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), 0 100%);
+  }
   .shell-signal[data-where="side"] :is(b, span) {
     display: block;
   }

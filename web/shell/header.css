@@ -35,7 +35,6 @@
     --plate: min(2rem, 38px);
     --plate-face: var(--ink);
     --plate-ink: var(--block);
-    --wash: color-mix(in srgb, currentColor 16%, transparent);
 
     display: inline-flex;
     flex: none;
@@ -55,9 +54,6 @@
     text-decoration: none;
     white-space: nowrap;
     outline-offset: -2px;
-  }
-  .shell-header__button:is(a, button):active {
-    background: var(--wash);
   }
   /* The room of the plate, before there is a number to put on it. */
   .shell-header__button[data-tour="shell-account"] {
@@ -204,11 +200,6 @@
     text-align: center;
   }
 
-  @media (hover: hover) {
-    .shell-header__button:is(a, button):hover {
-      background: var(--wash);
-    }
-  }
   @media (min-width: 48em) {
     .shell-header {
       --end: max(16px, env(safe-area-inset-right));

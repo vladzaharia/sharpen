@@ -179,7 +179,7 @@ describe("who sees a phone number", () => {
   it("names whose Captains and Alternates see it", () => {
     expect(PHONE_WHO).toBe("Your Captains, Alternates and managers see it");
     expect(PHONE_WHO_THEIRS).toBe(
-      "Their Captains, Alternates and managers see it.",
+      "Their Captains, Alternates and managers see it",
     );
   });
 });

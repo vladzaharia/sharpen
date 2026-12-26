@@ -116,14 +116,22 @@ describe("rich Discord interactions", () => {
       const message = catalogueMessage(stock, category);
       const lines = (message.components ?? []).flatMap((part) =>
         part.type === 10
-          ? part.content.split("\n").filter((line) => line.includes("**"))
+          ? part.content.split("\n").filter((line) => line.includes("″"))
           : [],
       );
-      expect(lines.length).toBeLessThanOrEqual(6);
-      for (const line of lines) {
-        expect(line).toMatch(/\*\* \S/);
-        sizes.push(/\*\*(.+)\*\*/.exec(line)?.[1] ?? "");
-      }
+      // Each state is said once in its group, not once for every hollow.
+      expect(lines.filter((line) => /by request/.test(line)).length).toBe(
+        new Set(lines.filter((line) => /by request/.test(line))).size,
+      );
+      // The two pages the other radii once had open the same shelf.
+      if (!category.startsWith("radius-"))
+        for (const line of lines) {
+          const kind = line.includes("Bite of") ? " FIRE" : "";
+          for (const [size] of (/\*\*(.+)\*\*/.exec(line)?.[1] ?? "").matchAll(
+            /[^,\s][^,]*?″/g,
+          ))
+            sizes.push(`${size.replace(/^and /, "")}${kind}`);
+        }
       const ids = [...text(message).matchAll(/"custom_id":"([^"]+)"/g)].map(
         (id) => id[1],
       );

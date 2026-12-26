@@ -55,10 +55,15 @@ export function dmPhoneSubmit(context: TeamContext) {
         error.message === "Profile not found."
       )
         throw error;
+      const unread = error.message === "Enter a valid phone number.";
       return privateMessage(
-        refused(error.message.replace(/\.$/, ""), [
-          phoneChangeRow(guildOf(context), PHONE_RETRY),
-        ]),
+        refused(
+          unread
+            ? "That number wasn't saved"
+            : error.message.replace(/\.$/, ""),
+          [phoneChangeRow(guildOf(context), PHONE_RETRY)],
+          unread ? "Write it like 206 555 0123" : undefined,
+        ),
       );
     }
     return { type: 7, data: phoneSavedMessage(guildOf(context)) };

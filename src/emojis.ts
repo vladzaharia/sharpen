@@ -189,8 +189,9 @@ const numberText = (key: string) => {
     : `#${digits === "00" ? digits : Number(digits)}`;
 };
 /** The registered emoji, or none: a button without a registered emoji carries no emoji. */
-export function componentEmoji(key: EmojiName) {
-  const emoji = emojis[key];
+/** The sign as a component takes it; none where there is no sign or it is not uploaded. */
+export function componentEmoji(key: EmojiName | undefined) {
+  const emoji = key && emojis[key];
   return emoji?.id
     ? { id: emoji.id, name: emoji.name, animated: emoji.animated ?? false }
     : undefined;

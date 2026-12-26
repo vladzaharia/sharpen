@@ -39,6 +39,7 @@ import {
   swapOffer,
 } from "../team/offer-discord";
 import { recordOfferMessage } from "../team/offer-store";
+import { requestKept } from "./discord-notices";
 import { renderSession, upcomingMessage } from "./discord-session";
 import {
   catalogueMessage,
@@ -165,6 +166,15 @@ const upcoming = (h: PlayerHost) =>
     .filter((one) => h.viewable?.has(one.config.channelId))
     .slice(0, 10);
 
+/** The days a hollow can be wanted for. */
+const comingDays = (h: PlayerHost) => [
+  ...new Set(
+    upcoming(h).map(({ config }) =>
+      listDay(config.startsAt, Date.now() / 1000, h.settings().timeZone),
+    ),
+  ),
+];
+
 /**
  * What a player does with sharpening in Discord: see a session, reserve with
  * the hollow form, cancel, ask for a hollow, and answer an offer.
@@ -277,13 +287,7 @@ export function playerRoute(
     );
   }
   if (i.data?.custom_id === "hollows:request")
-    return requestForm(h.stock(), [
-      ...new Set(
-        upcoming(h).map(({ config }) =>
-          listDay(config.startsAt, Date.now() / 1000, h.settings().timeZone),
-        ),
-      ),
-    ]);
+    return requestForm(h.stock(), comingDays(h));
   const minePage = /^hollows:mine:(\d{1,3})$/.exec(custom);
   if (i.type === 3 && minePage) return show(mine(Number(minePage[1])));
   if (i.type === 3 && custom === "hollows:list")
@@ -433,6 +437,7 @@ function inOffer(
       userId,
       "reserved",
       dm,
+      h.storage.kv.get<string>("guild-id"),
     ),
   } as Message;
 }
@@ -496,6 +501,17 @@ export function dmReserve(
       ),
       i,
     );
+  // "Request a hollow" is the same form as in the server; there is nothing to ask for while Sharpening is off.
+  if (match?.[3] === "request" || match?.[3] === "request-submit") {
+    if (!h.sharpeningOn()) return privateReply(SHARPENING_OFF, dmRows());
+    if (i.type === 3) return requestForm(h.stock(), comingDays(h), guildId);
+    const hollow = h.requestHollow(
+      actor.id,
+      choice(i, "hollow"),
+      requestNote(i),
+    );
+    return privateMessage(requestKept(hollow, guildId));
+  }
   // Go Back on the confirmation reopens the form, as Reserve does; it has its own action so its emoji is its own.
   const action =
     match?.[3] === "revise-hollow" ? "reserve" : (match?.[3] ?? "");
@@ -749,7 +765,15 @@ function fullOffer(
     );
   return {
     flags: ((i.message?.flags ?? 0) & ~64) | COMPONENTS_V2,
-    components: swapOffer(components, sql, sessionId, actor.id, "full", dm),
+    components: swapOffer(
+      components,
+      sql,
+      sessionId,
+      actor.id,
+      "full",
+      dm,
+      h.storage.kv.get<string>("guild-id"),
+    ),
   } as Message;
 }
 export function canBook(

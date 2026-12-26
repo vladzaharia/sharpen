@@ -212,7 +212,7 @@ export function clipMessage(
       {
         type: 1,
         components: [
-          press("openclip", url),
+          press("watch", url),
           press("block", dmId(guildId, row.id, "clip-block")),
           press("report", webUrl(REPORT_ABUSE, "")),
         ],

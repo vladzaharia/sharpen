@@ -1,5 +1,9 @@
 import { HOLLOW_CHANGE_PASSES } from "../../../src/copy";
-import { bookingOutcome, sessionReview } from "../../../src/sharpening/work";
+import {
+  bookingOutcome,
+  ringCycles,
+  sessionReview,
+} from "../../../src/sharpening/work";
 import type { Job } from "../../../src/shell/jobs";
 import {
   ApiError,
@@ -213,6 +217,35 @@ export function passRule({
   // A booked change is said while its own hollow is picked, too.
   const warns = changed || (!!booked && !!hollowChange);
   return { changed, warns, least, start: Math.max(least, usual) };
+}
+
+/** The rings that will not last for the pairs that still wait, each with what those pairs take, in the order they are asked for. */
+export function ringsShort(
+  event: EventRoster,
+  rings: { id: string; left: number }[],
+  usual: number,
+) {
+  const needed = new Map<string, number>();
+  for (const player of event.order) {
+    const pair = waitingOf(event, player);
+    if (!pair?.hollow_id) continue;
+    const { start } = passRule({
+      hollow: pair.hollow_id,
+      booked: pair.hollow_id,
+      hollowChange: !!pair.hollow_change,
+      usual,
+    });
+    needed.set(
+      pair.hollow_id,
+      (needed.get(pair.hollow_id) ?? 0) + ringCycles(start),
+    );
+  }
+  return [...needed].flatMap(([id, cycles]) => {
+    const ring = rings.find((one) => one.id === id);
+    return ring && cycles > ring.left
+      ? [{ id, left: ring.left, needed: cycles }]
+      : [];
+  });
 }
 
 /** What moved on under the person before the press. From the press on nothing did: a pair that

@@ -514,8 +514,8 @@ describe("roster and forfeit alerts", () => {
           id: `ca:${id}`,
         } as never);
         const buttons = JSON.stringify(message?.components);
-        expect(buttons).toContain('"label":"Rally"');
-        expect(buttons).toContain('"label":"Rule"');
+        expect(buttons).toContain('"label":"Open in Rally"');
+        expect(buttons).toContain('"label":"The rule"');
         expect(buttons).toContain("https://rally.sharpen.here/");
         expect(buttons).toContain(":rules");
         expect(buttons).not.toContain(":manage");

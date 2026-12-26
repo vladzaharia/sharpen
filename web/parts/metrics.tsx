@@ -15,4 +15,7 @@ function Counted() {
 export const states: States = {
   Counts: () => <Counted />,
   Missing: () => <Metric label="Today" value={null} />,
+  "Missing, in words": () => (
+    <Metric label="Today" value={null} missing="Not enough seen" />
+  ),
 };

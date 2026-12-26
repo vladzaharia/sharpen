@@ -336,12 +336,16 @@ export function useDesk({
   const canPick = !fixed && !state.loading && !state.ended;
   const paused = canPick && !state.playing;
   const readings = own && overlay && paused ? jerseys : undefined;
+  // "In view" stays chosen away from the map, so the jersey stays read.
+  const showPlayer =
+    own && !!index.lens && (map || readFilter(eventFilter).view === "visible");
   const {
     catalog,
     loading: loadingJerseys,
     retry: retryJerseys,
+    only,
   } = useSightings(
-    own && (overlay || map) && !!index.lens,
+    own && !!index.lens && (overlay || showPlayer),
     id,
     load,
     index,
@@ -387,7 +391,19 @@ export function useDesk({
         : undefined;
     return playerView || openIce ? grounded : undefined;
   }, [bookmark?.chart?.selection, catalog, playerView, grounded, openIce]);
-  const shirt = selection === undefined ? suggested : (selection ?? undefined);
+  const chartCatalog = useMemo(
+    () =>
+      only === undefined
+        ? catalog
+        : new Map([...catalog].filter(([key]) => printColor(key) === only)),
+    [catalog, only],
+  );
+  // Sightings stay whole; a chart is followed only where one is given.
+  const wanted = selection === undefined ? suggested : (selection ?? undefined);
+  const shirt =
+    wanted !== undefined && (only === undefined || printColor(wanted) === only)
+      ? wanted
+      : undefined;
   const [picked, choose] = useState<{ number: number; local: number }>();
   const pickJersey = useCallback(
     (number: number | undefined, local: number) => {
@@ -399,14 +415,11 @@ export function useDesk({
     },
     [],
   );
-  // "In view" stays chosen away from the map, so the jersey stays read.
-  const showPlayer =
-    own && !!index.lens && (map || readFilter(eventFilter).view === "visible");
   const { rows: observations, retry: retryPositions } = useMotion(
     id,
     load,
     index,
-    showPlayer ? shirt : undefined,
+    showPlayer && !loadingJerseys ? shirt : undefined,
     unavailable,
   );
   const next = useMemo(
@@ -1158,6 +1171,7 @@ export function useDesk({
     paused,
     readings,
     catalog,
+    chartCatalog,
     loadingJerseys,
     retryJerseys,
     retryPositions,

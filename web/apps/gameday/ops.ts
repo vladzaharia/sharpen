@@ -1381,7 +1381,7 @@ export function rollGroups(game: GamedaySnapshot) {
     );
   }
   if (!game.roster) {
-    // The server's fallback uses the same seats and order as All showed.
+    // The server's fallback uses the same seats and order when everybody is marked at once.
     const seated =
       game.fallbackLineup ??
       game.answers.filter((a) => a.status === "in").map((a) => a.personId);

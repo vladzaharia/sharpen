@@ -55,8 +55,8 @@ export function plusTeams({ core, access, actor }: TeamContext) {
   );
 }
 
-/** Next, Calendar, Training or Hone+, Everything; the shown one is lit. */
-export const four = (context: TeamContext, on: Tab): Buttons =>
+/** The row under a page: `on` names the page when it is one of the four. */
+export const four = (context: TeamContext, on?: Tab): Buttons =>
   tabs(
     on === "everything" ? "all" : on,
     (tab) => idOf(context, ACTION[tab] ?? tab),

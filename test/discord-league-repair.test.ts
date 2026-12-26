@@ -220,7 +220,7 @@ describe("two asks for one league player", () => {
       async () => {},
       async (b) => {
         await second(b);
-        await b.press("Yes to all 2", "Hollander");
+        await b.press("Yes to both", "Hollander");
         expect(await linked(b)).toEqual([]);
         expect(
           await b.inServer(

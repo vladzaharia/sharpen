@@ -84,7 +84,7 @@ export const REASONS = {
   },
   book_first: {
     say: (f: { role: string; from: string }) =>
-      `<@&${f.role}> book first. You have no slot yet`,
+      `<@&${f.role}> reserve first. You have no slot yet`,
     note: (f: { role: string; from: string }) =>
       `Everyone can reserve from ${f.from}`,
     next: "back",
@@ -118,7 +118,7 @@ export const REASONS = {
   // A date or a time that can't be read
   unread: {
     say: (f: { typed: string; kind: "day" | "time"; like: string }) =>
-      `"${escapeMarkdown(cut(f.typed, 24))}" is not a ${f.kind}. Nothing was saved`,
+      `“${escapeMarkdown(cut(f.typed, 24))}” is not a ${f.kind}. Nothing was saved`,
     note: (f: {
       typed: string;
       kind: "day" | "time";
@@ -126,7 +126,7 @@ export const REASONS = {
       kept?: string;
     }) =>
       f.kind === "time"
-        ? `Write it like ${f.like}. The rest of the form is kept.`
+        ? `Write it like ${f.like}. The rest of the form is kept`
         : [`Write it like ${f.like}`, f.kept && escapeMarkdown(f.kept)]
             .filter(Boolean)
             .join(". "),
@@ -140,7 +140,7 @@ export const REASONS = {
       slots: string;
       posted: string;
     }) =>
-      `“${escapeMarkdown(cut(f.date, 12))}, ${escapeMarkdown(cut(f.time, 8))}” is not a date and time`,
+      `“${escapeMarkdown(cut(f.date, 12))}, ${escapeMarkdown(cut(f.time, 8))}” is not a date and time. Nothing was saved`,
     note: (f: { what: string; slots: string; posted: string }) =>
       `No session was made. You wrote ${escapeMarkdown(cut(f.what, 60))}, ${escapeMarkdown(cut(f.slots, 4))} slots, posted ${f.posted}`,
     next: ["reopen"],
@@ -154,7 +154,7 @@ export const REASONS = {
   /** Any other field a form refuses, in the form's own words. */
   form: {
     say: (f: { why: string }) => first(f.why),
-    note: () => "Nothing was saved. The rest of the form is kept.",
+    note: () => "Nothing was saved. The rest of the form is kept",
     next: ["reopen"],
   },
   // Ice times
@@ -213,8 +213,8 @@ export const REASONS = {
   },
   /** The change may have been saved: Discord refused only the answer, or nobody can tell. */
   broke_after: {
-    say: () => "Something broke on our end",
-    note: () => "Check before you press again.",
+    say: () => "Something of ours broke",
+    note: () => "Check before you press again",
     next: "back",
   },
 } as const satisfies Record<string, Reason>;

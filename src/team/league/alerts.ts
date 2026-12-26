@@ -1,12 +1,7 @@
-import {
-  CAL_UNREADABLE,
-  GAME_DAY,
-  LEAGUE_UNREADABLE,
-  SYNC_STOPPED,
-} from "../../copy";
+import { CAL_UNREADABLE, SYNC_STOPPED } from "../../copy";
 import {
   clock,
-  dayAndTime,
+  dayLabel,
   gameDateTime,
   shortDay,
   weekdayOf,
@@ -14,7 +9,14 @@ import {
 import type { Core, Post, PostKind } from "../../core/module";
 import { gameRinkPath } from "../../core/rink-guides";
 import { resolveChannel } from "../../core/slots";
-import { alert, name, press, rowsOfFour, sentence } from "../../discord/parts";
+import {
+  ACTIONS,
+  alert,
+  name,
+  press,
+  rowsOfFour,
+  sentence,
+} from "../../discord/parts";
 import { webUrl } from "../../discord-layout";
 import type { Message, MessageRows } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
@@ -48,13 +50,8 @@ type Settings = {
   };
 };
 
-/** Why fetching stopped, in the words managers read. */
+/** Why fetching stopped. */
 export type StopReason = "refused" | "budget" | "pages";
-export const STOP_COPY: Record<StopReason, string> = {
-  refused: LEAGUE_UNREADABLE,
-  budget: LEAGUE_UNREADABLE,
-  pages: LEAGUE_UNREADABLE,
-};
 
 /** One active alert per subject, in the Alerts channel, deferred to the end of quiet hours; none without that channel. */
 export function createAlert(
@@ -173,7 +170,7 @@ type TeamRow = {
 const gameDay = () => ({
   type: 2 as const,
   style: 5 as const,
-  label: GAME_DAY,
+  label: ACTIONS.rally[0],
   url: webUrl("/apps/gameday"),
 });
 
@@ -324,8 +321,7 @@ function failedMessage(core: Core, teamId: string, post: Post): Message | null {
   if (!team) return null;
   if (!activeLinks(core, teamId).length)
     return sentence({
-      say: name(team.name),
-      note: SYNC_STOPPED,
+      say: `${name(team.name)}: ${SYNC_STOPPED}`,
       more: rowsOfFour([{ type: 1, components: [gameDay()] }]),
     });
   // A calendar that has to be replaced: Captains cannot cure it, so the control leads to the dashboard.
@@ -340,14 +336,11 @@ function failedMessage(core: Core, teamId: string, post: Post): Message | null {
 }
 
 function stoppedMessage(core: Core, post: Post): Message {
-  const [, , provider = "", reason = "refused", at = ""] = post.id.split(":");
+  const [, , , , at = ""] = post.id.split(":");
   return sentence({
     mark: "sync_failed",
-    say: providerHost(provider),
-    note: [
-      STOP_COPY[reason as StopReason] ?? STOP_COPY.refused,
-      `Stopped ${dayAndTime(Number(at), Math.floor(Date.now() / 1000), quietTimes(core)?.timeZone)}`,
-    ].join("\n"),
+    say: `No new games from the league since ${dayLabel(Number(at), Math.floor(Date.now() / 1000), quietTimes(core)?.timeZone)}`,
+    note: "It's tried again by itself",
     // One post for the whole server: the links name no team.
     more: rowsOfFour([{ type: 1, components: [dashboard(core), gameDay()] }]),
   });

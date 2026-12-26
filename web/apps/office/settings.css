@@ -82,11 +82,6 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
-  @media (hover: hover) {
-    .office-settings__row:hover {
-      background: var(--surface);
-    }
-  }
   @container office-settings (inline-size >= 38.75rem) {
     .office-settings__row {
       min-block-size: 46px;

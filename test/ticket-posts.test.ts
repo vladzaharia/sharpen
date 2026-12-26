@@ -171,8 +171,8 @@ it("twelve presses at once are answered on the ticket and settle in one edit wit
   await later(SETTLE_MS);
   expect(edits()).toHaveLength(1);
   expect(edits()[0]?.body).toContain("12 in");
-  for (let n = 1; n <= 12; n++)
-    expect(edits()[0]?.body).toContain(`Player ${String.fromCharCode(64 + n)}`);
+  // A full bench is a count and the first three; Who's in names everyone.
+  expect(edits()[0]?.body).toContain("and 9 more");
   await later(SETTLE_MS);
   expect(edits()).toHaveLength(1);
 });
@@ -390,7 +390,7 @@ it("a game moved twice still says the day the ticket said before", async () => {
   await later(HOUR * 1000);
   await move(HOUR);
   expect(await facts()).toEqual({ from: first, state: "new_date" });
-  expect(shown()).toContain(`Was:** ${dayClock(first, "America/Los_Angeles")}`);
+  expect(shown()).toContain(`Was ${dayClock(first, "America/Los_Angeles")}`);
 });
 
 it("a time corrected before the ticket was posted says nothing", async () => {
@@ -434,7 +434,7 @@ it("a new rink after a new time keeps what the time was", async () => {
     onChanged(sql, "g1", before, Math.floor(Date.now() / 1000));
   });
   await later(SETTLE_MS);
-  expect(shown()).toContain(`Was:** ${dayClock(first, "America/Los_Angeles")}`);
+  expect(shown()).toContain(`Was ${dayClock(first, "America/Los_Angeles")}`);
   expect(shown()).toContain("Rink 4");
 });
 
@@ -460,10 +460,11 @@ it("a moved game says that it moved, to when and from when", async () => {
   await move(HOUR);
   expect(shown()).toContain("Moved to ");
   expect(shown()).toContain("Who was in is still in");
-  expect(shown()).toContain(`Was:** ${dayClock(first, "America/Los_Angeles")}`);
+  expect(shown()).toContain(`Was ${dayClock(first, "America/Los_Angeles")}`);
   expect(shown()).not.toContain("In or out?");
   expect(shown()).not.toMatch(/Moved to [^"\\]*, Rink/);
-  expect(shown().indexOf("Was:**")).toBeLessThan(shown().indexOf("Puck drop"));
+  // The picture says when the puck drops.
+  expect(shown()).not.toContain("Puck drop");
 });
 
 it("a new rink is named in the first line, and the old one under it", async () => {
@@ -472,7 +473,7 @@ it("a new rink is named in the first line, and the old one under it", async () =
   await rinkChanges("Rink 2", "Rink 4");
   await later(SETTLE_MS);
   expect(shown()).toContain("Moved to Rink 4: ");
-  expect(shown()).toContain("Was:** Rink 2");
+  expect(shown()).toContain("Was Rink 2");
 });
 
 it("an answer does not keep a picture that says the old rink", () => {

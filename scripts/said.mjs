@@ -10,8 +10,10 @@ export function asSaid(sentence, whole = false) {
     return sentence;
   const words = sentence
     .replace(/\.$/, "")
-    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    // The page's text is compared with plain spaces, a clock time is written with a fixed one.
+    .replace(/\s+/g, "\\s+");
   return whole
     ? new RegExp(`^${words}\\.?$`)
-    : new RegExp(`^${words}$|${words}\\.`, "i");
+    : new RegExp(`${words}(\\.|$)`, "i");
 }

@@ -50,9 +50,16 @@ const dayFrom = (date: Day) => {
 /** Every function below that can leave the year out asks for today. `null`
  * says that the year is left out on purpose. */
 type Today = Day | null;
-const yearOf = (year: number, today: Today) => {
+/** The year is said only for a date 300 days or more from today, before or
+ * after: nearer than that there is one date the words can mean. */
+const NEAR_DAYS = 300;
+const yearOf = (day: Exclude<Day, string>, today: Today) => {
   const now = today === null ? null : dayFrom(today);
-  return now === null || now.year === year ? "" : `, ${year}`;
+  if (now === null) return "";
+  const days = Temporal.PlainDate.from(now).until(day, {
+    largestUnit: "days",
+  }).days;
+  return Math.abs(days) < NEAR_DAYS ? "" : `, ${day.year}`;
 };
 
 /** "Sat", and "Saturday" when long. */
@@ -67,12 +74,12 @@ export const monthOf = (date: Day, long = false) => {
   const name = day ? (MONTHS[day.month - 1] as string) : "";
   return long ? name : name.slice(0, 3);
 };
-/** "Dec 26", with the year when `today` stands in another one. */
+/** "Dec 26", with the year when it is far from `today`. */
 export const dateLabel = (date: Day, today: Today) => {
   const day = dayFrom(date);
-  return day ? `${monthOf(day)} ${day.day}${yearOf(day.year, today)}` : "";
+  return day ? `${monthOf(day)} ${day.day}${yearOf(day, today)}` : "";
 };
-/** "Sat Dec 26", with the year when `today` stands in another one. */
+/** "Sat Dec 26", with the year when it is far from `today`. */
 export const dayOfDate = (date: Day, today: Today) =>
   dayFrom(date) ? `${weekdayOf(date)} ${dateLabel(date, today)}` : "";
 /** "September 2026" */
@@ -80,11 +87,15 @@ export const monthAndYear = (date: Day) => {
   const day = dayFrom(date);
   return day ? `${monthOf(day, true)} ${day.year}` : "";
 };
-/** "Dec 14 to Jan 3": the year stands once, at the end, when it is another one. */
+/** "Dec 14 to Jan 3". Far from today the year stands once, at the end; a range
+ * over two years says both when either end is far, or without a today. */
 export function dateRange(first: Day, last: Day, today: Today) {
   const [from, to] = [dayFrom(first), dayFrom(last)];
   if (!from || !to) return "";
-  if (from.year !== to.year)
+  if (
+    from.year !== to.year &&
+    (today === null || yearOf(from, today) || yearOf(to, today))
+  )
     return `${dateLabel(from, null)}, ${from.year} to ${dateLabel(to, null)}, ${to.year}`;
   return from.month === to.month && from.day === to.day
     ? dateLabel(from, today)
@@ -94,13 +105,13 @@ export function dateRange(first: Day, last: Day, today: Today) {
 const at = (seconds: number | null, timeZone: string) =>
   seconds === null ? null : gameDateTime(seconds, timeZone);
 
-/** "Dec 26", with the year when `now` stands in another one. */
+/** "Dec 26", with the year when it is far from `now`. */
 export const monthDay = (
   seconds: number,
   now: number | null,
   timeZone = DEFAULT_TIMEZONE,
 ) => dateLabel(gameDateTime(seconds, timeZone), at(now, timeZone));
-/** "Sat Dec 26", with the year when `now` stands in another one. */
+/** "Sat Dec 26", with the year when it is far from `now`. */
 export const dayLabel = (
   seconds: number,
   now: number | null,

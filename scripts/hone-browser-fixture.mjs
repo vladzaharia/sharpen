@@ -1377,6 +1377,9 @@ export async function mockHone(
       } else {
         assert.equal(req.method(), "GET");
         assert.equal(searchParams.get("team"), team.id);
+        // No film here has counts; hone-figures-check.mjs answers with some.
+        if (pathname === `${base}/figures`)
+          return route.fulfill({ json: { about: "team", figures: [] } });
         if (pathname === `${base}/replay`)
           return await serveReplay(route, data, traffic.replays, film);
         // No pictures here: every still falls back to its dark field.

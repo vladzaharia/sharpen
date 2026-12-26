@@ -346,7 +346,7 @@ describe("operator flows", () => {
     expect(notices[0]?.message).toContain("was dismissed");
     expect(notices[0]?.message).toContain("Browse hollows");
     expect(notices[0]?.message).toContain("Request a hollow");
-    expect(notices[0]?.message).toContain("/apps/player/sharpening");
+    expect(notices[0]?.message).toContain(`sharpen:dm:${guildId}:-:request`);
     expect(notices[0]?.message).not.toContain("Open dashboard");
     expect(notices[0]?.message).not.toContain("/dashboard");
     expect(notices[1]?.message).toContain("is done");

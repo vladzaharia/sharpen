@@ -109,6 +109,7 @@ export const club =
         }),
         CHANNELS["ice-owls"],
       );
+      crest(sql, TEAM, CRESTS["ice-owls"] as string);
       sql.exec(
         "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
         TEAM,
@@ -162,6 +163,9 @@ export const game =
         jersey,
         kind,
       );
+      const sign = opponent.toLowerCase().replaceAll(" ", "-");
+      const png = (CRESTS as Record<string, string>)[sign];
+      if (png) crest(sql, sign, png);
       planGamePosts(core, Math.floor(Date.now() / 1000));
     });
 
@@ -392,7 +396,7 @@ export const iceTimes =
 export const barnOwls: Add = (bench) =>
   bench.inServer((_, sql) => {
     sql.exec(
-      "INSERT INTO teams (id, name, label_color) VALUES ('barn-owls', ?, '#c9a66b')",
+      "INSERT INTO teams (id, name, label_color) VALUES ('barn-owls', ?, '#c23a2b') ON CONFLICT (id) DO UPDATE SET archived_at = NULL",
       typing.as("Barn Owls"),
     );
     sql.exec(
@@ -434,35 +438,54 @@ export const season: Add = async (bench) => {
   })(bench);
 };
 
+/** The drawings' clubs in their own colours. */
+const COLOURS: Record<string, string> = {
+  northshore: "#17976a",
+  "barn-owls": "#c23a2b",
+  "fog-hawks": "#2f86a6",
+  wolves: "#ff6a33",
+};
+const REAL_TEAMS = { "ice-owls": true, "barn-owls": true };
+/** A club's logo on its team; a club that is only an opponent gets a team kept for its sign. */
+function crest(sql: SqlStorage, id: string, png: string) {
+  sql.exec(
+    "INSERT OR IGNORE INTO logo_images (hash, bytes, content_type, created_at) VALUES (?, ?, 'image/png', 0)",
+    id,
+    Uint8Array.from(atob(png), (c) => c.charCodeAt(0)),
+  );
+  const name = id
+    .split("-")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+  sql.exec(
+    "INSERT OR IGNORE INTO teams (id, name, label_color, archived_at) VALUES (?, ?, ?, 1)",
+    id,
+    typing.as(name),
+    COLOURS[id] ?? "#7fd6f7",
+  );
+  sql.exec(
+    "UPDATE teams SET logo_source = 'upload', upload_image = ? WHERE id = ?",
+    id,
+    id,
+  );
+  // The preview answers the address of an opponent's logo with its crest, by its place in the list.
+  if (!(id in REAL_TEAMS))
+    sql.exec(
+      "UPDATE teams SET logo_emoji_id = ?, logo_emoji_name = 'crest' WHERE id = ?",
+      `1000000000000000${String(Object.keys(CRESTS).indexOf(id)).padStart(2, "0")}`,
+      id,
+    );
+  sql.exec(
+    "UPDATE games SET opponent_team_id = ? WHERE opponent = ?",
+    id,
+    typing.as(name),
+  );
+}
+
 /** The drawings' crests: ours and the Barn Owls' as their logos, and each opponent's on a team kept only for its sign. */
 export const crests: Add = (bench) =>
   bench.inServer((_, sql) => {
-    for (const [id, png] of Object.entries(CRESTS)) {
-      const name = id
-        .split("-")
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-        .join(" ");
-      sql.exec(
-        "INSERT OR IGNORE INTO logo_images (hash, bytes, content_type, created_at) VALUES (?, ?, 'image/png', 0)",
-        id,
-        Uint8Array.from(atob(png), (c) => c.charCodeAt(0)),
-      );
-      sql.exec(
-        "INSERT OR IGNORE INTO teams (id, name, label_color, archived_at) VALUES (?, ?, '#7fd6f7', 1)",
-        id,
-        typing.as(name),
-      );
-      sql.exec(
-        "UPDATE teams SET logo_source = 'upload', upload_image = ? WHERE id = ?",
-        id,
-        id,
-      );
-      sql.exec(
-        "UPDATE games SET opponent_team_id = ? WHERE opponent = ?",
-        id,
-        typing.as(name),
-      );
-    }
+    for (const [id, png] of Object.entries(CRESTS)) crest(sql, id, png);
   });
 
 /** Where the drawings' skaters play: Hollander, Germaine and Jonesy up front, Dolo on defense, Goldberg in goal. */

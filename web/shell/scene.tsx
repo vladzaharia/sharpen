@@ -11,6 +11,7 @@ import type { SceneName, SceneWords } from "../../src/copy";
 import { SCENE_ART } from "../../src/scene-art";
 import { SCENE_MARK, sceneMeasure } from "../../src/scene-page";
 import { FrameContext } from "./frame";
+import { useSaysNoSignal } from "./standing";
 
 type Engine = {
   mount(root: Element): void;
@@ -68,6 +69,7 @@ export function Scene({
   // The app's own bar and places stay and work around a scene that stands in its frame.
   const part = card || under;
   const framed = useContext(FrameContext) !== null && !part;
+  useSaysNoSignal(scene === "offline" && !part);
   const { n, m } = sceneMeasure(words.title);
   const heading = words.title.join(" ");
   useEffect(() => {

@@ -1,22 +1,22 @@
-import { ButtonBuilder } from "@discordjs/builders";
 import { counted, POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core } from "../core/module";
+import { teamLogoPath } from "../core/team-logos";
 import type { Thumb } from "../discord/parts";
-import { escapeMarkdown, webUrl, withoutEmoji } from "../discord-layout";
+import { escapeMarkdown, webUrl } from "../discord-layout";
 import {
+  componentEmoji,
   jerseyEmoji,
   lineEmoji,
   pairEmoji,
   positionEmoji,
   textEmoji,
 } from "../emojis";
-import { isSnowflake, type MessageRows } from "../protocol";
+import type { MessageRows } from "../protocol";
 import type { AnswerRow } from "./availability";
 import { IMAGE_EXTENSION, type ImageMime } from "./league/images";
 import { buildLineup, type LineupPlayer } from "./lineup";
 import { lineupRanks, POSITIONS, type Position } from "./positions";
 import { effectiveRank } from "./ranks";
-import { roomEntry } from "./rink/room-controls";
 import {
   openSlots,
   type Roster,
@@ -128,9 +128,18 @@ export function opponentLogoPaths(core: Core, games: readonly LogoGame[]) {
 export const opponentLogoPath = (core: Core, game: LogoGame) =>
   opponentLogoPaths(core, [game])(game);
 
-/** The opponent's logo as a card image; nothing until it is stored. */
+/** The opponent's logo as a card image, from the league or from its own team here; nothing until it is stored. */
 export function opponentImage(core: Core, game: CardGame): Thumb[] {
-  const path = opponentLogoPath(core, game);
+  const path =
+    opponentLogoPath(core, game) ??
+    teamLogoPath(
+      core.storage.sql
+        .exec<{ emoji: string | null }>(
+          "SELECT teams.logo_emoji_id AS emoji FROM games JOIN teams ON teams.id = games.opponent_team_id WHERE games.id = ?",
+          game.id,
+        )
+        .toArray()[0]?.emoji ?? null,
+    );
   return path ? [{ url: webUrl(path, ""), description: game.opponent }] : [];
 }
 
@@ -349,67 +358,25 @@ export function lineupRowFor(
   return lineupLines(mine, markPerson(core, game.team_id)).join("\n") || null;
 }
 
-const answerButton = (
-  gameId: string,
-  action: "in" | "maybe" | "out" | "note",
-  label: string,
-  style = 2,
-) =>
-  ({
-    type: 2,
-    style,
-    label,
-    custom_id: `tm:game:${gameId}:${action}`,
-  }) as const;
-
-/** In, Maybe, Out and Note in their fixed order; In alone is green. */
-export const answerRow = (gameId: string): MessageRows[number] => ({
-  type: 1,
-  components: [
-    answerButton(gameId, "in", "In", 3),
-    answerButton(gameId, "maybe", "Maybe"),
-    answerButton(gameId, "out", "Out"),
-    answerButton(gameId, "note", "Note"),
-  ],
-});
-
 export const positionsRow = (): MessageRows[number] => ({
   type: 1,
   components: [
-    { type: 2, style: 2, label: "Positions", custom_id: "tm:me:-:ranks" },
+    {
+      type: 2,
+      style: 2,
+      label: "Positions",
+      custom_id: "tm:me:-:ranks",
+      emoji: componentEmoji("positions"),
+    },
   ],
 });
 
 export const myGamesRow = (): MessageRows[number] => ({
   type: 1,
   components: [
-    { type: 2, style: 2, label: "My games", custom_id: "tm:me:-:my-games" },
+    { type: 2, style: 2, label: "Next", custom_id: "tm:me:-:my-games" },
   ],
 });
-
-/** The same entry on every game. Its presence never reveals whether the team made plans. */
-export function gameExtrasRows(
-  core: Core,
-  game: string | CardGame,
-): MessageRows {
-  const guildId = core.storage.kv.get<string>("guild-id");
-  if (!isSnowflake(guildId)) return [];
-  const gameId = typeof game === "string" ? game : game.id;
-  const open = new ButtonBuilder()
-    .setStyle(2)
-    .setLabel("Announcements & events")
-    .setCustomId(`tm:game:${gameId}:gameday:${guildId}`);
-  return [
-    {
-      type: 1,
-      components: [
-        // No emoji of the set means announcing, and the game day one is the Rally link's.
-        withoutEmoji(open.toJSON()),
-        ...(typeof game === "string" ? [] : roomEntry(game, guildId)),
-      ],
-    },
-  ];
-}
 
 /** The word for a game the league or a person called off. */
 export const calledOffWord = (game: Pick<CardGame, "status">) =>
