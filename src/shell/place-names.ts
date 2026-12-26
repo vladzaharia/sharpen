@@ -145,6 +145,12 @@ function known(app: Product, path: string, search: URLSearchParams) {
     // The team's credits stand at an address of Settings.
     if (page === "/team/settings" && of("tab") === "extra-usage")
       return "Team credits";
+    // Reviews are parts of the Training page.
+    if (
+      page === "/team/hone" &&
+      ["findings", "review", "players", "team", "film"].includes(of("section"))
+    )
+      return "Reviews";
     return (
       at(RALLY, page) ??
       (/^\/[^/]+$/.test(page) ? (at(TABS, of("tab")) ?? "Game") : undefined)

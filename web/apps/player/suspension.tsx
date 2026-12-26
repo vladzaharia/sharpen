@@ -32,7 +32,7 @@ const open = (row: OwnSuspension) => row.appealable && !row.appealSentOn;
 /** My rulings, and the one appeal I may record for each. */
 export function useSuspension(person: Read<PlayerMe>) {
   const { busy, write, reload } = useProfileWrite();
-  const blocked = useNeedsSignal("Recording an appeal needs a signal.");
+  const blocked = useNeedsSignal("Recording an appeal needs a signal");
   const [recording, setRecording] = useState<OwnSuspension | null>(null);
   const [failure, setFailure] = useState<Error | null>(null);
   const [fetching, setFetching] = useState(false);

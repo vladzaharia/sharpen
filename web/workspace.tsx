@@ -1217,8 +1217,7 @@ function WorkspaceScope() {
             }
             guild={guild}
             link={
-              search.kit === "bag" ||
-              search.kit === "rink" ||
+              sideName === "kit" ||
               (pathname === playerPaths.schedule &&
                 (/^trips(\.|$)/.test(search.preference ?? "") ||
                   (moduleOn(scope, "stick-puck") &&

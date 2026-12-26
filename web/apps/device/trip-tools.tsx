@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import {
   AlarmClock,
   Info,
@@ -18,7 +17,6 @@ import { rinkGuideFor } from "../../../src/core/rink-guides";
 import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
 import { sideOfRink } from "../../rinks/browse";
 import { mapDirections } from "../../rinks/navigation";
-import { playerPaths } from "../../routes";
 import { SideLink } from "../../shell/area";
 import { DetailsPlace } from "../../shell/place";
 import type { PlayerGameRow } from "../player/api";
@@ -124,18 +122,12 @@ export function Tools({
       : undefined;
   const direct = () => void run("directions", { plan: plan.id });
   const bag = (className: string, inside: ReactNode) => (
-    <Link
+    <SideLink
       className={className}
-      to={playerPaths.schedule}
-      search={(current) => ({
-        ...current,
-        preference: undefined,
-        trip: bagOf(plan),
-        kit: "bag",
-      })}
+      side={["kit/bag", bagOf(plan)].filter(Boolean).join("/")}
     >
       {inside}
-    </Link>
+    </SideLink>
   );
   const game = (words: string) =>
     gameId ? (
