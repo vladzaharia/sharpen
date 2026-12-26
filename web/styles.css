@@ -1306,20 +1306,6 @@
   .app-dock .scan-footer {
     flex: 1 1 100%;
   }
-  .scan-code {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.25rem 0.75rem;
-    margin: 0;
-    font-variant-numeric: tabular-nums;
-  }
-  .scan-code dt {
-    color: var(--muted);
-  }
-  .scan-code dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
   .work-choice {
     min-inline-size: 0;
     margin: 0;
