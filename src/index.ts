@@ -113,6 +113,7 @@ import { connectEquipment } from "./equipment-controls";
 import { fault } from "./fault";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
+import { withHomeWeek } from "./home-week.ts";
 import {
   aliasGuidesHost,
   authUrl,
@@ -253,7 +254,7 @@ function marketingPage(
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;");
   return hashedPage(
-    currentHomepage.html
+    withHomeWeek(currentHomepage.html)
       .replaceAll("{{install}}", install)
       .replaceAll("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
       .replaceAll("{{account-label}}", signedIn ? "My apps" : "Sign in"),
