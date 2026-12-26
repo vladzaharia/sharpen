@@ -55,9 +55,10 @@
   :root[data-worn]:not([data-volume="calm"])
     :is(
       .ui-stack__block:not([data-form="shut"])[data-paint="accent"],
-      /* A band keeps the app's own paint, so the header over one does too. */
+      /* A band keeps the app's own paint, and so does the picture of a page that
+         could not load, so the header over one does too. */
       .shell-header__side:where(
-        :not(:root:has(.ui-band[data-paint="accent"]) *)
+        :not(:root:has(:is(.ui-band[data-paint="accent"], .er[data-under])) *)
       )[data-paint="accent"],
       [data-dress]:not([data-form="shut"], [data-dress="trim"]),
       /* The header lies over a dressed surface at the head of the page. */
