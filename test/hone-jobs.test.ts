@@ -458,6 +458,21 @@ describe("Hone+ video admission", () => {
       });
     }));
 
+  it.each([Number.NaN, 1e9, -1801, "900", null, [900], { at: 900 }])(
+    "leaves out a crooked end of the film and keeps the review: %j",
+    (cut) =>
+      run(({ sql, reserve, begin, update }) => {
+        const q = reserve(own()).quote;
+        begin(q.jobId);
+        const done = complete(q);
+        Object.assign(done.result.coverage, { cut });
+        expect(update(q.jobId, done).state).toBe("complete");
+        const [job] = videoJobs(sql, "t");
+        expect(job).toMatchObject({ state: "complete" });
+        expect(job?.coverage).not.toHaveProperty("cut");
+      }),
+  );
+
   it("shows a job as waiting only while it waits", () =>
     run(({ sql, reserve, begin, update }) => {
       const { jobId } = reserve(own()).quote;
