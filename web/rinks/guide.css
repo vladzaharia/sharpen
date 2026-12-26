@@ -477,6 +477,8 @@
       .rinks-guide__way .button {
         flex: none;
         inline-size: 100%;
+        max-inline-size: none;
+        margin-inline: 0;
       }
       .rinks-guide__way > .rinks-guide__steps {
         grid-row: 1 / span 3;
