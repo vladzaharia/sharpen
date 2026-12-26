@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { APP_NAMES } from "../src/core/app-names.ts";
-import {
-  DOWNLOADS_URL,
-  FDROID_URL,
-  TESTFLIGHT,
-} from "../src/core/downloads.ts";
+import { DOWNLOADS_URL, TESTFLIGHT } from "../src/core/downloads.ts";
 import { publicUrl } from "../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
 import { ICE_OWLS, player, SUB_GOALIES } from "../src/review/cast.ts";
@@ -54,13 +50,12 @@ export async function checkDownloads(page, app) {
   assert.deepEqual(
     actions,
     [
-      ["iPhone TestFlight", TESTFLIGHT[app], "platform-mark--ios"],
+      ["iPhone", TESTFLIGHT[app], "platform-mark--ios"],
       [
-        "Android APK",
+        "Android",
         `${DOWNLOADS_URL}#${name.toLowerCase()}`,
         "platform-mark--android",
       ],
-      ["Android F-Droid", FDROID_URL, "platform-mark--fdroid"],
       ["Open in browser", publicUrl(`/apps/${app}`, CANONICAL_ORIGIN), null],
     ],
     `${name} downloads`,

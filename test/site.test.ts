@@ -19,14 +19,12 @@ const origin = "https://sharpen.example";
 
 const downloads = {
   player: {
-    TestFlight: "https://testflight.apple.com/join/kBH7vWuW",
-    APK: "https://vladzaharia.github.io/sharpen/#stride",
-    "F-Droid": "https://vladzaharia.github.io/sharpen/fdroid/repo/",
+    iPhone: "https://testflight.apple.com/join/kBH7vWuW",
+    Android: "https://vladzaharia.github.io/sharpen/#stride",
   },
   gameday: {
-    TestFlight: "https://testflight.apple.com/join/5sNtjwdU",
-    APK: "https://vladzaharia.github.io/sharpen/#rally",
-    "F-Droid": "https://vladzaharia.github.io/sharpen/fdroid/repo/",
+    iPhone: "https://testflight.apple.com/join/5sNtjwdU",
+    Android: "https://vladzaharia.github.io/sharpen/#rally",
   },
 };
 
@@ -192,19 +190,17 @@ describe("the marketing page at /", () => {
         expect(section).toContain(`data-gets="${name}"`);
         const links = section?.match(/<a [^>]*>[\s\S]*?<\/a>/g);
         for (const [label, platform] of [
-          ["TestFlight", "ios"],
-          ["APK", "android"],
-          ["F-Droid", "fdroid"],
+          ["iPhone", "ios"],
+          ["Android", "android"],
         ] as const) {
-          const device = platform === "ios" ? "iPhone" : "Android";
           const link = links?.find((a) =>
             a.includes(`href="${downloads[id][label]}"`),
           );
-          expect(link).toContain(`aria-label="${device} ${label}, ${name}"`);
+          expect(link).toContain(`aria-label="${label}, ${name}"`);
           expect(link).toContain(`data-out="${label}"`);
           expect(link).toContain(`platform-mark--${platform}"`);
           expect(link).toMatch(/<svg [^>]*aria-hidden="true"/);
-          expect(link?.replace(/<[^>]+>/g, "")).toBe(`${device} ${label}`);
+          expect(link?.replace(/<[^>]+>/g, "")).toBe(label);
         }
       }
       expect(section?.match(/<div><h3>/g)).toHaveLength(
