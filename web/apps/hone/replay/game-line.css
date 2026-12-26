@@ -2,17 +2,11 @@
   .hone-game-line__gamebar button:disabled {
     opacity: 0.36;
   }
-  .hone-game-line__gamebar-fan:is(.hone-room[data-off] *),
   .hone-game-line:is(.hone-room[data-off] *) {
     visibility: hidden;
   }
   .hone-game-line__gamebar:is(.hone-room[data-off] *) {
     opacity: 0.4;
-  }
-  @media (max-height: 500px) {
-    .hone-game-line__gamebar-fan:is(.hone-room[data-full] *) {
-      display: none;
-    }
   }
   @media (min-width: 68.75em) {
     .hone-game-line__gamebar:is(.hone-room[data-full] *) {
@@ -36,20 +30,6 @@
     height: 44px;
     --icon-size: 21px;
     --icon-fill: currentColor;
-  }
-  .hone-game-line__gamebar-fan {
-    position: absolute;
-    inset: 0 0 auto;
-    height: 13px;
-    background: var(--film-key);
-    --tip: calc(var(--in) + (100% - var(--in) - var(--out)) * var(--now, 0));
-    clip-path: polygon(
-      0 0,
-      calc(100% - var(--short, 0px)) 0,
-      calc(var(--tip) + 1.5px) 100%,
-      calc(var(--tip) - 1.5px) 100%
-    );
-    pointer-events: none;
   }
   .hone-game-line {
     position: relative;
@@ -192,9 +172,6 @@
     .hone-game-line__gamebar {
       height: 60px;
       padding-top: 14px;
-    }
-    .hone-game-line__gamebar-fan {
-      height: 17px;
     }
     .hone-game-line__goal {
       width: 7px;

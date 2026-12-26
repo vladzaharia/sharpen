@@ -9,6 +9,8 @@ export function setClubZone(next: string | undefined) {
   zone = next;
 }
 
+export const clubZone = () => zone ?? "America/Los_Angeles";
+
 export const clubDay = (at: number) => dayLabel(at, Date.now() / 1000, zone);
 
 export const clubDates = (starts: number[]) => recordingDates(starts, zone);

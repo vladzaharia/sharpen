@@ -36,7 +36,8 @@ vi.mock("./pictures", () => ({
   }),
 }));
 vi.mock("../surface.css?url", () => ({ default: "/surface.css" }));
-vi.mock("../../../../offline/signal", () => ({
+vi.mock("../../../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../../../offline/signal")>()),
   useSignal: () => ({ on: true }),
 }));
 vi.mock("../../../../shell/styles", () => ({ Styles: () => null }));
