@@ -1,7 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
 import { namesOf, numbersOf, spellingsOf } from "../people/facts";
-import { hiddenSql, leaguePrint } from "./league/hidden";
+import { hiddenSql, leaguePrint, showLinkedPlayer } from "./league/hidden";
 import type { PersonFacts } from "./list-people";
 
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
@@ -19,6 +19,7 @@ import {
   isStrongMatch,
   NAME_CLAIM,
   nameScore,
+  numbersToPick,
   playerTarget,
   type RosterRow,
   teamMembership,
@@ -586,6 +587,7 @@ export function playersView(
   const shownTargets = new Set(
     rows.flatMap((row) => row.suggestions.map((s) => s.ref)),
   );
+  const numberOf = numbersToPick(sql);
   for (const [target, rowsOf] of onRoster) {
     if (holderOf.has(target) || shownTargets.has(target)) continue;
     const first = rowsOf[0] as RosterRow;
@@ -594,6 +596,7 @@ export function playersView(
     const own = rowsOf.find((r) => mine.has(r.team_id));
     const player = {
       ...leaguePlayer(target),
+      number: numberOf(!who.access.manager && own ? own : first),
       ...(!who.access.manager && own
         ? { teamId: own.team_id, leagueTeam: own.league_team }
         : {}),
@@ -602,7 +605,7 @@ export function playersView(
       key: `league:${target}`,
       personId: null,
       name: first.name,
-      number: first.roster_number,
+      number: first.roster_number || player.number,
       discord: null,
       links: [{ ...player, conflict: null }],
       suggestions: [],
@@ -1290,6 +1293,7 @@ export function applyPlayerAction(
           : []),
       );
       link(sql, item.personId, target, actorId, now);
+      showLinkedPlayer(sql, item.personId, leagueRef("player-league", target));
       confirmed++;
     }
     if (

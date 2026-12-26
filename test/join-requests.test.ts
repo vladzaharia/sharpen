@@ -25,6 +25,7 @@ import {
 import type { Core } from "../src/core/module";
 import type { Actor } from "../src/settings";
 import { joinMessage } from "../src/team/join-post";
+import { hideLeaguePlayer } from "../src/team/league/hidden";
 import { removable, removeManualPlayer } from "../src/team/manual-player";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
@@ -444,6 +445,14 @@ describe("answering", () => {
       sql.exec(
         "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('mgr', 'khl', '1', '12', 'test', 0)",
       );
+      sql.exec(
+        "UPDATE league_roster SET roster_number = '19' WHERE player_ref = '11'",
+      );
+      hideLeaguePlayer(sql, {
+        provider: "khl",
+        leagueRef: "1",
+        playerRef: "11",
+      });
     });
     await ask();
     const id = await requestId();
@@ -454,7 +463,7 @@ describe("answering", () => {
           {
             roster: [
               { ref: "khl:1:10", name: "Sam Hall" },
-              { ref: "khl:1:11", name: "Sam Hall" },
+              { ref: "khl:1:11", name: "Player", number: "19" },
             ],
           },
         ],
@@ -488,6 +497,11 @@ describe("answering", () => {
           .toArray(),
       ),
     ).toEqual([{ player_ref: "11" }]);
+    expect(
+      await inServer((sql) =>
+        sql.exec("SELECT hidden FROM forgotten_league_players").toArray(),
+      ),
+    ).toEqual([{ hidden: 0 }]);
   });
 
   it("holds a blocked person's request, in either direction, while it looks sent", async () => {

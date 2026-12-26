@@ -21,6 +21,22 @@ export function hideLeaguePlayer(
   );
 }
 
+/** A Captain or a manager linked this player to somebody. Shown again only for a person with their own Discord account. */
+export function showLinkedPlayer(
+  sql: Sql,
+  personId: string,
+  key: { provider: string; league: string; player: string },
+) {
+  sql.exec(
+    `UPDATE forgotten_league_players SET hidden = 0 WHERE provider = ? AND league_ref = ? AND player_ref = ?
+       AND EXISTS (SELECT 1 FROM profiles WHERE person_id = ?)`,
+    key.provider,
+    key.league,
+    key.player,
+    personId,
+  );
+}
+
 /** The same question inside a query: each argument is a column or a parameter, always qualified. */
 export const hiddenSql = (
   provider: string,

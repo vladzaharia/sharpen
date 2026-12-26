@@ -1,5 +1,5 @@
 /** A fact about a person has one answer, worked out here for every screen and message. */
-import { leaguePrint } from "../team/league/hidden";
+import { HIDDEN_PLAYER, hiddenSql } from "../team/league/hidden";
 import { currentRoster } from "../team/league/matching";
 import { sourceOf } from "../team/league/sources";
 
@@ -275,7 +275,8 @@ function leagueSpellings(sql: Sql, only: 1 | null, ids: string) {
       player_ref: string;
       name: string;
     }>(
-      `SELECT l.person_id, l.provider, l.league_ref, l.player_ref, p.name FROM player_league_links l
+      `SELECT l.person_id, l.provider, l.league_ref, l.player_ref,
+             CASE WHEN ${hiddenSql("l.provider", "l.league_ref", "l.player_ref")} THEN '${HIDDEN_PLAYER}' ELSE p.name END AS name FROM player_league_links l
            JOIN league_players p ON p.provider = l.provider AND p.league_ref = l.league_ref AND p.player_ref = l.player_ref
            WHERE l.conflict IS NULL AND (? IS NULL OR l.person_id IN (SELECT value FROM json_each(?)))
            ORDER BY l.confirmed_at DESC, l.player_ref`,
@@ -284,14 +285,6 @@ function leagueSpellings(sql: Sql, only: 1 | null, ids: string) {
     )
     .toArray();
   if (!links.length) return links;
-  const print = leaguePrint(sql);
-  for (const row of links)
-    row.name = print(
-      row.provider,
-      row.league_ref,
-      row.player_ref,
-      row.name,
-    ).name;
   const current = new Set(
     currentRoster(sql).map((row) =>
       JSON.stringify([row.provider, row.league_ref, row.player_ref]),

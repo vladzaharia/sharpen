@@ -15,7 +15,7 @@ import { lookAt } from "../src/person-removal/look";
 import { continueRemovals } from "../src/person-removal/outside";
 import { removePerson } from "../src/person-removal/store";
 import { currentRoster } from "../src/team/league/matching";
-import { applyPlayerAction } from "../src/team/players";
+import { applyPlayerAction, playersView } from "../src/team/players";
 import { gameStats } from "../src/team/stats";
 import { namespace } from "./helpers";
 import { signedIn } from "./session";
@@ -579,5 +579,61 @@ describe("the league tick", () => {
         sql.exec("SELECT 1 FROM people WHERE name='Player'").toArray(),
       ).toEqual([]);
     });
+  });
+
+  /** A manager reads the list and links the hidden player to `person`. */
+  const linkTo = (id: string, person: string) =>
+    inside(id, ({ sql }) => {
+      const who = {
+        actorId: OPERATOR,
+        access: { manager: true },
+        teams: () => ["blue"],
+        rank: () => "captain",
+      } as unknown as Parameters<typeof applyPlayerAction>[0]["who"];
+      const row = () =>
+        playersView(sql, who)?.players.find(
+          (one) => one.key === "league:khl:L1:9",
+        );
+      expect(row()).toMatchObject({
+        name: "Player",
+        number: "47",
+        leagueTeams: ["blue"],
+        links: [{ name: "Player", number: "47", teamId: "blue" }],
+      });
+      expect(JSON.stringify(currentRoster(sql))).not.toContain("47");
+      applyPlayerAction(
+        { sql, who, now: 2000 },
+        {
+          action: "player-link",
+          items: [{ personId: person, targetRef: "khl:L1:9" }],
+        },
+      );
+      expect(row()).toBeUndefined();
+      return currentRoster(sql)[0];
+    });
+  it("shows the league player again once linked to somebody with an account", async () => {
+    const id = await press(true);
+    expect(await linkTo(id, MATE)).toMatchObject({
+      name: NAME,
+      roster_number: "47",
+    });
+    await league(id);
+    expect((await shown(id)).roster).toContain(NAME);
+  });
+  it("keeps the league player hidden when linked to a typed name", async () => {
+    const id = await press(true);
+    await inside(id, ({ sql }) => {
+      sql.exec("INSERT INTO people (id,name) VALUES ('typed','Walk')");
+      sql.exec(
+        "INSERT INTO team_players (team_id,person_id,added_by,added_at) VALUES ('blue','typed',?,1)",
+        OTHER,
+      );
+    });
+    expect(await linkTo(id, "typed")).toMatchObject({
+      name: "Player",
+      roster_number: "",
+    });
+    const after = await shown(id);
+    expect(after.roster + after.result).not.toContain(NAME);
   });
 });
