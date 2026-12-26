@@ -264,7 +264,6 @@ function Teams({
           sources={history.data}
           sync={sync}
           action={action}
-          upload={upload}
         />
       ) : (
         <EmptyPage

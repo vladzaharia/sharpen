@@ -164,14 +164,51 @@ describe("error pages", () => {
     }
   });
 
-  it("leads a lost reader of the guides back to them, then to My apps", async () => {
-    const html = await (
-      await SELF.fetch("https://guides.sharpen.here/docs/nowhere", {
-        headers: browser,
-      })
+  it.each([
+    [`${ORIGIN}/nowhere`, "Page not", "https://sharpen.here/", "Home"],
+    [
+      "https://guides.sharpen.here/docs/nowhere",
+      "Page not",
+      "https://guides.sharpen.here/",
+      "All guides",
+    ],
+    [
+      "https://rinks.sharpen.here/nowhere",
+      "Rink not",
+      "https://rinks.sharpen.here/",
+      "All rinks",
+    ],
+    [
+      `${ORIGIN}/rinks/%3Cb%3Enowhere`,
+      "Rink not",
+      "https://rinks.sharpen.here/",
+      "All rinks",
+    ],
+  ])(
+    "leads a lost visitor of %s to the front of the host",
+    async (url, title, href, label) => {
+      const html = await onePage(
+        await SELF.fetch(url, { headers: browser }),
+        404,
+        "missing",
+      );
+      expect(html).toContain(title);
+      expect(html).toContain(`<a class="er__btn" href="${href}">${label}</a>`);
+      // Nothing from the address is in the page.
+      expect(html).not.toContain("nowhere");
+    },
+  );
+
+  it("offers an app's own front to somebody lost in it", async () => {
+    const html = await accessError(
+      "missing",
+      404,
+      undefined,
+      undefined,
+      "https://stride.sharpen.here",
     ).text();
     expect(html).toContain(
-      '<a class="er__btn" href="https://guides.sharpen.here/">Guides</a><div class="er__more"><a href="https://sharpen.here/">My apps</a>',
+      '<a class="er__btn" href="https://stride.sharpen.here/">Stride</a><div class="er__more"><a href="https://home.sharpen.here/">My apps</a>',
     );
   });
 

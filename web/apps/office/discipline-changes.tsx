@@ -15,9 +15,8 @@ import {
   LIFT_SUSPENSION,
   USE_LEAGUE,
 } from "../../../src/copy";
-import { today } from "../../../src/core/game-clock";
+import { dayOfDate as day, today } from "../../../src/core/game-clock";
 import { PersonField } from "../../shell/pick-person";
-import { dateLabel as day } from "../../team/format";
 import {
   type Action,
   type Held,

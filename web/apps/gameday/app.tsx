@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Outlet,
+  useLocation,
   useParams,
   useRouter,
   useSearch,
@@ -17,8 +18,9 @@ import { RallyAccount } from "../../shell/account/rally";
 import { useTourTeam } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppFrame, PageTells, usePageFacts } from "../frame";
+import { noticesSide } from "./alerts-sheet";
 import { calendarLink } from "./calendar-search";
-import { playersQuery, useHome, useToday } from "./data";
+import { useHome, useToday } from "./data";
 import { dayWord, timeParts, titleOf } from "./day/words";
 import { useFound } from "./found";
 import { goalieMissing } from "./jobs";
@@ -39,6 +41,7 @@ export function RallyFrame() {
   const router = useRouter();
   const current = useSearch({ strict: false });
   const { view, gameId } = useParams({ strict: false });
+  const pathname = useLocation({ select: (location) => location.pathname });
   const { facts, tell } = usePageFacts();
   const [told, setTold] = useState<RallyTold>({});
   const [add] = useState(
@@ -204,7 +207,8 @@ export function RallyFrame() {
   return (
     <AppFrame
       app="gameday"
-      sides={rallySides}
+      // The notices are the page's own, and only the home page and a game's have them.
+      sides={view ? rallySides : { ...rallySides, ...noticesSide(pathname) }}
       level={level}
       entries={entries}
       answers={answers}

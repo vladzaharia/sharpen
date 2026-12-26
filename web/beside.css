@@ -1,0 +1,228 @@
+/* The pages beside the guides: terms, privacy, SharpenBot, emojis. Read after docs.css. */
+
+/* ---------- Head: the mark, or some of the emojis, stands where the title ends ---------- */
+.stamp38 {
+  display: none;
+}
+@media (min-width: 1100px) {
+  .top38--beside {
+    position: relative;
+  }
+  /* The title leaves the last third to the mark, however tall the window is. */
+  .top38--beside .big {
+    --wide: calc(var(--w) * 0.66);
+  }
+  .stamp38 {
+    --stamp-cut: #fff;
+    position: absolute;
+    inset: 0 var(--side) var(--rise) auto;
+    display: flex;
+    align-items: center;
+    gap: 1.6cqi;
+    transform: skewY(var(--cut));
+    transform-origin: 100% 50%;
+  }
+  .stamp38 .mark {
+    width: auto;
+    height: min(18cqi, 84%);
+  }
+  .stamp38 img {
+    width: 9cqi;
+    max-width: 128px;
+    height: auto;
+  }
+  .stamp38--emos {
+    padding-top: 28px;
+  }
+}
+
+/* ---------- One long page, without the list of guides ---------- */
+.foot-bar--one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------- Emojis ---------- */
+.find__clear {
+  position: absolute;
+  inset: 0 2px 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  --icon-size: 20px;
+  --icon-stroke: 2.5;
+}
+.find__clear[hidden] {
+  display: none;
+}
+.gallery .find__box .input {
+  padding-inline-end: 48px;
+}
+.gallery .find__box .input:placeholder-shown {
+  padding-inline-end: 8px;
+}
+.gallery .nohits {
+  padding-block: 44px 28px;
+}
+.gallery .nohits > svg {
+  width: 116px;
+  height: 116px;
+  stroke-width: 1.8;
+  color: var(--accent);
+}
+.gallery .nohits p {
+  font: 900 2.25rem / 0.95 var(--heading);
+  font-stretch: 66%;
+  word-spacing: 0.05em;
+}
+#emoji-grid {
+  display: grid;
+  gap: 40px;
+  margin-top: 26px;
+}
+.emos__head {
+  padding: 13px 40px 11px 18px;
+  background: var(--paint);
+  color: var(--paint-ink);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
+  font: 900 2.25rem / 0.9 var(--heading);
+  font-stretch: 62%;
+  word-spacing: 0.05em;
+}
+.gallery .gallery__bar {
+  grid-template-columns: minmax(0, 1fr) clamp(92px, 27cqi, 200px);
+}
+.gallery .gallery__bar .find__box {
+  grid-column: auto;
+}
+.gallery .emos {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 16px 12px;
+  margin-top: 14px;
+}
+.gallery .emos code {
+  font: 650 0.8125rem / 1.25 var(--body);
+}
+.emos li {
+  position: relative;
+  cursor: pointer;
+}
+.emos .is-wait {
+  cursor: default;
+}
+.emos__art {
+  height: 112px;
+}
+.emos__art > * {
+  transition: transform 0.16s ease-out;
+}
+.emos li > div {
+  position: absolute;
+  inset: 62px 0 auto;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease-out;
+}
+.emos li > div {
+  gap: 4px;
+}
+.emos li > div .btn {
+  padding-inline: 7px;
+  background: #3a4348;
+}
+/* The buttons take the foot of the picture, which makes room for them: nothing around it moves. */
+.emos li:is(:focus-within, .is-open) > div {
+  opacity: 1;
+  pointer-events: auto;
+}
+.emos li:is(:focus-within, .is-open) .emos__art > * {
+  transform: translateY(-25px) scale(0.66);
+}
+@media (hover: hover) {
+  .emos li:hover > div {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .emos li:hover .emos__art > * {
+    transform: translateY(-25px) scale(0.66);
+  }
+}
+/* Four small ones in a row on a phone. The buttons of one lie over what is under it. */
+@container main (max-width: 47.99rem) {
+  .gallery .emos {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px 6px;
+  }
+  .gallery .emos li {
+    gap: 5px;
+  }
+  .emos__art {
+    height: 68px;
+  }
+  .emos__art img {
+    width: 44px;
+    height: 44px;
+  }
+  .gallery .emos code {
+    font-size: 0.75rem;
+  }
+  .gallery .emos li > div {
+    inset: 62px auto auto 50%;
+    z-index: 2;
+    padding: 4px;
+    background: #000;
+    translate: -50% 0;
+  }
+  .gallery .emos li:nth-child(4n + 1) > div {
+    left: 0;
+    translate: 0 0;
+  }
+  .gallery .emos li:nth-child(4n) > div {
+    right: 0;
+    left: auto;
+    translate: 0 0;
+  }
+  .gallery .emos li:is(:hover, :focus-within, .is-open) .emos__art {
+    background: #3a4348;
+  }
+  .gallery .emos li:is(:hover, :focus-within, .is-open) .emos__art > * {
+    transform: none;
+  }
+}
+/* "Copied" is the wider word: it holds the button's width from the start. */
+.emos__copy > span {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  --icon-size: 16px;
+}
+.emos .emos__copy {
+  display: grid;
+  place-items: center;
+}
+.emos__copy > :last-child,
+.emos__copy.is-done > :first-child {
+  visibility: hidden;
+}
+.emos__copy.is-done > :last-child {
+  visibility: visible;
+}
+@media (scripting: none) {
+  #emoji-grid {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .emos__art > *,
+  .emos li > div {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .emos__head {
+    padding-inline: 0;
+    clip-path: none;
+  }
+}

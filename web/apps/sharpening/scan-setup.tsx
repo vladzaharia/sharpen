@@ -139,7 +139,7 @@ export function Scanner() {
   const known =
     !embedded && canRetainWork(events.error) ? events.data : undefined;
   if (!known) {
-    if (embedded && (code || search.scan))
+    if (embedded && (code || search.scan || search.side === "find"))
       return (
         <BenchState
           name="Scan label"
@@ -541,11 +541,15 @@ function WorkSurface({
   if (error && !event) return <FailedBench error={error} retry={refresh} />;
   if (!target || unavailable) {
     // With no session to stand at, the bar's Scan is for a Walk-in.
-    if (!directCode && !unavailable && !walkIn && search.scan)
+    const wanted = search.scan ?? (search.side === "find" ? "find" : undefined);
+    if (!directCode && !unavailable && !walkIn && wanted)
       return (
         <Navigate
           to={grindPaths.walkIn}
-          search={scopedSearch(search, guild, { scan: search.scan })}
+          search={scopedSearch(search, guild, {
+            scan: wanted,
+            side: undefined,
+          })}
           replace
         />
       );

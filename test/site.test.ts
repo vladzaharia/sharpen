@@ -19,14 +19,12 @@ const origin = "https://sharpen.example";
 
 const downloads = {
   player: {
-    TestFlight: "https://testflight.apple.com/join/kBH7vWuW",
-    APK: "https://vladzaharia.github.io/sharpen/#stride",
-    "F-Droid": "https://vladzaharia.github.io/sharpen/fdroid/repo/",
+    iPhone: "https://testflight.apple.com/join/kBH7vWuW",
+    Android: "https://vladzaharia.github.io/sharpen/#stride",
   },
   gameday: {
-    TestFlight: "https://testflight.apple.com/join/5sNtjwdU",
-    APK: "https://vladzaharia.github.io/sharpen/#rally",
-    "F-Droid": "https://vladzaharia.github.io/sharpen/fdroid/repo/",
+    iPhone: "https://testflight.apple.com/join/5sNtjwdU",
+    Android: "https://vladzaharia.github.io/sharpen/#rally",
   },
 };
 
@@ -47,6 +45,23 @@ describe("the marketing page at /", () => {
     }
   });
 
+  it("opens each guide at the part a link names", async () => {
+    const html = await (await SELF.fetch(`${origin}/`)).text();
+    const parts = new Set(
+      [...html.matchAll(/\shref="(\/docs\/[^"#]*#[^"]+)"/g)].map(
+        ([, link]) => link ?? "",
+      ),
+    );
+    expect(parts).toContain("/docs/player/games#locker-room");
+    const missing: string[] = [];
+    for (const link of parts) {
+      const [path, id] = link.split("#");
+      const guide = await (await SELF.fetch(`${origin}${path}`)).text();
+      if (!guide.includes(` id="${id}"`)) missing.push(link);
+    }
+    expect(missing).toEqual([]);
+  });
+
   it("offers signed-out visitors the install links without loading third-party content", async () => {
     const response = await SELF.fetch(`${origin}/`);
     expect(response.status).toBe(200);
@@ -64,7 +79,7 @@ describe("the marketing page at /", () => {
       `rel="canonical" href="${publicUrl("/", CANONICAL_ORIGIN)}"`,
     );
     const install = installUrl("100000000000000001").replaceAll("&", "&amp;");
-    expect(html.split(`href="${install}"`).length - 1).toBe(5);
+    expect(html.split(`href="${install}"`).length - 1).toBe(4);
     expect(html).not.toContain('href="#"');
     expect(html).not.toContain("{{");
     expect(html).toContain('href="/signin"');
@@ -86,11 +101,11 @@ describe("the marketing page at /", () => {
       [...html.matchAll(/ data-scene="([a-z]+)"/g)].map(([, name]) => name),
     ).toEqual([
       ...["bench", "week", "phone", "bin", "locker", "board"],
-      ...["net", "faceoff", "zam", "sharpener", "setup", "rink"],
+      ...["net", "faceoff", "zam", "sharpener", "setup"],
     ]);
     expect(
       html.match(/class="moves" role="group" aria-label="[^"]+"/g),
-    ).toHaveLength(12);
+    ).toHaveLength(11);
     expect(html).toContain('<span class="vh">10</span>');
     expect(html).toContain("<span>of 12 skaters</span>");
     // Old addresses still have somewhere to land.
@@ -169,7 +184,7 @@ describe("the marketing page at /", () => {
     const apps = {
       player: ["player/app", "Players"],
       gameday: ["captain", "Captains and Alternates"],
-      sharpening: ["player/sharpeners", "Sharpeners"],
+      sharpening: ["sharpeners", "Sharpeners"],
       dashboard: ["admin", "Managers"],
     } as const;
     for (const id of Object.keys(apps) as (keyof typeof apps)[]) {
@@ -192,14 +207,13 @@ describe("the marketing page at /", () => {
         expect(section).toContain(`data-gets="${name}"`);
         const links = section?.match(/<a [^>]*>[\s\S]*?<\/a>/g);
         for (const [label, platform] of [
-          ["TestFlight", "ios"],
-          ["APK", "android"],
-          ["F-Droid", "fdroid"],
+          ["iPhone", "ios"],
+          ["Android", "android"],
         ] as const) {
           const link = links?.find((a) =>
             a.includes(`href="${downloads[id][label]}"`),
           );
-          expect(link).toContain(`aria-label="${name} on ${label}"`);
+          expect(link).toContain(`aria-label="${label}, ${name}"`);
           expect(link).toContain(`data-out="${label}"`);
           expect(link).toContain(`platform-mark--${platform}"`);
           expect(link).toMatch(/<svg [^>]*aria-hidden="true"/);
@@ -216,7 +230,7 @@ describe("the marketing page at /", () => {
     )?.[0];
     expect(lineup).toContain('id="hone"');
     expect(lineup).toContain(
-      'href="https://guides.sharpen.here/captain/game-day">Hone can suggest a lineup</a>',
+      'href="https://guides.sharpen.here/captain/lineups#hone">Hone can suggest a lineup</a>',
     );
     expect(html).not.toMatch(/Hone\s*(\+|Plus)|hone-plus/i);
     const destinations = [...html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)].map(
@@ -228,6 +242,7 @@ describe("the marketing page at /", () => {
         "auth.sharpen.here",
         "discord.com",
         "guides.sharpen.here",
+        "rally.sharpen.here",
         "rinks.sharpen.here",
         "sharpen.here",
         "stride.sharpen.here",
@@ -252,8 +267,8 @@ describe("the marketing page at /", () => {
     });
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain('href="/apps?from=app">My apps</a>');
-    expect(html).toContain('href="/apps?from=app"><span>My apps</span></a>');
+    // Once in the bar and once in its menu.
+    expect(html.split('href="/apps?from=app">My apps</a>')).toHaveLength(3);
     expect(html).not.toContain("{{");
     expect(html).toContain('id="rally"');
   });

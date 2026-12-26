@@ -14,6 +14,7 @@ import { roomDestination, roomMarker, sheetDestination } from "./maps/rooms";
 import {
   chosenSite,
   type GuideNavigation,
+  placeIn,
   travelMode,
   tripFor,
 } from "./navigation";
@@ -145,21 +146,23 @@ export function useWay({
   navigation: GuideNavigation;
 }) {
   const { id } = guide;
-  const { section, topic, show } = navigation;
-  const arrival = section === "arrival";
-  const [selected, setSelected] = useState<string>();
+  const { section, topic, show, choose } = navigation;
+  // Links from before 2027 say "arrival".
+  const arrival = section === "getting-here" || section === "arrival";
+  const first = firstStop(guide, survey, sheet, room);
+  const asked = arrival ? undefined : placeIn(survey, navigation.place);
+  // The room of a game is where the guide opens, and no address names it.
+  const selected = room && asked === first ? undefined : asked;
   const [layer, setLayer] = useState<Layer>();
   const [door, setDoor] = useState<string>(survey.doors[0]);
   const [kept, setKept] = useState(() => tripFor(survey, topic));
-  // The room of a game came or changed: the way goes there.
-  const [label, setLabel] = useState(room?.label);
-  if (label !== room?.label) {
-    setLabel(room?.label);
-    setSelected(undefined);
+  const dest = selected ?? first;
+  // Another place, or Back from one: the plan shows the level it is on.
+  const [seen, setSeen] = useState(dest);
+  if (seen !== dest) {
+    setSeen(dest);
     setLayer(undefined);
   }
-  const first = firstStop(guide, survey, sheet, room);
-  const dest = selected ?? first;
   const place = stopAt(survey.places, dest);
   const { mode, site } = arrival ? tripFor(survey, topic) : kept;
   const trip = stopAt(survey.trips, site);
@@ -173,16 +176,19 @@ export function useWay({
     const to = stopAt(survey.trips, next);
     setKept({ mode: by, site: next });
     setDoor(to.entrance);
-    show("arrival", `${by}.${next}`);
+    show("getting-here", `${by}.${next}`);
   }
   function inside(at?: string) {
     if (arrival) {
       setKept({ mode, site });
       setDoor(at ?? trip.entrance);
       show("map");
-    } else if (at) setDoor(at);
+    } else {
+      if (at) setDoor(at);
+      if (section) show("map");
+      else choose();
+    }
     setLayer(undefined);
-    setSelected(undefined);
   }
   function pick(key: string) {
     if (key.startsWith("@")) return visit(key.slice(1));
@@ -196,10 +202,11 @@ export function useWay({
     if (arrival) {
       setKept({ mode, site });
       setDoor(trip.entrance);
-      show("map");
     }
     setLayer(undefined);
-    setSelected(next === first && room ? undefined : next);
+    if (next !== first || !room) choose(next);
+    else if (section) show("map");
+    else choose();
   }
   return {
     id,
@@ -240,7 +247,7 @@ export function useWay({
         (from === survey.doors[1] ? survey.doors[0] : survey.doors[1]) ??
           survey.doors[0],
       ),
-    choose: (by: TravelMode) => visit(chosenSite(by, survey), by),
+    travel: (by: TravelMode) => visit(chosenSite(by, survey), by),
     /** The ways here of the same kind, where there are several. */
     trips: tripChoices(survey, mode),
     arrive: () => visit(kept.site, kept.mode),
@@ -248,7 +255,7 @@ export function useWay({
     inside,
     pick,
     room() {
-      setSelected(undefined);
+      choose();
       setLayer(undefined);
     },
   };

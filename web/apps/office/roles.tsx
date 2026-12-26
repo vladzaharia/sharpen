@@ -222,19 +222,14 @@ function RoleChoice({
       unsaved={changed}
       refusal={!stale && write.error?.message}
       footer={
-        <>
-          <Button onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            working={busy}
-            disabled={busy || stale || removed || !changed}
-            onClick={() => void save()}
-          >
-            Save
-          </Button>
-        </>
+        <Button
+          variant="primary"
+          working={busy}
+          disabled={busy || stale || removed || !changed}
+          onClick={() => void save()}
+        >
+          Save
+        </Button>
       }
     >
       {stale && (

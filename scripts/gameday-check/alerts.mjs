@@ -116,6 +116,16 @@ export async function run(h, size) {
     await t.page.getByText("League Win 4–3 · Ours Loss 3–4").waitFor();
     await noOverflow(t, "alerts sheet");
     await shot(t, "alerts-sheet");
+    // The address keeps the notices: a reload brings them back over the same page, and
+    // closing them leaves the page as it was.
+    await t.page.waitForURL(/[?&]side=notices/);
+    await t.page.reload();
+    await item(t, "Post failed").waitFor();
+    await sheet(t).getByRole("button", { name: "Close" }).click();
+    await sheet(t).waitFor({ state: "detached" });
+    assert.doesNotMatch(t.page.url(), /side=/);
+    await seat.waitFor();
+    await bell(t).click();
     // Try again sends the post again; the alert stays as a receipt of the same height.
     const post = item(t, "Post failed");
     const before = await height(post);
@@ -173,6 +183,35 @@ export async function run(h, size) {
       .and(t.page.getByRole("button", { name: "Notices, 1 new" }))
       .waitFor({ timeout: 20_000 });
     assert.deepEqual(await kim.boundingBox(), box, "sweater moved");
+    await t.context.close();
+  }
+  {
+    // An answer with a form of its own takes the place of the notices, and stays.
+    const t = await open(size, (s) => {
+      s.games = [
+        lineupGame({
+          reviews: [
+            {
+              id: "d1",
+              personId: "p2",
+              name: "Sam Ray",
+              minimum: 2,
+              openEnded: false,
+              version: 1,
+            },
+          ],
+        }),
+      ];
+    });
+    await t.page.goto(`${url("/g1")}&tab=roll`);
+    await bell(t).click();
+    await sheet(t).getByRole("button", { name: "Add suspension" }).click();
+    const form = layer(t, "Add suspension");
+    await form.locator("#review-form").waitFor();
+    await sheet(t).waitFor({ state: "detached" });
+    assert.doesNotMatch(t.page.url(), /side=/);
+    await form.getByRole("button", { name: "Close" }).click();
+    await form.waitFor({ state: "detached" });
     await t.context.close();
   }
   {

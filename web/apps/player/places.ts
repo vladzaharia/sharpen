@@ -204,15 +204,20 @@ export function stridePlaces(
       "sharpening hollow slot reserve book request",
     );
   if (now.phone) {
-    const kit = (kind: string) => link(playerPaths.schedule, { kit: kind });
     add(
       "ice",
       signFor("equipment"),
       "Pack my bag",
-      kit("bag"),
+      "?side=kit/bag",
       "gear checklist",
     );
-    add("ice", signFor("rinks"), "At the rink", kit("rink"), "locker room");
+    add(
+      "ice",
+      signFor("rinks"),
+      "At the rink",
+      "?side=kit/rink",
+      "locker room",
+    );
   }
   if (now.team || now.ice)
     add(

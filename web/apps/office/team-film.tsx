@@ -250,7 +250,7 @@ export function HonePlus({
           <small>{filmAutoCost()}</small>
         </div>
       )}
-      <ExternalLink href={appHref("/docs/hone+/manager")}>
+      <ExternalLink href={appHref("/docs/hone+#turn-it-on")}>
         Hone+ guide
       </ExternalLink>
       {on && !blocked && <Film guild={guild} team={team} />}
@@ -299,7 +299,7 @@ function Used({ usage }: { usage: VideoUsage }) {
         !sources && (
           <Notice tone="warning">
             <TriangleAlert size={18} aria-hidden />
-            No video sources available
+            No video sources
           </Notice>
         )
       )}

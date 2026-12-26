@@ -43,6 +43,7 @@ import { grindPlaces } from "./places";
 import receiptStyles from "./receipt.css?url";
 import lifeStyles from "./ring-life.css?url";
 import scanStyles from "./scan.css?url";
+import { grindSides } from "./sides";
 import { cutWords } from "./stock-parts";
 import { GrindPlans } from "./work-tours";
 
@@ -142,6 +143,7 @@ export function GrindFrame() {
   // Discord's own parameters stay with every link inside its window.
   const kept = JSON.stringify(scopedSearch(search, guild));
   const posts = !embedded && officeAccess(scope).sharpening;
+  const atBench = pathname === routePaths.scan;
   const { entries, bar } = useMemo(
     () =>
       grindPlaces(
@@ -149,9 +151,9 @@ export function GrindFrame() {
           path +
           router.options.stringifySearch({ ...JSON.parse(kept), ...values }),
         bench?.event,
-        { posts, account: !embedded },
+        { posts, account: !embedded, atBench },
       ),
-    [kept, router, bench?.event, posts],
+    [kept, router, bench?.event, posts, atBench],
   );
   const on = moduleOn(scope, "sharpening");
   // One small read for what no page at hand says. Every save of the server reads it again.
@@ -208,6 +210,7 @@ export function GrindFrame() {
     <AppFrame
       app="sharpening"
       level={undefined}
+      sides={grindSides}
       entries={
         on
           ? entries.map((entry) =>

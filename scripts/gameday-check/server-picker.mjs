@@ -182,7 +182,7 @@ export async function run(h, size) {
     await openClubs(page, "Pacific Hockey");
     failure = 403;
     await awayButton.click();
-    await dialog.getByText("No teams available.").waitFor();
+    await dialog.getByText("No teams").waitFor();
     assert.equal(await team("Cedar Rapids").count(), 0);
     await button("Back to Switch club").click();
     failure = 503;

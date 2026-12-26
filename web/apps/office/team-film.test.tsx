@@ -129,7 +129,7 @@ describe("Front Office team analysis", () => {
       livebarn: false,
       remaining: { footageMinutes: 0, downloads: 0, downloadMinutes: 0 },
     });
-    expect(exhausted).toContain("No video sources available");
+    expect(exhausted).toContain("No video sources");
     expect(exhausted).toContain("blocks</dt><dd>4<");
     expect(exhausted).toContain("120 min");
   });

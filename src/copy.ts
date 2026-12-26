@@ -2,7 +2,12 @@ import type { Temporal } from "@js-temporal/polyfill";
 /** Shared wording for the web client and the Discord messages. */
 
 import { APP_NAMES } from "./core/app-names.ts";
-import { clockOfDay, dateLabel, monthDay } from "./core/game-clock.ts";
+import {
+  clockOfDay,
+  dateLabel,
+  dayOfDate,
+  monthDay,
+} from "./core/game-clock.ts";
 import type { Timing } from "./team/availability";
 import type { BookId } from "./team/rules/books/books";
 
@@ -128,6 +133,8 @@ export const TRAINAWAY_TRAINING = "TrainAway Training";
 export const DRILLS = "Drills";
 /** The way to the whole list, beside the finder called `DRILLS`. */
 export const ALL_DRILLS = "All drills";
+/** The reader's own purse, beside "Team credits". */
+export const YOUR_CREDITS = "Your credits";
 export const WORKOUTS = "Workouts";
 /** Inside the training pages. A menu names the two apart. */
 export const LOG = "Log";
@@ -720,8 +727,7 @@ export const TOUR_GUIDES = {
     ["Rally in Discord", "/docs/discord/captains"],
   ],
   sharpening: [
-    ["Sharpening a session", "/docs/player/sharpeners"],
-    ["Skate notifications", "/docs/discord/hollows"],
+    ["Sharpening a session", "/docs/sharpeners"],
     ["Sharpening in Discord", "/docs/discord/sharpening"],
   ],
   dashboard: [
@@ -1106,7 +1112,7 @@ export const appealSent = (date: string) => `Appeal sent ${date}`;
 /** Both dates are YYYY-MM-DD in the club's zone. The whole deadline day counts. */
 export function appealDeadlineStatus(deadline: string, today: string) {
   const passed = deadline < today;
-  const date = dateLabel(deadline, today);
+  const date = dayOfDate(deadline, today);
   const passedLabel = `Appeal deadline passed ${date}`;
   return {
     passed,
@@ -1175,8 +1181,14 @@ export const dutyWords = {
 export const editionWords = (label: string) =>
   label.replace(
     /\brev (\d{1,2})\/(\d{1,2})\/(\d{4})\b/,
-    (_, month, day, year) =>
-      `${dateLabel(`${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`, null)}, ${year}`,
+    (label, month, day, year) => {
+      const words = dateLabel(
+        `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`,
+        null,
+      );
+      // A day that no calendar has stays as somebody typed it.
+      return words ? `${words}, ${year}` : label;
+    },
   );
 /** The question an open duty asks, the same in Rally and Discord. */
 export const dutyQuestion = (duty: string) =>

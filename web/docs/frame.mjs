@@ -1,6 +1,8 @@
 // The frame of a guide: the home page's bar and foot, a painted title, the list
 // of guides, this page's sections and the guides before and after it.
+import { readFileSync } from "node:fs";
 import { icon } from "../site/home/parts.mjs";
+import { foot, more, placeRows, places } from "../site/links.mjs";
 import { markSvg } from "../site/mark.mjs";
 import { markup, poster } from "./look.mjs";
 
@@ -33,32 +35,57 @@ const PAINT = {
   discord: "ice-owls-dark",
   development: "ice-owls",
   plus: "accent",
+  none: "accent",
 };
-const paint = (group, path = "") =>
+/** One piece of gear for each group, in the empty third of its heads. */
+const GEAR = {
+  player: "glove",
+  captain: "net",
+  sharpeners: "skate",
+  admin: "clock",
+  start: "sweater",
+  personal: "puck",
+  discord: "mask",
+  development: "sticks",
+  none: "puck",
+};
+export const gear = (group) =>
+  GEAR[group]
+    ? `<div class="gear38 gear38--${GEAR[group]}" aria-hidden="true">${readFileSync(new URL(`./gear/${GEAR[group]}.svg`, import.meta.url), "utf8").trim()}</div>`
+    : "";
+export const paint = (group, path = "") =>
   path.startsWith("/docs/development/sharpen-ui")
     ? ' data-paint="accent"'
     : ROLES[group]
       ? ` data-app="${ROLES[group][0]}" data-paint="accent"`
       : ` data-paint="${PAINT[group] ?? "steel"}"`;
 
+/** The picture of a pasted link to a guide, made by scripts/guide-cards.mjs. */
+export const guideCard = (path) =>
+  `/guide-cards/${path.slice("/docs/".length).replaceAll("/", "-")}.png`;
+
 const link = (page, current) =>
-  `<a href="${page.path}"${page.path === current ? ' aria-current="page"' : ""}${page.aliases ? ` data-aliases="${esc(page.aliases)}"` : ""}${page.members ? ` data-members="${esc(page.members)}"` : ""}>${esc(page.title)}</a>`;
+  `<a href="${page.path}"${page.path === current ? ' aria-current="page"' : ""}${page.aliases ? ` data-aliases="${esc(page.aliases)}"` : ""}${page.members ? ` data-members="${esc(page.members)}"` : ""}${page.words ? ` data-words="${esc(page.words)}"` : ""}>${esc(page.title)}</a>`;
 const list = (pages, current) =>
   `<ul>${pages.map((page) => `<li>${link(page, current)}</li>`).join("")}</ul>`;
 
 const search = (id) =>
-  `<search class="seek38"><label class="find__box"><span class="vh">Search guides</span>${icon("search")}<input class="input" type="search" placeholder="Search guides" autocomplete="off" enterkeyhint="search" aria-describedby="${id}"></label><p class="find__count" id="${id}" role="status"></p></search>`;
-const none = `<div class="nohits" hidden><p>No guides found</p><button class="btn" type="button">Clear search</button></div>`;
+  `<search class="seek38"><div class="find38"><label class="find__box"><span class="vh">Find a guide</span>${icon("search")}<input class="input" type="search" placeholder="Find a guide" autocomplete="off" enterkeyhint="search" aria-describedby="${id}"></label><button class="find38__x" type="button" aria-label="Clear" hidden>${icon("x")}</button></div><p class="vh" id="${id}" role="status"></p></search>`;
+const cone = readFileSync(
+  new URL("../site/home/art/cone.svg", import.meta.url),
+  "utf8",
+).trim();
+const none = `<div class="nohits" hidden>${cone}<p>No guides found</p><button class="btn" type="button">Clear search</button></div>`;
 
 const signIn = { href: "{{signin}}", label: "Sign in" };
 export function bar(guides = false, account = signIn) {
-  const links = (kind) =>
-    `<a class="${kind}" href="/docs"${guides ? ' aria-current="page"' : ""}>Guides</a><a class="${kind}" href="${account.href}">${account.label}</a>`;
-  return `<a class="btn jump" href="#main">Skip to content</a><header class="h-bar"><div class="h-bar__in"><a class="h-logo" href="/">${markSvg("var(--mark-cut, var(--accent))")}Sharpen</a>${links("h-bar__link")}<a class="btn btn--main only-wide" href="{{install}}">Add to Discord</a><button class="h-bar__more" type="button" popovertarget="h-menu" aria-label="Menu">${icon("menu")}</button></div></header><div class="menu h-menu" id="h-menu" popover aria-label="Menu">${links("menu__row")}<a class="menu__row" href="{{install}}">Add to Discord</a></div>`;
+  const current = guides ? "/docs" : "";
+  const way = (kind) =>
+    `<a class="${kind}" href="${account.href}">${account.label}</a>`;
+  const add = (kind) =>
+    `<a class="${kind}" href="{{install}}">Add to Discord</a>`;
+  return `<a class="btn jump" href="#main">Skip to content</a><header class="h-bar"><div class="h-bar__in"><a class="h-logo" href="/">${markSvg("var(--mark-cut, var(--accent))")}Sharpen</a>${places(current)}${way("h-bar__link h-bar__account")}${add("btn btn--main only-wide")}${more}</div><nav class="menu h-menu" id="h-menu" popover aria-label="Menu">${placeRows(current)}${way("menu__row h-menu__account")}${add("btn btn--main h-menu__add")}</nav></header>`;
 }
-
-export const foot = (operator = "") =>
-  `<footer class="h-foot"><a href="/docs">Guides</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a>${operator}<a href="#top">Back to top${icon("arrow-up")}</a></footer>`;
 
 export function top({
   title,
@@ -67,41 +94,60 @@ export function top({
   kind = "top38--page",
   cap,
   after = "",
+  group,
 }) {
-  const big = poster(title, cap);
+  const piece = gear(group);
+  const big = poster(title, cap, group !== undefined);
   const path = crumb.length
     ? `<p class="crumb">${crumb.map((one) => (one.path ? `<a href="${one.path}">${esc(one.title)}</a>` : `<span>${esc(one.title)}</span>`)).join(icon("chevron-right"))}</p>`
     : "";
-  return `<header class="slice top38 ${kind}"${look}>${path}<h1 class="big${big.tail ? " has-tail" : ""}" style="${big.style}">${big.html}</h1>${after}</header>`;
+  return `<header class="slice top38 ${kind}${piece ? " top38--gear" : ""}"${look}>${path}${piece}<h1 class="big${big.tail ? " has-tail" : ""}" style="${big.style}">${big.html}</h1>${after}</header>`;
 }
 
 /** The sections of a long page, beside it or in a sheet. */
-export const contents = (toc) =>
+export const contents = (toc, back = "Back to guide") =>
   toc.length > 1
-    ? `<nav class="here" id="contents" tabindex="-1" aria-label="On this page"><a class="btn back" href="#main">Back to guide</a><div class="here__in"><h2>On this page</h2><ul class="toc">${toc.map(([id, title]) => `<li><a href="#${id}">${title}</a></li>`).join("")}</ul></div></nav>`
+    ? `<nav class="here" id="contents" tabindex="-1" aria-label="On this page"><a class="btn back" href="#main">${back}</a><div class="here__in"><h2>On this page</h2><ul class="toc">${toc.map(([id, title]) => `<li><a href="#${id}">${title}</a></li>`).join("")}</ul></div></nav>`
     : "";
 
 /** What a phone and a tablet keep under the thumb. Without scripts these are links. */
 const thumb = (toc) =>
-  `<div class="foot-bar"><a href="#drawer" data-sheet="left">${icon("menu")}<span>All guides</span></a>${toc.length > 1 ? `<a href="#contents" data-sheet="foot">${icon("list")}<span>On this page</span></a>` : ""}</div>`;
-export const sheets = `<template id="over-sheet"><dialog class="over38" closedby="any"><div class="over38__in"><div class="over38__head"><h2 tabindex="-1"></h2><button class="btn--icon" type="button" aria-label="Close">${icon("x")}</button></div><div class="over38__body"></div></div></dialog></template>`;
-const viewer = `<dialog class="h-view" id="view" closedby="any" aria-labelledby="view-title"><div class="h-view__bar"><h2 id="view-title" tabindex="-1">Picture</h2><button class="btn--icon" type="button" data-zoom aria-pressed="false" aria-label="Zoom">${icon("zoom-in")}${icon("zoom-out")}</button><button class="btn--icon" type="button" data-close aria-label="Close">${icon("x")}</button></div><div class="h-view__room" tabindex="0"><img alt=""></div></dialog>`;
+  `<nav class="foot-bar" aria-label="Guide"><a href="#drawer" data-sheet="left">${icon("menu")}<span>All guides</span></a>${toc.length > 1 ? `<a href="#contents" data-sheet="foot">${icon("list")}<span>On this page</span></a>` : ""}</nav>`;
+const sheets = (look) =>
+  `<template id="over-sheet"><dialog class="over38" closedby="any"><div class="over38__in"><div class="over38__head"${look}><h2 tabindex="-1"></h2><button class="btn--icon" type="button" aria-label="Close">${icon("x")}</button></div><div class="over38__body"></div></div></dialog></template>`;
+const viewer = `<dialog class="h-view" id="view" closedby="any" aria-labelledby="view-title"><div class="h-view__bar"><h2 id="view-title" tabindex="-1">Picture</h2><button class="btn--icon" type="button" data-zoom aria-pressed="false" aria-label="Zoom">${icon("zoom-in")}${icon("zoom-out")}</button><button class="btn--icon" type="button" data-close aria-label="Close">${icon("x")}</button></div><div class="h-view__room" tabindex="0"><img alt="" data-on></div></dialog>`;
 
-const turn = (page, rel, names) =>
-  page
-    ? `<a rel="${rel}" href="${page.path}"${paint(page.group)}>${icon(rel === "prev" ? "arrow-left" : "arrow-right")}<span><small><span class="vh">${rel === "prev" ? "Previous" : "Next"}: </span>${esc(names.get(page.group) ?? "Guides")}</small><b>${esc(page.title)}</b></span></a>`
-    : "<span></span>";
+/** The last field: the next guide, the app of this group and the guide before. */
+function ending({ page, prev, next, app }) {
+  const more = [
+    app && `<a class="btn btn--main" href="${app.href}">${app.label}</a>`,
+    prev &&
+      `<a class="btn" rel="prev" href="${prev.path}">${icon("arrow-left")}<span><span class="vh">Previous: </span>${esc(prev.title)}</span></a>`,
+  ].filter(Boolean);
+  if (!next && !more.length) return "";
+  const big = next && poster(next.title, undefined, true);
+  return `<nav class="slice end38"${paint(page.group, page.path)} aria-label="More guides">${
+    next
+      ? `<a class="end38__next" rel="next" href="${next.path}"><small>Next guide</small><b class="big" style="${big.style}">${big.html}</b>${icon("arrow-right")}</a>`
+      : ""
+  }${more.length ? `<div class="end38__more">${more.join("")}</div>` : ""}</nav>`;
+}
 
 export const shell = (inside, app = "") =>
   `<div class="shell site" id="top"${app}>${inside}</div>`;
 
+/** The pages for developers: one quiet line at the foot of the guides. */
+const developers = ({ name, pages }, here, rest = "") =>
+  `<details class="devs" data-group="${esc(name)}"${pages.some((page) => page.path === here) ? " open" : ""}><summary>For developers</summary>${list(pages, here)}${rest}</details>`;
+
 /** Every guide by role: beside a guide, or in a sheet on a phone. */
 function rail(groups, here) {
   const tree = groups
-    .map(
-      ({ key, name, pages }) =>
-        `<section${ROLES[key] ? ` data-app="${ROLES[key][0]}"` : ""} data-group="${esc(name)}"><h3>${ROLES[key] ? mark(ROLES[key][1]) : ""}${esc(name)}</h3>${list(pages, here)}</section>`,
-    )
+    .map((group) => {
+      const { key, name, pages } = group;
+      if (key === "development") return developers(group, here);
+      return `<section${ROLES[key] ? ` data-app="${ROLES[key][0]}"` : ""} data-group="${esc(name)}"><h2>${ROLES[key] ? mark(ROLES[key][1]) : ""}${esc(name)}</h2>${list(pages, here)}</section>`;
+    })
     .join("");
   return `<nav class="rail38" id="drawer" tabindex="-1" aria-label="All guides"><a class="btn back" href="#main">Back to guide</a><div class="rail38__in">${search("found")}<div class="tree" data-guides>${tree}</div><ul class="hits" hidden></ul>${none}</div></nav>`;
 }
@@ -113,13 +159,11 @@ export function frame({
   toc,
   prev,
   next,
+  app,
   hasShots,
   sign = "",
 }) {
-  const turns =
-    prev || next
-      ? `<nav class="turns38" aria-label="More guides">${turn(prev, "prev", names)}${turn(next, "next", names)}</nav>`
-      : "";
+  const look = paint(page.group, page.path);
   return shell(
     `${bar()}<main id="main" tabindex="-1">${top({
       title: page.title,
@@ -127,9 +171,10 @@ export function frame({
         { title: "Guides", path: "/docs" },
         ...(names.has(page.group) ? [{ title: names.get(page.group) }] : []),
       ],
-      look: paint(page.group, page.path),
+      look,
+      group: page.group,
       after: sign,
-    })}<div class="cols">${rail(groups, page.path)}<article class="prose">{{slot:body}}</article>${contents(toc)}</div>${turns}</main>${foot()}${thumb(toc)}${sheets}${hasShots ? viewer : ""}`,
+    })}<div class="cols cols--guide"><div class="side38">${rail(groups, page.path)}${contents(toc)}</div><article class="prose">{{slot:body}}</article></div>${ending({ page, prev, next, app })}</main>${foot}${thumb(toc)}${sheets(look)}${hasShots ? viewer : ""}`,
     ROLES[page.group] ? ` data-app="${ROLES[page.group][0]}"` : "",
   );
 }
@@ -137,10 +182,10 @@ export function frame({
 /** The guides' own start: the four roles, then the rest. */
 export function start({ page, groups, every }) {
   const roles = groups.filter(({ key }) => ROLES[key]);
-  const others = groups.filter(({ key }) => !ROLES[key]);
-  const also = groups
-    .find(({ key }) => key === "player")
-    ?.pages.filter(({ path }) => path === "/docs/player/sharpening");
+  const others = groups.filter(
+    ({ key }) => !ROLES[key] && key !== "development",
+  );
+  const apart = groups.filter(({ key }) => key === "development");
   // The search finds every guide; the list on the page stays short.
   const unlisted = (key, shown) =>
     every
@@ -154,7 +199,7 @@ export function start({ page, groups, every }) {
     `${bar(true)}<main id="main" tabindex="-1">${top({ title: page.title, kind: "", look: ' data-paint="accent"', cap: 24, after: search("found") })}<article data-guides id="who-works-where"><div class="roles">${roles
       .map(
         ({ key, name, pages }) =>
-          `<section class="slice role"${paint(key)} data-group="${esc(name)}"><h2><span class="mk">${mark(ROLES[key][1])}</span>${esc(name)}</h2>${list(key === "sharpeners" ? [...pages, ...also] : pages)}</section>`,
+          `<section class="slice role"${paint(key)} data-group="${esc(name)}"><h2><span class="mk">${mark(ROLES[key][1])}</span>${esc(name)}</h2>${list(pages)}</section>`,
       )
       .join("")}</div><div class="others">${others
       .map(
@@ -163,22 +208,33 @@ export function start({ page, groups, every }) {
       )
       .join(
         "",
-      )}</div>{{slot:body}}</article><div class="hits38" hidden><ul class="hits"></ul>${none}</div></main>${foot()}`,
+      )}</div>${apart.map((group) => developers(group, "", tucked(group.key, group.pages))).join("")}{{slot:body}}</article><div class="hits38" hidden><ul class="hits"></ul>${none}</div></main>${foot}`,
   );
 }
 
-/** A page beside the guides: the terms, the privacy notice, a missing page. */
+/** A page beside the guides: the terms, the privacy notice, SharpenBot, the emojis. The words of a
+ * long one stand beside the list of its sections, which a phone keeps under the thumb. */
 export const plain = ({
   title,
   crumb,
-  look,
   cap,
   body,
-  groups,
+  prose,
   toc = [],
   account,
-  kind = "top38--page top38--legal",
-}) =>
-  shell(
-    `${bar(false, account)}<main id="main" tabindex="-1">${top({ title, crumb, look, cap, kind })}${groups ? `<div class="cols cols--plain">${rail(groups)}<article class="prose">${body}</article>${contents(toc)}</div>` : body}</main>${foot()}${groups ? `${thumb(toc)}${sheets}` : ""}`,
+  after,
+}) => {
+  const long = toc.length > 1;
+  return shell(
+    `${bar(false, account)}<main id="main" tabindex="-1">${top({
+      title,
+      crumb,
+      cap,
+      look: ' data-paint="accent"',
+      kind: `top38--page top38--beside${prose ? " top38--legal" : ""}`,
+      after:
+        after ??
+        `<div class="stamp38" aria-hidden="true">${markSvg("var(--stamp-cut)")}</div>`,
+    })}${prose ? `<div class="cols cols--plain"><article class="prose">${body}</article>${contents(toc, "Back to page")}</div>` : body}</main>${foot}${long ? `<nav class="foot-bar foot-bar--one" aria-label="Page"><a href="#contents" data-sheet="foot">${icon("list")}<span>On this page</span></a></nav>${sheets(' data-paint="accent"')}` : ""}`,
   );
+};

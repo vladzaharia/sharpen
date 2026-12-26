@@ -297,6 +297,8 @@ const gameRow = (id, offsetDays, extra = {}) => {
     previous_starts_at: null,
     moved_at: null,
     seats: null,
+    opponentLogo:
+      extra.opponent === "Northshore" ? "/team-logos/northshore.png" : null,
     ...extra,
   };
 };
@@ -531,7 +533,7 @@ export const gameDetail = (id) => {
       ? { id: team2.id, name: team2.name, logo_emoji_id: null }
       : null,
     season: "Winter 2026",
-    opponentLogo: null,
+    opponentLogo: row.opponentLogo,
     deletable: row.source === "manual",
     // The league's last game can be asked about again.
     checkable: id === "g-last",
@@ -566,7 +568,7 @@ export const gameDetail = (id) => {
       {
         key: "game-day",
         label: "Game day",
-        at: at - 9.5 * 3600,
+        at: at - 1.5 * 3600,
         state: "planned",
         channelId: null,
         messageId: null,
@@ -931,12 +933,15 @@ const work = {
 
 const rulebooks = {
   serverDefault: { choice: "usah", selected: ["usah"], version: 1 },
-  books: Object.entries(RULEBOOK_NAMES).map(([id, name]) => ({
+  // Only books with a published catalogue are offered.
+  books: [
+    ["usah", "2025–29"],
+    [leagueId, "rev 9/15/2026"],
+  ].map(([id, edition]) => ({
     id,
-    name,
-    edition:
-      id === "usah" ? "2025–29" : id === leagueId ? "rev 9/15/2026" : null,
-    enabled: ["usah", leagueId].includes(id),
+    name: RULEBOOK_NAMES[id],
+    edition,
+    enabled: true,
   })),
   teams: teams.map(({ id, name }, i) => ({
     id,
@@ -1303,6 +1308,7 @@ const overview = {
       date: g.local_date,
       time: g.local_time,
       opponent: g.opponent,
+      opponentLogo: g.opponentLogo,
       rink: g.rink,
       lockerRoom: g.locker_room,
       jersey: i ? "light" : "dark",

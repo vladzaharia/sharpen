@@ -214,6 +214,9 @@
       color 140ms,
       opacity 160ms;
   }
+  .rinks-plan__pin:focus-visible {
+    scroll-margin-block-start: calc(56px + var(--safe-top) + 8px);
+  }
   .rinks-plan__pin::before {
     content: "";
     position: absolute;
@@ -265,7 +268,8 @@
   }
   .rinks-plan__pin[data-kind="rink"] {
     z-index: 0;
-    padding: 0 8px;
+    padding: 0 4px;
+    overflow-wrap: normal;
     white-space: normal;
     text-wrap: balance;
     flex-direction: column;
@@ -277,7 +281,7 @@
   }
   .rinks-plan__pin[data-kind="rink"] b {
     font: 850 max(calc(34 * var(--u)), min(1.0625rem, 19px)) / 1 var(--heading);
-    font-stretch: 80%;
+    font-stretch: 72%;
   }
   .rinks-plan__map[data-portrait] .rinks-plan__pin[data-kind="rink"] {
     padding: 0 2px;
@@ -305,6 +309,10 @@
     background: var(--accent);
     color: var(--on-accent);
     z-index: 3;
+  }
+  /* The one sign for every room is what a thumb is after. */
+  .rinks-plan__pin[data-on] {
+    z-index: 4;
   }
   /* A ring, not a shadow, and apart from the focus outline, which it keeps. */
   .rinks-plan__pin[data-kind="rink"]:is(
@@ -560,6 +568,16 @@
     .rinks-plan__pin,
     .rinks-plan__lead {
       transition: none;
+    }
+  }
+}
+
+/* On the narrowest phones the names on the region's map would run off its edge. */
+@layer screens {
+  @media (max-width: 22.4em) {
+    .rinks-plan__view[data-kind="region"] .rinks-plan__pin[data-kind="town"] {
+      padding-inline: 6px;
+      font-size: 0.75rem;
     }
   }
 }

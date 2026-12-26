@@ -62,7 +62,8 @@ export async function run(h, size) {
       0,
       "a player who is not removable has no Remove",
     );
-    await t.page.getByRole("button", { name: "All 2" }).click();
+    await t.page.getByRole("button", { name: "Close", exact: true }).click();
+    await named("Bob").waitFor({ state: "detached" });
     await t.page.getByRole("link", { name: /Kim/ }).click();
     await remove.waitFor();
     await noOverflow(t, "player page");
@@ -123,10 +124,11 @@ export async function run(h, size) {
       "Contact load keeps the page still",
     );
     await t.context.setOffline(true);
-    // The shell's strip takes its room under the header once. The button holds from there on.
+    // The shell's strip and the card's own line take their room once. The button holds from there on.
     await t.page
-      .getByRole("status")
-      .filter({ hasText: "No signal." })
+      .locator(".rally-player")
+      .getByText("No signal", { exact: true })
+      .first()
       .waitFor();
     const unsignalled = await h.placed(button);
     await button.click();

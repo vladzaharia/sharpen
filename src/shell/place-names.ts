@@ -145,6 +145,12 @@ function known(app: Product, path: string, search: URLSearchParams) {
     // The team's credits stand at an address of Settings.
     if (page === "/team/settings" && of("tab") === "extra-usage")
       return "Team credits";
+    // Reviews are parts of the Training page.
+    if (
+      page === "/team/hone" &&
+      ["findings", "review", "players", "team", "film"].includes(of("section"))
+    )
+      return "Reviews";
     return (
       at(RALLY, page) ??
       (/^\/[^/]+$/.test(page) ? (at(TABS, of("tab")) ?? "Game") : undefined)
@@ -154,7 +160,7 @@ function known(app: Product, path: string, search: URLSearchParams) {
     // A label's own address, which its code opens.
     if (/^\/s\/./i.test(path)) return "Label";
     const page = path.replace(/^\/apps\/sharpening/, "");
-    return page === "" && of("scan") === "find"
+    return page === "" && (of("side") === "find" || of("scan") === "find")
       ? "Find player"
       : at(GRIND, page);
   }

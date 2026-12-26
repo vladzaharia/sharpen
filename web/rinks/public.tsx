@@ -1,19 +1,13 @@
 import { useEffect, useState } from "react";
 import { guideId, publicRinkPath, rinkGuide } from "../../src/core/rink-guides";
 import { internalPath, publicUrl } from "../../src/hosts";
-import { ProductIcon } from "../product-icon";
 import { useProductTheme } from "../theme";
 import { AllRinks } from "./all";
 import { Alone } from "./alone";
+import { Bar, Foot } from "./bar";
 import { Guide } from "./guide";
-import { publicSheet } from "./navigation";
-import { RinkSign } from "./plan/signs";
+import { placeAsked, placePath, publicSheet } from "./navigation";
 
-const FOOT = [
-  ["Guides", "/docs"],
-  ["Terms", "/terms"],
-  ["Privacy", "/privacy"],
-] as const;
 const at = (path: string) => publicUrl(path, location.origin);
 
 /** The guides as anyone may read them, without an account. */
@@ -27,57 +21,39 @@ export default function RinkPage() {
     return () => window.removeEventListener("popstate", restore);
   }, []);
   const sheet = id && publicSheet(rinkGuide(id), params.get("sheet"));
-  const foot = (
-    <nav className="rinks-alone__foot" aria-label="More">
-      {FOOT.map(([name, path]) => (
-        <a key={name} href={at(path)}>
-          {name}
-        </a>
-      ))}
-    </nav>
-  );
   return (
-    <Alone
-      bar={
-        <>
-          <a className="rinks-alone__logo" href={at("/")}>
-            <ProductIcon app="launcher" night alt="" width="32" height="32" />
-            Sharpen
-          </a>
-          <nav className="rinks-alone__nav" aria-label="Rinks and account">
-            {id && (
-              <a href={at(publicRinkPath())}>
-                <RinkSign name="map" />
-                Rinks
-              </a>
-            )}
-            <a href={at("/signin")}>Sign in</a>
-          </nav>
-        </>
-      }
-    >
+    <Alone bar={<Bar here={id ? "true" : "page"} />}>
       {id ? (
         <Guide
           guide={rinkGuide(id)}
           initialSheet={sheet}
-          foot={foot}
+          ownGame={at("/apps/player")}
+          foot={<Foot />}
           browse={(next) => location.assign(at(publicRinkPath(next)))}
           navigation={{
             section: params.get("section") ?? undefined,
             topic: params.get("topic") ?? undefined,
+            place: placeAsked(params),
             show(section, topic) {
+              // A sheet opens over the chosen place, and closes on it.
+              const over = section === "hockey" || section === "services";
+              const place =
+                over && placeAsked(new URLSearchParams(location.search));
               const url = new URL(
-                at(publicRinkPath(id, sheet)),
+                at(
+                  place
+                    ? placePath(id, sheet, place)
+                    : publicRinkPath(id, sheet),
+                ),
                 location.origin,
               );
               if (section !== "map") url.searchParams.set("section", section);
               if (topic) url.searchParams.set("topic", topic);
               if (url.href === location.href) return;
               // A sheet counts its entries, so closing it goes back over them.
-              const rinksSheet =
-                section === "hockey" || section === "services"
-                  ? (history.state?.rinksSheet ?? 0) + 1
-                  : 0;
+              const rinksSheet = over
+                ? (history.state?.rinksSheet ?? 0) + 1
+                : 0;
               history.pushState(rinksSheet ? { rinksSheet } : null, "", url);
               update(url.searchParams);
             },
@@ -90,10 +66,34 @@ export default function RinkPage() {
               history.replaceState(null, "", url);
               update(url.searchParams);
             },
+            choose(place) {
+              const now = new URL(location.href);
+              const over = now.searchParams.has("section");
+              const chosen = placeAsked(now.searchParams) !== undefined;
+              if (!place) {
+                if (!chosen) return;
+                if (history.state?.rinksPlace) return history.back();
+              }
+              const url = new URL(
+                at(
+                  place
+                    ? placePath(id, sheet, place)
+                    : publicRinkPath(id, sheet),
+                ),
+                location.origin,
+              );
+              if (url.href === now.href) return;
+              // From place to place is one step, so Back closes it at once.
+              if (chosen && !over)
+                history.replaceState(place ? history.state : null, "", url);
+              else
+                history.pushState(over ? null : { rinksPlace: true }, "", url);
+              update(url.searchParams);
+            },
           }}
         />
       ) : (
-        <AllRinks foot={foot} />
+        <AllRinks foot={<Foot />} />
       )}
     </Alone>
   );

@@ -160,11 +160,8 @@ export async function run(h, size) {
     await p.getByText("15 minutes late").first().waitFor();
     await shutPane();
     const target = new URL(await find.getAttribute("href"), p.url());
-    assert.equal(target.pathname, "/apps/gameday/team/find-sub");
-    assert.deepEqual(
-      ["team", "game", "kind"].map((key) => target.searchParams.get(key)),
-      ["t1", "g1", "goalie"],
-    );
+    assert.equal(target.pathname, "/apps/gameday");
+    assert.equal(target.searchParams.get("side"), "find-sub/g1/goalie/S");
     await shot(t, "urgent-home");
     if (size[0] === "phone") {
       await p.setViewportSize({ width: 667, height: 375 });

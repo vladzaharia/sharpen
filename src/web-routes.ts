@@ -83,6 +83,7 @@ import {
   nativeClient,
   nativeUpdateHref,
 } from "./core/native-client.ts";
+import { footLinks } from "./core/site-links.ts";
 import { chooseJersey, entryApp, plateName } from "./core/sweater.ts";
 import {
   type Appearance,
@@ -186,6 +187,10 @@ type AccessError =
   | "discord"
   | "setup"
   | "missing"
+  /** A rink nobody has a guide for. */
+  | "rink"
+  /** A guide that is not there. */
+  | "guide"
   /** Apple or Google answered a link with an error. */
   | "link";
 // Bind the one generated stylesheet to this response. No arbitrary inline
@@ -312,7 +317,9 @@ export function shell({
 }
 /** The foot of every page of this host. */
 const legalLinks = (site: (path: string) => string) =>
-  `<nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav>`;
+  `<nav aria-label="Legal and support">${footLinks(site)
+    .map(({ href, label }) => `<a href="${href}">${label}</a>`)
+    .join("")}</nav>`;
 const login = (next: string) =>
   `${DISCORD_METHOD.start}?next=${encodeURIComponent(next)}`;
 const icon = (
@@ -1016,6 +1023,28 @@ export { signedInPage } from "./accounts/account-page.ts";
 const errorBrand = (origin?: string) =>
   origin && hostRole(new URL(origin).hostname) === "auth" ? "auth" : "launcher";
 
+/** Where somebody lost on a host goes first: the front of that host. */
+function lostWays(origin = "", rink = false, guide = false) {
+  const role = origin ? hostRole(new URL(origin).hostname) : "apex";
+  const at = (path: string) => (origin ? publicUrl(path, origin) : path);
+  const home = { href: at("/"), label: "Home" };
+  const apps = { href: at("/apps"), label: SCENES.missing.action };
+  if (guide || role === "docs")
+    return [{ href: at("/docs"), label: "All guides" }, home] as const;
+  if (rink || role === "rinks")
+    return [{ href: at("/rinks"), label: "All rinks" }, home] as const;
+  if (role === "apex") return [home, apps] as const;
+  const app = role === "admin" ? "dashboard" : role;
+  if (app && Object.hasOwn(APP_NAMES, app))
+    return [
+      { href: `${origin}/`, label: APP_NAMES[app as keyof typeof APP_NAMES] },
+      apps,
+    ] as const;
+  return [apps, home] as const;
+}
+const lostAct = ({ href, label }: { href: string; label: string }) =>
+  `<a href="${escapeHtml(href)}">${label}</a>`;
+
 /** An empty address asks for this same page again. */
 const againAction = (href = "") =>
   `<a class="button button--primary" href="${escapeHtml(href)}">${sign("refresh-cw", "")}Try again</a>`;
@@ -1033,9 +1062,7 @@ export function errorPage(origin?: string, appearance?: Appearance) {
     // An empty address asks for this same page again.
     acts:
       sceneLink("", SCENES.down.action) +
-      moreActs(
-        `<a href="${escapeHtml(origin ? publicUrl("/", origin) : "/")}">${SCENES.missing.action}</a>`,
-      ),
+      moreActs(lostAct(lostWays(origin)[0])),
   });
 }
 export function accessError(
@@ -1050,52 +1077,49 @@ export function accessError(
   // The way that was being signed in with, so that it is the one named and offered again.
   const method =
     SIGN_IN_METHODS.find((each) => each.id === methodId) ?? DISCORD_METHOD;
-  const docs =
-    kind === "missing" &&
-    origin !== undefined &&
-    hostRole(new URL(origin).hostname) === "docs";
-  if (kind === "missing" || kind === "expired" || kind === "link") {
+  if (
+    kind === "missing" ||
+    kind === "rink" ||
+    kind === "guide" ||
+    kind === "expired" ||
+    kind === "link"
+  ) {
+    const lost = kind === "missing" || kind === "rink" || kind === "guide";
     const { scene, words } = {
       missing: { scene: "missing", words: SCENES.missing },
+      rink: {
+        scene: "missing",
+        words: { ...SCENES.missing, title: ["Rink not", "found"] },
+      },
+      guide: { scene: "missing", words: SCENES.missing },
       expired: { scene: "denied", words: SIGN_IN_AGAIN_SCENE },
       link: { scene: "label", words: linkFailedScene(method.label) },
     }[kind] as Pick<ScenePage, "scene" | "words">;
+    const [front, other] = lostWays(origin, kind === "rink", kind === "guide");
+    const again = `/signin?next=${encodeURIComponent(next)}`;
     return scenePage({
       origin,
-      title: kind === "missing" ? "Page not found" : words.title.join(" "),
+      title: words.title.join(" "),
       ...appearance,
       status,
-      brand: kind === "missing" ? errorBrand(origin) : "auth",
+      brand: lost ? errorBrand(origin) : "auth",
       app: entryApp(next),
       scene,
       words,
       acts:
-        (kind === "missing"
-          ? // Somebody lost among the guides goes back to them first.
-            docs
-            ? sceneLink(publicUrl("/docs", origin), "Guides")
-            : sceneLink(
-                origin ? publicUrl("/", origin) : "/",
-                SCENES.missing.action,
-              )
+        (lost
+          ? sceneLink(front.href, front.label)
           : sceneLink(
               kind === "link"
                 ? origin
                   ? accountUrl(origin)
                   : "/signin"
                 : origin
-                  ? publicUrl(
-                      `/signin?next=${encodeURIComponent(next)}`,
-                      origin,
-                    )
-                  : `/signin?next=${encodeURIComponent(next)}`,
+                  ? publicUrl(again, origin)
+                  : again,
               words.action,
             )) +
-        moreActs(
-          (docs
-            ? `<a href="${escapeHtml(publicUrl("/", origin))}">${SCENES.missing.action}</a>`
-            : "") + signOutForm(signOutToken),
-        ),
+        moreActs((lost ? lostAct(other) : "") + signOutForm(signOutToken)),
     });
   }
   const title = {

@@ -164,7 +164,7 @@ export const lynnwood: Survey = {
           redCanopy,
           [
             "Front desk",
-            "Check in at the warm lobby. Have your online confirmation handy for public skating or Stick & Puck.",
+            "Check in at the warm lobby. Have your online confirmation handy for public skating or Stick and Puck.",
           ],
         ],
         path: "M99 517H505.04",

@@ -17,6 +17,7 @@ import {
   LINEUP_METHOD_LABEL,
   SUBS,
 } from "../../../../src/copy";
+import { SideLink } from "../../../shell/area";
 import { LineupOptions } from "../../../team/lineup-options";
 import { scopedSearch } from "../../../workspace";
 import { RallyActions } from "../../device/phone";
@@ -25,6 +26,7 @@ import { SHARE_LINK, useSharePage } from "../../page-actions";
 import { SteppedTask } from "../../step";
 import type { ScreenProps } from "../frame";
 import { methodOp, moveOp } from "../lineup-model";
+import { findSubSide } from "../side-paths";
 import type { LineupState } from "./state";
 
 const METHODS = [
@@ -105,32 +107,13 @@ export function LineupSetup({
             <ListRow
               lead={<UserPlus aria-hidden />}
               name={findWho("skater", null)}
-              open={
-                <Link
-                  to="/apps/gameday/team/$view"
-                  params={{ view: "find-sub" }}
-                  search={scopedSearch(scope, game.guildId, {
-                    team: game.teamId,
-                    game: game.id,
-                    kind: "skater",
-                    position: "",
-                  })}
-                />
-              }
+              open={<SideLink side={findSubSide(game.id, "skater")} />}
             />
           )}
           <ListRow
             lead={<ListOrdered aria-hidden />}
             name={SUBS}
-            open={
-              <Link
-                to="/apps/gameday/team/$view"
-                params={{ view: "subs" }}
-                search={scopedSearch(scope, game.guildId, {
-                  team: game.teamId,
-                })}
-              />
-            }
+            open={<SideLink side="subs" />}
           />
           <ListRow
             lead={<Users aria-hidden />}

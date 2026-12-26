@@ -261,6 +261,24 @@ async function walkInBetween(t) {
 }
 
 const checks = {
+  async "Find stands beside the bench and a reload keeps both"(t) {
+    const bench = await t.page.locator("main").elementHandle();
+    await t.page.evaluate(() => window.scrollTo(0, 120));
+    const y = await t.page.evaluate(() => window.scrollY);
+    const box = (await t.find()).getByRole("searchbox");
+    await box.fill("Sam");
+    assert.equal(await bench.evaluate((node) => node.isConnected), true);
+    assert.equal(await t.page.evaluate(() => window.scrollY), y);
+    assert.match(t.page.url(), /side=find/);
+    await t.page.reload();
+    await box.waitFor();
+    await t.passes(t.front).waitFor();
+    // Typed words are nothing to discard.
+    await box.fill("Sam");
+    await t.click("Close", t.task("Find player"));
+    await box.waitFor({ state: "hidden" });
+    assert.doesNotMatch(t.page.url(), /side=/);
+  },
   async "a pair found keeps what is set on it"(t) {
     await t.pickHollow();
     await t.passes(t.front).fill("12");

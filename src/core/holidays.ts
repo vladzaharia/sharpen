@@ -23,6 +23,47 @@ function nth(year: number, month: number, weekday: number, n: number) {
   });
 }
 
+/** Easter by the Gregorian reckoning. */
+function easter(year: number) {
+  const golden = year % 19;
+  const century = Math.floor(year / 100);
+  const moon =
+    (19 * golden +
+      century -
+      Math.floor(century / 4) -
+      Math.floor((8 * century + 13) / 25) +
+      15) %
+    30;
+  const late = Math.floor(moon / 28) * Math.floor(29 / (moon + 1));
+  const full =
+    moon - Math.floor(moon / 28) * (1 - late * Math.floor((21 - golden) / 11));
+  const past =
+    (year +
+      Math.floor(year / 4) +
+      full +
+      2 -
+      century +
+      Math.floor(century / 4)) %
+    7;
+  return day(year, 3, 28).add({ days: full - past });
+}
+
+/** The public holidays on which a rink closes early or stays shut. */
+export function publicHoliday(date: Temporal.PlainDate) {
+  const { year } = date;
+  return [
+    day(year, 1, 1),
+    easter(year),
+    nth(year, 6, 1, 1).subtract({ days: 7 }),
+    day(year, 7, 4),
+    nth(year, 9, 1, 1),
+    nth(year, 11, 4, 4),
+    day(year, 12, 24),
+    day(year, 12, 25),
+    day(year, 12, 31),
+  ].some((holiday) => holiday.equals(date));
+}
+
 /** Every window that starts in one year. */
 export function windows(year: number): Window[] {
   const span = (

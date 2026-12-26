@@ -17,7 +17,7 @@ import { ServerList } from "../../shell/pick-server";
 import { Styles } from "../../shell/styles";
 import { type Link, plural, roleGone } from "../../team-badges";
 import { channelName, reasons, roleName } from "../../team-links";
-import { Button, ConfirmDialog, Empty, Failure, Notice, toast } from "../../ui";
+import { Button, ConfirmDialog, Failure, Notice, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
 import { OfficePane } from "./parts/office-pane";
@@ -184,23 +184,18 @@ export function TeamRoles({
           : !stale && !review && write.error?.message
       }
       footer={
-        <>
-          <Button onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            working={busy}
-            disabled={blocked || !changed || !valid}
-            onClick={() => {
-              if (!chosen.length) setReview("clear");
-              else if (taken.length) setReview("move");
-              else save(false);
-            }}
-          >
-            {taken.length ? move : "Save"}
-          </Button>
-        </>
+        <Button
+          variant="primary"
+          working={busy}
+          disabled={blocked || !changed || !valid}
+          onClick={() => {
+            if (!chosen.length) setReview("clear");
+            else if (taken.length) setReview("move");
+            else save(false);
+          }}
+        >
+          {taken.length ? move : "Save"}
+        </Button>
       }
     >
       <Styles href={css} />
@@ -462,19 +457,14 @@ export function TeamChannel({
       unsaved={chosen !== opened}
       refusal={!stale && !confirming && write.error?.message}
       footer={
-        <>
-          <Button onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            working={busy}
-            disabled={busy || stale || !data.channels || !(valid || clears)}
-            onClick={save}
-          >
-            {other ? "Move channel" : "Save"}
-          </Button>
-        </>
+        <Button
+          variant="primary"
+          working={busy}
+          disabled={busy || stale || !data.channels || !(valid || clears)}
+          onClick={save}
+        >
+          {other ? "Move channel" : "Save"}
+        </Button>
       }
     >
       <Styles href={css} />

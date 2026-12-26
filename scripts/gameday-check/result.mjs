@@ -67,6 +67,17 @@ export async function run(h, size) {
       before,
       "the board holds its place as it lights",
     );
+    // A typed score is asked about before the step or the page is left.
+    const leaving = t.page.getByRole("dialog", { name: "Discard changes?" });
+    for (const away of [
+      wrap(t).locator("button[aria-expanded=false]").first(),
+      t.page.locator('a[href^="/apps/gameday?"]:visible').first(),
+    ]) {
+      await away.click();
+      await leaving.getByRole("button", { name: "Cancel" }).click();
+      await leaving.waitFor({ state: "hidden" });
+      assert.equal(await goals(t, "Blue Team").inputValue(), "3");
+    }
     await save(t).click();
     await confirm(t, "3–2").waitFor();
     assert.equal(t.writes.length, 0, "nothing is sent before the answer");

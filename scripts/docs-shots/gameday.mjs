@@ -1,4 +1,3 @@
-import sharp from "sharp";
 import { serverIcon } from "../browser-media.mjs";
 import { people as players, slots as seats, server, teams } from "./cast.mjs";
 import {
@@ -48,14 +47,6 @@ const slots = seats.map((seat) =>
 const start = pinned + 42 * 60;
 const end = start + 75 * 60;
 const zone = "America/Los_Angeles";
-const northshore = await sharp(
-  Buffer.from(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="20" fill="#0f766e"/><text x="48" y="64" font-size="52" font-family="Helvetica" font-weight="700" text-anchor="middle" fill="#fff">N</text></svg>',
-  ),
-)
-  .png()
-  .toBuffer();
-
 const seat = (personId) => ({
   personId,
   name: people.find((p) => p.id === personId).name,
@@ -266,9 +257,6 @@ async function frame(kind, prepare) {
       timeZone: zone,
       ...data,
     });
-  await page.route(`${origin}/team-logos/northshore.png`, (route) =>
-    route.fulfill({ body: northshore, contentType: "image/png" }),
-  );
   await api("apps", { apps });
   await api("profile", profile);
   await api("profile-servers", { servers: [profile.server] });

@@ -11,6 +11,7 @@ const rink = sidePart(async () => (await import("./rinks")).RinkBeside);
 const settings = sidePart(
   async () => (await import("./settings")).SettingsSide,
 );
+const kit = sidePart(async () => (await import("../device/bag")).BagSide);
 const messages = sidePart(
   async () => (await import("./notices-sheet")).NoticesSide,
 );
@@ -63,6 +64,7 @@ export function strideSides(team: boolean): Sides {
         Side: messages,
       },
     }),
+    kit: { title: "Pack my bag", paint: "snow", Side: kit },
     rink: { title: "Rink guide", paint: "accent", Side: rink },
     // A page framed outside Discord opens no account. Discord's window keeps
     // this side, which holds no sign-in there.

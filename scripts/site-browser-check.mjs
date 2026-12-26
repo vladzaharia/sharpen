@@ -15,6 +15,7 @@ import {
   checkReplies,
   checkRing,
   checkWeek,
+  pickLarge,
 } from "./site-examples.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -70,8 +71,13 @@ async function checkOpening(page, width) {
       .getByRole("main")
       .locator('a[href^="https://discord.com/oauth2/authorize"]')
       .count(),
-    4,
+    2,
   );
+  // Whoever may not add it sends the setup guide on.
+  const send = page.getByRole("button", {
+    name: "Send to your server’s manager",
+  });
+  assert.equal(await send.count(), 2);
   assert.equal(await page.locator('a[href="#"]').count(), 0);
   for (const [id, inside] of Object.entries(ADDRESSES)) {
     assert.equal(await page.locator(`[id="${id}"]`).count(), 1, id);
@@ -89,18 +95,22 @@ async function checkOpening(page, width) {
     [],
   );
   // What the bar has no room for stands in the menu, and nothing twice.
-  const header = page.getByRole("banner");
+  const header = page.locator(".h-bar__in");
   const more = header.getByRole("button", { name: "Menu", exact: true });
   const menu = page.locator("#h-menu");
   const open = await more.isVisible();
   if (open) await more.click();
   for (const [name, to] of [
     ["Guides", "/docs"],
+    ["Rinks", "/rinks"],
+    ["Get the app", "/docs/start/apps"],
     ["Sign in", "/signin"],
     ["Add to Discord", "https://discord.com/oauth2/authorize"],
   ]) {
     const both = [header, menu].map((place) =>
-      place.locator("a:visible").filter({ hasText: name }),
+      place
+        .locator("a:visible")
+        .filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }),
     );
     const counts = await Promise.all(both.map((links) => links.count()));
     assert.equal(counts[0] + counts[1], 1, `${width} ${name}`);
@@ -137,7 +147,7 @@ async function checkLinks(page) {
         .waitFor({ state: "attached" });
   }
   const questions = page.locator("#questions details");
-  assert.equal(await questions.count(), 8);
+  assert.equal(await questions.count(), 10);
   for (const question of await questions.all()) {
     const summary = question.locator("summary");
     await summary.press("Enter");
@@ -239,7 +249,7 @@ async function checkViewerFocus(page) {
   const box = page.locator('[data-shots="stride"]');
   await box.locator('.h-shot[data-at="0"]').press("Enter");
   const dialog = page.getByRole("dialog", { name: "Stride", exact: true });
-  await dialog.locator('.slab button[aria-pressed="false"]').first().click();
+  await pickLarge(dialog, 1);
   await dialog.getByRole("button", { name: "Close" }).click();
   await dialog.waitFor({ state: "detached" });
   await page.waitForFunction(() =>
@@ -307,7 +317,7 @@ async function checkViewerLeft(page) {
  * the frame that stands without motion. */
 async function checkScenes(page, toTheEnd) {
   const scenes = page.locator("[data-scene]");
-  assert.equal(await scenes.count(), 12);
+  assert.equal(await scenes.count(), 11);
   for (const scene of await scenes.all()) {
     const name = await scene.getAttribute("data-scene");
     const row = page.locator(`[data-scene="${name}"] .moves`);
@@ -517,12 +527,15 @@ async function visit(
         await page.locator(".demo:visible, .moves:visible").count(),
         0,
       );
-      assert.equal(await page.locator(".h-pic:visible").count(), 11);
+      assert.equal(await page.locator(".h-pic:visible").count(), 10);
       assert.equal(await page.locator(".points > *:visible").count(), 19);
       assert.equal(await page.locator("#count .vh").textContent(), "10");
       assert.equal(await page.locator("#start li:visible").count(), 4);
       assert.ok(
-        await page.getByRole("link", { name: "Answer for a game" }).isVisible(),
+        await page
+          .getByRole("link", { name: "Answer a game card" })
+          .first()
+          .isVisible(),
       );
       assert.ok(await page.locator("#questions details").first().isVisible());
       assert.equal(await overflow(page), 0);
@@ -554,13 +567,23 @@ async function visit(
                       part.getBoundingClientRect().width === innerWidth
                         ? [...part.children].flatMap(inside)
                         : [part];
-                    const parts = inside(node);
+                    // A tab is painted to the edge too: its word counts.
+                    const word = document.createRange();
+                    word.selectNodeContents(node);
+                    const parts = node.closest(".run__tabs")
+                      ? [word]
+                      : inside(node);
+                    // A part of the row counts as it stands once swiped to.
+                    const away =
+                      [...document.querySelectorAll(".run__row > *")]
+                        .find((part) => part.contains(node))
+                        ?.getBoundingClientRect().left ?? 0;
                     return parts.some((part) => {
                       const rect = part.getBoundingClientRect();
                       return (
                         rect.width > 0 &&
-                        (rect.left < left - 0.5 ||
-                          rect.right > innerWidth - right + 0.5)
+                        (rect.left - away < left - 0.5 ||
+                          rect.right - away > innerWidth - right + 0.5)
                       );
                     });
                   })

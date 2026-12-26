@@ -11,6 +11,11 @@ vi.mock("@tanstack/react-router", async (actual) => ({
   Link: () => null,
 }));
 
+vi.mock("../../../shell/area", async (actual) => ({
+  ...(await actual<object>()),
+  SideLink: () => null,
+}));
+
 // The stage draws the one block it is given.
 vi.mock("../../../shell/next", () => ({
   Next: ({ render }: { render: { gate(job: object): unknown } }) =>

@@ -1,5 +1,4 @@
 import { useQueries } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Ban,
   Check,
@@ -42,7 +41,7 @@ import { Crest, emojiCrest } from "../../brand";
 import { ApiError } from "../../client";
 import { useSide } from "../../shell/area";
 import { type BadgeState, ConfirmDialog, StatusBadge } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { useWorkspace } from "../../workspace";
 import {
   HistoryPane,
   hasHistory,
@@ -154,9 +153,7 @@ export function PersonMenuItems({
   run: (payload: object) => void;
   onLink: () => void;
 }) {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
+  const side = useSide();
   const { personId } = row;
   const ranks = useRanks(personId, [
     ...new Set([...row.teams, ...row.leagueTeams]),
@@ -224,17 +221,7 @@ export function PersonMenuItems({
         </MenuItem>
       )}
       {personId && team && (row.suspended || row.likely) && (
-        <MenuItem
-          onClick={() =>
-            void navigate({
-              to: "/suspensions",
-              search: scopedSearch(search, guild, {
-                team: team,
-                player: personId,
-              }),
-            })
-          }
-        >
+        <MenuItem onClick={() => side.open(`record/${team}/${personId}`)}>
           {row.suspended ? "Suspension" : "Likely suspension"}
         </MenuItem>
       )}
@@ -269,10 +256,7 @@ export function PersonPane({
   step?: string;
 }) {
   const [intent, setIntent] = useState<Intent>();
-  const { guild } = useWorkspace();
-  const navigate = useNavigate();
   const side = useSide();
-  const search = useSearch({ strict: false });
   const person = usePersonProfile(row.discord?.id);
   const [task, setTask] = useState<ProfileTaskKind>();
   const [chosenPart, setPart] = useState<Part>("team");
@@ -920,14 +904,7 @@ export function PersonPane({
                 key: "suspension",
                 sign: <ShieldAlert aria-hidden size={20} />,
                 name: row.suspended ? "Suspension" : "Likely suspension",
-                onPress: () =>
-                  void navigate({
-                    to: "/suspensions",
-                    search: scopedSearch(search, guild, {
-                      team: row.teams[0],
-                      player: personId,
-                    }),
-                  }),
+                onPress: () => side.open(`record/${row.teams[0]}/${personId}`),
               },
             ]}
           />

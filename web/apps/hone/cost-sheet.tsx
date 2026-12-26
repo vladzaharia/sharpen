@@ -14,6 +14,7 @@ import {
   Roll,
   Segmented,
 } from "../../../packages/ui/src";
+import { YOUR_CREDITS } from "../../../src/copy";
 import {
   type CreditStatement,
   creditRate,
@@ -181,7 +182,7 @@ function Payers({ payer, club }: Pick<Shown, "payer" | "club">) {
     return (
       <>
         <Wallet aria-hidden="true" />
-        Your credits
+        {YOUR_CREDITS}
       </>
     );
   return (
@@ -239,7 +240,7 @@ export function Choose({
       value={payers.value}
       options={[
         option("team", "Team credits", payers.team),
-        option("player", "My credits", payers.own),
+        option("player", YOUR_CREDITS, payers.own),
       ]}
       onValueChange={(value) => payers.choose(value as Payer)}
     />
@@ -255,6 +256,7 @@ function Fare(props: Shown) {
       title={title}
       paint={short ? "trouble" : "snow"}
       cancel={short || refusal ? "Close" : "Cancel"}
+      error={refusal ? new Error(refusal) : null}
       confirm={more ? "Credits" : props.action}
       busy={props.busy}
       disabled={offline || (!more && (short > 0 || !!refusal))}
@@ -303,12 +305,6 @@ function Fare(props: Shown) {
         {props.children}
         {props.note && !refusal && (
           <p className="hone-cost-sheet__note">{props.note}</p>
-        )}
-        {refusal && (
-          <p className="hone-cost-sheet__refusal" role="alert">
-            <CircleAlert aria-hidden="true" />
-            {refusal}
-          </p>
         )}
       </div>
     </ConfirmDialog>

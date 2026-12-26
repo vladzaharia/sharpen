@@ -110,8 +110,6 @@ function answer(value, by = "press") {
 }
 
 /* ---------- the week, and the card on each day ---------- */
-const DAYS = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"];
-const FIRST = 10;
 /** Who answered on which day. */
 const CENTERS = [
   [HOLLANDER, 0],
@@ -135,6 +133,10 @@ const skatersOn = (on) => names([...CENTERS, ...WINGS, ...DEFENSE], on).length;
 let day = 6;
 let playing = false;
 const days = $("#days");
+/** "Thu Dec 31", as the page came with it. */
+const DAYS = $$("[data-day]", days).map(
+  (button) => button.getAttribute("aria-label").split(". ")[0],
+);
 const post = $("#card");
 
 const list = (rows) =>
@@ -195,7 +197,7 @@ function card() {
     button.setAttribute("aria-pressed", String(i === day));
     button.setAttribute(
       "aria-label",
-      `${DAYS[i]}, Dec ${FIRST + i}. ${i === 7 ? "The lines are out" : `${n} skaters in`}`,
+      `${DAYS[i]}. ${i === 7 ? "The lines are out" : `${n} skaters in`}`,
     );
     button.style.setProperty("--v", n / 11);
     if (i < 7) $("b", button).textContent = n;
@@ -253,7 +255,7 @@ const bench = scene("bench", {
       count(
         hooks
           .slice(0, i + 1)
-          .filter(({ dataset }) => dataset.n !== "27" && dataset.n !== "31")
+          .filter(({ dataset }) => dataset.n !== "96" && dataset.n !== "33")
           .length,
       );
     },
@@ -384,14 +386,25 @@ scene("faceoff", {
   end: () => faceoff.draw(faceoff.long),
   tick: faceoff.draw,
 });
-const goal = rink($("#finale-ice"), "rink");
-scene("rink", {
-  long: goal.long,
-  reset: () => goal.draw(0),
-  end: () => goal.draw(goal.long),
-  tick: goal.draw,
-  at: [[goal.goal, () => celly(goal.puck, { kind: "win", colors: OWLS })]],
-});
+/* ---------- the way to a server's manager ---------- */
+const setup = $("#setup-link").href;
+for (const button of $$("[data-send]"))
+  button.addEventListener("click", async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Set up Sharpen", url: setup });
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(setup);
+      tell("Link copied");
+    } catch {
+      location.assign(setup);
+    }
+  });
 
 /* ---------- the way to the locker room ---------- */
 const chip = $(".floor-chip", plan);
@@ -446,6 +459,10 @@ for (const box of $$("[data-shots]")) {
           src:
             small && phone.matches ? small.srcset : image.getAttribute("src"),
           alt: image.alt,
+          width: (small && phone.matches ? small : image).getAttribute("width"),
+          height: (small && phone.matches ? small : image).getAttribute(
+            "height",
+          ),
         };
       }),
       on,
@@ -467,36 +484,39 @@ for (const box of $$("[data-shots]")) {
 const at = (place) => [icon("map-pin"), place];
 const PLANS = [
   {
-    day: "Thu, Dec 17, 9:30 PM",
+    time: "9:30\u00a0PM",
     what: "Northshore",
     facts: [at("Iceplex Rink 2"), [icon("shirt"), "Dark jersey"]],
     jobs: true,
   },
   {
-    day: "Fri, Dec 18, 9:45 PM",
+    time: "9:45\u00a0PM",
     what: "Drop-in",
     facts: [at("Iceplex Rink 2"), [glyph("goalie-mask"), "1 goalie spot"]],
     open: true,
   },
   {
-    day: "Sat, Dec 19, 12:30 PM",
+    time: "12:30\u00a0PM",
     what: "Stick and Puck",
-    facts: [at("Iceplex Rink 3"), [icon("ice-skate"), "Skates at 11:40 AM"]],
+    facts: [
+      at("Iceplex Rink 3"),
+      [icon("ice-skate"), "Skates at 11:40\u00a0AM"],
+    ],
     open: true,
   },
   undefined,
   {
-    day: "Mon, Dec 21, 7:00 PM",
+    time: "7:00\u00a0PM",
     what: "Team dinner",
     facts: [at("32 Bar and Grill"), [icon("users"), "9 going"]],
   },
   {
-    day: "Tue, Dec 22, 8:15 PM",
+    time: "8:15\u00a0PM",
     what: "Practice",
     facts: [at("Iceplex Rink 3"), [icon("users"), "10 in"]],
   },
   {
-    day: "Wed, Dec 23, 9:00 PM",
+    time: "9:00\u00a0PM",
     what: "Fog Hawks",
     facts: [at("Iceplex Rink 1"), [icon("shirt"), "Light jersey"]],
   },
@@ -510,10 +530,11 @@ const jobs = () =>
 const spots = (what) =>
   `<div class="slab demo" role="group" aria-label="Going to ${what} as" style="--n:2"><span class="slab__thumb" aria-hidden="true"><i></i></span><button type="button" data-value="skater">Skater</button><button type="button" data-value="goalie">Goalie</button></div>`;
 function show(i) {
-  const { day, what, facts, jobs: shared, open } = PLANS[i];
+  const { time, what, facts, jobs: shared, open } = PLANS[i];
+  const { date } = $(`[data-plan="${i}"]`, seven).dataset;
   for (const button of $$("[data-plan]", seven))
     button.setAttribute("aria-pressed", String(+button.dataset.plan === i));
-  detail.innerHTML = `<p class="plans__what"><b>${what}</b><span>${day}</span></p><ul class="facts">${facts.map(([art, words]) => `<li>${art}${words}</li>`).join("")}</ul>${shared ? jobs() : open ? spots(what) : ""}`;
+  detail.innerHTML = `<p class="plans__what"><b>${what}</b><span>${date}, ${time}</span></p><ul class="facts">${facts.map(([art, words]) => `<li>${art}${words}</li>`).join("")}</ul>${shared ? jobs() : open ? spots(what) : ""}`;
   if (!open) return;
   const pick = slab($(".slab", detail), (as) => {
     const was = going.get(i);
@@ -869,28 +890,6 @@ for (const button of $$("[data-pass]"))
 /* ---------- the bar, the menu and the chapters ---------- */
 const menu = $("#h-menu");
 const chapters = $("#chapters");
-menu.addEventListener("beforetoggle", (event) => {
-  if (event.newState !== "open") return;
-  // Only what the bar has no room for, so nothing is there twice. The way in
-  // is in the menu's own markup, so that it is there without scripts too.
-  const account = $("#account");
-  $(".h-menu__account", menu).hidden = !!account.offsetParent;
-  const gone = $$(".h-bar__link, .only-wide", $(".h-bar__in")).filter(
-    (link) => link !== account && !link.offsetParent,
-  );
-  $(".h-menu__out", menu).replaceChildren(
-    ...(gone.length ? [node("<hr>")] : []),
-    ...gone.map((link) => {
-      const row = link.cloneNode();
-      row.className = "menu__row";
-      row.removeAttribute("id");
-      const words = document.createElement("span");
-      words.textContent = link.textContent;
-      row.append(words);
-      return row;
-    }),
-  );
-});
 menu.addEventListener("click", (event) => {
   if (event.target.closest("a")) menu.hidePopover();
 });
@@ -911,6 +910,34 @@ light(
   lit,
 );
 new ResizeObserver(lit).observe(chapters);
+
+/* ---------- parts side by side, on a phone ---------- */
+for (const run of $$(".run")) {
+  const row = $(".run__row", run);
+  const tabs = $$(".run__tabs a", run);
+  const follow = () => {
+    const at = row.scrollLeft / (row.clientWidth || 1);
+    run.style.setProperty("--at", at.toFixed(3));
+    tabs.forEach((tab, i) => {
+      if (i === Math.round(at)) tab.setAttribute("aria-current", "true");
+      else tab.removeAttribute("aria-current");
+    });
+  };
+  row.addEventListener("scroll", follow, { passive: true });
+  follow();
+  // The address stays, so what stands above goes on playing.
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+      event.preventDefault();
+      feel("tick");
+      row.scrollTo({
+        left: i * row.clientWidth,
+        behavior: still() ? "instant" : "smooth",
+      });
+    });
+  });
+}
 
 /* ---------- leaving, and coming back ---------- */
 // Discord asks which server and shows the permissions; the link goes there by

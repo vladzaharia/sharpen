@@ -1,16 +1,18 @@
 import { runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { accessAskTitle, BELOW_MINIMUM } from "../src/copy";
 import { dayAndTime } from "../src/core/game-clock";
 import type { Core, Post } from "../src/core/module";
 import { jerseyEmoji, textEmoji } from "../src/emojis";
 import { HOLLOW_CATALOG, INITIAL_HOLLOWS } from "../src/hollows";
 import type { SessionConfig } from "../src/model";
+import type { Message } from "../src/protocol";
 import { ICE_OWLS, player } from "../src/review/cast";
 import { renderSession } from "../src/sharpening/discord-session";
 import { renderPanel } from "../src/sharpening/discord-slot";
 import { arenaMessage } from "../src/stick-puck/render";
 import { ALERT_POSTS, type AlertKind, alertMessage } from "../src/team/alerts";
+import { changeAnnouncement } from "../src/team/announcements";
 import { calledOffStatus, versus } from "../src/team/card";
 import {
   answeredForMessage,
@@ -26,6 +28,7 @@ import {
   testDmMessage,
   toAnswerMessage,
 } from "../src/team/dm-messages";
+import { addEvent } from "../src/team/events";
 import { sheetAlertText } from "../src/team/league/sheet";
 import { nightMessage } from "../src/team/night-dm";
 import { offerMessage } from "../src/team/offer-store";
@@ -38,7 +41,7 @@ import { askMessage } from "../src/team/sub-messages";
 import { calledOffTicket } from "../src/team/ticket/changed";
 import { finalTicket } from "../src/team/ticket/final";
 import examples from "../web/docs/discord-examples.json" with { type: "json" };
-import { channelId, guildId, userId, workshop } from "./helpers";
+import { channelId, guildId, interaction, userId, workshop } from "./helpers";
 import { guideMessage } from "./helpers/guide-message";
 import { sharpeningNotices } from "./helpers/guide-sharpening";
 import { teamNotices } from "./helpers/guide-team-notices";
@@ -417,6 +420,76 @@ const team = () =>
     };
   });
 
+// The Captain's private panel and the announcements view, a day before the game.
+const captainPanels = () =>
+  runInDurableObject(workshop(), async (instance, { storage }) => {
+    const { sql } = storage;
+    const at = starts - day;
+    sql.exec("UPDATE games SET status='scheduled' WHERE id=?", game.id);
+    const names: Record<string, string> = {
+      "100000000000000012": game.team_name,
+    };
+    for (const person of sql
+      .exec<{ discord_id: string; name: string }>(
+        "SELECT discord_id,name FROM profiles JOIN people ON people.id=person_id",
+      )
+      .toArray())
+      names[person.discord_id] = person.name;
+    const captain = `1000000000000010${player(ICE_OWLS, "Hollander").number.padStart(2, "0")}`;
+    changeAnnouncement(
+      sql,
+      { teamId: game.team_id, gameId: game.id, personId: "dolo" },
+      {
+        action: "announcement-add",
+        id: "entrance",
+        text: "Use the west entrance. The lobby doors are locked.",
+      },
+      at - hour,
+    );
+    addEvent(
+      sql,
+      { personId: "dolo", mayManage: true },
+      game.team_id,
+      {
+        id: "drinks",
+        gameId: game.id,
+        title: "Post-game drinks",
+        startsAt: game.ends_at + hour / 4,
+        endsAt: game.ends_at + (hour * 5) / 4,
+        place: "Kirkland Taproom",
+      },
+      at - hour,
+    );
+    // One who has not answered, so that the roll has a reminder to send.
+    sql.exec("DELETE FROM availability WHERE person_id='mendoza'");
+    vi.setSystemTime(at * 1000);
+    const press = async (customId: string) => {
+      const response = await instance.handle(
+        interaction({
+          member: {
+            user: { id: captain, username: "Hollander" },
+            roles: ["100000000000000012", "100000000000000010"],
+            permissions: "0",
+          },
+          type: 3,
+          message: { id: "100000000000000050", flags: 64 },
+          data: { custom_id: customId },
+        }),
+      );
+      const { data } = response as { data: Message };
+      return guideMessage(data, at, names);
+    };
+    const panels = {
+      managePanel: await press(`tm:game:${game.id}:manage`),
+      announcements: await press(`tm:game:${game.id}:gameday:${guildId}`),
+    };
+    vi.useRealTimers();
+    // Nothing here is to be delivered.
+    sql.exec("DELETE FROM posts");
+    await storage.deleteAlarm();
+    return panels;
+  });
+
 function reminders() {
   const at = starts - hour * 3;
   return {
@@ -626,6 +699,7 @@ describe("Discord examples in the Guide", () => {
   it("publishes only the visible content from Sharpen’s message builders", async () => {
     const data = {
       ...(await team()),
+      ...(await captainPanels()),
       ...reminders(),
       ...(await teamNotices()),
       ...(await sharpeningNotices()),

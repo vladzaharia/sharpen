@@ -18,17 +18,18 @@ import { publicUrl } from "../../src/hosts";
 import { useFrame } from "../shell/frame";
 import { Touches } from "../shell/side";
 import { Styles } from "../shell/styles";
-import { ComeBy } from "./directions";
+import { ComeBy, copyAddress, Directions } from "./directions";
 import styles from "./guide.css?url";
 import { useHeaderInk } from "./header-ink";
 import { surveys } from "./maps/surveys";
-import { type GuideNavigation, sharePath } from "./navigation";
+import { type GuideNavigation, placePath, sharePath } from "./navigation";
 import old from "./old.css?url";
 import { type Panel, Panels, RinkFacts } from "./panels";
 import panels from "./panels.css?url";
 import { Plan, type PlanHandle } from "./plan";
 import { placeSign, RinkSign } from "./plan/signs";
 import { type DisplayRoom, roomOrigin } from "./room";
+import { Warning } from "./rows";
 import { Steps, useSteps } from "./steps";
 import { type Layer, type RinkWay, useWay } from "./way";
 import {
@@ -38,9 +39,11 @@ import {
   factSign,
   gamePoster,
   halves,
+  hoursSign,
   hoursWord,
   placePoster,
   railPlaces,
+  rinkCount,
   rinkWords,
   roomNumber,
   tripFacts,
@@ -63,15 +66,44 @@ export type GuideGame = {
   number?: string;
   share?: ReactNode;
 };
-const sheets = ({ sheets: { length } }: RinkGuide) =>
-  length > 1 ? `${length} rinks` : undefined;
 
 /** The levels and the signs of the places people look for. */
-function Rail({ way, onFind }: { way: RinkWay; onFind: () => void }) {
+function Rail({
+  way,
+  onRooms,
+  onFind,
+}: {
+  way: RinkWay;
+  onRooms: () => void;
+  onFind: () => void;
+}) {
   const { id, survey, layer } = way;
   const levels = id === "iceplex";
+  const inRooms =
+    way.chosen && (!!roomNumber(way.dest) || way.dest === "corridor");
+  const [near, rest] = railPlaces(id, survey.places);
+  const sign = (place: { id: string; label: string }) => {
+    const on = way.chosen && way.dest === place.id;
+    return (
+      <button
+        key={place.id}
+        type="button"
+        data-place={place.id}
+        aria-pressed={on}
+        onClick={() => (on ? way.room() : way.pick(place.id))}
+      >
+        <RinkSign name={placeSign(place.id)} />
+        <span>{place.label}</span>
+      </button>
+    );
+  };
   return (
-    <div className="rinks-guide__rail" data-bare={levels || undefined}>
+    <div className="rinks-guide__rail">
+      {levels && (
+        <span className="rinks-guide__level" aria-hidden="true">
+          Level
+        </span>
+      )}
       <Slab<Layer>
         label={levels ? "Level" : "View"}
         value={layer}
@@ -89,26 +121,18 @@ function Rail({ way, onFind }: { way: RinkWay; onFind: () => void }) {
         }
       />
       <div className="rinks-guide__signs">
-        {railPlaces(id, survey.places).map((place) => {
-          const on = way.chosen && way.dest === place.id;
-          return (
-            <button
-              key={place.id}
-              type="button"
-              aria-pressed={on}
-              aria-label={levels ? place.label : undefined}
-              onClick={() => (on ? way.room() : way.pick(place.id))}
-            >
-              <RinkSign name={placeSign(place.id)} />
-              <span>{place.label}</span>
-            </button>
-          );
-        })}
+        {near.map(sign)}
         <button
           type="button"
-          aria-label={levels ? "Find a place" : undefined}
-          onClick={onFind}
+          data-place="rooms"
+          data-on={inRooms || undefined}
+          onClick={onRooms}
         >
+          <RinkSign name="room" />
+          <span>Locker rooms</span>
+        </button>
+        {rest.map(sign)}
+        <button type="button" aria-label="Find a place" onClick={onFind}>
           <RinkSign name="find" />
           <span>Find</span>
         </button>
@@ -144,6 +168,7 @@ export function Guide({
   game,
   own,
   foot,
+  ownGame,
   side = false,
   onLarge,
 }: {
@@ -157,6 +182,8 @@ export function Guide({
   own?: ReactNode;
   /** Under the facts, where there is no app around it. */
   foot?: ReactNode;
+  /** Where a guest's own game is. In the app the guide has the game itself. */
+  ownGame?: string;
   /** It stands beside a page: the body of a phone, the facts under the block. */
   side?: boolean;
   /** The same guide as a place, with its plan large. */
@@ -208,9 +235,6 @@ export function Guide({
   }
   function pick(key: string) {
     open(undefined);
-    // A visit to another rink moves on from the sheet, and Back returns to it.
-    const leaving = section === "hockey" || section === "services";
-    if (leaving && !key.startsWith("@")) navigation?.close();
     way.pick(key);
   }
   const { arrival, dest, place, trip, mode, site, door } = way;
@@ -251,9 +275,9 @@ export function Guide({
       The rink
     </Action>
   );
-  const gettingHere = !wide && (
-    <Action sign={<RinkSign name="car" />} onClick={way.arrive}>
-      Getting here
+  const directions = !wide && (
+    <Action sign={<RinkSign name="directions" />} onClick={way.arrive}>
+      Parking and directions
     </Action>
   );
   const call = (
@@ -262,7 +286,10 @@ export function Guide({
     </Action>
   );
   const hours = (
-    <Action sign={<RinkSign name="hours" />} onClick={() => open("hours")}>
+    <Action
+      sign={<RinkSign name={hoursSign(id)} />}
+      onClick={() => open("hours")}
+    >
       {hoursWord(id)}
     </Action>
   );
@@ -274,7 +301,7 @@ export function Guide({
   const from = `From ${doorName(door.name)}`;
   // The desk of the Iceplex answers for four things people come for.
   const services = tall && goto === "place" && dest === "desk";
-  const there = (lines: string[], note?: string) => (
+  const there = (lines: string[], note?: string, warning?: string) => (
     <div
       className="rinks-guide__way"
       data-turns={tall && (goto === "game" || services) ? "later" : undefined}
@@ -295,10 +322,11 @@ export function Guide({
           }))}
         />
       )}
-      <Steps steps={steps} tips={way.way.tips} />
+      <Steps steps={steps} tips={way.way.tips} place={lines.join(" ")} />
       {note && <p className="rinks-guide__confirm">{note}</p>}
+      {warning && <Warning>{warning}</Warning>}
       <Actions>
-        {goto === "game" && gettingHere}
+        {goto === "game" && directions}
         {goto === "place" && other && (
           <Action
             sign={<RinkSign name="building" />}
@@ -316,16 +344,21 @@ export function Guide({
         )}
         {services && call}
         {services && hours}
-        {goto === "place" && find}
-        {goto === "place" && !services && gettingHere}
+        {goto === "place" && !services && directions}
+        {goto === "place" && way.chosen && (
+          <Action
+            sign={<RinkSign name="share" />}
+            onClick={() => copyLink(placePath(id, undefined, dest))}
+          >
+            Share
+          </Action>
+        )}
         {theRink}
       </Actions>
     </div>
   );
 
-  async function share() {
-    const sheet = game?.sheet ?? initialSheet;
-    const path = sharePath(id, sheet, mode, site);
+  async function copyLink(path: string) {
     try {
       // One origin for everything answers with a path, and a copied path opens nothing.
       const link = new URL(publicUrl(path, location.origin), location.origin);
@@ -336,10 +369,13 @@ export function Guide({
     }
   }
 
+  const share = () =>
+    copyLink(sharePath(id, game?.sheet ?? initialSheet, mode, site));
+
   const rinkName = {
     sign: <RinkSign name="pin" />,
     name: guide.name,
-    fact: sheets(guide),
+    fact: rinkCount(guide),
   };
   const [street] = addressLines(guide);
   const rink = (
@@ -352,13 +388,13 @@ export function Guide({
         sign: <RinkSign name="door" />,
         // Beside a page the head already names the rink.
         name: `${words.over && !side ? `${words.over}, ` : ""}${door.name}`,
-        fact: sheets(guide),
+        fact: rinkCount(guide),
       }}
     >
       <div className="rinks-guide__goto">
         {!side && <Poster lines={words.poster} cap={0.1} width={0.5} />}
-        <Button variant="primary" size="big" onClick={() => open("directions")}>
-          Directions
+        <Button variant="primary" size="big" onClick={way.arrive}>
+          Parking and directions
         </Button>
       </div>
       {!wide && (
@@ -368,13 +404,16 @@ export function Guide({
               <RinkSign name="screen" />
               <span>{words.check}</span>
             </button>
-            <button type="button" onClick={() => open("directions")}>
+            <button
+              type="button"
+              aria-label={`Copy address, ${street}`}
+              onClick={() => copyAddress(guide)}
+            >
               <RinkSign name="copy" />
               <span>{street}</span>
             </button>
           </div>
           <Actions>
-            {gettingHere}
             {call}
             {hours}
             {theRink}
@@ -418,8 +457,9 @@ export function Guide({
       }}
     >
       {there(
-        gamePoster(id, dest, place.name, game.room?.label),
-        [origin, lost].filter(Boolean).join(". ") || undefined,
+        gamePoster(dest, place.name, game.room?.label),
+        origin || undefined,
+        lost,
       )}
     </Block>
   );
@@ -464,14 +504,8 @@ export function Guide({
           }))}
         />
         <div className="rinks-guide__by">
-          <ComeBy mode={mode} choose={way.choose} />
+          <ComeBy mode={mode} choose={way.travel} />
           <Actions>
-            <Action
-              sign={<RinkSign name="directions" />}
-              onClick={() => open("directions")}
-            >
-              Directions
-            </Action>
             <Action
               sign={<RinkSign name="list" />}
               onClick={() => open("details")}
@@ -486,6 +520,7 @@ export function Guide({
             </Action>
           </Actions>
         </div>
+        <Directions guide={guide} mode={mode} />
       </Block>,
       gameBlock || rink,
     );
@@ -537,7 +572,7 @@ export function Guide({
                 : undefined,
           }}
         >
-          {there(placePoster(id, dest, place.name))}
+          {there(placePoster(dest, place.name))}
         </Block>,
       );
     // On a phone the way needs the height; the sign in the rail leads back.
@@ -602,11 +637,16 @@ export function Guide({
           onFull={side ? undefined : setFull}
           onLarge={onLarge}
           onPick={way.pick}
+          onRooms={() => open("rooms")}
           walker={game?.number ?? <RinkSign name="walk" />}
           credit={<Credit way={way} />}
         />
         {way.scene.kind !== "streets" && !arrival && (
-          <Rail way={way} onFind={() => open("find")} />
+          <Rail
+            way={way}
+            onRooms={() => open("rooms")}
+            onFind={() => open("find")}
+          />
         )}
       </section>
       <div className="rinks-guide__blocks">
@@ -626,6 +666,7 @@ export function Guide({
         survey={survey}
         mode={mode}
         topic={topic}
+        ownGame={ownGame}
         onTopic={(kind) => show("hockey", kind)}
         onPick={pick}
         onClose={close}

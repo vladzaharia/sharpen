@@ -59,6 +59,10 @@ export function todayQuery(guild: string) {
   });
 }
 
+/** For what opens beside a page: it reads on arrival only where nothing else is reading. */
+export const unwatched = (query: { getObserversCount(): number }) =>
+  query.getObserversCount() <= 1 && "always";
+
 /**
  * The one place Home and the team views read the day's games, the teams and the viewer.
  * When the read changes shape, this is the file that changes.
@@ -127,7 +131,12 @@ export type Home = GamedayHome &
   Pick<Game, "timeZone" | "csrf" | "viewer" | "guildId" | "serverClock">;
 
 /** One team's Home: today's game, the upcoming ones and the games called off. Refreshed with the day's games. */
-export function useHome(guild: string, team: string | undefined, poll = false) {
+export function useHome(
+  guild: string,
+  team: string | undefined,
+  poll = false,
+  beside = false,
+) {
   const client = useQueryClient();
   return useQuery({
     queryKey: [...todayKey(guild), "home", team],
@@ -177,7 +186,7 @@ export function useHome(guild: string, team: string | undefined, poll = false) {
     },
     enabled: Boolean(team),
     meta: { team: (shown) => (shown ? team : undefined) },
-    refetchOnMount: "always",
+    refetchOnMount: beside ? unwatched : "always",
     refetchOnWindowFocus: "always",
     refetchInterval: ({ state }) => {
       if (!poll || !state.data) return false;

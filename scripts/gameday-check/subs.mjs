@@ -413,12 +413,12 @@ export async function run(h, size) {
     await t.page.getByRole("button", { name: "Add sub" }).click();
     await sheetRow(t, "Nils").waitFor();
     const list = new URL(t.page.url());
-    assert.equal(list.searchParams.get("detail"), "add");
+    assert.equal(list.searchParams.get("side"), "subs/add");
     assert.equal(t.page.url(), list.href);
     await sheetRow(t, "Nils").click();
     await t.page.getByRole("button", { name: /^Add Nils as/ }).waitFor();
     const candidate = new URL(t.page.url());
-    assert.equal(candidate.searchParams.get("person"), "x1");
+    assert.equal(candidate.searchParams.get("side"), "subs/add/x1");
     await t.page.goBack();
     await sheetRow(t, "Nils").waitFor();
     assert.equal(t.page.url(), list.href);
@@ -434,10 +434,10 @@ export async function run(h, size) {
     await reader.page
       .getByRole("button", { name: /^Add Nils as/ })
       .waitFor({ state: "detached" });
+    await reader.page.waitForTimeout(1500);
     await task(reader, "Subs").waitFor();
     const closed = new URL(reader.page.url());
-    assert.equal(closed.searchParams.has("person"), false);
-    assert.equal(closed.searchParams.has("detail"), false);
+    assert.equal(closed.searchParams.get("side"), "subs");
     assert.equal(other.state.posts.length, 0);
     await reader.context.close();
     assert.equal(
@@ -454,7 +454,7 @@ export async function run(h, size) {
     await t.page
       .getByRole("button", { name: /^Add Nils as/ })
       .waitFor({ state: "detached" });
-    assert.equal(new URL(t.page.url()).searchParams.has("detail"), false);
+    assert.equal(new URL(t.page.url()).searchParams.get("side"), "subs");
     assert.equal(added.personId, "x1");
     assert.equal(added.position, "D");
     assert.equal(added.expectedVersion, 4);
@@ -523,7 +523,11 @@ export async function run(h, size) {
       ["remove", 4],
     ]);
     assert.equal(await t.page.getByText(/^Not saved:/).count(), 1);
-    assert.deepEqual(await names(t, /Goalies/), ["Remy", "Cole", "Ines"]);
+    // The page under the list may have been the sender: the list catches up after it.
+    await until(
+      async () => (await names(t, /Goalies/)).join() === "Remy,Cole,Ines",
+      "the list caught up",
+    );
     assert.deepEqual(await names(t, /Defense/), ["Nils"]);
     assert.deepEqual(await names(t, /Centers/), ["Ravi"]);
     await t.context.close();
@@ -1045,7 +1049,8 @@ export async function run(h, size) {
     });
     for (const path of ["/team/subs", `/team/find-sub`]) {
       await t.page.goto(`${url(path)}&game=g1&kind=goalie`);
-      await t.page.getByText("Captains and Alternates only").waitFor();
+      // The page under the side says it too.
+      await t.page.getByText("Captains and Alternates only").first().waitFor();
       assert.equal(await t.page.locator(".rally-subs, .gd-ask").count(), 0);
     }
     await t.context.close();

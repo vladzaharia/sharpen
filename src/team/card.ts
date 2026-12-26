@@ -66,30 +66,67 @@ export type CardGame = {
 /** How long a card shows where the game was before it moved. */
 export const MOVED_SECONDS = 48 * 3600;
 
-/** The path of the opponent's logo in the image store, once it is stored; null otherwise (the card never fetches). */
-export function opponentLogoPath(
-  core: Core,
-  game: Pick<
-    CardGame,
-    "provider" | "league_ref" | "season_ref" | "opponent_ref"
-  >,
-): string | null {
-  if (!game.provider || !game.opponent_ref) return null;
-  const row = core.storage.sql
-    .exec<{ logo_hash: string | null }>(
-      "SELECT logo_hash FROM league_teams WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ?",
-      game.provider,
-      game.league_ref ?? "",
-      game.season_ref ?? "",
-      game.opponent_ref,
-    )
-    .toArray()[0];
-  if (!row?.logo_hash) return null;
-  const mime = core.storage.kv.get<string>(`league-logo-mime:${row.logo_hash}`);
-  const extension = mime ? IMAGE_EXTENSION[mime as ImageMime] : undefined;
-  if (!extension) return null;
-  return `/league-logos/${game.provider}/${row.logo_hash}.${extension}`;
+type LogoGame = Pick<
+  CardGame,
+  "provider" | "league_ref" | "season_ref" | "opponent_ref"
+>;
+
+/** Each game's opponent logo path in the image store, once it is stored; null otherwise. One read for them all. */
+export function opponentLogoPaths(core: Core, games: readonly LogoGame[]) {
+  const key = (...parts: (string | null | undefined)[]) =>
+    JSON.stringify(parts.map((part) => part ?? ""));
+  const refs = [
+    ...new Set(
+      games.flatMap((game) =>
+        game.provider && game.opponent_ref ? [game.opponent_ref] : [],
+      ),
+    ),
+  ];
+  const paths = new Map<string, string>();
+  if (refs.length)
+    for (const row of core.storage.sql
+      .exec<{
+        provider: string;
+        league_ref: string;
+        season_ref: string;
+        league_team_ref: string;
+        logo_hash: string;
+      }>(
+        "SELECT provider, league_ref, season_ref, league_team_ref, logo_hash FROM league_teams WHERE league_team_ref IN (SELECT value FROM json_each(?)) AND logo_hash IS NOT NULL",
+        JSON.stringify(refs),
+      )
+      .toArray()) {
+      const mime = core.storage.kv.get<string>(
+        `league-logo-mime:${row.logo_hash}`,
+      );
+      const extension = mime ? IMAGE_EXTENSION[mime as ImageMime] : undefined;
+      if (extension)
+        paths.set(
+          key(
+            row.provider,
+            row.league_ref,
+            row.season_ref,
+            row.league_team_ref,
+          ),
+          `/league-logos/${row.provider}/${row.logo_hash}.${extension}`,
+        );
+    }
+  return (game: LogoGame) =>
+    game.provider && game.opponent_ref
+      ? (paths.get(
+          key(
+            game.provider,
+            game.league_ref,
+            game.season_ref,
+            game.opponent_ref,
+          ),
+        ) ?? null)
+      : null;
 }
+
+/** The path of one opponent's logo; null until it is stored (the card never fetches). */
+export const opponentLogoPath = (core: Core, game: LogoGame) =>
+  opponentLogoPaths(core, [game])(game);
 
 /** The opponent's logo as a card image, from the league or from its own team here; nothing until it is stored. */
 export function opponentImage(core: Core, game: CardGame): Thumb[] {

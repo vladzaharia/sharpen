@@ -68,6 +68,7 @@ import {
 import { coachingRoute } from "./coaching-routes";
 import { ACCESS_ERRORS, SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
 import { PINNED_ACCOUNT } from "./core/app-head";
+import { APP_NAMES } from "./core/app-names";
 import {
   CONTENT_POLICY,
   DOCS_EXTRA,
@@ -113,6 +114,7 @@ import { connectEquipment } from "./equipment-controls";
 import { fault } from "./fault";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
+import { withHomeWeek } from "./home-week.ts";
 import {
   aliasGuidesHost,
   authUrl,
@@ -253,7 +255,7 @@ function marketingPage(
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;");
   return hashedPage(
-    currentHomepage.html
+    withHomeWeek(currentHomepage.html)
       .replaceAll("{{install}}", install)
       .replaceAll("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
       .replaceAll("{{account-label}}", signedIn ? "My apps" : "Sign in"),
@@ -346,8 +348,21 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     const target = publicUrl(`${playerPaths.hone}?section=library`, url.origin);
     return Response.redirect(new URL(target, url.origin).href, 302);
   }
+  if (/^\/docs\/player\/sharpeners\/*$/.test(path)) {
+    const target = publicUrl(`/docs/sharpeners${url.search}`, url.origin);
+    return Response.redirect(new URL(target, url.origin).href, 301);
+  }
   if (/^\/docs\/reference\/words\/*$/.test(path)) {
     const target = publicUrl(`/docs${url.search}`, url.origin);
+    return Response.redirect(new URL(target, url.origin).href, 301);
+  }
+  const merged = /^\/docs\/discord\/hollows\/*$/.test(path)
+    ? "/docs/discord/sharpening"
+    : /^\/docs\/hone(\+|%2B)\/manager\/*$/i.test(path)
+      ? "/docs/hone+"
+      : null;
+  if (merged) {
+    const target = publicUrl(`${merged}${url.search}`, url.origin);
     return Response.redirect(new URL(target, url.origin).href, 301);
   }
   if (hostMode(url.hostname) === "single") return null;
@@ -553,7 +568,7 @@ async function route(
         }
       }
       if (/^\/docs\//.test(path) && browserNavigation(request))
-        return accessPage(request, env, "missing", 404);
+        return accessPage(request, env, "guide", 404);
     }
   }
   // The rinks host answers every path but the shared ones and files with a rink page.
@@ -563,7 +578,13 @@ async function route(
       ? !/^\/(?:api|auth|health)(?:\/|$)|\./.test(url.pathname)
       : role === "apex" && ownerOf(url.pathname) === "rinks")
   )
-    return rinkPage(request, env.ASSETS);
+    return (
+      (await rinkPage(
+        request,
+        env.ASSETS,
+        installUrl(env.DISCORD_APPLICATION_ID),
+      )) ?? accessPage(request, env, "rink", 404)
+    );
   if (request.method === "GET" && role === "apex") {
     // For teams with an invitation: open to anyone with the link, listed nowhere.
     if (url.pathname === "/hone+")
@@ -827,26 +848,33 @@ async function route(
         headers: { "Content-Type": "image/png" },
       });
     }
-    if (url.pathname === "/emojis")
+    if (url.pathname === "/emojis") {
+      const framed = url.searchParams.has("frame_id");
       return supportPage(
         env,
         "emojis",
-        emojiPage,
+        // Inside Discord whoever reads it is signed in, and Front Office opens in the frame.
+        framed
+          ? emojiPage.replaceAll(
+              /href="{{signin}}">[^<]*/g,
+              `href="/dashboard">${APP_NAMES.dashboard}`,
+            )
+          : emojiPage,
         url.origin,
         200,
-        // Inside Discord, Front Office opens in the frame.
-        url.searchParams.has("frame_id") ? "/dashboard" : "",
+        framed ? "/dashboard" : "",
       );
+    }
     if (url.pathname === "/emojis.js")
       return new Response(emojiScript, {
         headers: { "Content-Type": "text/javascript; charset=utf-8" },
       });
     if (url.pathname === "/api/emojis") {
       const { emojiCatalogue } = await import("./emoji-gallery");
-      return Response.json({ emojis: await emojiCatalogue(env) });
+      return Response.json({ emojis: emojiCatalogue() });
     }
     if (url.pathname.startsWith("/emojis/"))
-      return (await import("./emoji-gallery")).emojiFile(request, env);
+      return (await import("./emoji-gallery")).emojiFile(url.pathname);
   }
   if (
     (url.pathname === "/terms" || url.pathname === "/privacy") &&

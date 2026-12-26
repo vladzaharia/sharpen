@@ -129,7 +129,7 @@ async function publicPages({ browser, origin, output }) {
         await dialog.getByText("Confirm the door with rink staff.").waitFor();
         await dialog.getByRole("searchbox").press("Enter");
         await picked("desk");
-        assert.equal(new URL(page.url()).search, "");
+        assert.equal(new URL(page.url()).search, "?place=desk");
         await page.goto(`${href}?sheet=2`);
         await lit("r2");
         await click(page, "Find a place");
@@ -160,12 +160,11 @@ async function publicPages({ browser, origin, output }) {
       if (slug === "snoqualmie" || slug === "kirkland")
         assert.equal(await rooms.count(), slug === "snoqualmie" ? 12 : 4);
       else if (slug !== "iceplex") assert.equal(await rooms.count(), 0);
-      await click(page, "Getting here");
+      await click(page, "Parking and directions");
       await page.getByRole("radio", { name: "Transit" }).check();
       await blocks.locator("li").first().waitFor();
-      await click(page, "Directions");
       const out = new URL(
-        await dialog
+        await page
           .getByRole("link", { name: "Google Maps" })
           .getAttribute("href"),
       );
@@ -175,21 +174,24 @@ async function publicPages({ browser, origin, output }) {
           out.searchParams.get("destination"),
           slug === "angel" ? /Oakes/ : /Broadway/,
         );
-      await close();
       await click(page, "Hockey");
       await dialog.getByRole("group", { name: "Bring" }).waitFor();
       if (slug === "iceplex") {
-        const choice = dialog.getByRole("radio", { name: "Stick & Puck" });
+        const choice = dialog.getByRole("button", { name: "Stick and Puck" });
         const item = dialog.getByRole("checkbox").first();
-        await choice.check();
+        await choice.click();
         await item.check();
         await close();
         await click(page, "Hockey");
-        await choice.check();
+        await choice.click();
         assert.ok(await item.isChecked(), "the bag stays packed");
         await page.reload();
         await choice.waitFor();
-        assert.ok(await choice.isChecked(), "the address keeps the activity");
+        assert.equal(
+          await choice.getAttribute("aria-pressed"),
+          "true",
+          "the address keeps the activity",
+        );
         assert.ok(!(await item.isChecked()));
       }
       await close();
@@ -328,13 +330,13 @@ async function gamePage({ browser, origin, output }) {
     );
     assert.ok(posted.every((p) => p.requestId));
     await capture(page, output, "official", 1366);
-    await click(page, "Getting here");
+    await click(page, "Parking and directions");
     await page.getByRole("radio", { name: "Transit" }).check();
     await marked(page, "@rail");
     const url = new URL(page.url());
     assert.equal(
       url.searchParams.get("side"),
-      "rink/iceplex/2/arrival/transit.rail",
+      "rink/iceplex/2/getting-here/transit.rail",
     );
     assert.equal(url.searchParams.get("guild"), guildId);
     assert.doesNotMatch(url.search, /LR11|Kim|room|revision/i);
@@ -394,11 +396,32 @@ async function guestPage({ browser, origin, output }) {
 const LIVE = ".rinks-plan__view:not([data-old])";
 const WIDE = { width: 1366, height: 900 };
 
-/** Room numbers never run into each other, however small the plan is. */
+/** Room numbers never run into each other. Too narrow for them, one sign opens them all. */
 async function phonePlan({ browser, origin, output }) {
   const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
   try {
     for (const slug of ["iceplex", "snoqualmie", "kirkland"]) {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.goto(`${origin}/rinks/${slug}`);
+      const sign = page
+        .locator(`${LIVE} .rinks-plan__pin`)
+        .filter({ hasText: "Locker rooms" });
+      await sign.waitFor();
+      await settle(page);
+      assert.equal(
+        await page
+          .locator(`${LIVE} .rinks-plan__pin[data-kind="room"]`)
+          .count(),
+        0,
+        `${slug} has one sign for its rooms at 320`,
+      );
+      await page.screenshot({ path: `${output}/rink-rooms-${slug}-320.png` });
+      await sign.click();
+      await page.getByRole("button", { name: "Locker room 2" }).click();
+      await page.waitForURL("**?room=2");
+      await page.goBack();
+      await page.locator('.rinks-guide[data-block="rink"]').waitFor();
+      await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`${origin}/rinks/${slug}`);
       const rooms = page.locator(`${LIVE} .rinks-plan__pin[data-kind="room"]`);
       await rooms.first().waitFor();
@@ -424,8 +447,8 @@ async function phonePlan({ browser, origin, output }) {
         return { shown: words.length, run: run.length };
       });
       assert.ok(seen.shown > 0, `${slug} numbers some rooms`);
-      assert.equal(seen.run, 0, `${slug} room numbers at 320`);
-      await page.screenshot({ path: `${output}/rink-rooms-${slug}-320.png` });
+      assert.equal(seen.run, 0, `${slug} room numbers at 390`);
+      await page.screenshot({ path: `${output}/rink-rooms-${slug}-390.png` });
     }
   } finally {
     await page.context().close();
@@ -527,20 +550,30 @@ async function sharedLink({ browser, origin }) {
   try {
     const page = await mine.newPage();
     await page.goto(`${origin}/rinks/snoqualmie`);
-    await click(page, "Getting here");
+    await click(page, "Parking and directions");
     await page.getByRole("radio", { name: "Transit" }).check();
-    await click(page, "Directions");
     await click(page, "Share");
     await page.getByText("Link copied").waitFor();
     const link = new URL(
       await page.evaluate(() => navigator.clipboard.readText()),
     );
     assert.equal(link.pathname, "/rinks/snoqualmie");
-    assert.equal(link.searchParams.get("section"), "arrival");
+    assert.equal(link.searchParams.get("section"), "getting-here");
     const other = await theirs.newPage();
     await other.goto(link.href);
     await other
       .getByRole("radio", { name: "Transit", checked: true })
+      .waitFor();
+
+    await page.goto(`${origin}/rinks/iceplex`);
+    await page.locator(`${LIVE} [data-pin="l7"]`).click();
+    await click(page, "Share");
+    await page.waitForFunction(async () =>
+      (await navigator.clipboard.readText()).endsWith("/rinks/iceplex?room=7"),
+    );
+    await other.goto(`${origin}/rinks/iceplex?room=7`);
+    await other
+      .locator(`${LIVE} [data-pin="l7"][aria-pressed="true"]`)
       .waitFor();
   } finally {
     await mine.close();
@@ -600,7 +633,7 @@ async function keyboard({ browser, origin }) {
       .waitFor();
 
     const find = page
-      .getByRole("button", { name: "Find", exact: true })
+      .getByRole("button", { name: "Find a place", exact: true })
       .first();
     await tabTo(page, find, "Find");
     await page.keyboard.press("Enter");

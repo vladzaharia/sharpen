@@ -339,7 +339,7 @@ export const subGame = (home: GamedayHome) =>
   home.today ?? home.upcoming[0] ?? home.calledOff[0] ?? home.played[0] ?? null;
 
 export function useSubGame(guild: string, team: string) {
-  const home = useHome(guild, team);
+  const home = useHome(guild, team, false, true);
   const data = home.data;
   const found = data ? subGame(data) : undefined;
   return {

@@ -15,6 +15,8 @@ export function nameTab(title: string) {
 
 /** Names the tab until the answer is called; then the page's own name stands again. */
 export function nameTabOver(title: string) {
+  // A page that never named itself has the name it was served with.
+  if (!over.length) page ||= document.title;
   const mine = { title };
   over.push(mine);
   show();

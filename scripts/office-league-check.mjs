@@ -281,6 +281,42 @@ export async function checkLeagueControls({
       assert.equal(await ask.count(), 0);
       await page.unroute(lists, two);
     }
+
+    // A team's sheet and one source's attempts have an address: a reload brings them back.
+    const [team] = leagueBase.teams;
+    const source = {
+      id: JSON.stringify([team.id, "schedule-check"]),
+      name: team.name,
+      task: "Game schedule",
+      attempts: [
+        {
+          id: "failed",
+          at: Date.parse("2026-11-01T08:00:00Z"),
+          outcome: "Failed",
+        },
+      ],
+    };
+    const history = (url) =>
+      url.pathname === "/api/settings" && url.searchParams.get("sync") === "1";
+    await page.route(history, (route) => route.fulfill({ json: [source] }));
+    data = leagueBase;
+    await page.goto(`${url}&side=league/${team.id}`);
+    const sheet = task(team.name);
+    await sheet.locator("button.office-league__feed").first().click();
+    const attempts = page.getByRole("list", { name: "Attempts" });
+    await attempts.getByText("Failed", { exact: true }).waitFor();
+    await screenshot("league-attempts");
+    await page.reload();
+    await attempts.getByText("Failed", { exact: true }).waitFor();
+    assert.equal(
+      new URL(page.url()).searchParams.get("side"),
+      `league/${team.id}/${source.id}`,
+    );
+    await page.goto(`${url}&side=league/${team.id}`);
+    await sheet.waitFor();
+    await page.goto(`${url}&side=league/nobody`);
+    await page.waitForURL((now) => !now.searchParams.has("side"));
+    await page.unroute(history);
   } finally {
     lock.resolve();
     await page.unroute(league, read);

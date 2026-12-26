@@ -73,9 +73,7 @@ export function PeopleList({
         />
       )}
       {rows.length === 0 ? (
-        <Empty>
-          {people.length ? `No ${what} match` : `No ${what} available`}
-        </Empty>
+        <Empty>{people.length ? `No ${what} match` : `No ${what}`}</Empty>
       ) : (
         <RowList label={label} cells={{ lead: true, fact: true }}>
           {rows.map((person) => (

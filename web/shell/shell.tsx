@@ -37,6 +37,7 @@ import {
 import type { ShellHistory } from "./history";
 import { leavePage } from "./layers";
 import { useRemembered } from "./memory";
+import { SAVE_ANSWERED } from "./save-bar";
 import { SignTeams } from "./sign";
 import { type Signal, SignalStrip } from "./signal";
 import { type Field, type Stage, StageContext, tally } from "./stage";
@@ -451,9 +452,11 @@ function useKeys(phone: boolean) {
     // under it and takes the click. A finger's focus moves after `pointerup`, so the
     // press ends with its click.
     let pressed = false;
+    // A pressed Save keeps the bar away until its answer, so that it stands where it was pressed.
+    let saving = false;
     const follow = () => {
       if (typing() === page.hasAttribute("data-keys")) return;
-      if (pressed && !typing()) return;
+      if ((pressed || saving) && !typing()) return;
       page.toggleAttribute("data-keys");
       if (typing()) page.style.setProperty("--screen", `${innerHeight}px`);
       else page.style.removeProperty("--screen");
@@ -462,10 +465,18 @@ function useKeys(phone: boolean) {
     const left = () => requestAnimationFrame(follow);
     const press = () => {
       pressed = true;
+      saving = false;
     };
-    const release = () => {
+    const release = (event: Event) => {
       pressed = false;
+      saving = !!(event.target as Element).closest?.(
+        '.shell-save-bar__do [type="submit"]',
+      );
       requestAnimationFrame(follow);
+    };
+    const answered = () => {
+      saving = false;
+      follow();
     };
     const turned = () => {
       page.removeAttribute("data-keys");
@@ -479,7 +490,9 @@ function useKeys(phone: boolean) {
     document.addEventListener("contextmenu", release, true);
     document.addEventListener("pointercancel", release, true);
     screen.orientation?.addEventListener("change", turned);
+    document.addEventListener(SAVE_ANSWERED, answered);
     return () => {
+      document.removeEventListener(SAVE_ANSWERED, answered);
       document.removeEventListener("focusin", follow);
       document.removeEventListener("focusout", left);
       document.removeEventListener("pointerdown", press, true);

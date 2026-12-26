@@ -1,9 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
-  lazy,
   type ReactNode,
-  Suspense,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -21,7 +19,7 @@ import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Failed } from "../../shell/failed";
 import { Styles } from "../../shell/styles";
-import { Failure, focusAfterDialog, Pending } from "../../ui";
+import { Failure, focusAfterDialog } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay, calendarRange } from "../calendar/dates";
 import { dayBlocks } from "../calendar/day";
@@ -54,8 +52,7 @@ import { PersonalNext } from "./next/personal";
 import next from "./next.css?url";
 import { ALL_TEAMS } from "./preferred-team";
 import { GameClock, PlayerLoading } from "./shared";
-
-const BagPage = lazy(() => import("../device/bag"));
+import { useSidePage } from "./sides";
 
 function personalRows(
   items: ScheduleItem[],
@@ -384,11 +381,14 @@ export function PersonalHome() {
 }
 export function SchedulePage() {
   const { kit } = useSearch({ strict: false });
-  if (kit === "bag" || kit === "rink")
-    return (
-      <Suspense fallback={<Pending page />}>
-        <BagPage key={kit} kind={kit} />
-      </Suspense>
-    );
+  if (kit === "bag" || kit === "rink") return <KitAddress kind={kit} />;
   return <StrideCalendar home={false} />;
+}
+
+/** Where printed tags and phones point: the kit, beside the first page. */
+function KitAddress({ kind }: { kind: "bag" | "rink" }) {
+  return useSidePage(({ kit, trip, preference, ...search }) => ({
+    ...search,
+    side: trip ? `kit/${kind}/${trip}` : `kit/${kind}`,
+  }));
 }

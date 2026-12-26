@@ -172,6 +172,24 @@ function inSight(pin: HTMLElement, window: HTMLElement) {
   return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 }
 const BOXED = new Set(["room", "rink"]);
+/** Where one sign stands for all numbered rooms of a drawing: in their middle, or nearer
+ * the far end of a hallway, clear of the screens at its door. */
+function signOfRooms({ pins, width, height }: Drawing) {
+  const rooms = pins.filter(({ style }) => style === "room");
+  if (!rooms.length) return null;
+  const across = rooms.map(({ x }) => x);
+  const down = rooms.map(({ y }) => y);
+  const [left, right] = [Math.min(...across), Math.max(...across)];
+  const [top, low] = [Math.min(...down), Math.max(...down)];
+  const middle = share((left + right) / 2, width);
+  return {
+    left:
+      right - left > low - top
+        ? `min(${middle}, ${share(left, width)} + 42px)`
+        : middle,
+    top: share((top + low) / 2, height),
+  };
+}
 
 function View({
   scene,
@@ -185,6 +203,7 @@ function View({
   walk,
   left,
   onPick,
+  onRooms,
   onZoomed,
 }: {
   scene: Scene;
@@ -198,6 +217,8 @@ function View({
   walk: { current: Walk | null };
   left: { current: Left | null };
   onPick: (id: string) => void;
+  /** The one sign that stands for every room here, and what it opens. */
+  onRooms?: () => void;
   onZoomed: () => void;
 }) {
   const view = useRef<HTMLDivElement>(null);
@@ -207,6 +228,15 @@ function View({
   const { kind, rink, level } = scene;
   const trace = scene.trace?.[layout];
   const from = scene.from;
+  const middle =
+    onRooms && kind === "floor" && !only ? signOfRooms(drawing) : null;
+  const shown = (id: string) => id === scene.pick || id === scene.lit;
+  const pins = middle
+    ? drawing.pins.filter((pin) => pin.style !== "room" || shown(pin.id))
+    : drawing.pins;
+  // A room that was picked has its own flag, and needs no second one beside it.
+  const together =
+    middle && !pins.some((pin) => pin.style === "room") ? middle : null;
 
   const rested = useCallback(
     (fitted: boolean) => {
@@ -281,7 +311,7 @@ function View({
   useLayoutEffect(() => {
     walk.current?.reset();
     if (camera.current) rested(camera.current.fitted);
-  }, [shapes, scene.pick, scene.lit, trace, scene.words]);
+  }, [shapes, scene.pick, scene.lit, trace, scene.words, !!together]);
 
   // Zoomed in, a new mark that stands out of sight comes to the middle.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new mark moves the picture.
@@ -333,7 +363,20 @@ function View({
             <Route key={String(trace)} trace={trace} turn={drawing.transform} />
           )}
         </svg>
-        {drawing.pins.map((pin) => (
+        {together && (
+          <button
+            type="button"
+            className="rinks-plan__pin"
+            data-kind="service"
+            data-on=""
+            style={together}
+            onClick={onRooms}
+          >
+            <RinkSign name="room" />
+            <span>Locker rooms</span>
+          </button>
+        )}
+        {pins.map((pin) => (
           <button
             key={`${pin.id} ${pin.x} ${pin.y}`}
             type="button"
@@ -410,6 +453,7 @@ export function Plan({
   onFull,
   onLarge,
   onPick,
+  onRooms,
 }: {
   scene: Scene;
   /** The flag a row in the list points at. */
@@ -424,6 +468,8 @@ export function Plan({
   /** Opens it as a place, where the plan is large. */
   onLarge?: () => void;
   onPick: (id: string) => void;
+  /** All locker rooms: their one sign where a plan is too narrow for the numbers. */
+  onRooms?: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const camera = useRef<Camera | null>(null);
@@ -432,6 +478,7 @@ export function Plan({
   const [layout, setLayout] = useState<keyof Layout<Drawing> | null>(null);
   const [zoom, setZoom] = useState({ least: true, close: false, most: false });
   const [small, setSmall] = useState(false);
+  const [tight, setTight] = useState(false);
   const { drawing, kind, tall } = scene;
   const file = kind === "floor" ? drawing[layout ?? "wide"].image : undefined;
   const { shapes, failed, again } = useArt(layout ? file : undefined);
@@ -466,6 +513,7 @@ export function Plan({
       setSmall(
         clientWidth < 560 || window.closest(".rinks-guide--side") !== null,
       );
+      setTight(clientWidth < 360);
       setLayout(choose(window, drawing, kind, tall));
       // Another layout is another picture, which stands as a whole by itself.
       camera.current?.resize();
@@ -525,6 +573,13 @@ export function Plan({
           onPick={(id) => {
             if (!dragged.current) onPick(id);
           }}
+          onRooms={
+            onRooms && tight && !zoom.close
+              ? () => {
+                  if (!dragged.current) onRooms();
+                }
+              : undefined
+          }
           onZoomed={zoomed}
         />
       )}

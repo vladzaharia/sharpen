@@ -384,7 +384,7 @@ async function agenda(browser, origin, output, width) {
   await dialog.getByLabel(/^Iceplex/).check();
   await search.fill("Kraken");
   await dialog.getByText("No rink by that name.").waitFor();
-  const guides = button(dialog, "Seattle rink guides");
+  const guides = button(dialog, "Rink guides");
   await assertTouchLink(guides);
   await guides.click();
   // At a wide width the list stands in the pane beside the map.
@@ -745,22 +745,19 @@ async function publicIce(browser, origin, output) {
   await plan.locator('[data-pin="r1"]').click();
   await picked.waitFor();
   // The block has the way there, and so do the facts under it.
-  await button(guide, "Getting here").first().click();
+  await button(guide, "Parking and directions").first().click();
   const drive = guide.getByRole("radio", { name: "Drive", checked: true });
   await drive.waitFor();
-  assert.match(query(page).get("side"), /^rink\/renton\/2\/arrival/);
+  assert.match(query(page).get("side"), /^rink\/renton\/2\/getting-here/);
   await guide.getByRole("radio", { name: "Transit" }).check();
-  await button(guide, "Directions").click();
-  const directions = page.getByRole("dialog", { name: "Directions" });
   assert.match(
-    await directions
-      .getByRole("link", { name: "Google Maps" })
-      .getAttribute("href"),
+    await guide.getByRole("link", { name: "Google Maps" }).getAttribute("href"),
     /12620.*Renton.*travelmode=transit/,
   );
-  await page.keyboard.press("Escape");
-  await directions.waitFor({ state: "hidden" });
-  // The way there is another look at the guide, so one step back closes it.
+  // The chosen place was one step: Back leaves it, and Back again closes the guide.
+  await page.goBack();
+  await guide.locator(standing("r2")).waitFor();
+  assert.equal(query(page).get("side"), "rink/renton/2");
   await closeGuide();
   await button(opened(page), "I’m going").waitFor();
 

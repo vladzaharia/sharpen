@@ -44,10 +44,14 @@ export function mapDirections(
 
 /** The shared link may describe a travel option or a hockey program, never a
  * private room, a teammate, the contents of the bag or a pending action. */
-export type GuideSection = "map" | "arrival" | "hockey" | "services";
+export type GuideSection = "map" | "getting-here" | "hockey" | "services";
 export type GuideNavigation = {
   section?: string;
   topic?: string;
+  /** The place that is chosen in the building, as `Survey.places` names it. */
+  place?: string;
+  /** Another place, or none: the plan as it opens. */
+  choose: (place?: string) => void;
   show: (page: GuideSection, topic?: string) => void;
   /** Leaves a sheet as Back does, so Back doesn't open it again. */
   close: () => void;
@@ -60,6 +64,30 @@ export function publicSheet(guide: RinkGuide, value: string | null) {
     : undefined;
 }
 
+/** The place an address asks for. A room has its number, which is on its door. */
+export function placeAsked(params: URLSearchParams) {
+  const room = params.get("room");
+  return room && /^\d{1,2}$/.test(room)
+    ? `l${Number(room)}`
+    : (params.get("place") ?? undefined);
+}
+
+/** Only a place this rink has. */
+export const placeIn = ({ places }: Survey, place?: string) =>
+  place !== undefined && Object.hasOwn(places, place) ? place : undefined;
+
+/** One place of a rink, to send to somebody. */
+export function placePath(
+  id: RinkGuideId,
+  sheet: number | undefined,
+  place: string,
+) {
+  const path = publicRinkPath(id, sheet);
+  const room = /^l(\d+)$/.exec(place)?.[1];
+  const asked = new URLSearchParams(room ? { room } : { place });
+  return `${path}${path.includes("?") ? "&" : "?"}${asked}`;
+}
+
 /** A shared way here, with the sheet that is open. */
 export function sharePath(
   id: RinkGuideId,
@@ -69,7 +97,7 @@ export function sharePath(
 ) {
   const path = publicRinkPath(id, sheet);
   const join = path.includes("?") ? "&" : "?";
-  return `${path}${join}section=arrival&topic=${mode}.${site}`;
+  return `${path}${join}section=getting-here&topic=${mode}.${site}`;
 }
 
 export function chosenSite(mode: TravelMode, survey: Survey) {

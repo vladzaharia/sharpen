@@ -93,8 +93,12 @@ export async function run(h, size) {
   await noOverflow(t, "players");
   await shot(t, "players");
 
-  // A player has a page of their own, at its own address.
-  await t.page.getByRole("link", { name: /Lee/ }).click();
+  // A card opens beside the list: the list stays where it was, with the pressed player marked.
+  const lee = rows.filter({ hasText: "Lee" });
+  await lee.scrollIntoViewIfNeeded();
+  const scroll = () => t.page.evaluate(() => Math.round(window.scrollY));
+  const kept = await scroll();
+  await lee.click();
   const named = (name) =>
     t.page.getByRole("heading", { level: 2, name: new RegExp(`^${name}`) });
   await named("Lee").waitFor();
@@ -104,20 +108,37 @@ export async function run(h, size) {
   await t.page.getByText("Defense", { exact: true }).first().waitFor();
   for (const word of ["L1", /\d{3}.\d{4}/])
     assert.equal(await t.page.getByText(word).count(), 0, `page shows ${word}`);
-  await noOverflow(t, "player page");
+  await noOverflow(t, "player side");
   await shot(t, "players-suspended");
   const detail = new URL(t.page.url());
-  assert.equal(detail.searchParams.get("player"), "a7");
+  assert.equal(detail.searchParams.get("side"), "player/a7");
+  assert.equal(await scroll(), kept, "opening moved the list");
+  assert.equal(await rows.count(), full.length);
+  assert.ok(await lee.getAttribute("aria-current"), "row not marked");
   await t.page.goBack();
   await named("Lee").waitFor({ state: "detached" });
   await t.page.goForward();
   await named("Lee").waitFor();
   assert.equal(t.page.url(), detail.href);
-  await t.page.getByRole("button", { name: `All ${full.length}` }).click();
-  await rows.first().waitFor();
+  await t.page.reload();
+  await named("Lee").waitFor();
+  assert.equal(await rows.count(), full.length, "reload lost the list");
+  assert.ok(await lee.getAttribute("aria-current"));
+  // A teammate takes the card's place, and one Close ends at the list.
+  await t.page
+    .locator(".stride-person__crew")
+    .getByRole("link", { name: "Jo" })
+    .click();
+  await named("Jo").waitFor();
+  await t.page.getByRole("button", { name: "Close", exact: true }).click();
+  await named("Jo").waitFor({ state: "detached" });
+  assert.equal(await scroll(), kept, "closing moved the list");
+  assert.equal(new URL(t.page.url()).searchParams.get("side"), null);
 
+  const low = await scroll();
   await t.page.getByRole("link", { name: /Wes/ }).click();
   await named("Wes").waitFor();
+  assert.equal(await scroll(), low, "opening moved the list");
   await shot(t, "players-no-contact");
   // A standalone window has no address bar: the header shares the page.
   await t.page.addInitScript(() => {
@@ -249,8 +270,11 @@ async function naming({ open, shot, url }, size, serve) {
   await serve(t, { ...body, viewer: viewer("a2") });
   const side = (id) => t.page.goto(`${url("/team/players")}&player=${id}`);
   const flip = t.page.getByRole("switch", { name: "Alternate" });
+  // The card's old address opens it beside the list.
   await side("a5");
   await flip.waitFor();
+  assert.equal(new URL(t.page.url()).searchParams.get("side"), "player/a5");
+  assert.equal(new URL(t.page.url()).searchParams.get("player"), null);
   assert.equal(await flip.isChecked(), false);
   await shot(t, "players-naming");
   await flip.click();

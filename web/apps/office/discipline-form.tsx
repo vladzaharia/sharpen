@@ -8,12 +8,14 @@ import {
   TextArea,
 } from "../../../packages/ui/src";
 import { DISC_ADD } from "../../../src/copy";
-import { today as clubToday } from "../../../src/core/game-clock";
+import {
+  today as clubToday,
+  dayOfDate as day,
+} from "../../../src/core/game-clock";
 import { SUSPENSION_NOTE_MAX } from "../../../src/team/limits";
 import { ApiError } from "../../client";
 import { PersonField } from "../../shell/pick-person";
 import { Styles } from "../../shell/styles";
-import { dateLabel as day } from "../../team/format";
 import css from "./discipline.css?url";
 import {
   type Action,

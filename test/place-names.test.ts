@@ -89,6 +89,7 @@ describe("the name of a page that is on its way", () => {
     ["dashboard", "/platform/audit", "Audit"],
     ["dashboard", "/platform/promotion", "Promotions"],
     ["sharpening", "/s/0123456789AB", "Label"],
+    ["gameday", "/apps/gameday/team/hone?section=findings", "Reviews"],
     ["launcher", "/apps?from=app", "My apps"],
   ] as const)("is the page's own on %s %s", (app, path, name) => {
     expect(placeName(app, path)).toBe(name);

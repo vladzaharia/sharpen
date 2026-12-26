@@ -10,7 +10,7 @@ import {
 import { useState } from "react";
 import { Button, Segmented } from "../../../packages/ui/src";
 import { UNDO_MERGE, UNLINK_LEAGUE } from "../../../src/copy";
-import { monthDay } from "../../../src/core/game-clock";
+import { dayLabel } from "../../../src/core/game-clock";
 import type { PlayerRow } from "../../../src/team/players";
 import { Crest, emojiCrest } from "../../brand";
 import { PersonField } from "../../shell/pick-person";
@@ -280,7 +280,7 @@ const happened = (row: PlayerRow) =>
 
 /** A day of the record's past, with its year once that is not this one. */
 const day = (at: number, timeZone: string) =>
-  monthDay(at / 1000, Date.now() / 1000, timeZone);
+  dayLabel(at / 1000, Date.now() / 1000, timeZone);
 
 /** Whether a player has a record to open. */
 export const hasHistory = (row: PlayerRow) =>

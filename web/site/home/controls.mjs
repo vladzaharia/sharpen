@@ -256,14 +256,21 @@ export function ask(id, ready) {
   });
 }
 
-/** One picture as large as the window, with the others beside it. */
+/** The pictures of one app, as tall as the window. A wide window has room for all of them. */
 export function enlarge(title, pictures, at, onPick) {
   const dialog = node(
-    `<dialog class="h-view" aria-labelledby="view-title"><div class="h-view__bar"><h2 id="view-title" tabindex="-1">${title}</h2><button class="btn--icon" type="button" data-zoom aria-pressed="false" aria-label="Zoom">${icon("plus")}</button><button class="btn--icon" type="button" data-shut aria-label="Close">${icon("x")}</button></div><div class="h-view__tabs"><div class="slab" role="group" aria-label="Screens" style="--n:${pictures.length}"><span class="slab__thumb" aria-hidden="true"><i></i></span>${pictures.map(({ name }, i) => `<button type="button" data-value="${i}">${name}</button>`).join("")}</div></div><div class="h-view__room" role="group" aria-label="Picture"><img></div></dialog>`,
+    `<dialog class="h-view" aria-labelledby="view-title"><div class="h-view__bar"><h2 id="view-title" tabindex="-1">${title}</h2><button class="btn--icon" type="button" data-zoom aria-pressed="false" aria-label="Zoom">${icon("plus")}</button><button class="btn--icon" type="button" data-shut aria-label="Close">${icon("x")}</button></div><div class="h-view__tabs"><div class="slab" role="group" aria-label="Screens" style="--n:${pictures.length}"><span class="slab__thumb" aria-hidden="true"><i></i></span>${pictures.map(({ name }, i) => `<button type="button" data-value="${i}">${name}</button>`).join("")}</div></div><div class="h-view__room" role="group" aria-label="Pictures">${pictures.map(({ width, height }) => `<img width="${width}" height="${height}">`).join("")}</div></dialog>`,
   );
   const zoom = $("[data-zoom]", dialog);
   const room = $(".h-view__room", dialog);
-  const image = $("img", dialog);
+  const images = [...room.children];
+  images.forEach((image, i) => {
+    const { src, alt, width, height } = pictures[i];
+    image.src = src;
+    image.alt = alt;
+    image.style.setProperty("--ratio", width / height);
+  });
+  dialog.toggleAttribute("data-tall", +pictures[0].width < +pictures[0].height);
   const magnify = (on) => {
     dialog.toggleAttribute("data-zoomed", on);
     zoom.setAttribute("aria-pressed", String(on));
@@ -273,19 +280,20 @@ export function enlarge(title, pictures, at, onPick) {
   };
   const show = (i) => {
     magnify(false);
-    image.src = pictures[i].src;
-    image.alt = pictures[i].alt;
+    for (const [k, image] of images.entries())
+      image.toggleAttribute("data-on", k === i);
   };
   const other = () => magnify(!dialog.hasAttribute("data-zoomed"));
   show(at);
   open(dialog);
   $("h2", dialog).focus({ preventScroll: true });
-  slab($(".slab", dialog), (value) => {
+  const pick = slab($(".slab", dialog), (value) => {
     show(+value);
     onPick(+value);
-  })(String(at));
+  });
+  pick(String(at));
   move(
-    image,
+    room,
     [
       { scale: 0.94, opacity: 0 },
       { scale: 1, opacity: 1 },
@@ -293,7 +301,15 @@ export function enlarge(title, pictures, at, onPick) {
     { duration: 240 },
   );
   zoom.addEventListener("click", other);
-  image.addEventListener("click", other);
+  for (const [i, image] of images.entries())
+    image.addEventListener("click", () => {
+      if (!image.hasAttribute("data-on")) {
+        show(i);
+        onPick(i);
+        pick(String(i));
+      }
+      other();
+    });
   $("[data-shut]", dialog).addEventListener("click", () => dialog.close());
   room.addEventListener("click", (event) => {
     if (event.target === room) dialog.close();

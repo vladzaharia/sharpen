@@ -1,7 +1,6 @@
 import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import {
   Button,
-  Empty,
   IconButton,
   ListRow,
   RowList,
@@ -17,6 +16,7 @@ import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import { exerciseIds } from "../../../../src/training/away/catalog";
 import { exercise } from "../../../../src/training/away/session";
 import { previewDrill } from "../../../../src/training/practice";
+import { Gone } from "../../../shell/gone";
 import type { ScrimmageReturn, Visit } from "../data";
 import { learningVisit } from "../learning";
 import { DrillPreview } from "../lesson/preview";
@@ -143,7 +143,13 @@ export function Resources({
           {actions ? (
             <Example {...actions} showShift={showShift} />
           ) : (
-            <Empty>Example unavailable.</Empty>
+            <Gone
+              as="p"
+              lines={["Example", "unavailable"]}
+              action="First lesson"
+              // None is chosen, so the next one is the first.
+              go={() => adjacent(1)}
+            />
           )}
         </div>
         {actions && <Training {...actions} staff={staff} />}

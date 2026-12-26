@@ -2,8 +2,8 @@
 title: Server requirements
 description: Choose Discord roles, posting channels and bot permissions for the parts of Sharpen your server uses.
 aliases: server requirements, server recommendations, bot permissions, channels, role mapping, channel permissions
-group: start
-order: 1
+group: admin
+order: -1
 -->
 <p><strong>Required to install</strong> · A Discord server and either <strong>Manage Server</strong> or <strong>Administrator</strong> on your account. You can reuse existing roles and channels. Create any new ones in Discord before you <a href="/docs/start#add-sharpen-to-your-server">start setup</a>.</p>
 
@@ -56,7 +56,7 @@ order: 1
 <p>For weekly posts, also <a href="/docs/admin/ice-times">choose an area and at least one rink</a>. Calendar works without weekly Discord posts.</p>
 
 <h2 id="permissions">Sharpen’s permissions</h2>
-<p>Discord asks for six permissions when you add Sharpen. Allow <strong>View Channels</strong> and <strong>Send Messages</strong> wherever you post. Pins and private threads need extra permissions only where you use them. Check the permissions in each destination, especially in private channels. Sharpen doesn’t need Administrator.</p>
+<p>Discord asks for five permissions when you add Sharpen: <strong>View Channels</strong>, <strong>Send Messages</strong>, <strong>Embed Links</strong>, <strong>Attach Files</strong> and <strong>Read Message History</strong>. For the booking panel, Captains threads or a forum, choose <strong>Allow in Discord</strong> on Final checks to add the rest. Check each destination, especially private channels. Sharpen doesn’t need Administrator.</p>
 <table>
 <caption>Permissions for the Sharpen bot in each channel</caption>
 <thead><tr><th>Permission</th><th>Needed for</th></tr></thead>
@@ -68,7 +68,10 @@ order: 1
 <tr><td>Read Message History</td><td>Finding a post again after an interruption.</td></tr>
 <tr><td>Pin Messages</td><td>Keeping the booking panel pinned in its final channel.</td></tr>
 <tr><td>Create Private Threads</td><td>Starting a private Captains thread. Choose a regular text channel that team leads can see.</td></tr>
-<tr><td>Send Messages in Threads</td><td>Delivering alerts inside that private thread.</td></tr>
+<tr><td>Send Messages in Threads</td><td>Alerts in that private thread, and posts in a forum channel.</td></tr>
 </tbody>
 </table>
 <p>Open <a href="/docs/start#final-steps">Final checks</a> to review access. After a change in Discord, choose <strong>Recheck</strong>. Later, open <a href="/docs/admin/settings#channels">Settings</a> to change destinations.</p>
+
+<h2 id="remove-sharpen">Remove Sharpen</h2>
+<p>An administrator can remove Sharpen from a server at any time. The server’s information is deleted 90 days later, and adding Sharpen again before then keeps it. To delete it sooner, email <a href="mailto:support@sharpen.here">support@sharpen.here</a>.</p>

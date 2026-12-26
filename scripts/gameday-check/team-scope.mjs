@@ -161,7 +161,7 @@ export async function run(h, size) {
     await page.goto(find("g2"));
     await page.getByText("Game not found.").waitFor();
     assert.ok(!seats.some(([, id]) => id === "g2"));
-    await page.getByRole("link", { name: "Back to Next" }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.waitForURL(home("t1"));
     await t.context.close();
   }

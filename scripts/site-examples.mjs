@@ -5,6 +5,8 @@ import {
   FDROID_URL,
   TESTFLIGHT,
 } from "../src/core/downloads.ts";
+import { publicUrl } from "../src/hosts.ts";
+import { CANONICAL_ORIGIN } from "../src/origin.ts";
 import { ICE_OWLS, player, SUB_GOALIES } from "../src/review/cast.ts";
 import { assertReadable } from "./browser-media.mjs";
 
@@ -24,9 +26,10 @@ const footprint = (target) =>
     node.offsetWidth,
   ]);
 
+/** In a guide each button names its store. */
 export async function checkDownloads(page, app) {
   const name = APP_NAMES[app];
-  const group = page.getByRole("navigation", { name: `${name} downloads` });
+  const group = page.getByRole("navigation", { name: `Get ${name}` });
   const actions = await group.getByRole("link").evaluateAll((links) =>
     links.map((link) => {
       const mark = link.querySelector("svg");
@@ -43,20 +46,23 @@ export async function checkDownloads(page, app) {
       return [
         link.textContent,
         link.href,
-        [...mark.classList].find((name) => name.startsWith("platform-mark--")),
+        [...mark.classList].find((name) =>
+          name.startsWith("platform-mark--"),
+        ) ?? null,
       ];
     }),
   );
   assert.deepEqual(
     actions,
     [
-      ["TestFlight", TESTFLIGHT[app], "platform-mark--ios"],
+      ["iPhone TestFlight", TESTFLIGHT[app], "platform-mark--ios"],
       [
-        "APK",
+        "Android APK",
         `${DOWNLOADS_URL}#${name.toLowerCase()}`,
         "platform-mark--android",
       ],
-      ["F-Droid", FDROID_URL, "platform-mark--fdroid"],
+      ["Android F-Droid", FDROID_URL, "platform-mark--fdroid"],
+      ["Open in browser", publicUrl(`/apps/${app}`, CANONICAL_ORIGIN), null],
     ],
     `${name} downloads`,
   );
@@ -175,6 +181,15 @@ export async function checkPlans(page) {
   assert.equal(await goalie.getAttribute("aria-pressed"), "false");
 }
 
+/** Another picture of an enlarged app: by its tab, or by the picture itself
+ * where the pictures stand side by side. */
+export async function pickLarge(dialog, at) {
+  const tab = dialog.locator(".slab button").nth(at);
+  if (await tab.isVisible()) return tab.click();
+  await dialog.getByRole("img").nth(at).click();
+  await dialog.getByRole("button", { name: "Zoom" }).click();
+}
+
 /** The pictures of each app, side by side and as large as the window. */
 export async function checkGallery(page) {
   for (const name of ["Stride", "Rally", "Grind", "Front Office"]) {
@@ -197,12 +212,33 @@ export async function checkGallery(page) {
     await enlarge.click();
     const dialog = page.getByRole("dialog", { name, exact: true });
     await dialog.waitFor();
-    const large = dialog.getByRole("img");
-    const last = await tabs.last().textContent();
-    const choice = dialog.getByRole("button", { name: last, exact: true });
-    assert.equal(await choice.getAttribute("aria-pressed"), "true");
+    const large = dialog.locator("img[data-on]");
     const first = await large.getAttribute("src");
-    await dialog.locator(".slab button").first().click();
+    assert.equal(
+      first,
+      await section
+        .locator('.h-shot[data-at="0"] img')
+        .evaluate((image) => new URL(image.currentSrc).pathname),
+    );
+    // The pictures fill the room they have, up and down or side to side.
+    const filled = await dialog.locator(".h-view__room").evaluate((room) => {
+      const shown = [...room.children].filter((image) => image.offsetWidth);
+      const wide = shown.reduce((sum, image) => sum + image.offsetWidth, 0);
+      // The room ends above the phone's own strip at the foot.
+      const edge = getComputedStyle(room);
+      const inside = (size, ...edges) =>
+        edges.reduce(
+          (left, name) => left - Number.parseFloat(edge[name]),
+          size,
+        );
+      return Math.max(
+        shown[0].offsetHeight /
+          inside(room.clientHeight, "paddingTop", "paddingBottom"),
+        wide / inside(room.clientWidth, "paddingLeft", "paddingRight"),
+      );
+    });
+    assert.ok(filled > 0.95, `${name} fills ${filled} of the window`);
+    await pickLarge(dialog, 0);
     assert.notEqual(await large.getAttribute("src"), first);
     await large.evaluate((image) => image.decode());
     assert.equal(await tabs.first().getAttribute("aria-pressed"), "true");

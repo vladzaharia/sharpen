@@ -16,7 +16,9 @@ import { DOWNLOADS_URL, FDROID_URL, TESTFLIGHT } from "../src/core/downloads";
 import { playerPaths } from "../src/core/player-paths";
 import { TOURS } from "../src/core/tours";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import messages from "../web/docs/discord-examples.json" with { type: "json" };
+import { normalize, ranked } from "../web/docs/find.mjs";
 import docs from "../web/generated/docs.json";
 import { outbound } from "./setup";
 
@@ -38,6 +40,15 @@ const images = new Set(
     }),
   ).map((file) => file.replace("../public", "")),
 );
+
+/** Made by scripts/guide-cards.mjs. */
+const cards = Object.keys(
+  import.meta.glob("../public/guide-cards/*", {
+    eager: true,
+    query: "?url",
+    import: "default",
+  }),
+).map((file) => file.replace("../public", ""));
 
 const sha = async (body: string) => {
   const digest = await crypto.subtle.digest(
@@ -96,6 +107,18 @@ describe("the guides under /docs", () => {
       if (!unlisted(path)) expect(page, path).not.toMatch(privateText);
     }
     expect(JSON.stringify(docs.index)).not.toMatch(privateText);
+  });
+
+  it("gives a pasted link to each guide a picture of its own", () => {
+    const shown = paths
+      .filter((path) => path !== "/docs" && !unlisted(path))
+      .map(
+        (path) =>
+          /property="og:image" content="([^"]+)"/.exec(pages[path] ?? "")?.[1],
+      );
+    expect(shown.toSorted()).toEqual(
+      cards.map((file) => publicUrl(file, CANONICAL_ORIGIN)).toSorted(),
+    );
   });
 
   it("leads players and captains from the app guides to the right practice flow", () => {
@@ -186,7 +209,7 @@ describe("the guides under /docs", () => {
     const guides = {
       player: "/docs/player/app",
       gameday: "/docs/captain/game-day",
-      sharpening: "/docs/player/sharpeners",
+      sharpening: "/docs/sharpeners",
       dashboard: "/docs/admin",
     };
     for (const { surface, label } of TOURS) {
@@ -226,15 +249,14 @@ describe("the guides under /docs", () => {
       expect(html).toContain(`>${permission}<`);
   });
   it("shows each message in its destination without working Discord controls", () => {
-    const entries = Object.entries(pages).filter(([path]) =>
-      path.startsWith("/docs/discord"),
-    );
-    const samples = entries.flatMap(([, html]) => [
+    // A message stands in the Discord guides and in the guide of the role that
+    // reads it.
+    const samples = Object.values(pages).flatMap((html) => [
       ...html.matchAll(
         /<figure class="dc example" data-message="(\w+)">[\s\S]*?<\/figure>/g,
       ),
     ]);
-    expect(samples.map((match) => match[1]).sort()).toEqual(
+    expect([...new Set(samples.map((match) => match[1]))].sort()).toEqual(
       Object.keys(messages).sort(),
     );
     for (const [figure, name] of samples) {
@@ -676,6 +698,8 @@ describe("the guides under /docs", () => {
     const visible = (html: string) =>
       html
         .replace(/<(style|script)[\s\S]*?<\/\1>/g, " ")
+        // The list of a page's headings is not the start of its first sentence.
+        .replace(/<\/nav>/g, " . ")
         .replace(
           /\s(?:alt|aria-label|title|content)="([^"]*)"/g,
           (_, text: string) => `> ${text}. <`,
@@ -755,7 +779,7 @@ describe("the guides under /docs", () => {
         "/docs/admin",
         "/docs/captain/game-day",
         "/docs/player/app",
-        "/docs/player/sharpeners",
+        "/docs/sharpeners",
       ])
         expect(html, guide).toContain(`href="${publicUrl(guide, base)}"`);
     },
@@ -763,6 +787,12 @@ describe("the guides under /docs", () => {
 
   it("serves each guide at its canonical URL with direct navigation", async () => {
     const base = "https://guides.sharpen.here";
+    const ways = [
+      "/apps/player",
+      "/apps/gameday",
+      "/apps/sharpening",
+      "/dashboard",
+    ].map((path) => publicUrl(path, base));
     for (const path of paths) {
       const url = new URL(publicUrl(path, base));
       const { response, html } = await fetchPage(url.pathname, base);
@@ -774,6 +804,8 @@ describe("the guides under /docs", () => {
       expect(html).toContain('class="h-logo" href="https://sharpen.here/"');
       for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)) {
         const { hostname } = new URL(href ?? "", url);
+        // A role's guide ends on the way into its app.
+        if (ways.includes(href ?? "")) continue;
         expect(["apex", "docs", "auth", "rinks"], `${path}: ${href}`).toContain(
           hostRole(hostname),
         );
@@ -851,5 +883,67 @@ describe("the guides under /docs", () => {
     const { response } = await fetchPage("/docs/kit/");
     expect(response.status).toBe(301);
     expect(response.headers.get("Location")).toBe(`${origin}/docs/kit`);
+  });
+});
+
+describe("the guides' search", () => {
+  const attr = (tag: string, name: string) =>
+    new RegExp(`data-${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
+  let current: string;
+  // As docs.js reads them: every listed guide once, under its group.
+  const guides = [
+    ...(pages["/docs"] ?? "").matchAll(
+      /data-group="([^"]*)"|<a href="(\/[^"]*)"([^>]*)>([^<]*)<\/a>/g,
+    ),
+  ].reduce<
+    {
+      href: string;
+      group: string;
+      name: string;
+      words: string[];
+      text: string;
+    }[]
+  >((all, [, group, href, rest = "", title = ""]) => {
+    if (group !== undefined) current = group;
+    else if (href && current && !all.some((guide) => guide.href === href)) {
+      const words = attr(rest, "words");
+      all.push({
+        href,
+        group: current,
+        name: normalize(title),
+        words: words.split(",").map(normalize),
+        text: normalize(
+          `${current} ${title}, ${attr(rest, "aliases")}, ${words}`,
+        ),
+      });
+    }
+    return all;
+  }, []);
+  it.each([
+    ["add bot", "/docs/start"],
+    ["add to discord", "/docs/start"],
+    ["remove", "/docs/start/requirements"],
+    ["delete", "/docs/start/account"],
+    ["price", "/docs/start"],
+    ["cost", "/docs/start"],
+    ["free", "/docs/start"],
+    ["locker", "/docs/player/games"],
+    ["parking", "/docs/player/app"],
+    ["late", "/docs/player/games"],
+    ["sub", "/docs/player/team"],
+    ["beer", "/docs/player/team"],
+  ])("finds %s first", (word, first) => {
+    expect(ranked(guides, normalize(word))[0]?.href).toBe(first);
+  });
+
+  it("never puts a developer page above a guide", () => {
+    for (const query of ["a", "e", "sharpen", "guide", "discord"]) {
+      const groups = ranked(guides, query).map(({ group }) => group);
+      const developer = groups.indexOf("Development");
+      if (developer >= 0)
+        expect(groups.slice(developer)).toEqual(
+          groups.slice(developer).map(() => "Development"),
+        );
+    }
   });
 });
