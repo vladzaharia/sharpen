@@ -131,27 +131,31 @@ const indexed = ({ keys, rows, bins }: Tally) => ({
   bins: bySum(bins),
 });
 
-/** Which present members of the team wear a sweater in one game. */
+/**
+ * Who wears a sweater in one game: the present members of the team, and the one person whose alone it is.
+ * Everybody is counted for that, also who has left: what they skated is nobody else's.
+ */
 function wearers(sql: Sql, a: Viewer, id: string) {
   const members = new Set(teamMemberIds(sql, a.teamId));
-  const present = sql
+  const all = sql
     .exec<{ number: number; person_id: string }>(
       `SELECT v.number,v.person_id FROM (${assignedNumbers()}) v WHERE v.job=?`,
       id.slice(5),
     )
-    .toArray()
-    .filter((v) => members.has(v.person_id));
-  return (number: number, color: number) => [
-    ...new Set(
-      present
+    .toArray();
+  return (number: number, color: number) => {
+    const worn = new Set(
+      all
         .filter(
           (v) =>
             printNumber(v.number) === number &&
             [0, color].includes(printColor(v.number)),
         )
         .map((v) => v.person_id),
-    ),
-  ];
+    );
+    const present = [...worn].filter((person) => members.has(person));
+    return { present, alone: worn.size === 1 ? present[0] : undefined };
+  };
 }
 
 async function files(sql: Sql, bucket: R2Bucket, viewer: Viewer, id: string) {
@@ -250,7 +254,7 @@ function subject(game: Film, about: Ask["about"]): Sweater[] | undefined {
   if (
     !keys.some((k) => game.mine.has(k)) ||
     new Set(keys).size < keys.length ||
-    !numbers.every((n) => game.worn(n, about.color).length)
+    !numbers.every((n) => game.worn(n, about.color).present.length)
   )
     return;
   const found = goodOf(keys.map((k) => game.ours.get(k)));
@@ -679,10 +683,7 @@ function together(
     )
     .slice(0, 5);
   // Named only where the sweater is one person's.
-  const one = (number: number) => {
-    const [person, more] = game.worn(number, color);
-    return more ? undefined : person;
-  };
+  const one = (number: number) => game.worn(number, color).alone;
   const names = namesOf(
     sql,
     rows.flatMap((row) => one(row.with) ?? []),
