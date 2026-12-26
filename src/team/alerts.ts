@@ -573,6 +573,16 @@ export const alertTitle = (
     : `${textEmoji(emoji)} ${title}`;
 };
 
+/** A title longer than a phone's first line keeps the news there and puts the team's name below. */
+function headline(title: string) {
+  const seen = [...title.replace(/<a?:\w+:\d+>\s*/g, "")].length;
+  const cut = seen > 60 ? title.indexOf(": ") : -1;
+  if (cut <= 0) return { say: title, under: [] };
+  const [, mark = "", name = ""] =
+    /^((?:<a?:\w+:\d+>\s*)*)(.*)$/.exec(title.slice(0, cut)) ?? [];
+  return { say: `${mark}${title.slice(cut + 2)}`, under: [name] };
+}
+
 /** The opponent as the late alerts' titles show it, cut so the longest title ("Late out filled") fits a phone row. */
 const vsShort = (game: CardGame) =>
   game.opponent
@@ -995,9 +1005,10 @@ export function alertMessage(
                         },
                       ];
   // The roster and forfeit alerts carry Game Day and the rule they cite; no dashboard link.
+  const head = headline(title);
   const message = sheet({
-    say: title,
-    groups: [{ facts: lines }],
+    say: head.say,
+    groups: [{ facts: [...head.under, ...lines] }],
     picks: rowsOfFour([
       {
         type: 1,

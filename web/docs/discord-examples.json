@@ -2,7 +2,7 @@
   "missingGoalie": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### {{e:warning}} Goalie out vs Northshore",
+      "### {{e:warning}} Ice Owls: no goalie for Thu 9:30 PM",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM"
     ],
     "rows": [
@@ -17,8 +17,7 @@
   "short": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### {{e:warning}} Below 10 players vs Northshore",
-      "{{e:answer_in}} In 9 · need 10 · in 3 hours",
+      "### {{e:warning}} Ice Owls: 9 players for Thu 9:30 PM, 10 are needed",
       "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3"
     ],
     "rows": [
@@ -28,7 +27,7 @@
           "style": 2
         },
         {
-          "label": "{{e:reminder}} Nudge",
+          "label": "{{e:reminder}} Remind them",
           "style": 2
         },
         {
@@ -51,7 +50,7 @@
           "style": 2
         },
         {
-          "label": "{{e:reminder}} Nudge",
+          "label": "{{e:reminder}} Remind them",
           "style": 2
         },
         {
@@ -283,7 +282,7 @@
   "fallback": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### {{e:warning}} Goalie out vs Northshore",
+      "### {{e:warning}} Ice Owls: no goalie for Thu 9:30 PM",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM"
     ],
     "rows": [
@@ -304,7 +303,7 @@
   "claimed": {
     "sent": "Dec 17, 6:31 PM",
     "lines": [
-      "### {{e:warning}} Goalie out vs Northshore",
+      "### {{e:warning}} Ice Owls: no goalie for Thu 9:30 PM",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM",
       "A Captain is on it · 6:31 PM"
     ],
@@ -833,7 +832,7 @@
       [
         {
           "label": "Delete my number",
-          "style": 4
+          "style": 2
         },
         {
           "label": "Change",
@@ -1021,7 +1020,7 @@
       ],
       [
         {
-          "label": "{{e:game_day}} Rally",
+          "label": "{{e:game_day}} Open in Rally",
           "style": 5
         }
       ]
@@ -1059,7 +1058,7 @@
     "rows": [
       [
         {
-          "label": "{{e:game_day}} Rally",
+          "label": "{{e:game_day}} Open in Rally",
           "style": 5
         }
       ]
@@ -1074,7 +1073,7 @@
     "rows": [
       [
         {
-          "label": "{{e:game_day}} Rally",
+          "label": "{{e:game_day}} Open in Rally",
           "style": 5
         }
       ]
