@@ -219,8 +219,9 @@ def _shown(
 
 def _most(shown: list[tuple[list[Read], float]]) -> float:
     """The surest a number may be said, by the stays that show it. A look may be wholly
-    somebody else's, all its readings alike: one, with whatever glances, never judges."""
-    surely = sum(any(v >= 0.5 for _, _, v in at) for at, _ in shown)
+    somebody else's, all its readings alike, and a lone reading may be a stray: without two
+    stays of two readings the number never judges."""
+    surely = sum(sum(v >= 0.5 for _, _, v in at) > 1 for at, _ in shown)
     return 1.0 if surely > 1 else _ONE
 
 
@@ -1344,7 +1345,8 @@ def breaks(looks: list[Look]) -> list[tuple[int, int]]:
         ids = {s[0] for s in spots if s[0] is not None}
         # Compared across empty looks: a cut may lie among them.
         few = max(len(there), len(ids)) >= 4
-        few = few and 2 * len(there & ids) < min(len(there), len(ids))
+        fewer = min(len(there), len(ids))
+        few = few and fewer > 0 and 2 * len(there & ids) <= fewer
         if last is not None and (few or at - last > _BREAK):
             first = math.floor(at * RATE + 0.5)
             out.append((min(first - 1, math.floor((seen if few else last) * RATE + 0.5)), first))
