@@ -455,13 +455,13 @@ export async function checkGrindTools(browser, origin, fixture) {
       await date.fill(day);
       await time.fill(hour);
       await by("button", "Save", edit).click();
-      await edit.getByText(warning).waitFor();
+      await edit.getByText(asSaid(warning)).waitFor();
       assert.ok(
         await time.evaluate((input) => input === document.activeElement),
       );
       assert.equal(writes.length, beforeInvalid);
       await date.fill(beforeDate);
-      await edit.getByText(warning).waitFor({ state: "hidden" });
+      await edit.getByText(asSaid(warning)).waitFor({ state: "hidden" });
     }
     await time.fill(beforeTime);
     session.startsAt += 3600;

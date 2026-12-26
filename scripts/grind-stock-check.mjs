@@ -12,7 +12,7 @@ export async function checkUnreadRefresh(page, said, kept) {
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
   );
-  const notice = page.getByText(said, { exact: true });
+  const notice = page.getByText(asSaid(said, true), { exact: true });
   await notice.waitFor();
   assert.ok(await kept.isVisible());
   // Across a desk the notice still reads as one line, not as two ends of a slope.

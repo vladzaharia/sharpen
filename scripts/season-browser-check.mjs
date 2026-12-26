@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { assertLayerFits } from "./browser-media.mjs";
+import { asSaid } from "./said.mjs";
 
 /** Two sources use the same reference. The archived one is the only one we may remove. */
 export async function checkSeasonChanges({
@@ -214,7 +215,7 @@ export async function checkSeasonChanges({
       "Aug 28",
       "Sep 2",
     ])
-      await dialog.getByText(text).first().waitFor();
+      await dialog.getByText(asSaid(text)).first().waitFor();
     await screenshot("season-delete");
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";

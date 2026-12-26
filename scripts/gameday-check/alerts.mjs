@@ -354,7 +354,7 @@ export async function run(h, size) {
     for (const path of ["/g1", ""]) {
       await t.page.goto(url(path));
       const refusal = "Captains and Alternates only";
-      await t.page.getByText(refusal).first().waitFor();
+      await t.page.getByText(asSaid(refusal)).first().waitFor();
       assert.equal(await t.page.getByText("Post failed").count(), 0);
       assert.equal(await t.page.getByText(/League .* differs/).count(), 0);
     }

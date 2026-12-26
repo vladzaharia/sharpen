@@ -815,7 +815,7 @@ try {
       // A retry that fails from the list says why in its own row.
       failed = "Couldn’t retry the posts.";
       await firstFix.getByRole("button", { name: "Retry posts" }).click();
-      await firstFix.getByText(failed, { exact: true }).waitFor();
+      await firstFix.getByText(asSaid(failed, true), { exact: true }).waitFor();
       failed = undefined;
       writes.length = 0;
       await firstFix.getByRole("link").click();
@@ -1168,7 +1168,7 @@ try {
       await removing.getByRole("button", { name: /Sam Reed · #19/ }).waitFor();
       await removeShot("found");
       await choose();
-      await removing.getByText(refused).waitFor();
+      await removing.getByText(asSaid(refused)).waitFor();
       assert.ok(await press.isDisabled());
       await removeShot("refused");
       await closeRemoving();
@@ -1504,7 +1504,7 @@ try {
       ]) {
         accountList = state;
         await page.goto(`${origin}/platform/accounts`);
-        await page.getByText(says).waitFor();
+        await page.getByText(asSaid(says)).waitFor();
         await noOverflow(`accounts, ${state}`);
         await shot(state);
       }

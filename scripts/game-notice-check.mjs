@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "./said.mjs";
 
 export function gameNotice(page) {
   const region = page.getByRole("region", {
@@ -10,7 +11,7 @@ export function gameNotice(page) {
     region,
     dismiss,
     async shows(text) {
-      await region.getByText(text, { exact: true }).waitFor();
+      await region.getByText(asSaid(text, true), { exact: true }).waitFor();
       await dismiss.waitFor();
       // A Playwright click would auto-scroll a misplaced action. The line and
       // Dismiss are in sight, in the page's flow and over nothing.

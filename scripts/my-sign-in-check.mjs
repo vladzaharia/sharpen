@@ -310,7 +310,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     ]) {
       await code.fill(value);
       await submit.click();
-      await dialog.getByText(message, { exact: true }).waitFor();
+      await dialog.getByText(asSaid(message, true), { exact: true }).waitFor();
       await shot(name);
     }
 

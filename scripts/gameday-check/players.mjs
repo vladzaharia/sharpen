@@ -232,7 +232,7 @@ async function asked({ open, shot, noOverflow, url, origin }, size, serve) {
     ["Di Moss", "Accept", "Already on the team"],
   ]) {
     await row(name).getByRole("button", { name: press }).click();
-    await row(name).getByRole("status").getByText(says).waitFor();
+    await row(name).getByRole("status").getByText(asSaid(says)).waitFor();
     assert.equal(await row(name).getByRole("button").count(), 0);
   }
   assert.deepEqual(

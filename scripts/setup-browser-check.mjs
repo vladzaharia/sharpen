@@ -751,7 +751,7 @@ try {
         "@Ice Owls can’t be rung yet",
         "#team-games, @Ice Owls, a week before, at 9:00 AM",
       ])
-        await page.getByText(line, { exact: true }).waitFor();
+        await page.getByText(asSaid(line, true), { exact: true }).waitFor();
       if (!lone)
         assert.ok(
           await checks.getByRole("link", { name: "Allow in Discord" }).count(),

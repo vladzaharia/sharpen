@@ -244,7 +244,7 @@ export async function run(h, size) {
     await p.goto(`${url("/g1")}&tab=roll`);
     const turn = (tab) => p.goto(`${url("/g1")}&tab=${tab}`);
     const shut = (words) =>
-      p.getByText(words).filter({ visible: true }).first().waitFor();
+      p.getByText(asSaid(words)).filter({ visible: true }).first().waitFor();
     await shut(/^Opens /);
     await allClosed(p);
     await turn("after");

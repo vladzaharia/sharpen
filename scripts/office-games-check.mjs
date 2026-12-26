@@ -542,7 +542,7 @@ const parts = {
       ["Players get the Who's in card", "3 days", "card", "5 in:"],
     ]) {
       await pick(group, choice);
-      await post.getByText(words).waitFor();
+      await post.getByText(asSaid(words)).waitFor();
       assert.equal(asked.at(-1).get("example"), kind);
       assert.equal(asked.at(-1).get("team"), team.id);
       await screenshot(`example-${kind}`);
