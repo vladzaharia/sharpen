@@ -54,8 +54,8 @@ const sources = {
   highlight: "Video moment",
 };
 
-function when(game: HoneGame) {
-  return `${textEmoji("game")} ${escapeMarkdown(game.title)} · <t:${game.startsAt}:f>`;
+function when(c: Training, game: HoneGame) {
+  return `${textEmoji("game")} ${escapeMarkdown(game.title)} · ${c.when(game.startsAt)}`;
 }
 
 function context(card: Opportunity) {
@@ -80,9 +80,14 @@ function times(s: LearningSample) {
     .join(" and ");
 }
 
-function example(label: string, s: LearningSample, key: Opportunity["key"]) {
+function example(
+  c: Training,
+  label: string,
+  s: LearningSample,
+  key: Opportunity["key"],
+) {
   return [
-    `**${label}** ${escapeMarkdown(s.title)} · <t:${s.startsAt}:f>`,
+    `**${label}** ${escapeMarkdown(s.title)} · ${c.when(s.startsAt)}`,
     times(s),
     s.count && `${count(s.count)}${key ? ` ${unitOf(key, s.count.seen)}` : ""}`,
   ]
@@ -163,7 +168,7 @@ function confirm(c: Training) {
   return c.page(
     id ? "Share game focus?" : "Clear game focus?",
     [
-      when(next),
+      when(c, next),
       `**${escapeMarkdown(card.title)}** · ${context(card)}`,
       escapeMarkdown(card.lesson.cue),
       id
@@ -238,6 +243,7 @@ function lessons(
 }
 
 function progress(
+  c: Training,
   lines: string[],
   card: Opportunity,
   privateView: boolean,
@@ -251,14 +257,14 @@ function progress(
     `**${escapeMarkdown(card.title)}** · ${context(card)}`,
     escapeMarkdown(card.lesson.cue),
     topic ? `**Counted** ${topic.observed}` : "",
-    example(focus ? "Starting point" : "Example", baseline, card.key),
+    example(c, focus ? "Starting point" : "Example", baseline, card.key),
     privateView && card.source === "report" && baseline.fact
       ? escapeMarkdown(baseline.fact)
       : "",
     privateView && baseline.shift !== undefined
       ? `During reported shift ${baseline.shift}`
       : "",
-    focus?.latest ? example("Latest", focus.latest, card.key) : "",
+    focus?.latest ? example(c, "Latest", focus.latest, card.key) : "",
     focus?.baseline.count && !focus.latest
       ? "No comparable follow-up yet."
       : "",
@@ -266,7 +272,7 @@ function progress(
   if (privateView && focus?.practice) {
     const { ice, away, solo } = focus.practice;
     lines.push(
-      `Since <t:${focus.since}:D> · ${counted(ice, "OnIce session")}${solo !== undefined ? ` · ${counted(solo, "solo rehearsal")}` : ""} · ${counted(away, "TrainAway workout")}`,
+      `Since ${c.day(focus.since)} · ${counted(ice, "OnIce session")}${solo !== undefined ? ` · ${counted(solo, "solo rehearsal")}` : ""} · ${counted(away, "TrainAway workout")}`,
     );
   }
 }
@@ -462,8 +468,9 @@ function panel(
           : name(c);
   const lines: string[] = [];
   const rows = choices(c, cards, recap ? undefined : card, sample);
-  if (game && !sample) lines.push(when(game));
+  if (game && !sample) lines.push(when(c, game));
   progress(
+    c,
     lines,
     card,
     !c.staff && !team && !recap,
@@ -564,7 +571,7 @@ export function focusAction(c: Training, action: string) {
         check(card && sample, unavailable);
         const lines: string[] = [];
         const rows: MessageRows = [];
-        progress(lines, card, true, undefined, sample);
+        progress(c, lines, card, true, undefined, sample);
         lessons(c, card, lines, rows, {
           focus: card.id,
           recording: sample.game,

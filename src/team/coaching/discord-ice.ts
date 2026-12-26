@@ -33,10 +33,10 @@ const pageSize = 25;
 const payerName = (p: Payer) =>
   p === "team" ? "Team credits" : "Your credits";
 
-function details(s: IceSession) {
+function details(c: Training, s: IceSession) {
   return [
     `${textEmoji("rink")} ${escapeMarkdown(s.venue)} · ${escapeMarkdown(s.surface)}`,
-    `${KIND_NAMES[s.kind]} · <t:${s.startsAt}:f> to <t:${s.endsAt}:t>`,
+    `${KIND_NAMES[s.kind]} · ${c.when(s.startsAt)} to ${clock(s.endsAt, c.zone(s.startsAt), "context")}`,
     s.going ? `${textEmoji("answer_in")} ${GOING}` : "",
   ];
 }
@@ -123,7 +123,7 @@ function session(
 ) {
   const prints = jerseys(s);
   const mine = prints.find((p) => p.mine);
-  const lines = details(s);
+  const lines = details(c, s);
   const rows: MessageRows = [];
   const links = [c.open("Open session", { ice: s.id })];
   if (s.replay)
@@ -366,7 +366,7 @@ function preview(c: Training, s: IceSession, payer?: Payer) {
   const { request, interaction } = pending(c, s);
   check(interaction === i.id, expired);
   if (request.duplicate)
-    return c.page("Already requested", details(s), [
+    return c.page("Already requested", details(c, s), [
       row(c.button("ice-back", "Back to session", s.id)),
     ]);
   const arg = token(request);
@@ -375,7 +375,7 @@ function preview(c: Training, s: IceSession, payer?: Payer) {
   return c.page(
     "Request a review?",
     [
-      ...details(s),
+      ...details(c, s),
       payers
         ? creditWords(request.credits)
         : `${creditWords(request.credits)} · ${payerName(request.payer)}`,

@@ -45,7 +45,7 @@ function hub(c: Training, picker: MessageRows) {
   const group = position ? (goalie ? "g" : "s") : "";
   if (next)
     lines.push(
-      `${textEmoji("game")} ${escapeMarkdown(next.title)} · <t:${next.startsAt}:f>`,
+      `${textEmoji("game")} ${escapeMarkdown(next.title)} · ${c.when(next.startsAt)}`,
     );
   if (draft) lines.push(draftSummary(draft));
   const plan = practice.plan;
@@ -57,7 +57,7 @@ function hub(c: Training, picker: MessageRows) {
   const example = suggestedFocus(c);
   if (example) {
     const sample = example.samples[0];
-    const when = sample ? `<t:${sample.startsAt}:d>` : "";
+    const when = sample ? c.day(sample.startsAt) : "";
     lines.push(
       [
         example.source === "play" ? "Teaching play" : "Video moment",

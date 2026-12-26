@@ -624,7 +624,7 @@ describe("Linked event answers in Discord", () => {
       }),
     );
     expect((await open(people.player)).text).toContain(
-      "Sun Mar 10 · 1:30 AM PST to 3:15 AM PDT",
+      "Sun Mar 10, 1:30 AM to 3:15 AM",
     );
   });
   it("answers the linked overnight gathering after puck drop without changing a late game answer", async () => {
@@ -658,9 +658,7 @@ describe("Linked event answers in Discord", () => {
     const first = await open(people.player);
     expect(first.text).toContain("Drinks");
     expect(first.text).not.toMatch(/Parking|Private game note/);
-    expect(first.text).toMatch(
-      /Tue Jan 1.*11:45 PM PST to Wed Jan 2.*12:45 AM PST/,
-    );
+    expect(first.text).toMatch(/Tue Jan 1, 11:45 PM to Wed Jan 2, 12:45 AM/);
     const input = press(people.player, first.id("Maybe"));
     const [answered, duplicate] = await Promise.all([
       panel(input),
@@ -718,7 +716,7 @@ describe("Linked event answers in Discord", () => {
     expect(moved.text).toContain("Postponed");
     expect(moved.text).toContain("Game moved from Tue Jan 1");
     expect(moved.text).toContain("Your reply · Out");
-    expect(moved.text).toContain("Tue Jan 1 · 7:00 PM PST");
+    expect(moved.text).toContain("Tue Jan 1, 7:00 PM");
     expect(await details(member, "g2")).toMatchObject({
       hero: { events: [{ myAnswer: "maybe" }] },
     });
@@ -903,7 +901,7 @@ describe("Stale and invalid announcements", () => {
       );
     });
     const stale = await panel(submit(people.cap, modalId, "Old time"));
-    expect(stale.text).toContain("6:00 AM PST");
+    expect(stale.text).toContain("6:00 AM");
     expect(stale.text).toContain("changed");
     expect(
       await inServer((sql) =>
