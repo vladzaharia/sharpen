@@ -80,6 +80,10 @@ export function guideMessage(
         if (!users[id]) throw new Error("Name the example member");
         return `@${users[id]}`;
       })
+      .replace(/<#(\d+)>/g, (_, id) => {
+        if (!users[id]) throw new Error("Name the example channel");
+        return `#${users[id]}`;
+      })
       .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g, "$1")
       .replace(/\\([!_*.()-])/g, "$1");
   const lines: string[] = [];

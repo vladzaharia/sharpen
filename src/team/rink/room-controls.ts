@@ -1,6 +1,8 @@
 import { ButtonBuilder } from "@discordjs/builders";
 import { lockerRoomName } from "../../copy";
+import { clock, gameDateTime, weekdayOf } from "../../core/game-clock";
 import { gameRinkPath, rinkGuideFor } from "../../core/rink-guides";
+import { press } from "../../discord/parts";
 import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import { isSnowflake, type MessageRows } from "../../protocol";
@@ -8,7 +10,10 @@ import type { CardGame } from "../card";
 import { placeLine } from "../place";
 import { scheduleRoom, type TeamRoom } from "./room";
 
-type Game = Pick<CardGame, "id" | "rink" | "locker_room" | "status">;
+type Game = Pick<
+  CardGame,
+  "id" | "rink" | "locker_room" | "status" | "starts_at" | "time_zone"
+>;
 
 export const roomControl = (
   gameId: string,
@@ -34,7 +39,8 @@ export function roomEntry(game: Game, guild: string, dm = false) {
 }
 
 export const checkIn = (game: Game) =>
-  rinkGuideFor(game.rink)?.checkIn ?? "Check the screens or ask at the desk.";
+  rinkGuideFor(game.rink)?.checkIn ??
+  `No room yet for ${weekdayOf(gameDateTime(game.starts_at, game.time_zone))} ${clock(game.starts_at, game.time_zone)}`;
 
 /** Channel messages can show the current posting or schedule, never a private report. */
 export function sharedPlaceLine(sql: Pick<SqlStorage, "exec">, game: Game) {
@@ -49,9 +55,7 @@ export function privatePlaceLine(game: Game, room?: TeamRoom) {
   if (!room) return placeLine(game);
   const rink = placeLine({ rink: game.rink });
   if (!room.label)
-    return room.canReport
-      ? `${rink}\n${textEmoji("locker")} ${escapeMarkdown(checkIn(game))}`
-      : rink;
+    return room.canReport ? `${rink}\n${escapeMarkdown(checkIn(game))}` : rink;
   const source =
     room.source === "official"
       ? "Official"
@@ -81,12 +85,6 @@ export function roomButtons(
         .toJSON(),
     );
   if (rinkGuideFor(game.rink))
-    buttons.push(
-      new ButtonBuilder()
-        .setStyle(5)
-        .setLabel("Rink guide")
-        .setURL(webUrl(gameRinkPath(game.id), guild))
-        .toJSON(),
-    );
+    buttons.push(press("guide", webUrl(gameRinkPath(game.id), guild)));
   return buttons;
 }

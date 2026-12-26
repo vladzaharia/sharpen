@@ -193,7 +193,7 @@ describe("asks, at the same moment", () => {
     ]);
     const seated = (await inGame("g1")).length === 1;
     expect(said).toContain(
-      seated ? "you are in goal" : "never mind, cap has it",
+      seated ? "you are in goal" : "never mind, nobody is needed",
     );
     expect((await edits())[SUBS.s1]).toContain(
       seated ? "you are in goal" : "never mind",
@@ -234,7 +234,7 @@ describe("asks, at the same moment", () => {
         messageId: `m${SUBS.s1}`,
       });
     });
-    expect((await edits())[SUBS.s1]).toContain("never mind, cap has it");
+    expect((await edits())[SUBS.s1]).toContain("never mind, nobody is needed");
   });
 
   it("asks one person three times a day over every club and game", async () => {
@@ -273,8 +273,8 @@ describe("asks, at the same moment", () => {
         )
         .one().message;
     });
-    expect(other).toContain("you are in goal for the Ice Owls then");
-    expect(other).toContain("Can't Barn Owls");
+    expect(other).toContain("You are in goal for the Ice Owls then");
+    expect(other).toContain("Can't");
     expect(await inGame("h1")).toEqual([]);
   });
 

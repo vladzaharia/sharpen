@@ -1007,7 +1007,7 @@ describe("Is this you?", () => {
     expect(await storedLinks()).toEqual([]);
     for (const reply of replies.map(text)) {
       expect(reply).toContain("Someone else may match");
-      expect(reply).toContain("A Captain or manager will sort it out");
+      expect(reply).toContain("or a manager will sort it out");
       expect(reply).not.toContain("no longer available");
     }
     // Nothing was deleted: both suggestions stay for the Players page.
@@ -2321,7 +2321,7 @@ describe("the claim outcome reaches the member", () => {
       (n) => n.user_id === USER_B && n.id.startsWith("claim-outcome:"),
     );
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.message).toContain("Linked");
+    expect(sent[0]?.message).toContain("you are Theo Brandt");
   });
 });
 

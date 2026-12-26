@@ -7,8 +7,11 @@ import {
   PHONE_CHANGE,
   PHONE_DELETE,
   PHONE_MODAL_TITLE,
+  PHONE_RETRY,
   PHONE_WHO,
 } from "../copy";
+import { chosenEmoji } from "../discord-layout";
+import { componentEmoji } from "../emojis";
 import type { MessageRows } from "../protocol";
 
 /** The custom ids of the phone controls in a direct message of this server. */
@@ -24,7 +27,7 @@ export const phoneClearRow = (guildId: string): MessageRows[number] => ({
   components: [
     {
       type: 2,
-      style: 4,
+      style: 2,
       label: PHONE_DELETE,
       custom_id: phoneIds(guildId).clear,
     },
@@ -35,17 +38,19 @@ export const phoneClearRow = (guildId: string): MessageRows[number] => ({
 export const phoneChangeRow = (
   guildId: string,
   label = PHONE_CHANGE,
-): MessageRows[number] => ({
-  type: 1,
-  components: [
-    {
-      type: 2,
-      style: 2,
-      label,
-      custom_id: phoneIds(guildId).change,
-    },
-  ],
-});
+): MessageRows[number] => {
+  const button = {
+    type: 2 as const,
+    style: 2 as const,
+    label,
+    custom_id: phoneIds(guildId).change,
+  };
+  const emoji = label === PHONE_RETRY && componentEmoji("sync");
+  return {
+    type: 1,
+    components: [emoji ? chosenEmoji({ ...button, emoji }, "sync") : button],
+  };
+};
 
 /** The native modal: one phone field, with who sees the number beneath its label. */
 export function phoneModal(guildId: string) {

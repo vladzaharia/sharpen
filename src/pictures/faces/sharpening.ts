@@ -12,6 +12,7 @@ import {
   stub,
   TAN,
   ticket,
+  torn,
   WHITE,
   WIDTH,
   words,
@@ -20,10 +21,17 @@ import {
 const LIME = "#c9fa3d";
 const PALE = "#e6fb9f";
 const GREY = "#c3ced6";
+const SLATE = "#6f879c";
+/** Under the figures of a pair that waits. */
+const DEEP = "#143350";
+/** A skate, toe to the right: the boot with its tendon guard, the holder, and the blade, which is as long as the boot. */
 const SKATE = {
-  w: 922.5,
-  h: 874.1,
-  d: "M51 96C50 91 51 86 54 81C57 77 60 73 65 72L80 66C84 65 89 64 95 66C100 67 105 70 108 74C111 78 116 84 122 92C134 106 143 117 150 124C152 126 156 130 160 134C168 143 174 149 178 153C185 159 193 164 200 168C209 172 218 176 229 178C235 179 245 180 258 181L264 182C265 182 266 182 267 182C270 183 272 182 272 179C274 175 276 170 278 166C296 128 315 94 336 62C343 52 350 43 356 37C363 29 371 22 380 16C396 6 412 0 428 0C439 0 447 1 454 2C463 4 470 8 476 14C488 25 493 40 492 60C492 69 490 78 488 88C486 93 483 102 479 113C475 123 472 131 470 136C457 177 441 227 420 287C420 288 420 290 421 291C429 303 437 313 444 322L451 329C467 349 479 363 487 372C500 386 514 399 528 410C546 424 562 436 579 446C595 455 614 465 634 474C643 478 653 481 664 484C670 486 680 489 693 491C715 497 732 501 744 506L755 510C774 518 788 523 797 528C811 535 823 543 834 552C854 569 868 590 874 616C876 622 876 632 875 643C874 650 873 655 873 658C873 669 869 679 861 687C853 695 844 699 832 699L828 699C826 699 824 700 824 703C822 709 822 716 822 722C823 729 825 736 828 742C830 747 833 753 838 761C842 767 845 772 846 776C849 781 853 788 857 796C858 798 860 798 862 798L880 798C880 798 880 798 881 798L912 793C915 793 917 793 918 795C920 796 920 798 920 800C920 802 921 805 921 809C922 812 923 815 922 817C922 819 922 822 920 824C909 841 895 851 878 854C849 859 817 863 785 865C765 866 734 867 694 868L644 870C562 873 462 874 344 874L344 874L344 874L344 874L344 874L343 874L343 874L343 874C289 874 249 873 224 873C183 872 143 870 104 868L98 868C82 867 70 866 63 864C50 862 39 859 28 854C24 852 21 850 18 846C16 844 13 840 10 836C7 830 4 826 2 824C0 822 0 821 0 819C1 818 2 817 4 817L28 814L28 814L45 814C47 814 49 813 50 811L53 805C61 789 66 776 68 766C71 754 73 741 74 727C74 719 75 707 74 692C74 691 74 689 73 688C64 682 58 674 55 664C53 660 51 653 47 644C40 628 36 616 34 606C32 592 31 577 33 561C33 551 35 536 38 516L38 516C40 503 45 485 52 463C58 443 62 427 64 416C68 395 71 378 73 366C75 349 76 333 76 316C76 300 76 283 74 266C73 255 72 239 69 217L66 196C64 180 61 158 57 131C54 116 52 104 51 96Z",
+  w: 101,
+  h: 80,
+  boot: "M8 5Q9 0 15 1Q20 2 21 7L23 16L40 13Q46 12 49 16L56 26Q60 31 69 33L83 36Q95 39 95 49Q95 54 90 54H12Q7 54 7 49Q7 43 9 37Q11 30 9 20ZM14 58H88L83 67H66L62 62H38L34 67H19Z",
+  laces: "M45 25L53 19M51 32L59 26M59 38L66 31",
+  blade:
+    "M4 70H88Q93 70 96 66Q98 63 100 66Q101 80 88 80H9Q3 80 3 75Q3 70 4 70Z",
 };
 
 /** A pair in a slot, or a slot nobody has. */
@@ -36,7 +44,8 @@ export type Rack = {
   slots: RackSlot[];
   /** On the strip: the time, or what the session came to. */
   word: string;
-  over?: boolean;
+  /** "done" once pairs were sharpened, "off" when the night came to nothing. */
+  tone?: "done" | "off";
 };
 export type Pair = {
   /** As it is cut, without the inch mark: "1/2", "90/75". */
@@ -46,7 +55,7 @@ export type Pair = {
   /** At the foot of the stub: a time. */
   foot: string;
   word: string;
-  /** "done" punches the skate out, "off" is grey. */
+  /** Waiting it is navy; "done" is lime with its stub torn off, "off" is grey. */
   tone?: "done" | "off";
 };
 export type Swap = Pick<Pair, "day" | "date" | "foot" | "word"> & {
@@ -56,8 +65,21 @@ export type Swap = Pick<Pair, "day" | "date" | "foot" | "word"> & {
 
 const svg = (alt: string, drawn: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${drawn}</svg>`;
-const skate = (x: number, y: number, h: number, color: string) =>
-  `<path transform="translate(${f1(x)} ${f1(y)}) scale(${(h / SKATE.h).toFixed(4)})" fill="${color}" d="${SKATE.d}"/>`;
+/** `boot` and `blade` are colours; `ground` is what shows through the laces. */
+const skate = (
+  x: number,
+  y: number,
+  h: number,
+  boot: string,
+  blade: string,
+  ground: string,
+) =>
+  `<g transform="translate(${f1(x)} ${f1(y)}) scale(${(h / SKATE.h).toFixed(4)})"><path fill="${boot}" d="${SKATE.boot}"/><path stroke="${ground}" stroke-width="3.6" stroke-linecap="round" d="${SKATE.laces}"/><path fill="${blade}" d="${SKATE.blade}"/></g>`;
+/** Nobody's skate yet: its outline, painted, so that no page shows through it. */
+const outline = (x: number, y: number, h: number, color: string) => {
+  const k = h / SKATE.h;
+  return `<path transform="translate(${f1(x)} ${f1(y)}) scale(${k.toFixed(4)})" fill="none" stroke="${color}" stroke-width="${f1(Math.max(2.6, 3.4 / k))}" stroke-linejoin="round" stroke-linecap="round" d="${SKATE.boot}${SKATE.laces}${SKATE.blade}"/>`;
+};
 const slab = (x: number, y: number, w: number, h: number, color: string) => {
   const climb = (w * TAN) / 2;
   return area(
@@ -105,20 +127,19 @@ export function ring({ hollow, left, of, low }: Ring, alt: string) {
   );
 }
 
-/** The session as a rack: a pair hangs in a taken slot, a free slot is a hole. */
+/** The session as a rack: a pair hangs in a taken slot, its blade bright once it is cut; a free slot is an outline. After it the stub is torn off. */
 export function rack(
-  { day, date, arena = "", slots, word, over }: Rack,
+  { day, date, arena = "", slots, word, tone }: Rack,
   alt: string,
 ) {
-  const bg = over ? GREY : LIME;
-  const cols = slots.length <= 5 ? slots.length : Math.ceil(slots.length / 2);
-  const cw = (STUB_X - 40) / cols;
+  const cols = slots.length < 4 ? slots.length : Math.ceil(slots.length / 2);
+  const cw = (STUB_X - (tone === "done" ? 56 : 40)) / cols;
   const ch = 276 / Math.ceil(slots.length / cols);
-  const k = Math.min((cw - 14) / SKATE.w, (ch - 16) / SKATE.h);
+  const k = Math.min((cw - 18) / SKATE.w, (ch - 30) / SKATE.h);
   const w = SKATE.w * k;
   const h = SKATE.h * k;
-  let body = field(bg);
-  let cut = "";
+  const off = tone === "off";
+  let body = field(off ? GREY : LIME);
   slots.forEach((slot, i) => {
     const x = 14 + (i % cols) * cw + (cw - w) / 2;
     const y =
@@ -126,24 +147,28 @@ export function rack(
       Math.floor(i / cols) * ch +
       (ch - h) / 2 -
       (x + w / 2 - 260) * TAN * 0.55;
-    if (slot)
-      body +=
-        slab(x - 5, y - 6, w + 10, h + 12, INK) +
-        skate(
-          x + w * 0.1,
-          y + h * 0.1,
-          h * 0.8,
-          slot === "done" ? WHITE : slot === "not" ? "#8b98a0" : bg,
-        );
-    else cut += skate(x, y, h, "#000");
+    if (!slot) {
+      body += outline(x + w * 0.06, y + h * 0.06, h * 0.88, INK);
+      return;
+    }
+    body +=
+      slab(x - 6, y - 9, w + 12, h + 18, INK) +
+      skate(
+        x + w * 0.06,
+        y + h * 0.06,
+        h * 0.88,
+        slot === "not" ? SLATE : WHITE,
+        slot === "done" ? LIME : SLATE,
+        INK,
+      );
   });
-  const light = over ? SNOW : LIME;
   body +=
     band(346, 700, INK) +
-    words(word, 26, 392, 38, STUB_X - 60, light, { wide: 92 });
+    words(word, 26, 392, 38, STUB_X - 60, off ? SNOW : LIME, { wide: 92 });
+  const stubbed = stub({ day, date, rink: arena }, INK, off ? SNOW : LIME);
   return svg(
     alt,
-    ticket(body, stub({ day, date, rink: arena }, INK, light), cut),
+    tone === "done" ? torn(body, stubbed) : ticket(body, stubbed),
   );
 }
 
@@ -152,22 +177,89 @@ export function pair(
   { hollow, day, date, foot, word, tone }: Pair,
   alt: string,
 ) {
-  const bg = tone === "off" ? GREY : tone === "done" ? SNOW : LIME;
-  const light = tone ? SNOW : LIME;
+  const done = tone === "done";
+  const [ground, ink, ice, light] = done
+    ? [LIME, INK, INK, LIME]
+    : tone === "off"
+      ? [GREY, INK, INK, SNOW]
+      : [INK, LIME, DEEP, LIME];
   const deep =
     tone === "off" ? 0 : Math.max(20, Math.min(84, 32 / radius(hollow)));
   const edge = 256;
-  const figures = giant(hollow, 206, tone === "done" ? 360 : 440, 14);
-  const x = tone === "done" ? 26 : (STUB_X - figures.w) / 2 - 12;
+  const figures = giant(hollow, 206, 440, 14);
+  const x = (STUB_X - figures.w) / 2 - (done ? 20 : 12);
+  const body =
+    field(ground) +
+    `<path fill="${ink}" d="${figures.d}" transform="translate(${f1(x)} 34)"/>` +
+    `<path fill="${ice}" d="M0 ${edge}L16 ${edge}Q${STUB_X / 2} ${f1(edge + 2 * deep)} ${STUB_X - 16} ${edge}L${STUB_X} ${edge}V${HEIGHT}H0Z"/>` +
+    words(word, 26, 390, 34, STUB_X - (done ? 200 : 60), light, {
+      wide: 92,
+      level: true,
+    }) +
+    (done ? skate(396, 308, 86, WHITE, LIME, INK) : "");
+  const stubbed = stub(
+    { day, date, rink: foot },
+    tone ? INK : DEEP,
+    tone === "off" ? SNOW : LIME,
+  );
+  return svg(alt, done ? torn(body, stubbed) : ticket(body, stubbed));
+}
+
+/** What was sharpened, most first: a hollow or a person and their pairs. */
+export type Tally = {
+  bars: { word: string; pairs: number }[];
+  /** All the pairs, for the stub. */
+  total: number;
+  /** At the foot of the stub: "Since Sep". */
+  foot?: string;
+};
+
+/** A bar for each hollow, or for each of the people with the most; the first is the tallest and lime. */
+export function tallied({ bars, total, foot = "" }: Tally, alt: string) {
+  const most = Math.max(1, ...bars.map((one) => one.pairs));
+  const rest = Math.min(92, (HEIGHT - 158) / Math.max(1, bars.length - 1));
+  let y = 20;
+  const drawn = bars.map((one, at) => {
+    const h = at ? rest - 10 : 124;
+    const top = y;
+    y += h + 10;
+    const w = 150 + (one.pairs / most) * 292;
+    const size = at ? Math.min(40, h * 0.62) : 72;
+    const base = top + h / 2 + size / 2;
+    const level = { level: true, small: 18, wide: 88 };
+    return (
+      area(
+        at ? "#27405a" : LIME,
+        [0, top],
+        [w, top],
+        [w - h * TAN * 2, top + h],
+        [0, top + h],
+      ) +
+      words(one.word, 26, base, size, w - 56, at ? SNOW : INK, level) +
+      words(
+        String(one.pairs),
+        STUB_X - 24,
+        base,
+        size,
+        STUB_X - w - 30,
+        at ? SNOW : LIME,
+        { ...level, align: "end" },
+      )
+    );
+  });
   return svg(
     alt,
     ticket(
-      field(bg) +
-        `<path fill="${INK}" d="${figures.d}" transform="translate(${f1(x)} 34)"/>` +
-        `<path fill="${INK}" d="M0 ${edge}L16 ${edge}Q${STUB_X / 2} ${f1(edge + 2 * deep)} ${STUB_X - 16} ${edge}L${STUB_X} ${edge}V${HEIGHT}H0Z"/>` +
-        words(word, 26, 390, 34, STUB_X - 60, light, { wide: 92, level: true }),
-      stub({ day, date, rink: foot }, INK, light),
-      tone === "done" ? skate(408, 28, 100, "#000") : "",
+      field(INK) + drawn.join(""),
+      stub(
+        {
+          day: total === 1 ? "Pair" : "Pairs",
+          date: String(total),
+          rink: foot,
+        },
+        LIME,
+        INK,
+      ),
     ),
   );
 }

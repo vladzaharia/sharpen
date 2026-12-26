@@ -1,12 +1,14 @@
 import type { Club } from "../draw";
 import {
   band,
+  edge,
   escapeXml,
   f1,
   field,
   fill,
   HEIGHT,
   paint,
+  STUB_X,
   stub,
   TAN,
   ticket,
@@ -69,7 +71,8 @@ export function season(data: Season, alt: string) {
       fill(data.big, 280, 232, 176, 250, u.ink) +
       words(data.word, 280, 312, 42, 250, u.onDeep, { wide: 90 }) +
       sweater("s", data.us, data, 0, 26, 262) +
-      (data.games.length ? marks(data, u.deep) : ""),
+      (data.games.length ? marks(data, u.deep) : "") +
+      edge(WHITE, [0, 326], [0, HEIGHT], [STUB_X, HEIGHT]),
     stub(
       {
         day: played === 1 ? "Game" : "Games",

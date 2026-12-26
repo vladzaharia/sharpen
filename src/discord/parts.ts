@@ -12,7 +12,15 @@
  * Kinds: ticket, stubs, sentence, sheet, view, form, refusal, alert, jobs. A refusal is made with `refuse`
  * (`refusals.ts`), which knows the next step. A button's emoji comes from the action map, by its custom id.
  */
-import { JOIN_ACCEPT, JOIN_DECLINE, NOT_ME, REVIEWS } from "../copy";
+import {
+  ALL_DRILLS,
+  JOIN_ACCEPT,
+  JOIN_DECLINE,
+  JOIN_TAKE_BACK,
+  REVIEWS,
+  SHEET_WORDS,
+  WORKOUT_LOG,
+} from "../copy";
 import {
   actionEmoji,
   built,
@@ -23,7 +31,7 @@ import {
   withoutEmoji,
 } from "../discord-layout";
 import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
-import { PICTURE_FILE, type PictureSpec } from "../pictures/spec";
+import { described, PICTURE_FILE, type PictureSpec } from "../pictures/spec";
 import { type Message, type MessageRows, noMentions } from "../protocol";
 
 const V2 = 32768;
@@ -89,9 +97,11 @@ export const LINK: Partial<Record<Action, EmojiName | false>> = {
   site: "venue",
   guide: "rink",
   session: "blade",
-  askhollow: "request",
-  openclip: "film",
-  moveplayers: "positions",
+  moveplayers: false,
+  setupseason: false,
+  openseason: false,
+  sheet: false,
+  opensharpen: "sharpen",
   therule: "rules",
   report: false,
   finish: false,
@@ -102,6 +112,7 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   // A tick means saved, so the button that saves does not wear one.
   setdone: false,
   notme: false,
+  practiceit: "drill",
   mismatch: false,
   finishworkout: false,
   open: false,
@@ -109,15 +120,23 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   stay: false,
   again: "sync",
   back: "back",
-  next: "next",
-  calendar: "calendar",
+  next: false,
+  calendar: false,
+  drop: "answer_out",
+  undo: "undo",
+  takeback: "undo",
+  withdraw: "undo",
   leavelist: "waitlist",
-  mine: "activity",
-  lines: "lineup_draft",
-  else: "people",
-  find: "people",
+  mine: "stats",
+  lines: false,
+  source: "league",
+  leaguecard: "league",
+  else: false,
+  find: false,
+  logit: false,
   session: "blade",
   browse: "radius_ring",
+  askhollow: "request",
   create: "sharpening",
   keepit: false,
   markin: false,
@@ -128,6 +147,8 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   byhollow: false,
   bymember: false,
   tell: false,
+  manage: false,
+  news: false,
   askteam: false,
   mend: false,
   take: false,
@@ -139,7 +160,6 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   appealsent: "appeal",
   ownappeal: "appeal",
   teammates: false,
-  takeback: false,
 };
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
@@ -174,8 +194,9 @@ export const ACTIONS = {
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
   myreview: [REVIEWS, "plain"],
-  notme: [NOT_ME, "plain"],
-  mismatch: ["Report mismatch", "danger"],
+  notme: ["That's not me", "plain"],
+  practiceit: ["Practice it", "main"],
+  mismatch: ["Remove it", "danger"],
   watch: ["Watch it", "plain"],
   all: ["Everything", "plain"],
   back: ["Back", "plain"],
@@ -193,12 +214,12 @@ export const ACTIONS = {
   rulelist: ["Browse rules", "plain"],
   askhollow: ["Request a hollow", "plain"],
   requests: ["My requests", "plain"],
-  withdraw: ["Withdraw", "plain"],
+  withdraw: ["Take it back", "plain"],
   older: ["Next page", "plain"],
   newer: ["Previous page", "plain"],
   past: ["Sharpening history", "plain"],
-  pairs: ["My pairs", "plain"],
-  create: ["Create session", "main"],
+  pairs: ["Sharpening history", "plain"],
+  create: ["Schedule", "main"],
   nothanks: ["No thanks", "plain"],
   channel: ["Open the channel", "plain"],
   change: ["Change hollow", "plain"],
@@ -220,9 +241,9 @@ export const ACTIONS = {
   days: ["Other days", "plain"],
   source: ["League's own page", "plain"],
   websearch: ["Search on the web", "plain"],
-  byhand: ["Another word", "main"],
+  byhand: ["Search again", "main"],
   week: ["This week's post", "plain"],
-  card: ["Change", "main"],
+  card: ["Change my profile", "main"],
   register: ["Register", "main"],
   tel: ["Phone number", "plain"],
   leaguecard: ["League profile", "plain"],
@@ -233,22 +254,22 @@ export const ACTIONS = {
   addplan: ["Add to my plan", "main"],
   unplan: ["Remove from plan", "plain"],
   adjust: ["Adjust plan", "plain"],
-  saveit: ["Save it", "plain"],
+  saveit: ["Save", "plain"],
   unsave: ["Unsave", "plain"],
   howto: ["Open it", "plain"],
   logit: ["Log it", "plain"],
-  search: ["Search", "plain"],
+  search: ["Search drills", "plain"],
   searchagain: ["Search again", "main"],
   saved: ["Saved drills", "plain"],
   surprise: ["Surprise me", "plain"],
-  library: ["Drill library", "plain"],
+  library: [ALL_DRILLS, "plain"],
   myplan: ["My plan", "plain"],
   groupplan: ["Group plan", "plain"],
   start: ["Start", "main"],
   usesession: ["Use this plan", "main"],
   replaceplan: ["Replace it", "main"],
   keepplan: ["Keep my plan", "plain"],
-  sharesession: ["Share", "plain"],
+  sharesession: ["Share the plan", "plain"],
   forget: ["Remove from log", "danger"],
   copysession: ["Copy plan", "main"],
   stopsharing: ["Stop sharing", "danger"],
@@ -271,17 +292,16 @@ export const ACTIONS = {
   finishworkout: ["Finish workout", "main"],
   addexercise: ["Add exercise", "main"],
   moveup: ["Move up", "plain"],
-  takeout: ["Take out", "plain"],
+  takeout: ["Remove", "plain"],
   clearnames: ["Clear names", "plain"],
   timer: ["Session timer", "plain"],
   openplan: ["Open plan", "plain"],
   openapp: ["Open in app", "plain"],
-  openclip: ["Open clip", "plain"],
   report: ["Report", "plain"],
   person: ["Player", "plain"],
   logmore: ["Log a drill", "main"],
   routine: ["Save as a routine", "plain"],
-  workoutlog: ["Training log", "plain"],
+  workoutlog: [WORKOUT_LOG, "plain"],
   findmove: ["Find an exercise", "plain"],
   findworkout: ["Find workouts", "plain"],
   theworkout: ["The workout", "plain"],
@@ -289,9 +309,9 @@ export const ACTIONS = {
   repeat: ["Do it again", "main"],
   removelog: ["Remove from log", "plain"],
   removeit: ["Remove", "danger"],
-  removeexercise: ["Remove exercise", "danger"],
+  removeexercise: ["Remove", "danger"],
   buildworkout: ["Build a workout", "plain"],
-  deleteroutine: ["Delete routine", "danger"],
+  deleteroutine: ["Delete", "danger"],
   opendrill: ["Open drill", "main"],
   alldrills: ["All drills", "plain"],
   trainaway: ["TrainAway", "plain"],
@@ -325,7 +345,6 @@ export const ACTIONS = {
   rebuild: ["Rebuild", "main"],
   keepmine: ["Keep mine", "plain"],
   approvesub: ["Approve", "main"],
-  giveto: ["Give it", "main"],
   rally: ["Open in Rally", "plain"],
   therule: ["The rule", "plain"],
   moveplayers: ["Move players in Rally", "plain"],
@@ -343,7 +362,8 @@ export const ACTIONS = {
   allthere: ["All were there", "main"],
   missing: ["Somebody was missing", "plain"],
   fixmvp: ["Change the MVP", "plain"],
-  manage: ["Manage game", "plain"],
+  manage: ["Who's in", "plain"],
+  news: ["Team news", "plain"],
   pull: ["Take out of the lines", "main"],
   addsusp: ["Add suspension", "main"],
   notsusp: ["Not suspended", "plain"],
@@ -351,8 +371,11 @@ export const ACTIONS = {
   ownappeal: ["I sent an appeal", "main"],
   finish: ["Finish on the dashboard", "plain"],
   teammates: ["Ask to join", "main"],
-  takeback: ["Take back", "plain"],
+  takeback: [JOIN_TAKE_BACK, "plain"],
   opensharpen: ["Open Sharpen", "plain"],
+  setupseason: ["Set up season", "plain"],
+  openseason: ["Open season", "plain"],
+  sheet: [SHEET_WORDS.open, "plain"],
   findgoalie: ["Ask for a goalie", "main"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
@@ -385,7 +408,7 @@ export function press(
 ): Button {
   const words = cut(label ?? ACTIONS[action][0], 80);
   if (to.startsWith("https://")) {
-    const chosen = LINK[action] ?? (PRESS[action] || undefined);
+    const chosen = LINK[action] ?? PRESS[action];
     const name = chosen ?? linkEmoji(to);
     const emoji = name && componentEmoji(name);
     const link: Button = {
@@ -395,6 +418,7 @@ export function press(
       url: to,
       ...(emoji && { emoji }),
     };
+    if (chosen === false) return withoutEmoji(link);
     return chosen ? chosenEmoji(link, chosen) : link;
   }
   const icon = PLAIN.has(action)
@@ -452,23 +476,6 @@ const isRows = (rows: Rows): rows is readonly Buttons[] =>
   Array.isArray(rows[0]);
 const rows = (buttons?: Rows): Row[] =>
   !buttons?.length ? [] : isRows(buttons) ? buttons.map(row) : [row(buttons)];
-/**
- * A title longer than a phone's first line puts one end of it below the heading: after the last " · "
- * the game and day, and before the first ": " the team's name, so that the heading keeps the news.
- */
-export const headline = (title: string, at: " · " | ": ") => {
-  const seen = [...title.replace(/<a?:\w+:\d+>\s*/g, "")].length;
-  const team = at === ": ";
-  const cut =
-    seen > 60 ? (team ? title.indexOf(at) : title.lastIndexOf(at)) : -1;
-  if (cut <= 0) return { say: title, under: [] };
-  const head = title.slice(0, cut);
-  const tail = title.slice(cut + at.length);
-  if (!team) return { say: head, under: [tail] };
-  const [, mark = "", name = head] =
-    /^((?:<a?:\w+:\d+>\s*)*)(.*)$/.exec(head) ?? [];
-  return { say: `${mark}${tail}`, under: [name] };
-};
 /** In, Maybe, Out, More. `day` where two games stand in one message, so that a screen reader hears which. */
 export const answers = (
   to: (answer: "in" | "maybe" | "out" | "more") => string,
@@ -543,7 +550,10 @@ const factText = (given?: readonly Maybe<Fact>[]) => {
 const pic = (face: Face): Part => ({
   type: 12,
   items: [
-    { media: { url: `attachment://${PICTURE_FILE}` }, description: face.alt },
+    {
+      media: { url: `attachment://${PICTURE_FILE}` },
+      description: described(face),
+    },
   ],
 });
 const lined = (groups: readonly (readonly Part[])[]) =>
@@ -669,7 +679,8 @@ type Shown = {
   /** The done line's emoji, when it says more than "done". */
   mark?: EmojiName;
   body: readonly Part[];
-  ways: Buttons;
+  /** Left out where the picker is all there is to do. */
+  ways?: Buttons;
 };
 /**
  * The private place. `done`: what the last press did. `picture`: on top. `plate`: the first words with a player
@@ -695,7 +706,10 @@ export function view({
   const thumb =
     plate && "thumb" in plate
       ? plate.thumb
-      : face && { url: `attachment://${PICTURE_FILE}`, description: face.alt };
+      : face && {
+          url: `attachment://${PICTURE_FILE}`,
+          description: described(face),
+        };
   return only(
     message(
       [
@@ -704,27 +718,35 @@ export function view({
         picture && pic(picture),
         plate && thumb && beside(headed(plate), thumb),
         ...body,
-        line,
-        row(ways),
+        !!ways && line,
+        !!ways && row(ways),
       ],
       picture ?? face,
     ),
   );
 }
-/** The four tabs of the private place; the one shown is the main one. */
+type Place = "next" | "calendar" | "training" | "hone" | "all";
+/**
+ * The row of the private place, never with a button for the page it stands on:
+ * on one of the four the other three, on any other page Next, Calendar,
+ * Everything.
+ */
 export const tabs = (
-  on: "next" | "calendar" | "training" | "hone" | "all",
-  to: (view: "next" | "calendar" | "training" | "hone" | "all") => string,
+  on: Place | undefined,
+  to: (view: Place) => string,
   plus = false,
 ): Buttons => {
-  const tab = (view: Parameters<typeof to>[0]) =>
-    press(view, to(view), { look: view === on ? "main" : "plain" });
-  return [
-    tab("next"),
-    tab("calendar"),
-    tab(plus ? "hone" : "training"),
-    tab("all"),
+  const places: Place[] = [
+    "next",
+    "calendar",
+    plus ? "hone" : "training",
+    "all",
   ];
+  const shown =
+    on && places.includes(on)
+      ? places.filter((view) => view !== on)
+      : (["next", "calendar", "all"] as const);
+  return shown.map((view) => press(view, to(view))) as unknown as Buttons;
 };
 
 /** Nothing was saved. `say`: what did not happen and the fact behind it; `note`: what now. Use `refuse`. */
@@ -868,7 +890,7 @@ export const F = {
         type: 3,
         custom_id: id,
         required: must,
-        ...(hint && { placeholder: hint }),
+        placeholder: hint || "Pick one",
         options: options.slice(0, 25).map(option),
       },
       about,

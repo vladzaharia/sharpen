@@ -69,7 +69,7 @@ function picker(c: Training, events: IceSession[]) {
   const older = events[page + pageSize];
   return c.page("Open ice", options.length ? [] : ["No recent sessions"], [
     ...(options.length
-      ? [c.select("ice-session", "Choose a session", options)]
+      ? [c.select("ice-session", "Pick a session", options)]
       : []),
     row(
       ...(newer ? [c.button("ice-page", "Newer sessions", newer.id)] : []),
@@ -229,7 +229,7 @@ function session(
       value: choice(c, s, p, "pick"),
       default: selected && p === anchor,
     }));
-    rows.push(c.select("ice-jersey", "Choose a jersey", options, s.id));
+    rows.push(c.select("ice-jersey", "Pick a jersey", options, s.id));
     const previous = prints[start - pageSize];
     const more = prints[start + pageSize];
     if (previous || more)
@@ -277,19 +277,14 @@ function session(
       );
     const assigns = c.staff && !!s.assign;
     if (assigns) {
-      lines.push(
-        "Only the player, Captains and Alternates can see the coaching for this jersey.",
-      );
+      lines.push("Only the player, Captains and Alternates see it");
       rows.push(...wearers(c, s, anchor, people));
     }
     if (canChange(s, anchor)) {
       const verb = anchor.mine ? "unmatch" : "match";
       if (anchor.mine)
         lines.push("This removes your match for this recording.");
-      else if (!assigns)
-        lines.push(
-          "Only you, Captains and Alternates can see your coaching for this jersey.",
-        );
+      else if (!assigns) lines.push("Only you, Captains and Alternates see it");
       actions.push(
         c.button(
           `ice-${verb}`,
@@ -450,7 +445,7 @@ function preview(c: Training, s: IceSession, payer?: Payer) {
       `${request.minutes} min of video · Up to ${counted(request.clips, "clip")}`,
       ...(request.minutes > likelyRinkFilmMinutes ? [tightFilm] : []),
       "The whole team can watch the recording and see the shared review.",
-      "Only you, Captains and Alternates can see your personal coaching.",
+      "Only you, Captains and Alternates see it",
     ],
     [
       ...(payers ? [payers.row] : []),

@@ -1,6 +1,6 @@
 /** The one message of a request to join, in the Captains' thread. */
-import { JOIN_ENDED, joinAsks, OPEN_SHARPEN } from "../copy";
-import { dayAndTime } from "../core/game-clock";
+import { JOIN_ENDED } from "../copy";
+import { clock, dayAndTime } from "../core/game-clock";
 import type { Core, PostKind } from "../core/module";
 import { alert, press } from "../discord/parts";
 import { escapeMarkdown, webUrl } from "../discord-layout";
@@ -24,18 +24,17 @@ export function joinMessage(core: Core, id: string) {
   if (!row || (row.state === "asked" && joinHeld(core, row))) return null;
   const name = (personId: string) =>
     escapeMarkdown(askerFace(sql, personId).name);
-  const say = joinAsks(name(row.person_id));
-  const team = sql
-    .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", row.team_id)
-    .toArray()[0]?.name;
-  const about = team && (["people", "Team", escapeMarkdown(team)] as const);
+  const who = name(row.person_id);
+  const first = askerFace(sql, row.person_id).name.split(" ")[0] ?? "";
   if (row.state === "asked")
     return alert({
-      say,
-      facts: [about, ["calendar", "Asked", asked(core, row.asked_at)]],
+      say: `Does ${who} join?`,
+      note: `Asked ${asked(core, row.asked_at)}`,
       buttons: [
-        press("accept", `tm:join:${id}:accept`),
-        press("decline", `tm:join:${id}:decline`),
+        press("accept", `tm:join:${id}:accept`, {
+          label: `Let ${first} in`.slice(0, 80),
+        }),
+        press("decline", `tm:join:${id}:decline`, { label: "Say no" }),
       ],
     });
   const answer = sql
@@ -44,15 +43,12 @@ export function joinMessage(core: Core, id: string) {
       id,
     )
     .toArray()[0];
-  const who = answer?.by ? name(answer.by) : "";
-  const at = answer?.at;
   return alert({
-    say,
-    note: who
-      ? `${JOIN_ENDED[row.state]}. ${who} answered <t:${at}:t>`
+    say: `${who} asked to join`,
+    note: answer?.by
+      ? `${JOIN_ENDED[row.state]}. ${name(answer.by)} answered ${clock(answer.at ?? 0, settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE)}`
       : JOIN_ENDED[row.state],
-    facts: [about],
-    buttons: [press("open", webUrl("/gameday"), { label: OPEN_SHARPEN })],
+    buttons: [press("rally", webUrl("/apps/gameday"))],
   });
 }
 

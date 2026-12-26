@@ -1,3 +1,4 @@
+import { DUTY_NAMES } from "../copy";
 import { InputError } from "../errors";
 import type { Answerer } from "./availability";
 import {
@@ -54,7 +55,9 @@ export function passDuty(
   if (held?.personId !== personId) {
     // A second tap on a card already handed on shows the same result as the first.
     if (passedBy(sql, gameId, duty as Duty, personId)) return;
-    throw new InputError("That duty is not yours");
+    throw new InputError(
+      `You don't have ${DUTY_NAMES[duty as Duty].toLowerCase()} duty`,
+    );
   }
   if (dutyVersion(sql, gameId, duty) !== Number(version))
     throw new InputError(DUTY_CHANGED);

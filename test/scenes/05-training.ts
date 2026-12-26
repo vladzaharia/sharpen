@@ -119,7 +119,7 @@ const planTaken = async (bench: Bench) => {
 };
 const entry = async (bench: Bench) => {
   await done(bench);
-  await bench.press("Training log", "Moreau");
+  await bench.press("Workout log", "Moreau");
   return bench.press(id("entry"), "Moreau", [first(bench)]);
 };
 
@@ -171,7 +171,7 @@ const shareForm = async (bench: Bench) => {
   await more(bench, "plan");
   await bench.press(id("more"), "Moreau", ["adjust"]);
   await bench.submit({ group: "2s" }, "Moreau");
-  return bench.press("Share", "Moreau");
+  return bench.press("Share the plan", "Moreau");
 };
 const sharedPlan = async (bench: Bench) => {
   await shareForm(bench);
@@ -350,7 +350,7 @@ const scenes: Scene[] = [
   scene("A shared plan", sharedPlan),
   scene("Saved drills", async (bench) => {
     await opened(bench);
-    await bench.press("Save it", "Moreau");
+    await bench.press("Save", "Moreau");
     return more(bench, "saved");
   }),
   scene("Build one", async (bench) => {
@@ -464,7 +464,7 @@ const scenes: Scene[] = [
   scene("Done in part", partDone),
   scene("Workout log", async (bench) => {
     await done(bench);
-    return bench.press("Training log", "Moreau");
+    return bench.press("Workout log", "Moreau");
   }),
   scene("A logged workout", entry),
   scene("Remove from log", async (bench) => {
@@ -493,18 +493,18 @@ const scenes: Scene[] = [
   }),
   scene("Finding an exercise", async (bench) => {
     await offIce(bench);
-    return bench.press("Find an exercise", "Moreau");
+    return also(bench, first(bench, "away-search:"));
   }),
   scene("Skills", async (bench) => {
     await offIce(bench);
     await bench.press("More", "Moreau");
-    return also(bench, "away-skills:");
+    return also(bench, "away-moves:skater.0");
   }),
   scene("A skill", async (bench) => {
     await offIce(bench);
     await bench.press("More", "Moreau");
-    await also(bench, "away-skills:");
-    return bench.press(id("away-skill"), "Moreau", [first(bench)]);
+    await also(bench, "away-moves:skater.0");
+    return bench.press(id("away-skill"), "Moreau", ["stride"]);
   }),
   scene("The off-ice plan", async (bench) => {
     await planTaken(bench);

@@ -4,8 +4,6 @@ import {
   lateMinutesWords,
   RUNNING_LATE,
   RUNNING_LATE_GAME_DAY,
-  TEST_DM_SENT,
-  yesWords,
 } from "../copy";
 import { dayAndTime, dayLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
@@ -30,11 +28,12 @@ import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { accountNames } from "../people/facts";
+import { changedPicture } from "../pictures/game";
+import { orWords } from "../pictures/post";
 import { runningLateOpen } from "../player/games";
-import type { Message, MessageRows } from "../protocol";
+import { isSnowflake, type Message, type MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { type Ca, currentCa } from "./alerts";
-import { gameAnnouncements } from "./announcements";
 import {
   ANSWERS,
   type Answer,
@@ -47,14 +46,11 @@ import {
   type Timing,
 } from "./availability";
 import {
-  answerRow,
   type CardGame,
   GAME_SQL,
-  gameExtrasRows,
   gameName,
   lineupRowFor,
   people,
-  positionsRow,
   rankRoles,
   versus,
 } from "./card";
@@ -79,9 +75,9 @@ import {
   gameDuties,
   cantDoIt as passOnDuty,
 } from "./duties";
-import { dutyVersion, passDuty } from "./duties-discord";
+import { DUTY_CHANGED, dutyVersion, passDuty } from "./duties-discord";
 import { SuspendedError } from "./eligibility";
-import { gameEvents } from "./events";
+import { hasNews } from "./game-extras";
 import { gameWho } from "./games";
 import { joinUnder } from "./join-discord";
 import { gameSync } from "./league/discord";
@@ -131,11 +127,6 @@ type Sql = SqlStorage;
 const find = (sql: Sql, gameId: string) =>
   sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, gameId).toArray()[0];
 
-const TITLES: Record<Answer, [EmojiName, string]> = {
-  in: ["answer_in", "You're in"],
-  maybe: ["answer_maybe", "You're a maybe"],
-  out: ["answer_out", "You're out"],
-};
 const WHEN = (game: CardGame) =>
   dayAndTime(game.starts_at, Math.floor(Date.now() / 1000), game.time_zone);
 
@@ -143,10 +134,6 @@ const button = (customId: string, label: string) =>
   ({ type: 2, style: 2, label, custom_id: customId }) as const;
 const gameButton = (gameId: string, action: string, label: string) =>
   button(`tm:game:${gameId}:${action}`, label);
-
-/** Add game: a Captain or Alternate adds a game for the team; the id carries the team, not a game. */
-export const addGameButton = (teamId: string) =>
-  gameButton(teamId, "add", "Add game");
 
 /** In, but the published lines have no spot for them. */
 function scratched(sql: Sql, gameId: string, personId: string) {
@@ -362,28 +349,21 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
       gameButton(
         game.id,
         `cant-do-it:${duty}.${dutyVersion(sql, game.id, duty)}`,
-        held.length > 1
-          ? `Can't do ${DUTY_NAMES[duty].toLowerCase()}`
-          : "Can't do it",
+        `Can't do ${DUTY_NAMES[duty].toLowerCase()}`,
       ),
     ),
     ...(rank === "captain" || rank === "alternate"
-      ? [gameButton(game.id, "manage", "Manage game")]
+      ? [press("manage", `tm:game:${game.id}:manage`)]
       : []),
   ];
-  // The page of announcements and events is offered when it holds something, or he may write there.
-  const extras =
-    rank === "captain" ||
-    rank === "alternate" ||
-    gameAnnouncements(sql, game.team_id, game.id).length > 0 ||
-    gameEvents(sql, game.team_id, game.id).length > 0;
-  // By the id alone: the room has its own control beside the game, and More keeps to the matter.
   const rest = [
     ...own,
-    ...(extras
-      ? gameExtrasRows(core, game.id).flatMap((one) => one.components)
+    ...(isSnowflake(guildId) &&
+    !context.dm &&
+    hasNews(sql, game.team_id, game.id, context.actor.id)
+      ? [press("news", `tm:game:${game.id}:gameday:${guildId}`)]
       : []),
-  ];
+  ] as MessageRows[number]["components"];
   // A ticket with no goalie has no In and Out of its own: whoever has not answered finds them here.
   // In a row of its own: a row of four loses its emoji.
   const rows: MessageRows = first
@@ -394,13 +374,19 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
           }),
         ]),
       ]
-    : mine || dropped
+    : dropped
       ? []
       : [
           row([
-            press("in", `tm:game:${game.id}:in`),
-            press("out", `tm:game:${game.id}:out`),
-          ]),
+            ...(mine?.status === "in"
+              ? [press("drop", `tm:game:${game.id}:out`)]
+              : [
+                  press("in", `tm:game:${game.id}:in`),
+                  ...(mine?.status === "out"
+                    ? []
+                    : [press("out", `tm:game:${game.id}:out`)]),
+                ]),
+          ] as unknown as Parameters<typeof row>[0]),
         ];
   for (let at = 0; at < rest.length; at += 4)
     rows.push({ type: 1, components: rest.slice(at, at + 4) });
@@ -426,7 +412,7 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
         ? webUrl(gameRinkPath(game.id), guildId)
         : undefined,
       rows,
-      ways: four(context, "next"),
+      ways: four(context),
       noted: !dropped,
     },
   );
@@ -761,7 +747,7 @@ function onTeam(context: TeamContext, game: CardGame, now: number) {
     return {
       error: refuse(
         says("cancelled", {
-          day: dayDate(game.starts_at, game.time_zone),
+          day: dayLabel(game.starts_at, nowSeconds(), game.time_zone),
           postponed: game.status === "postponed",
         }),
         [
@@ -1060,6 +1046,10 @@ function record(context: TeamContext, gameId: string, change: Change) {
             guildId,
             kind === "mr",
             mine,
+            undefined,
+            undefined,
+            undefined,
+            orWords(() => changedPicture(core, dmGame as never)),
           ),
         );
       if (kind === "lc" && dmGame.lineup_enabled !== 0) {
@@ -1147,7 +1137,12 @@ function record(context: TeamContext, gameId: string, change: Change) {
         : place
           ? waitlisted(game, place, `tm:game:${game.id}:out`, nets)
           : offer
-            ? answered(find(sql, game.id) as CardGame, change.status, place)
+            ? answered(
+                find(sql, game.id) as CardGame,
+                change.status,
+                place,
+                four(context),
+              )
             : moreFor(context, find(sql, game.id) as CardGame, seat),
       i,
     );
@@ -1458,7 +1453,17 @@ function openSkip(context: TeamContext) {
       seat.personId,
     ) ??
     privateMessage(
-      sentence({ say: "No games yet", more: rowsOfFour([positionsRow()]) }),
+      sentence({
+        say: "No games to skip yet",
+        buttons: [
+          press(
+            "calendar",
+            context.dm
+              ? `tm:dm:${guildOf(context)}:-:calendar`
+              : "tm:me:-:calendar",
+          ),
+        ],
+      }),
     )
   );
 }
@@ -1507,7 +1512,7 @@ function submitSkip(context: TeamContext) {
         );
       if (!done.skipped)
         return refuse(
-          done.message || "Choose the games to skip",
+          done.message || "Pick the games to skip",
           refusalRows(context.dm),
         );
       return myGamesReceipt(core.storage.sql, seat.personId, selected);
@@ -1527,9 +1532,9 @@ function testDm(context: TeamContext) {
     queueTestDm(core.storage, actor.id, guildId);
     return privateMessage(
       sentence({
-        say: TEST_DM_SENT,
+        say: "A test message is on its way to you",
         more: rowsOfFour(
-          // Outside a direct message the standing rows hold My games already.
+          // Outside a direct message the standing rows hold Next already.
           context.dm
             ? [
                 {
@@ -1538,7 +1543,7 @@ function testDm(context: TeamContext) {
                     {
                       type: 2,
                       style: 2,
-                      label: "My games",
+                      label: "Next",
                       custom_id: myGamesId({ dm: true, guildId }),
                     },
                   ],
@@ -1590,7 +1595,23 @@ function cantDoIt(context: TeamContext) {
       passDuty(sql, game.id, seat.personId, arg, now);
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      return edit(error.message.replace(/\.$/, ""), "denied");
+      if (error.message === DUTY_CHANGED) return edit(DUTY_CHANGED, "denied");
+      // Somebody else's: one line that says whose, and the day.
+      const duty = arg.split(".")[0] as keyof typeof DUTY_NAMES;
+      const holder = gameDuties(sql, game.id).find(
+        (row) => row.duty === duty,
+      )?.personId;
+      const name = holder ? people(sql).get(holder)?.name : undefined;
+      return {
+        type: 7,
+        data: privateMessage(
+          sentence({
+            mark: "denied",
+            say: `${name ? escapeMarkdown(name) : "Nobody"} has ${DUTY_NAMES[duty].toLowerCase()} duty ${dayLabel(game.starts_at, now, game.time_zone)}`,
+            more: rowsOfFour(dmRows()),
+          }),
+        ).data,
+      };
     }
     return edit(
       `${DUTY_NAMES[arg.split(".")[0] as keyof typeof DUTY_NAMES]} duty handed on`,
@@ -1692,49 +1713,12 @@ export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   testdm: testDm,
 };
 
-/** The member's next game on a team and where they stand on it, for `/team`. */
-export function nextGame(
-  sql: Sql,
-  teamId: string,
-  actor: Actor,
-  manage = false,
-) {
-  const game = sql
+/** A team's next game. */
+export const nextGame = (sql: Sql, teamId: string) =>
+  sql
     .exec<CardGame>(
       `${GAME_SQL} WHERE games.team_id = ? AND games.status IN ('scheduled', 'postponed') AND games.archived_at IS NULL AND games.starts_at > ? ORDER BY games.starts_at, games.id LIMIT 1`,
       teamId,
       Math.floor(Date.now() / 1000),
     )
     .toArray()[0];
-  if (!game) return undefined;
-  const personId = personOf(sql, actor.id);
-  const mine = personId ? answerAndPlace(sql, game.id, personId) : null;
-  const [emoji, title] = mine
-    ? [
-        TITLES[mine.status][0],
-        mine.status === "in" ? yesWords(mine.place) : TITLES[mine.status][1],
-      ]
-    : (["answer_none", "You haven't answered"] as const);
-  return {
-    game,
-    lines: [
-      `${textEmoji("game")} Next · ${escapeMarkdown(versus(game))} ${WHEN(game)}`,
-      `${textEmoji(emoji)} ${title}`,
-    ],
-    rows: [
-      answerRow(game.id),
-      positionsRow(),
-      ...(manage
-        ? [
-            {
-              type: 1,
-              components: [
-                gameButton(game.id, "manage", "Manage game"),
-                addGameButton(teamId),
-              ],
-            },
-          ]
-        : []),
-    ] as MessageRows,
-  };
-}

@@ -1,11 +1,5 @@
 import { sweaterName } from "../../packages/ui/src/sweater-name";
-import {
-  ACCESS_ASKED,
-  accessAskTitle,
-  CLAIM_CONTESTED,
-  NOT_ME,
-  THATS_ME,
-} from "../copy";
+import { accessAsked, accessAskTitle, NOT_ME, THATS_ME } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { leagueRef } from "../core/links";
@@ -35,11 +29,11 @@ import { teamClub } from "../pictures/club";
 import { outgoing, PICTURE_FILE, type PictureClub } from "../pictures/spec";
 import { Profiles } from "../profiles";
 import type { Message, MessageRows } from "../protocol";
-import { raiseAlert } from "./alerts";
+import { currentCa, raiseAlert } from "./alerts";
 import type { CardGame } from "./card";
 import type { TeamContext } from "./discord";
 import { DM_ID, refusalRows } from "./dm";
-import { answerButtons } from "./dm-messages";
+import { dmId } from "./dm-messages";
 import { nextGame } from "./game-discord";
 import {
   currentRoster,
@@ -68,7 +62,13 @@ import {
 } from "./players-card";
 import { personOf } from "./positions";
 import { quietTimes, seasonStarted } from "./posts";
-import { positionsButton, positionsLine, teamProfileSection } from "./profile";
+import {
+  NO_POSITIONS,
+  positionsButton,
+  positionsLine,
+  teamProfileSection,
+} from "./profile";
+import { captainName } from "./ticket/know";
 import { quietAdjust } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -83,8 +83,7 @@ const who = (row: Suggested) =>
   [name(row.name), row.roster_number && `number ${row.roster_number}`]
     .filter(Boolean)
     .join(", ");
-const openSharpen = () =>
-  row([press("open", webUrl("/"), { label: "Open Sharpen" })]);
+const openSharpen = () => row([press("opensharpen", webUrl("/"))]);
 
 /**
  * Is this you? (design 12): sent once per person, with the first few suggestions that appear for them.
@@ -131,7 +130,7 @@ export function isThisYouMessage(
   const us = top.roster_number ? club?.(top.team_id) : undefined;
   const face = us && {
     face: "sweater" as const,
-    alt: `Sweater number ${top.roster_number}`,
+    alt: numbered(top.roster_number ?? ""),
     data: { us, who: sweaterName(top.name), number: top.roster_number },
   };
   return {
@@ -275,14 +274,33 @@ export function matchTick(core: Core) {
 
 type Reply = { type: number; data: Message };
 
+const numbered = (number: string) => `Sweater number ${number}`;
+
+/** The sweater the pressed message showed, when it is the one of this number: this answer carries no file. */
+function sweaterShown(context: TeamContext, number: string | null | undefined) {
+  if (!number) return;
+  const parts = (context.i.message?.components ?? []) as unknown as {
+    type: number;
+    accessory?: { media?: { url?: string }; description?: string };
+  }[];
+  const shown = parts.find(
+    (part) =>
+      part.type === 9 && part.accessory?.description === numbered(number),
+  )?.accessory;
+  const url = shown?.media?.url;
+  return url?.startsWith("https://")
+    ? { type: 11 as const, media: { url }, description: numbered(number) }
+    : undefined;
+}
+
 /** After That's me in a direct message: who they are now, and the next game to answer. */
 function welcome(context: TeamContext, target: string) {
   const sql = context.core.storage.sql;
   const row = rosterRow(sql, target);
   const team = row ? teamOf(sql, row.team_id) : undefined;
-  const next = team ? nextGame(sql, team.id, context.actor) : undefined;
+  const next = team ? nextGame(sql, team.id) : undefined;
   const guildId = context.i.data?.custom_id?.split(":")[2] ?? "";
-  return sentence({
+  const said = sentence({
     mark: "link_linked",
     say: `${name(team?.name ?? "Your team")}: you are ${row ? who(row) : "linked"}`,
     note: "Your goals and games come with you",
@@ -290,8 +308,15 @@ function welcome(context: TeamContext, target: string) {
       ...(next
         ? [
             rule,
-            text(`### ${weekday(next.game)} ${what(next.game)}. In or out?`),
-            answerButtons(guildId, next.game.id, undefined),
+            text(`### ${weekday(next)} ${what(next)}. In or out?`),
+            ...rowsOfFour([
+              {
+                type: 1,
+                components: (["in", "maybe", "out", "note"] as const).map(
+                  (action) => press(action, dmId(guildId, next.id, action)),
+                ),
+              },
+            ]),
           ]
         : []),
       {
@@ -300,6 +325,13 @@ function welcome(context: TeamContext, target: string) {
       },
     ] as NonNullable<Message["components"]>,
   });
+  const accessory = sweaterShown(context, row?.roster_number);
+  const [first, ...rest] = said.components ?? [];
+  if (!accessory || first?.type !== 10) return said;
+  return {
+    ...said,
+    components: [{ type: 9, components: [first], accessory }, ...rest],
+  } as Message;
 }
 
 /** The card a server claim or Not Me leaves: the profile again, with the link line updated. */
@@ -341,6 +373,8 @@ function claim(context: TeamContext, target: string): Reply | Picked {
     );
     const row = rosterRow(sql, target);
     const player = row ? who(row) : "this player";
+    const captain = row && captainName(currentCa(core, row.team_id));
+    const sortsIt = `${captain ? `${name(captain)} or a manager` : "A manager"} will sort it out`;
     const links = row ? leagueButton(row) : [];
     if (result === "taken" || result === "contested") {
       // Nothing was linked or deleted for a contested player: a Captain or manager sorts it out.
@@ -348,8 +382,7 @@ function claim(context: TeamContext, target: string): Reply | Picked {
         result === "taken"
           ? `Somebody else is already ${player}`
           : "Someone else may match";
-      const note =
-        result === "taken" ? CLAIM_CONTESTED : `${player}\n${CLAIM_CONTESTED}`;
+      const note = result === "taken" ? sortsIt : `${player}\n${sortsIt}`;
       return {
         type: dm ? 7 : 4,
         data: dm
@@ -395,7 +428,7 @@ function claim(context: TeamContext, target: string): Reply | Picked {
             body: [
               text(`${textEmoji(asked.mark)} **${asked.say}**\n${asked.note}`),
             ],
-            ways: four(context, "next"),
+            ways: four(context),
           }),
           i,
         ) as Reply;
@@ -536,7 +569,6 @@ function whichOne(
         { label: "I’m not on this list", value: NONE },
       ]),
     ],
-    ways: four(context, "next"),
   });
 }
 
@@ -593,18 +625,19 @@ export function meLink(context: TeamContext): Reply {
     return {
       type: 7,
       data: sentence({
-        say: "No league players to choose",
-        more: rowsOfFour(refusalRows(false)),
+        say: "The league lists nobody who could be you",
+        buttons: [press("next", "tm:me:-:next")],
       }),
     };
   return { type: 7, data: whichOne(context, targets) };
 }
 
-const OUTCOMES = {
-  linked: { emoji: "link_linked", title: "Linked" },
-  declined: { emoji: "link_unlinked", title: "Not linked" },
-  passed: { emoji: "link_conflict", title: "Linked to someone else" },
-} as const;
+/** What was decided, about "Moreau, number 8" on the league's roster. */
+const OUTCOMES: Record<ClaimOutcome["outcome"], (who: string) => string> = {
+  linked: (who) => `you are ${who}`,
+  declined: (who) => `you are not ${who}`,
+  passed: (who) => `${who} is somebody else`,
+};
 
 /** Tells each claimant what a Captain, an Alternate or a manager decided about their That's Me (6.2). */
 export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
@@ -620,7 +653,6 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
       .toArray()[0]?.discord_id;
     const row = rosterRow(sql, target);
     if (!discordId || !row) continue;
-    const { emoji, title } = OUTCOMES[outcome];
     const team = teamOf(sql, row.team_id);
     enqueueNotice(storage, {
       id: `claim-outcome:${target}:${discordId}:${outcome}:${at}`,
@@ -630,13 +662,17 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
       module: "team",
       at: dmAt(core),
       message: sentence({
-        mark: emoji,
-        say: title,
-        note: [
-          `${logo(team)} On the ${escapeMarkdown(team?.name ?? row.league_team ?? "")} roster`,
-          jersey(row.roster_number, row.name),
-        ].join("\n"),
-        more: rowsOfFour(refusalRows(false)),
+        say: `${escapeMarkdown(team?.name ?? row.league_team ?? "")}: ${OUTCOMES[
+          outcome
+        ](
+          `${escapeMarkdown(row.name)}${row.roster_number ? `, number ${escapeMarkdown(`${row.roster_number}`)}` : ""}`,
+        )}`,
+        buttons: [
+          press(
+            "next",
+            `tm:dm:${core.storage.kv.get<string>("guild-id")}:-:next`,
+          ),
+        ],
       }),
     });
   }
@@ -677,7 +713,12 @@ export function askAccess(
       lines: [
         `${logo(match.team)} On the ${escapeMarkdown(match.team.name)} roster`,
         jersey(match.row.roster_number, match.row.name),
-        position,
+        // The number is a sign beside the name: here it is in words too.
+        position === NO_POSITIONS
+          ? match.row.roster_number
+            ? `Number ${escapeMarkdown(match.row.roster_number)}, no position yet`
+            : "No position yet"
+          : position,
       ],
       mention: false,
       now: Math.floor(at / 1000),
@@ -694,10 +735,8 @@ export function meAskAccess(context: TeamContext): Reply {
   return {
     type: 7,
     data: sentence({
-      mark: "link_suggested",
-      say: ACCESS_ASKED,
-      note: `${logo(team)} ${escapeMarkdown(team.name)}`,
-      more: rowsOfFour(refusalRows(false)),
+      say: accessAsked(escapeMarkdown(team.name)),
+      buttons: [press("next", "tm:me:-:next")],
     }),
   };
 }

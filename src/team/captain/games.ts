@@ -1,7 +1,14 @@
 /** A team's own games and practices: add one, change it, call it off. The same calls as Rally. */
 
 import { Temporal } from "@js-temporal/polyfill";
-import { CA_ONLY, GAME_SAVED, WRITE_REFUSAL } from "../../copy";
+import {
+  CA_ONLY,
+  GAME_SAVED,
+  PLAYER_ADD,
+  SYNC_NOW,
+  TIME_LIKE,
+  WRITE_REFUSAL,
+} from "../../copy";
 import { clockOfDay, dayOfDate } from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
 import { teamPostChannel } from "../../core/slots";
@@ -10,7 +17,7 @@ import { F, form, press, row, text, view } from "../../discord/parts";
 import { refused } from "../../discord/refusals";
 import { readDay } from "../../discord/views/calendar";
 import { answerTo, under } from "../../discord/views/private";
-import { escapeMarkdown } from "../../discord-layout";
+import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { modalValue, privateReply } from "../../discord-ui";
 import { InputError, SkippedHour } from "../../errors";
 import { gamePicture } from "../../pictures/game";
@@ -20,6 +27,7 @@ import { answerCounts } from "../availability";
 import type { CardGame } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
 import { refusalRows } from "../dm";
+import { captainSeat } from "../game-discord";
 import {
   addGame,
   cancelGame,
@@ -28,6 +36,8 @@ import {
   mayWrite,
   type NewGame,
 } from "../games";
+import { effectiveScope } from "../league/jobs";
+import { leagueFeatures } from "../league/offer";
 import { parseLocalClock } from "../league/util";
 import {
   cardOpensAt,
@@ -43,6 +53,7 @@ import {
   gid,
   isOpen,
   nowSeconds,
+  parts,
   show,
   whoOf,
 } from "./part";
@@ -54,7 +65,6 @@ const KINDS = [
 ] as const;
 const DAYS = 24;
 const OTHER = "other";
-const TIME_LIKE = "8:15 PM";
 const DRESSED = [10, 15, 20, 30];
 const ZONE_NOTE = "Add the zone after the time, like 1:30 AM PST";
 
@@ -204,6 +214,31 @@ function cardOut(context: TeamContext, game: CardGame) {
   return { words: `goes out ${on}`, early: true };
 }
 
+/** The ways of a team's own game: post it, change it, call it off. */
+const ways = (game: CardGame, early: boolean) =>
+  row([
+    ...(early
+      ? [press("post", gid(game.id, "post-now"), { label: "Post it now" })]
+      : []),
+    press("card", gid(game.id, "change"), {
+      label: `Change the ${game.kind}`,
+      look: "plain",
+    }),
+    press("callsession", gid(game.id, "cancel"), {
+      label: "Cancel it",
+      look: "plain",
+    }),
+  ] as unknown as Parameters<typeof row>[0]);
+
+const dressedBy = (game: CardGame) =>
+  game.dress_minutes
+    ? [
+        text(
+          `Dressed by ${clock(game.starts_at - 60 * game.dress_minutes, game.time_zone)}`,
+        ),
+      ]
+    : [];
+
 /** A game as the team will see it, with the way to post, change and call it off. */
 function panel(context: TeamContext, game: CardGame, done?: string): Message {
   const out = cardOut(context, game);
@@ -216,30 +251,98 @@ function panel(context: TeamContext, game: CardGame, done?: string): Message {
       text(
         `### ${capital(named(game))} ${dayClock(game.starts_at, game.time_zone)} ${out.words}`,
       ),
-      ...(open && game.dress_minutes
-        ? [text(`Dressed by <t:${game.starts_at - 60 * game.dress_minutes}:t>`)]
-        : []),
-      ...(open
-        ? [
-            row([
-              ...(out.early
+      ...(open ? [...dressedBy(game), ways(game, out.early)] : []),
+    ],
+    ways: under(context, "everything"),
+  });
+}
+
+/** Sync now is offered for a team with an active league link while fetching is on. */
+const syncable = (core: TeamContext["core"], teamId: string) =>
+  effectiveScope(core, core.league?.fetch ?? "full") !== "off" &&
+  leagueFeatures(core, teamId).sync;
+
+const finished = (game: CardGame) =>
+  game.status === "final" || game.status === "forfeit";
+
+/**
+ * The Game part of a Captain's pages. A manager who writes no team here gets the way to the dashboard, where the
+ * rest of their work is.
+ */
+export function gamePage(context: TeamContext, game: CardGame): Message {
+  if (game.status !== "scheduled" && !finished(game))
+    return calledOff(context, game);
+  const seat = captainSeat(context, game.team_id);
+  const open = isOpen(game, nowSeconds());
+  const day = dayClock(game.starts_at, game.time_zone);
+  const out = open ? cardOut(context, game) : undefined;
+  const more = [
+    ...(seat
+      ? [
+          press("addplayer", `tm:game:${game.team_id}:player-add:${game.id}`, {
+            label: PLAYER_ADD,
+          }),
+          press("tell", gid(game.id, "words"), { look: "plain" }),
+        ]
+      : [press("dashboard", webUrl(`/games/${game.id}`))]),
+    ...(syncable(context.core, game.team_id)
+      ? [
+          press("again", gid(game.id, "sync"), {
+            label: SYNC_NOW,
+            look: "plain",
+          }),
+        ]
+      : []),
+  ];
+  return view({
+    body: [
+      text(
+        `### ${capital(named(game))} ${day}${seat && out ? ` ${out.words}` : ""}`,
+      ),
+      ...(open ? dressedBy(game) : []),
+      ...(seat && out ? [ways(game, out.early)] : []),
+      row(more as unknown as Parameters<typeof row>[0]),
+      ...(seat ? [parts(context.core.storage.sql, game, "game")] : []),
+    ],
+    ways: under(context, "everything"),
+  });
+}
+
+/** A game that was called off: the way back, and the question before it. */
+export function calledOff(
+  context: TeamContext,
+  game: CardGame,
+  asked = false,
+): Message {
+  const seat = captainSeat(context, game.team_id);
+  const what = `${named(game)} ${dayClock(game.starts_at, game.time_zone)}`;
+  return view({
+    body: [
+      text(
+        asked
+          ? `### Restore ${what}?`
+          : `### ${capital(what)} is ${game.status === "postponed" ? "postponed" : "cancelled"}`,
+      ),
+      row(
+        (asked
+          ? [
+              press("card", gid(game.id, "restore-confirm"), {
+                label: "Restore game",
+              }),
+              press("keepit", gid(game.id, "manage"), {
+                label: "Keep it",
+              }),
+            ]
+          : [
+              press("card", gid(game.id, "restore"), { label: "Restore game" }),
+              ...(seat
                 ? [
-                    press("post", gid(game.id, "post-now"), {
-                      label: "Post it now",
-                    }),
+                    press("tell", gid(game.id, "words"), { look: "plain" }),
+                    press("rally", webUrl(`/apps/gameday/${game.id}`)),
                   ]
-                : []),
-              press("card", gid(game.id, "change"), {
-                label: "Change it",
-                look: "plain",
-              }),
-              press("callsession", gid(game.id, "cancel"), {
-                label: "Cancel it",
-                look: "plain",
-              }),
-            ] as unknown as Parameters<typeof row>[0]),
-          ]
-        : []),
+                : [press("dashboard", webUrl(`/games/${game.id}`))]),
+            ]) as unknown as Parameters<typeof row>[0],
+      ),
     ],
     ways: under(context, "everything"),
   });
@@ -283,7 +386,7 @@ export function kept(
 }
 
 const unread = (typed: string) =>
-  `"${typed.slice(0, 16)}" is not a time. Nothing was saved`;
+  `“${typed.slice(0, 16)}” is not a time. Nothing was saved`;
 
 /** `8:15 PM`, `20:15`, or `1:30 AM PST` to choose the one of a time that happens twice. */
 function typedTime(typed: string) {
@@ -635,12 +738,7 @@ const confirmCancel: TeamHandler = (context) => {
         refused(error.message, [
           game.status === "cancelled"
             ? restore(game.id)
-            : row([
-                press("card", gid(game.id, "manage"), {
-                  label: "Manage game",
-                  look: "plain",
-                }),
-              ]),
+            : row([press("open", gid(game.id, "made"))]),
         ]),
       );
     }

@@ -70,7 +70,9 @@ it("says a game’s day as briefly as it can", () => {
   expect(day("2026-12-22T14:15:00-08:00").day).toBe("Today");
   expect(day("2026-12-27T19:15:00-08:00").day).toBe("Sun");
   expect(day("2026-12-30T19:15:00-08:00").day).toBe("Dec 30");
-  expect(day("2027-02-03T19:15:00-08:00").day).toBe("Feb 3, 2027");
+  expect(day("2027-02-03T19:15:00-08:00").day).toBe("Feb 3");
+  // Only a day 300 days or more away says its year.
+  expect(day("2027-10-20T19:15:00-07:00").day).toBe("Oct 20, 2027");
 });
 
 it("calls a large touch screen a tablet", () => {

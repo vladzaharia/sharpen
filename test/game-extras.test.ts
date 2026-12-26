@@ -1,7 +1,7 @@
 import { evictDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../src/settings";
-import { playerGameExtras } from "../src/team/game-extras";
+import { hasNews, playerGameExtras } from "../src/team/game-extras";
 import { deleteGame, type GameRow } from "../src/team/games";
 import { moveDependents, takeRinkField } from "../src/team/league/sync";
 import {
@@ -575,6 +575,21 @@ describe("team-only game announcements", () => {
       "result.saved",
       true,
     );
+  });
+
+  it("counts no news from a sender the reader has blocked", async () => {
+    await write(people.cap, announce("Use the side door"));
+    const news = (who: Actor) =>
+      inServer((sql) => hasNews(sql, "t1", "g1", who.id));
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO person_blocks(id,owner,target,source,blocked_at) VALUES('b',?,?,'player',0)",
+        people.player.id,
+        people.cap.id,
+      ),
+    );
+    expect(await news(people.player)).toBe(false);
+    expect(await news(people.alt)).toBe(true);
   });
 
   it("orders multiple notices by latest change and keeps reads consistent without delivering anything", async () => {
