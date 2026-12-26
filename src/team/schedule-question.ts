@@ -1,4 +1,5 @@
 import {
+  andMore,
   answeredBy,
   GAME_DAY,
   KEEP_OURS,
@@ -181,8 +182,11 @@ export function scheduleRows(
   ];
 }
 
-/** The alert that holds several questions of a team at once. */
-export const SCHEDULE_MANY = "many";
+/** The key prefix of an alert that holds the questions raised together: one round, `many:<when it began>`. */
+export const SCHEDULE_MANY = "many:";
+/** Where a round keeps which questions it asked. */
+export const roundKey = (teamId: string, key: string) =>
+  `sched-round:${teamId}:${key}`;
 export const SCHEDULE_ALL = "sched-all";
 
 type GameRow = {
@@ -217,6 +221,21 @@ export const allMark = (questions: readonly ScheduleQuestion[]) =>
       questions.map((q) => `${q.id}:${q.seenAt}`).join("|"),
     ),
   ).slice(0, 8);
+
+/** What a round asked that is still open. */
+export const openOfRound = (
+  core: Pick<Core, "storage">,
+  teamId: string,
+  key: string,
+  now: number,
+) => {
+  const asked = new Set(
+    core.storage.kv.get<string[]>(roundKey(teamId, key)) ?? [],
+  );
+  return openOfTeam(core.storage.sql, teamId, now).filter((question) =>
+    asked.has(question.id),
+  );
+};
 
 /** The two values of a question as a person says them: a time on the same day is its hour alone. */
 function values(sql: Sql, question: ScheduleQuestion, game: GameRow) {
@@ -266,7 +285,7 @@ export function scheduleMessage(
     dm
       ? `tm:dm:${guildId}:${subject}:${action}:${arg}`
       : `tm:alert:${given.ref}:${action}:${arg}`;
-  if (given.key !== SCHEDULE_MANY) {
+  if (!given.key.startsWith(SCHEDULE_MANY)) {
     const question = questionById(sql, given.key, now);
     if (question?.outcome !== "open") return;
     const game = gameOfQuestion(sql, question.gameId);
@@ -298,10 +317,10 @@ export function scheduleMessage(
       ] as unknown as Parameters<typeof alert>[0]["buttons"],
     });
   }
-  const questions = openOfTeam(sql, given.teamId, now);
+  const questions = openOfRound(core, given.teamId, given.key, now);
   const [first] = questions;
   if (!first) return;
-  const items = questions.slice(0, 8).map((question) => {
+  const said = questions.map((question) => {
     const game = gameOfQuestion(sql, question.gameId);
     const { theirs, ours } = values(sql, question, game);
     const date = gameDateTime(game.starts_at, game.time_zone);
@@ -322,8 +341,11 @@ export function scheduleMessage(
       ),
     };
   });
+  // A message has room for eight with a button each; the rest are named in a line, so Take all takes nothing unseen.
+  const items = said.slice(0, 8);
+  const rest = said.slice(8).map(({ say, note }) => `${say}: ${note}`);
   const takable = questions.filter((question) => !question.past);
-  return jobs({
+  const built = jobs({
     say: titled(
       gameOfQuestion(sql, first.gameId).team,
       leagueMoved(
@@ -344,4 +366,10 @@ export function scheduleMessage(
       press("calendar", webUrl(gameRinkPath(first.gameId), guildId)),
     ] as unknown as Parameters<typeof jobs>[0]["buttons"],
   });
+  if (rest.length)
+    (built.components as unknown[]).splice(-2, 0, {
+      type: 10,
+      content: andMore(rest),
+    });
+  return built;
 }

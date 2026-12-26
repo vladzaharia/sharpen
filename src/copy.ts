@@ -2559,3 +2559,11 @@ export const FORUM_POSTS = "Each game gets its own post";
 
 /** Another server's game at the same hour. Never which. */
 export const YES_ELSEWHERE = "You said yes to another game then";
+
+/** The rest of a long list of changes, each named. */
+export const andMore = (lines: readonly string[]) =>
+  `and ${lines.length} more\n${lines.join("\n")}`;
+export const timesRefused = (count: number) =>
+  count === 1
+    ? "1 new time could not be used"
+    : `${count} new times could not be used`;

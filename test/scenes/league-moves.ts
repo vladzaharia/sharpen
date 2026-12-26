@@ -31,7 +31,8 @@ export const moved =
           JSON.stringify({
             source: "league",
             yours: time ? "" : row.rink,
-            league: time ?? rink,
+            // As the league's reader writes a time.
+            league: time?.replace("T", " ") ?? rink,
             ...(time ? { key: clock(time) } : {}),
             seenAt: now,
           }),

@@ -11,6 +11,7 @@ import {
   scheduleSays,
   scheduleTitle,
   scheduleUsed,
+  timesRefused,
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
@@ -27,8 +28,10 @@ import type { Who } from "./games";
 import { decideReview } from "./league/sync";
 import {
   allMark,
+  openOfRound,
   openOfTeam,
   questionById,
+  roundKey,
   SCHEDULE_ALL,
   SCHEDULE_FIELDS,
   SCHEDULE_KEEP,
@@ -114,9 +117,9 @@ const gone = (sql: Core["storage"]["sql"], gameId: string) =>
     .toArray().length > 0;
 
 /**
- * Keeps the Captains' alert in step with the questions: one alert per open question (keyed by its id, so a changed value
- * edits it in place), ended with who answered and which way when the question is answered, applies on its own or closes.
- * Safe to run on every tick and after every answer.
+ * Keeps the Captains' alerts in step with the questions. A question nobody has been asked rings: alone, keyed by its id,
+ * or in one round with the others new at the same time. A changed value edits the alert that asked. An alert ends with who
+ * answered and which way, or how it closed. Safe to run on every tick and after every answer.
  */
 export function syncScheduleAlerts(core: Core, now: number) {
   const sql = core.storage.sql;
@@ -134,58 +137,91 @@ export function syncScheduleAlerts(core: Core, now: number) {
         SCHEDULE_KIND,
       )
       .toArray();
+  const raiseRound = (
+    teamId: string,
+    key: string,
+    questions: ScheduleQuestion[],
+  ) =>
+    raiseAlert(core, {
+      kind: SCHEDULE_KIND,
+      teamId,
+      key,
+      title: scheduleTitle("time"),
+      lines: questions.flatMap(openLines),
+      value: allMark(questions),
+      mention: true,
+      now,
+    });
+  const raiseOne = (question: ScheduleQuestion) =>
+    raiseAlert(core, {
+      kind: SCHEDULE_KIND,
+      teamId: question.teamId,
+      gameId: question.gameId,
+      key: question.id,
+      title: titleOf(core, question),
+      lines: openLines(question),
+      seen: question.seenAt,
+      value: question.sourceText,
+      mention: true,
+      now,
+    });
   for (const { team_id } of teams) {
     const questions = openOfTeam(sql, team_id, now);
-    const many = openAlerts().find(
-      (alert) =>
-        alert.team_id === team_id && keyOf(alert.detail) === SCHEDULE_MANY,
-    );
-    // Several at once are one message; once it is out it holds all that is open until nothing is.
-    if (many ? questions.length : questions.length > 1) {
-      raiseAlert(core, {
-        kind: SCHEDULE_KIND,
-        teamId: team_id,
-        key: SCHEDULE_MANY,
-        title: scheduleTitle("time"),
-        lines: questions.flatMap(openLines),
-        value: allMark(questions),
-        mention: true,
-        now,
-      });
+    const asked = new Set<string>();
+    for (const alert of openAlerts()) {
+      if (alert.team_id !== team_id) continue;
+      const key = keyOf(alert.detail);
+      if (!key.startsWith(SCHEDULE_MANY)) {
+        const question = questions.find((one) => one.id === key);
+        if (!question) continue;
+        asked.add(key);
+        raiseOne(question);
+        continue;
+      }
+      const round = openOfRound(core, team_id, key, now);
+      for (const question of round) asked.add(question.id);
+      if (round.length) raiseRound(team_id, key, round);
+    }
+    const added = questions.filter((question) => !asked.has(question.id));
+    const [only] = added;
+    if (!only) continue;
+    if (added.length === 1) {
+      // Asked and answered before: the league changed it again, so its alert opens and rings once more.
+      sql.exec(
+        "UPDATE ca_alerts SET detail = json_remove(detail, '$.done', '$.ended') WHERE kind = ? AND team_id = ? AND resolved_at IS NOT NULL AND json_extract(detail, '$.key') = ?",
+        SCHEDULE_KIND,
+        team_id,
+        only.id,
+      );
+      raiseOne(only);
       continue;
     }
-    for (const question of questions)
-      raiseAlert(core, {
-        kind: SCHEDULE_KIND,
-        teamId: question.teamId,
-        gameId: question.gameId,
-        key: question.id,
-        title: titleOf(core, question),
-        lines: openLines(question),
-        seen: question.seenAt,
-        value: question.sourceText,
-        mention: true,
-        now,
-      });
+    const n = sql
+      .exec<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM ca_alerts WHERE kind = ? AND team_id = ?",
+        SCHEDULE_KIND,
+        team_id,
+      )
+      .one().n;
+    const key = `${SCHEDULE_MANY}${now}.${n}`;
+    core.storage.kv.put(
+      roundKey(team_id, key),
+      added.map((question) => question.id),
+    );
+    raiseRound(team_id, key, added);
   }
   for (const alert of openAlerts()) {
     const key = keyOf(alert.detail);
-    if (key === SCHEDULE_MANY) {
-      if (openOfTeam(sql, alert.team_id, now).length) continue;
+    if (key.startsWith(SCHEDULE_MANY)) {
+      if (openOfRound(core, alert.team_id, key, now).length) continue;
       resolveAlert(core, alert.id, now, {
         title: LEAGUE_ANSWERED,
-        lines: answeredLines(core, alert.team_id, now),
+        lines: answeredLines(core, alert.team_id, key, now),
       });
       continue;
     }
     const question = questionById(sql, key, now);
-    const holds = openAlerts().some(
-      (other) =>
-        other.team_id === alert.team_id &&
-        keyOf(other.detail) === SCHEDULE_MANY,
-    );
-    if (question?.outcome === "open" && !gone(sql, question.gameId) && !holds)
-      continue;
+    if (question?.outcome === "open" && !gone(sql, question.gameId)) continue;
     if (!question) {
       resolveAlert(core, alert.id, now);
       continue;
@@ -209,12 +245,14 @@ export function syncScheduleAlerts(core: Core, now: number) {
 }
 
 /** How the last answers of a team read: the ones decided in the last day, newest last. */
-const answeredLines = (core: Core, teamId: string, now: number) =>
+const answeredLines = (core: Core, teamId: string, key: string, now: number) =>
   core.storage.sql
     .exec<{ id: string }>(
-      "SELECT id FROM league_review WHERE kind = 'edited' AND team_id = ? AND decision IS NOT NULL AND decided_at > ? ORDER BY decided_at, id LIMIT 8",
+      "SELECT id FROM league_review WHERE kind = 'edited' AND team_id = ? AND decision IS NOT NULL AND id IN (SELECT value FROM json_each(?)) ORDER BY decided_at, id LIMIT 8",
       teamId,
-      now - 86_400,
+      JSON.stringify(
+        core.storage.kv.get<string[]>(roundKey(teamId, key)) ?? [],
+      ),
     )
     .toArray()
     .flatMap(({ id }) => {
@@ -285,7 +323,10 @@ function leadOf(context: TeamContext, teamId: string): Who | null {
   };
 }
 
-/** One press by a Captain or Alternate. A stale or second press shows the question as it stands now. */
+/**
+ * One press by a Captain or Alternate. A stale or second press shows the question as it stands now. Says whether a new
+ * time was refused: the question it was pressed for is still open as it was.
+ */
 function answerAt(
   core: Core,
   who: Who,
@@ -293,16 +334,38 @@ function answerAt(
   id: string,
   decision: "apply" | "keep",
   seen: number | undefined,
-) {
+): boolean {
   try {
     answerSchedule(core, who, now, id, decision, seen);
+    return false;
   } catch (error) {
     if (!(error instanceof InputError)) throw error;
     syncScheduleAlerts(core, now);
+    const left = questionById(core.storage.sql, id, now);
+    return (
+      decision === "apply" &&
+      left?.field === "time" &&
+      left.outcome === "open" &&
+      left.seenAt === seen
+    );
   }
 }
 
-/** Takes every value the button stood under; one that changed since leaves all of them open. */
+const openRounds = (core: Core, teamId: string) =>
+  core.storage.sql
+    .exec<{ detail: string }>(
+      "SELECT detail FROM ca_alerts WHERE kind = ? AND team_id = ? AND resolved_at IS NULL ORDER BY created_at DESC, id DESC",
+      SCHEDULE_KIND,
+      teamId,
+    )
+    .toArray()
+    .map((row) => keyOf(row.detail))
+    .filter((key) => key.startsWith(SCHEDULE_MANY));
+
+/**
+ * Takes every value the button stood under: the round whose values are still those. One that changed since leaves all of
+ * them open.
+ */
 function takeEvery(
   core: Core,
   who: Who,
@@ -310,13 +373,29 @@ function takeEvery(
   teamId: string,
   mark: string | undefined,
 ) {
-  const takable = openOfTeam(core.storage.sql, teamId, now).filter(
-    (question) => !question.past,
-  );
-  if (allMark(takable) !== mark) return syncScheduleAlerts(core, now);
-  for (const question of takable)
-    answerAt(core, who, now, question.id, "apply", question.seenAt);
+  for (const key of openRounds(core, teamId)) {
+    const takable = openOfRound(core, teamId, key, now).filter(
+      (question) => !question.past,
+    );
+    if (allMark(takable) !== mark) continue;
+    const refused = takable.filter((question) =>
+      answerAt(core, who, now, question.id, "apply", question.seenAt),
+    ).length;
+    return { key, refused };
+  }
+  syncScheduleAlerts(core, now);
+  return { key: openRounds(core, teamId)[0], refused: 0 };
 }
+
+/** The answer a Captain reads, with a line for new times that could not be used. */
+const answered = (message: object, refused: number): object => {
+  if (refused)
+    (message as { components: unknown[] }).components.splice(1, 0, {
+      type: 10,
+      content: timesRefused(refused),
+    });
+  return message;
+};
 
 const fresh = (core: Core, alertId: string, dm: boolean, now: number): object =>
   privateMessage(
@@ -343,8 +422,8 @@ export const scheduleAlert: TeamHandler = (context) => {
     if (!who) return privateReply(CA_ONLY, refusalRows(context.dm));
     const now = Math.floor(Date.now() / 1000);
     if (target.action === SCHEDULE_ALL) {
-      takeEvery(core, who, now, found.team_id, target.arg);
-      return fresh(core, found.id, context.dm, now);
+      const { refused } = takeEvery(core, who, now, found.team_id, target.arg);
+      return answered(fresh(core, found.id, context.dm, now), refused);
     }
     const [marker, short] = (target.arg ?? "").split(".");
     const id = short
@@ -364,7 +443,8 @@ export const scheduleAlert: TeamHandler = (context) => {
       shown.value === live.sourceText
     )
       seen = live.seenAt;
-    if (id)
+    const refused =
+      id &&
       answerAt(
         core,
         who,
@@ -373,7 +453,7 @@ export const scheduleAlert: TeamHandler = (context) => {
         target.action === SCHEDULE_USE ? "apply" : "keep",
         seen,
       );
-    return fresh(core, found.id, context.dm, now);
+    return answered(fresh(core, found.id, context.dm, now), refused ? 1 : 0);
   });
 };
 
@@ -388,31 +468,41 @@ const direct: TeamHandler = (context) => {
       : questionById(core.storage.sql, target.subject, now)?.teamId;
     const who = teamId ? leadOf(context, teamId) : null;
     if (!teamId || !who) return privateReply(CA_ONLY, refusalRows(context.dm));
-    if (all) takeEvery(core, who, now, teamId, target.arg);
+    let round: string | undefined;
+    let refused = 0;
+    if (all)
+      ({ key: round, refused } = takeEvery(core, who, now, teamId, target.arg));
     else
-      answerAt(
+      refused = answerAt(
         core,
         who,
         now,
         target.subject,
         target.action === SCHEDULE_USE ? "apply" : "keep",
         target.arg === undefined ? undefined : Number(target.arg),
-      );
-    // The message the press came from: the several together, or this question's own.
+      )
+        ? 1
+        : 0;
+    // The message the press came from: its round, or this question's own.
     const mine = core.storage.sql
       .exec<{ id: string; detail: string }>(
-        "SELECT id, detail FROM ca_alerts WHERE kind = ? AND team_id = ? ORDER BY resolved_at IS NOT NULL, created_at DESC",
+        "SELECT id, detail FROM ca_alerts WHERE kind = ? AND team_id = ? ORDER BY resolved_at IS NOT NULL, created_at DESC, id DESC",
         SCHEDULE_KIND,
         teamId,
       )
       .toArray()
-      .find((alert) =>
-        [all ? SCHEDULE_MANY : target.subject, SCHEDULE_MANY].includes(
-          keyOf(alert.detail),
-        ),
-      );
+      .find((alert) => {
+        const key = keyOf(alert.detail);
+        if (all) return key === round;
+        return (
+          key === target.subject ||
+          (core.storage.kv.get<string[]>(roundKey(teamId, key)) ?? []).includes(
+            target.subject,
+          )
+        );
+      });
     if (!mine) return privateReply("Alert not found", refusalRows(context.dm));
-    return fresh(core, mine.id, context.dm, now);
+    return answered(fresh(core, mine.id, context.dm, now), refused);
   });
 };
 
