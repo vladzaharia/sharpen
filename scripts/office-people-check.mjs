@@ -197,9 +197,10 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     await page.keyboard.press("Escape");
     await named("Jane Doe").click();
     await heading("Jane Doe").waitFor();
-    await button("Clear letter").click();
+    const none = page.getByRole("radio", { name: "None", exact: true });
+    await none.check({ force: true });
     await wrote("rank-clear", { teamId: "blue", personId: "pa" });
-    await button("Clear letter").waitFor({ state: "detached" });
+    assert.ok(await none.isChecked());
     await page.keyboard.press("Escape");
     await heading("Jane Doe").waitFor({ state: "detached" });
     // And the menu clears it too.
@@ -247,7 +248,7 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
 
     // A Discord person is linked to the league person who was suggested.
     await page.goto(`${origin}/people?guild=${guildId}&side=person/pc`);
-    await button("Confirm").click();
+    await button("Accept").click();
     await wrote("player-link", {
       items: [
         {
@@ -677,7 +678,10 @@ async function checkPeopleDecisions(browser, origin, output) {
         .getByRole("checkbox", { name: `Select ${name}`, exact: true })
         .first();
     await selected("Mika Rowan").check();
-    assert.ok(await button(page, "Confirm").isDisabled());
+    // Nothing here can be taken as it is. The press says why.
+    await button(page, "Accept").click();
+    await page.getByText("These matches conflict").first().waitFor();
+    assert.equal(await page.getByRole("dialog").count(), 0);
     await selected("Cara Lind").check();
     await screenshot("decide-selected");
     await button(page, "Accept").click();
@@ -741,11 +745,11 @@ async function checkPeopleDecisions(browser, origin, output) {
     await mika
       .getByText("Same name, number and role", { exact: true })
       .waitFor();
-    await button(mika, "Confirm").click();
+    await button(mika, "Accept").click();
     const contested = dialog(/^Link Mika Rowan/);
     await contested.getByText("Passes over", { exact: true }).waitFor();
     await screenshot("decide-contested");
-    const resolved = await submit(contested, "Confirm");
+    const resolved = await submit(contested, "Accept");
     assert.deepEqual(resolved.expectedCandidates, ["pd", "pe"]);
     assert.equal("move" in resolved, false);
     const jane = await open("Jane Doe");

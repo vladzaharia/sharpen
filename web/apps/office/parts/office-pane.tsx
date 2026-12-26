@@ -79,6 +79,8 @@ export type PaneRow = {
   /** One line each, under the name. */
   under?: readonly string[];
   end?: ReactNode;
+  /** A line of its own under the row, as wide as the pane. */
+  below?: ReactNode;
   /** A sign in place of a number. */
   sign?: ReactNode;
   /** Makes the row a button; without `end` it is a plain row. */
@@ -151,6 +153,7 @@ export function PaneRows({
             ) : (
               body
             )}
+            {row.below && <div className="office-pane__below">{row.below}</div>}
           </li>
         );
       })}

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { JOIN_ENDED } from "../../src/copy";
+import { JOIN_ENDED, JOIN_ROSTER_REFUSAL } from "../../src/copy";
 import { get, post, workspaceKey } from "../client";
 import { toast } from "../ui";
 import { clock, dayKey, relativeDay } from "./player/shared";
@@ -69,6 +69,9 @@ export function useJoinAsks(guild: string, team?: string, enabled = true) {
     Record<string, { ask: JoinAsk; state: JoinState }>
   >({});
   const [busy, setBusy] = useState<string>();
+  const [refused, setRefused] = useState<
+    Record<string, { roster: string; said: string }>
+  >({});
   const open = read.data?.requests ?? [];
   const rows = [
     ...open,
@@ -88,7 +91,11 @@ export function useJoinAsks(guild: string, team?: string, enabled = true) {
       );
       setEnded((before) => ({ ...before, [ask.id]: { ask, state } }));
     } catch (error) {
-      toast((error as Error).message, "error");
+      const said = (error as Error).message;
+      // What is wrong with the chosen name stands at its field.
+      if (roster && said === JOIN_ROSTER_REFUSAL)
+        setRefused((before) => ({ ...before, [ask.id]: { roster, said } }));
+      else toast(said, "error");
     }
     // The roster, the counts and the list all stand on the answer.
     await client.invalidateQueries({ queryKey: workspaceKey(guild) });
@@ -103,6 +110,9 @@ export function useJoinAsks(guild: string, team?: string, enabled = true) {
       const state = ended[id]?.state;
       return state && state !== "asked" ? JOIN_ENDED[state] : undefined;
     },
+    /** Why the roster name that stands was refused, until another is chosen. */
+    refused: (id: string, roster?: string) =>
+      refused[id]?.roster === roster ? refused[id]?.said : undefined,
     waiting: rows.filter((row) => !ended[row.id]).length,
     busy,
     answer,

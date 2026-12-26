@@ -47,6 +47,7 @@ export function AskedToJoin({
                   empty={JOIN_NO_NAME}
                   none={JOIN_NO_NAME}
                   value={names[ask.id] ?? ""}
+                  error={asks.refused(ask.id, names[ask.id])}
                   onChange={(value) =>
                     setNames((before) => ({ ...before, [ask.id]: value }))
                   }
@@ -57,7 +58,6 @@ export function AskedToJoin({
                   }))}
                 />
                 <Button
-                  variant="primary"
                   disabled={asks.busy === ask.id}
                   onClick={() => void asks.answer(ask, true, names[ask.id])}
                 >
