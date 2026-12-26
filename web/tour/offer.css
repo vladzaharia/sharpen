@@ -59,11 +59,22 @@
   }
 
   .tour-offer[data-wide] {
-    --rise: calc(100vw * var(--tan));
+    --across: 100vw;
+    --rise: calc(var(--across) * var(--tan));
     inline-size: 100%;
     padding: 0;
     background: var(--black);
     clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  /* A phone folded around its camera: clear of the column beside the system's controls. */
+  .tour-offer[data-wide]:is([data-sharpen-rail] *) {
+    --across: calc(
+      100vw -
+      var(--sharpen-inset-left) -
+      var(--sharpen-inset-right)
+    );
+    inset-inline: var(--sharpen-inset-left) var(--sharpen-inset-right);
+    inline-size: auto;
   }
   .tour-offer[data-wide]::before {
     content: "";
@@ -169,7 +180,7 @@
     }
     /* Along its own slope, from the left. */
     .tour-offer[data-wide] {
-      --from: -104% calc(104vw * var(--tan));
+      --from: -104% calc(1.04 * var(--rise));
     }
     .tour-offer[data-wide]:is([data-volume="calm"] *) {
       --from: 0 140%;

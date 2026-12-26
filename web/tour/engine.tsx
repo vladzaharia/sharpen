@@ -246,9 +246,9 @@ export default function TourEngine({
   } | null>(null);
   /** The light opens on the first step, and moves with the card to each step after it. */
   const [moves, setMoves] = useState<"open" | "on" | null>("open");
-  const [place, setPlace] = useState<(Placement & { across: boolean }) | null>(
-    null,
-  );
+  const [place, setPlace] = useState<
+    (Placement & { across: boolean; level: boolean }) | null
+  >(null);
   const [host, setHost] = useState<Element | null>(null);
   const [reading, setReading] = useState<{
     track: number;
@@ -513,6 +513,8 @@ export default function TourEngine({
     }
     let lost = 0;
     let watched: Element | null = null;
+    // The width at which this step found too little room: from then on its card stands level.
+    let tight = 0;
     let previous: {
       spot: Box;
       layer: Box;
@@ -677,6 +679,8 @@ export default function TourEngine({
         return;
       }
       const flat = across && placed.width >= ACROSS_MIN;
+      if (placed.maxHeight) tight = frame.width;
+      const level = !flat && tight === frame.width;
       // The light's own edge stays on the screen.
       const edge = calm ? 6 : 5;
       const lit = {
@@ -702,7 +706,7 @@ export default function TourEngine({
           {
             ...placed,
             height: placed.maxHeight ?? next.height,
-            rise: flat ? 0 : placed.width * tan,
+            rise: flat || level ? 0 : placed.width * tan,
           },
           placed.side,
         ),
@@ -710,6 +714,7 @@ export default function TourEngine({
       setPlace({
         ...placed,
         across: flat,
+        level,
         left: placed.left - left,
         top: placed.top - top,
       });
@@ -848,6 +853,7 @@ export default function TourEngine({
         aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
         data-anchor={view.step.anchor}
         data-across={place?.across ? "" : undefined}
+        data-level={place?.level ? "" : undefined}
         // From this height the title and the buttons both fit with text at twice
         // its size, and only the words between them scroll.
         data-limited={
