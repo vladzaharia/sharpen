@@ -90,7 +90,8 @@
       44 *
       var(--unit)
     );
-    left: calc(var(--x) * 1%);
+    /* A goal in the last minute stays on the ice too. */
+    left: min(calc(var(--x) * 1%), calc(100% - 48 * var(--unit)));
   }
   .stride-flow li[data-theirs] {
     z-index: 1;

@@ -117,10 +117,8 @@ function Score({ apart }: { apart: boolean }) {
   const first = team && !!score && !cheered.includes(game.id);
   const cheer = () => {
     if (!score || score.home <= score.away || !board.current) return;
-    celly(board.current, {
-      kind: "win",
-      colors: game.teamColor ? [game.teamColor] : undefined,
-    });
+    // Not in the team's color: the pieces fly over the team's own field.
+    celly(board.current, { kind: "win" });
   };
   const replay = useReplay({
     steps: whole ? steps : [],
