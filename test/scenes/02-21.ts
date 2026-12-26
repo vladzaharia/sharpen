@@ -1,6 +1,6 @@
 import { matchTick } from "../../src/team/players-discord";
 import { type Bench, stored } from "./bench";
-import { closed, club, game, TEAM } from "./club";
+import { closed, club, game, TEAM, typing } from "./club";
 import { noTeam } from "./no-team";
 import type { Scene } from "./scene";
 
@@ -27,7 +27,7 @@ const league = (bench: Bench) =>
       sql.exec(
         "INSERT INTO league_players (provider, league_ref, player_ref, name, seen_at) VALUES ('khl', '990001', ?, ?, 1)",
         ref,
-        name,
+        typing.as(name),
       );
       sql.exec(
         "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, roster_number, first_seen, last_seen) VALUES ('khl', '990001', '990100', '920001', ?, ?, 1, 1)",
