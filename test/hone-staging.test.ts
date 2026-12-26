@@ -30,7 +30,7 @@ import {
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { evidence } from "../src/team/coaching/evidence";
 import { iceCatalog, iceChange } from "../src/team/coaching/ice-service";
-import { lifecycle, videoJobs } from "../src/team/coaching/jobs";
+import { lifecycle, type Update, videoJobs } from "../src/team/coaching/jobs";
 import { gameReplays } from "../src/team/coaching/replays";
 import { uploadPath } from "../src/team/coaching/resources";
 import { envelope } from "../src/team/coaching/runner";
@@ -1266,6 +1266,86 @@ describe("Behind-net reviews", () => {
         creditBalance(sql, { teamId, userId: goalie.userId }, now).available,
       ).toBe(30);
     }));
+
+  it.each([
+    ["everyone's", "a Captain's", actor],
+    ["only players'", "a player's", goalie],
+  ] as const)(
+    "limits %s goalie film for the month after three of %s searches ran out of time",
+    (_, __, who) =>
+      run(async (storage) => {
+        const { sql } = storage;
+        const { staged, submit, service, mock } = setup(storage);
+        service.HONE_VIDEO_POLICY = "";
+        const long = { ...camera, offset: 0, seconds: 41 * 60 };
+        const act = (id: string, update: Update) =>
+          storage.transactionSync(() =>
+            lifecycle(sql, { id, guildId, teamId }, service, now, true, update),
+          );
+        const order = async (input: GoalieInput) => {
+          const id = await staged(who, input);
+          await submit(who, finish(id));
+          const { dispatch } = act(id, { action: "begin" });
+          if (!dispatch) throw new Error("Missing camera job");
+          return { id, quote: dispatch.quote };
+        };
+        const timeout = async () => {
+          const { id } = await order(long);
+          act(id, {
+            action: "failed",
+            uncertain: false,
+            usage: emptyUsage(),
+            error: "search_timeout",
+          });
+          expect(
+            sql.exec("SELECT error FROM hone_jobs WHERE id=?", id).one(),
+          ).toEqual({
+            error:
+              "This film was too long to finish. No credits were used. Upload a shorter part.",
+          });
+        };
+        await timeout();
+        await timeout();
+        // A review that ends normally counts nothing.
+        const { id, quote } = await order({ ...camera, offset: 2503 });
+        expect(
+          act(id, {
+            action: "complete",
+            result: goalieResult(quote, undefined, 2496),
+            cache: false,
+          }),
+        ).toEqual({ state: "complete" });
+        const captains = await staged(actor, long);
+        const players = await staged(goalie, long);
+        await timeout();
+
+        const refused =
+          "Film ran out of time 3 times this month. The limit is 40 minutes until next month. Upload a shorter part.";
+        // Neither a clip already uploaded nor a new one is ordered.
+        const uploads = mock.createMultipartUpload.mock.calls.length;
+        const again = { ...start(), camera: long };
+        await expect(submit(goalie, finish(players))).rejects.toThrow(refused);
+        await expect(submit(goalie, again)).rejects.toThrow(refused);
+        if (who.staff) {
+          await expect(submit(actor, finish(captains))).rejects.toThrow(
+            refused,
+          );
+          await expect(submit(actor, again)).rejects.toThrow(refused);
+          expect(mock.createMultipartUpload).toHaveBeenCalledTimes(uploads);
+          await order({ ...long, seconds: 40 * 60 });
+        } else {
+          expect(await submit(actor, again)).toMatchObject({
+            chunk: PART_SIZE,
+          });
+          expect(mock.createMultipartUpload).toHaveBeenCalledTimes(uploads + 1);
+          const short = { ...start(), camera: { ...long, seconds: 40 * 60 } };
+          expect(await submit(goalie, short)).toMatchObject({
+            chunk: PART_SIZE,
+          });
+          await submit(actor, finish(captains));
+        }
+      }),
+  );
 
   it("declines a team camera with no credits before staging without exposing the balance", () =>
     run(async (storage) => {

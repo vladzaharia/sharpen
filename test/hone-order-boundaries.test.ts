@@ -69,7 +69,7 @@ function runtime(rates = normal): Runtime {
   };
 }
 
-function game(startsAt: number, surface = "East", minutes = 60): RunRequest {
+function game(startsAt: number, surface = "East", minutes = 50): RunRequest {
   return {
     id: crypto.randomUUID(),
     level: "medium",
@@ -124,7 +124,7 @@ it.each(["earlier", "later"])(
   "refuses a shared recording block at preview with the %s game first",
   (first) =>
     run(({ storage }) => {
-      const games = [game(sevenPM + 600), game(sevenPM + 4200)];
+      const games = [game(sevenPM + 900), game(sevenPM + 4500)];
       if (first === "later") games.reverse();
       const submit = order(storage, games);
       expect(submit).toThrow(InputError);
@@ -141,7 +141,7 @@ it.each([
   },
   {
     label: "adjacent games on different sheets",
-    offset: 600,
+    offset: 900,
     surface: "West",
     blocks: 3,
   },
@@ -202,7 +202,7 @@ function schedule(storage: DurableObjectStorage) {
     { sql } = storage;
   const refs = [source.id, league, season];
   sql.exec(
-    "INSERT INTO team_game_settings(team_id,game_minutes) VALUES(?,60)",
+    "INSERT INTO team_game_settings(team_id,game_minutes) VALUES(?,50)",
     teamId,
   );
   sql.exec(

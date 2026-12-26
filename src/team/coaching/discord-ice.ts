@@ -7,7 +7,11 @@ import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
 import { filmClock } from "../film-facts";
-import { likelyRinkFilmMinutes, longFilm, tightFilm } from "./budget-pricing";
+import {
+  likelyRinkFilmMinutes,
+  longSession,
+  tightFilm,
+} from "./budget-pricing";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import {
   type IceCatalog,
@@ -235,7 +239,7 @@ function session(
         ...c.button("ice-ask", "Review request", s.id, 1),
         ...(s.long && { disabled: true }),
       });
-    if (s.long) lines.push(longFilm);
+    if (s.long) lines.push(longSession);
     if (s.goalieCamera)
       links.push(
         c.open(
