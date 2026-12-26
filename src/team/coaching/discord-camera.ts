@@ -65,7 +65,7 @@ export function cameraPage(c: Training, action: "net-games" | "net-game") {
     title,
     [],
     [
-      c.select("net-game", "Choose a game or practice", options),
+      c.select("net-game", "Pick a game or practice", options),
       row(
         ...(before ? [c.button("net-games", "Newer games", key(before))] : []),
         ...(after ? [c.button("net-games", "Older games", key(after))] : []),

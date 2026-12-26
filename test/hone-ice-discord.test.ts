@@ -224,7 +224,7 @@ const session = async (
   actor = me,
   scope = train,
   kind: string = KIND_NAMES["stick-puck"],
-) => pick(await list(actor, scope), "Choose a session", kind, actor);
+) => pick(await list(actor, scope), "Pick a session", kind, actor);
 const noHold = () =>
   db((sql) => {
     expect(sql.exec("SELECT id FROM hone_jobs").toArray()).toEqual([]);
@@ -236,7 +236,7 @@ const noHold = () =>
 it("keeps Going private and optional across both recent session kinds and both app links", async () => {
   const initial = await click(`${train}-ice`, me, undefined, 0);
   expect(initial.type).toBe(4);
-  const options = initial.options("Choose a session");
+  const options = initial.options("Pick a session");
   expect(options).toHaveLength(2);
   expect(options.map((o) => o.label)).toEqual([
     expect.stringContaining("Stick and Puck"),
@@ -252,7 +252,7 @@ it("keeps Going private and optional across both recent session kinds and both a
   const theirs = await list(peer);
   expect(
     theirs
-      .options("Choose a session")
+      .options("Pick a session")
       .some((o) => o.description?.includes("Going")),
   ).toBe(false);
   for (const [actor, staff] of [
@@ -297,7 +297,7 @@ it("opens a goalie clip only after choosing a finished game or practice", async 
       iceNow - 3600,
     );
   });
-  const choose = "Choose a game or practice";
+  const choose = "Pick a game or practice";
   const dates = "Games and practices";
   // A goalie finds the same page in their own drills list.
   const camera = "Net camera";
@@ -379,9 +379,8 @@ it("offers a goalie clip on a particular listing to the goalie and C/As only", a
       link(panel, "Upload goalie clip", staff, {
         section: "camera",
         detail:
-          menu
-            .options("Choose a session")
-            .find((o) => o.label.startsWith(label))?.value ?? "",
+          menu.options("Pick a session").find((o) => o.label.startsWith(label))
+            ?.value ?? "",
       });
     }
   }
@@ -596,7 +595,7 @@ it("refreshes team, role, grant and policy checks before revealing or confirming
     sql.exec("UPDATE team_hone SET plus_granted=1");
     sql.exec("INSERT INTO server_hone(id,enabled) VALUES(1,0)");
   });
-  expect((await click(`${train}-ice`)).has("Choose a session")).toBe(false);
+  expect((await click(`${train}-ice`)).has("Pick a session")).toBe(false);
   await noHold();
 });
 
@@ -636,15 +635,13 @@ it("pages the whole listing, rejects multi-select and offers refresh when no ses
   const first = await list();
   const second = await click(first.id("Older sessions"));
   const last = await click(second.id("Older sessions"));
-  const choices = [first, second, last].map((p) =>
-    p.options("Choose a session"),
-  );
+  const choices = [first, second, last].map((p) => p.options("Pick a session"));
   expect(choices.map((o) => o.length)).toEqual([25, 25, 2]);
   expect(new Set(choices.flat().map((o) => o.value)).size).toBe(52);
   expect(
-    (await click(last.id("Newer sessions"))).options("Choose a session"),
+    (await click(last.id("Newer sessions"))).options("Pick a session"),
   ).toEqual(choices[1]);
-  const bad = press(first.id("Choose a session"));
+  const bad = press(first.id("Pick a session"));
   if (bad.data)
     bad.data.values = choices
       .flat()
@@ -657,7 +654,7 @@ it("pages the whole listing, rejects multi-select and offers refresh when no ses
   const empty = await click(first.id("Refresh"));
   expect(empty.text).toContain("No recent sessions");
   expect(empty.has("Refresh")).toBe(true);
-  expect(empty.has("Choose a session")).toBe(false);
+  expect(empty.has("Pick a session")).toBe(false);
   await noHold();
 });
 
@@ -785,7 +782,7 @@ const wearer = () =>
       .toArray(),
   );
 const print = (page: Page, label: string, actor = me) =>
-  pick(page, "Choose a jersey", label, actor);
+  pick(page, "Pick a jersey", label, actor);
 
 it("keeps a goalie's matched drop-in reachable with or without a personal read", async () => {
   const game = await recorded(KIND_NAMES["drop-in"]);
@@ -831,7 +828,7 @@ it("keeps a goalie's matched drop-in reachable with or without a personal read",
   const film = await reviews();
   expect(film.has("That's not me")).toBe(false);
   expect(film.options("My open ice")).toEqual(choices);
-  expect(film.has("Choose a game")).toBe(false);
+  expect(film.has("Pick a game")).toBe(false);
   expect(film.has("Practice a drill")).toBe(false);
   expect(film.text).not.toContain("Wall receptions");
   expect(await wearer()).toEqual(before);
@@ -899,7 +896,7 @@ it("opens exact replay seconds with no Going requirement and binds both colors o
     expect(taken.has("Remove my match")).toBe(false);
     expect(taken.text).not.toContain("Player 2");
     const next = await click(entry.id("More jerseys"), actor);
-    expect(next.options("Choose a jersey")).toHaveLength(3);
+    expect(next.options("Pick a jersey")).toHaveLength(3);
     const later = await print(next, "#32 · Light blue", actor);
     link(later, "Jump to jersey", scope === group, {
       section: "replays",
@@ -910,9 +907,9 @@ it("opens exact replay seconds with no Going requirement and binds both colors o
     });
     expect(
       (await click(later.id("Previous jerseys"), actor)).options(
-        "Choose a jersey",
+        "Pick a jersey",
       ),
-    ).toEqual(entry.options("Choose a jersey"));
+    ).toEqual(entry.options("Pick a jersey"));
   }
 });
 
@@ -938,7 +935,7 @@ it.each([
     const [after, again] = await Promise.all([handle(match), handle(match)]);
     for (const result of [after, again]) {
       expect(result.text).toContain("Personal coaching** · 1 observation");
-      expect(result.options("Choose a jersey")[0]?.label).toBe("#0 · Blue");
+      expect(result.options("Pick a jersey")[0]?.label).toBe("#0 · Blue");
       expect(result.text).not.toContain("Player 2");
     }
     expect(await wearer()).toEqual([
@@ -1044,7 +1041,7 @@ it("keeps versionless picks read-only and retires playback on withdrawal or loss
   expect(gone.type).toBe(7);
   expect(gone.text).toContain("Session changed");
   expect(gone.has("Watch replay")).toBe(false);
-  expect(gone.has("Choose a jersey")).toBe(false);
+  expect(gone.has("Pick a jersey")).toBe(false);
 });
 
 it("suggests a team jersey on my own Going confirmation only while I have a current grant", async () => {

@@ -350,7 +350,7 @@ function clipScreen(c: Training, given: ClipScreen) {
           ? [
               pick(
                 c.id("clip", `${prefix}${game}`),
-                "Choose a clip",
+                "Pick a clip",
                 clips.slice(0, 25).map((x, n) => ({
                   label: `${n + 1} of ${clips.length}: ${happened(x.finding.key, x.clip.matched)}`,
                   value: keyOf(x.clip.id),
@@ -673,7 +673,7 @@ function review(c: Training, action: string) {
     rows.push(
       c.select(
         "finding",
-        "Choose a finding",
+        "Pick a finding",
         scoped.map((f) => ({
           label: topics[f.key].name,
           value: f.key,

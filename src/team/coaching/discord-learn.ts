@@ -101,7 +101,7 @@ function skillMenu(c: Training, goalie: boolean) {
     groups.push(
       pick(
         c.id("skill", i || ""),
-        i === 0 ? "Choose a skill" : `Skills ${i + 1} to ${i + group.length}`,
+        i === 0 ? "Pick a skill" : `Skills ${i + 1} to ${i + group.length}`,
         group.map((p) => ({
           label: p.title,
           value: p.id,
@@ -175,7 +175,7 @@ function reportMenu(
       c.select(
         "coach-person",
         all.length <= 25
-          ? "Choose a report"
+          ? "Pick a report"
           : `Reports ${i + 1} to ${i + part.length}`,
         part.map((p) => ({
           label: p.label,

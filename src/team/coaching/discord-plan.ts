@@ -508,7 +508,7 @@ function planPage(c: Training, editing?: number, done?: string) {
       ? [
           pick(
             c.id("planat", c.stamp()),
-            "Choose a drill",
+            "Pick a drill",
             planned.map((x, n) => ({
               label: `${n + 1}. ${x.title}`,
               value: String(n),

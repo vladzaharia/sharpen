@@ -225,7 +225,7 @@ function appLink(
     ...params,
   });
   expect(linkEmoji(url.href)).toBe(
-    path === "/apps/player/hone" ? "sharpen" : "game_day",
+    path === "/apps/player/hone" ? undefined : "game_day",
   );
 }
 function form(page: Page, fields: Record<string, string>, member = me) {
@@ -460,7 +460,7 @@ describe("Private training in Discord", () => {
       sql.exec("INSERT INTO server_hone(id,enabled) VALUES(1,0)");
     });
     const teams = await click("tm:me:-:train");
-    expect((await choose(teams, "Choose a team", me, "other")).text).toContain(
+    expect((await choose(teams, "Pick a team", me, "other")).text).toContain(
       "Barn Owls",
     );
     expect((await click(menu, me, "library")).text).toContain("70 drills");
@@ -535,14 +535,14 @@ describe("Private training in Discord", () => {
     }
     expect(seen).toEqual(new Set(summaries.keys()));
     const skill = async (category: string) =>
-      form(await click(library.id("Search")), {
+      form(await click(library.id("Search drills")), {
         query: "",
         group: "any",
         category,
       });
     const basic = await skill("1");
     expect(drillMenus(basic)[0]?.options?.[0]?.value).toMatch(/^8\./);
-    const modal = await click(library.id("Search"));
+    const modal = await click(library.id("Search drills"));
     const found = await form(modal, {
       query: "brakes",
       group: "1s",
@@ -812,7 +812,7 @@ describe("Practice sessions in Discord", () => {
       alternate,
     );
     expect(skills.has("TrainAway")).toBe(false);
-    const skill = await choose(skills, "Choose a skill", alternate);
+    const skill = await choose(skills, "Pick a skill", alternate);
     expect(skill.has("TrainAway")).toBe(false);
     const drill = await choose(skill, "Practice a drill", captain);
     expect(drill.has("Log it")).toBe(false);
@@ -1290,7 +1290,7 @@ describe("Ice plans from Discord", () => {
     expect(ticked(form).every(Boolean)).toBe(true);
     await handle(logForm(form));
     const entry = await choose(await click(`${personal}-log`), "Open one", me);
-    const drill = await choose(entry, "Choose a drill");
+    const drill = await choose(entry, "Pick a drill");
     expect((await click(drill.id("Back"))).text).toBe(entry.text);
   });
   it("tells each role by its letter where only the reader is named", async () => {
@@ -1498,18 +1498,13 @@ describe("Private scouting", () => {
     expect(report.text).toContain("Head to head");
     expect(report.has("Bench cues")).toBe(true);
     expect(report.has("Game focus")).toBe(false);
-    const dates = report.control("Choose a game").options ?? [];
+    const dates = report.control("Pick a game").options ?? [];
     expect(dates).toHaveLength(3);
     expect(dates.slice(1).map((o) => o.label)).toEqual([
       expect.stringMatching(/6:00.*AM/),
       expect.stringMatching(/4:00.*AM/),
     ]);
-    const past = await choose(
-      report,
-      "Choose a game",
-      alternate,
-      keyOf("past"),
-    );
+    const past = await choose(report, "Pick a game", alternate, keyOf("past"));
     appLink(past, "Full scouting", rallyHone, {
       section: "scouting",
       detail: `${wolves}.scout1`,
@@ -1524,7 +1519,7 @@ describe("Private scouting", () => {
     expect(past.text).toContain("Wall receptions");
     const other = await choose(
       report,
-      "Choose a game",
+      "Pick a game",
       captain,
       keyOf("other-game"),
     );
@@ -1536,12 +1531,7 @@ describe("Private scouting", () => {
     expect(other.text).not.toMatch(/Wall receptions|Shots on target/);
     expect(other.text).toContain("Ice Owls");
     expect(other.has("Head to head")).toBe(false);
-    const inside = await choose(
-      report,
-      "Choose a finding",
-      alternate,
-      "scout4",
-    );
+    const inside = await choose(report, "Pick a finding", alternate, "scout4");
     expect(inside.text).toContain("Check up the wall");
     expect(inside.text).not.toContain("Use short backward pushes");
     expect(inside.control("Practice a drill").options?.[0]?.value).toBe("2.2s");
@@ -1551,7 +1541,7 @@ describe("Private scouting", () => {
     });
     const dated = await choose(
       inside,
-      "Choose a game",
+      "Pick a game",
       alternate,
       keyOf("other-game"),
     );
@@ -1570,23 +1560,18 @@ describe("Private scouting", () => {
       detail: focus,
       game: "other-game",
     });
-    const switched = await choose(
-      other,
-      "Choose a finding",
-      alternate,
-      "scout4",
-    );
+    const switched = await choose(other, "Pick a finding", alternate, "scout4");
     expect(switched.url("Full scouting").href).toBe(
       dated.url("Full scouting").href,
     );
     expect(switched.text).toBe(dated.text);
-    const overall = await choose(dated, "Choose a game", alternate, "all");
+    const overall = await choose(dated, "Pick a game", alternate, "all");
     expect(overall.url("Full scouting").href).toBe(
       inside.url("Full scouting").href,
     );
     const owls = await choose(
       report,
-      "Choose an opponent",
+      "Pick an opponent",
       captain,
       keyOf(clubKey("Ice Owls")),
     );
@@ -1617,7 +1602,7 @@ describe("Private scouting", () => {
     });
     const club = keyOf(JSON.stringify(["club", "other"]));
     const page = await click(`${staff}-scout:${club}`, alternate);
-    const past = await choose(page, "Choose a game", captain, keyOf("past"));
+    const past = await choose(page, "Pick a game", captain, keyOf("past"));
     appLink(past, "Head to head", rallyHone, {
       section: "matchups",
       detail: club,
@@ -1643,17 +1628,17 @@ describe("Private scouting", () => {
           ('miss','away','scout1',0,0.95,95),('uncertain','away','scout1',NULL,0.95,115)`);
     });
     const page = await click(`${staff}-scout`, alternate);
-    const past = await choose(page, "Choose a game", captain, keyOf("past"));
+    const past = await choose(page, "Pick a game", captain, keyOf("past"));
     expect(past.text).toContain("1 of 2");
     expect(past.text).not.toContain("excluded");
     expect(past.text).toContain("No matching clips · 1 other look");
-    expect(page.control("Choose a game").options?.[1]?.description).toContain(
+    expect(page.control("Pick a game").options?.[1]?.description).toContain(
       "1 of 2 · No matching clips · 1 other look",
     );
     await db((sql) => {
       sql.exec("UPDATE hone_clips SET expires=0");
     });
-    const expired = await choose(page, "Choose a game", captain, keyOf("past"));
+    const expired = await choose(page, "Pick a game", captain, keyOf("past"));
     expect(expired.text).toContain("1 of 2");
     expect(expired.text).toContain("No clips available");
     expect(expired.has("Full scouting")).toBe(true);
@@ -1673,7 +1658,7 @@ describe("Private scouting", () => {
     const page = await click(`${staff}-scout`, captain);
     const misses = await choose(
       page,
-      "Choose a game",
+      "Pick a game",
       captain,
       keyOf("different"),
     );
@@ -1697,16 +1682,11 @@ describe("Private scouting", () => {
     const report = await click(`${staff}-scout`, captain);
     const bench = report.id("Bench cues");
     expect((await click(bench, alternate)).text).toContain("Wide entries");
-    const pick = report.id("Choose a finding");
-    const game = report.id("Choose a game");
-    const selected = await choose(
-      report,
-      "Choose a finding",
-      captain,
-      "scout4",
-    );
+    const pick = report.id("Pick a finding");
+    const game = report.id("Pick a game");
+    const selected = await choose(report, "Pick a finding", captain, "scout4");
     const expiredDate = await click(
-      selected.id("Choose a game"),
+      selected.id("Pick a game"),
       captain,
       keyOf("past"),
     );
@@ -1717,7 +1697,7 @@ describe("Private scouting", () => {
     });
     const changed = await click(bench, captain);
     expect(changed.text).toContain("Game changed");
-    expect(changed.has("Manage game")).toBe(false);
+    expect(changed.has("Who's in")).toBe(false);
     const currentClub = await click(`${staff}-scout`, captain);
     expect(currentClub.url("Full scouting").searchParams.get("detail")).toBe(
       `${keyOf(clubKey("Ice Owls"))}.scout1`,
@@ -1755,7 +1735,7 @@ describe("Private scouting", () => {
     expect(
       (
         await click(
-          currentClub.id("Choose an opponent"),
+          currentClub.id("Pick an opponent"),
           captain,
           keyOf(clubKey("Ice Owls")),
         )
@@ -1785,17 +1765,17 @@ describe("Private scouting", () => {
         );
     });
     const page = await click(`${staff}-scout`, alternate);
-    const dates = page.control("Choose a game").options ?? [];
+    const dates = page.control("Pick a game").options ?? [];
     expect(dates).toHaveLength(11);
     expect(dates.at(-1)?.description).toContain("slot 9 · 1 of 1");
     expect(page.text).toContain(club(1));
     expect(page.text).toContain("10 of 10");
     expect(page.text).toContain("10 matching clips");
     expect(page.text).not.toContain("…");
-    expect(page.control("Choose an opponent").options).toHaveLength(25);
+    expect(page.control("Pick an opponent").options).toHaveLength(25);
     const next = await click(page.id("Next"), captain);
-    expect(next.control("Choose an opponent").options).toHaveLength(3);
-    const lastClub = next.control("Choose an opponent").options?.at(-1);
+    expect(next.control("Pick an opponent").options).toHaveLength(3);
+    const lastClub = next.control("Pick an opponent").options?.at(-1);
     expect(lastClub?.description).toContain("slot 27 · 1 game");
     expect(lastClub?.value).toBe(keyOf(clubKey(club(27))));
     expect(next.text).toContain(club(25));
@@ -1803,10 +1783,10 @@ describe("Private scouting", () => {
     expect(next.has("Bench cues")).toBe(false);
     expect(next.has("Head to head")).toBe(false);
     const prev = await click(next.id("Previous"), alternate);
-    expect(prev.control("Choose an opponent").options).toEqual(
-      page.control("Choose an opponent").options,
+    expect(prev.control("Pick an opponent").options).toEqual(
+      page.control("Pick an opponent").options,
     );
-    const last = await choose(page, "Choose a game", captain, keyOf("date-9"));
+    const last = await choose(page, "Pick a game", captain, keyOf("date-9"));
     expect(last.url("Full scouting").searchParams.get("game")).toBe("date-9");
     for (const p of [page, next, prev, last])
       for (const item of p.items) {
@@ -1942,7 +1922,7 @@ describe("Review and game prep", () => {
     for (const page of [
       stats,
       review,
-      await choose(review, "Choose a finding"),
+      await choose(review, "Pick a finding"),
     ]) {
       expect(page.text).toContain(
         "4:04 on ice · 4 shifts · 1:01 average · 1:28 longest",
@@ -2020,7 +2000,7 @@ describe("Review and game prep", () => {
     await build("1s");
     const review = await click(`${personal}-report`);
     for (const key of ["support", "press2"]) {
-      const finding = await choose(review, "Choose a finding", me, key);
+      const finding = await choose(review, "Pick a finding", me, key);
       const drill = await choose(finding, "Practice a drill", me, "1.3s");
       expect(drill.text).toContain("Low outlet");
       expect(drill.url("Open it").searchParams.get("detail")).toBe("3s");
@@ -2119,10 +2099,10 @@ describe("Review and game prep", () => {
     expect(options).toEqual(
       expect.arrayContaining(["1.2s", "1.3s", "7.3g", "35.1s", "38.2s"]),
     );
-    const findings = page.control("Choose a finding").options ?? [];
+    const findings = page.control("Pick a finding").options ?? [];
     expect(findings).toHaveLength(10);
     for (const { value } of findings) {
-      const chosen = await choose(page, "Choose a finding", alternate, value);
+      const chosen = await choose(page, "Pick a finding", alternate, value);
       const topic = topics[value as keyof typeof topics];
       expect(chosen.text).toContain(`**Counter** · ${topic.action}`);
       expect(chosen.text).not.toContain("…");
@@ -2149,7 +2129,7 @@ describe("Review and game prep", () => {
     expect(JSON.stringify(review.data)).not.toMatch(
       /Private partner cue|Shots on target|private-marker|private-source/,
     );
-    const selected = await choose(review, "Choose a finding", me, "support");
+    const selected = await choose(review, "Pick a finding", me, "support");
     expect(selected.text).toContain("Outlet support");
     expect(selected.text).toContain("1 of 1");
     const url = review.url("Full review");
@@ -2218,7 +2198,7 @@ describe("Review and game prep", () => {
     expect(review.has("Shift chart")).toBe(false);
     expect(review.has("Watch replay")).toBe(false);
     expect(review.url("Full review").searchParams.get("game")).toBe("previous");
-    const recent = await gameNotes(await choose(review, "Choose a game"));
+    const recent = await gameNotes(await choose(review, "Pick a game"));
     expect(recent.has("Shift chart")).toBe(false);
     expect(recent.url("Full review").searchParams.get("game")).toBe("past");
   });
@@ -2262,7 +2242,7 @@ describe("Review and game prep", () => {
     await seed();
     await db(film);
     const page = await click(staff, captain);
-    expect(page.id("Manage game")).toBe("tm:game:upcoming:manage");
+    expect(page.id("Who's in")).toBe("tm:game:upcoming:manage");
     const prep = await click(page.id("Bench cues"), alternate);
     expect(prep.text).toContain("Wide entries");
     expect(prep.text).toContain(
@@ -2464,7 +2444,7 @@ describe("Player review positions in Discord", () => {
       section: "findings",
       detail: "skater",
     });
-    const support = await choose(review, "Choose a finding", me, "support");
+    const support = await choose(review, "Pick a finding", me, "support");
     expect(support.text).toContain("Outlet support");
     expect(support.url("Full review").searchParams.get("game")).toBe("past");
     expect(support.url("Full review").searchParams.get("role")).toBe("skater");
@@ -2482,7 +2462,7 @@ describe("Player review positions in Discord", () => {
     expect(
       (
         await click(
-          support.id("Choose a finding").replace("skater.", "goalie."),
+          support.id("Pick a finding").replace("skater.", "goalie."),
           me,
           "support",
         )
@@ -2578,7 +2558,7 @@ describe("Player review positions in Discord", () => {
     });
     const change = (await click(personal, third)).id("Skater reviews");
     const page = await click(change, third);
-    expect(page.has("Choose a game")).toBe(false);
+    expect(page.has("Pick a game")).toBe(false);
     expect(page.has("My shifts")).toBe(false);
     const teamReview = await click(page.id("Reviews"), third);
     const sample = await choose(teamReview, "Footage", third, keyOf("past"));
@@ -2623,11 +2603,11 @@ describe("Player review positions in Discord", () => {
     const before = await state();
     const newest = await click(hub.id("Reviews"));
     const overall = await click(newest.id("Overall"));
-    expect(overall.control("Choose a game").options).toHaveLength(2);
+    expect(overall.control("Pick a game").options).toHaveLength(2);
     const goalie = await click(overall.id("Goalie reviews"));
     expect(goalie.text).toContain("Net cue");
     expect(goalie.text).not.toMatch(/Scrimmage|Wall receptions|My cue/);
-    expect(goalie.has("Choose a game")).toBe(false);
+    expect(goalie.has("Pick a game")).toBe(false);
     expect((await filmList(goalie)).has("Scrimmages")).toBe(false);
     expect(goalie.control("Practice a drill").options?.[0]?.value).toMatch(
       /g$/,
@@ -2659,7 +2639,7 @@ describe("Player review positions in Discord", () => {
     await evictDurableObject(workshop());
     const old = await choose(
       skating,
-      "Choose a game",
+      "Pick a game",
       me,
       keyOf("scrimmage-2029-12-15"),
     );
@@ -2688,7 +2668,7 @@ describe("Player review positions in Discord", () => {
     );
     const stale = await choose(
       skating,
-      "Choose a game",
+      "Pick a game",
       me,
       keyOf("scrimmage-2029-12-15"),
     );
@@ -2703,10 +2683,10 @@ describe("Player review positions in Discord", () => {
 describe("Private scrimmages in Discord", () => {
   const recent = "2024-01-14";
   const earlier = "2024-01-07";
-  const dates = "Choose a scrimmage",
-    jerseys = "Choose a jersey",
-    goals = "Choose a goal",
-    shifts = "Choose a shift";
+  const dates = "Pick a scrimmage",
+    jerseys = "Pick a jersey",
+    goals = "Pick a goal",
+    shifts = "Pick a shift";
 
   it("opens private replays at the exact faceoff, goal lead-in or shift in Stride and Rally", async () => {
     await seed();
@@ -2844,10 +2824,10 @@ describe("Private scrimmages in Discord", () => {
     expect(own.text).toContain("Your jersey");
     const recap = await click(`${personal}-report`, peer);
     const date = recap
-      .control("Choose a game")
+      .control("Pick a game")
       .options?.find((o) => o.label === "Scrimmage");
     if (!date) throw Error("Missing confirmed scrimmage");
-    const archived = await choose(recap, "Choose a game", peer, date.value);
+    const archived = await choose(recap, "Pick a game", peer, date.value);
     const jersey = { section: "scrimmages", game: recent, detail: "1" };
     appLink(archived, "Shift chart", "/apps/player/hone", jersey);
     appLink(archived, "Watch replay", "/apps/player/hone", {
@@ -2880,7 +2860,7 @@ describe("Private scrimmages in Discord", () => {
       "Player 2",
     );
     expect((await choose(own, shifts, peer)).text).not.toContain("Your jersey");
-    const withdrawn = await choose(archived, "Choose a game", peer, date.value);
+    const withdrawn = await choose(archived, "Pick a game", peer, date.value);
     expect(withdrawn.text).toContain("Review unavailable");
     expect(withdrawn.has("Watch replay")).toBe(false);
     expect(withdrawn.has("Shift chart")).toBe(false);
@@ -3227,9 +3207,9 @@ describe("Skills, coaching and TrainAway in private messages", () => {
   // Each select is a self-contained journey. Open every entry through that
   // select so a later page cannot accidentally reuse the first page's ID.
   it.each([
-    ["OnIce", "Choose a skill"],
+    ["OnIce", "Pick a skill"],
     ["OnIce", "Skills 21 to 40"],
-    ["Goalies", "Choose a skill"],
+    ["Goalies", "Pick a skill"],
     ["Goalies", "Skills 21 to 40"],
     ["Goalies", "Skills 41 to 42"],
   ] as const)(
@@ -3289,7 +3269,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     await db((sql) => film(sql));
     const privateOnly = await click((await click(personal)).id("Coaching"));
     expect(privateOnly.text).toContain("My game");
-    expect(privateOnly.has("Choose a report")).toBe(false);
+    expect(privateOnly.has("Pick a report")).toBe(false);
     await db((sql) => {
       sql.exec(
         "INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES ('team-clip',?,'team-source','rink',30,40,35,90,?)",
@@ -3303,7 +3283,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const personalPage = await click((await click(personal)).id("Coaching"));
     expect(personalPage.text).not.toMatch(/Private partner cue|Player 2/);
     expect(
-      personalPage.control("Choose a report").options?.map((o) => o.label),
+      personalPage.control("Pick a report").options?.map((o) => o.label),
     ).not.toContain("Player 2");
     const p = await click(staff, captain);
     expect(p.has("Video")).toBe(false);
@@ -3311,12 +3291,12 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       (await filmList(p)).url("Reviewed clips").searchParams.get("section"),
     ).toBe("watch");
     const teamPage = await click(p.id("Coaching"), captain);
-    const menu = teamPage.control("Choose a report").options;
+    const menu = teamPage.control("Pick a report").options;
     const player = menu?.find((o) => o.label.includes("Player 2"));
     expect(player).toBeDefined();
     const selected = await choose(
       teamPage,
-      "Choose a report",
+      "Pick a report",
       captain,
       player?.value,
     );
@@ -3445,9 +3425,9 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     await db((sql) => film(sql));
     const page = await click(`${personal}-away:skater`);
     const list = await menu(page, "Skills");
-    expect(list.control("Choose a skill").options).toHaveLength(13);
-    for (const option of list.control("Choose a skill").options ?? []) {
-      const skill = await choose(list, "Choose a skill", me, option.value);
+    expect(list.control("Pick a skill").options).toHaveLength(13);
+    for (const option of list.control("Pick a skill").options ?? []) {
+      const skill = await choose(list, "Pick a skill", me, option.value);
       const first = await choose(
         skill,
         "Open an exercise",
@@ -3582,7 +3562,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const saved = await form(await also(run, "Save as a routine"), {
       name: "My squats",
     });
-    const option = await choose(saved, "Choose a routine");
+    const option = await choose(saved, "Pick a routine");
     expect(option.text).toContain("My squats");
     const stopped = await click(option.id("Go on"));
     const pending = await click(stopped.id("Go on"));
@@ -3612,7 +3592,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     await click((await also(halted, "End without logging")).id("End workout"));
     const item = await choose(
       await menu(root, "My routines"),
-      "Choose a routine",
+      "Pick a routine",
     );
     const started = await click(item.id("Start"));
     expect(started.text).toContain("set 1 of 3");

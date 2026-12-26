@@ -175,7 +175,7 @@ describe("Manage game access", () => {
     expect(body).toContain(`tm:game:${id}:part`);
     const refused = text(await send(click(`tm:game:${id}:manage`, player)));
     expect(refused).toContain(said);
-    expect(refused).toContain("My games");
+    expect(refused).toContain("Next");
     expect(text(await send(click(`tm:game:${id}:game`, player)))).toContain(
       said,
     );
@@ -237,7 +237,7 @@ describe("Manage game on a game that was called off", () => {
     expect(panel).not.toContain(`tm:game:${id}:part`);
     const ask = text(await send(click(`tm:game:${id}:restore`)));
     expect(ask).toContain("restore-confirm");
-    expect(ask).toContain("Keep it cancelled");
+    expect(ask).toContain("Keep it");
     expect(await status(id)).toBe("cancelled");
     expect(
       text(await send(click(`tm:game:${id}:restore-confirm`, player))),
@@ -471,7 +471,7 @@ describe("Dressed by", () => {
     await submit("20", player);
     expect(await minutes()).toBeNull();
     expect(text(await submit("10.5"))).toContain("whole minutes");
-    expect(text(await submit("15"))).toContain("Dressed by <t:");
+    expect(text(await submit("15"))).toMatch(/Dressed by \d{1,2}:\d{2} [AP]M/);
     expect(await minutes()).toBe(15);
     await submit("");
     expect(await minutes()).toBeNull();

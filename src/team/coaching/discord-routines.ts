@@ -188,7 +188,7 @@ function list(c: Training, done?: string) {
       items.length > 0 &&
         pick(
           c.id("away-routine"),
-          "Choose a routine",
+          "Pick a routine",
           items.map((item) => ({
             value: keyOf(item.id),
             label: item.name,

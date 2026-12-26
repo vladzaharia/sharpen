@@ -39,7 +39,7 @@ afterEach(() => expect(outbound).not.toHaveBeenCalled());
 const team = "t".repeat(40);
 const date = "2029-12-23";
 const earlier = "2029-12-16";
-const menu = "Choose a team resource";
+const menu = "Pick a team resource";
 const captain = nextId(),
   alternate = nextId(),
   peer = nextId();
@@ -290,7 +290,7 @@ function refused(page: Page) {
 
 describe("Team resources from private Discord scrimmages", () => {
   it("pages team observations and limits measured positioning to the current, matched player", async () => {
-    const name = "Choose an observation";
+    const name = "Pick an observation";
     await db((sql) => {
       publish(sql, date, {
         plays: [play],
@@ -403,7 +403,7 @@ describe("Team resources from private Discord scrimmages", () => {
         game: `scrimmage-${date}`,
       });
       if (staff) {
-        const earlierReview = await review.choose(1, "Choose a game");
+        const earlierReview = await review.choose(1, "Pick a game");
         expect(earlierReview.text).not.toContain(scene.read);
         expect(earlierReview.url("Watch replay").searchParams.get("game")).toBe(
           earlier,
@@ -411,7 +411,7 @@ describe("Team resources from private Discord scrimmages", () => {
       }
     }
     const chart = await archive();
-    const mine = await chart.choose(0, "Choose a jersey");
+    const mine = await chart.choose(0, "Pick a jersey");
     expect((await mine.click("Reviews")).text).toContain(scene.read);
     expect((await training(peer)).has("Reviews")).toBe(false);
   });
@@ -484,7 +484,7 @@ describe("Team resources from private Discord scrimmages", () => {
       const next = await moment.click(staff ? "Game focus" : "My focus");
       expect(next.text).toContain("3:30");
       link(next, "Animated lesson", staff, { section: "6", detail: "2s" });
-      const goal = await page.choose(0, "Choose a goal");
+      const goal = await page.choose(0, "Pick a goal");
       expect((await (await goal.choose(0)).click("Back to goal")).text).toBe(
         goal.text,
       );
@@ -494,8 +494,8 @@ describe("Team resources from private Discord scrimmages", () => {
     for (const id of [userId, peer, captain]) {
       const page = await archive(id);
       for (const number of ["0", "8"]) {
-        const shirt = await page.click("Choose a jersey", number);
-        const shifted = await shirt.choose(1, "Choose a shift");
+        const shirt = await page.click("Pick a jersey", number);
+        const shifted = await shirt.choose(1, "Pick a shift");
         const moment = await shifted.choose(
           shifted.options().findIndex((x) => x.description.includes("3:30")),
         );
@@ -547,7 +547,7 @@ describe("Team resources from private Discord scrimmages", () => {
       insert(sql, "2029-10-01", { plays: [play], highlights: [] });
     });
     const other = await (await archive()).click(
-      "Choose a scrimmage",
+      "Pick a scrimmage",
       "2029-10-01",
     );
     expect(other.has(menu)).toBe(false);
@@ -557,7 +557,7 @@ describe("Team resources from private Discord scrimmages", () => {
       game: "2029-10-01",
       replay: "0",
     });
-    const empty = await other.click("Choose a scrimmage", "2029-11-01");
+    const empty = await other.click("Pick a scrimmage", "2029-11-01");
     expect(empty.has(menu)).toBe(false);
     expect(empty.text).not.toMatch(/teaching play|highlight/);
   });
@@ -638,7 +638,7 @@ describe("Team resources from private Discord scrimmages", () => {
     const jersey = await goal.click("Higher numbers");
     const shift = await (await jersey.click("Later shifts")).choose(
       10,
-      "Choose a shift",
+      "Pick a shift",
     );
     expect(shift.text).toContain("Shift 36");
     for (const [report, back] of [
@@ -694,8 +694,8 @@ describe("Team resources from private Discord scrimmages", () => {
 
   it("rejects picks across dates, users, roles, report origins and malformed selections", async () => {
     const page = await archive();
-    const old = await page.click("Choose a scrimmage", earlier);
-    const jersey = await page.click("Choose a jersey", "8");
+    const old = await page.click("Pick a scrimmage", earlier);
+    const jersey = await page.click("Pick a jersey", "8");
     const value = page.options()[0]?.value;
     expect.assert(value);
     expect((await old.choose(0)).text).toContain("Other date");
@@ -734,9 +734,9 @@ describe("Team resources from private Discord scrimmages", () => {
 
   it("rejects stale choices after a goal or shift correction", async () => {
     const page = await archive(peer);
-    const goal = await page.choose(0, "Choose a goal");
-    const shirt = await page.click("Choose a jersey", "0");
-    const shift = await shirt.choose(1, "Choose a shift");
+    const goal = await page.choose(0, "Pick a goal");
+    const shirt = await page.click("Pick a jersey", "0");
+    const shift = await shirt.choose(1, "Pick a shift");
     const example = await goal.choose(0);
     await db((sql) => {
       sql.exec(

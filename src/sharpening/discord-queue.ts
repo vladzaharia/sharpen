@@ -787,7 +787,7 @@ export type Statistics = {
 const memberPicker = (member?: string) => {
   const picker = new UserSelectMenuBuilder()
     .setCustomId("sharpen:stats:member")
-    .setPlaceholder("Choose a member");
+    .setPlaceholder("Pick a member");
   if (member) picker.setDefaultUsers(member);
   return new ActionRowBuilder<UserSelectMenuBuilder>()
     .addComponents(picker)

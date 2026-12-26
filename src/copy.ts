@@ -2345,7 +2345,7 @@ export const captainWords = {
   already: "Already reminded",
   answerFor: "Answer for somebody",
   one: (who: string, answer: string, day: string) =>
-    answer === "No reply"
+    answer === NO_REPLY
       ? `${who} has not answered for ${day}`
       : `${who} is ${answer} for ${day}`,
   answered: (who: string, changed: boolean, word: string, day: string) =>

@@ -353,7 +353,7 @@ export function scouting(c: Training) {
     rows.push(
       c.select(
         "scout",
-        "Choose an opponent",
+        "Pick an opponent",
         scouts.slice(page, page + 25).map((s) => ({
           ...namedOption(s.name, counted(s.played, "game")),
           value: keyOf(s.id),
@@ -366,7 +366,7 @@ export function scouting(c: Training) {
     rows.push(
       c.select(
         "scout",
-        "Choose a finding",
+        "Pick a finding",
         findings.map((f) => ({
           label: topics[f.key].name,
           value: f.key,
@@ -380,7 +380,7 @@ export function scouting(c: Training) {
   rows.push(
     c.select(
       "scout",
-      "Choose a game",
+      "Pick a game",
       [
         { label: "All games", value: "all", default: !game },
         ...dates.map((g) => ({

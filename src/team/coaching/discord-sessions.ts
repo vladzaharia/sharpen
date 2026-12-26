@@ -436,7 +436,7 @@ function entry(c: Training, action: string) {
       pick(
         // Back from the drill returns here.
         c.id("drill", `_${shared ? "w" : "e"}${key}`),
-        "Choose a drill",
+        "Pick a drill",
         item.drills.map((i, index) => {
           const {
             label: said,
