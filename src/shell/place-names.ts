@@ -160,7 +160,7 @@ function known(app: Product, path: string, search: URLSearchParams) {
     // A label's own address, which its code opens.
     if (/^\/s\/./i.test(path)) return "Label";
     const page = path.replace(/^\/apps\/sharpening/, "");
-    return page === "" && of("scan") === "find"
+    return page === "" && (of("side") === "find" || of("scan") === "find")
       ? "Find player"
       : at(GRIND, page);
   }
