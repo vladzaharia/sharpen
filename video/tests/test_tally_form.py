@@ -17,7 +17,7 @@ class TallyFormTest(unittest.TestCase):
     def test_512_kb_as_it_is_sent_and_not_a_byte_more(self):
         head, parts = record_made_up.made_up()
         made = json.loads((record_made_up.FOLDER / "made-up.json").read_text())
-        file = base64.b64decode(made["files"]["tally"]["0"])
+        file = base64.b64decode(made["tally"]["file"])
         room = PARTS["tally"].packed - len(file)
         self.assertEqual(PARTS["tally"].packed, 512 * 1024)
         self.assertEqual(unpack("tally", longer(file, room), head), parts["tally"][0])

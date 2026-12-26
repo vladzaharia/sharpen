@@ -26,6 +26,7 @@ import {
   clearRecord,
   lateWait,
   storedPaths,
+  storeTally,
   transferRecord,
   within,
 } from "./record/store";
@@ -156,6 +157,10 @@ const IDLE = 45 * SECOND;
 const recordWindow = 5 * 60 * SECOND;
 const publishWindow = 60 * SECOND;
 const LONGEST_WAIT = 30 * SECOND;
+/** What was counted waits here for our color this long after its job's time, and never longer than a day. */
+const tallyWait = 3600 * SECOND;
+const tallyLongest = 24 * tallyWait;
+type Waiting = { until: number; data: ArrayBuffer };
 const CALL_LIMIT = 12 * SECOND;
 // A complete receipt must fit atomically alongside the job and transfer
 // cursors after eviction. Real full-size reviews use well under 1 MiB.
@@ -280,9 +285,17 @@ export class HoneRunner extends DurableObject<Env> {
       ctx.blockConcurrencyWhile(
         () => ctx.container?.setInactivityTimeout(IDLE) ?? Promise.resolve(),
       );
+    this.dropTally(true);
+  }
+  /** What was counted is of both sides while it waits: every way out of a job passes here, and `late` ends it by itself. */
+  private dropTally(late = false) {
+    const { kv } = this.ctx.storage;
+    if (late && (kv.get<Waiting>("tally")?.until ?? 0) > Date.now()) return;
+    kv.delete("tally");
   }
   async start(ticket: Ticket): Promise<void> {
     const { storage } = this.ctx;
+    this.dropTally(true);
     if (storage.kv.get("closed")) return;
     if (!storage.kv.get("run"))
       storage.kv.put<Run>("run", {
@@ -300,6 +313,7 @@ export class HoneRunner extends DurableObject<Env> {
     const { storage } = this.ctx;
     const run = storage.kv.get<Run>("run");
     storage.kv.put("closed", true);
+    this.dropTally();
     this.stopping.abort();
     await this.ctx.container?.destroy().catch(() => {});
     // A release that fails is told to the caller, who stops the job once more.
@@ -512,6 +526,17 @@ export class HoneRunner extends DurableObject<Env> {
     if (numbered)
       await stripNumbers(this.env.HONE_FILM, numbered.prefix, numbered.parts);
     const record = this.ctx.storage.kv.get<string>("record");
+    const waiting = this.ctx.storage.kv.get<Waiting>("tally");
+    const made = run.record?.head?.parts.tally;
+    if (record && held && waiting && made)
+      await storeTally(
+        this.env.HONE_FILM,
+        record,
+        waiting.data,
+        reply.own,
+        made,
+      ).catch(() => {});
+    this.dropTally();
     if (record && !held) await clearRecord(this.env.HONE_FILM, record);
     this.ctx.storage.kv.put("closed", true);
     this.ctx.storage.kv.delete("run");
@@ -620,6 +645,16 @@ export class HoneRunner extends DurableObject<Env> {
         head,
         record.next,
         AbortSignal.any([this.stopping.signal, AbortSignal.timeout(left)]),
+        (data) => {
+          this.open();
+          this.ctx.storage.kv.put<Waiting>("tally", {
+            until: Math.min(
+              (run.deadline ?? 0) + tallyWait,
+              Date.now() + tallyLongest,
+            ),
+            data,
+          });
+        },
       );
       if (next === "refused") return true;
       record.next = next;
@@ -1252,6 +1287,7 @@ export class HoneRunner extends DurableObject<Env> {
     return this.publish(run, review, result);
   }
   async alarm(): Promise<void> {
+    this.dropTally(true);
     const run = this.ctx.storage.kv.get<Run>("run");
     // A closed job has nothing left but the second clearing of its record.
     if (!run) return this.sweep(true);
@@ -1271,6 +1307,7 @@ export class HoneRunner extends DurableObject<Env> {
         return this.finish(run, preflight(run, "disabled"));
       if (!dispatch) {
         await this.ctx.storage.deleteAlarm();
+        this.dropTally();
         this.ctx.storage.kv.delete("run");
         this.ctx.storage.kv.put("closed", true);
         return;

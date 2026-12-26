@@ -727,8 +727,17 @@ def files() -> dict[str, Any]:
         name: {str(n): text(pack(value)) for n, value in minutes.items()}
         for name, minutes in parts.items()
     }
+    # Beside the record and not in it: a page never gets what was counted.
+    named = dict(head["parts"])
+    tally = {"part": named.pop("tally"), "file": packed.pop("tally")["0"]}
     return {
-        "made-up.json": {"head": head, "files": packed, "numbers": NUMBERS, "change": CHANGE},
+        "made-up.json": {
+            "head": {**head, "parts": named},
+            "files": packed,
+            "tally": tally,
+            "numbers": NUMBERS,
+            "change": CHANGE,
+        },
         "answers.json": answers(head, parts),
         "carried.json": carried(head, parts, NUMBERS),
         "disputed.json": {"numbers": DISPUTED, "answers": carried(head, parts, DISPUTED)},
