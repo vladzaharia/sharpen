@@ -579,7 +579,6 @@ async function visit(
         month: new Date(PINNED_NOW * 1000).toISOString().slice(0, 7),
         enabled: true,
         used: { downloads: 0, downloadMinutes: 0, footageMinutes: 0 },
-        remaining: null,
         livebarn: true,
         upload: true,
         colors: jerseys,

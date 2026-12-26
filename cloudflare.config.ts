@@ -83,7 +83,6 @@ export default defineConfig({
         exportName: "HoneRunner",
       }),
       HONE_PROCESSING: bindings.text<string>(buildVideo ? "on" : "off"),
-      HONE_VIDEO_POLICY: bindings.secret(),
       HONE_OPENAI_API_KEY: bindings.secret(),
       HONE_LIVEBARN_EMAIL: bindings.secret(),
       HONE_LIVEBARN_PASSWORD: bindings.secret(),
