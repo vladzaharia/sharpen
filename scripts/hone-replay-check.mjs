@@ -500,11 +500,11 @@ async function controls(page, traffic, id) {
     /** @type {HTMLElement} */ (document.activeElement)?.blur(),
   );
   await page.keyboard.press("s");
-  const picker = page.getByRole("combobox", { name: "Follow a jersey" });
+  const picker = page.getByRole("combobox", { name: "Pick a jersey" });
   await picker.waitFor();
   await page.waitForFunction(
     () =>
-      document.activeElement?.getAttribute("aria-label") === "Follow a jersey",
+      document.activeElement?.getAttribute("aria-label") === "Pick a jersey",
   );
   const stop = button(
     page.getByRole("region", { name: "Settings", exact: true }),
@@ -906,7 +906,7 @@ const gameLong = async (page) =>
 
 /** Follows #85 in one color. @param {Page} page @param {string} color */
 async function wear(page, color) {
-  await page.getByRole("button", { name: /^Choose jersey/ }).click();
+  await page.getByRole("button", { name: /^Pick a jersey/ }).click();
   await page
     .getByRole("radiogroup", { name: "Jersey color" })
     .getByRole("radio", { name: color, exact: true })
@@ -916,7 +916,7 @@ async function wear(page, color) {
     .getByRole("button", { name: /^#85/ })
     .click();
   await page
-    .getByRole("button", { name: `Choose jersey, now #85 · ${color}` })
+    .getByRole("button", { name: `Pick a jersey, now #85 · ${color}` })
     .waitFor();
 }
 

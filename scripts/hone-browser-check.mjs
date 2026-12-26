@@ -953,7 +953,7 @@ async function finalReview(t, traffic) {
   const seen = through.getByRole("radio", { name: "Seen 50", exact: true });
   await seen.waitFor();
   const jersey = page.getByRole("button", {
-    name: "Choose jersey, now #19 · Blue",
+    name: "Pick a jersey, now #19 · Blue",
     exact: true,
   });
   await jersey.waitFor();
@@ -1325,6 +1325,22 @@ async function replayControls(t) {
     assert.ok(await gear.evaluate((e) => e === document.activeElement));
   }
 
+  // The angles stand over the page and give the focus back.
+  const angle = page.getByRole("button", { name: /^Angle, / });
+  const angles = page.getByRole("group", { name: "Angle", exact: true });
+  await angle.click();
+  await angles.waitFor();
+  assert.equal(await angles.locator("button[aria-pressed=true]").count(), 1);
+  await page.keyboard.press("Escape");
+  await angles.waitFor({ state: "detached" });
+  await page.waitForFunction(() =>
+    document.activeElement?.getAttribute("aria-label")?.startsWith("Angle, "),
+  );
+  await angle.click();
+  await angles.waitFor();
+  await page.mouse.click(5, 5);
+  await angles.waitFor({ state: "detached" });
+
   // Nobody has a jersey read in the film's first moment, so it is taken five
   // seconds on, and stepped to a still picture: Safari's clock can move on
   // after a plain pause, and a choice made before it moved is refused.
@@ -1334,7 +1350,7 @@ async function replayControls(t) {
   await knobs.getByRole("button", { name: "Pick a jersey" }).click();
   // A jersey on this picture: those seen elsewhere in the film move the film
   // first.
-  const picker = knobs.getByLabel("Follow a jersey");
+  const picker = knobs.getByLabel("Pick a jersey");
   const here = picker.locator('option[value^="frame-"]').first();
   await here.waitFor({ state: "attached" });
   await picker.selectOption((await here.getAttribute("value")) ?? "");
@@ -2360,7 +2376,7 @@ async function whichWay(t) {
     .getByRole("button", { name: "Heat map", exact: true })
     .click();
   await page
-    .getByRole("button", { name: /^Choose jersey/ })
+    .getByRole("button", { name: /^Pick a jersey/ })
     .first()
     .click();
   await page

@@ -75,7 +75,7 @@
   }
   @media (min-width: 68.75em) {
     .hone-room__word {
-      --word: min(6.75rem, 120px);
+      --word: min(4.25rem, 76px);
       font-size: min(var(--word), 96cqi / var(--n, 5));
     }
     /* What stands beside the word keeps its place in a narrow room. */
@@ -153,6 +153,29 @@
     .hone-room__games button::before {
       transition: scale 200ms var(--ease);
     }
+  }
+  /* A game without film: the film's field takes the rest of the page, with the
+     fact, the way on and the other games on it. */
+  .hone-room__none {
+    --rule: var(--film-rule);
+    --muted: var(--film-dim);
+    flex: 1;
+    display: grid;
+    align-content: start;
+    gap: var(--space-sm);
+    margin-bottom: calc(-24px - var(--nav, 0px) - var(--safe-bottom));
+    padding: var(--rise) var(--pad, 16px)
+      calc(var(--nav, 0px) + var(--safe-bottom) + 24px);
+    background: var(--film);
+    color: var(--ink);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .hone-room__none > * {
+    min-width: 0;
+    width: min(100%, 40rem);
+  }
+  .hone-room[data-view="empty"]::after {
+    content: none;
   }
   .hone-room__games {
     margin: 0;
@@ -580,7 +603,7 @@
     .hone-room[data-view] {
       --name: 58px;
       --under: 184px;
-      --pic: calc(100dvh - 58px - 184px - 138px);
+      --pic: calc(100dvh - 58px - 184px - 96px);
     }
     .hone-room__over:is(.hone-room:not([data-full]) *) {
       --safe-x: var(--lean);
@@ -676,6 +699,17 @@
       width: calc(var(--lean) + 5px);
       background: var(--film);
       clip-path: polygon(calc(100% - 5px) 0, 100% 0, 5px 100%, 0 100%);
+    }
+    /* Nothing stands beside a game without film. */
+    .hone-room[data-view="empty"]:not([data-full]) {
+      display: flex;
+      --across: var(--lean);
+    }
+    .hone-room__none {
+      min-height: 0;
+      margin-bottom: 0;
+      overflow-y: auto;
+      padding-inline: 28px;
     }
     .hone-room__modes:is(.hone-room *) {
       grid-area: 1 / 2 / 4 / 3;
@@ -787,12 +821,6 @@
     height: 100%;
     pointer-events: none;
     outline-offset: -4px;
-  }
-  @media (max-width: 68.74em) {
-    .hone-room__block-body:is(.hone-room:has(.hone-angles:not([hidden])) > *)
-      > :not(.hone-knobs) {
-      opacity: 0;
-    }
   }
   .hone-room__panel--moment {
     display: grid;
