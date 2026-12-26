@@ -51,6 +51,9 @@
   .office-team-discord__who small {
     color: var(--muted);
   }
+  .office-team-discord__who .office-team-discord__warn {
+    color: var(--warning);
+  }
   .office-team-discord__state {
     display: grid;
     justify-items: start;

@@ -232,6 +232,18 @@ export type SetupView = {
   };
 };
 
+/** A team as the last step speaks of it: its channel, its roles and its next ticket. */
+export type SetupPlace = {
+  teamId: string;
+  name: string;
+  channelId: string | null;
+  roleIds: string[];
+  /** Whether the ticket rings those roles. */
+  rings: boolean;
+  /** When the next game's ticket goes out: days before the game, and the local time. */
+  first: { days: number; at: string } | null;
+};
+
 export type SetupSource = Pick<SetupView, "paused" | "panelChannelId"> & {
   state: OnboardingState;
   hasSettings: boolean;

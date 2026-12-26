@@ -761,7 +761,7 @@ export async function profileRoute(
         logoState,
         facts,
       ] = await Promise.all([
-        workshop.guildLists(guildId),
+        workshop.guildLists(guildId, url.searchParams.get("fresh") === "1"),
         readEmojis<{ items: Emoji[] }>(
           env,
           `/applications/${env.DISCORD_APPLICATION_ID}/emojis`,

@@ -548,3 +548,35 @@ export async function slotHealth(
   core.storage.kv.put(known, state);
   return state;
 }
+
+/** What the dashboard's last step checks in Discord: who else reads each team's channel, which roles cannot be rung, and the address that asks for more. */
+export function setupReach(
+  applicationId: string,
+  guildId: string,
+  lists: GuildLists,
+  places: { channelId: string | null }[],
+  on: RightsOn,
+) {
+  const bots = new Set(
+    lists.roles.filter((role) => role.managed).map((role) => role.id),
+  );
+  const reach: Record<string, { everyone: boolean; roleIds: string[] }> = {};
+  for (const { channelId } of places) {
+    const channel = lists.channels.find((found) => found.id === channelId);
+    if (!channel) continue;
+    const readers = channelReaders(
+      guildId,
+      lists.roles,
+      channel.permission_overwrites ?? [],
+    );
+    reach[channel.id] = {
+      everyone: readers.everyone,
+      roleIds: readers.roleIds.filter((id) => !bots.has(id)),
+    };
+  }
+  return {
+    reach,
+    silent: silentRoles(lists.roles, guildId, applicationId),
+    allow: allowUrl(applicationId, guildId, lists.roles, on),
+  };
+}

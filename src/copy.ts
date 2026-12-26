@@ -2573,3 +2573,17 @@ export const firstYes = (places: number) =>
   places > 1
     ? `first ${["two", "three"][places - 2] ?? places} yeses play`
     : "first yes plays";
+
+/** Who reads a team's channel beyond the team, by roles; null when nobody else does. */
+export function readsToo(channel: string, everyone: boolean, others: string[]) {
+  if (everyone) return `Everyone can read #${channel}`;
+  if (!others.length) return null;
+  const roles = new Intl.ListFormat("en-US").format(others.map((r) => `@${r}`));
+  return `${roles} can read #${channel} too`;
+}
+export const cantRing = (role: string) => `@${role} can’t be rung yet`;
+export const ringFix = (role: string) =>
+  `Server Settings, Roles, ${role}: Allow anyone to @mention this role`;
+export const CHECK_AGAIN = "Check again";
+export const ALLOW_IN_DISCORD = "Allow in Discord";
+export const CHECK_AGAIN_FAILED = "Couldn’t check again";

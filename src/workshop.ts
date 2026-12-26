@@ -117,6 +117,7 @@ import {
   runModuleStep,
 } from "./core/delivery";
 import {
+  clock,
   dayAndTime,
   daysAway,
   gameDateTime,
@@ -169,6 +170,7 @@ import {
   moduleOffered,
   readInit,
   readOnboarding,
+  type SetupPlace,
   type SetupView,
   setupView,
   stepEntries,
@@ -764,6 +766,8 @@ import {
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
 import {
+  candidates,
+  cardOpensAt,
   followChannels,
   forumFace,
   forumHome,
@@ -10793,10 +10797,64 @@ export class Workshop extends DurableObject<Env> {
     throw new InputError(EDITOR_REFUSED.manager);
   }
   /** `GET /api/setup`: each step's state, derived from the data, and the initialise steps. */
-  async setupRead(actor: Actor): Promise<SetupView> {
+  async setupRead(actor: Actor) {
     // Like the settings read, a paused server is still read.
     this.requireManager(actor);
-    return this.setupState();
+    const places = this.setupPlaces();
+    return {
+      ...this.setupState(),
+      places,
+      rights: rightsOn(
+        this.slotCore(),
+        places.map((place) => place.teamId),
+      ),
+    };
+  }
+  private setupPlaces(): SetupPlace[] {
+    const storage = this.ctx.storage;
+    if (teamBroken({ storage })) return [];
+    const core = this.leagueCore();
+    const time = quietTimes(core);
+    if (!time) return [];
+    const now = Math.floor(Date.now() / 1000);
+    const games = candidates(core, now).sort(
+      (a, b) => a.starts_at - b.starts_at,
+    );
+    const local = (at: number) =>
+      Temporal.Instant.fromEpochMilliseconds(at * 1000).toZonedDateTimeISO(
+        time.timeZone,
+      );
+    return storage.sql
+      .exec<{ id: string; name: string }>(
+        "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name",
+      )
+      .toArray()
+      .map((team) => {
+        const game = games.find((next) => next.team_id === team.id);
+        const opens = game && cardOpensAt(storage.sql, game, time);
+        return {
+          teamId: team.id,
+          name: team.name,
+          channelId: teamPostChannel(core, team.id)?.channelId ?? null,
+          roleIds: storage.sql
+            .exec<{ role_id: string }>(
+              "SELECT role_id FROM team_roles WHERE team_id = ?",
+              team.id,
+            )
+            .toArray()
+            .map((row) => row.role_id),
+          rings: !!gameSettings(storage.sql, team.id).ping_role,
+          first:
+            game && opens && opens > now
+              ? {
+                  days: local(opens)
+                    .toPlainDate()
+                    .until(local(game.starts_at).toPlainDate()).days,
+                  at: clock(opens, time.timeZone),
+                }
+              : null,
+        };
+      });
   }
   private setupState(): SetupView {
     const storage = this.ctx.storage;

@@ -180,6 +180,7 @@ export const setupRead = (csrf, guildId) => {
     init: [],
     channels: setupChannels,
     roles: setupRoles,
+    places: [],
   };
 };
 
@@ -1462,7 +1463,14 @@ export async function officeReads(page) {
     "/api/teams": () => ({
       ...common,
       teams,
-      roles: [{ id: team.role_ids[0], name: team.name, color: "#7AA7D9" }],
+      roles: [
+        {
+          id: team.role_ids[0],
+          name: team.name,
+          color: "#7AA7D9",
+          rings: true,
+        },
+      ],
       guildRoleIds: [team.role_ids[0]],
       channels: [],
       emojis: [],

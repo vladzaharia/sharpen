@@ -125,7 +125,7 @@ export type Teams = {
   honePlus?: Record<string, boolean>;
   /** Managers: every game of each team that has any. */
   games?: Record<string, number>;
-  roles: (Choice & { color: string | null })[];
+  roles: (Choice & { color: string | null; rings: boolean })[];
   guildRoleIds: string[];
   /** Null when Discord could not be read. */
   channels: ChannelChoice[] | null;

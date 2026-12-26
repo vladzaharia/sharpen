@@ -6,7 +6,11 @@ import {
   ONBOARDING,
   switchesModules,
 } from "../../../../src/core/module-registry";
-import type { SetupView, StepView } from "../../../../src/core/onboarding";
+import type {
+  SetupPlace,
+  SetupView,
+  StepView,
+} from "../../../../src/core/onboarding";
 import { SECTIONS, type SectionField } from "../../../../src/core/sections";
 import { type Choice, get, workspaceKey } from "../../../client";
 import { SETUP_POLL_MS } from "../../../poll";
@@ -17,6 +21,11 @@ export type SetupData = SetupView & {
   channels: Choice[];
   forums?: Choice[];
   roles: Choice[];
+  places: SetupPlace[];
+  /** Read with the lists: who reads each team channel, the roles that can't be rung and the address that asks for more. */
+  reach?: Record<string, { everyone: boolean; roleIds: string[] }>;
+  silent?: string[];
+  allow?: string | null;
 };
 
 /** The first read carries the channel and role lists; the polls that follow ask for the state alone and keep them. */
