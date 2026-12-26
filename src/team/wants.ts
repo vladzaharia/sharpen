@@ -337,10 +337,12 @@ export function* captains(core: Core) {
     .toArray()) {
     const ranked = currentCa(core, id);
     const captain = ranked.filter((one) => one.rank === "captain");
+    // Also who stands in: which of the two hears is decided when it is sent.
     const heard = new Set(
-      (captain.length ? captain : ranked).map((one) =>
+      (captain.length ? captain : ranked).flatMap((one) => [
+        one,
         standIn(core.storage.sql, id, one, ranked, nowSeconds()),
-      ),
+      ]),
     );
     for (const one of heard) yield { teamId: id, one };
   }
@@ -415,12 +417,56 @@ export function wantsWake(core: Core, now: number): number[] {
   ];
 }
 
+/** Who has handed over waits for the one who has the team, and hears it if that one did not. */
+function keptFor(
+  core: Core,
+  row: { team_id: string; day: string },
+  me: string,
+  noticeId: string,
+) {
+  const { sql } = core.storage;
+  const seats = currentCa(core, row.team_id);
+  const mine = seats.find((seat) => seat.personId === me);
+  if (!mine) return;
+  const to = standIn(sql, row.team_id, mine, seats, nowSeconds());
+  if (to.personId === me) return;
+  const id = short(`${row.team_id}|${to.personId}|wants|${row.day}`);
+  if (
+    sql
+      .exec("SELECT 1 FROM captain_lists WHERE id = ? AND shown = 'sent'", id)
+      .toArray()[0]
+  )
+    return "drop";
+  const theirs = sql
+    .exec<{ at: number }>(
+      "SELECT next_attempt AS at FROM notices WHERE id = ?",
+      `${wantsPrefix}${id}`,
+    )
+    .toArray()[0];
+  if (!theirs) return;
+  sql.exec(
+    "UPDATE notices SET next_attempt = ? WHERE id = ?",
+    Math.max(theirs.at, Date.now()) + 60_000,
+    noticeId,
+  );
+  return "wait";
+}
+
+export const wantsSent = (core: Core, noticeId: string) =>
+  core.storage.sql.exec(
+    "UPDATE captain_lists SET shown = 'sent' WHERE id = ?",
+    noticeId.slice(wantsPrefix.length),
+  );
+
 /** Drawn when it is sent: nothing open by then, nothing goes. */
-export function wantsReady(core: Core, noticeId: string): "send" | "drop" {
+export function wantsReady(
+  core: Core,
+  noticeId: string,
+): "send" | "drop" | "wait" {
   const { sql } = core.storage;
   const row = sql
-    .exec<{ team_id: string; person_id: string }>(
-      "SELECT team_id, person_id FROM captain_lists WHERE id = ?",
+    .exec<{ team_id: string; person_id: string; day: string }>(
+      "SELECT team_id, person_id, day FROM captain_lists WHERE id = ?",
       noticeId.slice(wantsPrefix.length),
     )
     .toArray()[0];
@@ -430,6 +476,8 @@ export function wantsReady(core: Core, noticeId: string): "send" | "drop" {
       (c) => c.teamId === row.team_id && c.one.personId === row.person_id,
     );
   if (!row || !seat) return "drop";
+  const kept = keptFor(core, row, row.person_id, noticeId);
+  if (kept) return kept;
   const message = wantsMessage(
     core,
     asWho(seat.one.discordId, seat.one.rank),
