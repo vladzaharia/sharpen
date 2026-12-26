@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { cancelGame, deleteGame } from "../src/team/games";
+import { sweepSeasonNews } from "../src/team/season-news";
 import { listed, movedGame } from "./scenes/01-moved";
 import { fogHawks } from "./scenes/03-captain-answers";
 import { hand } from "./scenes/03-captain-handover";
@@ -273,5 +274,48 @@ describe("an ask about a person", () => {
         expect(shown(b)).toContain("| J_R |");
       },
     );
+  });
+});
+
+describe("a new season in two leagues with one number", () => {
+  it("is said for each of them", async () => {
+    const b = new Bench();
+    await b.hold();
+    await club("2026-12-21T18:20", async () => {})(b);
+    const said = await b.inServer((core, sql) => {
+      const game = (league: string, season: string, at: number) =>
+        sql.exec(
+          "INSERT INTO games (id, team_id, provider, league_ref, season_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time, source, created_at, updated_at) VALUES (?, ?, 'khl', ?, ?, ?, ?, ?, 'America/Los_Angeles', '2027-01-05', '22:00', 'league', 1, 1)",
+          `${league}-${season}`,
+          TEAM,
+          league,
+          season,
+          `${league}-${season}`,
+          at,
+          at + 3600,
+        );
+      game("990001", "4", seconds() - 86_400);
+      for (const league of ["990001", "990002"]) {
+        game(league, "5", seconds() + 86_400 * 14);
+        sql.exec(
+          "INSERT INTO league_seasons (provider, league_ref, season_ref, name, discovered_at) VALUES ('khl', ?, '5', 'Spring', 1)",
+          league,
+        );
+        sql.exec(
+          "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', ?, '5', '920001', 'test', 1)",
+          TEAM,
+          league,
+        );
+      }
+      sweepSeasonNews(core, seconds());
+      return sql
+        .exec<{ id: string }>(
+          "SELECT id FROM notices WHERE id LIKE 'season-news:%'",
+        )
+        .toArray()
+        .map((row) => row.id.split(":")[3])
+        .sort();
+    });
+    expect([...new Set(said)]).toEqual(["990001", "990002"]);
   });
 });
