@@ -927,8 +927,8 @@ describe("Is this you?", () => {
       expect(id).toMatch(DM_ID);
       expect(id.length).toBeLessThanOrEqual(100);
     }
-    expect(jane?.message).toContain("Is this you?");
-    expect(jane?.message).toContain("Kraken Blue roster");
+    expect(jane?.message).toContain("is this you?");
+    expect(jane?.message).toContain("Jane Doe, number 17, on their roster");
     expect(jane?.message).toContain("Kraken Hockey League");
     expect(jane?.message).toContain(
       `https://krakenhockeyleague.com/player/900001/home/?team=${KRAKEN_BLUE}&season=${SEASON}`,
@@ -978,7 +978,7 @@ describe("Is this you?", () => {
     expect(await storedLinks()).toEqual([]);
     const id = "100000000000009001";
     const first = await workshop().handleDm(dmPress(claim, userId, id));
-    expect(text(first)).toContain("Linked as");
+    expect(text(first)).toContain("you are Jane Doe, number 17");
     const again = await workshop().handleDm(dmPress(claim, userId, id));
     expect(again).toBeDefined();
     expect(await storedLinks()).toEqual(["pa=900001"]);
@@ -1996,7 +1996,7 @@ describe("the replies to That's me", () => {
     const reply = await workshop().handleDm(
       dmPress(`tm:dm:${guildId}:${target("900002")}:claim`, USER_B),
     );
-    expect(text(reply)).toContain("Waiting for a Captain");
+    expect(text(reply)).toContain("A Captain is asked whether you are");
     expect(text(reply)).toContain("League profile");
     expect(await storedLinks()).toEqual([]);
   });
@@ -2011,7 +2011,7 @@ describe("the replies to That's me", () => {
     const reply = await workshop().handleDm(
       dmPress(`tm:dm:${guildId}:${target("900011")}:claim`, CAPTAIN),
     );
-    expect(text(reply)).toContain("Linked to someone else");
+    expect(text(reply)).toContain("Somebody else is already");
     expect(text(reply)).toContain("link_conflict");
     expect(text(reply)).toContain("League profile");
     expect(text(reply)).toContain("Open Sharpen");
@@ -2277,7 +2277,7 @@ describe("the claim outcome reaches the member", () => {
     const reply = await workshop().handleDm(
       dmPress(`tm:dm:${guildId}:${target("900012")}:claim`, USER_B),
     );
-    expect(text(reply)).toContain("Waiting for a Captain");
+    expect(text(reply)).toContain("A Captain is asked whether you are");
     const captain: Actor = {
       id: CAPTAIN,
       name: "Skater",
@@ -2321,5 +2321,108 @@ describe("the claim outcome reaches the member", () => {
     );
     expect(sent).toHaveLength(1);
     expect(sent[0]?.message).toContain("Linked");
+  });
+});
+
+describe("Which one are you?", () => {
+  /** A game of Jane's team, two days out. */
+  const game = () =>
+    runInDurableObject(workshop(), (_, state) => {
+      const at = Math.floor(Date.now() / 1000) + 2 * 86400;
+      state.storage.sql.exec(
+        "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, rink, jersey, kind, source, status, created_at, updated_at) SELECT 'which', team_id, ?, ?, 'America/Los_Angeles', '2026-01-01', '21:30', 'Northshore', 'Rink 2', 'dark', 'game', 'manual', 'scheduled', 0, 0 FROM team_roles WHERE role_id = ? LIMIT 1",
+        at,
+        at + 4500,
+        BLUE_ROLE,
+      );
+      // Its card, so that a press on it is a press on the ticket.
+      state.storage.sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt) VALUES ('game:which:card', 'game', '100000000000000080', '100000000000000070', ?, 0, 0)",
+        Date.now() + 86400_000,
+      );
+    });
+  const press = (custom_id: string, flags: number, values?: string[]) =>
+    workshop().handle(
+      interaction({
+        type: 3,
+        message: { id: "100000000000000070", flags },
+        member: {
+          user: { id: userId, username: "Skater" },
+          roles: [BLUE_ROLE],
+          permissions: "0",
+        },
+        data: { custom_id, ...(values && { values }) },
+      }),
+    );
+  const stored = () =>
+    runInDurableObject(workshop(), (_, state) => ({
+      answers: state.storage.sql
+        .exec<{ status: string }>(
+          "SELECT status FROM availability WHERE game_id = 'which'",
+        )
+        .toArray()
+        .map((row) => row.status),
+      open: state.storage.sql
+        .exec(
+          "SELECT 1 FROM link_suggestions WHERE subject_id = 'pa' AND dismissed_at IS NULL",
+        )
+        .toArray().length,
+      replies: state.storage.sql
+        .exec<{ response: string }>("SELECT response FROM replies")
+        .toArray()
+        .map((row) => row.response)
+        .join(),
+    }));
+  const ready = async () => {
+    await liveServer();
+    await teamsOn();
+    await game();
+  };
+
+  it("asks once after the first In, with their own suggestions and no one else", async () => {
+    await ready();
+    const first = text(await press("tm:game:which:in", 0));
+    expect(first).toContain("Which one are you?");
+    expect(first).toContain("Jane Doe");
+    expect(first).not.toContain("Mika Rowan");
+    expect((await stored()).answers).toEqual(["in"]);
+    expect(text(await press("tm:game:which:in", 0))).not.toContain(
+      "Which one are you?",
+    );
+  });
+
+  it("saves the In when the question fails", async () => {
+    await ready();
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "CREATE TRIGGER no_suggestions BEFORE INSERT ON link_suggestions BEGIN SELECT RAISE(ABORT, 'no'); END",
+      ),
+    );
+    const reply = text(await press("tm:game:which:in", 0));
+    expect(reply).not.toContain("Which one are you?");
+    expect((await stored()).answers).toEqual(["in"]);
+    expect(failed).toHaveBeenCalled();
+    failed.mockRestore();
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("DROP TRIGGER no_suggestions"),
+    );
+  });
+
+  it("links the player picked, and says who they are", async () => {
+    await ready();
+    await press("tm:game:which:in", 0);
+    await press("tm:me:-:claim", 64, [target("900001")]);
+    expect(await storedLinks()).toEqual(["pa=900001"]);
+    expect((await stored()).replies).toContain("You are Jane Doe, number 17");
+  });
+
+  it("closes the question on I’m not on this list", async () => {
+    await ready();
+    await press("tm:game:which:in", 0);
+    await press("tm:me:-:claim", 64, ["none"]);
+    expect(await storedLinks()).toEqual([]);
+    expect((await stored()).open).toBe(0);
+    expect((await stored()).replies).toContain("Not on the list");
   });
 });

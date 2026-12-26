@@ -1,27 +1,43 @@
+import { sweaterName } from "../../packages/ui/src/sweater-name";
 import {
   ACCESS_ASKED,
   accessAskTitle,
   CLAIM_CONTESTED,
-  CLAIM_TAKEN,
-  CLAIM_WAITING,
+  NOT_ME,
   THATS_ME,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { leagueRef } from "../core/links";
 import type { Core } from "../core/module";
+import {
+  type Buttons,
+  name,
+  pick,
+  press,
+  row,
+  line as rule,
+  sentence,
+  text,
+  view,
+} from "../discord/parts";
 import { refused } from "../discord/refusals";
-import { escapeMarkdown, richMessage } from "../discord-layout";
+import { nextView } from "../discord/views/next";
+import { answerTo, four, idOf, weekday, what } from "../discord/views/private";
+import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { profileMessage } from "../discord-profiles";
+import { privateMessage } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { namesOf } from "../people/facts";
-import { outgoing } from "../pictures/spec";
+import { teamClub } from "../pictures/club";
+import { outgoing, PICTURE_FILE, type PictureClub } from "../pictures/spec";
 import { Profiles } from "../profiles";
 import type { Message, MessageRows } from "../protocol";
 import { raiseAlert } from "./alerts";
+import type { CardGame } from "./card";
 import type { TeamContext } from "./discord";
-import { DM_ID, dmRows, refusalRows } from "./dm";
+import { DM_ID, refusalRows } from "./dm";
 import { answerButtons } from "./dm-messages";
 import { nextGame } from "./game-discord";
 import {
@@ -33,6 +49,7 @@ import {
   type ClaimOutcome,
   claimPlayer,
   dismissClaim,
+  leagueName,
   linkHolder,
 } from "./players";
 import {
@@ -44,7 +61,6 @@ import {
   logo,
   noAccessTeams,
   openSuggestions,
-  playerLines,
   rosterRow,
   teamOf,
 } from "./players-card";
@@ -59,11 +75,24 @@ type Sql = Pick<SqlStorage, "exec">;
 export const askedKey = (target: string, discordId: string) =>
   `link-asked:${target}:${discordId}`;
 
-/** Is this you? (design 12): sent once per person, with the first few suggestions that appear for them. */
+type Suggested = NonNullable<ReturnType<typeof rosterRow>>;
+/** "Jane Doe, number 17", as markdown. */
+const who = (row: Suggested) =>
+  [name(row.name), row.roster_number && `number ${row.roster_number}`]
+    .filter(Boolean)
+    .join(", ");
+const openSharpen = () =>
+  row([press("open", webUrl("/"), { label: "Open Sharpen" })]);
+
+/**
+ * Is this you? (design 12): sent once per person, with the first few suggestions that appear for them.
+ * `club` draws the first one's sweater beside their name.
+ */
 export function isThisYouMessage(
   sql: Sql,
   guildId: string,
   targets: string | readonly string[],
+  club?: (teamId: string) => PictureClub | undefined,
 ): Message | null {
   const rows = (typeof targets === "string" ? [targets] : targets).flatMap(
     (target) => {
@@ -75,30 +104,52 @@ export function isThisYouMessage(
         : [];
     },
   );
-  if (!rows.length) return null;
-  // One section per suggestion, each with its own buttons.
-  const sections = rows.map(({ row, id }, index) =>
-    richMessage(
-      index === 0
-        ? `${textEmoji("link_suggested")} Is this you?`
-        : "Or this player?",
-      playerLines(sql, row),
-      [
-        {
-          type: 1,
-          components: [
-            { type: 2, style: 1, label: THATS_ME, custom_id: id("claim") },
-            { type: 2, style: 2, label: "Not me", custom_id: id("not-me") },
-            ...leagueButton(row),
-          ],
-        },
-      ] as MessageRows,
-    ),
-  );
-  const [first, ..._rest] = sections as [Message, ...Message[]];
+  // One part per suggestion, each with its own buttons.
+  const parts = rows.map(({ row, id }, index) => {
+    const note = `${who(row)}, on their roster in the ${leagueName(row.provider)}`;
+    const buttons = [
+      { type: 2, style: 3, label: THATS_ME, custom_id: id("claim") },
+      { type: 2, style: 2, label: NOT_ME, custom_id: id("not-me") },
+      ...leagueButton(row),
+    ];
+    return sentence({
+      ...(index === 0 && { mark: "link_suggested" as const }),
+      say:
+        index === 0
+          ? `${name(teamOf(sql, row.team_id)?.name ?? "Your team")}: is this you?`
+          : "Or this player?",
+      note,
+      buttons: buttons as unknown as Buttons,
+    });
+  });
+  const [first, ...rest] = parts;
+  const top = rows[0]?.row;
+  if (!first?.components || !top) return null;
+  const [words, ...controls] = first.components;
+  const us = top.roster_number ? club?.(top.team_id) : undefined;
+  const face = us && {
+    face: "sweater" as const,
+    alt: `Sweater number ${top.roster_number}`,
+    data: { us, who: sweaterName(top.name), number: top.roster_number },
+  };
   return {
     ...first,
-    components: sections.flatMap((section) => section.components ?? []),
+    components: [
+      face
+        ? {
+            type: 9,
+            components: [words as { type: 10; content: string }],
+            accessory: {
+              type: 11,
+              media: { url: `attachment://${PICTURE_FILE}` },
+              description: face.alt,
+            },
+          }
+        : (words as NonNullable<Message["components"]>[number]),
+      ...controls,
+      ...rest.flatMap((part) => [rule, ...(part.components ?? [])]),
+    ] as NonNullable<Message["components"]>,
+    ...(face && { pictures: [face] }),
   };
 }
 
@@ -196,7 +247,12 @@ export function matchTick(core: Core) {
           );
         })
         .slice(0, MAX_PER_MESSAGE);
-      const message = isThisYouMessage(storage.sql, guildId, targets);
+      const message = isThisYouMessage(
+        storage.sql,
+        guildId,
+        targets,
+        (teamId) => teamClub(core, teamId),
+      );
       const first = targets[0];
       if (!message || !first) continue;
       people++;
@@ -217,31 +273,31 @@ export function matchTick(core: Core) {
 
 type Reply = { type: number; data: Message };
 
-/** After That's Me: the team, the link and the positions, with the next game when there is one. */
-function welcome(context: TeamContext, personId: string, target: string) {
+/** After That's me in a direct message: who they are now, and the next game to answer. */
+function welcome(context: TeamContext, target: string) {
   const sql = context.core.storage.sql;
   const row = rosterRow(sql, target);
   const team = row ? teamOf(sql, row.team_id) : undefined;
   const next = team ? nextGame(sql, team.id, context.actor) : undefined;
   const guildId = context.i.data?.custom_id?.split(":")[2] ?? "";
-  const answer = next ? [answerButtons(guildId, next.game.id, undefined)] : [];
-  return richMessage(
-    "Linked",
-    [
-      ...(team ? [`${logo(team)} ${escapeMarkdown(team.name)}`] : []),
-      `${textEmoji("link_linked")} Linked as ${jersey(row?.roster_number ?? "", row?.name ?? "")}`,
-      positionsLine(sql, personId, row?.team_id ?? null),
-      ...(next ? next.lines.slice(0, 1) : []),
-    ],
-    [
+  return sentence({
+    mark: "link_linked",
+    say: `${name(team?.name ?? "Your team")}: you are ${row ? who(row) : "linked"}`,
+    note: "Your goals and games come with you",
+    more: [
+      ...(next
+        ? [
+            rule,
+            text(`### ${weekday(next.game)} ${what(next.game)}. In or out?`),
+            answerButtons(guildId, next.game.id, undefined),
+          ]
+        : []),
       {
         type: 1,
         components: [positionsButton(`tm:dm:${guildId}:-:ranks`)],
       },
-      ...answer,
-      ...dmRows(),
-    ] as MessageRows,
-  );
+    ] as NonNullable<Message["components"]>,
+  });
 }
 
 /** The card a server claim or Not Me leaves: the profile again, with the link line updated. */
@@ -263,9 +319,13 @@ function profileAgain(context: TeamContext, personId: string): Reply {
   };
 }
 
-function claim(context: TeamContext, target: string): Reply {
+/** A pick from Which one are you? that linked: the view after it is drawn once the link is written. */
+type Picked = { linkedAs: string };
+
+function claim(context: TeamContext, target: string): Reply | Picked {
   const { core, i, actor, dm } = context;
   const sql = core.storage.sql;
+  const picked = !dm && context.target.subject === "-";
   // A redelivered interaction replays its first reply and writes nothing more.
   return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
     const personId = personOf(sql, actor.id);
@@ -278,43 +338,69 @@ function claim(context: TeamContext, target: string): Reply {
       Math.floor(Date.now() / 1000),
     );
     const row = rosterRow(sql, target);
-    const lines = row
-      ? [
-          `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
-        ]
-      : [];
-    const withProfile = (rest: MessageRows) =>
-      [
-        ...(row && leagueButton(row).length
-          ? [{ type: 1, components: leagueButton(row) }]
-          : []),
-        ...rest,
-      ] as MessageRows;
+    const player = row ? who(row) : "this player";
+    const links = row ? leagueButton(row) : [];
     if (result === "taken" || result === "contested") {
-      const title = result === "taken" ? CLAIM_TAKEN : "Someone else may match";
       // Nothing was linked or deleted for a contested player: a Captain or manager sorts it out.
-      const body = result === "taken" ? lines : [...lines, CLAIM_CONTESTED];
-      const rows = withProfile(refusalRows(dm));
+      const title =
+        result === "taken"
+          ? `Somebody else is already ${player}`
+          : "Someone else may match";
+      const note =
+        result === "taken" ? CLAIM_CONTESTED : `${player}\n${CLAIM_CONTESTED}`;
       return {
         type: dm ? 7 : 4,
         data: dm
-          ? richMessage(`${textEmoji("link_conflict")} ${title}`, body, rows)
-          : refused(title, rows, body.join("\n")),
+          ? sentence({
+              mark: "link_conflict",
+              say: title,
+              note,
+              more: [
+                ...(links.length ? [{ type: 1, components: links }] : []),
+                openSharpen(),
+              ] as NonNullable<Message["components"]>,
+            })
+          : refused(
+              title,
+              [
+                ...(links.length ? [{ type: 1, components: links }] : []),
+                ...refusalRows(false),
+              ] as MessageRows,
+              note,
+            ),
       } as Reply;
     }
     if (result === "claimed") {
+      const asked = {
+        mark: "link_suggested" as const,
+        say: `A Captain is asked whether you are ${player}`,
+        note: "Your answers count from now on. Your figures follow when they say yes",
+      };
       if (dm)
         return {
           type: 7,
-          data: richMessage(
-            `${textEmoji("link_suggested")} ${CLAIM_WAITING}`,
-            lines,
-            withProfile(dmRows()),
-          ),
+          data: sentence({
+            ...asked,
+            more: [
+              ...(links.length ? [{ type: 1, components: links }] : []),
+              openSharpen(),
+            ] as NonNullable<Message["components"]>,
+          }),
         };
+      if (picked)
+        return privateMessage(
+          view({
+            body: [
+              text(`${textEmoji(asked.mark)} **${asked.say}**\n${asked.note}`),
+            ],
+            ways: four(context, "next"),
+          }),
+          i,
+        ) as Reply;
       return profileAgain(context, personId);
     }
-    if (dm) return { type: 7, data: welcome(context, personId, target) };
+    if (dm) return { type: 7, data: welcome(context, target) };
+    if (picked) return { linkedAs: player };
     return profileAgain(context, personId);
   });
 }
@@ -331,33 +417,30 @@ function notMe(context: TeamContext, target: string): Reply {
       if (dm)
         return {
           type: 7,
-          data: richMessage(
-            `${textEmoji("link_linked")} Already linked to you`,
-            row ? [jersey(row.roster_number, row.name)] : [],
-            dmRows(),
-          ),
+          data: sentence({
+            mark: "link_linked",
+            say: "Already linked to you",
+            note: row && who(row),
+            more: [openSharpen()] as NonNullable<Message["components"]>,
+          }),
         };
       return profileAgain(context, personId);
     }
     dismissClaim(sql, personId, target, actor.id);
     if (dm) {
       const row = rosterRow(sql, target);
+      const links = row ? leagueButton(row) : [];
       return {
         type: 7,
-        data: richMessage(
-          `${textEmoji("link_unlinked")} Not linked`,
-          row
-            ? [
-                `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
-              ]
-            : [],
-          [
-            ...(row && leagueButton(row).length
-              ? [{ type: 1, components: leagueButton(row) }]
-              : []),
-            ...dmRows(),
-          ] as MessageRows,
-        ),
+        data: sentence({
+          mark: "link_unlinked",
+          say: "Not linked",
+          note: row && who(row),
+          more: [
+            ...(links.length ? [{ type: 1, components: links }] : []),
+            openSharpen(),
+          ] as NonNullable<Message["components"]>,
+        }),
       };
     }
     return profileAgain(context, personId);
@@ -377,7 +460,7 @@ const dmTarget = (context: TeamContext) => {
 };
 /** `tm:dm:<guild>:<provider:league:player>:claim` and `:not-me`, from Is this you?. */
 export const dmClaim = (context: TeamContext) =>
-  claim(context, dmTarget(context));
+  claim(context, dmTarget(context)) as Reply;
 export const dmNotMe = (context: TeamContext) =>
   notMe(context, dmTarget(context));
 
@@ -392,8 +475,105 @@ function meTarget(context: TeamContext) {
   leagueRef("player-league", target);
   return target;
 }
-export const meClaim = (context: TeamContext) =>
-  claim(context, meTarget(context));
+/** Which one are you? without a pick of a player. */
+const NONE = "none";
+
+export function meClaim(context: TeamContext) {
+  const [value] =
+    (context.i.data as { values?: string[] } | undefined)?.values ?? [];
+  if (value === NONE) return noneOfThem(context);
+  const reply = claim(context, meTarget(context));
+  return "linkedAs" in reply
+    ? answerTo(
+        context,
+        nextView(context, { done: `You are ${reply.linkedAs}` }),
+      )
+    : reply;
+}
+
+/** I'm not on this list: every open suggestion of theirs is dismissed, so nothing asks again. */
+function noneOfThem(context: TeamContext) {
+  const { core, i, actor } = context;
+  const sql = core.storage.sql;
+  runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const personId = personOf(sql, actor.id);
+    if (!personId) throw new InputError("Profile not found.");
+    for (const target of openSuggestions(sql, personId))
+      dismissClaim(sql, personId, target, actor.id);
+    return {};
+  });
+  return answerTo(context, nextView(context, { done: "Not on the list" }));
+}
+
+/** Which one are you?: this person's open suggestions and nobody else, never the roster. */
+function whichOne(
+  context: TeamContext,
+  targets: readonly string[],
+  day?: string,
+): Message {
+  const sql = context.core.storage.sql;
+  const rows = targets.flatMap((target) => {
+    const row = rosterRow(sql, target);
+    return row ? [{ target, row }] : [];
+  });
+  const teams = new Set(rows.map(({ row }) => row.team_id)).size;
+  return view({
+    body: [
+      text(`### ${day ? `You are in for ${day}. ` : ""}Which one are you?`),
+      pick(idOf(context, "claim"), "Pick your name", [
+        ...rows.slice(0, 24).map(({ target, row }) => ({
+          label: row.name,
+          value: target,
+          note: [
+            row.roster_number && `Number ${row.roster_number}`,
+            teams > 1 && row.league_team,
+          ]
+            .filter(Boolean)
+            .join(", "),
+        })),
+        { label: "I’m not on this list", value: NONE },
+      ]),
+    ],
+    ways: four(context, "next"),
+  });
+}
+
+/**
+ * Which one are you?, asked once after an In: of somebody with no league name who has open suggestions on
+ * the game's team. The answer is saved before this is called.
+ */
+export function whichAfterIn(
+  context: TeamContext,
+  game: { team_id: string; starts_at: number; time_zone: string },
+): Message | null {
+  const { core, actor } = context;
+  const { storage } = core;
+  const sql = storage.sql;
+  return storage.transactionSync(() => {
+    const personId = personOf(sql, actor.id);
+    if (!personId) return null;
+    const marker = `which-asked:${personId}`;
+    if (storage.kv.get(marker) !== undefined) return null;
+    // Linked already, or waiting for a Captain about one they picked.
+    const known = sql
+      .exec(
+        "SELECT 1 FROM player_league_links WHERE person_id = ? UNION ALL SELECT 1 FROM link_suggestions WHERE kind = 'player-league' AND subject_id = ? AND source = 'claim' AND dismissed_at IS NULL",
+        personId,
+        personId,
+      )
+      .toArray().length;
+    if (known) return null;
+    // Somebody who has just arrived is matched now, not at the next tick.
+    refreshPlayerSuggestions(sql);
+    const targets = openSuggestions(sql, personId).filter(
+      (target) => rosterRow(sql, target)?.team_id === game.team_id,
+    );
+    if (!targets.length) return null;
+    storage.kv.put(marker, Date.now());
+    return whichOne(context, targets, weekday(game as CardGame));
+  });
+}
+
 export const meNotMe = (context: TeamContext) =>
   notMe(context, meTarget(context));
 
@@ -407,44 +587,7 @@ export function meLink(context: TeamContext): Reply {
       type: 7,
       data: richMessage("No league players to choose", [], refusalRows(false)),
     };
-  const rows = targets.flatMap((target) => {
-    const row = rosterRow(sql, target);
-    return row ? [{ target, row }] : [];
-  });
-  return {
-    type: 7,
-    data: richMessage(
-      "Which one are you?",
-      rows.map(
-        ({ row }) =>
-          `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
-      ),
-      [
-        {
-          type: 1,
-          components: [
-            {
-              type: 3,
-              custom_id: "tm:me:-:claim",
-              placeholder: "Pick yourself",
-              options: rows.slice(0, 25).map(({ target, row }) => ({
-                label: [
-                  row.name,
-                  row.roster_number ? `#${row.roster_number}` : "",
-                  row.league_team ?? "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-                  .slice(0, 100),
-                value: target,
-              })),
-            },
-          ],
-        },
-        ...refusalRows(false),
-      ] as MessageRows,
-    ),
-  };
+  return { type: 7, data: whichOne(context, targets) };
 }
 
 const OUTCOMES = {

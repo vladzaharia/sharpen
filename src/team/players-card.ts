@@ -1,5 +1,6 @@
 import { ASK_FOR_ACCESS, NOT_ME, THATS_ME } from "../copy";
 import type { Core, ProfileSection } from "../core/module";
+import { press } from "../discord/parts";
 import { escapeMarkdown } from "../discord-layout";
 import { jerseyEmoji, textEmoji } from "../emojis";
 import { currentRoster, playerTarget, type RosterRow } from "./league/matching";
@@ -46,9 +47,7 @@ export function leagueButton(row: RosterRow) {
     row.league_team_ref,
     row.season_ref,
   );
-  return url
-    ? [{ type: 2 as const, style: 5 as const, label: "League profile", url }]
-    : [];
+  return url ? [press("leaguecard", url)] : [];
 }
 
 /** `:blue: Kraken Blue roster · :n17: Jane Doe` and the league's name. */

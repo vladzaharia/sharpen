@@ -842,25 +842,21 @@
     ]
   },
   "isThisYou": {
-    "accent": 2662524,
     "sent": "Dec 9, 3:00 PM",
     "lines": [
-      "## {{e:link_suggested}} Is this you?",
-      "{{e:team}} Ice Owls roster · {{e:number_07}} Dunlop",
-      "{{e:league}} Lakeside Hockey League"
+      "{{e:link_suggested}} **Ice Owls: is this you?**",
+      "Dunlop, number 7, on their roster in the Lakeside Hockey League"
     ],
     "rows": [
       [
         {
-          "label": "{{e:link_linked}} That’s me",
-          "style": 1
+          "label": "That’s me",
+          "style": 3
         },
         {
-          "label": "{{e:link_unlinked}} Not me",
+          "label": "Not me",
           "style": 2
-        }
-      ],
-      [
+        },
         {
           "label": "{{e:league}} League profile",
           "style": 5
