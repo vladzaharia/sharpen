@@ -111,6 +111,7 @@ import {
 } from "./core/theme";
 import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
+import { discordEvent } from "./discord/events";
 import { outsideServer, refuse, says } from "./discord/refusals";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateMessage, privateReply } from "./discord-ui";
@@ -473,6 +474,10 @@ async function route(
   const url = new URL(incoming.url);
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
+  if (url.pathname === "/discord/events")
+    return role === "apex"
+      ? discordEvent(incoming, env)
+      : new Response("Not found", { status: 404 });
   if (WORKER_FILE.test(url.pathname)) return offlineWorker(url, env.ASSETS);
   if (PUBLIC_FILM.test(url.pathname) && /^(?:GET|HEAD)$/.test(incoming.method))
     return publicFilm(incoming, env.ASSETS);
