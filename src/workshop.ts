@@ -3564,26 +3564,29 @@ export class Workshop extends DurableObject<Env> {
     id: string,
     body?: Record<string, unknown>,
   ) {
-    let who: CoachingActor;
+    let denied = true;
     try {
-      this.pauseRefusal();
-      who = this.honeActor(actor, surface, team);
-    } catch (error) {
-      if (error instanceof InputError)
-        return { error: error.message, denied: true };
-      throw error;
-    }
-    const { storage } = this.ctx;
-    const bucket = this.env.HONE_FILM;
-    try {
+      // Asked again after storage was read, as `honeMedia` does.
+      const access = () => {
+        denied = true;
+        this.pauseRefusal();
+        const who = this.honeActor(actor, surface, team);
+        denied = false;
+        return who;
+      };
+      access();
+      const { storage } = this.ctx;
+      const bucket = this.env.HONE_FILM;
       if (!body)
-        return { result: await numberFixes(storage.sql, bucket, who, id) };
-      const result = await changeNumber(storage, bucket, who, id, body);
+        return {
+          result: await numberFixes(storage.sql, bucket, access, id),
+        };
+      const result = await changeNumber(storage, bucket, access, id, body);
       // The study of the film is due again.
       if (result) await this.schedule();
       return { result };
     } catch (error) {
-      if (error instanceof InputError) return { error: error.message };
+      if (error instanceof InputError) return { error: error.message, denied };
       throw error;
     }
   }

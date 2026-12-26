@@ -19,6 +19,7 @@ import {
   replaceReleased,
   withdrawSkates,
 } from "./coaching/people";
+import { readFixedAgain } from "./coaching/record/numbers";
 import { recountPerson } from "./discipline";
 import { moveGamedayPerson } from "./gameday";
 import type { Who } from "./games";
@@ -1102,6 +1103,7 @@ function mergePeople(
   );
   if (discordId) repointProfile(sql, discordId, personId);
   onMerged(sql, from, personId, now);
+  readFixedAgain(sql, now);
   for (const row of recountMoved(sql, from, personId, now))
     dropped.push({ table: "discipline_events", row });
   for (const teamId of scrimmageTeams) refreshHone(sql, now, teamId);
@@ -1323,6 +1325,7 @@ export function unlinkAccount(
     sql.exec(replaceReleased("=?1"), to);
   }
   onUnmerged(sql, to, from, now);
+  readFixedAgain(sql, now);
   recountMoved(sql, from, to, now, set);
   for (const teamId of scrimmageTeams) refreshHone(sql, now, teamId);
   sql.exec(

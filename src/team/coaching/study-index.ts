@@ -323,25 +323,6 @@ const ownIn = (sql: Sql, source: string) =>
   isGame(sql, source) ? () => ownColor(sql, source.slice(5)) : undefined;
 
 /**
- * A number was changed by hand: what the study counted by number is stale, and the film is read anew. The colors staff
- * chose stay.
- */
-export function readStudyAgain(
-  sql: Sql,
-  team: string,
-  source: string,
-  now: number,
-) {
-  sql.exec(
-    `UPDATE hone_studies SET status='queued',cursor=0,manifest=NULL,progress=NULL,motion=NULL,lessons=NULL,
-      check_at=NULL,attempts=0,due=0,lease=lease+1 WHERE team_id=? AND source=? AND status IN ('queued','ready')`,
-    team,
-    source,
-  );
-  refreshHone(sql, now, team);
-}
-
-/**
  * Reads a game's map once more after staff chose our color, for our own rows. The rest of its study stays. When the
  * film or its map is gone it ends without rows, and only another choice starts it again.
  */

@@ -14,6 +14,7 @@ import {
   unpublishedFilm,
   withdrawnFilm,
 } from "../storage";
+import { readStudyAgain } from "../study-store";
 import { checkRows, type NumberRow } from "./carry";
 import { MINUTE, maxId, type PathRow, type Shift } from "./form";
 
@@ -109,14 +110,52 @@ export function initNumberFixes(sql: Sql) {
   )`);
 }
 
-export const fixesOf = (sql: Sql, team: string, film: string) =>
+// Forgetting and reading also run where the Teams module failed before installing the table.
+const hasFixes = (sql: Sql) =>
   sql
-    .exec<Fix>(
-      "SELECT path,first,moment,number,by,at FROM hone_number_fixes WHERE team_id=? AND film=? ORDER BY at,moment",
+    .exec(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='hone_number_fixes'",
+    )
+    .toArray().length > 0;
+
+export const fixesOf = (sql: Sql, team: string, film: string) =>
+  hasFixes(sql)
+    ? sql
+        .exec<Fix>(
+          "SELECT path,first,moment,number,by,at FROM hone_number_fixes WHERE team_id=? AND film=? ORDER BY at,moment",
+          team,
+          film,
+        )
+        .toArray()
+    : [];
+
+/** Empties and queues the study of a film, which is kept under its review or its day. */
+function readFilmAgain(sql: Sql, team: string, film: string, now: number) {
+  const [study] = sql
+    .exec<{ source: string | null }>(
+      `SELECT CASE WHEN f.job IS NULL THEN 'scrimmage-'||s.local_date ELSE f.film END source
+        FROM hone_path_films f LEFT JOIN hone_scrimmages s ON s.team_id=f.team_id AND ${recording("s")}=f.recording
+        WHERE f.team_id=? AND f.film=?`,
       team,
       film,
     )
     .toArray();
+  if (study?.source) readStudyAgain(sql, team, study.source, now);
+}
+
+/**
+ * Somebody may have been left out, or be back. A change by hand put what was counted of them under another number, which
+ * no mark covers, so every film with a change is studied again.
+ */
+export function readFixedAgain(sql: Sql, now: number) {
+  if (!hasFixes(sql)) return;
+  for (const { team, film } of sql
+    .exec<{ team: string; film: string }>(
+      "SELECT DISTINCT team_id team,film FROM hone_number_fixes",
+    )
+    .toArray())
+    readFilmAgain(sql, team, film, now);
+}
 
 export function putFix(sql: Sql, team: string, film: string, fix: Fix) {
   sql.exec(
@@ -372,9 +411,8 @@ export function writeNumbers(
     : [];
   const shut = new Set(before.map((row) => row[0]));
   const next = [...read.filter((row) => !shut.has(row[0])), ...before];
-  const fixes = old
-    ? kept(fixesOf(sql, team, film), old, { rows: next, parts })
-    : [];
+  const changes = fixesOf(sql, team, film);
+  const fixes = old ? kept(changes, old, { rows: next, parts }) : [];
   const laid = lay(next, fixes);
   // A path closed for somebody who was forgotten takes its changes with it. One closed for somebody left out keeps them.
   const lost = new Set(
@@ -399,6 +437,9 @@ export function writeNumbers(
   insert(sql, team, film, closed);
   for (const fix of fixes)
     if (!lost.has(fix.path)) putFix(sql, team, film, fix);
+  // The study counted by the changes on the set before. One that is gone now would leave it under the wrong number.
+  if (changes.length)
+    readFilmAgain(sql, team, film, Math.floor(Date.now() / 1000));
   return true;
 }
 
@@ -479,7 +520,7 @@ export function filmRevision(
 }
 
 /** Takes the numbers of forgotten players out of the table itself, in every film of a team that has a mark. */
-export function closeForgotten(sql: Sql, team: string) {
+export function closeForgotten(sql: Sql, team: string, now: number) {
   if (
     !sql
       .exec(
@@ -508,11 +549,18 @@ export function closeForgotten(sql: Sql, team: string) {
       JSON.stringify(shut),
     );
     insert(sql, team, film, shut);
-    sql.exec(
-      "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path IN (SELECT value->>0 FROM json_each(?))",
-      team,
-      film,
-      JSON.stringify(shut),
-    );
+    if (
+      hasFixes(sql) &&
+      sql
+        .exec(
+          "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path IN (SELECT value->>0 FROM json_each(?)) RETURNING path",
+          team,
+          film,
+          JSON.stringify(shut),
+        )
+        .toArray().length
+    )
+      // What was counted under the other number may be theirs: nothing of it stays to be read.
+      readFilmAgain(sql, team, film, now);
   }
 }

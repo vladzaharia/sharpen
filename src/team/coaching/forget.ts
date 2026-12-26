@@ -283,7 +283,7 @@ function markFilms(sql: Sql, people: string, now: number) {
   const sweaters = sweatersOf(sql, people);
   for (const sweater of sweaters) markForgotten(sql, sweater, now);
   const teams = new Set(sweaters.map((s) => s.team_id));
-  for (const team of teams) clearMarked(sql, team);
+  for (const team of teams) clearMarked(sql, team, now);
   return teams;
 }
 

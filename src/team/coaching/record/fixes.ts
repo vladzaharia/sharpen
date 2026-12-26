@@ -2,7 +2,7 @@
 // one answer, so nobody learns that somebody asked to be forgotten.
 import { InputError } from "../../../errors";
 import { marked } from "../forgotten";
-import { readStudyAgain } from "../study-index";
+import { readStudyAgain } from "../study-store";
 import type { CoachingActor } from "../view";
 import type { NumberRow } from "./carry";
 import { recordHead, recordPart } from "./feet";
@@ -17,6 +17,8 @@ const most = 400;
 
 type Who = Parameters<typeof recordGrant>[1] &
   Pick<CoachingActor, "userId" | "readOnly">;
+/** Who is asking, asked anew each time: a role taken away or a pause counts at once. */
+type Access = () => Who;
 type Storage = Pick<DurableObjectStorage, "sql" | "transactionSync">;
 
 /** The list: each stretch with the number that was read and the one it has now. */
@@ -32,30 +34,41 @@ const sweater = (n: unknown): n is number =>
   Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 99;
 
 /**
- * The film as this viewer is told of it. The grant is asked again after storage was read: a film withdrawn or a player
- * forgotten meanwhile counts. Nothing: not theirs to see.
+ * Reads what of the film lies in storage. What it gives back asks who is asking and the grant once more, in the same turn
+ * as what is done with the answer: a film withdrawn or a player forgotten while storage was read counts. Nothing: not
+ * theirs to see.
  */
 async function look(
   sql: SqlStorage,
   bucket: Pick<R2Bucket, "get">,
-  who: Who,
+  access: Access,
   id: string,
 ) {
-  if (!who.staff || who.admin || who.review || who.readOnly) return;
-  const first = recordGrant(sql, who, id);
+  const ask = () => {
+    const who = access();
+    if (!who.staff || who.admin || who.review || who.readOnly) return;
+    const grant = recordGrant(sql, who, id);
+    return grant && { who, grant };
+  };
+  const first = ask()?.grant.prefix;
   if (!first) return;
-  const head = await recordHead(bucket, first.prefix);
-  const paths = head && (await recordPart(bucket, first.prefix, head, "paths"));
-  const grant = recordGrant(sql, who, id);
-  if (!head || !paths || grant?.prefix !== first.prefix) return;
-  return {
-    grant,
-    sides: head.sides,
-    paths: paths as PathRow[],
-    film: filmOf(grant.prefix),
+  const head = await recordHead(bucket, first);
+  const paths = head && (await recordPart(bucket, first, head, "paths"));
+  if (!head || !paths) return;
+  return () => {
+    const now = ask();
+    if (now?.grant.prefix !== first) return;
+    return {
+      ...now,
+      sides: head.sides,
+      paths: paths as PathRow[],
+      film: filmOf(first),
+    };
   };
 }
-type Seen = NonNullable<Awaited<ReturnType<typeof look>>>;
+type Seen = NonNullable<
+  ReturnType<NonNullable<Awaited<ReturnType<typeof look>>>>
+>;
 
 /** The changes this viewer is shown: each on a stretch of ours that is open now, with the row as it was read. */
 function listed(sql: SqlStorage, team: string, seen: Seen) {
@@ -92,13 +105,13 @@ function listed(sql: SqlStorage, team: string, seen: Seen) {
 export async function numberFixes(
   sql: SqlStorage,
   bucket: Pick<R2Bucket, "get">,
-  who: Who,
+  access: Access,
   id: string,
 ): Promise<Changes | undefined> {
-  const seen = await look(sql, bucket, who, id);
+  const seen = (await look(sql, bucket, access, id))?.();
   return (
     seen &&
-    listed(sql, who.teamId, seen)
+    listed(sql, seen.who.teamId, seen)
       .map(({ fix, row }) => ({
         at: fix.moment / RATE,
         path: fix.path,
@@ -116,25 +129,37 @@ export async function numberFixes(
 export async function changeNumber(
   storage: Storage,
   bucket: Pick<R2Bucket, "get">,
-  who: Who,
+  access: Access,
   id: string,
-  { path, at, was, number, undo }: Record<string, unknown>,
+  body: Record<string, unknown>,
 ): Promise<Changed | undefined> {
   const { sql } = storage;
-  const seen = await look(sql, bucket, who, id);
-  if (!seen) return;
-  const { grant, sides, paths, film } = seen;
+  const ask = await look(sql, bucket, access, id);
+  if (!ask) return;
+  return storage.transactionSync(() => {
+    const seen = ask();
+    return seen && change(sql, seen, id, body);
+  });
+}
+
+/** The whole change, inside one transaction with the grant it goes by. */
+function change(
+  sql: SqlStorage,
+  seen: Seen,
+  id: string,
+  { path, at, was, number, undo }: Record<string, unknown>,
+): Changed {
+  const { who, grant, sides, paths, film } = seen;
   if (typeof at !== "number" || !Number.isFinite(at) || at < 0)
     throw new InputError(refused);
   const m = Math.floor(at * RATE + 0.5);
   const then = (row: NumberRow) => row[5] <= m && m <= row[6];
   const here = (row: NumberRow) => row[0] === path && then(row);
   const changed = listed(sql, who.teamId, seen).find(({ row }) => here(row));
-  const save = (write: () => void) =>
-    storage.transactionSync(() => {
-      write();
-      readStudyAgain(sql, who.teamId, id, who.now);
-    });
+  const save = (write: () => void) => {
+    write();
+    readStudyAgain(sql, who.teamId, id, who.now);
+  };
   const drop = (on: number, first: number) =>
     sql.exec(
       "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path=? AND first=?",
