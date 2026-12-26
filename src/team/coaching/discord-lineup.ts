@@ -1,4 +1,5 @@
 import { counted, OPEN_LINEUP } from "../../copy";
+import { PAGE_TEXT } from "../../discord/parts";
 import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
@@ -254,17 +255,17 @@ export function lineup(c: Training) {
     ...draft.tradeoffs.slice(0, 2).map(escapeMarkdown),
   ];
   const evidence = enhanced ? review(c, draft, names) : undefined;
-  // The message stops at 3,800 characters. Reserve each complete result
+  // The page stops at PAGE_TEXT. Reserve each complete result
   // before expanding group names or adding the per-line summaries.
   const details = evidence?.lines ?? [];
   let room =
-    3800 -
+    PAGE_TEXT -
     [
-      `## ${heading}`,
       escapeMarkdown(c.data.name),
       ...lines,
       ...notes,
       ...details.map((d) => d.brief),
+      "",
     ].join("\n").length;
   let full = evidence?.full;
   for (const { text, brief } of details) {

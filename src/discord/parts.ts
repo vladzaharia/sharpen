@@ -431,8 +431,10 @@ export const rowsOfFour = (given: MessageRows): Row[] =>
     }
     return kept;
   });
+/** The text of lines that one message takes, each with its break. */
+export const PAGE_TEXT = 3600;
 /** The lines that fit in one message, and how many did not. */
-export const fitted = (lines: readonly string[], most = 3600) => {
+export const fitted = (lines: readonly string[], most = PAGE_TEXT) => {
   let length = 0;
   const kept = lines.filter((line) => {
     length += line.length + 1;
