@@ -15,6 +15,7 @@ extension GameActivity {
         var roll: Roll?
         var teamTask: TeamTask?
         var hasLineup: Bool?
+        var facts: Facts?
     }
 
     struct ContentState: Codable, Hashable, Sendable {
@@ -60,8 +61,28 @@ extension GameActivity {
             }
             // Only the presence of a published lineup reaches the Lock Screen.
             trip.rinkChanged = change.rinkChanged
+            trip.facts = original.facts
+            if change.rinkChanged { trip.facts?.newRink = change.facts?.rink }
             return trip
         }
+        // The club's facts are the whole truth when it sends them. The rink, the
+        // skates and the next game stay as the phone filled them.
+        var facts = original.facts
+        if let pushed = change.facts {
+            facts = facts ?? Facts()
+            facts?.opponent = pushed.opponent
+            facts?.jersey = pushed.jersey
+            // A push carries numbered rooms only, so a room known by name stays.
+            let named = original.facts?.room.flatMap { $0.hasPrefix("Locker room") ? nil : $0 }
+            facts?.room = pushed.room ?? (change.rinkChanged ? nil : named)
+            facts?.beer = pushed.beer
+            facts?.result = pushed.result
+        }
+        if change.rinkChanged {
+            if change.facts == nil { facts?.room = nil }
+            facts?.newRink = change.facts?.rink
+        }
+        trip.facts = facts
         // A drive to a different rink requires a new estimate from the player.
         guard !change.rinkChanged else {
             trip.rinkChanged = true

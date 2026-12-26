@@ -9,8 +9,14 @@ struct OpenTripShortcut: LiveActivityIntent {
     @available(iOS 26.0, *)
     static var supportedModes: IntentModes { .foreground(.immediate) }
     @Parameter(title: "Game") var key: String
+    /// A round button's place on the card, counted from the right. Without one
+    /// this is the moment's own action.
+    @Parameter(title: "Place") var place: Int?
     init() {}
-    init(key: String) { self.key = key }
+    init(key: String, place: Int? = nil) {
+        self.key = key
+        self.place = place
+    }
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -19,8 +25,14 @@ struct OpenTripShortcut: LiveActivityIntent {
             guard let card = PhoneStore.current.card(at: now),
                 let live = GameGlances.liveTrip(key: key),
                 let plan = card.schedule.plans.first(where: { card.schedule.key($0.id) == key }),
-                let action = card.schedule.currentTrip(key: key, now: card.time(at: now), live: live)?.shortcut
+                let trip = card.schedule.currentTrip(key: key, now: card.time(at: now), live: live),
+                var action = trip.shortcut
             else { throw GameLookupError.empty }
+            // An empty place opens the game, as the card around it does.
+            if let place {
+                let signs = Array(trip.liveSigns.reversed())
+                action = signs.indices.contains(place) ? signs[place] : .game
+            }
             if action == .directions,
                 await RinkSelections.shared.open(plan, scope: card.schedule.scope)
             {
