@@ -32,7 +32,7 @@ function cut(floor: number, height: number, rise: number) {
     ...document.querySelectorAll<HTMLElement>("main :is(button, a[href])"),
   ].some((node) => {
     const rect = node.getBoundingClientRect();
-    if (!rect.width || rect.width > innerWidth / 2) return false;
+    if (!rect.width || rect.width > innerWidth * 0.75) return false;
     const edge = level - rise * (rect.right / innerWidth);
     return rect.bottom > edge + 1 && rect.bottom <= level + 8;
   });

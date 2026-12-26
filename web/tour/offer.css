@@ -44,9 +44,11 @@
     overflow-wrap: break-word;
   }
   .tour-offer__acts {
-    flex: none;
+    flex: 0 1 auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 2px;
   }
   .tour-offer__act {
@@ -107,6 +109,24 @@
   @media (max-width: 389px) {
     .tour-offer[data-wide] .tour-offer__sign {
       display: none;
+    }
+    .tour-offer[data-wide] .tour-offer__acts {
+      gap: 2px;
+    }
+    .tour-offer[data-wide] .tour-offer__act {
+      padding-inline: 8px;
+    }
+  }
+
+  @media (max-width: 339px) {
+    .tour-offer[data-wide] .tour-offer__in {
+      padding-inline: 14px 8px;
+    }
+    .tour-offer[data-wide] .tour-offer__acts {
+      gap: 0;
+    }
+    .tour-offer[data-wide] .tour-offer__act {
+      padding-inline: 4px;
     }
   }
 
