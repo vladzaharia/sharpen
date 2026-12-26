@@ -1,4 +1,20 @@
 /* The eight places of a mailed code, as sweater numbers: on the sign-in pages and at Home's side. */
+@layer features {
+  /* An address stays on one line and shortens with an ellipsis. */
+  .address-line {
+    display: flex;
+    min-inline-size: 0;
+    contain: inline-size;
+    white-space: pre;
+  }
+  .address-line > bdi {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 .auth-code {
   --gap: 7px;
   display: block;

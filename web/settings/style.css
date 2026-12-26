@@ -117,3 +117,15 @@
     }
   }
 }
+
+@layer features {
+  .zone-field {
+    grid-column: 1 / -1;
+  }
+  /* With three or more columns the time zone shares the cancel cutoff row. */
+  @container (min-width: 32rem) {
+    .zone-field {
+      grid-column: span 2;
+    }
+  }
+}

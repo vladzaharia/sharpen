@@ -1,0 +1,16 @@
+@layer features {
+  .slot-number {
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .reservation-row > .badge {
+    justify-self: end;
+    white-space: nowrap;
+  }
+  @container (max-width: 34rem) {
+    .reservation-row > .badge {
+      grid-column: 3;
+      grid-row: 1;
+    }
+  }
+}
