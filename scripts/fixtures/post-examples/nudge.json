@@ -8,8 +8,12 @@
         "text": "### Ice Owls: 1 game to answer"
       },
       {
-        "type": "text",
-        "text": "**Thu 9:30 PM vs Northshore**\nRink 2, 5 in"
+        "type": "section",
+        "text": "**Thu 9:30 PM vs Northshore**\nRink 2, 5 in",
+        "image": {
+          "src": "/team-logos/100000000000000001.png",
+          "alt": "Northshore"
+        }
       },
       {
         "type": "buttons",
