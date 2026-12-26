@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
 import { namesOf, numbersOf, spellingsOf } from "../people/facts";
+import { isHiddenPlayer, leaguePrint, showLinkedPlayer } from "./league/hidden";
 import type { PersonFacts } from "./list-people";
 
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
@@ -18,6 +19,7 @@ import {
   isStrongMatch,
   NAME_CLAIM,
   nameScore,
+  numbersToPick,
   playerTarget,
   type RosterRow,
   teamMembership,
@@ -197,6 +199,7 @@ export function playersView(
     const target = playerTarget(row.provider, row.league_ref, row.player_ref);
     onRoster.set(target, [...(onRoster.get(target) ?? []), row]);
   }
+  const print = leaguePrint(sql);
   const leaguePlayer = (target: string): LeaguePlayer => {
     // A player on two rosters carries the caller's own team.
     const rows = onRoster.get(target) ?? [];
@@ -236,8 +239,13 @@ export function playersView(
       .toArray()[0];
     return {
       ref: target,
-      name: last?.name ?? "",
-      number: last?.roster_number ?? "",
+      ...print(
+        ref.provider,
+        ref.league,
+        ref.player,
+        last?.name ?? "",
+        last?.roster_number ?? "",
+      ),
       teamId: null,
       leagueTeam: last?.league_team ?? null,
       url:
@@ -579,6 +587,7 @@ export function playersView(
   const shownTargets = new Set(
     rows.flatMap((row) => row.suggestions.map((s) => s.ref)),
   );
+  const numberOf = numbersToPick(sql);
   for (const [target, rowsOf] of onRoster) {
     if (holderOf.has(target) || shownTargets.has(target)) continue;
     const first = rowsOf[0] as RosterRow;
@@ -587,6 +596,7 @@ export function playersView(
     const own = rowsOf.find((r) => mine.has(r.team_id));
     const player = {
       ...leaguePlayer(target),
+      number: numberOf(!who.access.manager && own ? own : first),
       ...(!who.access.manager && own
         ? { teamId: own.team_id, leagueTeam: own.league_team }
         : {}),
@@ -595,7 +605,7 @@ export function playersView(
       key: `league:${target}`,
       personId: null,
       name: first.name,
-      number: first.roster_number,
+      number: first.roster_number || player.number,
       discord: null,
       links: [{ ...player, conflict: null }],
       suggestions: [],
@@ -1066,7 +1076,9 @@ export function applyPlayerAction(
     const row = currentRoster(sql).find(
       (r) => playerTarget(r.provider, r.league_ref, r.player_ref) === target,
     );
-    if (!row) throw new InputError("That league player is not on a roster.");
+    // A league record left out is nobody to make a player of.
+    if (!row || isHiddenPlayer(sql, ref))
+      throw new InputError("That league player is not on a roster.");
     const id = crypto.randomUUID();
     sql.exec(
       "INSERT INTO people (id, name, number, origin) VALUES (?, ?, ?, 'league')",
@@ -1273,6 +1285,7 @@ export function applyPlayerAction(
           : []),
       );
       link(sql, item.personId, target, actorId, now);
+      showLinkedPlayer(sql, item.personId, leagueRef("player-league", target));
       confirmed++;
     }
     if (

@@ -3,6 +3,7 @@ import type { Core, ProfileSection } from "../core/module";
 import { press } from "../discord/parts";
 import { escapeMarkdown } from "../discord-layout";
 import { jerseyEmoji, textEmoji } from "../emojis";
+import { leaguePrint } from "./league/hidden";
 import { currentRoster, playerTarget, type RosterRow } from "./league/matching";
 import { leagueName, playerPage } from "./players";
 
@@ -144,7 +145,14 @@ export function linkSection(core: Core, personId: string): ProfileSection {
           link.player_ref,
         )
         .toArray()[0];
-      const name = row?.name ?? player?.name ?? "";
+      const name =
+        row?.name ??
+        leaguePrint(sql)(
+          link.provider,
+          link.league_ref,
+          link.player_ref,
+          player?.name ?? "",
+        ).name;
       if (!name) continue;
       lines.push(
         `${textEmoji("link_linked")} **League:** ${escapeMarkdown(name)}, ${leagueName(link.provider)}`,

@@ -7,13 +7,18 @@ import {
   JOIN_ROSTER_REFUSAL,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { confirm } from "../core/links";
+import { confirm, leagueRef } from "../core/links";
 import type { Core } from "../core/module";
 import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
 import type { Message } from "../protocol";
 import { currentCa } from "./alerts";
-import { currentRoster, teamMembership } from "./league/matching";
+import { showLinkedPlayer } from "./league/hidden";
+import {
+  currentRoster,
+  numbersToPick,
+  teamMembership,
+} from "./league/matching";
 import { personOf } from "./positions";
 
 type Sql = SqlStorage;
@@ -440,8 +445,9 @@ export function askerFace(sql: Sql, personId: string) {
 }
 
 /** Roster entries of a team that belong to nobody. Only a manager is offered one. */
-const freeEntries = (sql: Sql, teamId: string) =>
-  currentRoster(sql)
+const freeEntries = (sql: Sql, teamId: string) => {
+  const numberOf = numbersToPick(sql);
+  return currentRoster(sql)
     .filter(
       (r) =>
         r.team_id === teamId &&
@@ -457,8 +463,9 @@ const freeEntries = (sql: Sql, teamId: string) =>
     .map((r) => ({
       ref: `${r.provider}:${r.league_ref}:${r.player_ref}`,
       name: r.name,
-      number: r.roster_number,
+      number: numberOf(r),
     }));
+};
 
 /** The open requests a caller may answer. `teamId` narrows them to one team. */
 export function openRequests(
@@ -532,6 +539,11 @@ export function answerJoin(
     )
       throw new InputError(JOIN_ROSTER_REFUSAL);
     confirm(sql, "player-league", row.person_id, String(roster), who.actorId);
+    showLinkedPlayer(
+      sql,
+      row.person_id,
+      leagueRef("player-league", String(roster)),
+    );
   }
   end(
     sql,

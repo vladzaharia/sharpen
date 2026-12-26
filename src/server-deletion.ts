@@ -142,6 +142,24 @@ function valuesOf(sql: Sql, columns: readonly string[]) {
   return found;
 }
 
+/** Every equipment pool this server has used. */
+export function poolsOf(
+  { kv, sql }: DurableObjectStorage,
+  serverId: string,
+): string[] {
+  const link = kv.get<{ from: string; to: string }>("equipment-link");
+  return [
+    ...new Set([
+      `private:${serverId}`,
+      kv.get<string>("equipment-pool"),
+      kv.get<string>("private-equipment-pool"),
+      link?.from,
+      link?.to,
+      ...valuesOf(sql, ["pool_id"]),
+    ]),
+  ].filter((pool): pool is string => !!pool);
+}
+
 /** Every team the store has ever named, also one removed long ago. */
 export function teamIdsOf(sql: Sql) {
   const ids = valuesOf(sql, ["team_id"]);
@@ -247,25 +265,13 @@ const RUN: Record<Exclude<Step, "store">, (work: Work) => Promise<boolean>> = {
     if (!(await freeLogos())) throw new Error("Emojis remain");
     return true;
   },
-  async equipment({ storage: { kv, sql }, env, serverId }) {
-    const link = kv.get<{ from: string; to: string }>("equipment-link");
-    const pools = new Set([
-      `private:${serverId}`,
-      kv.get<string>("equipment-pool"),
-      kv.get<string>("private-equipment-pool"),
-      link?.from,
-      link?.to,
-      ...valuesOf(sql, ["pool_id"]),
-    ]);
+  async equipment({ storage, env, serverId }) {
+    const { sql } = storage;
     const people = [
       ...valuesOf(sql, ["discord_id", "actor_id", "user_id"]),
     ].filter(isSnowflake);
-    for (const pool of pools)
-      if (pool)
-        await env.EQUIPMENT_POOLS.getByName(pool).leaveForGood(
-          serverId,
-          people,
-        );
+    for (const pool of poolsOf(storage, serverId))
+      await env.EQUIPMENT_POOLS.getByName(pool).leaveForGood(serverId, people);
     return true;
   },
   async feeds({ env, serverId }) {
