@@ -512,6 +512,26 @@ function askPerson(
   );
 }
 
+/** The day's limit over all servers: passed over as for this server's own, and the ask goes on. */
+export function passOver(
+  sql: Sql,
+  noticeId: string,
+  now: number,
+  quiet: Quiet,
+) {
+  const askId = noticeId.slice(4, 40);
+  const ask = askRow(sql, askId);
+  if (!ask) return;
+  sql.exec(
+    `UPDATE sub_ask_people SET state = 'expired', asked_at = NULL, until = NULL
+     WHERE ask_id = ? AND state = 'asked' AND person_id IN (SELECT person_id FROM sub_ask_sends WHERE notice_id = ?)`,
+    askId,
+    noticeId,
+  );
+  dropNotices(sql, noticeId);
+  if (ask.state === "asking") advanceAsk(sql, ask, now, quiet);
+}
+
 /** Moves one ask on at `now`: ends it at the stop, expires a step that ran out, and asks whoever is next. */
 function advanceAsk(sql: Sql, ask: AskRow, now: number, quiet: Quiet) {
   const game = gameRow(sql, ask.game_id);

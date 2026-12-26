@@ -80,6 +80,7 @@ import {
   USE_LEAGUE,
   WALK_IN,
   WALK_IN_CHANGED,
+  YES_ELSEWHERE,
 } from "./copy";
 import {
   type Access,
@@ -514,6 +515,16 @@ import {
   forgetTeamThreads,
 } from "./team/alerts";
 import { dismissAnnouncement } from "./team/announcements";
+import {
+  askSent,
+  claimsWake,
+  claimYes,
+  countAsk,
+  emptyLedgers,
+  pressOver,
+  releaseClaims,
+  settleClaims,
+} from "./team/ask-claims";
 import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
 import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
@@ -579,8 +590,10 @@ import { dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { memberEvent } from "./team/event-answers";
 import { ianaZone } from "./team/league/zone";
+import { refusedPresses } from "./team/refused-presses";
 import { levelSends } from "./team/reminders";
 import { lineupSettings } from "./team/smartmatch/method";
+import { passOver } from "./team/sub-asks";
 import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
 import {
@@ -1362,6 +1375,7 @@ export class Workshop extends DurableObject<Env> {
       this.ctx.storage.kv.put("deletion-floor", now);
     }
     joins.endAllJoins(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+    await releaseClaims(this.ctx.storage, this.ledgers);
     await this.schedule();
   }
   /** Gives a departed server's emojis back to the shared application, or makes them again once it returns. */
@@ -1435,6 +1449,8 @@ export class Workshop extends DurableObject<Env> {
       const state = storeMayGo(id.name, storage.kv);
       if (this.review || !state) return false;
       try {
+        // The claim ids are only here: released before the store goes.
+        await releaseClaims(storage, this.env);
         await storage.deleteAll();
         await storage.sync();
       } catch (error) {
@@ -2063,6 +2079,7 @@ export class Workshop extends DurableObject<Env> {
     if (outcome === "busy") return false;
     await withdrawInterest(this.leagueCore());
     await this.tellRinks();
+    await releaseClaims(this.ctx.storage, this.ledgers);
     await this.schedule();
     return true;
   }
@@ -2127,6 +2144,10 @@ export class Workshop extends DurableObject<Env> {
     return look;
   }
   /** An operator's deletion on request: the person's lineup ratings, pair scores and film links go and they count as having no stats from now on. */
+  /** A deleted account: the ledgers of its Discord accounts are emptied. */
+  async forgetAsks(discordIds: string[]) {
+    await emptyLedgers(this.ctx.storage, this.ledgers, discordIds);
+  }
   async platformForget(personId: string, operatorId: string, shown: Shown) {
     this.leaveOutRefusal();
     if (typeof personId !== "string" || !personId)
@@ -2137,6 +2158,7 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError("Player not found.");
     const guildId = this.serverId();
+    const discordIds: string[] = [];
     // The deletion runs first; the audit row records only one that happened, naming the person by id.
     const outcome = this.ctx.storage.transactionSync(() => {
       // Compared and cleared in one turn: nothing can change in between.
@@ -2147,6 +2169,11 @@ export class Workshop extends DurableObject<Env> {
         return "changed";
       const now = Math.floor(Date.now() / 1000);
       for (const id of samePerson(sql, personId)) {
+        for (const row of sql.exec<{ discord_id: string }>(
+          "SELECT discord_id FROM profiles WHERE person_id = ? AND discord_id IS NOT NULL",
+          id,
+        ))
+          discordIds.push(row.discord_id);
         forgetKeptFor(this.leagueCore(), id);
         if (!forgetLineupRows(sql, id, now)) return "none";
       }
@@ -2155,6 +2182,7 @@ export class Workshop extends DurableObject<Env> {
     });
     if (outcome === "none") throw new InputError("Nothing to forget here.");
     if (outcome !== "done") return { refused: outcome };
+    await emptyLedgers(this.ctx.storage, this.ledgers, discordIds);
     // Their files leave in the alarm, even when the audit row fails.
     await this.schedule();
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
@@ -3730,6 +3758,20 @@ export class Workshop extends DurableObject<Env> {
         action.action === "reserve" && this.serverIdOrNull() && !replayed
           ? await this.visibleChannelsIn(this.serverId(), actor)
           : new Set<string>();
+      const yes =
+        action.action === "sub-reply" && action.reply === "accept" && !replayed
+          ? action.askId
+          : undefined;
+      if (
+        yes &&
+        (await claimYes(this.ctx.storage, this.ledgers, {
+          askId: yes,
+          discordId: actor.id,
+          press: requestId,
+          now: Math.floor(Date.now() / 1000),
+        }))
+      )
+        throw new InputError(YES_ELSEWHERE);
       const stored = runMutation(
         this.ctx.storage,
         "mutations",
@@ -3793,6 +3835,7 @@ export class Workshop extends DurableObject<Env> {
           ),
         };
       }
+      if (yes) pressOver(this.ctx.storage, yes, actor.id);
       await this.schedule();
       return { result };
     } catch (error) {
@@ -7359,6 +7402,23 @@ export class Workshop extends DurableObject<Env> {
                 : noticeSaid(this.ctx.storage, notice.id),
             )
           : notice.id.slice(-25);
+        // Asked too often today over all servers: passed over, like this server's own limit.
+        const asked = Math.floor(Date.now() / 1000);
+        if (
+          notice.team &&
+          !(await countAsk(
+            this.ctx.storage,
+            this.ledgers,
+            notice.id,
+            notice.user_id,
+            asked,
+          ))
+        ) {
+          const quiet = quietTimes(this.leagueCore());
+          if (quiet) passOver(sql, notice.id, asked, quiet);
+          drop();
+          continue;
+        }
         // While the picture was drawn or the channel made, a player can answer,
         // turn messages off or leave the team, a sender can be blocked, a game
         // can move or the rink can post an official locker room.
@@ -7411,6 +7471,7 @@ export class Workshop extends DurableObject<Env> {
           enforce_nonce: true,
         });
         dropSentNotice(this.ctx.storage, notice.id, queued);
+        askSent(this.ctx.storage, notice.id);
         if (sent?.id && channelId)
           notice.module.noticeSent?.(
             { storage: this.ctx.storage },
@@ -7822,6 +7883,20 @@ export class Workshop extends DurableObject<Env> {
       )
         ? await this.visibleChannelsIn(guildId, actor)
         : undefined;
+    // The person's own yes takes the hour first; the ask is read again when it is written.
+    const askId = /^tm:dm:\d+:([0-9a-f-]{36}):sub-accept$/.exec(
+      String(interaction.data?.custom_id),
+    )?.[1];
+    if (
+      askId &&
+      (await claimYes(this.ctx.storage, this.ledgers, {
+        askId,
+        discordId: actor.id,
+        press: interaction.id,
+        now: Math.floor(Date.now() / 1000),
+      }))
+    )
+      refusedPresses.add(interaction);
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
@@ -7866,6 +7941,7 @@ export class Workshop extends DurableObject<Env> {
         ),
       );
     }
+    if (askId) pressOver(this.ctx.storage, askId, actor.id);
     await this.schedule();
     return response;
   }
@@ -12220,6 +12296,7 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    await settleClaims(this.ctx.storage, this.ledgers);
     // Finish committed deletions even after a pause or Teams switch-off.
     if (!this.review)
       await drainReplayCleanup(
@@ -13791,6 +13868,11 @@ export class Workshop extends DurableObject<Env> {
     const next = oldMessagesWake(this.ctx.storage.sql);
     return next === null ? [] : [Math.max(now + 100, next)];
   }
+  /** The ledgers of asks across servers; a review server has none. */
+  private get ledgers() {
+    return this.review ? undefined : this.env;
+  }
+
   private async schedule(): Promise<void> {
     if (this.review) return;
     const cleanup = this.serverIdOrNull()
@@ -13807,6 +13889,7 @@ export class Workshop extends DurableObject<Env> {
         ...this.oldTripsDue(Date.now()),
         ...this.oldMarksDue(Date.now()),
         ...this.oldMessagesDue(Date.now()),
+        ...claimsWake(this.ctx.storage, this.ledgers, Date.now()),
       );
       if (wake.length)
         return this.ctx.storage.setAlarm(
@@ -13821,6 +13904,7 @@ export class Workshop extends DurableObject<Env> {
       ...this.oldTripsDue(now),
       ...this.oldMarksDue(now),
       ...this.oldMessagesDue(now),
+      ...claimsWake(this.ctx.storage, this.ledgers, now),
     ];
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
     if (this.serverIdOrNull() && !this.teamOff()) {

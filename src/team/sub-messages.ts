@@ -1,5 +1,6 @@
 /** What one person asked to sub reads: the request, and what became of it. The same message throughout. */
 
+import { YES_ELSEWHERE } from "../copy";
 import { gameDateTime } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
@@ -17,6 +18,7 @@ import { gamePicture, yoursPicture } from "../pictures/game";
 import type { GameSpec } from "../pictures/spec";
 import type { Message } from "../protocol";
 import { cannotContact } from "./contact";
+import { tableExists } from "./games";
 import { teamMembership } from "./league/matching";
 import { meId } from "./my-games";
 import { effectiveRank, type RankRoles } from "./ranks";
@@ -214,6 +216,25 @@ export function askView(
         press("cant", dmId(guildId, ask.id, "sub-decline"), {
           label: `Can't ${team}`,
         }),
+      ],
+    });
+  // A yes elsewhere at this hour: said here, and the next press says yes all the same.
+  if (
+    tableExists(sql, "sub_ask_claims") &&
+    sql
+      .exec(
+        "SELECT 1 FROM sub_ask_claims c JOIN profiles r ON r.discord_id = c.discord_id WHERE c.ask_id = ? AND r.person_id = ? AND c.state = 'clash'",
+        ask.id,
+        personId,
+      )
+      .toArray().length
+  )
+    return sentence({
+      say: `${name(team)}: ${YES_ELSEWHERE.charAt(0).toLowerCase()}${YES_ELSEWHERE.slice(1)}`,
+      note: listed,
+      buttons: [
+        press("mein", dmId(guildId, ask.id, "sub-accept")),
+        press("cant", dmId(guildId, ask.id, "sub-decline")),
       ],
     });
   const others = sql

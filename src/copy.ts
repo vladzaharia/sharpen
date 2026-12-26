@@ -2556,3 +2556,6 @@ export const LEAGUE_ANSWERED = "The league's changes";
 /** A forum channel, where it is picked. */
 export const FORUM_KIND = "Forum";
 export const FORUM_POSTS = "Each game gets its own post";
+
+/** Another server's game at the same hour. Never which. */
+export const YES_ELSEWHERE = "You said yes to another game then";

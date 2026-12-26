@@ -1,3 +1,6 @@
+import { env } from "cloudflare:workers";
+import type { AskLedger } from "../../src/ask-ledger";
+import { asked } from "./01-asks";
 import type { Bench } from "./bench";
 import { stored } from "./bench";
 import {
@@ -46,7 +49,37 @@ const moveTo = (at: string) => (b: Bench) =>
     );
   });
 
+/** The hour of the asked game, said yes to on another server. */
+const elsewhere = async (b: Bench) => {
+  const hour = await b.inServer((_, sql) =>
+    sql
+      .exec<{ discord_id: string; starts_at: number; ends_at: number }>(
+        "SELECT p.discord_id, g.starts_at, g.ends_at FROM profiles p, games g WHERE p.person_id = 'Gaffney' AND g.id = 'northshore'",
+      )
+      .one(),
+  );
+  const ledgers =
+    env.ASK_LEDGERS as unknown as DurableObjectNamespace<AskLedger>;
+  await ledgers
+    .getByName(hour.discord_id)
+    .claim("other", hour.starts_at, hour.ends_at);
+};
+const sub = asked("Gaffney", "goalie");
+
 const scenes: Scene[] = [
+  {
+    page: "02",
+    title: "Another club, the same evening",
+    ...stored(sub, async (b) => b.out.findLast((o) => o.reader === "Gaffney")),
+  },
+  {
+    page: "02",
+    title: "A yes settles the evening",
+    ...stored(sub, async (b) => {
+      await elsewhere(b);
+      return b.press("I'm in", "Gaffney");
+    }),
+  },
   {
     page: "02",
     title: "The nearest thing, with its answer",

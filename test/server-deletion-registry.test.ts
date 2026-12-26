@@ -56,6 +56,8 @@ const PLACES: Record<string, Record<string, string>> = {
     game_teams: "rows deleted",
     team_lookups: "id cleared",
   },
+  // Known by a person's Discord id; keeps no server.
+  AskLedger: {},
   // Known by the job's name; stopped, and released by the coordinator.
   HoneRunner: {},
   HoneCoordinator: {},
@@ -93,6 +95,7 @@ it("names every table that holds a server's id", async () => {
     EquipmentPool: env.EQUIPMENT_POOLS.getByName("registry"),
     LeagueFeed: env.LEAGUE_FEEDS.getByName("daysmart"),
     RinkFeed: env.RINK_FEEDS.getByName("registry"),
+    AskLedger: env.ASK_LEDGERS.getByName("registry"),
     HoneRunner: env.HONE_RUNNERS.getByName("registry"),
     HoneCoordinator: env.HONE_COORDINATOR.getByName("registry"),
   };
