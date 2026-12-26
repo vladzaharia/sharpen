@@ -928,7 +928,7 @@ describe("what a stop forgets and hands on (3.3)", () => {
     const t = await begin();
     await t.settle(SOON);
     await shop((sql) => {
-      sql.exec("INSERT INTO people (id, name) VALUES ('p9', 'Skater')");
+      sql.exec("INSERT INTO people (id, name) VALUES ('p9', 'Reed')");
       sql.exec(
         "INSERT INTO suspensions (id, person_id, provider, league_ref, team_id, source, league_key, state, on_date, games, entered_by, created_at) VALUES ('s9', 'p9', 'khl', '9941', 't1', 'league', 'k9', 'active', '2030-01-01', 2, 'test', 0)",
       );
