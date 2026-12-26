@@ -6,7 +6,10 @@ import { creditBalance } from "../src/credits/ledger";
 import type { Env } from "../src/env";
 import { admit, admitGame } from "../src/team/coaching/admission";
 import { autoFilmWake, runAutoFilm } from "../src/team/coaching/auto-film";
-import { emptyUsage } from "../src/team/coaching/budget-pricing";
+import {
+  emptyUsage,
+  likelyRinkFilmMinutes,
+} from "../src/team/coaching/budget-pricing";
 import { deliverReserved, lifecycle } from "../src/team/coaching/jobs";
 import type { Runtime } from "../src/team/coaching/resources";
 import type { RunRequest } from "../src/team/coaching/video-api";
@@ -21,7 +24,7 @@ import { useTeamModule } from "./team-stub";
 const now = Date.UTC(2030, 0, 20, 12) / 1000;
 const HOUR = 3600;
 // The longest game that is ordered by itself.
-const GAME = 40 * 60;
+const GAME = likelyRinkFilmMinutes * 60;
 const runtime: Runtime = {
   HONE_PROCESSING: "on",
   HONE_VIDEO_POLICY: JSON.stringify([
@@ -448,13 +451,13 @@ it("says once that a game is too long, and asks again only when it is shorter", 
       sql.exec("UPDATE games SET starts_at=ends_at-?", minutes * 60);
     sheet(sql, "a", "9");
     expect(autoFilmWake(sql, now)).toHaveLength(1);
-    length(41);
+    length(likelyRinkFilmMinutes + 1);
     expect(order(storage)).toEqual({ reason: "long" });
     expect(auto(sql)).toMatchObject([{ job: null, reason: "long" }]);
     expect(jobs(sql)).toEqual([]);
     expect(spent(sql)).toBe(0);
     expect(autoFilmWake(sql, now)).toEqual([]);
-    length(40);
+    length(likelyRinkFilmMinutes);
     expect(autoFilmWake(sql, now)).toHaveLength(1);
     expect(order(storage, now + 7 * HOUR)?.dispatch).toBeDefined();
   }));
@@ -1230,7 +1233,7 @@ it("orders the copy once the first order failed unpaid", () =>
 it("orders both of two games that only touch, and of two sheets", () =>
   run((storage) => {
     const { sql } = storage;
-    copyGame(sql, "next", "starts_at=ends_at,ends_at=ends_at+2400");
+    copyGame(sql, "next", "starts_at=ends_at,ends_at=ends_at+1200");
     copyGame(sql, "beside", "rink='Sno-King Renton Small Ice'");
     for (const id of ["game", "next", "beside"])
       expect(orderFor(storage, id)).toHaveProperty("dispatch");

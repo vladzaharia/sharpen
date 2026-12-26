@@ -388,7 +388,7 @@ def _mux(
             str(available),
             str(path),
         ],
-        60 + ceil((3 if _shrinks(source) else 2) * (stop - pts[0]) * source.time_base),
+        60 + ceil((5 if _shrinks(source) else 4) * (stop - pts[0]) * source.time_base),
     )
     require(0 < path.stat().st_size <= available, "input_limit")
     actual = probe(
