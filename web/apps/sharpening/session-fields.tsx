@@ -1,7 +1,6 @@
 import { DateField } from "../../../packages/ui/src";
-import { zoneLabel } from "../../team/format";
+import { fieldZone } from "../../team/format";
 import { Field, Options } from "../../ui";
-import { isDay } from "./plan-model";
 
 /** The day and the hour of a session. One that is not set yet looks empty. */
 export function WhenFields({
@@ -27,7 +26,7 @@ export function WhenFields({
     <>
       <div className="grind-sessions__field" data-blank={!date || undefined}>
         <DateField
-          label="Day"
+          label="Date"
           name="date"
           value={date}
           onValueChange={onDate}
@@ -38,7 +37,8 @@ export function WhenFields({
       </div>
       <div className="grind-sessions__field" data-blank={!time || undefined}>
         <DateField
-          label={`Time ${zoneLabel(zone, isDay(date) ? date : undefined)}`}
+          label="Time"
+          suffix={fieldZone(zone, date)}
           name="time"
           type="time"
           value={time}

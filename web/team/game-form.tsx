@@ -5,7 +5,7 @@ import { dayOfDate, today } from "../../src/core/game-clock";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../../src/team/limits";
 import { Crest, clubCrest } from "../brand";
 import { Button, Field, Form, Notice, SelectField } from "../ui";
-import { foldChoices, wall, zoneLabel } from "./format";
+import { fieldZone, foldChoices, wall } from "./format";
 import "./game-form.css";
 
 /** The add and edit forms of a game, shared by the dashboard and Game Day; each caller owns the container, the write and the toast. */
@@ -126,7 +126,7 @@ function StartFields({
       </Field>
       <Field
         label="Time"
-        suffix={zoneLabel(timeZone)}
+        suffix={fieldZone(timeZone, date)}
         error={pick && problem?.field === "pick" ? null : problem?.message}
       >
         <input

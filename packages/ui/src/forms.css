@@ -206,6 +206,13 @@
     color: var(--muted);
     white-space: nowrap;
   }
+  /* A zone beside a time: in half a phone's width the time is still read whole. */
+  .field-control:has(> .field-suffix) > input[type="time"] {
+    padding-inline: 0.5rem 0.25rem;
+  }
+  .field-control > input[type="time"] + .field-suffix {
+    padding-inline: 0.5rem;
+  }
   .field-hint {
     margin: 0;
     color: var(--muted);

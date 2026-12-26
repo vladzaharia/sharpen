@@ -12,7 +12,7 @@ import {
 import { SYNC_NOW } from "../../../src/copy";
 import { OPPONENT_MAX, RINK_MAX } from "../../../src/team/limits";
 import { clubCrest } from "../../brand";
-import { clock } from "../../team/format";
+import { clock, fieldZone } from "../../team/format";
 import { useAddGame } from "./add-game";
 import { readFailure } from "./data";
 import { EventName, EventRest } from "./entry-event";
@@ -24,7 +24,6 @@ import {
   KindSlab,
   MinutesField,
   Pair,
-  timeLabel,
 } from "./entry-parts";
 import { type EventFormProps, safeDate, useEventForm } from "./event-form";
 import { useOnline } from "./gameday";
@@ -274,7 +273,8 @@ export function AddSheet({
                   onChange={moved("date")}
                 />
                 <TextField
-                  label={timeLabel("Time", zone, safeDate(fields.date))}
+                  label="Time"
+                  suffix={fieldZone(zone, safeDate(fields.date))}
                   type="time"
                   required
                   aria-invalid={near || undefined}

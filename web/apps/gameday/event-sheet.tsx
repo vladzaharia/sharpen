@@ -15,8 +15,8 @@ import {
 import type { TeamEvent } from "../../../src/team/events";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
+import { fieldZone } from "../../team/format";
 import { Button, Failure, Field, Form, Notice, TextField } from "../../ui";
-import { timeLabel } from "./entry-parts";
 import {
   type EventFormProps,
   fixtureLabel,
@@ -139,7 +139,8 @@ export function EventSheet(
             onChange={set("date")}
           />
           <TextField
-            label={timeLabel(EVENT_START_LABEL, zone, safeDate(fields.date))}
+            label={EVENT_START_LABEL}
+            suffix={fieldZone(zone, safeDate(fields.date))}
             error={on("start")}
             type="time"
             value={fields.start}
@@ -153,7 +154,8 @@ export function EventSheet(
             onChange={set("endDate")}
           />
           <TextField
-            label={timeLabel(EVENT_END_LABEL, zone, safeDate(fields.endDate))}
+            label={EVENT_END_LABEL}
+            suffix={fieldZone(zone, safeDate(fields.endDate))}
             error={on("end")}
             type="time"
             value={fields.end}

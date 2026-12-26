@@ -9,9 +9,9 @@ import {
 } from "../../../packages/ui/src";
 import { EVENT_NO_MESSAGE } from "../../../src/copy";
 import type { TeamEvent } from "../../../src/team/events";
-import { plural } from "../../team/format";
+import { fieldZone, plural } from "../../team/format";
 import { EventName, EventRest } from "./entry-event";
-import { EntrySheet, Pair, timeLabel } from "./entry-parts";
+import { EntrySheet, Pair } from "./entry-parts";
 import { type EventFormProps, safeDate, useEventForm } from "./event-form";
 import type { ListedEvent, Saved } from "./event-model";
 
@@ -55,7 +55,8 @@ export function ChangeEvent(props: EventFormProps) {
             onChange={set("date")}
           />
           <TextField
-            label={timeLabel("Time", zone, safeDate(fields.date))}
+            label="Time"
+            suffix={fieldZone(zone, safeDate(fields.date))}
             error={on("start")}
             type="time"
             required

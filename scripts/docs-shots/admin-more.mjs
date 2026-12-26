@@ -162,9 +162,9 @@ const sidePhoto = (_, kind) => ({ selector: side(kind), pad: 0 });
 const schedule = async (p) => {
   const field = (name) => p.getByRole("textbox", { name, exact: true });
   await field("Name players see").fill("Winter skills");
-  await field("Day").fill("2026-12-22");
-  await field("Time PT").fill("18:00");
-  await field("Time PT").blur();
+  await field("Date").fill("2026-12-22");
+  await field("Time").fill("18:00");
+  await field("Time").blur();
 };
 const settings = [
   ["roles", "roles", "Roles"],

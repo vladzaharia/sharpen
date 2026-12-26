@@ -58,7 +58,7 @@ import { useSessionClock } from "../../session-clock";
 import { Place } from "../../shell/place";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
-import { zoneLabel } from "../../team/format";
+import { fieldZone } from "../../team/format";
 import { useTourPlan } from "../../tour/context";
 import {
   Button,
@@ -667,7 +667,8 @@ function PlanForm({
                     />
                   </Field>
                   <Field
-                    label={`Opens to everyone ${zoneLabel(zone, isDay(input.publicAt.slice(0, 10)) ? input.publicAt.slice(0, 10) : undefined)}`}
+                    label="Opens to everyone"
+                    suffix={fieldZone(zone, input.publicAt.slice(0, 10))}
                     error={problem("publicAt")}
                   >
                     <input

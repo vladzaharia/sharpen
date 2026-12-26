@@ -31,13 +31,16 @@ export function TextField({
   hideLabel,
   type = "text",
   hint,
+  suffix,
   ...input
-}: Label & NativeInput & { type?: TextType; hint?: ReactNode }) {
+}: Label &
+  NativeInput & { type?: TextType; hint?: ReactNode; suffix?: ReactNode }) {
   return (
     <Field
       label={label}
       error={error}
       hint={hint}
+      suffix={suffix}
       className={hideLabel ? "ui-label-hidden" : ""}
     >
       <input type={type} {...input} />

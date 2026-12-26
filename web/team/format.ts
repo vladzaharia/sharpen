@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
+  awayZone,
   blockWeekday,
   clock,
   dateLabel,
@@ -24,6 +25,18 @@ export const zoneLabel = (timeZone: string, date?: string) =>
       1000,
     timeZone,
   );
+
+/** The zone that stands at a time field's end, only for a reader who is in another one. */
+export const fieldZone = (timeZone: string, date?: string) =>
+  awayZone(
+    (date && /^\d{4}-\d{2}-\d{2}$/.test(date)
+      ? Temporal.PlainDate.from(date)
+      : Temporal.Now.plainDateISO(timeZone)
+    ).toZonedDateTime({ timeZone, plainTime: "12:00" }).epochMilliseconds /
+      1000,
+    timeZone,
+    Temporal.Now.timeZoneId(),
+  ) ?? undefined;
 
 /** "1 game", "2 games". */
 export const plural = (count: number, one: string, many = `${one}s`) =>
