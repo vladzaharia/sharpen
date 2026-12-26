@@ -797,6 +797,38 @@ const checks = {
     await pair.waitFor({ state: "hidden" });
     assert.equal(t.state.sent[0].cyclesPerBlade, 13);
   },
+  async "a pair's history is held over a reload and closes by itself"(t) {
+    t.state.history[t.people.sam.id] = [
+      {
+        id: "before",
+        session_id: "earlier",
+        description: "Saturday skate",
+        created_at: Date.now(),
+        hollow_id: FIVE,
+        passes_per_blade: 9,
+        pairs: 1,
+        cycles: 18,
+      },
+    ];
+    const pair = await t.over("sam");
+    const history = t.task("Sam Chen’s hollows");
+    await t.click("History", pair);
+    await history.waitFor();
+    await t.page.keyboard.press("Escape");
+    await history.waitFor({ state: "detached" });
+    await pair.waitFor();
+    await t.click("History", pair);
+    await history.waitFor();
+    await t.page.reload();
+    await history.waitFor();
+    await t.page.goBack();
+    await history.waitFor({ state: "detached" });
+    await t.passes(pair).waitFor();
+    // Left closed, it stays closed.
+    await t.page.reload();
+    await t.passes(pair).waitFor();
+    assert.equal(await history.count(), 0);
+  },
   async "a failed read holds the record and keeps what is set"(t) {
     const pair = await t.over("sam");
     await t.passes(pair).fill("13");
