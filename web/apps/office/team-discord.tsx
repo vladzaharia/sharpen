@@ -2,11 +2,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { SearchField } from "../../../packages/ui/src";
 import {
+  CHECK_AGAIN,
+  CHECK_AGAIN_FAILED,
+  cantRing,
   couldntLoad,
   FIND_CHANNEL,
   FIND_ROLE,
   FORUM_KIND,
   FORUM_POSTS,
+  readsToo,
+  ringFix,
 } from "../../../src/copy";
 import type { Team } from "../../../src/profiles";
 import { type ChannelChoice, type Teams, workspaceKey } from "../../client";
@@ -27,6 +32,7 @@ import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
 import { OfficePane } from "./parts/office-pane";
 import css from "./team-discord.css?url";
+import { readTeams } from "./teams-data";
 
 /** A competing save refreshes the choices, leaving this draft for comparison. */
 function useLinkWrite(csrf: string, onDone: () => void) {
@@ -149,6 +155,20 @@ export function TeamRoles({
   const [query, setQuery] = useState("");
   const [review, setReview] = useState<"clear" | "move">();
   const { write, run } = useLinkWrite(data.csrf, onClose);
+  const { guild } = useWorkspace();
+  const queryClient = useQueryClient();
+  const [checking, setChecking] = useState(false);
+  const checkAgain = async () => {
+    setChecking(true);
+    try {
+      const fresh = await readTeams(guild, undefined, true);
+      queryClient.setQueryData([...workspaceKey(guild), "teams"], fresh);
+    } catch {
+      toast(CHECK_AGAIN_FAILED);
+    } finally {
+      setChecking(false);
+    }
+  };
   const suggested = new Map(
     data.suggestions
       .filter((item) => item.kind === "team-role" && item.teamId === team.id)
@@ -281,6 +301,7 @@ export function TeamRoles({
           ]
             .filter(Boolean)
             .join(" · ");
+          const silent = !role.rings && chosen.includes(role.id);
           return (
             <li key={role.id}>
               <label>
@@ -305,8 +326,26 @@ export function TeamRoles({
                 <span className="office-team-discord__who">
                   <b>@{role.name}</b>
                   {meta && <small>{meta}</small>}
+                  {silent && (
+                    <>
+                      <small className="office-team-discord__warn">
+                        {cantRing(role.name)}
+                      </small>
+                      <small>{ringFix(role.name)}</small>
+                    </>
+                  )}
                 </span>
               </label>
+              {silent && (
+                <Button
+                  variant="quiet"
+                  disabled={checking}
+                  aria-busy={checking}
+                  onClick={() => void checkAgain()}
+                >
+                  {CHECK_AGAIN}
+                </Button>
+              )}
               {evidence && (
                 <Button
                   variant="quiet"
@@ -465,6 +504,16 @@ export function TeamChannel({
     write.reset();
   };
   const posts = `${team.name} posts in #${selected?.name}`;
+  const readers =
+    selected &&
+    readsToo(
+      selected.name,
+      selected.state === "public",
+      selected.viewRoleIds
+        .filter((id) => !team.role_ids.includes(id))
+        .map((id) => roleName(data, id) ?? "")
+        .filter(Boolean),
+    );
   const save = () => {
     if (other || link.posts || selected?.state !== "ok") setConfirming("move");
     else void run({ ...base, channelId: chosen, move: false }, posts);
@@ -561,6 +610,11 @@ export function TeamChannel({
                     <span className="office-team-discord__who">
                       <b>#{channel.name}</b>
                       {meta && <small>{meta}</small>}
+                      {chosen === channel.id && readers && (
+                        <small className="office-team-discord__warn">
+                          {readers}
+                        </small>
+                      )}
                     </span>
                     {channel.state === "public" ? (
                       <StatusBadge status="public" />
@@ -659,9 +713,7 @@ export function TeamChannel({
                   {`${other.name} loses #${selected?.name}${theirs ? `, with ${plural(theirs, "scheduled post")}` : ""}.`}
                 </p>
               )}
-              {selected?.state === "public" && (
-                <Notice tone="warning">Everyone can see these posts.</Notice>
-              )}
+              {readers && <Notice tone="warning">{readers}</Notice>}
               {selected?.state === "no-access" && (
                 <Notice tone="warning">
                   Sharpen can’t post in this channel.

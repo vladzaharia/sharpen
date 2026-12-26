@@ -69,6 +69,7 @@ import { readBody } from "./body-stream";
 import {
   guildChoices,
   installUrl,
+  setupReach,
   validateSlotChannel,
   validateSlotRole,
 } from "./channel-permissions";
@@ -998,22 +999,28 @@ async function route(
       const session = await apiSession(request, env);
       if (session instanceof Response) return session;
       let servers: ServerList | null;
+      const paused: string[] = [];
       try {
         if (url.searchParams.get("refresh") === "1")
           await forgetServers(session, env);
-        servers = await managedServers(session, env);
+        servers = await managedServers(session, env, false, undefined, (id) =>
+          paused.push(id),
+        );
       } catch {
         return accessUnavailable("servers");
       }
       if (!servers) return tooManyRequests();
+      const asked = url.searchParams.get("guild");
+      const guild = isSnowflake(asked) ? asked : null;
+      // A server that has Sharpen gets no address: what it asks for is on its own checks.
+      const has =
+        !!guild &&
+        (paused.includes(guild) || servers.some(({ id }) => id === guild));
       return Response.json({
         servers,
-        installUrl: installUrl(
-          env.DISCORD_APPLICATION_ID,
-          isSnowflake(url.searchParams.get("guild"))
-            ? url.searchParams.get("guild")
-            : null,
-        ),
+        ...(!has && {
+          installUrl: installUrl(env.DISCORD_APPLICATION_ID, guild),
+        }),
       });
     }
     if (url.pathname === "/api/apps" && request.method === "GET") {
@@ -1113,21 +1120,29 @@ async function route(
       return Response.json({ ...dashboard, csrf: auth.csrf, ...choices });
     }
     if (request.method === "GET" && setupRoute) {
-      const view = await workshop.setupRead(auth.actor);
+      const { rights, ...view } = await workshop.setupRead(auth.actor);
       // Ordinary onboarding polls do not need Discord's pick lists.
       // "1" as the page opens; "fresh" when the person asks for the lists again.
       const lists = url.searchParams.get("lists");
       if (lists !== "1" && lists !== "fresh")
         return Response.json({ ...view, csrf: auth.csrf });
       await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
-      const choices = guildChoices(
-        await workshop.guildLists(guildId, lists === "fresh"),
-        guildId,
-        auth.actor,
-        true,
-      );
-      if (!choices) return accessUnavailable("lists");
-      return Response.json({ ...view, csrf: auth.csrf, ...choices });
+      const found = await workshop.guildLists(guildId, lists === "fresh");
+      const choices = guildChoices(found, guildId, auth.actor, true);
+      const { channels, roles } = found;
+      if (!channels || !roles || !choices) return accessUnavailable("lists");
+      return Response.json({
+        ...view,
+        csrf: auth.csrf,
+        ...choices,
+        ...setupReach(
+          env.DISCORD_APPLICATION_ID,
+          guildId,
+          { channels, roles },
+          view.places,
+          rights,
+        ),
+      });
     }
     if (request.method === "GET" && settingsRoute) {
       if (url.searchParams.get("sync") === "1")
