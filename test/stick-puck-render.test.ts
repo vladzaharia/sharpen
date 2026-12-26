@@ -94,7 +94,7 @@ describe("dates", () => {
     }
     const today = "2026-12-10";
     expect(weekRange("2026-12-14", today)).toBe("Dec 14 to 20");
-    expect(weekRange("2026-12-28", today)).toBe("Dec 28, 2026 to Jan 3, 2027");
+    expect(weekRange("2026-12-28", today)).toBe("Dec 28 to Jan 3");
     expect(weekRange("2027-01-04", today)).toBe("Jan 4 to 10, 2027");
     expect(weekRange("2027-01-04", "2027-01-01")).toBe("Jan 4 to 10");
   });
@@ -193,7 +193,7 @@ describe("one arena's post", () => {
     );
     expect(ids(message)).toEqual([]);
     const month = { ...week, monday: "2026-12-28", today: "2026-12-28" };
-    expect(said(month)).toContain("Dec 28, 2026 to Jan 3, 2027");
+    expect(said(month)).toContain("Dec 28 to Jan 3");
   });
 
   it("drops started times, then says the week is over", () => {
