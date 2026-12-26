@@ -128,6 +128,7 @@ function limitCoverage(c: Coverage, seconds: number): Coverage {
   return {
     complete: false,
     mode: c.mode,
+    ...(c.cut === true && { cut: true }),
     seconds: c.seconds,
     sampledFrames: c.sampledFrames,
     intervals: c.intervals.map((span) => {

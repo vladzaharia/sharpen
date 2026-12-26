@@ -6,8 +6,8 @@ import hashlib
 import os
 import shutil
 import tempfile
+import time
 from collections import Counter
-from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Protocol
@@ -20,6 +20,7 @@ from .index import collect, coverage
 from .jersey import palette
 from .media import MAX_FEED_MS, US, Record, VisionError, probe, render
 from .motion_cue import movement
+from .pace import Pace
 from .screen import Frames
 from .selection import Pick, ScreenHint, select
 from .sweater import Color
@@ -248,7 +249,7 @@ def process(
     observe: Observer | None = None,
     ended: Ended | None = None,
     screening: Screening | None = None,
-    check: Callable[[], None] | None = None,
+    export_in: float | None = None,
 ) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
 
@@ -274,8 +275,10 @@ def process(
     ended(index, ends) receives, once per followed source, how each of its paths
     stopped, with the number readings of each. They are never written anywhere.
     An optional screening stage sees the deduplicated timeline before selection.
-    check() runs after every sampled frame of every camera. It can only raise,
-    to end the search. observe can come minutes of film later, or never.
+    export_in is how many seconds from now the clips must be rendered. With it the
+    search looks less often when it must, renders fewer clips, gives up numbers and,
+    last, ends early with coverage["cut"]. observe can come minutes of film later,
+    or never.
     """
     maximum, kind, expected = _validate(inputs, output_dir, options)
     if observe is not None and not callable(observe):
@@ -372,6 +375,10 @@ def process(
             limits.append(
                 "Behind-net timing uses the supplied offset. Synchronization and ends are unverified."
             )
+        pace = None
+        if export_in is not None:
+            film = sum(s.duration_ms for s in sources) / 1000
+            pace = Pace(time.monotonic() + export_in, maximum, film)
         report, proposals = collect(
             sources,
             colors,
@@ -380,7 +387,7 @@ def process(
             observe,
             **({"ended": ended} if ended is not None else {}),
             provider_start=options.get("providerStart"),
-            check=check,
+            pace=pace,
             **({"screen": screening.frames} if screening is not None else {}),
         )
         hints = screening.rank(report) if screening is not None else None
@@ -394,6 +401,9 @@ def process(
             include_goalies=not skaters_only,
             **({"screen": hints} if hints is not None else {}),
         )
+        if pace is not None:
+            # Best first: what there is no time to render comes off the end.
+            picks = picks[: pace.clips(len(picks))]
         clips = _export(
             picks,
             Path(output_dir).absolute(),

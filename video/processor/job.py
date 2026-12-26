@@ -16,7 +16,7 @@ import vision
 from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
-from vision import numbers
+from vision import numbers, pace
 from vision.joins import End
 
 from . import cache, evidence, game_record, stills, weights
@@ -46,6 +46,8 @@ from .screening import (
 )
 
 _DELIVERY = 150
+# What the runner gives a job that names no window of its own.
+_RUNNER_SECONDS = 6 * 3600
 # What a record made before the review leaves it: one pair, and room for the
 # stage the record may still be in when its time is up.
 _AFTER_RECORD = STRONG_SECONDS + 10
@@ -130,6 +132,7 @@ def _candidates(
     observations: list[Observation],
     archive: OwnArchive,
     deadline: float | None,
+    export_by: float,
 ) -> tuple[Record, list[Record], Record | None]:
     if job["upgrade"]:
         require(list(raw.iterdir()) == [raw / "cache"], "invalid_cache")
@@ -171,10 +174,6 @@ def _candidates(
             for at, number, sure in end.numbers:
                 archive.heard.setdefault((index, end.path), {})[at] = number, sure
 
-    def check() -> None:
-        # End here, with the known cost, before the runner gives up on this job.
-        require(deadline is None or monotonic() < deadline - _DELIVERY, "search_timeout")
-
     def until() -> float | None:
         # The recording is kept, and its room in the window known, before any model call.
         master.result()
@@ -186,7 +185,7 @@ def _candidates(
 
     hooks: Record = {"observe": observe, "ended": ended} if whole else {}
     if deadline is not None:
-        hooks["check"] = check
+        hooks["export_in"] = export_by - monotonic()
     receipt = None
     # Leaving waits for the recording, so it also survives a failed search.
     with ThreadPoolExecutor(max_workers=1) as beside:
@@ -228,12 +227,32 @@ def _run(
     inputs: list[Record] = []
     pano: set[int] = set()
     observations: list[Observation] = []
+    # The clips are rendered by then.
+    export_by = (deadline or monotonic() + _RUNNER_SECONDS) - _DELIVERY
     if deadline is not None:
-        # The search of the film comes first: reading numbers gives way to it.
-        until = _review_until(job, deadline, archive, job["maxClips"])
-        numbers.finish_by(until - game_record.SECONDS)
+        # The record and one model reading follow too. A window with no room for
+        # them is left as it is: the review says so itself if it cannot run.
+        held = _review_until(job, deadline, archive, job["maxClips"])
+        held -= game_record.SECONDS + STRONG_SECONDS
+        if "screenWindows" in job:
+            held -= MINIMUM_SECONDS
+        if held > monotonic():
+            export_by = held
+    # The search of the film comes first: reading numbers gives way to it.
+    numbers.finish_by(pace.last(export_by, job["maxClips"]))
     report, candidates, receipt = _candidates(
-        job, scope, raw, work, usage, gate, inputs, pano, observations, archive, deadline
+        job,
+        scope,
+        raw,
+        work,
+        usage,
+        gate,
+        inputs,
+        pano,
+        observations,
+        archive,
+        deadline,
+        export_by,
     )
     archive.direct(pano, observations)
     # Before the review, so that one that fails or runs to its limit keeps it.

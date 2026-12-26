@@ -245,7 +245,11 @@ def scan(
     puck = PuckTracker()
     top = panorama.Top()
     w, h = source.width, source.height
-    with closing(decode(source)) as film, Ahead(film, detector) as frames:
+    pace = source.pace
+    with closing(decode(source)) as film, Ahead(
+        pace.looks(film, float(source.time_base), pace.rates(source.fps)) if pace else film,
+        detector,
+    ) as frames:
         for pts, native in frames:
             ms = source.at(pts)
             image = (

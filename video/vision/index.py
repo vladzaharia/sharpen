@@ -21,6 +21,7 @@ from .media import (
     repeated_opening,
 )
 from .numbers import Numbers
+from .pace import Pace
 from .screen import Capture, Frames
 from .selection import similar
 from .tracking import Ended, Observer, Sample, scan
@@ -38,7 +39,6 @@ def _index(
     ended: Ended | None = None,
     screen: Capture | None = None,
     searched: Callable[[float], None] | None = None,
-    check: Callable[[], None] | None = None,
 ) -> tuple[int, bytes]:
     window: list[Sample] = []
     begin = src.offset_ms * 1000
@@ -57,8 +57,6 @@ def _index(
         hook["ended"] = ended
     with closing(scan(src, detector, colors, observe, **hook)) as samples:
         for sample in samples:
-            if check is not None:
-                check()
             if count == 0:
                 first = sample.ms
                 duration -= first - src.offset_ms
@@ -88,7 +86,9 @@ def _index(
                     window = [s for s in window if s.ms >= sample.ms - WINDOW_MS // 2]
             window.append(sample)
     if window and src.end_pts is not None:
-        end = src.end_pts
+        # A search that ran out of time saw the film as far as its last look.
+        cut = src.pace is not None and src.pace.cut
+        end = window[-1].pts + src.frame_ticks if cut else src.end_pts
         consider(end)
         spans.append((begin, src.end_us(end)))
     return count, b"".join(marks) if len(set(marks)) >= 3 else b""
@@ -160,7 +160,7 @@ def collect(
     ended: Ended | None = None,
     provider_start: int | None = None,
     screen: Frames | None = None,
-    check: Callable[[], None] | None = None,
+    pace: Pace | None = None,
 ) -> tuple[Record, list[Proposal]]:
     if sum(s.duration_ms for s in sources) > MAX_FEED_MS:
         raise VisionError("input_limit")
@@ -183,7 +183,13 @@ def collect(
     reading = numbers.reader()
     film = sum(s.duration_ms for s in sources) / 1000
     looked = 0.0
+    if pace is not None:
+        rink = next((s for s in sources if s.angle == "rink" and s.panorama), None)
+        pace.start(
+            detector.look_seconds(rink.width, rink.height, pace.clock) if rink else None
+        )
     for digest, src in _scan_order(sources, provider_start):
+        src.pace = pace
         if len(sources) > 1:
             # Conflicting clocks are not additional footage. Keep the first
             # clock with actual samples and never transplant observations.
@@ -211,15 +217,19 @@ def collect(
         if screen is not None and src.window is not None and src.angle in ("rink", "goalie"):
             provider = screen.provider_start if provider_start is None else provider_start
             hook["screen"] = Capture(screen, src, master_priority(src, provider))
-        if reading is not None:
+        if reading is not None or pace is not None:
 
-            def searched(seconds: float, before: float = looked, one: Numbers = reading) -> None:
-                one.searched(before + seconds, film)
+            def searched(
+                seconds: float, before: float = looked, one: Numbers | None = reading
+            ) -> None:
+                # The pace goes down before numbers are given up.
+                if one is not None and (pace is None or pace.floor):
+                    one.searched(before + seconds, film)
+                if pace is not None:
+                    pace.searched(before + seconds)
 
             hook["searched"] = searched
-        scanned, marks = _index(
-            src, detector, colors, candidates, ranges, observer, check=check, **hook
-        )
+        scanned, marks = _index(src, detector, colors, candidates, ranges, observer, **hook)
         looked += src.duration_ms / 1000
         if not scanned:
             continue
@@ -241,4 +251,9 @@ def collect(
         proposals.extend(candidates)
         spans.extend(ranges)
     context.apply(included, proposals)
-    return _coverage_us(spans, full, count), proposals
+    report = _coverage_us(spans, full, count)
+    if pace is not None:
+        report["sampleHz"] = pace.rate  # Where the search ended up.
+        if pace.cut:
+            report["cut"] = True
+    return report, proposals

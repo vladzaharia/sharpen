@@ -392,22 +392,25 @@ class ArchiveFirstTests(Offline):
             ("unmarked", FEED, self.film, True),
             ("goalie", goalie, self.film, False),
         ):
-            # The second picture comes after the last moment to stop, 1000 + 400 - 150.
-            now = Mock(side_effect=[1000, 1249, 1250])
             job = request(feeds=[feed], windowSeconds=400)
             if archived:
                 job["archiveFirst"] = True
+            # By the search's clock the window is over before the first picture.
+            late = Mock(monotonic=Mock(side_effect=[0.0] + [1e9] * 1000))
             with (
                 self.subTest(name),
                 self.service() as api,
-                patch("processor.job.monotonic", now),
+                patch("vision.time", Mock(monotonic=Mock(return_value=0.0))),
+                patch("processor.job.monotonic", return_value=1000),
                 patch("processor.replay.time", Mock(monotonic=Mock(return_value=1000))),
+                patch("reviewer.monotonic", return_value=1000),
+                patch("vision.pace.Pace.__init__.__defaults__", (late.monotonic,)),
             ):
+                self.use_transport()
                 result = self.upload(api, job, film)
-                # Known, so nothing is held, and the recording is kept.
-                self.assert_failed(api, result, "search_timeout", archived=archived)
-                self.assertEqual(now.call_count, 3)
-                self.review.assert_not_called()
+                # The review goes ahead with what was seen, and says so.
+                self.assertEqual(result["state"], "complete", result)
+                self.assertIs(result["coverage"]["cut"], True)
 
     def test_exactly_one_pair_fits_then_retains_both_recorded_intervals(self) -> None:
         job = request(

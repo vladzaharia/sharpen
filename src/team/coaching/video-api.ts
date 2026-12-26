@@ -62,6 +62,8 @@ export type Coverage = {
   sampledFrames: number;
   mode: "full" | "clips";
   intervals: { start: number; end: number }[];
+  /** Time ran out in the search: the film was seen up to the last interval's end. */
+  cut?: true;
   /** Clips chosen for review, only when time ended before the last of them. */
   offered?: number;
   /** A timed sample is never a continuous census, even with a full recording. */

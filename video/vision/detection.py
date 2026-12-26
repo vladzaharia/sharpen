@@ -6,7 +6,7 @@ import hashlib
 import math
 import os
 from collections import deque
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,7 +49,8 @@ _WHOLE_ROWS = {1472: 22_218, 1984: 29_946}
 _WIDE = 2.02
 KINDS = "person", "goalie", "official"  # The last column of it, in this order.
 # So many look at a time, each at its own picture, all with the one open file.
-FINDERS = os.cpu_count() or 1
+# At most four: the memory for more is not measured.
+FINDERS = min(4, getattr(os, "process_cpu_count", os.cpu_count)() or 1)
 
 
 class Found(NamedTuple):
@@ -156,6 +157,18 @@ class Detector:
                 if self.ahead:
                     self.ahead.stop()
         return None
+
+    def look_seconds(self, w: int, h: int, clock: Callable[[], float]) -> float | None:
+        """Seconds a look takes with every finder busy, from a few blank ones.
+        None: there is no finder of the whole rink to time.
+        """
+        blank = np.zeros((_WHOLE_HEIGHT, round(_WHOLE_HEIGHT * w / h), 3), np.uint8)
+        if self.rink(blank) is None:  # Opens the finder, which is not timed.
+            return None
+        with ThreadPoolExecutor(FINDERS) as pool:
+            began = clock()
+            list(pool.map(self.rink, [blank] * (3 * FINDERS)))
+        return (clock() - began) / (3 * FINDERS)
 
     def boxes(
         self, image: Image, gray: Image | None = None, *, proposals: list[Found] | None = None

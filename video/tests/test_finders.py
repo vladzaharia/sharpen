@@ -294,7 +294,7 @@ class FinderTests(unittest.TestCase):
 
 class OpeningTests(unittest.TestCase):
     def test_there_is_a_finder_for_each_processor(self) -> None:
-        self.assertEqual(detection.FINDERS, os.cpu_count())
+        self.assertEqual(detection.FINDERS, min(4, os.cpu_count() or 1))
 
     def test_the_checked_bytes_are_opened_once_and_every_finder_looks_with_them(self) -> None:
         looks: list[str] = []
