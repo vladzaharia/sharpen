@@ -5,6 +5,14 @@ import WidgetKit
 struct LiveMoment {
     let state: GameActivity.Trip
     let day: GameDay
+    /// A locked phone that hides notification content keeps the facts to itself.
+    var hidden = false
+
+    func redacted(_ reasons: RedactionReasons) -> LiveMoment {
+        var copy = self
+        copy.hidden = reasons.contains(.privacy)
+        return copy
+    }
 
     var target: GameDay.Target { day.next.target }
 
@@ -16,7 +24,7 @@ struct LiveMoment {
     }
 
     private var room: String? {
-        guard target == .dress, let name = state.facts?.room,
+        guard !hidden, target == .dress, let name = state.facts?.room,
             let match = name.wholeMatch(of: /Locker room (\S{1,2})/)
         else { return nil }
         return String(match.1)
@@ -216,6 +224,9 @@ struct LiveCard: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.isLuminanceReduced) private var dimmed
     @Environment(\.widgetRenderingMode) private var rendering
+    @Environment(\.redactionReasons) private var redaction
+
+    private var shown: LiveMoment { moment.redacted(redaction) }
 
     /// A dimmed or tinted screen takes no large bright field.
     private var quiet: Bool { dimmed || rendering != .fullColor }
@@ -232,9 +243,9 @@ struct LiveCard: View {
             Cut().fill(fill).frame(height: Self.field)
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 9) {
-                    Lettering(moment.heading, size: 17 * scale.text, weight: 800, width: 82)
+                    Lettering(shown.heading, size: 17 * scale.text, weight: 800, width: 82).unredacted()
                     // The room's word is wider than a clock, so it stands a little smaller.
-                    Lettering(moment.headline, size: moment.headline == moment.word ? 82 : 72)
+                    Lettering(shown.headline, size: shown.headline == shown.word ? 82 : 72).unredacted()
                 }
                 .padding(.leading, Self.inset)
                 .frame(height: Self.field - 14, alignment: .bottomLeading)
@@ -242,7 +253,7 @@ struct LiveCard: View {
                 .layoutPriority(1)
                 Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: 7) {
-                    ForEach(moment.facts, id: \.text) { fact in
+                    ForEach(shown.facts, id: \.text) { fact in
                         HStack(spacing: 7) {
                             LiveFactIcon(fact: fact).frame(width: 20)
                             Text(fact.text).font(scale.body(15))
@@ -251,15 +262,18 @@ struct LiveCard: View {
                     }
                 }
                 .padding(.top, 14).padding(.trailing, 14)
+                .privacySensitive()
             }
         .foregroundStyle(ink)
             HStack(alignment: .firstTextBaseline, spacing: 14) {
                 ForEach(moment.next, id: \.label) { step in
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(step.label).font(scale.body(15))
+                        // Home names the next opponent here.
+                        Text(step.label).font(scale.body(15)).privacySensitive(moment.target == .home)
                         Lettering(step.time, size: 21 * scale.text, width: 66)
                             .foregroundStyle(rendering == .fullColor ? FaceStyle.accent : FaceStyle.words)
                             .fixedSize()
+                            .unredacted()
                     }
                 }
             }
@@ -286,14 +300,15 @@ struct LiveCard: View {
 /// The head of the open Island: the lede over the word.
 struct LiveHead: View {
     let moment: LiveMoment
+    @Environment(\.redactionReasons) private var redaction
 
     var body: some View {
         HStack(spacing: 8) {
             Image(.mark).renderingMode(.original).resizable().scaledToFit()
                 .frame(width: 30, height: 30).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(moment.heading).font(.caption.weight(.semibold)).opacity(0.85)
-                Lettering(moment.headline, size: 28)
+                Text(moment.redacted(redaction).heading).font(.caption.weight(.semibold)).opacity(0.85)
+                Lettering(moment.redacted(redaction).headline, size: 28).unredacted()
             }
         }
         .lineLimit(1).minimumScaleFactor(0.7)
@@ -308,7 +323,8 @@ struct LiveNext: View {
         if let step = moment.next.first {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(step.label).font(.caption.weight(.semibold)).opacity(0.85)
-                Lettering(step.time, size: 22, width: 66).foregroundStyle(FaceStyle.accent)
+                    .privacySensitive(moment.target == .home)
+                Lettering(step.time, size: 22, width: 66).foregroundStyle(FaceStyle.accent).unredacted()
             }
             .lineLimit(1).minimumScaleFactor(0.7)
         }

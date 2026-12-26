@@ -200,6 +200,9 @@ export function activityGame(
   };
 }
 
+const NUMBERED_ROOM =
+  /^(?:Locker rooms? )?(?:\d{1,2}|[A-Z])(?: ?& ?(?:\d{1,2}|[A-Z]))?$/;
+
 // The same rows the reader's game page shows them: the locker room and their
 // duty go to members of the team only, never to a sub from outside.
 function activityFacts(
@@ -220,7 +223,10 @@ function activityFacts(
 ): ActivityFacts {
   const { sql, now } = ctx;
   const member = Boolean(ctx.rank(teamId));
-  const room = member && !final && teamRoom(sql, gameId, now)?.label;
+  // A room can be typed freely; only a numbered or lettered one leaves in a
+  // push, so that it never carries a person's name or an address.
+  const room =
+    member && !final && lockerRoomName(teamRoom(sql, gameId, now)?.label ?? "");
   const beer =
     member &&
     dutiesHeldBy(sql, [{ id: gameId, team_id: teamId }], personId)
@@ -230,7 +236,7 @@ function activityFacts(
     ...(game.kind !== "practice" &&
       game.opponent.trim() && { opponent: shortText(game.opponent, 64) }),
     ...(game.jersey && { jersey: shortText(game.jersey, 64) }),
-    ...(room && { room: shortText(lockerRoomName(room), 64) }),
+    ...(room && NUMBERED_ROOM.test(room) && { room }),
     ...(beer && { beer: true as const }),
     ...(final &&
       game.goals_for !== null &&

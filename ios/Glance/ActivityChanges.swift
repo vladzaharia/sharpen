@@ -70,7 +70,9 @@ extension GameActivity {
             facts = facts ?? Facts()
             facts?.opponent = pushed.opponent
             facts?.jersey = pushed.jersey
-            facts?.room = pushed.room
+            // A push carries numbered rooms only, so a room known by name stays.
+            let named = original.facts?.room.flatMap { $0.hasPrefix("Locker room") ? nil : $0 }
+            facts?.room = pushed.room ?? (change.rinkChanged ? nil : named)
             facts?.beer = pushed.beer
             facts?.result = pushed.result
         }

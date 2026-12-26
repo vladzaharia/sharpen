@@ -350,6 +350,7 @@ extension ActivityViewContext where Attributes == GameActivity {
 /// The button's work is found when it is tapped, so it stays in one place while the card changes under it.
 private struct PlayerCard: View {
     let context: Context
+    @Environment(\.redactionReasons) private var redaction
 
     var body: some View {
         let state = context.trip
@@ -362,7 +363,8 @@ private struct PlayerCard: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
                 ([state.spokenSchedule]
-                    + (state.gameDay.map { LiveMoment(state: state, day: $0).facts.map(\.text) } ?? []))
+                    + (redaction.contains(.privacy)
+                        ? [] : state.gameDay.map { LiveMoment(state: state, day: $0).facts.map(\.text) } ?? []))
                     .joined(separator: ". "))
             HStack(spacing: 8) {
                 button(place: 1, label: "Open other trip task")

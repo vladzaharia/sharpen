@@ -94,6 +94,17 @@ final class LiveCardTests: XCTestCase {
         XCTAssertEqual(named.facts.first, .room("Visitors"))
     }
 
+    func testALockedPhoneHidesTheFactsAndKeepsTheTime() throws {
+        for (name, date) in [("room", time(21, 5)), ("home", time(23, 2))] {
+            let shown = try moment(at: date)
+            let hidden = shown.redacted(.privacy)
+            XCTAssertEqual(hidden.headline, shown.word, name)
+            XCTAssertEqual(shown.redacted(.placeholder).headline, shown.headline, name)
+            try picture(shown, name: "\(name)-hidden", redaction: .privacy)
+        }
+        XCTAssertEqual(try moment(at: time(21, 5)).redacted(.privacy).heading, "Dressed by")
+    }
+
     func testLongNamesStayInsideTheCard() throws {
         XCTAssertEqual(LiveFact.short("Sno-King Kirkland, Rink 2"), "Sno-King Kirkland, Rink 2")
         XCTAssertEqual(LiveFact.short("Everett Community Ice Rink"), "Everett Ice Rink")
@@ -128,14 +139,28 @@ final class LiveCardTests: XCTestCase {
         XCTAssertNil(pushed?.beer)
         XCTAssertEqual(pushed?.rink, "Iceplex Rink 2")
         XCTAssertEqual(pushed?.skates, 5)
+        // A room known by name isn't pushed, and stays.
+        var named = original
+        named.facts?.room = "Visitors"
+        let kept = GameActivity(key: "game", original: named).resolve(
+            try JSONDecoder().decode(
+                GameActivity.ContentState.self,
+                from: Data(
+                    """
+                    {"change":{"checked":\(Int(original.checked.timeIntervalSince1970)),\
+                    "start":\(Int(original.start.timeIntervalSince1970)),"end":\(Int(original.end.timeIntervalSince1970)),\
+                    "zone":"\(Self.zone)","practice":false,"final":false,"rinkChanged":false,"facts":{}}}
+                    """.utf8)))
+        XCTAssertEqual(kept.facts?.room, "Visitors")
     }
 
     private func picture(
         _ moment: LiveMoment, name: String, scheme: ColorScheme = .dark, dimmed: Bool = false,
-        type: DynamicTypeSize = .large
+        type: DynamicTypeSize = .large, redaction: RedactionReasons = []
     ) throws {
         let size = CGSize(width: 371, height: LiveCard.height)
         let face = LiveCard(moment: moment)
+            .redacted(reason: redaction)
             .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: 28))
             .environment(\.colorScheme, scheme)

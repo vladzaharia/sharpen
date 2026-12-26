@@ -188,7 +188,9 @@ async function openAddress(secret: string, key: string, sealed: string) {
   );
 }
 
-// No app route, names, address, membership or team ID in the push.
+// No app route, person's name, address, membership or team ID in the push. A
+// player's facts carry the other team's name, their jersey color and numbered
+// locker room, whether the beer is on them and the result.
 export function activityChange(game: ActivityGame, venue: string) {
   const { start, end, zone, practice, final, dressMinutes, roll, teamTask } =
     game;

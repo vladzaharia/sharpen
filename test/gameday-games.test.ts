@@ -259,6 +259,17 @@ describe("Live Activity game reads", () => {
   it("reads only one game in seconds and stops when a player loses access, their seat or attendance", async () => {
     const id = await setup();
     expect(await read(id, "player", start)).toEqual(playing);
+    // A room typed freely never leaves in a push.
+    const room = (value: string) =>
+      inServer((sql) => {
+        sql.exec("UPDATE games SET locker_room=? WHERE id=?", value, id);
+      });
+    await room("Ask Jo");
+    expect(await read(id, "player", start)).toEqual({
+      ...trip,
+      facts: { jersey: "dark" },
+    });
+    await room("5");
     expect(await read(`game-${id}`, "player", start)).toBeNull();
     expect(await read(crypto.randomUUID(), "player", start)).toBeNull();
     expect(await read(id, "player", start, null)).toBeNull();
