@@ -64,7 +64,7 @@ export default function Players({ team, guild, today }: ViewProps) {
     return (
       <RosterFrame title={title} paint={list.hero}>
         <Failure
-          error={readFailure(read.error, online, "Couldn’t load players.")}
+          error={readFailure(read.error, online, "Couldn’t load players")}
           retry={() => void read.refetch()}
         />
         <BareRail />

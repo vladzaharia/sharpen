@@ -10,7 +10,7 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { Printer, QrCode, TriangleAlert } from "lucide-react";
+import { Printer, TriangleAlert } from "lucide-react";
 import {
   type CSSProperties,
   useEffect,
@@ -472,9 +472,9 @@ function Inventory({ guild }: { guild: string }) {
       )}
       <div className="grind-labels-page__tools">
         <SearchField
-          label="Search labels"
+          label="Find a label"
           hideLabel
-          placeholder="Search labels"
+          placeholder="Find a label"
           maxLength={100}
           value={needle}
           onChange={(event) => {

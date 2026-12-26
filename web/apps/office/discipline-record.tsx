@@ -14,6 +14,7 @@ import { Button, Empty, SelectField } from "../../../packages/ui/src";
 import {
   appealSent,
   counted,
+  DISC_ADD,
   DISC_REASONS,
   GAMES_SERVED,
   MAJORS,
@@ -179,7 +180,7 @@ export function RecordPane({
       disabled={busy}
       onClick={() => edit({ personId })}
     >
-      Suspend
+      {DISC_ADD}
     </Button>
   );
 

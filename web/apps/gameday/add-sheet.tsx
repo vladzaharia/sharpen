@@ -216,7 +216,7 @@ export function AddSheet({
             error={readFailure(
               failed,
               navigator.onLine,
-              "Couldn’t load players.",
+              "Couldn’t load players",
             )}
             retry={() => void list.refetch()}
           />

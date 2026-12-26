@@ -136,7 +136,7 @@ export function PeopleFilters({
   return (
     <div className="office-players__filters" data-tour="players-filters">
       <SearchField
-        label="Search people"
+        label="Find a person"
         hideLabel
         placeholder="Name, number or team"
         value={text}

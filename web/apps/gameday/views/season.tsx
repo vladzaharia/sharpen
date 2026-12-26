@@ -104,7 +104,7 @@ export default function Season({ team, guild }: ViewProps) {
   const read = naming ? first : games;
   const error = failure(
     read,
-    leaders ? "Couldn’t load leaders." : "Couldn’t load results.",
+    leaders ? "Couldn’t load leaders" : "Couldn’t load results",
   );
   const line = seasons.length > 0 && (
     <SeasonPick
@@ -154,7 +154,7 @@ export default function Season({ team, guild }: ViewProps) {
         <NextPane
           read={{
             data: coming.data,
-            error: failure(coming, "Couldn’t load upcoming games."),
+            error: failure(coming, "Couldn’t load upcoming games"),
             retry: () => void coming.refetch(),
           }}
           hold

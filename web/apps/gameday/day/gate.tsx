@@ -19,7 +19,7 @@ import {
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import type { Paint } from "../../../../packages/ui/src/paint";
-import { SCENES, SUB_LIST } from "../../../../src/copy";
+import { SCENES, SUBS } from "../../../../src/copy";
 import type { Job } from "../../../../src/shell/jobs";
 import { ApiError, appHref } from "../../../client";
 import { mayPass } from "../../../refusals";
@@ -163,7 +163,7 @@ export function ByeWeek() {
             {inAction(<History aria-hidden />, "Games")}
           </button>
           <Link className={ACTION} {...toTeam("subs")}>
-            {inAction(<UserPlus aria-hidden />, SUB_LIST)}
+            {inAction(<UserPlus aria-hidden />, SUBS)}
           </Link>
           <Link className={ACTION} {...toTeam("players")}>
             {inAction(<Users aria-hidden />, "Players")}

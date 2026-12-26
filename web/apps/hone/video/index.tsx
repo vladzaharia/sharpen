@@ -182,7 +182,7 @@ function Workspace({
           <Waiting
             error={
               allowed && query.error
-                ? failure(query.error, "Couldn’t load game film.")
+                ? failure(query.error, "Couldn’t load game film")
                 : undefined
             }
             closed={!allowed}

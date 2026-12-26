@@ -11,6 +11,7 @@ import {
 } from "../../../packages/ui/src";
 import {
   counted,
+  DISC_ADD,
   gamesLeft,
   MANAGERS_ONLY,
   SUSPENSIONS,
@@ -155,16 +156,7 @@ export function SuspensionsPage() {
       }}
     >
       <Plus aria-hidden />
-      <span>
-        Suspend
-        <span
-          className="office-discipline__more"
-          data-beside={beside || undefined}
-        >
-          {" "}
-          a player
-        </span>
-      </span>
+      {DISC_ADD}
     </Button>
   );
   return (

@@ -1,11 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Ellipsis, Megaphone, Plus, Repeat2, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Empty, Fault, Menu, MenuLink } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { Chips } from "../../../../packages/ui/src/chips";
-import { ADD_SESSIONS_FROM_FILE, postFailedIn } from "../../../../src/copy";
+import {
+  ADD_SESSIONS_FROM_FILE,
+  postFailedIn,
+  UPCOMING,
+} from "../../../../src/copy";
 import { clock, gameDay } from "../../../../src/core/game-clock";
 import { moduleOn } from "../../../../src/core/module-registry";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../../../../src/session-state";
@@ -47,7 +51,7 @@ function Ticks({ places, on }: { places: number; on: number }) {
 type Range = "upcoming" | "past" | "cancelled";
 
 const RANGES: readonly { value: Range; label: string }[] = [
-  { value: "upcoming", label: "Coming up" },
+  { value: "upcoming", label: UPCOMING },
   { value: "past", label: "Past" },
   { value: "cancelled", label: "Cancelled" },
 ];

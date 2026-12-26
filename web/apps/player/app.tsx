@@ -56,12 +56,13 @@ import { headerOf } from "./header";
 import { PlayerIdentity, usePlayerIdentity } from "./identity";
 import { strideJobs } from "./jobs";
 import { useJobsRead, useKept } from "./next/data";
+import { dayWord, timeParts } from "./next/words";
 import { strideFacts } from "./notices";
 import { useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
 import { usePreferredTeam } from "./preferred-team";
-import { opponentTeam, relativeDay } from "./shared";
+import { opponentTeam } from "./shared";
 import { strideSides } from "./sides";
 
 const TripPage = lazy(() => import("../device/trip"));
@@ -272,7 +273,7 @@ export function StrideFrame() {
           team: teamOn,
           phone: installed("player"),
           when: (row) =>
-            relativeDay(row.startsAt, read?.now ?? row.startsAt, row.timeZone),
+            `${dayWord(row.startsAt, read?.now ?? row.startsAt, row.timeZone)} ${timeParts(row.startsAt, row.timeZone).time}`,
         },
         level,
       ),

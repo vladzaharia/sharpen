@@ -230,7 +230,7 @@ export function ChangeGame({
           error={readFailure(
             read.error,
             navigator.onLine,
-            "Couldn’t load the game.",
+            "Couldn’t load the game",
           )}
           retry={() => void read.refetch()}
         />

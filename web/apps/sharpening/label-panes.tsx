@@ -309,7 +309,7 @@ export function PrintBatch({
             </Button>
           }
         >
-          Couldn’t load labels.
+          Couldn’t load labels
         </Trouble>
       ) : (
         <Waiting />
@@ -575,7 +575,7 @@ function Picker({
             </Button>
           }
         >
-          Couldn’t load players.
+          Couldn’t load players
         </Trouble>
       ) : search.isPending ? (
         <Waiting />

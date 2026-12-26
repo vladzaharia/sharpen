@@ -346,7 +346,7 @@ function Rinks({
     <Group name="Rinks">
       <fieldset className="calendar-schedule__filter-list" aria-label="Rinks">
         <div className="calendar-schedule__filter-search">
-          <Field label="Search rinks">
+          <Field label="Find a rink">
             <input
               type="search"
               value={query}

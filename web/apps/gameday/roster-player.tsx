@@ -227,7 +227,7 @@ export function PlayerPage({
       >
         {failed && (
           <Failure
-            error="Couldn’t load the season."
+            error="Couldn’t load the season"
             retry={() => void read.refetch()}
           />
         )}

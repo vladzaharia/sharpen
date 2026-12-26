@@ -23,7 +23,6 @@ import {
   Fault,
   Menu,
   MenuItem,
-  MenuLink,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { wearOf } from "../../../packages/ui/src/wear";
@@ -421,9 +420,9 @@ function Directory({ data }: { data: Dashboard }) {
       )}
       <div className="grind-sessions__bar">
         <SearchField
-          label="Search sessions"
+          label="Find a session"
           hideLabel
-          placeholder="Search sessions"
+          placeholder="Find a session"
           value={term}
           onChange={(event) => setTerm(event.currentTarget.value)}
         />

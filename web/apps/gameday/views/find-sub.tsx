@@ -6,7 +6,7 @@ import { subWindowOpen } from "../../../../src/core/sub-window";
 import { type ServerClock, serverNowMs } from "../../../session-clock";
 import { Task } from "../../../shell/side";
 import { useTourPlan } from "../../../tour/context";
-import { Empty, Failure, Pending, toast } from "../../../ui";
+import { Empty, Failure, Pending } from "../../../ui";
 import { usePageChange } from "../../../use-page-search";
 import { scopedSearch } from "../../../workspace";
 import { readFailure, useGameRead } from "../data";
@@ -19,7 +19,7 @@ import {
   lineupConflicted,
   useSendInOrder,
 } from "../lineup-send";
-import type { Game, RosterPayload } from "../ops";
+import type { Game } from "../ops";
 import { PickMate } from "../pick-mate";
 import { useRallyQueues } from "../queues";
 import { useGameTime } from "../steps";
@@ -207,7 +207,7 @@ export function FindSubPanel({
   if (read.error || (!read.data && read.isPaused))
     return surface(
       <Failure
-        error={readFailure(read.error, online, "Couldn’t load subs.")}
+        error={readFailure(read.error, online, "Couldn’t load subs")}
         retry={() => void read.refetch()}
       />,
     );

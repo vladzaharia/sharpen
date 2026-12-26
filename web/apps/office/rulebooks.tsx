@@ -16,7 +16,7 @@ import {
   toast,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { NO_RULEBOOK, ROLE_UNSET } from "../../../src/copy";
+import { editionWords, NO_RULEBOOK, ROLE_UNSET } from "../../../src/copy";
 import type { RulebookSettings } from "../../../src/team/rules/books/settings";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
@@ -434,7 +434,10 @@ function Chooser({
               <span>
                 <b>{names(ids)}</b>
                 <small>
-                  {data.books.find((book) => book.id === ids[0])?.edition}
+                  {editionWords(
+                    data.books.find((book) => book.id === ids[0])?.edition ??
+                      "",
+                  )}
                 </small>
               </span>
             ),

@@ -495,7 +495,7 @@ export function Groups({
         </RowList>
       )}
       {record && (
-        <Group name="Suspensions">
+        <Group name="Record">
           <RecordFacts person={me} suspension={suspension} />
         </Group>
       )}

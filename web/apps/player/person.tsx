@@ -223,7 +223,7 @@ function Ready({
           ) : undefined)
         }
       >
-        {retry && <Failure error="Couldn’t load the latest." retry={retry} />}
+        {retry && <Failure error="Couldn’t load the latest" retry={retry} />}
         {line ? (
           <div className="stride-season__card" ref={sweater}>
             <div className="stride-season__card-side" data-side>

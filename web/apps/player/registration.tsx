@@ -170,7 +170,7 @@ export function useRegistration(
                   value: entry.id,
                   label: entry.name,
                 })),
-                { value: CUSTOM, label: "Other / Independent" },
+                { value: CUSTOM, label: "Other team" },
               ]}
               value={selected}
               disabled={working}
@@ -224,7 +224,7 @@ export function useRegistration(
       )}
       {needsTeam && teamOn && selected === CUSTOM && (
         <TextField
-          label="Custom team"
+          label="Team name"
           name="customTeam"
           maxLength={80}
           value={custom}

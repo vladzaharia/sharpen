@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { Stack } from "../../../packages/ui/src";
+import { UPCOMING } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { isRefusal, profileQuery } from "../../client";
@@ -348,7 +349,7 @@ function PersonalAgenda({
         busy={(busy || ice.busy) && <PlayerLoading rows={3} hero={false} />}
         plans={
           visible.length ? (
-            <Stack label="Coming up" open={open} onOpen={setOpen} shuts>
+            <Stack label={UPCOMING} open={open} onOpen={setOpen} shuts>
               {dayBlocks(visible, zone, range.today, open)}
             </Stack>
           ) : undefined

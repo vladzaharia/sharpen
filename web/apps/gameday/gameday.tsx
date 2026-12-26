@@ -27,13 +27,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  RULEBOOK,
-  SEASON,
-  SEASON_GOALS,
-  SUB_LIST,
-  SUBS,
-} from "../../../src/copy";
+import { RULEBOOK, SEASON, SEASON_GOALS, SUBS } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { useRinkTab } from "../../rinks/browse";
 import type { Search } from "../../router";
@@ -175,7 +169,7 @@ const toBlocked = (search: Search): Search => ({ ...search, side: "blocked" });
 /** These stand over Next: a sheet on a phone, a pane beside it on a desktop. */
 const OVER = {
   subs: {
-    title: SUB_LIST,
+    title: SUBS,
     paint: (team: ViewProps["team"]) => teamPaint(team.color),
     View: lazy(() => import("./views/subs")),
   },

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, SelectField } from "../../../packages/ui/src";
-import { counted } from "../../../src/copy";
+import { counted, DISC_ADD } from "../../../src/copy";
 import { AppealDeadline } from "../../appeal-deadline";
 import { useRinkDay } from "../../session-clock";
 import { Sign } from "../../shell/sign";
@@ -131,11 +131,11 @@ export function SuspendSide({
     );
   return (
     <OfficePane
-      title="Suspend a player"
+      title={DISC_ADD}
       onClose={onClose}
       footer={
         <Button className="office-discipline__wide" variant="primary" disabled>
-          Suspend
+          {DISC_ADD}
         </Button>
       }
     >

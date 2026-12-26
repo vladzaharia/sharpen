@@ -1,6 +1,6 @@
 import {
   POSITION_GROUP_NAMES,
-  POSITION_NAMES,
+  positionsSaid,
   RANK_NAMES,
 } from "../../../src/copy";
 import type {
@@ -27,7 +27,7 @@ export const rankWord = (player: Pick<GamedayPlayer, "rank">) =>
   player.rank && player.rank !== "player" ? RANK_NAMES[player.rank] : null;
 
 export const positionWords = (player: Pick<GamedayPlayer, "positions">) =>
-  player.positions.map((position) => POSITION_NAMES[position]).join(", ");
+  positionsSaid(player.positions);
 
 /** What keeps a player from a game or from a message: each is said. */
 export const marksOf = (

@@ -8,6 +8,7 @@ import {
   SelectField,
   TextArea,
 } from "../../../packages/ui/src";
+import { DISC_ADD } from "../../../src/copy";
 import { today as clubToday } from "../../../src/core/game-clock";
 import { SUSPENSION_NOTE_MAX } from "../../../src/team/limits";
 import { ApiError } from "../../client";
@@ -99,7 +100,7 @@ export function SuspensionForm({
 
   return (
     <OfficePane
-      title={base ? `Edit ${base.name}’s suspension` : "Suspend a player"}
+      title={base ? `Edit ${base.name}’s suspension` : DISC_ADD}
       fact={lead ? undefined : teamName}
       onClose={onClose}
       busy={busy}
@@ -119,7 +120,7 @@ export function SuspensionForm({
           variant="primary"
           disabled={busy || missing || !!changed}
         >
-          {base ? "Save" : player ? `Suspend ${player.name}` : "Suspend"}
+          {base ? "Save" : DISC_ADD}
         </Button>
       }
     >

@@ -58,7 +58,7 @@ export default function Goals({ team, guild, today }: ViewProps) {
             error={readFailure(
               read.error,
               online,
-              "Couldn’t load season goals.",
+              "Couldn’t load season goals",
             )}
             retry={() => void read.refetch()}
           />

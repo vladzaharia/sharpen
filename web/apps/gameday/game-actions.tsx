@@ -144,7 +144,7 @@ export function AddGameSheet({
           error={readFailure(
             list.error,
             navigator.onLine,
-            "Couldn’t load the game.",
+            "Couldn’t load the game",
           )}
           retry={() => void list.refetch()}
         />
@@ -400,7 +400,7 @@ export function GameLayer({
             error={readFailure(
               read.error,
               navigator.onLine,
-              "Couldn’t load the game.",
+              "Couldn’t load the game",
             )}
             retry={() => void read.refetch()}
           />

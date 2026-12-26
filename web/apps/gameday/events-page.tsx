@@ -40,6 +40,7 @@ import {
   eventChangedKeep,
   NO_REPLY,
   TEAM_EVENTS,
+  UPCOMING,
 } from "../../../src/copy";
 import { clock, nightWord, weekdayOf } from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
@@ -509,7 +510,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         </div>
       ) : (
         <>
-          {list("Coming up", others)}
+          {list(UPCOMING, others)}
           {list("Past", ended, true)}
         </>
       )}

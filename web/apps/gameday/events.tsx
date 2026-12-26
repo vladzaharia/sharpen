@@ -444,7 +444,7 @@ export function useTeamEvents({
   const failure =
     read.error || (!available && read.isPaused) ? (
       <Failure
-        error={(denied && read.error) || new Error("Couldn’t load events.")}
+        error={(denied && read.error) || new Error("Couldn’t load events")}
         retry={() => void read.refetch()}
       />
     ) : null;

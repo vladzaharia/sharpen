@@ -74,9 +74,9 @@ export function PickExercise({
     >
       <div className="hone-workout__form">
         <SearchField
-          label="Search exercises"
+          label="Find an exercise"
           hideLabel
-          placeholder="Search exercises"
+          placeholder="Find an exercise"
           value={query}
           onChange={(e) => search(e.currentTarget.value)}
         />

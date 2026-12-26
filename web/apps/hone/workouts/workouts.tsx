@@ -312,7 +312,7 @@ export function Workouts(room: Browse) {
           onSeek={(max) => filter({ ...filters, max })}
         />
         <Seek
-          label="Search workouts"
+          label="Find a workout"
           {...{ filters, filter, count }}
           more={() => ask("filters")}
         />

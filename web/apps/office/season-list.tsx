@@ -2,6 +2,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Button, Empty, Group, SearchField } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { UPCOMING } from "../../../src/copy";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -182,7 +183,7 @@ export function SeasonList({
               );
         const said = [
           // The button stands where the word would.
-          fresh && is === "ahead" ? "Coming up" : "",
+          fresh && is === "ahead" ? UPCOMING : "",
           sources.size > 1 ? season.source : "",
           seasonDates(season.first, season.last, data.timeZone),
         ]
@@ -227,7 +228,7 @@ export function SeasonList({
               ) : is === "ended" ? (
                 <span>Past</span>
               ) : is === "ahead" ? (
-                <span>Coming up</span>
+                <span>{UPCOMING}</span>
               ) : null}
             </div>
           </li>
