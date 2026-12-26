@@ -1,6 +1,7 @@
 import { type Candidate, suggest } from "../../core/links";
 import { numbersOf, sameNumber, spellingsOf } from "../../people/facts";
 import type { LeagueRoster } from "../ranks";
+import { HIDDEN_PLAYER, hiddenReady, hiddenSql, leaguePrint } from "./hidden";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -288,10 +289,12 @@ export type RosterRow = {
 };
 /** The rows on the current league rosters of linked teams; a removal held for review still counts (6.2). */
 export function currentRoster(sql: Sql, personId?: string): RosterRow[] {
+  const hidden = hiddenSql(sql, "r.provider", "r.league_ref", "r.player_ref");
   return sql
     .exec<RosterRow>(
-      `SELECT l.team_id, r.provider, r.league_ref, r.season_ref, r.league_team_ref, r.player_ref, r.roster_number,
-              COALESCE(p.name, '') AS name, lt.name AS league_team
+      `SELECT l.team_id, r.provider, r.league_ref, r.season_ref, r.league_team_ref, r.player_ref,
+              CASE WHEN ${hidden} THEN '' ELSE r.roster_number END AS roster_number,
+              CASE WHEN ${hidden} THEN '${HIDDEN_PLAYER}' ELSE COALESCE(p.name, '') END AS name, lt.name AS league_team
        FROM available_league_links l
        JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
        JOIN league_roster r ON r.provider = l.provider AND r.league_ref = l.league_ref AND r.season_ref = l.season_ref AND r.league_team_ref = l.league_team_ref AND r.removed_at IS NULL
@@ -303,6 +306,32 @@ export function currentRoster(sql: Sql, personId?: string): RosterRow[] {
       ...(personId === undefined ? [] : [personId]),
     )
     .toArray();
+}
+
+/**
+ * A roster row's number where a Captain or a manager picks a league player to link, a hidden one's too: it is how they
+ * tell which "Player" it is. Used by those lists and nowhere else.
+ */
+export function numbersToPick(sql: Sql) {
+  if (!hiddenReady(sql)) return (row: RosterRow) => row.roster_number;
+  const key = (row: Omit<RosterRow, "team_id" | "name" | "league_team">) =>
+    JSON.stringify([
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+      row.league_team_ref,
+      row.player_ref,
+    ]);
+  const hidden = new Map(
+    sql
+      .exec<Omit<RosterRow, "team_id" | "name" | "league_team">>(
+        `SELECT r.provider, r.league_ref, r.season_ref, r.league_team_ref, r.player_ref, r.roster_number
+         FROM hidden_league_players h JOIN league_roster r ON r.provider = h.provider AND r.league_ref = h.league_ref AND r.player_ref = h.player_ref`,
+      )
+      .toArray()
+      .map((row) => [key(row), row.roster_number]),
+  );
+  return (row: RosterRow) => row.roster_number || (hidden.get(key(row)) ?? "");
 }
 
 /** Whether the person's confirmed league player is on the team's current league roster (design 6.4, D17). */
@@ -417,7 +446,14 @@ export function refreshPlayerSuggestions(sql: Sql): {
   `,
     )
     .toArray();
-  const roster = [...currentRoster(sql), ...sheetPlayers];
+  const print = leaguePrint(sql);
+  const roster = [
+    ...currentRoster(sql),
+    ...sheetPlayers.map((row) => ({
+      ...row,
+      name: print(row.provider, row.league_ref, row.player_ref, row.name).name,
+    })),
+  ];
   const ignored = new Set(
     sql
       .exec<{ subject: string }>(

@@ -4,6 +4,7 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { keepAway } from "../src/people/removed";
 import {
   action,
   admin,
@@ -329,6 +330,42 @@ describe("a Walk-in that waits", () => {
         `SELECT kind FROM events WHERE user_id = '${guest}' AND kind != 'reserved'`,
       ),
     ).toEqual([{ kind: "completed" }]);
+  });
+
+  it("says how somebody who was removed comes back, in Discord and on the dashboard", async () => {
+    const id = await session();
+    const guest = await player();
+    await runInDurableObject(workshop(), (_, state) => {
+      const { sql } = state.storage;
+      keepAway(sql, [guest]);
+      sql.exec("DELETE FROM profiles WHERE discord_id=?", guest);
+    });
+    const words = "They were removed. They can come back with /sharpen";
+    const read = answer(
+      await registeredHandle(
+        press(
+          `sharpen:walkin:${id}`,
+          {
+            resolved: {
+              users: { [guest]: { id: guest, username: "Guest" } },
+              members: { [guest]: { nick: null, roles: [] } },
+            },
+            components: [
+              { type: 18, component: { custom_id: "player", values: [guest] } },
+              {
+                type: 18,
+                component: { custom_id: "hollow", values: [booked] },
+              },
+              { type: 18, component: { custom_id: "note", value: "" } },
+            ],
+          },
+          5,
+        ),
+      ),
+    );
+    expect(read).toContain(words);
+    expect(answer(await save(add(id, guest)))).toContain(words);
+    expect((await roster(id)).walkIns).toEqual([]);
   });
 
   it("is added, settled and removed in Discord", async () => {

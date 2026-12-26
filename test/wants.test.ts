@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { hand } from "./scenes/03-captain-handover";
 import { wanting } from "./scenes/03-wants";
 import { type Bench, stored } from "./scenes/bench";
 import { club } from "./scenes/club";
@@ -9,7 +10,9 @@ const run = (
 ) => stored(club("2026-12-21T11:00", seed), act).build();
 
 const asks = (bench: Bench) =>
-  bench.out.filter((out) => JSON.stringify(out.message).includes("wants-"));
+  bench.out.filter((out) =>
+    (JSON.stringify(out.message) ?? "").includes("wants-"),
+  );
 
 const day = async (bench: Bench, at = "2026-12-21T12:20") => {
   bench.at(at);
@@ -37,6 +40,15 @@ describe("the Captain's open asks", () => {
       expect(new Set(asks(bench).map((out) => out.reader)).size).toBe(sent);
       await day(bench, "2026-12-22T12:20");
       expect(asks(bench)).toHaveLength(2 * sent);
+    });
+  });
+
+  it("sends the one who stands in, and not who handed over", async () => {
+    await run(wanting, async (bench) => {
+      await hand(bench, { from: "2026-12-21", back: "2026-12-28" });
+      await day(bench);
+      await day(bench, "2026-12-21T12:30");
+      expect(asks(bench).map((out) => out.reader)).toEqual(["Dolo"]);
     });
   });
 

@@ -248,11 +248,11 @@ describe("an ask about a person", () => {
     await asking(named, async (b) => {
       const message = b.out.at(-1)?.message;
       expect(shown(b)).toContain(
-        `Does Mike O\\\\_Real of the Far North Rink (<@${PEOPLE.Reed.id}>) join?`,
+        `Does Mike O\\\\_Real of the Far North Rink join?**\\n<@${PEOPLE.Reed.id}>, asked `,
       );
       expect(shown(b)).toMatch(
         new RegExp(
-          `Is [^|]*\\(<@${PEOPLE.Reed.id}>\\) your Gaffney, number 1\\?`,
+          `Is [^|]* your Gaffney\\?\\*\\*\\\\n<@${PEOPLE.Reed.id}>, number 1 on the league's list`,
         ),
       );
       expect(message?.allowed_mentions).toEqual({ parse: [] });

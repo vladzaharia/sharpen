@@ -5,6 +5,14 @@ import { teamModule } from "../src/team/module";
 import { guildId, teamsOff, userId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
+/** The whole answer for somebody with these tours and nothing done yet. */
+const only = (available: readonly string[]) => ({
+  available,
+  progress: {},
+  news: {},
+  ranks: expect.any(Array),
+});
+
 let restore = () => {};
 beforeAll(() => {
   restore = useTeamModule(teamModule);
@@ -169,7 +177,7 @@ describe("the Game Day Captain tour", () => {
     const first = await read(captain);
     expect(first.scope).toBeTruthy();
     expect(first.available).toContain(TOUR);
-    expect(await read(captain, red)).toEqual({ available: [], progress: {} });
+    expect(await read(captain, red)).toEqual(only([]));
     const completed = { ...blue, ...body("done"), scope: first.scope };
     const save = (who: typeof captain, values: Record<string, unknown>) =>
       workshop().submitTour(who, values);
@@ -183,7 +191,7 @@ describe("the Game Day Captain tour", () => {
     expect((await read(alternate)).progress).toEqual({});
     expect((await workshop().tours(captain)).progress).toEqual({});
     const demoted = { ...captain, roles: [teamRole] };
-    expect(await read(demoted)).toEqual({ available: [], progress: {} });
+    expect(await read(demoted)).toEqual(only([]));
     expect(await save(demoted, completed)).toHaveProperty("error");
     expect(await save(captain, { ...completed, ...red })).toHaveProperty(
       "error",
@@ -196,7 +204,7 @@ describe("the Game Day Captain tour", () => {
       "error",
     );
     await teamsOff();
-    expect(await read(captain)).toEqual({ available: [], progress: {} });
+    expect(await read(captain)).toEqual(only([]));
     expect(await save(captain, completed)).toHaveProperty("error");
   });
 

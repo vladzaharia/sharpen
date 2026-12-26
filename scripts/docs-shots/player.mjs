@@ -63,19 +63,17 @@ export async function run(browser, kinds) {
           await invitation.waitFor({ state: "detached" });
           await appSwitch(page).click();
           const switcher = page.getByRole("dialog", { name: "Switch apps" });
-          await button(switcher, "Tours").waitFor();
+          await button(switcher, "Guides and tours").waitFor();
           await shot("tour-entry", {
             selector: 'dialog[aria-label="Switch apps"]',
             pad: 0,
           });
-          await button(switcher, "Tours").click();
-          const picker = page.getByRole("dialog", {
-            name: "Tours",
-            exact: true,
-          });
+          await button(switcher, "Guides and tours").click();
+          const picker = page.locator(".tour-guides");
+          await picker.waitFor();
           await button(picker, "Set reminders").waitFor();
           await shot("tour-picker", {
-            selector: "dialog.choice-dialog[open]:has(.tour-list)",
+            selector: ".tour-guides",
             pad: 0,
           });
           await button(picker, "Set reminders").click();

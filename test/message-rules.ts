@@ -27,6 +27,7 @@ const PROPER = new Set([
   "Rae",
   "Cap",
   "Alt",
+  "Operator",
   "Rival",
   "Sub",
   // Teams the tests register players on.

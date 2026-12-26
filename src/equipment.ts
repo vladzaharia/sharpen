@@ -330,6 +330,32 @@ export class EquipmentPool extends DurableObject<Env> {
       });
     });
   }
+  /**
+   * One person leaves one server's records here: their name on a ring change, and their ID inside this server's
+   * receipts. Rings, counts and the other members stay as they are. Can run twice.
+   */
+  async forgetPeople(guildId: string, people: string[]): Promise<void> {
+    if (!guildId) throw new InputError("Choose a Discord server.");
+    const { sql } = this.ctx.storage;
+    const renamed = this.ctx.storage.transactionSync(() => {
+      for (const id of people)
+        sql.exec(
+          "UPDATE OR REPLACE operations SET id=replace(id,?1,'gone') WHERE substr(id,1,?2)=?3 AND instr(id,?1)>0",
+          id,
+          guildId.length + 1,
+          `${guildId}:`,
+        );
+      // A ring change carries no server, so their name leaves every one of them.
+      const { rowsWritten } = sql.exec(
+        "UPDATE history SET actor_id=NULL WHERE actor_id IN (SELECT value FROM json_each(?))",
+        JSON.stringify(people),
+      );
+      // A copy taken before this is older, and no member installs it.
+      if (rowsWritten) this.changed();
+      return rowsWritten > 0;
+    });
+    if (renamed) await this.arm();
+  }
   async snapshot(guildId: string): Promise<EquipmentSnapshot> {
     this.member(guildId);
     return this.read();

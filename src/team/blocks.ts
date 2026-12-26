@@ -95,7 +95,9 @@ export function blockList(sql: Sql, who: Who, roles: RankRoles): BlockList {
     }>(
       `
     SELECT b.id,p.person_id,b.source,b.blocked_at FROM person_blocks b JOIN profiles p ON p.discord_id=b.target
-    WHERE b.owner=? ORDER BY b.blocked_at DESC,b.id`,
+    WHERE b.owner=?1
+    UNION ALL SELECT id,'',source,blocked_at FROM removed_blocks WHERE owner=?1
+    ORDER BY blocked_at DESC,id`,
       who.actorId,
     )
     .toArray()
@@ -180,14 +182,14 @@ export function changeBlock(
   quiet: Quiet | undefined,
 ) {
   if (body.action === "unblock" && typeof body.id === "string") {
-    if (
-      !sql.exec(
-        "DELETE FROM person_blocks WHERE id=? AND owner=?",
-        body.id,
+    const gone = (table: "person_blocks" | "removed_blocks") =>
+      sql.exec(
+        `DELETE FROM ${table} WHERE id=? AND owner=?`,
+        body.id as string,
         who.actorId,
-      ).rowsWritten
-    )
-      throw unavailable();
+      ).rowsWritten;
+    // A block against somebody who was removed waits in the second table.
+    if (!gone("person_blocks") && !gone("removed_blocks")) throw unavailable();
     return;
   }
   if (body.action !== "block" || typeof body.source !== "string")

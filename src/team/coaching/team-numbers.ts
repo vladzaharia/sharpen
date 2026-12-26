@@ -1,3 +1,4 @@
+import { hiddenSql } from "../league/hidden";
 export type TeamNumber = (
   personId: string,
   fallback: string | null | undefined,
@@ -20,7 +21,8 @@ export function teamNumbers(
        JOIN player_league_links pl ON pl.provider=r.provider AND pl.league_ref=r.league_ref
          AND pl.player_ref=r.player_ref AND pl.conflict IS NULL
        JOIN people p ON p.id=pl.person_id AND p.merged_into IS NULL
-       WHERE l.team_id=?1 AND l.conflict IS NULL AND l.confirmed_at=(
+       WHERE NOT ${hiddenSql(sql, "r.provider", "r.league_ref", "r.player_ref")}
+         AND l.team_id=?1 AND l.conflict IS NULL AND l.confirmed_at=(
          SELECT max(confirmed_at) FROM available_league_links WHERE team_id=?1 AND conflict IS NULL
        )`,
       teamId,

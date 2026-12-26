@@ -367,6 +367,16 @@ import {
 } from "./people/facts";
 import type { PeopleContext } from "./people/index";
 import { peopleList, peoplePerson } from "./people/read";
+import { isKeptAway, keepAway } from "./people/removed";
+import type { Remove, Removal as Removing } from "./person-removal/api";
+import { personOf as identityOf } from "./person-removal/ids";
+import { findAnyone, lookAt } from "./person-removal/look";
+import {
+  continueRemovals,
+  removalOf,
+  removalWake,
+} from "./person-removal/outside";
+import { refusalOf, removePerson } from "./person-removal/store";
 import {
   type Drawn,
   NOTICES,
@@ -1147,7 +1157,8 @@ export class Workshop extends DurableObject<Env> {
       else if (
         scrubWake(ctx.storage) !== undefined ||
         replayCleanupWake(ctx.storage.sql) !== undefined ||
-        studyAlarm(ctx.storage.sql) !== undefined
+        studyAlarm(ctx.storage.sql) !== undefined ||
+        removalWake(ctx.storage) !== undefined
       )
         await this.schedule();
       await this.afterMigrations();
@@ -1735,6 +1746,45 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("Choose a Discord server.");
     recordOperatorAdmin(this.ctx.storage, { operatorId, guildId }, Date.now());
   }
+  /** Directory side: the rows that kept a removed person's id keep nothing. */
+  platformForgetAudit(guildId: string, ids: string[]) {
+    this.directoryOnly();
+    this.ctx.storage.sql.exec(
+      "UPDATE platform_audit SET detail=NULL WHERE action='forget' AND guild_id=? AND detail IN (SELECT value FROM json_each(?))",
+      guildId,
+      JSON.stringify(ids),
+    );
+  }
+  /** Directory side: one audit row for each removal, however often it is told. */
+  platformRemovedPerson({
+    operatorId,
+    guildId,
+    removal,
+    records,
+    at,
+  }: {
+    operatorId: string;
+    guildId: string;
+    removal: string;
+    records: number;
+    at: number;
+  }) {
+    this.directoryOnly();
+    const detail = JSON.stringify({ removal, records });
+    const told = this.ctx.storage.sql
+      .exec(
+        "SELECT 1 FROM platform_audit WHERE action='person-removed' AND guild_id=? AND detail=?",
+        guildId,
+        detail,
+      )
+      .toArray().length;
+    if (!told)
+      recordOperatorAction(
+        this.ctx.storage,
+        { operatorId, action: "person-removed", guildId, detail },
+        at,
+      );
+  }
   /** Directory side: the servers an operator lists. */
   platformServers(after: string | null) {
     this.directoryOnly();
@@ -2174,7 +2224,7 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError("Player not found.");
     const guildId = this.serverId();
-    // The deletion runs first; the audit row records only one that happened, naming the person by id.
+    // The deletion runs first; the audit row records only one that happened.
     const outcome = this.ctx.storage.transactionSync(() => {
       // Compared and cleared in one turn: nothing can change in between.
       const look = personLook(sql, personId);
@@ -2195,7 +2245,7 @@ export class Workshop extends DurableObject<Env> {
     // Their files leave in the alarm, even when the audit row fails.
     await this.schedule();
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
-      { operatorId, action: "forget", guildId, detail: personId },
+      { operatorId, action: "forget", guildId },
     );
     console.log(
       JSON.stringify({
@@ -2207,12 +2257,117 @@ export class Workshop extends DurableObject<Env> {
     );
     return { forgotten: true, person: this.platformForgetLook(personId) };
   }
+  /**
+   * An operator's removal of one person's records. These calls answer a paused or departed server and one whose
+   * team part did not start. The search is recorded first, without what was typed.
+   */
+  async platformRemoveFind(word: string, operatorId: string) {
+    this.leaveOutRefusal();
+    await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
+      { operatorId, action: "find-player", guildId: this.serverId() },
+    );
+    return findAnyone(this.ctx.storage, String(word));
+  }
+  /** What a removal would clear now, and what stands in the way of the press. Changes nothing. */
+  platformRemoveLook(personId: string) {
+    this.leaveOutRefusal();
+    const id = String(personId);
+    const now = Math.floor(Date.now() / 1000);
+    const person = lookAt(this.ctx.storage, id, {
+      now,
+      roles: this.settings(),
+    });
+    if (!person) throw new InputError("Player not found.");
+    return { person, refusal: refusalOf(this.ctx.storage, id, now) };
+  }
+  /** How far the steps after a removal are. */
+  platformRemoval(removalId: string) {
+    this.leaveOutRefusal();
+    const removal = removalOf(this.ctx.storage.sql, String(removalId));
+    if (!removal) throw new InputError("Player not found.");
+    return removal;
+  }
+  async platformRemovePerson(body: Remove, operatorId: string) {
+    this.leaveOutRefusal();
+    const id = body?.personId;
+    if (typeof id !== "string" || !id) throw new InputError("Choose a player.");
+    // A sharpening that waits goes to its pool first.
+    await this.flushEquipment();
+    const userNames = await this.userNamesOf(id);
+    // The server's own deletion may have begun meanwhile, and it wins.
+    this.leaveOutRefusal();
+    const outcome = removePerson(this.leagueCore(), id, {
+      operatorId,
+      now: Math.floor(Date.now() / 1000),
+      shown: body,
+      roles: this.settings(),
+      userNames,
+      keepAway,
+      league: body.league === true,
+    });
+    if ("refused" in outcome) return outcome;
+    await this.schedule();
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: operatorId,
+        action: "person-removed",
+        guild: this.serverId(),
+        records: outcome.records,
+      }),
+    );
+    const removal = removalOf(this.ctx.storage.sql, outcome.id) as Removing;
+    return { removal, texts: outcome.texts };
+  }
+  /** Their Discord user names, which no table keeps apart. Without an answer the proof goes without. */
+  private async userNamesOf(personId: string) {
+    const accounts =
+      identityOf(this.ctx.storage.sql, personId)?.accounts.filter(
+        isSnowflake,
+      ) ?? [];
+    const names = await Promise.all(
+      accounts.map((id) =>
+        discordRequest<{ username?: string }>(
+          "GET",
+          `/users/${id}`,
+          undefined,
+          this.env.DISCORD_BOT_TOKEN,
+        ).then(
+          (user) => user?.username,
+          () => undefined,
+        ),
+      ),
+    );
+    return names.filter((name): name is string => !!name);
+  }
   /** A write of a paused server is refused before it reads or stores anything. */
   private pauseRefusal() {
     if (this.suspended()) throw new InputError(`${SERVER_PAUSED}.`);
   }
   private suspended(): boolean {
     return this.ctx.storage.kv.get("suspended") !== undefined;
+  }
+  /** A write of their own brings somebody who was removed back; for everybody else it changes nothing. */
+  private cameBack(actor: Actor) {
+    if (isKeptAway(this.ctx.storage.sql, actor.id)) this.profiles.press(actor);
+  }
+  /** What the dashboard saves goes through here, once per key. Inside the change, so a refused save brings nobody back. */
+  private saveAs<T>(
+    actor: Actor,
+    key: string,
+    save: () => T,
+    authorizeReplay?: (value: T) => void,
+  ): T {
+    return runMutation(
+      this.ctx.storage,
+      "mutations",
+      key,
+      () => {
+        this.cameBack(actor);
+        return save();
+      },
+      authorizeReplay,
+    );
   }
   /** Moves waiters in up to each team's maximum; a paused server or one with Teams off moves nobody until it resumes. */
   private settleTeams() {
@@ -2261,6 +2416,8 @@ export class Workshop extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() => {
       this.profiles.ensure(actor);
       const target = code ? this.profiles.profileIdForCode(code) : id;
+      if (target === actor.id && isKeptAway(this.ctx.storage.sql, target))
+        return this.profiles.blank(actor);
       if (
         target === actor.id ||
         isOperator(actor, this.settings(), this.sharpeningOn())
@@ -2411,14 +2568,15 @@ export class Workshop extends DurableObject<Env> {
   ) {
     this.pauseRefusal();
     this.requireManager(actor);
-    this.ctx.storage.transactionSync(() =>
+    this.ctx.storage.transactionSync(() => {
+      this.cameBack(actor);
       new TeamLogos(this.ctx.storage.sql).commit(
         teamId,
         expect,
         next,
         Date.now(),
-      ),
-    );
+      );
+    });
   }
   /** A sync records the league image of a team without touching the chosen source. */
   async logoLeagueImage(teamId: string, hash: string | null) {
@@ -2613,7 +2771,7 @@ export class Workshop extends DurableObject<Env> {
         "mutations",
         `team-upload:${actor.id}:${payload.requestId}`,
         () => {
-          this.profiles.ensure(actor);
+          this.profiles.press(actor);
           return uploadFile(
             this.leagueCore(),
             this.teamGamesWho(actor),
@@ -2640,9 +2798,8 @@ export class Workshop extends DurableObject<Env> {
       if (off) throw new InputError(off);
       if (!isMutationId(payload.requestId))
         throw new InputError(REQUEST_OUT_OF_DATE);
-      const result = runMutation(
-        this.ctx.storage,
-        "mutations",
+      const result = this.saveAs(
+        actor,
         `team-league-source:${actor.id}:${payload.requestId}`,
         () => {
           const access = computeAccess(
@@ -2809,9 +2966,8 @@ export class Workshop extends DurableObject<Env> {
           throw new InputError(CAL_LINK_REFUSED.unavailable);
         checked = link;
       }
-      const result = runMutation(
-        this.ctx.storage,
-        "mutations",
+      const result = this.saveAs(
+        actor,
         `team-league-link:${actor.id}:${payload.requestId}`,
         () => {
           // Judged again inside the write: the settings may have changed while the link was sealed.
@@ -2953,9 +3109,8 @@ export class Workshop extends DurableObject<Env> {
       const zone = ianaZone(payload.zone);
       if (!zone) throw new InputError(CAL_ZONE_REFUSED);
       const teamId = String(payload.teamId ?? "");
-      const result = runMutation(
-        this.ctx.storage,
-        "mutations",
+      const result = this.saveAs(
+        actor,
         `team-league-zone:${actor.id}:${payload.requestId}`,
         () => {
           const access = computeAccess(
@@ -3108,9 +3263,8 @@ export class Workshop extends DurableObject<Env> {
         );
         result = answer;
       } else {
-        result = runMutation(
-          this.ctx.storage,
-          "mutations",
+        result = this.saveAs(
+          actor,
           `team-rink:${actor.id}:${payload.requestId}`,
           () => {
             if (payload.op === "confirm")
@@ -3281,6 +3435,7 @@ export class Workshop extends DurableObject<Env> {
       const who = this.honeActor(actor, surface, team);
       denied = false;
       const result = coachingPanel(this.ctx.storage, who, body);
+      if (body) this.cameBack(actor);
       // A sent clip queues a message.
       if (body?.action === "clip-send") await this.schedule();
       if (!body && game && result.plus && "practice" in result) {
@@ -3507,6 +3662,8 @@ export class Workshop extends DurableObject<Env> {
   private activityFor(actor: Actor, app: DeviceApp, game: string) {
     const guild = this.serverIdOrNull();
     if (!guild || this.review || this.suspended()) return null;
+    // The phone sends this by itself, so it brings nobody back who was removed.
+    if (isKeptAway(this.ctx.storage.sql, actor.id)) return null;
     return activityGame(this.phoneContext(actor, guild, Date.now()), app, game);
   }
 
@@ -3661,6 +3818,7 @@ export class Workshop extends DurableObject<Env> {
           "gameday_ops",
           `people-block:${actor.id}:${input.requestId}`,
           () => {
+            this.profiles.press(actor);
             changeBlock(
               storage.sql,
               this.teamGamesWho(actor),
@@ -3691,6 +3849,7 @@ export class Workshop extends DurableObject<Env> {
     try {
       const dismissed = this.ctx.storage.transactionSync(() => {
         this.pauseRefusal();
+        this.profiles.press(actor);
         return dismissAnnouncement(
           this.ctx.storage.sql,
           this.teamGamesWho(actor),
@@ -3894,6 +4053,8 @@ export class Workshop extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     const who = this.teamGamesWho(actor);
     const roles = this.settings();
+    // Before they are looked for.
+    this.cameBack(actor);
     const personId = personOf(sql, actor.id);
     if (!personId) throw new InputError("Profile not found.");
     this.profiles.ensure(actor);
@@ -3941,7 +4102,7 @@ export class Workshop extends DurableObject<Env> {
           "expectedMemberships",
         );
     }
-    this.profiles.ensure(actor);
+    this.profiles.press(actor);
     const override = action.customTeam.trim();
     this.profiles.register(
       actor.id,
@@ -4017,7 +4178,7 @@ export class Workshop extends DurableObject<Env> {
       this.bookings(config.id).some((r) => r.user_id === actor.id);
     if (!involved && !sessionListed(post, config.channelId, viewable))
       throw new InputError("This session is no longer available.");
-    this.profiles.ensure(actor);
+    this.profiles.press(actor);
     canBook(this.playerHost(), config, actor, true);
     if (!this.profiles.read(actor.id).registered_at)
       throw new InputError("Register first.");
@@ -4066,7 +4227,7 @@ export class Workshop extends DurableObject<Env> {
     >,
   ) {
     if (action.action === "request-hollow") {
-      this.profiles.ensure(actor);
+      this.profiles.press(actor);
       if (!this.profiles.read(actor.id).registered_at)
         throw new InputError("Register first.");
       const hollow = this.requestHollow(actor.id, action.hollow, action.note);
@@ -4271,7 +4432,7 @@ export class Workshop extends DurableObject<Env> {
       if (off) throw new GamedayRefusal(off, "teams-off");
       const key = gamedayOpKey(actor.id, payload);
       const result = runMutation(this.ctx.storage, "gameday_ops", key, () => {
-        this.profiles.ensure(actor);
+        this.profiles.press(actor);
         const caller = this.gamedayCaller(actor);
         const now = Math.floor(Date.now() / 1000);
         const gameAction = isGameAction(payload.action)
@@ -4429,7 +4590,7 @@ export class Workshop extends DurableObject<Env> {
     if (this.suspended() || this.teamOff() !== null || this.review)
       return { discordId: null };
     const { address, first } = this.ctx.storage.transactionSync(() => {
-      this.profiles.ensure(actor);
+      this.profiles.press(actor);
       return pressMessage(this.ctx.storage.sql, {
         actorId: actor.id,
         me: personOf(this.ctx.storage.sql, actor.id) ?? "",
@@ -4507,7 +4668,7 @@ export class Workshop extends DurableObject<Env> {
         "gameday_ops",
         `gameday-${family}:${actor.id}:${requestId}`,
         () => {
-          this.profiles.ensure(actor);
+          this.profiles.press(actor);
           const caller = this.gamedayCaller(actor);
           const sql = this.ctx.storage.sql;
           const personId = personOf(sql, actor.id) ?? "";
@@ -4629,7 +4790,7 @@ export class Workshop extends DurableObject<Env> {
   async joinAction(actor: Actor, input: Record<string, unknown>) {
     return this.joinRun((now) => {
       this.pauseRefusal();
-      this.profiles.ensure(actor);
+      this.profiles.press(actor);
       const sql = this.ctx.storage.sql;
       const personId = personOf(sql, actor.id) ?? "";
       if (input.action === "ask")
@@ -4654,6 +4815,7 @@ export class Workshop extends DurableObject<Env> {
   async joinAnswer(actor: Actor, input: Record<string, unknown>) {
     return this.joinRun((now) => {
       this.pauseRefusal();
+      this.cameBack(actor);
       return joins.answerJoin(
         this.leagueCore(),
         this.teamGamesWho(actor),
@@ -4999,7 +5161,7 @@ export class Workshop extends DurableObject<Env> {
         "Only a manager can do this.",
       );
       let extra: Record<string, unknown> = {};
-      this.profiles.ensure(actor);
+      this.profiles.press(actor);
       recordVerified(this.ctx.storage, verified);
       if (action === "rank-set" || action === "rank-clear")
         writeRank(sql, access, actor, payload, this.settings());
@@ -5261,7 +5423,7 @@ export class Workshop extends DurableObject<Env> {
       );
     }
     const result = this.ctx.storage.transactionSync(() => {
-      this.profiles.ensure(actor);
+      this.profiles.press(actor);
       const id = String(payload.profileId || actor.id);
       if (payload.action === "reservation-cancel") {
         if (!computeAccess(actor, this.settings(), this.sharpeningOn()).manager)
@@ -5845,6 +6007,10 @@ export class Workshop extends DurableObject<Env> {
     note: unknown,
   ) {
     this.openSession(config);
+    if (isKeptAway(this.ctx.storage.sql, userId))
+      throw new InputError(
+        "They were removed. They can come back with /sharpen.",
+      );
     this.profiles.read(userId);
     if (!HOLLOW_CATALOG.some((entry) => entry.id === hollow))
       throw new InputError("Choose a hollow.");
@@ -6996,6 +7162,7 @@ export class Workshop extends DurableObject<Env> {
           requestKey,
           JSON.stringify({ saved: true }),
         );
+        this.cameBack(actor);
         await this.schedule();
         return { saved: true };
       } catch (error) {
@@ -7031,6 +7198,7 @@ export class Workshop extends DurableObject<Env> {
       guildId,
       target,
     );
+    this.cameBack(actor);
     return { saved: true };
   }
   async refreshEquipment(): Promise<void> {
@@ -7805,7 +7973,7 @@ export class Workshop extends DurableObject<Env> {
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
-        this.profiles.ensure(actor);
+        this.profiles.press(actor);
         const prior = this.ctx.storage.sql
           .exec<{ in_place: number }>(
             "SELECT in_place FROM replies WHERE id = ?",
@@ -7925,7 +8093,7 @@ export class Workshop extends DurableObject<Env> {
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
-        this.profiles.ensure(actor);
+        this.profiles.press(actor);
         const again = prior();
         if (again) return again.in_place ? { type: 6 } : deferredPrivate;
         const off = refusingModule(
@@ -8033,7 +8201,7 @@ export class Workshop extends DurableObject<Env> {
           this.ctx.storage,
           checks.map(([, id]) => id),
         );
-        this.profiles.ensure(actor);
+        this.profiles.press(actor);
         // A switch may have landed while the channel was checked.
         const result = (this.moduleRefusal(interaction, actor) ??
           withWebOrigin(origin, interaction.guild_id, () =>
@@ -10134,6 +10302,7 @@ export class Workshop extends DurableObject<Env> {
             throw new InputError(`${CA_ONLY}.`);
           if (scope !== payload.scope || !eligible.length)
             throw new InputError("That tour isn’t available.");
+          this.profiles.press(actor);
           return writeTourProgress(
             this.ctx.storage.sql,
             actor.id,
@@ -10649,14 +10818,14 @@ export class Workshop extends DurableObject<Env> {
         : []),
     ].join("|");
     try {
-      const stored = runMutation(
-        this.ctx.storage,
-        "mutations",
+      const stored = this.saveAs(
+        actor,
         `ice-pick:${actor.id}:${payload.requestId}`,
         () => {
           this.writeRefusal("ice-pick");
           if (!this.enabledModules().has("stick-puck"))
             throw new InputError(STICK_PUCK_UNAVAILABLE);
+          this.profiles.press(actor);
           return {
             sent,
             ...pickIce(
@@ -10720,9 +10889,8 @@ export class Workshop extends DurableObject<Env> {
         payload.requestId,
         typeof payload.phone === "string" ? payload.phone : "",
       );
-      const stored = runMutation(
-        this.ctx.storage,
-        "mutations",
+      const stored = this.saveAs(
+        actor,
         `phone-save:${actor.id}:${payload.requestId}`,
         () => {
           this.writeRefusal("phone-save");
@@ -10788,9 +10956,8 @@ export class Workshop extends DurableObject<Env> {
       return { error: "Unknown action." };
     if (!isMutationId(payload.requestId)) return { error: REQUEST_OUT_OF_DATE };
     try {
-      const result = runMutation(
-        this.ctx.storage,
-        "mutations",
+      const result = this.saveAs(
+        actor,
         `section:${actor.id}:${payload.requestId}`,
         () => {
           recordVerified(this.ctx.storage, verified);
@@ -10974,9 +11141,8 @@ export class Workshop extends DurableObject<Env> {
   ) {
     const entry = stepOf(payload.module, payload.step);
     if (!entry) throw new InputError(SETTINGS_UNKNOWN);
-    const result = runMutation(
-      this.ctx.storage,
-      "mutations",
+    const result = this.saveAs(
+      actor,
       `setup-step:${actor.id}:${requestId}`,
       () => {
         if (
@@ -11128,7 +11294,7 @@ export class Workshop extends DurableObject<Env> {
           : "missing";
       }
     }
-    return runMutation(this.ctx.storage, "mutations", key, () => {
+    return this.saveAs(actor, key, () => {
       this.pauseRefusal();
       this.requireManager(actor);
       const { kv } = this.ctx.storage;
@@ -11215,31 +11381,26 @@ export class Workshop extends DurableObject<Env> {
    * is done or skipped. It ends the offer for the server and for each module that is on.
    */
   private finishSetupRun(actor: Actor, requestId: string) {
-    return runMutation(
-      this.ctx.storage,
-      "mutations",
-      `setup-finish:${actor.id}:${requestId}`,
-      () => {
-        const steps = this.offeredSteps();
-        if (!steps.length) throw new InputError(SETTINGS_UNKNOWN);
-        if (steps.some((one) => one.status === "todo"))
-          throw new InputError(SETUP_STEPS_OPEN);
-        if (
-          INIT_STEPS.some((step) => {
-            const status = readInit(this.ctx.storage, step)?.status;
-            return status === "queued" || status === "failed";
-          })
-        )
-          throw new InputError(SETUP_RUNNING);
-        const modules = modulesOf(this.ctx.storage);
-        finishSetup(
-          this.ctx.storage,
-          ["core", ...MODULE_IDS.filter((id) => moduleOn(modules, id))],
-          Date.now(),
-        );
-        return { saved: true as const };
-      },
-    );
+    return this.saveAs(actor, `setup-finish:${actor.id}:${requestId}`, () => {
+      const steps = this.offeredSteps();
+      if (!steps.length) throw new InputError(SETTINGS_UNKNOWN);
+      if (steps.some((one) => one.status === "todo"))
+        throw new InputError(SETUP_STEPS_OPEN);
+      if (
+        INIT_STEPS.some((step) => {
+          const status = readInit(this.ctx.storage, step)?.status;
+          return status === "queued" || status === "failed";
+        })
+      )
+        throw new InputError(SETUP_RUNNING);
+      const modules = modulesOf(this.ctx.storage);
+      finishSetup(
+        this.ctx.storage,
+        ["core", ...MODULE_IDS.filter((id) => moduleOn(modules, id))],
+        Date.now(),
+      );
+      return { saved: true as const };
+    });
   }
   /**
    * Section saves (settings design 4.3) in the current transaction, from the web or a Discord
@@ -11739,18 +11900,13 @@ export class Workshop extends DurableObject<Env> {
           false,
         );
     }
-    const result = runMutation(
-      this.ctx.storage,
-      "mutations",
-      payload.requestId,
-      () => {
-        this.writeRefusal(payload.action);
-        recordVerified(this.ctx.storage, verified);
-        return this.withEquipmentReply(String(payload.requestId), () =>
-          this.applyMutation(actor, guildId, payload),
-        );
-      },
-    );
+    const result = this.saveAs(actor, payload.requestId, () => {
+      this.writeRefusal(payload.action);
+      recordVerified(this.ctx.storage, verified);
+      return this.withEquipmentReply(String(payload.requestId), () =>
+        this.applyMutation(actor, guildId, payload),
+      );
+    });
     // A repost leaves the old copy behind when the bot could not edit it.
     const orphan = (
       result as { orphan?: { channelId: string; messageId: string } }
@@ -12409,6 +12565,14 @@ export class Workshop extends DurableObject<Env> {
     if (!teamBroken({ storage: this.ctx.storage }))
       forgetOldMessages(this.ctx.storage.sql, Date.now());
     if (await this.deleteDeparted()) return;
+    // A removal goes on whether the server is paused, left or without its team part.
+    const serverId = this.serverIdOrNull();
+    if (serverId)
+      await continueRemovals({
+        storage: this.ctx.storage,
+        env: this.env,
+        serverId,
+      });
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
@@ -14009,6 +14173,8 @@ export class Workshop extends DurableObject<Env> {
       const core = { storage: this.ctx.storage };
       const wake = [...rinkWake(core), ...withdrawalWake(core)];
       if (cleanup !== undefined) wake.push(cleanup);
+      const removal = removalWake(this.ctx.storage);
+      if (removal !== undefined) wake.push(removal);
       wake.push(
         ...this.absenceWake(Date.now()),
         ...this.heldWake(Date.now()),
@@ -14033,6 +14199,8 @@ export class Workshop extends DurableObject<Env> {
       ...claimsWake(this.ctx.storage, this.ledgers, now),
     ];
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
+    const removal = removalWake(this.ctx.storage);
+    if (removal !== undefined) times.push(Math.max(now + 100, removal));
     if (this.serverIdOrNull() && !this.teamOff()) {
       const study = studyAlarm(this.ctx.storage.sql);
       if (study !== undefined) times.push(Math.max(now + 250, study));

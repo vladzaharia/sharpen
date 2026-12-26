@@ -3,6 +3,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "../src/settings";
 import { admin, guildId, nextId, workshop } from "./helpers";
 
+/** The whole answer for somebody with these tours and nothing done yet. */
+const only = (available: readonly string[]) => ({
+  available,
+  progress: {},
+  news: {},
+  ranks: expect.any(Array),
+});
+
 const sharpener = nextId();
 const scheduler = nextId();
 const manager = nextId();
@@ -41,14 +49,14 @@ beforeEach(async () => {
 describe("Grind tours", () => {
   it("requires an operator on both read and save, independently of scheduling and management", async () => {
     for (const who of [operator, actor(sharpener, scheduler), admin])
-      expect(await load(who)).toEqual({ available: tasks, progress: {} });
+      expect(await load(who)).toEqual(only(tasks));
     for (const who of [
       actor(),
       actor(manager),
       actor(scheduler),
       actor(scheduler, manager),
     ]) {
-      expect(await load(who)).toEqual({ available: [], progress: {} });
+      expect(await load(who)).toEqual(only([]));
       for (const task of tasks)
         expect(await workshop().submitTour(who, save(task))).toHaveProperty(
           "error",
@@ -95,7 +103,7 @@ describe("Grind tours", () => {
     const done = save("grindReceipt");
     expect(await shop.submitTour(operator, done)).toHaveProperty("result");
     const former = { ...operator, roles: [scheduler] };
-    expect(await load(former)).toEqual({ available: [], progress: {} });
+    expect(await load(former)).toEqual(only([]));
     expect(await shop.submitTour(former, done)).toHaveProperty("error");
     await shop.mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
@@ -104,7 +112,7 @@ describe("Grind tours", () => {
       on: false,
     });
     for (const who of [operator, admin]) {
-      expect(await load(who)).toEqual({ available: [], progress: {} });
+      expect(await load(who)).toEqual(only([]));
       expect(await shop.submitTour(who, done)).toHaveProperty("error");
     }
   });

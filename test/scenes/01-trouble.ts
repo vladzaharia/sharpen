@@ -36,6 +36,24 @@ const listed = async (bench: Bench) => {
   });
 };
 
+/** The skaters are full, Braden waits, and Moreau was in. */
+export const full = async (bench: Bench) => {
+  await club("2026-12-10T09:00", game(), crests, positions)(bench);
+  await bench.alarm();
+  bench.at("2026-12-17T10:00");
+  await bench.alarm();
+  await answers({ Germaine: "in", Dolo: "in" })(bench);
+  await bench.press("tm:game:northshore:in", "Moreau");
+  await bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO team_game_settings (team_id, max_dressed, goalies, max_skaters) VALUES (?, 16, 1, 3)",
+      TEAM,
+    );
+  });
+  await bench.press("tm:game:northshore:in", "Braden");
+  await bench.alarm();
+};
+
 /** The newest question the Captain got. */
 const last = (bench: Bench) =>
   [...bench.out]
@@ -58,6 +76,17 @@ const scene = (
 });
 
 export default [
+  {
+    page: "01",
+    title: "Late, or not coming: What Hollander gets",
+    ...stored(full, async (bench) => {
+      bench.at("2026-12-17T17:20");
+      await bench.press("tm:game:northshore:out", "Moreau");
+      await bench.press("tm:game:northshore:drop:out", "Moreau");
+      await bench.alarm();
+      return last(bench);
+    }),
+  },
   scene("Hollander hears it first", "16:50", "Goldberg"),
   scene("Hollander, on the bench", "21:05", "Jonesy"),
 ] satisfies Scene[];
