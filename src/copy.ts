@@ -126,8 +126,6 @@ export const COMPLAINTS = "Complaints";
 export const ONICE_TRAINING = "OnIce Training";
 export const TRAINAWAY_TRAINING = "TrainAway Training";
 export const DRILLS = "Drills";
-/** The way to the whole list, beside the finder called `DRILLS`. */
-export const ALL_DRILLS = "All drills";
 /** The reader's own purse, beside "Team credits". */
 export const YOUR_CREDITS = "Your credits";
 export const WORKOUTS = "Workouts";
