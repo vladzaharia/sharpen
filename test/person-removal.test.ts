@@ -478,6 +478,52 @@ it("tells two people with one name on a team apart, and lists what it cannot tel
   });
 });
 
+it("leaves alone and lists every place where their name is only a word", async () => {
+  for (const name of ["Goalie", "slots", "Kings", "manual"])
+    await store((storage) => {
+      club(storage, name);
+      const { sql, kv } = storage;
+      sql.exec(
+        "INSERT INTO notices (id,user_id,message,next_attempt,attempts,module) VALUES ('n',?,?,1,0,'team')",
+        OTHER,
+        JSON.stringify({ content: "Goalie: Reilly. Kings, manual, slots" }),
+      );
+      receipt(sql, "a", { title: "Goalie", slots: "manual", say: "Kings win" });
+      receipt(sql, "own", { user: ACCOUNT, name, kind: "manual" });
+      session(sql, "s", { title: "Kings skate", slots: 4, kind: "manual" });
+      game(sql, "g", NOW + 5 * HOUR);
+      kv.put("server-brand", { name: "Kings Hockey Club", icon: "" });
+      kv.put("ca-skip:g", { slots: ["Goalie", ACCOUNT, "manual"] });
+      const read = (query: string) =>
+        sql.exec<{ text: string }>(query).one().text;
+      const kept = () => [
+        read("SELECT message text FROM notices"),
+        read("SELECT config text FROM sessions"),
+        read("SELECT source text FROM games"),
+        result(sql, "a"),
+        kv.get("server-brand"),
+      ];
+      const before = kept();
+      const done = remove(storage);
+      expect(kept(), name).toEqual(before);
+      expect(JSON.parse(result(sql, "own") ?? ""), name).toEqual({
+        user: "gone",
+        name: "Someone who left",
+        kind: "manual",
+      });
+      expect(Object.keys(kv.get("ca-skip:g") ?? {}), name).toEqual(["slots"]);
+      if (!("texts" in done)) throw new Error("Refused");
+      expect(
+        done.texts.map((text) => text.table),
+        name,
+      ).toContain("notices");
+      expect(
+        done.texts.map((text) => text.table),
+        name,
+      ).not.toContain("games");
+    });
+});
+
 it("lists what others wrote and changes none of it", async () => {
   await store((storage) => {
     club(storage);

@@ -25,6 +25,20 @@ export type Left = {
 export type Text = Left & { team: string; at: number | null; other?: string };
 export type Proof = { left: Left[]; texts: Text[] };
 
+/** Theirs to change or delete, for the operator's list, or somebody else's business. */
+export type Verdict = "theirs" | "list" | "nothing";
+/** What stands around a text that says something of them. */
+export type Where = {
+  /** Whose ids are in the same row or object, theirs or those of somebody with the same name. */
+  whose: "theirs" | "another" | "both" | "unknown";
+  /** What its column is to the removal; none for one that is on no list. */
+  role?: Role;
+  /** The field of the object it stands in. */
+  field?: string;
+  /** It is the name of a field itself. */
+  key?: boolean;
+};
+
 /** What stands where a name stood. */
 export const SOMEONE = "Someone who left";
 
@@ -52,6 +66,15 @@ const loose = (text: string) =>
 const telling = (name: string) =>
   (name.match(/\p{L}/gu)?.length ?? 0) > 1 ||
   /\p{Extended_Pictographic}/u.test(name);
+
+/** A single word can be an ordinary one: "Goalie", "Kings", "slots". */
+const several = (name: string) =>
+  loose(name)
+    .split(" ")
+    .filter((word) => /\p{L}/u.test(word)).length > 1;
+/** Fields that hold a name, and those of them that hold nothing but the name of a person. */
+const NAME_FIELD = /(?:names?|who|people|person|players?)$/i;
+const PERSON_FIELD = /(?:person|player|user|member|display|sheet)_?name$/i;
 
 /** These names as whole names, the longest first. Reads a text that went through `loose`. */
 function whole(names: readonly string[]) {
@@ -95,7 +118,11 @@ const numberNeedles = (phone: string, national: string) => [
 ];
 
 /** What to look for, and the exact answer for one text. */
-function searchFor(person: Person, others: readonly string[]) {
+function searchFor(
+  person: Person,
+  others: readonly string[],
+  namesake?: string,
+) {
   const names = person.names.filter(telling);
   const userNames = person.userNames.filter(telling);
   const phones = person.phones.map((phone) => {
@@ -125,9 +152,14 @@ function searchFor(person: Person, others: readonly string[]) {
       return plain ? [`name:${plain}`] : [];
     });
   const refs = [...new Set(refsOf(person.names))];
-  const ref = refs.length
-    ? new RegExp(`(?:${refs.map(quoted).join("|")})(?! ?[\\p{L}\\p{N}])`, "gu")
-    : undefined;
+  const refPattern = (some: readonly string[]) =>
+    some.length
+      ? new RegExp(
+          `(?:${some.map(quoted).join("|")})(?! ?[\\p{L}\\p{N}])`,
+          "gu",
+        )
+      : undefined;
+  const ref = refPattern(refs);
   const name = whole(names);
   const userName = whole(userNames);
   const mine = [...names, ...userNames].map(loose);
@@ -138,9 +170,34 @@ function searchFor(person: Person, others: readonly string[]) {
   });
   const longer = whole(around);
   const anyName = whole([...names, ...around]);
-  const own = new Set(names.map(loose));
   const has = (pattern: RegExp | undefined, text: string) =>
     pattern !== undefined && text.search(pattern) >= 0;
+  const apart = (spelled: string) =>
+    longer ? spelled.replace(longer, "\u0000") : spelled;
+  const every = { own: new Set(names.map(loose)), name, ref };
+  const full = {
+    own: new Set(names.filter(several).map(loose)),
+    name: whole(names.filter(several)),
+    ref: refPattern(refs.filter(several)),
+  };
+  /** Which of their names count in this place. */
+  const counted = (text: string, { whose, role, field, key }: Where) => {
+    if (key || whose === "another") return;
+    const spelled = loose(text);
+    const word = every.own.has(spelled) && !several(spelled);
+    if (whose !== "unknown") {
+      // A word that is all of a value can be a setting, also beside an id.
+      const setting =
+        field === undefined
+          ? role === "gone" || role === "naming"
+          : !NAME_FIELD.test(field);
+      return word && setting ? undefined : every;
+    }
+    if (namesake !== undefined) return;
+    const meant =
+      field === undefined ? role === "typed" : PERSON_FIELD.test(field);
+    return (word && meant) || refs.includes(spelled) ? every : full;
+  };
   return {
     needles: JSON.stringify([
       ...new Set([
@@ -156,23 +213,43 @@ function searchFor(person: Person, others: readonly string[]) {
       if (has(phone, text)) found.push("phone");
       if (!name && !userName && !ref) return found;
       const spelled = loose(text);
-      const rest = longer ? spelled.replace(longer, "\u0000") : spelled;
+      const rest = apart(spelled);
       if (has(name, rest) || has(ref, spelled)) found.push("name");
       if (has(userName, rest)) found.push("user name");
       return found;
     },
-    /** One plain text without their ids and number and, when `named`, without their name. */
-    without(text: string, named: boolean): string {
+    /**
+     * What a text that says `what` of them is. A name is theirs beside one of their ids, alone in a place for a
+     * person's name, or when it has two words or more; with a namesake here only the ids tell.
+     */
+    decide(what: What, text: string, where: Where): Verdict {
+      const { role, whose } = where;
+      if (what === "id") return "theirs";
+      if (role === "stays") return "nothing";
+      if (what === "phone") return "theirs";
+      if (role === "plain" || role === "league") return "nothing";
+      if (what === "user name") return "list";
+      if (whose === "another") return "nothing";
+      const names = counted(text, where);
+      const spelled = loose(text);
+      return has(names?.name, apart(spelled)) || has(names?.ref, spelled)
+        ? "theirs"
+        : "list";
+    },
+    /** One plain text without their ids and number, and without those of their names that count there. */
+    without(text: string, where: Where): string {
       let rest = text;
       if (id) rest = rest.replace(id, LEFT);
       if (phone) rest = rest.replace(phone, "");
-      if (!named) return rest;
+      const names = counted(text, where);
+      if (!names) return rest;
       const spelled = loose(rest);
-      if (ref && has(ref, spelled)) rest = spelled.replace(ref, `name:${LEFT}`);
-      if (!anyName || !has(name, loose(rest))) return rest;
+      if (names.ref && has(names.ref, spelled))
+        rest = spelled.replace(names.ref, `name:${LEFT}`);
+      if (!anyName || !has(names.name, loose(rest))) return rest;
       // In one pass, so that a longer name which holds this one stays.
       return loose(rest).replace(anyName, (found) =>
-        own.has(found) ? SOMEONE : found,
+        names.own.has(found) ? SOMEONE : found,
       );
     },
   };
@@ -205,6 +282,16 @@ function* textsIn(value: unknown, seen = new Set<object>()): Generator<string> {
   for (const [key, inner] of Object.entries(value)) {
     yield key;
     yield* textsIn(inner, seen);
+  }
+}
+
+/** What a text holds when it is JSON. */
+export function jsonIn(text: string): unknown {
+  if (!/^\s*[[{]/.test(text)) return;
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Plain text that begins with a bracket.
   }
 }
 
@@ -257,28 +344,80 @@ function othersOf(sql: Sql, person: Person) {
  */
 export function searchStore({ sql, kv }: Store, person: Person) {
   const others = othersOf(sql, person);
-  const { needles, says, without } = searchFor(person, others.names);
+  const { needles, says, decide, without } = searchFor(
+    person,
+    others.names,
+    others.namesake,
+  );
   const same = searchFor(
     { ...person, ids: others.namesakes, names: [], userNames: [], phones: [] },
     [],
   );
+  /** Whose a name in this text is, by the ids beside it. */
+  const whose = (text: string): Where["whose"] => {
+    const theirs = says(text).includes("id");
+    const another = same.says(text).includes("id");
+    return theirs && another
+      ? "both"
+      : theirs
+        ? "theirs"
+        : another
+          ? "another"
+          : "unknown";
+  };
+  /** The place inside this object: its own ids tell, and without any those around it. */
+  const within = (value: object, where: Where): Where => {
+    const own = whose([...textsIn(value)].join("\n"));
+    return own === "unknown" ? where : { ...where, whose: own };
+  };
+  /** Every text in a value with its place, also in JSON inside a text. */
+  function* pieces(
+    value: unknown,
+    where: Where,
+    seen = new Set<object>(),
+  ): Generator<[text: string, where: Where]> {
+    if (typeof value === "string") {
+      const inner = jsonIn(value);
+      if (inner === undefined) yield [value, where];
+      else yield* pieces(inner, where, seen);
+      return;
+    }
+    if (!value || typeof value !== "object" || seen.has(value)) return;
+    seen.add(value);
+    if (Array.isArray(value) || value instanceof Set)
+      for (const one of value) yield* pieces(one, where, seen);
+    else if (
+      value instanceof Map ||
+      Object.getPrototypeOf(value) === Object.prototype
+    ) {
+      const at = within(value, where);
+      for (const [key, one] of value instanceof Map
+        ? value
+        : Object.entries(value)) {
+        if (typeof key === "string") yield [key, { ...at, key: true }];
+        else yield* pieces(key, at, seen);
+        yield* pieces(one, { ...at, field: String(key) }, seen);
+      }
+    } else for (const text of textsIn(value)) yield [text, where];
+  }
   return {
     /** Somebody else here with the same name: the name alone then says nothing about whose a row is. */
     namesake: others.namesake,
     says,
+    whose,
+    within,
+    decide,
     without,
-    /** Whose a name in this text is, by the ids beside it. */
-    whose(text: string): "theirs" | "another" | "both" | "unknown" {
-      if (others.namesake === undefined) return "theirs";
-      const theirs = says(text).includes("id");
-      const another = same.says(text).includes("id");
-      return theirs && another
-        ? "both"
-        : theirs
-          ? "theirs"
-          : another
-            ? "another"
-            : "unknown";
+    /** The same answer for a whole value, piece by piece: theirs when one piece is. */
+    judge(what: What, value: unknown, where: Where): Verdict {
+      if (what !== "name") return decide(what, "", where);
+      const found = new Set<Verdict>();
+      for (const [text, at] of pieces(value, where))
+        if (says(text).includes(what)) found.add(decide(what, text, at));
+      if (!found.size) return decide(what, "", where);
+      return (
+        (["theirs", "list"] as const).find((one) => found.has(one)) ?? "nothing"
+      );
     },
     /** The rows of a table that name them, in any column and of any type. */
     *rows(table: string): Generator<Named> {
@@ -387,24 +526,29 @@ export const ownWords = (
     .map(([, value]) => value ?? "")
     .join("\n");
 
-/** Whether a hit stands only in the one field of a JSON value that others wrote. */
-function onlySaid(
-  text: string,
-  field: string,
-  what: What,
-  says: StoreSearch["says"],
-) {
+/** The role of a column in this row: the league's own rows are the league's to publish. */
+export const roleIn = (
+  values: Named["values"],
+  roles: ReadonlyMap<string, Role>,
+  column: string,
+) => {
+  const role = roles.get(column);
+  return role === "typed" && values.source === "league" ? "league" : role;
+};
+
+/** A JSON value without the one field that others wrote. */
+function unsaid(text: string, field: string) {
   try {
     const { [field]: _said, ...rest } = JSON.parse(text);
-    return !says(JSON.stringify(rest)).includes(what);
+    return JSON.stringify(rest);
   } catch {
-    return false;
+    return text;
   }
 }
 
 /**
  * Everything in the store that still names them, and apart from it what is for somebody to read: what others wrote,
- * a Discord user name that may be an ordinary word, and a name that somebody else here has too. Changes nothing.
+ * a word that may be an ordinary one, and a name that somebody else here has too. Changes nothing.
  * `except` leaves out the table that keeps the ids until the steps outside are done.
  */
 export function proofOf(
@@ -417,52 +561,53 @@ export function proofOf(
 ): Proof {
   const left: Left[] = [];
   const texts: Text[] = [];
-  const sort = (
-    found: Left,
-    around: string,
-    where: () => Omit<Text, keyof Left>,
-  ) => {
-    if (found.what === "user name") texts.push({ ...found, ...where() });
-    else if (found.what !== "name") left.push(found);
-    else {
-      const whose = search.whose(around);
-      if (whose === "theirs" || whose === "both") left.push(found);
-      else if (whose === "unknown")
-        texts.push({ ...found, ...where(), other: search.namesake });
-    }
-  };
+  const other = search.namesake === undefined ? {} : { other: search.namesake };
   for (const table of tablesOf(store.sql)) {
     if (except.includes(table)) continue;
     const place = PLACES[table];
     const roles = new Map<string, Role>(place && rolesOf(place));
-    for (const { row, values, hits } of search.rows(table))
+    for (const { row, values, hits } of search.rows(table)) {
+      const whose = search.whose(ownWords(values, roles));
       for (const { column, what } of hits) {
         const found = { table, column, row, what };
-        const role = roles.get(column) ?? "plain";
-        const where = () => whereAndWhen(store.sql, values);
+        const role = roleIn(values, roles, column);
+        const text = values[column] ?? "";
         const field = role === "said" ? place?.said?.[column] : undefined;
-        if (
-          role === "words" ||
-          (field !== undefined &&
-            onlySaid(values[column] ?? "", field, what, search.says))
-        ) {
-          texts.push({ ...found, ...where() });
+        const own = field === undefined ? text : unsaid(text, field);
+        if (role === "words" || !search.says(own).includes(what)) {
+          texts.push({ ...found, ...whereAndWhen(store.sql, values) });
           continue;
         }
-        const kept =
-          what !== "id" &&
-          (role === "stays" ||
-            (what !== "phone" &&
-              (role === "league" ||
-                (role === "typed" && values.source === "league"))));
-        if (!kept) sort(found, ownWords(values, roles), where);
+        const verdict = search.judge(what, own, { whose, role });
+        if (verdict === "theirs") left.push(found);
+        else if (verdict === "list")
+          texts.push({
+            ...found,
+            ...whereAndWhen(store.sql, values),
+            ...(what === "name" ? other : {}),
+          });
       }
+    }
   }
-  for (const { key, inKey, inValue, text } of search.keys())
-    for (const what of new Set([...inKey, ...inValue]))
-      sort({ table: "", column: key, row: {}, what }, text, () => ({
-        team: "",
-        at: null,
-      }));
+  for (const { key, value, inKey, inValue, text } of search.keys())
+    for (const what of new Set([...inKey, ...inValue])) {
+      const found = { table: "", column: key, row: {}, what };
+      const verdicts = [
+        ...(inKey.includes(what)
+          ? [search.decide(what, key, { whose: search.whose(key) })]
+          : []),
+        ...(inValue.includes(what)
+          ? [search.judge(what, value, { whose: search.whose(text) })]
+          : []),
+      ];
+      if (verdicts.includes("theirs")) left.push(found);
+      else if (verdicts.includes("list"))
+        texts.push({
+          ...found,
+          team: "",
+          at: null,
+          ...(what === "name" ? other : {}),
+        });
+    }
   return { left, texts };
 }

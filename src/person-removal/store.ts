@@ -19,12 +19,15 @@ import { type Person, personOf, tablesOf } from "./ids";
 import { type KindCount, lookAt } from "./look";
 import { columnsWith, KEYS, PLACES, type Place, rolesOf } from "./places";
 import {
+  jsonIn,
   type Named,
   ownWords,
   proofOf,
+  roleIn,
   type StoreSearch,
   searchStore,
   type Text,
+  type Where,
 } from "./proof";
 
 type Sql = DurableObjectStorage["sql"];
@@ -133,7 +136,7 @@ function giveUp(core: Core, people: string, now: number) {
       // Their rows go all the same; a place that could not be settled is left for the sweep.
       console.error(
         JSON.stringify({
-          event: "person_removal_place_failed",
+          event: "person_removal_aroundfailed",
           error: error instanceof Error ? error.name : "unknown",
         }),
       );
@@ -179,57 +182,48 @@ function giveUp(core: Core, people: string, now: number) {
 function cleaned(
   search: StoreSearch,
   value: unknown,
-  named: boolean,
+  where: Where,
   drop: boolean,
 ): unknown {
-  const names = (one: unknown) =>
+  const names = (one: unknown, at: Where) =>
     typeof one === "string" &&
-    search.says(one).some((what) => what === "id" || what === "phone" || named);
-  /** An entry of a list: the word itself, or an object with them in one of its fields. */
+    search.says(one).some((what) => search.decide(what, one, at) === "theirs");
+  /** An entry of a list: the word itself, or an object with them in one of its fields. What is around it does not count. */
   const about = (one: unknown) => {
+    const at = { ...where, whose: "unknown" as const };
     if (!one || typeof one !== "object" || Array.isArray(one))
-      return names(one);
-    const whose = search.whose(JSON.stringify(one));
-    return Object.values(one).some(
-      (field) =>
-        typeof field === "string" &&
-        search
-          .says(field)
-          .some(
-            (what) =>
-              what === "id" ||
-              what === "phone" ||
-              (what === "name" &&
-                (whose === "theirs" || (whose !== "another" && named))),
-          ),
+      return names(one, at);
+    const own = search.within(one, at);
+    return Object.entries(one).some(([field, text]) =>
+      names(text, { ...own, field }),
     );
   };
-  const inside = (one: unknown, by = named) => cleaned(search, one, by, drop);
+  const inside = (one: unknown, at = where) => cleaned(search, one, at, drop);
   if (typeof value === "string") {
     if (!search.says(value).length) return value;
-    if (/^\s*[[{]/.test(value))
-      try {
-        return JSON.stringify(inside(JSON.parse(value)));
-      } catch {
-        // Plain text that begins with a bracket.
-      }
-    return search.without(value, named);
+    const inner = jsonIn(value);
+    return inner === undefined
+      ? search.without(value, where)
+      : JSON.stringify(inside(inner));
   }
   if (Array.isArray(value))
     return value
       .filter((one) => !drop || !about(one))
       .map((one) => inside(one));
   if (value instanceof Set) return new Set(inside([...value]) as unknown[]);
-  if (value instanceof Map)
-    return new Map(inside([...value]) as [unknown, unknown][]);
-  if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
-  const whose = search.whose(JSON.stringify(value));
-  const by = whose === "theirs" || (whose !== "another" && named);
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => !drop || !names(key))
-      .map(([key, one]) => [search.without(key, by), inside(one, by)]),
-  );
+  if (!value || typeof value !== "object") return value;
+  const isMap = value instanceof Map;
+  if (!isMap && Object.getPrototypeOf(value) !== Object.prototype) return value;
+  const at = search.within(value, where);
+  const entries = (isMap ? [...value] : Object.entries(value))
+    .filter(([key]) => !drop || !names(key, { ...at, key: true }))
+    .map(([key, one]): [unknown, unknown] => [
+      typeof key === "string"
+        ? search.without(key, { ...at, key: true })
+        : inside(key, at),
+      inside(one, { ...at, field: String(key) }),
+    ]);
+  return isMap ? new Map(entries) : Object.fromEntries(entries);
 }
 
 /** One table: rows that are theirs go, and the others lose them. */
@@ -248,7 +242,6 @@ function clear(
   // Read whole before the first write: a cursor does not outlive one.
   for (const { row, values, hits } of [...search.rows(table)]) {
     const whose = search.whose(ownWords(values, roles));
-    const named = whose === "theirs" || whose === "both";
     const at = Object.keys(row);
     const where = at.map((key) => `"${key}" IS ?`).join(" AND ");
     const remove = () =>
@@ -257,8 +250,11 @@ function clear(
         ...at.map((key) => row[key] ?? ""),
       );
     const theirs = hits.filter(
-      ({ what }) =>
-        what === "id" || what === "phone" || (what === "name" && named),
+      ({ column, what }) =>
+        search.judge(what, values[column], {
+          whose,
+          role: roleIn(values, roles, column),
+        }) === "theirs",
     );
     if (
       theirs.some(({ column }) => roles.get(column) === "naming") ||
@@ -275,15 +271,16 @@ function clear(
       const text = values[column] ?? "";
       const name = `${table}.${column}`;
       const role = roles.get(column);
+      const around = { whose, role };
       if (role === "empty") next.set(column, null);
-      else if (role === "gone") next.set(column, search.without(text, named));
+      else if (role === "gone") next.set(column, search.without(text, around));
       else if (role === "said") {
         const field = place.said?.[column] ?? "";
         const { [field]: said, ...rest } = JSON.parse(text);
         next.set(
           column,
           JSON.stringify({
-            ...(cleaned(search, rest, named, LISTS.has(name)) as object),
+            ...(cleaned(search, rest, around, LISTS.has(name)) as object),
             ...(said === undefined ? {} : { [field]: said }),
           }),
         );
@@ -299,7 +296,7 @@ function clear(
             : "rotation",
         );
       } else if (role === "inside") {
-        const clean = String(cleaned(search, text, named, LISTS.has(name)));
+        const clean = String(cleaned(search, text, around, LISTS.has(name)));
         next.set(
           column,
           DISTINCT.has(name)
@@ -358,13 +355,16 @@ function* typedOf(
 }
 
 /** An alert that names them goes with its message; the others stay as they are. */
-function clearAlerts(sql: Sql, search: StoreSearch) {
+function clearAlerts(sql: Sql, search: StoreSearch, place: Place) {
+  const roles = new Map(rolesOf(place));
   for (const { values, hits } of [...search.rows("ca_alerts")]) {
+    const whose = search.whose(ownWords(values, roles));
     const theirs = hits.filter(
-      ({ what }) =>
-        what === "id" ||
-        (what === "name" &&
-          search.whose(Object.values(values).join("\n")) !== "another"),
+      ({ column, what }) =>
+        search.judge(what, values[column], {
+          whose,
+          role: roles.get(column),
+        }) === "theirs",
     );
     if (!theirs.length) continue;
     if (theirs.every(({ column }) => column === "claimed_by")) {
@@ -390,17 +390,19 @@ function clearKeys(storage: Core["storage"], search: StoreSearch) {
       key.startsWith(begins),
     )?.[1];
     if (!fate) continue;
-    const whose = search.whose(text);
-    const named = whose === "theirs" || whose === "both";
-    const counts = (list: typeof inKey) =>
-      list.some(
-        (what) =>
-          what === "id" || what === "phone" || (what === "name" && named),
-      );
-    if (!counts([...inKey, ...inValue])) continue;
-    if (counts(inKey) || fate === "D" || typeof value === "string")
+    const where = { whose: search.whose(text) };
+    const named = inKey.some(
+      (what) =>
+        search.decide(what, key, { whose: search.whose(key) }) === "theirs",
+    );
+    if (
+      !named &&
+      !inValue.some((what) => search.judge(what, value, where) === "theirs")
+    )
+      continue;
+    if (named || fate === "D" || typeof value === "string")
       storage.kv.delete(key);
-    else storage.kv.put(key, cleaned(search, value, named, true));
+    else storage.kv.put(key, cleaned(search, value, where, true));
   }
 }
 
@@ -485,7 +487,8 @@ export function removePerson(
     // Its triggers write answers, so it goes before them.
     if (tables.has("time_away"))
       sql.exec(`DELETE FROM time_away WHERE person_id ${THEIRS}`, ids);
-    if (tables.has("ca_alerts")) clearAlerts(sql, search);
+    if (tables.has("ca_alerts") && PLACES.ca_alerts)
+      clearAlerts(sql, search, PLACES.ca_alerts);
     if (tables.has("pictures")) sql.exec("DELETE FROM pictures");
     const refs = new Map<string, string>();
     for (const [table, place] of [

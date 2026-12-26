@@ -99,17 +99,20 @@ export function lookAt(
     // Film is counted below, with the clips that only they kept.
     if (!place || place.kind === "film") continue;
     const role = new Map(rolesOf(place));
-    for (const { hits, values } of search.rows(table))
+    for (const { hits, values } of search.rows(table)) {
+      const whose = search.whose(ownWords(values, role));
       if (
-        hits.some(
-          ({ column, what }) =>
-            COUNTED.includes(role.get(column) ?? "plain") &&
-            what !== "user name" &&
-            (what !== "name" ||
-              search.whose(ownWords(values, role)) === "theirs"),
-        )
+        hits.some(({ column, what }) => {
+          const own = role.get(column) ?? "plain";
+          return (
+            COUNTED.includes(own) &&
+            search.judge(what, values[column], { whose, role: own }) ===
+              "theirs"
+          );
+        })
       )
         add(place.kind, 1);
+    }
   }
   if (record)
     // The rest of its history is in the tables counted above.

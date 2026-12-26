@@ -4,7 +4,12 @@ import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { type Person, personOf, tablesOf } from "../src/person-removal/ids";
 import { findAnyone, lookAt } from "../src/person-removal/look";
 import { PLACES, rolesOf } from "../src/person-removal/places";
-import { proofOf, searchStore } from "../src/person-removal/proof";
+import {
+  proofOf,
+  searchStore,
+  type Verdict,
+  type Where,
+} from "../src/person-removal/proof";
 import { STICK_PUCK_MIGRATIONS } from "../src/stick-puck/schema";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
@@ -135,7 +140,7 @@ it("finds an id in every column of every table, and a name wherever it has to be
     all.filter((column) => !written.includes(column)).sort(),
   );
   expect(at("name", found.texts)).toEqual(written);
-  const allowed = having("words", "league", "stays");
+  const allowed = having("words", "league", "stays", "plain");
   expect(at("name", found.left)).toEqual(
     all.filter((column) => !allowed.includes(column)).sort(),
   );
@@ -261,6 +266,75 @@ it("tells two people with one name apart by the ids beside it, and lists the res
     expect(receipts(texts)).toEqual(["a"]);
     expect(texts.map((each) => each.other)).toEqual(["Shane", "Shane"]);
     expect(texts.map((each) => each.column)).toContain("later");
+  });
+});
+
+it("decides for each place whether a name there is theirs", async () => {
+  const beside = { whose: "theirs" } as const;
+  const none = { whose: "unknown" } as const;
+  const cases: [
+    name: string,
+    value: unknown,
+    where: Where,
+    verdict: Verdict,
+    other?: string,
+  ][] = [
+    // One word that may be an ordinary one.
+    ["Goalie", "You are In. Goalie: Reilly", none, "list"],
+    ["Goalie", { title: "Goalie", user: OTHER }, none, "list"],
+    ["Goalie", "Goalie", none, "list"],
+    ["Goalie", "Goalie", { ...none, role: "typed" }, "theirs"],
+    ["Goalie", "name:goalie", none, "theirs"],
+    ["Goalie", { had: [{ player_name: "Goalie" }] }, none, "theirs"],
+    ["Goalie", { player_name: "Goalie on Friday" }, none, "list"],
+    ["Goalie", "Goalie is Out", beside, "theirs"],
+    ["Goalie", { user: ACCOUNT, name: "Goalie" }, none, "theirs"],
+    ["Goalie", { user: ACCOUNT, say: "Out: Goalie" }, none, "theirs"],
+    ["Goalie", [{ user: ACCOUNT }, { say: "Goalie: Reilly" }], none, "list"],
+    ["slots", { slots: 4 }, none, "list"],
+    ["slots", { slots: 4, creatorId: ACCOUNT }, beside, "list"],
+    ["slots", { kind: "slots", creatorId: ACCOUNT }, beside, "list"],
+    ["slots", "slots", { ...beside, role: "gone" }, "list"],
+    ["Kings", { name: "Kings Hockey Club" }, none, "list"],
+    ["Kings", { name: "Kings" }, none, "list"],
+    ["manual", "manual", { ...none, role: "plain" }, "nothing"],
+    ["manual", "manual", { ...beside, role: "plain" }, "nothing"],
+    ["manual", "manual", { ...none, role: "league" }, "nothing"],
+    // Two words count by themselves, but not as the name of a field.
+    ["Jonesy Two", "Goalie: Jonesy Two", none, "theirs"],
+    ["Jonesy Two", "Jonesy Two", { ...beside, role: "plain" }, "nothing"],
+    ["Jonesy Two", { "Jonesy Two": 1 }, beside, "list"],
+    [NAME, `Added ${NAME}, and Reilly`, none, "theirs"],
+    [NAME, JSON.stringify({ say: JSON.stringify([NAME]) }), none, "theirs"],
+    [HEBREW, "עם שיין שור, מחר", none, "theirs"],
+    ["\u200fשיין\u200f", "עם שיין, מחר", none, "list"],
+    ["\u200fשיין\u200f", "עם שיין, מחר", beside, "theirs"],
+    // Somebody else with the same name: only the ids tell.
+    ["Jonesy Two", "For Jonesy Two", none, "list", "Jonesy Two"],
+    ["Jonesy Two", { player_name: "Jonesy Two" }, none, "list", "Jonesy Two"],
+    ["Shane", { user: ACCOUNT, name: "Shane" }, none, "theirs", "Shane"],
+    ["Shane", { user: OTHER, name: "Shane" }, beside, "nothing", "Shane"],
+    ["Shane", "Shane", { whose: "another" }, "nothing", "Shane"],
+    ["Shane", "For Shane", { whose: "both" }, "theirs", "Shane"],
+  ];
+  await store((storage) => {
+    withEverything(storage);
+    const { sql } = storage;
+    sql.exec("INSERT INTO people (id,name) VALUES ('them',''),('other','')");
+    sql.exec(
+      "INSERT INTO profiles (discord_id,person_id,roles) VALUES (?,'them','[]'),(?,'other','[]')",
+      ACCOUNT,
+      OTHER,
+    );
+    for (const [name, value, where, verdict, other = "Reilly"] of cases) {
+      sql.exec("UPDATE people SET name=? WHERE id='them'", name);
+      sql.exec("UPDATE people SET name=? WHERE id='other'", other);
+      const search = searchStore(storage, known(sql));
+      expect(
+        search.judge("name", value, where),
+        JSON.stringify([name, value, where, other]),
+      ).toBe(verdict);
+    }
   });
 });
 
@@ -503,7 +577,7 @@ it("finds one mention in a season of film", async () => {
          CASE n WHEN 31 THEN '{"seen":["'||?2||'"]}' ELSE hex(zeroblob(100000)) END,
          '',1,'none',1,1,'',1,1 FROM i`,
       40,
-      NAME.replaceAll('"', '\\"'),
+      ACCOUNT,
     );
     const { left } = proofOf(storage, known(sql));
     expect(left.filter((each) => each.table.startsWith("hone_"))).toEqual([
@@ -511,7 +585,7 @@ it("finds one mention in a season of film", async () => {
         table: "hone_runs",
         column: "settings",
         row: { job: "job-31" },
-        what: "name",
+        what: "id",
       },
     ]);
   });
