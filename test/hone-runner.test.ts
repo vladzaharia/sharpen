@@ -88,7 +88,7 @@ import { useTeamModule } from "./team-stub";
 
 const teamId = "test-team";
 const now = Date.UTC(2030, 0, 20, 12) / 1000;
-const startsAt = now - 7200;
+const startsAt = now - 6000;
 const actor = {
   teamId,
   guildId,
@@ -146,7 +146,7 @@ const request = (level: RunRequest["level"] = "own"): RunRequest => ({
           home: "Test home",
           away: "Test away",
           startsAt,
-          minutes: 50,
+          minutes: 20,
         },
       }),
   assignment: {
@@ -191,7 +191,7 @@ beforeEach(async () => {
     sql.exec(
       "UPDATE games SET home=0,starts_at=?,ends_at=?",
       startsAt,
-      startsAt + 3000,
+      startsAt + 1200,
     );
     sql.exec(
       "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES (?,1,1)",
@@ -277,6 +277,9 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     loseAck: false,
     // The Workshop takes the call, and its reply never arrives.
     broken: undefined as ((update: Update) => boolean) | undefined,
+    // The call never comes back by itself: what would end it late is kept here.
+    hung: undefined as ((update: Update) => boolean) | undefined,
+    unanswered: [] as ((error: Error) => void)[],
     postStatus: 202,
     unavailable: false,
     runtime: { ...policy },
@@ -327,6 +330,12 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     async honeLifecycle(t: Ticket, update: Update) {
       updates.push(update);
       if (host.broken?.(update)) throw new Error("Workshop unavailable");
+      if (host.hung?.(update))
+        return new Promise<never>((_, reject) => {
+          host.unanswered.push(reject);
+          // Once the runner waits, its limit passes. Not a wall-clock wait.
+          queueMicrotask(() => vi.advanceTimersByTime(12_000));
+        });
       const reply = await (env as Env).WORKSHOPS.getByName(guild).honeLifecycle(
         t,
         update,
@@ -551,7 +560,7 @@ describe("Hone+ runner", () => {
         archiveFirst: true,
         windowSeconds: processingWindow(h.quote) / 1000,
         startsAt,
-        endsAt: startsAt + 3000,
+        endsAt: startsAt + 1200,
         expectedSide: "away",
         numbers: [{ number: 18, goalie: false }],
         jerseyColors: colors,
@@ -561,7 +570,7 @@ describe("Hone+ runner", () => {
         ],
         downloads: 0,
         footageMinutes: 2,
-        screenWindows: 375,
+        screenWindows: 150,
         profile: "detailed",
         maxClips: h.quote.clips,
         upgrade: false,
@@ -1234,15 +1243,15 @@ describe("Hone+ receipts and private media", () => {
         level: "medium",
         windowSeconds: processingWindow(h.quote) / 1000,
         startsAt,
-        endsAt: startsAt + 3000,
+        endsAt: startsAt + 1200,
         expectedSide: "away",
         numbers: [],
         jerseyColors: colors,
         feeds: [{ angle: "rink", offset: 0, seconds: 60 }],
         recording,
         downloads: 2,
-        footageMinutes: 51,
-        screenWindows: 375,
+        footageMinutes: 21,
+        screenWindows: 150,
         profile: "balanced",
         maxClips: h.quote.clips,
         upgrade: false,
@@ -1369,7 +1378,7 @@ describe("Hone+ receipts and private media", () => {
         level: "deep",
         windowSeconds: processingWindow(deep.quote) / 1000,
         startsAt,
-        endsAt: startsAt + 3000,
+        endsAt: startsAt + 1200,
         expectedSide: "away",
         numbers: [],
         jerseyColors: colors,
@@ -1450,7 +1459,7 @@ function manifest(mapped: boolean, count = 9): ReplayManifest {
   // A gap in the source and a fractional last segment must not change the game clock.
   return {
     version: 1,
-    seconds: 3000,
+    seconds: 1200,
     lens: mapped ? [-1, 20, 0.7] : undefined,
     parts: Array.from({ length: count }, (_, i) => ({
       start: 15 * i + (i >= 4 ? 5 : 0),
@@ -1552,10 +1561,10 @@ describe("Hone+ analysis allowances", () => {
           jobId: "quick",
           fixtureId: "quick",
           level: "quick",
-          minutes: 50,
+          minutes: 20,
           feeds: 1,
           downloads: 2,
-          screenWindows: 375,
+          screenWindows: 150,
         },
         now,
       ),
@@ -1585,7 +1594,7 @@ describe("Hone+ analysis allowances", () => {
     await launch(h);
     expect(h.posts()[0]).toMatchObject({
       maxClips: 384,
-      openaiMicros: routingCost(375, "detailed") + 384 * pairCost,
+      openaiMicros: routingCost(150, "detailed") + 384 * pairCost,
     });
     h.host.status = complete();
     await h.step();
@@ -1628,19 +1637,19 @@ describe("Hone+ analysis allowances", () => {
         });
       const h = await setup(req);
       const wide = profile === "balanced" ? 1_500 : 15_000;
-      const screen = 94 * (15_000 + wide);
+      const screen = 38 * (15_000 + wide);
       const openaiMicros = screen + clips * pairCost;
       expect(h.quote).toMatchObject({
         clips,
         profile,
         openaiMicros,
-        screenWindows: 375,
+        screenWindows: 150,
       });
       const ledger = await billing(h);
       expect(ledger.request).toMatchObject({
         profile,
         rankedClips: clips,
-        screenWindows: 375,
+        screenWindows: 150,
         gamesRemaining: 1,
       });
       expect(ledger.held).toEqual(h.quote);
@@ -1663,17 +1672,17 @@ describe("Hone+ analysis allowances", () => {
           kind,
           level,
           profile,
-          screenWindows: 375,
+          screenWindows: 150,
           maxClips: clips,
           openaiMicros,
           windowSeconds: processingWindow(h.quote) / 1000,
         },
       ]);
       const result = complete(clips);
-      // Space seven-second cuts 7.5 seconds apart, all on the same game clock.
+      // Space two-second cuts 3 seconds apart, all on the same game clock.
       for (const [i, clip] of result.clips.entries()) {
-        const at = 10 + i * 7.5;
-        Object.assign(clip, { at, start: at - 3, end: at + 4 });
+        const at = 10 + i * 3;
+        Object.assign(clip, { at, start: at - 1, end: at + 1 });
         for (const read of clip.reads) {
           read.at = at;
           if (session) {
@@ -1685,15 +1694,17 @@ describe("Hone+ analysis allowances", () => {
         }
       }
       Object.assign(result.coverage, {
-        intervals: [{ start: 0, end: 3000 }],
-        seconds: 3000,
-        sampledFrames: 15_000,
+        intervals: [{ start: 0, end: 1200 }],
+        seconds: 1200,
+        sampledFrames: 6000,
       });
       Object.assign(result.screening, {
-        windows: 375,
-        frames: 3000,
+        windows: 150,
+        frames: 1200,
         openaiMicros: screen,
-        wideMicros: 94 * wide,
+        // Every cut is retained, so the reviewed time is exactly theirs.
+        reviewedSeconds: clips * 2,
+        wideMicros: 38 * wide,
       });
       h.host.status = {
         ...result,
@@ -2433,9 +2444,9 @@ describe("Hone+ timeline screening", () => {
       } else {
         result.coverage.intervals = [
           { start: 0, end: 176 },
-          { start: 2996, end: 3000 },
+          { start: 1196, end: 1200 },
         ];
-        Object.assign(cut, { start: 2996, at: 2999, end: 3000.000001 });
+        Object.assign(cut, { start: 1196, at: 1199, end: 1200.000001 });
         for (const read of cut.reads) read.at = cut.at;
         result.screening.reviewedSeconds = 11.000001;
       }
@@ -3084,7 +3095,7 @@ describe("One failed call to the Workshop", () => {
       venue: "11",
       surface: "22",
       view: "pano",
-      blocks: [startsAt, startsAt + 1800],
+      blocks: [startsAt - 1200, startsAt + 600],
     };
     breakCalls(h, "check");
     await h.step();
@@ -3149,7 +3160,7 @@ describe("One failed call to the Workshop", () => {
       venue: "11",
       surface: "22",
       view: "pano",
-      blocks: [startsAt, startsAt + 1800],
+      blocks: [startsAt - 1200, startsAt + 600],
     };
     const asked = breakCoordinator(h, "authorize");
     await h.step();
@@ -3198,6 +3209,84 @@ describe("One failed call to the Workshop", () => {
     await waits(h, 10000);
     await h.step();
     expect((await h.snapshot()).run).not.toHaveProperty("unanswered");
+  });
+
+  async function late(h: Harness) {
+    await runInDurableObject(h.stub, () => {
+      for (const reject of h.host.unanswered) reject(new Error("Too late"));
+    });
+  }
+
+  it("asks again after a call that never answers, and ends well", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    let left = 1;
+    h.host.hung = (update) => update.action === "meter" && left-- > 0;
+    await h.step();
+    await waits(h);
+    await h.step();
+    await late(h);
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
+
+  it("holds no container or place for a server that hangs past the deadline", async () => {
+    const h = await setup();
+    await launch(h);
+    const leases = () =>
+      runInDurableObject(
+        (env as Env).HONE_COORDINATOR.getByName("installation"),
+        (_, { storage }) => Object.keys(storage.kv.get("leases") ?? {}),
+      );
+    h.host.status = { state: "running", downloads: h.quote.downloads };
+    h.host.hung = () => true;
+    await h.step();
+    await waits(h);
+    expect(await leases()).toContain(h.stub.id.toString());
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      const run = storage.kv.get<{ deadline: number }>("run");
+      storage.kv.put("run", { ...run, deadline: Date.now() - 1 });
+    });
+    await h.step().catch(() => {});
+    expect(h.container.running).toBe(false);
+    expect(await leases()).not.toContain(h.stub.id.toString());
+    expect((await h.snapshot()).alarm).not.toBeNull();
+    h.host.hung = undefined;
+    await h.step();
+    await late(h);
+    await closed(h);
+  });
+
+  it("frees a place whose grant never reached the job", async () => {
+    const h = await setup();
+    const gate = () => (env as Env).HONE_COORDINATOR.getByName("installation");
+    const leases = () =>
+      runInDurableObject(gate(), (_, { storage }) =>
+        Object.keys(storage.kv.get("leases") ?? {}),
+      );
+    h.host.coordinator = {
+      getByName: () => ({
+        enter: async (...args: [string, boolean, number]) => {
+          await gate().enter(...args);
+          throw new Error("Network connection lost.");
+        },
+        release: (...args: [string, number | null, boolean]) =>
+          gate().release(...args),
+      }),
+    } as unknown as Env["HONE_COORDINATOR"];
+    await h.start();
+    await h.step().catch(() => {});
+    const token = h.stub.id.toString();
+    expect(await leases()).toContain(token);
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      const run = storage.kv.get<{ deadline: number }>("run");
+      storage.kv.put("run", { ...run, deadline: Date.now() - 1 });
+    });
+    await h.step();
+    expect(await leases()).not.toContain(token);
+    // The same request, arriving late, takes nothing.
+    expect(await gate().enter(token, true, Date.now() + 60000)).toBe(false);
+    await closed(h);
   });
 
   it("never waits past the job's time", async () => {
@@ -3351,7 +3440,7 @@ describe("Early team recording", () => {
       fullGame: true,
       replayOnly: true,
       prefix: ownPrefix(h),
-      seconds: 3000,
+      seconds: 1200,
       expected: { parts: 2, mapped: true },
     });
     const ledger = () =>
@@ -3471,14 +3560,14 @@ describe("Early team recording", () => {
         replayOnly: true,
         prefix,
         expected,
-        seconds: 3000,
+        seconds: 1200,
       });
       expect(await locateGame(h)).toEqual({
         fullGame: true,
         replayOnly: true,
         prefix,
         expected,
-        seconds: 3000,
+        seconds: 1200,
       });
       expect(await h.job()).toMatchObject({
         replayOnly: true,
@@ -3573,7 +3662,7 @@ describe("Early team recording", () => {
         keep
           ? {
               prefix,
-              seconds: 3000,
+              seconds: 1200,
               fullGame: true,
               replayOnly: true,
               master: true,
@@ -3641,7 +3730,7 @@ describe("Early team recording", () => {
       archiveFirst: true,
       windowSeconds: processingWindow(h.quote) / 1000,
       startsAt,
-      endsAt: startsAt + 3000,
+      endsAt: startsAt + 1200,
       recording,
     });
     const master = await stageMaster(h);
@@ -3687,7 +3776,7 @@ describe("Early team recording", () => {
     expect(await locateGame(h, skater)).toEqual({
       fullGame: true,
       prefix,
-      seconds: 3000,
+      seconds: 1200,
       expected: { parts: 9, mapped: true },
     });
     expect(await h.job()).toMatchObject({
@@ -3795,7 +3884,7 @@ describe("Early team recording", () => {
           id: `game-${h.ticket.id}`,
           game: "private-game",
           startsAt,
-          seconds: 3000,
+          seconds: 1200,
         },
       ]);
       expect(await locateGame(h, { ...actor, admin: true })).toBeUndefined();
@@ -4281,28 +4370,28 @@ describe("Hone+ replay transfer", () => {
     ["medium", -10, -7, -4, -7],
     ["medium", -8, 1, 3, -7],
     ["medium", -0.25, 0, 2, -0.01],
-    ["medium", 2998, 3000, 3000, 3000],
-    ["medium", 2998, 2999, 3008, 3007],
-    ["medium", 3004, 3007, 3010, 3007],
+    ["medium", 1198, 1200, 1200, 1200],
+    ["medium", 1198, 1199, 1208, 1207],
+    ["medium", 1204, 1207, 1210, 1207],
     ["own", -8, 1, 3, -7],
-    ["own", 2998, 3000, 3000, 3000],
+    ["own", 1198, 1200, 1200, 1200],
   ] as const)(
     "does not grant neighboring footage on %s for an off-clock cut [%s, %s, %s] with a read at %s",
     async (level, start, at, end, observed) => {
       // A legacy report can discard an out-of-game cut individually. A
       // screened report can still have a read exactly at the final buzzer.
-      const outside = start < 0 || end > 3000;
+      const outside = start < 0 || end > 1200;
       const req = request(level);
       const h = outside ? await legacyReservation(req) : await setup(req);
       if (!outside) await launch(h);
-      // The cut [2998, 3000) is wholly inside [2990, 3000).
+      // The cut [1198, 1200) is wholly inside [1190, 1200).
       const screened = outside ? undefined : complete(2);
       if (screened) screened.screening.reviewedSeconds = 10;
       const result = screened ?? legacyReport(2);
       const [off, live] = result.clips;
       if (!off || !live) throw new Error("Missing reviews");
       const late = start > 0;
-      if (late) result.coverage.intervals = [{ start: 2820, end: 3000 }];
+      if (late) result.coverage.intervals = [{ start: 1020, end: 1200 }];
       // The stronger off-clock decision must not displace a valid nearby
       // decision or gain access to its retained movie.
       Object.assign(off, { start, at, end, score: 100 });
@@ -4310,7 +4399,7 @@ describe("Hone+ replay transfer", () => {
       Object.assign(
         live,
         late
-          ? { start: 2990, at: 2999.5, end: 3000 }
+          ? { start: 1190, at: 1199.5, end: 1200 }
           : { start: 0, at: 0, end: 10 },
       );
       for (const read of live.reads) read.at = live.at;
@@ -4318,8 +4407,8 @@ describe("Hone+ replay transfer", () => {
         h,
         {
           version: 1,
-          seconds: 3000,
-          parts: [{ start: late ? 2985 : 0, seconds: 15 }],
+          seconds: 1200,
+          parts: [{ start: late ? 1185 : 0, seconds: 15 }],
         },
         result,
       );
@@ -4345,13 +4434,13 @@ describe("Hone+ replay transfer", () => {
       if (level === "own")
         expect(grant).toEqual({
           prefix: ownPrefix(h),
-          seconds: 3000,
+          seconds: 1200,
           expected: { parts: 1, mapped: false },
         });
       else
         expect(grant).toMatchObject({
           required: { start: live.start, end: live.end },
-          window: late ? { start: 2930, end: 3000 } : { start: 0, end: 70 },
+          window: late ? { start: 1130, end: 1200 } : { start: 0, end: 70 },
         });
       expect(
         h.traffic.filter((t) => t.path.startsWith("/clip/")).map((t) => t.path),
@@ -4986,11 +5075,11 @@ describe("Hone+ replay transfer", () => {
       else expect(h.posts()[0]).not.toHaveProperty("archiveFirst");
       const replay: ReplayManifest = {
         version: 1,
-        seconds: 3000,
+        seconds: 1200,
         lens: [-1, 20, 0.7],
         parts: [
           { start: 0, seconds: 20 },
-          { start: 2980, seconds: 20 },
+          { start: 1180, seconds: 20 },
         ],
       };
       const report = { ...complete(), clips: [], highlights: [shot] };
@@ -5001,7 +5090,7 @@ describe("Hone+ replay transfer", () => {
       if (kind === "scrimmage") {
         await checkHighlightAccess(await locateGame(h, skater), [shot]);
         expect(listings).toMatchObject([
-          { game: req.gameId, kind: "scrimmage", startsAt, seconds: 3000 },
+          { game: req.gameId, kind: "scrimmage", startsAt, seconds: 1200 },
         ]);
         expect(await (await film.get(`${prefix}index.json`))?.json()).toEqual(
           replay,
@@ -5032,7 +5121,7 @@ describe("Hone+ replay transfer", () => {
       offerReplay(h, replay, report);
       expect(h.posts()[0]).toMatchObject({
         startsAt,
-        endsAt: startsAt + 3000,
+        endsAt: startsAt + 1200,
         downloads: 0,
       });
       for (const next of [4, 8]) {
@@ -5098,14 +5187,14 @@ describe("Hone+ replay transfer", () => {
       expect(listing).toMatchObject({
         game: req.gameId,
         startsAt,
-        seconds: 3000,
+        seconds: 1200,
       });
       const locate = () =>
         db((sql) => replayLocation(sql, player, listing.id, () => undefined));
       expect(await locate()).toEqual({
         fullGame: true,
         prefix,
-        seconds: 3000,
+        seconds: 1200,
         expected: stored,
       });
       await checkHighlightAccess(await locate(), []);
@@ -5256,7 +5345,7 @@ describe("Hone+ replay transfer", () => {
       else read.confidence = 0.79;
       offerReplay(
         h,
-        { version: 1, seconds: 3000, parts: [{ start: 0, seconds: 15 }] },
+        { version: 1, seconds: 1200, parts: [{ start: 0, seconds: 15 }] },
         result,
       );
       await h.step();
@@ -5300,7 +5389,7 @@ describe("Hone+ replay transfer", () => {
         h,
         {
           version: 1,
-          seconds: 3000,
+          seconds: 1200,
           parts: [
             { start: 0, seconds: 15 },
             { start, seconds },
@@ -5333,7 +5422,7 @@ describe("Hone+ replay transfer", () => {
     await launch(h);
     const replay: ReplayManifest = {
       version: 1,
-      seconds: 3000,
+      seconds: 1200,
       parts: [
         { start: 0, seconds: 15 },
         { start: 57, seconds: 17 },
@@ -5404,7 +5493,7 @@ describe("Hone+ replay transfer", () => {
       for (const read of duplicate.reads) read.at = duplicate.at;
       const replay: ReplayManifest = {
         version: 1,
-        seconds: 3000,
+        seconds: 1200,
         lens: [0, 20, 0],
         parts: [
           { start: 45, seconds: 12 },
@@ -5529,7 +5618,7 @@ describe("Hone+ processing costs", () => {
       if (change === "shortened within the same bin after eviction") {
         await restartBeforeDispatch(h);
         expect((await h.snapshot()).run).toMatchObject({
-          job: { quote: { screenWindows: 375 } },
+          job: { quote: { screenWindows: 150 } },
         });
       }
       if (change === "team disabled") await disable();
@@ -5881,7 +5970,7 @@ describe("Recording balance and media delivery", () => {
       const origin = Date.now();
       const window = processingWindow(h.quote);
       // Two thirds of the fixture's compute allowance at 62 µUSD/s, less 60s.
-      expect(window).toBe(6_687_000);
+      expect(window).toBe(3_461_000);
       expect(await gate().enter(blocker, true, origin + 6 * 3600000)).toBe(
         true,
       );
@@ -5948,7 +6037,7 @@ describe("Recording balance and media delivery", () => {
           windowSeconds: window / 1000 - 13,
           archiveFirst: true,
           startsAt,
-          endsAt: startsAt + 3000,
+          endsAt: startsAt + 1200,
         });
         h.host.status = complete();
         await h.step();
@@ -6005,7 +6094,7 @@ describe("Recording balance and media delivery", () => {
     venue: "11",
     surface: "22",
     view: "pano",
-    blocks: [startsAt, startsAt + 1800],
+    blocks: [startsAt - 1200, startsAt + 600],
   };
   it.each(["prelaunch", "new recording", "complete", "failed", "revoked"])(
     "allows only authorized replay delivery after Pacific month rollover (%s)",
@@ -6069,7 +6158,7 @@ describe("Recording balance and media delivery", () => {
             fullGame: true,
             ...(phase === "failed" && { replayOnly: true }),
             prefix: ownPrefix(h),
-            seconds: 3000,
+            seconds: 1200,
             expected: { parts: 2, mapped: true },
           });
           await checkHighlightAccess(
@@ -6898,7 +6987,7 @@ describe("Open ice runner", () => {
       venue: "Kraken Community Iceplex",
       surface: "Rink 2",
       startsAt: iceNow - (practice ? 5700 : 16200),
-      endsAt: iceNow - (practice ? 2700 : 13200),
+      endsAt: iceNow - (practice ? 4500 : 15000),
     });
     const id = crypto.randomUUID();
     const order = { id, sessionId: event.id };
@@ -6984,7 +7073,7 @@ describe("Open ice runner", () => {
       const profile = practice ? "balanced" : "detailed";
       const maxClips = practice ? 144 : 384;
       const screenWindows = Math.ceil(seconds / 8);
-      const downloads = practice ? 2 : 3;
+      const downloads = practice ? 1 : 2;
       const openaiMicros =
         routingCost(screenWindows, profile) + maxClips * pairCost;
       await launch(h);
@@ -7477,7 +7566,7 @@ describe("Open ice runner", () => {
       expect((await billing(h)).actual).toMatchObject({
         state: "settled",
         clips: 0,
-        downloads: 2,
+        downloads: 1,
         openaiMicros: report.openaiMicros,
       });
       for (const id of ["play-0", "play-1"])

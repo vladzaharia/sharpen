@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
+import { activityChange } from "../src/mobile/activities";
 import { activityGame } from "../src/mobile/agenda";
 import { deviceKey } from "../src/mobile/model";
 import { defaults, planned } from "../src/mobile/planner";
@@ -18,6 +19,7 @@ import type {
   PlayerHome,
   PlayerSchedule,
 } from "../src/player/views";
+import { sha256Hex } from "../src/sha256";
 import { saveDutiesOn, setDuty } from "../src/team/duties";
 import type { Attendance, GamedaySnapshot } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
@@ -530,11 +532,31 @@ it("follows only a seated substitute and excludes a guest from final-game update
     place: "Rink 4",
     final: false,
     practice: false,
+    // A sub from outside is told neither the locker room nor a duty.
+    facts: { opponent: expect.any(String) },
   });
   await db((sql) => {
     sql.exec("UPDATE games SET status='final' WHERE id=?", gameId);
   });
   expect(await activity("first", start + 3600)).toBeNull();
+});
+
+it("names a moved rink to a sub only once their own game page shows it", async () => {
+  const askId = await ask("all");
+  const rink = "Sno-King Kirkland";
+  await db((sql) => {
+    sql.exec("UPDATE games SET rink=? WHERE id=?", rink, gameId);
+  });
+  const start = sha256Hex(new TextEncoder().encode("Rink 4"));
+  const pushed = async (who: Person) => {
+    const game = await activity(who);
+    return game && activityChange(game, start, "Rink 4").facts?.rink;
+  };
+  expect(await pushed("second")).toBeNull();
+  expect(await reply("first", askId)).toEqual({ result: { state: "subbing" } });
+  expect(await detail("first")).toMatchObject({ rink });
+  expect(await pushed("first")).toBe(rink);
+  expect(await pushed("second")).toBeNull();
 });
 
 async function markAttendance(personId: Person, status: Attendance | null) {

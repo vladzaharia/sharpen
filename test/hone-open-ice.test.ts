@@ -7,7 +7,10 @@ import { InputError } from "../src/errors";
 import { icePick } from "../src/stick-puck/going";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { sessionKey } from "../src/stick-puck/types";
-import { emptyUsage } from "../src/team/coaching/budget-pricing";
+import {
+  emptyUsage,
+  likelyRinkFilmMinutes,
+} from "../src/team/coaching/budget-pricing";
 import { clipStills, evidence } from "../src/team/coaching/evidence";
 import type { IceCatalog, IcePreview } from "../src/team/coaching/ice-api";
 import { iceCatalog, iceChange } from "../src/team/coaching/ice-service";
@@ -261,7 +264,13 @@ it.each([
 ] as const)(
   "limits %s for the month after three of %s searches ran out of time",
   (_, __, who) =>
-    inside(({ begin, preview, update }) => {
+    inside(({ core, begin, preview, update }) => {
+      iceSchedule(core, (sessions) =>
+        sessions.map((s) => ({
+          ...s,
+          startsAt: s.endsAt - (likelyRinkFilmMinutes + 1) * 60,
+        })),
+      );
       for (let i = 0; i < 3; i++) {
         const key = crypto.randomUUID();
         begin(who, 0, key);
@@ -275,8 +284,7 @@ it.each([
           key,
         );
       }
-      const refused =
-        "Film ran out of time 3 times this month. The limit is 40 minutes until next month.";
+      const refused = `Film ran out of time 3 times this month. The limit is ${likelyRinkFilmMinutes} minutes until next month.`;
       expect(() => preview(player)).toThrow(refused);
       if (who.staff) expect(() => preview(staff)).toThrow(refused);
       else expect(preview(staff)).toMatchObject({ payer: "team" });
@@ -439,7 +447,7 @@ it("keeps a listed sheet without a recording match unavailable even on a direct 
           rinkId,
           surface: "Father Bauer Arena",
           startsAt: iceNow - 5700,
-          endsAt: iceNow - 2700,
+          endsAt: iceNow - 4500,
         },
       ],
       rinks: [
@@ -485,7 +493,7 @@ it("offers a single shared review to any member with no RSVP or staff approval",
       clips: 144,
       credits: 6,
       payer: "player",
-      minutes: 50,
+      minutes: 20,
       duplicate: false,
     });
     expect(b).toMatchObject({ payer: "team", credits: 6 });

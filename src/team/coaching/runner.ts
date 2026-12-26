@@ -144,15 +144,19 @@ type Run = {
   partial?: Debits;
   known?: BudgetUsage;
 };
+// The coordinator may hold a place, or a turn in line, for this run. A deadline
+// means it was asked for one, whether or not its answer arrived.
+const placed = (run: Run) => !!(run.admitted || run.waiting || run.deadline);
 const SECOND = 1000;
-// The longest wait between tries < this < the 60 seconds budget-pricing.ts
-// keeps for the end of a job.
+// The longest wait between tries and one unanswered call < this < the 60 seconds
+// budget-pricing.ts keeps for the end of a job.
 const IDLE = 45 * SECOND;
 /** How long a game's record may take, and what is left of the job's time for
  * the review to go out after it. */
 const recordWindow = 5 * 60 * SECOND;
 const publishWindow = 60 * SECOND;
 const LONGEST_WAIT = 30 * SECOND;
+const CALL_LIMIT = 12 * SECOND;
 // A complete receipt must fit atomically alongside the job and transfer
 // cursors after eviction. Real full-size reviews use well under 1 MiB.
 const maxReceiptBytes = 2 * 1024 ** 2;
@@ -298,8 +302,11 @@ export class HoneRunner extends DurableObject<Env> {
     storage.kv.put("closed", true);
     this.stopping.abort();
     await this.ctx.container?.destroy().catch(() => {});
-    if (run?.admitted)
-      await this.coordinator().release(this.ctx.id.toString(), null, true);
+    // A release that fails is told to the caller, who stops the job once more.
+    if (run && placed(run))
+      await this.answered(
+        this.coordinator().release(this.ctx.id.toString(), null, true),
+      );
     storage.kv.delete("run");
     storage.kv.delete("numbers");
     storage.kv.delete("held");
@@ -331,10 +338,26 @@ export class HoneRunner extends DurableObject<Env> {
   }
   private async call(run: Run, update: Update): Promise<Reply> {
     this.open();
-    return this.env.WORKSHOPS.getByName(run.ticket.guildId).honeLifecycle(
-      run.ticket,
-      update,
+    return this.answered<Reply>(
+      this.env.WORKSHOPS.getByName(run.ticket.guildId).honeLifecycle(
+        run.ticket,
+        update,
+      ),
     );
+  }
+  // A call that hangs would hold the alarm, and with it the container and the
+  // place. Past the limit it is a failed call: what it does later is ignored, so
+  // only a call that is safe to repeat goes through here.
+  private async answered<T>(asked: PromiseLike<T>) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("No answer")), CALL_LIMIT);
+    });
+    try {
+      return await Promise.race([asked, limit]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
   // Nothing when the call itself failed: the job asks again, until its deadline.
   // A refusal is an answer and is thrown. Every call asked through here is safe
@@ -402,17 +425,15 @@ export class HoneRunner extends DurableObject<Env> {
     // retry ever crosses the provider boundary.
     await this.next(run, 30000);
     await this.ctx.container?.destroy().catch(() => {});
-    if (run.admitted || run.waiting) {
+    if (placed(run)) {
       const debit =
         receipt.action === "complete"
           ? receipt.result.usage.downloads
           : receipt.action === "failed" && !receipt.uncertain
             ? receipt.usage?.downloads
             : null;
-      await this.coordinator().release(
-        this.ctx.id.toString(),
-        debit ?? null,
-        true,
+      await this.answered(
+        this.coordinator().release(this.ctx.id.toString(), debit ?? null, true),
       );
     }
     // Read here and not kept in the receipt, which has little room.
@@ -729,7 +750,9 @@ export class HoneRunner extends DurableObject<Env> {
           const held = await this.tried(
             run,
             "authorize",
-            this.coordinator().authorize(this.ctx.id.toString(), blocks),
+            this.answered(
+              this.coordinator().authorize(this.ctx.id.toString(), blocks),
+            ),
           );
           if (held === undefined) return this.again(run);
           allowed = held;
@@ -759,9 +782,13 @@ export class HoneRunner extends DurableObject<Env> {
         const released = await this.tried(
           run,
           "release",
-          this.coordinator()
-            .release(this.ctx.id.toString(), result.downloads, false)
-            .then(() => true),
+          this.answered(
+            this.coordinator().release(
+              this.ctx.id.toString(),
+              result.downloads,
+              false,
+            ),
+          ).then(() => true),
         );
         if (!released) return this.again(run);
         run.recorded = result.downloads;
@@ -1264,10 +1291,12 @@ export class HoneRunner extends DurableObject<Env> {
       if (run.deadline <= Date.now())
         return this.finish(run, preflight(run, "expired"));
       await this.next(run, 30000);
-      const reserved = await this.coordinator().enter(
-        this.ctx.id.toString(),
-        run.job.quote.downloads > 0,
-        run.deadline,
+      const reserved = await this.answered(
+        this.coordinator().enter(
+          this.ctx.id.toString(),
+          run.job.quote.downloads > 0,
+          run.deadline,
+        ),
       );
       if (!reserved) {
         run.deadline = undefined;

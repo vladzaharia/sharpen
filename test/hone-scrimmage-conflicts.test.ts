@@ -87,8 +87,8 @@ beforeEach(async () => {
       );
     sql.exec(
       `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,kind,status,source,created_at,updated_at)
-       VALUES('rally','t',?,?,'America/Los_Angeles',?,'16:20','scrimmage','final','manual',0,0)`,
-      session.startsAt - 2400,
+       VALUES('rally','t',?,?,'America/Los_Angeles',?,'16:40','scrimmage','final','manual',0,0)`,
+      session.startsAt - 1200,
       session.endsAt,
       session.date,
     );
