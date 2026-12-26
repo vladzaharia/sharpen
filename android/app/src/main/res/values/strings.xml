@@ -149,8 +149,8 @@
     <string name="widget_sample_team">Sample team</string>
     <string name="widget_sample_practice">Sample practice</string>
     <string name="widget_sample_training">Sample plan</string>
-    <string name="widget_ice">OnIce</string>
-    <string name="widget_plan">OnIce plan</string>
+    <string name="widget_ice">On ice</string>
+    <string name="widget_plan">On ice plan</string>
     <string name="widget_drill_list">Browse drills</string>
     <string name="widget_equipment">Equipment</string>
     <string name="widget_example">Example · %1$s</string>

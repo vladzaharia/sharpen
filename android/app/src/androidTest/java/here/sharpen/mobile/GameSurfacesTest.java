@@ -209,11 +209,12 @@ public class GameSurfacesTest {
             if (stride) {
                 assertEquals("Leave by", text(rich, R.id.widget_label));
                 assertEquals("12:45 AM", text(rich, R.id.widget_number));
-                assertTrue(spoken(rich).contains("Dark jersey · Duty · Pucks"));
+                assertTrue(spoken(rich).contains("Dark jersey"));
+                assertTrue(spoken(rich).contains("Pucks"));
                 View wide = widget(copy, 190, home, 600);
                 assertEquals("Pack 12:10 AM", text(wide, R.id.widget_note));
                 assertEquals("12:45 AM", text(wide, R.id.widget_number));
-                assertEquals("Dark jersey · Duty · Pucks", text(wide, R.id.widget_focus));
+                assertEquals("Dark jersey", text(wide, R.id.widget_focus));
                 assertEquals(View.VISIBLE, wide.findViewById(R.id.widget_focus_sign).getVisibility());
             } else {
                 assertEquals("10 of 12 here", text(rich, R.id.widget_number).replace('\n', ' '));

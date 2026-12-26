@@ -41,9 +41,11 @@ final class GameTime {
         return format(plan, millis, "EEE, MMM d · h:mm a z");
     }
 
-    static String widgetDate(Plan plan, boolean includeTime, boolean compact, boolean use24) {
-        String time = !includeTime ? " ·" : use24 ? " · H:mm" : " · h:mm a";
-        return format(plan, plan.start(), (compact ? "MMM d" : "EEE, MMM d") + time + " z");
+    /** A day as a widget writes it. The zone is named only where it is not the phone's. */
+    static String day(Plan plan, long millis) {
+        Instant at = Instant.ofEpochMilli(millis);
+        boolean away = !plan.zone().getRules().getOffset(at).equals(ZoneId.systemDefault().getRules().getOffset(at));
+        return format(plan, millis, away ? "EEE MMM d z" : "EEE MMM d");
     }
 
     static String format(Plan plan, long millis, String pattern) {

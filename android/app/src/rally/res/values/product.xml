@@ -8,5 +8,5 @@
     <string name="widget_team">@string/roll_call</string>
     <string name="widget_training">Practice</string>
     <string name="widget_mode">Choose practice</string>
-    <string name="widget_library">OnIce drills</string>
+    <string name="widget_library">On ice drills</string>
 </resources>

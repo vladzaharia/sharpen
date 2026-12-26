@@ -491,11 +491,11 @@ final class WidgetLayout {
         float room = width - 2 * inset - 21;
         if (narrow) {
             letters(item, R.id.widget_metric, "", null, 0);
-            String when = date[1] + " · " + row.value();
+            String when = date[0] + " " + date[1] + "  " + row.value();
             text(item, R.id.widget_when, when, plain(when, 13, room));
         } else {
-            float day = Math.min(size, WidgetBoard.largest(context, date[1].replace(" ", "  "), 52, true));
-            letters(item, R.id.widget_key, date[1], WidgetBoard.lettering(context, date[1].replace(" ", "  "), day, true, 5, false),
+            float day = Math.min(size, WidgetBoard.largest(context, date[1], 52, true));
+            letters(item, R.id.widget_key, date[1], WidgetBoard.lettering(context, date[1], day, true, 5, false),
                     color(R.color.widget_snow));
             text(item, R.id.widget_day, date[0], plain(date[0], 12, 54));
             text(item, R.id.widget_when, "", 0);
