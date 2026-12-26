@@ -90,15 +90,13 @@
   }
   /* Every line of the list answers alike; the one that is chosen already does. */
   @media (hover: hover) {
-    :is(.shell-everything__row, .shell-everything__fold):where(
-      :not([aria-selected="true"])
-    ):hover {
+    .shell-everything__row:where(:not([aria-selected="true"])):hover,
+    .shell-everything__fold:hover {
       background: var(--raised);
     }
   }
-  :is(.shell-everything__row, .shell-everything__fold):where(
-    :not([aria-selected="true"])
-  ):active {
+  .shell-everything__row:where(:not([aria-selected="true"])):active,
+  .shell-everything__fold:active {
     background: var(--raised);
   }
 
