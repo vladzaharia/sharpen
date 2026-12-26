@@ -1,7 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
 import { namesOf, numbersOf, spellingsOf } from "../people/facts";
-import { leaguePrint } from "./league/hidden";
+import { hiddenSql, leaguePrint } from "./league/hidden";
 import type { PersonFacts } from "./list-people";
 
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
@@ -1073,7 +1073,17 @@ export function applyPlayerAction(
     const row = currentRoster(sql).find(
       (r) => playerTarget(r.provider, r.league_ref, r.player_ref) === target,
     );
-    if (!row) throw new InputError("That league player is not on a roster.");
+    // A league record left out is nobody to make a player of.
+    const hidden = sql
+      .exec(
+        `SELECT 1 WHERE ${hiddenSql("?1", "?2", "?3")}`,
+        ref.provider,
+        ref.league,
+        ref.player,
+      )
+      .toArray().length;
+    if (!row || hidden)
+      throw new InputError("That league player is not on a roster.");
     const id = crypto.randomUUID();
     sql.exec(
       "INSERT INTO people (id, name, number, origin) VALUES (?, ?, ?, 'league')",

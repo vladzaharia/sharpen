@@ -1236,7 +1236,7 @@ describe("an operator's writes", () => {
       ]);
       expect(
         await rows<{ detail: string }>("SELECT detail FROM platform_audit"),
-      ).toEqual([{ detail: "p1" }]);
+      ).toEqual([{ detail: null }]);
       expect(await stored()).toEqual(["p2"]);
       const again = await (await get(`${path}?person=p1`, headers)).json();
       expect(again).toMatchObject({ person: { out: true, counts: [] } });

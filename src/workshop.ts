@@ -2294,6 +2294,7 @@ export class Workshop extends DurableObject<Env> {
       roles: this.settings(),
       userNames,
       keepAway,
+      league: body.league === true,
     });
     if ("refused" in outcome) return outcome;
     await this.schedule();

@@ -10,6 +10,7 @@ import { forgetHandoversOf } from "../team/captain/handover";
 import { forgetPersonQuestions } from "../team/captain/question-store";
 import { forgetFilm } from "../team/coaching/forget";
 import { plainName } from "../team/coaching/plain-name";
+import { hideLeaguePlayer } from "../team/league/hidden";
 import { forgetKeptFor } from "../team/nudges";
 import { quietTimes } from "../team/posts";
 import type { RankRoles } from "../team/ranks";
@@ -492,6 +493,7 @@ export function removePerson(
     roles,
     userNames,
     keepAway,
+    league,
   }: {
     operatorId: string;
     now: number;
@@ -499,6 +501,8 @@ export function removePerson(
     roles: RankRoles & { administratorRoleIds: readonly string[] };
     userNames?: readonly string[];
     keepAway: (sql: Sql, ids: readonly string[]) => void;
+    /** Their league record is left out too. */
+    league?: boolean;
   },
 ): Removal {
   const { storage } = core;
@@ -546,6 +550,15 @@ export function removePerson(
     }
     // The blocks against them hang on their profile.
     keepAway(sql, person.ids);
+    // The links lead to their league players, so this comes before they go.
+    if (league && tables.has("player_league_links"))
+      for (const link of sql
+        .exec<{ provider: string; leagueRef: string; playerRef: string }>(
+          `SELECT provider,league_ref leagueRef,player_ref playerRef FROM player_league_links WHERE person_id ${THEIRS}`,
+          people,
+        )
+        .toArray())
+        hideLeaguePlayer(sql, link);
 
     wipe(storage, person, tables, search);
     if (tables.has("sharpen_offers")) requestOfferSweep(storage);
