@@ -46,7 +46,8 @@ class Pace:
     """One job's search: its rate, which only goes down, and its end.
 
     `export_by` is when the clips must be rendered, `film` the seconds to search,
-    `ranked` the seconds of the game that are ranked between the two.
+    `ranked` the seconds of the game that are ranked between the two. `overtime` is what
+    the clips may take beyond `export_by`: time the ranking had to have left, free after it.
     """
 
     def __init__(
@@ -57,9 +58,10 @@ class Pace:
         clock: Callable[[], float] = time.monotonic,
         *,
         ranked: float = 0,
+        overtime: float = 0,
     ) -> None:
         self.clock, self.film, self.rate = clock, film, RATES[0]
-        self.export_by = export_by
+        self.render_by = export_by + overtime
         self.full = export_by - clips * CLIP_SECONDS  # Later than this costs clips.
         self.last = last(export_by, clips)
         self.ranked, self.done = ranked, 0.0  # `done`: film seconds searched.
@@ -112,7 +114,7 @@ class Pace:
 
     def clips(self, chosen: int) -> int:
         """How many of the chosen clips there is still time to render."""
-        return max(1, min(chosen, int((self.export_by - self.clock()) // CLIP_SECONDS)))
+        return max(1, min(chosen, int((self.render_by - self.clock()) // CLIP_SECONDS)))
 
     def rates(self, fps: float) -> tuple[float, ...]:
         """What a source must be decoded for: the rate in use and any it may drop to."""

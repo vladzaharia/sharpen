@@ -136,6 +136,7 @@ def _candidates(
     archive: OwnArchive,
     deadline: float | None,
     export_by: float,
+    overtime: float,
 ) -> tuple[Record, list[Record], Record | None]:
     if job["upgrade"]:
         require(list(raw.iterdir()) == [raw / "cache"], "invalid_cache")
@@ -207,7 +208,7 @@ def _candidates(
 
     hooks: Record = {"observe": observe, "ended": ended} if whole else {}
     if deadline is not None:
-        hooks["export_in"] = export_by - monotonic()
+        hooks["export_in"], hooks["overtime"] = export_by - monotonic(), overtime
         if job.get("archiveFirst"):
             # The search starts it, once it has timed its blank looks.
             hooks["recording"] = record
@@ -260,6 +261,7 @@ def _run(
     observations: list[Observation] = []
     # The clips are rendered by then.
     export_by = (deadline or monotonic() + _RUNNER_SECONDS) - _DELIVERY
+    overtime = 0.0
     if deadline is not None:
         # The record and one model reading follow too. A window with no room for
         # them is left as it is: the review says so itself if it cannot run.
@@ -274,6 +276,8 @@ def _run(
         end = max(held, min(latest, monotonic() + game_record.SECONDS))
         if end > monotonic():
             export_by = end
+        # The last wave needs its room ahead of it. Once it is ranked, clips can use it.
+        overtime = max(0, until - game_record.SECONDS - _AFTER_RECORD - export_by)
     # The search of the film comes first, then its ranking: reading numbers gives way.
     ranked = pace.ranking(job["endsAt"] - job["startsAt"]) if "screenWindows" in job else 0
     numbers.finish_by(pace.last(export_by, job["maxClips"]) - ranked)
@@ -290,6 +294,7 @@ def _run(
         archive,
         deadline,
         export_by,
+        overtime,
     )
     archive.direct(pano, observations)
     # Before the review, so that one that fails or runs to its limit keeps it.

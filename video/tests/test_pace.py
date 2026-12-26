@@ -81,6 +81,13 @@ class Rates(unittest.TestCase):
         self.assertEqual(p.clips(40), 1)
         self.assertEqual(last(1090, 40), 1090 - 12 * 9)
 
+    def test_after_the_ranking_the_clips_have_its_room(self) -> None:
+        clock = Clock()
+        p = Pace(1090, 10, 100, clock, ranked=960, overtime=320)
+        self.assertEqual((p.full, p.last), (1000, 1000))  # The search has none of it.
+        clock.now = 1090
+        self.assertEqual(p.clips(40), 35)
+
     def test_what_is_decoded(self) -> None:
         p, _ = pace()
         self.assertEqual(p.rates(23), (5,))

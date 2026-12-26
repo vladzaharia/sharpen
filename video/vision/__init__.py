@@ -251,6 +251,7 @@ def process(
     ended: Ended | None = None,
     screening: Screening | None = None,
     export_in: float | None = None,
+    overtime: float = 0,
     recording: Recording | None = None,
 ) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
@@ -280,7 +281,7 @@ def process(
     export_in is how many seconds from now the clips must be rendered. With it the
     search looks less often when it must, renders fewer clips, gives up numbers and,
     last, ends early with coverage["cut"]. observe can come minutes of film later,
-    or never.
+    or never. overtime is what the clips may take beyond it once all is ranked.
     """
     maximum, kind, expected = _validate(inputs, output_dir, options)
     if observe is not None and not callable(observe):
@@ -381,7 +382,9 @@ def process(
         if export_in is not None:
             film = sum(s.duration_ms for s in sources) / 1000
             ranked = screening.frames.seconds if screening is not None else 0
-            pace = Pace(time.monotonic() + export_in, maximum, film, ranked=ranked)
+            pace = Pace(
+                time.monotonic() + export_in, maximum, film, ranked=ranked, overtime=overtime
+            )
         with times.span("search"):
             report, proposals = collect(
                 sources,

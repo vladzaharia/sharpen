@@ -226,6 +226,20 @@ class ScreenClockTests(TestCase):
         after = 150 + 120 + 195 + 330 + 12 * 9 + 18 * 30
         until.assert_any_call(ORIGIN + 10800 - after)
 
+    def test_the_clips_can_use_the_room_of_the_last_wave(self) -> None:
+        with (
+            TemporaryDirectory() as folder,
+            patch("processor.job.monotonic", return_value=ORIGIN),
+            patch("processor.job._candidates", side_effect=JobError("invalid_coverage")) as run,
+        ):
+            root = Path(folder).resolve()
+            (root / "raw").mkdir()
+            job.execute(root, {**screened("own", 40, seconds=28 * 60), "archiveFirst": True})
+        export_by, overtime = run.call_args.args[-2:]
+        # The record, a pair and ten seconds follow the clips.
+        self.assertEqual(export_by + overtime, ORIGIN + 10800 - 150 - 120 - 205)
+        self.assertEqual(overtime, 320)
+
     def test_the_recording_starts_after_the_blank_looks_and_is_awaited(self) -> None:
         order = screened("own", 1, seconds=8)
         seen, _ = self.searched_beside(order, "awaited")
