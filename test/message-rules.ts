@@ -160,6 +160,9 @@ const byWords = (table: typeof LINK) =>
     ]),
   );
 const DRAWN_LINKS = byWords(LINK);
+// "Watch it" for more than one clip.
+for (const words of ["Watch both", "Watch them"])
+  DRAWN_LINKS.set(words, DRAWN_LINKS.get("Watch it"));
 const DRAWN_PRESSES = byWords(PRESS);
 const drawnAs = (
   table: ReturnType<typeof byWords>,
