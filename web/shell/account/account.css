@@ -194,17 +194,11 @@
     display: grid;
     justify-items: center;
   }
-  .shell-account__blank svg {
-    display: block;
-    width: calc(var(--sweater) * 0.8);
-    overflow: visible;
-  }
-  .shell-account__blank path {
-    fill: var(--scrim);
-    fill-opacity: 0.12;
-    stroke: var(--ink);
-    stroke-width: 2.4;
-    stroke-dasharray: 8 6;
+  .shell-account__blank i {
+    color: var(--ink);
+    font: 850 calc(var(--sweater) * 0.72) / 0.8 var(--heading);
+    font-stretch: 76%;
+    text-align: center;
   }
   .shell-account__blank b {
     display: block;
