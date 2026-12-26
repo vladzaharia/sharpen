@@ -1098,6 +1098,7 @@ export const PLACES: Record<string, Place> = {
  */
 export const KEYS: Record<string, "D" | "K"> = {
   "give-up:": "D",
+  "game-activity:": "D",
   "all-in:": "D",
   "answered-for:": "D",
   "answered-sends:": "D",

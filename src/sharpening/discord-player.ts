@@ -28,6 +28,7 @@ import { sessionListed } from "../session-listing";
 import { reservationArrival, sessionStatus } from "../session-state";
 import type { Settings } from "../settings";
 import { type Actor, canSchedule, isOperator } from "../settings";
+import { LEFT } from "../team/coaching/forget";
 import { teamBroken, teamOn } from "../team/discord-controls";
 import { DM_ID, dmRows } from "../team/dm";
 import {
@@ -782,7 +783,7 @@ export function canBook(
       "reserve_late",
       {
         since: since(h, config.bookingCloseAt ?? config.startsAt),
-        by: config.creatorId,
+        by: config.creatorId === LEFT ? "" : config.creatorId,
       },
       ["sessions", "sharpen:upcoming"],
     );
