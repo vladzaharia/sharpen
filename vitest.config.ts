@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { configDefaults, defineConfig } from "vitest/config";
+import { EvenShares } from "./scripts/ci/test-sequence.ts";
 
 // Replay fault-sensitive flows with Teams and Stick and Puck both failing.
 const brokenTests = [
@@ -89,6 +90,8 @@ export default defineConfig(({ mode }) => ({
         : ["default", "./test/message-reporter.ts"],
     // The Workers pool inlines every cached module into one WebSocket message to each fresh worker, and that message passes workerd's 32 MiB limit once the accounts library is loaded.
     fsModuleCache: false,
+    // `--shard` deals the files by the time they take.
+    sequence: { sequencer: EvenShares },
     // Vitest empties style files unless asked, also those a test reads as text.
     css: { include: [/\.css\?raw$/] },
     setupFiles: ["./test/setup.ts"],

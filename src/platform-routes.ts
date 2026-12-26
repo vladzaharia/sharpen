@@ -37,6 +37,7 @@ import {
 import { promotion, releasedBuild } from "./promotion";
 import { jsonObject } from "./request-body";
 import { DELETE_AFTER_MS } from "./server-deletion";
+import type { Shown } from "./team/coaching/leave-out";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 
 const PAGE =
@@ -336,7 +337,10 @@ export async function platformRoute(
         : notFound();
     }
     const read = target(url.pathname);
-    if (!read || !["", "film", "credits", "people"].includes(read.action))
+    if (
+      !read ||
+      !["", "film", "credits", "people", "forget"].includes(read.action)
+    )
       return notFound();
     const server = await directory.platformServer(read.guildId);
     if (!server) return notFound();
@@ -359,6 +363,25 @@ export async function platformRoute(
       return json({
         csrf: session.csrf,
         ...(await env.WORKSHOPS.getByName(server.id).platformPeople()),
+      });
+    }
+    if (read.action === "forget") {
+      // Also a paused server and one Sharpen left, while its records are there.
+      if (server.deletedAt !== null || isReviewGuild(server.id))
+        return notFound();
+      const workshop = env.WORKSHOPS.getByName(server.id);
+      const person = url.searchParams.get("person");
+      if (person !== null)
+        return json({
+          csrf: session.csrf,
+          person: await workshop.platformForgetLook(person),
+        });
+      return json({
+        csrf: session.csrf,
+        people: await workshop.platformFindPeople(
+          (url.searchParams.get("find") ?? "").slice(0, 100),
+          session.id,
+        ),
       });
     }
     if (read.action === "film") {
@@ -611,13 +634,29 @@ export async function platformRoute(
     );
     return json({ ok: true });
   }
-  if (action === "forget")
-    return json(
-      await workshop.platformForget(
-        body?.personId !== undefined ? String(body.personId) : "",
-        session.id,
-      ),
-    );
+  if (action === "forget") {
+    if (isReviewGuild(guildId)) return notFound();
+    if (
+      typeof body?.personId !== "string" ||
+      typeof body.name !== "string" ||
+      !Array.isArray(body.counts)
+    )
+      return refused("Choose a player.");
+    const result = await workshop.platformForget(body.personId, session.id, {
+      name: body.name,
+      counts: body.counts as Shown["counts"],
+    });
+    if (result.refused === "name") return refused("Type their name.");
+    if (result.refused === "changed")
+      return Response.json(
+        {
+          code: "stale",
+          error: "These numbers changed. Check them and try again.",
+        },
+        { status: 409 },
+      );
+    return json(result);
+  }
   // A pause and a remove need the server's name, as the dialog asks for it.
   const typed = body?.name;
   if (typeof typed !== "string" || typed.trim() !== (found.name ?? found.id))

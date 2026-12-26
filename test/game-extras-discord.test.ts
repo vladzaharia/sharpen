@@ -3,7 +3,6 @@ import { assert, describe, expect, it, vi } from "vitest";
 import { TEAMS_OFF } from "../src/copy";
 import { publicRinkPath } from "../src/core/rink-guides";
 import { COMPONENTS_V2, messageSize, webUrl } from "../src/discord-layout";
-import { jerseyEmoji } from "../src/emojis";
 import type { Interaction, Message } from "../src/protocol";
 import type { Actor } from "../src/settings";
 import { type CardGame, cardMessage, GAME_SQL } from "../src/team/card";
@@ -290,11 +289,12 @@ describe("The private game panel", () => {
       expect(view.text).not.toContain("Private game note");
       expect(view.labels).not.toContain("Post announcement");
       expect(view.labels).not.toContain("Rally events");
+      const part = await panel(press(people.alt, "tm:game:g1:game"));
+      expect(part.id(extrasLabel)).toBe(openId);
       const manage = await panel(press(people.alt, "tm:game:g1:manage"));
-      expect(manage.id(extrasLabel)).toBe(openId);
       if (status === "scheduled") {
-        expect(manage.text).toContain(`${jerseyEmoji("00")} Sam`);
-        expect(manage.text).toContain("#0 Bo");
+        expect(manage.text).toContain("Sam");
+        expect(manage.text).toContain("Bo");
       }
       const captain = await panel(press(people.alt, openId));
       expect(captain.id("Post announcement")).toBeTruthy();

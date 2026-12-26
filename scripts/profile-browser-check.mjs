@@ -2265,8 +2265,10 @@ try {
             .click();
           teamState = status;
           await written(() => page.getByRole("menuitem").first().click());
-          const problem = page.locator(".failure");
-          await problem.getByText("Access changed.").waitFor();
+          const problem = page
+            .getByRole("alert")
+            .filter({ hasText: "Access changed" });
+          await problem.waitFor();
           assert.equal(
             await page.getByText("Nadia Okafor", { exact: true }).count(),
             0,

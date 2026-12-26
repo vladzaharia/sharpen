@@ -38,10 +38,10 @@ export const suites = [
   "first-paint-check",
 ];
 
-const hands = (suite, count) =>
+const hands = (suite, count, name = suite.split("-")[0]) =>
   Object.fromEntries(
     Array.from({ length: count }, (_, i) => [
-      `${suite.split("-")[0]}-${i + 1}`,
+      `${name}-${i + 1}`,
       [`${suite} --shard=${i + 1}/${count}`],
     ]),
   );
@@ -50,17 +50,20 @@ const hands = (suite, count) =>
 // run takes. They hold about 6 minutes each. A suite may carry options, so one can stand in several
 // groups with a part of its work each.
 const groups = {
-  ...hands("gameday-browser-check", 5),
+  ...hands("gameday-browser-check", 6),
   ...hands("player-browser-check", 5),
   ...hands("hone-browser-check", 3),
   ...hands("parts-shots --check", 2),
-  "profile-1": ["profile-browser-check phone", "profile-browser-check tablet"],
+  "profile-1": ["profile-browser-check phone", "rules-browser-check"],
   "profile-2": [
     "profile-browser-check desktop",
     "office-people-check",
     "office-games-check",
+  ],
+  "profile-3": [
+    "profile-browser-check tablet",
+    "setup-browser-check",
     "brand-kit-check",
-    "rules-browser-check",
   ],
   settings: ["settings-browser-check"],
   apps: ["apps-browser-check"],
@@ -90,8 +93,9 @@ const groups = {
     "tours-browser-check grind",
     "tours-browser-check office",
   ],
-  reach: ["first-paint-check", "reach-check", "holiday-browser-check"],
-  "no-flash": ["no-flash-check", "setup-browser-check"],
+  reach: ["first-paint-check", "reach-check"],
+  holidays: ["holiday-browser-check"],
+  ...hands("no-flash-check", 2, "no-flash"),
   offline: ["offline-browser-check", "install-browser-check"],
 };
 

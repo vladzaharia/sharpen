@@ -13,7 +13,7 @@ import {
   text,
   view,
 } from "../../discord/parts";
-import { answerTo, idOf, local } from "../../discord/views/private";
+import { answerTo, idOf } from "../../discord/views/private";
 import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import { clubLetters, teamClub } from "../../pictures/club";

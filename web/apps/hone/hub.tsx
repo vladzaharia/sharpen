@@ -77,7 +77,6 @@ export function Hub(props: HomeProps) {
     selection,
     turn,
     onTurn: () => setTurn((n) => n + 1),
-    library: () => setRoom("drills"),
     beside: wide,
   };
   const blocks = honeJobs({
@@ -146,7 +145,11 @@ export function Hub(props: HomeProps) {
       ) : (
         <section {...paintProps("black")} className="hone-home__state">
           <Poster lines={["No drills", "yet"]} cap={0.115} as="p" />
-          <Button variant="primary" size="big" onClick={turning.library}>
+          <Button
+            variant="primary"
+            size="big"
+            onClick={() => setRoom("drills")}
+          >
             {DRILLS}
           </Button>
         </section>

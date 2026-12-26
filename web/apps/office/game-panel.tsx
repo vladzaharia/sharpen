@@ -14,13 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import {
-  Button,
-  ConfirmDialog,
-  Empty,
-  Group,
-  toast,
-} from "../../../packages/ui/src";
+import { Button, ConfirmDialog, Group, toast } from "../../../packages/ui/src";
 import {
   LEAGUE_CHECK_AGAIN,
   LEAGUE_CHECKING_AGAIN,
@@ -32,6 +26,7 @@ import { APP_NAMES } from "../../../src/core/app-names";
 import { restorable } from "../../../src/team/restorable";
 import { ApiError, get, workspaceKey } from "../../client";
 import { useSessionClock, withServerClock } from "../../session-clock";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { nameTabOver } from "../../shell/tab";
 import { calledOffKey, dayLabel, stamp } from "../../team/format";
@@ -50,7 +45,7 @@ import { GamePosts } from "./game-posts";
 import { GameLine } from "./game-row";
 import { noun, type OpenGame, opponentOf, started } from "./games-list";
 import { OfficePane } from "./parts/office-pane";
-import { FailedRead, LoadingRows } from "./states";
+import { EmptyPage, FailedRead, LoadingRows } from "./states";
 import { tellsLine } from "./told";
 
 /** One game, beside the list it was opened from. */
@@ -142,7 +137,9 @@ export function GamePanel({ id }: { id: string }) {
                 : opponentOf(listed)
               : query.isPending
                 ? "\u00a0"
-                : "Game"
+                : gone
+                  ? "Game not found"
+                  : "Game"
           }
           onClose={close}
           className="office-game"
@@ -150,7 +147,10 @@ export function GamePanel({ id }: { id: string }) {
           {query.isPending ? (
             <LoadingRows what="the game" />
           ) : gone ? (
-            <Empty>Game not found</Empty>
+            <EmptyPage
+              sign={<Sign of="games" />}
+              action={<Button onClick={close}>All games</Button>}
+            />
           ) : (
             <FailedRead
               what="the game"

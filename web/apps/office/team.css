@@ -1,15 +1,41 @@
 @layer screens {
-  .office-team__sweaters {
-    display: flex;
-    gap: 16px;
+  .office-team__card {
     margin-block-end: 16px;
+  }
+  .office-team__sweaters {
+    --sweater: 104px;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    /* Held while the games and the record are read: nothing below moves. Here and not on the
+       card, or a short sheet gives the card this height with large text too. */
+    min-block-size: 124px;
+  }
+  /* The next game, across the row under the other two facts. */
+  .office-team__card > dl > .office-team__next {
+    grid-column: 1 / -1;
+  }
+  .office-team__next a {
+    display: grid;
+    min-block-size: 44px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .office-team__next a:hover b {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .office-team__next small {
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 500;
   }
   .office-team__fact > .field {
     inline-size: 100%;
   }
-  .office-team__sweaters svg {
-    inline-size: 104px;
-    block-size: auto;
+  .office-team__sweaters:has(> :nth-child(2)) {
+    --sweater: 80px;
   }
   .office-team__rows {
     margin: 12px 0 0;
