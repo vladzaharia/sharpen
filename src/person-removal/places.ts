@@ -559,6 +559,11 @@ export const PLACES: Record<string, Place> = {
     theirs: "person_id",
     plain: "team_id game side",
   },
+  review_told: {
+    kind: "film",
+    theirs: "person_id",
+    plain: "game_id team_id told_at again_at",
+  },
   game_film: { kind: "film", theirs: "person_id", plain: "game_id report" },
   hone_practice: {
     kind: "film",
@@ -837,11 +842,6 @@ export const PLACES: Record<string, Place> = {
     kind: "messages",
     naming: "id response",
     plain: "application_id token expires_at next_attempt attempts in_place",
-  },
-  review_told: {
-    kind: "messages",
-    theirs: "person_id",
-    plain: "game_id team_id told_at again_at",
   },
   // Another Captain's list that names them goes too and is made again.
   captain_lists: {
