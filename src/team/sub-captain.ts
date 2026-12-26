@@ -151,6 +151,20 @@ function underAsked(core: Core, ask: Ask, night: string, asked: number) {
   );
 }
 
+/** The lines under "are asked" for the day's message. */
+export function askedNote(core: Core, askId: string, asked: number) {
+  const ask = askOf(core, askId);
+  const game =
+    ask &&
+    core.storage.sql
+      .exec<{ starts_at: number; time_zone: string }>(
+        "SELECT starts_at, time_zone FROM games WHERE id = ?",
+        ask.game_id,
+      )
+      .toArray()[0];
+  return ask && game ? underAsked(core, ask, nightOf(game), asked) : undefined;
+}
+
 /** Undefined once the ask or its game is gone, or its asker no longer wears that team's C or A. */
 export function captainView(core: Core, askId: string): Message | undefined {
   const { sql, kv } = core.storage;

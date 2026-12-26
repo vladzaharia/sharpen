@@ -39,7 +39,8 @@ import { quietTimes } from "./posts";
 import { effectiveRank, type RankRoles } from "./ranks";
 import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
-import { placesOf, startAsk, stopAsk } from "./sub-asks";
+import { startAsk, stopAsk } from "./sub-asks";
+import { askedNote } from "./sub-captain";
 import { dmId } from "./sub-messages";
 import { allowed, askable, codeFor } from "./subs-discord";
 import { redrawn } from "./ticket/answers";
@@ -647,10 +648,7 @@ function question(
     return {
       message: alert({
         say: `${name(teamName)}: ${list(names)} ${names.length === 1 ? "is" : "are"} asked${until ? ` until ${dayClock(until, game.time_zone)}` : ""}`,
-        note:
-          names.length > 1
-            ? `The ${firstYes(placesOf(core.storage.sql, asks[0]?.id ?? ""))}`
-            : undefined,
+        note: askedNote(core, asks[0]?.id ?? "", names.length),
         facts: [also(people)],
         buttons: next
           ? [

@@ -14,6 +14,7 @@ import {
   form,
   jobs,
   list,
+  name,
   only,
   press,
   sentence,
@@ -125,7 +126,7 @@ function toMessage(
     // Taken back before anything arrived: there is nothing to correct.
     if (row.ended === "back" && !row.message_id) return;
     return sentence({
-      say: `${team.name}: ${from} keeps the team`,
+      say: `${name(team.name)}: ${from} keeps the team`,
       ...(row.ended === "no" && { note: `${from} knows you can't` }),
       buttons: [
         [
@@ -141,7 +142,7 @@ function toMessage(
     press("cant", at(core, row.id, "handover-cant"), { label: "I can't" }),
     calendar(core),
   ] as const;
-  const say = `${team.name}: the team is yours ${span(row)}`;
+  const say = `${name(team.name)}: the team is yours ${span(row)}`;
   const note = `${from} is away`;
   const { lines: items } = openFor(core, row, "to", now);
   if (!items.length) return sentence({ say, note, buttons: [buttons] });
@@ -183,7 +184,7 @@ function noMessage(
   if (!team || row.ended !== "no") return;
   const [next] = gamesIn(core, row.team_id, now, Number.MAX_SAFE_INTEGER);
   return alert({
-    say: `${team.name}: ${nameIn(core, row.team_id, row.to_person)} can't take the team. It is still yours`,
+    say: `${name(team.name)}: ${nameIn(core, row.team_id, row.to_person)} can't take the team. It is still yours`,
     facts: [next && `${titleOf(next)}, ${inCount(core, next.id)} in`],
     buttons: [
       [
@@ -206,7 +207,7 @@ function stillMessage(
   const team = teamOf(core, row.team_id);
   if (!team || row.ended !== null || row.ends_at <= now) return;
   return sentence({
-    say: `${team.name}: ${nameIn(core, row.team_id, row.to_person)} has the team ${span(row)}`,
+    say: `${name(team.name)}: ${nameIn(core, row.team_id, row.to_person)} has the team ${span(row)}`,
     buttons: [[takeBack(core, row)]],
   });
 }
@@ -292,9 +293,9 @@ function homeMessage(
     calendar(core),
   ] as unknown as Buttons;
   return items.length
-    ? jobs({ say: `${team.name}: welcome back`, items, groups, buttons })
+    ? jobs({ say: `${name(team.name)}: welcome back`, items, groups, buttons })
     : sheet({
-        say: `${team.name}: welcome back. Nothing is waiting for you`,
+        say: `${name(team.name)}: welcome back. Nothing is waiting for you`,
         groups,
         buttons: [buttons],
       });
@@ -434,7 +435,7 @@ export function forgetHandoversOf(core: Core, personId: string) {
       module: "team",
       at: Date.now(),
       message: sentence({
-        say: `${team.name}: you hear first again`,
+        say: `${name(team.name)}: you hear first again`,
         buttons: [[calendar(core)]],
       }),
     });
