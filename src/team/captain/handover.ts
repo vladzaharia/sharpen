@@ -451,7 +451,7 @@ function seated(
     context,
     "Which team?",
     found.slice(0, 4).map((team) =>
-      press("lines", at(context.core, team.teamId, "handover"), {
+      press("open", at(context.core, team.teamId, "handover"), {
         label: teamOf(context.core, team.teamId)?.name ?? "Team",
       }),
     ) as readonly Button[] as Buttons,
@@ -476,7 +476,7 @@ function save(context: TeamContext, teamId: string, me: string) {
     can.length === 1 ? can[0] : can.find((one) => one.personId === value("to"));
   const picked = [value("from"), value("back")];
   const again: Buttons = [
-    press("lines", at(core, teamId, "handover-typed"), {
+    press("open", at(core, teamId, "handover-typed"), {
       label: "Another day",
     }),
   ];

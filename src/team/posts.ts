@@ -9,6 +9,8 @@ import { orWords } from "../pictures/post";
 import { runningLateOpen } from "../player/games";
 import type { AllowedMentions, Message } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
+import { currentCa } from "./alerts";
+import { standIn } from "./captain/handover-store";
 import {
   type CardGame,
   lineupLines,
@@ -529,29 +531,26 @@ export const gameCard: PostKind = {
       .toArray()
       .map((row) => `${row.n} ${row.status}`)
       .join(", ");
-    for (const personId of teamMemberIds(sql, game.team_id)) {
-      if (effectiveRank(sql, roles, personId, game.team_id) !== "captain")
-        continue;
-      for (const { discord_id } of sql
-        .exec<{ discord_id: string }>(
-          "SELECT discord_id FROM profiles WHERE person_id = ?",
-          personId,
-        )
-        .toArray())
-        enqueueNotice(core.storage, {
-          id: `game:${game.id}:gone:${post.generation}:${discord_id}`,
-          userId: discord_id,
-          ring: "captain.gone",
-          startsAt: game.starts_at,
-          module: TEAM_KEY,
-          at,
-          message: deletedTwice(
-            game,
-            counted,
-            `tm:dm:${guildId}:${game.id}:post-again`,
-          ),
-        });
-    }
+    const seats = currentCa(core, game.team_id);
+    const now = Math.floor(at / 1000);
+    for (const discord_id of new Set(
+      seats
+        .filter((one) => one.rank === "captain")
+        .map((one) => standIn(sql, game.team_id, one, seats, now).discordId),
+    ))
+      enqueueNotice(core.storage, {
+        id: `game:${game.id}:gone:${post.generation}:${discord_id}`,
+        userId: discord_id,
+        ring: "captain.gone",
+        startsAt: game.starts_at,
+        module: TEAM_KEY,
+        at,
+        message: deletedTwice(
+          game,
+          counted,
+          `tm:dm:${guildId}:${game.id}:post-again`,
+        ),
+      });
   },
 };
 
