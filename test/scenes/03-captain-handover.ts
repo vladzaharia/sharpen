@@ -3,14 +3,7 @@
 import { guildId } from "../helpers";
 import { fogHawks, onTeam } from "./03-captain-answers";
 import { type Bench, stored } from "./bench";
-import {
-  answers,
-  club,
-  game,
-  type Person,
-  positions,
-  TEAM,
-} from "./club";
+import { answers, club, game, type Person, positions, TEAM } from "./club";
 import type { Scene } from "./scene";
 
 export const hid = (subject: string, action: string) =>
@@ -103,7 +96,10 @@ const awayFor = async (b: Bench) => {
   await game({ id: "practice", at: "2026-12-29T20:15", kind: "practice" })(b);
   await game({ id: "second", at: "2027-01-02T19:45", opponent: "Wolves" })(b);
   const coming = [...SKATERS.slice(0, 8), "Gaffney"];
-  await answers(Object.fromEntries(coming.map((n) => [n, "in"])), "practice")(b);
+  await answers(
+    Object.fromEntries(coming.map((n) => [n, "in"])),
+    "practice",
+  )(b);
   await b.inServer((_, sql) => {
     sql.exec(
       "INSERT INTO availability (game_id, person_id, status, set_by, set_at, source, first_set_at) SELECT 'practice', person_id, 'out', person_id, 0, 'card', 0 FROM profiles WHERE true ON CONFLICT DO NOTHING",
@@ -118,12 +114,12 @@ const awayFor = async (b: Bench) => {
       "INSERT INTO rosters (game_id, state, published_slots, published_at, publishes, updated_at) VALUES ('practice', 'published', '[]', 1, 1, 0)",
     );
     sql.exec("DELETE FROM game_duties WHERE game_id IN ('practice', 'second')");
+    sql.exec("INSERT OR IGNORE INTO team_duty_own (team_id) VALUES (?)", TEAM);
+    sql.exec("DELETE FROM team_duties WHERE team_id = ?", TEAM);
     sql.exec(
-      "INSERT OR IGNORE INTO team_duty_own (team_id) VALUES (?)",
+      "INSERT INTO team_duties (team_id, duty) VALUES (?, 'beer')",
       TEAM,
     );
-    sql.exec("DELETE FROM team_duties WHERE team_id = ?", TEAM);
-    sql.exec("INSERT INTO team_duties (team_id, duty) VALUES (?, 'beer')", TEAM);
     sql.exec(
       "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES ('second', 'beer', 'Hitch', 'Dolo', 0)",
     );
@@ -144,7 +140,9 @@ export default [
     ...stored(monday, async (b) => {
       await handed(b);
       const [sent] = shown(b, "Dolo", "the team is yours");
-      const ask = JSON.stringify(sent?.message).match(/"([^"]*:list-ask)"/)?.[1];
+      const ask = JSON.stringify(sent?.message).match(
+        /"([^"]*:list-ask)"/,
+      )?.[1];
       if (ask) await b.pressDirect(ask, "Dolo");
       await b.alarm(4);
       return shown(b, "Dolo", "the team is yours");
