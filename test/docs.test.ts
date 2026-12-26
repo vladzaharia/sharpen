@@ -42,7 +42,11 @@ const images = new Set(
 
 /** Made by scripts/guide-cards.mjs. */
 const cards = Object.keys(
-  import.meta.glob("../public/guide-cards/*", { query: "?url" }),
+  import.meta.glob("../public/guide-cards/*", {
+    eager: true,
+    query: "?url",
+    import: "default",
+  }),
 ).map((file) => file.replace("../public", ""));
 
 const sha = async (body: string) => {
