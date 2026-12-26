@@ -99,6 +99,8 @@ export class HoneCoordinator extends DurableObject<Env> {
     )
       return false;
     const { kv } = this.ctx.storage;
+    // A request can arrive after its job has ended.
+    if (kv.get<Record<string, number>>("ended")?.[token]) return false;
     const leases = this.leases();
     if (leases[token]) return true;
     // A runner asks every 15 seconds. One that stopped asking loses its place.
@@ -174,6 +176,17 @@ export class HoneCoordinator extends DurableObject<Env> {
     const leases = this.leases();
     const slot = leases[token];
     const { storage } = this.ctx;
+    if (finished) {
+      const now = Date.now();
+      const ended = Object.entries(
+        storage.kv.get<Record<string, number>>("ended") ?? {},
+      ).filter(([, until]) => until > now);
+      // No deadline that enter accepts is further off than this.
+      storage.kv.put(
+        "ended",
+        Object.fromEntries([...ended, [token, now + 6 * 3600000]]),
+      );
+    }
     if (!slot) {
       const waiting = storage.kv.get<Record<string, Waiting>>("waiting");
       if (waiting?.[token]) {
