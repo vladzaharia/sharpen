@@ -250,7 +250,7 @@ function clear(
     const whose = search.whose(ownWords(values, roles));
     const named = whose === "theirs" || whose === "both";
     const at = Object.keys(row);
-    const where = at.map((key) => `CAST("${key}" AS TEXT) IS ?`).join(" AND ");
+    const where = at.map((key) => `"${key}" IS ?`).join(" AND ");
     const remove = () =>
       sql.exec(
         `DELETE FROM "${table}" WHERE ${where}`,

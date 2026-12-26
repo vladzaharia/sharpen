@@ -1,5 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { REASONS } from "../src/discord/refusals";
@@ -620,6 +620,32 @@ it("refuses with nothing written", async () => {
   await store((storage) => {
     club(storage);
     expect(() => remove(storage, {}, "nobody")).toThrow("Player not found.");
+  });
+});
+
+it("changes a row by its key and reads no other for it", async () => {
+  await store((storage) => {
+    club(storage);
+    const { sql } = storage;
+    const rows = 200;
+    sql.exec(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<${rows})
+       INSERT INTO usage_log (id,hollow_id,uses,actor_id,created_at) SELECT 'use'||i,'h',1,?,1 FROM n`,
+      ACCOUNT,
+    );
+    const run = sql.exec.bind(sql);
+    const changes: { rowsRead: number }[] = [];
+    vi.spyOn(sql, "exec").mockImplementation((query, ...values) => {
+      const cursor = run(query, ...values);
+      if (query.startsWith('UPDATE "usage_log"')) changes.push(cursor);
+      return cursor as never;
+    });
+    expect(remove(storage)).toMatchObject({ removed: true });
+    vi.restoreAllMocks();
+    expect(changes).toHaveLength(rows);
+    expect(Math.max(...changes.map(({ rowsRead }) => rowsRead))).toBeLessThan(
+      5,
+    );
   });
 });
 
