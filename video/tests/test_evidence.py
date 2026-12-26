@@ -99,7 +99,7 @@ class ReviewTests(Offline):
 
 
 class TableTests(TestCase):
-    def test_a_measured_color_and_number_are_kept_for_a_clip_track(self) -> None:
+    def test_a_clip_track_keeps_its_color_and_no_number(self) -> None:
         track = {
             "id": "t1-4",
             "sweater": 5,
@@ -107,7 +107,7 @@ class TableTests(TestCase):
             "observations": [{"at": 1.5}],
         }
         (row,) = evidence._clip_tracks({"id": "c-1", "tracks": [track]})
-        self.assertEqual(row, ["c-1", "t1-4", 1.5, 1.5, 1, None, 17, 5])
+        self.assertEqual(row, ["c-1", "t1-4", 1.5, 1.5, 1, None, 5])
 
     def test_an_answer_keeps_numbers_and_known_words_only(self) -> None:
         tables: dict[str, list[list[object]]] = {part: [] for part in evidence.COLUMNS}
@@ -135,7 +135,7 @@ class TableTests(TestCase):
         self.assertEqual(tables["reads"][0][2:4], ["home", None])
         self.assertEqual([row[4] for row in tables["control"]], ["home", None])
 
-    def test_a_path_keeps_its_span_and_number(self) -> None:
+    def test_a_path_keeps_its_span_and_no_number(self) -> None:
         def seen(serial: int, number: int, quality: int, color: int) -> list[int]:
             return [serial, 0, 0, 10, 10, 0, 0, number, quality, color]
 
@@ -149,9 +149,9 @@ class TableTests(TestCase):
         self.assertEqual(
             rows,
             [
-                [0, 1, 1.0, 1.1, 2, 2, 17, 3],
-                [0, 2, 1.0, 1.1, 2, 1, None, 4],
-                [1, 1, 1.1, 1.1, 1, 1, None, 0],
+                [0, 1, 1.0, 1.1, 2, 2, 3],
+                [0, 2, 1.0, 1.1, 2, 1, 4],
+                [1, 1, 1.1, 1.1, 1, 1, 0],
             ],
         )
 

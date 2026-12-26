@@ -24,14 +24,15 @@ FILES = 32
 BYTES = 512 * 1024
 _PHASES = ("live", "drill", "warmup", "stopped", "missing", "uncertain")
 # In order of worth: the first parts keep their place when the files run out.
+# No sweater number is written here: those are kept only where one can be forgotten.
 COLUMNS = {
     "select": "clip input angle start end at score quality route offered outcome published",
     "review": "clip reader phase quality relevance event eventConfidence eventFrames",
     "reads": "clip reader side metric before decision after observed confidence sideConfidence"
-    " number sweater numberConfidence kit unit digits",
-    "control": "clip reader view at state same carrier number sweater visible",
-    "clip-tracks": "clip track first last seen side number color",
-    "tracks": "input track first last seen quality number color",
+    " sweater numberConfidence kit digits",
+    "control": "clip reader view at state same carrier sweater",
+    "clip-tracks": "clip track first last seen side color",
+    "tracks": "input track first last seen quality color",
     # The last file, when the limit left something out.
     "cut": "part kept files",
 }
@@ -120,9 +121,7 @@ def _control(
             _word(column("state")[i], ("session", *SIDES, *NEUTRAL)),
             same if type(same) is bool else None,
             _whole(column("carrier")[i]),
-            _whole(column("number")[i]),
             _whole(column("sweater")[i]),
-            _wholes(column("visible")[i]),
         ]
 
 
@@ -161,12 +160,11 @@ def _answers(answers: list[Record], tables: dict[str, list[list[object]]]) -> No
                             for k in (
                                 "confidence",
                                 "sideConfidence",
-                                "number",
                                 "sweater",
                                 "numberConfidence",
                             )
                         ),
-                        *(_wholes(read.get(k)) for k in ("kit", "unit", "digits")),
+                        *(_wholes(read.get(k)) for k in ("kit", "digits")),
                     ]
                 )
             tables["control"] += _control(
@@ -177,7 +175,6 @@ def _answers(answers: list[Record], tables: dict[str, list[list[object]]]) -> No
 def _clip_tracks(clip: Record) -> Iterator[list[object]]:
     for track in clip["tracks"]:
         times = [seen["at"] for seen in track["observations"]]
-        number = track.get("number")
         if times:
             yield [
                 clip["id"],
@@ -186,7 +183,6 @@ def _clip_tracks(clip: Record) -> Iterator[list[object]]:
                 round(max(times), 3),
                 len(times),
                 _word(track.get("side"), ("session", *SIDES)),
-                int(number) if number is not None else None,
                 _whole(track.get("sweater")),
             ]
 
@@ -195,15 +191,14 @@ def _tracks(observations: list[Observation]) -> list[list[object]]:
     """One row for each path the replay map follows, over all its sightings."""
     paths: dict[tuple[int, int], list[Any]] = {}
     for index, at, rows, _ in observations:
-        for serial, *_, number, quality, color in rows:
+        for serial, *_, quality, color in rows:
             path = paths.setdefault(
-                (index, serial), [index, serial, round(at, 3), 0, 0, 0, None, 0]
+                (index, serial), [index, serial, round(at, 3), 0, 0, 0, 0]
             )
             path[3] = round(at, 3)
             path[4] += 1
             path[5] = max(path[5], quality)
-            path[6] = number if number >= 0 else path[6]
-            path[7] = color or path[7]
+            path[6] = color or path[6]
     return list(paths.values())
 
 

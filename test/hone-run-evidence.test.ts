@@ -322,6 +322,12 @@ it("saves a review without its evidence when it cannot tell who was left out", a
     runInDurableObject(workshop(), (_, { storage }) =>
       storage.sql.exec(`ALTER TABLE ${from} RENAME TO ${to}`),
     );
+  // Only a team with a mark has anything to look up.
+  await runInDurableObject(workshop(), (_, { storage }) =>
+    storage.sql.exec(
+      "INSERT INTO hone_forgotten(team_id,film,number,color,at) VALUES('t','game-other',1,0,1)",
+    ),
+  );
   await rename("hone_scrimmages", "elsewhere");
   await review("again", "theirs");
   await rename("elsewhere", "hone_scrimmages");

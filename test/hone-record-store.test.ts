@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import {
   type Head,
+  headBytes,
   headKey,
   partBytes,
   recordBytes,
+  validHead,
 } from "../src/team/coaching/record/form";
 import {
   keysForRecord,
@@ -149,11 +151,19 @@ describe("keeping a record", () => {
   it("refuses a record that is too large altogether", async () => {
     const prefix = folder();
     const half = new Uint8Array(recordBytes / 2 + 1);
-    const { make } = made.parts.places;
-    for (const n of [0, 1])
-      await bucket().put(`${prefix}record/places-${make}/${n}.gz`, half);
+    const { places, movement } = made.parts;
+    for (const n of [0, 1]) {
+      await bucket().put(
+        `${prefix}record/places-${places.make}/${n}.gz`,
+        files().places?.[n] as Uint8Array,
+      );
+      await bucket().put(
+        `${prefix}record/movement-${movement?.make}/${n}.gz`,
+        half,
+      );
+    }
     await expect(
-      transferRecord(bucket(), container(files()), prefix, made, 2),
+      transferRecord(bucket(), container(files()), prefix, made, 4),
     ).resolves.toBe("refused");
     expect(await stored(prefix)).toEqual([]);
   });
@@ -202,4 +212,146 @@ describe("keeping a record", () => {
       ).resolves.toBe("done");
     },
   );
+
+  const short = () => {
+    const list = bucket().list.bind(bucket());
+    vi.spyOn(bucket(), "list").mockImplementation((options) =>
+      list({ ...options, limit: 7 }),
+    );
+  };
+
+  it("finds and clears every file, however short a list's page is", async () => {
+    const prefix = folder();
+    const { head, from } = await long();
+    short();
+    const fetch = container(from);
+    await transferRecord(bucket(), fetch, prefix, head, 0);
+    delete (from as Partial<typeof from>).paths;
+    await transferRecord(bucket(), fetch, prefix, head, 24);
+    await expect(
+      transferRecord(bucket(), fetch, prefix, head, 48),
+    ).resolves.toBe("refused");
+    vi.restoreAllMocks();
+    expect(await stored(prefix)).toEqual([]);
+  });
+
+  it("writes no head over files that are gone", async () => {
+    const prefix = folder();
+    const { head, from } = await long();
+    const fetch = container(from);
+    await transferRecord(bucket(), fetch, prefix, head, 0);
+    await transferRecord(bucket(), fetch, prefix, head, 24);
+    // Its movement has been checked against it: no later step reads it.
+    await bucket().delete(
+      `${prefix}record/places-${made.parts.places.make}/0.gz`,
+    );
+    await expect(
+      transferRecord(bucket(), fetch, prefix, head, 48),
+    ).resolves.toBe("refused");
+    expect(await stored(prefix)).toEqual([]);
+  });
+
+  it("stops reading a file at its limit when no length is said", async () => {
+    const prefix = folder();
+    let pulled = 0;
+    const fetch = async () =>
+      new Response(
+        new ReadableStream({
+          pull(c) {
+            // Far more than any file may be, and it ends.
+            if (++pulled > 1024) c.close();
+            else c.enqueue(new Uint8Array(64 * 1024));
+          },
+        }),
+      );
+    await expect(
+      transferRecord(bucket(), fetch, prefix, made, 0),
+    ).resolves.toBe("refused");
+    expect(pulled).toBeLessThan(1024);
+    expect(await stored(prefix)).toEqual([]);
+  });
+
+  it("takes no head over its size limit", () => {
+    const head = (word: string) => {
+      const later = Object.fromEntries(
+        [..."abcdefghij"].map((c) => [
+          `later${c}`,
+          {
+            make: "0".repeat(12),
+            of: Object.fromEntries(
+              [..."12345678"].map((i) => [`${word}${i}`, word]),
+            ),
+            from: {},
+            files: 1,
+          },
+        ]),
+      );
+      const all = { ...made.parts, ...later };
+      return { ...made, parts: all, prior: all };
+    };
+    expect(validHead(head("x"))).toBe(true);
+    expect(JSON.stringify(head("x".repeat(60))).length).toBeGreaterThan(
+      headBytes,
+    );
+    expect(validHead(head("x".repeat(60)))).toBe(false);
+  });
+
+  it("stops at once when its time is over, and writes nothing", async () => {
+    const prefix = folder();
+    const limit = new AbortController();
+    const put = vi.spyOn(bucket(), "put");
+    const fetch = async () => {
+      limit.abort();
+      return new Promise<Response>(() => {});
+    };
+    await expect(
+      transferRecord(bucket(), fetch, prefix, made, 0, limit.signal),
+    ).rejects.toThrow("Took too long");
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("removes a file that lands after it was given up", async () => {
+    const prefix = folder();
+    const limit = new AbortController();
+    const put = bucket().put.bind(bucket());
+    let land = () => {};
+    const held = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    vi.spyOn(bucket(), "put").mockImplementationOnce(async (key, data) => {
+      limit.abort();
+      await held;
+      return put(key, data);
+    });
+    const remove = bucket().delete.bind(bucket());
+    let removed = () => {};
+    const gone = new Promise<void>((resolve) => {
+      removed = resolve;
+    });
+    vi.spyOn(bucket(), "delete").mockImplementation(async (keys) => {
+      await remove(keys);
+      removed();
+    });
+    await expect(
+      transferRecord(
+        bucket(),
+        container(files()),
+        prefix,
+        made,
+        0,
+        limit.signal,
+      ),
+    ).rejects.toThrow();
+    land();
+    await gone;
+    expect(await stored(prefix)).toEqual([]);
+  });
+
+  it("names the files of an earlier make for removal", () => {
+    const prefix = folder();
+    const prior = { ...made.parts.places, make: "0".repeat(12) };
+    expect(
+      keysForRecord(prefix, { ...made, prior: { places: prior } } as Head),
+    ).toContain(`${prefix}record/places-${prior.make}/0.gz`);
+  });
 });
