@@ -1362,10 +1362,6 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
-dialog.is-closing::backdrop {
-  opacity: 0;
-  transition: opacity 160ms ease-in;
-}
 @keyframes veil {
   from {
     opacity: 0;
@@ -1516,11 +1512,6 @@ dialog.confirm {
     order: -1;
   }
 }
-@media (min-width: 768px) and (max-width: 1099px) {
-  .is-wide #group-Hone\+ {
-    order: 1;
-  }
-}
 @media (min-width: 768px) {
   :root {
     --nav: 0px;
@@ -1586,12 +1577,6 @@ dialog.confirm {
   inherits: true;
   initial-value: 1;
 }
-.is-found ul {
-  display: grid;
-}
-.is-found li:has(> .is-top) {
-  order: -1;
-}
 [data-inside="discord"] [data-outside]::after {
   content: "";
   flex: none;
@@ -1607,10 +1592,6 @@ dialog.confirm {
 [data-inside="discord"]
   [data-outside]:has(> s-icon[name="external-link"])::after {
   content: none;
-}
-
-[data-inside="discord"] [data-not-inside] {
-  display: none !important;
 }
 @media (min-width: 600px) and (max-width: 767px) {
   :root {
