@@ -566,7 +566,7 @@ async function route(
         }
       }
       if (/^\/docs\//.test(path) && browserNavigation(request))
-        return accessPage(request, env, "missing", 404);
+        return accessPage(request, env, "guide", 404);
     }
   }
   // The rinks host answers every path but the shared ones and files with a rink page.

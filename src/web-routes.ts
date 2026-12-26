@@ -189,6 +189,8 @@ type AccessError =
   | "missing"
   /** A rink nobody has a guide for. */
   | "rink"
+  /** A guide that is not there. */
+  | "guide"
   /** Apple or Google answered a link with an error. */
   | "link";
 // Bind the one generated stylesheet to this response. No arbitrary inline
@@ -1022,11 +1024,12 @@ const errorBrand = (origin?: string) =>
   origin && hostRole(new URL(origin).hostname) === "auth" ? "auth" : "launcher";
 
 /** Where somebody lost on a host goes first: the front of that host. */
-function lostWays(origin = "", rink = false) {
+function lostWays(origin = "", rink = false, guide = false) {
   const role = origin ? hostRole(new URL(origin).hostname) : "apex";
   const at = (path: string) => (origin ? publicUrl(path, origin) : path);
   const home = { href: at("/"), label: "Home" };
   const apps = { href: at("/apps"), label: SCENES.missing.action };
+  if (guide) return [{ href: at("/docs"), label: "All guides" }, home] as const;
   if (rink || role === "rinks")
     return [{ href: at("/rinks"), label: "All rinks" }, home] as const;
   if (role === "docs")
@@ -1078,20 +1081,26 @@ export function accessError(
   if (
     kind === "missing" ||
     kind === "rink" ||
+    kind === "guide" ||
     kind === "expired" ||
     kind === "link"
   ) {
-    const lost = kind === "missing" || kind === "rink";
+    const lost = kind === "missing" || kind === "rink" || kind === "guide";
     const { scene, words } = {
       missing: { scene: "missing", words: SCENES.missing },
       rink: {
         scene: "missing",
         words: { ...SCENES.missing, title: ["Rink not", "found"] },
       },
+      guide: { scene: "missing", words: SCENES.missing },
       expired: { scene: "denied", words: SIGN_IN_AGAIN_SCENE },
       link: { scene: "label", words: linkFailedScene(method.label) },
     }[kind] as Pick<ScenePage, "scene" | "words">;
-    const [front, other] = lostWays(origin, kind === "rink");
+    const [front, other] = lostWays(
+      origin,
+      kind === "rink",
+      kind === "guide",
+    );
     const again = `/signin?next=${encodeURIComponent(next)}`;
     return scenePage({
       origin,
