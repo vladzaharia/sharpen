@@ -311,4 +311,12 @@
       transition: none;
     }
   }
+
+  /* Beside a page nothing stands over the block, so it starts under its own edge. */
+  .shell-side__slot
+    .ui-stack__block[data-first]:not([data-cover])
+    > .ui-stack__field
+    > .ui-stack__inside {
+    padding-block-start: calc(var(--rise) + 8px);
+  }
 }
