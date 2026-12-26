@@ -22,7 +22,7 @@ import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { PlayerCoach } from "../hone/entry";
 import type { PlayerGame } from "./api";
-import { GameFace, ON_ICE } from "./game/face";
+import { GameFace, ON_ICE, useTeamsTop } from "./game/face";
 import { Figures } from "./game/figures";
 import { beyond, finalMark, headWords, numeralOf } from "./game/final";
 import { Again, clothOf, Flow } from "./game/flow";
@@ -107,6 +107,7 @@ function Score({ apart }: { apart: boolean }) {
   const { data, team } = useView();
   const { game, played } = data;
   const score = scoreOf(game);
+  useTeamsTop(score && game);
   const board = useRef<HTMLDivElement>(null);
   const [cheered, setCheered] = useRemembered("game.cheered", NONE);
   const { decidedIn, unofficial } = game.result ?? {};

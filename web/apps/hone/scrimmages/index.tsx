@@ -2,6 +2,7 @@ import { CalendarDays, ChevronDown } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Block, Button } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
+import { media } from "../../../../packages/ui/src/tokens";
 import { REVIEWS } from "../../../../src/copy";
 import {
   printKey,
@@ -22,6 +23,7 @@ import type { Recap } from "../../../../src/team/coaching/view";
 import { EventRink } from "../../../rinks/event";
 import { PageBack } from "../../../shell/back";
 import { useTop } from "../../../shell/stage";
+import { useMedia } from "../../../shell/standing";
 import { Styles } from "../../../shell/styles";
 import { clubDay } from "../club-zone";
 
@@ -150,7 +152,9 @@ function Workspace({
   }
   const root = useOrigin(origin);
   const session = sessions.find((s) => s.date === selected.date);
-  useTop(session ? "plus" : "steel");
+  // On a wide screen the band ends before the bar does, and its right end lies on the ground.
+  const three = useMedia(media.three);
+  useTop(session ? (three ? "black" : "plus") : "steel");
   const [open, setOpen] = useState<"dates" | "compare" | PersonalGame>();
   const close = () => setOpen(undefined);
   // The row that was pressed is gone with its list: go on from the sweater.
