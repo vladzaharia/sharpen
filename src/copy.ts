@@ -2,7 +2,12 @@ import type { Temporal } from "@js-temporal/polyfill";
 /** Shared wording for the web client and the Discord messages. */
 
 import { APP_NAMES } from "./core/app-names.ts";
-import { clockOfDay, dateLabel, monthDay } from "./core/game-clock.ts";
+import {
+  clockOfDay,
+  dateLabel,
+  dayOfDate,
+  monthDay,
+} from "./core/game-clock.ts";
 import type { Timing } from "./team/availability";
 import type { BookId } from "./team/rules/books/books";
 
@@ -1105,7 +1110,7 @@ export const appealSent = (date: string) => `Appeal sent ${date}`;
 /** Both dates are YYYY-MM-DD in the club's zone. The whole deadline day counts. */
 export function appealDeadlineStatus(deadline: string, today: string) {
   const passed = deadline < today;
-  const date = dateLabel(deadline, today);
+  const date = dayOfDate(deadline, today);
   const passedLabel = `Appeal deadline passed ${date}`;
   return {
     passed,

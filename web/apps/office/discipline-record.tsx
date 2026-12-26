@@ -23,13 +23,15 @@ import {
   penaltyPeriod,
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
-import { today as clubToday } from "../../../src/core/game-clock";
+import {
+  today as clubToday,
+  dayOfDate as day,
+} from "../../../src/core/game-clock";
 import { AppealDeadline } from "../../appeal-deadline";
 import { Crest } from "../../brand";
 import { RosterStyles } from "../../office-roster";
 import { useSide } from "../../shell/area";
 import { Styles } from "../../shell/styles";
-import { dateLabel as day } from "../../team/format";
 import { SHARED } from "../page-actions";
 import css from "./discipline.css?url";
 import { LeagueChanges } from "./discipline-changes";

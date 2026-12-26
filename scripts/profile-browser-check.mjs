@@ -2497,13 +2497,13 @@ try {
         assert.equal(deciding.action, "susp-review");
         assert.equal(deciding.reviewId, "r1");
         assert.equal(deciding.decision, "apply");
-        await sheet.getByText("Appeal by Dec 14").waitFor();
+        await sheet.getByText(/Appeal by \w{3} Dec 14/).waitFor();
         await screenshot("team-discipline-sheet");
         await sheet.getByRole("button", { name: /^Record an appeal/ }).click();
         const appeal = page.getByRole("dialog", {
           name: "Record Grace Liu’s appeal?",
         });
-        await appeal.getByText("Appeal by Dec 14").waitFor();
+        await appeal.getByText(/Appeal by \w{3} Dec 14/).waitFor();
         await screenshot("team-discipline-record-appeal");
         const appealed = await written(() =>
           appeal
@@ -2935,8 +2935,8 @@ try {
           await player
             .getByRole("button", { name: "Record history", exact: true })
             .click();
-          await player.getByText(/^Jan 1(, 2026)?$/).waitFor();
-          await player.getByText(/^Jan 2(, 2026)?$/).waitFor();
+          await player.getByText(/^\w{3} Jan 1(, 2026)?$/).waitFor();
+          await player.getByText(/^\w{3} Jan 2(, 2026)?$/).waitFor();
         }
         await screenshot(shot);
         // Escape steps out of the record first, then closes the player.
@@ -4896,7 +4896,7 @@ try {
         const list = page.getByRole(self ? "list" : "table", {
           name: "Suspensions",
         });
-        await list.getByText("Appeal by Dec 14").waitFor();
+        await list.getByText(/Appeal by \w{3} Dec 14/).waitFor();
         await list.scrollIntoViewIfNeeded();
         const view = self
           ? list
@@ -4905,7 +4905,7 @@ try {
               .or(page.getByRole("region", { name: /^Grace Liu/ }));
         if (!self) {
           await list.getByRole("button", { name: "Grace Liu" }).click();
-          await view.getByText("Appeal by Dec 14").waitFor();
+          await view.getByText(/Appeal by \w{3} Dec 14/).waitFor();
         }
         clubClock.now += 60;
         await page.clock.setFixedTime(midnight + 60_000);
@@ -4913,7 +4913,7 @@ try {
         await page.evaluate(() =>
           document.dispatchEvent(new Event("visibilitychange")),
         );
-        const passed = "Appeal deadline passed Dec 14";
+        const passed = /Appeal deadline passed \w{3} Dec 14/;
         await view.getByText(passed).waitFor();
         assert.ok(
           await view
