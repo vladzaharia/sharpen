@@ -1,9 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { cancelGame, deleteGame } from "../src/team/games";
+import { listed, movedGame } from "./scenes/01-moved";
 import { fogHawks } from "./scenes/03-captain-answers";
 import { hand } from "./scenes/03-captain-handover";
 import { Bench } from "./scenes/bench";
 import { club, PEOPLE, TEAM } from "./scenes/club";
+
+beforeEach(({ task }) => {
+  Object.assign(task.meta, { typedNames: true });
+});
+// Subs from outside the team, also where the server reads their roles again.
+for (const who of ["Braden", "Wu", "Reed"] as const) PEOPLE[who].roles = [];
+
+/** The words and labels of a message, one piece each. */
+const words = (message: unknown) =>
+  [
+    ...JSON.stringify(message ?? "").matchAll(
+      /"(?:content|label|description)":"((?:[^"\\]|\\.)*)"/g,
+    ),
+  ]
+    .map((found) => found[1])
+    .join(" | ");
 
 const manager = {
   access: { manager: true },
@@ -68,5 +85,86 @@ describe("a Captain's messages about a game that is gone", () => {
       b.inServer((_, sql) => deleteGame(sql, manager, game)),
     );
     expect(left).toEqual([]);
+  });
+});
+
+describe("two places and one yes", () => {
+  const asked = async () => {
+    const b = new Bench();
+    await b.hold();
+    await listed(b);
+    b.at("2026-12-10T18:00");
+    await movedGame(b);
+    await b.alarm();
+    await b.press("Ask all 3", "Dolo");
+    await b.alarm(3);
+    return b;
+  };
+  /** The asker's own message of the ask, as it reads now. */
+  const captain = (b: Bench) => {
+    const own = b.out.find((x) =>
+      JSON.stringify(x.message).includes(":cap-stop"),
+    )?.id;
+    return words(b.out.filter((x) => x.id === own).at(-1)?.message);
+  };
+  const last = (b: Bench, who: string) =>
+    words(b.out.filter((x) => x.reader === who).at(-1)?.message);
+  const id = (b: Bench, action: string) =>
+    JSON.stringify(b.out).match(
+      new RegExp(`tm:dm:\\d+:[^":]+:${action}`),
+    )?.[0] as string;
+
+  it("says who is in and what is left, to the Captain and to a sub", async () => {
+    const b = await asked();
+    const more = id(b, "cap-stop").replace("cap-stop", "cap-more");
+    // Reed is free again, so there is somebody to choose.
+    await b.inServer((_, sql) =>
+      sql.exec("DELETE FROM sub_ask_people WHERE person_id = 'Reed'"),
+    );
+    await b.press("I'm in", "Braden");
+    await b.alarm(3);
+    expect(captain(b)).toMatch(/Braden is playing [^|]*\. 1 spot left/);
+    expect(captain(b)).not.toContain("first two yeses");
+    expect(last(b, "Wu")).toContain("first yes plays");
+    expect(last(b, "Wu")).not.toContain("Braden");
+    await b.pressDirect(more, "Dolo");
+    expect(last(b, "Dolo")).toMatch(/Braden is playing [^|]*\. 1 spot left/);
+    expect(last(b, "Dolo")).toContain("Wu is asked. The first yes plays");
+  });
+
+  it("never says the one who is in did not answer", async () => {
+    const b = await asked();
+    await b.press("I'm in", "Braden");
+    await b.alarm(3);
+    const start = await b.inServer((_, sql) =>
+      Number(
+        sql
+          .exec("SELECT starts_at AS n FROM games WHERE id = 'northshore'")
+          .one().n,
+      ),
+    );
+    // Ten minutes before the game, past the ask's stop.
+    b.at(
+      new Date((start - 600) * 1000)
+        .toLocaleString("sv-SE", { timeZone: "America/Los_Angeles" })
+        .slice(0, 16)
+        .replace(" ", "T"),
+    );
+    await b.alarm(4);
+    const read = captain(b);
+    expect(read).toContain("Wu and Reed did not answer");
+    expect(read).toMatch(/Braden is playing [^|]*\. 1 spot left/);
+    expect(read).not.toMatch(/Braden[^|]*did not answer/);
+  });
+
+  it("is not done when everybody has answered and one is missing", async () => {
+    const b = await asked();
+    await b.press("I'm in", "Braden");
+    await b.press("Can't", "Wu");
+    await b.press("Can't", "Reed");
+    await b.alarm(3);
+    const message = captain(b);
+    expect(message).toContain("Wu and Reed can't");
+    expect(message).toContain("1 spot left");
   });
 });
