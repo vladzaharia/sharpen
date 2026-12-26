@@ -101,7 +101,9 @@
       ];
     };
     let applied = "";
+    const wipe = $(".find38__x", form);
     const filter = () => {
+      wipe.hidden = !input.value;
       const query = normalize(input.value);
       if (query === applied) return;
       applied = query;
@@ -146,7 +148,8 @@
         if (!hits.hidden && first) first.click();
       }
     });
-    $("button", none).addEventListener("click", clear);
+    for (const button of [wipe, $("button", none)])
+      button.addEventListener("click", clear);
     // Back and Forward can restore the field after the page is ready, without an input event.
     addEventListener("pageshow", filter);
     filter();
@@ -419,6 +422,8 @@
         const img = $("img", link);
         big.src = link.href;
         big.alt = img.alt;
+        // A phone's screen shows at the size that it has in the hand.
+        box.classList.toggle("is-phone", Boolean(link.closest(".phone")));
         big.width = img.naturalWidth || img.width;
         big.height = img.naturalHeight || img.height;
         enlarge(false);

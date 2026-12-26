@@ -1,5 +1,6 @@
 // The frame of a guide: the home page's bar and foot, a painted title, the list
 // of guides, this page's sections and the guides before and after it.
+import { readFileSync } from "node:fs";
 import { icon } from "../site/home/parts.mjs";
 import { markSvg } from "../site/mark.mjs";
 import { markup, poster } from "./look.mjs";
@@ -33,8 +34,25 @@ const PAINT = {
   discord: "ice-owls-dark",
   development: "ice-owls",
   plus: "accent",
+  none: "accent",
 };
-const paint = (group, path = "") =>
+/** One piece of gear for each group, in the empty third of its heads. */
+const GEAR = {
+  player: "glove",
+  captain: "net",
+  sharpeners: "skate",
+  admin: "clock",
+  start: "sweater",
+  personal: "puck",
+  discord: "mask",
+  development: "sticks",
+  none: "puck",
+};
+const gear = (group) =>
+  GEAR[group]
+    ? `<div class="gear38 gear38--${GEAR[group]}" aria-hidden="true">${readFileSync(new URL(`./gear/${GEAR[group]}.svg`, import.meta.url), "utf8").trim()}</div>`
+    : "";
+export const paint = (group, path = "") =>
   path.startsWith("/docs/development/sharpen-ui")
     ? ' data-paint="accent"'
     : ROLES[group]
@@ -47,8 +65,12 @@ const list = (pages, current) =>
   `<ul>${pages.map((page) => `<li>${link(page, current)}</li>`).join("")}</ul>`;
 
 const search = (id) =>
-  `<search class="seek38"><label class="find__box"><span class="vh">Search guides</span>${icon("search")}<input class="input" type="search" placeholder="Search guides" autocomplete="off" enterkeyhint="search" aria-describedby="${id}"></label><p class="find__count" id="${id}" role="status"></p></search>`;
-const none = `<div class="nohits" hidden><p>No guides found</p><button class="btn" type="button">Clear search</button></div>`;
+  `<search class="seek38"><div class="find38"><label class="find__box"><span class="vh">Find a guide</span>${icon("search")}<input class="input" type="search" placeholder="Find a guide" autocomplete="off" enterkeyhint="search" aria-describedby="${id}"></label><button class="find38__x" type="button" aria-label="Clear" hidden>${icon("x")}</button></div><p class="vh" id="${id}" role="status"></p></search>`;
+const cone = readFileSync(
+  new URL("../site/home/art/cone.svg", import.meta.url),
+  "utf8",
+).trim();
+const none = `<div class="nohits" hidden>${cone}<p>No guides found</p><button class="btn" type="button">Clear search</button></div>`;
 
 const signIn = { href: "{{signin}}", label: "Sign in" };
 export function bar(guides = false, account = signIn) {
@@ -67,12 +89,14 @@ export function top({
   kind = "top38--page",
   cap,
   after = "",
+  group,
 }) {
-  const big = poster(title, cap);
+  const piece = gear(group);
+  const big = poster(title, cap, group !== undefined);
   const path = crumb.length
     ? `<p class="crumb">${crumb.map((one) => (one.path ? `<a href="${one.path}">${esc(one.title)}</a>` : `<span>${esc(one.title)}</span>`)).join(icon("chevron-right"))}</p>`
     : "";
-  return `<header class="slice top38 ${kind}"${look}>${path}<h1 class="big${big.tail ? " has-tail" : ""}" style="${big.style}">${big.html}</h1>${after}</header>`;
+  return `<header class="slice top38 ${kind}${piece ? " top38--gear" : ""}"${look}>${path}${piece}<h1 class="big${big.tail ? " has-tail" : ""}" style="${big.style}">${big.html}</h1>${after}</header>`;
 }
 
 /** The sections of a long page, beside it or in a sheet. */
@@ -84,13 +108,25 @@ export const contents = (toc) =>
 /** What a phone and a tablet keep under the thumb. Without scripts these are links. */
 const thumb = (toc) =>
   `<div class="foot-bar"><a href="#drawer" data-sheet="left">${icon("menu")}<span>All guides</span></a>${toc.length > 1 ? `<a href="#contents" data-sheet="foot">${icon("list")}<span>On this page</span></a>` : ""}</div>`;
-export const sheets = `<template id="over-sheet"><dialog class="over38" closedby="any"><div class="over38__in"><div class="over38__head"><h2 tabindex="-1"></h2><button class="btn--icon" type="button" aria-label="Close">${icon("x")}</button></div><div class="over38__body"></div></div></dialog></template>`;
+const sheets = (look) =>
+  `<template id="over-sheet"><dialog class="over38" closedby="any"><div class="over38__in"><div class="over38__head"${look}><h2 tabindex="-1"></h2><button class="btn--icon" type="button" aria-label="Close">${icon("x")}</button></div><div class="over38__body"></div></div></dialog></template>`;
 const viewer = `<dialog class="h-view" id="view" closedby="any" aria-labelledby="view-title"><div class="h-view__bar"><h2 id="view-title" tabindex="-1">Picture</h2><button class="btn--icon" type="button" data-zoom aria-pressed="false" aria-label="Zoom">${icon("zoom-in")}${icon("zoom-out")}</button><button class="btn--icon" type="button" data-close aria-label="Close">${icon("x")}</button></div><div class="h-view__room" tabindex="0"><img alt=""></div></dialog>`;
 
-const turn = (page, rel, names) =>
-  page
-    ? `<a rel="${rel}" href="${page.path}"${paint(page.group)}>${icon(rel === "prev" ? "arrow-left" : "arrow-right")}<span><small><span class="vh">${rel === "prev" ? "Previous" : "Next"}: </span>${esc(names.get(page.group) ?? "Guides")}</small><b>${esc(page.title)}</b></span></a>`
-    : "<span></span>";
+/** The last field: the next guide, the app of this group and the guide before. */
+function ending({ page, prev, next, app }) {
+  const more = [
+    app && `<a class="btn btn--main" href="${app.href}">${app.label}</a>`,
+    prev &&
+      `<a class="btn" rel="prev" href="${prev.path}">${icon("arrow-left")}<span><span class="vh">Previous: </span>${esc(prev.title)}</span></a>`,
+  ].filter(Boolean);
+  if (!next && !more.length) return "";
+  const big = next && poster(next.title, undefined, true);
+  return `<nav class="slice end38"${paint(page.group, page.path)} aria-label="More guides">${
+    next
+      ? `<a class="end38__next" rel="next" href="${next.path}"><small>Next guide</small><b class="big" style="${big.style}">${big.html}</b>${icon("arrow-right")}</a>`
+      : ""
+  }${more.length ? `<div class="end38__more">${more.join("")}</div>` : ""}</nav>`;
+}
 
 export const shell = (inside, app = "") =>
   `<div class="shell site" id="top"${app}>${inside}</div>`;
@@ -113,13 +149,11 @@ export function frame({
   toc,
   prev,
   next,
+  app,
   hasShots,
   sign = "",
 }) {
-  const turns =
-    prev || next
-      ? `<nav class="turns38" aria-label="More guides">${turn(prev, "prev", names)}${turn(next, "next", names)}</nav>`
-      : "";
+  const look = paint(page.group, page.path);
   return shell(
     `${bar()}<main id="main" tabindex="-1">${top({
       title: page.title,
@@ -127,9 +161,10 @@ export function frame({
         { title: "Guides", path: "/docs" },
         ...(names.has(page.group) ? [{ title: names.get(page.group) }] : []),
       ],
-      look: paint(page.group, page.path),
+      look,
+      group: page.group,
       after: sign,
-    })}<div class="cols">${rail(groups, page.path)}<article class="prose">{{slot:body}}</article>${contents(toc)}</div>${turns}</main>${foot()}${thumb(toc)}${sheets}${hasShots ? viewer : ""}`,
+    })}<div class="cols cols--guide"><div class="side38">${rail(groups, page.path)}${contents(toc)}</div><article class="prose">{{slot:body}}</article></div>${ending({ page, prev, next, app })}</main>${foot()}${thumb(toc)}${sheets(look)}${hasShots ? viewer : ""}`,
     ROLES[page.group] ? ` data-app="${ROLES[page.group][0]}"` : "",
   );
 }
@@ -180,5 +215,5 @@ export const plain = ({
   kind = "top38--page top38--legal",
 }) =>
   shell(
-    `${bar(false, account)}<main id="main" tabindex="-1">${top({ title, crumb, look, cap, kind })}${groups ? `<div class="cols cols--plain">${rail(groups)}<article class="prose">${body}</article>${contents(toc)}</div>` : body}</main>${foot()}${groups ? `${thumb(toc)}${sheets}` : ""}`,
+    `${bar(false, account)}<main id="main" tabindex="-1">${top({ title, crumb, look, cap, kind })}${groups ? `<div class="cols cols--plain">${rail(groups)}<article class="prose">${body}</article>${contents(toc)}</div>` : body}</main>${foot()}${groups ? `${thumb(toc)}${sheets(look ?? ' data-paint="steel"')}` : ""}`,
   );

@@ -39,7 +39,7 @@ import { downloadLinks, platformMark } from "../download-links.ts";
 import { emojiDefs } from "../site/emoji.mjs";
 import { icon as lineIcon } from "../site/home/parts.mjs";
 import { buildDevelopment } from "./development/build.mjs";
-import { frame, marks, plain, start } from "./frame.mjs";
+import { frame, marks, paint, plain, start } from "./frame.mjs";
 import { homeStyles, prune } from "./look.mjs";
 import { PLUS_MARK } from "./plus-mark.mjs";
 
@@ -159,8 +159,8 @@ const compact = (code, loader) =>
 const ui = await buildUi();
 const generated = join(ROOT, "web/generated");
 const stage = mkdtempSync(join(generated, ".guide-"));
-/** A phone picture that follows words stands beside them, not alone under them. */
-function besidePhones(html) {
+/** The outermost elements of a page's text, in order. */
+function outline(html) {
   const parts = [];
   let depth = 0;
   let start = 0;
@@ -169,9 +169,22 @@ function besidePhones(html) {
     const alone = self || /^(?:br|hr|img|input|source|wbr)$/.test(name);
     if (depth === 0) start = tag.index;
     if (!alone) depth += close ? -1 : 1;
-    if (depth === 0)
-      parts.push({ name, start, end: tag.index + text.length, open: text });
+    if (depth === 0) parts.push({ name, start, end: tag.index + text.length });
   }
+  // An element left open would take the rest of the page with it.
+  if (depth !== 0)
+    throw new Error(
+      `an element is not closed: ${html.slice(start, start + 80)}`,
+    );
+  return parts;
+}
+
+/**
+ * A phone picture that follows words stands beside them, not alone under them.
+ * On a phone it follows the first of them, so it shows early.
+ */
+function besidePhones(html) {
+  const parts = outline(html);
   let out = "";
   let done = 0;
   parts.forEach((part, at) => {
@@ -185,10 +198,123 @@ function besidePhones(html) {
     const words = /^<(?:p|ol|ul|table|div class="tbl)[\s>"]/;
     while (first > 0 && words.test(html.slice(parts[first - 1].start))) first--;
     if (first === at || parts[first].start < done) return;
-    out += `${html.slice(done, parts[first].start)}<div class="beside"><div>${html.slice(parts[first].start, part.start)}</div>${html.slice(part.start, part.end)}</div>`;
-    done = part.end;
+    const from = parts[first].start;
+    const split = parts[first].name === "p" ? parts[first].end : part.start;
+    // The steps that follow fill the room beside a tall screen.
+    const next = parts[at + 1];
+    const steps = next ? html.slice(next.start, next.end) : "";
+    const more =
+      /^<ol class="steps"/.test(steps) && !steps.includes("<figure")
+        ? steps
+        : "";
+    const rest = html.slice(split, part.start).trim() + more;
+    out += `${html.slice(done, from)}<div class="beside"><div>${html.slice(from, split)}</div>${html.slice(part.start, part.end)}${rest ? `<div>${rest}</div>` : ""}</div>`;
+    done = more ? next.end : part.end;
   });
   return out + html.slice(done);
+}
+
+/**
+ * A guide in parts. The first steps, or the first section, stand on a field in the
+ * group's paint; a long section keeps its later subheadings on black.
+ */
+function sections(html, look) {
+  const parts = outline(html);
+  const groups = [[]];
+  for (const part of parts) {
+    if (part.name === "h2") groups.push([]);
+    groups.at(-1).push(part);
+  }
+  const text = (some) =>
+    some.length ? html.slice(some[0].start, some.at(-1).end) : "";
+  const words = (some) => text(some).replace(/<[^>]+>/g, "").length;
+  const field = html.includes('class="whos"')
+    ? -1
+    : groups.length === 1 || /class="steps"/.test(text(groups[0]))
+      ? 0
+      : 1;
+  const wrap = (some, kind = "", attrs = "") =>
+    some.length
+      ? `<section class="part${kind}"${attrs}>${text(some)}</section>`
+      : "";
+  return groups
+    .map((group, at) => {
+      if (at !== field) return wrap(group, at ? "" : " part--lead");
+      const cut = group.findIndex(
+        (part, i) =>
+          part.name === "h3" &&
+          words(group.slice(0, i)) > 450 &&
+          words(group.slice(i)) > 350,
+      );
+      const end = cut < 0 ? group.length : cut;
+      return (
+        early(wrap(group.slice(0, end), " field38", look)) +
+        wrap(group.slice(end), " part--more")
+      );
+    })
+    .join("")
+    .replace(
+      /<h2([^>]*)>([\s\S]*?)<\/h2>/g,
+      (_, attrs, inner) => `<h2${attrs}><span>${inner}</span></h2>`,
+    );
+}
+
+/** The first section's picture follows its first paragraph, so a phone shows it soon. */
+const early = (html) =>
+  html.replace(
+    /^(<section[^>]*>\s*<h2[^>]*>.*?<\/h2>\s*<p\b[^>]*>.*?<\/p>)((?:\s*<p\b[^>]*>.*?<\/p>)+)\s*(<div class="pair">.*?<\/div>)/s,
+    (_, first, rest, pair) => `${first}${pair}${rest}`,
+  );
+
+/** The paints of the roles, for the table that compares them. */
+const ROLE_PAINTS = [
+  ' data-app="stride" data-paint="accent"',
+  ' data-app="rally" data-paint="accent"',
+  ' data-app="grind" data-paint="accent"',
+  ' data-paint="snow"',
+  ' data-app="office" data-paint="accent"',
+  ' data-paint="ice-owls"',
+];
+/** `<table class="by-role">`: each row is a field, its first cell the heading. */
+function byRole(file, html) {
+  return html.replace(
+    /<table class="by-role">([\s\S]*?)<\/table>/g,
+    (_, inner) => {
+      const caption = /<caption>([\s\S]*?)<\/caption>/.exec(inner)?.[1];
+      const rows = [...inner.matchAll(/<tr>([\s\S]*?)<\/tr>/g)]
+        .map(([, row]) =>
+          [...row.matchAll(/<td>([\s\S]*?)<\/td>/g)].map((cell) => cell[1]),
+        )
+        .filter((cells) => cells.length);
+      if (!caption || rows.length !== ROLE_PAINTS.length)
+        fail(file, "the table by role needs a caption and a row for each role");
+      return `<ul class="whos" role="list" aria-label="${esc(caption)}">${rows
+        .map(
+          ([role, how, where], at) =>
+            `<li class="who field38"${ROLE_PAINTS[at]}><h3>${role}</h3><p>${how}</p><p><strong>${where}</strong></p></li>`,
+        )
+        .join("")}</ul>`;
+    },
+  );
+}
+
+/** The way from a group's guides into its app. */
+const APP_OF = {
+  player: [APP_NAMES.player, "/player"],
+  captain: [APP_NAMES.gameday, "/gameday"],
+  sharpeners: [APP_NAMES.sharpening, "/sharpening"],
+  admin: [APP_NAMES.dashboard, "/admin"],
+};
+function wayIn(group) {
+  if (group === "start")
+    return { label: "Add to Discord", href: "{{install}}" };
+  const app = APP_OF[group];
+  return (
+    app && {
+      label: `Open ${app[0]}`,
+      href: publicUrl(app[1], CANONICAL_ORIGIN),
+    }
+  );
 }
 
 async function renderer() {
@@ -379,6 +505,7 @@ function blocks(page, html) {
   if (/<h1[\s>]/.test(html))
     fail(file, "the h1 comes from the title field; use h2 and h3 in the body");
 
+  html = byRole(file, html);
   html = html.replace(/\{\{platform:(ios|android)\}\}/g, (_, platform) =>
     renderToStaticMarkup(platformMark(platform)),
   );
@@ -448,14 +575,19 @@ function blocks(page, html) {
     const heads = [...inner.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) =>
       esc(m[1].replace(/<[^>]+>/g, "").trim()).replaceAll('"', "&quot;"),
     );
+    // With two columns the heading and its value need no name between them.
+    const named = heads.length > 2;
     const cells = inner
       .replaceAll("<th>", '<th scope="col">')
       .replace(/<tr>(?:(?!<\/tr>)[\s\S])*?<td[\s>][\s\S]*?<\/tr>/g, (row) => {
         let i = 0;
-        return row.replace(
-          /<td>/g,
-          () => `<td data-label="${heads[i++] ?? ""}">`,
-        );
+        return row.replace(/<td>/g, () => {
+          const label = heads[i];
+          i += 1;
+          return i > 1 && named && label
+            ? `<td data-label="${label}">`
+            : "<td>";
+        });
       });
     return `<div class="tbl" role="region" tabindex="0" aria-label="${esc(caption.replace(/<[^>]+>/g, ""))}"><table>${cells}</table></div>`;
   });
@@ -626,7 +758,7 @@ for (const page of pages) {
         (_, t) => `>${t.replace(/(\d:\d\d) (AM|PM)\b/g, "$1\u00a0$2")}<`,
       )
       .replaceAll("{{rink:faceoff}}", faceoff);
-    body = besidePhones(text);
+    body = sections(besidePhones(text), paint(page.group, page.path));
   }
   const hidden = page.group === UNLISTED;
   const order = hidden ? unlisted : sequence;
@@ -641,6 +773,7 @@ for (const page of pages) {
           toc,
           prev: order[at - 1],
           next: at < 0 ? undefined : order[at + 1],
+          app: wayIn(page.group),
           hasShots: !dev && body.includes('class="zoom"'),
           sign: hidden ? PLUS_MARK : "",
         })
@@ -650,7 +783,7 @@ for (const page of pages) {
   const whole = dev ? shell.replace("{{slot:body}}", () => body) : shell;
   const packaged = !dev && body.includes('class="download-links"');
   const fill = {
-    title: home ? "Sharpen guides" : `${esc(page.title)} | Sharpen guides`,
+    title: `${home ? "Guides" : esc(page.title)} · Sharpen`,
     description: esc(page.description),
     canonical: publicUrl(page.path, CANONICAL_ORIGIN),
     theme: appGround("launcher"),
