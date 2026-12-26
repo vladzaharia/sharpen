@@ -1,12 +1,15 @@
 import { InputError } from "../../errors";
 import { localDate } from "../../local-time";
 import { DEFAULT_TIMEZONE } from "../../zones";
-import { printColor, printNumber } from "./replay-print";
 import { historyPrefix } from "./replays";
 import { sameSession } from "./scrimmage-conflicts";
 import type { ScrimmageReport } from "./scrimmage-types";
 import { hasRecording, recording } from "./storage";
-import type { MotionAccumulator, StudyMotion } from "./study-motion";
+import {
+  keepSweaters,
+  type MotionAccumulator,
+  type StudyMotion,
+} from "./study-motion";
 
 type Sql = Pick<SqlStorage, "exec">;
 export type Mark = { number: number; color: number };
@@ -258,8 +261,6 @@ type Study = {
 export function withoutForgotten(marks: Mark[], study: Study): Study {
   if (!marks.length) return study;
   const stays = ({ number, color }: Mark) => !marked(marks, number, color);
-  const keyStays = (key: number) =>
-    stays({ number: printNumber(key), color: printColor(key) });
   const without = <T>(json: string | null, change: (value: T) => void) => {
     if (json === null) return null;
     const value = JSON.parse(json) as T;
@@ -281,30 +282,8 @@ export function withoutForgotten(marks: Mark[], study: Study): Study {
           observations.positions = observations.positions.filter(stays);
       },
     ),
-    progress: without<MotionAccumulator>(study.progress, (m) => {
-      m.live = m.live.filter((run) => keyStays(run.key));
-      if (m.reads)
-        m.reads = Object.fromEntries(
-          Object.entries(m.reads).filter(([, read]) => stays(read)),
-        );
-      const keep = (
-        totals: MotionAccumulator["pairs"],
-        still: (key: number) => boolean,
-      ) => {
-        totals.rows = Object.fromEntries(
-          Object.entries(totals.rows).filter(([key]) => still(Number(key))),
-        );
-        totals.size = Object.keys(totals.rows).length;
-      };
-      keep(m.jerseys, keyStays);
-      // A pair is the first sweater's key and the other's number, in one color.
-      keep(m.pairs, (key) => {
-        const first = Math.floor(key / 100);
-        return (
-          keyStays(first) &&
-          stays({ number: printNumber(key), color: printColor(first) })
-        );
-      });
-    }),
+    progress: without<MotionAccumulator>(study.progress, (m) =>
+      keepSweaters(m, stays),
+    ),
   };
 }
