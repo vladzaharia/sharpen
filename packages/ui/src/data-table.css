@@ -10,24 +10,21 @@
   /* A place on a wide screen: below its views, or below the bell and the account
      that stand over its first line. A side takes those two with it. */
   @media (min-width: 68.75em) {
-    .ui-data-table:where(.shell-shell__main *) {
-      --table-top: var(--under, var(--line, var(--safe-top, 0px)));
-    }
     .ui-data-table:where(
-      .shell-shell:not([data-wing="beside"], [data-wing="over"])
+      .shell-shell:is(
+          :not([data-wing="beside"], [data-wing="over"]),
+          :has(> .shell-shell__views > *)
+        )
         > .shell-shell__main
         *
     ) {
       --table-top: var(
         --under,
-        var(
-          --line,
-          calc(
-            64px +
-            var(--safe-top, 0px) +
-            var(--head, 0px) -
-            var(--head-own, 0px)
-          )
+        calc(
+          76px +
+          var(--safe-top, 0px) +
+          var(--head, 0px) -
+          var(--head-own, 0px)
         )
       );
     }
@@ -42,7 +39,7 @@
   }
   .ui-data-table thead th {
     position: sticky;
-    top: var(--under, 0px);
+    top: var(--table-top);
     z-index: 2;
     block-size: 36px;
     padding: 0 10px;
@@ -52,12 +49,8 @@
     font: 600 var(--t-small, var(--text-sm)) / 1.2 var(--body);
     text-align: start;
   }
-  /* What stays has its own ground up to the edge, once rows go under it. A
-     browser that cannot say when keeps the head at the edge. */
+  /* What stays has its own ground up to the edge, once rows go under it. */
   @supports (animation-timeline: view()) {
-    .ui-data-table thead th {
-      top: var(--table-top);
-    }
     .ui-data-table thead th::before {
       content: "";
       position: absolute;
@@ -76,7 +69,7 @@
   /* Said once over its rows, and it stays under the head while they pass. */
   .ui-data-table .ui-data-table__group th {
     position: sticky;
-    top: calc(var(--under, 0px) + 36px);
+    top: calc(var(--table-top) + 36px);
     z-index: 1;
     block-size: 36px;
     padding-block: 8px 4px;
@@ -88,11 +81,6 @@
     text-align: start;
     vertical-align: bottom;
     white-space: nowrap;
-  }
-  @supports (animation-timeline: view()) {
-    .ui-data-table .ui-data-table__group th {
-      top: calc(var(--table-top) + 36px);
-    }
   }
   .ui-data-table thead button {
     display: inline-flex;

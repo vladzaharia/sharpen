@@ -153,6 +153,7 @@
       display: none;
     }
     .office-players__table .office-person__name > :is(em, small) {
+      min-inline-size: 0;
       overflow-x: clip;
       text-overflow: ellipsis;
       white-space: nowrap;
