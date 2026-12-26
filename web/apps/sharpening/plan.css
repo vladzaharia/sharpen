@@ -56,6 +56,13 @@
     font-stretch: 84%;
   }
 
+  /* On a phone this takes its own line, so the heading stays whole. */
+  @media (max-width: 47.99em) {
+    .grind-plan__from-file {
+      inline-size: calc(100vw - 2 * var(--pad, 16px));
+    }
+  }
+
   /* The form */
   .grind-plan {
     container: plan / inline-size;
