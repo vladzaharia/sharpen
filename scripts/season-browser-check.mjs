@@ -123,6 +123,10 @@ export async function checkSeasonChanges({
   const remove = role("menuitem", "Delete season");
   const dialog = role("dialog", `Delete ${entry.name}?`);
   const confirm = button("Delete season", dialog);
+  // The arrow before the season's name, or on a phone the bar's.
+  const back = button("All seasons")
+    .or(button("Back"))
+    .filter({ visible: true });
   const openSeason = async () => {
     await role("link", entry.name).click();
     // League still has its own More button while the season loads.
@@ -154,8 +158,8 @@ export async function checkSeasonChanges({
     await filter.fill("summer");
     await page.waitForURL((url) => url.searchParams.get("q") === "summer");
     await openSeason();
-    // The arrow before its name returns to the list as it was searched.
-    await button("All seasons").click();
+    // The way back returns to the list as it was searched.
+    await back.click();
     await page.waitForURL(
       (url) =>
         url.pathname === "/league" &&
@@ -294,7 +298,7 @@ export async function checkSeasonChanges({
     await page.reload();
     await openSeason();
     const [previous, title, trigger] = await Promise.all([
-      button("All seasons").boundingBox(),
+      back.boundingBox(),
       role("heading", entry.name).boundingBox(),
       more.boundingBox(),
     ]);
@@ -307,7 +311,7 @@ export async function checkSeasonChanges({
     assert.deepEqual(await more.boundingBox(), trigger);
     assert.equal(await remove.count(), 0);
     await page.keyboard.press("Escape");
-    await button("All seasons").click();
+    await back.click();
     await role("list", "Seasons").waitFor();
   } finally {
     hold.resolve();
