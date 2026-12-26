@@ -1499,3 +1499,33 @@
     }
   }
 }
+
+@layer screens {
+  /* A walk-in on a tablet held upright: the sweater beside the question, the
+     keys below at full width. */
+  @media (min-height: 60em) {
+    @container (min-width: 30rem) and (max-width: 56.24rem) {
+      .grind-bench__walkin {
+        grid-template-rows: none;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 28px;
+      }
+      .grind-bench__walkin > .grind-bench__typed {
+        display: grid;
+        grid-row-end: auto;
+        grid-template-columns: minmax(0, 1fr) 42cqi;
+        gap: 0 14px;
+        align-items: end;
+      }
+      .grind-bench__walkin > .grind-bench__typed .grind-bench__sweater {
+        margin-block-start: 0;
+        max-block-size: 40cqi;
+      }
+      .grind-bench__walkin > .grind-bench__keys,
+      .grind-bench__walkin:has(> .grind-bench__fault) > .grind-bench__keys {
+        grid-row: auto;
+        grid-column: 1;
+      }
+    }
+  }
+}
