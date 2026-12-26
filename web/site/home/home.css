@@ -2236,6 +2236,7 @@ html:has(.site) {
   outline: none;
 }
 .h-view__room {
+  container-type: size;
   display: grid;
   place-items: safe center;
   overflow: auto;
@@ -2244,7 +2245,7 @@ html:has(.site) {
   outline-offset: -3px;
 }
 .h-view__room img {
-  --tall: calc(100dvh - 136px - var(--safe-top) - var(--safe-bottom));
+  --tall: 100cqh;
   width: min(100%, var(--tall) * var(--ratio));
   height: auto;
   cursor: zoom-in;
@@ -2281,7 +2282,6 @@ html:has(.site) {
     gap: clamp(16px, 2.4vw, 40px);
   }
   .h-view[data-tall]:not([data-zoomed]) .h-view__room img {
-    --tall: calc(100dvh - 76px);
     display: block;
     width: min(30vw, var(--tall) * var(--ratio));
   }

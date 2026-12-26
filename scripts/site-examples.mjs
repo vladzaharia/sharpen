@@ -218,12 +218,20 @@ export async function checkGallery(page) {
     const filled = await dialog.locator(".h-view__room").evaluate((room) => {
       const shown = [...room.children].filter((image) => image.offsetWidth);
       const wide = shown.reduce((sum, image) => sum + image.offsetWidth, 0);
+      // The room ends above the phone's own strip at the foot.
+      const edge = getComputedStyle(room);
+      const inside = (size, ...edges) =>
+        edges.reduce(
+          (left, name) => left - Number.parseFloat(edge[name]),
+          size,
+        );
       return Math.max(
-        shown[0].offsetHeight / room.clientHeight,
-        wide / room.clientWidth,
+        shown[0].offsetHeight /
+          inside(room.clientHeight, "paddingTop", "paddingBottom"),
+        wide / inside(room.clientWidth, "paddingLeft", "paddingRight"),
       );
     });
-    assert.ok(filled > 0.85, `${name} fills ${filled} of the window`);
+    assert.ok(filled > 0.95, `${name} fills ${filled} of the window`);
     await pickLarge(dialog, 0);
     assert.notEqual(await large.getAttribute("src"), first);
     await large.evaluate((image) => image.decode());
