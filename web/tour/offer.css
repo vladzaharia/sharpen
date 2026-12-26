@@ -1,0 +1,173 @@
+@layer screens {
+  /* A strip that offers a tour: over the bar of a phone, in the corner of the menu elsewhere. */
+  .tour-offer {
+    --rise: 0px;
+    position: fixed;
+    z-index: 19;
+    inset-block: auto var(--floor, 0px);
+    inset-inline-start: 0;
+    inline-size: calc(var(--corner) - 8px);
+    padding: 6px 16px 6px 20px;
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      calc(100% - 12px * var(--lip)) 100%,
+      0 100%
+    );
+    pointer-events: auto;
+  }
+  .tour-offer__in {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    min-block-size: 52px;
+  }
+  .tour-offer__sign {
+    display: none;
+    flex: none;
+  }
+  .tour-offer__name {
+    flex: 1 1 3.5rem;
+    min-inline-size: min-content;
+    max-inline-size: 100%;
+    margin: 0;
+    font-family: var(--heading);
+    font-size: 1.0625rem;
+    font-weight: 800;
+    font-stretch: 80%;
+    line-height: 1.05;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  .tour-offer__acts {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .tour-offer__act {
+    padding-inline: 6px;
+  }
+  .tour-offer__act--go {
+    padding-inline: 10px;
+  }
+
+  .tour-offer[data-wide] {
+    --rise: calc(100vw * var(--tan));
+    inline-size: 100%;
+    padding: 0;
+    background: var(--black);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .tour-offer[data-wide]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--block);
+    clip-path: polygon(0 calc(var(--rise) + 5px), 100% 5px, 100% 100%, 0 100%);
+  }
+  .tour-offer[data-wide] .tour-offer__in {
+    position: relative;
+    gap: 4px 8px;
+    min-block-size: 64px;
+    margin-block-start: var(--rise);
+    padding: 6px 12px 2px 14px;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .tour-offer[data-wide] .tour-offer__sign {
+    display: block;
+  }
+  .tour-offer[data-wide] .tour-offer__name {
+    flex-basis: 5.75rem;
+    font-size: var(--t-lead);
+  }
+  .tour-offer[data-wide] .tour-offer__acts {
+    gap: 8px;
+  }
+  .tour-offer[data-wide] .tour-offer__act {
+    padding-inline: 12px;
+  }
+  .tour-offer[data-wide] .tour-offer__act--go {
+    min-inline-size: 84px;
+  }
+  /* Level, where the page's own buttons need the room its slope takes. */
+  .tour-offer[data-wide][data-low] {
+    --rise: 0px;
+  }
+  .tour-offer[data-wide][data-low] .tour-offer__in {
+    min-block-size: 57px;
+    padding: 7px 10px 2px 14px;
+    transform: none;
+  }
+  @media (max-width: 389px) {
+    .tour-offer[data-wide] .tour-offer__sign {
+      display: none;
+    }
+  }
+
+  /* Front Office: a level panel, as its other overlays. */
+  .tour-offer:is([data-volume="calm"] *) {
+    inset-inline-start: 12px;
+    inline-size: calc(var(--corner) - 24px);
+    padding: 6px 8px 6px 16px;
+    background: var(--raised);
+    border-radius: 10px;
+    box-shadow: var(--shadow-sheet);
+    clip-path: none;
+  }
+  .tour-offer:is([data-volume="calm"] *)::before {
+    content: none;
+  }
+  .tour-offer:is([data-volume="calm"] *) .tour-offer__name {
+    font-size: 1.0625rem;
+    font-weight: 750;
+    font-stretch: 88%;
+  }
+  .tour-offer[data-wide]:is([data-volume="calm"] *) {
+    inset-inline-start: 8px;
+    inline-size: calc(100% - 16px);
+    padding: 0;
+  }
+  .tour-offer[data-wide]:is([data-volume="calm"] *) .tour-offer__in {
+    min-block-size: 60px;
+    margin: 0;
+    padding: 6px 8px 6px 14px;
+    transform: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .tour-offer[data-in] {
+      animation: tour-offer-in 380ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+    }
+    .tour-offer[data-out] {
+      animation: tour-offer-out 160ms ease-in forwards;
+    }
+    /* Along its own slope, from the left. */
+    .tour-offer[data-wide] {
+      --from: -104% calc(104vw * var(--tan));
+    }
+    .tour-offer[data-wide]:is([data-volume="calm"] *) {
+      --from: 0 140%;
+    }
+  }
+  @keyframes tour-offer-in {
+    from {
+      translate: var(--from, -110% 0);
+    }
+  }
+  @keyframes tour-offer-out {
+    to {
+      translate: var(--from, -110% 0);
+    }
+  }
+  @media (forced-colors: active) {
+    .tour-offer {
+      border: 2px solid CanvasText;
+    }
+  }
+}

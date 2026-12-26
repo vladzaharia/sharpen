@@ -88,6 +88,9 @@ export function Light({
 const clamp = (value: number, low: number, high: number) =>
   Math.min(Math.max(value, low), Math.max(low, high));
 
+/** The longest slat, and one that would cross what lies between the two is left out. */
+const REACH = { below: 72, across: 40 };
+
 /** The slat that joins the card to what it is about, or none where they do not face each other. */
 export function slat(
   hole: Hole,
@@ -104,6 +107,7 @@ export function slat(
     if (y < hole.top + 8 || y > hole.top + hole.height - 8) return null;
     const near = side === "right" ? card.left + 1 : right - 1;
     const far = side === "right" ? hole.left + hole.width : hole.left;
+    if (Math.abs(near - far) > REACH.across) return null;
     if (hole.calm)
       return `path("M${near} ${y - 9}L${far + (side === "right" ? 3 : -3)} ${y}L${near} ${y + 9}Z")`;
     return `path("M${near} ${y - 7}L${far} ${y - 7}L${far} ${y + 7}L${near} ${y + 7}Z")`;
@@ -115,12 +119,14 @@ export function slat(
   if (side === "below") {
     const from = hole.top + hole.height - hole.rise * share;
     const to = card.top + card.rise * (1 - (x - card.left) / card.width);
+    if (to - from > REACH.below) return null;
     if (hole.calm)
       return `path("M${x - 9} ${to + 1}L${x} ${from + 3}L${x + 9} ${to + 1}Z")`;
     return `path("M${x - 5} ${from}L${x + 9} ${from}L${x + 7} ${to + 9}L${x - 7} ${to + 9}Z")`;
   }
   const from = card.top + card.height - 1;
   const to = hole.top + hole.rise * (1 - share);
+  if (to - from > REACH.across) return null;
   if (hole.calm)
     return `path("M${x - 9} ${from}L${x} ${to - 3}L${x + 9} ${from}Z")`;
   return `path("M${x - 5} ${from}L${x + 9} ${from}L${x + 7} ${to}L${x - 7} ${to}Z")`;

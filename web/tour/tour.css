@@ -38,34 +38,18 @@
     background: none;
     color: inherit;
   }
+  /* While one page gives way to the next, the dark stays over all of it, the bar too. */
+  .tour-layer:not([popover]) {
+    view-transition-name: tour;
+  }
   /* A list or menu that is open lies over the cue. */
   body:has(:is(.select-popup, .row-menu-popup, .popup-positioner)[data-open])
     .tour-layer[popover] {
     visibility: hidden;
   }
-  .coach--offer {
-    position: absolute;
-    display: grid;
-    gap: 16px;
-    padding: var(--space);
-    background: var(--overlay);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
-    box-shadow: var(--shadow-overlay);
-    pointer-events: auto;
-  }
-  .coach--offer h2 {
-    margin: 0;
-    font-size: var(--text-xl);
-    line-height: var(--leading-tight);
-  }
-  .coach--offer .coach-footer {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
+  /* The strip stands where a receipt does, and waits until that has gone. */
+  html[data-toast] .coach--offer {
+    visibility: hidden;
   }
   @media print {
     .coach,
