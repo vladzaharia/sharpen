@@ -63,7 +63,9 @@ describe("A game's record without a signal", () => {
 
   it("is held by the page in memory only", () => {
     expect(loader).toContain('{ record: "head" }');
-    expect(loader).not.toMatch(
+    // What the code does, not what a comment says.
+    const code = loader.replace(/^\s*(\/\/|\/?\*).*$/gm, "");
+    expect(code).not.toMatch(
       /offline|localStorage|sessionStorage|indexedDB|\bcaches\b|persist/i,
     );
   });
