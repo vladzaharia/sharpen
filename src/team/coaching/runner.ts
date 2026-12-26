@@ -8,7 +8,11 @@ import {
   minimumRunSeconds,
   processingWindow,
 } from "./budget-pricing";
-import { canonicalBlocks, type RecordingQuote } from "./coordinator";
+import {
+  canonicalBlocks,
+  handInWindow,
+  type RecordingQuote,
+} from "./coordinator";
 import { expectVideo, jobKey } from "./evidence";
 import { iceRink } from "./ice-rinks";
 import {
@@ -29,7 +33,12 @@ import {
   transferRecord,
   within,
 } from "./record/store";
-import { cachedClipCount, type ReplayManifest } from "./replay-format";
+import {
+  cachedClipCount,
+  mapBytes,
+  movieBytes,
+  type ReplayManifest,
+} from "./replay-format";
 import { type ReplayHighlight, validHighlights } from "./replay-highlights";
 import { validColor } from "./replay-print";
 import type { ReplayPuckPath } from "./replay-puck";
@@ -58,7 +67,12 @@ import {
   validVersions,
 } from "./run-evidence";
 import { checkedScreening } from "./screening";
-import { clipStillBytes, clipStillLimit, validStills } from "./stills";
+import {
+  clipStillBytes,
+  clipStillLimit,
+  replayStillBytes,
+  validStills,
+} from "./stills";
 import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
 import { type Handover, handover, handWeights } from "./weights";
 
@@ -130,10 +144,14 @@ type Run = {
     fails: number;
     until: number;
   };
+  /** Tries in a row for one file, and how many files were through at the last. */
   deliveryRetries?: number;
+  triedAt?: number;
   /** The call that failed last, and how often in a row. */
   unanswered?: { call: string; times: number };
   resultVersion?: string;
+  /** The container's result is in: handing it in has its own time. */
+  done?: boolean;
   // The evidence list first seen. A later one leaves the review as it was.
   evidenceVersion?: string;
   expires?: number;
@@ -147,6 +165,9 @@ type Run = {
 // The coordinator may hold a place, or a turn in line, for this run. A deadline
 // means it was asked for one, whether or not its answer arrived.
 const placed = (run: Run) => !!(run.admitted || run.waiting || run.deadline);
+/** The files sent or taken so far. */
+const passed = (run: Run) =>
+  run.staged + run.received + (run.master?.next ?? 0) + (run.replay?.next ?? 0);
 const SECOND = 1000;
 // The longest wait between tries and one unanswered call < this < the 60 seconds
 // budget-pricing.ts keeps for the end of a job.
@@ -157,6 +178,33 @@ const recordWindow = 5 * 60 * SECOND;
 const publishWindow = 60 * SECOND;
 const LONGEST_WAIT = 30 * SECOND;
 const CALL_LIMIT = 12 * SECOND;
+// A server that always takes longer than the limit would never take a finished
+// review, however long it is asked, so a call about one gets longer. Its wait is
+// shorter, to keep the sum under IDLE.
+const HAND_IN = 20 * SECOND;
+const callLimit = (run: Run) => (run.done ? HAND_IN : CALL_LIMIT);
+// Each transfer has its own time, so that one that hangs leaves some for another
+// try: 10 seconds, and the largest file of its kind at 2 MiB a second.
+function transferLimit(name: string) {
+  const mib =
+    name === "/cache" || name.endsWith(".zip")
+      ? 256
+      : name.endsWith(".json")
+        ? mapBytes / 1024 ** 2
+        : name.endsWith(".bin")
+          ? replayStillBytes / 1024 ** 2
+          : movieBytes / 1024 ** 2;
+  return (10 + mib / 2) * SECOND;
+}
+// A write that hangs fails like any other.
+function timed(bucket: R2Bucket) {
+  return {
+    get: (key: string) => bucket.get(key),
+    delete: (keys: string | string[]) => bucket.delete(keys),
+    put: (...args: Parameters<R2Bucket["put"]>) =>
+      within(bucket.put(...args), AbortSignal.timeout(transferLimit(args[0]))),
+  } as R2Bucket;
+}
 // A complete receipt must fit atomically alongside the job and transfer
 // cursors after eviction. Real full-size reviews use well under 1 MiB.
 const maxReceiptBytes = 2 * 1024 ** 2;
@@ -343,15 +391,16 @@ export class HoneRunner extends DurableObject<Env> {
         run.ticket,
         update,
       ),
+      callLimit(run),
     );
   }
   // A call that hangs would hold the alarm, and with it the container and the
   // place. Past the limit it is a failed call: what it does later is ignored, so
   // only a call that is safe to repeat goes through here.
-  private async answered<T>(asked: PromiseLike<T>) {
+  private async answered<T>(asked: PromiseLike<T>, ms = CALL_LIMIT) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("No answer")), CALL_LIMIT);
+      timer = setTimeout(() => reject(new Error("No answer")), ms);
     });
     try {
       return await Promise.race([asked, limit]);
@@ -384,7 +433,8 @@ export class HoneRunner extends DurableObject<Env> {
   private again(run: Run) {
     const wait = 5000 * 2 ** ((run.unanswered?.times ?? 1) - 1);
     const left = run.review ? LONGEST_WAIT : (run.deadline ?? 0) - Date.now();
-    return this.next(run, Math.max(1, Math.min(wait, LONGEST_WAIT, left)));
+    const longest = run.done ? HAND_IN : LONGEST_WAIT;
+    return this.next(run, Math.max(1, Math.min(wait, longest, left)));
   }
   private async next(run: Run, delay: number) {
     this.open();
@@ -434,6 +484,7 @@ export class HoneRunner extends DurableObject<Env> {
             : null;
       await this.answered(
         this.coordinator().release(this.ctx.id.toString(), debit ?? null, true),
+        callLimit(run),
       );
     }
     // Read here and not kept in the receipt, which has little room.
@@ -637,25 +688,30 @@ export class HoneRunner extends DurableObject<Env> {
       const deadline = AbortSignal.timeout(
         Math.max(1, (run.deadline ?? 0) - Date.now()),
       );
+      const signals = [deadline];
+      if (init.signal) signals.push(init.signal);
+      // The files read from the container, not what is sent to it.
+      if (!init.method && /^\/(clip\/|replay\/|cache$)/.test(path))
+        signals.push(AbortSignal.timeout(transferLimit(path)));
       return port.fetch(`http://hone.internal${path}`, {
         ...init,
         headers,
         redirect: "error",
-        signal: init.signal
-          ? AbortSignal.any([deadline, init.signal])
-          : deadline,
+        signal: AbortSignal.any(signals),
       });
     };
   }
   private async progress(run: Run, job: Dispatch, container: Container) {
     const fetch = this.fetcher(run, container);
-    const status = await fetch("/status").catch(() => null);
-    if (!status?.ok) {
+    // A body that is cut off is a failed call like any other.
+    const result = await fetch("/status")
+      .then((r) => (r.ok ? r.json<Status>() : null))
+      .catch(() => null);
+    if (!result) {
       if (Date.now() - (run.started ?? 0) < 90000 || run.launched)
         return this.next(run, 5000);
       return this.finish(run, preflight(run, "expired"));
     }
-    const result = await status.json<Status>();
     if (!run.launched && result.state !== "empty")
       return this.finish(run, preflight(run, "incompatible"));
     if (result.state === "empty") {
@@ -820,7 +876,7 @@ export class HoneRunner extends DurableObject<Env> {
           if (!check.allowed) return this.finish(run, unconfirmed);
           if (
             !(await transferParts(
-              this.env.HONE_FILM,
+              timed(this.env.HONE_FILM),
               fetch,
               job,
               result.master,
@@ -844,6 +900,14 @@ export class HoneRunner extends DurableObject<Env> {
     // The processor has already reported the transfer. A reset or stale
     // terminal response cannot lower that checkpoint, even after eviction.
     expectVideo(result.state === "complete" || result.state === "failed");
+    // What is finished is not lost to the job's own time. Once only, so that a
+    // restart gets no second window.
+    if (!run.done) {
+      this.open();
+      run.done = true;
+      run.deadline = Math.max(run.deadline ?? 0, Date.now() + handInWindow);
+      this.ctx.storage.kv.put("run", run);
+    }
     // The persisted ledger retains the second-provider column for older
     // jobs. Protocol 3 sends only a single provider total.
     const other =
@@ -904,7 +968,7 @@ export class HoneRunner extends DurableObject<Env> {
         if (
           check.allowed &&
           !(await transferParts(
-            this.env.HONE_FILM,
+            timed(this.env.HONE_FILM),
             fetch,
             job,
             result.replay,
@@ -1060,7 +1124,7 @@ export class HoneRunner extends DurableObject<Env> {
       }
       const body = media.body;
       await delivery(() =>
-        this.env.HONE_FILM.put(key, body, {
+        timed(this.env.HONE_FILM).put(key, body, {
           httpMetadata: {
             contentType: mime,
             cacheControl: "private, no-store",
@@ -1087,7 +1151,7 @@ export class HoneRunner extends DurableObject<Env> {
         try {
           if (
             (await copyStills(
-              this.env.HONE_FILM,
+              timed(this.env.HONE_FILM),
               fetch,
               `/stills/${c.id}`,
               key,
@@ -1121,7 +1185,7 @@ export class HoneRunner extends DurableObject<Env> {
       run.revision ??= check.revision;
       if (
         !(await transferParts(
-          this.env.HONE_FILM,
+          timed(this.env.HONE_FILM),
           fetch,
           job,
           keep.replay,
@@ -1319,6 +1383,7 @@ export class HoneRunner extends DurableObject<Env> {
       );
     // Ensure the persisted watchdog survives an eviction during staging.
     await this.next(run, 30000);
+    const began = Date.now();
     try {
       if (!container.running) {
         if (run.started)
@@ -1344,11 +1409,20 @@ export class HoneRunner extends DurableObject<Env> {
     } catch (error) {
       if (this.ctx.storage.kv.get("closed")) return;
       if (run.receipt || run.review) throw error;
-      if (error instanceof DeliveryError && (run.deliveryRetries ?? 0) < 2) {
-        const n = run.deliveryRetries ?? 0;
-        const delay = 1000 * 2 ** n;
+      // A film that cannot be sent is given three tries. A finished one has
+      // been made: the container or the store may answer later.
+      const through = passed(run);
+      const n = run.triedAt === through ? (run.deliveryRetries ?? 0) : 0;
+      if (error instanceof DeliveryError && (run.done || n < 2)) {
+        // With the result in, what the try took counts against the wait, so
+        // that the container is asked again before it shuts down.
+        const longest = run.done
+          ? HAND_IN - (Date.now() - began)
+          : LONGEST_WAIT;
+        const delay = Math.max(SECOND, Math.min(1000 * 2 ** n, longest));
         if ((run.deadline ?? 0) > Date.now() + delay) {
           run.deliveryRetries = n + 1;
+          run.triedAt = through;
           return this.next(run, delay);
         }
       }
