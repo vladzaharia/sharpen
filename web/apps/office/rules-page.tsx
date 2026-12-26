@@ -476,7 +476,7 @@ function Rules({
               onValueChange={setBook}
               options={data.groups.map((one) => ({
                 value: one.id,
-                label: one.id === league?.id ? "League" : one.title,
+                label: one.title,
               }))}
             />
           ) : (
