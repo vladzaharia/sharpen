@@ -96,9 +96,6 @@
       row-gap: 4px;
       padding-block: calc(var(--rise) + 2px);
     }
-    .rally-wrap-up__facts {
-      margin-block-start: -18px;
-    }
   }
   .rally-wrap-up__facts > .ui-climb {
     font-size: 1.875rem;
@@ -343,6 +340,7 @@
   /* A way's name is never broken, however little the row beside the answer gets. */
   .rally-wrap-up .rally-ways .ui-actions-row {
     flex-wrap: nowrap;
+    column-gap: 8px;
   }
   .rally-wrap-up .rally-ways .ui-actions-row__item > span {
     white-space: nowrap;
