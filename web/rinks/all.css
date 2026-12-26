@@ -15,6 +15,13 @@
     display: grid;
     gap: 8px;
     align-content: start;
+    scroll-margin-block-start: calc(var(--bar, var(--head)) + 12px);
+  }
+  @media (max-width: 68.74em) {
+    /* Few answers leave the field where the eyes and the thumb have it. */
+    .rinks-all__list[data-asked] {
+      min-block-size: calc(100dvh - var(--bar, var(--head)));
+    }
   }
   .rinks-all__list > ul {
     display: grid;
@@ -79,14 +86,81 @@
     object-position: 50% 62%;
   }
   .rinks-all__none {
-    display: flex;
+    display: grid;
     gap: 14px;
-    align-items: center;
-    justify-content: space-between;
-    min-block-size: 66px;
+    justify-items: center;
+    padding-block: 12px 20px;
   }
   .rinks-all__none > p {
     margin: 0;
+    font: 850 var(--t-title) / 1.1 var(--heading);
+    font-stretch: 84%;
+  }
+  /* The net and the puck beside it, at rest. */
+  .rinks-all__scene {
+    inline-size: min(100%, 300px);
+    color: var(--snow);
+  }
+  .rinks-all__scene > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+  }
+  .rinks-all__scene [data-p="puck"] {
+    transform: translate(128px, 0);
+  }
+  .rinks-all__scene .k {
+    fill: #000;
+    stroke: #f3f7f8;
+    stroke-width: 9;
+    stroke-linejoin: round;
+    paint-order: stroke;
+  }
+  .rinks-all__scene .s {
+    fill: #f3f7f8;
+  }
+  .rinks-all__scene .lg {
+    fill: none;
+    stroke: #5d6a72;
+    stroke-width: 3;
+  }
+  .rinks-all__scene .post-w {
+    fill: none;
+    stroke: #f3f7f8;
+    stroke-width: 19;
+    stroke-linejoin: round;
+  }
+  .rinks-all__scene .post {
+    fill: none;
+    stroke: #cf1f32;
+    stroke-width: 10;
+    stroke-linejoin: round;
+  }
+  .rinks-all__scene .mesh {
+    fill: url("#er-mesh");
+    stroke: #f3f7f8;
+    stroke-width: 4;
+    stroke-linejoin: round;
+  }
+  .rinks-all__scene .mesh-bg {
+    fill: #04182e;
+    opacity: 0.32;
+  }
+  .rinks-all__scene .meshline {
+    fill: none;
+    stroke: #f3f7f8;
+    stroke-width: 1.8;
+  }
+  .rinks-all__scene text {
+    fill: #f3f7f8;
+    font: 700 15px var(--heading);
+  }
+  .rinks-all__scene .num {
+    fill: #c9f24d;
+    font-size: 30px;
+  }
+  .rinks-all__scene :is(.off, .day) {
+    display: none;
   }
   .rinks-all__photo {
     margin: 0;

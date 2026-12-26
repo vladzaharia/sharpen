@@ -7,6 +7,7 @@ import {
   type RinkGuideId,
 } from "../../src/core/rink-guides";
 import { publicUrl } from "../../src/hosts";
+import { SCENE_ART } from "../../src/scene-art";
 import { Styles } from "../shell/styles";
 import styles from "./all.css?url";
 import { PhotoCredit } from "./credits";
@@ -100,7 +101,18 @@ export function RinkList({
   return (
     <>
       <Styles href={styles} />
-      <search className="rinks-all__list">
+      <search
+        className="rinks-all__list"
+        data-asked={wanted ? "" : undefined}
+        onFocus={({ target, currentTarget }) => {
+          // Below its map the answers would lie out of sight.
+          if (
+            target instanceof HTMLInputElement &&
+            matchMedia("(max-width: 68.74em)").matches
+          )
+            currentTarget.scrollIntoView();
+        }}
+      >
         <SearchField
           label="Find a rink"
           hideLabel
@@ -124,7 +136,12 @@ export function RinkList({
           </ul>
         ) : (
           <div className="rinks-all__none">
-            <p>No rinks found.</p>
+            <div
+              className="rinks-all__scene"
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: the still picture, fixed in this repository
+              dangerouslySetInnerHTML={{ __html: SCENE_ART.missing }}
+            />
+            <p>No rinks found</p>
             <Button onClick={() => want("")}>Clear search</Button>
           </div>
         )}
