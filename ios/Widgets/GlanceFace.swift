@@ -109,6 +109,8 @@ struct PaintField<Content: View>: View {
     let paint: FacePaint
     let layout: FaceLayout
     let height: CGFloat
+    /// Over the whole width, also in the widest size.
+    var across = false
     @ViewBuilder let content: () -> Content
 
     private var painted: Bool { layout.mode != .bare && paint != .bare }
@@ -121,7 +123,7 @@ struct PaintField<Content: View>: View {
     }
 
     var body: some View {
-        let wide = layout.form == .wide
+        let wide = layout.form == .wide && !across
         ZStack(alignment: .topLeading) {
             if painted {
                 if wide { Pane(lean: layout.lean).fill(fill) } else { Cut().fill(fill) }
@@ -150,6 +152,8 @@ struct GlanceFace<Low: View>: View {
     let layout: FaceLayout
     /// A shorter paint leaves room for rows.
     var tight = false
+    /// Without rows the paint takes their room. In units.
+    var fill: CGFloat?
     @ViewBuilder let low: () -> Low
 
     private var unit: CGFloat { layout.unit }
@@ -161,17 +165,22 @@ struct GlanceFace<Low: View>: View {
         case .small: 108 * unit
         case .medium: (glance.doors.isEmpty ? 124 : 98) * unit
         case .wide: layout.size.height
-        default: (tight ? 168 : 196) * unit
+        default: (fill ?? (tight ? 168 : 196)) * unit
         }
     }
 
+    /// High enough for the facts to stand over the word.
+    private var high: Bool { layout.form != .wide && field >= 280 * unit }
+
     private var letter: CGFloat {
-        if glance.sweater != nil, layout.form != .medium { return (small ? 42 : layout.form == .wide ? 130 : 82) * unit }
+        if glance.sweater != nil, layout.form != .medium {
+            return (small ? 42 : layout.form == .wide ? 130 : high ? 96 : 82) * unit
+        }
         return switch layout.form {
         case .small: 60 * unit
         case .medium: (glance.doors.isEmpty ? 82 : 58) * unit
         case .wide: 154 * unit
-        default: (tight ? 96 : 116) * unit
+        default: (tight ? 96 : 116 * min(1.3, max(1, field / (196 * unit)))) * unit
         }
     }
 
@@ -190,13 +199,14 @@ struct GlanceFace<Low: View>: View {
     private var art: CGRect {
         switch layout.form {
         case .small: CGRect(x: 80 * unit, y: 4 * unit, width: 126 * unit, height: 126 * unit)
-        case .medium: CGRect(x: layout.size.width - 160 * unit, y: -14 * unit, width: 126 * unit, height: 126 * unit)
+        case .medium: CGRect(x: layout.size.width - 134 * unit, y: 0, width: 80 * unit, height: 80 * unit)
         case .wide: CGRect(x: layout.pane - 247 * unit, y: -14 * unit, width: 206 * unit, height: 206 * unit)
         default: CGRect(x: layout.size.width - 198 * unit, y: -4 * unit, width: 196 * unit, height: 196 * unit)
         }
     }
 
     private var room: CGFloat {
+        if high { return layout.size.width - 2 * layout.inset }
         if glance.sweater != nil, layout.form != .wide { return art.minX - layout.inset + (small ? 3 : 0) * unit }
         if layout.form == .wide { return layout.pane - layout.lean - layout.inset - 14 * unit }
         let taken = facts.map { $0.width(scale) }.max()
@@ -256,7 +266,7 @@ struct GlanceFace<Low: View>: View {
             }
             .frame(maxWidth: layout.size.width * 0.5, alignment: .leading)
             .fixedSize(horizontal: true, vertical: false)
-            .padding(.trailing, 14 * unit).padding(.top, (glance.doors.isEmpty ? 14 : 11) * unit)
+            .padding(.trailing, 16 * unit).padding(.top, (glance.doors.isEmpty ? 14 : 11) * unit)
             .frame(maxWidth: .infinity, alignment: .topTrailing)
         }
     }
@@ -282,11 +292,11 @@ struct GlanceFace<Low: View>: View {
             HStack(spacing: 8 * unit) {
                 if let side = glance.side {
                     part(side, room: 146 * unit)
-                        .frame(width: 146 * unit, alignment: .leading).padding(.leading, 6 * unit)
+                        .frame(width: 146 * unit, alignment: .leading).padding(.leading, 2 * unit)
                 }
                 DoorRow(doors: Array(glance.doors.prefix(glance.side == nil ? 2 : 1)), layout: layout)
             }
-            .padding(.horizontal, 12 * unit).padding(.bottom, 10 * unit)
+            .padding(.horizontal, 16 * unit).padding(.bottom, 10 * unit)
             .frame(width: layout.size.width, height: layout.size.height, alignment: .bottom)
         case .wide:
             LowPart(doors: glance.doors, layout: layout, content: low)
@@ -420,80 +430,104 @@ struct FaceRows: View {
 
 // MARK: - Nothing to show
 
-/// The fact, and the one way on from it.
+/// The fact, and the one way on from it. The larger sizes set both in the middle.
 struct EmptyFace: View {
     let entry: NextGameEntry
     let layout: FaceLayout
 
     private var unit: CGFloat { layout.unit }
+    private var known: Bool { entry.hasAccount }
+    private var small: Bool { layout.form == .small }
 
     var body: some View {
-        let small = layout.form == .small
-        let known = entry.hasAccount
-        let height = switch layout.form {
-        case .small: 108 * unit
-        case .medium: 98 * unit
-        case .wide: layout.size.height
-        default: 196 * unit
-        }
         ZStack(alignment: .topLeading) {
-            PaintField(paint: known ? .steel : .accent, layout: layout, height: height) {
-                VStack(alignment: .leading, spacing: 7 * unit) {
-                    ForEach(lines(split: small || layout.form == .wide), id: \.self) {
-                        Lettering($0, size: size(known), weight: known ? 850 : 900, width: known ? 72 : 62)
-                    }
-                }
-                .frame(width: words, alignment: .leading)
-                .padding(.leading, layout.inset).padding(.bottom, (small ? 14 : 20) * unit)
-                .frame(maxHeight: .infinity, alignment: .bottomLeading)
-                .sloped()
-                .accessibilityElement(children: .combine)
-                Image(.mark)
-                    .renderingMode(known && layout.mode == .full ? .original : .template)
-                    .resizable().scaledToFit().frame(width: side, height: side)
-                    .padding(.top, 13 * unit).padding(.trailing, (layout.form == .wide ? 40 : 14) * unit)
-                    .frame(maxWidth: .infinity, alignment: .topTrailing)
-                    .accessibilityHidden(true)
-            }
-            if !small, known {
-                DoorRow(doors: [way], layout: layout)
-                    .padding(.horizontal, 12 * unit).padding(.bottom, 10 * unit)
-                    .padding(.leading, layout.form == .wide ? layout.pane : 0)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            switch layout.form {
+            case .small, .medium: line
+            default: middle
             }
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
     }
 
-    private var side: CGFloat { (layout.form == .small ? 26 : layout.form == .medium ? 36 : 52) * unit }
+    // MARK: The larger sizes
 
-    private var words: CGFloat {
-        switch layout.form {
-        case .small: layout.size.width - 2 * layout.inset
-        case .wide: layout.pane - layout.lean - 2 * layout.inset
-        default: layout.size.width - layout.inset - side - 24 * unit
+    private var middle: some View {
+        let tall = layout.form == .tall
+        let foot: CGFloat = known ? 74 : 26
+        let height = layout.size.height - foot * unit
+        // The cut takes a little of the sheet's foot, so its middle lies higher.
+        let rise = layout.size.width * FaceStyle.slope
+        return ZStack(alignment: .topLeading) {
+            PaintField(paint: known ? .steel : .accent, layout: layout, height: height, across: true) {
+                VStack(spacing: (tall ? 26 : 18) * unit) {
+                    mark((tall ? 132 : layout.form == .wide ? 96 : 92) * unit)
+                    title(
+                        [name], size: (known ? (tall ? 40 : 36) : tall ? 72 : 62) * unit, spacing: 0)
+                        .frame(maxWidth: layout.size.width - 2 * layout.inset)
+                }
+                .frame(width: layout.size.width, height: height - rise * 0.5)
+            }
+            if known {
+                DoorRow(doors: [way], layout: layout)
+                    .frame(maxWidth: 338 * unit)
+                    .padding(.horizontal, 16 * unit).padding(.bottom, 14 * unit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
         }
     }
 
-    private func size(_ known: Bool) -> CGFloat {
-        switch layout.form {
-        case .small: (known ? 25 : 40) * unit
-        case .medium: (known ? 26 : 54) * unit
-        case .wide: (known ? 48 : 84) * unit
-        default: (known ? 34 : 60) * unit
+    // MARK: The smaller sizes
+
+    @ViewBuilder private var line: some View {
+        let side = (small ? 24 : known ? 36 : 44) * unit
+        let height = (small || !known ? 132 : 98) * unit
+        PaintField(paint: known ? .steel : .accent, layout: layout, height: height) {
+            title(
+                small ? split : [name], size: (small ? (known ? 25 : 42) : known ? 27 : 60) * unit, spacing: 7 * unit)
+                .frame(
+                    width: small ? layout.size.width - 2 * layout.inset : layout.size.width - layout.inset - side - 28 * unit,
+                    alignment: .leading)
+                .padding(.leading, layout.inset).padding(.bottom, (small ? 18 : known ? 20 : 26) * unit)
+                .frame(maxHeight: .infinity, alignment: .bottomLeading)
+                .sloped()
+            mark(side)
+                .padding(.top, 13 * unit).padding(.trailing, 16 * unit)
+                .frame(maxWidth: .infinity, alignment: .topTrailing)
+        }
+        if !small, known {
+            DoorRow(doors: [way], layout: layout)
+                .padding(.horizontal, 16 * unit).padding(.bottom, 10 * unit)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
     }
+
+    private func title(_ lines: [String], size: CGFloat, spacing: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            ForEach(lines, id: \.self) {
+                Lettering($0, size: size, weight: known ? 850 : 900, width: known ? 72 : 62)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func mark(_ side: CGFloat) -> some View {
+        Image(.mark)
+            .renderingMode(known && layout.mode == .full ? .original : .template)
+            .resizable().scaledToFit().frame(width: side, height: side)
+            .accessibilityHidden(true)
+    }
+
+    private var name: String { known ? entry.kind.emptyTitle : BoardStyle.open }
 
     /// "No upcoming" over "games".
-    private func lines(split: Bool) -> [String] {
-        let title = entry.hasAccount ? entry.kind.emptyTitle : BoardStyle.open
-        guard split, let space = title.lastIndex(of: " ") else { return [title] }
-        return [String(title[..<space]), String(title[title.index(after: space)...])]
+    private var split: [String] {
+        guard let space = name.lastIndex(of: " ") else { return [name] }
+        return [String(name[..<space]), String(name[name.index(after: space)...])]
     }
 
     private var way: GlanceDoor {
         entry.kind == .training
             ? GlanceDoor(title: "Drill library", url: entry.door(.onIce))
-            : GlanceDoor(title: "Open calendar", url: entry.door(.calendar))
+            : GlanceDoor(title: "Calendar", url: entry.door(.calendar))
     }
 }

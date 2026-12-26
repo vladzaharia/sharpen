@@ -48,7 +48,8 @@ struct FaceScale: Sendable {
             case .xSmall, .small, .medium, .large: 1
             case .xLarge: 1.06
             case .xxLarge: 1.12
-            default: 1.18
+            case .xxxLarge: 1.18
+            default: 1.3
             }
         text = unit * growth
     }
