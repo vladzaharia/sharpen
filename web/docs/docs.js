@@ -263,7 +263,7 @@
     if (!links.length) return;
     const heads = links.map((a) => document.getElementById(a.hash.slice(1)));
     const header = $(".h-bar");
-    const label = $(".foot-bar :nth-child(2) span");
+    const label = $(".foot-bar > :last-child span");
     let current = -1;
     const sync = () => {
       const top = Math.max(0, header.getBoundingClientRect().bottom);

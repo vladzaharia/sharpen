@@ -43,12 +43,12 @@ export async function rinkPage(
   assets: Fetcher,
   /** Where "Add to Discord" leads. */
   install?: string,
-) {
+): Promise<Response | null> {
   const url = new URL(request.url);
   const path = internalPath(url).replace(/\/+$/, "");
   const id = guideId(path.slice("/rinks/".length));
-  if (path !== publicRinkPath(id))
-    return new Response("Rink not found", { status: 404 });
+  // No such rink: the caller draws the page that says so.
+  if (path !== publicRinkPath(id)) return null;
   if (url.searchParams.get("section") === "arrival") {
     url.searchParams.set("section", "getting-here");
     return Response.redirect(

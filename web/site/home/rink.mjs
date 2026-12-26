@@ -106,76 +106,6 @@ const PLAYS = {
       [6200, 161, 65, 1],
     ],
   },
-  rink: {
-    long: 4600,
-    view: [96, 200],
-    goal: 2550,
-    us: {
-      [C]: [
-        [0, 150, 38],
-        [1500, 168, 41],
-        [2550, 175, 41],
-        [4600, 180, 25],
-      ],
-      [LW]: [
-        [0, 156, 22],
-        [2550, 170, 22],
-        [4600, 170, 18],
-      ],
-      [RW]: [
-        [0, 154, 64],
-        [1500, 170, 62],
-        [2550, 172, 58],
-        [4600, 172, 32],
-      ],
-      [LD]: [
-        [0, 128, 32],
-        [4600, 138, 36],
-      ],
-      [RD]: [
-        [0, 128, 56],
-        [4600, 138, 55],
-      ],
-    },
-    them: {
-      [them("Rozanov")]: [
-        [0, 144, 47],
-        [4600, 160, 50],
-      ],
-      [them("Haas")]: [
-        [0, 134, 24],
-        [4600, 152, 27],
-      ],
-      [them("Hunter")]: [
-        [0, 136, 66],
-        [4600, 154, 66],
-      ],
-      [them("Boiziau")]: [
-        [0, 163, 33],
-        [1600, 173, 31],
-        [4600, 186, 33],
-      ],
-      [them("Dykstra")]: [
-        [0, 166, 54],
-        [1500, 175, 55],
-        [4600, 176, 58],
-      ],
-      [them("Hayes")]: [
-        [0, 186, 43],
-        [1500, 185.5, 46],
-        [2300, 185.5, 44],
-        [2700, 185.5, 48],
-        [4600, 186, 47],
-      ],
-    },
-    puck: [
-      [0, 158, 65, 1],
-      [1500, 173.5, 63, 1],
-      [2050, 178, 43, 1],
-      [2550, 190.5, 40.5, 1],
-      [4600, 190.5, 40.5, 1],
-    ],
-  },
 };
 const ease = (u) => u * u * (3 - 2 * u);
 const at = (track, t, straight) => {
@@ -225,8 +155,7 @@ export function rink(box, name) {
       (Math.min(high, Math.max(low, x + 6)) / 200) * width -
       box.clientWidth / 2;
     sheet.style.translate = `${-Math.min(free, Math.max(0, want))}px 0`;
-    sheet.toggleAttribute("data-goal", !!play.goal && t >= play.goal);
   };
   new ResizeObserver(() => draw(shown)).observe(box);
-  return { draw, puck, long: play.long, goal: play.goal };
+  return { draw, long: play.long };
 }

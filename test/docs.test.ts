@@ -764,6 +764,12 @@ describe("the guides under /docs", () => {
 
   it("serves each guide at its canonical URL with direct navigation", async () => {
     const base = "https://guides.sharpen.here";
+    const ways = [
+      "/apps/player",
+      "/apps/gameday",
+      "/apps/sharpening",
+      "/dashboard",
+    ].map((path) => publicUrl(path, base));
     for (const path of paths) {
       const url = new URL(publicUrl(path, base));
       const { response, html } = await fetchPage(url.pathname, base);
@@ -775,6 +781,8 @@ describe("the guides under /docs", () => {
       expect(html).toContain('class="h-logo" href="https://sharpen.here/"');
       for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)) {
         const { hostname } = new URL(href ?? "", url);
+        // A role's guide ends on the way into its app.
+        if (ways.includes(href ?? "")) continue;
         expect(["apex", "docs", "auth", "rinks"], `${path}: ${href}`).toContain(
           hostRole(hostname),
         );
