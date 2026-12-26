@@ -214,7 +214,26 @@ export function endAllJoins(sql: Sql, now: number) {
   for (const row of openJoins(sql)) end(sql, row.id, "run-out", now);
 }
 
+type Asker = { id: string; account: string };
+type Accounts = NonNullable<NonNullable<Core["env"]>["ACCOUNTS"]>;
+
 /** An account asked to be deleted is kept in the accounts database, which the server only reads. */
+async function askedToGo(accounts: Accounts, askers: readonly Asker[]) {
+  const found: Asker[] = [];
+  for (let i = 0; i < askers.length; i += 50) {
+    const part = askers.slice(i, i + 50);
+    const { results } = await accounts
+      .prepare(
+        `SELECT discord_id FROM account_deletions WHERE discord_id IN (${part.map(() => "?").join(",")})`,
+      )
+      .bind(...part.map((r) => r.account))
+      .all<{ discord_id: string }>();
+    const deleted = new Set(results.map((r) => r.discord_id));
+    found.push(...part.filter((asker) => deleted.has(asker.account)));
+  }
+  return found;
+}
+
 export async function endDeletedJoins(core: Core, now: number) {
   const sql = core.storage.sql;
   const accounts = core.env?.ACCOUNTS;
@@ -223,30 +242,46 @@ export async function endDeletedJoins(core: Core, now: number) {
     const account = accountOf(sql, row.person_id);
     return account ? [{ id: row.id, account }] : [];
   });
-  // An answer still waiting to be sent to such an account is dropped too.
-  const unsent = installed(sql)
-    ? sql
-        .exec<{ id: string; account: string }>(
-          "SELECT id, user_id AS account FROM notices WHERE id LIKE 'join-answer:%'",
-        )
-        .toArray()
-    : [];
-  const all = [...open, ...unsent];
-  for (let i = 0; i < all.length; i += 50) {
-    const part = all.slice(i, i + 50);
-    const { results } = await accounts
-      .prepare(
-        `SELECT discord_id FROM account_deletions WHERE discord_id IN (${part.map(() => "?").join(",")})`,
+  for (const { id } of await askedToGo(accounts, open))
+    end(sql, id, "run-out", now);
+}
+
+const ANSWER_WAIT_MS = 5 * 60_000;
+
+/**
+ * Before delivery: an answer to an account that asked to be deleted is dropped. One nobody could look up
+ * waits five minutes, so none goes out unread. It never fails: the team's own work comes after it.
+ */
+export async function readUnsentAnswers(core: Core) {
+  const sql = core.storage.sql;
+  const accounts = core.env?.ACCOUNTS;
+  if (!accounts) return;
+  const unsent = () =>
+    sql
+      .exec<Asker>(
+        "SELECT id, user_id AS account FROM notices WHERE id LIKE ? AND next_attempt <= ?",
+        `${joinAnswerPrefix}%`,
+        Date.now(),
       )
-      .bind(...part.map((r) => r.account))
-      .all<{ discord_id: string }>();
-    const deleted = new Set(results.map((r) => r.discord_id));
-    for (const request of part)
-      if (deleted.has(request.account)) {
-        end(sql, request.id, "run-out", now);
-        sql.exec("DELETE FROM notices WHERE id = ?", request.id);
-      }
+      .toArray();
+  const read = new Set<string>();
+  const waiting = unsent();
+  if (!waiting.length) return;
+  try {
+    for (const { id } of await askedToGo(accounts, waiting))
+      sql.exec("DELETE FROM notices WHERE id = ?", id);
+    for (const { id } of waiting) read.add(id);
+  } catch {
+    console.error(JSON.stringify({ event: "join_answers_unread" }));
   }
+  // Also one that was queued while the accounts were being read.
+  for (const { id } of unsent())
+    if (!read.has(id))
+      sql.exec(
+        "UPDATE notices SET next_attempt = ? WHERE id = ?",
+        Date.now() + ANSWER_WAIT_MS,
+        id,
+      );
 }
 
 /** The asker's view: the teams by name and logo, and their own request. Nothing about who answered or why. */

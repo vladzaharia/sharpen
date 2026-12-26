@@ -1,10 +1,11 @@
-import { env } from "cloudflare:test";
+import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { workshop } from "./helpers";
 import { Bench, clock } from "./scenes/bench";
 import { club, game, PEOPLE, TEAM } from "./scenes/club";
 import { noTeam } from "./scenes/no-team";
+import { expectLogs } from "./setup";
 
 let bench: Bench | undefined;
 afterEach(() => {
@@ -189,6 +190,34 @@ describe("asking to join from Discord", () => {
       .run();
     await made.alarm(3);
     expect(answers(made)).toHaveLength(0);
+  });
+
+  it("keeps an answer until the accounts can be read, and the team's work goes on", async () => {
+    const { made, id } = await asked();
+    await press(made, id, "accept", "Hollander");
+    const accounts = (value: unknown) =>
+      runInDurableObject(workshop(), (server) => {
+        const own = server as unknown as { env: object };
+        own.env = { ...own.env, ACCOUNTS: value };
+      });
+    const real = (env as unknown as Env).ACCOUNTS;
+    await accounts({
+      prepare: () => {
+        throw new Error("Not to be read");
+      },
+    });
+    expectLogs("join_answers_unread");
+    await made.alarm(2);
+    expect(answers(made)).toHaveLength(0);
+    expect(
+      await made.inServer((core) =>
+        core.storage.kv.get("module-backoff:team:sweeps"),
+      ),
+    ).toBeUndefined();
+    await accounts(real);
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    await made.alarm();
+    expect(answers(made)).toHaveLength(1);
   });
 
   it("offers it under an In that was refused", async () => {
