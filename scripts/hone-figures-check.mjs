@@ -179,6 +179,44 @@ const focused = async (at) => {
     });
 };
 
+/** The numbers stand out from their own tiles, in the light and in the dark.
+ * @param {import("playwright").Page} page */
+async function readable(page) {
+  for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
+    await page.emulateMedia({ colorScheme });
+    const least = await page.locator(".hone-figures__six").evaluate((six) => {
+      const paint = document.createElement("canvas").getContext("2d", {
+        willReadFrequently: true,
+      });
+      if (!paint) throw new Error("No canvas");
+      const light = (/** @type {string} */ color) => {
+        paint.fillStyle = color;
+        paint.fillRect(0, 0, 1, 1);
+        const [r = 0, g = 0, b = 0] = [...paint.getImageData(0, 0, 1, 1).data]
+          .map((v) => v / 255)
+          .map((v) =>
+            v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
+          );
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      return Math.min(
+        ...[...six.querySelectorAll("li")].flatMap((tile) => {
+          const ground = light(getComputedStyle(tile).backgroundColor);
+          return [...tile.querySelectorAll("strong, span, small")].map(
+            (one) => {
+              const ink = light(getComputedStyle(one).color);
+              return (
+                (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05)
+              );
+            },
+          );
+        }),
+      );
+    });
+    assert.ok(least >= 4.5, `Figures at ${least.toFixed(1)} in ${colorScheme}`);
+  }
+}
+
 /** "All figures" lists them, and closing it gives the focus back. Ends with it closed.
  * @param {import("playwright").Page} page @param {(list: import("playwright").Locator) => Promise<void>} look */
 async function allFigures(page, look) {
@@ -231,6 +269,7 @@ export async function checkFigures(t, _traffic, { staff = false }) {
   await exactly(page, "Pause").first().click();
   await exactly(page, "Play").first().waitFor();
   await fits(page, ".hone-figures");
+  await readable(page);
   await allFigures(page, async (list) => {
     await list.getByText("Faceoffs by dot").first().waitFor();
   });
