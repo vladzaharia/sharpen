@@ -13,13 +13,17 @@ import {
   ADMINISTRATOR,
   CREATE_PRIVATE_THREADS,
   INSTALL_PERMISSIONS,
+  KNOWN_PERMISSIONS,
+  MENTION_EVERYONE,
   PIN_MESSAGES,
+  type RightsOn,
+  rightsFor,
   SEND_IN_THREADS,
   SEND_MESSAGES,
   VIEW_CHANNEL,
 } from "./install-permissions.ts";
 import type { Actor } from "./settings";
-import { FORUM } from "./team/ticket/room";
+import { FORUM, forumsKnown } from "./team/ticket/room";
 
 export { INSTALL_PERMISSIONS };
 
@@ -31,16 +35,106 @@ export interface ChannelOverwrite {
 }
 
 /** The bot's install link; with a guild it re-authorises the bot in that server only. */
-export function installUrl(applicationId: string, guildId?: string | null) {
+export function installUrl(
+  applicationId: string,
+  guildId?: string | null,
+  permissions = INSTALL_PERMISSIONS,
+) {
   const url = new URL("https://discord.com/oauth2/authorize");
   url.searchParams.set("client_id", applicationId);
   url.searchParams.set("scope", "bot applications.commands");
-  url.searchParams.set("permissions", INSTALL_PERMISSIONS.toString());
+  url.searchParams.set("permissions", permissions.toString());
   if (guildId) {
     url.searchParams.set("guild_id", guildId);
     url.searchParams.set("disable_guild_select", "true");
   }
   return url.toString();
+}
+
+/** The role Discord made for the bot when it was added. */
+const ownRole = (roles: GuildLists["roles"], applicationId: string) =>
+  roles.find((role) => role.tags?.bot_id === applicationId);
+
+/**
+ * The address that asks Discord for what this server needs, for a manager of it. Adding again
+ * replaces the role's rights, so it carries the install set, what is on and what the role holds
+ * now. Null while the role cannot be read.
+ */
+export function allowUrl(
+  applicationId: string,
+  guildId: string,
+  roles: GuildLists["roles"] | null,
+  on: RightsOn,
+) {
+  const own = roles && ownRole(roles, applicationId);
+  if (!own) return null;
+  return installUrl(
+    applicationId,
+    guildId,
+    INSTALL_PERMISSIONS |
+      rightsFor(on) |
+      (BigInt(own.permissions) & KNOWN_PERMISSIONS),
+  );
+}
+
+/** What is on in a server that needs more than the install set, from what is stored. */
+export function rightsOn(core: Core, teamIds: readonly string[]): RightsOn {
+  const channel = (slotId: SlotId, teamId?: string) =>
+    channelOf(resolveChannel(core, slotId, teamId)) ||
+    storedChannel(core, slotId, teamId);
+  const forums = forumsKnown(core.storage);
+  return {
+    panel: !!channelOf(resolveChannel(core, "sharpening.panel")),
+    captains: [undefined, ...teamIds].some(
+      (teamId) => !!channelOf(resolveChannel(core, "team.captains", teamId)),
+    ),
+    forum: [
+      channel("team.games"),
+      ...teamIds.map((teamId) => channel("team.channel", teamId)),
+    ].some((id) => !!id && forums.includes(id)),
+  };
+}
+
+/**
+ * The roles the bot cannot ring: not open to being mentioned, and the bot may not ring
+ * everyone. It is never asked for that right.
+ */
+export function silentRoles(
+  roles: GuildLists["roles"],
+  guildId: string,
+  applicationId: string,
+) {
+  const own = ownRole(roles, applicationId);
+  const held = [guildId, own?.id];
+  const granted = roles
+    .filter((role) => held.includes(role.id))
+    .reduce((all, role) => all | BigInt(role.permissions), 0n);
+  if (granted & (MENTION_EVERYONE | ADMINISTRATOR)) return [];
+  return roles.filter((role) => !role.mentionable).map((role) => role.id);
+}
+
+/** Who reads a channel, by roles: everyone, or the roles let in by name. */
+export function channelReaders(
+  guildId: string,
+  roles: { id: string; permissions: string }[],
+  overwrites: ChannelOverwrite[],
+) {
+  const everyone = canViewChannel(
+    channelPermissions(guildId, "0", [], roles, overwrites),
+  );
+  return {
+    everyone,
+    roleIds: everyone
+      ? []
+      : overwrites
+          .filter(
+            (o) =>
+              o.type === 0 &&
+              o.id !== guildId &&
+              (BigInt(o.allow) & VIEW_CHANNEL) === VIEW_CHANNEL,
+          )
+          .map((o) => o.id),
+  };
 }
 
 export function channelPermissions(
@@ -130,7 +224,13 @@ type Choice = { id: string; name: string };
 /** A server's channels and roles as Discord lists them. */
 export type GuildLists = {
   channels: (ChannelInfo & Choice)[];
-  roles: (GuildRole & Choice & { managed?: boolean; color?: number })[];
+  roles: (GuildRole &
+    Choice & {
+      managed?: boolean;
+      color?: number;
+      mentionable?: boolean;
+      tags?: { bot_id?: string };
+    })[];
 };
 /** Null is a list Discord will not give just now. */
 export type KnownLists = {

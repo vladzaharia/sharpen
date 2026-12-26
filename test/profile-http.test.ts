@@ -1,4 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { safeReturnPath } from "../src/auth";
 import { PHONE_REFUSED } from "../src/copy";
@@ -687,6 +688,13 @@ describe("profile and label HTTP boundaries", () => {
         if (url.endsWith("/roles"))
           return Response.json([
             { id: guildId, name: "everyone", permissions: "1024" },
+            {
+              id: "100000000000000052",
+              name: "Sharpen",
+              permissions: "0",
+              managed: true,
+              tags: { bot_id: env.DISCORD_APPLICATION_ID },
+            },
           ]);
         if (url.endsWith(`/guilds/${guildId}`))
           return Response.json({ owner_id: "100000000000000099" });

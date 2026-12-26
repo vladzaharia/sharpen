@@ -69,6 +69,9 @@ export async function reopened<T>(
 export const isForum = (storage: Kv, channelId: string) =>
   !!storage.kv.get<string[]>(FORUMS)?.includes(channelId);
 
+export const forumsKnown = (storage: Kv) =>
+  storage.kv.get<string[]>(FORUMS) ?? [];
+
 /** Records which of the channels just read from Discord are forums. A channel never changes between forum and text. */
 export function noteForums(
   storage: Kv,

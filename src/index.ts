@@ -993,22 +993,28 @@ async function route(
       const session = await apiSession(request, env);
       if (session instanceof Response) return session;
       let servers: ServerList | null;
+      const paused: string[] = [];
       try {
         if (url.searchParams.get("refresh") === "1")
           await forgetServers(session, env);
-        servers = await managedServers(session, env);
+        servers = await managedServers(session, env, false, undefined, (id) =>
+          paused.push(id),
+        );
       } catch {
         return accessUnavailable("servers");
       }
       if (!servers) return tooManyRequests();
+      const asked = url.searchParams.get("guild");
+      const guild = isSnowflake(asked) ? asked : null;
+      // A server that has Sharpen gets no address: what it asks for is on its own checks.
+      const has =
+        !!guild &&
+        (paused.includes(guild) || servers.some(({ id }) => id === guild));
       return Response.json({
         servers,
-        installUrl: installUrl(
-          env.DISCORD_APPLICATION_ID,
-          isSnowflake(url.searchParams.get("guild"))
-            ? url.searchParams.get("guild")
-            : null,
-        ),
+        ...(!has && {
+          installUrl: installUrl(env.DISCORD_APPLICATION_ID, guild),
+        }),
       });
     }
     if (url.pathname === "/api/apps" && request.method === "GET") {

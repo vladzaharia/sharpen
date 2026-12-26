@@ -15,13 +15,15 @@ import {
   validJsonWrite,
 } from "./auth";
 import {
-  canViewChannel,
+  allowUrl,
   channelPermissions,
+  channelReaders,
   type GuildLists,
   hasForumPermissions,
   hasPostPermissions,
   installUrl,
   roleFits,
+  silentRoles,
 } from "./channel-permissions";
 import {
   CA_ONLY,
@@ -101,7 +103,6 @@ type GuildRole = {
   permissions: string;
   color: number;
 };
-const VIEW_CHANNEL = 1n << 10n;
 type Emoji = { id: string; name: string; animated?: boolean };
 
 /** Emojis are choices in one form: while Discord will not list them, the page opens without. */
@@ -146,15 +147,13 @@ async function readChannels(
         roles,
         overwrites,
       );
-      const everyone = canViewChannel(
-        channelPermissions(guildId, "0", [], roles, overwrites),
-      );
+      const readers = channelReaders(guildId, roles, overwrites);
       const forum = channel.type === FORUM;
       const state: ChannelState = !(
         forum ? hasForumPermissions : hasPostPermissions
       )(bot)
         ? "no-access"
-        : everyone
+        : readers.everyone
           ? "public"
           : "ok";
       return {
@@ -163,16 +162,7 @@ async function readChannels(
         state,
         ...(forum && { forum }),
         // Roles an overwrite lets see a channel everyone cannot see.
-        viewRoleIds: everyone
-          ? []
-          : overwrites
-              .filter(
-                (o) =>
-                  o.type === 0 &&
-                  o.id !== guildId &&
-                  (BigInt(o.allow) & VIEW_CHANNEL) === VIEW_CHANNEL,
-              )
-              .map((o) => o.id),
+        viewRoleIds: readers.roleIds,
       };
     });
 }
@@ -797,13 +787,17 @@ export async function profileRoute(
         : [];
       // Untagged logos from before the server tag stay visible where a team uses them.
       const logos = new Set(teams.map((team) => team.logo_emoji_id));
+      const { rights, ...linked } = links;
+      const silent = new Set(
+        silentRoles(guildRoles, guildId, env.DISCORD_APPLICATION_ID),
+      );
       return Response.json({
         teams,
         teamModule: logoState.on,
         logos: logoState.logos,
         leagueLogos: logoState.leagueLogos,
         leagueOptions: logoState.leagueOptions,
-        ...links,
+        ...linked,
         ...facts,
         suggestions: links.manager ? links.suggestions : [],
         roles: guildRoles
@@ -812,14 +806,16 @@ export async function profileRoute(
             id: r.id,
             name: r.name,
             color: r.color ? `#${r.color.toString(16).padStart(6, "0")}` : null,
+            rings: !silent.has(r.id),
           })),
         // The roles the guild no longer has, so a stored link to one shows as deleted.
         guildRoleIds: guildRoles.map((r) => r.id),
         channels,
         // Reinstall for a missing Captains thread, scoped to this server.
-        reinstallUrl: links.manager
-          ? installUrl(env.DISCORD_APPLICATION_ID, guildId)
-          : null,
+        reinstallUrl:
+          links.manager && rights
+            ? allowUrl(env.DISCORD_APPLICATION_ID, guildId, guildRoles, rights)
+            : null,
         emojis: [
           ...(appEmojis?.items ?? []).filter(
             (emoji) => emoji.name.startsWith(prefix) || logos.has(emoji.id),

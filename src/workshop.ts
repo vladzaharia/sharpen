@@ -23,6 +23,7 @@ import {
   knownSlotHealth,
   memberMayPost,
   readGuildList,
+  rightsOn,
   slotHealth,
   validateSlotChannel,
 } from "./channel-permissions";
@@ -2439,9 +2440,17 @@ export class Workshop extends DurableObject<Env> {
     );
     const on = this.enabledModules().has("team");
     const core = { storage: this.ctx.storage };
+    // What the address with more rights is worked out from; managers only.
+    const rights = access.manager
+      ? rightsOn(
+          this.slotCore(),
+          result.links.map((link) => link.id),
+        )
+      : null;
     // Why a team has no Captains thread, and who it could not add, for the badges; none while Teams is off.
     return {
       ...result,
+      rights,
       links: result.links.map((link) => ({
         ...link,
         thread: on ? (caThreadNote(core, link.id) ?? null) : null,
