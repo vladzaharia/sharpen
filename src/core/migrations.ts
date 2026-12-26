@@ -524,6 +524,28 @@ export const CORE_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // Removed people: the marks that keep them away, the blocks against them meanwhile, and the
+    // removals whose outside steps are not over.
+    name: "core-0099-removed-people",
+    run: (sql) => {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS removed_salt (
+          id INTEGER PRIMARY KEY CHECK (id = 1), salt TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS removed_people (mark TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS removed_blocks (
+          id TEXT PRIMARY KEY,
+          owner TEXT NOT NULL REFERENCES profiles(discord_id) ON DELETE CASCADE,
+          mark TEXT NOT NULL, source TEXT NOT NULL, blocked_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS person_removals (
+          id TEXT PRIMARY KEY, operator TEXT NOT NULL, at INTEGER NOT NULL,
+          count INTEGER NOT NULL, step TEXT NOT NULL, ids TEXT
+        );
+      `);
+    },
+  },
 ];
 
 /**
