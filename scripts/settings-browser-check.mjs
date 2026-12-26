@@ -2,12 +2,14 @@
 // loads, one field per panel is edited and saved, and a failed save, a stale save and a channel
 // Discord no longer has are shown. Layout checks run at phone, tablet and desktop widths.
 // Usage: SHARPEN_PREVIEW_URL=http://127.0.0.1:<port> node scripts/settings-browser-check.mjs
-// SETTINGS_ONLY=<scenario> and SETTINGS_SIZE=<narrow|phone|tablet|laptop|desktop> narrow a run.
+// SETTINGS_ONLY=<scenario> and SETTINGS_SIZE=<narrow|phone|tablet|laptop|desktop> narrow a run,
+// --shard=1/2 takes one hand of the size and scenario pairs, and --list only names them.
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { assertLayerFits } from "./browser-media.mjs";
 import { chromium, webkit } from "./browsers.mjs";
+import { deal, takeShard } from "./ci/deal.mjs";
 import {
   messagesFixture,
   nextGames,
@@ -41,7 +43,6 @@ const { SEATTLE } = await import("../src/stick-puck/packs/index.ts");
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
   process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-settings-review";
-await fs.mkdir(output, { recursive: true });
 const fixture = JSON.parse(
   await fs.readFile(
     new URL("../test/fixtures/dashboard.json", import.meta.url),
@@ -90,10 +91,10 @@ const task = (page, name) =>
     .getByRole("dialog", { name, exact: true })
     .or(page.getByRole("region", { name, exact: true }));
 const failures = [];
-const browser = await (process.env.SHARPEN_BROWSER === "webkit"
-  ? webkit
-  : chromium
-).launch({ headless: true });
+const shard = takeShard();
+/** Every size and scenario pair, in the order they run. */
+const pairs = [];
+let browser;
 try {
   for (const [size, width, height] of [
     ["narrow", 320, 568],
@@ -109,6 +110,12 @@ try {
     async function scenario(label, options, body) {
       if (process.env.SETTINGS_ONLY && process.env.SETTINGS_ONLY !== label)
         return;
+      pairs.push({
+        name: `settings/${size}/${label}`,
+        run: () => drive(label, options, body),
+      });
+    }
+    async function drive(label, options, body) {
       const { tier = "administrator", modules = MODULES } = options;
       const admin = tier === "administrator";
       const sharpener = tier === "sharpener";
@@ -2290,8 +2297,25 @@ try {
       );
     });
   }
+  const names = pairs.map((pair) => pair.name);
+  assert.equal(new Set(names).size, names.length, "a pair is named twice");
+  const mine = new Set(deal(names, shard));
+  const hand = pairs.filter((pair) => mine.has(pair.name));
+  if (process.argv.includes("--list")) {
+    for (const pair of hand) console.log(pair.name);
+    process.exit();
+  }
+  await fs.mkdir(output, { recursive: true });
+  browser = await (process.env.SHARPEN_BROWSER === "webkit"
+    ? webkit
+    : chromium
+  ).launch({ headless: true });
+  for (const pair of hand) {
+    await pair.run();
+    console.log(pair.name, "ok");
+  }
   assert.deepEqual(failures, [], "page errors");
   console.log(`settings-browser-check: screenshots in ${output}`);
 } finally {
-  await browser.close();
+  await browser?.close();
 }
