@@ -7,7 +7,7 @@ import type { Pair, Rack, Ring, Swap } from "./faces/sharpening";
 import type { Drill, ExerciseSet } from "./faces/training";
 
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
-const ART_VERSION = 4;
+const ART_VERSION = 5;
 export const PICTURE_FILE = "ticket.png";
 export const MOVING_FILE = "ticket.gif";
 
@@ -33,6 +33,8 @@ export type GamePicture = {
   month: string;
   time: string;
   rink: string;
+  /** The building, where the rink has a name of its own in it. */
+  arena?: string;
   /** The second game's time, where two clash. */
   other?: string;
   /** On his own ticket: his name, number, place and sweater. */

@@ -1,5 +1,6 @@
 /** The ticket once the game is over: the score on its face, and under it what the sheet and the Captain know. */
 
+import { Temporal } from "@js-temporal/polyfill";
 import { counted, UNOFFICIAL } from "../../copy";
 import type { Core } from "../../core/module";
 import {
@@ -54,6 +55,38 @@ function face(core: Core, game: Result): GameSpec | undefined {
     alt: `${headline(game).replace(/\\/g, "")}, ${spec.alt}`,
     data: { ...spec.data, ours, theirs, ...(how && { how }) },
   };
+}
+
+/** What a win may say besides its score: about the evening, never about a person. */
+const AFTER_A_WIN = [
+  "Handshakes, then wings.",
+  "Full points, half the lungs.",
+  "The drive home is shorter tonight.",
+];
+const AFTER_A_SHOOTOUT = "Nobody sat down for that one.";
+
+/** One line for a team's first win of the week, the same each time the ticket is written; nothing for any other game. */
+function quip(core: Core, game: Result, zone: string): string | undefined {
+  if (game.status !== "final") return;
+  if ((game.goals_for ?? 0) <= (game.goals_against ?? 0)) return;
+  const day = Temporal.Instant.fromEpochMilliseconds(game.starts_at * 1000)
+    .toZonedDateTimeISO(zone)
+    .startOfDay();
+  const monday = day.subtract({ days: day.dayOfWeek - 1 });
+  const earlier = core.storage.sql
+    .exec(
+      "SELECT 1 FROM games WHERE team_id = ? AND id != ? AND status = 'final' AND goals_for > goals_against AND starts_at >= ? AND starts_at <= ? LIMIT 1",
+      game.team_id,
+      game.id,
+      Math.floor(monday.epochMilliseconds / 1000),
+      game.starts_at,
+    )
+    .toArray();
+  if (earlier.length) return;
+  if (game.decided_in === "SO") return AFTER_A_SHOOTOUT;
+  // A week has one win at most here, so its number picks the line and two weeks in a row differ.
+  const week = Math.floor(monday.epochMilliseconds / (7 * 86_400_000));
+  return AFTER_A_WIN[week % AFTER_A_WIN.length];
 }
 
 const saved = ({ saves, goalsAgainst }: Player) =>
@@ -113,11 +146,16 @@ export function finalTicket(core: Core, card: CardGame): Message | null {
     game.status === "forfeit" && "Forfeit",
     game.result_source === "ca" && UNOFFICIAL,
   ].filter(Boolean);
+  // Three lines at most: what the sheet says comes first, the penalties last.
+  const known = facts(core, game).slice(0, 3 - Math.min(marks.length, 1));
+  const line =
+    known.length + marks.length < 3 && quip(core, game, card.time_zone);
+  const note = [line, marks.join(". ")].filter(Boolean).join("\n");
   return ticket({
     face: orWords(() => face(core, game)),
     say: headline(game),
-    ...(marks.length && { note: marks.join(". ") }),
-    facts: facts(core, game),
+    ...(note && { note }),
+    facts: known,
     buttons: [
       ...(sheet.goalies.length + sheet.skaters.length
         ? [press("stats", `tm:game:${game.id}:game-stats`)]
