@@ -253,6 +253,39 @@ class LiveBarnTests(unittest.TestCase):
             self.quote()
         self.assertFalse(any("/download/" in path for _, path in self.log))
 
+    def test_a_half_hour_may_overrun_by_a_moment(self) -> None:
+        # As LiveBarn lists them: 1,800,543 ms and 1,799,476 ms, one after the other.
+        self.media[1].update(beginDate="2026-06-30T22:59:59.900-07:00", duration=1_800_543)
+        self.media[3].update(beginDate="2026-07-01T06:30:00.443Z", duration=1_799_476)
+        self.media[0].update(beginDate="2026-06-30T23:59:59.919", duration=1_800_543)
+        quote = self.quote()
+        self.assertEqual((len(quote.blocks), quote.required_minutes), (3, 90))
+        self.media[0]["duration"] = 1_801_001
+        with self.assertRaisesRegex(LiveBarnError, "unsupported"):
+            self.quote()
+
+    def test_a_half_hour_is_charged_as_livebarn_rounds_it(self) -> None:
+        kept = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for duration, charged, refused in [
+            (1_799_476, (29, 30), (28, 31)),
+            (1_800_000, (30,), (29, 31)),
+            (1_800_543, (30, 31), (29, 32)),
+        ]:
+            self.media[1]["duration"] = duration
+            self.probe.return_value.stdout = json.dumps(
+                {"streams": [{"duration": str(duration / 1000), "nb_read_packets": "54000"}]}
+            ).encode()
+            for minutes in charged + refused:
+                with self.subTest(duration=duration, minutes=minutes):
+                    self.usage["used"] = 100
+                    self.debit = minutes
+                    quote = self.client.quote(VENUE, SURFACE, START, "2026-06-30T23:29:50")
+                    if minutes in refused:
+                        self.download_error(quote, "charge_unconfirmed")
+                    else:
+                        (item,) = self.client.download(quote, kept, max_minutes=30)
+                        self.assertEqual(item.charged_minutes, minutes)
+
     def test_source_skew_is_preserved_and_overlap_is_counted_once(self) -> None:
         self.media[-1]["beginDate"] = "2026-06-30T23:29:57"
         self.media[0]["beginDate"] = "2026-06-30T23:59:57"

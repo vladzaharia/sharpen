@@ -12,6 +12,7 @@ from .planning import (
     EPOCH,
     HALF_HOUR,
     MAX_BLOCKS,
+    OVERRUN,
     Block,
     LiveBarnError,
     milliseconds,
@@ -172,7 +173,7 @@ def select(
             raise LiveBarnError("invalid_location")
         start = _start(row.get("beginDate"), location.time_zone)
         duration = row.get("duration")
-        if type(duration) is not int or not 0 < duration <= HALF_HOUR:
+        if type(duration) is not int or not 0 < duration <= HALF_HOUR + OVERRUN:
             raise LiveBarnError("unsupported")
         end = start + duration
         if start >= finish or end <= begin:

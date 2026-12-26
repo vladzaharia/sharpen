@@ -269,7 +269,9 @@ class LiveBarn:
                     self._http.api(path, charge=True)
                     debit = remaining - self._patiently(self._remaining)
                     duration = item.block.end_ms - item.block.start_ms
-                    if debit != (duration + MINUTE - 1) // MINUTE:
+                    # A listed half hour is 29.99 or 30.01 minutes long, and LiveBarn may round
+                    # either way.
+                    if not duration // MINUTE <= debit <= (duration + MINUTE - 1) // MINUTE:
                         raise LiveBarnError("charge_unconfirmed")
                     self.charged_minutes += debit
                     self.uncertain = False
