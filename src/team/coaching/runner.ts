@@ -44,6 +44,7 @@ import {
   ready,
   startTransfer,
   stillsWait,
+  stripNumbers,
   type Transfer,
   transferParts,
 } from "./replay-transfer";
@@ -464,6 +465,9 @@ export class HoneRunner extends DurableObject<Env> {
         ),
       );
       held = recorded && !!kept?.record;
+      // Only now is the record known to be kept. The review is already out.
+      if (held && kept?.mapped)
+        await stripNumbers(this.env.HONE_FILM, prefix, kept.parts);
       if (reply.state !== "complete") {
         keep.delete(`${prefix}highlights.json`);
         keep.delete(`${prefix}stills.json`);

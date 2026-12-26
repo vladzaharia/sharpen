@@ -139,9 +139,9 @@ const recorded = (j: { coverage?: string | null }) =>
     ? { record: true as const }
     : {};
 
-/** The numbers go into the table, and the record stays only if they did. They do
- * not when the film changed since it was read: somebody may have asked to be
- * forgotten. */
+/** The numbers go into the table with their record, and the record stays only if
+ * they did. They do not when the film changed since it was read: somebody may
+ * have asked to be forgotten. Without a record the film's files keep them. */
 function keepNumbers(
   sql: Sql,
   j: Job,
@@ -149,18 +149,12 @@ function keepNumbers(
   changed: boolean,
 ) {
   let written = false;
-  if (numbers && !changed)
+  if (numbers?.paths && !changed)
     try {
-      written = writeNumbers(
-        sql,
-        j.team_id,
-        `game-${j.id}`,
-        numbers.rows,
-        numbers.paths && {
-          paths: numbers.paths,
-          shifts: numbers.shifts ?? [],
-        },
-      );
+      written = writeNumbers(sql, j.team_id, `game-${j.id}`, numbers.rows, {
+        paths: numbers.paths,
+        shifts: numbers.shifts ?? [],
+      });
     } catch {
       // Rows out of form cost the record, never the review.
     }

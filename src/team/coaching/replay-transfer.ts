@@ -8,6 +8,7 @@ import {
   mapBytes,
   movieBytes,
   type ReplayManifest,
+  type ReplayTick,
   replayPartLimit,
   validReplayManifest,
   validReplayMap,
@@ -102,6 +103,37 @@ export function keysForReplay(prefix: string, entry?: ReplayStored): string[] {
     if (entry.mapped) keys.push(`${prefix + i}.json`);
   }
   return keys;
+}
+/** Takes the sweater numbers out of the files of a film whose record is kept: the Workshop's table has them. A file
+ * that was removed meanwhile is not written again, and a second run changes nothing. */
+export async function stripNumbers(
+  bucket: R2Bucket,
+  prefix: string,
+  parts: number,
+) {
+  await bucket.delete(`${prefix}sightings.json`);
+  for (let start = 0; start < parts; start += 6)
+    await Promise.all(
+      Array.from({ length: Math.min(6, parts - start) }, async (_, i) => {
+        const key = `${prefix}${start + i}.json`;
+        // A part without a map has no file. The others were checked when stored.
+        const file = await bucket.get(key);
+        if (!file) return;
+        const ticks = await file.json<ReplayTick[]>();
+        let found = false;
+        for (const tick of ticks)
+          for (const spot of tick[4] ?? [])
+            if (spot.length === 15 && spot[14] !== null) {
+              spot[14] = null;
+              found = true;
+            }
+        if (found)
+          await bucket.put(key, JSON.stringify(ticks), {
+            ...privateOptions("application/json"),
+            onlyIf: { etagMatches: file.etag },
+          });
+      }),
+    );
 }
 export const stillsWait = 15_000;
 // Throws only when the film could not be read or written in time.
@@ -327,10 +359,6 @@ export async function transferParts(
         sightings = findSightings(data, span, conflicts);
         if (conflicts?.size) transfer.iceConflicts = [...conflicts];
       }
-      // No stored file holds a sweater number. The Workshop's table does.
-      for (const tick of data)
-        for (const spot of tick[4] ?? [])
-          if (spot.length === 15) spot[14] = null;
       await delivery(() =>
         bucket.put(
           prefix + name,
@@ -409,15 +437,22 @@ export async function transferParts(
         );
       }
     }
-    // The session's own matching reads this list. It is stored in no file.
+    const path = `${prefix}sightings.json`;
+    // Valid tuples contain only bounded integers, brackets and commas.
     const items = transfer.sightings;
-    if (
-      job.request.sessionId &&
-      items?.length &&
-      validSightings(items, index) &&
-      JSON.stringify(items).length <= sightingBytes
-    )
-      transfer.ice = items;
+    const json =
+      items?.length && validSightings(items, index)
+        ? JSON.stringify(items)
+        : undefined;
+    if (json && json.length <= sightingBytes) {
+      await delivery(() =>
+        bucket.put(path, json, privateOptions("application/json")),
+      );
+      if (job.request.sessionId) transfer.ice = items;
+    } else {
+      // An eviction may have lost the acknowledgement of an earlier write.
+      await delivery(() => bucket.delete(path));
+    }
   }
   await delivery(() =>
     bucket.put(

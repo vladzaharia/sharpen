@@ -134,7 +134,7 @@ def write(
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
-    Without a rink's map there are only numbers.
+    Without a rink's map there is no record, and the replay keeps its own digits.
     """
     if not rinks:
         return {"numbers": []}

@@ -241,8 +241,8 @@ function readParts({ paths, shifts }: Drawn): Part[] {
 
 /**
  * The numbers of a film, all of them at once, in the place of those before. The record belongs to them: without its
- * shifts a path of somebody who was forgotten stays open where no number was read. A film without a record has none, and
- * says so with an empty list. False when the film went or was withdrawn meanwhile. Throws before it writes on rows out
+ * shifts a path of somebody who was forgotten stays open where no number was read. A film without a record gets no rows:
+ * its digits stay in its files. False when the film went or was withdrawn meanwhile. Throws before it writes on rows out
  * of form.
  */
 export function writeNumbers(

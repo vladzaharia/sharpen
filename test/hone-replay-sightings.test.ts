@@ -539,7 +539,6 @@ function jobFor(
     request: {
       id,
       level,
-      sessionId: "session",
       feeds: [],
       assignment: { numbers: [], expectedSide: "home" },
     },
@@ -590,12 +589,6 @@ function begin(index: ReplayManifest, job: Dispatch, current?: Transfer) {
   if (!transfer) throw new Error("Missing transfer");
   return transfer;
 }
-// The map as it is stored: the sweater number is taken out.
-const unnumbered = (ticks: ReplayTick[]) =>
-  ticks.map((tick) => [
-    ...tick.slice(0, 4),
-    tick[4]?.map((s) => (s.length === 15 ? [...s.slice(0, 14), null] : s)),
-  ]);
 const source = (ticks = series()) =>
   vi.fn(async (path: string) => {
     const body = path.endsWith(".json") ? JSON.stringify(ticks) : path;
@@ -649,8 +642,8 @@ describe("Private sightings during replay transfer", () => {
     expect(saved.sightings).toEqual(expected);
     const unknown = source(Array.from({ length: 5 }, () => frame(mark(82))));
     expect(await transferParts(film, unknown, job, index, saved)).toBe(true);
-    expect(saved.ice).toEqual([...expected, [4210, 82]]);
-    expect(await film.head(`${prefixFor(job)}sightings.json`)).toBeNull();
+    const file = await film.get(`${prefixFor(job)}sightings.json`);
+    expect(await file?.json()).toEqual([...expected, [4210, 82]]);
     expect(outbound).not.toHaveBeenCalled();
   });
 
@@ -677,14 +670,12 @@ describe("Private sightings during replay transfer", () => {
     expect(await transferParts(film, load, job, index, saved)).toBe(true);
     expect(ready(saved)).toEqual({ parts: 6, mapped: true });
     expect(saved).not.toHaveProperty("sightings");
-    expect(await film.head(key)).toBeNull();
-    const map = await film.get(`${prefix}0.json`);
-    expect(map?.httpMetadata).toMatchObject({
+    const file = await film.get(key);
+    expect(file?.httpMetadata).toMatchObject({
       contentType: "application/json",
       cacheControl: "private, no-store",
     });
-    expect(await map?.json()).toEqual(unnumbered(series()));
-    expect(saved.ice).toEqual([
+    expect(await file?.json()).toEqual([
       [210, 0],
       [2210, 0],
       [3210, 0],
@@ -702,36 +693,45 @@ describe("Private sightings during replay transfer", () => {
     expect((await film.list({ prefix })).objects).toEqual([]);
   });
 
-  it("replays a lost index.json acknowledgement idempotently", async () => {
-    const index = manifest(5);
-    const job = jobFor(index);
-    const prefix = prefixFor(job);
-    const transfer = begin(index, job);
-    const load = source();
-    expect(await transferParts(film, load, job, index, transfer)).toBe(false);
-    expect(transfer.next).toBe(4);
-    const saved = await resume(job, transfer);
-    await expect(
-      transferParts(loseAck(`${prefix}index.json`), load, job, index, saved),
-    ).rejects.toBeInstanceOf(DeliveryError);
-    expect(ready(saved)).toBeUndefined();
-    expect(saved.next).toBe(5);
-    const retry = await resume(job, saved);
-    load.mockClear();
-    expect(await transferParts(film, load, job, index, retry)).toBe(true);
-    expect(load).not.toHaveBeenCalled();
-    expect(retry.ice).toEqual([
-      [210, 0],
-      [1210, 0],
-      [2210, 0],
-      [3210, 0],
-      [4210, 0],
-    ]);
-    expect(await film.head(`${prefix}sightings.json`)).toBeNull();
-    expect(await (await film.get(`${prefix}index.json`))?.json()).toEqual(
-      index,
-    );
-  });
+  it.each(["sightings.json", "index.json"])(
+    "commits the sidecar first and replays a lost %s acknowledgement idempotently",
+    async (name) => {
+      const index = manifest(5);
+      const job = jobFor(index);
+      const prefix = prefixFor(job);
+      const key = `${prefix}sightings.json`;
+      const transfer = begin(index, job);
+      const load = source();
+      expect(await transferParts(film, load, job, index, transfer)).toBe(false);
+      expect(transfer.next).toBe(4);
+      expect(await film.head(key)).toBeNull();
+      const saved = await resume(job, transfer);
+      await expect(
+        transferParts(loseAck(prefix + name), load, job, index, saved),
+      ).rejects.toBeInstanceOf(DeliveryError);
+      expect(ready(saved)).toBeUndefined();
+      expect(saved.next).toBe(5);
+      const expected = [
+        [210, 0],
+        [1210, 0],
+        [2210, 0],
+        [3210, 0],
+        [4210, 0],
+      ];
+      expect(await (await film.get(key))?.json()).toEqual(expected);
+      expect(!!(await film.head(`${prefix}index.json`))).toBe(
+        name === "index.json",
+      );
+      const retry = await resume(job, saved);
+      load.mockClear();
+      expect(await transferParts(film, load, job, index, retry)).toBe(true);
+      expect(load).not.toHaveBeenCalled();
+      expect(await (await film.get(key))?.json()).toEqual(expected);
+      expect(await (await film.get(`${prefix}index.json`))?.json()).toEqual(
+        index,
+      );
+    },
+  );
 
   it("processes every map over a saved master and drops an interrupted publication while retaining just the master", async () => {
     const index = manifest(3);
@@ -749,7 +749,7 @@ describe("Private sightings during replay transfer", () => {
     load.mockClear();
     await expect(
       transferParts(
-        loseAck(`${prefix}index.json`),
+        loseAck(key),
         load,
         job,
         index,
@@ -763,12 +763,11 @@ describe("Private sightings during replay transfer", () => {
       "/replay/1.json",
       "/replay/2.json",
     ]);
-    expect(transfer.ice).toEqual([
+    expect(await (await film.get(key))?.json()).toEqual([
       [210, 0],
       [1210, 0],
       [2210, 0],
     ]);
-    expect(await film.head(key)).toBeNull();
     const keep = new Set(keysForReplay(prefix, ready(master)));
     expect(keep.has(key)).toBe(false);
     const discard = keysForReplay(prefix, transfer).filter(
@@ -795,7 +794,7 @@ describe("Private sightings during replay transfer", () => {
       expect(await film.head(key)).toBeNull();
       expect(keysForReplay(prefix, ready(transfer))).not.toContain(key);
       expect(await (await film.get(`${prefix}0.json`))?.json()).toEqual(
-        unnumbered(series()),
+        series(),
       );
     },
   );
@@ -804,23 +803,17 @@ describe("Private sightings during replay transfer", () => {
     const index = manifest();
     const job = jobFor(index);
     const prefix = prefixFor(job);
-    const ticks = Array.from({ length: 5 }, () => frame(legacy));
-    const lost = begin(index, job);
+    const key = `${prefix}sightings.json`;
     await expect(
-      transferParts(
-        loseAck(`${prefix}index.json`),
-        source(ticks),
-        job,
-        index,
-        lost,
-      ),
+      transferParts(loseAck(key), source(), job, index, begin(index, job)),
     ).rejects.toBeInstanceOf(DeliveryError);
+    expect(await film.head(key)).not.toBeNull();
+    const ticks = Array.from({ length: 5 }, () => frame(legacy));
     const transfer = begin(index, job);
     expect(await transferParts(film, source(ticks), job, index, transfer)).toBe(
       true,
     );
-    expect(transfer).not.toHaveProperty("ice");
-    expect(await film.head(`${prefix}sightings.json`)).toBeNull();
+    expect(await film.head(key)).toBeNull();
     expect(await (await film.get(`${prefix}0.json`))?.json()).toEqual(ticks);
   });
 
@@ -834,6 +827,7 @@ describe("Private sightings during replay transfer", () => {
       })),
     };
     const job = jobFor(index);
+    const prefix = prefixFor(job);
     const transfer = begin(index, job);
     // Two groups of ten per map. #81 appears on every part in red, once
     // without a known color at the start and once in blue at the end.
@@ -875,12 +869,16 @@ describe("Private sightings during replay transfer", () => {
     while (!(await transferParts(film, load, job, index, transfer))) {
       expect(transfer.sightings?.length).toBeLessThanOrEqual(sightingLimit);
     }
+    const finalMap = await (await film.get(`${prefix}359.json`))?.json<
+      ReplayTick[]
+    >();
     const blue = [7180285, 81, 9];
     expect(
-      findSightings(JSON.parse(last), { start: 7180, seconds: 20 }),
+      findSightings(finalMap ?? [], { start: 7180, seconds: 20 }),
     ).toContainEqual(blue);
-    const rows: Sighting[] = transfer.ice ?? [];
-    expect(JSON.stringify(rows).length).toBeLessThanOrEqual(sightingBytes);
+    const file = await film.get(`${prefix}sightings.json`);
+    expect(file?.size).toBeLessThanOrEqual(sightingBytes);
+    const rows = (await file?.json<Sighting[]>()) ?? [];
     expect(rows).toHaveLength(sightingLimit);
     expect(validSightings(rows, index)).toBe(true);
     expect(rows.slice(-20)).toContainEqual(blue);
@@ -919,8 +917,9 @@ describe("Private sightings during replay transfer", () => {
     const saved = await resume(job, transfer);
     expect(saved.sightings).toEqual(transfer.sightings);
     expect(await transferParts(film, load, job, index, saved)).toBe(true);
-    const published: Sighting[] = saved.ice ?? [];
-    expect(JSON.stringify(published).length).toBeLessThanOrEqual(sightingBytes);
+    const file = await film.get(`${prefix}sightings.json`);
+    expect(file?.size).toBeLessThanOrEqual(sightingBytes);
+    const published = (await file?.json<Sighting[]>()) ?? [];
     expect(published).toHaveLength(sightingLimit);
     expect(validSightings(published, index)).toBe(true);
     expect(published.slice(-2)).toEqual([
@@ -942,6 +941,8 @@ describe("Private sightings during replay transfer", () => {
     expect(retry.sightings?.at(-1)).toEqual([64210, 99]);
     const resumed = begin(index, job, await resume(job, retry));
     expect(await transferParts(film, load, job, index, resumed)).toBe(true);
-    expect(resumed.ice).toEqual(published);
+    expect(await (await film.get(`${prefix}sightings.json`))?.json()).toEqual(
+      published,
+    );
   });
 });

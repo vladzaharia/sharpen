@@ -37,6 +37,7 @@ import {
 import { canonicalBlocks } from "../src/team/coaching/coordinator";
 import type { FilmProfile } from "../src/team/coaching/film-limits";
 import { forgetFilm } from "../src/team/coaching/forget";
+import { forgottenIn } from "../src/team/coaching/forgotten";
 import type { IcePrint, IceSession } from "../src/team/coaching/ice-api";
 import {
   type Dispatch,
@@ -47,8 +48,10 @@ import {
   videoJobs,
   withdraw,
 } from "../src/team/coaching/jobs";
+import { mapReader } from "../src/team/coaching/record/feet";
 import type { Head } from "../src/team/coaching/record/form";
 import type { RecordGrant } from "../src/team/coaching/record/grant";
+import { numbersOf } from "../src/team/coaching/record/numbers";
 import { storeWait } from "../src/team/coaching/record/store";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import type {
@@ -4415,14 +4418,64 @@ describe("Hone+ replay transfer", () => {
               headers: { "Content-Length": String(data.byteLength) },
             }),
         );
+      // A map that holds a sweater number, long enough to be sighted.
+      h.host.responses.set("/replay/0.json", () =>
+        mediaResponse(
+          JSON.stringify(
+            motion(14.04, 0).map(([a, b, c, d]) => [
+              a,
+              b,
+              c,
+              d,
+              [[817, 1920, 960, 44, 110, null, null, 2, 0, 1, 0, 0, 1, 1, 18]],
+            ]),
+          ),
+        ),
+      );
       return h;
     }
+    /** The sweater numbers in the stored map, and in what a page is told. */
+    async function digits(h: Harness) {
+      const stored = async (key: string) =>
+        (await film.get(key))?.json<ReplayTick[]>();
+      const read = mapReader(
+        film,
+        ownPrefix(h),
+        await db((sql) => {
+          const id = `game-${h.ticket.id}`;
+          return {
+            rows: numbersOf(sql, teamId, id),
+            marks: forgottenIn(sql, teamId, id),
+          };
+        }),
+        stored,
+      );
+      const of = (ticks?: ReplayTick[]) => [
+        ...new Set(ticks?.flatMap((t) => (t[4] ?? []).map((s) => s.at(14)))),
+      ];
+      return {
+        file: of(await stored(`${ownPrefix(h)}0.json`)),
+        told: of(await read({ index: 0, start: 0, seconds: 14.04 })),
+        sightings: !!(await film.head(`${ownPrefix(h)}sightings.json`)),
+      };
+    }
+    const forget = (h: Harness) =>
+      db((sql) => {
+        sql.exec(
+          `INSERT INTO hone_forgotten(team_id,film,number,color,at)
+            SELECT team_id,'game-'||coalesce(game_id,id),18,0,0 FROM hone_jobs WHERE id=?`,
+          h.ticket.id,
+        );
+      });
+    const asBefore = { file: [18], told: [18], sightings: true };
+    const stripped = { file: [null], told: [null], sightings: false };
     const kept = () =>
       db((sql) => [
         ...sql
           .exec("SELECT path,number FROM hone_paths ORDER BY path,first")
           .raw<[number, number | null]>(),
       ]);
+    const unanswered = () => new Response(null, { status: 503 });
     const recordKeys = async (h: Harness) =>
       (await replayKeys(ownPrefix(h))).filter((k) => k.startsWith("record/"));
     /** The record's folder is cleared once more, and nothing is left to do. */
@@ -4451,9 +4504,59 @@ describe("Hone+ replay transfer", () => {
       expect(await replayOf(h)).toMatchObject({ record: true });
       expect(await recordKeys(h)).toHaveLength(sent.length + 1);
       expect(await kept()).toEqual([[1, 18]]);
-      expect(await replayKeys(ownPrefix(h))).not.toContain("sightings.json");
+      // The rows name paths that this made-up map does not have.
+      expect(await digits(h)).toEqual(stripped);
       await done(h);
       expect(await recordKeys(h)).toHaveLength(sent.length + 1);
+    });
+
+    it.each<[string, (h: Harness) => unknown, number]>([
+      [
+        "no rink's map fits",
+        (h) => {
+          h.host.status = {
+            ...(h.host.status as object),
+            record: undefined,
+            numbers: [],
+          } as typeof h.host.status;
+        },
+        1,
+      ],
+      ["a file is wrong", (h) => h.host.responses.delete("/record/clock/0"), 1],
+      [
+        "it is given up halfway",
+        (h) => h.host.responses.set("/record/plays/0", unanswered),
+        3,
+      ],
+    ])(
+      "leaves the film's numbers as they were when %s",
+      async (_, so, steps) => {
+        const h = await reviewed();
+        await so(h);
+        for (let i = 0; i < steps; i++) await h.step();
+        expect(await h.job()).toMatchObject({ state: "complete" });
+        expect(await replayOf(h)).not.toHaveProperty("record");
+        expect(await kept()).toEqual([]);
+        expect(await digits(h)).toEqual(asBefore);
+        await forget(h);
+        expect(await digits(h)).toMatchObject({ told: [null] });
+        await done(h);
+      },
+    );
+
+    it("takes the numbers out on the next try when the bucket fails", async () => {
+      const h = await reviewed();
+      const fail = vi
+        .spyOn(film, "delete")
+        .mockRejectedValueOnce(new Error("Bucket"));
+      await expect(h.step()).rejects.toThrow("Bucket");
+      fail.mockRestore();
+      expect(await digits(h)).toMatchObject({ file: [18] });
+      await evictDurableObject(h.stub);
+      await h.step();
+      expect(await replayOf(h)).toMatchObject({ record: true });
+      expect(await digits(h)).toEqual(stripped);
+      await done(h);
     });
 
     it("is left out whole when a file is wrong, and the review stays", async () => {
@@ -4467,7 +4570,6 @@ describe("Hone+ replay transfer", () => {
       await done(h);
     });
 
-    const unanswered = () => new Response(null, { status: 503 });
     /** One try at the last file has failed: the review waits on the record. */
     async function waiting(path = "/record/plays/0") {
       const h = await reviewed();
@@ -4689,6 +4791,8 @@ describe("Hone+ replay transfer", () => {
       expect(await replayOf(h)).not.toHaveProperty("record");
       expect(await recordKeys(h)).toEqual([]);
       expect(await kept()).toEqual([]);
+      // Refused after its maps were stored: they keep the other numbers.
+      expect(await digits(h)).toMatchObject({ file: [18], sightings: true });
       await done(h);
     });
 
@@ -6963,15 +7067,6 @@ describe("Open ice runner", () => {
   // after the chosen tick in a 15-second part.
   // An unknown color remains a jump only, never an identity.
   type Print = [number: number, color: number];
-  /** A map as it is stored: without the sweater numbers. */
-  const unnumbered = (map: ReturnType<typeof tracksAt>) =>
-    map.map(([a, b, c, d, spots]) => [
-      a,
-      b,
-      c,
-      d,
-      spots?.map((spot) => spot.with(14, null)) ?? spots,
-    ]);
   function tracks(h: Harness, part: number, ...prints: Print[]) {
     return tracksAt(h, part, 0, ...prints);
   }
@@ -7169,6 +7264,7 @@ describe("Open ice runner", () => {
         "1.json",
         "1.mp4",
         "index.json",
+        "sightings.json",
       ]);
       expect(replayRequests(h)).toEqual([
         "/replay/0.mp4",
@@ -7184,11 +7280,11 @@ describe("Open ice runner", () => {
         lens: [-1, 20, 0.7],
       });
       expect(await (await playback(h, captain, "sightings=1")).json()).toEqual(
-        [],
+        jumps,
       );
       expect(
         await (await playback(h, peer, "part=0&map=1&tracks=1")).json(),
-      ).toEqual(unnumbered(first));
+      ).toEqual(first);
       const claimed = await session(peer, {
         action: "match",
         version: other.version,

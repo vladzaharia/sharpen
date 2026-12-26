@@ -97,7 +97,9 @@ describe("3D view, mounted", () => {
     };
     const first = { head, record: { minute: 1 }, moved: [] };
     render(first);
-    await vi.waitFor(() => expect(seen.opened).toBe(1));
+    // Waits for the import itself, however long it takes.
+    await vi.dynamicImportSettled();
+    expect(seen.opened).toBe(1);
     expect(seen.three).toBeGreaterThan(0);
 
     const next = { ...first, record: { minute: 2 } };
