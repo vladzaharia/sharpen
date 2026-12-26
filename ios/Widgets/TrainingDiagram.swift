@@ -68,7 +68,7 @@ struct DrillPicture: View {
 
     var body: some View {
         // The picture fills its place without giving it a size.
-        Color(red: 233 / 255, green: 240 / 255, blue: 242 / 255)
+        ground
             .overlay {
                 if let image = drill.image {
                     picture(image).scaledToFill()
@@ -80,9 +80,15 @@ struct DrillPicture: View {
             .accessibilityAddTraits(.isImage)
     }
 
+    /// The sheet of ice keeps its color on a tinted Home Screen, and so do the lines on it.
+    @ViewBuilder private var ground: some View {
+        let ice = UIColor(red: 233 / 255, green: 240 / 255, blue: 242 / 255, alpha: 1)
+        if tinted { KeptColor(ice) } else { Color(uiColor: ice) }
+    }
+
     @ViewBuilder private func picture(_ image: UIImage) -> some View {
         if #available(iOS 18.0, *) {
-            Image(uiImage: image).resizable().widgetAccentedRenderingMode(tinted ? .desaturated : .fullColor)
+            Image(uiImage: image).resizable().widgetAccentedRenderingMode(.fullColor)
         } else {
             Image(uiImage: image).resizable()
         }
@@ -106,7 +112,7 @@ struct DrillStrap: View {
         .foregroundStyle(FaceStyle.words)
         .padding(.leading, layout.inset * 0.8).padding(.trailing, 13 * scale.unit)
         .padding(.vertical, 9 * scale.unit)
-        .background(.black)
+        .background { if layout.mode == .tinted { KeptColor(.black) } else { Color.black } }
         .accessibilityElement(children: .combine)
     }
 }
