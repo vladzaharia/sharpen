@@ -11,6 +11,7 @@ import { KEYS, PLACES, rolesOf } from "../src/person-removal/places";
 import { proofOf } from "../src/person-removal/proof";
 import { removePerson, type Shown } from "../src/person-removal/store";
 import { STICK_PUCK_MIGRATIONS } from "../src/stick-puck/schema";
+import { normalizeName } from "../src/team/league/util";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { saveGameSettings } from "../src/team/settings";
 import { namespace } from "./helpers";
@@ -197,6 +198,145 @@ it("leaves nothing in any column of any table or in any stored key, and leaves s
     ).toEqual([]);
     const after = new Set(everything(storage));
     expect(others.filter((row) => !after.has(row))).toEqual([]);
+  });
+});
+
+/** Values that a table's own rules ask for, where the first one allowed would not do. */
+const ASKED: Record<string, Record<string, unknown>> = {
+  credit_entries: { state: "granted", operator_id: "operator", settled_at: 1 },
+  game_goals: { source: "upload" },
+  game_player_stats: { source: "upload" },
+  games: { source: "manual" },
+  hone_scrimmages: {
+    local_date: "2027-01-01",
+    report: '{"date":"2027-01-01","skaters":[]}',
+  },
+  lineup_pairs: { person_id: "other" },
+  penalties: { source: "upload" },
+  rule_overrides: { state: "unset" },
+  rule_sets: { authority: "usah", provider: null },
+  sp_settings: { id: 1 },
+  suspensions: { games: 1, source: "entered", team_id: "blue" },
+};
+
+const JSON_COLUMNS = new Set(
+  "config data dropped fields lessons moved plan progress request roles samples template unit".split(
+    " ",
+  ),
+);
+
+it("can change every place in the tables as they are, with all their rules", async () => {
+  await store((storage) => {
+    club(storage);
+    const { sql } = storage;
+    let count = 100;
+    /** One row with this value in this column, and in the others the least that is allowed. */
+    const put = (table: string, given: Record<string, unknown>) => {
+      const links = sql
+        .exec<{ id: number; table: string; from: string; to: string }>(
+          'SELECT id,"table","from","to" FROM pragma_foreign_key_list(?)',
+          table,
+        )
+        .toArray();
+      const make = sql
+        .exec<{ sql: string }>(
+          "SELECT sql FROM sqlite_schema WHERE type='table' AND name=?",
+          table,
+        )
+        .one().sql;
+      const row: Record<string, unknown> = { ...given };
+      for (const column of sql
+        .exec<{
+          name: string;
+          type: string;
+          pk: number;
+          needed: number;
+          preset: string | null;
+        }>(
+          'SELECT name,type,pk,"notnull" needed,dflt_value preset FROM pragma_table_info(?)',
+          table,
+        )
+        .toArray()) {
+        const { name } = column;
+        if (name in row) continue;
+        const asked = ASKED[table];
+        if (asked && name in asked) {
+          row[name] = asked[name];
+          continue;
+        }
+        if (!column.pk && (!column.needed || column.preset !== null)) continue;
+        const link = links.find(({ from }) => from === name);
+        if (link) {
+          const all = links.filter(({ id }) => id === link.id);
+          const parent = put(
+            link.table,
+            Object.fromEntries(
+              all.flatMap(({ from, to }) =>
+                from in row ? [[to, row[from]]] : [],
+              ),
+            ),
+          );
+          for (const { from, to } of all) row[from] = parent[to];
+          continue;
+        }
+        const allowed = make.match(
+          new RegExp(
+            `\\b${name}\\s*(?:IN\\s*\\(|=|>=|BETWEEN)\\s*('[^']*'|\\d+)`,
+            "i",
+          ),
+        )?.[1];
+        if (allowed) row[name] = allowed.replaceAll("'", "");
+        else if (make.includes(`date(${name})`)) row[name] = "2027-01-01";
+        else if (JSON_COLUMNS.has(name)) row[name] = "{}";
+        else row[name] = column.type === "INTEGER" ? count++ : `x${count++}`;
+      }
+      const names = Object.keys(row);
+      sql.exec(
+        `INSERT INTO "${table}" (${names.map((name) => `"${name}"`).join(",")}) VALUES (${names.map(() => "?").join(",")})`,
+        ...Object.values(row),
+      );
+      return row;
+    };
+    const refused: string[] = [];
+    for (const table of tablesOf(sql)) {
+      const place = PLACES[table];
+      if (!place || ["people", "profiles", "person_removals"].includes(table))
+        continue;
+      for (const [column, role] of rolesOf(place)) {
+        if (["plain", "words", "stays", "league", "via"].includes(role))
+          continue;
+        if (role === "again" && table !== "ca_alerts") continue;
+        const inJson = JSON.stringify({
+          startsAt: 1,
+          creatorId: ACCOUNT,
+          date: "2027-01-01",
+          skaters: [],
+        });
+        const tries = ["naming", "inside", "said"].includes(role)
+          ? [inJson, ACCOUNT]
+          : role === "typed"
+            ? [`name:${normalizeName(NAME)}`]
+            : ["them", ACCOUNT];
+        let why = "";
+        const made = tries.find((value) => {
+          try {
+            put(table, { [column]: value });
+            return true;
+          } catch (error) {
+            why = String(error);
+            return false;
+          }
+        });
+        if (!made) refused.push(`${table}.${column} ${why}`);
+      }
+    }
+    expect(refused).toEqual([]);
+    const person = personOf(sql, "them");
+    if (!person) throw new Error("Nobody");
+    expect(remove(storage)).toMatchObject({ removed: true });
+    expect(
+      proofOf(storage, person, { except: ["person_removals"] }).left,
+    ).toEqual([]);
   });
 });
 

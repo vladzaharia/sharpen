@@ -76,8 +76,11 @@ it("never calls a column that points at somebody plain", async () => {
       )
       .map((column) => `${name}.${column}`);
   });
-  // Where a stored file stands, a module's name and a time.
+  // One of the words league, rink and person; where a stored file stands, a module's name and a time.
   expect(plain).toEqual([
+    "games.time_by",
+    "games.rink_by",
+    "games.locker_by",
     "hone_replay_cleanup.target",
     "posts.subject",
     "posts.settle_by",

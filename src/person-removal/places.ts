@@ -386,10 +386,10 @@ export const PLACES: Record<string, Place> = {
   // Games.
   games: {
     kind: "other",
-    gone: "result_by roll_call_confirmed_by forfeit_reason_by time_by rink_by locker_by",
+    gone: "result_by roll_call_confirmed_by forfeit_reason_by",
     words: "rink opponent note locker_room jersey forfeit_reason",
     plain:
-      "id team_id provider league_ref season_ref game_ref starts_at ends_at time_zone local_date local_time previous_starts_at moved_at opponent_ref opponent_team_id home kind status goals_for goals_against decided_in result result_source source edited league_hash missing_syncs time_issue roll_call_confirmed_at revision gameday_revision created_at updated_at archived_at final_at time_at rink_at locker_at dress_minutes",
+      "id team_id provider league_ref season_ref game_ref starts_at ends_at time_zone local_date local_time previous_starts_at moved_at opponent_ref opponent_team_id home kind status goals_for goals_against decided_in result result_source source edited league_hash missing_syncs time_issue roll_call_confirmed_at revision gameday_revision created_at updated_at archived_at final_at time_at time_by rink_at rink_by locker_at locker_by dress_minutes",
   },
   game_changes: {
     kind: "other",
@@ -407,7 +407,8 @@ export const PLACES: Record<string, Place> = {
   },
   game_room_reports: {
     kind: "other",
-    gone: "reported_by",
+    // It points at the record itself, where the fixed word is nobody.
+    empty: "reported_by",
     words: "label",
     plain: "game_id version reported_at",
   },
