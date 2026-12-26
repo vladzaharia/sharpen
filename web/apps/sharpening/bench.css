@@ -1424,6 +1424,14 @@
       }
     }
   }
+  /* Beside an open side the seam takes some of the width. */
+  @media (min-width: 75em) and (min-height: 30em) {
+    @container (min-width: 30rem) and (max-width: 50rem) {
+      .grind-bench__pair .grind-bench__glove > * {
+        flex: 1 0 30%;
+      }
+    }
+  }
   @media (hover: hover) {
     /* Its frame is a shadow, so the wash is its ground. */
     .grind-bench__passes button:hover:not(:disabled) {
