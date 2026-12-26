@@ -3,6 +3,7 @@ import { enqueueNotice } from "../core/delivery";
 import type { Core, Post, PostKind } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { quietSpan } from "../core/quiet-hours";
+import { resultWords } from "../core/results";
 import { teamPostChannel } from "../core/slots";
 import { gamePicture, movedPicture } from "../pictures/game";
 import { orWords } from "../pictures/post";
@@ -16,9 +17,11 @@ import {
   publishedShown,
   rankRoles,
   teamMemberIds,
+  versus,
 } from "./card";
 import { cardPostId } from "./card-post";
 import { effectiveRank } from "./ranks";
+import { resultGame } from "./result";
 import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
 import { deletedTwice } from "./ticket/answers";
@@ -32,6 +35,14 @@ import {
   weekLine,
 } from "./ticket/night";
 import {
+  forgetPost,
+  isForum,
+  isForumPost,
+  keptPost,
+  renameDue,
+  type Tag,
+} from "./ticket/room";
+import {
   editedUntil,
   isFull,
   isNight,
@@ -39,7 +50,7 @@ import {
   ticketFacts,
   ticketState,
 } from "./ticket/state";
-import { gameDayFrom, sameEvening } from "./ticket/times";
+import { clock, dayClock, gameDayFrom, sameEvening } from "./ticket/times";
 import { weekTicket } from "./ticket/week";
 import { quietAdjust } from "./timing";
 import { whoIsIn } from "./whos-in";
@@ -477,6 +488,39 @@ export const gameCard: PostKind = {
       : "ticket.announced";
   },
   startsAt: (core, post) => gameOf(core, post)?.starts_at,
+  face(core, post) {
+    const game = gameOf(core, post);
+    if (!game) return null;
+    const now = Date.now() / 1000;
+    const facts = factsOf(core, game);
+    const result = resultGame(core.storage.sql, game.id);
+    const played =
+      result &&
+      (result.status === "final" || result.status === "forfeit") &&
+      result.goals_for !== null &&
+      result.goals_against !== null
+        ? result
+        : null;
+    // A team's name is written plain: a post's name takes no markup and rings nobody.
+    const them = versus(game);
+    let name: string | null;
+    const tags: Tag[] = [];
+    if (played) {
+      const ours = played.goals_for as number;
+      const theirs = played.goals_against as number;
+      name = `${resultWords(ours, theirs, { status: played.status, decidedIn: played.decided_in })} ${them}`;
+      if (ours !== theirs) tags.push(ours > theirs ? "won" : "lost");
+    } else if (game.status !== "scheduled" || now >= game.ends_at) name = null;
+    else {
+      const room = facts.room.trim();
+      name =
+        room && isNight(facts, now)
+          ? `${/^\d/.test(room) ? `Room ${room}` : room}, ${clock(game.starts_at, game.time_zone)} ${them}`
+          : `${dayClock(game.starts_at, game.time_zone)} ${them}`;
+      if (facts.needs.goalies > 0 && !facts.goalies.in) tags.push("goalie");
+    }
+    return { name: name?.slice(0, 100) ?? null, tags };
+  },
   render(core, post) {
     const game = gameOf(core, post);
     const now = Date.now() / 1000;
@@ -499,14 +543,21 @@ export const gameCard: PostKind = {
         : "";
     // and Running late, which the game day opens.
     const late = night && runningLateOpen(game, now) ? ":late" : "";
-    return `${ticketState(facts, now)}${early}${late}${night ? ":night" : ""}`;
+    // A forum post's name that had to wait is due.
+    const due = isForumPost(post) && renameDue(core.storage, post.channel_id);
+    const rename = due && due <= Date.now() ? ":rename" : "";
+    return `${ticketState(facts, now)}${early}${late}${night ? ":night" : ""}${rename}`;
   },
   edges(core, post) {
     const game = gameOf(core, post);
+    const due = isForumPost(post) && renameDue(core.storage, post.channel_id);
     return game
-      ? ticketEdges(factsOf(core, game), Date.now() / 1000).map(
-          (at) => at * 1000,
-        )
+      ? [
+          ...ticketEdges(factsOf(core, game), Date.now() / 1000).map(
+            (at) => at * 1000,
+          ),
+          ...(due ? [due] : []),
+        ]
       : [];
   },
   mentions(core, post): AllowedMentions {
@@ -570,7 +621,9 @@ export function nightfall(core: Core, now: number) {
     )
     .toArray()) {
     const game = gameOf(core, post);
-    if (game) splitTicket(core, game, factsOf(core, game), now);
+    // A forum post is the night's own place already: it is never split from a week line.
+    if (game && !isForumPost(post))
+      splitTicket(core, game, factsOf(core, game), now);
   }
   mergeUnsent(core);
 }
@@ -581,3 +634,76 @@ export const postAgain = (sql: Pick<SqlStorage, "exec">, gameId: string) =>
     "UPDATE posts SET active = 1, lost = 0, message_id = NULL, generation = generation + 1, published_revision = -1, attempts = 0, next_attempt = 0, last_error = NULL WHERE id = ? AND active = 0 AND lost > 1",
     cardPostId(gameId),
   ).rowsWritten > 0;
+
+/** A post's name and tags in a forum: its own, else those of the game it is about. */
+export function forumFace(
+  core: Pick<Core, "storage">,
+  kind: PostKind,
+  post: Post,
+) {
+  const face = kind.face
+    ? kind.face(core, post)
+    : post.subject
+      ? gameCard.face?.(core, { ...post, id: cardPostId(post.subject) })
+      : null;
+  return { name: face?.name ?? "Game", tags: face?.tags ?? [] };
+}
+
+/** Where a forum post's game is posted now. */
+export function forumHome(core: Core, post: Post): string {
+  const game = gameOf(core, post);
+  return (
+    (game && teamPostChannel(core, game.team_id)?.channelId) ??
+    keptPost(core.storage, post.channel_id)?.forum ??
+    post.channel_id
+  );
+}
+
+/**
+ * Moves a team post before it is sent where a forum asks for it, and says whether it did; the next pass sends.
+ * A ticket whose channel is another one now is posted there. What else a game says goes into the game's post.
+ */
+export function forumMove(core: Core, post: Post): boolean {
+  if (post.module !== "team") return false;
+  const { sql } = core.storage;
+  if (isForumPost(post)) {
+    const kept = keptPost(core.storage, post.channel_id);
+    if (post.kind !== KIND || !kept) return false;
+    const home = forumHome(core, post);
+    if (home === kept.forum) return false;
+    sql.exec(
+      "UPDATE posts SET channel_id = ?, message_id = NULL, generation = generation + 1, published_revision = -1, sent_hash = NULL, send_channel = NULL, attempts = 0, next_attempt = 0 WHERE id = ?",
+      home,
+      post.id,
+    );
+    forgetPost(core.storage, post.channel_id);
+    return true;
+  }
+  if (post.kind === KIND || post.message_id || !post.subject) return false;
+  if (!isForum(core.storage, post.channel_id)) return false;
+  const card = sql
+    .exec<{ channel_id: string; message_id: string | null }>(
+      "SELECT channel_id, message_id FROM posts WHERE id = ? AND active = 1",
+      cardPostId(post.subject),
+    )
+    .toArray()[0];
+  if (!card) return false;
+  if (
+    isForumPost(card) &&
+    keptPost(core.storage, card.channel_id)?.forum === post.channel_id
+  )
+    sql.exec(
+      "UPDATE posts SET channel_id = ? WHERE id = ?",
+      card.channel_id,
+      post.id,
+    );
+  // The game's post is about to open: wait for it.
+  else if (!card.message_id && card.channel_id === post.channel_id)
+    sql.exec(
+      "UPDATE posts SET next_attempt = ? WHERE id = ?",
+      Date.now() + 60_000,
+      post.id,
+    );
+  else return false;
+  return true;
+}

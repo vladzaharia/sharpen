@@ -746,6 +746,9 @@ import {
 import { importPositions } from "./team/positions-import";
 import {
   followChannels,
+  forumFace,
+  forumHome,
+  forumMove,
   nightfall,
   quietTimes,
   turnOnCounts,
@@ -790,6 +793,16 @@ import {
 } from "./team/settings";
 import { forget as forgetLineupRows } from "./team/smartmatch/store";
 import { runTeamSweeps, teamWake } from "./team/sweeps";
+import {
+  closedPost,
+  findPost,
+  isForum,
+  isForumPost,
+  keepPost,
+  noteForums,
+  openPost,
+  retitle,
+} from "./team/ticket/room";
 import { forgetOldTrips, oldTripsWake } from "./team/time-away";
 import { rebalanceTeam } from "./team/waitlist";
 import {
@@ -4819,8 +4832,13 @@ export class Workshop extends DurableObject<Env> {
     else if (payload.action === "team-link-channel") {
       saveChannel(sql, access, actor.id, payload, state);
       // The route found it among this server's channels.
-      if (state && state !== "missing")
+      if (state && state !== "missing") {
         recordVerified(this.ctx.storage, [payload.channelId]);
+        if (payload.channelForum)
+          noteForums(this.ctx.storage, [
+            { id: String(payload.channelId), forum: true },
+          ]);
+      }
       followChannels({ storage: this.ctx.storage });
     } else if (payload.action === "team-link-check" && state)
       recordChannelCheck(sql, access, String(payload.teamId ?? ""), state);
@@ -10201,6 +10219,8 @@ export class Workshop extends DurableObject<Env> {
     const { lists, listWaits } = this;
     try {
       const found = await readGuildList(this.env, guildId, list);
+      if (list === "channels")
+        noteForums(this.ctx.storage, found as GuildLists["channels"]);
       lists[list] = { at: Date.now(), found } as (typeof lists)[List];
       return found;
     } catch (error) {
@@ -12924,7 +12944,14 @@ export class Workshop extends DurableObject<Env> {
   /** A first message may have gone out to a channel the post has since left, with no id stored. The recorded intent (send_channel) names that channel: one read of its recent messages finds the bot's own by nonce or by the post's own control ids, and queues it as a stray. Nothing is ever sent to find it. send_channel is cleared only together with the outcome. Returns false while the old channel is held, so the post waits instead of losing its trail. */
   private async reconcileSent(post: Post): Promise<boolean> {
     const sentTo = post.send_channel;
-    if (!sentTo || sentTo === post.channel_id || post.message_id) return true;
+    // A forum holds no message to look for.
+    if (
+      !sentTo ||
+      sentTo === post.channel_id ||
+      post.message_id ||
+      isForum(this.ctx.storage, sentTo)
+    )
+      return true;
     const now = Date.now();
     const wait = Math.max(this.discordHold(), this.channelHold(sentTo));
     if (wait > now) {
@@ -13090,6 +13117,7 @@ export class Workshop extends DurableObject<Env> {
       post.pin !== 1
     )
       return;
+    if (forumMove({ storage: this.ctx.storage, env: this.env }, post)) return;
     if (this.kind(post).waits?.({ storage: this.ctx.storage }, post)) {
       this.ctx.storage.sql.exec(
         "UPDATE posts SET next_attempt = ? WHERE id = ?",
@@ -13229,6 +13257,13 @@ export class Workshop extends DurableObject<Env> {
       }
       mentions = named.value;
     }
+    // A forum takes no message: a new one opens a post, whose first message it is.
+    const forum =
+      !post.message_id &&
+      !post.original &&
+      isForum(this.ctx.storage, post.channel_id)
+        ? post.channel_id
+        : null;
     // Only a message create or edit in the channel speaks for the channel's bucket.
     let writing = false;
     try {
@@ -13320,6 +13355,14 @@ export class Workshop extends DurableObject<Env> {
             channel_id?: string;
             attachments?: { id: string }[];
           };
+          if (forum)
+            return this.forumPost(
+              post,
+              kind,
+              tried,
+              payload,
+              file,
+            ) as Promise<Sent>;
           return file
             ? discordUpload<Sent>(method, path, payload, [file], token, onRate)
             : discordRequest<Sent>(
@@ -13346,6 +13389,7 @@ export class Workshop extends DurableObject<Env> {
           post.pin !== 1
         ) {
           // The message says it already.
+          await this.retitleGame(post, kind);
           this.ctx.storage.sql.exec(
             "UPDATE posts SET published_revision = ?, published_phase = ?, attempts = 0, next_attempt = CASE WHEN revision = ? THEN 0 ELSE next_attempt END, last_error = NULL WHERE id = ? AND channel_id = ?",
             post.revision,
@@ -13366,8 +13410,12 @@ export class Workshop extends DurableObject<Env> {
         try {
           result = await send(drawn?.file);
         } catch (error) {
-          // The words alone go once, and their answer is the card's.
-          if (!drawn || !(await refusesFile(core, post.channel_id, error)))
+          // The words alone go once, and their answer is the card's. A closed forum post is no fault of the file.
+          if (
+            !drawn ||
+            (isForumPost(post) && closedPost(error)) ||
+            !(await refusesFile(core, post.channel_id, error))
+          )
             throw error;
           drawn = null;
           // The next edit tries the picture again.
@@ -13420,7 +13468,7 @@ export class Workshop extends DurableObject<Env> {
           this.ctx.storage.sql.exec(
             "INSERT OR IGNORE INTO post_strays (message_id, channel_id, post_id) VALUES (?, ?, ?)",
             messageId,
-            post.channel_id,
+            forum ? messageId : post.channel_id,
             post.id,
           );
           this.ctx.storage.sql.exec(
@@ -13429,8 +13477,23 @@ export class Workshop extends DurableObject<Env> {
           );
           return;
         }
+        if (forum) {
+          // From here the row's channel is the post itself, so every later write finds it.
+          this.ctx.storage.sql.exec(
+            "UPDATE posts SET channel_id = ?, pin = 0 WHERE id = ?",
+            messageId,
+            post.id,
+          );
+          keepPost(
+            this.ctx.storage,
+            messageId,
+            forum,
+            forumFace({ storage: this.ctx.storage }, kind, post),
+          );
+          recordVerified(this.ctx.storage, [messageId]);
+        } else await this.retitleGame(post, kind);
       }
-      if (post.pin === 1 && messageId) {
+      if (post.pin === 1 && messageId && !forum) {
         try {
           await discordRequest(
             "PUT",
@@ -13488,18 +13551,23 @@ export class Workshop extends DurableObject<Env> {
       }
       if (
         error instanceof DiscordError &&
-        error.code === MESSAGE_GONE &&
         post.message_id &&
+        (error.code === MESSAGE_GONE ||
+          (isForumPost(post) && closedPost(error))) &&
         kind.deletedTwice
       ) {
-        const core = { storage: this.ctx.storage };
+        const core = { storage: this.ctx.storage, env: this.env };
+        // A forum post that is locked, archived or gone is followed by a new one where the game is posted.
+        const home = isForumPost(post)
+          ? forumHome(core, post)
+          : post.channel_id;
         this.ctx.storage.transactionSync(() => {
           const again = !post.lost;
           this.ctx.storage.sql.exec(
             again
-              ? "UPDATE posts SET lost = 1, message_id = NULL, generation = generation + 1, published_revision = -1, sent_hash = NULL, attempts = 0, next_attempt = 0 WHERE id = ?"
-              : "UPDATE posts SET lost = lost + 1, active = 0, last_error = ? WHERE id = ?",
-            ...(again ? [post.id] : [POST_DELETED, post.id]),
+              ? "UPDATE posts SET lost = 1, channel_id = ?, message_id = NULL, generation = generation + 1, published_revision = -1, sent_hash = NULL, attempts = 0, next_attempt = 0 WHERE id = ?"
+              : "UPDATE posts SET lost = lost + 1, active = 0, last_error = ?, channel_id = ?, message_id = CASE WHEN message_id = channel_id THEN NULL ELSE message_id END WHERE id = ?",
+            ...(again ? [home, post.id] : [POST_DELETED, home, post.id]),
           );
           if (!again) kind.deletedTwice?.(core, post);
         });
@@ -13572,6 +13640,42 @@ export class Workshop extends DurableObject<Env> {
         );
       }
     }
+  }
+  /** Opens the forum post a new message starts; one whose answer was lost is found, not opened again. */
+  private async forumPost(
+    post: Post,
+    kind: PostKind,
+    tried: boolean,
+    message: object & { flags?: number },
+    file: Drawn["file"] | undefined,
+  ) {
+    const face = forumFace({ storage: this.ctx.storage }, kind, post);
+    const token = this.env.DISCORD_BOT_TOKEN;
+    const found = tried
+      ? await findPost(
+          token,
+          this.serverId(),
+          this.env.DISCORD_APPLICATION_ID,
+          post.channel_id,
+          face.name,
+        )
+      : null;
+    return (
+      found ??
+      openPost(this.ctx.storage, token, post.channel_id, face, message, file)
+    );
+  }
+  /** Brings a forum post's name and tags up to its game, after its ticket is. */
+  private async retitleGame(post: Post, kind: PostKind) {
+    if (!isForumPost(post) || !kind.face) return;
+    const face = kind.face({ storage: this.ctx.storage }, post);
+    if (face)
+      await retitle(
+        this.ctx.storage,
+        this.env.DISCORD_BOT_TOKEN,
+        post.channel_id,
+        face,
+      );
   }
   /** A game's post stopped or was sent: the game's Game Day revision moves with it, in the same step as the post's own write. */
   private touchGameOfPost(post: Pick<Post, "module" | "id">) {
