@@ -180,11 +180,7 @@ export function AddSheet({
       }
       refusal={own ? (atTime ? null : refused?.message) : event.refusal}
       busy={own ? write.isPending : event.busy}
-      disabled={
-        own
-          ? !online || !list.data || !!list.error || (!!twice && !entry.pick)
-          : event.disabled
-      }
+      disabled={own ? !online || !list.data || !!list.error : event.disabled}
       onClose={onClose}
     >
       <Form

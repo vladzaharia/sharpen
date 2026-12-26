@@ -90,7 +90,6 @@ function GameForm({
       action="Save"
       refusal={atTime ? null : op.error?.message}
       busy={op.pending}
-      disabled={!!twice && !now.pick}
       onClose={onClose}
     >
       <Form

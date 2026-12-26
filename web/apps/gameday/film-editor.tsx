@@ -174,6 +174,7 @@ export function FilmEditor({
   const [editing, setEditing] = useState<number>();
   const [asking, setAsking] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const link = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const skaters = game.kind === "scrimmage";
@@ -553,6 +554,8 @@ export function FilmEditor({
           <div className="gd-film-link">
             <Field label="Scrimmage report link">
               <input
+                ref={link}
+                required
                 type="url"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -562,8 +565,10 @@ export function FilmEditor({
             </Field>
             <Button
               aria-label="Import report"
-              disabled={!online || busy || !source.trim()}
-              onClick={() => void importLink()}
+              disabled={!online || busy}
+              onClick={() => {
+                if (link.current?.reportValidity()) void importLink();
+              }}
             >
               Import
             </Button>

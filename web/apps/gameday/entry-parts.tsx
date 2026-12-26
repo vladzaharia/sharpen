@@ -111,6 +111,7 @@ export function FoldSlab({
         options={twice.choices}
         value={value || null}
         onChange={onChange}
+        required
       />
     </div>
   );
