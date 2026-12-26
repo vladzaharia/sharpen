@@ -378,7 +378,8 @@ def process(
         pace = None
         if export_in is not None:
             film = sum(s.duration_ms for s in sources) / 1000
-            pace = Pace(time.monotonic() + export_in, maximum, film)
+            ranked = screening.frames.seconds if screening is not None else 0
+            pace = Pace(time.monotonic() + export_in, maximum, film, ranked=ranked)
         report, proposals = collect(
             sources,
             colors,

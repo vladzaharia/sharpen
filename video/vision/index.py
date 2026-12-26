@@ -183,6 +183,8 @@ def collect(
     reading = numbers.reader()
     film = sum(s.duration_ms for s in sources) / 1000
     looked = 0.0
+    # The cameras the time ran out on: the rink's before others, seen up to when.
+    unseen: list[tuple[bool, int]] = []
     if pace is not None:
         rink = next((s for s in sources if s.angle == "rink" and s.panorama), None)
         pace.start(
@@ -231,6 +233,9 @@ def collect(
             hook["searched"] = searched
         scanned, marks = _index(src, detector, colors, candidates, ranges, observer, **hook)
         looked += src.duration_ms / 1000
+        if pace is not None and pace.cut:
+            seen_to = ranges[-1][1] if ranges else src.offset_ms * 1000
+            unseen.append((src.angle != "rink", seen_to))
         if not scanned:
             continue
         if len(sources) > 1:
@@ -254,6 +259,6 @@ def collect(
     report = _coverage_us(spans, full, count)
     if pace is not None:
         report["sampleHz"] = pace.rate  # Where the search ended up.
-        if pace.cut:
-            report["cut"] = True
+        if unseen:
+            report["cut"] = min(unseen)[1] / US
     return report, proposals

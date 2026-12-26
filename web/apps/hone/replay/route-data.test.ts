@@ -19,6 +19,7 @@ import {
   closestSample,
   density,
   nearest,
+  observed,
   positionAt,
   rinkPosition,
   routeData,
@@ -299,20 +300,29 @@ describe("the skate line at the replay clock", () => {
     const p = dot(1_123_456);
     const rows: MotionPoint[] = [
       p,
-      [1_423_456, 7, null, null, 1, 1],
-      dot(1_523_456),
+      [1_523_456, 7, null, null, 1, 1],
+      dot(1_623_456),
     ];
     expect(beforeAt([], 0)).toBe(-1);
     expect(beforeAt(rows, 1_123_455)).toBe(-1);
     expect(beforeAt(rows, 1_123_456)).toBe(0);
-    expect(beforeAt(rows, 1_523_457)).toBe(2);
+    expect(beforeAt(rows, 1_623_457)).toBe(2);
     expect(positionAt(rows, 1.123456)).toBe(p);
-    expect(positionAt(rows, 1.373455)).toBe(p);
-    for (const t of [1.123455, 1.373456, 1.423456, 1.523455]) {
+    expect(positionAt(rows, 1.423455)).toBe(p);
+    for (const t of [1.123455, 1.423456, 1.523456, 1.623455]) {
       expect(positionAt(rows, t)).toBeUndefined();
       expect(skatePath(rows, t)).toEqual([]);
     }
-    expect(skatePath(rows, 1.523456)).toEqual([rows[2]]);
+    expect(skatePath(rows, 1.623456)).toEqual([rows[2]]);
+  });
+
+  it("stands until the next look at 3.75 looks a second", () => {
+    const rows = [dot(0), dot(266_933, 5)];
+    for (const t of [0.26, 0.266932]) {
+      expect(positionAt(rows, t)).toBe(rows[0]);
+      expect(observed(rows, t)).toBe(rows[0]);
+      expect(skatePath(rows, t)).toEqual([rows[0]]);
+    }
   });
 
   it("keeps at most the last six seconds based on elapsed time, including the exact boundary", () => {
@@ -352,7 +362,7 @@ describe("the skate line at the replay clock", () => {
 describe("coaching on a selected jersey", () => {
   it("pins the decision to a recent measured position of the exact personal print only", () => {
     const p = dot(1_000_000);
-    const rows: MotionPoint[] = [p, [1_300_000, 7, null, null, 1, 0]];
+    const rows: MotionPoint[] = [p, [1_350_000, 7, null, null, 1, 0]];
     const personal = cue("decision", 1.05);
     const events = log(
       personal,
@@ -363,8 +373,8 @@ describe("coaching on a selected jersey", () => {
       cue("no print", 1, { print: undefined }),
       cue("team", 1, { scope: "Team" }),
       cue("early", 0.999999),
-      cue("stale", 1.25),
-      cue("unlocated", 1.3),
+      cue("stale", 1.3),
+      cue("unlocated", 1.35),
     );
     const data = routeData(rows, undefined, events, lightBlue);
     expect(data.decisions).toEqual([{ dot: p, j: personal }]);

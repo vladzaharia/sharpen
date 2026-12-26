@@ -440,6 +440,15 @@ class ShiftsTest(unittest.TestCase):
         made, rows = drawn.solve()
         self.assertEqual(carry(None, made, rows).whole(2), 17)
 
+    def test_nobody_is_led_on_into_film_that_was_not_seen(self):
+        """The search ran out of time with one out in open ice."""
+        drawn = Drawn()
+        drawn.path(1, "a", 30, line((60, 0), (60, 60), 40) + line((60, 60), (110, 60), 199))
+        looks, places, paths = drawn.record()
+        looks = [(at, spots if at < 27 else None) for at, spots in looks]
+        made, _ = solver.shifts(looks, places, paths, {}, LENGTH, WIDTH)
+        self.assertEqual([(s["on"], s["off"]) for s in made], [(30, 268)])
+
     def test_a_look_seldom_shows_another_number_than_the_skater_wears(self):
         """One goes off at the door and another comes on: not one skater, read wrong once."""
         drawn = Drawn()

@@ -434,6 +434,8 @@ describe("Hone+ video admission", () => {
       begin(q.jobId);
       const part = complete(q, undefined, 100);
       part.result.offered = 384;
+      // The second the search's time ran out at, kept for the job's summary.
+      Object.assign(part.result.coverage, { cut: 900 });
       for (const offered of [100, 385])
         expect(() =>
           update(q.jobId, { ...part, result: { ...part.result, offered } }),
@@ -442,7 +444,11 @@ describe("Hone+ video admission", () => {
       for (let i = 0; i < 2; i++)
         expect(update(q.jobId, part).state).toBe("complete");
       expect(videoJobs(sql, "t")).toMatchObject([
-        { state: "complete", partial: true, coverage: { offered: 384 } },
+        {
+          state: "complete",
+          partial: true,
+          coverage: { offered: 384, cut: 900 },
+        },
       ]);
       // 100 of 384 plays for 15 credits.
       expect(creditBalance(sql, team, now)).toMatchObject({

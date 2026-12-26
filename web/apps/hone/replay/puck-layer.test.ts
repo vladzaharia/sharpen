@@ -61,6 +61,16 @@ describe("measured puck spots", () => {
     expect(dots(2.5, 2_300_000)).toEqual([]);
   });
 
+  it("keeps the spot until the next look at 3.75 looks a second", () => {
+    const slow = [
+      path(0).map(([, ...dot], i): ReplayPuckPoint => [266_933 * i, ...dot]),
+    ];
+    const newest = (time: number) => measuredPuck(slow, time, 266_933);
+    expect(newest(0.533865)).toHaveLength(2);
+    expect(measuredPuck(slow, 1.33, 1_067_732)).toHaveLength(4);
+    expect(measuredPuck(slow, 1.338, 1_067_732)).toEqual([]);
+  });
+
   it("refuses missing, stale or contradictory picture clocks before projection", () => {
     const us = Math.round(at * 1e6);
     for (const observed of [undefined, us - 1, us + 1, us - 200_000, NaN])

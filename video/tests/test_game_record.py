@@ -252,6 +252,17 @@ class JobRecordTests(Offline):
                 self.assertLessEqual(passed[0], most)
                 self.assertGreaterEqual(left[0], min(195, window - 150 - 5))
 
+    def test_a_window_with_little_room_ends_the_search_for_the_review(self) -> None:
+        # 150 s for delivery leaves 250: the search and clips end 195 s before that.
+        self.clock()
+        real = job_module.vision.process
+        with (
+            patch("processor.job.vision.process", wraps=real) as search,
+            self.service() as api,
+        ):
+            self.reviewed(api, archiveFirst=True, windowSeconds=400)
+        self.assertLessEqual(search.call_args.kwargs["export_in"], 400 - 150 - 195)
+
     def test_the_screening_keeps_the_time_of_the_record_back(self) -> None:
         game = request()
         seconds = game["endsAt"] - game["startsAt"]

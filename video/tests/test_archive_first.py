@@ -410,7 +410,8 @@ class ArchiveFirstTests(Offline):
                 result = self.upload(api, job, film)
                 # The review goes ahead with what was seen, and says so.
                 self.assertEqual(result["state"], "complete", result)
-                self.assertIs(result["coverage"]["cut"], True)
+                seen_to = result["coverage"]["intervals"][-1]["end"]
+                self.assertEqual(result["coverage"]["cut"], seen_to)
 
     def test_exactly_one_pair_fits_then_retains_both_recorded_intervals(self) -> None:
         job = request(
