@@ -1,6 +1,7 @@
 import { ButtonBuilder } from "@discordjs/builders";
 import { lockerRoomName } from "../../copy";
 import { gameRinkPath, rinkGuideFor } from "../../core/rink-guides";
+import { press } from "../../discord/parts";
 import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import { isSnowflake, type MessageRows } from "../../protocol";
@@ -79,12 +80,6 @@ export function roomButtons(
         .toJSON(),
     );
   if (rinkGuideFor(game.rink))
-    buttons.push(
-      new ButtonBuilder()
-        .setStyle(5)
-        .setLabel("Rink guide")
-        .setURL(webUrl(gameRinkPath(game.id), guild))
-        .toJSON(),
-    );
+    buttons.push(press("guide", webUrl(gameRinkPath(game.id), guild)));
   return buttons;
 }

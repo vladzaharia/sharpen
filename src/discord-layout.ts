@@ -59,11 +59,13 @@ export function webUrl(path: string, guildId = web.guildId) {
 /** Open Sharpen on one Player app page, for the person who pressed. It names the server and nothing personal; none outside a server. */
 function playerLink(path: string, guildId = web.guildId) {
   if (!isSnowflake(guildId)) return undefined;
-  return new ButtonBuilder()
+  const button = new ButtonBuilder()
     .setStyle(5)
     .setLabel(OPEN_SHARPEN)
     .setURL(webUrl(path, guildId))
     .toJSON();
+  const emoji = componentEmoji("sharpen");
+  return chosenEmoji({ ...button, ...(emoji && { emoji }) }, "sharpen");
 }
 // Read when a link is built: the registry and this file import each other.
 const playerRoute = () => APPS.find((app) => app.id === "player")?.route ?? "";
@@ -136,6 +138,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "drop-maybe",
     "games",
     "out-other",
+    "next-out",
   ]),
   ...anyOf("answer_late", ["late"]),
   ...anyOf("cancel", [
@@ -147,18 +150,27 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "train-ice-cancel",
     "group-ice-cancel",
   ]),
-  ...anyOf("calendar", ["calendar"]),
   ...anyOf("request", ["train-ice-run", "group-ice-run"]),
   ...anyOf("next", ["train-ice-ask", "group-ice-ask"]),
   ...anyOf("back", ["train-ice-back", "group-ice-back"]),
-  ...anyOf("undo", ["all-undo", "sub-undo", "handover-undo", "handover-back"]),
+  ...anyOf("undo", [
+    "all-undo",
+    "away-undo",
+    "cap-undo",
+    "handover-back",
+    "handover-undo",
+    "sub-undo",
+    "takeback",
+    "train-away-undo",
+  ]),
   ...anyOf("note", ["note"]),
   ...anyOf("reminder", ["reminders", "nudge"]),
   ...anyOf("game_manage", ["game"]),
   ...anyOf("people", ["answers"]),
   ...anyOf("game_day", ["gameday"]),
   ...anyOf("locker", ["rink-room", "share-room"]),
-  ...anyOf("game", ["card", "my-games"]),
+  ...anyOf("game", ["card"]),
+  ...anyOf("positions", ["ranks"]),
   ...anyOf("lineup_rebuild", ["rebuild", "rebuild-confirm"]),
   ...anyOf("roster_spare", ["add-spare"]),
   ...anyOf("roster_sub", [
@@ -254,11 +266,6 @@ export const linkEmoji = (url: string): EmojiName | undefined => {
   } catch {
     return undefined;
   }
-  if (
-    /^\/apps\/player\/games\/[^/]+$/.test(internalPath(parsed)) &&
-    parsed.searchParams.get("tab") === "rink"
-  )
-    return "rink";
   // A link to one message is a link to a game's ticket, not to a server.
   if (parsed.hostname === "discord.com")
     return /^\/channels\/\d+\/\d+\/\d+$/.test(parsed.pathname)
@@ -419,11 +426,17 @@ export function messageRows(rows: MessageRows): MessageRows {
         button = emoji ? { ...plain, emoji } : plain;
       } else if (button.style === 5) {
         const emoji = componentEmoji(
-          CHOSEN.get(component) ?? linkEmoji(button.url ?? ""),
+          NO_EMOJI.has(component)
+            ? undefined
+            : (CHOSEN.get(component) ?? linkEmoji(button.url ?? "")),
         );
         const { emoji: _, ...plain } = button;
         button = emoji ? { ...plain, emoji } : plain;
       }
+      // Rows may be put together twice: what the builder chose goes with the button.
+      const chosen = CHOSEN.get(component);
+      if (chosen) chosenEmoji(button, chosen);
+      if (NO_EMOJI.has(component)) withoutEmoji(button);
       if (button.style === 5 || id === "profile:activity") links.push(button);
       else buttons.push(button);
     }

@@ -1,9 +1,4 @@
-import {
-  CAL_UNREADABLE,
-  GAME_DAY,
-  LEAGUE_UNREADABLE,
-  SYNC_STOPPED,
-} from "../../copy";
+import { CAL_UNREADABLE, LEAGUE_UNREADABLE, SYNC_STOPPED } from "../../copy";
 import {
   clock,
   dayAndTime,
@@ -14,7 +9,14 @@ import {
 import type { Core, Post, PostKind } from "../../core/module";
 import { gameRinkPath } from "../../core/rink-guides";
 import { resolveChannel } from "../../core/slots";
-import { alert, name, press, rowsOfFour, sentence } from "../../discord/parts";
+import {
+  ACTIONS,
+  alert,
+  name,
+  press,
+  rowsOfFour,
+  sentence,
+} from "../../discord/parts";
 import { webUrl } from "../../discord-layout";
 import type { Message, MessageRows } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
@@ -173,7 +175,7 @@ type TeamRow = {
 const gameDay = () => ({
   type: 2 as const,
   style: 5 as const,
-  label: GAME_DAY,
+  label: ACTIONS.rally[0],
   url: webUrl("/apps/gameday"),
 });
 

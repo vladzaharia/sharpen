@@ -48,7 +48,7 @@ export function joinMessage(core: Core, id: string) {
     note: answer?.by
       ? `${JOIN_ENDED[row.state]}. ${name(answer.by)} answered ${clock(answer.at ?? 0, settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE)}`
       : JOIN_ENDED[row.state],
-    buttons: [press("rally", webUrl("/gameday"))],
+    buttons: [press("rally", webUrl("/apps/gameday"))],
   });
 }
 

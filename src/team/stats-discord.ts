@@ -6,7 +6,6 @@ import {
   LEADERS_EMPTY,
   LEADERS_SHOWN,
   MY_STATS,
-  OPEN_SHARPEN,
   PLAYER_STATS,
 } from "../copy";
 import { dayLabel, monthDay } from "../core/game-clock";
@@ -35,7 +34,7 @@ import {
 } from "../discord/views/private";
 import { escapeMarkdown, playerGameLink } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import { textEmoji } from "../emojis";
+import { componentEmoji, textEmoji } from "../emojis";
 import { namesOf, numberOf } from "../people/facts";
 import { besides, pictured } from "../pictures/attach";
 import { teamClub } from "../pictures/club";
@@ -85,7 +84,11 @@ const statsButton = (label: string, customId: string) =>
     .setLabel(label)
     .setCustomId(customId)
     .toJSON();
-export const myStatsButton = () => statsButton(MY_STATS, "tm:me:-:stats");
+export const myStatsButton = () => {
+  const button = statsButton(MY_STATS, "tm:me:-:stats");
+  const emoji = componentEmoji("stats");
+  return { ...button, ...(emoji && { emoji }) };
+};
 export const leadersButton = () => statsButton(LEADERS, "tm:me:-:leaders");
 /** Another player's stats from their profile, private to whoever presses it. */
 export const playerStatsButton = (personId: string) =>
@@ -894,9 +897,7 @@ export function gameStatsHandler(context: TeamContext) {
   const buttons = [
     press("mine", `tm:game:${game.id}:my-stats`),
     ...myGamesRow().components,
-    ...(open && "url" in open
-      ? [press("open", open.url, { label: OPEN_SHARPEN })]
-      : []),
+    ...(open && "url" in open ? [press("opensharpen", open.url)] : []),
   ] as unknown as Buttons;
   const sheet = storedSheet(sql, game);
   const all = [...(sheet?.players.values() ?? [])];

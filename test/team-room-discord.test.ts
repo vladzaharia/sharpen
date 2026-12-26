@@ -10,12 +10,8 @@ import {
 } from "vitest";
 import { enqueueNotice } from "../src/core/delivery";
 import { gameRinkPath } from "../src/core/rink-guides";
-import {
-  COMPONENTS_V2,
-  linkEmoji,
-  messageSize,
-  webUrl,
-} from "../src/discord-layout";
+import { COMPONENTS_V2, messageSize, webUrl } from "../src/discord-layout";
+import { componentEmoji } from "../src/emojis";
 import type { Interaction, Message } from "../src/protocol";
 import type { Actor } from "../src/settings";
 import { type CardGame, GAME_SQL } from "../src/team/card";
@@ -176,9 +172,12 @@ describe("Locker room access in Discord", () => {
     expect(new URL(url).searchParams.get("tab")).toBe("rink");
     expect(new URL(url).searchParams.get("guild")).toBe(guildId);
     expect(view.controls).toContainEqual(
-      expect.objectContaining({ label: "Rink guide", url }),
+      expect.objectContaining({
+        label: "Rink guide",
+        url,
+        emoji: componentEmoji("rink"),
+      }),
     );
-    expect(linkEmoji(url)).toBe("rink");
     const first = await compose();
     expect(first.components[0].content).toContain("Check the screens");
     const request = submit(player, first, " 12 ");

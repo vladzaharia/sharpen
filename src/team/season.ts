@@ -3,7 +3,7 @@ import type { Access } from "../core/access";
 import { dayLabel } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { teamLogoPath } from "../core/team-logos";
-import { cut, rowsOfFour, sentence } from "../discord/parts";
+import { cut, press, rowsOfFour, sentence } from "../discord/parts";
 import { webUrl } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -809,12 +809,7 @@ export function seasonAlertMessage(
       {
         type: 1,
         components: [
-          {
-            type: 2,
-            style: 5,
-            label: row.started_at === null ? "Set up season" : "Open season",
-            url,
-          },
+          press(row.started_at === null ? "setupseason" : "openseason", url),
         ],
       },
     ]),

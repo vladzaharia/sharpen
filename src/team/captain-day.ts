@@ -584,7 +584,7 @@ function question(
   const to = (action: string, ref: string) =>
     dmId(guildId, `${row.id}-${ref}`, action);
   const link = webUrl(gameRinkPath(game.id), guildId);
-  const open = press("open", webUrl("/", guildId), { label: "Open Sharpen" });
+  const open = press("opensharpen", webUrl("/", guildId));
   const items: Item[] = [];
   const done = (say: string) => ({
     message: sentence({
@@ -973,7 +973,7 @@ function view(core: Core, row: Row, now: number) {
     ...(lined ? [] : waiting.slice(0, 2).map(stop)),
     // Not twice: a line may be the way to the lineup itself.
     items.some((item) => item.label === "Lineup")
-      ? press("open", webUrl("/", guildId), { label: "Open Sharpen" })
+      ? press("opensharpen", webUrl("/", guildId))
       : press("lines", link(game)),
   ] as unknown as Buttons;
   const said = [
@@ -1370,7 +1370,7 @@ const privately = (say: string) => ({
   data: only(
     sentence({
       say,
-      buttons: [press("open", webUrl("/"), { label: "Open Sharpen" })],
+      buttons: [press("opensharpen", webUrl("/"))],
     }),
   ),
 });

@@ -23,9 +23,9 @@ import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { fitted, rowsOfFour, sentence, text } from "../discord/parts";
 import { says } from "../discord/refusals";
-import { escapeMarkdown } from "../discord-layout";
+import { actionEmoji, escapeMarkdown } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import { positionEmoji, textEmoji } from "../emojis";
+import { componentEmoji, positionEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import { changeBlock } from "./blocks";
@@ -157,8 +157,17 @@ const noDirect = (sql: Sql, personId: string) =>
     ? ` ${textEmoji("dm_blocked")} no DMs`
     : "";
 
-const button = (customId: string, label: string, style: 1 | 2 = 2) =>
-  ({ type: 2, style, label, custom_id: customId }) as const;
+const button = (customId: string, label: string, style: 1 | 2 = 2) => {
+  const icon = actionEmoji(customId);
+  const emoji = icon && componentEmoji(icon);
+  return {
+    type: 2 as const,
+    style,
+    label,
+    custom_id: customId,
+    ...(emoji && { emoji }),
+  };
+};
 const gameId = (id: string, action: string, arg?: string) =>
   `tm:game:${id}:${action}${arg ? `:${arg}` : ""}`;
 

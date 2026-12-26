@@ -18,6 +18,7 @@ import {
   JOIN_DECLINE,
   JOIN_TAKE_BACK,
   REVIEWS,
+  SHEET_WORDS,
   WORKOUT_LOG,
 } from "../copy";
 import {
@@ -96,7 +97,11 @@ export const LINK: Partial<Record<Action, EmojiName | false>> = {
   site: "venue",
   guide: "rink",
   session: "blade",
-  moveplayers: "positions",
+  moveplayers: false,
+  setupseason: false,
+  openseason: false,
+  sheet: false,
+  opensharpen: "sharpen",
   therule: "rules",
   report: false,
   finish: false,
@@ -116,7 +121,10 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   again: "sync",
   back: "back",
   next: false,
-  calendar: "calendar",
+  calendar: false,
+  drop: "answer_out",
+  undo: "undo",
+  takeback: "undo",
   leavelist: "waitlist",
   mine: "stats",
   lines: false,
@@ -151,7 +159,6 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   appealsent: "appeal",
   ownappeal: "appeal",
   teammates: false,
-  takeback: false,
 };
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
@@ -365,6 +372,9 @@ export const ACTIONS = {
   teammates: ["Ask to join", "main"],
   takeback: [JOIN_TAKE_BACK, "plain"],
   opensharpen: ["Open Sharpen", "plain"],
+  setupseason: ["Set up season", "plain"],
+  openseason: ["Open season", "plain"],
+  sheet: [SHEET_WORDS.open, "plain"],
   findgoalie: ["Ask for a goalie", "main"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
@@ -397,7 +407,7 @@ export function press(
 ): Button {
   const words = cut(label ?? ACTIONS[action][0], 80);
   if (to.startsWith("https://")) {
-    const chosen = LINK[action] ?? (PRESS[action] || undefined);
+    const chosen = LINK[action] ?? PRESS[action];
     const name = chosen ?? linkEmoji(to);
     const emoji = name && componentEmoji(name);
     const link: Button = {
@@ -407,6 +417,7 @@ export function press(
       url: to,
       ...(emoji && { emoji }),
     };
+    if (chosen === false) return withoutEmoji(link);
     return chosen ? chosenEmoji(link, chosen) : link;
   }
   const icon = PLAIN.has(action)

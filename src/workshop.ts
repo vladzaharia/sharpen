@@ -36,7 +36,6 @@ import {
   counted,
   EDITOR_REFUSED,
   EQUIPMENT_ON_DASHBOARD,
-  GAME_DAY,
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
   JOIN_ASK_REFUSAL,
@@ -284,6 +283,7 @@ import {
 } from "./discord/held";
 import { todaysInteraction } from "./discord/old-ids";
 import {
+  ACTIONS,
   type Buttons,
   name,
   only,
@@ -1003,7 +1003,9 @@ export function errorControls(
           {
             type: 2 as const,
             style: 5 as const,
-            label: manager ? (leagueLink?.label ?? OPEN_LEAGUE) : GAME_DAY,
+            label: manager
+              ? (leagueLink?.label ?? OPEN_LEAGUE)
+              : ACTIONS.rally[0],
             url: manager
               ? (leagueLink?.url ?? webUrl("/league"))
               : webUrl("/apps/gameday"),

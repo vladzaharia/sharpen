@@ -4,6 +4,7 @@ import { teamLogoPath } from "../core/team-logos";
 import type { Thumb } from "../discord/parts";
 import { escapeMarkdown, webUrl } from "../discord-layout";
 import {
+  componentEmoji,
   jerseyEmoji,
   lineEmoji,
   pairEmoji,
@@ -323,7 +324,13 @@ export function lineupRowFor(
 export const positionsRow = (): MessageRows[number] => ({
   type: 1,
   components: [
-    { type: 2, style: 2, label: "Positions", custom_id: "tm:me:-:ranks" },
+    {
+      type: 2,
+      style: 2,
+      label: "Positions",
+      custom_id: "tm:me:-:ranks",
+      emoji: componentEmoji("positions"),
+    },
   ],
 });
 

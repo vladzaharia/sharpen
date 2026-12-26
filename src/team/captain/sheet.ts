@@ -144,9 +144,7 @@ export function sheetQuestion(
         press("keep", id(`sheet-keep:${shown}`), {
           label: SHEET_WORDS.keep,
         }),
-        press("open", webUrl(`/apps/gameday/${game.id}`), {
-          label: SHEET_WORDS.open,
-        }),
+        press("sheet", webUrl(`/apps/gameday/${game.id}`)),
       ],
     ],
   });

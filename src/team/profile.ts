@@ -10,7 +10,7 @@ import {
 import { dayAndTime } from "../core/game-clock";
 import type { Core, ProfileSection } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
-import { positionEmoji, textEmoji } from "../emojis";
+import { componentEmoji, positionEmoji, textEmoji } from "../emojis";
 import { teamClub } from "../pictures/club";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { appealButton } from "./appeal-discord";
@@ -58,6 +58,7 @@ export const positionsButton = (customId = "tm:me:-:ranks") => ({
   style: 2 as const,
   label: "Positions",
   custom_id: customId,
+  emoji: componentEmoji("positions"),
 });
 
 /** Whether the player's DMs are blocked: a send failed with a 403 and no Test DM has cleared it. */

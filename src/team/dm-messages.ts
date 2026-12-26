@@ -28,14 +28,13 @@ import {
   type Thumb,
   ticket,
 } from "../discord/parts";
-import { escapeMarkdown, keepOrder, webUrl } from "../discord-layout";
 import {
-  componentEmoji,
-  type EmojiName,
-  lineEmoji,
-  pairEmoji,
-  textEmoji,
-} from "../emojis";
+  escapeMarkdown,
+  keepOrder,
+  webUrl,
+  withoutEmoji,
+} from "../discord-layout";
+import { type EmojiName, lineEmoji, pairEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { pictured } from "../pictures/attach";
 import { PICTURE_FILE, type PictureSpec } from "../pictures/spec";
@@ -80,13 +79,12 @@ const cardLink = (url: string | undefined): MessageRows =>
         {
           type: 1,
           components: [
-            {
+            withoutEmoji({
               type: 2,
               style: 5,
               label: "Open the game",
               url,
-              emoji: componentEmoji("game"),
-            },
+            }),
           ],
         },
       ]

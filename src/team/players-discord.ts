@@ -77,8 +77,7 @@ const who = (row: Suggested) =>
   [name(row.name), row.roster_number && `number ${row.roster_number}`]
     .filter(Boolean)
     .join(", ");
-const openSharpen = () =>
-  row([press("open", webUrl("/"), { label: "Open Sharpen" })]);
+const openSharpen = () => row([press("opensharpen", webUrl("/"))]);
 
 /**
  * Is this you? (design 12): sent once per person, with the first few suggestions that appear for them.
