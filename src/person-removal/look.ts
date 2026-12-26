@@ -8,7 +8,7 @@ import {
 import { effectiveRank, type RankRoles } from "../team/ranks";
 import { type Person, personOf, tablesOf } from "./ids";
 import { KINDS, type Kind, PLACES, type Role, rolesOf } from "./places";
-import { proofOf, searchStore, type Text } from "./proof";
+import { ownWords, proofOf, searchStore, type Text } from "./proof";
 
 type Store = Pick<DurableObjectStorage, "sql" | "kv">;
 type Sql = DurableObjectStorage["sql"];
@@ -99,12 +99,14 @@ export function lookAt(
     // Film is counted below, with the clips that only they kept.
     if (!place || place.kind === "film") continue;
     const role = new Map(rolesOf(place));
-    for (const { hits } of search.rows(table))
+    for (const { hits, values } of search.rows(table))
       if (
         hits.some(
           ({ column, what }) =>
             COUNTED.includes(role.get(column) ?? "plain") &&
-            (what !== "name" || !search.namesake),
+            what !== "user name" &&
+            (what !== "name" ||
+              search.whose(ownWords(values, role)) === "theirs"),
         )
       )
         add(place.kind, 1);

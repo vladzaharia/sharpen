@@ -121,7 +121,6 @@ it("finds an id in every column of every table, and a name wherever it has to be
       .filter((each) => each.what === what)
       .map((each) => `${each.table}.${each.column}`)
       .sort();
-  expect(at("id", found.left)).toEqual([...all].sort());
   const having = (...roles: string[]) =>
     Object.entries(PLACES)
       .flatMap(([table, place]) =>
@@ -130,7 +129,12 @@ it("finds an id in every column of every table, and a name wherever it has to be
           .map(([column]) => `${table}.${column}`),
       )
       .sort();
-  expect(at("name", found.texts)).toEqual(having("words"));
+  const written = having("words");
+  expect(at("id", found.texts)).toEqual(written);
+  expect(at("id", found.left)).toEqual(
+    all.filter((column) => !written.includes(column)).sort(),
+  );
+  expect(at("name", found.texts)).toEqual(written);
   const allowed = having("words", "league", "stays");
   expect(at("name", found.left)).toEqual(
     all.filter((column) => !allowed.includes(column)).sort(),
@@ -206,18 +210,19 @@ it("finds the rows for each of those spellings in the store too", async () => {
       "INSERT INTO later (body) VALUES (?)",
       new TextEncoder().encode("\u0001 Zoé Roy").buffer,
     );
-    const { left } = proofOf(storage, known(sql, "them", ["zoeroy"]));
-    expect(
-      left
+    const { left, texts } = proofOf(storage, known(sql, "them", ["zoeroy"]));
+    const later = (list: typeof left) =>
+      list
         .filter((each) => each.table === "later")
-        .map((each) => `${each.row.id} ${each.what}`),
-    ).toEqual([
-      ...written.map(
-        (_, at) =>
-          `${at + 1} ${at === 5 ? "user name" : at > 5 ? "phone" : "name"}`,
+        .map((each) => `${each.row.id} ${each.what}`);
+    expect(later(left)).toEqual([
+      ...written.flatMap((_, at) =>
+        at === 5 ? [] : [`${at + 1} ${at > 5 ? "phone" : "name"}`],
       ),
       "15 name",
     ]);
+    // A user name can be an ordinary word: it is listed and stops nothing.
+    expect(later(texts)).toEqual(["6 user name"]);
   });
 });
 
@@ -231,20 +236,30 @@ it("does not take somebody with a longer name for them", async () => {
   });
 });
 
-it("leaves a name that two people have to the operator, and an id never", async () => {
+it("tells two people with one name apart by the ids beside it, and lists the rest with the other's name", async () => {
   await store((storage) => {
     club(storage, "Shane", "Shane");
     const { sql } = storage;
     sql.exec("INSERT INTO mutations (id,result) VALUES ('a','For Shane')");
     sql.exec("INSERT INTO mutations (id,result) VALUES ('b',?)", ACCOUNT);
+    for (const [id, who] of [
+      ["c", OTHER],
+      ["d", ACCOUNT],
+    ])
+      sql.exec(
+        "INSERT INTO mutations (id,result) VALUES (?,?)",
+        id,
+        JSON.stringify({ user: who, name: "Shane" }),
+      );
     storage.kv.put("later", ["Shane"]);
     const { left, texts } = proofOf(storage, known(sql));
     const receipts = (list: typeof left) =>
       list
         .filter((each) => each.table === "mutations")
         .map((each) => each.row.id);
-    expect(receipts(left)).toEqual(["b"]);
+    expect(receipts(left)).toEqual(["b", "d", "d"]);
     expect(receipts(texts)).toEqual(["a"]);
+    expect(texts.map((each) => each.other)).toEqual(["Shane", "Shane"]);
     expect(texts.map((each) => each.column)).toContain("later");
   });
 });
@@ -280,7 +295,7 @@ it("tells what others wrote from what was written about them", async () => {
       list
         .filter((each) => each.table === table)
         .map((each) => each.row.id ?? each.row.game_ref);
-    expect(of(left, "sessions").sort()).toEqual(["both", "had", "told"]);
+    expect(of(left, "sessions").sort()).toEqual(["both", "had"]);
     expect(of(left, "game_goals")).toEqual(["2"]);
     expect(texts).toEqual([
       {
@@ -296,6 +311,14 @@ it("tells what others wrote from what was written about them", async () => {
         column: "config",
         row: { id: "said" },
         what: "name",
+        team: "",
+        at: 7_000,
+      },
+      {
+        table: "sessions",
+        column: "config",
+        row: { id: "told" },
+        what: "id",
         team: "",
         at: 7_000,
       },
