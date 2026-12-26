@@ -137,7 +137,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    height: var(--control, 44px);
+    height: var(--control-height);
     padding: 0 14px;
     border: 0;
     background: var(--black);
