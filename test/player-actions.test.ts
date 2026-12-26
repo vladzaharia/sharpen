@@ -36,7 +36,7 @@ import { applyRinkGames } from "../src/team/rink/apply";
 import { applyRinkEvents } from "../src/team/rink/events";
 import { reportRoom, scheduleRoom, teamRoom } from "../src/team/rink/room";
 import { saveGameSettings } from "../src/team/settings";
-import { waitingFor } from "../src/team/waitlist";
+import { settleSeats, waitingFor } from "../src/team/waitlist";
 import {
   admin,
   channelId,
@@ -1520,10 +1520,11 @@ describe("player actions", () => {
           "Answers closed",
         );
     });
-    it("preserves a waiting player's delay on promotion, then clears it on withdrawal", async () => {
+    /** The player waits behind a full bench, ten minutes late, when the place is lost on the day. */
+    const waitingLate = async (holder: Name) => {
       const id = await gameDay();
       await inServer((sql) => saveGameSettings(sql, "t1", { max_skaters: 1 }));
-      await act("captain", { action: "answer", gameId: id, status: "in" });
+      await act(holder, { action: "answer", gameId: id, status: "in" });
       expect(
         await act("player", {
           action: "answer",
@@ -1534,7 +1535,11 @@ describe("player actions", () => {
       ).toMatchObject({ result: { answer: { waitlisted: 1 } } });
       expect((await detail(id)).game.waitlist).toMatchObject({ place: 1 });
       await act("player", { action: "running-late", gameId: id, minutes: 10 });
-      await act("captain", { action: "answer", gameId: id, status: "out" });
+      await act(holder, { action: "answer", gameId: id, status: "out" });
+      return id;
+    };
+    /** In with the same delay, which a withdrawal clears. */
+    const keptUntilOut = async (id: string) => {
       const promoted = (await detail(id)).game;
       expect(promoted).toMatchObject({
         waitlist: null,
@@ -1550,6 +1555,32 @@ describe("player actions", () => {
         waitlist: null,
         mine: { status: "out", runningLate: null },
       });
+    };
+
+    it("preserves a waiting player's delay when the Captain moves them in, then clears it on withdrawal", async () => {
+      const id = await waitingLate("captain");
+      expect((await detail(id)).game).toMatchObject({
+        waitlist: { place: 1 },
+        mine: { status: "in", runningLate: { minutes: 10 } },
+      });
+      expect(
+        await workshop().gamedayBenchAction(actor("captain"), {
+          requestId: crypto.randomUUID(),
+          team: "t1",
+          game: id,
+          action: "move-in",
+          personId: "player",
+        }),
+      ).toMatchObject({ result: { saved: true, changed: true } });
+      await keptUntilOut(id);
+    });
+
+    it("preserves it too where the team has nobody to ask and the place fills by itself", async () => {
+      const id = await waitingLate("other");
+      await inServer((sql) =>
+        settleSeats(sql, id, Math.floor(Date.now() / 1000), true),
+      );
+      await keptUntilOut(id);
     });
   });
 

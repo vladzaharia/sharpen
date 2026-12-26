@@ -1,5 +1,6 @@
 import { ANSWERS_CLOSED, CA_ONLY, SEAT } from "../copy";
 import { enqueueNotice } from "../core/delivery";
+import { gameDateTime } from "../core/game-clock";
 import { InputError } from "../errors";
 import { noMentions } from "../protocol";
 import { type Answerer, answersOpen, seated } from "./availability";
@@ -42,6 +43,7 @@ type Game = {
   starts_at: number;
   status: string;
   archived_at: number | null;
+  time_zone: string;
 };
 type HeldRow = {
   person_id: string;
@@ -54,7 +56,7 @@ type HeldRow = {
 function findGame(sql: Sql, gameId: string): Game {
   const game = sql
     .exec<Game>(
-      "SELECT id, team_id, starts_at, status, archived_at FROM games WHERE id = ?",
+      "SELECT id, team_id, starts_at, status, archived_at, time_zone FROM games WHERE id = ?",
       gameId,
     )
     .toArray()[0];
@@ -300,15 +302,47 @@ function moveUp(sql: Sql, game: Game, row: HeldRow, now: number): SeatMove {
 }
 
 /**
- * While answers are open, each seat under its maximum (or with none) moves its first waiting
- * player up, goalies first. In the caller's transaction; a second run changes nothing.
+ * The skater who was in and said Out on the day of the game, the newest first. On that day nobody
+ * on the skaters' waitlist is put in unasked: the Captain is asked.
  */
-export function settleSeats(sql: Sql, gameId: string, now: number): SeatMove[] {
+export function droppedSkater(
+  sql: Sql,
+  game: { id: string; team_id: string; starts_at: number; time_zone: string },
+) {
+  const day = (seconds: number) =>
+    gameDateTime(seconds, game.time_zone).toPlainDate();
+  return sql
+    .exec<{ person_id: string; set_at: number }>(
+      `SELECT a.person_id, a.set_at FROM availability a
+       WHERE a.game_id = ?1 AND a.status = 'out'
+         AND EXISTS (SELECT 1 FROM availability_log l WHERE l.game_id = ?1 AND l.person_id = a.person_id AND l.status = 'in')
+       ORDER BY a.set_at DESC`,
+      game.id,
+    )
+    .toArray()
+    .find(
+      (row) =>
+        seatOf(sql, row.person_id, game.team_id) !== "goalie" &&
+        day(row.set_at).equals(day(game.starts_at)),
+    );
+}
+
+/**
+ * While answers are open, each seat under its maximum (or with none) moves its first waiting
+ * player up, goalies first. A team whose Captain and Alternates are missing or cannot be written to has `nobodyToAsk`. In the caller's transaction; a second run changes nothing.
+ */
+export function settleSeats(
+  sql: Sql,
+  gameId: string,
+  now: number,
+  nobodyToAsk = false,
+): SeatMove[] {
   const game = findGame(sql, gameId);
   if (!answersOpen(game, now)) return [];
   const max = maximums(sql, game.team_id);
   const moves: SeatMove[] = [];
   for (const seat of SEATS) {
+    if (seat === "skater" && !nobodyToAsk && droppedSkater(sql, game)) continue;
     const limit = max[KEY[seat]];
     for (;;) {
       const rows = held(sql, game).filter((row) => row.seat === seat);
