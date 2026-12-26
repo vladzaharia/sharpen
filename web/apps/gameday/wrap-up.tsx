@@ -1,4 +1,4 @@
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link, useBlocker, useSearch } from "@tanstack/react-router";
 import {
   Beer,
   CalendarDays,
@@ -14,7 +14,13 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
-import { type ReactElement, type ReactNode, useRef, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Action,
   Block,
@@ -108,12 +114,58 @@ function Quiet({
   );
 }
 
+/** Whether the open step holds something that would be lost. */
+function useUnsaved(unsaved: boolean, onUnsaved: (unsaved: boolean) => void) {
+  useEffect(() => {
+    onUnsaved(unsaved);
+    return () => onUnsaved(false);
+  }, [unsaved, onUnsaved]);
+}
+
+/** Leaving Wrap-up, or the step, with an unsaved score or pick is asked about first.
+ * A side opening beside it, or a sheet over it, leaves nothing. */
+function Leaving({
+  unsaved,
+  turning,
+  onStay,
+}: {
+  unsaved: boolean;
+  /** Another step was asked for. */
+  turning?: () => void;
+  onStay: () => void;
+}) {
+  const question = useBlocker({
+    shouldBlockFn: ({ current, next }) => {
+      const at = ({ pathname, search }: typeof current) => {
+        const { tab, guild, team } = search as Record<string, unknown>;
+        return [pathname, tab, guild, team].join(" ");
+      };
+      return unsaved && at(current) !== at(next);
+    },
+    enableBeforeUnload: () => unsaved,
+    withResolver: true,
+  });
+  const blocked = question.status === "blocked";
+  if (!blocked && !turning) return null;
+  return (
+    <ConfirmDialog
+      title="Discard changes?"
+      tone="danger"
+      confirm="Discard changes"
+      onClose={() => (blocked ? question.reset() : onStay())}
+      onConfirm={() => (blocked ? question.proceed() : turning?.())}
+    />
+  );
+}
+
 function ResultBody({
   props,
   onSaved,
+  onUnsaved,
 }: {
   props: ScreenProps;
   onSaved: () => void;
+  onUnsaved: (unsaved: boolean) => void;
 }) {
   const { game, ops, send } = props;
   const { queued, saved } = shownResult(game, ops);
@@ -136,6 +188,15 @@ function ResultBody({
   const [asking, setAsking] = useState(false);
   const [won, setWon] = useState(false);
   const board = useRef<HTMLElement>(null);
+  const [opened] = useState(() => ({ score, ended }));
+  useUnsaved(
+    !won &&
+      !!score &&
+      (score.home !== opened.score?.home ||
+        score.away !== opened.score?.away ||
+        ended !== opened.ended),
+    onUnsaved,
+  );
   const save = async (score: Score) => {
     setAsking(false);
     setWon(true);
@@ -228,10 +289,12 @@ function MvpBody({
   props,
   onSaved,
   onWho,
+  onUnsaved,
 }: {
   props: ScreenProps;
   onSaved: () => void;
   onWho: () => void;
+  onUnsaved: (unsaved: boolean) => void;
 }) {
   const { game, ops, send } = props;
   const mvp = effectiveMvp(game, ops);
@@ -247,6 +310,8 @@ function MvpBody({
     return queued ? queued.expectedVersion : (game.mvp?.version ?? null);
   });
   const [clear, setClear] = useState(false);
+  const [opened] = useState(pick);
+  useUnsaved(pick !== opened && pick !== (mvp?.id ?? null), onUnsaved);
   const sweater = useRef<HTMLDivElement>(null);
   const colors = useKit(props);
   const chosen = candidates.find((person) => person.id === pick);
@@ -644,6 +709,10 @@ export function WrapUp(props: ScreenProps) {
     jobs.find((job) => job !== just && !done[job] && !after.has(job)) ??
     "final";
   const [open, setOpen] = useState<Job | null>(() => first(passed));
+  const [unsaved, setUnsaved] = useState(false);
+  const [turning, setTurning] = useState<{ job: Job | null }>();
+  const turn = (job: Job | null) =>
+    unsaved && job !== open ? setTurning({ job }) : setOpen(job);
   // A saved score brings its goals with it, so what comes next is asked of the page as it is then.
   const latest = useRef(first);
   latest.current = first;
@@ -747,7 +816,11 @@ export function WrapUp(props: ScreenProps) {
   const body: Record<Job, () => ReactElement> = {
     result: () =>
       may ? (
-        <ResultBody props={props} onSaved={() => go("result")} />
+        <ResultBody
+          props={props}
+          onSaved={() => go("result")}
+          onUnsaved={setUnsaved}
+        />
       ) : (
         <>
           <LeagueSays props={props} />
@@ -779,6 +852,7 @@ export function WrapUp(props: ScreenProps) {
         props={props}
         onSaved={() => go("mvp")}
         onWho={() => setOpen("roll")}
+        onUnsaved={setUnsaved}
       />
     ),
     roll: () =>
@@ -842,7 +916,7 @@ export function WrapUp(props: ScreenProps) {
         </div>
       </div>
     ),
-    final: () => <FinalBody props={props} came={came} open={setOpen} />,
+    final: () => <FinalBody props={props} came={came} open={turn} />,
   };
   const shown = jobs.filter(
     (job) => job !== "result" || may || open === "result" || !score,
@@ -860,6 +934,18 @@ export function WrapUp(props: ScreenProps) {
   return (
     <div className="rally-wrap-up">
       <Styles href={styles} />
+      <Leaving
+        unsaved={unsaved}
+        turning={
+          turning &&
+          (() => {
+            setUnsaved(false);
+            setOpen(turning.job);
+            setTurning(undefined);
+          })
+        }
+        onStay={() => setTurning(undefined)}
+      />
       <BenchPage
         props={props}
         title="Wrap-up"
@@ -877,7 +963,7 @@ export function WrapUp(props: ScreenProps) {
         <Stack
           label="Wrap-up"
           open={open}
-          onOpen={(id) => setOpen(id as Job | null)}
+          onOpen={(id) => turn(id as Job | null)}
         >
           {order.map((job) => {
             const { paint, Icon, name, fact, opened } = look[job];
