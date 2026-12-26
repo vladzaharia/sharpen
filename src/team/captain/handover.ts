@@ -67,8 +67,13 @@ const teamOf = (core: Core, teamId: string) =>
     .toArray()[0];
 const nameIn = (core: Core, teamId: string, personId: string) =>
   namesIn(core.storage.sql, teamId).written(personId);
-const span = (row: Handover) =>
-  `from ${dayOfDate(row.first_day, null)} to ${dayOfDate(row.last_day, null)}`;
+/** Under a week the first day's weekday says which day it is. */
+const span = (row: Handover) => {
+  const first = dayOfDate(row.first_day, null);
+  const days = Temporal.PlainDate.from(row.first_day).until(row.last_day).days;
+  const from = days > 0 && days < 7 ? first.split(" ")[0] : first;
+  return `from ${from} to ${dayOfDate(row.last_day, null)}`;
+};
 
 /** The team's games that start in a span, the first few. */
 const gamesIn = (core: Core, teamId: string, from: number, to: number) =>
@@ -81,8 +86,10 @@ const gamesIn = (core: Core, teamId: string, from: number, to: number) =>
       to,
     )
     .toArray();
+const what = (game: CardGame) =>
+  game.opponent && game.kind !== "practice" ? `vs ${game.opponent}` : game.kind;
 const titleOf = (game: CardGame) =>
-  `${dayClock(game.starts_at, game.time_zone)} ${game.opponent && game.kind !== "practice" ? `vs ${game.opponent}` : game.kind}`;
+  `${dayClock(game.starts_at, game.time_zone)} ${what(game)}`;
 const inCount = (core: Core, gameId: string) =>
   core.storage.sql
     .exec<{ n: number }>(
@@ -178,6 +185,12 @@ function homeMessage(
   if (!team || row.ended !== null) return;
   const played = gamesIn(core, row.team_id, row.starts_at, now);
   const [next] = gamesIn(core, row.team_id, now, Number.MAX_SAFE_INTEGER);
+  const fact = (game: CardGame) =>
+    [
+      "calendar",
+      dayClock(game.starts_at, game.time_zone),
+      `${what(game)}, ${inCount(core, game.id)} in`,
+    ] as const;
   return sheet({
     say: `${team.name}: welcome back`,
     groups: [
@@ -185,9 +198,7 @@ function homeMessage(
         ? [
             {
               say: "While you were away",
-              facts: played.map(
-                (game) => `${titleOf(game)}, ${inCount(core, game.id)} in`,
-              ),
+              facts: played.map(fact),
             },
           ]
         : []),
@@ -195,7 +206,7 @@ function homeMessage(
         ? [
             {
               say: "Next",
-              facts: [`${titleOf(next)}, ${inCount(core, next.id)} in`],
+              facts: [fact(next)],
             },
           ]
         : []),
@@ -509,12 +520,12 @@ function save(context: TeamContext, teamId: string, me: string) {
       timeZone: zone,
       plainTime: new Temporal.PlainTime(hour),
     }).epochMilliseconds / 1000;
-  const what = `${to.personId}|${first}|${last}`;
+  const key = `${to.personId}|${first}|${last}`;
   const rangToday = open_?.rang_day === today.toString() ? open_.rang : 0;
   // Told once for the same days; a new message rings, an edit does not.
   const delivered = open_?.to_person === to.personId && !!open_.message_id;
   const ring =
-    (!delivered || open_?.rang_what !== what) && rangToday < RINGS_A_DAY;
+    (!delivered || open_?.rang_what !== key) && rangToday < RINGS_A_DAY;
   const id = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
   saveHandover(sql, {
     id,
@@ -527,7 +538,7 @@ function save(context: TeamContext, teamId: string, me: string) {
     ends_at: seconds(last.add({ days: 1 })),
     back_at: seconds(last, BACK_HOUR),
     made_at: now,
-    rang_what: ring ? what : (open_?.rang_what ?? ""),
+    rang_what: ring ? key : (open_?.rang_what ?? ""),
     rang_day: today.toString(),
     rang: rangToday + (ring ? 1 : 0),
   });
@@ -573,7 +584,7 @@ export const HANDOVER_HANDLERS: Partial<Record<string, TeamHandler>> = {
         send(context.core, findHandover(sql, row.id) as Handover, "no");
       const after = findHandover(sql, row.id) as Handover;
       const message = toMessage(context.core, after, now);
-      return message ? show(context, message) : said(context, GONE);
+      return message ? { type: 7, data: message } : said(context, GONE);
     }),
   "handover-undo": (context) =>
     once(context, () => {
@@ -581,8 +592,7 @@ export const HANDOVER_HANDLERS: Partial<Record<string, TeamHandler>> = {
       const row = own(context, "to_person");
       const now = nowSeconds();
       if (
-        !row ||
-        row.ended !== "no" ||
+        row?.ended !== "no" ||
         row.ends_at <= now ||
         !holds(context.core, row)
       )
@@ -597,7 +607,7 @@ export const HANDOVER_HANDLERS: Partial<Record<string, TeamHandler>> = {
         findHandover(sql, row.id) as Handover,
         now,
       );
-      return message ? show(context, message) : said(context, GONE);
+      return message ? { type: 7, data: message } : said(context, GONE);
     }),
   "handover-back": (context) =>
     once(context, () => {

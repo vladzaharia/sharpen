@@ -48,7 +48,9 @@ const cant = async (b: Bench) => {
 /** The last thing a person was sent that says this. */
 const shown = (b: Bench, who: Person, say: string) => [
   b.out
-    .filter((x) => x.reader === who && JSON.stringify(x.message).includes(say))
+    .filter(
+      (x) => x.reader === who && JSON.stringify(x.message ?? "").includes(say),
+    )
     .at(-1) as (typeof b.out)[number],
 ];
 

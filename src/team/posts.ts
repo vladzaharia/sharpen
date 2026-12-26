@@ -17,10 +17,8 @@ import {
   markPerson,
   publishedShown,
   rankRoles,
-  teamMemberIds,
 } from "./card";
 import { cardPostId } from "./card-post";
-import { effectiveRank } from "./ranks";
 import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
 import { deletedTwice } from "./ticket/answers";
@@ -521,7 +519,7 @@ export const gameCard: PostKind = {
     const guildId = core.storage.kv.get<string>("guild-id");
     if (!game || !guildId) return;
     const { sql } = core.storage;
-    const roles = rankRoles(core);
+    const _roles = rankRoles(core);
     const at = Date.now();
     const counted = sql
       .exec<{ status: string; n: number }>(
