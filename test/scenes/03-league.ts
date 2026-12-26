@@ -54,6 +54,11 @@ export default [
     page: "03",
     title: "Three games at once",
     ...stored(threeGames, async (bench) => {
+      await game({
+        id: "practice",
+        at: "2027-01-13T20:15",
+        kind: "practice",
+      })(bench);
       bench.at("2026-12-19T09:00");
       await threeMoved(bench);
       await bench.alarm();
