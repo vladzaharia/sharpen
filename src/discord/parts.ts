@@ -338,6 +338,7 @@ export const ACTIONS = {
   notsusp: ["Not suspended", "plain"],
   appealsent: ["Appeal sent", "main"],
   ownappeal: ["I sent an appeal", "main"],
+  finish: ["Finish on the dashboard", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

@@ -534,6 +534,7 @@ const CALLS: Record<string, Owner> = {
     "platformHoldDeletion",
     "forgetLabels",
     "forgetAsks",
+    "sharpenAdded",
   ]),
   ...owned("team", [
     "teamRefusal",

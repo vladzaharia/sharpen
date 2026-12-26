@@ -735,6 +735,7 @@ describe("a paused server", () => {
   const QUIET: Record<string, string> = {
     refreshEquipment:
       "a pool's notice is delivered again after the resume, not failed",
+    sharpenAdded: "a paused server gets no hello",
   };
   // Only the session directory can redeem or save these, even if the
   // server is active. The same no-write assertion applies below.

@@ -254,6 +254,7 @@ import {
   tourById,
   toursFor,
 } from "./core/tours";
+import { CORE_NOTICES, welcomeMessage, welcomeOffered } from "./core/welcome";
 import type { CreditGrant } from "./credits/catalog";
 import { checkGrant, type GrantResult, giveCredits } from "./credits/grants";
 import { type CreditPage, creditStatement } from "./credits/ledger";
@@ -7179,15 +7180,22 @@ export class Workshop extends DurableObject<Env> {
           held,
         )
         .toArray();
-    const batch = this.modules
-      .filter((module) => enabled.has(module.id))
-      .flatMap((module) =>
-        due(module.id).map((notice) => ({
-          ...notice,
-          module,
-          team: module.id === "team",
-        })),
-      );
+    const batch = [
+      ...this.modules
+        .filter((module) => enabled.has(module.id))
+        .flatMap((module) =>
+          due(module.id).map((notice) => ({
+            ...notice,
+            module,
+            team: module.id === "team",
+          })),
+        ),
+      ...due("core").map((notice) => ({
+        ...notice,
+        module: CORE_NOTICES,
+        team: false,
+      })),
+    ];
     for (const notice of batch) {
       if (this.discordHold() > Date.now()) return;
       const drop = () =>
@@ -7384,7 +7392,7 @@ export class Workshop extends DurableObject<Env> {
             this.env.DISCORD_BOT_TOKEN,
           );
           channelId = channel?.id;
-          if (notice.team && channelId)
+          if ((notice.team || notice.module === CORE_NOTICES) && channelId)
             sql.exec(
               "INSERT INTO dm_channels (user_id, channel_id, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET channel_id = excluded.channel_id, checked_at = excluded.checked_at",
               notice.user_id,
@@ -14047,10 +14055,11 @@ export class Workshop extends DurableObject<Env> {
       }
       for (const time of film) times.push(Math.max(now + 100, time, held));
     }
+    const sends = [...enabled, "core"];
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
-        `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,
-        ...enabled,
+        `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${sends.map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,
+        ...sends,
         offersOn(this.ctx.storage) ? 0 : 1,
       )
       .one();
@@ -14069,6 +14078,32 @@ export class Workshop extends DurableObject<Env> {
       times.push(Math.max(now + 100, replies.expires_at));
     if (times.length) await this.ctx.storage.setAlarm(Math.min(...times));
     else await this.ctx.storage.deleteAlarm();
+  }
+
+  /** Discord's signed event says somebody added Sharpen here: one message to them, and nothing else. */
+  async sharpenAdded(
+    guildId: string,
+    userId: string,
+    server: string | null,
+    origin: string,
+  ) {
+    const { storage } = this.ctx;
+    if (this.review || isReviewGuild(guildId) || this.suspended()) return null;
+    storage.kv.put("guild-id", guildId);
+    runMutation(storage, "mutations", "installed", () => {
+      if (welcomeOffered(storage))
+        enqueueNotice(storage, {
+          id: `welcome:${guildId}`,
+          userId,
+          message: welcomeMessage(server, guildId, origin),
+          ring: "setup.welcome",
+          startsAt: null,
+          module: "core",
+        });
+      return null;
+    });
+    await this.schedule();
+    return null;
   }
 }
 
