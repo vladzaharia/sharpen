@@ -7,7 +7,7 @@ import {
   marked,
   recordingFolder,
 } from "../forgotten";
-import { replaceReleased } from "../people";
+import { dropAssigned, replaceReleased } from "../people";
 import {
   hasRecording,
   recording,
@@ -54,6 +54,8 @@ export function initNumbers(sql: Sql) {
     DELETE FROM hone_path_films WHERE job=NEW.id;
     -- Who gave up a sweater goes with the film. It reads 1 where nobody is named.
     ${replaceReleased("<>1")} AND id=NEW.id;
+    -- So does who gave it to somebody, and when.
+    ${dropAssigned} AND id=NEW.id;
   END;
   CREATE TRIGGER IF NOT EXISTS hone_paths_history_deleted AFTER DELETE ON hone_scrimmages BEGIN
     ${gone("OLD")};

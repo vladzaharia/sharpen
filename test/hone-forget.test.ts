@@ -271,8 +271,14 @@ async function seed() {
           numbers: [
             { number: 9, color: 1, at: 1, goalie: false, released: "t-a" },
             { number: 9, color: 6, at: 2, goalie: false, released: "t-b" },
-            { number: 10, color: 6, at: 3, goalie: false, released: true },
-            { number: 22, color: 6, at: 4, goalie: false },
+            {
+              ...{ number: 10, color: 6, at: 3, goalie: false, released: true },
+              by: { id: userId, at: 5 },
+            },
+            {
+              ...{ number: 22, color: 6, at: 4, goalie: false },
+              by: { id: OTHER, at: 6 },
+            },
           ],
         },
       }),
@@ -404,9 +410,15 @@ it("takes a player out of the film and leaves the team's clips and everybody els
   // The sweater they gave up stays given up, by nobody.
   expect(
     await all(
-      "SELECT json_extract(value,'$.released') who FROM hone_jobs,json_each(request,'$.assignment.numbers') WHERE hone_jobs.id='second' ORDER BY value->>'$.at'",
+      "SELECT json_extract(value,'$.released') who,value->>'$.by' \"by\" FROM hone_jobs,json_each(request,'$.assignment.numbers') WHERE hone_jobs.id='second' ORDER BY value->>'$.at'",
     ),
-  ).toEqual([{ who: 1 }, { who: "t-b" }, { who: 1 }, { who: null }]);
+  ).toEqual([
+    { who: 1, by: null },
+    { who: "t-b", by: null },
+    // They said as a Captain who wore it. That stays, and no longer says by whom.
+    { who: 1, by: '{"id":"gone","at":5}' },
+    { who: null, by: JSON.stringify({ id: OTHER, at: 6 }) },
+  ]);
 
   // Every cut that shows them by themselves is gone, also where somebody else was seen. The rest stays, without them.
   expect(
@@ -657,6 +669,9 @@ it.each(["join", "link"])(
       ...(await all(
         "SELECT value->>'$.released' who FROM hone_jobs,json_each(request,'$.assignment.numbers') WHERE hone_jobs.id='second' AND value->>'$.at'=1",
       )),
+      ...(await all(
+        "SELECT value->>'$.by.id' who FROM hone_jobs,json_each(request,'$.assignment.numbers') WHERE hone_jobs.id='second' AND value->>'$.at'=3",
+      )),
     ];
     // A join keeps the record that has the account. A link moves the account over.
     if (how === "join") {
@@ -666,13 +681,25 @@ it.each(["join", "link"])(
         ),
       );
       await joining(how, "t-a", "old");
-      expect(await mine()).toEqual([{ who: userId }, { who: "t-a" }]);
+      expect(await mine()).toEqual([
+        { who: userId },
+        { who: "t-a" },
+        { who: userId },
+      ]);
     } else {
       await joining(how, "old", "t-a");
-      expect(await mine()).toEqual([{ who: userId }, { who: "old" }]);
+      expect(await mine()).toEqual([
+        { who: userId },
+        { who: "old" },
+        { who: userId },
+      ]);
     }
     await forget(how === "join" ? "t-a" : "old");
-    expect(await mine()).toEqual([{ who: "gone" }, { who: 1 }]);
+    expect(await mine()).toEqual([
+      { who: "gone" },
+      { who: 1 },
+      { who: "gone" },
+    ]);
     expect(
       (await mentions("t-a", "old", userId)).filter((name) =>
         name.startsWith("hone"),

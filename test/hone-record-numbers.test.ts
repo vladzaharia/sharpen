@@ -3,7 +3,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Env } from "../src/env";
 import { forgetFilm } from "../src/team/coaching/forget";
-import { claimIceJersey, releaseIceJersey } from "../src/team/coaching/people";
+import {
+  assignIceJersey,
+  claimIceJersey,
+  releaseIceJersey,
+} from "../src/team/coaching/people";
 import { carry, him, type NumberRow } from "../src/team/coaching/record/carry";
 import {
   type Head,
@@ -835,6 +839,51 @@ describe("a session where the team plays itself", () => {
     });
   });
 
+  const puts = (sql: SqlStorage, person: string | null) =>
+    assignIceJersey(sql, person, review(sql), 9, 1, { id: userId, at: now });
+  it("gives the figures to whom a Captain names after two people took a sweater, and to nobody else", async () => {
+    const drawn = await skate("practice");
+    await db((sql) => {
+      // Their own 17 is on this path too.
+      sql.exec("DELETE FROM hone_numbers WHERE person_id='t-b'");
+      const before = counted(granted(sql, "t-a"), drawn);
+      gives(sql, "t-a");
+      takes(sql, "t-d");
+      expect(whose(granted(sql, "t-d"), drawn)).toEqual([]);
+      // The one who has it now, somebody else, and the first of them again.
+      for (const person of ["t-d", "t-b", "t-a"]) {
+        sql.exec("DELETE FROM hone_numbers WHERE person_id=?", person);
+        puts(sql, person);
+        expect(gaveUp(sql)).toBeNull();
+        expect(counted(granted(sql, person), drawn)).toEqual(before);
+        for (const none of ["t-a", "t-b", "t-d"].filter((p) => p !== person))
+          expect(whose(granted(sql, none), drawn)).toEqual([]);
+      }
+      // Nobody: whoever takes it now gets nothing until a Captain names them.
+      puts(sql, null);
+      expect(whose(granted(sql, "t-a"), drawn)).toEqual([]);
+      takes(sql, "t-a");
+      expect(whose(granted(sql, "t-a"), drawn)).toEqual([]);
+    });
+  });
+
+  it.each(["left out", "forgotten"])(
+    "gives somebody %s nothing, whoever puts them on a sweater",
+    async (how) => {
+      const drawn = await skate("practice");
+      await db((sql) => {
+        if (how === "forgotten") forgetFilm(sql, "t-a", now);
+        else
+          sql.exec(
+            "INSERT INTO lineup_excluded(person_id,at) VALUES ('t-a',1)",
+          );
+        puts(sql, "t-a");
+        const grant = recordGrant(sql, viewer("t-a"), "game-first");
+        expect(grant ? whose(grant, drawn) : []).toEqual([]);
+      });
+    },
+  );
+
   it.each(["left out", "forgotten"])(
     "gives somebody %s nothing when they take their sweater again",
     async (how) => {
@@ -861,16 +910,19 @@ describe("a session where the team plays itself", () => {
     ["withdrawn", "state='withdrawn'"],
     ["not published", "state='failed',active=0,coverage=NULL"],
   ])(
-    "no longer says who gave up a sweater once the film is %s",
+    "no longer says who gave up a sweater or gave it to somebody once the film is %s",
     async (_, set) => {
       await skate("practice");
       await db((sql) => {
+        puts(sql, "t-a");
         gives(sql, "t-a");
         sql.exec("UPDATE hone_jobs SET revision=revision+1");
         expect(gaveUp(sql)).toBe("t-a");
+        expect(review(sql).request).toContain(userId);
         sql.exec(`UPDATE hone_jobs SET ${set}`);
         expect(gaveUp(sql)).toBe(1);
-        expect(review(sql).request).not.toContain("t-a");
+        expect(review(sql).request).not.toMatch(/t-a|"by"/);
+        expect(review(sql).request).not.toContain(userId);
       });
     },
   );

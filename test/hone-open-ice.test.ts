@@ -773,6 +773,196 @@ it("takes who gave up a sweater along with an account, and names nobody after an
     expect(gaveUp(sql, other, red)).toBe(1);
   }));
 
+const worn = (sql: SqlStorage, { number, color } = red, job = id) =>
+  sql
+    .exec<{ person_id: string; disputed: number }>(
+      "SELECT person_id,disputed FROM hone_numbers WHERE job=? AND number=? AND color=?",
+      job,
+      number,
+      color,
+    )
+    .toArray();
+const byHand = (sql: SqlStorage, { color } = red, job = id) =>
+  sql
+    .exec<{ who: string | null; at: number | null }>(
+      `SELECT value->>'$.by.id' who,value->>'$.by.at' at FROM hone_jobs,json_each(request,'$.assignment.numbers')
+        WHERE hone_jobs.id=? AND value->>'$.color'=?`,
+      job,
+      color,
+    )
+    .one();
+
+it("lets a Captain put a sweater to a player, to another one and to nobody, and keeps who did it and when", () =>
+  inside(({ begin, finish, sql, list, change, link, report }) => {
+    finish(begin());
+    const put = (person: string | null, print = red, actor = staff) =>
+      change(actor, { ...link(actor, print, "assign"), person });
+    const seen = (actor: CoachingActor, print = red) =>
+      list(actor).events[0]?.prints?.find((p) => p.color === print.color);
+    expect(byHand(sql)).toEqual({ who: null, at: null });
+    put("t-b");
+    expect(worn(sql)).toEqual([{ person_id: "t-b", disputed: 0 }]);
+    expect(byHand(sql)).toEqual({ who: staff.userId, at: iceNow });
+    expect(report(guest).personal).toHaveLength(1);
+    expect(seen(guest)).toEqual({ ...red, at: 15, mine: "manual" });
+    expect(seen(staff)).toEqual({ ...red, at: 15, taken: true, wearer: "t-b" });
+
+    const later = { ...staff, userId: "account-t-d", personId: "t-d" };
+    put("t-d", red, { ...later, now: iceNow + 60 });
+    expect(worn(sql)).toEqual([{ person_id: "t-d", disputed: 0 }]);
+    expect(byHand(sql)).toEqual({ who: "account-t-d", at: iceNow + 60 });
+    expect(report(guest).personal).toHaveLength(0);
+
+    put(null);
+    expect(worn(sql)).toEqual([]);
+    expect(byHand(sql)).toEqual({ who: staff.userId, at: iceNow });
+    expect(seen(staff)).toEqual({ ...red, at: 15 });
+    // Whoever takes it now was not put there by hand.
+    expect(gaveUp(sql, id, red)).toBe(1);
+    change(guest, link(guest));
+    expect(gaveUp(sql, id, red)).toBe(1);
+    expect(seen(staff)).toEqual({
+      ...red,
+      at: 15,
+      taken: true,
+      wearer: "t-b",
+      unsure: true,
+    });
+
+    // The Captain says that it is them after all.
+    put("t-b");
+    expect(gaveUp(sql, id, red)).toBeNull();
+    expect(seen(staff)).toEqual({ ...red, at: 15, taken: true, wearer: "t-b" });
+
+    // One that was matched on its own is by hand from now on.
+    expect(seen(player, sky)).toMatchObject({ mine: "auto" });
+    put("t-a", sky);
+    expect(seen(player, sky)).toMatchObject({ mine: "manual" });
+  }));
+
+it("settles a disputed sweater when a Captain says whose it is", () =>
+  inside(({ begin, finish, sql, list, change, link }) => {
+    finish(begin());
+    change(guest, link(guest));
+    sql.exec("UPDATE hone_numbers SET disputed=1 WHERE person_id='t-b'");
+    expect(list(staff).events[0]?.prints).toContainEqual({
+      ...red,
+      at: 15,
+      taken: true,
+      wearer: "t-b",
+      unsure: true,
+    });
+    change(staff, { ...link(staff, red, "assign"), person: "t-b" });
+    expect(worn(sql)).toEqual([{ person_id: "t-b", disputed: 0 }]);
+  }));
+
+it("lets a Captain put themself on a sweater and take themself off", () =>
+  inside(({ begin, finish, sql, list, change, link }) => {
+    finish(begin());
+    const put = (person: string | null) =>
+      change(staff, { ...link(staff, red, "assign"), person });
+    put("t-c");
+    expect(list(staff).events[0]?.prints).toContainEqual({
+      ...red,
+      at: 15,
+      mine: "manual",
+      wearer: "t-c",
+    });
+    put(null);
+    expect(worn(sql)).toEqual([]);
+  }));
+
+it("refuses to put a sweater to anybody for a player, another team, or a stale page", () =>
+  inside(({ begin, finish, sql, list, change, link }) => {
+    finish(begin());
+    const state = () =>
+      JSON.stringify([
+        sql.exec("SELECT * FROM hone_numbers ORDER BY number,color").toArray(),
+        sql.exec("SELECT request,revision FROM hone_jobs").toArray(),
+      ]);
+    const before = state();
+    const ask = link(staff, red, "assign");
+    const refused = (actor: CoachingActor, action: unknown, why?: RegExp) => {
+      expect(() => change(actor, action)).toThrow(why ?? InputError);
+      expect(state()).toBe(before);
+    };
+    // A player's own page, and a Captain's page in a player's hand.
+    refused(guest, { ...link(guest, red, "assign"), person: "t-b" });
+    refused(guest, { ...ask, person: "t-b" });
+    // Another team's Captain does not have this session at all.
+    const away = {
+      ...staff,
+      teamId: "u",
+      userId: "account-u-c",
+      personId: "u-c",
+    };
+    refused(away, { ...ask, person: "t-b" }, /changed/);
+    for (const person of ["u-a", "nobody", ""])
+      refused(staff, { ...ask, person }, /on this team/);
+    for (const person of [undefined, 7, ["t-b"], { id: "t-b" }])
+      refused(staff, { ...ask, person });
+    refused(staff, { ...ask, person: null }, /changed/);
+    refused(staff, { ...ask, person: "t-b", number: 1 }, /changed/);
+    refused(staff, { ...ask, person: "t-b", by: "account-t-a" });
+    refused(staff, { ...link(staff, red, "match"), person: "t-b" });
+    // They already have the other one.
+    refused(staff, { ...ask, person: "t-a" }, /other jersey/);
+    for (const closed of [{ admin: true }, { review: true }])
+      refused({ ...staff, ...closed }, { ...ask, person: "t-b" });
+    // The same request a second time finds another page.
+    change(staff, { ...ask, person: "t-b" });
+    expect(() => change(staff, { ...ask, person: "t-d" })).toThrow(/changed/);
+    expect(() => change(staff, { ...ask, person: "t-b" })).toThrow(/changed/);
+    expect(worn(sql)).toEqual([{ person_id: "t-b", disputed: 0 }]);
+    expect(list(staff).events[0]?.version).not.toBe(ask.version);
+  }));
+
+it("tells no player who wears a sweater or who said so", () =>
+  inside(({ begin, finish, sql, list, change, link }) => {
+    finish(begin());
+    change(staff, { ...link(staff, red, "assign"), person: "t-b" });
+    for (const actor of [player, member("d")]) {
+      expect(list(actor).events[0]?.prints).toContainEqual({
+        ...red,
+        at: 15,
+        taken: true,
+      });
+      expect(JSON.stringify(list(actor))).not.toMatch(/wearer|unsure|t-b|t-c/);
+    }
+    // Somebody who was left out is not named to the Captain either.
+    sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-b',1)");
+    expect(list(staff).events[0]?.prints).toContainEqual({
+      ...red,
+      at: 15,
+      taken: true,
+    });
+    expect(() =>
+      change(staff, { ...link(staff, red, "assign"), person: "t-b" }),
+    ).toThrow(/left out of film/);
+    change(staff, { ...link(staff, red, "assign"), person: "t-d" });
+    expect(worn(sql)).toEqual([{ person_id: "t-d", disputed: 0 }]);
+  }));
+
+it("keeps the sweater a Captain gave a player through a link of their records, and frees it on the unlink", () =>
+  inside(({ begin, finish, sql, change, link }) => {
+    sql.exec("DELETE FROM profiles WHERE person_id='t-d'");
+    finish(begin(staff, 1, other));
+    change(staff, { ...link(staff, red, "assign", 1), person: "t-b" });
+    const now = iceNow * 1000;
+    linkAccount(
+      sql,
+      guest.userId,
+      "t-d",
+      { name: "account", number: "account", team: "account" },
+      staff.userId,
+      now,
+    );
+    expect(worn(sql, red, other)).toEqual([{ person_id: "t-d", disputed: 0 }]);
+    unlinkAccount(sql, guest.userId, staff.userId, now + 1);
+    expect(worn(sql, red, other)).toEqual([{ person_id: "t-b", disputed: 0 }]);
+    expect(byHand(sql, red, other).who).toBe(staff.userId);
+  }));
+
 it.each([0, 1])(
   "releases a wrong jersey without blocking a new match or accepting stale corrections, kind %i",
   (i) =>
