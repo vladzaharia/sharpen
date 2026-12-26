@@ -208,8 +208,6 @@
     --tan: 0.0875;
     --slope: -5deg;
     --climb: 0.0875;
-    /* The cut of a choice, also where a calm panel stands over a loud page. */
-    --switch-slant: -9deg;
     --slant: -9deg;
     --lip: 1;
     --gap: 5px;
