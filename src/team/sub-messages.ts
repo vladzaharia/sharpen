@@ -1,6 +1,7 @@
 /** What one person asked to sub reads: the request, and what became of it. The same message throughout. */
 
 import { YES_ELSEWHERE } from "../copy";
+import { enqueueNotice } from "../core/delivery";
 import { gameDateTime } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
@@ -63,6 +64,7 @@ export function askView(
   core: Core,
   askId: string,
   personId: string,
+  moved = false,
 ): Message | undefined {
   const { sql, kv } = core.storage;
   const guildId = kv.get<string>("guild-id");
@@ -132,6 +134,27 @@ export function askView(
       `${game.jersey === "dark" ? "Dark" : "Light"} jersey`,
     ],
   ];
+  /** A yes elsewhere at this hour: said here, with both answers still to press. */
+  const clash = () =>
+    sentence({
+      say: `${name(team)}: ${YES_ELSEWHERE.charAt(0).toLowerCase()}${YES_ELSEWHERE.slice(1)}`,
+      note: listed,
+      buttons: [
+        press("mein", dmId(guildId, ask.id, "sub-accept")),
+        press("cant", dmId(guildId, ask.id, "sub-decline")),
+      ],
+    });
+  if (moved) return clash();
+  // Their own yes was held back with a warning; the next press says it.
+  const warned =
+    tableExists(sql, "sub_ask_claims") &&
+    sql
+      .exec(
+        "SELECT 1 FROM sub_ask_claims c JOIN profiles r ON r.discord_id = c.discord_id WHERE c.ask_id = ? AND r.person_id = ? AND c.state = 'clash'",
+        ask.id,
+        personId,
+      )
+      .toArray().length > 0;
   const seated =
     ask.mine === "accepted" &&
     sql
@@ -159,11 +182,19 @@ export function askView(
   const undo =
     ask.mine === "declined" &&
     canUndo(sql, ask.id, personId, Math.floor(Date.now() / 1000));
+  // Warned over a no said for them: the warning, not that no.
+  const again =
+    warned &&
+    ask.mine === "declined" &&
+    ask.answered_by !== null &&
+    ask.state === "asking";
   if (
-    undo ||
-    ask.mine === "accepted" ||
-    (ask.mine === "declined" &&
-      (ask.state === "asking" || (ask.state !== "filled" && !ask.answered_by)))
+    !again &&
+    (undo ||
+      ask.mine === "accepted" ||
+      (ask.mine === "declined" &&
+        (ask.state === "asking" ||
+          (ask.state !== "filled" && !ask.answered_by))))
   ) {
     const asker = nameOf(sql, ask.started_by).split(" ")[0] ?? "";
     const block = press("block", dmId(guildId, ask.id, "sub-block"), {
@@ -218,25 +249,7 @@ export function askView(
         }),
       ],
     });
-  // A yes elsewhere at this hour: said here, and the next press says yes all the same.
-  if (
-    tableExists(sql, "sub_ask_claims") &&
-    sql
-      .exec(
-        "SELECT 1 FROM sub_ask_claims c JOIN profiles r ON r.discord_id = c.discord_id WHERE c.ask_id = ? AND r.person_id = ? AND c.state = 'clash'",
-        ask.id,
-        personId,
-      )
-      .toArray().length
-  )
-    return sentence({
-      say: `${name(team)}: ${YES_ELSEWHERE.charAt(0).toLowerCase()}${YES_ELSEWHERE.slice(1)}`,
-      note: listed,
-      buttons: [
-        press("mein", dmId(guildId, ask.id, "sub-accept")),
-        press("cant", dmId(guildId, ask.id, "sub-decline")),
-      ],
-    });
+  if (warned) return clash();
   const others = sql
     .exec<{ n: number }>(
       "SELECT COUNT(*) AS n FROM sub_ask_people WHERE ask_id = ? AND state = 'asked'",
@@ -303,6 +316,25 @@ const sentTo = (core: Core, askId: string, discordId: string) =>
       discordId,
     )
     .toArray()[0];
+
+/** A moved game that now clashes: told to the sub alone, once per move. */
+export function tellClash(core: Core, askId: string, discordId: string) {
+  const sent = sentTo(core, askId, discordId);
+  const message = sent && askView(core, askId, sent.person_id, true);
+  if (!message) return;
+  enqueueNotice(
+    { sql: core.storage.sql },
+    {
+      id: `sub-moved:${askId}:${discordId}:${Date.now()}`,
+      userId: discordId,
+      ring: "dm.ask",
+      startsAt: null,
+      module: "team",
+      at: Date.now(),
+      message,
+    },
+  );
+}
 
 /** Where an edit of a request goes; undefined for any other notice. */
 export function askEdit(core: Core, noticeId: string) {
