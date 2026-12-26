@@ -128,7 +128,11 @@ export async function checkGrindStock({
   assert.equal(writes.length, before);
   // A typed count is asked about before it is thrown away.
   await page.goBack();
-  await by("button", "Discard", by("dialog", "Discard changes?")).click();
+  await by(
+    "button",
+    "Discard changes",
+    by("dialog", "Discard changes?"),
+  ).click();
   await adjust.waitFor({ state: "hidden" });
 
   await by("button", "Ring history").click();

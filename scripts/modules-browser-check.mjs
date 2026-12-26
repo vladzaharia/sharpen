@@ -736,7 +736,7 @@ try {
           await page
             .getByRole("dialog", { name: "Discard changes?" })
             .or(page.getByRole("alertdialog", { name: "Discard changes?" }))
-            .getByRole("button", { name: "Discard", exact: true })
+            .getByRole("button", { name: "Discard changes", exact: true })
             .click();
           await page.waitForURL(
             (url) => url.searchParams.get("guild") === second.id,

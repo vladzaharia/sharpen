@@ -73,7 +73,9 @@ async function checkNoteLayout(page) {
   assert.ok(compact.field.top >= compact.select.bottom);
   await page.keyboard.press("Escape");
   // The changed timing is asked about before it is dropped.
-  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Discard changes", exact: true })
+    .click();
   await sheet.waitFor({ state: "hidden" });
   await page.setViewportSize(original);
   // The poster takes its size again in the frame after the window has its own.

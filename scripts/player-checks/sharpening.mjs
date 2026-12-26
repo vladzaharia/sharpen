@@ -297,7 +297,7 @@ export async function skateLog({ browser, origin, output }) {
     await button("Edit Home ice").click();
     const pair = task("Edit pair");
     await button("Remove pair", pair).click();
-    const removal = page.getByRole("dialog", { name: "Remove this pair?" });
+    const removal = page.getByRole("dialog", { name: "Remove Home ice?" });
     await button("Keep pair", removal).click();
     await removal.waitFor({ state: "hidden" });
     assert.equal((await pageLog()).pairs.length, 2);
@@ -717,7 +717,7 @@ export default async function ({ browser, origin, output }) {
     assert.equal(wrote("withdraw-request").length, 0);
     await withdraw.first().click();
     await leaving
-      .getByRole("button", { name: "Withdraw", exact: true })
+      .getByRole("button", { name: "Withdraw request", exact: true })
       .click();
     await toast(page, /^Withdrew /);
     const withdrawn = wrote("withdraw-request").at(-1);

@@ -216,7 +216,9 @@ export async function run(h, size) {
     await page.getByRole("button", { name: "Add event" }).waitFor();
     // The kind picked is an unsaved choice, so closing asks first.
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Discard", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Discard changes", exact: true })
+      .click();
     await page
       .getByRole("dialog", { name: "Add to calendar" })
       .waitFor({ state: "hidden" });

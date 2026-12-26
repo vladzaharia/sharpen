@@ -75,10 +75,10 @@ export async function accountControls(page, shot) {
     [
       "Sub requests",
       "Discord reminders",
-      "Blocked people",
       "Trips and alarms",
       "Credits",
       "Rulebook",
+      "Blocked people",
       "Report a person or content",
       "Account",
     ],

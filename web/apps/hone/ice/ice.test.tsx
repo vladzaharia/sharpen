@@ -474,7 +474,7 @@ describe("Open ice film", () => {
     expect(
       html.match(/The limit is 55 minutes\. Choose a shorter session\./g),
     ).toHaveLength(1);
-    expect(html).toMatch(/aria-label="Analyze session" disabled/);
+    expect(html).toMatch(/aria-label="Analyze session"[^>]* disabled/);
     expect(html).not.toMatch(/data-priced|Your credits/);
     expect(markup(ice)).not.toContain("The limit is");
   });
@@ -501,7 +501,9 @@ describe("Open ice film", () => {
     );
     expect(markup(ice)).toContain("Analyze session");
     expect(markup({ ...ice, requestable: false })).not.toContain("Analyze");
-    expect(markup(ice, true)).toMatch(/aria-label="Analyze session" disabled/);
+    expect(markup(ice, true)).toMatch(
+      /aria-label="Analyze session"[^>]* disabled/,
+    );
     expect(() => catalog({ teamId: team, events: [ice, ice] }, team)).toThrow();
   });
 
