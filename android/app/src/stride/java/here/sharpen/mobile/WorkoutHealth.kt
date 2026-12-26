@@ -20,7 +20,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
-import java.util.Locale
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 import kotlin.coroutines.resume
@@ -66,8 +65,7 @@ internal class WorkoutHealth(private val activity: MainActivity) : DeviceBridge.
         val seconds = log.activeSeconds()
         val start = Date(log.start())
         val year = Instant.ofEpochMilli(log.start()).atZone(ZoneId.systemDefault()).year
-        val skeleton = if (year == LocalDate.now().year) "EEEMMMd" else "yEEEMMMd"
-        val day = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton), start)
+        val day = DateFormat.format(if (year == LocalDate.now().year) "EEE MMM d" else "EEE MMM d, yyyy", start)
         val figures = Typeface.Builder(activity.assets, "archivo.ttf")
             .setFontVariationSettings("'wght' 850, 'wdth' 76").build()
         val facts = LayoutInflater.from(activity).inflate(R.layout.workout_question, null)

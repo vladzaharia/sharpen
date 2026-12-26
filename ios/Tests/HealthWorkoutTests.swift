@@ -108,7 +108,7 @@ final class HealthWorkoutTests: XCTestCase {
     func testTheQuestionFitsAndAnswers() async throws {
         let facts = [
             HealthQuestion.Fact(name: "Ice hockey", value: "24:35"),
-            HealthQuestion.Fact(name: "Tue, Dec 22", value: "8:16 PM"),
+            HealthQuestion.Fact(name: "Tue Dec 22", value: "8:16 PM"),
         ]
         for (name, size) in [
             ("normal", UIContentSizeCategory.large), ("large", .extraExtraExtraLarge),

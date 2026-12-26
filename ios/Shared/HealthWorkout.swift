@@ -54,11 +54,14 @@ struct HealthWorkout: Decodable, Sendable {
         guard current() else { throw DeviceFailure.stale }
         let seconds = (end - start - pauses.reduce(0) { $0 + $1[1] - $1[0] }) / 1000
         let duration = Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
-        var day = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
-        if !Calendar.current.isDate(start.date, equalTo: now.date, toGranularity: .year) { day = day.year() }
+        // The one form of a day, as in the notices.
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        let thisYear = Calendar.current.isDate(start.date, equalTo: now.date, toGranularity: .year)
+        day.dateFormat = thisYear ? "EEE MMM d" : "EEE MMM d, yyyy"
         try await confirm([
             .init(name: kind.name, value: duration),
-            .init(name: start.date.formatted(day), value: start.date.formatted(date: .omitted, time: .shortened)),
+            .init(name: day.string(from: start.date), value: start.date.formatted(date: .omitted, time: .shortened)),
         ])
         guard current() else { throw DeviceFailure.stale }
         try await store.authorize()
