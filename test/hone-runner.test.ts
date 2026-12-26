@@ -2864,10 +2864,33 @@ describe("One failed call to the Workshop", () => {
     return () => h.updates.slice(before).filter((u) => u.action === action);
   }
 
-  async function waits(h: Harness) {
+  async function waits(h: Harness, ms = 5000) {
     const { alarm, run } = await h.snapshot();
     expect(run).not.toHaveProperty("receipt");
-    expect(alarm).toBe(Date.now() + 5000);
+    expect(alarm).toBe(Date.now() + ms);
+  }
+
+  // The coordinator does what is asked, and its first reply never arrives.
+  function breakCoordinator(h: Harness, method: "authorize" | "release") {
+    type Stub = ReturnType<Env["HONE_COORDINATOR"]["getByName"]>;
+    const asked: unknown[][] = [];
+    function lost<T>(name: string, args: unknown[], answer: T) {
+      if (name === method && asked.push(args) === 1)
+        throw new Error("Network connection lost.");
+      return answer;
+    }
+    // A stub belongs to the object that asked for it, so each is made there.
+    const real = () => (env as Env).HONE_COORDINATOR.getByName("installation");
+    h.host.coordinator = {
+      getByName: () => ({
+        enter: (...args: Parameters<Stub["enter"]>) => real().enter(...args),
+        authorize: async (...args: Parameters<Stub["authorize"]>) =>
+          lost("authorize", args, await real().authorize(...args)),
+        release: async (...args: Parameters<Stub["release"]>) =>
+          lost("release", args, await real().release(...args)),
+      }),
+    } as unknown as Env["HONE_COORDINATOR"];
+    return asked;
   }
 
   async function charged(h: Harness, openaiMicros: number) {
@@ -3027,10 +3050,10 @@ describe("One failed call to the Workshop", () => {
     const { h } = await launchedUpload(request("medium"));
     h.host.status = complete();
     const metered = breakCalls(h, "meter", Number.POSITIVE_INFINITY);
-    for (let i = 0; i < 3; i++) {
+    for (const ms of [5000, 10000, 20000]) {
       await h.step();
-      await waits(h);
-      vi.setSystemTime(Date.now() + 5000);
+      await waits(h, ms);
+      vi.setSystemTime(Date.now() + ms);
     }
     expect(metered()).toHaveLength(3);
     const { run } = await h.snapshot();
@@ -3042,6 +3065,91 @@ describe("One failed call to the Workshop", () => {
       heldMicros: h.quote.totalMicros,
     });
     await closed(h);
+  });
+
+  it("asks the coordinator again before it answers the recorder", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = {
+      state: "recording",
+      key: "ticket1",
+      venue: "11",
+      surface: "22",
+      view: "pano",
+      blocks: [startsAt, startsAt + 1800],
+    };
+    const asked = breakCoordinator(h, "authorize");
+    await h.step();
+    await waits(h);
+    expect(h.posts()).toHaveLength(1);
+    await h.step();
+    expect(asked).toEqual([asked[0], asked[0]]);
+    expect(h.posts().at(-1)).toEqual({ key: "ticket1", allow: true });
+  });
+
+  it("tells the coordinator of a finished download again", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = { state: "running", downloads: h.quote.downloads };
+    const asked = breakCoordinator(h, "release");
+    await h.step();
+    await waits(h);
+    await h.step();
+    expect(asked).toEqual([asked[0], asked[0]]);
+    expect((await h.snapshot()).run).toMatchObject({
+      recorded: h.quote.downloads,
+    });
+  });
+
+  it("waits longer each time in a row, across evictions", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    breakCalls(h, "meter", 6);
+    for (const ms of [5000, 10000, 20000, 40000, 60000, 60000]) {
+      await h.step();
+      await waits(h, ms);
+      await evictDurableObject(h.stub);
+      vi.setSystemTime(Date.now() + ms);
+    }
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete" });
+  });
+
+  it("starts the waits over after an answer", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = { state: "running", downloads: h.quote.downloads };
+    breakCalls(h, "meter", 2);
+    await h.step();
+    await h.step();
+    await waits(h, 10000);
+    await h.step();
+    expect((await h.snapshot()).run).not.toHaveProperty("unanswered");
+  });
+
+  it("never waits past the job's time", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    breakCalls(h, "meter");
+    const { run } = await h.snapshot();
+    const { deadline } = run as { deadline: number };
+    vi.setSystemTime(deadline - 3000);
+    await h.step();
+    expect((await h.snapshot()).alarm).toBe(deadline);
+  });
+
+  it("asks again when the check before the review fails", async () => {
+    const h = await setup();
+    breakCalls(h, "check");
+    await h.start();
+    await h.step();
+    await h.step();
+    await waits(h);
+    expect(h.posts()).toHaveLength(0);
+    expect((await balance()).spentMicros).toBe(0);
+    await h.step();
+    expect(h.posts()).toHaveLength(1);
+    expect(await h.job()).not.toMatchObject({ state: "failed" });
   });
 });
 

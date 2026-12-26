@@ -101,6 +101,8 @@ type Run = {
   replay?: Transfer;
   master?: Transfer;
   deliveryRetries?: number;
+  /** The call that failed last, and how often in a row. */
+  unanswered?: { call: string; times: number };
   resultVersion?: string;
   // The evidence list first seen. A later one leaves the review as it was.
   evidenceVersion?: string;
@@ -113,7 +115,8 @@ type Run = {
   known?: BudgetUsage;
 };
 const SECOND = 1000;
-const IDLE = 45 * SECOND;
+// Longer than the longest wait between tries, or the container stops in one.
+const IDLE = 90 * SECOND;
 // A complete receipt must fit atomically alongside the job and transfer
 // cursors after eviction. Real full-size reviews use well under 1 MiB.
 const maxReceiptBytes = 2 * 1024 ** 2;
@@ -274,14 +277,30 @@ export class HoneRunner extends DurableObject<Env> {
     );
   }
   // Nothing when the call itself failed: the job asks again, until its deadline.
-  // A refusal is an answer and is thrown. Usage is cumulative, so asking twice
-  // charges once.
-  private ask(run: Run, update: Update) {
-    return this.call(run, update).catch((error: Error) => {
-      if (error.name === "BudgetError" || error.name === "InputError")
-        throw error;
+  // A refusal is an answer and is thrown. Every call asked through here is safe
+  // to repeat: usage is cumulative, so a cost sent twice charges once.
+  private async tried<T>(run: Run, call: string, asked: Promise<T>) {
+    const times =
+      run.unanswered?.call === call ? run.unanswered.times : undefined;
+    try {
+      const answer = await asked;
+      if (times) delete run.unanswered;
+      return answer;
+    } catch (error) {
+      const { name } = error as Error;
+      if (name === "BudgetError" || name === "InputError") throw error;
+      run.unanswered = { call, times: (times ?? 0) + 1 };
       return undefined;
-    });
+    }
+  }
+  private ask(run: Run, update: Update) {
+    return this.tried(run, update.action, this.call(run, update));
+  }
+  // Longer after each failure in a row, and never past the deadline.
+  private again(run: Run) {
+    const wait = 5000 * 2 ** ((run.unanswered?.times ?? 1) - 1);
+    const left = (run.deadline ?? 0) - Date.now();
+    return this.next(run, Math.max(1, Math.min(wait, 60000, left)));
   }
   private async next(run: Run, delay: number) {
     this.open();
@@ -456,7 +475,8 @@ export class HoneRunner extends DurableObject<Env> {
         run.staged++;
         return this.next(run, 1);
       }
-      const check = await this.call(run, { action: "check" });
+      const check = await this.ask(run, { action: "check" });
+      if (!check) return this.again(run);
       if (!check.allowed) return this.finish(run, preflight(run, "disabled"));
       // Staging can span multiple alarms. Keep only the exact sweater links
       // authorized both at the initial claim and immediately before submission.
@@ -485,14 +505,20 @@ export class HoneRunner extends DurableObject<Env> {
     }
     if (result.state === "recording") {
       const blocks = canonicalBlocks(job, result);
-      const asked = run.launched === true && blocks.length > 0;
-      const check = asked
-        ? await this.ask(run, { action: "check" })
-        : undefined;
-      if (asked && !check) return this.next(run, 5000);
-      const allowed =
-        check?.allowed === true &&
-        (await this.coordinator().authorize(this.ctx.id.toString(), blocks));
+      let allowed = false;
+      if (run.launched === true && blocks.length > 0) {
+        const check = await this.ask(run, { action: "check" });
+        if (!check) return this.again(run);
+        if (check.allowed === true) {
+          const held = await this.tried(
+            run,
+            "authorize",
+            this.coordinator().authorize(this.ctx.id.toString(), blocks),
+          );
+          if (held === undefined) return this.again(run);
+          allowed = held;
+        }
+      }
       const r = await fetch("/authorize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -513,12 +539,15 @@ export class HoneRunner extends DurableObject<Env> {
           openaiMicros: 0,
           anthropicMicros: 0,
         });
-        if (!(await this.checkpoint(run, usage))) return this.next(run, 5000);
-        await this.coordinator().release(
-          this.ctx.id.toString(),
-          result.downloads,
-          false,
+        if (!(await this.checkpoint(run, usage))) return this.again(run);
+        const released = await this.tried(
+          run,
+          "release",
+          this.coordinator()
+            .release(this.ctx.id.toString(), result.downloads, false)
+            .then(() => true),
         );
+        if (!released) return this.again(run);
         run.recorded = result.downloads;
       }
       if (result.master) {
@@ -544,7 +573,7 @@ export class HoneRunner extends DurableObject<Env> {
             action: "check",
             delivery: true,
           });
-          if (!check) return this.next(run, 5000);
+          if (!check) return this.again(run);
           if (!check.allowed) return this.finish(run, unconfirmed);
           if (
             !(await transferParts(
@@ -604,7 +633,7 @@ export class HoneRunner extends DurableObject<Env> {
     if (result.state === "failed") {
       if (result.uncertain === true) {
         const usage = meter(job, result);
-        if (!(await this.checkpoint(run, usage))) return this.next(run, 5000);
+        if (!(await this.checkpoint(run, usage))) return this.again(run);
         run.partial = usage;
       }
       if (result.replay) {
@@ -615,7 +644,7 @@ export class HoneRunner extends DurableObject<Env> {
         );
         const usage = meter(job, result);
         if (result.uncertain === false && !run.known)
-          if (!(await this.confirm(run, usage))) return this.next(run, 5000);
+          if (!(await this.confirm(run, usage))) return this.again(run);
         const replay = startTransfer(
           job,
           { replay: result.replay, clips: [] },
@@ -627,7 +656,7 @@ export class HoneRunner extends DurableObject<Env> {
           this.ctx.storage.kv.put("run", run);
         }
         const check = await this.ask(run, { action: "check", delivery: true });
-        if (!check) return this.next(run, 5000);
+        if (!check) return this.again(run);
         if (
           check.allowed &&
           !(await transferParts(
@@ -662,8 +691,7 @@ export class HoneRunner extends DurableObject<Env> {
       );
     }
     const usage = meter(job, result);
-    if (!run.known && !(await this.confirm(run, usage)))
-      return this.next(run, 5000);
+    if (!run.known && !(await this.confirm(run, usage))) return this.again(run);
     expectVideo(
       job.quote.protocol !== filmProtocol ||
         result.anthropicMicros === undefined,
@@ -830,7 +858,7 @@ export class HoneRunner extends DurableObject<Env> {
     if (replay && keep.replay) {
       const check = await this.ask(run, { action: "check", delivery: true });
       // Only an answer ends a finished review. A call that failed is made again.
-      if (!check) return this.next(run, 5000);
+      if (!check) return this.again(run);
       if (!check.allowed)
         return this.finish(run, {
           action: "failed",
