@@ -204,6 +204,26 @@
       padding-block: 8px;
     }
   }
+  /* Large text on a short phone: the cut and the air go, the words stay. */
+  .tour-card[data-low] {
+    --rise: 0px;
+  }
+  .tour-card[data-low] .tour-card__head,
+  .tour-card[data-low] .tour-card__close {
+    transform: none;
+  }
+  .tour-card[data-low] .tour-card__head {
+    padding-block-start: 0;
+  }
+  .tour-card[data-low] .tour-card__close {
+    margin-block: -4px;
+  }
+  .tour-card[data-low] .tour-card__say {
+    line-height: 1.25;
+  }
+  .tour-card[data-low] .tour-card__foot {
+    padding-block: 4px 6px;
+  }
   .tour-card[data-across] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

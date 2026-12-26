@@ -246,9 +246,9 @@ export default function TourEngine({
   } | null>(null);
   /** The light opens on the first step, and moves with the card to each step after it. */
   const [moves, setMoves] = useState<"open" | "on" | null>("open");
-  const [place, setPlace] = useState<(Placement & { across: boolean }) | null>(
-    null,
-  );
+  const [place, setPlace] = useState<
+    (Placement & { across: boolean; low: boolean }) | null
+  >(null);
   const [host, setHost] = useState<Element | null>(null);
   const [reading, setReading] = useState<{
     track: number;
@@ -677,6 +677,12 @@ export default function TourEngine({
         return;
       }
       const flat = across && placed.width >= ACROSS_MIN;
+      // A short phone with text at half again its size or more has no room for the cut.
+      const low =
+        innerHeight <= 640 &&
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).fontSize,
+        ) >= 24;
       // The light's own edge stays on the screen.
       const edge = calm ? 6 : 5;
       const lit = {
@@ -702,7 +708,7 @@ export default function TourEngine({
           {
             ...placed,
             height: placed.maxHeight ?? next.height,
-            rise: flat ? 0 : placed.width * tan,
+            rise: flat || low ? 0 : placed.width * tan,
           },
           placed.side,
         ),
@@ -710,6 +716,7 @@ export default function TourEngine({
       setPlace({
         ...placed,
         across: flat,
+        low,
         left: placed.left - left,
         top: placed.top - top,
       });
@@ -848,6 +855,7 @@ export default function TourEngine({
         aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
         data-anchor={view.step.anchor}
         data-across={place?.across ? "" : undefined}
+        data-low={place?.low ? "" : undefined}
         // From this height the title and the buttons both fit with text at twice
         // its size, and only the words between them scroll.
         data-limited={
