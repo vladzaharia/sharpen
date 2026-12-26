@@ -55,6 +55,12 @@ import type {
 } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { answerCounts, lastGoalieOut } from "./availability";
+import {
+  forgetTeamSeats,
+  seatCaptains,
+  welcomeCaptain,
+} from "./captain/first-evening";
+import { standIn, told } from "./captain/handover-store";
 import { publishFillLineup } from "./captain/lineup";
 import { benchChannel } from "./captain-ticket";
 import {
@@ -114,7 +120,11 @@ import {
   slotWords,
 } from "./roster";
 import { rulesCommand } from "./rules/discord";
-import { SCHEDULE_KIND, scheduleRows } from "./schedule-question";
+import {
+  SCHEDULE_KIND,
+  scheduleMessage,
+  scheduleRows,
+} from "./schedule-question";
 import { gameSettings } from "./settings";
 import { servedCount } from "./standing";
 import { SUB_HANDLERS } from "./subs-discord";
@@ -196,6 +206,8 @@ type Detail = {
   /** A late alert's place: the slot left open, or the not-placed slot a late player waits in. */
   slot?: string;
   suggest?: Suggest;
+  /** The people an alert names, by id. Never shown: it decides who is told. */
+  about?: string[];
   /** A schedule question's seen marker and the source value the message shows. */
   seen?: number;
   value?: string;
@@ -265,6 +277,7 @@ export type RaiseInput = {
   now: number;
   slot?: string;
   suggest?: Suggest;
+  about?: string[];
   seen?: number;
   value?: string;
 };
@@ -285,6 +298,7 @@ export function raiseAlert(
     ...(input.key === undefined ? {} : { key: input.key }),
     ...(input.slot === undefined ? {} : { slot: input.slot }),
     ...(input.suggest === undefined ? {} : { suggest: input.suggest }),
+    ...(input.about === undefined ? {} : { about: input.about }),
     ...(input.seen === undefined ? {} : { seen: input.seen }),
     ...(input.value === undefined ? {} : { value: input.value }),
   };
@@ -736,7 +750,12 @@ function lateButtons(
  * so only a Captain whose direct messages are closed is named for it.
  */
 const mentionedCa = (core: Core, alert: AlertRow) =>
-  currentCa(core, alert.team_id).filter(
+  heard(
+    core,
+    alert.team_id,
+    currentCa(core, alert.team_id),
+    aboutOf(alert),
+  ).filter(
     (ca) =>
       alert.kind !== "goalie-out" ||
       core.storage.sql
@@ -757,6 +776,19 @@ export function alertMessage(
   const detail = detailOf(alert);
   const game = gameOf(core, alert.game_id);
   const resolved = alert.resolved_at !== null;
+  if (alert.kind === SCHEDULE_KIND && !resolved) {
+    const open = scheduleMessage(
+      core,
+      {
+        teamId: alert.team_id,
+        key: detail.key ?? "",
+        ref: alertRef(alert.id),
+      },
+      dm,
+      now,
+    );
+    if (open) return open;
+  }
   const done = resolved ? detail.done : undefined;
   const lines = [...(done?.lines ?? detail.lines)];
   const claimant = alert.claimed_by
@@ -1133,6 +1165,7 @@ export function detectAlerts(core: Core, now: number) {
         raiseAlert(core, {
           ...base,
           kind: "goalie-out",
+          about: [goalie.personId],
           mention: true,
           title: `Goalie out · ${vs}`,
           lines: [
@@ -1319,6 +1352,7 @@ function lineupEligibilityAlerts(
         ...base,
         kind: "eligibility",
         key,
+        about: [issue.personId],
         mention: true,
         title: `${ELIGIBILITY_TITLE[issue.kind] ?? INELIGIBLE_IN_LINEUP} · ${name}`,
         lines: [
@@ -1372,6 +1406,7 @@ export function playedWhileSuspended(
       teamId: game.team_id,
       gameId: game.id,
       key: `played:${personId}`,
+      about: [personId],
       mention: true,
       title: suspTeamLead(
         teamName && escapeMarkdown(teamName),
@@ -1482,6 +1517,7 @@ function lateAlerts(
         ...base,
         kind: "late-out",
         key,
+        about: [late.personId],
         slot: late.slot,
         ...(suggest ? { suggest } : {}),
         mention: true,
@@ -1497,6 +1533,7 @@ function lateAlerts(
         ...base,
         kind: "late-in",
         key,
+        about: [late.personId],
         slot: late.slot,
         ...(suggest ? { suggest } : {}),
         mention: false,
@@ -1515,11 +1552,12 @@ function lateAlerts(
 function goalieOut(
   core: Core,
   game: CardGame,
-): { name: string; number: string; at: number } | undefined {
+): { personId: string; name: string; number: string; at: number } | undefined {
   const dropped = lastGoalieOut(core.storage.sql, game);
   if (!dropped) return undefined;
   const person = people(core.storage.sql, game.team_id).get(dropped.person_id);
   return {
+    personId: dropped.person_id,
     name: person?.name ?? "Goalie",
     number: person?.number ?? "",
     at: dropped.set_at,
@@ -1643,6 +1681,7 @@ export function forgetTeamThreads(
   ])
     markGone(storage, old.thread, old.members, now);
   storage.sql.exec("DELETE FROM ca_threads WHERE team_id = ?", teamId);
+  forgetTeamSeats(storage.sql, teamId);
   storage.sql.exec("DELETE FROM ca_thread_members WHERE team_id = ?", teamId);
   for (const key of [
     moveKey(teamId),
@@ -2064,6 +2103,7 @@ async function resumeMove(
         now,
       );
       rehome(core, team.id, thread);
+      seatCaptains(core, team.id, thread, now);
       kv.put(parentKey(team.id), move.to);
       kv.delete(stateKey(team.id));
       save({ ...move, step: "notice", oldMembers });
@@ -2187,6 +2227,7 @@ async function syncMembers(
     core.storage.kv.delete(addKey(teamId, user));
     roster.add(user);
     have.add(user);
+    welcomeCaptain(core, teamId, user, thread, now);
   }
   for (const user of [...have].filter((id) => !want.has(id)).sort()) {
     await removeMember(thread, user, token);
@@ -2504,20 +2545,25 @@ const addPost = (
     id,
   );
 
-/** Queues the message to each C/A who is not in the thread; one DM each, once. */
+/** A copy for somebody who has handed over: it waits for the one who has the team. */
+const KEPT = "ca-kept:";
+
+/** Queues the message to each C/A who is not in the thread; one DM each, once. Who reads it is settled as it goes out. */
 function sendDms(
   core: Core,
   subject: string,
   message: Message,
   recipients: Ca[],
+  first: Ca[],
   at: number,
   arrival: { ring: NoticeRing; startsAt: number | null },
 ) {
+  const now = new Set(first.map((ca) => ca.discordId));
   const sent = new Set(core.storage.kv.get<string[]>(dmKey(subject)) ?? []);
   for (const ca of recipients) {
     if (sent.has(ca.discordId)) continue;
     enqueueNotice(core.storage, {
-      id: `ca:${subject}:${ca.discordId}`,
+      id: `${now.has(ca.discordId) ? "ca:" : KEPT}${subject}:${ca.discordId}`,
       userId: ca.discordId,
       message,
       ...arrival,
@@ -2529,6 +2575,41 @@ function sendDms(
   core.storage.kv.put(dmKey(subject), [...sent].sort());
 }
 
+/** Alerts that name a person. */
+const OF_PEOPLE: AlertKind[] = [
+  "access-request",
+  "appeal-due",
+  "eligibility",
+  "goalie-out",
+  "late-in",
+  "late-out",
+  "penalty-check",
+  "sheet-differs",
+  "suspension",
+];
+
+/** Whom an alert is about; unknown when it names a person and does not say which, and then everyone hears. */
+const aboutOf = (alert: AlertRow) =>
+  detailOf(alert).about ?? (OF_PEOPLE.includes(alert.kind) ? undefined : []);
+
+/**
+ * Of these, those a message goes to: not one who has handed over, unless it is about the one who has the
+ * team, or somebody they blocked.
+ */
+function heard(core: Core, teamId: string, cas: Ca[], about?: string[]) {
+  if (!about) return cas;
+  const now = new Set(
+    told(
+      core.storage.sql,
+      teamId,
+      currentCa(core, teamId),
+      Math.floor(Date.now() / 1000),
+      about,
+    ).map((one) => one.personId),
+  );
+  return cas.filter((one) => now.has(one.personId));
+}
+
 function sendAlertDms(
   core: Core,
   alert: AlertRow,
@@ -2536,12 +2617,14 @@ function sendAlertDms(
   at: number,
 ) {
   // Asked as a question by `captain-day.ts`; one cause rings a Captain once.
-  if (alert.kind === "goalie-out") return;
+  // These reach the Captain as a question with its buttons (captain-day.ts).
+  if (alert.kind === "goalie-out" || alert.kind === "below-start") return;
   sendDms(
     core,
     alert.id,
     forServer(core.storage, () => alertMessage(core, alert, true)),
     recipients,
+    heard(core, alert.team_id, recipients, aboutOf(alert)),
     at,
     {
       ring: alertRing(alert.kind),
@@ -2559,11 +2642,14 @@ function sendStatusDms(
   const message = forServer(core.storage, () =>
     statusMessage(core, gameId, true),
   );
-  if (message)
-    sendDms(core, `${gameId}:status`, message, recipients, at, {
+  const teamId = gameOf(core, gameId)?.team_id;
+  if (message && teamId) {
+    const first = heard(core, teamId, recipients, []);
+    sendDms(core, `${gameId}:status`, message, recipients, first, at, {
       ring: "captain.today",
       startsAt: gameOf(core, gameId)?.starts_at ?? null,
     });
+  }
 }
 
 /** A quiet-hours hold can exist on the thread, on DMs, or both. A failed delivery keeps its retry deadline. */
@@ -2578,6 +2664,9 @@ function heldUrgentAlerts(core: Core, now: number) {
        UNION
        SELECT substr(id, 4, length(id) - length(user_id) - 4) FROM notices
          WHERE module = 'team' AND id GLOB 'ca:*' AND attempts = 0 AND next_attempt > ?2
+       UNION
+       SELECT substr(id, 9, length(id) - length(user_id) - 9) FROM notices
+         WHERE module = 'team' AND id GLOB 'ca-kept:*' AND attempts = 0 AND next_attempt > ?2
      )`,
     ALERT_POST,
     now * 1000,
@@ -2599,9 +2688,10 @@ function releaseHeld(core: Core, now: number) {
       now * 1000,
     );
     sql.exec(
-      "UPDATE notices SET next_attempt = ?1 WHERE id = ?2 || user_id AND attempts = 0 AND next_attempt > ?1",
+      "UPDATE notices SET next_attempt = ?1 WHERE id IN (?2 || user_id, ?3 || user_id) AND attempts = 0 AND next_attempt > ?1",
       now * 1000,
       `ca:${alert.id}:`,
+      `${KEPT}${alert.id}:`,
     );
   }
 }
@@ -2817,23 +2907,90 @@ export function alertWakes(core: Core, now: number): number[] {
 }
 
 /** A DM about an alert already resolved is not sent; a status snapshot always is. */
+/** A queued copy: `ca:<subject>:<reader>`, or the same kept back. */
+function copyOf(core: Core, noticeId: string) {
+  const split = noticeId.lastIndexOf(":");
+  const subject = noticeId.slice(noticeId.indexOf(":") + 1, split);
+  const status = subject.endsWith(":status");
+  const alert = status ? undefined : findAlert(core, subject);
+  const game = status
+    ? gameOf(core, subject.slice(0, -":status".length))
+    : undefined;
+  return {
+    subject,
+    userId: noticeId.slice(split + 1),
+    over: status
+      ? !game || CALLED_OFF.includes(game.status)
+      : !alert || alert.resolved_at !== null,
+    teamId: game?.team_id ?? alert?.team_id,
+    about: alert ? aboutOf(alert) : [],
+  };
+}
+
 export function alertNoticeReady(
   core: Core,
   noticeId: string,
-): "send" | "drop" {
-  const split = noticeId.lastIndexOf(":");
-  const subject = noticeId.slice("ca:".length, split);
-  const status = subject.endsWith(":status");
-  const alert = status ? undefined : findAlert(core, subject);
-  if (!status && (!alert || alert.resolved_at !== null)) return "drop";
-  const teamId = status
-    ? gameOf(core, subject.slice(0, -":status".length))?.team_id
-    : alert?.team_id;
-  const userId = noticeId.slice(split + 1);
+): "send" | "drop" | "wait" {
+  const sql = core.storage.sql;
+  const { subject, userId, over, teamId, about } = copyOf(core, noticeId);
+  if (over || !teamId) return "drop";
+  const seats = currentCa(core, teamId);
+  const ca = seats.find((one) => one.discordId === userId);
   // The message is for Captains and Alternates: whoever no longer is one gets nothing.
-  return teamId && currentCa(core, teamId).some((ca) => ca.discordId === userId)
-    ? "send"
-    : "drop";
+  if (!ca) return "drop";
+  if (!about) return "send";
+  const now = Date.now();
+  const to = standIn(sql, teamId, ca, seats, Math.floor(now / 1000), about);
+  if (to === ca) return "send";
+  // The stand-in's copy going out has already taken this one with it.
+  if (!sql.exec("SELECT 1 FROM notices WHERE id = ?", noticeId).toArray()[0])
+    return "drop";
+  // Whoever has the team hears it instead, once it has reached them: in the thread, or by their own message.
+  const inThread = sql
+    .exec(
+      "SELECT 1 FROM ca_thread_members WHERE team_id = ? AND user_id = ?",
+      teamId,
+      to.discordId,
+    )
+    .toArray()[0];
+  const theirs = (
+    inThread
+      ? sql.exec<{ at: number }>(
+          "SELECT publish_at AS at FROM posts WHERE id = ? AND active = 1 AND message_id IS NULL",
+          `ca:${subject}`,
+        )
+      : sql.exec<{ at: number }>(
+          "SELECT next_attempt AS at FROM notices WHERE id IN (?, ?)",
+          `ca:${subject}:${to.discordId}`,
+          `${KEPT}${subject}:${to.discordId}`,
+        )
+  ).toArray()[0];
+  if (!theirs) return inThread ? "drop" : "send";
+  sql.exec(
+    "UPDATE notices SET next_attempt = ? WHERE id = ?",
+    Math.max(theirs.at, now) + 60_000,
+    noticeId,
+  );
+  return "wait";
+}
+
+/** The stand-in has it: the copies of those they stand in for go. */
+export function alertNoticeSent(core: Core, noticeId: string) {
+  const sql = core.storage.sql;
+  const { subject, userId, teamId, about } = copyOf(core, noticeId);
+  if (!teamId || !about) return;
+  const seats = currentCa(core, teamId);
+  const now = Math.floor(Date.now() / 1000);
+  for (const ca of seats)
+    if (
+      ca.discordId !== userId &&
+      standIn(sql, teamId, ca, seats, now, about).discordId === userId
+    )
+      sql.exec(
+        "DELETE FROM notices WHERE id IN (?, ?)",
+        `ca:${subject}:${ca.discordId}`,
+        `${KEPT}${subject}:${ca.discordId}`,
+      );
 }
 
 // ---- The alert's Manage Game button ----

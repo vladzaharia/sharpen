@@ -61,6 +61,7 @@ import { readBody } from "./body-stream";
 import {
   guildChoices,
   installUrl,
+  setupReach,
   validateSlotChannel,
   validateSlotRole,
 } from "./channel-permissions";
@@ -103,6 +104,7 @@ import {
 } from "./core/theme";
 import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
+import { discordEvent } from "./discord/events";
 import { outsideServer, refuse, says } from "./discord/refusals";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateMessage, privateReply } from "./discord-ui";
@@ -160,6 +162,7 @@ import {
   signInPage,
 } from "./web-routes";
 
+export { AskLedger } from "./ask-ledger";
 export { EquipmentPool } from "./equipment";
 export { Pictures } from "./pictures/render";
 export { RinkFeed } from "./stick-puck/feed";
@@ -452,6 +455,10 @@ async function route(
   const url = new URL(incoming.url);
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
+  if (url.pathname === "/discord/events")
+    return role === "apex"
+      ? discordEvent(incoming, env)
+      : new Response("Not found", { status: 404 });
   if (WORKER_FILE.test(url.pathname)) return offlineWorker(url, env.ASSETS);
   if (PUBLIC_FILM.test(url.pathname) && /^(?:GET|HEAD)$/.test(incoming.method))
     return publicFilm(incoming, env.ASSETS);
@@ -963,22 +970,28 @@ async function route(
       const session = await apiSession(request, env);
       if (session instanceof Response) return session;
       let servers: ServerList | null;
+      const paused: string[] = [];
       try {
         if (url.searchParams.get("refresh") === "1")
           await forgetServers(session, env);
-        servers = await managedServers(session, env);
+        servers = await managedServers(session, env, false, undefined, (id) =>
+          paused.push(id),
+        );
       } catch {
         return accessUnavailable("servers");
       }
       if (!servers) return tooManyRequests();
+      const asked = url.searchParams.get("guild");
+      const guild = isSnowflake(asked) ? asked : null;
+      // A server that has Sharpen gets no address: what it asks for is on its own checks.
+      const has =
+        !!guild &&
+        (paused.includes(guild) || servers.some(({ id }) => id === guild));
       return Response.json({
         servers,
-        installUrl: installUrl(
-          env.DISCORD_APPLICATION_ID,
-          isSnowflake(url.searchParams.get("guild"))
-            ? url.searchParams.get("guild")
-            : null,
-        ),
+        ...(!has && {
+          installUrl: installUrl(env.DISCORD_APPLICATION_ID, guild),
+        }),
       });
     }
     if (url.pathname === "/api/apps" && request.method === "GET") {
@@ -1075,24 +1088,39 @@ async function route(
         manager,
       );
       if (!choices) return accessUnavailable("lists");
-      return Response.json({ ...dashboard, csrf: auth.csrf, ...choices });
+      const { channels, forums, roles } = choices;
+      return Response.json({
+        ...dashboard,
+        csrf: auth.csrf,
+        channels,
+        roles,
+        ...(manager && { forums }),
+      });
     }
     if (request.method === "GET" && setupRoute) {
-      const view = await workshop.setupRead(auth.actor);
+      const { rights, ...view } = await workshop.setupRead(auth.actor);
       // Ordinary onboarding polls do not need Discord's pick lists.
       // "1" as the page opens; "fresh" when the person asks for the lists again.
       const lists = url.searchParams.get("lists");
       if (lists !== "1" && lists !== "fresh")
         return Response.json({ ...view, csrf: auth.csrf });
       await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
-      const choices = guildChoices(
-        await workshop.guildLists(guildId, lists === "fresh"),
-        guildId,
-        auth.actor,
-        true,
-      );
-      if (!choices) return accessUnavailable("lists");
-      return Response.json({ ...view, csrf: auth.csrf, ...choices });
+      const found = await workshop.guildLists(guildId, lists === "fresh");
+      const choices = guildChoices(found, guildId, auth.actor, true);
+      const { channels, roles } = found;
+      if (!channels || !roles || !choices) return accessUnavailable("lists");
+      return Response.json({
+        ...view,
+        csrf: auth.csrf,
+        ...choices,
+        ...setupReach(
+          env.DISCORD_APPLICATION_ID,
+          guildId,
+          { channels, roles },
+          view.places,
+          rights,
+        ),
+      });
     }
     if (request.method === "GET" && settingsRoute) {
       if (url.searchParams.get("sync") === "1")
@@ -1121,13 +1149,13 @@ async function route(
         manager,
       );
       if (!choices) return accessUnavailable("lists");
-      const { channels, roles } = choices;
+      const { channels, forums, roles } = choices;
       // Only a manager can edit the role fields.
       return Response.json({
         ...view,
         csrf: auth.csrf,
         channels,
-        ...(manager && { roles }),
+        ...(manager && { forums, roles }),
       });
     }
     if (request.method !== "POST")

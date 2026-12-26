@@ -12,7 +12,12 @@ export const guildId = "100000000000000002";
 export const channelId = "100000000000000003";
 export const userId = "100000000000000004";
 let sequence = 1000n;
-export const nextId = () => (100000000000000000n + sequence++).toString();
+/** A snowflake as Discord makes them: its time in the high bits, so an id made later is later. */
+export const nextId = () =>
+  (
+    (BigInt(Math.max(Date.now() - 1420070400000, 23_842_000_000)) << 22n) +
+    sequence++
+  ).toString();
 /** A valid message for tests concerned with delivery rather than rendering. */
 export const deliveryMessage = (text: string) =>
   richMessage(

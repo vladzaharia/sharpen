@@ -63,6 +63,7 @@ export type Dashboard = Omit<Rpc<"sharpenerDashboard">, "ringHistory"> & {
 /** `GET /api/settings`: what the Settings page and the menu read, with no module work. */
 export type SettingsData = Rpc<"settingsRead"> & {
   channels: Choice[];
+  forums?: Choice[];
   roles?: Choice[];
   csrf: string;
 };
@@ -113,6 +114,7 @@ export type ChannelChoice = {
   name: string;
   state: "ok" | "public" | "no-access";
   viewRoleIds: string[];
+  forum?: boolean;
 };
 export type { LeagueLogoState } from "../src/team/league/logos";
 export type Teams = {
@@ -123,7 +125,7 @@ export type Teams = {
   honePlus?: Record<string, boolean>;
   /** Managers: every game of each team that has any. */
   games?: Record<string, number>;
-  roles: (Choice & { color: string | null })[];
+  roles: (Choice & { color: string | null; rings: boolean })[];
   guildRoleIds: string[];
   /** Null when Discord could not be read. */
   channels: ChannelChoice[] | null;

@@ -92,6 +92,7 @@ export const LINK: Partial<Record<Action, EmojiName | false>> = {
   moveplayers: "positions",
   therule: "rules",
   report: false,
+  finish: false,
 };
 /** The presses whose emoji their custom id does not tell, or that carry none:
  * "Open the game" says neither word of the manage emoji, and the question before a drop is words alone. */
@@ -132,6 +133,8 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   notsusp: false,
   appealsent: "appeal",
   ownappeal: "appeal",
+  teammates: false,
+  takeback: false,
 };
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
@@ -338,6 +341,11 @@ export const ACTIONS = {
   notsusp: ["Not suspended", "plain"],
   appealsent: ["Appeal sent", "main"],
   ownappeal: ["I sent an appeal", "main"],
+  finish: ["Finish on the dashboard", "plain"],
+  teammates: ["Ask to join", "main"],
+  takeback: ["Take back", "plain"],
+  opensharpen: ["Open Sharpen", "plain"],
+  findgoalie: ["Ask for a goalie", "main"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
@@ -369,7 +377,8 @@ export function press(
 ): Button {
   const words = cut(label ?? ACTIONS[action][0], 80);
   if (to.startsWith("https://")) {
-    const name = LINK[action] ?? linkEmoji(to);
+    const chosen = LINK[action] ?? (PRESS[action] || undefined);
+    const name = chosen ?? linkEmoji(to);
     const emoji = name && componentEmoji(name);
     const link: Button = {
       type: 2,
@@ -378,7 +387,7 @@ export function press(
       url: to,
       ...(emoji && { emoji }),
     };
-    return LINK[action] ? chosenEmoji(link, LINK[action]) : link;
+    return chosen ? chosenEmoji(link, chosen) : link;
   }
   const icon = PLAIN.has(action)
     ? undefined
@@ -569,6 +578,13 @@ export const sentence = (
     ...(given.more ?? []),
   ]);
 
+const grouped = (group: { say?: string; facts: readonly Maybe<Fact>[] }) =>
+  text(
+    [group.say && `**${group.say}**`, facts(group.facts)]
+      .filter(Boolean)
+      .join("\n"),
+  );
+
 /** Figures, in groups. */
 export const sheet = (
   given: Words & {
@@ -583,15 +599,7 @@ export const sheet = (
     [
       given.face && pic(given.face),
       head(given),
-      ...lined(
-        given.groups.map((group) => [
-          text(
-            [group.say && `**${group.say}**`, facts(group.facts)]
-              .filter(Boolean)
-              .join("\n"),
-          ),
-        ]),
-      ),
+      ...lined(given.groups.map((group) => [grouped(group)])),
       ...(given.picks ?? []),
       ...rows(given.buttons),
     ],
@@ -694,6 +702,8 @@ export const alert = (
 export const jobs = (
   given: Words & {
     items: readonly (Words & { button: Button })[];
+    /** Figures under the lines, in groups. */
+    groups?: readonly { say?: string; facts: readonly Maybe<Fact>[] }[];
     buttons: Buttons;
   },
 ) =>
@@ -708,6 +718,9 @@ export const jobs = (
         },
       ]),
     ),
+    ...(given.groups?.length
+      ? [line, ...lined(given.groups.map((group) => [grouped(group)]))]
+      : []),
     line,
     row(given.buttons),
   ]);

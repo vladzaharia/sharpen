@@ -9,6 +9,8 @@ import {
 import { InputError } from "../errors";
 import { namesOf, numbersOf } from "../people/facts";
 import { repointProfile } from "../profiles";
+import { moveSeats } from "./captain/first-evening";
+import { dropSelfHandovers } from "./captain/handover-store";
 import { inFilm } from "./coaching/forget";
 import {
   checkReviewJerseys,
@@ -271,6 +273,18 @@ const ROWS: Spec[] = [
     newest: "at",
   },
   { table: "team_questions", column: "asked_by", key: ["id"], remap: true },
+  {
+    table: "captain_handovers",
+    column: "from_person",
+    key: ["team_id"],
+    newest: "made_at",
+  },
+  {
+    table: "captain_handovers",
+    column: "to_person",
+    key: ["id"],
+    remap: true,
+  },
 ];
 /** Every `table.column` a merge rewrites; the guard in the tests checks no person-keyed column is missing. */
 export const MERGED_COLUMNS = [
@@ -776,10 +790,15 @@ function rewriteAlerts(sql: Sql, from: string, to: string) {
     const detail = JSON.parse(row.detail) as {
       key?: string;
       suggest?: { personId?: string };
+      about?: string[];
     };
     let changed = false;
     if (detail.key?.startsWith(`${from}:`)) {
       detail.key = `${to}${detail.key.slice(from.length)}`;
+      changed = true;
+    }
+    if (detail.about?.includes(from)) {
+      detail.about = detail.about.map((one) => (one === from ? to : one));
       changed = true;
     }
     if (detail.suggest?.personId === from) {
@@ -1050,6 +1069,8 @@ function mergePeople(
   for (const s of ROWS)
     if (!s.external && exists(sql, s.table))
       moveRows(sql, s, from, personId, moved, dropped, fromWins);
+  dropSelfHandovers(sql);
+  moveSeats(sql, from, personId);
   if (exists(sql, "game_duties")) rewriteDutyPasses(sql, from, personId, moved);
   moveGameday(sql, from, personId, moved, dropped);
   rewriteAlerts(sql, from, personId);

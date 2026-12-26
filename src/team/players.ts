@@ -1519,3 +1519,17 @@ export function dismissClaim(
     target,
   );
 }
+
+/** The open claims (That's Me) on players of the team's current league roster. */
+export const openClaims = (sql: Sql, teamId: string) =>
+  currentRoster(sql)
+    .filter((row) => row.team_id === teamId)
+    .flatMap((row) => {
+      const target = playerTarget(row.provider, row.league_ref, row.player_ref);
+      return claimants(sql, target).map((personId) => ({
+        personId,
+        target,
+        player: row.name,
+        number: row.roster_number,
+      }));
+    });

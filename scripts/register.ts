@@ -1,5 +1,7 @@
+import { publicUrl } from "../src/hosts.ts";
 import { INSTALL_PERMISSIONS } from "../src/install-permissions.ts";
-import { registerCommands } from "../src/registration.ts";
+import { CANONICAL_ORIGIN } from "../src/origin.ts";
+import { registerCommands, registerEvents } from "../src/registration.ts";
 
 const applicationId = process.env.DISCORD_APPLICATION_ID;
 const token = process.env.DISCORD_BOT_TOKEN;
@@ -28,9 +30,18 @@ if (!applicationId || !/^\d{17,20}$/.test(applicationId) || !token) {
       `/sharpen, /profile, /team and /rules registered${guildId ? " for the server" : " globally"}.`,
     );
     console.log(`Install: ${invite}`);
+    // The application's own settings are global: a test server leaves them alone.
+    if (!guildId) {
+      const address = publicUrl("/discord/events", CANONICAL_ORIGIN);
+      const status = await registerEvents(token, address, INSTALL_PERMISSIONS);
+      console.log(
+        `Events to ${address}: status ${status} (${status === 2 ? "on" : "NOT on"}).`,
+      );
+      if (status !== 2) process.exitCode = 1;
+    }
   } catch {
     console.error(
-      "Command registration failed. Check the application ID, bot token, and server installation.",
+      "Registration failed. Check the application ID, bot token, and server installation.",
     );
     process.exitCode = 1;
   }

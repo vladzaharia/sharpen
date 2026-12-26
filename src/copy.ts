@@ -687,11 +687,52 @@ export const TOUR_COPY = {
   skip: "Skip",
   focus: "Focus",
   close: "Close tour",
-  button: "Tours",
+  button: "Guides and tours",
+  tours: "Tours",
+  all: "All",
+  guides: "Guides",
+  support: "Support",
+  write: "Write to support",
+  terms: "Terms",
+  privacy: "Privacy",
   start: "Start tour",
   resume: "Resume",
   later: "Not now",
   position: (n: number, of: number) => `${n} of ${of}`,
+} as const;
+
+/** The guide pages of each app, for the reader that app has. */
+export const TOUR_GUIDES = {
+  player: [
+    ["Sign in", "/docs/start/sign-in"],
+    ["Games and answers", "/docs/player/games"],
+    ["Sharpening", "/docs/player/sharpening"],
+    ["Goalies", "/docs/player/goalies"],
+    ["On-ice training", "/docs/player/onice"],
+    ["Stride", "/docs/player/app"],
+  ],
+  gameday: [
+    ["Game day", "/docs/captain/game-day"],
+    ["Lineups", "/docs/captain/lineups"],
+    ["Subs and goalies", "/docs/captain/subs"],
+    ["Practice", "/docs/captain/practice"],
+    ["Rally in Discord", "/docs/discord/captains"],
+  ],
+  sharpening: [
+    ["Sharpening a session", "/docs/player/sharpeners"],
+    ["Skate notifications", "/docs/discord/hollows"],
+    ["Sharpening in Discord", "/docs/discord/sharpening"],
+  ],
+  dashboard: [
+    ["Set up your server", "/docs/start"],
+    ["Teams", "/docs/admin/teams"],
+    ["Games and the league", "/docs/admin/games"],
+    ["Sharpening", "/docs/admin/sharpening"],
+    ["Ice times", "/docs/admin/ice-times"],
+    ["Messages", "/docs/admin/messages"],
+    ["Settings", "/docs/admin/settings"],
+    ["Roles", "/docs/start/roles"],
+  ],
 } as const;
 
 /** Step text of the real tours, by anchor (settings design 7.3: titles up to 4 words, bodies up to 10). */
@@ -2530,3 +2571,60 @@ export const SUSP_AWAY = [
 export const SUSP_OUT_OF_LINES = "Out of the lines";
 export const SUSP_NOT_ON_LINES = "Not on the lines any more";
 export const SUSP_LINES_UNSENT = "The new lines are not sent yet";
+
+/** The league's news to a Captain. */
+export const leagueSays = (
+  source: "league" | "rink",
+  theirs: string,
+  ours: string,
+) =>
+  `the ${source === "rink" ? "rink" : "league"} has ${theirs}, we have ${ours}. Which one?`;
+export const takeValue = (value: string) => `Use ${value}`;
+export const keepValue = (value: string) => `Keep ${value}`;
+export const leagueMoved = (
+  source: "league" | "rink",
+  games: number,
+  moved: boolean,
+) =>
+  `the ${source === "rink" ? "rink" : "league"} ${moved ? "moved" : "changed"} ${games === 1 ? "1 game" : `${games} games`}. Take the new ${moved ? "times" : "ones"}?`;
+export const leagueWas = (theirs: string, ours: string, past: boolean) =>
+  `${theirs}, was ${ours}${past ? ". That time has passed" : ""}`;
+export const keepOursOn = (day: string) => `Keep ours ${day}`;
+export const takeAll = (count: number) =>
+  count === 1 ? "Take it" : `Take all ${count}`;
+export const LEAGUE_ANSWERED = "The league's changes";
+
+/** A forum channel, where it is picked. */
+export const FORUM_KIND = "Forum";
+export const FORUM_POSTS = "Each game gets its own post";
+
+/** Another server's game at the same hour. Never which. */
+export const YES_ELSEWHERE = "You said yes to another game then";
+
+/** The rest of a long list of changes, each named. */
+export const andMore = (lines: readonly string[]) =>
+  `and ${lines.length} more\n${lines.join("\n")}`;
+export const timesRefused = (count: number) =>
+  count === 1
+    ? "1 new time could not be used"
+    : `${count} new times could not be used`;
+
+/** After "The" or "the": who gets the spots when several are asked at once. */
+export const firstYes = (places: number) =>
+  places > 1
+    ? `first ${["two", "three"][places - 2] ?? places} yeses play`
+    : "first yes plays";
+
+/** Who reads a team's channel beyond the team, by roles; null when nobody else does. */
+export function readsToo(channel: string, everyone: boolean, others: string[]) {
+  if (everyone) return `Everyone can read #${channel}`;
+  if (!others.length) return null;
+  const roles = new Intl.ListFormat("en-US").format(others.map((r) => `@${r}`));
+  return `${roles} can read #${channel} too`;
+}
+export const cantRing = (role: string) => `@${role} can’t be rung yet`;
+export const ringFix = (role: string) =>
+  `Server Settings, Roles, ${role}: Allow anyone to @mention this role`;
+export const CHECK_AGAIN = "Check again";
+export const ALLOW_IN_DISCORD = "Allow in Discord";
+export const CHECK_AGAIN_FAILED = "Couldn’t check again";

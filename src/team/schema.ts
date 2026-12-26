@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
+import { handoverSchema } from "./captain/handover-store";
 import { initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
 import { initForgotten } from "./coaching/forgotten";
@@ -2423,6 +2424,53 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           PRIMARY KEY (question_id, person_id)
         )`,
       );
+    },
+  },
+  {
+    name: "team-0098-captain-handover",
+    run(sql) {
+      handoverSchema(sql);
+    },
+  },
+  {
+    name: "team-0099-ask-claim",
+    run(sql) {
+      sql.exec(
+        `CREATE TABLE IF NOT EXISTS sub_ask_claims (
+          ask_id TEXT NOT NULL,
+          discord_id TEXT NOT NULL,
+          id TEXT NOT NULL UNIQUE,
+          starts_at INTEGER NOT NULL,
+          ends_at INTEGER NOT NULL,
+          state TEXT NOT NULL,
+          press TEXT NOT NULL,
+          at INTEGER NOT NULL,
+          PRIMARY KEY (ask_id, discord_id)
+        )`,
+      );
+      sql.exec(
+        `CREATE TABLE IF NOT EXISTS sub_ask_counts (
+          id TEXT PRIMARY KEY,
+          discord_id TEXT NOT NULL,
+          at INTEGER NOT NULL,
+          sent INTEGER NOT NULL
+        )`,
+      );
+    },
+  },
+  {
+    // How many yeses an ask of everyone at once takes.
+    name: "team-0100-ask-places",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(sub_asks)")
+          .toArray()
+          .some((c) => c.name === "places")
+      )
+        sql.exec(
+          "ALTER TABLE sub_asks ADD COLUMN places INTEGER NOT NULL DEFAULT 1",
+        );
     },
   },
 ];
