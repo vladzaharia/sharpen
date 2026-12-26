@@ -277,8 +277,7 @@
     .hone-drill-page__stand,
     .hone-drill-page__links,
     .hone-drill-page .hone-ruler,
-    .hone-drill-page .hone-reel button,
-    .hone-drill-page .shell-back {
+    .hone-drill-page .hone-reel button {
       display: none;
     }
     .hone-drill-page,

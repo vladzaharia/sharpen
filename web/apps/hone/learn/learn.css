@@ -15,11 +15,6 @@
   .hone-learn .hp-fields.hl-filters:empty {
     display: none;
   }
-  .hl-opponent {
-    display: grid;
-    gap: var(--space-xs);
-    flex: 1 1 9rem;
-  }
   .hl-skill,
   .hl-reading,
   .hl-session {

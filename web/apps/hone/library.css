@@ -141,9 +141,6 @@
     --h: 158px;
     margin: 12px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
   }
-  .hone-library__first--bare > .ui-poster {
-    margin-block-start: calc(var(--up) * 0.8 + 16px);
-  }
   .hone-library__duo {
     display: flex;
     flex-wrap: wrap;
