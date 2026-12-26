@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { forgetFilm } from "../src/team/coaching/forget";
 import { markForgotten } from "../src/team/coaching/forgotten";
@@ -343,7 +343,11 @@ describe("What a figure is made of", () => {
           : addGame(i, { rows, sums: tally(i % 3) })),
       );
     }
+    const gets = vi.spyOn(bucket(), "get");
     const [shifts] = await ask(mine, ["shifts"], { games });
+    // A game's six files, each once: no request per row.
+    expect(gets.mock.calls.length).toBeLessThanOrEqual(20 * 6);
+    gets.mockRestore();
     expect(shifts).toMatchObject({ games: 20, level: false, low: null });
     const [shift] = await ask(mine, ["shift"], { games });
     expect(shift).toMatchObject({ games: 20, level: true });
