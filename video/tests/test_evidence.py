@@ -155,6 +155,11 @@ class TableTests(TestCase):
             ],
         )
 
+    def test_a_path_of_a_place_alone_has_no_number_and_no_color(self) -> None:
+        # A scrimmage or a scouted game is not followed for the replay map.
+        rows = evidence._tracks([(0, 1.0, [[1, 40, 16, 10, 12]], False)])
+        self.assertEqual(rows, [[0, 1, 1.0, 1.0, 1, 0, None, 0]])
+
     def test_files_stay_inside_both_limits(self) -> None:
         clips = [
             {

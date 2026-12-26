@@ -200,7 +200,9 @@ def _tracks(observations: list[Observation]) -> list[list[object]]:
     paths: dict[tuple[int, int], list[Any]] = {}
     for index, at, rows, _ in observations:
         for row in rows:
-            serial, number, quality, color = row[0], *row[7:10]
+            # Without the replay map a row is [id, x, y, w, h], nothing read.
+            serial = row[0]
+            number, quality, color = row[7:10] if len(row) >= 10 else (-1, 0, 0)
             path = paths.setdefault(
                 (index, serial), [index, serial, round(at, 3), 0, 0, 0, None, 0]
             )
