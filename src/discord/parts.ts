@@ -19,11 +19,12 @@ import {
   chosenEmoji,
   escapeMarkdown,
   linkEmoji,
+  messageRows,
   withoutEmoji,
 } from "../discord-layout";
 import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
 import { PICTURE_FILE, type PictureSpec } from "../pictures/spec";
-import { type Message, noMentions } from "../protocol";
+import { type Message, type MessageRows, noMentions } from "../protocol";
 
 const V2 = 32768;
 const PRIVATE = 64;
@@ -418,6 +419,29 @@ export const row = (buttons: Buttons): Row => ({
         })
       : [...buttons],
 });
+/** Rows put together elsewhere: their emoji and order as the action map has them, four buttons a row, three beside a link, which keeps its emoji. */
+export const rowsOfFour = (given: MessageRows): Part[] =>
+  messageRows(given).flatMap((one) => {
+    if (!one.components.every((part) => part.type === 2)) return [one];
+    const all = one.components as unknown as Button[];
+    const kept: Part[] = [];
+    for (let at = 0, size = 4; at < all.length; at += size) {
+      size = all.slice(at, at + 4).some((part) => part.style === 5) ? 3 : 4;
+      kept.push(row(all.slice(at, at + size) as unknown as Buttons));
+    }
+    return kept;
+  });
+/** The lines that fit in one message, and how many did not. */
+export const fitted = (lines: readonly string[], most = 3600) => {
+  let length = 0;
+  const kept = lines.filter((line) => {
+    length += line.length + 1;
+    return length <= most;
+  });
+  return kept.length < lines.length
+    ? [...kept, `… ${lines.length - kept.length} more`]
+    : kept;
+};
 const isRows = (rows: Rows): rows is readonly Buttons[] =>
   Array.isArray(rows[0]);
 const rows = (buttons?: Rows): Row[] =>

@@ -2,7 +2,16 @@ import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { HONE_PLUS, TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
-import { press, row, text, view } from "../discord/parts";
+import {
+  fitted,
+  press,
+  row,
+  rowsOfFour,
+  sentence,
+  text,
+  ticket,
+  view,
+} from "../discord/parts";
 import { refuse } from "../discord/refusals";
 import { CALENDAR_HANDLERS, calendarView } from "../discord/views/calendar";
 import {
@@ -18,7 +27,7 @@ import {
   under,
 } from "../discord/views/private";
 import { CHANGE_HANDLERS } from "../discord/views/what-changed";
-import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
+import { escapeMarkdown, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import type { Interaction, Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
@@ -557,11 +566,10 @@ function teamCommand(
   const shown = picked ? teams.find((team) => team.id === picked) : teams[0];
   if (!shown)
     return privateMessage(
-      richMessage(
-        picked ? "Team unavailable" : "No team access yet",
-        [],
-        [teamsLinkRow(manager)],
-      ),
+      sentence({
+        say: picked ? "Team unavailable" : "No team access yet",
+        more: rowsOfFour([teamsLinkRow(manager)]),
+      }),
     );
   const sql = core.storage.sql;
   const personId = personOf(sql, actor.id);
@@ -623,7 +631,13 @@ function teamCommand(
     const room = teamRoom(sql, game.id, now);
     if (room) lines.push(privatePlaceLine(game, room));
   }
-  return privateMessage(richMessage(teamTitle(shown), lines, rows));
+  return privateMessage(
+    ticket({
+      say: teamTitle(shown),
+      facts: fitted(lines),
+      above: rowsOfFour(rows),
+    }),
+  );
 }
 
 /** The team select of `/team`: the same message for the team picked, in place. */

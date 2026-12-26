@@ -17,6 +17,7 @@ import {
 import { clock, dayLabel, gameDateTime, zoneExact } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { eventRinkGuide, gameSheet, publicRinkPath } from "../core/rink-guides";
+import { rowsOfFour, ticket } from "../discord/parts";
 import { refused } from "../discord/refusals";
 import {
   COMPONENTS_V2,
@@ -24,7 +25,6 @@ import {
   escapeText,
   keepOrder,
   messageRows,
-  richMessage,
   webUrl,
 } from "../discord-layout";
 import { modalValue, privateMessage } from "../discord-ui";
@@ -340,18 +340,16 @@ function confirmRemoval(s: View, note: GameAnnouncement) {
   const action = "announce-delete";
   return show(
     s.context,
-    richMessage(
-      "Remove announcement?",
-      [gameLine(s.game), noteText(note)],
-      [
+    ticket({
+      say: "Remove announcement?",
+      facts: [gameLine(s.game), noteText(note)],
+      above: rowsOfFour([
         row(
           button(s.control(action, noticeRef(s, action, note)), "Remove", 4),
           button(s.control("extras-page"), "Keep"),
         ),
-      ],
-      [],
-      GREY,
-    ),
+      ]),
+    }),
   );
 }
 
@@ -405,7 +403,10 @@ function otherGames(s: View) {
   ];
   return show(
     context,
-    richMessage(escapeMarkdown(game.team_name), [], keepOrder(rows), [], GREY),
+    ticket({
+      say: escapeMarkdown(game.team_name),
+      above: rowsOfFour(keepOrder(rows)),
+    }),
   );
 }
 
