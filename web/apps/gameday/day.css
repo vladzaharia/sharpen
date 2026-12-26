@@ -322,6 +322,27 @@
       white-space: normal;
     }
   }
+  /* A phone on its side: the players stand beside the headline, so that what
+     asks them is in sight. */
+  @media (orientation: landscape) and (max-width: 68.74em) and (
+      max-height: 30em
+    ) {
+    .rally-day
+      .ui-stack__body:has(
+        > .rally-day__first + :is(.rally-day__pick, .rally-day__beside)
+      ) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start;
+      align-items: end;
+    }
+    .rally-day
+      .ui-stack__body
+      > .rally-day__first:has(+ :is(.rally-day__pick, .rally-day__beside))
+      ~ :not(.rally-day__pick, .rally-day__beside) {
+      grid-column: 1 / -1;
+    }
+  }
   /* The games of the week end at the foot of the window: the open field takes the rest. */
   .rally-day .shell-next__jobs:has(> .shell-next__under) {
     display: flex;

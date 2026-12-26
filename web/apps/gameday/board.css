@@ -928,4 +928,58 @@
       outline-color: Highlight;
     }
   }
+  /* A phone on its side: the ice takes the height, and what the bar holds
+     stands beside it. */
+  @media (min-width: 37.5em) and (max-width: 68.74em) and (max-height: 30em) {
+    .rally-board {
+      display: grid;
+      grid-template: auto auto 1fr / minmax(0, 1fr) 12rem;
+    }
+    .rally-board > * {
+      grid-column: 1;
+    }
+    .rally-board__rink {
+      --rest: calc(92px + var(--told, 0px));
+      --inset: 8px;
+      padding: calc(var(--safe-top) + 26px) var(--inset) 8px;
+    }
+    .rally-board__say {
+      margin-block-end: 6px;
+    }
+    .rally-board__say .ui-poster {
+      --tall: 0.1;
+    }
+    .rally-board__when {
+      --crest: 28px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.75rem;
+    }
+    .rally-board__game {
+      inline-size: auto;
+      align-content: center;
+    }
+    .rally-board > .rally-board__bar {
+      grid-area: 1 / 2 / -1 / 3;
+      /* The way to the account stands over it. */
+      z-index: 1;
+      inset-block: 0 auto;
+      align-self: start;
+      flex-flow: column;
+      align-items: stretch;
+      justify-content: end;
+      block-size: var(--screen, 100dvh);
+      margin: 0;
+      padding: calc(var(--head) + var(--safe-top)) var(--pad-r)
+        calc(12px + var(--safe-bottom)) 16px;
+    }
+    .rally-board__bar::before {
+      content: none;
+    }
+    .rally-board__bar > :is(.button, .icon-button, .button--primary) {
+      flex: none;
+      inline-size: auto;
+    }
+  }
 }
