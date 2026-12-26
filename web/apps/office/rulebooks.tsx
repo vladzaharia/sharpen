@@ -274,7 +274,7 @@ function Matrix({
         <ConfirmDialog
           title="Discard changes?"
           tone="danger"
-          confirm="Discard"
+          confirm="Discard changes"
           onClose={() => setNext(undefined)}
           onConfirm={() => {
             setEditing(next);

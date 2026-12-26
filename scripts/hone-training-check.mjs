@@ -996,7 +996,9 @@ export function checkAway(capture) {
     const dialog = page.getByRole("dialog", {
       name: "Remove this workout?",
     });
-    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: "Remove workout", exact: true })
+      .click();
     await button("Browse workouts").waitFor();
     await radio("Workouts").click();
     await counted(page, "Pick your own", 34);

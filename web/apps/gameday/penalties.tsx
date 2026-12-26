@@ -303,8 +303,8 @@ export function Penalties({
       )}
       {removing && (
         <ConfirmDialog
-          title="Remove penalty"
-          confirm="Remove"
+          title={`Remove ${removing.name}’s penalty?`}
+          confirm="Remove penalty"
           cancel="Keep penalty"
           tone="danger"
           onClose={() => setRemoving(null)}
@@ -318,9 +318,7 @@ export function Penalties({
             });
           }}
         >
-          <p>
-            {removing.name} · {detail(removing)}
-          </p>
+          <p>{detail(removing)}</p>
         </ConfirmDialog>
       )}
     </section>

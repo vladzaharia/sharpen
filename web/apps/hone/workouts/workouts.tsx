@@ -346,7 +346,7 @@ export function Workouts(room: Browse) {
       {asked === "discard" && state.active && (
         <ConfirmDialog
           title="Discard workout?"
-          confirm="Discard"
+          confirm="Discard workout"
           cancel="Keep it"
           tone="danger"
           busy={busy}

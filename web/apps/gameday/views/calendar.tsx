@@ -214,6 +214,7 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
             cancelling && (
               <CancelGame
                 game={cancelling}
+                team={team.name}
                 guild={guild}
                 zone={zone}
                 onClose={close}

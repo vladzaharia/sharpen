@@ -347,7 +347,7 @@ export function LoggedPage({
       {asked && (
         <ConfirmDialog
           title="Remove this workout?"
-          confirm="Remove"
+          confirm="Remove workout"
           cancel="Keep it"
           tone="danger"
           busy={busy}

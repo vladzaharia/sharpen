@@ -71,7 +71,7 @@ function Discard({
     <ConfirmDialog
       title="Discard changes?"
       tone="danger"
-      confirm="Discard"
+      confirm="Discard changes"
       onConfirm={onConfirm}
       onClose={onClose}
     />

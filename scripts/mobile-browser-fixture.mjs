@@ -533,7 +533,7 @@ export async function signInControls(page, shot) {
   await shot("sign-in-methods");
   await unlink.click();
   const remove = page.getByRole("dialog", { name: "Remove email?" });
-  await button(remove, "Remove").click();
+  await button(remove, "Remove email").click();
   await remove.waitFor({ state: "hidden" });
   await add.waitFor();
 }

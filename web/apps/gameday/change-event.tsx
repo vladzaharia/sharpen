@@ -87,6 +87,7 @@ export function ChangeEvent(props: EventFormProps) {
 /** Whether to cancel, on snow: how many come, and who hears of it. */
 export function CancelIt({
   what,
+  name,
   said,
   told,
   busy,
@@ -95,6 +96,7 @@ export function CancelIt({
   onClose,
 }: {
   what: "game" | "practice" | "event";
+  name: string;
   said?: number;
   told: string;
   busy: boolean;
@@ -104,7 +106,7 @@ export function CancelIt({
 }) {
   return (
     <ConfirmDialog
-      title={`Cancel this ${what}?`}
+      title={`Cancel ${name}?`}
       confirm={`Cancel ${what}`}
       cancel={`Keep ${what}`}
       tone="danger"
@@ -136,6 +138,7 @@ export function CancelEntry({
   return (
     <CancelIt
       what="event"
+      name={event.title}
       said={event.counts?.in}
       told={EVENT_NO_MESSAGE}
       busy={busy}

@@ -447,7 +447,7 @@ export function FilmEditor({
       {asking && (
         <ConfirmDialog
           title="Discard changes?"
-          confirm="Discard"
+          confirm="Discard changes"
           tone="danger"
           onClose={() => setAsking(false)}
           onConfirm={refresh}

@@ -82,7 +82,7 @@ function RemoveMethod({
       {confirming && (
         <ConfirmDialog
           title={removeMethodTitle(method.label, name)}
-          confirm={REMOVE}
+          confirm={`Remove ${method.label}`}
           tone="danger"
           busy={remove.isPending}
           error={remove.error}

@@ -1505,7 +1505,9 @@ async function practiceDraft(t, traffic) {
   await mine.waitFor();
   await sessions();
   await page.evaluate(() => history.back());
-  await discard.getByRole("button", { name: "Discard", exact: true }).click();
+  await discard
+    .getByRole("button", { name: "Discard changes", exact: true })
+    .click();
   await page.waitForURL(origin);
   await discard.waitFor({ state: "detached" });
   assert.deepEqual(traffic.writes, []);
@@ -2140,7 +2142,7 @@ async function savedInRally(t, traffic) {
   await button(page, "Remove from log").click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Remove", exact: true })
+    .getByRole("button", { name: /^Remove( \w+)?$/ })
     .click();
   await page.getByText(/Nothing\s*logged/i).waitFor();
   await visitHone(page, "TrainAway Training");
@@ -2161,7 +2163,7 @@ async function savedInRally(t, traffic) {
   await button(page, "Remove").click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Remove", exact: true })
+    .getByRole("button", { name: /^Remove( \w+)?$/ })
     .click();
   await page.getByText(/Nothing\s*logged\s*yet/i).waitFor();
   assert.deepEqual(

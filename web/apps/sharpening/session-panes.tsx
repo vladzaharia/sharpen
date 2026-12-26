@@ -455,19 +455,6 @@ export function EditPane({
   );
 }
 
-function Named({
-  session,
-  now,
-  zone,
-}: Omit<Common, "data" | "busy"> & { session: Session }) {
-  return (
-    <p className="grind-sessions__named">
-      <strong>{session.description}</strong>
-      {dayName(session.startsAt, now, zone)}, {clock(session.startsAt, zone)}
-    </p>
-  );
-}
-
 export function CancelDialog({
   data,
   session,
@@ -489,7 +476,7 @@ export function CancelDialog({
   const channel = data.channels.find((item) => item.id === session.channelId);
   return (
     <ConfirmDialog
-      title="Cancel session?"
+      title={`Cancel ${session.description}?`}
       confirm={
         gone.sessions > 1
           ? `Cancel ${counted(gone.sessions, "session")}`
@@ -510,7 +497,10 @@ export function CancelDialog({
       }
     >
       <div className="grind-sessions__cancel">
-        <Named session={session} now={now} zone={zone} />
+        <p className="grind-sessions__named">
+          {dayName(session.startsAt, now, zone)},{" "}
+          {clock(session.startsAt, zone)}
+        </p>
         {session.seriesId && sessionStatus(session, now) === "scheduled" && (
           <Slab
             label="Sessions to cancel"
