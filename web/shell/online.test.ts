@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { onSignalBack } from "./area";
+import { onSignalBack } from "./online";
 
-describe("a side that could not be drawn", () => {
+describe("what the signal cut off", () => {
   it("is asked for again when the signal returns, until it is gone", () => {
     const browser = new EventTarget();
     const retry = vi.fn();

@@ -1083,6 +1083,53 @@ async function withoutWorkers(browser) {
   await context.close();
 }
 
+/** A page whose code was on its way when the signal went: it says so, and stands by itself once
+ * the signal is back. */
+async function lostCode(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    // On a first visit nothing is saved yet.
+    serviceWorkers: "block",
+  });
+  net.api = await playerApi();
+  const page = await context.newPage();
+  await page.goto(at("stride", `/?guild=${guildId}`));
+  await page
+    .getByRole("main")
+    .getByText("Running late", { exact: true })
+    .waitFor();
+  await settled(page);
+
+  net.hang = (path) => path.startsWith("/assets/");
+  await page.getByRole("link", { name: "Training", exact: true }).click();
+  const limit = Date.now() + 30_000;
+  while (![...net.unanswered].some(({ path }) => path.endsWith(".js"))) {
+    assert.ok(Date.now() < limit, "the page asks for its code");
+    await page.waitForTimeout(50);
+  }
+  net.down = true;
+  await context.setOffline(true);
+  server.closeAllConnections();
+  await page.locator('[data-scene="offline"]').waitFor();
+  assert.equal(await page.locator('[data-scene="broke"]').count(), 0);
+  const folder = process.env.SCREENSHOTS;
+  if (folder) {
+    // The turn to this page has to end first.
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${folder}/lost-code.png` });
+  }
+
+  net.hang = null;
+  net.down = false;
+  await context.setOffline(false);
+  await page.locator('[data-scene="offline"]').waitFor({ state: "detached" });
+  await page.getByRole("main").getByRole("heading").first().waitFor();
+  assert.equal(await page.locator("[data-scene]").count(), 0);
+  if (folder) await page.screenshot({ path: `${folder}/lost-code-back.png` });
+  net.api = null;
+  await context.close();
+}
+
 const sha256 = (content) => createHash("sha256").update(content).digest("hex");
 const html = (body) => ({ type: "text/html; charset=utf-8", body });
 const PORTAL = "<!doctype html><p>Sign in to this network</p>";
@@ -1664,6 +1711,8 @@ async function safari(browser) {
 try {
   const chrome = await chromium.launch();
   try {
+    // One part alone: `CHECK=lostCode node scripts/offline-browser-check.mjs`.
+    const only = process.env.CHECK;
     for (const check of [
       names,
       failedInstall,
@@ -1686,13 +1735,14 @@ try {
       updates,
       minimumBuild,
       withoutWorkers,
+      lostCode,
       nextPage,
       tripAndBag,
       people,
       covered,
       themes,
       plans,
-    ]) {
+    ].filter(({ name }) => !only || name === only)) {
       await check(chrome);
       console.log(`offline: ${check.name} passed`);
     }
