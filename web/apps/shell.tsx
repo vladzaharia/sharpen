@@ -189,7 +189,6 @@ function AppChooser({
   const guild = at ?? scoped;
   const [selected, setSelected] = useState(guild);
   const tours = useTours();
-  const router = useRouter();
   const { clubs, list, error, pendingCount } = useAppDirectory(selected);
   const { setDifferentClub } = theme;
   useLayoutEffect(() => {
