@@ -50,10 +50,14 @@ import {
   withdraw,
 } from "../src/team/coaching/jobs";
 import { mapReader } from "../src/team/coaching/record/feet";
-import type { Head } from "../src/team/coaching/record/form";
+import { type Head, headKey } from "../src/team/coaching/record/form";
 import type { RecordGrant } from "../src/team/coaching/record/grant";
 import { numbersOf } from "../src/team/coaching/record/numbers";
-import { lateWait, storeWait } from "../src/team/coaching/record/store";
+import {
+  lateWait,
+  storedTally,
+  storeWait,
+} from "../src/team/coaching/record/store";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import type {
   ReplayManifest,
@@ -4705,9 +4709,15 @@ describe("Hone+ replay transfer", () => {
   );
 
   describe("the game's record", () => {
-    const head = madeUp.head as unknown as Head;
+    const head = {
+      ...madeUp.head,
+      parts: { ...madeUp.head.parts, tally: madeUp.tally.part },
+    } as unknown as Head;
     const rows = [[1, 18, 9, 3, 95, 50, 690]];
-    const sent = Object.entries(madeUp.files).flatMap(([part, minutes]) =>
+    const sent = Object.entries({
+      ...madeUp.files,
+      tally: { "0": madeUp.tally.file },
+    }).flatMap(([part, minutes]) =>
       Object.entries(minutes).map(
         ([n, text]) =>
           [
@@ -4716,6 +4726,8 @@ describe("Hone+ replay transfer", () => {
           ] as const,
       ),
     );
+    // Its files without what was counted, for our color is not known here, and the head.
+    const files = sent.length;
     async function reviewed() {
       const h = await setup();
       await launch(h);
@@ -4812,17 +4824,56 @@ describe("Hone+ replay transfer", () => {
           ).replay,
       );
 
+    // The review itself tells our color, and the mark is read by it from then on.
+    it.each([-1, 0])(
+      "is kept when a number was left out before the film came (%i)",
+      async (color) => {
+        const h = await reviewed();
+        const [clip] = complete(1, 0).clips;
+        if (!clip) throw new Error("no clip");
+        clip.reads.push({
+          ...{ side: "away", metric: "touch", number: 18 },
+          ...{ numberConfidence: 0.99, confidence: 0.95, sideConfidence: 0.99 },
+          ...{ at: clip.at, observed: true, mapColor: 9 },
+          seenAt: [clip.at - 0.2, clip.at + 0.2],
+          jerseyPoints: [
+            [900, 900],
+            [910, 910],
+          ],
+        } as never);
+        h.host.status = {
+          ...(h.host.status as object),
+          ...complete(1),
+          clips: [clip],
+        } as typeof h.host.status;
+        await db((sql) =>
+          sql.exec(
+            `INSERT INTO hone_forgotten(team_id,film,number,color,at)
+              SELECT team_id,'game-'||coalesce(game_id,id),44,?,0 FROM hone_jobs WHERE id=?`,
+            color,
+            h.ticket.id,
+          ),
+        );
+        for (let i = 0; i < 3 && (await h.job())?.state === "running"; i++)
+          await h.step();
+        expect(await h.job()).toMatchObject({ state: "complete" });
+        expect(await replayOf(h)).toMatchObject({ record: true });
+        expect(await kept()).not.toEqual([]);
+        await done(h);
+      },
+    );
+
     it("is kept beside the film, with its numbers in the table", async () => {
       const h = await reviewed();
       await h.step();
       expect(await h.job()).toMatchObject({ state: "complete" });
       expect(await replayOf(h)).toMatchObject({ record: true });
-      expect(await recordKeys(h)).toHaveLength(sent.length + 1);
+      expect(await recordKeys(h)).toHaveLength(files);
       expect(await kept()).toEqual([[1, 18]]);
       // The rows name paths that this made-up map does not have.
       expect(await digits(h)).toEqual(stripped);
       await done(h);
-      expect(await recordKeys(h)).toHaveLength(sent.length + 1);
+      expect(await recordKeys(h)).toHaveLength(files);
     });
 
     it.each<[string, (h: Harness) => unknown, number]>([
@@ -5062,7 +5113,7 @@ describe("Hone+ replay transfer", () => {
       await evictDurableObject(h.stub);
       await h.step();
       expect(await replayOf(h)).toMatchObject({ record: true });
-      expect(await recordKeys(h)).toHaveLength(sent.length + 1);
+      expect(await recordKeys(h)).toHaveLength(files);
       expect(await kept()).toEqual([[1, 18]]);
       await done(h);
     });
@@ -5090,9 +5141,7 @@ describe("Hone+ replay transfer", () => {
           error: "processing_failed",
           usage: { downloads: 2 },
         });
-        expect(await recordKeys(h)).toHaveLength(
-          recorded ? sent.length + 1 : 0,
-        );
+        expect(await recordKeys(h)).toHaveLength(recorded ? files : 0);
         expect(await kept()).toEqual(recorded ? [[1, 18]] : []);
         expect(await stored(h, "numbers")).toBeUndefined();
         if (recorded) await done(h);
@@ -5199,6 +5248,377 @@ describe("Hone+ replay transfer", () => {
       await h.step();
       expect(await stored(h, "record")).toBeDefined();
       expect(await stored(h, "numbers")).toBeUndefined();
+    });
+
+    describe("what was counted", () => {
+      const file = Uint8Array.from(atob(madeUp.tally.file), (c) =>
+        c.charCodeAt(0),
+      );
+      const day = 86_400_000;
+      const answer = (data: Uint8Array) => () =>
+        new Response(data, {
+          headers: { "Content-Length": String(data.byteLength) },
+        });
+      type Held = { until: number; data: ArrayBuffer };
+      const held = (h: Harness) => stored<Held>(h, "tally");
+      const counted = async (h: Harness) =>
+        (await recordKeys(h)).filter((k) => k.includes("tally"));
+      const read = async (h: Harness, own?: number) => {
+        const prefix = ownPrefix(h);
+        const named = await (await film.get(headKey(prefix)))?.json<Head>();
+        return named && storedTally(film, prefix, named, own);
+      };
+      /** We are the visitors, in the color of side a, once the film is out. */
+      const known = (h: Harness) =>
+        db((sql) => {
+          sql.exec(`CREATE TRIGGER "colors ${h.ticket.id}" AFTER INSERT ON hone_studies
+            WHEN NEW.source='game-${h.ticket.id}' BEGIN
+              UPDATE hone_studies SET home_color=${head.sides.b},away_color=${head.sides.a} WHERE id=NEW.id;
+            END`);
+        });
+      const ours = async () => {
+        const h = await reviewed();
+        await known(h);
+        return h;
+      };
+      const unheard = (u: Update) =>
+        u.action === "complete" || u.action === "failed";
+      /** The record is stored, and the Workshop has not taken the review. */
+      async function waits() {
+        const h = await ours();
+        h.host.broken = unheard;
+        await expect(h.step()).rejects.toThrow();
+        expect((await held(h))?.data.byteLength).toBe(file.length);
+        expect(await counted(h)).toEqual([]);
+        h.host.broken = undefined;
+        return h;
+      }
+      const gone = async (h: Harness) => {
+        expect(await held(h)).toBeUndefined();
+        expect(await counted(h)).toEqual([]);
+        const named = await film.get(headKey(ownPrefix(h)));
+        if (named)
+          expect((await named.json<Head>()).parts).not.toHaveProperty("tally");
+      };
+
+      it("is stored for our side once the Workshop has answered", async () => {
+        const h = await ours();
+        await h.step();
+        expect(await held(h)).toBeUndefined();
+        expect(await counted(h)).toHaveLength(1);
+        expect(await recordKeys(h)).toHaveLength(files + 1);
+        const tally = await read(h, head.sides.a as number);
+        expect(tally?.rows.length).toBeGreaterThan(0);
+        expect(tally?.rows.every(([shift]) => shift >= 0)).toBe(true);
+        expect(await read(h, head.sides.b as number)).toBeUndefined();
+        await done(h);
+        expect(await counted(h)).toHaveLength(1);
+      });
+
+      it("keeps the record when the job's entry for it is out of form", async () => {
+        const h = await ours();
+        const status = h.host.status as unknown as { record: Head };
+        h.host.status = {
+          ...status,
+          record: {
+            ...head,
+            parts: { ...head.parts, tally: { ...madeUp.tally.part, files: 2 } },
+          },
+        } as unknown as typeof h.host.status;
+        await h.step();
+        expect(await replayOf(h)).toMatchObject({ record: true });
+        expect(await recordKeys(h)).toHaveLength(files);
+        await done(h);
+      });
+
+      it("delivers the review without it when our color cannot be read", async () => {
+        const h = await reviewed();
+        const rename = (from: string, to: string) =>
+          db((sql) => {
+            sql.exec(`ALTER TABLE hone_reads RENAME COLUMN ${from} TO ${to}`);
+          });
+        await rename("jersey_points", "points_away");
+        try {
+          await h.step();
+          expect(await h.job()).toMatchObject({ state: "complete" });
+          expect(await replayOf(h)).toMatchObject({ record: true });
+          expect(await counted(h)).toEqual([]);
+          expect(await held(h)).toBeUndefined();
+        } finally {
+          await rename("points_away", "jersey_points");
+        }
+        await done(h);
+      });
+
+      it("outlives a restart before the answer is heard, and is stored once", async () => {
+        const h = await ours();
+        const put = vi.spyOn(film, "put");
+        h.host.loseAck = true;
+        await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
+        expect(await held(h)).toBeDefined();
+        await evictDurableObject(h.stub);
+        const { run } = await h.snapshot();
+        await h.step();
+        expect(await counted(h)).toHaveLength(1);
+        // The same finished review once more.
+        await runInDurableObject(h.stub, async (_, { storage }) => {
+          storage.kv.put("run", run);
+          storage.kv.put("tally", {
+            until: Date.now() + day,
+            data: file.buffer,
+          });
+          storage.kv.delete("closed");
+          await storage.setAlarm(Date.now() + 1);
+        });
+        await h.step();
+        expect(
+          put.mock.calls.filter(([key]) => key.includes("tally")),
+        ).toHaveLength(1);
+        put.mockRestore();
+        expect(await held(h)).toBeUndefined();
+        expect(await counted(h)).toHaveLength(1);
+        await done(h);
+      });
+
+      it("takes the place of what an earlier try left", async () => {
+        const h = await ours();
+        await runInDurableObject(h.stub, (_, { storage }) => {
+          storage.kv.put("tally", {
+            until: Date.now() + day,
+            data: new ArrayBuffer(9),
+          });
+        });
+        h.host.broken = unheard;
+        await expect(h.step()).rejects.toThrow();
+        expect(new Uint8Array((await held(h))?.data as ArrayBuffer)).toEqual(
+          file,
+        );
+      });
+
+      it.each<[string, (h: Harness) => unknown]>([
+        [
+          "somebody is forgotten",
+          (h) =>
+            db((sql) => {
+              sql.exec(
+                `INSERT INTO hone_forgotten(team_id,film,number,color,at)
+                  SELECT team_id,'game-'||coalesce(game_id,id),18,9,0 FROM hone_jobs WHERE id=?`,
+                h.ticket.id,
+              );
+            }),
+        ],
+        [
+          "the game is cancelled",
+          () =>
+            db((sql) => {
+              sql.exec("UPDATE games SET status='cancelled'");
+            }),
+        ],
+        [
+          "the team is archived",
+          () =>
+            db((sql) => {
+              sql.exec("UPDATE teams SET archived_at=1");
+            }),
+        ],
+        ["Hone+ is switched off for the team", disable],
+        [
+          "Hone is switched off for the server",
+          () =>
+            db((sql) => {
+              sql.exec("INSERT INTO server_hone(id,enabled) VALUES(1,0)");
+            }),
+        ],
+        [
+          "the film is deleted",
+          async (h) => {
+            for (const key of await recordKeys(h))
+              await film.delete(ownPrefix(h) + key);
+          },
+        ],
+        [
+          "the job is not known any more",
+          (h) =>
+            db((sql) => {
+              sql.exec("DELETE FROM hone_jobs WHERE id=?", h.ticket.id);
+            }),
+        ],
+      ])("goes when %s in between", async (_, happen) => {
+        const h = await waits();
+        await happen(h);
+        await h.step();
+        await gone(h);
+      });
+
+      it.each([
+        ["team", disable],
+        [
+          "server",
+          () =>
+            db((sql) => {
+              sql.exec("INSERT INTO server_hone(id,enabled) VALUES(1,0)");
+            }),
+        ],
+      ])(
+        "goes when the %s switches Hone+ off after the review was taken",
+        async (_, off) => {
+          const h = await ours();
+          h.host.loseAck = true;
+          await expect(h.step()).rejects.toThrow();
+          await off();
+          await h.step();
+          expect((await h.job())?.state).toBe("complete");
+          await gone(h);
+        },
+      );
+
+      it("goes when the server is deleted", async () => {
+        const h = await waits();
+        await h.stub.stop();
+        await gone(h);
+        expect(await recordKeys(h)).toEqual([]);
+      });
+
+      it("goes when our side is not known", async () => {
+        const h = await reviewed();
+        await h.step();
+        expect(await replayOf(h)).toMatchObject({ record: true });
+        await gone(h);
+      });
+
+      it.each(["scrimmage", "practice"])("goes after a %s", async (kind) => {
+        const h = await waits();
+        await db((sql) => {
+          sql.exec("UPDATE hone_jobs SET kind=? WHERE id=?", kind, h.ticket.id);
+        });
+        await h.step();
+        await gone(h);
+      });
+
+      it("goes with a review that failed", async () => {
+        const h = await failed(true);
+        await h.step();
+        expect((await h.job())?.state).toBe("failed");
+        expect(await recordKeys(h)).toHaveLength(files);
+        await gone(h);
+      });
+
+      it.each<[string, (h: Harness) => unknown, number]>([
+        ["is refused", (h) => h.host.responses.delete("/record/clock/0"), 1],
+        [
+          "has used up its tries",
+          (h) => h.host.responses.set("/record/plays/0", unanswered),
+          3,
+        ],
+      ])("goes when the record %s", async (_, so, steps) => {
+        const h = await ours();
+        await so(h);
+        await runInDurableObject(h.stub, (_, { storage }) => {
+          storage.kv.put("tally", {
+            until: Date.now() + day,
+            data: file.buffer,
+          });
+        });
+        for (let i = 0; i < steps; i++) await h.step();
+        expect((await h.job())?.state).toBe("complete");
+        await gone(h);
+      });
+
+      it("goes when another run has the job", async () => {
+        const h = await setup();
+        await h.start();
+        await db((sql) => {
+          sql.exec(
+            "UPDATE hone_jobs SET state='cancelled' WHERE id=?",
+            h.ticket.id,
+          );
+        });
+        await runInDurableObject(h.stub, (_, { storage }) => {
+          storage.kv.put("tally", {
+            until: Date.now() + day,
+            data: file.buffer,
+          });
+        });
+        await h.step();
+        await gone(h);
+      });
+
+      it("has a last date that needs no way out", async () => {
+        const h = await waits();
+        const { deadline } = (await stored<Waiting>(h, "run")) as Waiting;
+        const { until } = (await held(h)) as Held;
+        expect(until).toBeLessThanOrEqual(deadline + 3_600_000);
+        expect(until).toBeLessThanOrEqual(Date.now() + day);
+        h.host.broken = () => true;
+        await expect(h.step()).rejects.toThrow();
+        expect(await held(h)).toBeDefined();
+        vi.setSystemTime(until);
+        await expect(h.step()).rejects.toThrow();
+        expect(await held(h)).toBeUndefined();
+        expect((await h.snapshot()).run).toBeDefined();
+      });
+
+      it.each<[string, (h: Harness) => unknown]>([
+        ["is started", (h) => h.start()],
+        ["wakes", (h) => evictDurableObject(h.stub)],
+      ])("is past its last date when the runner %s", async (_, wake) => {
+        const h = await waits();
+        const { until } = (await held(h)) as Held;
+        vi.setSystemTime(until);
+        await wake(h);
+        expect(await held(h)).toBeUndefined();
+      });
+
+      it.each<[string, () => Uint8Array | Promise<Uint8Array>]>([
+        ["is over its size", () => new Uint8Array(512 * 1024 + 1)],
+        ["is not in form", () => file.slice(0, 40)],
+      ])("is not put away when it %s, and the rest stays", async (_, wrong) => {
+        const h = await ours();
+        h.host.responses.set("/record/tally/0", answer(await wrong()));
+        h.host.broken = unheard;
+        await expect(h.step()).rejects.toThrow();
+        expect(await held(h)).toBeUndefined();
+        h.host.broken = undefined;
+        await h.step();
+        expect(await h.job()).toMatchObject({ state: "complete" });
+        expect(await replayOf(h)).toMatchObject({ record: true });
+        expect(await recordKeys(h)).toHaveLength(files);
+        await gone(h);
+        await done(h);
+      });
+
+      it("is told to nobody, also when it cannot be stored", async () => {
+        const said = (["log", "info", "warn", "error", "debug"] as const).map(
+          (name) => vi.spyOn(console, name),
+        );
+        const h = await waits();
+        const { run } = await h.snapshot();
+        const put = film.put.bind(film);
+        const fail = vi
+          .spyOn(film, "put")
+          .mockImplementation(((key: string, ...rest: [never]) =>
+            key.includes("tally")
+              ? Promise.reject(new Error("Bucket"))
+              : put(key, ...rest)) as typeof film.put);
+        await h.step();
+        fail.mockRestore();
+        expect(await h.job()).toMatchObject({ state: "complete" });
+        expect(await replayOf(h)).toMatchObject({ record: true });
+        await gone(h);
+        const job = await db((sql) =>
+          sql.exec("SELECT * FROM hone_jobs WHERE id=?", h.ticket.id).toArray(),
+        );
+        const told = JSON.stringify([
+          run,
+          h.updates,
+          job,
+          await h.job(),
+          said.flatMap((spy) => spy.mock.calls),
+        ]);
+        for (const spy of said) spy.mockRestore();
+        for (const word of ['"bins"', '"spread"', "ArrayBuffer"])
+          expect(told).not.toContain(word);
+      });
     });
   });
 

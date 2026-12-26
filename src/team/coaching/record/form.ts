@@ -129,9 +129,57 @@ export type Play = {
   values: Partial<Record<Value, number>>;
   seen: number;
 };
+/**
+ * What was counted for each shift and for the team. As the job sends it, shift 0 is side a and shift -1 side b, for it
+ * does not know which is ours. As it is stored, only our shifts are left and shift 0 is our team.
+ * Period 0: not known. A key is a place in `keys`. No share and no average.
+ */
+export type Tally = {
+  /** The version of stats.json. */
+  list: number;
+  /** Names of sums, in the order of stats.json. */
+  keys: string[];
+  rows: [
+    shift: number,
+    period: number,
+    key: number,
+    top: number,
+    bottom: number,
+  ][];
+  /** How many values lie in each step of the number. */
+  bins: [shift: number, period: number, key: number, counts: number[]][];
+};
+/** One number of stats.json. */
+export type Stat = {
+  id: string;
+  name: string;
+  /** Its row in the catalogue. */
+  row: number;
+  /** ratio: the first sum's mean over the second's. best: the highest tops. */
+  kind: "share" | "count" | "mean" | "middle" | "ratio" | "best";
+  /** Keys of a tally. None: read from the shifts, once it is known whose they are. */
+  sums: string[];
+  unit: string;
+  about: "player" | "pair" | "line" | "goalie" | "team";
+  /** Moments or chances of each sum, below which nothing is said. */
+  least: number;
+  needs: PartName[];
+  /** Every threshold. `_s` is seconds, `_ft` feet, `_ft_s` feet a second. */
+  limits: Record<string, number>;
+  /** How much people differ: points for a share or ratio, else a part of the usual value. */
+  spread: number;
+  /** Where each of the 16 counts begins. The last has no end. */
+  steps?: number[];
+};
+export type StatList = {
+  version: number;
+  /** What the top and the bottom of each sum count. */
+  sums: { key: string; top: string; bottom: string }[];
+  stats: Stat[];
+};
 /** Each has a line in PARTS. */
 export type PartName =
-  "places" | "movement" | "paths" | "shifts" | "clock" | "plays";
+  "places" | "movement" | "paths" | "shifts" | "clock" | "plays" | "tally";
 /** A part's files by minute, one file at 0. Unknown on purpose: ask openRecord. */
 export type Loaded = Partial<Record<PartName, Record<number, unknown>>>;
 
@@ -151,6 +199,12 @@ const maxPaths = 20_000;
 const maxPlays = 2_000;
 const maxStops = 400;
 const maxPeriods = 8;
+const maxKeys = 200;
+const maxRows = 40_000;
+const maxBins = 6_000;
+// Counts of a middle, and its steps.
+const bins = 16;
+const maxSum = 10_000_000;
 const maxShifts = 4_000;
 // Stretches of paths in a shift, and ways between.
 const maxInShift = 1_000;
@@ -223,9 +277,19 @@ const MAKE = /^[0-9a-f]{12}$/;
 const PART = /^[a-z]{1,16}$/;
 const WORD = /^[A-Za-z0-9._:+-]{1,64}$/;
 const NAME = /^[A-Za-z0-9._-]{1,128}$/;
+const KEY = /^[a-z][a-z0-9_]{0,31}$/;
 
 type AnyHead = Head | SentHead;
 const moments = (head: AnyHead) => head.parts.places.files * MINUTE;
+
+/** The head a job sends. A tally entry out of form costs what was counted, never the record. */
+export function jobHead(v: unknown): Head | undefined {
+  if (validHead(v)) return v;
+  if (!row(v) || !row(v.parts)) return;
+  const { tally: _, ...parts } = v.parts;
+  const without = { ...v, parts };
+  return validHead(without) ? without : undefined;
+}
 
 function made(v: unknown) {
   return (
@@ -345,9 +409,13 @@ export function validHead(v: unknown): v is Head {
   );
 }
 
+/** The tally is for the figures made here. Nobody gets it as a file, or is told of it. */
+export const isSent = (name: unknown): name is Exclude<PartName, "tally"> =>
+  isPart(name) && name !== "tally";
+
 export function sentHead(head: Head): SentHead {
   const { parts, prior: _, ...rest } = head;
-  const known = Object.entries(parts).filter(([name]) => isPart(name));
+  const known = Object.entries(parts).filter(([name]) => isSent(name));
   return {
     ...rest,
     parts: Object.fromEntries(
@@ -363,7 +431,7 @@ export function validSentHead(v: unknown): v is SentHead {
     Object.hasOwn(v.parts, "places") &&
     Object.entries(v.parts).every(
       ([name, one]) =>
-        isPart(name) &&
+        isSent(name) &&
         fields(one, "files") &&
         one.files === filesOf(name, seconds),
     )
@@ -656,6 +724,42 @@ function play(v: unknown, head: AnyHead) {
 const plays = (v: unknown, head: AnyHead) =>
   list(v, maxPlays) && v.every((one) => play(one, head));
 
+/** Shift, period and key of a row, each together once: twice would count double. */
+const counted = (v: unknown[], keys: number) =>
+  v.every((one) => {
+    const [shift, period, key] = one as unknown[];
+    return (
+      int(shift, -1, maxId) &&
+      int(period, 0, maxPeriods) &&
+      int(key, 0, keys - 1)
+    );
+  }) && once(v.map((one) => (one as unknown[]).slice(0, 3).join()));
+
+const tally = (v: unknown) =>
+  fields(v, "list", "keys", "rows", "bins") &&
+  int(v.list, 1, 1_000_000) &&
+  list(v.keys, maxKeys) &&
+  v.keys.every((key) => text(key, KEY)) &&
+  once(v.keys) &&
+  list(v.rows, maxRows) &&
+  list(v.bins, maxBins) &&
+  v.rows.every(
+    (one) =>
+      list(one, 5) &&
+      one.length === 5 &&
+      line(one.slice(3), 2, -maxSum, maxSum),
+  ) &&
+  v.bins.every(
+    (one) => list(one, 4) && one.length === 4 && line(one[3], bins, 0, maxSum),
+  ) &&
+  counted(v.rows, v.keys.length) &&
+  counted(v.bins, v.keys.length);
+
+/** What may be stored of it: nothing of a side that was not told apart. */
+export const isStoredTally = (v: unknown): v is Tally =>
+  tally(v) &&
+  [...(v as Tally).rows, ...(v as Tally).bins].every(([shift]) => shift >= 0);
+
 type Part = {
   /** One file a minute, or one for the game. */
   minutes: boolean;
@@ -671,6 +775,7 @@ export const PARTS: Record<PartName, Part> = {
   shifts: { minutes: false, good: shifts, fits: shiftsFit },
   clock: { minutes: false, good: clock },
   plays: { minutes: false, good: plays },
+  tally: { minutes: false, good: tally },
 };
 
 export const isPart = (name: unknown): name is PartName =>

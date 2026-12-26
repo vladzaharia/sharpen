@@ -1,12 +1,5 @@
 import { refreshHone } from "../hone";
-import {
-  forgottenIn,
-  type Mark,
-  markForgotten,
-  recordingFolder,
-  sweatersOf,
-  withoutForgotten,
-} from "./forgotten";
+import { clearMarked, markForgotten, sweatersOf } from "./forgotten";
 import { assignedNumbers } from "./identity";
 import {
   assignedBy,
@@ -15,10 +8,8 @@ import {
   replaceReleased,
 } from "./people";
 import { leaveSkates } from "./practice";
-import { closeForgotten } from "./record/numbers";
 import { printKey } from "./replay-print";
 import { forgetRuns } from "./run-evidence";
-import { hasRecording, recording } from "./storage";
 import type { ControlSample } from "./video-api";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -292,50 +283,8 @@ function markFilms(sql: Sql, people: string, now: number) {
   const sweaters = sweatersOf(sql, people);
   for (const sweater of sweaters) markForgotten(sql, sweater, now);
   const teams = new Set(sweaters.map((s) => s.team_id));
-  for (const team of teams) {
-    for (const { id, film } of sql
-      .exec<{ id: number; film: string }>(
-        "SELECT id,source film FROM hone_studies WHERE team_id=? AND source LIKE 'game-%'",
-        team,
-      )
-      .toArray())
-      clearStudy(sql, id, forgottenIn(sql, team, film));
-    for (const { id, report } of sql
-      .exec<{ id: number; report: string }>(
-        `SELECT d.id,${recording("s")} report FROM hone_studies d JOIN hone_scrimmages s
-          ON s.team_id=d.team_id AND d.source='scrimmage-'||s.local_date WHERE d.team_id=? AND ${hasRecording("s")}`,
-        team,
-      )
-      .toArray())
-      clearStudy(
-        sql,
-        id,
-        forgottenIn(sql, team, recordingFolder(team, report)),
-      );
-    closeForgotten(sql, team);
-  }
+  for (const team of teams) clearMarked(sql, team);
   return teams;
-}
-
-function clearStudy(sql: Sql, id: number, marks: Mark[]) {
-  if (!marks.length) return;
-  const kept = withoutForgotten(
-    marks,
-    sql
-      .exec<{
-        motion: string | null;
-        lessons: string | null;
-        progress: string | null;
-      }>("SELECT motion,lessons,progress FROM hone_studies WHERE id=?", id)
-      .one(),
-  );
-  sql.exec(
-    "UPDATE hone_studies SET motion=?,lessons=?,progress=? WHERE id=?",
-    kept.motion,
-    kept.lessons,
-    kept.progress,
-    id,
-  );
 }
 
 type Clip = { id: string; job: string; source: string; team_id: string };

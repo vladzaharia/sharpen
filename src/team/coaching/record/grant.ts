@@ -36,22 +36,33 @@ export type RecordGrant = {
   /** The sweaters of our own, the same for every viewer. */
   ours: Figures;
   figures: Figures;
-  /** The heat map, the skate line and the time by zone, as they are open to everybody today. */
+  /** The heat map, the skate line and the time by zone. */
   today: "all" | Figures;
 };
 
-/** What we wear in a game: both teams' colors as staff set them, or the one color read on our side and never on theirs. */
-export function ownColor(sql: Sql, job: string) {
-  const [set] = sql
+/** Both teams' colors in a game as staff set them. */
+const colorsSet = (sql: Sql, job: string) =>
+  sql
     .exec<{ own: number | null; other: number | null }>(
       `SELECT CASE j.our_side WHEN 'home' THEN d.home_color WHEN 'away' THEN d.away_color END own,
           CASE j.our_side WHEN 'home' THEN d.away_color WHEN 'away' THEN d.home_color END other
         FROM hone_jobs j JOIN hone_studies d ON d.team_id=j.team_id AND d.source='game-'||j.id WHERE j.id=?`,
       job,
     )
-    .toArray();
-  if (set && validColor(set.own))
-    return set.own === set.other ? undefined : set.own;
+    .toArray()[0];
+
+/** What we wear in a game by the word of staff alone. */
+export function ownColorSet(sql: Sql, job: string) {
+  const set = colorsSet(sql, job);
+  return set && validColor(set.own) && set.own !== set.other
+    ? set.own
+    : undefined;
+}
+
+/** What we wear in a game: as staff set it, or the one color read on our side and never on theirs. */
+export function ownColor(sql: Sql, job: string) {
+  const set = colorsSet(sql, job);
+  if (set && validColor(set.own)) return ownColorSet(sql, job);
   const read = sql
     .exec<{ ours: number; color: number | null }>(
       `SELECT DISTINCT r.side=j.our_side ours,
@@ -155,17 +166,25 @@ export function recordGrant(
   const loc = replayLocation(sql, viewer, id, () => undefined);
   if (!loc || !(loc.fullGame || loc.history) || loc.master) return;
   const film = filmOf(loc.prefix);
+  const numbers = numbersOf(sql, viewer.teamId, film);
+  const game = isGame(sql, id);
+  const ours = seal(figures(sql, { ...viewer, staff: true }, id));
   return {
     prefix: loc.prefix,
     seconds: loc.seconds,
-    numbers: numbersOf(sql, viewer.teamId, film),
+    numbers,
     marks: hiddenIn(sql, viewer.teamId, film),
-    game: isGame(sql, id),
-    ours: seal(figures(sql, { ...viewer, staff: true }, id)),
+    game,
+    ours,
     figures: seal(figures(sql, viewer, id)),
-    today: "all",
+    // Without a record a chart follows the map's own digits: nothing else keeps a player from one opponent.
+    today: game && !numbers && !viewer.staff ? ours : "all",
   };
 }
+
+/** The one color whose charts the grant opens: undefined where it opens every one, 0 where none. */
+export const chartColor = ({ today }: Pick<RecordGrant, "today">) =>
+  today === "all" ? undefined : (open(today)[0]?.color ?? 0);
 
 const among = (some: Figures, number: number | null, color: number | null) =>
   number !== null &&

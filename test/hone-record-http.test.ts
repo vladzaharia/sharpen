@@ -18,11 +18,12 @@ import {
   validSentHead,
 } from "../src/team/coaching/record/form";
 import {
+  ownColor,
   type RecordGrant,
   recordGrant,
 } from "../src/team/coaching/record/grant";
 import { openRecord } from "../src/team/coaching/record/judge";
-import { writeNumbers } from "../src/team/coaching/record/numbers";
+import { numbersOf, writeNumbers } from "../src/team/coaching/record/numbers";
 import { recordResponse } from "../src/team/coaching/record/serve";
 import type {
   ReplayManifest,
@@ -56,14 +57,17 @@ const db = <T>(fn: (sql: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_, state) => fn(state.storage.sql));
 
 // The drawn film: path 1 is 9 until 20.0 and 17 from 50.0, 22 is on paths 8 and 9, 10 of the other team on path 11.
-const head = madeUp.head as unknown as Head;
+const head = {
+  ...madeUp.head,
+  parts: { ...madeUp.head.parts, tally: madeUp.tally.part },
+} as unknown as Head;
 const read = madeUp.numbers as unknown as Parameters<typeof writeNumbers>[3];
 const raw = (gz: string) =>
   Uint8Array.from(atob(gz), (c) => c.charCodeAt(0)).buffer;
-const files = madeUp.files as unknown as Record<
-  PartName,
-  Record<string, string>
->;
+const files = {
+  ...madeUp.files,
+  tally: { "0": madeUp.tally.file },
+} as unknown as Record<PartName, Record<string, string>>;
 const part = async <T>(name: PartName, n = 0) =>
   (await unpackPart(name, raw(files[name][n] ?? ""), head)) as T;
 const pack = (value: unknown) =>
@@ -439,6 +443,9 @@ describe("Who gets nothing of a record", () => {
       "minute=0",
       "record=",
       "record=toString",
+      // Kept for the figures only, for a Captain as well.
+      "record=tally",
+      "record=tally&minute=0",
       "record=__proto__",
       "record=../head",
       "record=head&minute=0",
@@ -1073,18 +1080,19 @@ describe("Feet and digits of today's replay", () => {
       [7, 30, 1, 40, 94, 20, 300],
     ];
     /** All three of the older answers: the jumps, the digits on the map and who a sweater's chart follows. */
-    const answers = async (ask: Ask, app: string) => {
+    const charted = [
+      [9, 1],
+      [30, 1],
+      [10, 6],
+    ];
+    const answers = async (ask: Ask, app: string, sweaters = charted) => {
       const get = <T>(query: string) => json<T>(ask(query, full, "t", app));
       const digits = [];
       for (const n of [0, 2])
         for (const tick of await get<ReplayTick[]>(`part=${n}&map=1&tracks=1`))
           for (const s of tick[4] ?? []) if (s[14]) digits.push([s[0], s[14]]);
       const charts: Record<string, number[]> = {};
-      for (const [jersey, color] of [
-        [9, 1],
-        [30, 1],
-        [10, 6],
-      ]) {
+      for (const [jersey, color] of sweaters) {
         const { rows } = await get<MotionPage>(
           `motion=1&part=0&jersey=${jersey}&color=${color}`,
         );
@@ -1130,25 +1138,64 @@ describe("Feet and digits of today's replay", () => {
       expect(await both(made)).toEqual(none);
       await storeRecord();
       await db((sql) => sql.exec("DELETE FROM hone_path_films"));
-      expect(await both(made)).toEqual(none);
+      // Without rows nothing says whose a path is: a player is refused the other color's chart.
+      const { ask, as } = made;
+      await missing(
+        ask("motion=1&part=0&jersey=10&color=6", full, "t", "player"),
+      );
+      expect(await answers(ask, "player", charted.slice(0, 2))).toEqual({
+        ...none,
+        charts: { "9/1": [], "30/1": [] },
+      });
+      as(member, alternate);
+      expect(await answers(ask, "gameday")).toEqual(none);
     });
 
-    it("stays as it was in a film without a record, without a marked sweater", async () => {
-      const made = await setup({ record: false, rows: false });
+    it("keeps a player to our color's charts in a film without a record", async () => {
+      const { ask, as } = await setup({ record: false, rows: false });
       await storeMaps({ 2: 9, 11: 10 });
       const jumps = [
         [1000, 9, 1],
         [1000, 10, 6],
       ];
       await film().put(`${prefix}sightings.json`, JSON.stringify(jumps));
-      expect(await both(made)).toEqual({
+      const chart = (jersey: number, color: number, app = "player") =>
+        ask(`motion=1&part=0&jersey=${jersey}&color=${color}`, full, "t", app);
+      const follows = async (reply: Promise<Response>) => [
+        ...new Set((await json<MotionPage>(reply)).rows.map((r) => r[1])),
+      ];
+      const told = async (app: string) => {
+        const reply = await good(ask("sightings=1", full, "t", app));
+        const digits = [];
+        for (const tick of await json<ReplayTick[]>(
+          ask("part=0&map=1&tracks=1", full, "t", app),
+        ))
+          for (const s of tick[4] ?? []) if (s[14]) digits.push(s[14]);
+        return {
+          // The one color a chart is given for. Nothing: every color.
+          only: reply.headers.get("X-Replay-Chart-Color"),
+          jumps: ((await reply.json()) as number[][]).map((s) => s.slice(1)),
+          digits: [...new Set(digits)].sort((a, b) => a - b),
+        };
+      };
+      const seen = {
         jumps: [
           [9, 1],
           [10, 6],
         ],
-        digits: ["11,10", "2,9"],
-        charts: { "9/1": [2], "30/1": [], "10/6": [11] },
-      });
+        digits: [9, 10],
+      };
+
+      // A player: our color 1 and no other.
+      expect(await told("player")).toEqual({ only: "1", ...seen });
+      expect(await follows(chart(9, 1))).toEqual([2]);
+      expect(await follows(chart(30, 1))).toEqual([]);
+      await missing(chart(10, 6));
+      // A Captain or Alternate: every sweater.
+      as(member, alternate);
+      expect(await told("gameday")).toEqual({ only: null, ...seen });
+      expect(await follows(chart(9, 1, "gameday"))).toEqual([2]);
+      expect(await follows(chart(10, 6, "gameday"))).toEqual([11]);
       await db((sql) =>
         markForgotten(
           sql,
@@ -1156,10 +1203,19 @@ describe("Feet and digits of today's replay", () => {
           0,
         ),
       );
-      expect(await both(made)).toEqual({
-        ...{ jumps: [[9, 1]], digits: ["2,9"] },
-        charts: { "9/1": [2], "30/1": [], "10/6": [] },
+      expect(await follows(chart(10, 6, "gameday"))).toEqual([]);
+
+      // Nobody knows which color was ours: only they.
+      await db((sql) => {
+        sql.exec("DELETE FROM hone_forgotten");
+        sql.exec("UPDATE hone_studies SET home_color=NULL,away_color=NULL");
       });
+      expect(await follows(chart(9, 1, "gameday"))).toEqual([2]);
+      expect(await follows(chart(10, 6, "gameday"))).toEqual([11]);
+      as(member);
+      expect(await told("player")).toEqual({ only: "0", ...seen });
+      await missing(chart(9, 1));
+      await missing(chart(10, 6));
     });
 
     it("tells both sides where the team plays itself", async () => {
@@ -1197,5 +1253,279 @@ describe("Feet and digits of today's replay", () => {
     );
     expect(await digits()).toEqual([null, 10]);
     expect(await json(ask("sightings=1"))).toEqual([rows[1]]);
+  });
+});
+
+// Number 10 is on path 2 in our color 1 and on path 11 in their color 6.
+describe("The other team's number, on request", () => {
+  const second = "10000000-0000-4000-8000-000000000002";
+  const out = (number = 10, team = "t", game = "game") =>
+    workshop().platformForgetOther(team, game, number, "100000000000000900");
+  const marks = () =>
+    db((sql) =>
+      sql
+        .exec(
+          "SELECT team_id,film,number,color FROM hone_forgotten ORDER BY 1,2",
+        )
+        .toArray(),
+    );
+  const record = async (film = full) => {
+    const rows = (await db((sql) => numbersOf(sql, "t", film))) ?? [];
+    return {
+      // Which of the two paths a 10 is told on.
+      ten: rows
+        .filter((r) => r[1] === 10 && (r[0] === 2 || r[0] === 11))
+        .map((r) => r[0]),
+      rest: rows.filter((r) => r[0] !== 11),
+    };
+  };
+  const studied = () =>
+    db((sql) => {
+      const { motion, lessons } = sql
+        .exec<{ motion: string; lessons: string }>(
+          "SELECT motion,lessons FROM hone_studies WHERE source=?",
+          full,
+        )
+        .one();
+      return { ...JSON.parse(motion), ...JSON.parse(lessons) };
+    });
+  const colors = [1, 6];
+  const storeStudy = () =>
+    db((sql) =>
+      sql.exec(
+        "UPDATE hone_studies SET motion=?,lessons=? WHERE source=?",
+        JSON.stringify({
+          jerseys: colors.map((color) => ({ number: 10, color })),
+          pairs: colors.map((color) => ({ a: 10, b: 9, color })),
+          routes: colors.map((color) => ({ number: 10, color })),
+        }),
+        JSON.stringify({
+          observations: {
+            positions: colors.map((color) => ({ number: 10, color })),
+          },
+        }),
+        full,
+      ),
+    );
+  const wore = (home: number | null, away: number | null, source = full) =>
+    db((sql) =>
+      sql.exec(
+        "UPDATE hone_studies SET home_color=?,away_color=? WHERE source=?",
+        home,
+        away,
+        source,
+      ),
+    );
+  it("takes theirs out of the record, leaves ours whole and deletes nothing stored", async () => {
+    await setup();
+    await storeStudy();
+    const before = await record();
+    const held = await studied();
+    expect(before.ten).toEqual([2, 11]);
+    expect(await out()).toEqual({ done: true });
+    const after = await record();
+    expect(after.ten).toEqual([2]);
+    expect(after.rest).toEqual(before.rest);
+    expect(await studied()).toEqual(held);
+    // Twice changes nothing.
+    const stored = await marks();
+    expect(stored).toEqual([
+      { team_id: "t", film: "game-game", number: 10, color: -1 },
+    ]);
+    expect(await out()).toEqual({ done: true });
+    expect(await marks()).toEqual(stored);
+    expect(await record()).toEqual(after);
+  });
+
+  it("takes theirs out of the map and the jumps, and leaves ours", async () => {
+    // Only a film without a record tells anybody the other side's sweaters.
+    const { ask, as } = await setup({ record: false, rows: false });
+    await storeMaps({ 2: 10, 11: 10 });
+    const jumps = colors.map((color) => [1000, 10, color]);
+    await film().put(`${prefix}sightings.json`, JSON.stringify(jumps));
+    as(member, alternate);
+    const get = <T>(query: string) => json<T>(ask(query, full, "t", "gameday"));
+    const told = async () => {
+      const digits = new Set<string>();
+      for (const n of [0, 2])
+        for (const tick of await get<ReplayTick[]>(`part=${n}&map=1&tracks=1`))
+          for (const s of tick[4] ?? []) if (s[14]) digits.add(`${s[0]}`);
+      return {
+        digits: [...digits].sort(),
+        jumps: (await get<number[][]>("sightings=1")).map((s) => s[2]),
+      };
+    };
+    expect(await told()).toEqual({ digits: ["11", "2"], jumps: colors });
+    expect(await out()).toEqual({ done: true });
+    expect(await told()).toEqual({ digits: ["2"], jumps: [1] });
+    // The other side is whichever one is not ours when the film is read.
+    await wore(6, 1);
+    expect(await told()).toEqual({ digits: ["11"], jumps: [6] });
+    await wore(null, null);
+    expect(await told()).toEqual({ digits: [], jumps: [] });
+    await wore(1, 6);
+    expect(await told()).toEqual({ digits: ["2"], jumps: [1] });
+  });
+
+  it("holds for a later reading that names their color otherwise, and for another camera", async () => {
+    await setup();
+    const again = read.map((row) =>
+      row[0] === 11 ? ([11, 10, 3, ...row.slice(3)] as typeof row) : row,
+    );
+    await writeRows(again);
+    expect((await record()).ten).toEqual([2, 11]);
+    await out();
+    await writeRows(again);
+    expect((await record()).ten).toEqual([2]);
+    await db((sql) =>
+      sql.exec(
+        `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,home_ref,away_ref,home_name,away_name,our_side,request,quote)
+          SELECT ?,team_id,game_id,'g',level,kind,owner,state,created,updated,starts_at,ends_at,home_ref,away_ref,home_name,away_name,our_side,request,quote
+          FROM hone_jobs WHERE id=?`,
+        second,
+        job,
+      ),
+    );
+    const drawn = {
+      paths: await part<PathRow[]>("paths"),
+      shifts: await part<Shift[]>("shifts"),
+    };
+    // That camera names our color otherwise, and each film decides for itself.
+    await db((sql) =>
+      sql.exec(
+        "INSERT OR IGNORE INTO hone_studies(team_id,source) VALUES ('t',?)",
+        `game-${second}`,
+      ),
+    );
+    await wore(2, 6, `game-${second}`);
+    const otherwise = again.map((row) =>
+      row[0] === 2 ? ([2, 10, 2, ...row.slice(3)] as typeof row) : row,
+    );
+    await db((sql) =>
+      expect(writeNumbers(sql, "t", `game-${second}`, otherwise, drawn)).toBe(
+        true,
+      ),
+    );
+    expect((await record(`game-${second}`)).ten).toEqual([2]);
+    expect(await out()).toEqual({ done: true });
+    expect((await record(`game-${second}`)).ten).toEqual([2]);
+    expect((await record()).ten).toEqual([2]);
+  });
+
+  it("gives ours back whole when the two colors are corrected afterwards", async () => {
+    await setup();
+    const before = await record();
+    await wore(6, 1);
+    expect(await out()).toEqual({ done: true });
+    expect((await record()).ten).toEqual([11]);
+    await writeRows();
+    await wore(1, 6);
+    expect((await record()).ten).toEqual([2]);
+    expect((await record()).rest).toEqual(before.rest);
+    await writeRows();
+    expect((await record()).ten).toEqual([2]);
+    expect(await out()).toEqual({ done: true });
+    expect((await record()).ten).toEqual([2]);
+    expect((await marks()).length).toBe(1);
+  });
+
+  it("hides both while our color becomes unknown, and only for that long", async () => {
+    await setup();
+    await out();
+    await wore(null, null);
+    expect((await record()).ten).toEqual([]);
+    await writeRows();
+    await wore(1, 6);
+    expect((await record()).ten).toEqual([2]);
+  });
+
+  it("hides ours too where ours was asked for by itself", async () => {
+    await setup();
+    await out();
+    await db((sql) =>
+      markForgotten(sql, { team_id: "t", film: full, number: 10, color: 1 }, 0),
+    );
+    await writeRows();
+    expect((await record()).ten).toEqual([]);
+    await wore(6, 1);
+    expect((await record()).ten).toEqual([11]);
+    await wore(1, 6);
+    expect((await record()).ten).toEqual([]);
+  });
+
+  it("is taken on while our color is not known, and hides both until it is", async () => {
+    await setup();
+    await wore(null, null);
+    expect(await out()).toEqual({ done: true });
+    expect((await record()).ten).toEqual([]);
+    await wore(1, 6);
+    expect((await record()).ten).toEqual([2]);
+  });
+
+  it("hides both while our color was only read, and tells ours once staff set it", async () => {
+    await setup();
+    await out();
+    await wore(null, null);
+    await db((sql) => {
+      sql.exec(
+        `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires)
+          VALUES ('read',?,'cut','rink',1,5,3,95,9999999999)`,
+        job,
+      );
+      for (const [side, color] of [
+        ["home", 1],
+        ["away", 6],
+      ])
+        sql.exec(
+          `INSERT INTO hone_reads(clip,side,metric,observed,confidence,at,jersey_points)
+            VALUES ('read',?,'touch',1,.9,0,json_object('color',?))`,
+          side,
+          color,
+        );
+      // Everything else goes by that color.
+      expect(ownColor(sql, job)).toBe(1);
+    });
+    expect((await record()).ten).toEqual([]);
+    await wore(1, 6);
+    expect((await record()).ten).toEqual([2]);
+  });
+
+  it("is noted for a game whose film comes later", async () => {
+    await setup();
+    await db((sql) =>
+      sql.exec(
+        `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+          VALUES ('another','t',100,3700,'America/Los_Angeles','2030-01-01','02:00','Red','manual','final',1,1)`,
+      ),
+    );
+    const filmOf = (game: string) =>
+      db((sql) =>
+        sql.exec("UPDATE hone_jobs SET game_id=? WHERE id=?", game, job),
+      );
+    await filmOf("another");
+    expect(await out()).toEqual({ done: true });
+    await filmOf("game");
+    await writeRows();
+    // The film is new to this game, so its colors are still to be picked.
+    await wore(1, 6);
+    expect((await record()).ten).toEqual([2]);
+  });
+
+  it("knows no other game, team or number", async () => {
+    await setup();
+    // Asked inside the object, so a refusal is not also an unhandled one.
+    for (const [number, team, game] of [
+      [10, "u", "game"],
+      [10, "t", "nothing"],
+      [100, "t", "game"],
+      [-1, "t", "game"],
+      [1.5, "t", "game"],
+    ] as const)
+      await runInDurableObject(workshop(), (room) =>
+        expect(
+          room.platformForgetOther(team, game, number, "100000000000000900"),
+        ).rejects.toThrow("Player not found."),
+      );
+    expect(await marks()).toEqual([]);
   });
 });

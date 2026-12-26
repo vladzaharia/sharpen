@@ -565,6 +565,8 @@ import {
 } from "./team/coaching/jobs";
 import {
   findPeople,
+  leaveOtherOut,
+  opposedGames,
   type PersonLook,
   personLook,
   type Shown,
@@ -575,6 +577,7 @@ import {
   filmStatus,
   reconcileFilm,
 } from "./team/coaching/reconciliation";
+import { filmFigures } from "./team/coaching/record/figures";
 import { recordGrant } from "./team/coaching/record/grant";
 import {
   drainReplayCleanup,
@@ -2215,6 +2218,42 @@ export class Workshop extends DurableObject<Env> {
     if (!look) throw new InputError("Player not found.");
     return look;
   }
+  /** The games an operator can take an opponent's number out of. */
+  platformOpposedGames() {
+    this.leaveOutRefusal();
+    return opposedGames(this.ctx.storage.sql);
+  }
+  /** An operator's removal on request of somebody of the other team, by number, from one game's film. */
+  async platformForgetOther(
+    teamId: string,
+    gameId: string,
+    number: number,
+    operatorId: string,
+  ) {
+    this.leaveOutRefusal();
+    const sql = this.ctx.storage.sql;
+    const outcome = this.ctx.storage.transactionSync(() =>
+      leaveOtherOut(
+        sql,
+        { teamId: String(teamId), gameId: String(gameId), number },
+        Math.floor(Date.now() / 1000),
+      ),
+    );
+    if (!outcome) throw new InputError("Player not found.");
+    const guildId = this.serverId();
+    await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
+      { operatorId, action: "forget-other", guildId },
+    );
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: operatorId,
+        action: "forget-other",
+        guild: guildId,
+      }),
+    );
+    return { done: true };
+  }
   /** A deleted account: the ledgers of its Discord accounts are emptied. */
   async forgetAsks(discordIds: string[]) {
     await emptyLedgers(this.ctx.storage, this.ledgers, discordIds);
@@ -3507,6 +3546,35 @@ export class Workshop extends DurableObject<Env> {
       if (who.admin || who.review)
         throw new InputError("Game film is unavailable.");
       return { result: recordGrant(this.ctx.storage.sql, who, id) } as const;
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  /** One film's counted numbers for this person. Nothing: the film is not theirs to see. */
+  async honeFigures(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    id: string,
+    sweater?: { number: number; color: number },
+  ) {
+    let denied = true;
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, surface, team);
+      denied = false;
+      if (who.admin || who.review)
+        throw new InputError("Game film is unavailable.");
+      const result = await filmFigures(
+        this.ctx.storage.sql,
+        this.env.HONE_FILM,
+        who,
+        id,
+        sweater,
+      );
+      return { result } as const;
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
