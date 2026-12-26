@@ -30,6 +30,15 @@
     outline-offset: -3px;
   }
 
+  /* Where the page's slants end, for the drawing to read. */
+  .hone-space__safe {
+    position: absolute;
+    top: var(--safe-y, 0);
+    right: var(--safe-x, 0);
+    visibility: hidden;
+    pointer-events: none;
+  }
+
   .hone-space__tags {
     position: absolute;
     inset: 0;

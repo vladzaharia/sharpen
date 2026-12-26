@@ -11,8 +11,10 @@ import madeUp from "../../../../../test/fixtures/record/made-up.json";
 import { camera as filmCamera } from "../lens";
 import { camPlace, filled, filmView, framed, ofRink, project } from "./camera";
 import { type Env, lanes, open3d, type SpaceProps } from "./floor";
+import { netOf } from "./reached";
 import { scene } from "./seen";
 import { Words } from "./space";
+import { whole } from "./visible";
 
 const head = madeUp.head as unknown as SentHead;
 
@@ -35,7 +37,12 @@ const record: GameRecord = {
   present: () => ({ ids: [1, 2], seen: 2 }),
 };
 
-function world(over: Partial<SpaceProps> = {}, reduced = false) {
+function world(
+  over: Partial<SpaceProps> = {},
+  reduced = false,
+  covered = { x: 0, y: 0 },
+  frame = { w: 1600, h: 900 },
+) {
   const said = {
     chosen: [] as (number | undefined)[],
     moved: [] as { id: number; at: XY }[],
@@ -44,6 +51,7 @@ function world(over: Partial<SpaceProps> = {}, reduced = false) {
     drawn: 0,
     freed: [] as string[],
     tags: [] as string[],
+    places: [] as { x: number; y: number }[],
     kinds: [] as string[],
     toggled: 0,
   };
@@ -66,13 +74,17 @@ function world(over: Partial<SpaceProps> = {}, reduced = false) {
     observe: () => () => void said.freed.push("observer"),
     reduced: () => reduced,
     ratio: () => 1,
+    safe: () => covered,
   };
   const canvas = Object.assign(new EventTarget(), {
     style: {} as CSSStyleDeclaration,
     getBoundingClientRect: () => ({ left: 0, top: 0 }) as DOMRect,
     setPointerCapture() {},
   }) as unknown as HTMLCanvasElement;
-  const box = { clientWidth: 1600, clientHeight: 900 } as HTMLElement;
+  const box = {
+    clientWidth: frame.w,
+    clientHeight: frame.h,
+  } as HTMLElement;
   const props: SpaceProps = {
     record,
     head,
@@ -101,6 +113,7 @@ function world(over: Partial<SpaceProps> = {}, reduced = false) {
     {
       tags: (tags) => {
         said.tags = tags.map((t) => t.text);
+        said.places = tags.map(({ x, y }) => ({ x, y }));
         said.kinds = tags.map((t) => t.kind);
       },
       turned() {},
@@ -418,6 +431,70 @@ describe("3D view", () => {
     expect(Math.abs(spot.x)).toBeLessThan(1);
     expect(Math.abs(spot.y)).toBeLessThan(1);
   });
+
+  it("starts at the film's camera, then as it did before", () => {
+    const film = filmCamera([0, 0, 0], [8, 20, 60]);
+    if (!film) throw new Error("no film camera");
+    const facing = (over: Partial<SpaceProps>, reduced = false) => {
+      const { stage, run, rest } = world(over, reduced);
+      run();
+      if (!stage) throw new Error("no stage");
+      const first = stage.camera.getWorldDirection(new Vector3());
+      rest();
+      return {
+        first,
+        last: stage.camera.getWorldDirection(new Vector3()),
+      };
+    };
+    const framed = facing({});
+    const way = new Vector3(...filmView(head, film, 16 / 9).back).negate();
+    const from = facing({ film });
+    expect(from.first.angleTo(way)).toBeCloseTo(0);
+    expect(from.last.angleTo(framed.last)).toBeCloseTo(0);
+    expect(framed.first.angleTo(framed.last)).toBeCloseTo(0);
+    const still = facing({ film }, true);
+    expect(still.first.angleTo(framed.last)).toBeCloseTo(0);
+  });
+
+  it.each([
+    ["phone", { w: 390, h: 300 }, { x: 0, y: 34 }],
+    ["tablet", { w: 820, h: 540 }, { x: 0, y: 72 }],
+    ["desktop", { w: 693, h: 520 }, { x: 46, y: 60 }],
+  ])(
+    "keeps everybody and every plate clear of the page's edges: %s",
+    (_, frame, covered) => {
+      const { stage, said, props, run, rest } = world(
+        { chosen: 1 },
+        true,
+        covered,
+        frame,
+      );
+      run();
+      if (!stage) throw new Error("no stage");
+      const moved: XY = [20, 70];
+      stage.update({ ...props, moved: [{ id: 2, at: moved }] });
+      rest();
+      stage.camera.updateMatrixWorld();
+      const seen = (x: number, y: number) => {
+        const p = new Vector3(...ofRink([x, y], head.rink, 2)).project(
+          stage.camera,
+        );
+        const [px, py] = [((p.x + 1) / 2) * frame.w, ((1 - p.y) / 2) * frame.h];
+        return whole({ x: px, y: py, w: 0, h: 0 }, frame, covered);
+      };
+      expect(seen(...moved)).toBe(true);
+      expect(seen(...(netOf(head.rink.goals, moved) as XY))).toBe(true);
+      expect(said.places.length).toBeGreaterThan(0);
+      for (const plate of said.places)
+        expect(
+          whole(
+            { x: plate.x - 8, y: plate.y - 11, w: 16, h: 22 },
+            frame,
+            covered,
+          ),
+        ).toBe(true);
+    },
+  );
 
   it("follows the play calmly, and in steps with reduced motion", () => {
     for (const reduced of [false, true]) {

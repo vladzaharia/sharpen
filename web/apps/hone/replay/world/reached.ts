@@ -12,3 +12,12 @@ export function reached(found: Scene): [number, number][] {
     ...found.ghosts.map((one): [number, number] => [one.x, one.y]),
   ];
 }
+
+/** The net somebody's distance is to: the nearer of the two. */
+export const netOf = (
+  goals: [number, number][],
+  [x, y]: [number, number],
+): [number, number] | undefined =>
+  [...goals].sort(
+    (a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y),
+  )[0];

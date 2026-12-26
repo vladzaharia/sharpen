@@ -305,6 +305,24 @@ export function framed(
   return best.view;
 }
 
+/** The same view with what it shows drawn together by `k` and moved by
+ * `dx`, `dy` of its width and height. */
+export function shifted(
+  view: View,
+  aspect: number,
+  { k, dx, dy }: { k: number; dx: number; dy: number },
+): View {
+  const half = Math.tan((view.fov / 2) * RAD) / k;
+  const way = add(
+    times(view.back, -1),
+    add(
+      times(view.right, -dx * 2 * half * aspect),
+      times(view.up, dy * 2 * half),
+    ),
+  );
+  return aimed(view.pos, add(view.pos, way), (2 * Math.atan(half)) / RAD);
+}
+
 /** Part of the way from one level view to another. */
 export function toward(from: View, to: View, part: number): View {
   const mix = (a: V3, b: V3) => add(times(a, 1 - part), times(b, part));

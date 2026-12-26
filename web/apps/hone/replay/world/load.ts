@@ -4,6 +4,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   MINUTE,
+  maxId,
   RATE,
   type SentHead,
   unpackPart,
@@ -28,12 +29,12 @@ export type NumberRow = [
 /** What one game's answers give, whichever minute is held. */
 export type Game = {
   head: SentHead;
-  numbers: NumberRow[];
   paths: unknown;
   figures: Whose;
   today: Whose;
 };
-type Minute = { places: unknown; movement?: unknown };
+/** No `numbers` when they did not come: that minute's sweaters are blank. */
+type Minute = { places: unknown; movement?: unknown; numbers?: NumberRow[] };
 export type Minutes = Map<number, Minute>;
 
 type Answer = { [key: string]: unknown };
@@ -41,8 +42,18 @@ type Answer = { [key: string]: unknown };
 const whole = (v: unknown, from: number, to: number) =>
   Number.isInteger(v) && (v as number) >= from && (v as number) <= to;
 
-function validNumbers(v: unknown, seconds: number): v is NumberRow[] {
-  const last = seconds * RATE;
+/** One minute's rows. A row outside its minute is out of form; the game's last
+ * moment counts to the last minute. */
+function validNumbers(
+  v: unknown,
+  head: SentHead,
+  minute: number,
+): v is NumberRow[] {
+  const from = minute * MINUTE;
+  const to =
+    minute === head.parts.places.files - 1
+      ? head.seconds * RATE
+      : from + MINUTE - 1;
   return (
     Array.isArray(v) &&
     v.length <= 20_000 &&
@@ -50,11 +61,11 @@ function validNumbers(v: unknown, seconds: number): v is NumberRow[] {
       (row: unknown) =>
         Array.isArray(row) &&
         row.length === 6 &&
-        whole(row[0], 0, 1_000_000) &&
+        whole(row[0], 1, maxId) &&
         whole(row[1], 0, 99) &&
         whole(row[2], 1, 16) &&
-        whole(row[4], 0, last) &&
-        whole(row[3], 0, row[4]) &&
+        whole(row[4], from, to) &&
+        whole(row[3], from, row[4]) &&
         whole(row[5], 0, 100),
     )
   );
@@ -63,7 +74,7 @@ function validNumbers(v: unknown, seconds: number): v is NumberRow[] {
 /** Whose paths: everybody, or a list. Anything else is nobody. */
 function whose(v: unknown): Whose {
   if (v === "all") return v;
-  return Array.isArray(v) && v.every((id) => whole(id, 1, 1_000_000))
+  return Array.isArray(v) && v.every((id) => whole(id, 1, maxId))
     ? (v as number[])
     : [];
 }
@@ -79,7 +90,7 @@ async function ask(
   return answer;
 }
 
-/** The head, the paths and the numbers. Throws on anything out of form. */
+/** The head and the paths. Throws on anything out of form. */
 export async function loadGame(
   read: ReadReplay,
   id: string,
@@ -91,17 +102,11 @@ export async function loadGame(
   if (!answer || typeof answer !== "object") throw new Error("No record");
   const { figures, today, ...head } = answer as Answer;
   if (!validSentHead(head)) throw new Error("No record");
-  const [paths, numbers] = await Promise.all([
-    ask(read, id, { record: "paths" }, signal)
-      .then((file) => file.arrayBuffer())
-      .then((data) => unpackPart("paths", data, head)),
-    ask(read, id, { record: "numbers" }, signal).then((file) => file.json()),
-  ]);
-  if (!validNumbers(numbers, head.seconds)) throw new Error("No record");
+  const file = await ask(read, id, { record: "paths" }, signal);
+  const paths = await unpackPart("paths", await file.arrayBuffer(), head);
   return {
     head,
     paths,
-    numbers,
     figures: whose(figures),
     today: whose(today),
   };
@@ -119,8 +124,9 @@ function around(game: Game, at: number): number[] {
 /** The minute at hand, the one before and the next one; the rest is let go.
  * The one before stays for what still shows of it: the trail, a player lost
  * over the edge, going back a few seconds. A neighbour that fails is left out;
- * the minute at hand failing throws. Movement only for a reader who may have
- * somebody's figures. */
+ * the minute at hand failing throws. Numbers that fail are left out alone and
+ * asked for again. Movement only for a reader who may have somebody's
+ * figures. */
 export async function loadMinutes(
   read: ReadReplay,
   id: string,
@@ -141,15 +147,25 @@ export async function loadMinutes(
       ).arrayBuffer(),
       head,
     );
+  const worn = async (minute: number) => {
+    try {
+      const query = { record: "numbers", minute };
+      const rows: unknown = await (await ask(read, id, query, signal)).json();
+      return validNumbers(rows, head, minute) ? rows : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   const found = await Promise.allSettled(
     wanted.map(async (minute) => {
       const kept = held.get(minute);
-      if (kept) return kept;
-      const [places, movement] = await Promise.all([
-        part("places", minute),
-        moving ? part("movement", minute) : undefined,
+      if (kept?.numbers) return kept;
+      const [numbers, places, movement] = await Promise.all([
+        worn(minute),
+        kept ? kept.places : part("places", minute),
+        kept ? kept.movement : moving ? part("movement", minute) : undefined,
       ]);
-      return { places, movement };
+      return { places, movement, numbers };
     }),
   );
   if (found[0]?.status !== "fulfilled") throw new Error("No record");
@@ -213,10 +229,13 @@ type PathList = [
 ][];
 
 /** How a player looks at a moment: between two stretches, no number. */
-export function looks(game: Game) {
+export function looks(
+  game: Pick<Game, "head" | "paths">,
+  numbers: NumberRow[],
+) {
   const paths = new Map((game.paths as PathList).map((row) => [row[0], row]));
   const stretches = new Map<number, NumberRow[]>();
-  for (const row of game.numbers)
+  for (const row of numbers)
     stretches.set(row[0], [...(stretches.get(row[0]) ?? []), row]);
   const shirts = [game.head.sides.a, game.head.sides.b] as const;
   return (id: number, at: number): Look => {
@@ -252,31 +271,41 @@ export function useRecord(id: string, now: number) {
   const [loaded, setLoaded] = useState<{
     id: string;
     record: GameRecord;
+    minutes: number[];
+    numbers: NumberRow[];
   }>();
+  // The latest ask brought nothing for the moment at hand.
+  const [failed, fail] = useState(false);
+  const [games, askGame] = useState(0);
+  const [parts, askPart] = useState(0);
   const minute = Math.floor(Math.max(0, now || 0) / (MINUTE / RATE));
   const mine = game?.id === id ? game.game : undefined;
   const ready = loaded?.id === id ? loaded : undefined;
   // What is held is read when the minute changes, and does not ask again.
   const kept = useRef<Minutes>(new Map());
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: games asks again
   useEffect(() => {
     if (!read || !id) return;
     const stop = new AbortController();
     setGame(undefined);
     setLoaded(undefined);
     kept.current = new Map();
+    fail(false);
     loadGame(read, id, stop.signal).then(
       (found) => stop.signal.aborted || setGame({ id, game: found }),
       // No record, whatever the reason.
-      () => {},
+      () => stop.signal.aborted || fail(true),
     );
     return () => stop.abort();
-  }, [read, id]);
+  }, [read, id, games]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: parts asks again
   useEffect(() => {
     if (!read || !mine) return;
     const stop = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    fail(false);
     const get = (tried: number) => {
       const again = () => {
         const wait = waits.at(tried);
@@ -287,12 +316,18 @@ export function useRecord(id: string, now: number) {
           if (stop.signal.aborted) return;
           const { held, record } = fitting(mine, minute, found);
           kept.current = held;
-          setLoaded(record && { id, record });
-          if (held.size < around(mine, minute).length) again();
+          const numbers = [...held.values()].flatMap((m) => m.numbers ?? []);
+          setLoaded(
+            record && { id, record, numbers, minutes: [...held.keys()] },
+          );
+          fail(!record);
+          const blank = [...held.values()].some((m) => !m.numbers);
+          if (blank || held.size < around(mine, minute).length) again();
         })
         .catch(() => {
           if (stop.signal.aborted) return;
           setLoaded(undefined);
+          fail(true);
           again();
         });
     };
@@ -301,15 +336,42 @@ export function useRecord(id: string, now: number) {
       stop.abort();
       clearTimeout(timer);
     };
-  }, [read, id, mine, minute]);
+  }, [read, id, mine, minute, parts]);
 
-  const look = useMemo(() => (mine ? looks(mine) : nothing), [mine]);
+  const retry = () => (mine ? askPart : askGame)((n) => n + 1);
+  // What failed offline is asked for again once the page can reach it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retry follows mine
+  useEffect(() => {
+    if (!failed || typeof document === "undefined") return;
+    const back = () => {
+      if (document.visibilityState !== "hidden") retry();
+    };
+    window.addEventListener("online", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("online", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [failed, mine]);
+
+  const look = useMemo(
+    () => (mine ? looks(mine, ready?.numbers ?? []) : nothing),
+    [mine, ready],
+  );
   return {
     record: ready?.record,
     head: ready ? mine?.head : undefined,
-    numbers: mine?.numbers ?? [],
     figures: mine?.figures ?? nobody,
     today: mine?.today ?? nobody,
     look,
+    /** The record holds the minute of this moment. */
+    known:
+      !!ready &&
+      !!mine &&
+      ready.minutes.includes(
+        Math.min(minute, mine.head.parts.places.files - 1),
+      ),
+    failed,
+    retry,
   };
 }

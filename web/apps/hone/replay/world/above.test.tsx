@@ -26,16 +26,16 @@ for (const [name, files] of Object.entries(madeUp.files)) {
   loaded[name as PartName] = minutes;
 }
 const record = openRecord(head, loaded);
-const look = looks({
-  head,
-  paths: loaded.paths?.[0],
-  numbers: [
+const look = looks(
+  {
+    head,
+    paths: loaded.paths?.[0],
+  },
+  [
     [1, 18, 1, 0, 699, 99],
     [3, 44, 6, 0, 699, 60],
   ],
-  figures: "all",
-  today: "all",
-});
+);
 const props: AboveProps = {
   record,
   head,

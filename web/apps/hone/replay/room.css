@@ -582,7 +582,7 @@
       --under: 184px;
       --pic: calc(100dvh - 58px - 184px - 138px);
     }
-    .hone-room__over .hone-world:is(.hone-room:not([data-full]) *) {
+    .hone-room__over:is(.hone-room:not([data-full]) *) {
       --safe-x: var(--lean);
     }
     .hone-room {
@@ -935,9 +935,11 @@
     clip-path: polygon(0 var(--r), 100% 0, 100% calc(100% - var(--r)), 0 100%);
     background: var(--black);
   }
+  .hone-room__over {
+    --safe-y: var(--r);
+  }
   .hone-room__over .hone-world {
     min-height: 0;
-    --safe-y: var(--r);
   }
   .hone-room__over .hone-world__all,
   .hone-room__over .hone-world__hidden,
@@ -947,11 +949,25 @@
   .hone-room__over .hone-space__home {
     bottom: calc(var(--r) + 8px);
   }
+  /* In full screen it covers the film whole; the controls lie over it, as
+     they lie over the film. */
   .hone-room__over:is(.hone-room[data-full] *) {
-    bottom: var(--under);
+    bottom: 0;
     clip-path: none;
   }
-  .hone-room__over .hone-world:is(.hone-room[data-full] *) {
+  /* Over a rink the controls stay, so that nobody stands behind them: the
+     rink ends under their row of ways. Upright they stand below already. */
+  @media (orientation: portrait) {
+    .hone-room__over:is(.hone-room[data-full] *) {
+      bottom: 36px;
+    }
+  }
+  @media (orientation: landscape) {
+    .hone-room__over:is(.hone-room[data-full] *) {
+      bottom: calc(var(--under) + var(--safe-bottom) + 36px);
+    }
+  }
+  .hone-room__over:is(.hone-room[data-full] *) {
     --safe-x: 0px;
     --safe-y: 0px;
   }

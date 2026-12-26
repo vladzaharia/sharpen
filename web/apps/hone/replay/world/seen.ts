@@ -403,6 +403,23 @@ export function widen(part: Part, places: readonly XY[]): Part {
   };
 }
 
+/** A view's middle along one way, as near `want` as it can be while both
+ * `held` places stay in the `view` feet seen, `before` and `after` feet clear
+ * of its two edges. Between them when they are too far apart for that. */
+export function lean(
+  want: number,
+  held: readonly [number, number],
+  view: number,
+  before: number,
+  after: number,
+): number {
+  const low = Math.max(...held) + after - view / 2;
+  const high = Math.min(...held) - before + view / 2;
+  return low > high
+    ? (held[0] + held[1]) / 2
+    : Math.min(high, Math.max(low, want));
+}
+
 /** `from` on its way to `to`, `seconds` of film later: it eases, never jumps. */
 export function ease(from: Part, to: Part, seconds: number): Part {
   const by = 1 - Math.exp(-seconds);

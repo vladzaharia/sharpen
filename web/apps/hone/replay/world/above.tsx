@@ -18,12 +18,14 @@ import type {
 } from "../../../../../src/team/coaching/record/form";
 import { crease, Spots } from "./markings";
 import { fingers, step } from "./move";
+import { netOf, reached } from "./reached";
 import {
   apart,
   type Box,
   cloth,
   ease,
   inkOn,
+  lean,
   nextSeen,
   note,
   type Part,
@@ -38,6 +40,7 @@ import {
   widen,
 } from "./seen";
 import type { Look, Moved, ViewProps } from "./view";
+import { keep, whole as seen } from "./visible";
 
 const shirt =
   "M-6-19Q0-15 6-19L16-15Q18-14 19-11L25 5 17 9 14 2 15 18H-15L-14 2-17 9-25 5-19-11Q-18-14-16-15Z";
@@ -363,9 +366,22 @@ export function Above(props: AboveProps) {
     typeof window !== "undefined" && window.innerWidth >= 700 ? 34 : 32;
   const sizeAt = (ppf: number) => Math.max(narrowest, 3.9 * ppf);
   /** Where the view's middle lands for a wish: never far past the boards. */
-  const centre = (want: number, ppf: number, view: number, long: number) => {
+  const centre = (
+    want: number,
+    ppf: number,
+    view: number,
+    long: number,
+    /** Pixels of the picture the page covers along this way. */
+    covered = 0,
+  ) => {
     // How far past the boards the view may go: a sweater's half.
     const edge = Math.max(2, 22 / ppf);
+    if (covered) {
+      // Somebody at the boards is brought out from under the page's slant.
+      const room =
+        Math.max(0, (long + 2 * edge - view / ppf) / 2) + covered / ppf;
+      return Math.min(long / 2 + room, Math.max(long / 2 - room, want));
+    }
     return view / ppf >= long + 2 * edge
       ? long / 2
       : Math.min(
@@ -377,15 +393,14 @@ export function Above(props: AboveProps) {
   const cut = (x: number, y: number, ppf: number, at: XY) => {
     const s = sizeAt(ppf);
     const [px, py] = [w / 2 + (at[0] - x) * ppf, h / 2 + (at[1] - y) * ppf];
-    const [l, r, t, b] = [px - s / 2, px + s / 2, py - s * 0.42, py + s / 2];
+    const box = { x: px - s / 2, y: py - s * 0.42, w: s, h: s * 0.92 };
+    const [l, r, t, b] = [box.x, box.x + s, box.y, box.y + box.h];
     // The top and bottom edges rise to the right.
     const top = safe.y * (1 - Math.max(0, l) / w);
     const bottom = h - (safe.y * Math.min(w, r)) / w;
-    const right = w - safe.x;
-    if (r <= 0 || l >= right || b <= top || t >= bottom) return false;
+    if (r <= 0 || l >= w - safe.x || b <= top || t >= bottom) return false;
     // Under the button in the corner counts too.
-    if (l < 110 && t < safe.y + 44) return true;
-    return l < 0 || r > right || t < top || b > bottom;
+    return (l < 110 && t < safe.y + 44) || !seen(box, size, safe);
   };
   /** Moves a wished view a little, so that nobody near an edge is cut. */
   const nudge = (part: Part, skaters: Skater[]): Part => {
@@ -426,33 +441,57 @@ export function Above(props: AboveProps) {
     // The net his distance is to.
     const net =
       last &&
-      head.rink.goals
-        .map(([x, y]): XY => [x, width - y])
-        .sort(
-          (a, b) =>
-            Math.hypot(a[0] - last.x, a[1] - last.y) -
-            Math.hypot(b[0] - last.x, b[1] - last.y),
-        )[0];
-    const want =
-      play && measured
-        ? widen(play, [
-            ...found.skaters
-              .filter((one) => one.moved)
-              .map((one): XY => [one.x, one.y]),
-            ...(net ? [net] : []),
-            ...found.lanes.flatMap((lane) => [lane.from, lane.end]),
-            ...found.ghosts.map((one): XY => [one.x, one.y]),
-          ])
-        : play;
+      netOf(
+        head.rink.goals.map(([x, y]): XY => [x, width - y]),
+        [last.x, last.y],
+      );
+    const held = [...reached(found), ...(net ? [net] : [])];
+    const want = play && measured ? widen(play, held) : play;
     if (want) {
-      // Too much to hold: the moved player and his net come first.
-      const first =
-        last && net
-          ? { ...want, x: (last.x + net[0]) / 2, y: (last.y + net[1]) / 2 }
-          : undefined;
       const by = closeness(want);
       const fits = want.w <= w / by + 0.1 && want.h <= h / by + 0.1;
-      const aim = nudge(!fits && first ? first : want, found.skaters);
+      let towards = want;
+      if (!fits && last && net) {
+        // Too much to hold: the moved player and his net stay in, and the
+        // view leans from them toward everybody else.
+        const s = sizeAt(by);
+        const side = s / 2 / by;
+        towards = {
+          ...want,
+          x: lean(want.x, [last.x, net[0]], w / by, side, side + safe.x / by),
+          y: lean(
+            want.y,
+            [last.y, net[1]],
+            h / by,
+            side + safe.y / by,
+            side + safe.y / by,
+          ),
+        };
+      }
+      let aim = nudge(towards, found.skaters);
+      if (measured && fits) {
+        // Whoever the move brought in is kept clear of the page's edges.
+        const ppf = closeness(aim);
+        const s = sizeAt(ppf);
+        const cx = centre(aim.x, ppf, w, length, safe.x);
+        const cy = centre(aim.y, ppf, h, width, safe.y);
+        const { k, dx, dy } = keep(
+          held.map(([x, y]) => ({
+            x: w / 2 + (x - cx) * ppf - s / 2,
+            y: h / 2 + (y - cy) * ppf - s * 0.42,
+            w: s,
+            h: s * 0.92,
+          })),
+          size,
+          safe,
+        );
+        aim = {
+          x: cx - dx / ppf,
+          y: cy - dy / ppf,
+          w: aim.w / k,
+          h: aim.h / k,
+        };
+      }
       const step = had ? Math.abs(now - had.now) : 0;
       const next = had && playing && step < 2 ? ease(had, aim, step) : aim;
       // The chosen player, or the one just moved, never leaves the view.
@@ -477,8 +516,9 @@ export function Above(props: AboveProps) {
     ? roomy
     : Math.min(most * 4, Math.max(fit, closeness(part) * camera.zoom));
   const sweater = sizeAt(ppf);
-  const cx = centre(part.x + camera.x, ppf, w, length);
-  const cy = centre(part.y + camera.y, ppf, h, width);
+  const under = measured && !whole ? safe : { x: 0, y: 0 };
+  const cx = centre(part.x + camera.x, ppf, w, length, under.x);
+  const cy = centre(part.y + camera.y, ppf, h, width, under.y);
   const [ox, oy] = [w / 2 - cx * ppf, h / 2 - cy * ppf];
   const screen = (x: number, y: number): XY => [ox + x * ppf, oy + y * ppf];
 
@@ -654,6 +694,7 @@ export function Above(props: AboveProps) {
   const covered = [
     { x: 0, y: 0, w, h: safe.y },
     { x: 0, y: h - safe.y, w, h: safe.y },
+    { x: w - safe.x, y: 0, w: safe.x, h },
     { x: 0, y: safe.y, w: 110, h: 44 },
     ...(found.hidden ? [{ x: w - 110, y: safe.y, w: 110, h: 44 }] : []),
   ];

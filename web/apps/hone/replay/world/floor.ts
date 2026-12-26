@@ -1,4 +1,5 @@
 import {
+  type Box3,
   BufferGeometry,
   Color,
   CylinderGeometry,
@@ -41,6 +42,8 @@ import {
   ofRink,
   onIce,
   orbit,
+  project,
+  shifted,
   topView,
   toRink,
   toward,
@@ -48,9 +51,16 @@ import {
   type View,
 } from "./camera";
 import { type PlayerFigure, playerFigure, TEAL } from "./player";
-import { reached } from "./reached";
-import { followed, type Scene, scene as sceneOf, sureEnough } from "./seen";
+import { netOf, reached } from "./reached";
+import {
+  type Box,
+  followed,
+  type Scene,
+  scene as sceneOf,
+  sureEnough,
+} from "./seen";
 import type { ViewProps } from "./view";
+import { keep, type Safe, whole } from "./visible";
 
 export type SpaceProps = ViewProps & {
   /** The film's own picture, to start from exactly. */
@@ -100,6 +110,8 @@ export type Env = {
   observe(element: Element, changed: () => void): () => void;
   reduced(): boolean;
   ratio(): number;
+  /** How much of the box the page covers. */
+  safe(box: HTMLElement): Safe;
 };
 
 const browser = (): Env => ({
@@ -114,6 +126,12 @@ const browser = (): Env => ({
   },
   reduced: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   ratio: () => Math.min(devicePixelRatio || 1, 2),
+  safe(box) {
+    const mark = box.querySelector<HTMLElement>(".hone-space__safe");
+    return mark
+      ? { x: box.clientWidth - mark.offsetLeft, y: mark.offsetTop }
+      : { x: 0, y: 0 };
+  },
 });
 
 const RISE = 620;
@@ -638,6 +656,7 @@ export function open3d(
   const listening = new AbortController();
   const fingers = new Map<number, { x: number; y: number }>();
   let size = { w: 1, h: 1 };
+  let safe: Safe = { x: 0, y: 0 };
   let turned: Orbit = { ...HOME };
   let lie = first.high ? 1 : 0;
   let rising: { from: number; start: number | null } | null = null;
@@ -662,7 +681,92 @@ export function open3d(
     ].map(([x, y]) => ofRink([x, rink.width - y], rink));
     if (!spots.length)
       spots.push(ofRink([rink.length / 2, rink.width / 2], rink));
-    return framed(camPlace(props.head), spots, rink, aspect);
+    const view = framed(camPlace(props.head), spots, rink, aspect);
+    return clear(view, aspect, spots, found);
+  }
+
+  /** How many pixels a foot takes at this depth. */
+  const foot = (depth: number, fov: number) =>
+    size.h / (2 * depth * Math.tan((fov * Math.PI) / 360));
+  const phone = () => size.w < 700;
+
+  /** The framed view, moved and if need be opened until every sweater, and
+   * the net a distance is to, are wholly in what the page lets be seen.
+   * Somebody else the edge would cut in half is brought in too, if that costs
+   * little. */
+  function clear(view: View, aspect: number, spots: V3[], found: Scene): View {
+    const last = props.moved.at(-1);
+    const net =
+      last && found.tags.some((tag) => tag.net)
+        ? netOf(rink.goals, last.at)
+        : undefined;
+    let out = view;
+    for (let pass = 0; pass < 3; pass++) {
+      const around = (places: V3[]): Box | undefined => {
+        const at = places.flatMap((place) => {
+          const p = project(out, aspect, place);
+          return p ? [[p[0] * size.w, p[1] * size.h] as const] : [];
+        });
+        if (!at.length) return;
+        const xs = at.map((p) => p[0]);
+        const ys = at.map((p) => p[1]);
+        const [x, y] = [Math.min(...xs), Math.min(...ys)];
+        return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+      };
+      const sweater = (p: V3) => {
+        const depth = Math.hypot(...p.map((n, i) => n - (out.pos[i] ?? 0)));
+        const k = clamp(
+          (phone() ? 34 : 40) / (foot(depth, out.fov) * 4.8),
+          1,
+          2,
+        );
+        return around(
+          [-2.4 * k, 2.4 * k].flatMap((side) =>
+            [0.6, 4.5 * k].map(
+              (up): V3 => [
+                p[0] + out.right[0] * side,
+                up,
+                p[2] + out.right[2] * side,
+              ],
+            ),
+          ),
+        );
+      };
+      const boxes = spots.map(sweater);
+      if (net)
+        boxes.push(
+          around(
+            [-4, 4].flatMap((dx) =>
+              [-3, 3].flatMap((dy) =>
+                [0, 4].map((up) =>
+                  ofRink([net[0] + dx, net[1] + dy], rink, up),
+                ),
+              ),
+            ),
+          ),
+        );
+      const held = boxes.filter((box): box is Box => !!box);
+      const halved = found.skaters
+        .map((one) => sweater(ofRink([one.x, rink.width - one.y], rink)))
+        .filter(
+          (box): box is Box =>
+            !!box &&
+            !whole(box, size, safe) &&
+            box.x < size.w - safe.x &&
+            box.x + box.w > 0 &&
+            box.y < size.h &&
+            box.y + box.h > 0,
+        );
+      let by = keep([...held, ...halved], size, safe);
+      if (by.k < 0.85) by = keep(held, size, safe);
+      if (by.k === 1 && Math.abs(by.dx) < 1 && Math.abs(by.dy) < 1) break;
+      out = shifted(out, aspect, {
+        k: by.k,
+        dx: by.dx / size.w,
+        dy: by.dy / size.h,
+      });
+    }
+    return out;
   }
 
   let goal: View | null = null;
@@ -752,22 +856,37 @@ export function open3d(
 
   // A sweater grows until its number reads: far off in the hall, and lying
   // under the whole rink's height. It is about 4.8 ft across.
-  const grownAt = (depth: number, fov: number, across: number) => {
-    const perFoot = size.h / (2 * depth * Math.tan((fov * Math.PI) / 360));
-    return clamp(across / (perFoot * 4.8), 1, 4);
-  };
+  const grownAt = (depth: number, fov: number, across: number) =>
+    clamp(across / (foot(depth, fov) * 4.8), 1, 4);
 
   function grow() {
-    const phone = size.w < 700;
     const above = top();
-    const flat = grownAt(above.pos[1], above.fov, phone ? 24 : 36);
-    for (const f of [...figures.values(), ...ghosts.values()]) {
-      const depth = camera.position.distanceTo(
-        f.root.getWorldPosition(new Vector3()),
-      );
+    const flat = grownAt(above.pos[1], above.fov, phone() ? 24 : 36);
+    const all = [...figures.values(), ...ghosts.values()].map((f) => {
+      const at = f.root.getWorldPosition(new Vector3());
+      const v = at.clone().project(camera);
+      return {
+        f,
+        depth: camera.position.distanceTo(at),
+        x: ((v.x + 1) / 2) * size.w,
+        y: ((1 - v.y) / 2) * size.h,
+      };
+    });
+    for (const one of all) {
       // Standing, never so much that neighbours hide each other.
-      const up = Math.min(2, grownAt(depth, camera.fov, phone ? 34 : 40));
-      f.root.scale.setScalar(up + (flat - up) * lie);
+      const want = grownAt(one.depth, camera.fov, phone() ? 34 : 40);
+      let up = Math.min(2, want);
+      // A phone far off the rink draws them larger still, where there is room.
+      if (phone() && want > up) {
+        const room = Math.min(
+          ...all
+            .filter((other) => other !== one)
+            .map((other) => Math.hypot(other.x - one.x, other.y - one.y)),
+        );
+        const across = foot(one.depth, camera.fov) * 4.8;
+        up = clamp(room / (across * 1.15), up, Math.min(3, want));
+      }
+      one.f.root.scale.setScalar(up + (flat - up) * lie);
     }
   }
 
@@ -867,25 +986,31 @@ export function open3d(
   function tags(found: Scene): Tag[] {
     if (lie || rising) return [];
     const taken: [number, number, number, number][] = [];
-    const ghostPlaces = found.ghosts.map((g): XY => [g.x, rink.width - g.y]);
     const big = (id: number) => figures.get(id)?.root.scale.x ?? 1;
-    const all = [
-      ...[...places].map(([id, p]) => [p, big(id)] as const),
-      ...ghostPlaces.map((p) => [p, 1] as const),
-    ];
-    for (const [p, k] of all) {
-      const low = screen(p, 0.6);
-      const high = screen(p, 4.5 * k);
-      if (low && high) {
-        const h = Math.max(12, low.y - high.y);
-        taken.push([low.x - h * 0.62, high.y, low.x + h * 0.62, low.y]);
-      }
+    // Each sweater as it is drawn, so that no plate stands over one.
+    scene.updateMatrixWorld(true);
+    const corner = new Vector3();
+    for (const f of [...figures.values(), ...ghosts.values()]) {
+      f.hull.geometry.computeBoundingBox();
+      const { min, max } = f.hull.geometry.boundingBox as Box3;
+      let [l, t, r, b] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const x of [min.x, max.x])
+        for (const y of [min.y, max.y])
+          for (const z of [min.z, max.z]) {
+            corner.set(x, y, z).applyMatrix4(f.hull.matrixWorld);
+            corner.project(camera);
+            const px = ((corner.x + 1) / 2) * size.w;
+            const py = ((1 - corner.y) / 2) * size.h;
+            [l, t] = [Math.min(l, px), Math.min(t, py)];
+            [r, b] = [Math.max(r, px), Math.max(b, py)];
+          }
+      taken.push([l, t, r, b]);
     }
     // The corner of the hidden count.
-    if (found.hidden) taken.push([size.w - 110, 0, size.w, 44]);
+    if (found.hidden) taken.push([size.w - 110, 0, size.w, safe.y + 44]);
     // The corner of the button that goes back, once it is there.
     if (turned.yaw || turned.tilt || turned.zoom !== 1)
-      taken.push([0, size.h - 60, 150, size.h]);
+      taken.push([0, size.h - safe.y - 60, 150, size.h]);
     const list: Tag[] = [];
     const put = (
       key: string,
@@ -910,7 +1035,7 @@ export function open3d(
       const tries: [number, number][] = [];
       // Beside the sweater first, so that a tag stands over nobody.
       const beside = c.half + w / 2 + 4;
-      for (const far of [0, 26, 52]) {
+      for (const far of [0, 26, 52, 80, 110]) {
         const [below, above] = [
           c.y + c.tall / 2 + 16 + far,
           c.y - c.tall / 2 - 16 - far,
@@ -932,6 +1057,7 @@ export function open3d(
         clamp(y, h / 2 + 2, size.h - h / 2 - 2),
       ];
       const free = ([x, y]: [number, number]) =>
+        whole({ x: x - w / 2, y: y - h / 2, w, h }, size, safe) &&
         taken.every(
           ([l, t, r, btm]) =>
             x + w / 2 <= l ||
@@ -941,11 +1067,13 @@ export function open3d(
         );
       // What a finger asks about hangs on that sweater, over whatever is there:
       // put beside it, it would read as another player's.
-      const [x, y] =
+      const spot =
         kind === "team"
           ? inside([c.x, c.y + c.tall / 2])
-          : (tries.map(inside).find(free) ??
-            inside(tries[0] as [number, number]));
+          : tries.map(inside).find(free);
+      // With no place of its own a plate is left out, never laid over anybody.
+      if (!spot) return;
+      const [x, y] = spot;
       taken.push([x - w / 2, y - h / 2, x + w / 2, y + h / 2]);
       list.push({ key, x, y, text, kind });
     };
@@ -1044,6 +1172,9 @@ export function open3d(
       w: Math.max(1, box.clientWidth),
       h: Math.max(1, box.clientHeight),
     };
+    safe = env.safe(box);
+    // What is seen may have changed: the view is framed anew.
+    fitted = 0;
     renderer.setPixelRatio(env.ratio());
     renderer.setSize(size.w, size.h, false);
     invalidate();

@@ -1,0 +1,178 @@
+import type { ReactElement } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Above } from "./above";
+import { type Picture, usePictures } from "./pictures";
+
+// No DOM here: just enough of React's hooks to run `usePictures`.
+const hooks = vi.hoisted(() => ({
+  slots: [] as { value?: unknown; deps?: unknown[] }[],
+  next: 0,
+  changed: false,
+}));
+vi.mock("react", async (original) => {
+  const slot = () => {
+    const at = hooks.next++;
+    hooks.slots[at] ??= {};
+    return hooks.slots[at] as (typeof hooks.slots)[number];
+  };
+  return {
+    ...(await original<typeof import("react")>()),
+    useState: (first: unknown) => {
+      const one = slot();
+      if (!("value" in one))
+        one.value = typeof first === "function" ? first() : first;
+      return [
+        one.value,
+        (given: unknown) => {
+          const next = typeof given === "function" ? given(one.value) : given;
+          if (Object.is(one.value, next)) return;
+          one.value = next;
+          hooks.changed = true;
+        },
+      ];
+    },
+    useRef: (current: unknown) => {
+      const one = slot();
+      one.value ??= { current };
+      return one.value;
+    },
+    useMemo: (make: () => unknown) => make(),
+    useEffect: (run: () => void, deps: unknown[]) => {
+      const one = slot();
+      if (one.deps?.every((v, i) => Object.is(v, deps[i]))) return;
+      one.deps = deps;
+      run();
+    },
+  };
+});
+
+const found = vi.hoisted(() => ({
+  here: true,
+  known: true,
+  failed: false,
+  until: undefined as number | undefined,
+  retry: vi.fn(),
+}));
+vi.mock("./load", () => ({
+  useRecord: () => ({
+    record: { present: () => ({ ids: found.here ? [1] : [] }) },
+    head: {},
+    look: () => ({ side: "a", number: 18 }),
+    figures: "all",
+    known: found.known,
+    failed: found.failed,
+    retry: found.retry,
+  }),
+}));
+vi.mock("./seen", () => ({ nextSeen: () => found.until }));
+const Space = vi.hoisted(() => () => null);
+vi.mock("./space", () => ({ Space, load3d: async () => {} }));
+
+const leave = vi.fn();
+function render() {
+  let out: ReturnType<typeof usePictures> | undefined;
+  for (let turn = 0; turn < 5; turn++) {
+    hooks.next = 0;
+    hooks.changed = false;
+    // biome-ignore lint/correctness/useHookAtTopLevel: one call a render
+    out = usePictures({
+      id: "r",
+      now: 1,
+      playing: false,
+      away: false,
+      leave,
+      toggle: () => {},
+    });
+    if (!hooks.changed) break;
+  }
+  if (!out) throw new Error("Nothing rendered.");
+  return out;
+}
+type Row = {
+  shown: Picture;
+  gap: boolean;
+  line?: string;
+  pick(next: Picture): void;
+};
+const row = () => (render().switch as ReactElement<Row>).props;
+const over = () => render().over as ReactElement<{ high?: boolean }> | null;
+
+async function into3d() {
+  row().pick("space");
+  await vi.waitFor(() => expect(over()?.type).toBe(Space));
+}
+
+beforeEach(() => {
+  hooks.slots = [];
+  Object.assign(found, {
+    here: true,
+    known: true,
+    failed: false,
+    until: undefined,
+  });
+  vi.clearAllMocks();
+});
+
+describe("the picture a film shows", () => {
+  it("is only the film where nobody is known", () => {
+    row().pick("above");
+    expect(over()?.type).toBe(Above);
+    found.here = false;
+    found.until = 37;
+    expect(over()).toBeNull();
+    expect(row()).toMatchObject({
+      shown: "film",
+      gap: true,
+      line: "Only film until 0:37",
+    });
+    found.until = undefined;
+    expect(row().line).toBe("No positions for this part");
+  });
+
+  it("closes what is open on the film when a way is pressed", () => {
+    row().pick("above");
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes back after a gap to the way chosen last", async () => {
+    await into3d();
+    // From above is pressed, and the record ends while the camera climbs.
+    row().pick("above");
+    expect(over()?.props.high).toBe(true);
+    found.here = false;
+    render();
+    found.here = true;
+    expect(over()?.type).toBe(Above);
+  });
+
+  it("returns to 3D where that was chosen last", async () => {
+    await into3d();
+    found.here = false;
+    expect(over()).toBeNull();
+    found.here = true;
+    expect(over()?.type).toBe(Space);
+  });
+
+  it("says why and asks again while a part has failed", () => {
+    row().pick("above");
+    found.known = false;
+    found.failed = true;
+    expect(row()).toMatchObject({
+      shown: "film",
+      gap: false,
+      line: "No positions for this part",
+    });
+    row().pick("above");
+    expect(found.retry).toHaveBeenCalledTimes(1);
+    found.known = true;
+    found.failed = false;
+    expect(over()?.type).toBe(Above);
+  });
+
+  it("asks for nothing again while a part is still on its way", () => {
+    found.known = false;
+    row().pick("above");
+    expect(found.retry).not.toHaveBeenCalled();
+    expect(row().line).toBeUndefined();
+  });
+});

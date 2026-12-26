@@ -175,6 +175,7 @@ export function Space(props: SpaceProps) {
 
   return (
     <div className="hone-space" ref={box}>
+      <div className="hone-space__safe" />
       <div className="hone-space__tags">
         <Tags tags={tags} />
       </div>

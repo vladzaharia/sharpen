@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "../../../../../packages/ui/src";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import { replayClock } from "../clock";
+import type { Camera } from "../lens";
 import { Above } from "./above";
 import { useRecord } from "./load";
 import { moves } from "./move";
@@ -86,7 +87,9 @@ export function usePictures({
   playing,
   wearing,
   away,
+  leave,
   toggle,
+  film,
 }: {
   /** Empty: a film without the choice. */
   id: string;
@@ -96,9 +99,17 @@ export function usePictures({
   wearing?: number;
   /** Something that is read on the film is open. */
   away: boolean;
+  /** Closes it: a picture is chosen from the film. */
+  leave(): void;
   toggle(): void;
+  /** Where the film's picture looks, if it looks anywhere. */
+  film?(): Camera | null | undefined;
 }) {
-  const { record, head, look, figures } = useRecord(id, now);
+  const [start, from] = useState<Camera>();
+  const { record, head, look, figures, known, failed, retry } = useRecord(
+    id,
+    now,
+  );
   const [wanted, want] = useState<Picture>("film");
   const [had, keep] = useState<string>();
   const [chosen, choose] = useState<number>();
@@ -114,8 +125,11 @@ export function usePictures({
   if (away && wanted !== "film") want("film");
 
   const offered = had === id && !!id;
-  const gap = offered && !record?.present(now).ids.length;
-  const shown = gap || away || !record || !head ? "film" : wanted;
+  const gap = offered && known && !record?.present(now).ids.length;
+  const plain = gap || away || !known || !record || !head;
+  const shown = plain ? "film" : rising ? "space" : wanted;
+  // A climb that is cut short has no more to show.
+  if (rising && plain) rise(false);
   const still =
     !!put && !playing && shown !== "film" && Math.abs(put.at - now) < 0.05;
   const moved = useMemo(() => (still && put ? put.list : []), [still, put]);
@@ -125,7 +139,9 @@ export function usePictures({
 
   function pick(next: Picture) {
     const mine = ++asked.current;
+    leave();
     load(false);
+    if (next !== "film" && failed) retry();
     if (next !== "film" && record && wearing !== undefined) {
       const same = record
         .present(now)
@@ -140,13 +156,18 @@ export function usePictures({
     }
     if (next === "above") {
       // Out of 3D the camera climbs first, and the sweaters lie down.
-      if (wanted === "space" && Space) rise(true);
-      else want("above");
+      if (shown === "space" && Space) rise(true);
+      want("above");
       return;
     }
     rise(false);
-    if (Space) {
+    // 3D starts where the film looks; from above there is no such place.
+    const open = () => {
+      from((wanted === "film" && film?.()) || undefined);
       want("space");
+    };
+    if (Space) {
+      open();
       return;
     }
     load(true);
@@ -155,7 +176,7 @@ export function usePictures({
         await found.load3d();
         if (mine !== asked.current) return;
         hold(() => found.Space);
-        want("space");
+        open();
         load(false);
       })
       .catch(() => {
@@ -166,12 +187,16 @@ export function usePictures({
   }
 
   const until = gap && record ? nextSeen(record, now) : undefined;
+  // Why there is only film, or what the picture on screen has to say.
+  const none = gap || (failed && !known && wanted !== "film");
   const line =
     until !== undefined
       ? `Only film until ${replayClock(until)}`
-      : shown === "film"
-        ? undefined
-        : said;
+      : none
+        ? "No positions for this part"
+        : shown === "film"
+          ? undefined
+          : said;
 
   const last = moved.at(-1);
   const far = record && last ? movedBy(record, now, last) : undefined;
@@ -214,11 +239,10 @@ export function usePictures({
     over = (
       <Space
         {...seen}
+        film={start}
         high={rising}
         settled={(high) => {
-          if (!high || !rising) return;
-          rise(false);
-          want("above");
+          if (high && rising) rise(false);
         }}
         failed={() => {
           has(false);

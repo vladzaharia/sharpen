@@ -355,12 +355,13 @@ export function Room({
     playing: state.playing,
     wearing: desk.selected,
     away: way !== "film",
+    // A picture is chosen from the film, so anything else closes.
+    leave: () => {
+      if (way !== "film") go("film");
+    },
     toggle: desk.toggle,
+    film: () => desk.image.current?.shown?.(),
   });
-  /** Another picture is chosen from whatever is open on the film. */
-  const toFilm = () => {
-    if (way !== "film") go("film");
-  };
   const [open, set] = useState<"angle" | "settings">();
   // Whatever opens a question, a row, the line or another page, shows it.
   const stop = desk.moment ?? desk.study?.play ?? desk.highlight;
@@ -801,10 +802,7 @@ export function Room({
           aria-label="Playback"
           inert={drawn}
         >
-          {/* A picture is chosen from the film, so anything else closes. */}
-          {pictures.switch && (
-            <div onClickCapture={toFilm}>{pictures.switch}</div>
-          )}
+          {pictures.switch}
           <FilmStrip
             range={range}
             now={now}

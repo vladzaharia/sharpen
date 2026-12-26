@@ -33,11 +33,11 @@ vi.mock("react", async (original) => {
     useContext: () => hooks.read,
     useState: (first: unknown) => {
       const one = slot();
-      one.value ??= first;
+      if (!("value" in one)) one.value = first;
       return [
         one.value,
         (next: unknown) => {
-          one.value = next;
+          one.value = typeof next === "function" ? next(one.value) : next;
         },
       ];
     },
@@ -60,11 +60,15 @@ vi.mock("react", async (original) => {
 const head = sentHead(madeUp.head as unknown as Head);
 const bytes = (text: string) =>
   Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-const numbers = [
-  [1, 18, 1, 50, 300, 99],
-  [1, 81, 1, 310, 690, 60],
-  [3, 44, 6, 0, 500, 100],
-];
+// A minute's rows are cut to that minute, and the other side's numbers (paths
+// 3, 4, 6 and 11 of the made-up record) are not sent at all.
+const numbers: Record<number, number[][]> = {
+  0: [
+    [1, 18, 1, 50, 300, 99],
+    [1, 81, 1, 310, 599, 60],
+  ],
+  1: [[1, 81, 1, 600, 690, 60]],
+};
 type Query = { record: string; minute?: number };
 
 /** The route, made up: it is not built yet. */
@@ -77,14 +81,12 @@ function route(change: Partial<Record<string, unknown>> = {}) {
   const read = async (_id: string, asset: unknown) => {
     const { record, minute = 0 } = asset as Query;
     asked.push(
-      record === "places" || record === "movement"
-        ? `${record}${minute}`
-        : record,
+      record === "head" || record === "paths" ? record : `${record}${minute}`,
     );
     if (record in change) return new Response(change[record] as string);
     if (record === "head")
       return Response.json({ ...head, figures: [1], today: "all" });
-    if (record === "numbers") return Response.json(numbers);
+    if (record === "numbers") return Response.json(numbers[minute] ?? []);
     return new Response(bytes(files[record]?.[String(minute)] ?? ""));
   };
   return { read, asked };
@@ -100,7 +102,8 @@ describe("the record in the page", () => {
       [
         "head",
         "paths",
-        "numbers",
+        "numbers0",
+        "numbers1",
         "places0",
         "places1",
         "movement0",
@@ -186,9 +189,6 @@ describe("the record in the page", () => {
     ["head", "not json"],
     ["head", JSON.stringify({ ...head, prior: {} })],
     ["paths", "not gzip, not a file of paths"],
-    ["numbers", JSON.stringify([[1, 100, 1, 0, 1, 1]])],
-    ["numbers", JSON.stringify([[1, 1, 1, 5, 4, 1]])],
-    ["numbers", JSON.stringify({ rows: [] })],
   ])("is no record when %s is out of form", async (part, body) => {
     const { read } = route({ [part]: body });
     await expect(loadGame(read, "r", signal)).rejects.toThrow();
@@ -205,8 +205,72 @@ describe("the record in the page", () => {
     ).rejects.toThrow();
   });
 
+  it.each([
+    ["a number past 99", JSON.stringify([[1, 100, 1, 0, 1, 1]])],
+    ["ends before it starts", JSON.stringify([[1, 1, 1, 5, 4, 1]])],
+    ["ends after its minute", JSON.stringify([[1, 1, 1, 590, 600, 1]])],
+    ["a path past the limit", JSON.stringify([[2 ** 31, 1, 1, 0, 1, 1]])],
+    ["not a list", JSON.stringify({ rows: [] })],
+    ["not json", "not json"],
+  ])("draws a minute's places without numbers: %s", async (_, body) => {
+    const { read } = route({ numbers: body });
+    const game = await loadGame(read, "r", signal);
+    const held = await loadMinutes(read, "r", game, 0, new Map(), signal);
+    expect(held.get(0)?.numbers).toBeUndefined();
+    expect(open(game, held).present(10).ids).toContain(1);
+  });
+
+  it("refuses a row that starts before its minute", async () => {
+    const { read } = route({
+      numbers: JSON.stringify([[1, 1, 1, 599, 610, 1]]),
+    });
+    const game = await loadGame(read, "r", signal);
+    const held = await loadMinutes(read, "r", game, 1, new Map(), signal);
+    expect(held.get(1)?.numbers).toBeUndefined();
+  });
+
+  it("counts the game's last moment to the last minute", async () => {
+    const { read } = route({
+      numbers: JSON.stringify([[1, 1, 1, 700, 700, 1]]),
+    });
+    const game = await loadGame(read, "r", signal);
+    const held = await loadMinutes(read, "r", game, 1, new Map(), signal);
+    expect(held.get(1)?.numbers).toHaveLength(1);
+    expect(held.get(0)?.numbers).toBeUndefined();
+    const past = route({
+      numbers: JSON.stringify([[1, 1, 1, 700, 701, 1]]),
+    });
+    const more = await loadMinutes(past.read, "r", game, 1, new Map(), signal);
+    expect(more.get(1)?.numbers).toBeUndefined();
+  });
+
+  it("takes every path number the record itself may hold", async () => {
+    const { read } = route({
+      numbers: JSON.stringify([[2 ** 31 - 1, 1, 1, 0, 1, 1]]),
+    });
+    const game = await loadGame(read, "r", signal);
+    const held = await loadMinutes(read, "r", game, 0, new Map(), signal);
+    expect(held.get(0)?.numbers).toHaveLength(1);
+  });
+
+  it("asks a held minute for its missing numbers and nothing else", async () => {
+    const bad = route({ numbers: "not json" });
+    const game = await loadGame(bad.read, "r", signal);
+    const first = await loadMinutes(bad.read, "r", game, 0, new Map(), signal);
+    const { read, asked } = route();
+    const next = await loadMinutes(read, "r", game, 0, first, signal);
+    expect(asked.sort()).toEqual(["numbers0", "numbers1"]);
+    expect(next.get(0)?.numbers).toEqual(numbers[0]);
+  });
+
   it("gives a path its number for a stretch and none between two", async () => {
-    const look = looks(await loadGame(route().read, "r", signal));
+    const { read } = route();
+    const game = await loadGame(read, "r", signal);
+    const held = await loadMinutes(read, "r", game, 0, new Map(), signal);
+    const look = looks(
+      game,
+      [...held.values()].flatMap((one) => one.numbers ?? []),
+    );
     expect(look(1, 10)).toEqual({
       side: "a",
       kind: "skater",
@@ -218,6 +282,9 @@ describe("the record in the page", () => {
     expect(look(1, 30).number).toBe(18);
     expect(look(1, 30.5)).toMatchObject({ number: null, color: 1 });
     expect(look(1, 31)).toMatchObject({ number: 81, sure: 60 });
+    expect(look(1, 60).number).toBe(81);
+    // The other side: its colour, and a blank sweater.
+    expect(look(3, 10)).toMatchObject({ side: "b", color: 6, number: null });
     expect(look(7, 1)).toMatchObject({ kind: "official", color: null });
     expect(look(999, 1)).toMatchObject({ kind: "unknown", side: null });
   });
@@ -226,6 +293,7 @@ describe("the record in the page", () => {
 describe("a minute that fails", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     for (const one of hooks.slots) one.stop?.();
     hooks.slots = [];
   });
@@ -250,11 +318,11 @@ describe("a minute that fails", () => {
       waits.push({ run: () => run(...args), wait });
       return 0;
     }) as typeof setTimeout);
-    const render = (at: number) => {
+    const render = (at: number, id = "r") => {
       hooks.next = 0;
-      return useRecord("r", at);
+      return useRecord(id, at);
     };
-    return { render, waits, state };
+    return { render, waits, state, asked: made.asked };
   }
 
   it.each([
@@ -281,6 +349,25 @@ describe("a minute that fails", () => {
     },
   );
 
+  it("shows blank sweaters until a minute's numbers come", async () => {
+    const { render, waits, state, asked } = mount(
+      "numbers0",
+      () => new Response(null, { status: 500 }),
+    );
+    await vi.waitFor(() => {
+      expect(render(0).record?.present(10).ids).toContain(1);
+    });
+    expect(render(0)).toMatchObject({ known: true, failed: false });
+    expect(render(0).look(1, 10).number).toBeNull();
+    expect(waits.map((one) => one.wait)).toEqual([2_000]);
+    state.broken = false;
+    asked.length = 0;
+    waits[0]?.run();
+    await vi.waitFor(() => expect(render(0).look(1, 10).number).toBe(18));
+    expect(asked).toEqual(["numbers0"]);
+    expect(waits).toHaveLength(1);
+  });
+
   it("does not keep a minute whose parts do not fit, and recovers", async () => {
     // Movement of the other minute: in form by itself, wrong for these places.
     const other = (
@@ -300,5 +387,56 @@ describe("a minute that fails", () => {
     await vi.waitFor(() => {
       expect(render(0).record?.present(10).ids).toContain(1);
     });
+  });
+
+  it("asks for nothing for a film without a record", () => {
+    const { render, asked } = mount("", () => new Response());
+    render(0, "");
+    expect(asked).toEqual([]);
+  });
+
+  it.each([
+    ["the connection is back", "window", "online"],
+    ["the page comes to the front", "document", "visibilitychange"],
+  ])("asks for a failed game again when %s", async (_, on, name) => {
+    const page = {
+      window: new EventTarget(),
+      document: Object.assign(new EventTarget(), {
+        visibilityState: "visible",
+      }),
+    };
+    vi.stubGlobal("window", page.window);
+    vi.stubGlobal("document", page.document);
+    const { render, state } = mount(
+      "head0",
+      () => new Response(null, { status: 500 }),
+    );
+    await vi.waitFor(() => expect(render(0).failed).toBe(true));
+    expect(render(0).record).toBeUndefined();
+    state.broken = false;
+    page[on as keyof typeof page].dispatchEvent(new Event(name));
+    await vi.waitFor(() => {
+      expect(render(0).record?.present(10).ids).toContain(1);
+    });
+    expect(render(0)).toMatchObject({ known: true, failed: false });
+  });
+
+  it("asks for a failed minute again when asked to", async () => {
+    const { render, state } = mount(
+      "places0",
+      () => new Response(null, { status: 500 }),
+    );
+    await vi.waitFor(() => expect(render(0).failed).toBe(true));
+    expect(render(0).known).toBe(false);
+    state.broken = false;
+    render(0).retry();
+    await vi.waitFor(() => expect(render(0).known).toBe(true));
+  });
+
+  it("knows only the minutes it holds", async () => {
+    const { render } = mount("", () => new Response());
+    await vi.waitFor(() => expect(render(0).known).toBe(true));
+    // The next minute is held already; one far on is not yet asked for.
+    expect(render(61).known).toBe(true);
   });
 });
