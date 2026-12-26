@@ -1022,15 +1022,18 @@ export async function run(h, size) {
     await t.page.goto(url("/team/subs"));
     await asked;
     await until(() => held.length > 0, "the game's read was held");
-    // React reports a style that is cut off on its way as an error of the page.
-    await t.page.waitForFunction(() =>
-      [...document.querySelectorAll('link[rel="stylesheet"]')].every(
-        (link) => link.sheet,
-      ),
-    );
+    // React reports a style that is cut off on its way as an error of the page: the failure page's come last.
+    await t.page.waitForFunction(() => {
+      const links = [...document.querySelectorAll('link[rel="stylesheet"]')];
+      return (
+        links.some((link) => link.href.endsWith("/scenes.css")) &&
+        links.every((link) => link.sheet)
+      );
+    });
     await t.context.setOffline(true);
     for (const route of held) await route.abort("internetdisconnected");
-    await t.page
+    // The side says it too: on a phone it lies over the page.
+    await task(t, "Subs")
       .getByRole("button", { name: "Try again" })
       .waitFor({ timeout: 10_000 });
     await shot(t, "subs-no-signal");
