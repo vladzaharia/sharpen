@@ -2,7 +2,9 @@
 
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
+import { enqueueNotice } from "../src/core/delivery";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import { press, sentence } from "../src/discord/parts";
 import { forgetHandoversOf } from "../src/team/captain/handover";
 import {
   forgetOldHandovers,
@@ -327,5 +329,108 @@ describe("who hears while the team is handed over", () => {
     });
     await b.alarm(4);
     expect(readers(b, from, "hear first again")).toEqual(["Hollander"]);
+  });
+});
+
+/** The Captain's week list, or a ticket deleted twice, as the copies that went out. */
+describe("what is queued for the Captain while the team is handed over", () => {
+  const closed = (b: Bench) =>
+    b.inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, NULL, 1, 1) ON CONFLICT(user_id) DO UPDATE SET blocked_at = 1",
+        PEOPLE.Dolo.id,
+      );
+    });
+  const unseat = (b: Bench) =>
+    b.inServer((_, sql) => {
+      sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = 'Dolo'");
+    });
+  /** Who was sent the Captain's copies of a list, or of the second delete, queued now. */
+  const sentTo = async (
+    b: Bench,
+    what: "list" | "gone",
+    lost: typeof closed,
+  ) => {
+    const from = b.out.length;
+    await b.inServer((core, sql) => {
+      const game = sql
+        .exec<{ id: string }>(
+          "SELECT id FROM games WHERE team_id = ? AND status = 'scheduled' ORDER BY starts_at DESC",
+          TEAM,
+        )
+        .toArray()[0];
+      for (const who of ["Hollander", "Dolo"] as const) {
+        const discordId = PEOPLE[who].id;
+        enqueueNotice(core.storage, {
+          id:
+            what === "gone"
+              ? `game:${game?.id}:gone:1:${discordId}`
+              : `ca-test-${who}`,
+          userId: discordId,
+          ring: "captain.gone",
+          module: "team",
+          at: Date.now(),
+          startsAt: null,
+          message: sentence({
+            say: "Deleted twice",
+            buttons: [
+              press("open", "https://sharpen.here/", { label: "Open Sharpen" }),
+            ],
+          }),
+        });
+      }
+    });
+    await lost(b);
+    await b.alarm(6);
+    return readers(b, from, "Deleted twice");
+  };
+
+  const away = async () => {
+    const b = await seeded();
+    await hand(b);
+    await b.alarm(4);
+    b.at(WHILE);
+    return b;
+  };
+  it("sends a second delete to the one who has the team", async () => {
+    const b = await away();
+    expect(await sentTo(b, "gone", async () => undefined)).toEqual(["Dolo"]);
+  });
+  it("sends it to the Captain when the other one lost the seat overnight", async () => {
+    const b = await away();
+    expect(await sentTo(b, "gone", unseat)).toEqual(["Hollander"]);
+  });
+  it("sends it to the Captain when the other one's direct messages are closed", async () => {
+    const b = await away();
+    expect(await sentTo(b, "gone", closed)).toContain("Hollander");
+  });
+  /** Who was sent a list of the Captain's. */
+  const listed = async (lost: typeof closed) => {
+    const b = await seeded();
+    await hand(b);
+    await b.alarm(4);
+    b.at("2026-12-22T00:00");
+    await lost(b);
+    for (const hour of ["08", "09", "12", "13", "17", "18"]) {
+      b.at(`2026-12-22T${hour}:05`);
+      await b.alarm(6);
+    }
+    return b.inServer((_, sql) =>
+      sql
+        .exec<{ who: string }>(
+          "SELECT DISTINCT person_id AS who FROM captain_lists WHERE message_id IS NOT NULL AND kind IN ('week', 'today', 'new') AND day >= '2026-12-22'",
+        )
+        .toArray()
+        .map((row) => row.who),
+    );
+  };
+  it("sends the Captain's list only to the one who has the team", async () => {
+    expect(await listed(async () => undefined)).toEqual(["Dolo"]);
+  });
+  it("sends it to the Captain when the other one lost the seat overnight", async () => {
+    expect(await listed(unseat)).toEqual(["Hollander"]);
+  });
+  it("sends it to the Captain when the other one's direct messages are closed", async () => {
+    expect(await listed(closed)).toContain("Hollander");
   });
 });

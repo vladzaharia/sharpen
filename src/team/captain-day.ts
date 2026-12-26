@@ -1005,11 +1005,13 @@ function* captains(core: Core) {
     .toArray()) {
     const ranked = currentCa(core, team.id);
     const captain = ranked.filter((one) => one.rank === "captain");
-    // Whoever has the team for these days gets the Captain's lists.
+    // Whoever has the team for these days gets the Captain's lists. Both are queued:
+    // who reads one is decided when it is sent.
     const heard = new Set(
-      (captain.length ? captain : ranked).map((one) =>
+      (captain.length ? captain : ranked).flatMap((one) => [
+        one,
         standIn(core.storage.sql, team.id, one, ranked, nowSeconds()),
-      ),
+      ]),
     );
     for (const one of heard) yield { team, one };
   }
@@ -1247,10 +1249,50 @@ function redrawOthers(core: Core, row: Row, now: number) {
 const rowIn = (core: Core, noticeId: string) =>
   rowOf(core, noticeId.slice(captainDayPrefix.length));
 
-export function captainDayReady(core: Core, noticeId: string): "send" | "drop" {
+/** A list of somebody who has handed over waits for the one who has the team: never nobody. */
+function keptFor(core: Core, row: Row, noticeId: string) {
+  const { sql } = core.storage;
+  const now = Date.now();
+  const seats = currentCa(core, row.team_id);
+  const me = seats.find((seat) => seat.personId === row.person_id);
+  if (!me) return;
+  const to = standIn(sql, row.team_id, me, seats, Math.floor(now / 1000));
+  if (to === me) return;
+  const id = short(`${row.team_id}|${to.personId}|${row.kind}|${row.day}`);
+  if (
+    sql
+      .exec(
+        "SELECT 1 FROM captain_lists WHERE id = ? AND message_id IS NOT NULL",
+        id,
+      )
+      .toArray()[0]
+  )
+    return "drop";
+  const theirs = sql
+    .exec<{ at: number }>(
+      "SELECT next_attempt AS at FROM notices WHERE id = ?",
+      `${captainDayPrefix}${id}`,
+    )
+    .toArray()[0];
+  if (!theirs) return;
+  sql.exec(
+    "UPDATE notices SET next_attempt = ? WHERE id = ?",
+    Math.max(theirs.at, now) + 60_000,
+    noticeId,
+  );
+  return "wait";
+}
+
+export function captainDayReady(
+  core: Core,
+  noticeId: string,
+): "send" | "drop" | "wait" {
   const row = rowIn(core, noticeId);
   const drawn = row && view(core, row, nowSeconds());
   if (!row || !drawn) return "drop";
+  const kept =
+    !row.message_id && !troubled(row.kind) && keptFor(core, row, noticeId);
+  if (kept) return kept;
   const message = JSON.stringify(drawn.message);
   core.storage.sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
