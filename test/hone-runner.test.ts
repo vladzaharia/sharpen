@@ -55,7 +55,7 @@ import { mapReader } from "../src/team/coaching/record/feet";
 import type { Head } from "../src/team/coaching/record/form";
 import type { RecordGrant } from "../src/team/coaching/record/grant";
 import { numbersOf } from "../src/team/coaching/record/numbers";
-import { storeWait } from "../src/team/coaching/record/store";
+import { lateWait, storeWait } from "../src/team/coaching/record/store";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import type {
   ReplayManifest,
@@ -7140,6 +7140,143 @@ describe("What made a review", () => {
     expect(await run(h)).toMatchObject({ versions: null, evidence: "none" });
     await closed(h);
   });
+});
+
+describe("Film writes that land late", () => {
+  const listed = () =>
+    film.list().then(({ objects }) => objects.map((o) => o.key).sort());
+  const stored = <T>(h: Harness, read: (kv: SyncKvStorage) => T) =>
+    runInDurableObject(h.stub, (_, { storage }) => read(storage.kv));
+  const noted = (h: Harness) =>
+    stored(h, (kv) => kv.get<{ keys: string[] }>("late")?.keys);
+  const stop = (h: Harness) =>
+    runInDurableObject(h.stub, (instance) => instance.stop());
+  /** The bucket takes every byte of one file and never answers: the write is
+   * given up at its limit, and lands when `land` is called. */
+  function hang(h: Harness, chosen: (key: string) => boolean) {
+    let limit = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      limit = new AbortController();
+      return limit.signal;
+    });
+    const late = { key: "", land: async (): Promise<unknown> => undefined };
+    h.host.film = {
+      get: film.get.bind(film),
+      delete: film.delete.bind(film),
+      put: (key: string, data: ReadableStream, options?: R2PutOptions) => {
+        if (late.key || !chosen(key)) return film.put(key, data, options);
+        const bytes = new Response(data).arrayBuffer();
+        late.key = key;
+        late.land = async () => film.put(key, await bytes, options);
+        // The write's limit is made as soon as this returns.
+        queueMicrotask(() => limit.abort());
+        return new Promise(() => {});
+      },
+    } as unknown as R2Bucket;
+    return late;
+  }
+  async function hungClip() {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    return { h, late: hang(h, (key) => key.startsWith("clips/")) };
+  }
+  async function hungMap() {
+    const h = await setup();
+    await launch(h);
+    await stageMaster(h, manifest(false, 2));
+    const result = { ...complete(), highlights: [shot] };
+    offerReplay(h, manifest(true, 2), result);
+    return { h, late: hang(h, (key) => key === `${ownPrefix(h)}1.json`) };
+  }
+
+  it.each([
+    ["a clip", "switched off", hungClip],
+    ["a clip", "stopped", hungClip],
+    ["a map of the replay", "switched off", hungMap],
+    ["a map of the replay", "stopped", hungMap],
+  ])("clears %s that lands after the job is %s", async (_, ending, hung) => {
+    const { h, late } = await hung();
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({ deliveryRetries: 1 });
+    // Another job of the same team.
+    const other = [
+      clipPath(guildId, teamId, "other-job", "play-0"),
+      `${archivePrefix(guildId, teamId, "other-job", true)}1.json`,
+    ];
+    for (const key of other) await film.put(key, "kept");
+    if (ending === "stopped") await stop(h);
+    else {
+      await disable();
+      await h.step();
+    }
+    const ended = await listed();
+    expect(ended).toEqual(expect.arrayContaining(other));
+    expect(ended).not.toContain(late.key);
+    // One name for each file, however often the job is stopped.
+    const note = await noted(h);
+    expect(note).toContain(late.key);
+    expect(new Set(note).size).toBe(note?.length);
+    if (ending === "stopped") {
+      await stop(h);
+      expect(await noted(h)).toEqual(note);
+    }
+
+    await late.land();
+    expect(await film.head(late.key)).not.toBeNull();
+    await evictDurableObject(h.stub);
+    const queue = vi.fn();
+    h.host.coordinator = {
+      getByName: queue,
+    } as unknown as typeof h.host.coordinator;
+    const asked = [h.updates.length, h.traffic.length];
+    await h.start();
+    vi.setSystemTime(Date.now() + lateWait);
+    await h.step();
+    expect(await listed()).toEqual(ended);
+    expect([h.updates.length, h.traffic.length]).toEqual(asked);
+    expect(queue).not.toHaveBeenCalled();
+    expect(await h.snapshot()).toEqual({
+      alarm: null,
+      run: undefined,
+      closed: true,
+    });
+    expect(await stored(h, (kv) => [...kv.list()].map(([key]) => key))).toEqual(
+      ["closed"],
+    );
+  });
+
+  it.each([
+    ["is kept", "play-0"],
+    ["the Workshop gives back", "play-1"],
+  ])(
+    "clears only what goes when a finished review's late write is of a clip that %s",
+    async (_, hung) => {
+      const h = await setup();
+      await launch(h);
+      const result = complete(2);
+      // Our side is not confirmed, so the Workshop gives the second clip back.
+      for (const read of result.clips[1]?.reads ?? [])
+        read.sideConfidence = 0.89;
+      h.host.status = result;
+      const clip = (id: string) => clipPath(guildId, teamId, h.ticket.id, id);
+      const late = hang(h, (key) => key === clip(hung));
+      while ((await h.snapshot()).run) await h.step();
+      expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+      const kept = await listed();
+      expect(kept).toContain(clip("play-0"));
+      expect(kept).not.toContain(clip("play-1"));
+      await late.land();
+      expect(await film.head(late.key)).not.toBeNull();
+      await evictDurableObject(h.stub);
+      vi.setSystemTime(Date.now() + lateWait);
+      await h.step();
+      expect(await listed()).toEqual(kept);
+      expect(await (await film.get(clip("play-0")))?.text()).toBe(
+        "/clip/play-0",
+      );
+      expect(await h.snapshot()).toMatchObject({ alarm: null, closed: true });
+    },
+  );
 });
 
 describe("Open ice runner", () => {
