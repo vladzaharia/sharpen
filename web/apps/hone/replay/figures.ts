@@ -57,9 +57,8 @@ function written(unit: string, value: number, by = value): [string, string] {
     case "share":
       return [String(Math.round(value * 100)), "%"];
     case "feet":
-      return [String(Math.round(value)), " ft"];
     case "feet a minute":
-      return [String(Math.round(value)), " ft/min"];
+      return [Math.round(value).toLocaleString("en-US"), " ft"];
     case "feet a second":
       return [tidy(value * MPH), " mph"];
     default:

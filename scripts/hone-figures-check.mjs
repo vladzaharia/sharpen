@@ -47,7 +47,7 @@ export const skater = (named) => ({
     row("crowd", "Away from teammates", "share", 0.64, moments),
     row("still", "Standing still", "share", 0.12, { low: 0.09, high: 0.15 }),
     row("late", "Late in the shift", "ratio", 0.88, { low: 0.84, high: 0.93 }),
-    row("distance", "Distance", "feet a minute", 1012),
+    row("distance", "Distance a minute", "feet a minute", 1012),
     row("top", "Top speed", "feet a second", 29.4),
     row("sprints", "Sprints per 10 min", "for 10 minutes", null, {
       why: "few",

@@ -106,16 +106,26 @@
     border-radius: var(--radius-md);
     font-weight: var(--weight-strong);
   }
+  /* As high as a row of the shared lists, which stand among these. */
+  .hone-figures__list {
+    --figure-row: max(56px, var(--control-height) + 8px);
+  }
   .hone-figures__list > li + li {
     border-top: 1px solid var(--rule);
+  }
+  .hone-figures__head {
+    margin: 0;
+    padding: var(--space-lg) var(--space-sm) var(--space-xs);
+    font-size: var(--t-body);
+    font-weight: var(--weight-strong);
   }
   .hone-figures__row {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
+    align-items: center;
     gap: var(--space-md);
     width: 100%;
-    min-height: 48px;
+    min-height: var(--figure-row);
     padding: var(--space-sm);
     text-align: start;
   }
@@ -138,22 +148,22 @@
   }
   .hone-figures__bands {
     display: grid;
-    gap: var(--space-xs);
     margin: 0;
-    padding-block-end: var(--space-sm);
     font-variant-numeric: tabular-nums;
   }
   .hone-figures__bands > div {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template: 1fr 4px / minmax(0, 1fr) auto;
+    align-items: center;
     column-gap: var(--space-md);
+    min-height: var(--figure-row);
   }
   /* The share again, as a length. The words carry it for a screen reader. */
   .hone-figures__bands > div::before,
   .hone-figures__bands > div::after {
     content: "";
     grid-area: 2 / 1 / auto / -1;
-    height: 4px;
+    align-self: stretch;
     background: var(--line);
   }
   .hone-figures__bands > div::after {

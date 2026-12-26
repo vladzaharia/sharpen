@@ -253,18 +253,18 @@ export function AllFigures({
           <>
             <span>{figure.name}</span>
             <span data-missing={figure.value === null || undefined}>
-              {!figure.bands &&
-                !figure.mates &&
-                (figure.parts ?? [figure.text]).map((part) => (
-                  <b key={part}>{part}</b>
-                ))}
+              {(figure.parts ?? [figure.text]).map((part) => (
+                <b key={part}>{part}</b>
+              ))}
               {figure.range && <small>{figure.range}</small>}
             </span>
           </>
         );
         return (
           <li key={figure.id}>
-            {figure.moments ? (
+            {figure.bands || figure.mates ? (
+              <h3 className="hone-figures__head">{figure.name}</h3>
+            ) : figure.moments ? (
               <button
                 type="button"
                 className="hone-figures__row"

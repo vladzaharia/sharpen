@@ -405,7 +405,7 @@
     },
     {
       "id": "distance",
-      "name": "Distance",
+      "name": "Distance a minute",
       "row": 161,
       "kind": "mean",
       "sums": ["speed"],
@@ -508,7 +508,7 @@
     },
     {
       "id": "goalie",
-      "name": "Distance in net",
+      "name": "Distance a minute in net",
       "row": 138,
       "kind": "mean",
       "sums": ["goalie"],
