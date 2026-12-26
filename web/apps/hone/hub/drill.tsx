@@ -1,7 +1,6 @@
 import {
   ChevronRight,
   History,
-  Layers,
   ListChecks,
   Play,
   Route,
@@ -17,7 +16,7 @@ import {
   Poster,
   RowList,
 } from "../../../../packages/ui/src";
-import { ALL_DRILLS, REVIEWS, START_SESSION } from "../../../../src/copy";
+import { REVIEWS, START_SESSION } from "../../../../src/copy";
 import type { Activity } from "../../../../src/training/practice";
 import { goaliePace } from "../../../../src/training/summary";
 import { when } from "../data";
@@ -35,7 +34,6 @@ import { Heading } from "./clips";
 type Selection = ReturnType<typeof choices>;
 type Props = HomeProps & {
   selection: Selection;
-  library(): void;
   /** The other drills stand in the pane beside this one. */
   beside?: boolean;
 };
@@ -113,7 +111,6 @@ function Body({
   busy,
   jump,
   selection,
-  library,
   examples,
   beside,
   pick: { i, x },
@@ -195,9 +192,6 @@ function Body({
           />
           <Action sign={<ListChecks />} onClick={() => go("plan")}>
             {staff ? "Group plan" : "My plan"}
-          </Action>
-          <Action sign={<Layers />} onClick={library}>
-            {ALL_DRILLS}
           </Action>
           {example && (
             <Action sign={<History />} onClick={() => examples(example)}>

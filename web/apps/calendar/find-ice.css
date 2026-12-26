@@ -47,6 +47,13 @@
     stroke-width: 1.4;
     stroke-dasharray: 5 4;
   }
+  /* A row of its own, whole: the days lie under the grid's slanted edge. */
+  .calendar-find-ice__failed {
+    flex: none;
+    align-self: stretch;
+    inline-size: 100%;
+    padding-block: calc(100cqi * var(--tan) + 10px) 12px;
+  }
   /* The ice runs on under the slab's slanted edge. */
   @media (min-width: 1100px) {
     .calendar-find-ice__sheet {

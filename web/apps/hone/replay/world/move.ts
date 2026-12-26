@@ -1,7 +1,9 @@
 // Moving a player, measuring from where he now stands, and the fingers on the
 // ice. All of it stays in the page: nothing is asked for, kept or written down.
+
 import type { Kind, XY } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
+import { countsAs } from "../../../../../src/team/coaching/record/judge";
 import type { Look, Moved } from "./view";
 
 /** Feet from a passing line within which an opponent closes it. */
@@ -52,7 +54,8 @@ export function around(
   const others = record.present(at).ids.flatMap((other) => {
     const spot = other === id ? null : record.show(other, at);
     if (!spot) return [];
-    const { kind, side } = look(other, at);
+    const { kind: seenAs, kindSure, side } = look(other, at);
+    const kind = countsAs(seenAs, kindSure);
     if (!playing(kind) && kind !== "unknown") return [];
     const where = put.get(other) ?? ([spot.x, spot.y] as XY);
     const seen = spot.as !== "hollow";

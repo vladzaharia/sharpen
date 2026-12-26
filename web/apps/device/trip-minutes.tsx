@@ -1,16 +1,17 @@
 import { Minus, Plus } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { WasNow } from "../../../packages/ui/src";
+import { Button } from "../../../packages/ui/src/buttons";
+import { paintProps } from "../../../packages/ui/src/paint";
 import type { Agenda, Plan } from "../../../src/mobile/model";
 import {
   limits,
   type Preferences,
   type Trip,
 } from "../../../src/mobile/planner";
-import { Button } from "../../ui";
 import { feel } from "./feel";
 import { previewTrip } from "./plans";
-import { short } from "./trip-words";
+import { clock } from "./timeline";
 
 const NAMES: [keyof Trip, string][] = [
   ["drive", "Drive to the rink"],
@@ -23,17 +24,22 @@ const NAMES: [keyof Trip, string][] = [
   ["breakfast", "Alarm before packing"],
 ];
 
-/** My usual times. The four hours above them move as they change. */
+/** When to leave leads; it and the hours after it move as my usual times change. */
 export function TravelTimes({
   settings,
   agenda,
   plan,
+  head,
+  trouble,
   problem,
   save,
 }: {
   settings: Preferences;
   agenda: Agenda;
   plan?: Plan;
+  /** The page's name and its way back, on the same field. */
+  head: ReactNode;
+  trouble?: ReactNode;
   problem?: ReactNode;
   save: (value: Preferences) => void;
 }) {
@@ -60,10 +66,10 @@ export function TravelTimes({
       ? [
           {
             name,
-            now: short(preview, now),
+            now: clock(preview, now),
             was:
               was !== undefined && was !== now
-                ? short(preview, was)
+                ? clock(preview, was)
                 : undefined,
           },
         ]
@@ -79,23 +85,38 @@ export function TravelTimes({
         save({ ...settings, trip: draft });
       }}
     >
-      {hours.length > 0 && (
-        <dl className="device-trip-settings__hours" aria-live="polite">
-          {hours.map(({ name, was, now }) => (
-            <div key={name} data-new={was ? "" : undefined}>
-              <dt>{name}</dt>
-              <dd>
-                <WasNow was={was} now={now} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <div
+        className="device-trip-settings__lead"
+        data-angled=""
+        {...paintProps("accent")}
+        data-dress=""
+        data-alone={hours.length ? undefined : ""}
+      >
+        {head}
+        {hours.length > 0 && (
+          <dl className="device-trip-settings__hours" aria-live="polite">
+            {hours.map(({ name, was, now }) => (
+              <div key={name} data-new={was ? "" : undefined}>
+                <dt>{name}</dt>
+                <dd>
+                  <WasNow was={was} now={now} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+      {trouble}
       <h2 className="device-trip-settings__head">Travel times</h2>
       <UsualTimes draft={draft} update={update} />
       {problem}
-      <Button type="submit" disabled={!changed && !invalid}>
-        Save times
+      <Button
+        type="submit"
+        variant="primary"
+        size="big"
+        disabled={!changed && !invalid}
+      >
+        Save
       </Button>
     </form>
   );

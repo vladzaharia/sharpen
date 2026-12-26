@@ -144,6 +144,10 @@
     grid-template-columns: repeat(auto-fill, minmax(min(9.5em, 100%), 1fr));
     gap: 4px 12px;
   }
+  /* The plates stand clear of the bar that counts them. */
+  .office-game__ticks + .office-game__people {
+    margin-block-start: 8px;
+  }
   .office-game__people > li {
     display: flex;
     align-items: center;

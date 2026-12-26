@@ -7,7 +7,14 @@ import {
   answerCounts,
   requestReconfirm,
 } from "../src/team/availability";
-import { cardMessage, lineupLines, rowName } from "../src/team/card";
+import {
+  type CardGame,
+  cardMessage,
+  GAME_SQL,
+  lineupLines,
+  lineupState,
+  rowName,
+} from "../src/team/card";
 import {
   type DmGame,
   lineupChangedMessage,
@@ -29,7 +36,7 @@ import {
 } from "../src/team/positions";
 import { importPositions } from "../src/team/positions-import";
 import { cardPostId } from "../src/team/posts";
-import { publishedSpot, readRoster } from "../src/team/roster";
+import { ensureRoster, publishedSpot, readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
 import { channelId, guildId, interaction, userId, workshop } from "./helpers";
 import { expectLogs } from "./setup";
@@ -228,25 +235,30 @@ const open = async (gameId: string) => {
   await send(click(`tm:game:${gameId}:lineup`));
   return (await roster(gameId))?.revision ?? -1;
 };
-/** Move… then Move to…, at the revision the tab showed. */
+/** Swap two, sent from its form, at the revision the lines showed. */
 const move = async (
   gameId: string,
   from: string,
   to: string,
   revision: number,
   who = captain,
-) => {
-  await send(
-    click(`tm:game:${gameId}:move:${revision}`, who, {
-      values: [from.toLowerCase()],
-    }),
+) =>
+  send(
+    interaction({
+      type: 5,
+      member: who,
+      data: {
+        custom_id: `tm:game:${gameId}:swap-submit:${revision}`,
+        components: [
+          ["one", from.toLowerCase()],
+          ["two", to.toLowerCase()],
+        ].map(([id, value]) => ({
+          type: 18,
+          component: { type: 3, custom_id: id, values: [value] },
+        })),
+      },
+    } as never),
   );
-  return send(
-    click(`tm:game:${gameId}:move-to:${revision}`, who, {
-      values: [to.toLowerCase()],
-    }),
-  );
-};
 const publish = async (gameId: string, action = "publish", id?: string) =>
   send(
     click(
@@ -307,7 +319,7 @@ describe("lineup draft", () => {
       `rebuild-confirm:${revision}`,
     ]) {
       const body = await send(click(`tm:game:${g}:${old}`));
-      expect(body).toContain('"label":"Answers"');
+      expect(body).toContain(`"label":"Who's in"`);
       expect(body).not.toMatch(
         /"label":"Lineup"|Publish lineup|Rebuild lineup|Update lineup/,
       );
@@ -347,9 +359,9 @@ describe("lineup draft", () => {
     expect(r?.state).toBe("draft");
     expect(r?.slots.filter((s) => s.personId)).toHaveLength(ids.length);
     expect(await slotOf(g, ids[10] as string)).toBe("G1");
-    expect(body).toContain("Publish lineup");
-    expect(body).toContain(`tm:game:${g}:move:${r?.revision}`);
-    expect(body).toMatch(/"style":1,"label":"Lineup"/);
+    expect(body).toContain("Send the lines");
+    expect(body).toContain(`tm:game:${g}:swap:${r?.revision}`);
+    expect(body).toContain('"label":"Lines","value":"lines","default":true');
     // A draft stays off the card.
     expect(await card(g)).not.toContain("lineup_published");
   });
@@ -374,7 +386,7 @@ describe("lineup draft", () => {
     // The Captain swaps Line 1 and Line 2 centers: both slots lock.
     const from = (await slotOf(g, a as string)) as string;
     const to = (await slotOf(g, b as string)) as string;
-    expect(await move(g, from, to, revision)).toContain("moved to");
+    expect(await move(g, from, to, revision)).toContain("are swapped");
     expect(await slotOf(g, a as string)).toBe(to);
     // A ranking change rebuilds the draft but keeps the locked slots.
     await inServer((sql) =>
@@ -403,17 +415,16 @@ describe("lineup draft", () => {
     await reply(g, late as string, "in");
     r = await roster(g);
     expect(r?.slots.find((s) => s.slot === to)?.personId).toBeNull();
-    // Rebuild keeps the move too.
+    // Rebuild from Discord starts again: it says the swaps go, and they do.
     revision = r?.revision ?? -1;
     expect(await send(click(`tm:game:${g}:rebuild:${revision}`))).toContain(
-      "Rebuild lineup?",
+      "Rebuild the lines? Your swap is lost",
     );
     expect(await roster(g)).toEqual(r);
     await send(click(`tm:game:${g}:rebuild-confirm:${revision}`));
     expect(
-      (await roster(g))?.slots.find((s) => s.slot === to)?.personId,
-    ).toBeNull();
-    expect(await slotOf(g, b as string)).toBe(from);
+      (await roster(g))?.slots.filter((s) => s.locked && s.slot !== "G1"),
+    ).toEqual([]);
   });
 
   it("a returning player goes back to the locked slot they left, and the note goes", async () => {
@@ -468,7 +479,7 @@ describe("lineup draft", () => {
     expect((await roster(g))?.updatedBy).toBeNull();
     expect(
       await move(g, "L1C", "L2C", (await roster(g))?.revision ?? -1, captain2),
-    ).toContain("moved to");
+    ).toContain("are swapped");
   });
 
   it("an answer waiting to be asked again does not count as In for the draft, the card or the counts", async () => {
@@ -488,7 +499,7 @@ describe("lineup draft", () => {
       out: 0,
     });
     const body = await send(click(`tm:game:${g}:lineup`));
-    expect(body).toContain("Nobody is In");
+    expect(body).toContain("Nobody is in for");
   });
 
   it("a failing rebuild never loses the answer or the ranking, logs it and flags the lineup", async () => {
@@ -544,7 +555,7 @@ describe("lineup draft", () => {
     const revision = await open(g);
     await move(g, "L1C", "L2C", revision);
     const body = await move(g, "L1W1", "L2W1", revision, captain2);
-    expect(body).toContain("Lineup changed by Skater");
+    expect(body).toContain("Skater changed the lines");
     const r = await roster(g);
     expect(r?.revision).toBe(revision + 1);
     expect(r?.slots.find((s) => s.slot === "L1W1")?.locked).toBe(false);
@@ -560,7 +571,7 @@ describe("lineup draft", () => {
         member(discordOf(p as string), "Player", false),
       ),
     );
-    expect(body).not.toContain("Publish lineup");
+    expect(body).not.toContain("Send the lines");
     expect(await roster(g)).toBeNull();
   });
 
@@ -597,7 +608,9 @@ describe("lineup draft", () => {
     await players(g, C, W, D);
     const body = await send(click(`tm:game:${g}:lineup`));
     expect(body).toContain("Open");
-    expect(body).not.toMatch(/"label":"Publish lineup"[^}]*"disabled":true/);
+    expect(body).not.toMatch(
+      /"label":"Send the lines"(?:[^{}]|\{[^{}]*\})*"disabled":true/,
+    );
     await publish(g);
     expect((await roster(g))?.state).toBe("published");
     const published = await card(g);
@@ -689,9 +702,11 @@ describe("lineup draft", () => {
     await seed();
     const g = await game();
     const body = await send(click(`tm:game:${g}:lineup`));
-    expect(body).toContain("Nobody is In yet");
-    expect(body).toMatch(/"label":"Publish lineup"[^}]*"disabled":true/);
-    expect(await publish(g)).toContain("Nobody is In yet");
+    expect(body).toContain("Nobody is in for");
+    expect(body).toMatch(
+      /"label":"Send the lines"(?:[^{}]|\{[^{}]*\})*"disabled":true/,
+    );
+    expect(await publish(g)).toContain("Nobody is in for");
     expect((await roster(g))?.state).toBe("draft");
   });
 });
@@ -775,9 +790,57 @@ describe("lineup publish", () => {
       repost: 1,
     });
     // A second press is a no-op too.
-    expect(await publish(g)).toContain("Lineup out");
+    expect(await publish(g)).toContain("Already sent");
     expect((await roster(g))?.publishes).toBe(1);
     expect((await post(g)).revision).toBe(before.revision + 1);
+  });
+
+  it("sends once when two press Send the lines at the same time", async () => {
+    await seed();
+    const g = await game();
+    await players(g, ...full);
+    const revision = await open(g);
+    const before = await post(g);
+    const replies = await Promise.all(
+      [captain, captain2].map((who) =>
+        send(click(`tm:game:${g}:publish:${revision}`, who)),
+      ),
+    );
+    expect(replies.filter((r) => r.includes("Already sent"))).toHaveLength(1);
+    expect((await roster(g))?.publishes).toBe(1);
+    expect(await post(g)).toEqual({
+      revision: before.revision + 1,
+      repost: 1,
+    });
+  });
+
+  it("fits 40 players in the lines and the swap form", async () => {
+    await seed({ max_lines: 4, max_pairs: 3, goalies: 1 });
+    const g = await game();
+    await players(
+      g,
+      ...Array.from({ length: 6 }, () => [C, W, W]).flat(),
+      ...Array.from({ length: 20 }, () => D),
+      G,
+      G,
+    );
+    const revision = await open(g);
+    const view = (await send(
+      click(`tm:game:${g}:lineup`),
+    )) as unknown as string;
+    const texts = [...view.matchAll(/"content":"((?:[^"\\]|\\.)*)"/g)];
+    expect(
+      texts.reduce((sum, [, words]) => sum + (words as string).length, 0),
+    ).toBeLessThanOrEqual(4000);
+    const swap = JSON.parse(
+      await send(click(`tm:game:${g}:swap:${revision}`)),
+    ) as {
+      type: number;
+      data: { components: { component: { options: unknown[] } }[] };
+    };
+    expect(swap.type).toBe(9);
+    for (const { component } of swap.data.components)
+      expect(component.options.length).toBeLessThanOrEqual(25);
   });
 
   it("finishes the card update after a restart between publish and delivery", async () => {
@@ -815,7 +878,7 @@ describe("lineup publish", () => {
     expect(await post(g)).toEqual({ revision: before.revision + 1, repost: 0 });
   });
 
-  it("stages answers after publish, then Update lineup says it changed and tells the players moved", async () => {
+  it("stages answers after publish, then a swap sends the changes, rings nobody and tells the players moved", async () => {
     await seed();
     const g = await game();
     const ids = await players(g, ...full);
@@ -829,21 +892,22 @@ describe("lineup publish", () => {
       sql.exec("DELETE FROM availability WHERE person_id = ?", late),
     );
     await reply(g, late as string, "in");
-    let r = await roster(g);
+    const r = await roster(g);
     expect(r?.slots.find((s) => s.slot === was)?.personId).toBeNull();
     expect(await slotOf(g, late as string)).toBe("UN1");
-    // The card keeps what was published until Update lineup.
+    // The card keeps what was published until the changes are sent.
     expect(await card(g)).not.toContain("Lineup changed");
     expect(await inServer((sql) => publishedSpot(sql, g, out))).toMatchObject({
       slot: was,
     });
     const tab = await send(click(`tm:game:${g}:lineup`));
-    expect(tab).toContain("2 changes not published");
-    expect(tab).toContain("Update lineup");
-    await move(g, "UN1", was, r?.revision ?? -1);
-    r = await roster(g);
+    expect(tab).toContain("2 changes are not sent");
+    expect(tab).toContain("Send the changes");
+    await inServer((sql) =>
+      sql.exec("UPDATE posts SET repost = 0 WHERE id = ?", cardPostId(g)),
+    );
     const before = await post(g);
-    await publish(g, "update");
+    await move(g, "UN1", was, r?.revision ?? -1);
     expect((await roster(g))?.publishes).toBe(2);
     expect(await card(g)).toContain("Lineup changed");
     expect(await post(g)).toEqual({
@@ -1036,4 +1100,33 @@ describe("positions import and lineups", () => {
     expect((await post(g)).revision).toBe(before + 1);
     expect((await post(other)).revision).toBe(otherBefore);
   });
+});
+
+it("never calls a spot short while somebody stands in it", async () => {
+  await seed();
+  const g = await game();
+  await players(g, W, W, W, W, W, W, D, D, D, D);
+  const said = await inServer((sql, core) => {
+    // Somebody in goal who never named it as a position.
+    sql.exec("INSERT INTO people (id, name) VALUES ('p-any', 'Any')");
+    ensureRoster(sql, g, "cap", nowSeconds());
+    sql.exec(
+      "UPDATE roster_slots SET person_id = 'p-any' WHERE game_id = ? AND slot = 'G1'",
+      g,
+    );
+    // No spot stands open, so only the lines themselves can say who is missing.
+    sql.exec(
+      "DELETE FROM roster_slots WHERE game_id = ? AND person_id IS NULL",
+      g,
+    );
+    const card = sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, g).one();
+    const rows = sql
+      .exec<{ person_id: string; first_set_at: number }>(
+        "SELECT person_id, first_set_at FROM availability WHERE game_id = ?",
+        g,
+      )
+      .toArray();
+    return lineupState(core, card, rows as never).text;
+  });
+  expect(said).not.toContain("Short");
 });

@@ -196,7 +196,7 @@ export async function check({ page }) {
 
   // The row a question was opened from goes a moment later.
   await button(page, "Remove Germaine").press("Enter");
-  await focused(page, button(page, "Cancel"));
+  await focused(page, button(page, "Keep Germaine"));
   await button(page, "Remove").click();
   await button(page, "Remove Germaine").waitFor({ state: "detached" });
   await focused(page, button(page, "Remove Shoresy"));

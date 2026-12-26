@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { ciGroups, suites, suitesOf } from "./browser-groups.mjs";
 import { deal } from "./deal.mjs";
 import { counts, inputs, keyOf, needed } from "./needed.mjs";
+import { share } from "./test-sequence.ts";
 
 const repo = {
   "package.json": "{}",
@@ -205,4 +206,22 @@ test("the hands of a split check hold each scenario once", () => {
   const hands = [1, 2, 3, 4].flatMap((hand) => deal(names, [hand, 4]));
   assert.deepEqual(hands.sort(), names.sort());
   assert.deepEqual(deal(names, [1, 1]), names.sort());
+});
+
+test("every test file is in one share, and the slow ones lie apart", () => {
+  const seconds = JSON.parse(
+    readFileSync(new URL("./test-seconds.json", import.meta.url), "utf8"),
+  );
+  const files = [
+    ...Object.keys(seconds),
+    ...Array.from({ length: 400 }, (_, i) => `test/short-${i}.test.ts`),
+  ];
+  const shares = Array.from({ length: 8 }, (_, i) =>
+    share(files, { index: i + 1, count: 8 }),
+  );
+  assert.deepEqual(shares.flat().sort(), [...files].sort());
+  const loads = shares.map((own) =>
+    own.reduce((sum, file) => sum + (seconds[file] ?? 1.5) + 5, 0),
+  );
+  assert.ok(Math.max(...loads) - Math.min(...loads) < 20, loads.join(", "));
 });

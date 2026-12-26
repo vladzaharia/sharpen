@@ -30,7 +30,8 @@
     --thumb-fill: var(--solid-ink);
     --thumb-ink: var(--solid);
   }
-  .ui-slab:where([data-volume="calm"] *) {
+  /* Only where the whole app is calm. A calm panel in a loud one has the fill of its app. */
+  .ui-slab:where(:root[data-volume="calm"] *) {
     --slab: var(--raised);
     --slab-ink: var(--muted);
     --slab-edge: var(--slab);
@@ -69,7 +70,7 @@
     --thumb-fill: var(--th-answer-no, var(--solid-ink));
     --thumb-ink: var(--th-answer-no-ink, var(--unlit));
   }
-  .ui-slab[data-answer]:where([data-volume="calm"] *) {
+  .ui-slab[data-answer]:where(:root[data-volume="calm"] *) {
     --slab: var(--raised);
     --slab-ink: var(--solid-ink);
     --slab-edge: var(--slab);
@@ -78,13 +79,13 @@
     --thumb-ink: var(--unlit);
     --thumb-touch: none;
   }
-  .ui-slab[data-answer="yes"]:where([data-volume="calm"] *) {
+  .ui-slab[data-answer="yes"]:where(:root[data-volume="calm"] *) {
     --thumb-fill: var(--solid-go);
   }
-  .ui-slab[data-answer="perhaps"]:where([data-volume="calm"] *) {
+  .ui-slab[data-answer="perhaps"]:where(:root[data-volume="calm"] *) {
     --thumb-fill: var(--solid-warning);
   }
-  .ui-slab[data-answer="no"]:where([data-volume="calm"] *) {
+  .ui-slab[data-answer="no"]:where(:root[data-volume="calm"] *) {
     --thumb-fill: var(--solid-ink);
   }
   /* Waiting is no yes yet: whoever marks the answer so has it in frost, without its tick. */
@@ -129,7 +130,7 @@
     opacity: 0.45;
     cursor: not-allowed;
   }
-  .ui-slab:where([data-volume="calm"] *) > .ui-slab__option {
+  .ui-slab:where(:root[data-volume="calm"] *) > .ui-slab__option {
     font-family: var(--body);
     font-stretch: 100%;
     font-weight: 650;
@@ -203,12 +204,14 @@
   .ui-slab[data-tall] > .ui-slab__thumb {
     clip-path: inset(2px round 6px);
   }
-  .ui-slab:is([data-off], :where([data-volume="calm"] *)) > .ui-slab__thumb {
+  .ui-slab:is([data-off], :where(:root[data-volume="calm"] *))
+    > .ui-slab__thumb {
     clip-path: none;
   }
   /* An off bar clips its own fill: the thumb says so too, so nothing is measured
      past the bar. */
-  .ui-slab[data-off]:not(:where([data-volume="calm"] *)) > .ui-slab__thumb {
+  .ui-slab[data-off]:not(:where(:root[data-volume="calm"] *))
+    > .ui-slab__thumb {
     clip-path: inset(0 -40px);
   }
   .ui-slab__thumb > i {
@@ -228,15 +231,19 @@
   .ui-slab__thumb[data-last] > i {
     inset-inline-end: -30px;
   }
-  .ui-slab:where([data-volume="calm"] *) > .ui-slab__thumb > i {
+  .ui-slab:where(:root[data-volume="calm"] *) > .ui-slab__thumb > i {
     inset: 3px;
     border-radius: 4px;
     box-shadow: inset 0 -3px 0 var(--accent);
   }
-  .ui-slab:where([data-volume="calm"] *) > .ui-slab__thumb[data-first] > i {
+  .ui-slab:where(:root[data-volume="calm"] *)
+    > .ui-slab__thumb[data-first]
+    > i {
     inset-inline-start: calc(var(--lead) * -100% + 3px);
   }
-  .ui-slab[data-answer]:where([data-volume="calm"] *) > .ui-slab__thumb > i {
+  .ui-slab[data-answer]:where(:root[data-volume="calm"] *)
+    > .ui-slab__thumb
+    > i {
     box-shadow: none;
   }
   /* The bar goes on all round what is pressed, so no fill ever meets the field. */
@@ -251,7 +258,7 @@
     outline-offset: -2px;
     pointer-events: none;
   }
-  .ui-slab:is([data-off], :where([data-volume="calm"] *))::after {
+  .ui-slab:is([data-off], :where(:root[data-volume="calm"] *))::after {
     content: none;
   }
 
@@ -314,7 +321,7 @@
   .ui-slab[data-views]::after {
     content: none;
   }
-  .ui-slab[data-views]:not([data-off], :where([data-volume="calm"] *)) {
+  .ui-slab[data-views]:not([data-off], :where(:root[data-volume="calm"] *)) {
     outline: 2px solid var(--slab-edge);
     outline-offset: -2px;
   }
@@ -332,7 +339,7 @@
     }
   }
   /* The cut is clipped rather than skewed, so no end reaches past the row. */
-  .ui-slab[data-views]:where(:not([data-volume="calm"] *))
+  .ui-slab[data-views]:where(:not(:root[data-volume="calm"] *))
     > .ui-slab__thumb
     > i {
     --lean: calc(var(--slab-height) * var(--tan));
@@ -345,13 +352,13 @@
       0 100%
     );
   }
-  .ui-slab[data-views]:where(:not([data-volume="calm"] *))
+  .ui-slab[data-views]:where(:not(:root[data-volume="calm"] *))
     > .ui-slab__thumb[data-first]
     > i {
     inset-inline-start: 0;
     clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
   }
-  .ui-slab[data-views]:where(:not([data-volume="calm"] *))
+  .ui-slab[data-views]:where(:not(:root[data-volume="calm"] *))
     > .ui-slab__thumb[data-last]
     > i {
     inset-inline-end: 0;
@@ -402,7 +409,7 @@
     --thumb-ink: var(--off-ink);
     box-shadow: inset 0 0 0 1px var(--off);
   }
-  .ui-slab[data-off]:where([data-volume="calm"] *) {
+  .ui-slab[data-off]:where(:root[data-volume="calm"] *) {
     --slab: var(--surface);
     --thumb-fill: var(--raised);
     box-shadow: inset 0 0 0 1px var(--rule);

@@ -1325,16 +1325,6 @@
       background: var(--film-empty);
     }
   }
-  @media (max-width: 767px) {
-    .hone-workouts__count > span {
-      display: none;
-    }
-  }
-  @media (max-width: 380px) {
-    .hone-workouts__count {
-      display: none;
-    }
-  }
   @media (min-width: 768px) {
     .hone-workouts__poster {
       grid-template-rows: 276px auto;

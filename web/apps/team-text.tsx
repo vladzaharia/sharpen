@@ -29,7 +29,7 @@ export function useTeamText() {
       viewer.profile.discord_id,
       isReviewGuild(guild) ? guild : null,
     );
-    return `terms.2026-12-09.${scope}`;
+    return `terms.2026-12-25.${scope}`;
   }
   function allow(...fields: string[]) {
     clearToasts(receipt);

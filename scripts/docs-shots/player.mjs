@@ -325,7 +325,7 @@ export async function run(browser, kinds) {
       await button(page, "Skip games").waitFor();
       await shot(
         "games",
-        await through(page, ".player-games__list > li:nth-child(3)", 1),
+        await through(page, ".player-games__list > li:nth-child(2)", 1),
       );
       const selector = '.player-games__list > li:has-text("Wolves")';
       await focus(page, selector);
@@ -389,7 +389,7 @@ export async function run(browser, kinds) {
         await modal.getByLabel("Name", { exact: true }).fill("Home ice");
         await button(modal, "Add pair").click();
         await modal.waitFor({ state: "detached" });
-        await button(page, "Log a skate").last().click();
+        await button(page, "Log a skate").click();
         await modal.getByLabel("Date", { exact: true }).fill("2026-12-14");
         await button(modal, "Log a skate").click();
         await page.getByText("1 of 6 skates").first().waitFor();
@@ -414,12 +414,12 @@ export async function run(browser, kinds) {
         await button(page, "Go back").waitFor();
         await shot("reserve");
         await button(page, "Reserve").last().click();
-        await button(page, "Change").waitFor();
+        await button(page, "Change hollow").waitFor();
         await page.locator(".toast").waitFor({ state: "detached" });
         await shot("sharpening");
         const booked = ".stride-skates__deck.is-booked";
         await shot("slot", { selector: booked });
-        await button(page, "Change").click();
+        await button(page, "Change hollow").click();
         await page
           .getByRole("radio", { name: /5\/8/ })
           .or(button(page, /^5\/8/))
@@ -429,7 +429,7 @@ export async function run(browser, kinds) {
         await page.waitForTimeout(900);
         await shot("change");
         await button(page, /^Save 5\/8/).click();
-        await button(page, "Change").waitFor();
+        await button(page, "Change hollow").waitFor();
         await page.locator(".toast").waitFor({ state: "detached" });
         await page.waitForTimeout(900);
         await shot("arrival", { selector: booked });

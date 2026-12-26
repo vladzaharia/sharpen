@@ -356,6 +356,11 @@
     }
   }
 
+  [data-angled] {
+    --cut: -5deg;
+    --tan: 0.0875;
+  }
+
   [data-night] {
     --block: var(--ground);
     --ink: var(--snow);

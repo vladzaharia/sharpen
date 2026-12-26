@@ -21,6 +21,8 @@ export type Choices = {
   sharpening?: boolean;
 };
 
+/** A team's plan and a sharpening are always the reader's; ice is once they go. */
+export const isOwn = (item: CalendarItem) => !isIce(item.kind) || !!item.mine;
 export const isIce = (type: string): type is IceKind =>
   type === "drop-in" || type === "stick-puck";
 const isTeam = (kind: CalendarItem["kind"]) =>

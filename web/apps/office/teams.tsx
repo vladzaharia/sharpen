@@ -23,6 +23,7 @@ import {
   type Teams,
 } from "../../client";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
+import { accessRefused } from "../../query-client";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
@@ -87,7 +88,8 @@ function Frame({
 /** The list of teams, and the open team's pane beside it. */
 export function TeamsPage() {
   const teams = useTeams();
-  const { guild, manager } = useWorkspace();
+  const scope = useWorkspace();
+  const { guild, manager } = scope;
   const { teamId } = useParams({ strict: false });
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
@@ -100,7 +102,18 @@ export function TeamsPage() {
   if (teams.data && (!teams.data.manager || manager))
     return <TeamList data={teams.data} retry={retry} teamId={teamId} />;
   return (
-    <Frame>
+    <Frame
+      // In its place from the first moment, dimmed until the list is there.
+      action={
+        manager &&
+        !accessRefused(teams.error) &&
+        moduleOn(scope, "team") && (
+          <AddButton disabled variant={teamId ? "secondary" : "primary"}>
+            Add team
+          </AddButton>
+        )
+      }
+    >
       {teams.isPending ? (
         <LoadingRows what="teams" />
       ) : (
@@ -151,7 +164,6 @@ function TeamList({
   const { guild } = scope;
   const denied = useRosterDenial(guild, "teams");
   const navigate = useNavigate();
-  const { manager } = useWorkspace();
   const adding = search.action === "add-team" && data.manager;
   const dialog: Open | undefined =
     local ?? (adding ? { kind: "edit" } : undefined);
@@ -352,10 +364,11 @@ function TeamList({
     const missing =
       pending.length || canRecheck || !data.manager
         ? undefined
-        : link.roles.length === 0
-          ? "roles"
-          : !link.channelId && !link.effective
-            ? "channel"
+        : // The word beside the name says the channel first, and so does the button.
+          !link.channelId && !link.effective
+          ? "channel"
+          : link.roles.length === 0
+            ? "roles"
             : league?.length &&
                 !leagueState(
                   league.find((one) => one.id === team.id),
