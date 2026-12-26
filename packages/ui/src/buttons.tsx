@@ -1,6 +1,6 @@
+import { RotateCw } from "lucide-react";
 import { type ComponentProps, useId } from "react";
 import { type Blockable, blockedProps } from "./blocked.js";
-import { InFlight } from "./states.js";
 
 export type ButtonLook = {
   variant?: "primary" | "secondary" | "quiet" | "danger" | "ink";
@@ -43,10 +43,11 @@ export function Button({
       aria-busy={working || props["aria-busy"]}
       className={buttonClass({ variant, size, wide }, className)}
     >
+      {/* The sign alone: the button keeps its one name, and says it is busy. */}
       {working && (
-        <InFlight>
-          <span className="sr-only">Saving</span>
-        </InFlight>
+        <span className="in-flight" aria-hidden>
+          <RotateCw size={14} />
+        </span>
       )}
       {children}
       {blocked && (
