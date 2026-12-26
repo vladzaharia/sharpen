@@ -427,13 +427,21 @@ function useScenesReady() {
   }, []);
 }
 
+/** The frames standing, which share the page's class. */
+let frames = 0;
+
 /** `data-keys` while a field has the focus on a phone: the bar makes way for the keys, and
  * `--screen` stays the height without them, so no poster shrinks. */
 function useKeys(phone: boolean) {
   useLayoutEffect(() => {
     const { documentElement: page } = document;
+    // Going from one app to another, the next frame is up before the last one leaves.
+    frames += 1;
     page.classList.add("shell-shell__page");
-    return () => page.classList.remove("shell-shell__page");
+    return () => {
+      frames -= 1;
+      if (!frames) page.classList.remove("shell-shell__page");
+    };
   }, []);
   useEffect(() => {
     if (!phone || !matchMedia("(pointer: coarse)").matches) return;
