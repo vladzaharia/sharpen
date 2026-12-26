@@ -266,6 +266,8 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     checkpoint: undefined as unknown,
     status: { state: "empty", protocol: 3 } as Record<string, unknown>,
     loseAck: false,
+    // The Workshop takes the call, and its reply never arrives.
+    broken: undefined as ((update: Update) => boolean) | undefined,
     postStatus: 202,
     unavailable: false,
     runtime: { ...policy },
@@ -326,6 +328,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
         host.loseAck = false;
         throw new Error("Lost receipt acknowledgement");
       }
+      if (host.broken?.(update)) throw new Error("Network connection lost.");
       return reply;
     },
   }));
@@ -2851,6 +2854,195 @@ describe("Hone+ timeline screening", () => {
       await rejected(h, result);
     },
   );
+});
+
+describe("One failed call to the Workshop", () => {
+  function breakCalls(h: Harness, action: Update["action"], times = 1) {
+    let left = times;
+    h.host.broken = (update) => update.action === action && left-- > 0;
+    const before = h.updates.length;
+    return () => h.updates.slice(before).filter((u) => u.action === action);
+  }
+
+  async function waits(h: Harness) {
+    const { alarm, run } = await h.snapshot();
+    expect(run).not.toHaveProperty("receipt");
+    expect(alarm).toBe(Date.now() + 5000);
+  }
+
+  async function charged(h: Harness, openaiMicros: number) {
+    expect(await balance()).toMatchObject({
+      heldMicros: 0,
+      spentMicros:
+        h.quote.processingMicros +
+        h.quote.attemptMicros +
+        h.quote.recordingMicros +
+        openaiMicros,
+      spent: { openaiMicros, downloads: h.quote.downloads },
+    });
+  }
+
+  it("charges a finished review once when the reply to its cost is lost", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    const result = complete();
+    h.host.status = result;
+    const metered = breakCalls(h, "meter");
+    await h.step();
+    await waits(h);
+    await h.step();
+    // The Workshop had recorded the first one: the same usage, sent twice.
+    expect(metered()).toEqual([metered()[0], metered()[0]]);
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await charged(h, result.openaiMicros);
+    await closed(h);
+  });
+
+  it.each([
+    ["while the recording is copied", "running"],
+    ["before a finished review is saved", "complete"],
+  ] as const)("keeps a review when a check %s fails", async (_, phase) => {
+    const h = await setup();
+    await launch(h);
+    const result = complete();
+    if (phase === "complete") {
+      await stageMaster(h, manifest(false, 2));
+      offerReplay(h, manifest(true, 2), result);
+    } else
+      h.host.status = {
+        state: "running",
+        downloads: h.quote.downloads,
+        master: manifest(false, 2),
+      };
+    breakCalls(h, "check");
+    await h.step();
+    await waits(h);
+    await h.step();
+    if (phase === "running") {
+      expect((await h.snapshot()).run).toMatchObject({
+        master: { published: true },
+      });
+      offerReplay(h, manifest(true, 2), result);
+      await h.step();
+    }
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await charged(h, result.openaiMicros);
+    await closed(h);
+  });
+
+  it.each(["meter", "check"] as const)(
+    "keeps a failed review's recording when its %s call fails",
+    async (action) => {
+      const h = await setup();
+      await launch(h);
+      await stageMaster(h, manifest(false, 2));
+      offerReplay(h, manifest(true, 2), failedReview());
+      const asked = breakCalls(h, action);
+      await h.step();
+      await waits(h);
+      await h.step();
+      expect(asked().length).toBeGreaterThan(1);
+      expect(await h.job()).toMatchObject({
+        state: "failed",
+        replayOnly: true,
+      });
+      await charged(h, failedReview().openaiMicros);
+      await closed(h);
+    },
+  );
+
+  it("keeps the recording when the cost of an unconfirmed review is not taken", async () => {
+    const h = await setup();
+    await launch(h);
+    await stageMaster(h, manifest(false, 2));
+    offerReplay(h, manifest(true, 2), failedReview(true));
+    breakCalls(h, "meter");
+    await h.step();
+    await waits(h);
+    await h.step();
+    expect(await h.job()).toMatchObject({
+      state: "uncertain",
+      replayOnly: true,
+    });
+    await closed(h);
+  });
+
+  it("goes on when the note of a finished download is not taken", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = { state: "running", downloads: h.quote.downloads };
+    breakCalls(h, "meter");
+    await h.step();
+    await waits(h);
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({
+      recorded: h.quote.downloads,
+    });
+  });
+
+  it("asks again before it answers the recorder", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = {
+      state: "recording",
+      key: "ticket1",
+      venue: "11",
+      surface: "22",
+      view: "pano",
+      blocks: [startsAt, startsAt + 1800],
+    };
+    breakCalls(h, "check");
+    await h.step();
+    await waits(h);
+    expect(h.posts()).toHaveLength(1);
+    await h.step();
+    expect(h.posts().at(-1)).toEqual({ key: "ticket1", allow: true });
+  });
+
+  it.each(["budget", "cancelled", "forgotten"])(
+    "ends at once on a refusal (%s)",
+    async (reason) => {
+      const { h } = await launchedUpload(request("medium"));
+      await db((sql) => {
+        sql.exec(
+          reason === "budget"
+            ? "UPDATE hone_budget_jobs SET actual=held,completed=0,settled_at=1 WHERE job_id=?"
+            : reason === "cancelled"
+              ? "UPDATE hone_jobs SET state='cancelled' WHERE id=?"
+              : "DELETE FROM hone_jobs WHERE id=?",
+          h.ticket.id,
+        );
+      });
+      h.host.status = complete();
+      const before = h.updates.length;
+      await h.step();
+      expect(h.updates.slice(before).map((u) => u.action)).toEqual([
+        "meter",
+        "failed",
+      ]);
+      expect((await h.snapshot()).closed).toBe(true);
+    },
+  );
+
+  it("holds the money once the job's time is up", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    const metered = breakCalls(h, "meter", Number.POSITIVE_INFINITY);
+    for (let i = 0; i < 3; i++) {
+      await h.step();
+      await waits(h);
+      vi.setSystemTime(Date.now() + 5000);
+    }
+    expect(metered()).toHaveLength(3);
+    const { run } = await h.snapshot();
+    vi.setSystemTime((run as { deadline: number }).deadline);
+    await h.step();
+    expect(metered()).toHaveLength(3);
+    expect(await h.job()).toMatchObject({
+      state: "uncertain",
+      heldMicros: h.quote.totalMicros,
+    });
+    await closed(h);
+  });
 });
 
 describe("Early team recording", () => {
