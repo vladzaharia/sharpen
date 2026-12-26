@@ -108,7 +108,7 @@ export const contents = (toc, back = "Back to guide") =>
 
 /** What a phone and a tablet keep under the thumb. Without scripts these are links. */
 const thumb = (toc) =>
-  `<div class="foot-bar"><a href="#drawer" data-sheet="left">${icon("menu")}<span>All guides</span></a>${toc.length > 1 ? `<a href="#contents" data-sheet="foot">${icon("list")}<span>On this page</span></a>` : ""}</div>`;
+  `<nav class="foot-bar" aria-label="Guide"><a href="#drawer" data-sheet="left">${icon("menu")}<span>All guides</span></a>${toc.length > 1 ? `<a href="#contents" data-sheet="foot">${icon("list")}<span>On this page</span></a>` : ""}</nav>`;
 const sheets = (look) =>
   `<template id="over-sheet"><dialog class="over38" closedby="any"><div class="over38__in"><div class="over38__head"${look}><h2 tabindex="-1"></h2><button class="btn--icon" type="button" aria-label="Close">${icon("x")}</button></div><div class="over38__body"></div></div></dialog></template>`;
 const viewer = `<dialog class="h-view" id="view" closedby="any" aria-labelledby="view-title"><div class="h-view__bar"><h2 id="view-title" tabindex="-1">Picture</h2><button class="btn--icon" type="button" data-zoom aria-pressed="false" aria-label="Zoom">${icon("zoom-in")}${icon("zoom-out")}</button><button class="btn--icon" type="button" data-close aria-label="Close">${icon("x")}</button></div><div class="h-view__room" tabindex="0"><img alt=""></div></dialog>`;
@@ -137,7 +137,7 @@ function rail(groups, here) {
   const tree = groups
     .map(
       ({ key, name, pages }) =>
-        `<section${ROLES[key] ? ` data-app="${ROLES[key][0]}"` : ""} data-group="${esc(name)}"><h3>${ROLES[key] ? mark(ROLES[key][1]) : ""}${esc(name)}</h3>${list(pages, here)}</section>`,
+        `<section${ROLES[key] ? ` data-app="${ROLES[key][0]}"` : ""} data-group="${esc(name)}"><h2>${ROLES[key] ? mark(ROLES[key][1]) : ""}${esc(name)}</h2>${list(pages, here)}</section>`,
     )
     .join("");
   return `<nav class="rail38" id="drawer" tabindex="-1" aria-label="All guides"><a class="btn back" href="#main">Back to guide</a><div class="rail38__in">${search("found")}<div class="tree" data-guides>${tree}</div><ul class="hits" hidden></ul>${none}</div></nav>`;
@@ -223,6 +223,6 @@ export const plain = ({
       after:
         after ??
         `<div class="stamp38" aria-hidden="true">${markSvg("var(--stamp-cut)")}</div>`,
-    })}${prose ? `<div class="cols cols--plain"><article class="prose">${body}</article>${contents(toc, "Back to page")}</div>` : body}</main>${foot}${long ? `<div class="foot-bar foot-bar--one"><a href="#contents" data-sheet="foot">${icon("list")}<span>On this page</span></a></div>${sheets(' data-paint="accent"')}` : ""}`,
+    })}${prose ? `<div class="cols cols--plain"><article class="prose">${body}</article>${contents(toc, "Back to page")}</div>` : body}</main>${foot}${long ? `<nav class="foot-bar foot-bar--one" aria-label="Page"><a href="#contents" data-sheet="foot">${icon("list")}<span>On this page</span></a></nav>${sheets(' data-paint="accent"')}` : ""}`,
   );
 };
