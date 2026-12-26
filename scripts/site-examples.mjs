@@ -5,6 +5,8 @@ import {
   FDROID_URL,
   TESTFLIGHT,
 } from "../src/core/downloads.ts";
+import { publicUrl } from "../src/hosts.ts";
+import { CANONICAL_ORIGIN } from "../src/origin.ts";
 import { ICE_OWLS, player, SUB_GOALIES } from "../src/review/cast.ts";
 import { assertReadable } from "./browser-media.mjs";
 
@@ -26,7 +28,7 @@ const footprint = (target) =>
 
 export async function checkDownloads(page, app) {
   const name = APP_NAMES[app];
-  const group = page.getByRole("navigation", { name: `${name} downloads` });
+  const group = page.getByRole("navigation", { name: `Get ${name}` });
   const actions = await group.getByRole("link").evaluateAll((links) =>
     links.map((link) => {
       const mark = link.querySelector("svg");
@@ -43,20 +45,23 @@ export async function checkDownloads(page, app) {
       return [
         link.textContent,
         link.href,
-        [...mark.classList].find((name) => name.startsWith("platform-mark--")),
+        [...mark.classList].find((name) =>
+          name.startsWith("platform-mark--"),
+        ) ?? null,
       ];
     }),
   );
   assert.deepEqual(
     actions,
     [
-      ["TestFlight", TESTFLIGHT[app], "platform-mark--ios"],
+      ["iPhone TestFlight", TESTFLIGHT[app], "platform-mark--ios"],
       [
-        "APK",
+        "Android APK",
         `${DOWNLOADS_URL}#${name.toLowerCase()}`,
         "platform-mark--android",
       ],
-      ["F-Droid", FDROID_URL, "platform-mark--fdroid"],
+      ["Android F-Droid", FDROID_URL, "platform-mark--fdroid"],
+      ["Open in browser", publicUrl(`/apps/${app}`, CANONICAL_ORIGIN), null],
     ],
     `${name} downloads`,
   );

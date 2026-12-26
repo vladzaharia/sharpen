@@ -475,15 +475,23 @@
   }
 }
 
-/* Forced colours drop fills and shadows: a line says where a button or a field ends. */
-@media (forced-colors: active) {
-  :is(
-    button,
-    .btn,
-    input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
-    select,
-    textarea
-  ):not(#_) {
-    border: 1px solid ButtonBorder;
+/* Forced colours drop fills and shadows: a line says where a button or a field
+   ends. Important, so a borderless control in an app's own sheet keeps it. */
+@layer features {
+  @media (forced-colors: active) {
+    :is(
+      button,
+      .btn,
+      input:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="range"],
+        [type="file"]
+      ),
+      select,
+      textarea
+    ) {
+      border: 1px solid ButtonBorder !important;
+    }
   }
 }

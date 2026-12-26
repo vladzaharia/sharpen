@@ -271,7 +271,13 @@ const shared = async (page) => {
   const values = await tokens(page);
   return Object.fromEntries(
     ["--ground", "--accent", "--heading", "--body", "--control-height"].map(
-      (key) => [key, values[key].replace(/^#000$/, "#000000")],
+      (key) => [
+        key,
+        // The guides add a measured fallback face while the real one loads.
+        values[key]
+          .replace(/^#000$/, "#000000")
+          .replace(/, ?"(Inter|Archivo) Stand-in"/, ""),
+      ],
     ),
   );
 };
@@ -409,7 +415,7 @@ try {
             const edge = document
               .querySelector(".rail38 .seek38")
               .getBoundingClientRect().bottom;
-            return [...document.querySelectorAll(".rail38 .tree :is(h3, a)")]
+            return [...document.querySelectorAll(".rail38 .tree :is(h2, a)")]
               .filter((line) => {
                 const box = line.getBoundingClientRect();
                 // The last 8px of a line are its padding.

@@ -79,7 +79,6 @@
     min-inline-size: 0;
   }
   .rinks-guide__signs > button {
-    min-inline-size: 44px;
     position: relative;
     isolation: isolate;
     display: grid;
