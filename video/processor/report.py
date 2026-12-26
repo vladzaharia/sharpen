@@ -40,7 +40,7 @@ def coverage(data: Record, job: Record) -> Record:
         last = end
         total += end - start
     require(abs(total - data["seconds"]) < 0.001, "invalid_coverage")
-    cut = {"cut": True} if data.get("cut") is True else {}
+    cut = {"cut": data["cut"]} if numeric(data.get("cut"), 0, seconds) else {}
     return cut | {
         "complete": False,
         "mode": data["mode"],

@@ -104,10 +104,11 @@ describe("Rally analysis history", () => {
   });
 
   it("says how far the film was seen when time ran out", () => {
-    const intervals = [{ start: 0, end: 125 }];
+    // Another camera was seen whole: the text is about the one cut short.
+    const intervals = [{ start: 0, end: 600 }];
     const html = history({
       ...job,
-      coverage: { ...coverage, intervals, cut: true },
+      coverage: { ...coverage, intervals, cut: 125 },
     });
     expect(html).toContain("Film seen up to 2:05");
     expect(history({ ...job, coverage })).not.toContain("Film seen");

@@ -33,9 +33,8 @@ function coverageSummary({
 }: VideoJob) {
   if (!coverage) return null;
   const observations = plural(seen, "observation");
-  const end = coverage.intervals.at(-1)?.end;
-  const upTo = coverage.cut && end !== undefined && (
-    <span>Film seen up to {clock(end)}</span>
+  const upTo = coverage.cut !== undefined && (
+    <span>Film seen up to {clock(coverage.cut)}</span>
   );
   if (additionalReviews !== undefined)
     return (

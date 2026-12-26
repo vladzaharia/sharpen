@@ -13,6 +13,9 @@ export type ReplayPuckPoint = [
 export type ReplayPuckPath = ReplayPuckPoint[];
 export const puckBytes = 192 * 1024;
 
+// From one look to the next, at five looks a second or 3.75.
+const steps = [200000, 266667];
+
 export function validPuckPaths(
   value: unknown,
   index: ReplayManifest,
@@ -43,7 +46,8 @@ export function validPuckPaths(
         y < 0 ||
         y >= 1920 ||
         !onSheet(rx, ry) ||
-        (previous !== -1 && Math.abs(us - last - 200000) > 2000)
+        (previous !== -1 &&
+          !steps.some((step) => Math.abs(us - last - step) <= 2000))
       )
         return false;
       // A path can cross part boundaries but cannot skip over even a short
@@ -86,7 +90,10 @@ export function puckTrailAt(
   let i = path.length - 1;
   while (i >= 0 && (path[i]?.[0] ?? Infinity) > us) i--;
   const point = path[i];
-  if (!point || us - point[0] >= 200000) return [];
+  // A spot stays until the next look: longer on a path of looks further apart.
+  const hold =
+    (path[1]?.[0] ?? 0) - (path[0]?.[0] ?? 0) > 230000 ? 270000 : 200000;
+  if (!point || us - point[0] >= hold) return [];
   let start = i;
   while (start > 0 && (path[start - 1]?.[0] ?? -Infinity) >= us - 1200000)
     start--;

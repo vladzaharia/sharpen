@@ -94,6 +94,13 @@ class ScreenClockTests(TestCase):
             DEADLINE - 150,
         )
 
+    def test_an_archive_first_replay_takes_no_time_after_the_search(self) -> None:
+        # Nothing is indexed yet when the search's end is chosen.
+        order = request(archiveFirst=True)
+        self.assertEqual(
+            job._review_until(order, DEADLINE, self.archive, 80), DEADLINE - 150
+        )
+
     def test_short_window_declined_before_acquisition_but_exact_fit_admitted(self) -> None:
         # One 135 s routing wave, one 195 s pair, delivery and any first scout context.
         for order, minimum in (

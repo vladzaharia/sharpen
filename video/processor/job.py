@@ -64,7 +64,9 @@ def _review_until(
         # review. Reserve each additional interval only when it can be kept.
         reserve += 2 * min(job["endsAt"] - job["startsAt"], 180)
     elif (
-        not archive.index
+        # An archive-first replay is made beside the search: none is left to make.
+        not job.get("archiveFirst")
+        and not archive.index
         and not job["upgrade"]
         and (job["kind"] != "practice" or own_replay(job))
     ):
@@ -232,12 +234,17 @@ def _run(
     if deadline is not None:
         # The record and one model reading follow too. A window with no room for
         # them is left as it is: the review says so itself if it cannot run.
-        held = _review_until(job, deadline, archive, job["maxClips"])
-        held -= game_record.SECONDS + STRONG_SECONDS
-        if "screenWindows" in job:
-            held -= MINIMUM_SECONDS
-        if held > monotonic():
-            export_by = held
+        until = _review_until(job, deadline, archive, job["maxClips"])
+        screened = "screenWindows" in job
+        held = until - game_record.SECONDS - STRONG_SECONDS - screened * MINIMUM_SECONDS
+        # A window with little room: the record gives way, then the search, never
+        # the review's pair, nor the ranking's room before it.
+        latest = until - (
+            MINIMUM_SECONDS + game_record.SECONDS if screened else STRONG_SECONDS
+        )
+        end = max(held, min(latest, monotonic() + game_record.SECONDS))
+        if end > monotonic():
+            export_by = end
     # The search of the film comes first: reading numbers gives way to it.
     numbers.finish_by(pace.last(export_by, job["maxClips"]))
     report, candidates, receipt = _candidates(

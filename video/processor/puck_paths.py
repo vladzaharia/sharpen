@@ -9,6 +9,7 @@ from reviewer.contract import Record, integer
 from reviewer.frames import numeric
 from vision import MAX_INPUTS
 from vision.iceplane import plane
+from vision.pace import STEPS_US
 
 from .cache import _micros, _retained
 from .contract import JobError, require
@@ -64,7 +65,8 @@ def _project(points: object, links: dict[int, int]) -> PuckPath:
             return []
         if path:
             previous = path[-1][0]
-            if links[at] != previous or not 198_000 <= at - previous <= 202_000:
+            gap = at - previous
+            if links[at] != previous or not any(abs(gap - s) <= 2_000 for s in STEPS_US):
                 return []
         try:
             x, y = plane(u, v)
