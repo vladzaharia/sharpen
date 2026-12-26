@@ -2526,3 +2526,6 @@ export const SUSP_AWAY = [
 export const SUSP_OUT_OF_LINES = "Out of the lines";
 export const SUSP_NOT_ON_LINES = "Not on the lines any more";
 export const SUSP_LINES_UNSENT = "The new lines are not sent yet";
+/** A forum channel, where it is picked. */
+export const FORUM_KIND = "Forum";
+export const FORUM_POSTS = "Each game gets its own post";

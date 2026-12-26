@@ -18,6 +18,7 @@ import {
   canViewChannel,
   channelPermissions,
   type GuildLists,
+  hasForumPermissions,
   hasPostPermissions,
   installUrl,
   roleFits,
@@ -50,6 +51,7 @@ import type { Actor } from "./settings";
 import { downloadFilm } from "./team/film-import";
 import { REFUSAL_STATUS, type RefusalCode } from "./team/gameday";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
+import { FORUM } from "./team/ticket/room";
 import type { ChannelState } from "./team-links";
 import type { Workshop } from "./workshop";
 
@@ -134,7 +136,7 @@ async function readChannels(
       ),
   ]);
   return (channels ?? [])
-    .filter((channel) => channel.type === 0)
+    .filter((channel) => channel.type === 0 || channel.type === FORUM)
     .map((channel) => {
       const overwrites = channel.permission_overwrites ?? [];
       const bot = channelPermissions(
@@ -147,7 +149,10 @@ async function readChannels(
       const everyone = canViewChannel(
         channelPermissions(guildId, "0", [], roles, overwrites),
       );
-      const state: ChannelState = !hasPostPermissions(bot)
+      const forum = channel.type === FORUM;
+      const state: ChannelState = !(
+        forum ? hasForumPermissions : hasPostPermissions
+      )(bot)
         ? "no-access"
         : everyone
           ? "public"
@@ -156,6 +161,7 @@ async function readChannels(
         id: channel.id,
         name: channel.name,
         state,
+        ...(forum && { forum }),
         // Roles an overwrite lets see a channel everyone cannot see.
         viewRoleIds: everyone
           ? []
@@ -1082,6 +1088,7 @@ export async function profileRoute(
             (link) => link.id === payload.teamId,
           )?.channelId ?? null;
       delete payload.channelState;
+      delete payload.channelForum;
       if (channelId) {
         const roles = await discordRequest<GuildRole[]>(
           "GET",
@@ -1098,6 +1105,7 @@ export async function profileRoute(
         if (!found && action === "team-link-channel")
           throw new InputError("Choose a channel in this server.");
         payload.channelState = found?.state ?? "missing";
+        payload.channelForum = found?.forum;
       }
     }
     // An accepted team channel must be one of this server's channels.

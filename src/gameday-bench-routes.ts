@@ -122,7 +122,9 @@ export async function gamedayBenchRoute(
         false,
       );
       name =
-        choices?.channels.find((channel) => channel.id === id)?.name ?? null;
+        [...(choices?.channels ?? []), ...(choices?.forums ?? [])].find(
+          (channel) => channel.id === id,
+        )?.name ?? null;
     }
     return Response.json({ channel: name });
   }

@@ -23,6 +23,8 @@ import {
 import {
   FIND_CHANNEL,
   FIND_ROLE,
+  FORUM_KIND,
+  FORUM_POSTS,
   hourName,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
@@ -106,13 +108,20 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
   if (field.slot) {
     const channel = field.kind === "channel";
     const slot = channel ? undefined : ROLE_REGISTRY[field.slot as RoleSlotId];
-    const items = channel ? env.channels : env.roles;
+    const forums =
+      field.slot === "team.games" || field.slot === "team.channel"
+        ? (env.forums ?? [])
+        : [];
+    const items = channel ? [...env.channels, ...forums] : env.roles;
+    const isForum = (id: string) => forums.some((item) => item.id === id);
     const blank = slot ? ROLE_UNSET[slot.unset] : "None";
     const multi = field.kind === "roles";
     const name = (id: string) => {
       const item = items.find((item) => item.id === id);
       return item
-        ? (channel ? "#" : "@") + item.name
+        ? (channel ? "#" : "@") +
+            item.name +
+            (isForum(id) ? ` · ${FORUM_KIND}` : "")
         : channel
           ? UNKNOWN_CHANNEL
           : UNKNOWN_ROLE;
@@ -124,7 +133,9 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
       ...base,
       muted: !asList(draft).length,
       tells: channel
-        ? SLOT_COPY[field.slot as SlotId]?.receives
+        ? asList(draft).some(isForum)
+          ? FORUM_POSTS
+          : SLOT_COPY[field.slot as SlotId]?.receives
         : ROLE_SLOT_COPY[field.slot as RoleSlotId]?.grants,
       body: (held, change) => (
         <Picks
