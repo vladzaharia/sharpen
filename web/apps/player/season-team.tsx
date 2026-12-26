@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
-import { Failure, Sweater } from "../../../packages/ui/src";
+import { Sweater } from "../../../packages/ui/src";
 import { Poster } from "../../../packages/ui/src/poster";
 import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../packages/ui/src/wear";
-import { isRefusal } from "../../client";
 import { playerPaths } from "../../routes";
+import { Failed } from "../../shell/failed";
 import { useFrame } from "../../shell/frame";
 import { useWorkspace } from "../../workspace";
 import { gamesQuery, type MyTeam } from "./api";
@@ -69,6 +69,16 @@ export function racksOf<T>(all: T[], many: number): T[][] {
   });
 }
 
+export const TeamFailed = ({ read }: Pick<Mates, "read">) => (
+  <Failed
+    under
+    scene="unread"
+    what="the team"
+    error={read.error}
+    retry={() => void read.refetch()}
+  />
+);
+
 /** How many played, and their sweaters on the rail. */
 export function TeamRail({
   team,
@@ -80,15 +90,7 @@ export function TeamRail({
   const { guild } = useWorkspace();
   const wide = !!useFrame().pane;
   const many = wide ? 7 : 4;
-  if (read.isError && !read.data)
-    return (
-      <Failure
-        poster
-        error={read.error}
-        what={isRefusal(read.error) ? undefined : "the team"}
-        retry={() => void read.refetch()}
-      />
-    );
+  if (read.isError && !read.data) return <TeamFailed read={read} />;
   const racks = racksOf(mates, many);
   return (
     <div

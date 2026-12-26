@@ -700,7 +700,7 @@ async function registerRoundTrip(browser, origin, output) {
       fullPage: true,
     });
     const dialog = page.locator("form.stride-register__form");
-    await dialog.getByLabel("Name").waitFor();
+    await dialog.getByLabel("Name", { exact: true }).waitFor();
     await dialog
       .getByText(
         "Teammates see your name and number. Sharpeners see your hollow.",
@@ -709,7 +709,7 @@ async function registerRoundTrip(browser, origin, output) {
     assert.equal(state.actions.length, 0);
     const number = dialog.getByRole("textbox", { name: /(?<!Phone )number$/i });
     if (width === 390) {
-      const name = dialog.getByLabel("Name");
+      const name = dialog.getByLabel("Name", { exact: true });
       await name.fill("");
       await number.fill("");
       await dialog

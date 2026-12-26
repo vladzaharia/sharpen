@@ -2179,6 +2179,7 @@ export const JOIN_ENDED = {
 export type SceneName =
   | "missing"
   | "broke"
+  | "unread"
   | "down"
   | "limited"
   | "update"
@@ -2206,6 +2207,12 @@ export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
     line: "The stick went with it.",
     action: "Try again",
     press: "Tape the stick",
+  },
+  unread: {
+    title: ["Couldn’t", "load"],
+    line: "",
+    action: "Try again",
+    press: "Put the cage on",
   },
   down: {
     title: ["Sharpen", "is down"],

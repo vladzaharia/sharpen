@@ -12,6 +12,7 @@ import { levelOf } from "../../../src/shell/level";
 import { Crest, clubCrest } from "../../brand";
 import { ApiError, isRefusal } from "../../client";
 import { mayPass } from "../../refusals";
+import { Failed } from "../../shell/failed";
 import { Missing } from "../../shell/missing";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -114,13 +115,16 @@ export function ListFailure({
         <CalendarUnread retry={retry} />
       </Suspense>
     );
-  return (
-    <Failure
-      poster={!!what}
-      what={isRefusal(error) ? undefined : what}
-      error={failed}
+  return what ? (
+    <Failed
+      scene="broke"
+      what={what}
+      error={error}
+      online={online}
       retry={retry}
     />
+  ) : (
+    <Failure error={failed} retry={retry} />
   );
 }
 

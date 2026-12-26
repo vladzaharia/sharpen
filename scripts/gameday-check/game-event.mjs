@@ -202,9 +202,15 @@ export async function run(h, size) {
     await add.getByLabel("Date", { exact: true }).inputValue(),
     date,
   );
-  assert.equal(await add.getByLabel("Start, PT").inputValue(), "23:45");
+  assert.equal(
+    await add.getByLabel("Start", { exact: true }).inputValue(),
+    "23:45",
+  );
   assert.equal(await add.getByLabel("End date").inputValue(), tomorrow);
-  assert.equal(await add.getByLabel("End, PT").inputValue(), "00:45");
+  assert.equal(
+    await add.getByLabel("End", { exact: true }).inputValue(),
+    "00:45",
+  );
   assert.equal(
     await add.getByLabel("Game", { exact: true }).inputValue(),
     game.id,
@@ -369,7 +375,7 @@ export async function run(h, size) {
   assert.ok(!("date" in writes.at(-1)));
   await details();
   await editRow("Team dinner");
-  await edit.getByLabel("Start, PT").fill("19:00");
+  await edit.getByLabel("Start", { exact: true }).fill("19:00");
   await button(edit, "Save").click();
   await edit.waitFor(closure);
   assert.equal(writes.at(-1).confirmGameStartsAt, game.startsAt);
