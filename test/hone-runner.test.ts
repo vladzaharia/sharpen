@@ -5044,6 +5044,41 @@ describe("Hone+ replay transfer", () => {
         expect(await counted(h)).toHaveLength(1);
       });
 
+      it("keeps the record when the job's entry for it is out of form", async () => {
+        const h = await ours();
+        const status = h.host.status as unknown as { record: Head };
+        h.host.status = {
+          ...status,
+          record: {
+            ...head,
+            parts: { ...head.parts, tally: { ...madeUp.tally.part, files: 2 } },
+          },
+        } as unknown as typeof h.host.status;
+        await h.step();
+        expect(await replayOf(h)).toMatchObject({ record: true });
+        expect(await recordKeys(h)).toHaveLength(files);
+        await done(h);
+      });
+
+      it("delivers the review without it when our color cannot be read", async () => {
+        const h = await reviewed();
+        const rename = (from: string, to: string) =>
+          db((sql) => {
+            sql.exec(`ALTER TABLE hone_reads RENAME COLUMN ${from} TO ${to}`);
+          });
+        await rename("jersey_points", "points_away");
+        try {
+          await h.step();
+          expect(await h.job()).toMatchObject({ state: "complete" });
+          expect(await replayOf(h)).toMatchObject({ record: true });
+          expect(await counted(h)).toEqual([]);
+          expect(await held(h)).toBeUndefined();
+        } finally {
+          await rename("points_away", "jersey_points");
+        }
+        await done(h);
+      });
+
       it("outlives a restart before the answer is heard, and is stored once", async () => {
         const h = await ours();
         const put = vi.spyOn(film, "put");

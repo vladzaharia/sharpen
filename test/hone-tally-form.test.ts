@@ -18,6 +18,7 @@ import {
 } from "../src/team/coaching/record/form";
 import list from "../src/team/coaching/record/stats.json";
 import {
+  clearRecord,
   storedTally,
   storeTally,
   transferRecord,
@@ -104,6 +105,7 @@ async function keep(
     keys,
     store,
     waited: !!waiting,
+    waiting,
     named,
     file: keys.find((key) => key.includes("tally")),
     tally: (color = own) => storedTally(bucket(), prefix, made, color),
@@ -255,13 +257,71 @@ describe("whose rows are kept", () => {
     );
   });
 
-  it("drops what another list has counted", async () => {
+  it("drops what another list has counted, before it waits", async () => {
     const tally = await read<Tally>("tally");
     const kept = await keep(ours, {
       tally: { ...tally, list: list.version + 1 },
     });
-    expect(kept.waited).toBe(true);
+    expect(kept.waited).toBe(false);
     expect(kept.file).toBeUndefined();
+  });
+
+  it("lets no sum wait that the list does not ask for", async () => {
+    const tally = await read<Tally>("tally");
+    const kept = await keep(undefined, {
+      tally: { ...tally, keys: ["unasked", ...tally.keys.slice(1)] },
+    });
+    const waiting = (await unpackPart(
+      "tally",
+      kept.waiting as ArrayBuffer,
+      made,
+    )) as Tally;
+    expect(waiting.keys).toEqual(tally.keys.slice(1));
+    expect(waiting.rows.length).toBe(
+      tally.rows.filter((r) => r[2] !== 0).length,
+    );
+  });
+
+  it.each(["official", "other", "unknown"] as const)(
+    "counts no shift of somebody %s who is marked as ours",
+    async (kind) => {
+      const [shifts, paths] = await Promise.all([
+        read<Shift[]>("shifts"),
+        read<PathRow[]>("paths"),
+      ]);
+      const one = shifts.find((s) => s.side === "a") as Shift;
+      const his = new Set(one.parts.map(([path]) => path));
+      const as = (sure: number) =>
+        paths.map((p) =>
+          his.has(p[0]) ? [p[0], kind, sure, ...p.slice(3)] : p,
+        );
+      // By the shift's own kind, by its paths', and where nobody is sure.
+      for (const other of [
+        {
+          shifts: shifts.map((s) => (s === one ? { ...s, kind } : s)),
+          paths: as(100),
+        },
+        { paths: as(kind === "unknown" ? 100 : 90) },
+      ]) {
+        const left = shiftsIn(await (await keep(ours, other)).tally());
+        expect(left).toContain(0);
+        expect(left).not.toContain(one.id);
+      }
+    },
+  );
+
+  it("gives no sum the list has dropped since it was stored", async () => {
+    const kept = await keep(ours);
+    const tally = (await kept.tally()) as Tally;
+    await bucket().put(
+      kept.file as string,
+      await gz({ ...tally, keys: ["gone", ...tally.keys.slice(1)] }),
+      { customMetadata: { side: "a" } },
+    );
+    const left = await kept.tally();
+    expect(left?.keys).toEqual(tally.keys.slice(1));
+    expect(left?.rows.length).toBe(tally.rows.filter((r) => r[2] !== 0).length);
+    expect(left?.rows.every((r) => r[2] < (left?.keys.length ?? 0))).toBe(true);
   });
 
   it("is stored once, and brings no record back that was removed", async () => {
@@ -321,6 +381,92 @@ describe("whose rows are kept", () => {
     expect(
       await storedTally(bucket(), kept.prefix, made, undefined),
     ).toBeUndefined();
+  });
+});
+
+describe("a tally that is stored twice or cut off", () => {
+  const waiting = () => bytes(madeUp.tally.file).buffer;
+  const again = (prefix: string, own: number | undefined = ours) =>
+    storeTally(bucket(), prefix, waiting(), own, made.parts.tally as never);
+  const left = async (prefix: string) =>
+    (await bucket().list({ prefix })).objects.map((o) => o.key).sort();
+  /** The next puts go by `during` first, which may stand in for them. */
+  function atPut(
+    name: string,
+    during: (put: () => Promise<R2Object | null>) => Promise<unknown>,
+  ) {
+    const put = bucket().put.bind(bucket());
+    let done = false;
+    return vi.spyOn(bucket(), "put").mockImplementation(((
+      key: string,
+      ...rest: [never]
+    ) => {
+      if (done || !key.includes(name)) return put(key, ...rest);
+      done = true;
+      return during(() => put(key, ...rest));
+    }) as R2Bucket["put"]);
+  }
+
+  it("keeps the file the head names when two overlap", async () => {
+    const kept = await keep(undefined);
+    const spy = atPut("head.json", async (put) => {
+      await again(kept.prefix);
+      return put();
+    });
+    await again(kept.prefix);
+    spy.mockRestore();
+    expect(await kept.tally(ours)).toBeDefined();
+    const all = await left(kept.prefix);
+    await clearRecord(bucket(), kept.prefix, true);
+    expect(await left(kept.prefix)).toEqual(all);
+  });
+
+  it("keeps the file the head names when a put given up lands late", async () => {
+    const kept = await keep(undefined);
+    let land = () => {};
+    let late: Promise<unknown> | undefined;
+    const spy = atPut("tally", (put) => {
+      vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(AbortSignal.abort());
+      late = new Promise<void>((resolve) => {
+        land = resolve;
+      }).then(put);
+      return late;
+    });
+    await expect(again(kept.prefix)).rejects.toThrow("Took too long");
+    vi.mocked(AbortSignal.timeout).mockRestore();
+    await again(kept.prefix);
+    land();
+    await late;
+    spy.mockRestore();
+    // What the late write sets off reads the head before it removes anything.
+    for (let i = 0; i < 5; i++) await left(kept.prefix);
+    expect(await kept.tally(ours)).toBeDefined();
+  });
+
+  it("never costs the record when it is missing", async () => {
+    const kept = await keep(ours);
+    const rest = (await left(kept.prefix)).filter((k) => k !== kept.file);
+    await bucket().delete(kept.file as string);
+    await clearRecord(bucket(), kept.prefix, true);
+    expect(await left(kept.prefix)).toEqual(rest);
+  });
+
+  it("leaves no file of ours that nothing names, when cut off before the head", async () => {
+    const kept = await keep(undefined);
+    const rest = await left(kept.prefix);
+    const spy = atPut("head.json", () => Promise.reject(new Error("Evicted")));
+    await expect(again(kept.prefix)).rejects.toThrow("Evicted");
+    spy.mockRestore();
+    // Our side is not known on the next pass.
+    await storeTally(
+      bucket(),
+      kept.prefix,
+      waiting(),
+      undefined,
+      made.parts.tally as never,
+    );
+    await clearRecord(bucket(), kept.prefix, true);
+    expect(await left(kept.prefix)).toEqual(rest);
   });
 });
 
