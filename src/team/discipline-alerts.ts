@@ -107,6 +107,7 @@ import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { PublishIssuesError, suspendedAmong } from "./eligibility";
 import { captainSeat, type Standing, standing as seatOf } from "./game-discord";
+import { HIDDEN_PLAYER, hiddenSql } from "./league/hidden";
 import { onIce } from "./lineup-slots";
 import { myGamesId } from "./my-games";
 import { quietTimes } from "./posts";
@@ -663,8 +664,10 @@ export function detectDiscipline(core: Core, now: number) {
       infraction: string;
       class: string;
       seconds: number | null;
+      hidden: number;
     }>(
-      `SELECT p.id, p.team_id, p.game_id, p.person_id, p.sheet_name, p.period, p.clock, p.infraction, p.class, p.seconds
+      `SELECT p.id, p.team_id, p.game_id, p.person_id, p.sheet_name, p.period, p.clock, p.infraction, p.class, p.seconds,
+              ${hiddenSql("g.provider", "g.league_ref", "p.player_ref")} AS hidden
          FROM penalties p JOIN games g ON g.id = p.game_id
         WHERE p.superseded_at IS NULL AND (p.class = 'unknown' OR p.person_id IS NULL)
           AND g.archived_at IS NULL AND p.created_at > ?`,
@@ -694,7 +697,9 @@ export function detectDiscipline(core: Core, now: number) {
         pen.person_id === null
           ? suspNoMatch(
               pen.seconds && Math.round(pen.seconds / 60),
-              pen.sheet_name ? name(pen.sheet_name) : null,
+              pen.sheet_name
+                ? name(pen.hidden ? HIDDEN_PLAYER : pen.sheet_name)
+                : null,
             )
           : suspToCheck(who(sql, pen.person_id)),
       ),
