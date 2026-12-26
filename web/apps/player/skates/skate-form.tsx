@@ -236,7 +236,11 @@ export function SkateForm({
       </Task>
       {removing && entry && (
         <ConfirmDialog
-          title={cut ? "Unlink this sharpening?" : "Remove this skate?"}
+          title={
+            cut
+              ? "Unlink this sharpening?"
+              : `Remove ${entryName(entry, games)}, ${dateShort(entry.at, zone)}?`
+          }
           confirm={cut ? "Unlink" : "Remove skate"}
           cancel={cut ? "Keep sharpening" : "Keep skate"}
           tone="danger"
