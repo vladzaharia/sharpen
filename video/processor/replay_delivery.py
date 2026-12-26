@@ -6,6 +6,7 @@ from bisect import bisect_right
 from pathlib import Path
 
 from reviewer.contract import Record
+from vision import times
 from vision.media import probe
 from vision.record.build import Reads
 from vision.selection import SCOUT_CONTEXT_SECONDS
@@ -116,9 +117,10 @@ class OwnArchive:
     ) -> None:
         if not job.get("archiveFirst"):
             return
-        index = build_replay(
-            inputs, job, [], self.dest, sources=self.sources, deadline=deadline
-        )
+        with times.span("rec"):
+            index = build_replay(
+                inputs, job, [], self.dest, sources=self.sources, deadline=deadline
+            )
         if index is None:
             return
         self.index = index
@@ -155,7 +157,8 @@ def deliver(
     reads: Reads | None = None,
 ) -> tuple[Record | None, list[int]]:
     sources: list[int] = []
-    index = build_replay(inputs, job, clips, dest, sources=sources)
+    with times.span("rec"):
+        index = build_replay(inputs, job, clips, dest, sources=sources)
     if index:
         scout = [] if job["level"] == "own" else clips
         index = _direct(

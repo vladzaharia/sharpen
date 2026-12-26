@@ -14,6 +14,7 @@ from typing import Protocol
 
 import cv2 as cv
 
+from . import times
 from .closeups import layouts
 from .end_motion import EndScan
 from .index import Recording, collect, coverage
@@ -381,18 +382,19 @@ def process(
             film = sum(s.duration_ms for s in sources) / 1000
             ranked = screening.frames.seconds if screening is not None else 0
             pace = Pace(time.monotonic() + export_in, maximum, film, ranked=ranked)
-        report, proposals = collect(
-            sources,
-            colors,
-            options.get("coverage") == "full",
-            limits,
-            observe,
-            **({"ended": ended} if ended is not None else {}),
-            provider_start=options.get("providerStart"),
-            pace=pace,
-            **({"recording": recording} if recording else {}),
-            **({"screen": screening.frames} if screening is not None else {}),
-        )
+        with times.span("search"):
+            report, proposals = collect(
+                sources,
+                colors,
+                options.get("coverage") == "full",
+                limits,
+                observe,
+                **({"ended": ended} if ended is not None else {}),
+                provider_start=options.get("providerStart"),
+                pace=pace,
+                **({"recording": recording} if recording else {}),
+                **({"screen": screening.frames} if screening is not None else {}),
+            )
         hints = screening.rank(report) if screening is not None else None
         review_limit = options.get("reviewClips")
         picks = select(
@@ -407,14 +409,16 @@ def process(
         if pace is not None:
             # Best first: what there is no time to render comes off the end.
             picks = picks[: pace.clips(len(picks))]
-        clips = _export(
-            picks,
-            Path(output_dir).absolute(),
-            # When checking personal links, retain repeated contrasting kit
-            # observations to distinguish an opponent reusing the same digits.
-            None if inspect_prints and colors is not None else expected,
-            skaters_only,
-        )
+        with times.span("clip_s"):
+            clips = _export(
+                picks,
+                Path(output_dir).absolute(),
+                # When checking personal links, retain repeated contrasting kit
+                # observations to distinguish an opponent reusing the same digits.
+                None if inspect_prints and colors is not None else expected,
+                skaters_only,
+            )
+        times.put("clips", len(clips))
     except cv.error:
         raise VisionError("vision_failed") from None
     except OSError:

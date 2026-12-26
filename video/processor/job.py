@@ -17,7 +17,7 @@ import vision
 from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
-from vision import numbers, pace
+from vision import numbers, pace, times
 from vision.joins import End
 
 from . import cache, evidence, game_record, stills, weights
@@ -410,6 +410,7 @@ def execute(root: Path, job: Record, gate: RecordingGate | None = None) -> Recor
     archive = OwnArchive(root / "out" / "replay")
     weights.forget()
     numbers.forget()
+    times.forget()
     os.environ["HONE_MODELS"] = str(root / "weights")
     try:
         return _run(root, job, usage, gate, archive)
@@ -420,6 +421,7 @@ def execute(root: Path, job: Record, gate: RecordingGate | None = None) -> Recor
         # reach logs, tracebacks or the HTTP caller.
         code = "processing_failed"
     finally:
+        times.end()
         job.clear()
         for folder in ("raw", "work"):
             shutil.rmtree(root / folder, ignore_errors=True)
