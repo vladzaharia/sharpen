@@ -3104,8 +3104,8 @@ describe("One failed call to the Workshop", () => {
   it("waits longer each time in a row, across evictions", async () => {
     const { h } = await launchedUpload(request("medium"));
     h.host.status = complete();
-    breakCalls(h, "meter", 6);
-    for (const ms of [5000, 10000, 20000, 40000, 60000, 60000]) {
+    breakCalls(h, "meter", 5);
+    for (const ms of [5000, 10000, 20000, 30000, 30000]) {
       await h.step();
       await waits(h, ms);
       await evictDurableObject(h.stub);

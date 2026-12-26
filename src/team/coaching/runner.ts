@@ -115,8 +115,10 @@ type Run = {
   known?: BudgetUsage;
 };
 const SECOND = 1000;
-// Longer than the longest wait between tries, or the container stops in one.
-const IDLE = 90 * SECOND;
+// The longest wait between tries < this < the 60 seconds budget-pricing.ts
+// keeps for the end of a job.
+const IDLE = 45 * SECOND;
+const LONGEST_WAIT = 30 * SECOND;
 // A complete receipt must fit atomically alongside the job and transfer
 // cursors after eviction. Real full-size reviews use well under 1 MiB.
 const maxReceiptBytes = 2 * 1024 ** 2;
@@ -300,7 +302,7 @@ export class HoneRunner extends DurableObject<Env> {
   private again(run: Run) {
     const wait = 5000 * 2 ** ((run.unanswered?.times ?? 1) - 1);
     const left = (run.deadline ?? 0) - Date.now();
-    return this.next(run, Math.max(1, Math.min(wait, 60000, left)));
+    return this.next(run, Math.max(1, Math.min(wait, LONGEST_WAIT, left)));
   }
   private async next(run: Run, delay: number) {
     this.open();
