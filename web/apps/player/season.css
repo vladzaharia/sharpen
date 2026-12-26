@@ -39,6 +39,10 @@
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     overflow: clip;
   }
+  /* The picture of a page that could not be read brings its own cut. */
+  .stride-season__hero:has(> .er) {
+    clip-path: none;
+  }
   /* The suspension: a strip on the card's cut, its sign inside the page's edge. */
   .stride-season__trouble {
     flex: none;
@@ -73,8 +77,11 @@
     margin-inline: 0;
   }
   .stride-season__hero > .failure > .failure__line {
+    /* On the season's own colours it stays black, with light words. */
+    --ink: var(--solid-ink);
     margin-block: 0;
     padding-inline: var(--pad) var(--pad-r);
+    background: var(--solid);
   }
 
   /* A theme's edge runs along the cut, as under the results. */

@@ -58,6 +58,7 @@ export function SeasonGames<V extends string>({
   line,
   action,
   read,
+  failed,
   shown,
   waiting,
   team,
@@ -80,6 +81,8 @@ export function SeasonGames<V extends string>({
   /** What this view can change, at the end of that line. */
   action?: ReactNode;
   read: SeasonRead;
+  /** The app's own page for a view of which nothing could be read: it takes the field. */
+  failed?: ReactNode;
   /** The results that stand, also while others load. */
   shown: PlayerGames | null;
   waiting: boolean;
@@ -106,6 +109,9 @@ export function SeasonGames<V extends string>({
   const results = segment === "results";
   const leaders = segment === "leaders";
   const hold = usePaneStood();
+  // Nothing older stands in it: the leaders are of one read.
+  const lost =
+    !!failed && !!read.error && !waiting && (leaders || !(shown || read.data));
   const failure = read.error && (
     <Failure error={read.error} retry={read.retry} />
   );
@@ -121,6 +127,7 @@ export function SeasonGames<V extends string>({
           data-record={results || undefined}
           data-leaders={leaders || undefined}
           data-none={bare || undefined}
+          data-failed={lost || undefined}
           data-lead={(!!lead && !bare) || undefined}
           {...(field && paintProps(field))}
           data-dress={
@@ -130,9 +137,12 @@ export function SeasonGames<V extends string>({
           }
         >
           <SeasonSwitch {...tabs} paint={field} line={line} action={action} />
-          {!leaders && failure && (
-            <div className="calendar-results__failed">{failure}</div>
-          )}
+          {lost
+            ? failed
+            : !leaders &&
+              failure && (
+                <div className="calendar-results__failed">{failure}</div>
+              )}
           {!bare && lead}
           {(bare || (results && shown)) && (
             <div
@@ -171,7 +181,7 @@ export function SeasonGames<V extends string>({
             : waiting && (
                 <div className="calendar-results__list">{ghosts}</div>
               ))}
-        {leaders && !bare && (
+        {leaders && !bare && !lost && (
           <Leaders
             hold={hold}
             field={field}
