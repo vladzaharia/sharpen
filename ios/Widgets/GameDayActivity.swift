@@ -115,6 +115,7 @@ private struct ClockGate: View {
 private struct TripClock<Content: View>: View {
     let state: State
     var closed: String?
+    var closedInset: CGFloat = 0
     @ViewBuilder let content: (GameDay) -> Content
 
     var body: some View {
@@ -133,7 +134,8 @@ private struct TripClock<Content: View>: View {
                     .mask { ClockGate(time: min(stage.next.time, state.visibleUntil), before: true) }
             }
             if let closed {
-                Text(closed).mask { ClockGate(time: state.visibleUntil, before: false) }
+                Text(closed).padding(.horizontal, closedInset)
+                    .mask { ClockGate(time: state.visibleUntil, before: false) }
             }
         }
         .accessibilityHidden(true)
@@ -338,10 +340,88 @@ private struct TripFooter: View {
     }
 }
 
+extension ActivityViewContext where Attributes == GameActivity {
+    /// A player's own night. A Captain's moments, an old roll call and a stale card draw their own way.
+    fileprivate var playersNight: Bool {
+        !isStale && trip.captain != true && !trip.isLegacyRoll && trip.gameDay != nil
+    }
+}
+
+/// The button's work is found when it is tapped, so it stays in one place while the card changes under it.
+private struct PlayerCard: View {
+    let context: Context
+
+    var body: some View {
+        let state = context.trip
+        ZStack(alignment: .bottomTrailing) {
+            TripClock(state: state, closed: "Open game", closedInset: LiveCard.inset) { day in
+                LiveCard(moment: LiveMoment(state: state, day: day))
+            }
+            .frame(height: LiveCard.height)
+            .accessibilityHidden(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(state.spokenSchedule)
+            Button(intent: OpenTripShortcut(key: context.attributes.key)) {
+                Color.clear
+                    .frame(width: LiveSign.side, height: LiveSign.side)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 14).padding(.bottom, 11)
+            .accessibilityLabel("Open current trip task")
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+}
+
+/// The open Island's words: the card's own action, and the way into the game.
+private struct PlayerButtons: View {
+    let context: Context
+
+    var body: some View {
+        let state = context.trip
+        HStack(spacing: 8) {
+            ZStack {
+                TripClock(state: state, closed: "Open game") { day in word(day.shortcut.label) }
+                    .allowsHitTesting(false)
+                Button(intent: OpenTripShortcut(key: context.attributes.key)) { target }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open current trip task")
+            }
+            ZStack {
+                TripClock(state: state) { day in
+                    word("Open game").opacity(day.shortcut == .game ? 0 : 1)
+                }
+                .allowsHitTesting(false)
+                Link(destination: state.destination) { target }.accessibilityLabel("Open game")
+            }
+        }
+        .font(.subheadline.bold())
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private var target: some View {
+        Color.clear.frame(maxWidth: .infinity).frame(height: 36).contentShape(Capsule())
+    }
+
+    private func word(_ text: String) -> some View {
+        Text(text).frame(maxWidth: .infinity).frame(height: 36).background(FaceStyle.button, in: Capsule())
+    }
+}
+
 private struct TripCard: View {
     let context: Context
 
     var body: some View {
+        if context.playersNight {
+            PlayerCard(context: context)
+        } else {
+            other.padding()
+        }
+    }
+
+    @ViewBuilder private var other: some View {
         let state = context.trip
         if state.isLegacyRoll, !context.isStale, let roll = state.roll {
             VStack(alignment: .leading, spacing: 4) {
@@ -398,7 +478,7 @@ private struct AdaptiveCard: View {
                 Label("Open game", systemImage: "figure.hockey").font(.headline)
             }
         } else {
-            TripCard(context: context).padding()
+            TripCard(context: context)
         }
     }
 }
@@ -429,11 +509,11 @@ struct GameDayActivity: Widget {
                 if #available(iOS 18.0, *) {
                     AdaptiveCard(context: context)
                 } else {
-                    TripCard(context: context).padding()
+                    TripCard(context: context)
                 }
             }
             .foregroundStyle(.white)
-            .activityBackgroundTint(ink)
+            .activityBackgroundTint(FaceStyle.ground)
             .activitySystemActionForegroundColor(.white)
             .widgetURL(context.trip.destination)
         } dynamicIsland: { context in
@@ -442,6 +522,14 @@ struct GameDayActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     if !context.isStale && state.teamDay != nil {
                         TeamMark(size: 25).padding(.leading, 8)
+                    } else if context.playersNight {
+                        TripClock(state: state, closed: "Open game") { day in
+                            LiveHead(moment: LiveMoment(state: state, day: day))
+                        }
+                        .padding(.leading, 6)
+                        .accessibilityHidden(false)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(state.spokenSchedule)
                     } else if !context.isStale && state.gameDay != nil {
                         TripClock(state: state, closed: "Open game") { day in
                             Deadline(state: state, day: day, compact: true)
@@ -464,6 +552,13 @@ struct GameDayActivity: Widget {
                         }
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .padding(.trailing, 8)
+                    } else if context.playersNight {
+                        TripClock(state: state) { day in
+                            LiveNext(moment: LiveMoment(state: state, day: day))
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        .padding(.trailing, 6)
+                        .frame(width: 106)
                     } else if !context.isStale {
                         TripClock(state: state) { day in TimeLeft(day: day) }
                             .frame(width: 106).lineLimit(1).minimumScaleFactor(0.65)
@@ -487,6 +582,8 @@ struct GameDayActivity: Widget {
                         }
                         .lineLimit(1).minimumScaleFactor(0.72)
                         .padding(.horizontal, 7).padding(.bottom, 3)
+                    } else if context.playersNight {
+                        PlayerButtons(context: context).padding(.horizontal, 5).padding(.bottom, 3)
                     } else if !context.isStale && !context.trip.isLegacyRoll {
                         TripFooter(context: context)
                             .lineLimit(1).minimumScaleFactor(0.75)
@@ -517,6 +614,18 @@ struct GameDayActivity: Widget {
                 Text(day.chip).font(.caption.bold()).monospacedDigit()
             }
             .frame(width: 52).lineLimit(1).minimumScaleFactor(0.7)
+        } else if context.playersNight {
+            TripClock(state: state) { day in
+                // The way there counts down. The rest of the night names its time.
+                if #available(iOS 18.0, *), day.next.target == .leave || day.next.target == .arrive {
+                    TimeLeft(day: day, compact: true)
+                } else {
+                    Text(LiveMoment(state: state, day: day).word.parts.map(\.text).joined())
+                        .font(.caption.bold()).monospacedDigit()
+                }
+            }
+            .frame(width: 52)
+            .lineLimit(1).minimumScaleFactor(0.7)
         } else if !context.isStale {
             TripClock(state: state) { day in
                 if #available(iOS 18.0, *), day.next.target != .end {
