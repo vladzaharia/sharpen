@@ -140,7 +140,9 @@ public class BenchSheetTest {
                     assertEquals(name + ": ink in the margins", 0, stray);
                     if (whole && Build.VERSION.SDK_INT >= 35) {
                         StringBuilder text = new StringBuilder();
-                        page.getTextContents().forEach(content -> text.append(content.getText()));
+                        // A loop, not a lambda: a lambda's parameter is in the class's own methods, and an
+                        // Android without that type cannot load the class at all.
+                        for (var content : page.getTextContents()) text.append(content.getText());
                         String printed = text.toString().replaceAll("[\\s\\p{Z}]", "");
                         for (String row : plan.bench()) {
                             for (String word : row.split("[ \\-_·#]+")) {
