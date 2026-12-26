@@ -486,9 +486,11 @@ describe("The counted numbers of one film", () => {
         { paths, shifts: many },
       ),
     );
-    const shares = one(await answer(get(jersey(22))), "pace")?.value;
+    const got = await answer(get(jersey(22)));
+    const shares = one(got, "pace")?.value;
     // As seen, not pulled toward the others, in whole percent.
     expect((shares as number[]).map((x) => x * 100)).toEqual([70, 10, 11, 9]);
+    expect(one(got, "still")).toMatchObject({ value: 0.7, low: null });
   });
 
   it("answers no figures for a film with shifts and no counts", async () => {

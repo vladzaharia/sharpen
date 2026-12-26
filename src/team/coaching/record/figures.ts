@@ -159,10 +159,11 @@ async function files(sql: Sql, bucket: R2Bucket, viewer: Viewer, id: string) {
   if (!prefix) return;
   const head = await recordHead(bucket, prefix);
   if (!head) return;
+  const own = ownColor(sql, id.slice(5));
   const [shifts, paths, tally, clock] = await Promise.all([
     recordPart(bucket, prefix, head, "shifts"),
     recordPart(bucket, prefix, head, "paths"),
-    storedTally(bucket, prefix, head, ownColor(sql, id.slice(5))),
+    storedTally(bucket, prefix, head, own),
     head.parts.clock ? recordPart(bucket, prefix, head, "clock") : undefined,
   ]);
   if (!shifts || !paths) return;
@@ -170,6 +171,7 @@ async function files(sql: Sql, bucket: R2Bucket, viewer: Viewer, id: string) {
     id,
     prefix,
     head,
+    own,
     shifts: shifts as Shift[],
     paths: paths as PathRow[],
     tally,
@@ -185,6 +187,7 @@ function film(
     id,
     prefix,
     head,
+    own,
     shifts,
     paths,
     tally,
@@ -226,7 +229,11 @@ function film(
       ours: read(grant.ours),
       mine: read(grant.figures),
       periods: clock?.periods,
-      tally: tally?.list === list.version ? indexed(tally) : undefined,
+      // Nor are the counts of a side that was corrected while they were read.
+      tally:
+        tally?.list === list.version && ownColor(sql, id.slice(5)) === own
+          ? indexed(tally)
+          : undefined,
       worn: wearers(sql, viewer, id),
     };
   } catch {
@@ -745,6 +752,11 @@ export async function filmFigures(
       return { ...shown(stat, one), ...(times.length && { moments: times }) };
     });
   });
+  // Standing still is the first of the times at each speed: one page, one number.
+  const pace = rows.find((row) => row.id === "pace")?.value;
+  const still = rows.find((row) => row.id === "still");
+  if (still && Array.isArray(pace))
+    Object.assign(still, { value: pace[0], low: null, high: null });
   return {
     about: about === "team" ? "team" : "player",
     figures: rows.every((row) => row.why === "unseen") ? [] : rows,

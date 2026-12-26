@@ -24,17 +24,6 @@ export function pull(games: Game[], usual: number, spread: number) {
   };
 }
 
-/** Counted from half-seen play: `seen` of them, with share `found` of all found. Never without a measured share. */
-export function estimate(seen: number, found: number, foundOff: number) {
-  const value = seen / found;
-  const half =
-    Z *
-    Math.sqrt(
-      (seen * (1 - found)) / found ** 2 + ((value * foundOff) / found) ** 2,
-    );
-  return { value, low: Math.max(seen, value - half), high: value + half };
-}
-
 /** The luck of one game's share of `n` chances; moments of one game are slightly alike. */
 export function shareLuck(usual: number, n: number) {
   const u = Math.min(0.98, Math.max(0.02, usual));
