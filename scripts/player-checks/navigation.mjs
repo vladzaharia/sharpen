@@ -368,15 +368,16 @@ async function foldedGroups(browser, origin) {
   await mockPlayer(page, origin);
   await page.goto(playerUrl(origin));
   const fold = places(page).locator("button[aria-expanded=false]").first();
-  const signs = fold.locator(".shell-everything__signs > span");
-  await signs.first().waitFor();
-  const names = await signs.evaluateAll((found) =>
-    found.map((sign) => sign.title),
-  );
+  await fold.locator(".shell-everything__signs > span").first().waitFor();
+  // Both in one look: the menu may still take in what the page has just read.
+  const { names, spoken } = await fold.evaluate((group) => ({
+    names: [...group.querySelectorAll(".shell-everything__signs > span")].map(
+      (sign) => sign.title,
+    ),
+    spoken: group.querySelector("[hidden]").textContent,
+  }));
   assert.ok(names.length && names.every(Boolean), `Unnamed signs: ${names}`);
-  assert.ok(
-    (await fold.locator("[hidden]").textContent()).startsWith(names.join(", ")),
-  );
+  assert.ok(spoken.startsWith(names.join(", ")), `${names} / ${spoken}`);
   await page.context().close();
 }
 
