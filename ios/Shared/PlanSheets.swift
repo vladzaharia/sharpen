@@ -72,6 +72,27 @@ final class PlanSheets: NSObject, @MainActor EKCalendarChooserDelegate, @MainAct
         return index
     }
 
+    #if STRIDE
+        func saveToHealth(_ facts: [HealthQuestion.Fact]) async throws {
+            try await question("Save to Apple Health?", facts: facts, action: "Save workout")
+        }
+
+        /// The settings are the only way back once Health's own page was refused.
+        func healthIsOff() async throws {
+            try await question("Apple Health is off for \(Product.current.name)", action: "Open Settings")
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                await UIApplication.shared.open(url)
+            }
+        }
+
+        private func question(_ heading: String, facts: [HealthQuestion.Fact] = [], action: String) async throws {
+            _ = try await show(
+                HealthQuestion(heading, facts: facts, action: action) { [weak self] agreed in
+                    self?.finish(agreed ? .selected(0) : nil)
+                })
+        }
+    #endif
+
     func saveOnce(_ plan: PhonePlan) async throws {
         let store = EKEventStore()
         let event = EKEvent(eventStore: store)

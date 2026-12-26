@@ -48,14 +48,21 @@ struct HealthWorkout: Decodable, Sendable {
     @MainActor
     func export(
         at now: Int64, to store: any WorkoutStore, current: () -> Bool,
-        confirm: (String) async throws -> Void
+        confirm: ([HealthQuestion.Fact]) async throws -> Void
     ) async throws {
         try validate(now: now)
         guard current() else { throw DeviceFailure.stale }
-        let date = start.date.formatted(date: .abbreviated, time: .shortened)
         let seconds = (end - start - pauses.reduce(0) { $0 + $1[1] - $1[0] }) / 1000
         let duration = Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
-        try await confirm("Save to Apple Health?\n\(kind.name) · \(duration)\n\(date)")
+        // The one form of a day, as in the notices.
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        let thisYear = Calendar.current.isDate(start.date, equalTo: now.date, toGranularity: .year)
+        day.dateFormat = thisYear ? "EEE MMM d" : "EEE MMM d, yyyy"
+        try await confirm([
+            .init(name: kind.name, value: duration),
+            .init(name: day.string(from: start.date), value: start.date.formatted(date: .omitted, time: .shortened)),
+        ])
         guard current() else { throw DeviceFailure.stale }
         try await store.authorize()
         guard current() else { throw DeviceFailure.stale }

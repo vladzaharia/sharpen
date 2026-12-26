@@ -700,7 +700,7 @@ it("gives the limit and a disabled request for a session that is too long", asyn
   expect((await session()).control(label)).not.toMatchObject({
     disabled: true,
   });
-  await length(60);
+  await length(rinkFilmMinutes + 1);
   const page = await session();
   expect(page.text).toContain(
     `The limit is ${rinkFilmMinutes} minutes. Choose a shorter session.`,

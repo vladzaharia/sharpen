@@ -288,7 +288,19 @@ final class WidgetSurface {
         List<Row> rows = new ArrayList<>();
         String focus = status.detail(), detail = when();
         Bar arrivals = null;
-        boolean trouble = false;
+        boolean trouble = false, dated = false;
+        if (day.phase() == TeamDay.Phase.REPLIES) {
+            long opens = TeamDay.rollOpens(game);
+            boolean ahead = !GameTime.sameDay(game, opens, feed.now());
+            // Before its day, the day of the roll call is the figure or stands beside its time.
+            dated = ahead && !day.fresh();
+            if (dated) {
+                figure = new Figure(word(R.string.roll_call), GameTime.format(game, opens, "EEE d"), status.asOf());
+                focus = status.title();
+            }
+            rows.add(new Row(word(R.string.widget_lock_roll), ahead && !dated
+                    ? GameTime.format(game, opens, use24 ? "EEE H:mm" : "EEE h:mm a") : time(opens)));
+        }
         if (day.fresh() && (day.phase() == TeamDay.Phase.REPLIES || day.phase() == TeamDay.Phase.ROLL)) {
             Roll roll = game.roll();
             boolean here = day.phase() == TeamDay.Phase.ROLL;
@@ -315,7 +327,7 @@ final class WidgetSurface {
         teamTimes(rows);
         PendingIntent open = pending(GameLookupActivity.team(context, key(game)));
         look = paint(trouble ? R.color.widget_ground : R.color.accent, arrivals, null, open, kindSign(game),
-                R.drawable.widget_sign_goalie, detail.equals(when()) ? R.drawable.widget_sign_date
+                dated ? R.drawable.widget_sign_reply : R.drawable.widget_sign_goalie, detail.equals(when()) ? R.drawable.widget_sign_date
                         : R.drawable.widget_sign_reply, R.drawable.widget_sign_date, R.drawable.widget_sign_clock);
         return new Page(figure, new Summary(game.title(), focus, detail, detail.equals(when()) ? "" : when()), rows,
                 new Action(status.action(), open), null);

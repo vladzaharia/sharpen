@@ -2,7 +2,11 @@ package here.sharpen.mobile
 
 import android.app.AlertDialog
 import android.content.Context
+import android.graphics.Typeface
 import android.os.Build
+import android.text.format.DateFormat
+import android.view.LayoutInflater
+import android.widget.TextView
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
@@ -12,8 +16,8 @@ import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import java.text.DateFormat
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
 import java.util.function.BooleanSupplier
@@ -59,10 +63,25 @@ internal class WorkoutHealth(private val activity: MainActivity) : DeviceBridge.
     ): AlertDialog.Builder {
         val kind = activity.getString(if (log.kind() == "hockey") R.string.workout_ice else R.string.workout_strength)
         val seconds = log.activeSeconds()
-        val start = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(log.start()))
-        return AlertDialog.Builder(activity)
+        val start = Date(log.start())
+        val year = Instant.ofEpochMilli(log.start()).atZone(ZoneId.systemDefault()).year
+        val day = DateFormat.format(if (year == LocalDate.now().year) "EEE MMM d" else "EEE MMM d, yyyy", start)
+        val figures = Typeface.Builder(activity.assets, "archivo.ttf")
+            .setFontVariationSettings("'wght' 850, 'wdth' 76").build()
+        val facts = LayoutInflater.from(activity).inflate(R.layout.workout_question, null)
+        facts.findViewById<TextView>(R.id.workout_kind).text = kind
+        facts.findViewById<TextView>(R.id.workout_length).apply {
+            typeface = figures
+            text = activity.getString(R.string.workout_active, seconds / 60, seconds % 60)
+        }
+        facts.findViewById<TextView>(R.id.workout_day).text = day
+        facts.findViewById<TextView>(R.id.workout_time).apply {
+            typeface = figures
+            text = DateFormat.getTimeFormat(activity).format(start)
+        }
+        return AlertDialog.Builder(activity, R.style.WorkoutDialog)
             .setTitle(R.string.workout_health)
-            .setMessage(activity.getString(R.string.workout_summary, kind, seconds / 60, seconds % 60, start))
+            .setView(facts)
             .setNegativeButton(android.R.string.cancel) { _, _ -> done.accept("cancelled") }
             .setPositiveButton(R.string.workout_save) { _, _ -> save(log, current, done) }
     }

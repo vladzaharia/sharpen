@@ -155,13 +155,13 @@ enum BrandType {
         }
     }
 
-    static func font(_ size: CGFloat, weight: Int, style: UIFont.TextStyle) -> UIFont {
+    static func font(_ size: CGFloat, weight: Int, style: UIFont.TextStyle, width: Int = 88) -> UIFont {
         _ = registered
         // The axes are named by their OpenType tags: "wght" and "wdth".
         let descriptor = UIFontDescriptor(fontAttributes: [
             .name: "Archivo-SemiBold",
             UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String):
-                [0x7767_6874: weight, 0x7764_7468: 88],
+                [0x7767_6874: weight, 0x7764_7468: width],
         ])
         return UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(descriptor: descriptor, size: size))
     }

@@ -34,7 +34,6 @@ vi.mock("@tanstack/react-router", async (original) => ({
 vi.mock("./learn/coaching.css?url", () => ({ default: "/coaching.css" }));
 vi.mock("./review/review.css?url", () => ({ default: "/review.css" }));
 vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
-vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));
 vi.mock("./drill-page.css?url", () => ({ default: "/drill-page.css" }));
 vi.mock("./film/still", async (original) => ({

@@ -292,6 +292,12 @@ extension GameActivity.Trip {
         return "\(widgetWeekday(date)) \(date.formatted(day))"
     }
 
+    func widgetDay(_ date: Date) -> String {
+        var day = Date.FormatStyle().day()
+        day.timeZone = timeZone
+        return "\(widgetWeekday(date)) \(date.formatted(day))"
+    }
+
     func sameDay(_ a: Date, _ b: Date) -> Bool {
         var calendar = Calendar.current
         calendar.timeZone = timeZone

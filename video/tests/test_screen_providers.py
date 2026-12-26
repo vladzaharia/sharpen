@@ -18,7 +18,6 @@ from reviewer.screen_providers import (
     INPUT_LIMIT,
     MAX_IMAGES,
     OUTPUT_LIMIT,
-    PROVIDER_LIMIT,
     ScreenGate,
     limits,
     screening_pair,
@@ -184,7 +183,7 @@ class ScreenProviders(unittest.TestCase):
 
     def test_ordered_images_and_strict_formats_identical_to_both_counts(self) -> None:
         self.assertEqual(
-            (MAX_IMAGES, INPUT_LIMIT, OUTPUT_LIMIT, PROVIDER_LIMIT), (32, 12_000, 600, 1500)
+            (MAX_IMAGES, INPUT_LIMIT, OUTPUT_LIMIT), (32, 12_000, 600)
         )
         self.images += [jpeg(i % 8, 250 + i, 128) for i in range(29)]
         self.assertEqual(self.pair(), ({"cell": 1}, {"cell": 2}, 241, 319))

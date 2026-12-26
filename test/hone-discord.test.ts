@@ -323,7 +323,7 @@ async function build(
     ? plan
     : await choose(plan, "More on this plan", member, "presets");
   const modal = await click(from.id("Build a plan"), member);
-  return form(modal, { group, minutes, focus: "0" }, member);
+  return form(modal, { group, minutes }, member);
 }
 function choose(page: Page, label: string, member = me, value?: string) {
   const menu = page.control(label);
@@ -3148,7 +3148,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     ]);
     expect(
       (await choose(home, "Drills and my plan", me, "develop")).text,
-    ).toContain("Stay out of the crowd");
+    ).toContain("Change before you are tired");
     const net = await choose(
       await drillsOf(home),
       "Coaching view",
@@ -3216,7 +3216,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
           "develop",
         )
       ).text,
-    ).toContain("Stay out of the crowd");
+    ).toContain("Change before you are tired");
     expect(skater.has("Goalie sessions")).toBe(false);
   });
   // Each select is a self-contained journey. Open every entry through that
