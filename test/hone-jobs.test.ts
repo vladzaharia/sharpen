@@ -3341,7 +3341,7 @@ describe("Team film lifecycle", () => {
     ["a recording", "Check the recording and its duration."],
     [
       "a recording",
-      "This rink’s film is too large for a session this long. The limit is 35 minutes.",
+      "This rink’s film is too large for a session this long. Choose a shorter session.",
       "too_long",
     ],
   ])("says when %s cannot be read", (film, says, error = "invalid_video") =>
