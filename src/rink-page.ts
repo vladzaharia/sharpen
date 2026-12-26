@@ -40,12 +40,15 @@ const PHOTO =
 /** A public guide is safe to open from an ice listing or a shared link.
  * Only the signed game route reads a team's posting. Even a link preview
  * or a browser without JavaScript gets the venue and contact information. */
-export async function rinkPage(request: Request, assets: Fetcher) {
+export async function rinkPage(
+  request: Request,
+  assets: Fetcher,
+): Promise<Response | null> {
   const url = new URL(request.url);
   const path = internalPath(url).replace(/\/+$/, "");
   const id = guideId(path.slice("/rinks/".length));
-  if (path !== publicRinkPath(id))
-    return new Response("Rink not found", { status: 404 });
+  // No such rink: the caller draws the page that says so.
+  if (path !== publicRinkPath(id)) return null;
   const guide = id ? rinkGuide(id) : null;
   const title = guide ? `${guide.name} · Rink guide` : "Seattle rink guides";
   const page = await assets.fetch(new Request(new URL("/index.html", url)));

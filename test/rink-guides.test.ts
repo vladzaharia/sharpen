@@ -280,7 +280,7 @@ describe("public rink pages", () => {
 
 describe("a public rink page in a theme", () => {
   it("links the worn theme's sheet before its first paint", async () => {
-    const response = await rinkPage(
+    const response = (await rinkPage(
       new Request(`${origin}/rinks`, {
         headers: { cookie: "sharpen_theme=pride" },
       }),
@@ -288,7 +288,7 @@ describe("a public rink page in a theme", () => {
         fetch: async () =>
           new Response("<html><head><title></title></head></html>"),
       } as unknown as Fetcher,
-    );
+    )) as Response;
     const html = await response.text();
     expect([response.status, html]).toEqual([
       200,
