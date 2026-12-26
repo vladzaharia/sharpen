@@ -172,7 +172,7 @@ const screens = [
       const picker = await chooseTour(p);
       await button(picker, "Finish a pair").waitFor();
     },
-    photo: { selector: "dialog.choice-dialog[open]:has(.tour-list)", pad: 0 },
+    photo: { selector: ".tour-guides", pad: 0 },
   },
   {
     ...benchTour,
