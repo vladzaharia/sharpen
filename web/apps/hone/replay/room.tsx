@@ -69,7 +69,6 @@ import {
   neighbor,
   outcome,
   stopKey,
-  stripWindow,
   type Way,
 } from "./way";
 import { Ways } from "./ways";
@@ -609,7 +608,6 @@ export function Room({
   }, [headed]);
 
   const range = desk.range ?? { start: 0, end: index.seconds };
-  const strip = stripWindow(range, now);
   // The open question reads its three frames anyway.
   const more: Partial<Record<number, string>> = {};
   if (desk.moment?.clip && desk.stops) {
