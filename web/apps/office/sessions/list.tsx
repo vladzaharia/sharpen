@@ -2,7 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Ellipsis, Megaphone, Plus, Repeat2, Upload } from "lucide-react";
 import { useState } from "react";
-import { Empty, Fault, Menu, MenuLink } from "../../../../packages/ui/src";
+import {
+  AddButton,
+  Empty,
+  Fault,
+  Menu,
+  MenuLink,
+} from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { Chips } from "../../../../packages/ui/src/chips";
 import {
@@ -284,7 +290,8 @@ export function SessionList({ data }: { data: Dashboard }) {
         search={scopedSearch(search, guild, { view: "schedule" })}
         data-tour={primary || !whole ? "sessions-schedule" : undefined}
       >
-        <Plus size={18} aria-hidden /> Schedule
+        <Plus size={18} aria-hidden />
+        <span className="ui-add__word">Schedule</span>
       </Link>
     );
   const tools = (
@@ -528,9 +535,9 @@ export function ListPage() {
               <Ellipsis size={20} aria-hidden />
             </IconButton>
             {scheduler && (
-              <Button variant="primary" disabled>
-                <Plus size={18} aria-hidden /> Schedule
-              </Button>
+              <AddButton variant="primary" disabled>
+                Schedule
+              </AddButton>
             )}
           </div>
         )

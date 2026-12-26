@@ -342,7 +342,7 @@ function Directory({ data }: { data: Dashboard }) {
       data-tour="sessions-schedule"
     >
       <Plus size={18} aria-hidden />
-      Schedule
+      <span className="ui-add__word">Schedule</span>
     </Link>
   );
   const tools = schedule && (
