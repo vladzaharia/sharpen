@@ -307,7 +307,7 @@ try {
       "--primary": "#ff941a",
       "--primary-hover": "#ffa743",
       "--accent": "#ff941a",
-      "--focus": "#ff941a",
+      "--focus": "#f3f7f8",
     },
     "default Auth palette",
   );

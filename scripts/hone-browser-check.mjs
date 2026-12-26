@@ -83,6 +83,7 @@ import {
   playerUrl,
   zone,
 } from "./player-checks/fixture.mjs";
+import { asSaid } from "./said.mjs";
 import { tally } from "./tally.mjs";
 
 /** @typedef {import("playwright").Page} Page */
@@ -1758,7 +1759,7 @@ async function checkHealth(platform, staff) {
     await page.evaluate(() => Reflect.set(window, "deniedFeature", "workout"));
     await save.click();
     await page
-      .getByText(`Allow workout access in ${destination}.`, { exact: true })
+      .getByText(asSaid(`Allow workout access in ${destination}.`, true))
       .waitFor();
     await page.evaluate(() => Reflect.deleteProperty(window, "deniedFeature"));
     await save.click();
@@ -2279,7 +2280,7 @@ async function skatingReview(t, traffic) {
   await watch.waitFor();
   await button(page, "Team reviews").click();
   await heading(page, "Reviews");
-  await page.getByText("The defender closes on the wall.").waitFor();
+  await page.getByText(asSaid("The defender closes on the wall.")).waitFor();
   await unfold(page, "Team observations");
   await teamNotes.getByText("3 examples").waitFor();
   await teamNotes.getByRole("combobox").click();

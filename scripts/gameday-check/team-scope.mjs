@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { backControl, pickTeam } from "../account-controls.mjs";
 import { days } from "../calendar-lines.mjs";
+import { asSaid } from "../said.mjs";
 
 /** Shared links and team changes must never silently change the recipient of the next action. */
 export async function run(h, size) {
@@ -159,7 +160,7 @@ export async function run(h, size) {
     await page.getByRole("button", { name: "Start asking" }).waitFor();
     assert.deepEqual(seats.at(-1), ["t1", "far"]);
     await page.goto(find("g2"));
-    await page.getByText("Game not found.").waitFor();
+    await page.getByText(asSaid("Game not found.")).waitFor();
     assert.ok(!seats.some(([, id]) => id === "g2"));
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.waitForURL(home("t1"));

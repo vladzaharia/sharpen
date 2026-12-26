@@ -457,9 +457,10 @@ function blocked() {
     const over = main.scrollWidth - main.clientWidth;
     if (!main.checkVisibility() || !main.clientWidth || over <= 1) continue;
     const far = (node) => node.getBoundingClientRect().right;
-    const widest = [...main.querySelectorAll("*")]
+    // The innermost of those that reach furthest is the one that needs the room.
+    const widest = [...main.querySelectorAll("*:not(svg *)")]
       .filter((node) => node.checkVisibility())
-      .reduce((a, b) => (far(b) > far(a) ? b : a));
+      .reduce((a, b) => (far(b) >= far(a) ? b : a));
     found.push(`main is ${over}px wider than itself, by ${name(widest)}`);
   }
   return { found, untested };

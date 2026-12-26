@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 const sub = (personId, position, name, numeral) => ({
   personId,
@@ -314,7 +315,7 @@ export async function run(h, size) {
     await fake.install(t);
     await t.page.goto(url("/team/subs"));
     await t.page.getByRole("button", { name: "Add sub" }).waitFor();
-    assert.equal(await t.page.getByText("No games.").count(), 0);
+    assert.equal(await t.page.getByText(asSaid("No games.")).count(), 0);
     assert.ok(fake.state.reads.every((game) => game === null));
     for (const word of ["Goalies", "Centers", "Wings", "Defense"])
       await t.page.getByRole("heading", { name: new RegExp(word) }).waitFor();
@@ -937,7 +938,7 @@ export async function run(h, size) {
     await put.click();
     if (refusal === "issues") {
       const ask = h.layer(t, "Publish anyway?");
-      await ask.getByText("Remy is not eligible.").waitFor();
+      await ask.getByText(asSaid("Remy is not eligible.")).waitFor();
       assert.equal(
         await t.page.locator(".ui-toast").count(),
         0,

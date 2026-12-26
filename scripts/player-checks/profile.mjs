@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { openAccount, toPlace } from "../account-controls.mjs";
 import { assertStyleOrder, fixtureMedia } from "../browser-media.mjs";
+import { asSaid } from "../said.mjs";
 import {
   game,
   guildId,
@@ -706,7 +707,9 @@ async function registerRoundTrip(browser, origin, output) {
     await dialog.getByLabel("Name", { exact: true }).waitFor();
     await dialog
       .getByText(
-        "Teammates see your name and number. Sharpeners see your hollow.",
+        asSaid(
+          "Teammates see your name and number. Sharpeners see your hollow.",
+        ),
       )
       .waitFor();
     assert.equal(state.actions.length, 0);
@@ -737,7 +740,7 @@ async function registerRoundTrip(browser, origin, output) {
     await dialog
       .getByRole("button", { name: "Register" })
       .dispatchEvent("click");
-    await page.getByText("Couldn’t save that.").first().waitFor();
+    await page.getByText(asSaid("Couldn’t save that.")).first().waitFor();
     assert.equal(await dialog.isVisible(), true);
     await dialog.getByRole("button", { name: "Register" }).waitFor();
     await page.waitForFunction(
@@ -749,7 +752,7 @@ async function registerRoundTrip(browser, origin, output) {
     await dialog
       .getByRole("button", { name: "Register" })
       .dispatchEvent("click");
-    await page.getByText("Registered.").waitFor();
+    await page.getByText(asSaid("Registered.")).waitFor();
     await page.waitForFunction(
       () => !document.querySelector(".stride-register__form"),
     );
@@ -865,8 +868,11 @@ async function appealRoundTrip(browser, origin, output) {
     state.refuse = "fail";
     await send.click();
     await confirm.click();
-    await page.getByText("Couldn’t save that.").first().waitFor();
-    await page.getByRole("dialog").getByText("Couldn’t save that.").waitFor();
+    await page.getByText(asSaid("Couldn’t save that.")).first().waitFor();
+    await page
+      .getByRole("dialog")
+      .getByText(asSaid("Couldn’t save that."))
+      .waitFor();
     assert.ok(await confirm.isEnabled());
     assert.equal(state.actions.filter((a) => a.action === "appeal").length, 1);
     await page.screenshot({

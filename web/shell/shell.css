@@ -249,7 +249,8 @@
       /* The bell and the number stand over the end of this column's first line. */
       --corner: 12rem;
     }
-    /* The views of a page keep one place, and end where the page does. */
+    /* The views of a page keep one place and run its whole length, with a pane beside it or
+       without: never shorter. */
     .shell-shell__views {
       position: absolute;
       z-index: 4;
@@ -257,11 +258,6 @@
         calc(var(--pad) + 12rem) auto calc(var(--aisle) + var(--pad));
       display: block;
       pointer-events: none;
-    }
-    /* Short of the long cut at the height of the views. */
-    .shell-shell:is([data-wing="beside"], [data-wing="over"])
-      > .shell-shell__views {
-      inset-inline-end: calc(var(--wing) + 20px + 68px * var(--tan));
     }
     .shell-shell__views > * {
       pointer-events: auto;

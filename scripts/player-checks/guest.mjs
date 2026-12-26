@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
+import { asSaid } from "../said.mjs";
 import {
   game,
   guildId,
@@ -240,7 +241,7 @@ export default async function ({ browser, origin, output }) {
     ]);
     await whileTabLoads(page, "Calendar", async () => {
       decision.resolve();
-      await page.getByText("Thursday passed on.").first().waitFor();
+      await page.getByText(asSaid("Thursday passed on.")).first().waitFor();
       await page.locator(".player-ask").waitFor({ state: "detached" });
     });
     assert.equal(state.actions.length, 1);
@@ -418,7 +419,7 @@ export default async function ({ browser, origin, output }) {
         await page.waitForURL(playerUrl(origin, "/games"));
       else await settle(page);
       assert.equal(state.invalidReads, 0);
-      assert.equal(await page.getByText("Not found.").count(), 0);
+      assert.equal(await page.getByText(asSaid("Not found.")).count(), 0);
     }
     if (outcome !== "subbing")
       assert.equal(await page.getByText(/^Subbing/).count(), 0);

@@ -5,6 +5,7 @@ import {
   openWithHeaderFocus,
 } from "../browser-media.mjs";
 import { dismissals } from "../game-notice-check.mjs";
+import { asSaid } from "../said.mjs";
 import {
   eventFixtures,
   guildId,
@@ -588,7 +589,7 @@ export default async function check({ browser, origin, output }) {
     game.state = "postponed";
     gathering.game.status = "postponed";
     await refresh();
-    await page.getByText("Postponed. No ice that night.").waitFor();
+    await page.getByText(asSaid("Postponed. No ice that night.")).waitFor();
     await openDetails();
     await pressed("In");
     await news.close();
@@ -639,7 +640,7 @@ export default async function check({ browser, origin, output }) {
     await openDetails();
     loseNext = true;
     await drinks(sheet, "Out").click();
-    await page.getByText("Reply not confirmed.").waitFor();
+    await page.getByText(asSaid("Reply not confirmed.")).waitFor();
     assert.ok(state.actions.at(-1).requestId);
     await drinks(sheet, "Out").click();
     await pressed("Out");
@@ -661,7 +662,7 @@ export default async function check({ browser, origin, output }) {
     game.result = null;
     await news.close();
     await refresh();
-    await page.getByText("Cancelled. No ice that night.").waitFor();
+    await page.getByText(asSaid("Cancelled. No ice that night.")).waitFor();
     assert.equal(await lineup.count(), 0);
     await openDetails();
     denied = true;

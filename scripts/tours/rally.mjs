@@ -7,6 +7,7 @@ import {
   mockPlayer,
   setTextScale,
 } from "../player-checks/fixture.mjs";
+import { asSaid } from "../said.mjs";
 import {
   button,
   checkCue,
@@ -458,7 +459,7 @@ export async function rally({
       server.current = { ...draft("G1"), startsAt: now + 15 * 60 };
       await show("lineup");
       await button(page, "Goal, open").click();
-      await page.getByText("Too close to the game to ask.").waitFor();
+      await page.getByText(asSaid("Too close to the game to ask.")).waitFor();
       assert.ok(await button(page, "Start asking").isDisabled());
       await unavailable("Find a goalie");
 

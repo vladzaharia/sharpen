@@ -11,6 +11,7 @@ import {
   sharpeningPayload,
 } from "../player-checks/fixture.mjs";
 import { payload as gamePayload } from "../player-checks/game.mjs";
+import { asSaid } from "../said.mjs";
 import {
   allTours,
   button,
@@ -531,9 +532,7 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
   game = gamePayload("cancelled", PINNED_NOW);
   select("g-cancelled", "cancelled");
   await open("/games/g-cancelled", "strideAnswer");
-  await page
-    .getByText("Cancelled. No ice that night.", { exact: true })
-    .waitFor();
+  await page.getByText(asSaid("Cancelled. No ice that night.", true)).waitFor();
   assert.equal(await offer(page).count(), 0);
   assert.equal(state.writes.length, before);
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
+import { asSaid } from "../said.mjs";
 import {
   actionDone,
   game,
@@ -1132,10 +1133,10 @@ async function assertWrites(browser, origin, output) {
   await press("Maybe");
   await page.getByRole("dialog").getByRole("button", { name: "Maybe" }).click();
   await page
-    .getByText(/^Maybe for \w+\.$/)
+    .getByText(/^Maybe for \w+\.?$/)
     .first()
     .waitFor();
-  assert.equal(await page.getByText(/^Maybe for \w+\.$/).count(), 1);
+  assert.equal(await page.getByText(/^Maybe for \w+\.?$/).count(), 1);
   await assertChosen(page, "Maybe", "maybe");
   const answered = state.actions.at(-1);
   assert.equal(answered.action, "answer");
@@ -1184,7 +1185,7 @@ async function assertWrites(browser, origin, output) {
     .getByRole("dialog")
     .getByRole("button", { name: "Maybe", exact: true })
     .click();
-  await page.getByText("Couldn’t save that.").first().waitFor();
+  await page.getByText(asSaid("Couldn’t save that.")).first().waitFor();
   await closed(page);
   assert.equal(
     await answers(page).getByRole("button", { name: "Maybe" }).isDisabled(),
@@ -1332,7 +1333,7 @@ async function assertOthers(browser, origin) {
 
   // A cancelled game: struck time, no countdown, no replies, lineup or part of mine.
   const off = await visit("cancelled");
-  await off.main.getByText("Cancelled. No ice that night.").waitFor();
+  await off.main.getByText(asSaid("Cancelled. No ice that night.")).waitFor();
   // The struck time says so after its numbers.
   await off.main.getByText(", not played", { exact: true }).first().waitFor();
   assert.equal(

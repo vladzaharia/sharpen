@@ -11,6 +11,7 @@ import {
 } from "./demo-account.ts";
 import { identityPreview } from "./identity-preview.mjs";
 import { applyLocal } from "./local-accounts.mjs";
+import { asSaid } from "./said.mjs";
 
 // The two-step email sign-in on a local preview: the address step, the code step, the demo password step, the error states, the link page in the asking browser and in another one, and an unknown address's page up to the hand-off to Discord (Discord itself is faked, and the confirm page is rendered from its template). The preview's send_email binding writes each message to a file and prints its path; the check reads the code and link from there.
 // It starts its own preview with a random session secret, and stops it when it ends. SHARPEN_SCREENSHOTS is where the screenshots go.
@@ -600,7 +601,7 @@ try {
   await signed.setOffline(true);
   const report = walk.getByRole("button", { name: "Send report" });
   await report.click();
-  await walk.getByText("No signal.").waitFor();
+  await walk.getByText(asSaid("No signal.")).waitFor();
   assert.equal(
     await walk.locator("#details").inputValue(),
     "What happened",

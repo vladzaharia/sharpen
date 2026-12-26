@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 import { button, checkGuards, checkLayout, focused } from "./shared.mjs";
 
 async function checkTabClearance(page, gap) {
@@ -54,18 +55,18 @@ async function checkOffers(page, reduced) {
   await button(page, "Simulate error").click();
   await page
     .getByRole("alert")
-    .getByText("Reply failed.", { exact: true })
+    .getByText(asSaid("Reply failed.", true))
     .waitFor();
   await button(page, "Try again").press("Enter");
   await button(page, "Fill spot").click();
-  await page.getByText("Spot already filled.", { exact: true }).waitFor();
+  await page.getByText(asSaid("Spot already filled.", true)).waitFor();
   await reset.click();
   await pass.click();
   await reset.click();
   assert((await pass.isEnabled()) && (await send.isEnabled()));
   await send.click();
   await button(page, "Confirm reply").press("Enter");
-  await page.getByText("Subbing Thursday.", { exact: true }).waitFor();
+  await page.getByText(asSaid("Subbing Thursday.", true)).waitFor();
 }
 
 async function checkForms(page, tab) {
@@ -179,12 +180,12 @@ async function checkForms(page, tab) {
   await picker.getByText("Left wing", { exact: true }).waitFor();
   await button(page, "Save player").click();
   await page
-    .getByText("Jersey 00 saved for Left wing.", { exact: true })
+    .getByText(asSaid("Jersey 00 saved for Left wing.", true))
     .waitFor();
   assert.equal(await jersey.getAttribute("aria-invalid"), null);
   await jersey.fill("0");
   await page
-    .getByText("Jersey 00 saved for Left wing.", { exact: true })
+    .getByText(asSaid("Jersey 00 saved for Left wing.", true))
     .waitFor({ state: "hidden" });
 }
 
@@ -219,7 +220,7 @@ async function checkSwitch(page) {
   assert(await toggle.isChecked());
   assert.equal(await confirm.count(), 0);
   await button(page, "Simulate failure").click();
-  await page.getByText("Couldn’t update Teams.", { exact: true }).waitFor();
+  await page.getByText(asSaid("Couldn’t update Teams.", true)).waitFor();
   await focused(page, toggle);
   assert((await toggle.isEnabled()) && (await toggle.isChecked()));
   await button(page, "Try again").press("Enter");
@@ -322,7 +323,7 @@ async function checkInvites(page) {
   await submit.click();
   const forward = form.getByRole("checkbox", { name: "Forward" });
   await focused(page, forward);
-  await form.getByText("Choose an option.").waitFor();
+  await form.getByText(asSaid("Choose an option.")).waitFor();
   await page.keyboard.press("Space");
   assert.deepEqual(await positions(), ["Forward"]);
   assert.equal(await form.locator(".field-error").count(), 0);
@@ -336,5 +337,5 @@ async function checkInvites(page) {
   await page.keyboard.press("ArrowLeft");
   assert.equal(await formValue(form, "reminders"), "all");
   await submit.press("Enter");
-  await form.getByText("Sub invites saved for Forward.").waitFor();
+  await form.getByText(asSaid("Sub invites saved for Forward.")).waitFor();
 }

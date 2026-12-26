@@ -30,6 +30,7 @@ import {
   targetSize,
 } from "./office-navigation.mjs";
 import { checkOfficeService } from "./office-service-check.mjs";
+import { asSaid } from "./said.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -802,7 +803,7 @@ try {
     const record = (label = "Record usage") =>
       usage.getByRole("button", { name: label, exact: true }).click();
     const attempt = await written(record);
-    await usage.getByText("Usage is still saving.").waitFor();
+    await usage.getByText(asSaid("Usage is still saving.")).waitFor();
     await assertSubmittedError(usage);
     assert.equal(attempt.uses, 2);
     assert.equal(attempt.cyclesPerBlade, 6);
@@ -978,7 +979,7 @@ try {
     // Reported with the other failures at the end, so the rest is still proven.
     if (
       !(await detail
-        .getByText("This announcement is still retrying.")
+        .getByText(asSaid("This announcement is still retrying."))
         .isVisible())
     )
       failures.push(`${name}: a refused repost does not say why`);
@@ -1091,7 +1092,7 @@ try {
     );
     await page
       .getByRole("status")
-      .filter({ hasText: "Sessions scheduled." })
+      .filter({ hasText: "Sessions scheduled" })
       .waitFor();
     assert.equal(scheduled.sessions.length, 1);
     assert.equal(scheduled.daysBefore, 3);
@@ -1250,7 +1251,9 @@ try {
       name: "Turn off Teams?",
     });
     await offDialog
-      .getByText("Cards, reminders and alerts stop. Posted messages stay.")
+      .getByText(
+        asSaid("Cards, reminders and alerts stop. Posted messages stay."),
+      )
       .waitFor();
     await screenshot("teams-off-confirm");
     const switched = await written(() =>
@@ -1302,7 +1305,7 @@ try {
       exact: true,
     });
     await sharpeningDialog
-      .getByText("Session posts, requests and DMs stop. Bookings stay.")
+      .getByText(asSaid("Session posts, requests and DMs stop. Bookings stay."))
       .waitFor();
     const refusedOff = await written(() =>
       sharpeningDialog
@@ -1311,7 +1314,7 @@ try {
     );
     assert.equal(refusedOff.module, "sharpening");
     await sharpeningDialog
-      .getByText("A session is in progress. Turn off after it ends.")
+      .getByText(asSaid("A session is in progress. Turn off after it ends."))
       .waitFor();
     await screenshot("sharpening-off-refused");
     await written(() =>

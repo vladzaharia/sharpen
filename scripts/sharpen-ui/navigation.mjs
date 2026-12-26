@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 import {
   button,
   checkGuards,
@@ -53,7 +54,7 @@ async function checkFilters(page) {
   const search = root.getByRole("searchbox", { name: "Player name" });
   const box = (name) => root.getByRole("checkbox", { name, exact: true });
   const available = button(root, "Available only");
-  const empty = root.getByText("No matching subs.", { exact: true });
+  const empty = root.getByText(asSaid("No matching subs.", true));
   const row = (name) => root.getByText(name, { exact: true });
   assert(await box("Center").isDisabled());
   await box("Defense").press("Space");

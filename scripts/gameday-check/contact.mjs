@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 /** Opens a player's page from the rail: how to reach them stands under their sweater. */
 const reach = async (t, name) => {
@@ -267,11 +268,11 @@ export async function run(h, size) {
     const sheet = await reach(t, "Ned");
     await sheet.getByRole("button", { name: "Edit" }).click();
     await sheet
-      .getByText("Their Captains, Alternates and managers see it.")
+      .getByText(asSaid("Their Captains, Alternates and managers see it."))
       .waitFor();
     await sheet.getByLabel("Phone").fill("12345");
     await sheet.getByRole("button", { name: "Save" }).click();
-    await sheet.getByText("Enter a valid phone number.").waitFor();
+    await sheet.getByText(asSaid("Enter a valid phone number.")).waitFor();
     await noOverflow(t, "contact edit");
     await shot(t, "contact-edit-error");
     await sheet.getByLabel("Phone").fill("(206) 555-0142");
@@ -362,7 +363,7 @@ export async function run(h, size) {
     assert.equal(t.page.url(), form.href);
     assert.equal(seen.writes.length, 0);
     await sheet
-      .getByText("Their Captains, Alternates and managers see it.")
+      .getByText(asSaid("Their Captains, Alternates and managers see it."))
       .waitFor();
     for (const label of ["Name", "Jersey number", "Phone"])
       await sheet.getByLabel(label).waitFor();
@@ -374,17 +375,17 @@ export async function run(h, size) {
     assert.equal(seen.writes.length, 0);
     await sheet.getByRole("radio", { name: "Wing", exact: true }).check();
     await sheet.getByRole("button", { name: "Add player" }).click();
-    await sheet.getByText("Enter a name.").waitFor();
+    await sheet.getByText(asSaid("Enter a name.")).waitFor();
     await noOverflow(t, "add player");
     await shot(t, "add-player-errors");
     await sheet.getByLabel("Name").fill("Cole");
     await sheet.getByLabel("Jersey number").fill("12");
     await sheet.getByRole("button", { name: "Add player" }).click();
-    await sheet.getByText("Alex has number 12.").waitFor();
+    await sheet.getByText(asSaid("Alex has number 12.")).waitFor();
     await sheet.getByLabel("Jersey number").fill("18");
     await sheet.getByLabel("Phone").fill("x");
     await sheet.getByRole("button", { name: "Add player" }).click();
-    await sheet.getByText("Enter a valid phone number.").waitFor();
+    await sheet.getByText(asSaid("Enter a valid phone number.")).waitFor();
     // Goalie: no position row.
     await sheet.getByRole("radio", { name: "Goalie", exact: true }).check();
     assert.equal(

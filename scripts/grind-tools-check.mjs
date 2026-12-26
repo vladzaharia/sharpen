@@ -8,6 +8,7 @@ import {
   checkRoomBeside,
   checkUnreadRefresh,
 } from "./grind-stock-check.mjs";
+import { asSaid } from "./said.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 /** Check scheduler + sharpener on the deployed app path, including duplicate delivery. */
@@ -211,7 +212,7 @@ export async function checkGrindTools(browser, origin, fixture) {
       .getByRole("heading", { name: /^Sessions/ })
       .first()
       .waitFor();
-    await page.getByText("5 sessions scheduled.", { exact: true }).waitFor();
+    await page.getByText(asSaid("5 sessions scheduled.", true)).waitFor();
     assert.deepEqual(writes[0], writes[1]);
     await page.getByText("Open skate", { exact: true }).first().waitFor();
     assert.equal(
@@ -242,7 +243,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     failure = undefined;
     result = () => ({ created: 2 });
     await submit.click();
-    await page.getByText("2 sessions scheduled.", { exact: true }).waitFor();
+    await page.getByText(asSaid("2 sessions scheduled.", true)).waitFor();
     assert.notEqual(writes[2].requestId, writes[3].requestId);
     // A visible row keeps its own actions and the editor keeps its original
     // comparison values across an unrelated refresh.
@@ -603,7 +604,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     await by("heading", "Hollows").waitFor();
     const destination = page.url();
     scheduled.resolve();
-    await page.getByText("1 session scheduled.", { exact: true }).waitFor();
+    await page.getByText(asSaid("1 session scheduled.", true)).waitFor();
     onAction = undefined;
     assert.equal(page.url(), destination);
     assert.ok(await by("heading", "Hollows").isVisible());

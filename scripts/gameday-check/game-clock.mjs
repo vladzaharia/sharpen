@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { Temporal } from "@js-temporal/polyfill";
+import { asSaid } from "../said.mjs";
 import { server as subs } from "./subs.mjs";
 
 function vacancy(h, game) {
@@ -274,7 +275,7 @@ export async function run(h, size) {
       ["t1", "g1", "goalie", "order"],
     );
     await t.advance(8 * minute * 1000);
-    await sheet.getByText("Too close to the game to ask.").waitFor();
+    await sheet.getByText(asSaid("Too close to the game to ask.")).waitFor();
     assert.ok(
       await p.getByRole("button", { name: "Start asking" }).isDisabled(),
     );
@@ -381,7 +382,7 @@ export async function run(h, size) {
       document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
     );
     try {
-      await p.getByText("Too close to the game to ask.").waitFor();
+      await p.getByText(asSaid("Too close to the game to ask.")).waitFor();
       assert.ok(
         await p.getByRole("button", { name: "Start asking" }).isDisabled(),
       );
@@ -424,7 +425,7 @@ export async function run(h, size) {
     await p.getByRole("button", { name: "Update lineup" }).waitFor();
     await p.goBack();
     await t.context.setOffline(true);
-    await p.getByText("No signal.").first().waitFor();
+    await p.getByText(asSaid("No signal.")).first().waitFor();
     await t.advance((29 * minute - 11) * 1000);
     await p.getByText("On now", { exact: true }).waitFor();
     await goTo(p, "Wrap-up");

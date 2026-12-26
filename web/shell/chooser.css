@@ -60,7 +60,7 @@
     padding-inline-start: 6px;
   }
   .choice-heading :is(h1, h2) {
-    font-size: 1.75rem;
+    font-size: min(1.75rem, 11dvw);
     overflow-wrap: break-word;
     margin-block: 10px;
   }
@@ -81,6 +81,8 @@
   /* Keep Back and Close within reach while focus moves through long lists. */
   .choice-dialog:modal:has(> .choice-list, > .theme-form) {
     display: grid;
+    /* At twice the text size one long word would widen the whole panel. */
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
   .choice-dialog > .choice-list,

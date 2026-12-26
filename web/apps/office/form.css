@@ -183,7 +183,7 @@
   }
   .office-form__checks {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(13.125rem, 100%), 1fr));
     gap: 0 16px;
     flex: 1 1 auto;
     min-inline-size: 0;
@@ -281,7 +281,7 @@
       text-transform: lowercase;
     }
     .office-form__row[data-row="dutiesOn"] .office-form__checks {
-      grid-template-columns: repeat(auto-fill, minmax(min(148px, 100%), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(9.25rem, 100%), 1fr));
     }
     .office-form__checks .check-row {
       min-block-size: 48px;

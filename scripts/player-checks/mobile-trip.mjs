@@ -15,6 +15,7 @@ import {
   userAgent,
   watchTripRendering,
 } from "../mobile-browser-fixture.mjs";
+import { asSaid } from "../said.mjs";
 import {
   actionDone,
   calendarIcePayload,
@@ -401,7 +402,10 @@ async function trip(t, platform) {
     delete window.deniedFeature;
   });
   await backToTrip(page);
-  assert.equal(await page.getByText("Couldn’t refresh trips.").count(), 0);
+  assert.equal(
+    await page.getByText(asSaid("Couldn’t refresh trips.")).count(),
+    0,
+  );
   await settingsPage(page);
   await reminders.click();
   assert.equal((await command(page, "reminders")).enabled, true);
@@ -439,7 +443,7 @@ async function trip(t, platform) {
   await counted(page, "Leave", "6:00 PM");
   await counted(page, "Home", "9:25 PM");
   await save.click();
-  await page.getByText("Travel times saved.").waitFor();
+  await page.getByText(asSaid("Travel times saved.")).waitFor();
   await counted(page, "Leave", "6:00 PM");
   await counted(page, "Dressed", "7:00 PM");
   await backToTrip(page);
@@ -1132,7 +1136,7 @@ async function calendarSearch(options) {
     await hours.getByLabel("Leave after").fill("20:00");
     await hours.getByLabel("Home by").fill("19:59");
     await button(hours, "Show ice").click();
-    await hours.getByText("Choose a later return time.").waitFor();
+    await hours.getByText(asSaid("Choose a later return time.")).waitFor();
     await hours.getByLabel("Home by").fill("23:30");
     await button(hours, "Show ice").click();
     await hours.waitFor({ state: "detached" });

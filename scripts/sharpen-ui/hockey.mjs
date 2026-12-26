@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 import {
   button,
   checkDisabledAction,
@@ -177,7 +178,7 @@ async function checkBooking(page) {
   await submit.click();
   await focused(page, hollow);
   assert.equal(await hollow.getAttribute("aria-invalid"), "true");
-  await modal.getByText("Required.").waitFor();
+  await modal.getByText(asSaid("Required.")).waitFor();
   await hollow.selectOption("5/8 in");
   assert.equal(await hollow.getAttribute("aria-invalid"), null);
   await submit.press("Enter");
@@ -203,7 +204,7 @@ export async function check({ page, tab }) {
   await button(page, "Load roster").click();
   await page.getByText("Loading…", { exact: true }).waitFor();
   await button(page, "Clear roster").click();
-  await page.getByText("No players on the roster.", { exact: true }).waitFor();
+  await page.getByText(asSaid("No players on the roster.", true)).waitFor();
   await button(page, "Show players").click();
   for (const number of ["0", "00"])
     await page

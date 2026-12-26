@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 export async function check({ page, button }) {
   const trim = page.locator('fieldset[aria-labelledby="trim-colors"]');
@@ -10,6 +11,6 @@ export async function check({ page, button }) {
   await radio("Sand").check();
   await trim.getByRole("img", { name: "Sand", exact: true }).waitFor();
   await button(trim, "Copy hex").press("Enter");
-  await trim.getByText("Copied.", { exact: true }).waitFor();
+  await trim.getByText(asSaid("Copied.", true)).waitFor();
   assert.equal(await page.evaluate(() => window.lastCopy), "#ffbc64");
 }

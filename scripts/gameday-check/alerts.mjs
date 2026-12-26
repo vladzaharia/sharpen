@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 const failedPost = {
   failed: true,
@@ -112,7 +113,9 @@ export async function run(h, size) {
         (n) => n.dataset.sign !== "failed",
       ),
     );
-    await t.page.getByText("Discord denied access to the channel.").waitFor();
+    await t.page
+      .getByText(asSaid("Discord denied access to the channel."))
+      .waitFor();
     await t.page.getByText("League Win 4–3 · Ours Loss 3–4").waitFor();
     await noOverflow(t, "alerts sheet");
     await shot(t, "alerts-sheet");
@@ -134,7 +137,7 @@ export async function run(h, size) {
       (p) => p.action === "post-retry",
     );
     assert.equal(retried.gameId, "g1");
-    await post.getByText("Post sent again.").waitFor();
+    await post.getByText(asSaid("Post sent again.")).waitFor();
     assert.equal(
       await post.getByRole("button", { name: "Retry" }).isVisible(),
       false,
@@ -151,7 +154,7 @@ export async function run(h, size) {
       [decided.id, decided.decision, decided.gameId],
       ["r1", "apply", "g1"],
     );
-    await change.getByText("Decided.").waitFor();
+    await change.getByText(asSaid("Decided.")).waitFor();
     assert.equal(await height(change), heightBefore, "change jumped");
     const kept = await t.written(
       () =>
@@ -263,7 +266,7 @@ export async function run(h, size) {
       (p) => p.action === "post-retry",
     );
     assert.equal(sent.gameId, "g1");
-    await post.getByText("Post sent again.").waitFor();
+    await post.getByText(asSaid("Post sent again.")).waitFor();
     await t.context.close();
   }
   {
@@ -282,7 +285,7 @@ export async function run(h, size) {
       .click();
     await t.page.locator(".toast", { hasText: "Already decided" }).waitFor();
     await item(t, "League result")
-      .getByText("Decided.")
+      .getByText(asSaid("Decided."))
       .waitFor({ timeout: 20_000 });
     assert.equal(
       await item(t, "League result")
@@ -321,14 +324,14 @@ export async function run(h, size) {
       (p) => p.action === "post-retry",
     );
     assert.equal(retried.gameId, "g1");
-    await row.getByText("Post sent again.").waitFor();
+    await row.getByText(asSaid("Post sent again.")).waitFor();
     assert.equal(await height(row), before, "row jumped");
     const decided = await t.written(
       () => panel.getByRole("button", { name: "Use league" }).click(),
       (p) => p.action === "league-decide",
     );
     assert.equal(decided.decision, "apply");
-    await panel.getByText("Use league.").waitFor();
+    await panel.getByText(asSaid("Use league.")).waitFor();
     await shot(t, "alerts-home-answered");
     await t.context.close();
   }

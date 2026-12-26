@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 import {
   button,
   checkGuards,
@@ -65,20 +66,18 @@ async function checkDialogs(page) {
   await button(page, "Preview").click();
   await page
     .getByRole("dialog")
-    .getByText("Wear dark jerseys.", { exact: true })
+    .getByText(asSaid("Wear dark jerseys.", true))
     .waitFor();
   await button(page, "Close").click();
   await focused(page, button(page, "Preview"));
   await button(page, "Reset note").click();
   await button(page, "Reset").click();
   await focused(page, button(page, "Reset note"));
-  await page
-    .getByText("Bring light and dark jerseys.", { exact: true })
-    .waitFor();
+  await page.getByText(asSaid("Bring light and dark jerseys.", true)).waitFor();
   const undo = button(page, "Undo");
   await undo.waitFor();
   await page.keyboard.press("ControlOrMeta+z");
-  await page.getByText("Wear dark jerseys.", { exact: true }).waitFor();
+  await page.getByText(asSaid("Wear dark jerseys.", true)).waitFor();
   await undo.waitFor({ state: "detached" });
 }
 

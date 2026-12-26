@@ -1,5 +1,6 @@
 // A manager's Games: the list, one game beside it, Add game and a team's messages.
 // Run one part with GAMES_ONLY=<part>. Pictures go to PICTURES when it is set.
+
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import {
@@ -18,6 +19,7 @@ import {
   team2,
 } from "./office-fixture.mjs";
 import { checkGameDates, checkGameRights } from "./office-schedule-check.mjs";
+import { asSaid } from "./said.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const pictures = process.env.PICTURES;
@@ -358,7 +360,7 @@ const parts = {
     );
     assert.equal(retried.action, "post-retry");
     assert.equal(retried.key, "game-day");
-    await page.getByText("Retrying.", { exact: true }).waitFor();
+    await page.getByText(asSaid("Retrying.", true)).waitFor();
     await assertToastClear(page, "retry");
   },
 
@@ -498,7 +500,7 @@ const parts = {
     await exact(confirm, "button", "Use defaults").click();
     await reset;
     assert.equal(sent[1].useDefaults, true);
-    await page.getByText("Using defaults.", { exact: true }).waitFor();
+    await page.getByText(asSaid("Using defaults.", true)).waitFor();
     await assertTouchLink(link);
   },
 

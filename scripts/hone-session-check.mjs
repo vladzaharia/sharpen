@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { hubHeading, visitHone } from "./hone-menu.mjs";
+import { asSaid } from "./said.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
@@ -199,7 +200,7 @@ export function checkSharing(capture) {
 
     await button("Share plan").click();
     const share = task("Share plan");
-    await share.getByText("Name every player to share.").waitFor();
+    await share.getByText(asSaid("Name every player to share.")).waitFor();
     const send = share.getByRole("button", { name: "Share plan" });
     assert.equal(await send.isDisabled(), true);
     await share

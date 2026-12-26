@@ -1,4 +1,5 @@
 // The People page. Run alone against a preview; SHARPEN_BROWSER names the engine.
+
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -19,6 +20,7 @@ import {
   reviewMatches,
   team,
 } from "./office-fixture.mjs";
+import { asSaid } from "./said.mjs";
 
 /** The People page: the list, a person beside it, the row's menu, letters and the two links. */
 export async function checkOfficePeople(browser, origin, _fixture, output) {
@@ -355,7 +357,10 @@ async function checkAskedToJoin(browser, origin, output) {
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: `${output}/people-asked.png` });
     await press("Ann Ray", "Accept");
-    await page.getByText("That roster name is taken.").first().waitFor();
+    await page
+      .getByText(asSaid("That roster name is taken."))
+      .first()
+      .waitFor();
     await press("Ann Ray", "Accept");
     await row("Ann Ray").getByText("Accepted").waitFor();
     await press("Ben Ode", "Not now");
@@ -627,7 +632,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     await screenshot("decide-filtered");
     await button(matches, "Accept 1").click();
     await matches
-      .getByText("These matches changed. Review them again.")
+      .getByText(asSaid("These matches changed. Review them again."))
       .waitFor();
     assert.equal(writes.at(-1).expectedMatches, "first");
 
@@ -716,7 +721,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     const sam = await open("Sam Ilves");
     const separate = dialog("Add Sam Ilves as a separate player?");
     await button(sam, "Add as player").click();
-    await separate.getByText("Passes over Jane Dow.").waitFor();
+    await separate.getByText(asSaid("Passes over Jane Dow.")).waitFor();
     await assertLayerFits(separate, "Separate league player");
     await screenshot("decide-separate");
     await button(separate, "Back").click();
@@ -729,7 +734,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     await part(sam, "Account");
     await sam.getByText("Sam Irving", { exact: true }).waitFor();
     await button(sam, "Add as player").click();
-    await separate.getByText("Passes over Sam Irving.").waitFor();
+    await separate.getByText(asSaid("Passes over Sam Irving.")).waitFor();
     const created = await submit(separate, "Add as player");
     assert.deepEqual(created.expectedCandidates, ["pnew"]);
     const mika = await open("Mika Rowan");
@@ -795,7 +800,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     await screenshot("decide-join-same");
     await button(review, "Join").click();
     await review
-      .getByText("These records changed. Review them again.")
+      .getByText(asSaid("These records changed. Review them again."))
       .waitFor();
     assert.equal(await button(review, "Join").count(), 0);
     await screenshot("decide-join-stale");
@@ -819,14 +824,14 @@ async function checkPeopleDecisions(browser, origin, output) {
       ),
     };
     await file.setInputFiles(csv);
-    await importing.getByText("Could not check positions.").waitFor();
+    await importing.getByText(asSaid("Could not check positions.")).waitFor();
     assert.ok(await button(importing, "Import").isDisabled());
     await screenshot("decide-import-error");
     await button(importing, "Try again").click();
     await button(importing, "Import 3").waitFor();
     assert.equal(writes.at(-2).requestId, writes.at(-1).requestId);
     await file.setInputFiles({ ...csv, buffer: Buffer.alloc(0) });
-    await importing.getByText("This file is empty.").waitFor();
+    await importing.getByText(asSaid("This file is empty.")).waitFor();
     assert.ok(await button(importing, "Import").isDisabled());
     await button(importing, "Close").click();
     await closed(importing);

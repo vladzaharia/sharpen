@@ -12,6 +12,7 @@ import {
   playerUrl,
   setTextScale,
 } from "./player-checks/fixture.mjs";
+import { asSaid } from "./said.mjs";
 import { tally } from "./tally.mjs";
 
 // The one check that wears a holiday on purpose, on days it names itself. Every
@@ -371,7 +372,9 @@ async function checks(name) {
         route.request().method() === "POST" ? route.abort() : route.fallback(),
       );
       await choose();
-      await page.getByText("The theme wasn’t saved. Try again.").waitFor();
+      await page
+        .getByText(asSaid("The theme wasn’t saved. Try again."))
+        .waitFor();
       assert.deepEqual(await dress(page), before);
       assert.equal(await sheet.count(), 0);
       await page.unrouteAll();
