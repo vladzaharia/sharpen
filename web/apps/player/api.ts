@@ -64,6 +64,8 @@ export type GamesParams = {
   team?: string;
   segment: GamesSegment;
   season?: string;
+  /** Rally says so: its results count the team's games on film, not the reader's. */
+  surface?: "gameday";
 };
 export const gamesQuery = (guild: string, params: GamesParams) =>
   queryOptions({

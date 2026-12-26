@@ -56,6 +56,7 @@ export default function Season({ team, guild }: ViewProps) {
       segment,
       team: team.id,
       ...(season && { season }),
+      ...(!leaders && { surface: "gameday" }),
     }),
     retry: retryRead,
     enabled: !naming,
