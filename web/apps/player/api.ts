@@ -19,6 +19,7 @@ import type { Duty } from "../../../src/team/duties";
 import type { SubWindow } from "../../../src/team/player-prefs";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { read, readPart } from "../../offline/read";
+import type { OnFilm } from "../../parts/season/film";
 import { clockForRead, type ServerClock } from "../../session-clock";
 import { useMutationPost } from "../../use-write";
 import { ANSWER_WAITS, AnswersContext, waits } from "./answers";
@@ -68,7 +69,7 @@ export const gamesQuery = (guild: string, params: GamesParams) =>
   queryOptions({
     queryKey: [...root(guild), "games", params],
     queryFn: (query) =>
-      get<Read<PlayerGames>>("/api/player/games", {
+      get<Read<PlayerGames> & OnFilm>("/api/player/games", {
         guild,
         signal: query.signal,
         values: { ...params },

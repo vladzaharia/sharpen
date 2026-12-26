@@ -14,6 +14,9 @@ import { type FiguresAnswer, inSide, pickSix } from "./figures";
 import figures from "./figures.css?url";
 import film from "./film.css?url";
 
+/** What a page's own answer says ahead of the figures. Absent where there are no season figures. */
+export type OnFilm = { onFilm?: number };
+
 export type SeasonAnswer = FiguresAnswer & {
   /** The games on film the figures are counted over. */
   games: number;
@@ -36,9 +39,13 @@ const seasonFiguresQuery = (
       }),
   });
 
+/** The six places kept while the figures are on their way. */
+const PLACES = ["a", "b", "c", "d", "e", "f"];
+
 /**
- * "From film": nothing at all until there are two games on film to count, so it has no empty, waiting or failed
- * state of its own. Whether the reader may see the figures is the server's to say.
+ * "From film". The page's answer counts the games on film: with two or more the section stands at once, with a
+ * place for each figure, and otherwise it is not asked for. Whether the reader may see the figures is the server's
+ * to say, and an answer without two games of them takes the section away.
  */
 export function FilmSeason({
   app,
@@ -47,6 +54,8 @@ export function FilmSeason({
   team,
   person,
   season,
+  onFilm = 0,
+  waiting,
 }: {
   app: "player" | "gameday";
   /** An answer about anybody else is not shown. */
@@ -57,7 +66,12 @@ export function FilmSeason({
   person?: string;
   /** None is the current one. */
   season?: string;
+  /** The games on film, as the page's answer counts them. */
+  onFilm?: number;
+  /** The page still shows another season: the place is held and nothing asked. */
+  waiting?: boolean;
 }) {
+  const held = onFilm >= 2;
   const query = useQuery({
     ...seasonFiguresQuery(app, guild, {
       team,
@@ -65,17 +79,26 @@ export function FilmSeason({
       ...(season && { season }),
     }),
     retry: false,
+    enabled: held && !waiting,
   });
   const { data } = query;
-  // What comes after the page was drawn fades in.
+  // What comes after the place was drawn fades in.
   const [late] = useState(!data);
   const [open, setOpen] = useState(false);
   const counted =
-    !query.isError && data?.about === about && data.games >= 2
+    held &&
+    !waiting &&
+    !query.isError &&
+    data?.about === about &&
+    data.games >= 2
       ? data
       : undefined;
-  const picked = counted && pickSix(counted);
+  const picked = counted && pickSix(counted, true);
   const six = picked?.six ?? [];
+  // Without a signal nothing is on its way, and figures are never kept.
+  const coming =
+    held && (waiting || (!data && !query.isError && !query.isPaused));
+  const games = counted?.games ?? onFilm;
   return (
     <>
       {/* Asked for before the answer is there, so it never holds up the page when it comes. */}
@@ -83,7 +106,7 @@ export function FilmSeason({
       <Styles href={plus} />
       <Styles href={figures} />
       <Styles href={film} />
-      {counted && six.length > 0 && (
+      {(coming || six.length > 0) && (
         <Group
           className="parts-film"
           aria-label="From film"
@@ -95,27 +118,47 @@ export function FilmSeason({
               From film <PlusMark size="0.7em" label="Hone+" />
             </>
           }
-          fact={`${counted.games} ${counted.games === 1 ? "game" : "games"} on film`}
+          // Another season's count is not this one's.
+          fact={
+            waiting
+              ? "\u00a0"
+              : `${games} ${games === 1 ? "game" : "games"} on film`
+          }
         >
-          <button
-            type="button"
-            className="parts-film__open"
-            aria-haspopup="dialog"
-            onClick={() => setOpen(true)}
-          >
-            <span className="parts-film__six">
-              {six.map((figure) => (
-                <span key={figure.id}>
-                  <small>{figure.name}</small>
-                  <b data-missing={figure.value === null || undefined}>
-                    {figure.text}
-                  </b>
-                </span>
-              ))}
-            </span>
-            <span className="sr-only">All figures</span>
-            <ChevronRight aria-hidden="true" />
-          </button>
+          {coming ? (
+            <div className="parts-film__open" aria-busy="true">
+              <span className="parts-film__six" aria-hidden="true">
+                {PLACES.map((place) => (
+                  <span key={place}>
+                    <small>{"\u00a0"}</small>
+                    <b>{"\u00a0"}</b>
+                  </span>
+                ))}
+              </span>
+              <ChevronRight aria-hidden="true" />
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="parts-film__open"
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
+            >
+              <span className="parts-film__six">
+                {six.map((figure) => (
+                  <span key={figure.id}>
+                    {/* The tile has the short name; "All figures" says by dot. */}
+                    <small>
+                      {figure.id === "faceoffs" ? "Faceoffs" : figure.name}
+                    </small>
+                    <b>{figure.text}</b>
+                  </span>
+                ))}
+              </span>
+              <span className="sr-only">All figures</span>
+              <ChevronRight aria-hidden="true" />
+            </button>
+          )}
         </Group>
       )}
       {open && six.length > 0 && (

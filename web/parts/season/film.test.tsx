@@ -5,12 +5,19 @@ import { FilmSeason, type SeasonAnswer } from "./film";
 const state = vi.hoisted(() => ({
   data: undefined as unknown,
   isError: false,
+  isPaused: false,
   keys: [] as unknown[][],
+  asked: [] as boolean[],
 }));
 vi.mock("@tanstack/react-query", () => ({
-  useQuery: (query: { queryKey: unknown[] }) => {
+  useQuery: (query: { queryKey: unknown[]; enabled: boolean }) => {
     state.keys.push(query.queryKey);
-    return { data: state.data, isError: state.isError };
+    state.asked.push(query.enabled);
+    return {
+      data: state.data,
+      isError: state.isError,
+      isPaused: state.isPaused,
+    };
   },
 }));
 vi.mock("../../offline/read", () => ({
@@ -42,19 +49,37 @@ const answer = (about: SeasonAnswer["about"], games: number): SeasonAnswer => ({
 const draw = (
   data: SeasonAnswer | undefined,
   about: "player" | "team" = "player",
-  isError = false,
+  {
+    isError = false,
+    isPaused = false,
+    onFilm = 5 as number | undefined,
+    waiting = false,
+  } = {},
 ) => {
   state.data = data;
   state.isError = isError;
+  state.isPaused = isPaused;
   return renderToStaticMarkup(
     <FilmSeason
       app={about === "team" ? "gameday" : "player"}
       about={about}
       guild="guild"
       team="team"
+      onFilm={onFilm}
+      waiting={waiting}
     />,
   );
 };
+
+/** The answer with some figures not seen enough. */
+const unseen = (from: SeasonAnswer, ...ids: string[]): SeasonAnswer => ({
+  ...from,
+  figures: from.figures.map((row) =>
+    ids.includes(row.id) ? { ...row, value: null, why: "few" as const } : row,
+  ),
+});
+const tiles = (html: string) =>
+  [...html.matchAll(/<small>(.*?)<\/small>/g)].map((match) => match[1]);
 
 describe("From film over a season", () => {
   it("draws a player's own figures with the count of games", () => {
@@ -72,21 +97,84 @@ describe("From film over a season", () => {
 
   it("shows the six with no spread under them", () => {
     const html = draw(answer("player", 5));
-    expect(html.match(/<small>/g)).toHaveLength(6);
+    expect(tiles(html)).toHaveLength(6);
     expect(html).not.toContain("In each game");
   });
 
-  it("is not there with fewer than two games", () => {
+  it("holds its place from the page's count until the figures come", () => {
+    const html = draw(undefined, "player", { onFilm: 4 });
+    expect(html).toContain("From film");
+    expect(html).toContain("4 games on film");
+    expect(html).toContain('aria-busy="true"');
+    expect(tiles(html)).toHaveLength(6);
+    expect(html).not.toContain("<button");
+    expect(state.asked.at(-1)).toBe(true);
+  });
+
+  it("is not asked for and not there without two games in the page's answer", () => {
+    for (const onFilm of [undefined, 0, 1]) {
+      state.asked.length = 0;
+      state.data = answer("player", 5);
+      const html = renderToStaticMarkup(
+        <FilmSeason
+          app="player"
+          about="player"
+          guild="guild"
+          team="team"
+          onFilm={onFilm}
+        />,
+      );
+      expect(html).toBe("");
+      expect(state.asked).toEqual([false]);
+    }
+  });
+
+  it("goes when the figures count fewer than two games", () => {
     expect(draw(answer("player", 1))).toBe("");
     expect(draw(answer("player", 0))).toBe("");
   });
 
-  it("is not there without an answer", () => {
-    expect(draw(undefined)).toBe("");
-    expect(draw(answer("player", 5), "player", true)).toBe("");
+  it("goes when the figures cannot be had", () => {
+    expect(draw(undefined, "player", { isError: true })).toBe("");
+    expect(draw(undefined, "player", { isPaused: true })).toBe("");
+  });
+
+  it("holds its place with no count while the page shows another season", () => {
+    const html = draw(answer("player", 5), "player", { waiting: true });
+    expect(html).toContain('aria-busy="true"');
+    expect(html).not.toContain("games on film");
+    expect(state.asked.at(-1)).toBe(false);
   });
 
   it("never shows an answer about somebody else", () => {
     expect(draw(answer("team", 5), "player")).toBe("");
+  });
+
+  it("gives the place of a figure without a number to the next one", () => {
+    const html = draw(unseen(answer("player", 5), "rest"));
+    expect(tiles(html)).toEqual([
+      "shift",
+      "late",
+      "still",
+      "crowd",
+      "sprints",
+      "ice",
+    ]);
+    expect(html).not.toContain("Not enough seen");
+  });
+
+  it("has fewer places with fewer figures", () => {
+    const html = draw(unseen(answer("player", 5), "rest", "late", "ice"));
+    expect(tiles(html)).toEqual(["shift", "still", "crowd", "sprints"]);
+  });
+
+  it("calls the dots Faceoffs in the section", () => {
+    const team = answer("team", 3);
+    team.figures = team.figures.map((row) =>
+      row.id === "faceoffs" ? { ...row, name: "Faceoffs by dot" } : row,
+    );
+    const html = draw(team, "team");
+    expect(tiles(html)).toContain("Faceoffs");
+    expect(html).not.toContain("by dot");
   });
 });

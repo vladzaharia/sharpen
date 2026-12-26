@@ -154,7 +154,8 @@ function Ready({
     !inTeam &&
     !inGoals &&
     !!person.personId &&
-    ((!line && season.waiting) || goals.waiting);
+    // With Hone+ the same read says whether figures from film have a place.
+    (((!line || filmed) && season.waiting) || goals.waiting);
   if (!drawn && !quiet) setDrawn(true);
   if (quiet)
     return (
@@ -202,6 +203,20 @@ function Ready({
       suspension={suspension}
       best={best}
       onRecord={() => setTask("record")}
+      film={
+        filmed &&
+        goalsOf && (
+          <FilmSeason
+            key={`${goalsOf}/${older}`}
+            app="player"
+            about="player"
+            guild={guild}
+            team={goalsOf}
+            season={older}
+            onFilm={season.onFilm}
+          />
+        )
+      }
     />
   );
   return (
@@ -220,20 +235,6 @@ function Ready({
         )}
         beside={inTeam || none ? undefined : beside}
         under={none && !inTeam ? beside : undefined}
-        after={
-          !inTeam &&
-          filmed &&
-          goalsOf && (
-            <FilmSeason
-              key={`${goalsOf}/${older}`}
-              app="player"
-              about="player"
-              guild={guild}
-              team={goalsOf}
-              season={older}
-            />
-          )
-        }
         line={
           inTeam ||
           (fresh && (!person.personId || !line)) ||

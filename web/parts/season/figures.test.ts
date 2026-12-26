@@ -200,3 +200,33 @@ it("lists the single figures ahead of the groups", () => {
   });
   expect(ids(inSide({ six, rest }))).toEqual(["top", "together", "pace"]);
 });
+
+it("keeps a figure without a number only where the next one does not take its place", () => {
+  const answer = {
+    about: "player" as const,
+    figures: [
+      "shift",
+      "rest",
+      "late",
+      "still",
+      "crowd",
+      "sprints",
+      "double",
+    ].map((id) =>
+      row(id, 1, id === "rest" ? { value: null, why: "few" } : undefined),
+    ),
+  };
+  const ids = (figures: { id: string }[]) => figures.map((figure) => figure.id);
+  expect(ids(pickSix(answer).six)).toContain("rest");
+  const seen = pickSix(answer, true);
+  expect(ids(seen.six)).toEqual([
+    "shift",
+    "late",
+    "still",
+    "crowd",
+    "sprints",
+    "double",
+  ]);
+  // "All figures" still has it.
+  expect(ids(inSide(seen))).toContain("rest");
+});

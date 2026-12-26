@@ -151,6 +151,25 @@ export default function Season({ team, guild }: ViewProps) {
         }
         shown={shown}
         waiting={waiting}
+        between={
+          // Captains and Alternates with Hone+, of one season.
+          team.hone === "plus" &&
+          !leaders &&
+          !unread &&
+          !missing &&
+          chosen !== ALL_SEASONS && (
+            <FilmSeason
+              key={`${team.id}/${season}`}
+              app="gameday"
+              about="team"
+              guild={guild}
+              team={team.id}
+              season={season}
+              onFilm={data ? data.onFilm : shown?.onFilm}
+              waiting={!data}
+            />
+          )
+        }
         team={team.name}
         colors={team.jerseyColors?.home}
         bare={bare}
@@ -176,23 +195,6 @@ export default function Season({ team, guild }: ViewProps) {
           action={calendar()}
         />
       )}
-      {/* Captains and Alternates with Hone+, of one season. Last, under the
-          games to come where those stand below: it may come late. */}
-      {team.hone === "plus" &&
-        !leaders &&
-        !unread &&
-        !naming &&
-        !missing &&
-        chosen !== ALL_SEASONS && (
-          <FilmSeason
-            key={`${team.id}/${season}`}
-            app="gameday"
-            about="team"
-            guild={guild}
-            team={team.id}
-            season={season}
-          />
-        )}
     </SeasonLinksProvider>
   );
 }

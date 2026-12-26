@@ -8,7 +8,7 @@ import type { GamedayPlayer } from "../../../src/team/gameday-home";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError, get } from "../../client";
 import { Art, Foot, Scrub, ScrubWaits, Sums } from "../../parts/season/card";
-import { FilmSeason } from "../../parts/season/film";
+import { FilmSeason, type OnFilm } from "../../parts/season/film";
 import { figureOf, inGoal, lastGamesOf, lineOf } from "../../parts/season/log";
 import type { Look } from "../../parts/season/look";
 import {
@@ -113,7 +113,7 @@ export function PlayerCard({
   const answers = useQuery({
     queryKey: [...todayKey(guild), "reliability", team, id],
     queryFn: ({ signal }) =>
-      get<{ reliability: { of: number; played: number } }>(
+      get<{ reliability: { of: number; played: number } } & OnFilm>(
         "/api/gameday/bench/reliability",
         { guild, values: { team, person: id }, signal },
       ),
@@ -287,6 +287,7 @@ export function PlayerCard({
             guild={guild}
             team={team}
             person={id}
+            onFilm={answers.data?.onFilm}
           />
         )}
       </div>
