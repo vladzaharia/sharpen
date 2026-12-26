@@ -1,13 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { SearchField } from "../../../packages/ui/src";
-import {
-  FIND_ROLE,
-  ROLE_SLOT_COPY,
-  ROLE_UNSET,
-  UNKNOWN_ROLE,
-} from "../../../src/copy";
+import { ROLE_SLOT_COPY, ROLE_UNSET, UNKNOWN_ROLE } from "../../../src/copy";
 import {
   ROLE_REGISTRY,
   type RoleSlotId,
@@ -16,6 +10,7 @@ import { type SectionField, viewableFields } from "../../../src/core/sections";
 import { ApiError, settingsQuery, workspaceKey } from "../../client";
 import { envOf, ownOf, type PageData } from "../../settings/data";
 import { fieldLabel, rendererOf, storedValue } from "../../settings/fields";
+import { ServerList } from "../../shell/pick-server";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
@@ -169,20 +164,11 @@ function RoleChoice({
     ids: row.ids,
   }));
   const [selected, setSelected] = useState(row.ids);
-  const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const stale = !busy && !same(base.ids, row.ids);
   const changed = !same(selected, base.ids);
   const gone = (id: string) => !roles.some((role) => role.id === id);
   const removed = selected.some((id) => gone(id) && !base.ids.includes(id));
-  const needle = query.trim().toLocaleLowerCase();
-  const visible = [
-    ...(multi ? [] : [""]),
-    ...base.ids.filter(gone),
-    ...roles.map((role) => role.id),
-  ].filter((id) =>
-    (id ? name(id) : blank).toLocaleLowerCase().includes(needle),
-  );
   const pick = (ids: string[]) => {
     write.reset();
     setSelected(ids);
@@ -274,53 +260,19 @@ function RoleChoice({
         </div>
       )}
       <p className="office-pane__note">{ROLE_SLOT_COPY[slot].grants}</p>
-      <SearchField
-        label={FIND_ROLE}
-        hideLabel
-        placeholder={FIND_ROLE}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
+      <ServerList
+        what="role"
+        label={label}
+        none={blank}
+        rows={[...base.ids.filter(gone), ...roles.map((role) => role.id)].map(
+          (id) => ({ id, name: name(id), closed: gone(id) }),
+        )}
+        value={selected}
+        multi={multi}
+        limit={limit}
+        busy={busy}
+        onChange={pick}
       />
-      {visible.length ? (
-        <fieldset className="office-roles__choices" aria-label={label}>
-          {visible.map((id) => {
-            const checked = id ? selected.includes(id) : !selected.length;
-            return (
-              <label key={id}>
-                <input
-                  type={multi ? "checkbox" : "radio"}
-                  name="office-role"
-                  checked={checked}
-                  disabled={
-                    busy ||
-                    (!checked &&
-                      ((!!id && gone(id)) ||
-                        (multi && selected.length >= limit)))
-                  }
-                  onChange={(event) =>
-                    pick(
-                      multi
-                        ? event.target.checked
-                          ? [...selected, id]
-                          : selected.filter((other) => other !== id)
-                        : id
-                          ? [id]
-                          : [],
-                    )
-                  }
-                />
-                <span>{id ? name(id) : blank}</span>
-              </label>
-            );
-          })}
-        </fieldset>
-      ) : (
-        <Empty
-          action={<Button onClick={() => setQuery("")}>Clear search</Button>}
-        >
-          No matching roles
-        </Empty>
-      )}
     </OfficePane>
   );
 }

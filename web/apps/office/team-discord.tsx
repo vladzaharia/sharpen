@@ -1,13 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { SearchField } from "../../../packages/ui/src";
 import {
   CHECK_AGAIN,
   CHECK_AGAIN_FAILED,
   cantRing,
   couldntLoad,
-  FIND_CHANNEL,
-  FIND_ROLE,
   FORUM_KIND,
   FORUM_POSTS,
   readsToo,
@@ -16,18 +13,11 @@ import {
 import type { Team } from "../../../src/profiles";
 import { type ChannelChoice, type Teams, workspaceKey } from "../../client";
 import { useRosterDenial } from "../../office-roster";
+import { ServerList } from "../../shell/pick-server";
 import { Styles } from "../../shell/styles";
 import { type Link, plural, roleGone } from "../../team-badges";
 import { channelName, reasons, roleName } from "../../team-links";
-import {
-  Button,
-  ConfirmDialog,
-  Empty,
-  Failure,
-  Notice,
-  StatusBadge,
-  toast,
-} from "../../ui";
+import { Button, ConfirmDialog, Empty, Failure, Notice, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
 import { OfficePane } from "./parts/office-pane";
@@ -89,39 +79,6 @@ function Conflict({
   );
 }
 
-function Search({
-  what,
-  query,
-  onChange,
-  none,
-}: {
-  what: "roles" | "channels";
-  query: string;
-  onChange: (value: string) => void;
-  none: boolean;
-}) {
-  return (
-    <>
-      <SearchField
-        label={what === "roles" ? FIND_ROLE : FIND_CHANNEL}
-        hideLabel
-        placeholder={what === "roles" ? FIND_ROLE : FIND_CHANNEL}
-        value={query}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      {none && (
-        <Empty
-          action={
-            query && <Button onClick={() => onChange("")}>Clear search</Button>
-          }
-        >
-          {query ? `No matching ${what}` : `No ${what}`}
-        </Empty>
-      )}
-    </>
-  );
-}
-
 const differs = (a: readonly string[], b: readonly string[]) =>
   a.length !== b.length || a.some((id) => !b.includes(id));
 
@@ -152,7 +109,6 @@ export function TeamRoles({
   );
   const [chosen, setChosen] = useState<string[]>(opened);
   const [dropped, setDropped] = useState(false);
-  const [query, setQuery] = useState("");
   const [review, setReview] = useState<"clear" | "move">();
   const { write, run } = useLinkWrite(data.csrf, onClose);
   const { guild } = useWorkspace();
@@ -181,11 +137,7 @@ export function TeamRoles({
   const order = (id: string) =>
     current.includes(id) ? 0 : suggested.has(id) ? 1 : holderOf(id) ? 3 : 2;
   const options = data.roles
-    .filter(
-      (role) =>
-        !data.rankRoleIds.includes(role.id) &&
-        role.name.toLowerCase().includes(query.trim().toLowerCase()),
-    )
+    .filter((role) => !data.rankRoleIds.includes(role.id))
     .sort((a, b) => order(a.id) - order(b.id) || a.name.localeCompare(b.name));
   const names = (ids: readonly string[]) =>
     ids.map((id) => `@${roleName(data, id) || "Deleted role"}`).join(", ");
@@ -233,15 +185,9 @@ export function TeamRoles({
       }
       footer={
         <>
-          {link.roles.length > 0 ? (
-            <Button disabled={blocked} onClick={() => setReview("clear")}>
-              Clear
-            </Button>
-          ) : (
-            <Button onClick={onClose} disabled={busy}>
-              Cancel
-            </Button>
-          )}
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
           <Button
             variant="primary"
             aria-busy={busy}
@@ -285,14 +231,18 @@ export function TeamRoles({
           </Button>
         </div>
       )}
-      <Search
-        what="roles"
-        query={query}
-        onChange={setQuery}
-        none={!options.length}
-      />
-      <ul className="office-team-discord__rows" aria-label="Roles">
-        {options.map((role) => {
+      <ServerList
+        what="role"
+        label="Roles"
+        none="None"
+        value={chosen}
+        multi
+        busy={busy}
+        onChange={(ids) => {
+          write.reset();
+          setChosen(ids);
+        }}
+        rows={options.map((role) => {
           const evidence = suggested.get(role.id);
           const meta = [
             current.includes(role.id) && "Current",
@@ -302,76 +252,60 @@ export function TeamRoles({
             .filter(Boolean)
             .join(" · ");
           const silent = !role.rings && chosen.includes(role.id);
-          return (
-            <li key={role.id}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={chosen.includes(role.id)}
-                  disabled={busy}
-                  onChange={(event) => {
-                    write.reset();
-                    setChosen(
-                      event.target.checked
-                        ? [...chosen, role.id]
-                        : chosen.filter((id) => id !== role.id),
-                    );
-                  }}
-                />
-                <span
-                  className="office-team-discord__dot"
-                  style={role.color ? { background: role.color } : undefined}
-                  aria-hidden
-                />
-                <span className="office-team-discord__who">
-                  <b>@{role.name}</b>
-                  {meta && <small>{meta}</small>}
-                  {silent && (
-                    <>
-                      <small className="office-team-discord__warn">
-                        {cantRing(role.name)}
-                      </small>
-                      <small>{ringFix(role.name)}</small>
-                    </>
-                  )}
-                </span>
-              </label>
-              {silent && (
-                <Button
-                  variant="quiet"
-                  disabled={checking}
-                  aria-busy={checking}
-                  onClick={() => void checkAgain()}
-                >
-                  {CHECK_AGAIN}
-                </Button>
-              )}
-              {evidence && (
-                <Button
-                  variant="quiet"
-                  disabled={busy}
-                  aria-label={`Dismiss @${role.name}`}
-                  onClick={() =>
-                    void run(
-                      {
-                        action: "team-suggestion-dismiss",
-                        kind: "team-role",
-                        teamId: team.id,
-                        targetRef: role.id,
-                      },
-                      "Suggestion dismissed.",
-                      () =>
-                        setChosen((ids) => ids.filter((id) => id !== role.id)),
-                    )
-                  }
-                >
-                  Dismiss
-                </Button>
-              )}
-            </li>
-          );
+          return {
+            id: role.id,
+            name: `@${role.name}`,
+            color: role.color,
+            meta,
+            warn: silent && (
+              <>
+                <small className="shell-pick__warn">
+                  {cantRing(role.name)}
+                </small>
+                <small>{ringFix(role.name)}</small>
+              </>
+            ),
+            after: (silent || evidence) && (
+              <>
+                {silent && (
+                  <Button
+                    variant="quiet"
+                    disabled={checking}
+                    aria-busy={checking}
+                    onClick={() => void checkAgain()}
+                  >
+                    {CHECK_AGAIN}
+                  </Button>
+                )}
+                {evidence && (
+                  <Button
+                    variant="quiet"
+                    disabled={busy}
+                    aria-label={`Dismiss @${role.name}`}
+                    onClick={() =>
+                      void run(
+                        {
+                          action: "team-suggestion-dismiss",
+                          kind: "team-role",
+                          teamId: team.id,
+                          targetRef: role.id,
+                        },
+                        "Suggestion dismissed.",
+                        () =>
+                          setChosen((ids) =>
+                            ids.filter((id) => id !== role.id),
+                          ),
+                      )
+                    }
+                  >
+                    Dismiss
+                  </Button>
+                )}
+              </>
+            ),
+          };
         })}
-      </ul>
+      />
       {review && !stale && (
         <ConfirmDialog
           title={
@@ -452,7 +386,6 @@ export function TeamChannel({
   const stale = expected !== link.stamp;
   const [opened] = useState(preselect ?? link.channelId ?? "");
   const [chosen, setChosen] = useState(opened);
-  const [query, setQuery] = useState("");
   const [confirming, setConfirming] = useState<"clear" | "move">();
   const { write, run } = useLinkWrite(data.csrf, onClose);
   const suggested = new Map(
@@ -475,11 +408,9 @@ export function TeamChannel({
         : holder(channel.id)
           ? 3
           : 2;
-  const options = channels
-    .filter((channel) =>
-      channel.name.toLowerCase().includes(query.trim().toLowerCase()),
-    )
-    .sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
+  const options = [...channels].sort(
+    (a, b) => order(a) - order(b) || a.name.localeCompare(b.name),
+  );
   const selected = channels.find((channel) => channel.id === chosen);
   const other = chosen ? holderTeam(chosen) : undefined;
   const busy = write.isPending;
@@ -496,6 +427,7 @@ export function TeamChannel({
   const original = link.channelId && channelName(data, link.channelId);
   const current = original ? `#${original}` : "";
   const gone = !!data.channels && !!link.channelId && !original;
+  const clears = !chosen && !!link.channelId;
   const valid = !!selected && chosen !== link.channelId;
   const update = (value: string) => {
     setExpected(link.stamp);
@@ -515,7 +447,9 @@ export function TeamChannel({
         .filter(Boolean),
     );
   const save = () => {
-    if (other || link.posts || selected?.state !== "ok") setConfirming("move");
+    if (clears) setConfirming("clear");
+    else if (other || link.posts || selected?.state !== "ok")
+      setConfirming("move");
     else void run({ ...base, channelId: chosen, move: false }, posts);
   };
   const clearing = confirming === "clear";
@@ -529,22 +463,13 @@ export function TeamChannel({
       refusal={!stale && !confirming && write.error?.message}
       footer={
         <>
-          {link.channelId ? (
-            <Button
-              disabled={busy || stale || !data.channels}
-              onClick={() => setConfirming("clear")}
-            >
-              Clear
-            </Button>
-          ) : (
-            <Button onClick={onClose} disabled={busy}>
-              Cancel
-            </Button>
-          )}
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
           <Button
             variant="primary"
             aria-busy={busy}
-            disabled={busy || stale || !valid}
+            disabled={busy || stale || !data.channels || !(valid || clears)}
             onClick={save}
           >
             {other ? "Move channel" : "Save"}
@@ -576,14 +501,17 @@ export function TeamChannel({
               </Notice>
             </div>
           )}
-          <Search
-            what="channels"
-            query={query}
-            onChange={setQuery}
-            none={!options.length}
-          />
-          <ul className="office-team-discord__rows" aria-label="Channels">
-            {options.map((channel) => {
+          <ServerList
+            what="channel"
+            label="Channels"
+            none="None"
+            value={chosen ? [chosen] : []}
+            busy={busy}
+            onChange={([id = ""]) => {
+              write.reset();
+              setChosen(id);
+            }}
+            rows={options.map((channel) => {
               const why = reasonsOf(channel);
               const meta = [
                 link.channelId === channel.id && "Current",
@@ -594,59 +522,52 @@ export function TeamChannel({
               ]
                 .filter(Boolean)
                 .join(" · ");
-              return (
-                <li key={channel.id}>
-                  <label>
-                    <input
-                      type="radio"
-                      name="team-channel"
-                      checked={chosen === channel.id}
-                      disabled={busy}
-                      onChange={() => {
-                        write.reset();
-                        setChosen(channel.id);
-                      }}
-                    />
-                    <span className="office-team-discord__who">
-                      <b>#{channel.name}</b>
-                      {meta && <small>{meta}</small>}
-                      {chosen === channel.id && readers && (
-                        <small className="office-team-discord__warn">
-                          {readers}
-                        </small>
-                      )}
-                    </span>
-                    {channel.state === "public" ? (
-                      <StatusBadge status="public" />
-                    ) : channel.state === "no-access" ? (
-                      <StatusBadge status="no-access" />
-                    ) : null}
-                  </label>
-                  {suggested.has(channel.id) && (
-                    <Button
-                      variant="quiet"
-                      disabled={busy}
-                      aria-label={`Dismiss #${channel.name}`}
-                      onClick={() =>
-                        void run(
-                          {
-                            action: "team-suggestion-dismiss",
-                            kind: "team-channel",
-                            teamId: team.id,
-                            targetRef: channel.id,
-                          },
-                          "Suggestion dismissed.",
-                          () => {},
-                        )
-                      }
-                    >
-                      Dismiss
-                    </Button>
-                  )}
-                </li>
-              );
+              return {
+                id: channel.id,
+                name: `#${channel.name}`,
+                meta,
+                warn: (
+                  <>
+                    {channel.state !== "ok" && (
+                      <small
+                        className={
+                          channel.state === "no-access"
+                            ? "shell-pick__no"
+                            : undefined
+                        }
+                      >
+                        {channel.state === "public" ? "Public" : "No access"}
+                      </small>
+                    )}
+                    {chosen === channel.id && readers && (
+                      <small className="shell-pick__warn">{readers}</small>
+                    )}
+                  </>
+                ),
+                after: suggested.has(channel.id) && (
+                  <Button
+                    variant="quiet"
+                    disabled={busy}
+                    aria-label={`Dismiss #${channel.name}`}
+                    onClick={() =>
+                      void run(
+                        {
+                          action: "team-suggestion-dismiss",
+                          kind: "team-channel",
+                          teamId: team.id,
+                          targetRef: channel.id,
+                        },
+                        "Suggestion dismissed.",
+                        () => {},
+                      )
+                    }
+                  >
+                    Dismiss
+                  </Button>
+                ),
+              };
             })}
-          </ul>
+          />
         </>
       ) : (
         <Failure error={couldntLoad("channels")} retry={retry} />
