@@ -130,7 +130,8 @@ export type Play = {
   seen: number;
 };
 /**
- * What was counted for each of our shifts and, as shift 0, for our team.
+ * What was counted for each shift and for the team. As the job sends it, shift 0 is side a and shift -1 side b, for it
+ * does not know which is ours. As it is stored, only our shifts are left and shift 0 is our team.
  * Period 0: not known. A key is a place in `keys`. No share and no average.
  */
 export type Tally = {
@@ -399,9 +400,13 @@ export function validHead(v: unknown): v is Head {
   );
 }
 
+/** The tally is for the figures made here. Nobody gets it as a file, or is told of it. */
+export const isSent = (name: unknown): name is Exclude<PartName, "tally"> =>
+  isPart(name) && name !== "tally";
+
 export function sentHead(head: Head): SentHead {
   const { parts, prior: _, ...rest } = head;
-  const known = Object.entries(parts).filter(([name]) => isPart(name));
+  const known = Object.entries(parts).filter(([name]) => isSent(name));
   return {
     ...rest,
     parts: Object.fromEntries(
@@ -417,7 +422,7 @@ export function validSentHead(v: unknown): v is SentHead {
     Object.hasOwn(v.parts, "places") &&
     Object.entries(v.parts).every(
       ([name, one]) =>
-        isPart(name) &&
+        isSent(name) &&
         fields(one, "files") &&
         one.files === filesOf(name, seconds),
     )
@@ -715,7 +720,7 @@ const counted = (v: unknown[], keys: number) =>
   v.every((one) => {
     const [shift, period, key] = one as unknown[];
     return (
-      int(shift, 0, maxId) &&
+      int(shift, -1, maxId) &&
       int(period, 0, maxPeriods) &&
       int(key, 0, keys - 1)
     );
@@ -740,6 +745,11 @@ const tally = (v: unknown) =>
   ) &&
   counted(v.rows, v.keys.length) &&
   counted(v.bins, v.keys.length);
+
+/** What may be stored of it: nothing of a side that was not told apart. */
+export const isStoredTally = (v: unknown): v is Tally =>
+  tally(v) &&
+  [...(v as Tally).rows, ...(v as Tally).bins].every(([shift]) => shift >= 0);
 
 type Part = {
   /** One file a minute, or one for the game. */

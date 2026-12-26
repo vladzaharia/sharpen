@@ -2,11 +2,6 @@
   "version": 1,
   "sums": [
     {
-      "key": "live",
-      "top": "moments of live play",
-      "bottom": "moments of the film"
-    },
-    {
       "key": "spread",
       "top": "counts only: feet, one value a look",
       "bottom": "counts only"
@@ -159,19 +154,6 @@
   ],
   "stats": [
     {
-      "id": "live",
-      "name": "Live time",
-      "row": 204,
-      "kind": "count",
-      "sums": ["live"],
-      "unit": "moments",
-      "about": "team",
-      "least": 600,
-      "needs": ["clock"],
-      "limits": {},
-      "spread": 0.3
-    },
-    {
       "id": "spread",
       "name": "Five together",
       "row": 189,
@@ -183,7 +165,8 @@
       "needs": ["places"],
       "limits": {
         "fewest": 4,
-        "most": 5
+        "most": 5,
+        "margin_s": 15
       },
       "spread": 0.3,
       "steps": [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60]
@@ -200,7 +183,8 @@
       "needs": ["places"],
       "limits": {
         "fewest": 4,
-        "most": 5
+        "most": 5,
+        "margin_s": 15
       },
       "spread": 0.3,
       "steps": [
@@ -219,7 +203,8 @@
       "needs": ["places"],
       "limits": {
         "fewest": 5,
-        "most": 5
+        "most": 5,
+        "margin_s": 15
       },
       "spread": 0.3,
       "steps": [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75]
@@ -235,7 +220,8 @@
       "least": 600,
       "needs": ["places", "shifts", "clock"],
       "limits": {
-        "skaters": 5
+        "skaters": 5,
+        "margin_s": 15
       },
       "spread": 0.3
     },
@@ -289,7 +275,9 @@
       "about": "player",
       "least": 5,
       "needs": ["shifts"],
-      "limits": {},
+      "limits": {
+        "door_ft": 5
+      },
       "spread": 0.3,
       "steps": [
         0, 10, 20, 30, 40, 45, 50, 55, 60, 70, 80, 90, 105, 120, 150, 180
@@ -376,7 +364,8 @@
       "least": 300,
       "needs": ["places", "shifts", "clock"],
       "limits": {
-        "apart_ft": 10
+        "apart_ft": 10,
+        "margin_s": 15
       },
       "spread": 0.12
     },
@@ -391,7 +380,8 @@
       "least": 300,
       "needs": ["movement", "shifts", "clock"],
       "limits": {
-        "speed_ft_s": 3
+        "speed_ft_s": 3,
+        "margin_s": 15
       },
       "spread": 0.12
     },
@@ -407,7 +397,9 @@
       "needs": ["movement", "shifts", "clock"],
       "limits": {
         "after_s": 40,
-        "first_s": 30
+        "first_s": 30,
+        "margin_s": 15,
+        "door_ft": 5
       },
       "spread": 0.12
     },
@@ -421,7 +413,9 @@
       "about": "player",
       "least": 600,
       "needs": ["movement", "shifts", "clock"],
-      "limits": {},
+      "limits": {
+        "margin_s": 15
+      },
       "spread": 0.3
     },
     {
@@ -453,7 +447,8 @@
       "limits": {
         "speed_ft_s": 18,
         "held_s": 1,
-        "per_s": 600
+        "per_s": 600,
+        "margin_s": 15
       },
       "spread": 0.3
     },
@@ -470,7 +465,8 @@
       "limits": {
         "slow_ft_s": 3,
         "middle_ft_s": 10,
-        "fast_ft_s": 18
+        "fast_ft_s": 18,
+        "margin_s": 15
       },
       "spread": 0.12
     },
@@ -487,7 +483,9 @@
       "limits": {
         "after_s": 60,
         "first_s": 30,
-        "shifts": 5
+        "shifts": 5,
+        "margin_s": 15,
+        "door_ft": 5
       },
       "spread": 0.12
     },
@@ -503,7 +501,8 @@
       "needs": ["movement", "shifts", "clock"],
       "limits": {
         "period": 3,
-        "against": 1
+        "against": 1,
+        "margin_s": 15
       },
       "spread": 0.12
     },
@@ -517,7 +516,9 @@
       "about": "goalie",
       "least": 3000,
       "needs": ["movement", "shifts", "clock"],
-      "limits": {},
+      "limits": {
+        "margin_s": 15
+      },
       "spread": 0.3
     }
   ]

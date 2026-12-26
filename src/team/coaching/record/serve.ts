@@ -2,7 +2,7 @@ import { missing, privateHeaders } from "../../../replay-route";
 import { partFile, recordHead, recordPart } from "./feet";
 import {
   type Head,
-  isPart,
+  isSent,
   MINUTE,
   type MoveMinute,
   PARTS,
@@ -153,10 +153,10 @@ export async function recordResponse(
 ): Promise<Response> {
   const name = query.get("record");
   const minute = query.get("minute");
-  const byMinute = name === "numbers" || (isPart(name) && PARTS[name].minutes);
+  const byMinute = name === "numbers" || (isSent(name) && PARTS[name].minutes);
   if (
     !grant ||
-    !(name === "head" || name === "numbers" || isPart(name)) ||
+    !(name === "head" || name === "numbers" || isSent(name)) ||
     [...query.keys()].some(
       (k) => !words.includes(k) || query.getAll(k).length > 1,
     ) ||
