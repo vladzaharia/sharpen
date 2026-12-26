@@ -70,6 +70,7 @@ def build(
     closed: Collection[int] = (),
     blind: Sequence[tuple[float, float]] = (),
     check: Callable[[], None] = lambda: None,
+    colors: dict[int, str] | None = None,
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
@@ -78,7 +79,8 @@ def build(
 
     reads are every number reading, for the shifts, and are never written. closed
     are the paths of forgotten players: no number may reach them. blind are the
-    spans of film with no places. check raises when the time is used up.
+    spans of film with no places. check raises when the time is used up. colors are
+    the true hex of side colors by name, for drawing only.
     """
     of = dict(of)
     read = {"read": of.pop("read")} if "read" in of else {}
@@ -135,6 +137,10 @@ def build(
         "sides": {"a": sides["a"], "b": sides["b"]},
         "parts": parts,
     }
+    worn = colors or {}
+    kits = {k: worn[c] for k, c in head["sides"].items() if c in worn}
+    if kits:
+        head["kits"] = kits
     # Nothing is written that a reader would refuse.
     written = {k: {n: unpack(k, data, head) for n, data in enumerate(v)} for k, v in packed.items()}
     check_parts(written, head)

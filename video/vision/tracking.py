@@ -21,7 +21,8 @@ from .screen import Capture
 from .uprights import Uprights
 
 Observer = Callable[[int, float, list[list[int]], bool], None]
-Ended = Callable[[int, list[End]], None]
+# A source's ended paths, and its sides' true colors by name: sweaters at once, and hex.
+Ended = Callable[[int, list[End], dict[int, tuple[int, str]]], None]
 
 
 @dataclass(slots=True)
@@ -344,6 +345,6 @@ def scan(
         ends = replay.finish()
         if ended is not None:
             # Known only now: how every path stopped, and who may go on from it.
-            ended(source.index, ends)
+            ended(source.index, ends, replay.segment.kits.colors())
     if reading:
         reading.named()

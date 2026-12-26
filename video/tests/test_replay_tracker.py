@@ -10,7 +10,6 @@ from typing import Any
 from unittest.mock import Mock, patch
 
 import numpy as np
-
 from vision import contacts, garment, impressions, joins, panorama, tracking
 from vision import replay_tracker as replay
 from vision.contacts import Contact
@@ -22,8 +21,8 @@ from vision.media import Image, Source
 from vision.panorama import PANO_SIZE
 from vision.paths import ContactPoint, Path
 from vision.replay_tracker import ReplayTracker, Segment
-from vision.shirt import Vote
 from vision.shape import Shape
+from vision.shirt import Vote
 
 
 def point(
@@ -506,7 +505,7 @@ class TrackerTests(ReplayTests):
                 Mock(),
                 None,
                 self.observe,
-                ended=lambda index, ends: told.append((index, ends)),
+                ended=lambda index, ends, _: told.append((index, ends)),
             ):
                 self.assertEqual(told, [])
         self.assertEqual(len(self.events), 8)

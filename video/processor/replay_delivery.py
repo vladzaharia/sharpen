@@ -99,6 +99,7 @@ class OwnArchive:
         self.dest = dest
         # What the game's record is made from, and the record once made.
         self.hints: Hints = {}
+        self.colors: dict[int, tuple[int, str]] = {}
         self.heard: Heard = {}  # Number readings of the scan, in memory alone.
         self.reads: Reads = {}  # The same under the ids of the replay's maps.
         self.record: Record = {}

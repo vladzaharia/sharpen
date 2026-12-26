@@ -132,6 +132,7 @@ def write(
     hints: Hints,
     reads: Reads,
     until: float,
+    colors: dict[int, str] | None = None,
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
@@ -147,7 +148,9 @@ def write(
     try:
         rink, blind = _one_camera(index, sources, rinks)
         of = {**of, "map": f"{rink.sheet_id}.{rink.version}"}
-        head, numbers = build(index, dest, rink, of, hints, reads, blind=blind, check=check)
+        head, numbers = build(
+            index, dest, rink, of, hints, reads, blind=blind, check=check, colors=colors
+        )
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}
     except Exception as exc:  # noqa: BLE001 - the review is paid for, the replay stands
@@ -169,13 +172,14 @@ def record(
     hints: Hints,
     reads: Reads,
     until: float,
+    colors: dict[int, str] | None = None,
 ) -> Record:
     """Rink search and record together, stopped at until."""
     if index["seconds"] > MAX_FILM:
         return {"numbers": []}
     with times.span("record"):
         rinks = find_rinks(job, inputs, pano & set(sources), planes, until)
-        return write(index, sources, dest, rinks, of, hints, reads, until)
+        return write(index, sources, dest, rinks, of, hints, reads, until, colors)
 
 
 def record_path(status: Record, part: str, n: int) -> str | None:

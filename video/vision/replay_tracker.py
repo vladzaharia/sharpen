@@ -275,7 +275,8 @@ class Segment:
     frames: list[_Row] = field(default_factory=list)
     waiting: dict[ContactPoint, _Return] = field(default_factory=dict)
     first: int = 0
-    cloth: list[tuple[ContactPoint, Image]] = field(default_factory=list)
+    cloth: list[tuple[ContactPoint, Image, int]] = field(default_factory=list)
+    kits: sweater.Kits = field(default_factory=sweater.Kits)
     pending: list[_Overlay] = field(default_factory=list)
     confirmed: set[int] = field(default_factory=set)
     shown: dict[int, int] = field(default_factory=dict)
@@ -287,9 +288,9 @@ class Segment:
     settle: Callable[[], None] | None = None  # Reads that still wait are done first.
 
     def _shades(self) -> None:
-        # A five-second local ice baseline with no state across cuts.
-        codes = sweater.classify([grid for _, grid in self.cloth])
-        for (point, _), code in zip(self.cloth, codes, strict=True):
+        # A five-second local ice baseline; the film's two sweater colors carry on.
+        codes = self.kits.read([row[1] for row in self.cloth], [row[2] for row in self.cloth])
+        for (point, _, _), code in zip(self.cloth, codes, strict=True):
             point.color = code
         self.cloth.clear()
 
@@ -319,7 +320,9 @@ class Segment:
                     break
         self.frames.append(_Row(at, cut, points))
         if fabrics is not None:
-            self.cloth.extend((p, f) for p, f in zip(points, fabrics, strict=True) if p.strong)
+            self.cloth.extend(
+                (p, f, round(at * 10)) for p, f in zip(points, fabrics, strict=True) if p.strong
+            )
             if len(self.frames) % _ICE_BATCH == 0:
                 self._shades()
         if len(self.frames) == _BLOCK:

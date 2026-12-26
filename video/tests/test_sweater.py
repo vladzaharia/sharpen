@@ -9,10 +9,9 @@ from unittest.mock import patch
 
 import cv2 as cv
 import numpy as np
-
 from vision.detection import Player
 from vision.media import Image, Source
-from vision.sweater import Color, classify, measure, neutral_frame
+from vision.sweater import Color, Kits, classify, measure, neutral_frame
 from vision.tracking import Sample, _session_colors
 from vision.windows import Proposal
 
@@ -94,6 +93,27 @@ class Sweaters(unittest.TestCase):
         ice = np.full(3, 228, np.float32)
         self.assertEqual(measure(mixed, ice), 0)
         self.assertEqual(measure(pants, ice), 0)
+
+    def test_shaded_and_dull_cloth_keeps_purple_and_navy_apart_by_hue(self) -> None:
+        ice = np.full(3, 228, np.float32)
+        for color, code in (("39294f", Color.PURPLE), ("22304f", Color.NAVY)):
+            for gain in (0.85, 1.0):
+                self.assertEqual(measure(fabric(color), ice * gain), code, (color, gain))
+
+    def test_a_film_reads_two_true_colors_once_five_sweaters_of_each_showed_them(self) -> None:
+        looks = [fabric(c, gain=g) for c in ("74c3e9", "61428d") for g in (0.7, 0.85, 1.0)] * 4
+        # One look an instant never counts as five sweaters; twelve at once do.
+        for at_once, shown in ((1, set()), (12, {Color.LIGHT_BLUE, Color.PURPLE})):
+            kits = Kits()
+            moments = [i // at_once for i in range(48)]
+            codes = kits.read(looks * 2, moments)
+            self.assertEqual(set(codes), {Color.LIGHT_BLUE, Color.PURPLE})
+            self.assertEqual(set(kits.colors()), shown)
+        for code, true in ((Color.LIGHT_BLUE, "74c3e9"), (Color.PURPLE, "61428d")):
+            seen = bytes.fromhex(kits.colors()[code][1][1:])
+            # As drawn beside this ice; the folds take a little light.
+            for got, dyed in zip(seen, bytes.fromhex(true), strict=True):
+                self.assertLess(abs(got - dyed), 32)
 
     def test_review_session_samples_color_on_each_unobstructed_number_without_roster(
         self,
