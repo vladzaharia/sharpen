@@ -106,7 +106,7 @@ const map = (
   feet: number | null = null,
 ): ReplayTick[] =>
   Array.from({ length: 100 }, (_, i): ReplayTick => {
-    const spots = [1, 2, 8, 9, 11, 40].map((id): ReplaySpot => {
+    const spots = [1, 2, 7, 8, 9, 11, 40].map((id): ReplaySpot => {
       const [color, prior, next] = [id === 11 ? 6 : 1, +(i > 0), +(i < 99)];
       const x = 100 * (id % 9);
       return [
@@ -769,6 +769,41 @@ describe("A record at its public address", () => {
     expect(await seen(7, "gameday")).toEqual(start);
   });
 
+  it("gives nobody an opponent who was read in our sweater, and does not close ours for it", async () => {
+    const { ask, wear, as } = await setup();
+    await wear(9);
+    const seen = async (app: string) => {
+      const get = (name: string) => ask(`record=${name}`, full, "t", app);
+      const shifts = await unpacked<Shift[]>("shifts", get("shifts"));
+      return {
+        figures: (await json<SentHead>(get("head"))).figures,
+        movement: moving(await unpacked("movement", get("movement&minute=0"))),
+        shifts: shifts.map((s) => s.parts.map(([path]) => path)),
+        numbers: (await json<number[][]>(get("numbers&minute=0"))).map(
+          (r) => r[0],
+        ),
+      };
+    };
+    // Paths 4 and 11 are on their side.
+    const later: (typeof read)[number] = [11, 9, 1, 40, 94, 505, 590];
+    for (const [rows, all] of [
+      [[later], { figures: [], movement: {}, shifts: [], numbers: [] }],
+      [
+        [[2, 9, 1, 20, 94, 20, 300], [4, 9, 1, 90, 94, 110, 400], later],
+        {
+          ...{ figures: [2], movement: { 2: [27, 350] } },
+          ...{ shifts: [[2]], numbers: [2] },
+        },
+      ],
+    ] as [typeof read, object][]) {
+      await writeRows(rows);
+      as(member);
+      expect(await seen("player")).toEqual(all);
+      as(member, alternate);
+      expect(await seen("gameday")).toEqual(all);
+    }
+  });
+
   it("cuts movement, figures and today on the server, for this reader and anew at each request", async () => {
     const { ask, wear, as } = await setup();
     const top = async (app?: string) => {
@@ -1027,6 +1062,120 @@ describe("Feet and digits of today's replay", () => {
     };
     expect(await chart(9)).toEqual([6e6, 20e6]);
     expect(await chart(17)).toEqual([50e6, 59.8e6]);
+  });
+
+  // Path 11 is on their side, in 10 and once read as 9 in our color. Whose path 7 is nobody knows.
+  describe("with somebody on the other side", () => {
+    const theirs: typeof read = [
+      [2, 9, 1, 40, 94, 20, 300],
+      [11, 10, 6, 9, 92, 505, 530],
+      [11, 9, 1, 40, 94, 540, 590],
+      [7, 30, 1, 40, 94, 20, 300],
+    ];
+    /** All three of the older answers: the jumps, the digits on the map and who a sweater's chart follows. */
+    const answers = async (ask: Ask, app: string) => {
+      const get = <T>(query: string) => json<T>(ask(query, full, "t", app));
+      const digits = [];
+      for (const n of [0, 2])
+        for (const tick of await get<ReplayTick[]>(`part=${n}&map=1&tracks=1`))
+          for (const s of tick[4] ?? []) if (s[14]) digits.push([s[0], s[14]]);
+      const charts: Record<string, number[]> = {};
+      for (const [jersey, color] of [
+        [9, 1],
+        [30, 1],
+        [10, 6],
+      ]) {
+        const { rows } = await get<MotionPage>(
+          `motion=1&part=0&jersey=${jersey}&color=${color}`,
+        );
+        charts[`${jersey}/${color}`] = [...new Set(rows.map((r) => r[1]))];
+      }
+      return {
+        jumps: (await get<number[][]>("sightings=1")).map((s) => s.slice(1)),
+        digits: [...new Set(digits.map(String))].sort(),
+        charts,
+      };
+    };
+    const both = async ({ ask, as }: Awaited<ReturnType<typeof setup>>) => {
+      const player = await answers(ask, "player");
+      as(member, alternate);
+      expect(await answers(ask, "gameday")).toEqual(player);
+      as(member);
+      return player;
+    };
+
+    it("tells nobody their number in a film with a record", async () => {
+      const made = await setup();
+      await writeRows(theirs);
+      expect(await both(made)).toEqual({
+        // One in each of the two parts they are in.
+        jumps: [
+          [9, 1],
+          [9, 1],
+        ],
+        digits: ["2,9"],
+        charts: { "9/1": [2], "30/1": [], "10/6": [] },
+      });
+    });
+
+    it("tells no number while the sides or the rows of a record are missing", async () => {
+      const made = await setup();
+      await storeMaps({ 2: 9, 11: 10 });
+      await writeRows(theirs);
+      const none = {
+        ...{ jumps: [], digits: [] },
+        charts: { "9/1": [], "30/1": [], "10/6": [] },
+      };
+      await putPart("paths", [{ id: 1 }]);
+      expect(await both(made)).toEqual(none);
+      await storeRecord();
+      await db((sql) => sql.exec("DELETE FROM hone_path_films"));
+      expect(await both(made)).toEqual(none);
+    });
+
+    it("stays as it was in a film without a record, without a marked sweater", async () => {
+      const made = await setup({ record: false, rows: false });
+      await storeMaps({ 2: 9, 11: 10 });
+      const jumps = [
+        [1000, 9, 1],
+        [1000, 10, 6],
+      ];
+      await film().put(`${prefix}sightings.json`, JSON.stringify(jumps));
+      expect(await both(made)).toEqual({
+        jumps: [
+          [9, 1],
+          [10, 6],
+        ],
+        digits: ["11,10", "2,9"],
+        charts: { "9/1": [2], "30/1": [], "10/6": [11] },
+      });
+      await db((sql) =>
+        markForgotten(
+          sql,
+          { team_id: "t", film: full, number: 10, color: 6 },
+          0,
+        ),
+      );
+      expect(await both(made)).toEqual({
+        ...{ jumps: [[9, 1]], digits: ["2,9"] },
+        charts: { "9/1": [2], "30/1": [], "10/6": [] },
+      });
+    });
+
+    it("tells both sides where the team plays itself", async () => {
+      const made = await setup();
+      await db((sql) => {
+        sql.exec("UPDATE hone_jobs SET kind='scrimmage'");
+        sql.exec("UPDATE games SET kind='scrimmage'");
+      });
+      await writeRows(theirs);
+      const { jumps, ...told } = await both(made);
+      expect(told).toEqual({
+        digits: ["11,10", "11,9", "2,9", "7,30"],
+        charts: { "9/1": [2, 11], "30/1": [7], "10/6": [11] },
+      });
+      expect(jumps).toContainEqual([10, 6]);
+    });
   });
 
   it("before its rows shows an old map's digits, without those of somebody forgotten", async () => {

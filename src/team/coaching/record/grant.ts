@@ -6,6 +6,7 @@ import { printColor, printNumber, validColor } from "../replay-print";
 import { replayLocation } from "../replays";
 import type { CoachingActor } from "../view";
 import { type Carried, carry, him, type NumberRow } from "./carry";
+import type { Told } from "./feet";
 import { type Head, type PathRow, RATE, type Shift } from "./form";
 import type { GameRecord, Spot } from "./judge";
 import { filmOf, numbersOf } from "./numbers";
@@ -30,6 +31,8 @@ export type RecordGrant = {
   numbers: NumberRow[] | undefined;
   /** The sweaters nobody is told of in this film: forgotten, or left out by now. */
   marks: Mark[];
+  /** Against another team. Otherwise everybody in the film is one of ours. */
+  game: boolean;
   /** The sweaters of our own, the same for every viewer. */
   ours: Figures;
   figures: Figures;
@@ -69,6 +72,18 @@ function ownColor(sql: Sql, job: string) {
     : undefined;
 }
 
+/** Whether a film is a game against another team. */
+export function isGame(sql: Sql, id: string) {
+  if (!id.startsWith("game-")) return false;
+  const [row] = sql
+    .exec<{ kind: string }>(
+      "SELECT kind FROM hone_jobs WHERE id=?",
+      id.slice(5),
+    )
+    .toArray();
+  return row?.kind !== "scrimmage" && row?.kind !== "practice";
+}
+
 /**
  * Whose figures: staff see the whole team's, a player their own. Every sweater has the color noted for this recording:
  * by its number alone it could be somebody else's. In a game only our color is in here, for staff as well, and nothing
@@ -77,10 +92,7 @@ function ownColor(sql: Sql, job: string) {
  */
 function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
   const job = id.startsWith("game-") ? id.slice(5) : undefined;
-  const [row] = sql
-    .exec<{ kind: string }>("SELECT kind FROM hone_jobs WHERE id=?", job ?? "")
-    .toArray();
-  if (job && row?.kind !== "scrimmage" && row?.kind !== "practice") {
+  if (job && isGame(sql, id)) {
     const color = ownColor(sql, job);
     if (color === undefined) return [];
     if (a.staff) return [{ number: null, color }];
@@ -148,6 +160,7 @@ export function recordGrant(
     seconds: loc.seconds,
     numbers: numbersOf(sql, viewer.teamId, film),
     marks: hiddenIn(sql, viewer.teamId, film),
+    game: isGame(sql, id),
     ours: seal(figures(sql, { ...viewer, staff: true }, id)),
     figures: seal(figures(sql, viewer, id)),
     today: "all",
@@ -161,23 +174,64 @@ const among = (some: Figures, number: number | null, color: number | null) =>
   );
 
 /**
- * The rows anybody is told of, Captains too. Nothing about one opponent before version 3 of the privacy text is live:
- * only sweaters of our own, and in a game none on a path that is not known to be on our side.
+ * The numbers of a film against the sides its paths are on. In another color than its path's a number was misread: the
+ * row stays without a color, so it is nobody's, and nothing is carried over it.
  */
-export function ourRows(
-  { ours, numbers }: Pick<RecordGrant, "ours" | "numbers">,
+function sided(
+  { game, numbers }: Pick<RecordGrant, "game" | "numbers">,
+  sides: Head["sides"],
+  paths: readonly PathRow[],
+) {
+  const on = new Map(
+    paths.map(([path, , , side]) => [path, side && sides[side]]),
+  );
+  const against = (path: number, color: number) =>
+    (on.get(path) ?? color) !== color;
+  return {
+    rows: (numbers ?? []).map(
+      (row): NumberRow =>
+        row[2] !== null && against(row[0], row[2])
+          ? (row.with(2, null) as NumberRow)
+          : row,
+    ),
+    against,
+    /** Whether a path can be somebody in this color. In a game not while its side is not known. */
+    fits: (path: number, color: number) =>
+      game ? on.get(path) === color : !against(path, color),
+  };
+}
+
+/** The numbers of both sides, each on a path of its own side. */
+export function sidedRows(
+  film: Pick<RecordGrant, "game" | "numbers">,
   sides: Head["sides"],
   paths: readonly PathRow[],
 ): NumberRow[] {
-  const on = new Map(paths.map((row) => [row[0], row[3]]));
-  const game = open(ours).some((s) => s.number === null);
-  return (numbers ?? []).filter(([path, number, color]) => {
-    const side = on.get(path);
-    return (
-      among(ours, number, color) && (!game || (!!side && sides[side] === color))
-    );
-  });
+  const { rows, fits } = sided(film, sides, paths);
+  return rows.filter(([path, , color]) => color !== null && fits(path, color));
 }
+
+/**
+ * The rows anybody is told of, Captains too. Nothing about one opponent before version 3 of the privacy text is live:
+ * only sweaters of our own, and in a game none on a path that is not known to be on our side.
+ */
+export const ourRows = (
+  grant: Pick<RecordGrant, "game" | "ours" | "numbers">,
+  sides: Head["sides"],
+  paths: readonly PathRow[],
+): NumberRow[] =>
+  sidedRows(grant, sides, paths).filter(([, number, color]) =>
+    among(grant.ours, number, color),
+  );
+
+/** The same for the map, the jumps and one sweater's chart. Where the team plays itself they tell every number. */
+export const toldBy = (grant: RecordGrant): Told => ({
+  rows: grant.numbers,
+  marks: grant.marks,
+  bySide: grant.game
+    ? (sides, paths) => ourRows(grant, sides, paths)
+    : undefined,
+});
 
 /** Somebody in a sweater: what is theirs, a whole shift or a stretch of a path, and from when to when they are on the ice. */
 type Wearer = {
@@ -200,7 +254,6 @@ function wearersOf(
   for (const shift of shifts)
     for (const [path, first, last] of shift.parts)
       on.set(path, [...(on.get(path) ?? []), [shift, first, last]]);
-  for (const parts of on.values()) parts.sort((a, b) => a[1] - b[1]);
   const read = new Map<number, NumberRow[]>();
   for (const row of rows) read.set(row[0], [...(read.get(row[0]) ?? []), row]);
   /** The same person is on the ice for the whole shift, up to where somebody else's number is read in it. */
@@ -233,10 +286,12 @@ function wearersOf(
           ...(shift ? present(shift, row) : { on: from, off: to }),
         });
     };
-    let from = first;
-    for (const [shift, a, b] of on.get(path) ?? []) {
-      if (b < first || last < a) continue;
-      add(null, from, a - 1);
+    const parts = (on.get(path) ?? []).filter(
+      ([, a, b]) => a <= last && first <= b,
+    );
+    // Past its shift's part a row is not a second person.
+    if (!parts.length) add(null, first, last);
+    for (const [shift, a, b] of parts)
       if (said.whole(shift.id) === null)
         add(shift, Math.max(a, first), Math.min(b, last));
       else if (!worn.some((w) => w.shift === shift.id && w.path === null))
@@ -245,9 +300,6 @@ function wearersOf(
           ...{ first: shift.on, last: shift.off },
           ...{ on: shift.on, off: shift.off },
         });
-      from = b + 1;
-    }
-    add(null, from, last);
   }
   return [...all.values()];
 }
@@ -287,14 +339,32 @@ export type Readers = {
 
 /** The one way from a grant to somebody's figures. Throws on numbers that do not fit the record. */
 export function figuresOf(
-  grant: Pick<RecordGrant, "numbers" | "figures" | "today">,
+  grant: Pick<RecordGrant, "game" | "numbers" | "figures" | "today">,
   record: GameRecord,
   shifts: readonly Shift[],
+  sides: Head["sides"],
+  ends: readonly PathRow[],
 ): Readers {
-  const rows = grant.numbers ?? [];
+  const { rows, against, fits } = sided(grant, sides, ends);
   const said = carry(record, shifts, rows);
   const all = wearersOf(said, shifts, rows);
   const out = twoAtOnce(all);
+  const parts = new Map(shifts.map((s) => [s.id, s.parts]));
+  // A whole shift is somebody's in this color if none of its paths is the other side's and one it was read on is theirs.
+  const possible = ({ shift, path }: Wearer, color: number) => {
+    if (path !== null) return fits(path, color);
+    const some = parts.get(shift ?? 0) ?? [];
+    return (
+      !some.some(([id]) => against(id, color)) &&
+      rows.some(
+        (r) =>
+          fits(r[0], color) &&
+          some.some(([id, a, b]) => id === r[0] && a <= r[6] && r[5] <= b),
+      )
+    );
+  };
+  for (const { color, worn } of all)
+    for (const w of worn) if (!possible(w, color)) out.add(w);
   const wholes = new Set<number | null>();
   const stretches = new Map<number, Wearer[]>();
   for (const w of all.flatMap((some) => some.worn))

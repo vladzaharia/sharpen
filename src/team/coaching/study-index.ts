@@ -8,6 +8,7 @@ import {
   parseObservations,
 } from "./observations";
 import { mapReader, type Told } from "./record/feet";
+import { isGame, sidedRows } from "./record/grant";
 import { filmOf, numbersOf } from "./record/numbers";
 import {
   manifestBytes,
@@ -69,12 +70,18 @@ export type StudyLessons = {
 };
 const batch = 8;
 
-/** The numbers a study counts. Whoever is left out by now is left out again where it is read. */
-function toldOf(sql: Sql, team: string, prefix: string): Told {
+/**
+ * The numbers a study counts, of both sides: its charts and the choice of our color need them. Whoever is left out by
+ * now is left out again where it is read.
+ */
+function toldOf(sql: Sql, team: string, source: string, prefix: string): Told {
   const film = filmOf(prefix);
+  const numbers = numbersOf(sql, team, film);
+  const game = isGame(sql, source);
   return {
-    rows: numbersOf(sql, team, film),
+    rows: numbers,
     marks: forgottenIn(sql, team, film),
+    bySide: (sides, paths) => sidedRows({ game, numbers }, sides, paths),
   };
 }
 
@@ -344,7 +351,7 @@ export async function drainStudies(
             live,
             () => clock() >= nowMs + 5000,
             snapshot,
-            toldOf(sql, check.team_id, loc.prefix),
+            toldOf(sql, check.team_id, check.source, loc.prefix),
             chartCoverage(sql, check.team_id, check.source),
           );
           if (!result || !live()) return;
@@ -480,7 +487,7 @@ export async function drainStudies(
       live,
       () => clock() >= nowMs + 5000,
       snapshot,
-      toldOf(sql, work.team_id, loc.prefix),
+      toldOf(sql, work.team_id, work.source, loc.prefix),
       chartCoverage(sql, work.team_id, work.source),
     );
     if (!result || !live()) return;

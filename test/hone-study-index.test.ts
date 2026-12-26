@@ -2102,37 +2102,43 @@ describe("Feet and digits of a study", () => {
   const looks = (
     digits: (number | null)[],
     feet: number | null,
+    paths: number[],
   ): ReplayTick[] =>
     Array.from({ length: 100 }, (_, i): ReplayTick => {
       const [prior, next] = [+(i > 0), +(i < 99)];
-      const spots = [1, 2].map(
-        (id): ReplaySpot => [
-          ...([id, 500 * id, 700, 40, 60, feet, feet, 2, 1] as const),
-          ...([prior, 0, 0, prior, next, digits[id - 1] ?? null] as const),
+      const spots = paths.map(
+        (id, n): ReplaySpot => [
+          ...([id, 500 * n, 700, 40, 60, feet, feet, 2, 1] as const),
+          ...([prior, 0, 0, prior, next, digits[n] ?? null] as const),
         ],
       );
       return [0, 18, 56, 90, spots];
     });
-  async function keepFilm(digits: (number | null)[], feet: number | null) {
+  async function keepFilm(
+    digits: (number | null)[],
+    feet: number | null,
+    paths = [1, 2],
+  ) {
     await db(({ sql }) => insertJob(sql, index));
     await put(`${own}index.json`, index);
     for (const n of index.parts.keys())
-      await put(`${own}${n}.json`, looks(digits, feet));
+      await put(`${own}${n}.json`, looks(digits, feet, paths));
   }
   async function storeRecord() {
     await put(headKey(own), drawn);
-    for (const [n, gz] of Object.entries(madeUp.files.places)) {
-      const { make, files } = drawn.parts.places ?? { make: "", files: 0 };
-      await film().put(recordKey(own, "places", make, +n, files), raw(gz));
-    }
+    for (const name of ["places", "paths"] as const)
+      for (const [n, gz] of Object.entries(madeUp.files[name])) {
+        const { make, files } = drawn.parts[name] ?? { make: "", files: 0 };
+        await film().put(recordKey(own, name, make, +n, files), raw(gz));
+      }
   }
-  async function storeRows() {
+  async function storeRows(rows = read) {
     const record = {
       paths: (await part("paths")) as PathRow[],
       shifts: (await part("shifts")) as Shift[],
     };
     await db(({ sql }) =>
-      expect(writeNumbers(sql, "t", "game-job", read, record)).toBe(true),
+      expect(writeNumbers(sql, "t", "game-job", rows, record)).toBe(true),
     );
   }
   async function counted() {
@@ -2174,12 +2180,23 @@ describe("Feet and digits of a study", () => {
     expect(await counted()).toEqual([{ 10: 59.4 }, []]);
   });
 
-  it("are an old map's own feet, and the rows' digits as soon as they are there", async () => {
+  it("are none while the record of its rows is missing", async () => {
     await keepFilm([9, 10], 100);
     await storeRows();
-    expect(await counted()).toEqual([
-      { 9: 13.8, 10: 27.8, 17: 9.8 },
-      [[9, 10, 13.8]],
+    expect(await counted()).toEqual([{}, []]);
+  });
+
+  // Both paths are on our side. The other side's own numbers stay, for the choice of our color.
+  it.each([
+    ["not in the color of the other side", 2, 6, {}],
+    ["in the color of their side", 3, 6, { 10: 27.8 }],
+  ])("are those of a path %s", async (_, path, color, theirs) => {
+    await keepFilm([null, null], null, [1, path]);
+    await storeRecord();
+    await storeRows([
+      ...read.filter((r) => r[0] === 1),
+      [path, 10, color, 40, 94, 20, 300],
     ]);
+    expect((await counted())[0]).toEqual({ 9: 13.8, 17: 9.8, ...theirs });
   });
 });

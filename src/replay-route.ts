@@ -1,6 +1,15 @@
 import { marked } from "./team/coaching/forgotten";
-import { mapReader, sightingsOf } from "./team/coaching/record/feet";
-import { type RecordGrant, todayFor } from "./team/coaching/record/grant";
+import {
+  mapReader,
+  recordHead,
+  sightingsOf,
+  toldRows,
+} from "./team/coaching/record/feet";
+import {
+  type RecordGrant,
+  todayFor,
+  toldBy,
+} from "./team/coaching/record/grant";
 import {
   manifestBytes,
   movieBytes,
@@ -224,13 +233,9 @@ export async function replayResponse(
   };
   if (!index.parts.length || !coversRequired(index.parts, loc.required))
     return missing();
-  const read = mapReader(
-    bucket,
-    prefix,
-    grant
-      ? { rows: grant.numbers, marks: grant.marks }
-      : { rows: [], marks: [] },
-    (key, limit) => metadata(bucket, key, limit),
+  const told = grant ? toldBy(grant) : { rows: [], marks: [] };
+  const read = mapReader(bucket, prefix, told, (key, limit) =>
+    metadata(bucket, key, limit),
   );
   if (motion) {
     const page = await movement(
@@ -265,9 +270,10 @@ export async function replayResponse(
   }
   if (sightings) {
     if (!index.lens || !grant) return missing();
-    const { numbers, marks } = grant;
-    if (numbers)
-      return Response.json(sightingsOf(numbers, manifest.parts), {
+    const head = await recordHead(bucket, prefix);
+    const rows = await toldRows(bucket, prefix, told, head);
+    if (rows)
+      return Response.json(sightingsOf(rows, manifest.parts), {
         headers: privateHeaders,
       });
     const list = await metadata(
@@ -277,7 +283,9 @@ export async function replayResponse(
     );
     return Response.json(
       validSightings(list, manifest)
-        ? list.filter(([, jersey, color]) => !marked(marks, jersey, color ?? 0))
+        ? list.filter(
+            ([, jersey, color]) => !marked(told.marks, jersey, color ?? 0),
+          )
         : [],
       { headers: privateHeaders },
     );

@@ -15,6 +15,7 @@ import {
   headKey,
   MINUTE,
   type PartName,
+  type PathRow,
   partBytes,
   RATE,
   readHead,
@@ -176,7 +177,27 @@ export function sightingsOf(
 }
 
 /** What may be told of the sweaters in a film. */
-export type Told = { rows: readonly NumberRow[] | undefined; marks: Mark[] };
+export type Told = {
+  rows: readonly NumberRow[] | undefined;
+  marks: Mark[];
+  /** Which of its rows, by the side each path is on. Nothing: all of them. */
+  bySide?: (sides: Head["sides"], paths: readonly PathRow[]) => NumberRow[];
+};
+
+/**
+ * The rows to tell. None while a film has a record or rows but not the sides of its paths: nobody can say whose a number
+ * is then. Nothing: a film without a record, told as its map says.
+ */
+export async function toldRows(
+  bucket: Bucket,
+  prefix: string,
+  { rows, bySide }: Told,
+  head: Head | undefined,
+): Promise<readonly NumberRow[] | undefined> {
+  if (!bySide || (!rows && !head)) return rows;
+  const paths = head && (await recordPart(bucket, prefix, head, "paths"));
+  return head && paths ? bySide(head.sides, paths as PathRow[]) : [];
+}
 
 /**
  * The maps of one replay: checked, with their feet from its record and their digits from its rows. A film without a
@@ -185,17 +206,19 @@ export type Told = { rows: readonly NumberRow[] | undefined; marks: Mark[] };
 export function mapReader(
   bucket: Bucket,
   prefix: string,
-  { rows, marks }: Told,
+  told: Told,
   read: (key: string, limit: number) => Promise<unknown>,
 ): (part: ReplayPart) => Promise<ReplayTick[] | undefined> {
   let head: Promise<Head | undefined> | undefined;
+  let rows: ReturnType<typeof toldRows> | undefined;
   const minutes = new Map<number, Promise<unknown>>();
   return async (part) => {
     const ticks = await read(`${prefix}${part.index}.json`, mapBytes);
     if (!validReplayMap(ticks, part)) return;
-    fillNumbers(ticks, part.start, rows, marks);
     head ??= recordHead(bucket, prefix);
     const found = await head;
+    rows ??= toldRows(bucket, prefix, told, found);
+    fillNumbers(ticks, part.start, await rows, told.marks);
     if (!found) return ticks;
     const places: Record<number, unknown> = {};
     for (const [i, tick] of ticks.entries()) {

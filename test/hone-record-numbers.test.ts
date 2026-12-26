@@ -145,9 +145,12 @@ const granted = (
   staff = false,
   id = "game-first",
 ) => recordGrant(sql, viewer(who, staff), id) as RecordGrant;
+const readers = (grant: RecordGrant, { record, shifts, paths }: Drawn) =>
+  figuresOf(grant, record, shifts, head.sides, paths);
 /** The moments of each shift that count for a viewer: the first, the last and how many. */
-function counted(grant: RecordGrant, { record, shifts }: Drawn) {
-  const { figure } = figuresOf(grant, record, shifts);
+function counted(grant: RecordGrant, drawn: Drawn) {
+  const { shifts } = drawn;
+  const { figure } = readers(grant, drawn);
   const out: Record<number, [first: number, last: number, many: number]> = {};
   for (const { id } of shifts)
     for (let m = 0; m < head.seconds * 10; m++)
@@ -566,11 +569,7 @@ describe("whose figures", () => {
   it("are nobody's while two wear the same, however often either was read", async () => {
     const drawn = await seed();
     await db((sql) => {
-      const { theirs, players } = figuresOf(
-        granted(sql, "t-d"),
-        drawn.record,
-        drawn.shifts,
-      );
+      const { theirs, players } = readers(granted(sql, "t-d"), drawn);
       expect([theirs(2, 13), theirs(10, 13), players]).toEqual([
         ...[false, false],
         [],
@@ -1492,14 +1491,17 @@ describe("the table", () => {
 
 describe("the same player over shifts", () => {
   it("joins a number in our color, and nobody who is on the ice twice", async () => {
-    const { record, shifts } = await seed();
+    const drawn = await seed();
+    const { shifts } = drawn;
+    const on = (path: number, side: PathRow[3], paths = drawn.paths) =>
+      paths.map((p) => (p[0] === path ? (p.with(3, side) as PathRow) : p));
     await db((sql) => {
       const groups = (
         rows: NumberRow[],
-        all = shifts,
+        film: Partial<Drawn> = {},
         grant = granted(sql, null, true),
       ) =>
-        figuresOf({ ...grant, numbers: rows }, record, all)
+        readers({ ...grant, numbers: rows }, { ...drawn, ...film })
           .players.map((ids) => [...ids].sort())
           .sort();
       // 10 is on the ice twice at 12.5. 10 on one side is not 10 on the other, whom nobody joins. 9 and 17 share shift 1.
@@ -1509,31 +1511,136 @@ describe("the same player over shifts", () => {
       const blue = once.map((r) =>
         r[0] === 11 ? (r.with(2, 1) as NumberRow) : r,
       );
-      expect(groups(blue)).toContainEqual([2, 9]);
-      expect(groups(blue, shifts, granted(sql, "t-d"))).toEqual([[2, 9]]);
-      expect(groups(blue, shifts, granted(sql, "t-c"))).toEqual([[8]]);
-      // Somebody else in 10 at the same time, on either side: neither keeps it, however often it was read.
+      // Read in our color on a path of theirs it is still somebody else.
+      expect(groups(blue)).toEqual([[2], [5], [8]]);
+      const paths = on(11, "a");
+      expect(groups(blue, { paths })).toContainEqual([2, 9]);
+      expect(groups(blue, { paths }, granted(sql, "t-d"))).toEqual([[2, 9]]);
+      expect(groups(blue, { paths }, granted(sql, "t-c"))).toEqual([[8]]);
+      // Somebody else in 10 at the same time: neither keeps it, however often it was read. One of theirs takes nothing.
       const twice: NumberRow[] = [
         ...blue.filter((r) => r[0] !== 4),
         [4, 10, 1, 50, 94, 110, 400],
       ];
-      const side = shifts.map((s) => (s.id === 4 ? { ...s, side: "a" } : s));
-      for (const some of [shifts, side as Shift[]])
-        expect(groups(twice, some)).toEqual([[5], [8], [9]]);
+      for (const [side, all] of [
+        ["a", [[5], [8], [9]]],
+        [null, [[5], [8], [9]]],
+        ["b", [[2, 9], [5], [8]]],
+      ] as const)
+        expect(
+          groups(twice, {
+            paths: on(4, side, paths),
+            shifts: shifts.map((s) => (s.id === 4 ? { ...s, side } : s)),
+          }),
+        ).toEqual(all);
       // The same for a stretch of a shift that two numbers share.
       const nines: NumberRow[] = [
         ...read.filter((r) => r[0] !== 4),
         [4, 9, 1, 50, 94, 110, 400],
       ];
-      const at = (rows: NumberRow[], path: number, moment: number) =>
-        figuresOf(
+      const at = (
+        rows: NumberRow[],
+        path: number,
+        moment: number,
+        side: PathRow[3] = "a",
+      ) =>
+        readers(
           { ...granted(sql, "t-a"), numbers: rows },
-          record,
-          shifts,
+          { ...drawn, paths: on(4, side) },
         ).theirs(path, moment / 10);
       expect(at(read, 1, 150)).toBe(true);
       expect(at(nines, 1, 150)).toBe(false);
       expect(at(nines, 4, 150)).toBe(false);
+      expect(at(nines, 1, 150, "b")).toBe(true);
+      expect(at(nines, 4, 150, "b")).toBe(false);
+    });
+  });
+});
+
+// Paths 2 and 4 are on the ice at once, 2 on our side and 4 on theirs. 11 is theirs too, and whose 10 is nobody knows.
+describe("a number on a path of a side", () => {
+  const ours: NumberRow = [2, 9, 1, 40, 94, 20, 300];
+  const theirs: NumberRow = [4, 9, 1, 90, 94, 110, 400];
+  const later: NumberRow = [11, 9, 1, 40, 94, 505, 590];
+  const unknown: NumberRow = [10, 9, 1, 5, 86, 125, 150];
+  const nobody = { paths: [], players: [], counted: [] };
+  const two = { paths: [2], players: [[2]], counted: ["2"] };
+  /** What the player in 9 gets, and what the Captain gets of the whole team. */
+  const seen = (sql: SqlStorage, drawn: Drawn, numbers: NumberRow[]) =>
+    [granted(sql, "t-a"), granted(sql, null, true)].map((all) => {
+      const grant = { ...all, numbers };
+      const { paths, players } = readers(grant, drawn);
+      return { paths, players, counted: whose(grant, drawn) };
+    });
+
+  it.each([
+    ["is nobody's on theirs, read in our color", [later], nobody],
+    ["is a player's own beside it", [ours, later], two],
+    ["is a player's own while it is on theirs too", [ours, theirs], two],
+    ["is nobody's while the side is not known", [unknown], nobody],
+    ["could be a second one of ours there", [ours, unknown], nobody],
+  ])("in a game %s", async (_, rows, all) => {
+    const drawn = await seed();
+    await db((sql) => expect(seen(sql, drawn, rows)).toEqual([all, all]));
+  });
+
+  it("is not carried over a path of the other side", async () => {
+    const drawn = await seed();
+    const shifts = drawn.shifts
+      .filter((s) => s.id !== 9)
+      .map(
+        (s): Shift =>
+          s.id === 2
+            ? {
+                ...{ ...s, off: 598, sure: [[95, 599]] },
+                parts: [...s.parts, [11, 500, 598]],
+              }
+            : s,
+      );
+    await db((sql) =>
+      expect(seen(sql, { ...drawn, shifts }, [ours])).toEqual([nobody, nobody]),
+    );
+  });
+
+  it("goes by the color alone where the team plays itself, and never against the path's", async () => {
+    const drawn = await seed("scrimmage");
+    await db((sql) => {
+      sql.exec("UPDATE hone_numbers SET color=1");
+      const nine = { number: 9, color: 1, goalie: false };
+      sql.exec(
+        "UPDATE hone_jobs SET request=?",
+        JSON.stringify({ assignment: { numbers: [nine] } }),
+      );
+      const alone = { ...nobody, paths: [10] };
+      expect(seen(sql, drawn, [unknown])).toEqual([alone, alone]);
+      expect(seen(sql, drawn, [later])).toEqual([nobody, nobody]);
+      expect(seen(sql, drawn, [ours, theirs])).toEqual([two, two]);
+    });
+  });
+
+  it("ends with its shift's part, and is no second person after it", async () => {
+    const drawn = await seed();
+    const shifts = drawn.shifts
+      .filter((s) => s.id !== 5)
+      .map(
+        (s): Shift =>
+          s.id === 2
+            ? {
+                ...s,
+                parts: [
+                  [2, 0, 200],
+                  [5, 201, 350],
+                ],
+              }
+            : s,
+      );
+    await db((sql) => {
+      const { players, theirs: his } = readers(
+        { ...granted(sql, "t-a"), numbers: [ours] },
+        { ...drawn, shifts },
+      );
+      expect(players).toEqual([[2]]);
+      expect([his(2, 10), his(5, 25), his(2, 25)]).toEqual([true, true, false]);
     });
   });
 });

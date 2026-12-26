@@ -42,11 +42,18 @@ async function worn(
   head: Head,
   record: GameRecord,
 ): Promise<Worn | undefined> {
-  const shifts = await recordPart(bucket, grant.prefix, head, "shifts");
-  if (!shifts) return;
+  const [shifts, paths] = await Promise.all([
+    recordPart(bucket, grant.prefix, head, "shifts"),
+    recordPart(bucket, grant.prefix, head, "paths"),
+  ]);
+  if (!shifts || !paths) return;
   try {
     const some = shifts as Shift[];
-    return { shifts: some, readers: figuresOf(grant, record, some) };
+    const ends = paths as PathRow[];
+    return {
+      shifts: some,
+      readers: figuresOf(grant, record, some, head.sides, ends),
+    };
   } catch {
     return;
   }
