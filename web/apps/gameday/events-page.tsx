@@ -45,6 +45,7 @@ import {
 import { clock, nightWord, weekdayOf } from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
 import { RinkPlace } from "../../rinks/place";
+import { Failed } from "../../shell/failed";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
@@ -380,12 +381,16 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   const add = <AddAction onClick={addEvent}>{EVENT_ADD}</AddAction>;
 
   if (events.failure && !rows.length)
-    return page(
-      "steel",
+    return (
       <>
-        <Poster as="h2" lines={["Team events"]} cap={0.14} />
-        <div className="rally-events-page__stand">{events.failure}</div>
-      </>,
+        <Failed
+          scene="broke"
+          what="events"
+          error={events.error}
+          retry={events.retry}
+        />
+        {events.layers}
+      </>
     );
   if (!shown && events.busy)
     return page(

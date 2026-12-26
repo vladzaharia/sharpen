@@ -110,6 +110,14 @@ const VIEW_NAMES: Record<string, string> = {
   subs: SUBS,
 };
 
+/** What could not be read, where the page's name alone would not say it. */
+const UNREAD: Record<string, string> = {
+  events: "events",
+  hone: "your team",
+  rules: "the rulebook",
+  season: "the season",
+};
+
 /** What a team view is given: the team Game Day is showing, and the day's read. */
 export type ViewProps = {
   team: Today["teams"][number];
@@ -235,6 +243,11 @@ function TeamView({ view }: { view: string }) {
     ) &&
     !list.error &&
     (!today || !!team);
+  // The picture of a page that could not be read takes the page and names it.
+  const unread =
+    !calendar &&
+    (!!list.error || (!list.data && list.isPaused)) &&
+    !(list.error instanceof ApiError && list.error.status === 403);
   usePageDefaults({ guild, team: team?.id });
   const search = useSearch({ strict: false });
   const types = calendar ? rallySelection(search).types?.split(",") : undefined;
@@ -260,7 +273,7 @@ function TeamView({ view }: { view: string }) {
       kind={
         waits || !load || calendar || view === "hone" || view === "duties"
           ? "own"
-          : field
+          : field || unread
             ? "bare"
             : "low"
       }
@@ -278,7 +291,7 @@ function TeamView({ view }: { view: string }) {
       className={
         calendar
           ? "rally-calendar"
-          : field && !waits
+          : (field || unread) && !waits
             ? "rally-field"
             : undefined
       }
@@ -302,7 +315,7 @@ function TeamView({ view }: { view: string }) {
   if (list.error || (!list.data && list.isPaused))
     return frame(
       <ListFailure
-        what="your team"
+        what={UNREAD[view] ?? VIEW_NAMES[view]?.toLowerCase() ?? "your team"}
         error={list.error}
         online={online}
         retry={() => void list.refetch()}

@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { isRefusal } from "../../../client";
 import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
+import { Failed, useFailedPaint } from "../../../shell/failed";
 import { Gone } from "../../../shell/gone";
 import { Button, Failure, Pending } from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
@@ -24,6 +24,7 @@ export const title = "Players";
 /** Who the team has, by position. The marks are the exceptions: no way to reach them, a suspension. */
 export default function Players({ team, guild, today }: ViewProps) {
   const online = useOnline();
+  const lost = useFailedPaint();
   const read = useQuery({
     ...playersQuery(guild, team.id),
     refetchOnMount: "always",
@@ -56,11 +57,12 @@ export default function Players({ team, guild, today }: ViewProps) {
   }, [chosen]);
   if (read.error || (!read.data && read.isPaused))
     return (
-      <RosterFrame title={title} paint={list.hero}>
-        <Failure
-          poster
-          what={isRefusal(read.error) ? undefined : "players"}
-          error={readFailure(read.error, online)}
+      <RosterFrame title={title} paint={lost}>
+        <Failed
+          under
+          scene="broke"
+          what="players"
+          error={read.error}
           retry={() => void read.refetch()}
         />
       </RosterFrame>

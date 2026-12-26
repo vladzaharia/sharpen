@@ -23,6 +23,7 @@ import { SCENES, SUBS } from "../../../../src/copy";
 import type { Job } from "../../../../src/shell/jobs";
 import { ApiError, appHref } from "../../../client";
 import { mayPass } from "../../../refusals";
+import { Failed } from "../../../shell/failed";
 import { Next } from "../../../shell/next";
 import { Scene } from "../../../shell/scene";
 import { Task } from "../../../shell/side";
@@ -33,7 +34,6 @@ import {
   signInUrl,
   useWorkspace,
 } from "../../../workspace";
-import { readFailure } from "../data";
 import { AddGameSheet } from "../game-actions";
 import { useDay } from "./context";
 import { type Door, DoorArt } from "./door-art";
@@ -270,33 +270,16 @@ export function FailedGate({
         <ToStride className="er__btn" />
       </Scene>
     );
-  const read = readFailure(error, online);
-  const again = (
-    <button type="button" className="er__btn" onClick={retry}>
-      Try again
-    </button>
-  );
-  // Without a signal nothing was asked, so nothing failed.
-  if (!online)
-    return (
-      <Scene scene="offline" words={SCENES.offline}>
-        {again}
-      </Scene>
-    );
   return (
-    <Scene
+    <Failed
       scene="broke"
-      words={{
-        ...SCENES.broke,
-        title: [
-          "Couldn’t load",
-          what ??
-            (page !== "Next" ? "the game" : team ? "your team" : "your teams"),
-        ],
-        line: read instanceof ApiError && read.status < 500 ? read.message : "",
-      }}
-    >
-      {again}
-    </Scene>
+      what={
+        what ??
+        (page !== "Next" ? "the game" : team ? "your team" : "your teams")
+      }
+      error={error}
+      online={online}
+      retry={retry}
+    />
   );
 }
