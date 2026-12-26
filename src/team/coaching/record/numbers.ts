@@ -254,7 +254,8 @@ export function writeNumbers(
   const found = filmState(sql, team, film);
   if (!found) return false;
   // What was closed for somebody who asked to be forgotten stays closed, also when this set was read from the film before.
-  // Somebody who was only left out can be let back in, and then their paths open again here.
+  // Somebody who was only left out can be let back in, and then their paths open again here. Not if anybody else in
+  // the film was forgotten: a closed path does not say whose it was, so all of them stay closed, to be safe.
   const before = forgottenIn(sql, team, film).length
     ? (stored(sql, team, film)?.rows ?? []).filter((row) => row[1] === null)
     : [];

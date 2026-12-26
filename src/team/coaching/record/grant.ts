@@ -6,7 +6,7 @@ import { printColor, printNumber, validColor } from "../replay-print";
 import { replayLocation } from "../replays";
 import type { CoachingActor } from "../view";
 import { type Carried, carry, him, type NumberRow } from "./carry";
-import { RATE, type Shift } from "./form";
+import { type Head, type PathRow, RATE, type Shift } from "./form";
 import type { GameRecord, Spot } from "./judge";
 import { filmOf, numbersOf } from "./numbers";
 
@@ -30,6 +30,8 @@ export type RecordGrant = {
   numbers: NumberRow[] | undefined;
   /** The sweaters nobody is told of in this film: forgotten, or left out by now. */
   marks: Mark[];
+  /** The sweaters of our own, the same for every viewer. */
+  ours: Figures;
   figures: Figures;
   /** The heat map, the skate line and the time by zone, as they are open to everybody today. */
   today: "all" | Figures;
@@ -146,6 +148,7 @@ export function recordGrant(
     seconds: loc.seconds,
     numbers: numbersOf(sql, viewer.teamId, film),
     marks: hiddenIn(sql, viewer.teamId, film),
+    ours: seal(figures(sql, { ...viewer, staff: true }, id)),
     figures: seal(figures(sql, viewer, id)),
     today: "all",
   };
@@ -157,12 +160,33 @@ const among = (some: Figures, number: number | null, color: number | null) =>
     (s) => (s.number === null || s.number === number) && s.color === color,
   );
 
-/** Somebody in a sweater, as long as they are known to wear it: a whole shift, or a stretch of a path. */
+/**
+ * The rows anybody is told of, Captains too. Nothing about one opponent before version 3 of the privacy text is live:
+ * only sweaters of our own, and in a game none on a path that is not known to be on our side.
+ */
+export function ourRows(
+  { ours, numbers }: Pick<RecordGrant, "ours" | "numbers">,
+  sides: Head["sides"],
+  paths: readonly PathRow[],
+): NumberRow[] {
+  const on = new Map(paths.map((row) => [row[0], row[3]]));
+  const game = open(ours).some((s) => s.number === null);
+  return (numbers ?? []).filter(([path, number, color]) => {
+    const side = on.get(path);
+    return (
+      among(ours, number, color) && (!game || (!!side && sides[side] === color))
+    );
+  });
+}
+
+/** Somebody in a sweater: what is theirs, a whole shift or a stretch of a path, and from when to when they are on the ice. */
 type Wearer = {
   shift: number | null;
   path: number | null;
   first: number;
   last: number;
+  on: number;
+  off: number;
 };
 type Wearers = { number: number; color: number; worn: Wearer[] };
 
@@ -177,26 +201,49 @@ function wearersOf(
     for (const [path, first, last] of shift.parts)
       on.set(path, [...(on.get(path) ?? []), [shift, first, last]]);
   for (const parts of on.values()) parts.sort((a, b) => a[1] - b[1]);
+  const read = new Map<number, NumberRow[]>();
+  for (const row of rows) read.set(row[0], [...(read.get(row[0]) ?? []), row]);
+  /** The same person is on the ice for the whole shift, up to where somebody else's number is read in it. */
+  const present = (
+    shift: Shift,
+    [, number, color, , , first, last]: NumberRow,
+  ) => {
+    const others = shift.parts.flatMap(([path, a, b]) =>
+      (read.get(path) ?? []).filter(
+        (r) => (r[1] !== number || r[2] !== color) && a <= r[6] && r[5] <= b,
+      ),
+    );
+    return {
+      on: others.some((r) => r[5] < first) ? first : shift.on,
+      off: others.some((r) => r[5] > last) ? last : shift.off,
+    };
+  };
   const all = new Map<string, Wearers>();
-  for (const [path, number, color, , , first, last] of rows) {
+  for (const row of rows) {
+    const [path, number, color, , , first, last] = row;
     if (!path || number === null || color === null) continue;
     const key = `${number}/${color}`;
     const some: Wearers = all.get(key) ?? { number, color, worn: [] };
     all.set(key, some);
     const { worn } = some;
-    const add = (shift: number | null, from: number, to: number) => {
-      if (from <= to) worn.push({ shift, path, first: from, last: to });
+    const add = (shift: Shift | null, from: number, to: number) => {
+      if (from <= to)
+        worn.push({
+          ...{ shift: shift?.id ?? null, path, first: from, last: to },
+          ...(shift ? present(shift, row) : { on: from, off: to }),
+        });
     };
     let from = first;
     for (const [shift, a, b] of on.get(path) ?? []) {
       if (b < first || last < a) continue;
       add(null, from, a - 1);
       if (said.whole(shift.id) === null)
-        add(shift.id, Math.max(a, first), Math.min(b, last));
+        add(shift, Math.max(a, first), Math.min(b, last));
       else if (!worn.some((w) => w.shift === shift.id && w.path === null))
         worn.push({
           ...{ shift: shift.id, path: null },
           ...{ first: shift.on, last: shift.off },
+          ...{ on: shift.on, off: shift.off },
         });
       from = b + 1;
     }
@@ -206,25 +253,17 @@ function wearersOf(
 }
 
 /**
- * Those who cannot be the one in their sweater. Two of them at one moment are two people: the one that has the number
- * then stays, and neither does when that is not one of them.
+ * Two in one sweater on the ice at one moment are two people. Which of them is the viewer nobody can tell, however often
+ * either was read: neither is.
  */
-function twoAtOnce(said: Carried, all: Wearers[]) {
+function twoAtOnce(all: Wearers[]) {
   const out = new Set<Wearer>();
   for (const { worn } of all) {
-    worn.sort((a, b) => a.first - b.first);
+    worn.sort((a, b) => a.on - b.on);
     for (const [i, a] of worn.entries())
       for (const b of worn.slice(i + 1)) {
-        if (b.first > a.last) break;
-        if (a.shift !== null && a.shift === b.shift) continue;
-        const at = b.first / RATE;
-        const [one, two] = [a, b].map(
-          (w) =>
-            (w.path === null ? said.of(w.shift ?? 0, at) : said.at(w.path, at))
-              .number !== null,
-        );
-        if (!one || two) out.add(a);
-        if (!two || one) out.add(b);
+        if (b.on > a.off) break;
+        if (a.shift === null || a.shift !== b.shift) out.add(a).add(b);
       }
   }
   return out;
@@ -234,6 +273,8 @@ function twoAtOnce(said: Carried, all: Wearers[]) {
 export type Readers = {
   /** Where this shift counts at this moment, if the viewer may see whose it is then. */
   figure(shift: number, at: number): Spot | null;
+  /** Whose moment of a path this surely is, if the viewer may see their figures: the same word for the same sweater. */
+  who(path: number, at: number): string | null;
   /** Whether this moment of a path is surely somebody whose figures the viewer may see. */
   theirs(path: number, at: number): boolean;
   /** The paths that are such a person's from end to end, for the page: one that changes hands is nobody's here. */
@@ -253,7 +294,7 @@ export function figuresOf(
   const rows = grant.numbers ?? [];
   const said = carry(record, shifts, rows);
   const all = wearersOf(said, shifts, rows);
-  const out = twoAtOnce(said, all);
+  const out = twoAtOnce(all);
   const wholes = new Set<number | null>();
   const stretches = new Map<number, Wearer[]>();
   for (const w of all.flatMap((some) => some.worn))
@@ -261,14 +302,18 @@ export function figuresOf(
     else if (w.path === null) wholes.add(w.shift);
     else stretches.set(w.path, [...(stretches.get(w.path) ?? []), w]);
 
-  const seen = (path: number, at: number) => {
+  const who = (path: number, at: number) => {
     const { shift, number, color, sure } = said.at(path, at);
     if (sure === null || sure < him || !among(grant.figures, number, color))
-      return false;
-    if (shift !== null && said.whole(shift) !== null) return wholes.has(shift);
+      return null;
     const m = Math.floor(at * RATE + 0.5);
-    return !!stretches.get(path)?.some((w) => w.first <= m && m <= w.last);
+    const alone =
+      shift !== null && said.whole(shift) !== null
+        ? wholes.has(shift)
+        : stretches.get(path)?.some((w) => w.first <= m && m <= w.last);
+    return alone ? `${number}/${color}` : null;
   };
+  const seen = (path: number, at: number) => who(path, at) !== null;
 
   /** Every number on such a path and on the shifts it is in is theirs, and none of them is worn by two at once. */
   function paths(some: Figures) {
@@ -306,6 +351,7 @@ export function figuresOf(
       const path = said.path(shift, at);
       return path !== null && seen(path, at) ? said.himself(shift, at) : null;
     },
+    who,
     theirs: seen,
     paths: paths(grant.figures),
     today: grant.today === "all" ? "all" : paths(grant.today),

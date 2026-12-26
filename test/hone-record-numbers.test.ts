@@ -357,7 +357,7 @@ describe("whose figures", () => {
     await db((sql) => {
       expect(Object.keys(counted(granted(sql, "t-c"), drawn))).toEqual(["8"]);
       const all = Object.keys(counted(granted(sql, null, true), drawn));
-      expect(all).toEqual(expect.arrayContaining(["1", "2", "8"]));
+      expect(all).toEqual(["1", "5", "8"]);
       expect(Object.keys(counted(granted(sql, "t-c", true), drawn))).toEqual(
         all,
       );
@@ -368,6 +368,9 @@ describe("whose figures", () => {
   it("are never one opponent's, not for staff and not for a teammate in the same number", async () => {
     const drawn = await seed();
     await db((sql) => {
+      // Without the second 10 of ours, on path 10.
+      const rows = read.filter((r) => r[0] !== 10);
+      writeNumbers(sql, "t", "game-first", rows, drawn);
       const { numbers } = granted(sql, null, true);
       const carried = carry(drawn.record, drawn.shifts, numbers ?? []);
       expect(carried.of(9, 54)).toMatchObject({ number: 10, color: 6 });
@@ -560,26 +563,51 @@ describe("whose figures", () => {
   });
 
   // 10 is on shift 2, and at 12.5 somebody else in 10 is on path 10.
-  it("are nobody's while two wear the same", async () => {
+  it("are nobody's while two wear the same, however often either was read", async () => {
     const drawn = await seed();
     await db((sql) => {
-      const grant = granted(sql, "t-d");
-      const { theirs } = figuresOf(grant, drawn.record, drawn.shifts);
-      expect([theirs(2, 13), theirs(10, 13)]).toEqual([true, false]);
+      const { theirs, players } = figuresOf(
+        granted(sql, "t-d"),
+        drawn.record,
+        drawn.shifts,
+      );
+      expect([theirs(2, 13), theirs(10, 13), players]).toEqual([
+        ...[false, false],
+        [],
+      ]);
       // 9 on path 1, and all along on another shift of ours.
       const rows = read.map(
         (r): NumberRow => (r[0] === 2 ? [2, 9, 1, 40, 94, 20, 300] : r),
       );
       writeNumbers(sql, "t", "game-first", rows, drawn);
-      expect(whose(granted(sql, "t-a"), drawn)).toEqual(["2"]);
-      expect(whose(granted(sql, "t-a", true), drawn)).toEqual([
-        "1",
-        "2",
-        "5",
-        "8",
-      ]);
+      expect(whose(granted(sql, "t-a"), drawn)).toEqual([]);
+      const staff = counted(granted(sql, null, true), drawn);
+      expect(Object.keys(staff)).toEqual(["1", "5", "8"]);
+      expect(staff[1]?.[0]).toBeGreaterThanOrEqual(seventeen[5]);
     });
   });
+
+  // Shift 2 is one in 9 up to 35.0. The 9 of shift 1 is on the ice with them, unless they only came on after that.
+  it.each([
+    ["in the middle of it", 100, 140, []],
+    ["after it, in the shift that began during it", 360, 440, []],
+    ["after it, and another number before in that shift", 360, 440, ["1", "2"]],
+  ])(
+    "are nobody's while two are on the ice in one sweater: read %s",
+    async (_, first, last, shifts) => {
+      const drawn = await seed();
+      await db((sql) => {
+        const rows: NumberRow[] = [
+          [1, 9, 1, 3, 94, first, last],
+          [2, 9, 1, 40, 94, 20, 300],
+          seventeen,
+        ];
+        if (shifts.length) rows.push([1, 17, 1, 9, 94, 60, 200]);
+        writeNumbers(sql, "t", "game-first", rows, drawn);
+        expect(whose(granted(sql, "t-a"), drawn)).toEqual(shifts);
+      });
+    },
+  );
 
   it("are not carried from one color to the other on a path", async () => {
     const drawn = await seed();
@@ -664,6 +692,36 @@ describe("a session where the team plays itself", () => {
         sql.exec("DELETE FROM team_players WHERE person_id='t-d'");
         expect(whose(granted(sql, null, true), drawn)).toEqual(["1", "8"]);
         expect(whose(granted(sql, "t-d"), drawn)).toEqual(["9"]);
+      });
+    },
+  );
+
+  // The other one is a guest, or nobody who told us: only the film says that there are two.
+  it.each(["scrimmage", "practice"])(
+    "gives a player nothing of somebody else in their sweater, at a %s",
+    async (kind) => {
+      const drawn = await skate(kind);
+      await db((sql) => {
+        for (const reads of [10, 90]) {
+          writeNumbers(
+            ...[sql, "t", "game-first"],
+            [nine, [2, 9, 1, reads, 94, 20, 350], seventeen],
+            drawn,
+          );
+          for (const grant of [
+            granted(sql, "t-a"),
+            granted(sql, "t-a", true),
+          ]) {
+            const seen = counted(grant, drawn);
+            expect(seen).not.toHaveProperty("2");
+            expect(seen[1]?.[0] ?? seventeen[5]).toBeGreaterThan(nine[6]);
+          }
+          expect(whose(granted(sql, "t-a"), drawn)).toEqual([]);
+        }
+        // In the other color they are not in one sweater.
+        const rows: NumberRow[] = [nine, [2, 9, 6, 10, 94, 20, 350]];
+        writeNumbers(sql, "t", "game-first", rows, drawn);
+        expect(whose(granted(sql, "t-a"), drawn)).toEqual(["1"]);
       });
     },
   );
@@ -1361,25 +1419,24 @@ describe("the same player over shifts", () => {
         figuresOf({ ...grant, numbers: rows }, record, all)
           .players.map((ids) => [...ids].sort())
           .sort();
-      // 10 on one side is not 10 on the other, whom nobody joins. 9 and 17 share shift 1.
-      expect(groups(read)).toEqual([[2], [5], [8]]);
-      const blue = read.map((r) =>
+      // 10 is on the ice twice at 12.5. 10 on one side is not 10 on the other, whom nobody joins. 9 and 17 share shift 1.
+      expect(groups(read)).toEqual([[5], [8]]);
+      const once = read.filter((r) => r[0] !== 10);
+      expect(groups(once)).toEqual([[2], [5], [8]]);
+      const blue = once.map((r) =>
         r[0] === 11 ? (r.with(2, 1) as NumberRow) : r,
       );
       expect(groups(blue)).toContainEqual([2, 9]);
       expect(groups(blue, shifts, granted(sql, "t-d"))).toEqual([[2, 9]]);
       expect(groups(blue, shifts, granted(sql, "t-c"))).toEqual([[8]]);
-      // Somebody else in 10 at the same time: the one it was read on most keeps it, and none when that is not clear.
+      // Somebody else in 10 at the same time, on either side: neither keeps it, however often it was read.
       const twice: NumberRow[] = [
         ...blue.filter((r) => r[0] !== 4),
         [4, 10, 1, 50, 94, 110, 400],
       ];
-      expect(groups(twice).flat()).not.toContain(2);
-      expect(groups(twice).flat()).not.toContain(4);
       const side = shifts.map((s) => (s.id === 4 ? { ...s, side: "a" } : s));
-      const ours = groups(twice, side as Shift[]).flat();
-      expect(ours).toContain(4);
-      expect(ours).not.toContain(2);
+      for (const some of [shifts, side as Shift[]])
+        expect(groups(twice, some)).toEqual([[5], [8], [9]]);
       // The same for a stretch of a shift that two numbers share.
       const nines: NumberRow[] = [
         ...read.filter((r) => r[0] !== 4),
