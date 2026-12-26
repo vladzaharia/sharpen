@@ -113,7 +113,7 @@ export function readFigures(shown: Shown[]): Figure[] {
     const stat = stats.get(id);
     const first = group[0];
     if (!stat || !first) return [];
-    if (id === "together") return mates(group);
+    if (id === "together") return mates(stat.name, group);
     const moments = group.find((row) => row.moments?.length)?.moments;
     const base = { id, name: stat.name, moments };
     const values = group.flatMap((row) => row.value);
@@ -168,27 +168,24 @@ const shared = (seconds: number) =>
     ? `${Math.round(seconds / 60)} min`
     : `${Math.round(seconds)} s`;
 
-/** Time together is a row for each teammate, the longest five. */
-function mates(group: Shown[]): Figure[] {
-  return group
+/** Time together: a line for each teammate, the longest five. */
+function mates(name: string, group: Shown[]): Figure[] {
+  const longest = group
     .flatMap((row) =>
       row.with !== undefined && typeof row.value === "number" && !row.why
-        ? [{ ...row, mate: row.with, seconds: row.value }]
+        ? [{ mate: row.with, seconds: row.value }]
         : [],
     )
     .sort((a, b) => b.seconds - a.seconds)
-    .slice(0, 5)
-    .map(({ mate, seconds, low, high, moments }) => ({
-      id: `together-${mate}`,
-      name: `With #${mate}`,
-      value: seconds,
-      text: shared(seconds),
-      range:
-        low !== null && high !== null
-          ? `${shared(low)} to ${shared(high)}`
-          : undefined,
-      moments: moments?.length ? moments : undefined,
-    }));
+    .slice(0, 5);
+  const first = longest[0];
+  if (!first) return [];
+  const bands = longest.map(({ mate, seconds }): [string, string] => [
+    `With #${mate}`,
+    shared(seconds),
+  ]);
+  const text = bands.map((band) => band.join(" ")).join(", ");
+  return [{ id: "together", name, value: first.seconds, text, bands }];
 }
 
 // The six, in the order to take them. Later ones fill in while others are

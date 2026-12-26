@@ -114,9 +114,10 @@ describe("the film's numbers", () => {
     const rows = [200, 360, 100, 240, 300, 130].map((seconds, i) =>
       row("together", seconds, { with: i + 4 }),
     );
-    expect(
-      readFigures(rows).map((figure) => [figure.name, figure.text]),
-    ).toEqual([
+    const [together, ...others] = readFigures(rows);
+    expect(others).toEqual([]);
+    expect(together?.name).toBe("Time together");
+    expect(together?.bands).toEqual([
       ["With #5", "6 min"],
       ["With #8", "5 min"],
       ["With #7", "4 min"],

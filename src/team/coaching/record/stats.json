@@ -311,7 +311,7 @@
     },
     {
       "id": "rest",
-      "name": "Rest between shifts",
+      "name": "Rest",
       "row": 155,
       "kind": "middle",
       "sums": [],
