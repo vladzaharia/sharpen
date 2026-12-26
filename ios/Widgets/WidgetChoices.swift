@@ -78,13 +78,16 @@ struct TrainingChoice: AppEntity {
     static var defaultQuery: TrainingChoices { TrainingChoices() }
     let id: String
     let name: String
-    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+    /// What this choice shows today.
+    var now: String?
+    var displayRepresentation: DisplayRepresentation {
+        guard let now else { return DisplayRepresentation(title: "\(name)") }
+        return DisplayRepresentation(title: "\(name)", subtitle: "\(now)")
+    }
 }
 
 struct TrainingChoices: EntityQuery {
-    #if STRIDE
-        @IntentParameterDependency<ChooseTraining>(\.$team) private var intent
-    #endif
+    @IntentParameterDependency<ChooseTraining>(\.$team) private var intent
 
     func defaultResult() async -> TrainingChoice? { .next }
 
@@ -100,16 +103,21 @@ struct TrainingChoices: EntityQuery {
     }
 
     func suggestedEntities() async throws -> [TrainingChoice] {
+        let boards = GlanceStore.read()?.training ?? []
+        let key = intent?.team.selectedKey
         let choices = [
             TrainingChoice.next,
-            TrainingChoice(id: TrainingBoard.Focus.ice.rawValue, name: "Ice plan"),
-            TrainingChoice(id: TrainingBoard.Focus.favorite.rawValue, name: "Favorite drill"),
+            TrainingChoice(
+                id: TrainingBoard.Focus.ice.rawValue, name: "Ice plan",
+                now: TrainingBoard.Focus.ice.select(boards, team: key)?.ice.map { "\($0.minutes) min" }),
+            TrainingChoice(
+                id: TrainingBoard.Focus.favorite.rawValue, name: "Favorite drill",
+                now: TrainingBoard.Focus.favorite.select(boards, team: key)?.favorite?.title),
         ]
         #if STRIDE
-            let key = intent?.team.selectedKey
-            let selected = TrainingBoard.Focus.workout.select(GlanceStore.read()?.training ?? [], team: key)
+            let selected = TrainingBoard.Focus.workout.select(boards, team: key)
             if selected?.tier == .plus {
-                return choices + [.init(id: TrainingBoard.Focus.workout.rawValue, name: "Workout")]
+                return choices + [.init(id: TrainingBoard.Focus.workout.rawValue, name: "Workout", now: selected?.away?.title)]
             }
         #endif
         return choices

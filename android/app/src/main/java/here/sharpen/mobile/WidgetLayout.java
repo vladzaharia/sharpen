@@ -1,7 +1,6 @@
 package here.sharpen.mobile;
 
 import static here.sharpen.mobile.WidgetBoard.SLOPE;
-import static here.sharpen.mobile.WidgetBoard.letters;
 import static here.sharpen.mobile.WidgetBoard.text;
 
 import android.content.Context;
@@ -279,10 +278,14 @@ final class WidgetLayout {
             float high = wide && !look.mark() ? (field - width * SLOPE - side) / 2 + 2 : top;
             box(root, R.id.widget_shirt, width - inset - side, high, inset, height - high - side);
             root.setImageViewResource(R.id.widget_shirt, shirt);
+            // A reapplied view keeps its filter; clearing it leaves a jersey and a dark field as drawn.
+            root.setInt(R.id.widget_shirt, "setColorFilter", look.wholeMark() ? ink : 0);
         }
 
         String[] lines = {summary.title(), summary.focus(), summary.detail(), summary.extra(), figure.note()};
-        boolean footed = !large && !controls && !tiny && height >= 100 && !wide && look.bar() == null && look.foot() == null;
+        // The foot names the game itself unless a wide card has rows to put there.
+        boolean footed = !large && !controls && !tiny && height >= 100 && look.bar() == null && look.foot() == null
+                && !(wide && page.rows().stream().anyMatch(row -> row.key().isEmpty() && !row.value().isEmpty()));
         List<Integer> signs = new ArrayList<>();
         boolean counted = look.bar() != null && look.bar().progress();
         // One cell holds one short fact: an arrival count, or a note still readable at that width.
@@ -344,7 +347,9 @@ final class WidgetLayout {
         }
         float most = sentence ? 25 * Math.min(scale, 1.2f) : Math.min(116, field * (tiny ? 0.8f : wide ? 0.66f : 0.56f));
         List<CharSequence> ways = new ArrayList<>(List.of(value));
-        if (!(value instanceof Spanned) && value.toString().indexOf('\n') < 0) {
+        // A count stays with its unit: "8 reps" is set smaller before it is set on two lines.
+        boolean count = value.length() > 0 && Character.isDigit(value.charAt(0));
+        if (!count && !(value instanceof Spanned) && value.toString().indexOf('\n') < 0) {
             String all = value.toString();
             for (int i = all.indexOf(' '); i > 0; i = all.indexOf(' ', i + 1)) {
                 ways.add(all.substring(0, i) + "\n" + all.substring(i + 1));
@@ -417,7 +422,9 @@ final class WidgetLayout {
                 root.setImageViewResource(ICONS[i], look.icons()[i]);
                 root.setInt(ICONS[i], "setColorFilter", ink);
             }
-            if (i == 0) root.setTextViewCompoundDrawablesRelative(R.id.widget_name, 0, 0, mark, 0);
+            // The mark stands once: beside the line it signs where that line is shown, or else after the title.
+            boolean signed = mark != 0 && look.icons()[1] == mark && signs.subList(0, kept).contains(1);
+            if (i == 0) root.setTextViewCompoundDrawablesRelative(R.id.widget_name, 0, 0, signed ? 0 : mark, 0);
         }
     }
 
@@ -432,6 +439,8 @@ final class WidgetLayout {
         int least = Math.round(Math.max(49 * Math.min(scale, 1.35f), stack((width - rail) / scale < 200) + 8));
         int count = Math.max(1, Math.min(page.rows().size(), space / least));
         int line = Math.max(Math.min(least, space), Math.min(Math.round(least * 1.2f), space / count));
+        // A launcher may report up to 16 dp more height than it gives, and the last row stands lowest.
+        line = Math.min(line, Math.max(Math.round(stack((width - rail) / scale < 200)) + 4, (space - 16) / count));
         root.setInt(R.id.widget_lines, "setGravity", Gravity.TOP);
         root.setViewPadding(R.id.widget_lines, 0, px(4), px(rail), 0);
         for (int i = 0; i < count; ++i) root.addView(R.id.widget_lines, appointment(page.rows().get(i), line, width - rail));
@@ -464,6 +473,17 @@ final class WidgetLayout {
         return strip;
     }
 
+    /**
+     * A generated preview is kept by the system as a compressed picture, which loses a bitmap that is only alpha: the
+     * picker would show a face without its lettering.
+     */
+    private void letters(RemoteViews views, int id, CharSequence words, Lettering lettering, int color) {
+        if (example && lettering != null) {
+            lettering = new Lettering(lettering.image().copy(Bitmap.Config.ARGB_8888, false), lettering.below());
+        }
+        WidgetBoard.letters(views, id, words, lettering, color);
+    }
+
     private RemoteViews appointment(Row row, int height, int width) {
         RemoteViews item = layout(R.layout.widget_appointment);
         boolean narrow = width / scale < 200;
@@ -479,11 +499,11 @@ final class WidgetLayout {
         float room = width - 2 * inset - 21;
         if (narrow) {
             letters(item, R.id.widget_metric, "", null, 0);
-            String when = date[1] + " · " + row.value();
+            String when = date[0] + " " + date[1] + "  " + row.value();
             text(item, R.id.widget_when, when, plain(when, 13, room));
         } else {
-            float day = Math.min(size, WidgetBoard.largest(context, date[1].replace(" ", "  "), 52, true));
-            letters(item, R.id.widget_key, date[1], WidgetBoard.lettering(context, date[1].replace(" ", "  "), day, true, 5, false),
+            float day = Math.min(size, WidgetBoard.largest(context, date[1], 52, true));
+            letters(item, R.id.widget_key, date[1], WidgetBoard.lettering(context, date[1], day, true, 5, false),
                     color(R.color.widget_snow));
             text(item, R.id.widget_day, date[0], plain(date[0], 12, 54));
             text(item, R.id.widget_when, "", 0);

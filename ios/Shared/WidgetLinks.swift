@@ -138,6 +138,14 @@ enum WidgetLink {
             return nil
         }
         let query = parts.queryItems ?? []
+        if parts.percentEncodedPath == product.root, query.count == 1, query[0].name == "open",
+            let page = query[0].value.flatMap(WidgetTarget.init(rawValue:)), page == .calendar || page == .onIce
+        {
+            // The server of a card that has run out may no longer be this member's.
+            guard let card = card(), card.valid(at: time), let guild = card.schedule.guild else { return product.home }
+            return product.publicURL(page == .calendar ? product.calendar : product.training)
+                .appending(queryItems: [.init(name: "guild", value: guild)])
+        }
         guard query.contains(where: { $0.name == "widget" }) else {
             return CalendarMarker.destination(for: url, card: card(), at: time)
         }

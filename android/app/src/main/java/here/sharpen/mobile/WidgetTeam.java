@@ -81,7 +81,8 @@ public final class WidgetTeam extends Activity {
             for (Map.Entry<String, String> team : options.entrySet()) {
                 if (team.getKey().equals(prefix) || Collections.frequency(names, team.getValue()) < 2) continue;
                 Plan game = sample.snapshot().next(sample.now(), team.getKey().substring(prefix.length()));
-                if (game != null) team.setValue(game.title() + " · " + GameTime.when(game, game.start()));
+                if (game != null) team.setValue(game.title() + "\n" + GameTime.day(game, game.start()) + "  "
+                        + GameTime.timeline(game, game.start(), android.text.format.DateFormat.is24HourFormat(this)));
             }
         }
         List<String> keys = new ArrayList<>(options.keySet());

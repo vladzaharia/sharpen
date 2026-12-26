@@ -176,13 +176,11 @@ public class GameSurfacesTest {
             assertEquals("Sample game", text(preview, R.id.widget_name));
             assertFalse(preview.hasOnClickListeners());
             assertFalse(preview.findViewById(R.id.widget_primary).hasOnClickListeners());
-            assertEquals(stride ? "Directions" : "Roll call", text(preview, R.id.widget_primary));
-            assertTrue(spoken(preview).contains(stride ? "Dark jersey" : "Goalie unmarked"));
-            assertEquals(stride ? "Leave by" : "Here", text(preview, R.id.widget_label));
-            if (!stride) {
-                assertEquals("4 / 12", text(preview, R.id.widget_number));
-                assertEquals(View.VISIBLE, preview.findViewById(R.id.widget_meter).getVisibility());
-            }
+            assertEquals(stride ? "Directions" : "Team", text(preview, R.id.widget_primary));
+            assertTrue(spoken(preview).contains(stride ? "Dark jersey" : "1 goalie"));
+            assertEquals(stride ? "Leave by" : "Expected", text(preview, R.id.widget_label));
+            // Rally's Next game is shown before roll call opens, so the picker does not hold two roll calls.
+            if (!stride) assertEquals("12 of 13", text(preview, R.id.widget_number));
             assertFalse(spoken(preview).contains(text(live, R.id.widget_name)));
             assertFalse(text(widget(null, 190, home), R.id.widget_name).contains("Sample game"));
             if (Build.VERSION.SDK_INT >= 35) {
@@ -209,11 +207,12 @@ public class GameSurfacesTest {
             if (stride) {
                 assertEquals("Leave by", text(rich, R.id.widget_label));
                 assertEquals("12:45 AM", text(rich, R.id.widget_number));
-                assertTrue(spoken(rich).contains("Dark jersey · Duty · Pucks"));
+                assertTrue(spoken(rich).contains("Dark jersey"));
+                assertTrue(spoken(rich).contains("Pucks"));
                 View wide = widget(copy, 190, home, 600);
                 assertEquals("Pack 12:10 AM", text(wide, R.id.widget_note));
                 assertEquals("12:45 AM", text(wide, R.id.widget_number));
-                assertEquals("Dark jersey · Duty · Pucks", text(wide, R.id.widget_focus));
+                assertEquals("Dark jersey", text(wide, R.id.widget_focus));
                 assertEquals(View.VISIBLE, wide.findViewById(R.id.widget_focus_sign).getVisibility());
             } else {
                 assertEquals("10 of 12 here", text(rich, R.id.widget_number).replace('\n', ' '));
