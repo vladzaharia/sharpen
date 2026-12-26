@@ -58,9 +58,13 @@ const HELD = 4;
 /** After this many the plates come in together. */
 const LAST_IN = 12;
 
+/** A late thing moves back by its least width, so that it ends within the day. */
 const span = (from: number, to: number) => {
   const left = across(from);
-  return { left: `${left}%`, width: `${Math.max(across(to) - left, 1)}%` };
+  return {
+    left: `min(${left}%, 100% - var(--least))`,
+    width: `${Math.max(across(to) - left, 1)}%`,
+  };
 };
 const things = (count: number) =>
   count ? `, ${count} ${count === 1 ? "thing" : "things"}` : "";
@@ -209,7 +213,7 @@ export function WeekBoard({
                   >
                     <i
                       style={{
-                        left: `${((plate.start - mark.from) / long) * 100}%`,
+                        left: `min(${((plate.start - mark.from) / long) * 100}%, 100% - var(--least))`,
                         right: `${((mark.to - plate.end) / long) * 100}%`,
                       }}
                     >
