@@ -14,7 +14,7 @@ import {
 import type { Core, Post, PostKind } from "../../core/module";
 import { gameRinkPath } from "../../core/rink-guides";
 import { resolveChannel } from "../../core/slots";
-import { alert, name, press, rowsFrom, sentence } from "../../discord/parts";
+import { alert, name, press, rowsOfFour, sentence } from "../../discord/parts";
 import { webUrl } from "../../discord-layout";
 import type { Message, MessageRows } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
@@ -326,7 +326,7 @@ function failedMessage(core: Core, teamId: string, post: Post): Message | null {
     return sentence({
       say: name(team.name),
       note: SYNC_STOPPED,
-      more: rowsFrom([{ type: 1, components: [gameDay()] }]),
+      more: rowsOfFour([{ type: 1, components: [gameDay()] }]),
     });
   // A calendar that has to be replaced: Captains cannot cure it, so the control leads to the dashboard.
   if (stillFailed(core, teamId) && calendarFailure(core, teamId))
@@ -334,7 +334,7 @@ function failedMessage(core: Core, teamId: string, post: Post): Message | null {
       mark: "sync_failed",
       say: `${name(team.name)} sync failed`,
       note: CAL_UNREADABLE,
-      more: rowsFrom([{ type: 1, components: [dashboard(core, teamId)] }]),
+      more: rowsOfFour([{ type: 1, components: [dashboard(core, teamId)] }]),
     });
   return silentMessage(core, team.name, teamId, post);
 }
@@ -349,7 +349,7 @@ function stoppedMessage(core: Core, post: Post): Message {
       `Stopped ${dayAndTime(Number(at), Math.floor(Date.now() / 1000), quietTimes(core)?.timeZone)}`,
     ].join("\n"),
     // One post for the whole server: the links name no team.
-    more: rowsFrom([{ type: 1, components: [dashboard(core), gameDay()] }]),
+    more: rowsOfFour([{ type: 1, components: [dashboard(core), gameDay()] }]),
   });
 }
 

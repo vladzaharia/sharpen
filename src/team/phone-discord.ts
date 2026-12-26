@@ -1,6 +1,6 @@
 import { PHONE_RETRY } from "../copy";
 import { runMutation } from "../core/ledger";
-import { richMessage } from "../discord-layout";
+import { refused } from "../discord/refusals";
 import { modalValue, privateMessage } from "../discord-ui";
 import { InputError } from "../errors";
 import { cleanServerName } from "../server-name";
@@ -56,11 +56,9 @@ export function dmPhoneSubmit(context: TeamContext) {
       )
         throw error;
       return privateMessage(
-        richMessage(
-          error.message.replace(/\.$/, ""),
-          [],
-          [phoneChangeRow(guildOf(context), PHONE_RETRY)],
-        ),
+        refused(error.message.replace(/\.$/, ""), [
+          phoneChangeRow(guildOf(context), PHONE_RETRY),
+        ]),
       );
     }
     return { type: 7, data: phoneSavedMessage(guildOf(context)) };

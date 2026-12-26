@@ -15,7 +15,7 @@ import {
   press,
   refusal,
   row,
-  rowsFrom,
+  rowsOfFour,
   sentence,
 } from "./parts";
 
@@ -286,7 +286,7 @@ export function refused(
       mark: "denied",
       say: first(lead),
       note: [rest, note].filter(Boolean).join(" ") || undefined,
-      more: rowsFrom(rows),
+      more: rowsOfFour(rows),
     }),
   );
 }

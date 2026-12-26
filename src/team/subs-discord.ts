@@ -20,11 +20,11 @@ import {
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
-import { text } from "../discord/parts";
+import { fitted, rowsOfFour, sentence, text, ticket } from "../discord/parts";
 import { says } from "../discord/refusals";
-import { escapeMarkdown, richMessage } from "../discord-layout";
+import { escapeMarkdown } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import { textEmoji } from "../emojis";
+import { positionEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import { changeBlock } from "./blocks";
@@ -65,6 +65,9 @@ type Sql = SqlStorage;
 type Entry = { personId: string; position: string };
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+const seatMark = (position: string) =>
+  textEmoji(position === "X" ? "people" : positionEmoji(position as never));
 
 /** The spot an ask is for, as a short code in a custom id: any skater, a position, or goalie. */
 const CODES = ["s", "c", "w", "d", "g"] as const;
@@ -185,7 +188,9 @@ function findPanel(
   const matched = usesPositions(sql, game.team_id);
   if (!matched && code !== "g") code = "s";
   const kind = code === "g" ? "goalie" : "skater";
-  const lines = [`${gameName(game)} · <t:${game.starts_at}:f>`];
+  const lines = [
+    `${textEmoji("game")} ${gameName(game)} · <t:${game.starts_at}:f>`,
+  ];
   if (notice) lines.push(notice);
   const open: { askId: string; word: string }[] = [];
   for (const ask of askStatus(sql, game.id).filter((a) => a.kind === kind)) {
@@ -193,9 +198,10 @@ function findPanel(
     if (ask.state === "asking") {
       open.push({ askId: ask.askId, word });
       lines.push(
-        `${word} · Asking ${ask.asked} of ${ask.of}${ask.current ? ` · ${name(ask.current.personId)}${noDirect(sql, ask.current.personId)} until <t:${ask.current.until}:t>` : ""}`,
+        `${textEmoji("roster_sub")} ${word} · Asking ${ask.asked} of ${ask.of}${ask.current ? ` · ${name(ask.current.personId)}${noDirect(sql, ask.current.personId)} until <t:${ask.current.until}:t>` : ""}`,
       );
-    } else lines.push(`${word} · ${ENDED[ask.state]}`);
+    } else
+      lines.push(`${textEmoji("roster_sub")} ${word} · ${ENDED[ask.state]}`);
   }
   const candidates = askable(sql, game, code, now, context.actor.id);
   const reachable = candidates.filter(
@@ -204,7 +210,7 @@ function findPanel(
   for (const candidate of candidates.slice(0, 12))
     lines.push(
       [
-        `${name(candidate.personId)}${noDirect(sql, candidate.personId)}`,
+        `${seatMark(candidate.position)} ${name(candidate.personId)}${noDirect(sql, candidate.personId)}`,
         matched || kind === "goalie" ? seatWord(kind, candidate.position) : "",
         SOURCES[candidate.source],
         candidate.availableUntil
@@ -273,7 +279,11 @@ function findPanel(
       button(gameId(game.id, "sub-list"), SUB_LIST),
     ],
   });
-  return richMessage(code === "g" ? "Find goalie" : "Find sub", lines, rows);
+  return ticket({
+    say: code === "g" ? "Find goalie" : "Find sub",
+    facts: fitted(lines),
+    above: rowsOfFour(rows),
+  });
 }
 
 /** The game's Subs part: the asks under way, then Find sub, Find goalie and the sub list. */
@@ -405,7 +415,9 @@ function listPanel(
     `${name(sub.personId)} · ${POSITION_NAMES[sub.position as keyof typeof POSITION_NAMES] ?? sub.position} ${sub.place}`;
   const lines = [
     ...(state.notice ? [state.notice] : []),
-    ...(subs.length ? subs.map(label) : ["No subs yet"]),
+    ...(subs.length
+      ? subs.map((sub) => `${seatMark(sub.position)} ${label(sub)}`)
+      : ["No subs yet"]),
   ];
   const rows: MessageRows = [
     {
@@ -469,7 +481,11 @@ function listPanel(
       button(gameId(game.id, "find-sub"), "Find sub"),
     ],
   });
-  return richMessage(SUB_LIST, lines, rows);
+  return ticket({
+    say: SUB_LIST,
+    facts: fitted(lines),
+    above: rowsOfFour(rows),
+  });
 }
 
 type Edit = { list: Entry[]; pos?: string; picked?: string };
@@ -615,7 +631,7 @@ const reply =
         if (!message)
           return {
             type: 7,
-            data: richMessage(SUB_ASK_GONE, [], dmRows()),
+            data: sentence({ say: SUB_ASK_GONE, more: rowsOfFour(dmRows()) }),
           } as const;
         // No file goes with an answer to a press: a new picture follows as an edit.
         if (message.pictures) queueAskEdits(sql, askId, seat.personId);
@@ -676,20 +692,21 @@ const senderChoice: TeamHandler = (context) => {
       );
       return {
         type: 7,
-        data: richMessage(
-          undo ? "Sender unblocked" : "Sender blocked",
-          [],
-          id
-            ? [
-                {
-                  type: 1,
-                  components: [
-                    button(dmId(guild, id, "sub-unblock"), "Unblock sender"),
-                  ],
-                },
-              ]
-            : dmRows(),
-        ),
+        data: sentence({
+          say: undo ? "Sender unblocked" : "Sender blocked",
+          more: rowsOfFour(
+            id
+              ? [
+                  {
+                    type: 1,
+                    components: [
+                      button(dmId(guild, id, "sub-unblock"), "Unblock sender"),
+                    ],
+                  },
+                ]
+              : dmRows(),
+          ),
+        }),
       };
     });
   } catch (error) {

@@ -283,7 +283,7 @@ import {
   only,
   press,
   row,
-  rowsFrom,
+  rowsOfFour,
   sentence,
   name as shownName,
 } from "./discord/parts";
@@ -8263,7 +8263,7 @@ export class Workshop extends DurableObject<Env> {
           sentence({
             say: "Confirmation cancelled",
             note: this.escape(config.description) || undefined,
-            more: rowsFrom([
+            more: rowsOfFour([
               {
                 type: 1,
                 components: [

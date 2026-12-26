@@ -17,7 +17,7 @@ import {
 import { clock, dayAndTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
-import { fitted, rowsFrom, sentence, sheet } from "../discord/parts";
+import { headline, rowsOfFour, sentence, sheet } from "../discord/parts";
 import { says } from "../discord/refusals";
 import {
   escapeMarkdown,
@@ -116,7 +116,7 @@ export function issuesPanel(
         ? [...lines.slice(0, 20), `… ${lines.length - 20} more`]
         : lines
       ).join("\n") || undefined,
-    more: rowsFrom(keepOrder(rows)),
+    more: rowsOfFour(keepOrder(rows)),
   });
 }
 
@@ -302,9 +302,9 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
         ]),
   ];
   return sheet({
-    say: fitted(title, " · ").say,
-    groups: [{ facts: [...fitted(title, " · ").under, ...lines] }],
-    picks: rowsFrom(
+    say: headline(title, " · ").say,
+    groups: [{ facts: [...headline(title, " · ").under, ...lines] }],
+    picks: rowsOfFour(
       keepOrder([
         ...(captainSeat(context, game.team_id)
           ? [
@@ -435,9 +435,9 @@ function seatPanel(
   if (row?.status !== "in") {
     lines.push(SEAT_CHANGED);
     return sheet({
-      say: fitted(title, " · ").say,
-      groups: [{ facts: [...fitted(title, " · ").under, ...lines] }],
-      picks: rowsFrom(keepOrder([{ type: 1, components: [back] }])),
+      say: headline(title, " · ").say,
+      groups: [{ facts: [...headline(title, " · ").under, ...lines] }],
+      picks: rowsOfFour(keepOrder([{ type: 1, components: [back] }])),
     });
   }
   const out: MessageRows = [];
@@ -486,9 +486,9 @@ function seatPanel(
     });
   }
   return sheet({
-    say: fitted(title, " · ").say,
-    groups: [{ facts: [...fitted(title, " · ").under, ...lines] }],
-    picks: rowsFrom(keepOrder(out)),
+    say: headline(title, " · ").say,
+    groups: [{ facts: [...headline(title, " · ").under, ...lines] }],
+    picks: rowsOfFour(keepOrder(out)),
   });
 }
 
@@ -610,9 +610,9 @@ function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
   const { title } = header(context.core, game, false);
   const status = `${calledOffStatus(game)} · ${dayAndTime(game.starts_at, nowSeconds(), game.time_zone)}`;
   return sheet({
-    say: fitted(title, " · ").say,
-    groups: [{ facts: [...fitted(title, " · ").under, status] }],
-    picks: rowsFrom(
+    say: headline(title, " · ").say,
+    groups: [{ facts: [...headline(title, " · ").under, status] }],
+    picks: rowsOfFour(
       keepOrder([
         ...(!confirm && captainSeat(context, game.team_id)
           ? gameExtrasRows(context.core, game.id)
@@ -717,7 +717,7 @@ const settingsMoved: TeamHandler = (context) =>
   privateMessage(
     sentence({
       say: TEAM_SETTINGS_ON_DASHBOARD,
-      more: rowsFrom([
+      more: rowsOfFour([
         {
           type: 1,
           components: context.access.manager

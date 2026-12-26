@@ -7,7 +7,8 @@ import {
 } from "@discordjs/builders";
 import { REQUEST_OUT_OF_DATE, ROOM_MAX } from "../../copy";
 import { runMutation } from "../../core/ledger";
-import { escapeMarkdown, richMessage } from "../../discord-layout";
+import { rowsOfFour, ticket } from "../../discord/parts";
+import { escapeMarkdown } from "../../discord-layout";
 import { privateMessage, privateReply } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
@@ -69,15 +70,15 @@ function panel(s: View, outcome?: string) {
   } = s;
   const button = (id: string, label: string) =>
     new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(2).toJSON();
-  const reply = richMessage(
-    gameName(game),
-    [
+  const reply = ticket({
+    say: gameName(game),
+    facts: [
       `${textEmoji("game")} Game <t:${game.starts_at}:F>`,
       privatePlaceLine(game, room),
       gameKitLine(game),
       outcome ? escapeMarkdown(outcome) : "",
     ].filter(Boolean),
-    [
+    above: rowsOfFour([
       {
         type: 1,
         components: [
@@ -88,8 +89,8 @@ function panel(s: View, outcome?: string) {
             : button(`tm:me:${game.team_id}:team`, "Back to team"),
         ],
       },
-    ],
-  );
+    ]),
+  });
   // An original game-day DM keeps its lineup, attendance and reminder controls.
   // Its delivery record drives the same edit as every other teammate's DM.
   return privateMessage(reply, i);

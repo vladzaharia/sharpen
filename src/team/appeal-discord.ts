@@ -9,7 +9,7 @@ import {
 import { dateLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
-import { rowsFrom, sentence } from "../discord/parts";
+import { rowsOfFour, sentence } from "../discord/parts";
 import { escapeMarkdown } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { InputError } from "../errors";
@@ -80,7 +80,7 @@ function view(row: OwnSuspension, title: string, today: string, note?: string) {
       `${row.teamName ? `${escapeMarkdown(row.teamName)} · ` : ""}${gamesLeft(row.left)}`,
       ...(status ? [status] : []),
     ].join("\n"),
-    more: rowsFrom(
+    more: rowsOfFour(
       open(row)
         ? [
             {
@@ -179,7 +179,7 @@ function confirmAppeal(context: TeamContext) {
         type: 7,
         data: sentence({
           say: "Appeal recorded",
-          more: rowsFrom(refusalRows(context.dm)),
+          more: rowsOfFour(refusalRows(context.dm)),
         }),
       };
     return {

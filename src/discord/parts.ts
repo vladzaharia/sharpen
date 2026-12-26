@@ -419,27 +419,41 @@ export const row = (buttons: Buttons): Row => ({
         })
       : [...buttons],
 });
+/** Rows put together elsewhere: their emoji and order as the action map has them, four buttons a row, three beside a link, which keeps its emoji. */
+export const rowsOfFour = (given: MessageRows): Row[] =>
+  messageRows(given).flatMap((one) => {
+    if (!one.components.every((part) => part.type === 2)) return [one as Row];
+    const all = one.components as unknown as Button[];
+    const kept: Row[] = [];
+    for (let at = 0, size = 4; at < all.length; at += size) {
+      size = all.slice(at, at + 4).some((part) => part.style === 5) ? 3 : 4;
+      kept.push(row(all.slice(at, at + size) as unknown as Buttons));
+    }
+    return kept;
+  });
+/** The lines that fit in one message, and how many did not. */
+export const fitted = (lines: readonly string[], most = 3600) => {
+  let length = 0;
+  const kept = lines.filter((line) => {
+    length += line.length + 1;
+    return length <= most;
+  });
+  return kept.length < lines.length
+    ? [...kept, `… ${lines.length - kept.length} more`]
+    : kept;
+};
 const isRows = (rows: Rows): rows is readonly Buttons[] =>
   Array.isArray(rows[0]);
 const rows = (buttons?: Rows): Row[] =>
   !buttons?.length ? [] : isRows(buttons) ? buttons.map(row) : [row(buttons)];
 /** A title longer than a phone's first line goes on below from its last `at`. */
-export const fitted = (title: string, at: string) => {
+export const headline = (title: string, at: string) => {
   const seen = [...title.replace(/<a?:\w+:\d+>\s*/g, "")].length;
   const end = seen > 60 ? title.lastIndexOf(at) : -1;
   return end > 0
     ? { say: title.slice(0, end), under: [title.slice(end + at.length)] }
     : { say: title, under: [] };
 };
-/** Rows written elsewhere, each button with the emoji its id gives it, four to a row. */
-export const rowsFrom = (given: MessageRows): Row[] =>
-  messageRows(given).flatMap((one) => {
-    if (!one.components.every((part) => part.type === 2)) return [one as Row];
-    const kept: Row[] = [];
-    for (let at = 0; at < one.components.length; at += 4)
-      kept.push(row(one.components.slice(at, at + 4) as unknown as Buttons));
-    return kept;
-  });
 /** In, Maybe, Out, More. `day` where two games stand in one message, so that a screen reader hears which. */
 export const answers = (
   to: (answer: "in" | "maybe" | "out" | "more") => string,

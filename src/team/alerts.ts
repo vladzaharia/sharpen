@@ -29,10 +29,10 @@ import { candidates, teamChannel } from "../core/slots";
 import { DiscordError, discordRequest } from "../discord";
 import {
   fact,
-  fitted,
+  headline,
   press,
   row,
-  rowsFrom,
+  rowsOfFour,
   sentence,
   sheet,
 } from "../discord/parts";
@@ -933,9 +933,9 @@ export function alertMessage(
                       ];
   // The roster and forfeit alerts carry Game Day and the rule they cite; no dashboard link.
   const message = sheet({
-    say: fitted(title, ": ").say,
-    groups: [{ facts: [...fitted(title, ": ").under, ...lines] }],
-    picks: rowsFrom([
+    say: headline(title, ": ").say,
+    groups: [{ facts: [...headline(title, ": ").under, ...lines] }],
+    picks: rowsOfFour([
       {
         type: 1,
         components:
@@ -1036,9 +1036,9 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
   ].filter(Boolean);
   const manage = `tm:game:${game.id}:manage`;
   return sheet({
-    say: fitted(title, " · ").say,
-    groups: [{ facts: [...fitted(title, " · ").under, ...lines] }],
-    picks: rowsFrom([
+    say: headline(title, " · ").say,
+    groups: [{ facts: [...headline(title, " · ").under, ...lines] }],
+    picks: rowsOfFour([
       {
         type: 1,
         components: [
@@ -1090,7 +1090,7 @@ const movedPost: PostKind = {
     const thread = post.id.slice(post.id.lastIndexOf(":") + 1);
     return sentence({
       say: CA_MOVED,
-      more: rowsFrom([
+      more: rowsOfFour([
         {
           type: 1,
           components: [
@@ -3073,7 +3073,7 @@ export const alertSheet: TeamHandler = (context) => {
             done === "kept"
               ? "Mark kept"
               : `Marked ${done === "here" ? "here" : "no-show"}`,
-          more: rowsFrom(manageRows(gameId)),
+          more: rowsOfFour(manageRows(gameId)),
         }),
       );
     },
@@ -3325,7 +3325,7 @@ export const alertLate: TeamHandler = (context) => {
         if (outcome.kind === "stale")
           return privateReply(outcome.message, manage);
         return privateMessage(
-          sentence({ say: outcome.notice, more: rowsFrom(manage) }),
+          sentence({ say: outcome.notice, more: rowsOfFour(manage) }),
         );
       } catch (error) {
         if (error instanceof PublishIssuesError)

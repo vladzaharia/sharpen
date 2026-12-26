@@ -75,7 +75,7 @@ import {
   list,
   name,
   press,
-  rowsFrom,
+  rowsOfFour,
   sentence,
   stubs,
 } from "../discord/parts";
@@ -894,7 +894,7 @@ const confirmed = (title: string, dm: boolean, lines: string[] = []) =>
     sentence({
       say: title,
       note: lines.join("\n") || undefined,
-      more: rowsFrom(refusalRows(dm)),
+      more: rowsOfFour(refusalRows(dm)),
     }),
   );
 
@@ -931,7 +931,7 @@ export const disciplineAlert: TeamHandler = (context) => {
             escapeMarkdown(p.infraction),
           ),
         ].join("\n"),
-        more: rowsFrom([
+        more: rowsOfFour([
           {
             type: 1,
             components: disciplineRows(

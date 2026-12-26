@@ -1,5 +1,5 @@
 import { GAME_DAY, SYNC_CHECKING } from "../../copy";
-import { name, rowsFrom, sentence } from "../../discord/parts";
+import { name, rowsOfFour, sentence } from "../../discord/parts";
 import { webUrl } from "../../discord-layout";
 import { privateMessage } from "../../discord-ui";
 import { InputError } from "../../errors";
@@ -67,7 +67,7 @@ function syncReply(context: TeamContext, teamId: string): object {
       mark: "sync",
       say: `${teamLogo(team)} ${name(team.name)}`,
       note: SYNC_CHECKING,
-      more: rowsFrom(rows),
+      more: rowsOfFour(rows),
     }),
   );
 }

@@ -2,7 +2,7 @@ import type { Access } from "../core/access";
 import { dayLabel } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { teamLogoPath } from "../core/team-logos";
-import { cut, rowsFrom, sentence } from "../discord/parts";
+import { cut, rowsOfFour, sentence } from "../discord/parts";
 import { webUrl } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -807,7 +807,7 @@ export function seasonAlertMessage(
   return sentence({
     say: escapeMarkdown(cut(seasonName(row), 60)),
     note: lines.join("\n"),
-    more: rowsFrom([
+    more: rowsOfFour([
       {
         type: 1,
         components: [
