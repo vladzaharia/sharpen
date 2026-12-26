@@ -8,12 +8,14 @@ import { type ComponentProps, type ComponentType, lazy, Suspense } from "react";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { CA_ONLY } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
+import { levelOf } from "../../../src/shell/level";
 import { Crest, clubCrest } from "../../brand";
 import { ApiError } from "../../client";
 import { mayPass } from "../../refusals";
 import { Missing } from "../../shell/missing";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
+import { News } from "../../tour/news";
 import { Empty, Failure, Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -188,6 +190,14 @@ export function Home({
             home={home.data}
             guild={guild}
             online={online}
+          />
+        )}
+        {!over && (
+          <News
+            app="rally"
+            guild={guild}
+            team={team.id}
+            plus={levelOf(team) === "plus"}
           />
         )}
         {over && (

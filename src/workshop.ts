@@ -10054,7 +10054,7 @@ export class Workshop extends DurableObject<Env> {
         return !tour.surface || (tour.surface === "gameday" && tour.overview);
       return (tour.surface ?? "dashboard") === surface;
     });
-    return { eligible, scope, gameScope };
+    return { eligible, scope, gameScope, ranks };
   }
   /** The caller's progress on just the tours they can still open. */
   async tours(
@@ -10062,13 +10062,15 @@ export class Workshop extends DurableObject<Env> {
     list: readonly TourDescriptor[] = KNOWN_TOURS,
     context: { surface?: string; team?: string; game?: string } = {},
   ) {
-    const { eligible, scope, gameScope } = this.tourAccess(
+    const { eligible, scope, gameScope, ranks } = this.tourAccess(
       actor,
       list,
       context,
     );
     return {
       news: readTourProgress(this.ctx.storage.sql, actor.id, NEWS_RECORDS),
+      // What the reader may use in this app, for the rows of What's new.
+      ranks: [...ranks],
       progress: readTourProgress(
         this.ctx.storage.sql,
         actor.id,
