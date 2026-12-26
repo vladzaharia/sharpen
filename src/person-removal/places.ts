@@ -113,7 +113,7 @@ export const PLACES: Record<string, Place> = {
     plain:
       "sub_requests sub_positions sub_available_until sub_version discord_messages",
   },
-  // A block made against them stays: their id in `target` becomes the salted mark.
+  // A block made against them stays: `keepAway` moves it to `removed_blocks`, under the salted mark.
   person_blocks: {
     kind: "settings",
     theirs: "owner",
@@ -1076,6 +1076,20 @@ export const PLACES: Record<string, Place> = {
       "guild_id icon installed_at removed_at suspended_at last_seen_gen last_activity_at summary updated_at deleted_at deletion_waiting_at deletion_hold_at",
   },
   platform_sync: { kind: "other", plain: "gen started_at finished_at" },
+
+  // What is kept of a removed person, and of the removal.
+  removed_salt: { kind: "other", plain: "id salt" },
+  removed_people: { kind: "other", plain: "mark" },
+  removed_blocks: {
+    kind: "settings",
+    theirs: "owner",
+    plain: "id mark source blocked_at",
+  },
+  person_removals: {
+    kind: "other",
+    stays: { operator: OPERATOR, ids: "Kept until the outside steps end" },
+    plain: "id at count step",
+  },
 };
 
 /**
