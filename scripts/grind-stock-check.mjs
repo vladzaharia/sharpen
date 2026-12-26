@@ -114,6 +114,7 @@ export async function checkGrindStock({
     stock.getByRole("button", { name: new RegExp(cutWords(ring)) }).first();
   const details = by("dialog", cutWords(empty));
   await checkRoomBeside(page, "hollows", () => open(low).click());
+  await checkRingBeside({ page, by, stock, open, ring: low });
   await open(empty).press("Enter");
   await details.getByText(`of ${empty.cycle_capacity} cycles left`).waitFor();
   await by("button", "Set remaining", details).click();
@@ -404,4 +405,44 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
       createdAt: request.created_at,
     })),
   );
+}
+
+/** A ring stands beside the hollows by its address: the page keeps its element and its place,
+ * a reload brings both back, and Back, Close and Escape each take the ring away. */
+async function checkRingBeside({ page, by, stock, open, ring }) {
+  const size = page.viewportSize();
+  const name = cutWords(ring);
+  const details = by("dialog", name).or(by("region", name));
+  const side = () => new URL(page.url()).searchParams.get("side");
+  for (const [width, height] of [
+    [1440, 520],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await open(ring).waitFor();
+    const list = await stock.elementHandle();
+    await page.evaluate(() => scrollTo(0, 60));
+    const place = await page.evaluate(() => scrollY);
+    const press = async () => {
+      // Pressed where it is, so that nothing but the app could scroll.
+      await open(ring).dispatchEvent("click");
+      await details.waitFor();
+      assert.equal(side(), `ring/${ring.id}`);
+    };
+    await press();
+    assert.ok(await list.evaluate((node) => node.isConnected));
+    assert.equal(await page.evaluate(() => scrollY), place);
+    await page.reload();
+    await details.waitFor();
+    await by("button", "Close", details).click();
+    await details.waitFor({ state: "hidden" });
+    await press();
+    await page.keyboard.press("Escape");
+    await details.waitFor({ state: "hidden" });
+    await press();
+    await page.goBack();
+    await details.waitFor({ state: "hidden" });
+    assert.equal(side(), null);
+  }
+  await page.setViewportSize(size);
 }

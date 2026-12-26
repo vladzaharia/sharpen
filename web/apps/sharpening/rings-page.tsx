@@ -20,6 +20,7 @@ import { type Dashboard, dashboardQuery } from "../../client";
 import { Ring as Drawn } from "../../hollows/ring";
 import { accessRefused } from "../../query-client";
 import { grindPaths, isGrindPath } from "../../routes";
+import { SideArea, useSide } from "../../shell/area";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
@@ -28,6 +29,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import lifeStyles from "./ring-life.css?url";
 import { Replaced, type StockTask, useStock } from "./ring-panes";
 import css from "./rings-page.css?url";
+import { grindSides } from "./sides";
 import { life, onOffer, type Ring, remaining } from "./stock";
 import {
   Cut,
@@ -126,6 +128,18 @@ export function Rings() {
 function Stock({ data }: { data: Dashboard }) {
   const grind = useGrind();
   const { choose, pane, stale, beside } = useStock(data, grind);
+  const side = useSide();
+  const ringOpen = grind && side.name === "ring";
+  /** One thing stands beside the page: a tool takes a ring's place, and a ring a tool's. */
+  const use = (next: StockTask) => {
+    if (ringOpen) side.close();
+    choose(next);
+  };
+  const openRing = (ring: Ring) => {
+    if (!grind) return choose({ kind: "details", ring });
+    choose();
+    side.open(`ring/${ring.id}`);
+  };
   const { settings } = data;
   const rings = onOffer(data.hollows, settings);
   const faults = rings.filter((ring) => life(ring, settings).status);
@@ -154,7 +168,7 @@ function Stock({ data }: { data: Dashboard }) {
     <Button
       data-tour="hollows-availability"
       aria-haspopup="dialog"
-      onClick={() => choose({ kind: "offer" })}
+      onClick={() => use({ kind: "offer" })}
     >
       <ListChecks size={18} aria-hidden /> Hollows on offer
     </Button>
@@ -164,7 +178,7 @@ function Stock({ data }: { data: Dashboard }) {
       className={className}
       data-tour={grind ? "grind-ring-history" : "office-ring-history"}
       aria-haspopup="dialog"
-      onClick={() => choose({ kind: "history" })}
+      onClick={() => use({ kind: "history" })}
     >
       {label}
     </Button>
@@ -178,14 +192,14 @@ function Stock({ data }: { data: Dashboard }) {
       action={
         <div
           className="grind-rings-page__acts"
-          data-beside={beside || undefined}
+          data-beside={beside || ringOpen || undefined}
         >
           <Button
             variant="primary"
             data-tour="hollows-record"
             aria-haspopup="dialog"
             disabled={empty}
-            onClick={() => choose({ kind: "usage" })}
+            onClick={() => use({ kind: "usage" })}
           >
             <Plus size={18} aria-hidden />
             <span className="ui-add__word">Record usage</span>
@@ -208,7 +222,7 @@ function Stock({ data }: { data: Dashboard }) {
                 wide
                 data-tour="hollows-availability"
                 aria-haspopup="dialog"
-                onClick={() => choose({ kind: "offer" })}
+                onClick={() => use({ kind: "offer" })}
               >
                 Choose hollows
               </Button>
@@ -216,7 +230,7 @@ function Stock({ data }: { data: Dashboard }) {
           </div>
         )}
         {faults.length > 0 && (
-          <Faults rings={faults} settings={settings} choose={choose} />
+          <Faults rings={faults} settings={settings} choose={use} />
         )}
         {!empty && (
           <ul
@@ -231,7 +245,7 @@ function Stock({ data }: { data: Dashboard }) {
                 first={index === 0}
                 grind={grind}
                 settings={settings}
-                onOpen={() => choose({ kind: "details", ring })}
+                onOpen={() => openRing(ring)}
               />
             ))}
           </ul>
@@ -269,6 +283,7 @@ function Stock({ data }: { data: Dashboard }) {
         </div>
       </div>
       {pane}
+      {grind && <SideArea sides={grindSides} place={grindPaths.hollows} />}
     </StockPlace>
   );
 }

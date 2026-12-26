@@ -1,6 +1,6 @@
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowRight, Check, ChevronRight } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   Button,
   ConfirmDialog,
@@ -86,13 +86,31 @@ function changed(task: Reviewed, data: Dashboard, ring?: Ring) {
   return null;
 }
 
-/** What a person can do with the rings, and the pane or question it is done in. */
-export function useStock(data: Dashboard, grind: boolean) {
+/** What a person can do with the rings, and the pane or question it is done in.
+ * `aside`: the ring the address opened beside the page, and the way out of it. */
+export function useStock(
+  data: Dashboard,
+  grind: boolean,
+  aside?: { ring: Ring; close: () => void },
+) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, false, "always");
-  const [task, setTask] = useState<Reviewed>();
+  const reviewed = (next: StockTask): Reviewed => ({
+    ...next,
+    equipmentEpoch: data.equipment.epoch,
+    catalog: data.hollows,
+  });
+  const [task, setTask] = useState(
+    () => aside && reviewed({ kind: "details", ring: aside.ring }),
+  );
   const open = useRef<Reviewed>(undefined);
-  open.current = task;
+  // Nothing is open once this is gone, so a late answer closes nothing.
+  useLayoutEffect(() => {
+    open.current = task;
+    return () => {
+      open.current = undefined;
+    };
+  }, [task]);
   const [hollow, setHollow] = useState("");
   const ring =
     task &&
@@ -111,14 +129,9 @@ export function useStock(data: Dashboard, grind: boolean) {
       ? changed(task, data, ring)
       : null;
   function choose(next?: StockTask) {
+    if (!next && aside) return open.current && aside.close();
     write.reset();
-    setTask(
-      next && {
-        ...next,
-        equipmentEpoch: data.equipment.epoch,
-        catalog: data.hollows,
-      },
-    );
+    setTask(next && reviewed(next));
     const owned = data.hollows.filter((item) => item.enabled).sort(byCut);
     setHollow(
       owned.find(available)?.id ?? owned[0]?.id ?? data.hollows[0]?.id ?? "",
@@ -150,7 +163,24 @@ export function useStock(data: Dashboard, grind: boolean) {
     refresh: () => void refresh(),
   };
   let pane: ReactNode = null;
-  if (task?.kind === "details") pane = <Details {...props} ring={task.ring} />;
+  // Beside the address the ring stays under the question, and keeping it goes back to it.
+  const under = aside && task?.kind === "replace" ? task.ring : undefined;
+  const shown = under ?? (task?.kind === "details" ? task.ring : undefined);
+  if (shown)
+    pane = (
+      <>
+        <Details {...props} ring={shown} />
+        {under && (
+          <Replace
+            {...props}
+            close={() =>
+              stale ? void refresh() : choose({ kind: "details", ring: under })
+            }
+            ring={under}
+          />
+        )}
+      </>
+    );
   else if (task?.kind === "remaining")
     pane = <Remaining {...props} ring={task.ring} />;
   else if (task?.kind === "replace")

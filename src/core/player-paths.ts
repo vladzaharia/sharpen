@@ -72,4 +72,4 @@ export const rallySides = [
 /** The same beside a page of Front Office. */
 export const officeSides = ["person", "record"];
 /** The same beside a page of Grind. */
-export const grindSides = ["find"];
+export const grindSides = ["find", "ring"];
