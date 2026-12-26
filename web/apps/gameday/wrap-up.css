@@ -263,6 +263,11 @@
     gap: 16px;
   }
   @media (min-width: 68.75em) {
+    /* The board leaves room for its buttons and for the first page under it. */
+    .rally-wrap-up__score:has(+ .rally-wrap-up__save) .ui-score-entry__half {
+      --crest: clamp(72px, 9dvh, 132px);
+      --wide: clamp(84px, 11dvh, 176px);
+    }
     .rally-wrap-up__score,
     .rally-wrap-up__score .ui-score-entry {
       --tall: clamp(320px, 100dvh - 490px, 560px);

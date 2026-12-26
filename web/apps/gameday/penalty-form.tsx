@@ -191,6 +191,8 @@ export function AddPenalty({
           key={step}
           ref={top}
           tabIndex={-1}
+          // Opened on the question, not in its field: a phone keeps its keyboard down.
+          data-landing=""
           className="rally-penalty-form__ask"
           role="group"
           aria-label={ASKS[step]}
