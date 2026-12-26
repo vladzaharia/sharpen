@@ -3167,7 +3167,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     ]);
     expect(
       (await choose(home, "Drills and my plan", me, "develop")).text,
-    ).toContain("Stay out of the crowd");
+    ).toContain("Change before you are tired");
     const net = await choose(
       await drillsOf(home),
       "Coaching view",
@@ -3233,7 +3233,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
           "develop",
         )
       ).text,
-    ).toContain("Stay out of the crowd");
+    ).toContain("Change before you are tired");
     expect(skater.has("Goalie sessions")).toBe(false);
   });
   // Each select is a self-contained journey. Open every entry through that
