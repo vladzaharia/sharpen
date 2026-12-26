@@ -328,16 +328,14 @@ function whichTeam(
           ),
       ...(pages > 1
         ? [
-            row(
-              [
-                ...(at > 0
-                  ? [press("newer", `tm:me:-:${action}:${at - 1}`)]
-                  : []),
-                ...(at < pages - 1
-                  ? [press("older", `tm:me:-:${action}:${at + 1}`)]
-                  : []),
-              ] as unknown as Parameters<typeof row>[0],
-            ),
+            row([
+              ...(at > 0
+                ? [press("newer", `tm:me:-:${action}:${at - 1}`)]
+                : []),
+              ...(at < pages - 1
+                ? [press("older", `tm:me:-:${action}:${at + 1}`)]
+                : []),
+            ] as unknown as Parameters<typeof row>[0]),
           ]
         : []),
     ],
