@@ -123,6 +123,7 @@ describe("tables that follow a merged game", () => {
         "sub_asks",
         "suspension_games",
         "team_events",
+        "team_questions",
       ].sort(),
     );
   });

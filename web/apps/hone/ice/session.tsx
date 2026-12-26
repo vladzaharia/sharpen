@@ -36,7 +36,7 @@ import { gameSheet } from "../../../../src/core/rink-guides";
 import { features } from "../../../../src/credits/catalog";
 import {
   likelyRinkFilmMinutes,
-  longFilm,
+  longSession,
   tightFilm,
 } from "../../../../src/team/coaching/budget-pricing";
 import {
@@ -479,7 +479,7 @@ export function Session(props: Details) {
       <Foot className="hone-ice__foot" data-priced={priced ? "" : undefined}>
         {news}
         {requestable && event.long && (
-          <p className="hone-ice__none">{longFilm}</p>
+          <p className="hone-ice__none">{longSession}</p>
         )}
         {priced && (
           <ul className="hone-ice__seen">

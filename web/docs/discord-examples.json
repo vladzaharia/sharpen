@@ -920,75 +920,89 @@
     ]
   },
   "suspension": {
-    "accent": 14388796,
     "sent": "Dec 11, 2:00 PM",
     "lines": [
-      "## {{e:susp_active}} Suspended 3 games",
-      "{{e:league}} League posted Dec 11",
-      "{{e:calendar}} Sits out vs Northshore Dec 17",
-      "{{e:appeal}} Appeal by Dec 18"
+      "### {{e:susp_active}} Ice Owls: you are suspended for 3 games",
+      "The league posted it Fri Dec 11",
+      "{{e:calendar}} **You sit out:** Thu Dec 17 vs Northshore",
+      "{{e:appeal}} **Appeal by:** Fri Dec 18"
     ],
     "rows": [
       [
         {
-          "label": "{{e:rules}} Rule",
-          "style": 2
+          "label": "{{e:appeal}} I sent an appeal",
+          "style": 1
         },
         {
-          "label": "{{e:game}} My games",
+          "label": "{{e:rules}} The rule",
           "style": 2
         }
       ]
     ]
   },
   "appealReminder": {
-    "accent": 14388796,
     "sent": "Dec 16, 12:00 PM",
     "lines": [
-      "## {{e:appeal}} Appeal by Dec 18",
-      "{{e:susp_active}} Suspended 3 games · {{e:game}} vs Northshore"
+      "### {{e:appeal}} Ice Owls: you are suspended for 3 games",
+      "{{e:appeal}} **Appeal by:** Fri Dec 18",
+      "{{e:calendar}} **You sit out:** Thu Dec 17 vs Northshore"
     ],
     "rows": [
       [
         {
-          "label": "{{e:appeal}} Appeal sent",
-          "style": 2
+          "label": "{{e:appeal}} I sent an appeal",
+          "style": 1
         },
         {
-          "label": "{{e:rules}} Rule",
+          "label": "{{e:rules}} The rule",
           "style": 2
         }
       ]
     ]
   },
   "suspensionServed": {
-    "accent": 7634829,
     "sent": "Dec 11, 10:00 AM",
     "lines": [
-      "## {{e:susp_served}} Suspension served",
-      "{{e:game}} Back for vs Northshore · Dec 17, 9:30 PM"
+      "### {{e:susp_served}} Ice Owls: your suspension is over",
+      "**Thu 9:30 PM vs Northshore. In or out?**",
+      "Thu Dec 17, Iceplex, Rink 2, 0 in"
     ],
     "rows": [
       [
         {
-          "label": "{{e:game}} My games",
+          "label": "In",
+          "style": 3
+        },
+        {
+          "label": "Maybe",
+          "style": 2
+        },
+        {
+          "label": "Out",
           "style": 2
         }
       ]
     ]
   },
   "suspensionLifted": {
-    "accent": 7634829,
     "sent": "Dec 16, 5:00 PM",
     "lines": [
-      "## Suspension lifted",
-      "{{e:game}} vs Northshore · Dec 17",
-      "You can answer In again"
+      "### {{e:complete}} Ice Owls: your suspension is lifted. You can play Thu",
+      "**Thu 9:30 PM vs Northshore. In or out?**",
+      "Thu Dec 17, Iceplex, Rink 2, 0 in"
     ],
     "rows": [
       [
         {
-          "label": "{{e:game}} My games",
+          "label": "In",
+          "style": 3
+        },
+        {
+          "label": "Maybe",
+          "style": 2
+        },
+        {
+          "label": "Out",
           "style": 2
         }
       ]
@@ -998,14 +1012,14 @@
     "accent": 14388796,
     "sent": "Dec 11, 2:00 PM",
     "lines": [
-      "## {{e:susp_active}} Mendoza · suspended 3 games",
-      "{{e:league}} League posted Dec 11",
-      "{{e:calendar}} Sits out vs Northshore Dec 17"
+      "## Ice Owls: Mendoza is suspended for 3 games",
+      "{{e:susp_active}} **Out:** Thu Dec 17",
+      "{{e:appeal}} **Appeal:** until Fri Dec 18"
     ],
     "rows": [
       [
         {
-          "label": "{{e:rules}} Rule",
+          "label": "{{e:rules}} The rule",
           "style": 2
         }
       ],
@@ -1021,22 +1035,21 @@
     "accent": 14388796,
     "sent": "Dec 11, 10:00 AM",
     "lines": [
-      "## {{e:susp_likely}} Suspension likely · Mendoza",
-      "{{e:game}} vs Wolves · Dec 10",
-      "{{e:league_decides}} League decides · likely 1 game"
+      "## Ice Owls: Mendoza may miss Thu. Has the league decided?",
+      "{{e:league_decides}} The league has not posted anything"
     ],
     "rows": [
       [
         {
           "label": "{{e:susp_active}} Add suspension",
+          "style": 1
+        },
+        {
+          "label": "Not suspended",
           "style": 2
         },
         {
-          "label": "Dismiss",
-          "style": 2
-        },
-        {
-          "label": "{{e:rules}} Rule",
+          "label": "{{e:rules}} The rule",
           "style": 2
         }
       ]
@@ -1046,8 +1059,8 @@
     "accent": 14388796,
     "sent": "Dec 11, 10:00 AM",
     "lines": [
-      "## {{e:pen_unknown}} Penalty to check · Mendoza",
-      "Checking · 10:35 · 2nd period"
+      "## Ice Owls: Mendoza has a penalty to check",
+      "{{e:pen_unknown}} Checking, 2nd period, 10:35, Thu vs Wolves"
     ],
     "rows": [
       [
@@ -1062,8 +1075,8 @@
     "accent": 14388796,
     "sent": "Dec 11, 10:00 AM",
     "lines": [
-      "## {{e:link_suggested}} Unlinked penalty · R. Hall",
-      "{{e:pen_minor}} Hooking · 06:12 · 3rd period"
+      "## Ice Owls: a penalty on R. Hall, and nobody here matches",
+      "{{e:pen_minor}} Hooking, 3rd period, 06:12, Thu vs Wolves"
     ],
     "rows": [
       [
@@ -1078,17 +1091,16 @@
     "accent": 14388796,
     "sent": "Dec 16, 12:00 PM",
     "lines": [
-      "## {{e:appeal}} Appeal due · Mendoza",
-      "Appeal by Dec 18 · in 2 days"
+      "## Ice Owls: Mendoza's appeal is due Fri Dec 18. Has it gone out?"
     ],
     "rows": [
       [
         {
           "label": "{{e:appeal}} Appeal sent",
-          "style": 2
+          "style": 1
         },
         {
-          "label": "{{e:rules}} Rule",
+          "label": "{{e:rules}} The rule",
           "style": 2
         }
       ]
