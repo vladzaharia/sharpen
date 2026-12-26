@@ -64,6 +64,16 @@ const GROUPS = [
   ["development", "Development"],
 ];
 const GROUP_NAMES = new Map(GROUPS);
+/** What people call the thing they are looking for. The first hit for each is its guide. */
+const EVERYDAY = {
+  "/docs/start":
+    "add bot, add the bot, add to discord, invite bot, bot, install, price, cost, free",
+  "/docs/start/requirements": "remove, remove bot, uninstall",
+  "/docs/start/account": "delete, delete my data",
+  "/docs/player/app": "parking, directions",
+  "/docs/player/games": "locker, locker room, dressing room, late",
+  "/docs/player/team": "sub, beer, beer duty, snacks",
+};
 // The Hone+ guide is public and unlisted: it links only to itself, and no list names it.
 const UNLISTED = "plus";
 const UNLISTED_NAMES = new Map([[UNLISTED, "Hone+"]]);
@@ -228,11 +238,13 @@ function sections(html, look) {
   const text = (some) =>
     some.length ? html.slice(some[0].start, some.at(-1).end) : "";
   const words = (some) => text(some).replace(/<[^>]+>/g, "").length;
-  const field = html.includes('class="whos"')
+  const painted = html.includes('class="whos"')
     ? -1
     : groups.length === 1 || /class="steps"/.test(text(groups[0]))
       ? 0
       : 1;
+  // The title is a field already: nothing but words stands right under it.
+  const field = painted === groups.findIndex((some) => some.length) ? -1 : painted;
   const wrap = (some, kind = "", attrs = "") =>
     some.length
       ? `<section class="part${kind}"${attrs}>${text(some)}</section>`
@@ -363,6 +375,11 @@ const pages = [
     group: "development",
   })),
 ];
+for (const path of Object.keys(EVERYDAY)) {
+  const page = pages.find((one) => one.path === path);
+  if (!page) throw new Error(`everyday words for no page: ${path}`);
+  page.words = EVERYDAY[path];
+}
 const byPath = new Map();
 for (const page of pages) {
   if (byPath.has(page.path) || resources.has(page.path))
@@ -389,7 +406,12 @@ const unlistedNavigation = [{ key: UNLISTED, name: "Hone+", pages: unlisted }];
 const sequence = [byPath.get("/docs"), ...groups.flatMap((g) => g.pages)];
 // The two source documents are direct links, outside the article sequence and sitemap.
 const navigation = groups.map((group) =>
-  group.key !== "development"
+  group.key === "discord"
+    ? {
+        ...group,
+        pages: [...group.pages, { path: "/emojis", title: "Emoji gallery" }],
+      }
+    : group.key !== "development"
     ? group
     : {
         ...group,
@@ -397,8 +419,7 @@ const navigation = groups.map((group) =>
           ...group.pages,
           { path: uiResources.instructions, title: "AGENTS.md" },
           { path: uiResources.index, title: "llms.txt" },
-          { path: "/emojis", title: "Emoji gallery" },
-          { path: "/bot", title: "SharpenBot" },
+          { path: "/bot", title: "Our web crawler" },
         ],
       },
 );
@@ -654,7 +675,11 @@ const template = readFileSync(join(DIR, "layout.html"), "utf8");
 const css = readFileSync(join(DIR, "docs.css"), "utf8");
 const discord = readFileSync(join(DIR, "discord.css"), "utf8");
 const downloads = readFileSync(join(DIR, "../brand/css/downloads.css"), "utf8");
-const script = readFileSync(join(DIR, "docs.js"), "utf8");
+// find.mjs is a module for the tests; in the page its functions stand ahead of the script.
+const script = ["find.mjs", "docs.js"]
+  .map((file) => readFileSync(join(DIR, file), "utf8"))
+  .join("\n")
+  .replace(/^export /gm, "");
 // The Guide already opts the full document into the same published styles.
 // Keep the guard on universal and pseudo selectors that can match html itself.
 if (!/<html\b[^>]*\bdata-sharpen-ui\b/.test(template))
@@ -903,7 +928,7 @@ const gallery = readFileSync(join(DIR, "../emojis.html"), "utf8")
 const beside = [
   { name: "terms", title: "Terms of use" },
   { name: "privacy", title: "Privacy policy" },
-  { name: "bot", title: "SharpenBot" },
+  { name: "bot", title: "Our web crawler" },
   { name: "emojis", title: "Emojis" },
 ];
 // The emojis that the head of their page shows.
@@ -916,7 +941,7 @@ for (const { name, title } of beside) {
   const page = { path: `/${name}`, title, group: "development", file };
   const development = [
     { title: "Guides", path: "/docs" },
-    { title: "Development" },
+    { title: name === "emojis" ? "Discord messages" : "Development" },
   ];
   let whole;
   if (name === "emojis")
