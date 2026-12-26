@@ -47,6 +47,7 @@ import {
   nightNames,
   spotsKey,
 } from "../../team/game-discord";
+import { joinUnder } from "../../team/join-discord";
 import { clashWith } from "../../team/my-games";
 import { leagueOnly } from "../../team/night-goals";
 import { withSharpening } from "../../team/offer-discord";
@@ -636,17 +637,24 @@ export function nextView(context: TeamContext, shown: Shown = {}) {
   const { done, about } = shown;
   const mine = seat(context);
   const ways = four(context, "next");
-  if (!mine)
+  if (!mine) {
+    const join = joinUnder(context);
+    const buttons = [
+      ...(join.button ? [join.button] : []),
+      ...(context.dm
+        ? []
+        : [press("open", "profile:view", { label: "My profile" })]),
+    ] as const;
     return view({
       done,
       body: [
         text("### No team here yet, so no next game"),
-        ...(context.dm
-          ? []
-          : [row([press("open", "profile:view", { label: "My profile" })])]),
+        ...(join.say ? [text(join.say)] : []),
+        ...(buttons.length ? [row(buttons as Buttons)] : []),
       ],
       ways,
     });
+  }
   const asked = about
     ? mine.games.find((game) => game.id === about)
     : undefined;

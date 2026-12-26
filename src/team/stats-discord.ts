@@ -55,6 +55,7 @@ import { dmRows } from "./dm";
 import { playerFilm } from "./film";
 import { filmPlan } from "./film-plan";
 import { gameWho } from "./games";
+import { joinUnder } from "./join-discord";
 import { leagueOnly } from "./night-goals";
 import { personOf } from "./positions";
 import { settingsOf } from "./posts";
@@ -120,6 +121,15 @@ function lineFacts(line: Omit<StatLine, "pim"> & { pim?: number }): string[] {
 
 const refuse = (title: string, context?: TeamContext) =>
   privateReply(title, context?.dm ? dmRows() : [myGamesRow()]);
+
+/** His own stats without a team: asking to join stands here. */
+const noTeam = (context: TeamContext) => {
+  const { say = "Not on a team", button } = joinUnder(context);
+  return privateReply(say, [
+    ...(button ? [{ type: 1 as const, components: [button] }] : []),
+    ...(context.dm ? dmRows() : [myGamesRow()]),
+  ]);
+};
 
 /** Whether the person is on any team: the guard on another player's stats. */
 const onATeam = (context: TeamContext, personId: string) => {
@@ -467,8 +477,7 @@ export function statsHandler(context: TeamContext) {
   const { core, i, actor } = context;
   const sql = core.storage.sql;
   const viewer = personOf(sql, actor.id);
-  if (!viewer || !onATeam(context, viewer))
-    return refuse("Not on a team", context);
+  if (!viewer || !onATeam(context, viewer)) return noTeam(context);
   const asked = subjectOf(context);
   const subject = i.data?.values?.[0] ?? (asked === "-" ? viewer : asked);
   const named = people(sql).get(subject);
@@ -484,8 +493,7 @@ export function statsHandler(context: TeamContext) {
 /** `tm:me:-:season-term`: the same season, another term. */
 export function seasonTerm(context: TeamContext) {
   const viewer = personOf(context.core.storage.sql, context.actor.id);
-  if (!viewer || !onATeam(context, viewer))
-    return refuse("Not on a team", context);
+  if (!viewer || !onATeam(context, viewer)) return noTeam(context);
   return show(context, mySeason(context, viewer, context.i.data?.values?.[0]));
 }
 

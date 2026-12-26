@@ -132,6 +132,8 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   notsusp: false,
   appealsent: "appeal",
   ownappeal: "appeal",
+  teammates: false,
+  takeback: false,
 };
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
@@ -338,6 +340,9 @@ export const ACTIONS = {
   notsusp: ["Not suspended", "plain"],
   appealsent: ["Appeal sent", "main"],
   ownappeal: ["I sent an appeal", "main"],
+  teammates: ["Ask to join", "main"],
+  takeback: ["Take back", "plain"],
+  opensharpen: ["Open Sharpen", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

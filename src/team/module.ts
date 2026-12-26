@@ -46,8 +46,14 @@ import {
   pruneInteractionReplies,
 } from "./gameday";
 import { onGameChanged } from "./games";
+import { joinAnswerReady } from "./join-discord";
 import { JOIN_POST, joinPost } from "./join-post";
-import { endDeletedJoins, joinWakes, settleJoins } from "./join-requests";
+import {
+  endDeletedJoins,
+  joinAnswerPrefix,
+  joinWakes,
+  settleJoins,
+} from "./join-requests";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
@@ -298,23 +304,25 @@ export const teamModule: Module = {
         ? wantsReady(core, noticeId)
         : noticeId.startsWith(handoverPrefix)
           ? handoverReady(core, noticeId)
-          : noticeId.startsWith(captainDayPrefix)
-            ? captainDayReady(core, noticeId)
-            : noticeId.startsWith("final:")
-              ? finalReady(core, noticeId)
-              : noticeId.startsWith("clip:")
-                ? clipNoticeReady(core.storage.sql, noticeId)
-                : noticeId.startsWith("ca:")
-                  ? alertNoticeReady(core, noticeId)
-                  : noticeId.startsWith("sub:")
-                    ? subNoticeReady(core, noticeId)
-                    : noticeId.startsWith(askEditPrefix)
-                      ? askEditReady(core, noticeId)
-                      : noticeId.startsWith(captainPrefix)
-                        ? captainReady(core, noticeId)
-                        : isDisciplineNotice(noticeId)
-                          ? disciplineNoticeReady(core, noticeId)
-                          : noticeReady(core, noticeId),
+          : noticeId.startsWith(joinAnswerPrefix)
+            ? joinAnswerReady(core, noticeId)
+            : noticeId.startsWith(captainDayPrefix)
+              ? captainDayReady(core, noticeId)
+              : noticeId.startsWith("final:")
+                ? finalReady(core, noticeId)
+                : noticeId.startsWith("clip:")
+                  ? clipNoticeReady(core.storage.sql, noticeId)
+                  : noticeId.startsWith("ca:")
+                    ? alertNoticeReady(core, noticeId)
+                    : noticeId.startsWith("sub:")
+                      ? subNoticeReady(core, noticeId)
+                      : noticeId.startsWith(askEditPrefix)
+                        ? askEditReady(core, noticeId)
+                        : noticeId.startsWith(captainPrefix)
+                          ? captainReady(core, noticeId)
+                          : isDisciplineNotice(noticeId)
+                            ? disciplineNoticeReady(core, noticeId)
+                            : noticeReady(core, noticeId),
   noticeDone: (core, noticeId) => {
     movedManyDone(core, noticeId);
     answeredForDone(core, noticeId);
