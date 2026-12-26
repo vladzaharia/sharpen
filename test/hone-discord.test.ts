@@ -728,7 +728,7 @@ describe("Practice sessions in Discord", () => {
         page = await click(page.id("Replace it"));
       }
       expect(page.has("Start")).toBe(true);
-      expect(page.has("Share")).toBe(true);
+      expect(page.has("Share the plan")).toBe(true);
       expect(await state()).toMatchObject({
         revision: i + 1,
         plan: { ...setup, drills, participants: [] },
@@ -942,7 +942,7 @@ describe("Ice plans from Discord", () => {
     for (const n of [1, 2, 3])
       for (const g of ["s", "g"]) {
         const plan = await build(`${n}${g}`, "20");
-        expect(plan.has("Share")).toBe(true);
+        expect(plan.has("Share the plan")).toBe(true);
         expect((await state()).plan).toMatchObject({
           people: n,
           goalie: g === "g",
@@ -1234,7 +1234,7 @@ describe("Ice plans from Discord", () => {
     );
     const turn = await choose(ready, "More on this plan", captain, "players");
     const clear = await click(turn.id("Clear names"), captain);
-    expect(clear.has("Share")).toBe(true);
+    expect(clear.has("Share the plan")).toBe(true);
   });
   const ticked = (page: Page) =>
     (

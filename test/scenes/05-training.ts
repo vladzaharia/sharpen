@@ -171,7 +171,7 @@ const shareForm = async (bench: Bench) => {
   await more(bench, "plan");
   await bench.press(id("more"), "Moreau", ["adjust"]);
   await bench.submit({ group: "2s" }, "Moreau");
-  return bench.press("Share", "Moreau");
+  return bench.press("Share the plan", "Moreau");
 };
 const sharedPlan = async (bench: Bench) => {
   await shareForm(bench);
