@@ -18,6 +18,7 @@ import {
   validSentHead,
 } from "../src/team/coaching/record/form";
 import {
+  ownColor,
   type RecordGrant,
   recordGrant,
 } from "../src/team/coaching/record/grant";
@@ -1456,6 +1457,34 @@ describe("The other team's number, on request", () => {
     await setup();
     await wore(null, null);
     expect(await out()).toEqual({ done: true });
+    expect((await record()).ten).toEqual([]);
+    await wore(1, 6);
+    expect((await record()).ten).toEqual([2]);
+  });
+
+  it("hides both while our color was only read, and tells ours once staff set it", async () => {
+    await setup();
+    await out();
+    await wore(null, null);
+    await db((sql) => {
+      sql.exec(
+        `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires)
+          VALUES ('read',?,'cut','rink',1,5,3,95,9999999999)`,
+        job,
+      );
+      for (const [side, color] of [
+        ["home", 1],
+        ["away", 6],
+      ])
+        sql.exec(
+          `INSERT INTO hone_reads(clip,side,metric,observed,confidence,at,jersey_points)
+            VALUES ('read',?,'touch',1,.9,0,json_object('color',?))`,
+          side,
+          color,
+        );
+      // Everything else goes by that color.
+      expect(ownColor(sql, job)).toBe(1);
+    });
     expect((await record()).ten).toEqual([]);
     await wore(1, 6);
     expect((await record()).ten).toEqual([2]);

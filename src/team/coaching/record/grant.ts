@@ -40,18 +40,29 @@ export type RecordGrant = {
   today: "all" | Figures;
 };
 
-/** What we wear in a game: both teams' colors as staff set them, or the one color read on our side and never on theirs. */
-export function ownColor(sql: Sql, job: string) {
-  const [set] = sql
+/** Both teams' colors in a game as staff set them. */
+const colorsSet = (sql: Sql, job: string) =>
+  sql
     .exec<{ own: number | null; other: number | null }>(
       `SELECT CASE j.our_side WHEN 'home' THEN d.home_color WHEN 'away' THEN d.away_color END own,
           CASE j.our_side WHEN 'home' THEN d.away_color WHEN 'away' THEN d.home_color END other
         FROM hone_jobs j JOIN hone_studies d ON d.team_id=j.team_id AND d.source='game-'||j.id WHERE j.id=?`,
       job,
     )
-    .toArray();
-  if (set && validColor(set.own))
-    return set.own === set.other ? undefined : set.own;
+    .toArray()[0];
+
+/** What we wear in a game by the word of staff alone. */
+export function ownColorSet(sql: Sql, job: string) {
+  const set = colorsSet(sql, job);
+  return set && validColor(set.own) && set.own !== set.other
+    ? set.own
+    : undefined;
+}
+
+/** What we wear in a game: as staff set it, or the one color read on our side and never on theirs. */
+export function ownColor(sql: Sql, job: string) {
+  const set = colorsSet(sql, job);
+  if (set && validColor(set.own)) return ownColorSet(sql, job);
   const read = sql
     .exec<{ ours: number; color: number | null }>(
       `SELECT DISTINCT r.side=j.our_side ours,

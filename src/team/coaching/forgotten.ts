@@ -1,7 +1,7 @@
 import { InputError } from "../../errors";
 import { localDate } from "../../local-time";
 import { DEFAULT_TIMEZONE } from "../../zones";
-import { ownColor } from "./record/grant";
+import { ownColorSet } from "./record/grant";
 import { closeForgotten } from "./record/numbers";
 import { historyPrefix } from "./replays";
 import { sameSession } from "./scrimmage-conflicts";
@@ -125,8 +125,8 @@ export function markNames(
 }
 
 /**
- * The sweaters nobody may be told from in this film. A mark for the other team covers every color but the one this film
- * says is ours, and every color while it says none. It only hides: with `lasting`, for what is closed or deleted in
+ * The sweaters nobody may be told from in this film. A mark for the other team covers every color but the one staff set
+ * as ours, and every color until they do: a color that was only read can be wrong. It only hides: with `lasting`, for what is closed or deleted in
  * storage, it is not answered, since any color may yet turn out to be ours.
  */
 export function forgottenIn(
@@ -152,7 +152,7 @@ export function forgottenIn(
     .toArray();
   if (!marks.some((m) => m.color === OTHER_SIDE)) return marks;
   if (lasting) return marks.filter((m) => m.color !== OTHER_SIDE);
-  const own = ownColor(sql, film.slice("game-".length));
+  const own = ownColorSet(sql, film.slice("game-".length));
   return marks.map(({ number, color }) => ({
     number,
     color: color === OTHER_SIDE ? (own ? -own : 0) : color,
