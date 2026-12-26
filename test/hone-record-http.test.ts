@@ -82,29 +82,22 @@ const manifest: ReplayManifest = {
 async function storeRecord() {
   await film().put(headKey(prefix), JSON.stringify(head));
   for (const [name, some] of Object.entries(files))
-    for (const [n, gz] of Object.entries(some)) {
-      const { make, files: many } = head.parts[name as PartName] ?? {
-        make: "",
-        files: 0,
-      };
-      await film().put(
-        recordKey(prefix, name as PartName, make, Number(n), many),
-        raw(gz),
-      );
-    }
+    for (const [n, gz] of Object.entries(some))
+      await putFile(name as PartName, raw(gz), Number(n));
 }
-const putPart = async (name: PartName, value: unknown) =>
-  film().put(
-    recordKey(prefix, name, head.parts[name]?.make ?? "", 0, 1),
-    await pack(value),
-  );
-const writeRows = async () => {
+const putFile = (name: PartName, data: ArrayBuffer | string, n = 0) => {
+  const { make, files: many } = head.parts[name] ?? { make: "", files: 0 };
+  return film().put(recordKey(prefix, name, make, n, many), data);
+};
+const putPart = async (name: PartName, value: unknown, n = 0) =>
+  putFile(name, await pack(value), n);
+const writeRows = async (rows = read) => {
   const drawn = {
     paths: await part<PathRow[]>("paths"),
     shifts: await part<Shift[]>("shifts"),
   };
   await db((sql) =>
-    expect(writeNumbers(sql, "t", full, read, drawn)).toBe(true),
+    expect(writeNumbers(sql, "t", full, rows, drawn)).toBe(true),
   );
 };
 /** Every path in every look of 20 seconds, with the map's own digit and feet. */
@@ -226,6 +219,7 @@ async function missing(reply: Promise<Response>, why = "") {
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   expect(await response.json()).toEqual({ error: "Replay unavailable." });
 }
+type Ask = Awaited<ReturnType<typeof setup>>["ask"];
 type SentHead = Head & { figures: unknown; today: unknown };
 const moving = (rows: MoveMinute[]) =>
   Object.fromEntries(
@@ -259,10 +253,7 @@ describe("What each viewer gets of a record", () => {
       expect(today).toBe("all");
       expect(validSentHead(sent)).toBe(true);
       expect(JSON.stringify(top)).not.toMatch(/"(?:make|of|from|prior)"/);
-      const numbers = await json<number[][]>(ask("record=numbers"));
-      expect(numbers).toContainEqual([1, 9, 1, 60, 200, 94]);
-      expect(numbers).toContainEqual([1, 17, 1, 500, 680, 94]);
-      expect(numbers.every((r) => r.length === 6 && r[0])).toBe(true);
+      const numbers = await json<number[][]>(ask("record=numbers&minute=0"));
       const parts = [];
       for (const query of ["paths", "clock", "places&minute=0"])
         parts.push(
@@ -313,32 +304,41 @@ describe("What each viewer gets of a record", () => {
     const { figures } = await json<SentHead>(
       ask("record=head", full, "t", "gameday"),
     );
-    expect(figures).toEqual(expect.arrayContaining([2, 5, 8, 9]));
+    // Not 10 on path 2: somebody else of ours wears it at the same time.
+    expect(figures).toEqual([1, 5, 8, 9]);
     const all = moving(
       await unpacked<MoveMinute[]>(
         "movement",
         ask("record=movement&minute=0", full, "t", "gameday"),
       ),
     );
-    expect(Object.keys(all)).toEqual(expect.arrayContaining(["1", "2"]));
-    for (const theirs of [3, 4, 6, 7, 11]) {
-      expect(figures).not.toContain(theirs);
-      expect(all).not.toHaveProperty(String(theirs));
-    }
+    expect(Object.keys(all)).toEqual(["1", "5", "9"]);
     // In their own app they are one player among the others.
     expect((await json<SentHead>(ask("record=head"))).figures).toEqual([]);
   });
 
-  it("sends no chance for a shift without a number", async () => {
-    const { ask } = await setup();
-    const shifts = await unpacked<Shift[]>("shifts", ask("record=shifts"));
-    expect(shifts.map((s) => s.id)).toEqual(
-      (await part<Shift[]>("shifts")).map((s) => s.id),
-    );
-    // 9 and 17 share shift 1, and nobody was read on shift 4.
-    for (const id of [1, 4])
-      expect(shifts.find((s) => s.id === id)?.sure).toEqual([]);
-    expect(shifts.find((s) => s.id === 8)?.sure).not.toEqual([]);
+  it("sends each reader the shifts of their own people alone, counted anew", async () => {
+    const { ask, as, wear } = await setup();
+    const all = await part<Shift[]>("shifts");
+    const shifts = (app = "player") =>
+      unpacked<Shift[]>("shifts", ask("record=shifts", full, "t", app));
+    // Nobody, somebody whose number is not on a whole shift, and one that two wear at once.
+    expect(await shifts()).toEqual([]);
+    for (const number of [9, 10]) {
+      await wear(number);
+      expect(await shifts()).toEqual([]);
+    }
+    await wear(22);
+    const own = { ...all.find((s) => s.id === 8), id: 1 };
+    expect(await shifts()).toEqual([own]);
+    // The Captain: our team's, without the shift of 9 and 17 and without the other side's.
+    as(member, alternate);
+    const team = await shifts("gameday");
+    expect(team).toEqual([
+      { ...all.find((s) => s.id === 5), id: 1 },
+      { ...own, id: 2 },
+    ]);
+    expect(await shifts()).toEqual([own]);
   });
 
   it("gives a play about one player to them and the Captain, and the team's plays without names", async () => {
@@ -397,7 +397,7 @@ describe("Who gets nothing of a record", () => {
   it("refuses other teams, clips and unknown films", async () => {
     const { ask, as } = await setup();
     const clip = "20000000-0000-4000-8000-000000000004";
-    for (const what of ["head", "numbers", "places&minute=0"]) {
+    for (const what of ["head", "numbers&minute=0", "places&minute=0"]) {
       for (const id of ["", clip, `clip-${clip}`, `game-${clip}`, "game-"])
         await missing(ask(`record=${what}`, id), `${id} ${what}`);
       await missing(ask(`record=${what}`, full, "u"));
@@ -420,7 +420,7 @@ describe("Who gets nothing of a record", () => {
         }),
       ),
     );
-    for (const what of ["head", "numbers", "movement&minute=0"])
+    for (const what of ["head", "numbers&minute=0", "movement&minute=0"])
       await missing(ask(`record=${what}`), what);
   });
 
@@ -442,7 +442,13 @@ describe("Who gets nothing of a record", () => {
       "record=__proto__",
       "record=../head",
       "record=head&minute=0",
-      "record=numbers&minute=0",
+      "record=numbers",
+      "record=numbers&minute=",
+      "record=numbers&minute=-1",
+      "record=numbers&minute=00",
+      "record=numbers&minute=1000",
+      "record=numbers&minute=0&minute=1",
+      "record=shifts&minute=0",
       "record=paths&minute=0",
       "record=places",
       "record=places&minute=",
@@ -467,14 +473,15 @@ describe("Who gets nothing of a record", () => {
     );
     expect(looked).toEqual([]);
     // Past the film's end only the head is read.
-    await missing(
-      recordResponse(
-        bucket,
-        grant,
-        new URLSearchParams("record=places&minute=2"),
-      ),
-    );
-    expect(looked).toEqual([headKey(prefix)]);
+    for (const name of ["places", "numbers"])
+      await missing(
+        recordResponse(
+          bucket,
+          grant,
+          new URLSearchParams(`record=${name}&minute=2`),
+        ),
+      );
+    expect(looked).toEqual([headKey(prefix), headKey(prefix)]);
   });
 
   it("refuses the record's words beside a movie or a map", async () => {
@@ -488,12 +495,12 @@ describe("Who gets nothing of a record", () => {
       await missing(ask(query), query);
   });
 
-  it("has numbers for a film without a record, and survives a broken one", async () => {
+  it("has nothing for a film without a record, and survives a broken one", async () => {
     const { ask, as } = await setup({ record: false });
     as(member, alternate);
     await missing(ask("record=head"));
     await missing(ask("record=places&minute=0"));
-    expect((await json<unknown[]>(ask("record=numbers"))).length).toBe(9);
+    await missing(ask("record=numbers&minute=0"));
     await film().put(headKey(prefix), "{");
     await missing(ask("record=head"));
     await storeRecord();
@@ -505,13 +512,37 @@ describe("Who gets nothing of a record", () => {
     );
     await missing(ask("record=shifts"));
   });
+
+  it("refuses a part that cannot be read", async () => {
+    const { ask, wear } = await setup();
+    await wear(22);
+    // Not packed, cut short, and well packed but not such a part.
+    for (const [name, asks] of [
+      ["places", ["places&minute=0", "movement&minute=0"]],
+      ["movement", ["movement&minute=0"]],
+      ["paths", ["paths", "numbers&minute=0", "movement&minute=0"]],
+      ["clock", ["clock"]],
+      ["plays", ["plays"]],
+    ] as const)
+      for (const data of [
+        "broken, but long enough",
+        raw(files[name][0] ?? "").slice(0, -9),
+        await pack([{ id: 1 }]),
+      ]) {
+        for (const what of asks) await good(ask(`record=${what}`));
+        await putFile(name, data);
+        for (const what of asks) await missing(ask(`record=${what}`), what);
+        await storeRecord();
+      }
+  });
 });
 
 // The conditions security gave for this address.
 describe("A record at its public address", () => {
   const parts = [
     "head",
-    "numbers",
+    "numbers&minute=0",
+    "numbers&minute=1",
     "paths",
     "clock",
     "shifts",
@@ -521,6 +552,167 @@ describe("A record at its public address", () => {
     "movement&minute=0",
     "movement&minute=1",
   ];
+
+  it("tells the numbers of our own people by the minute, cut to it, to everybody the same", async () => {
+    const { ask, as } = await setup();
+    const minute = (n: number, app = "player") =>
+      json<number[][]>(ask(`record=numbers&minute=${n}`, full, "t", app));
+    // 3 and 11 are theirs, and which side 10 is on nobody knows.
+    const first = [
+      [1, 9, 1, 60, 200, 94],
+      [1, 17, 1, 500, 599, 94],
+      [2, 10, 1, 20, 300, 94],
+      [5, 30, 1, 10, 400, 94],
+      [8, 22, 1, 40, 44, 55],
+      [9, 22, 1, 300, 330, 92],
+    ];
+    expect(await minute(0)).toEqual(first);
+    expect(await minute(1)).toEqual([[1, 17, 1, 600, 680, 94]]);
+    as(member, alternate);
+    expect(await minute(0, "gameday")).toEqual(first);
+    await writeRows(read.filter((row) => row[1] !== 17));
+    expect(await minute(1, "gameday")).toEqual([]);
+    // While our color is not known, everybody could be one of theirs.
+    await db((sql) =>
+      sql.exec("UPDATE hone_studies SET home_color=1,away_color=1"),
+    );
+    expect(await minute(0, "gameday")).toEqual([]);
+  });
+
+  // Path 1. Nobody saw who is on it at 101 to 103, 301 to 309 and 401 to 429: these are missing for everybody.
+  describe("on a path that several share", () => {
+    const mark = async (n: number, value: (m: number) => number) => {
+      const rows = await part<MoveMinute[]>("movement", n);
+      const each = (row: MoveMinute, more: number) =>
+        row.speed.map((v, i) =>
+          v === null ? null : value(n * 600 + row.from + i) + more,
+        );
+      await putPart(
+        "movement",
+        rows.map((row) =>
+          row.id === 1
+            ? {
+                ...{ id: 1, from: row.from, speed: each(row, 0) },
+                ...{ speedOff: each(row, 100), accel: each(row, 200) },
+                accelOff: each(row, 300),
+              }
+            : row,
+        ),
+        n,
+      );
+    };
+    const share = (
+      ...stretches: [number: number, first: number, last: number][]
+    ) =>
+      writeRows(
+        stretches.map(([number, first, last]) => [
+          ...[1, number, 1, 20, 94, first, last],
+        ]) as typeof read,
+      );
+    /** The moments with a value, as runs. The answer holds nothing but the values of these. */
+    const runs = async (reply: Promise<Response>, n = 0) => {
+      const rows = await unpacked<MoveMinute[]>("movement", reply);
+      const out: number[][] = [];
+      for (const row of rows) {
+        const { id, from, ...values } = row;
+        expect([id, Object.keys(values)]).toEqual([
+          1,
+          ["speed", "speedOff", "accel", "accelOff"],
+        ]);
+        const stored = (await part<MoveMinute[]>("movement", n)).find(
+          (r) => r.id === 1,
+        );
+        expect([from, values.speed.length]).toEqual([
+          stored?.from,
+          stored?.speed.length,
+        ]);
+        for (const [i, v] of values.speed.entries()) {
+          for (const other of Object.values(values))
+            expect(other[i] === null).toBe(v === null);
+          if (v === null) continue;
+          const m = n * 600 + from + i;
+          const run = out.at(-1);
+          if (run?.[1] === m - 1) run[1] = m;
+          else out.push([m, m]);
+        }
+      }
+      return out;
+    };
+    const movement = (ask: Ask, n = 0, app = "player") =>
+      ask(`record=movement&minute=${n}`, full, "t", app);
+
+    it("gives a player their own moments, away from the other's, and says nothing of the rest", async () => {
+      const { ask, wear } = await setup();
+      await share([9, 60, 200], [17, 230, 300], [9, 320, 440]);
+      await mark(0, (m) => (m > 200 && m < 320 ? 99 : 20));
+      await wear(9);
+      expect(await runs(movement(ask))).toEqual([
+        [67, 100],
+        [104, 193],
+        [327, 400],
+        [430, 433],
+      ]);
+      const [row] = await unpacked<MoveMinute[]>("movement", movement(ask));
+      const { id: _, from: __, ...values } = row as MoveMinute;
+      expect(new Set(Object.values(values).flat())).toEqual(
+        new Set([null, 20, 120, 220, 320]),
+      );
+      await wear(17);
+      expect(await runs(movement(ask))).toEqual([[237, 293]]);
+    });
+
+    it("gives no speed at the edge, where it was smoothed with the other's", async () => {
+      const { ask, wear } = await setup();
+      // The other stands still from 201 to 219. What is stored near them is a mix of both.
+      await share([9, 60, 200], [17, 201, 219], [9, 220, 440]);
+      await mark(0, (m) =>
+        m < 194 || m > 226 ? 20 : m > 200 && m < 220 ? 0 : 10,
+      );
+      await wear(9);
+      expect(await runs(movement(ask))).toEqual([
+        [67, 100],
+        [104, 193],
+        [227, 300],
+        [310, 400],
+        [430, 433],
+      ]);
+      const [row] = await unpacked<MoveMinute[]>("movement", movement(ask));
+      expect(new Set(row?.speed)).toEqual(new Set([null, 20]));
+      expect(new Set(row?.accel)).toEqual(new Set([null, 220]));
+    });
+
+    it("gives nothing of a stretch under a second and a half", async () => {
+      const { ask, wear } = await setup();
+      await share([9, 60, 200], [17, 210, 223], [9, 230, 440]);
+      await wear(17);
+      expect(await unpacked("movement", movement(ask))).toEqual([]);
+      await share([9, 60, 200], [17, 210, 224], [9, 230, 440]);
+      expect(await runs(movement(ask))).toEqual([[217, 217]]);
+    });
+
+    it("keeps away from a change just over the minute's border", async () => {
+      const { ask, wear } = await setup();
+      await share([9, 500, 602], [17, 603, 680]);
+      await wear(9);
+      expect(await runs(movement(ask))).toEqual([[507, 595]]);
+      expect(await runs(movement(ask, 1), 1)).toEqual([]);
+      await share([9, 500, 597], [17, 598, 680]);
+      await wear(17);
+      expect(await runs(movement(ask))).toEqual([]);
+      expect(await runs(movement(ask, 1), 1)).toEqual([[605, 673]]);
+    });
+
+    it("gives the Captain no speed between two of our own", async () => {
+      const { ask, as } = await setup();
+      as(member, alternate);
+      await share([9, 60, 200], [17, 201, 300]);
+      expect(await runs(movement(ask, 0, "gameday"))).toEqual([
+        [67, 100],
+        [104, 193],
+        [208, 293],
+      ]);
+    });
+  });
 
   it("cuts movement, figures and today on the server, for this reader and anew at each request", async () => {
     const { ask, wear, as } = await setup();
@@ -543,12 +735,9 @@ describe("A record at its public address", () => {
     await wear(22);
     expect(await top()).toEqual({ figures: [8, 9], today: "all" });
     expect(await text()).toEqual([9]);
-    await wear(10);
-    const { figures } = await top();
-    const mine = await text();
-    expect(mine).toContain(2);
-    expect(figures).toEqual(expect.arrayContaining(mine));
-    for (const id of [8, 9, 11]) expect(figures).not.toContain(id);
+    await wear(30);
+    expect(await top()).toEqual({ figures: [5], today: "all" });
+    expect(await text()).toEqual([5]);
     await db((sql) => sql.exec("DELETE FROM hone_numbers"));
     expect(await top()).toEqual({ figures: [], today: "all" });
     expect(await text()).toEqual([]);
@@ -568,37 +757,50 @@ describe("A record at its public address", () => {
     ],
     ["forgotten", (sql: SqlStorage) => forgetFilm(sql, "p", 1)],
   ])(
-    "holds no row of somebody %s, and no chance for a shift without a number",
+    "answers for somebody %s as if their number was never read, whoever asks",
     async (_, close) => {
       const { ask, as, wear } = await setup();
       await wear(22);
-      const numbers = () => json<number[][]>(ask("record=numbers"));
-      const chances = async () =>
-        new Map(
-          (await unpacked<Shift[]>("shifts", ask("record=shifts"))).map((s) => [
-            s.id,
-            s.sure.length,
-          ]),
-        );
-      expect((await numbers()).map((r) => r[0])).toEqual(
-        expect.arrayContaining([8, 9]),
-      );
-      expect((await chances()).get(8)).toBeGreaterThan(0);
+      const answers = async () => {
+        const said = [];
+        for (const roles of [[member], [member, alternate]]) {
+          as(...roles);
+          for (const app of roles.length > 1
+            ? ["gameday", "player"]
+            : ["player"])
+            for (const what of parts) {
+              const response = await good(
+                ask(`record=${what}`, full, "t", app),
+              );
+              const name = what.replace(/&.*/, "") as
+                | PartName
+                | "head"
+                | "numbers";
+              said.push([
+                `${app} ${what}`,
+                name === "head" || name === "numbers"
+                  ? await response.json()
+                  : await unpackPart(name, await response.arrayBuffer(), head),
+              ]);
+            }
+        }
+        return said;
+      };
+      const before = JSON.stringify(await answers());
       await db((sql) => {
         close(sql);
       });
-      for (const roles of [[member], [member, alternate]]) {
-        as(...roles);
-        const left = await numbers();
-        expect(left.length).toBeGreaterThan(0);
-        expect(left.some(([id, n]) => n === 22 || id === 8 || id === 9)).toBe(
-          false,
-        );
-        expect((await chances()).get(8)).toBe(0);
-      }
-      // Nor do they get their own figures of it.
-      as(member);
-      expect((await json<SentHead>(ask("record=head"))).figures).toEqual([]);
+      const closed = await answers();
+      expect(JSON.stringify(closed)).not.toBe(before);
+      expect(JSON.stringify(closed)).not.toMatch(/\[[89],22,/);
+      // The same film, and nobody ever read 22 in it.
+      await db((sql) => {
+        sql.exec("DELETE FROM lineup_excluded");
+        sql.exec("DELETE FROM hone_forgotten");
+        sql.exec("DELETE FROM hone_path_films");
+      });
+      await writeRows(read.filter((r) => r[1] !== 22));
+      expect(closed).toEqual(await answers());
     },
   );
 
@@ -612,7 +814,7 @@ describe("A record at its public address", () => {
       await missing(ask(`record=${what}`, unknown), `other film ${what}`);
       await missing(ask(`record=${what}`, "../../t/x"), `no film ${what}`);
     }
-    for (const name of ["places", "movement"])
+    for (const name of ["places", "movement", "numbers"])
       for (const minute of ["", "-1", "1e1", "0/../0", "../head", "2", "999"])
         await missing(
           ask(`record=${name}&minute=${encodeURIComponent(minute)}`),
@@ -694,7 +896,6 @@ describe("A record at its public address", () => {
 });
 
 describe("Feet and digits of today's replay", () => {
-  type Ask = Awaited<ReturnType<typeof setup>>["ask"];
   const looks = (ask: Ask, n: number, more = "") =>
     json<ReplayTick[]>(ask(`part=${n}&map=1${more}`));
   /** One path at a second of the film. */

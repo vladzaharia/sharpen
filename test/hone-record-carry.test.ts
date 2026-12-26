@@ -5,7 +5,6 @@ import {
   checkRows,
   him,
   type NumberRow,
-  sentShifts,
 } from "../src/team/coaching/record/carry";
 import {
   type Head,
@@ -194,13 +193,5 @@ describe("whose moment it is", () => {
         if (after.of(id, m / 10).sure !== before.of(id, m / 10).sure) moved++;
       }
     expect(moved).toBeGreaterThan(30);
-  });
-
-  it("sends no confidence without a number", async () => {
-    const { record, shifts } = await opened();
-    const sent = sentShifts(shifts, rows, record);
-    expect(sent.filter((s) => s.sure.length).map((s) => s.id)).toEqual([
-      2, 5, 8, 9,
-    ]);
   });
 });

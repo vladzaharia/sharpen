@@ -283,13 +283,3 @@ export function carry(
   };
   return carried;
 }
-
-/** The shifts as a reader gets them: how sure stands only beside a number. */
-export function sentShifts(
-  shifts: readonly Shift[],
-  rows: readonly NumberRow[],
-  record: GameRecord,
-): Shift[] {
-  const { whole } = carry(record, shifts, rows);
-  return shifts.map((s) => (whole(s.id) === null ? { ...s, sure: [] } : s));
-}
