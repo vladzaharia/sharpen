@@ -117,6 +117,7 @@ describe("tables that follow a merged game", () => {
         "notices",
         "nudges",
         "penalties",
+        "review_told",
         "roster",
         "seats",
         "sharpen_offers",
