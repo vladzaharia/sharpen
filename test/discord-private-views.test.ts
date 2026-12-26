@@ -144,6 +144,19 @@ describe("private views", () => {
     );
   });
 
+  it.each([
+    ["manage", "Only a Captain or an Alternate can answer for others"],
+    ["own-game", "That button is out of date"],
+    ["team-words", "That button is out of date"],
+  ])(
+    "refuses an old %s of somebody who writes for no team any more",
+    async (action, words) => {
+      const reply = await press(action, "t1");
+      expect(reply).toContain(words);
+      expect(reply).not.toContain('"components":[]');
+    },
+  );
+
   it("asks about one night, then deals three together", async () => {
     await game(2);
     expect(await press("next")).toContain("In or out?");

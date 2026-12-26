@@ -1853,6 +1853,32 @@ describe("moves and cancellations", () => {
     expect(await ready(cancelled)).toBe("send");
   });
 
+  it("names the team's next game under a cancelled one to a player, never to a sub", async () => {
+    await seed();
+    const off = await game(GAME);
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET opponent = 'Northshore' WHERE id = ?", off),
+    );
+    const later = await game(GAME + 7 * 86400);
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET opponent = 'Fog Hawks' WHERE id = ?", later),
+    );
+    await answer(off, pb.id, "in");
+    await subIn(off);
+    await callOff(off);
+    const said = async (who: { discord: string }) => {
+      const id = `game:${off}:cancelled:1:${who.discord}`;
+      expect(
+        await inServer((core) => noticeReady(core, id, AFTER * 1000)),
+      ).toBe("send");
+      return messageOf(id);
+    };
+    expect(await said(pb)).toContain("Fog Hawks");
+    const sub = await said(guest);
+    expect(sub).toContain("Northshore");
+    expect(sub).not.toContain("Fog Hawks");
+  });
+
   const held = (id: string) =>
     inServer((core) => noticeReady(core, id, AFTER * 1000));
   const movedId = (

@@ -384,11 +384,7 @@ export function answeredForMessage(
   const day = weekday(game.starts_at, game.time_zone);
   const answers = guest
     ? guest.noted && status !== "out"
-      ? [
-          press("drop", dmId(guildId, guest.askId, "sub-decline"), {
-            label: "Can't",
-          }),
-        ]
+      ? [press("cant", dmId(guildId, guest.askId, "sub-decline"))]
       : []
     : (["in", "maybe", "out"] as const)
         .filter((action) => action !== status)
@@ -565,7 +561,7 @@ export function movedMessage(
     );
   const own = (action: "sub-accept" | "sub-decline", label: string) =>
     press(
-      action === "sub-accept" ? "in" : "out",
+      action === "sub-accept" ? "in" : "cant",
       dmId(guildId, askId ?? "", action),
       { label, look: "plain" },
     );

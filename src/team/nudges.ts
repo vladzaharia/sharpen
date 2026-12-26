@@ -1082,7 +1082,8 @@ function changeReady(
           game,
           guildId,
           orWords(() => changedPicture(core, game)),
-          game.status === "cancelled"
+          // A sub hears of the one game they said yes to, nothing more of the team.
+          game.status === "cancelled" && !who.askId
             ? nextAfter(core, game, Math.floor(nowMs / 1000))
             : undefined,
         ),
