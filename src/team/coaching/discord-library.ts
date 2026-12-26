@@ -451,7 +451,8 @@ export function partWords(
       `**How tired:** ${effortLabels[rating.intensity]}`,
       x.selectedGoalie ? (goaliePace(i) ?? "") : "",
     ],
-    watch: [mistake(x), x.fix],
+    // How to put it right goes on in the row of what is better.
+    watch: [x.fix ? `${mistake(x)}. ${x.fix}` : mistake(x)],
     harder: [x.progression ?? ""],
   }[part];
   // The drill's own page needs no heading for what it opens on.
