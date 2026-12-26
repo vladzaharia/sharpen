@@ -46,8 +46,13 @@ export async function checkGrindReports({
       link,
     );
     assert.equal(player.searchParams.get("guild"), guild);
-    assert.equal(player.pathname, "/people");
-    assert.equal(player.searchParams.get("player"), person.id);
+    // Front Office opens the person beside its report; Grind goes to them.
+    if (new URL(link).pathname === "/sessions")
+      assert.equal(player.searchParams.get("side"), `person/${person.id}`);
+    else {
+      assert.equal(player.pathname, "/people");
+      assert.equal(player.searchParams.get("player"), person.id);
+    }
     const personal = await csv("sharpen-people.csv");
     assert.ok(personal.startsWith('"Person","Discord ID"'));
     assert.ok(personal.includes('"\u0027  =2+3,""test"""'));
