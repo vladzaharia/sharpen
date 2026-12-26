@@ -33,7 +33,12 @@ import {
   transferRecord,
   within,
 } from "./record/store";
-import { cachedClipCount, type ReplayManifest } from "./replay-format";
+import {
+  cachedClipCount,
+  mapBytes,
+  movieBytes,
+  type ReplayManifest,
+} from "./replay-format";
 import { type ReplayHighlight, validHighlights } from "./replay-highlights";
 import { validColor } from "./replay-print";
 import type { ReplayPuckPath } from "./replay-puck";
@@ -62,7 +67,12 @@ import {
   validVersions,
 } from "./run-evidence";
 import { checkedScreening } from "./screening";
-import { clipStillBytes, clipStillLimit, validStills } from "./stills";
+import {
+  clipStillBytes,
+  clipStillLimit,
+  replayStillBytes,
+  validStills,
+} from "./stills";
 import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
 import { type Handover, handover, handWeights } from "./weights";
 
@@ -168,6 +178,28 @@ const CALL_LIMIT = 12 * SECOND;
 // shorter, to keep the sum under IDLE.
 const HAND_IN = 20 * SECOND;
 const callLimit = (run: Run) => (run.done ? HAND_IN : CALL_LIMIT);
+// Each transfer has its own time, so that one that hangs leaves some for another
+// try: 10 seconds, and the largest file of its kind at 2 MiB a second.
+function transferLimit(name: string) {
+  const mib =
+    name === "/cache" || name.endsWith(".zip")
+      ? 256
+      : name.endsWith(".json")
+        ? mapBytes / 1024 ** 2
+        : name.endsWith(".bin")
+          ? replayStillBytes / 1024 ** 2
+          : movieBytes / 1024 ** 2;
+  return (10 + mib / 2) * SECOND;
+}
+// A write that hangs fails like any other.
+function timed(bucket: R2Bucket) {
+  return {
+    get: (key: string) => bucket.get(key),
+    delete: (keys: string | string[]) => bucket.delete(keys),
+    put: (...args: Parameters<R2Bucket["put"]>) =>
+      within(bucket.put(...args), AbortSignal.timeout(transferLimit(args[0]))),
+  } as R2Bucket;
+}
 // A complete receipt must fit atomically alongside the job and transfer
 // cursors after eviction. Real full-size reviews use well under 1 MiB.
 const maxReceiptBytes = 2 * 1024 ** 2;
@@ -651,25 +683,30 @@ export class HoneRunner extends DurableObject<Env> {
       const deadline = AbortSignal.timeout(
         Math.max(1, (run.deadline ?? 0) - Date.now()),
       );
+      const signals = [deadline];
+      if (init.signal) signals.push(init.signal);
+      // The files read from the container, not what is sent to it.
+      if (!init.method && /^\/(clip\/|replay\/|cache$)/.test(path))
+        signals.push(AbortSignal.timeout(transferLimit(path)));
       return port.fetch(`http://hone.internal${path}`, {
         ...init,
         headers,
         redirect: "error",
-        signal: init.signal
-          ? AbortSignal.any([deadline, init.signal])
-          : deadline,
+        signal: AbortSignal.any(signals),
       });
     };
   }
   private async progress(run: Run, job: Dispatch, container: Container) {
     const fetch = this.fetcher(run, container);
-    const status = await fetch("/status").catch(() => null);
-    if (!status?.ok) {
+    // A body that is cut off is a failed call like any other.
+    const result = await fetch("/status")
+      .then((r) => (r.ok ? r.json<Status>() : null))
+      .catch(() => null);
+    if (!result) {
       if (Date.now() - (run.started ?? 0) < 90000 || run.launched)
         return this.next(run, 5000);
       return this.finish(run, preflight(run, "expired"));
     }
-    const result = await status.json<Status>();
     if (!run.launched && result.state !== "empty")
       return this.finish(run, preflight(run, "incompatible"));
     if (result.state === "empty") {
@@ -834,7 +871,7 @@ export class HoneRunner extends DurableObject<Env> {
           if (!check.allowed) return this.finish(run, unconfirmed);
           if (
             !(await transferParts(
-              this.env.HONE_FILM,
+              timed(this.env.HONE_FILM),
               fetch,
               job,
               result.master,
@@ -861,6 +898,7 @@ export class HoneRunner extends DurableObject<Env> {
     // What is finished is not lost to the job's own time. Once only, so that a
     // restart gets no second window.
     if (!run.done) {
+      this.open();
       run.done = true;
       run.deadline = Math.max(run.deadline ?? 0, Date.now() + handInWindow);
       this.ctx.storage.kv.put("run", run);
@@ -925,7 +963,7 @@ export class HoneRunner extends DurableObject<Env> {
         if (
           check.allowed &&
           !(await transferParts(
-            this.env.HONE_FILM,
+            timed(this.env.HONE_FILM),
             fetch,
             job,
             result.replay,
@@ -1081,7 +1119,7 @@ export class HoneRunner extends DurableObject<Env> {
       }
       const body = media.body;
       await delivery(() =>
-        this.env.HONE_FILM.put(key, body, {
+        timed(this.env.HONE_FILM).put(key, body, {
           httpMetadata: {
             contentType: mime,
             cacheControl: "private, no-store",
@@ -1142,7 +1180,7 @@ export class HoneRunner extends DurableObject<Env> {
       run.revision ??= check.revision;
       if (
         !(await transferParts(
-          this.env.HONE_FILM,
+          timed(this.env.HONE_FILM),
           fetch,
           job,
           keep.replay,
@@ -1340,6 +1378,7 @@ export class HoneRunner extends DurableObject<Env> {
       );
     // Ensure the persisted watchdog survives an eviction during staging.
     await this.next(run, 30000);
+    const began = Date.now();
     try {
       if (!container.running) {
         if (run.started)
@@ -1369,7 +1408,12 @@ export class HoneRunner extends DurableObject<Env> {
       // been made: the container or the store may answer later.
       const n = run.deliveryRetries ?? 0;
       if (error instanceof DeliveryError && (run.done || n < 2)) {
-        const delay = Math.min(1000 * 2 ** n, LONGEST_WAIT);
+        // With the result in, what the try took counts against the wait, so
+        // that the container is asked again before it shuts down.
+        const longest = run.done
+          ? HAND_IN - (Date.now() - began)
+          : LONGEST_WAIT;
+        const delay = Math.max(SECOND, Math.min(1000 * 2 ** n, longest));
         if ((run.deadline ?? 0) > Date.now() + delay) {
           run.deliveryRetries = n + 1;
           return this.next(run, delay);

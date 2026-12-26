@@ -315,9 +315,9 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
           body,
         });
         if (path === "/authorize") return new Response(null, { status: 204 });
-        if (path === "/status") return Response.json(host.status);
         const respond = host.responses.get(path);
         if (respond) return respond();
+        if (path === "/status") return Response.json(host.status);
         if (method === "PUT") return new Response(null, { status: 204 });
         if (path === "/run") {
           host.checkpoint = beforePost();
@@ -3377,6 +3377,124 @@ describe("One failed call to the Workshop", () => {
       heldMicros: 0,
     });
     await closed(h);
+  });
+
+  it("counts a status cut off as one failed call", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    h.host.responses.set("/status", () => {
+      h.host.responses.delete("/status");
+      return new Response(
+        new ReadableStream({
+          pull: (c) => c.error(new Error("Connection reset")),
+        }),
+      );
+    });
+    await h.step();
+    await waits(h);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
+
+  it.each([1_000, 18_000, 40_000])(
+    "asks the container again before it sleeps, after writes of %i ms fail",
+    async (ms) => {
+      const { h } = await launchedUpload(request("medium"));
+      h.host.status = complete();
+      h.host.film = {
+        put: async () => {
+          vi.setSystemTime(Date.now() + ms);
+          throw new Error("Took too long");
+        },
+        delete: film.delete.bind(film),
+      } as unknown as R2Bucket;
+      for (let i = 0; i < 7; i++) {
+        const asked = Date.now();
+        await h.step();
+        const { alarm } = await h.snapshot();
+        expect((alarm as number) - asked).toBeLessThan(45_000);
+        vi.setSystemTime(alarm as number);
+      }
+      expect((await h.snapshot()).run).toMatchObject({ deliveryRetries: 7 });
+    },
+  );
+
+  it("ends a transfer that hangs, and tries it again", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    // 10 seconds, and 64 MiB at 2 MiB a second.
+    let limit = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const one = new AbortController();
+      if (ms === 42_000) limit = one;
+      return one.signal;
+    });
+    let hung = false;
+    h.host.film = {
+      put: (...args: Parameters<R2Bucket["put"]>) => {
+        if (hung) return film.put(...args);
+        hung = true;
+        queueMicrotask(() => limit.abort());
+        return new Promise(() => {});
+      },
+      delete: film.delete.bind(film),
+    } as unknown as R2Bucket;
+    await h.step();
+    expect(hung).toBe(true);
+    expect((await h.snapshot()).run).toMatchObject({ deliveryRetries: 1 });
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
+
+  it.each([
+    ["missing", () => new Response(null, { status: 404 })],
+    [
+      "too large",
+      () =>
+        new Response("x", {
+          headers: { "Content-Length": String(65 * 1024 ** 2) },
+        }),
+    ],
+  ])("ends at once on a file that is %s", async (_, answer) => {
+    const { h } = await launchedUpload(request("medium"));
+    const result = complete();
+    h.host.status = result;
+    for (const c of result.clips) h.host.responses.set(`/clip/${c.id}`, answer);
+    await h.step();
+    await closed(h);
+    expect(await h.job()).toMatchObject({ state: "failed" });
+  });
+
+  it("writes no run back for a job stopped while its status arrives", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    let instance: { stop(): Promise<void> } | undefined;
+    let stopped: Promise<void> | undefined;
+    await runInDurableObject(h.stub, (i) => {
+      instance = i as unknown as typeof instance;
+    });
+    h.host.responses.set(
+      "/status",
+      () =>
+        new Response(
+          new ReadableStream({
+            async pull(c) {
+              stopped ??= instance?.stop();
+              await stopped;
+              c.enqueue(
+                new TextEncoder().encode(JSON.stringify(h.host.status)),
+              );
+              c.close();
+            },
+          }),
+        ),
+    );
+    await h.step();
+    await runInDurableObject(h.stub, () => stopped);
+    expect(stopped).toBeDefined();
+    expect((await h.snapshot()).run).toBeUndefined();
   });
 
   it("asks again when the check before the review fails", async () => {
