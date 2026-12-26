@@ -3,6 +3,7 @@ import SwiftUI
 struct DrillMap: View {
     let map: WatchOffer.Card.Map
     var moment: RinkMoment = .setup
+    @Environment(\.isLuminanceReduced) private var dim
 
     var body: some View {
         Canvas { context, size in
@@ -16,11 +17,11 @@ struct DrillMap: View {
             }
             let red = Color(red: 0.76, green: 0.17, blue: 0.23)
             let blue = Color(red: 0.18, green: 0.46, blue: 0.74)
-            let ink = Color(red: 0.03, green: 0.12, blue: 0.18)
+            let ink = Color(red: 0.04, green: 0.1, blue: 0.13)
+            let path = Color(red: 0, green: 0.41, blue: 0.53)
+            let partner = Color(red: 0.16, green: 0.42, blue: 0.6)
             let rink = Path(roundedRect: rect(0, 0, 200, 85), cornerRadius: 28 * scale)
-            context.stroke(rink, with: .color(.white), lineWidth: 9)
-            context.stroke(rink, with: .color(.yellow), lineWidth: 5)
-            context.fill(rink, with: .color(Color(red: 0.88, green: 0.95, blue: 0.98)))
+            context.stroke(rink, with: .color(Color(red: 0.55, green: 0.65, blue: 0.7)), lineWidth: 2)
             context.drawLayer { ice in
                 ice.clip(to: rink)
                 for x in [11.0, 74.5, 100, 125.5, 189] {
@@ -28,9 +29,14 @@ struct DrillMap: View {
                     line.move(to: point(x, 0))
                     line.addLine(to: point(x, 85))
                     let zone = x == 74.5 || x == 125.5
-                    ice.stroke(line, with: .color((zone ? blue : red).opacity(0.7)), lineWidth: zone ? 2 : 1)
+                    ice.stroke(line, with: .color((zone ? blue : red).opacity(0.7)), lineWidth: max(zone ? 2 : 1, scale * 0.8))
                 }
                 ice.stroke(Path(ellipseIn: rect(85, 27.5, 30, 30)), with: .color(blue), lineWidth: 1)
+                for x in [80.0, 120] {
+                    for y in [20.5, 64.5] {
+                        ice.fill(Path(ellipseIn: rect(x - 1, y - 1, 2, 2)), with: .color(red.opacity(0.75)))
+                    }
+                }
                 for x in [11.0, 189] {
                     for y in [20.5, 64.5] {
                         let center = x == 11 ? 31.0 : 169.0
@@ -53,7 +59,7 @@ struct DrillMap: View {
                     let tail = points.dropLast().last(where: { hypot($0.x - end.x, $0.y - end.y) > 4 })
                 else { continue }
                 let puck = route.role == .puck
-                let color = route.role == .opponent ? red : ink
+                let color = route.role == .opponent ? red : (puck ? ink : path)
                 var trail = Path()
                 trail.addLines(points)
                 context.stroke(trail, with: .color(color),
@@ -85,7 +91,7 @@ struct DrillMap: View {
                 shape.closeSubpath()
                 let lead = route.role == .lead || route.role == .goalie
                 let opponent = route.role == .opponent
-                let color = lead ? Color.team : (opponent ? Color.white : ink)
+                let color = lead ? Color.team : (opponent ? Color.white : partner)
                 let outline = opponent ? red : (lead ? ink : Color.white)
                 context.fill(shape, with: .color(color))
                 context.stroke(shape, with: .color(outline), lineWidth: opponent ? 1.6 : 1)
@@ -108,8 +114,10 @@ struct DrillMap: View {
             }
         }
         .aspectRatio(5.0 / 3, contentMode: .fit)
-        .background(Color(white: 0.18))
-        .clipShape(.rect(cornerRadius: 12))
+        .background(Color(red: 0.9, green: 0.945, blue: 0.97))
+        .clipShape(.rect(cornerRadius: 14 * Wrist.unit))
+        // With the wrist down the ice may not shine.
+        .opacity(dim ? 0.25 : 1)
         .accessibilityHidden(true)
     }
 }

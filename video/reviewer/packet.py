@@ -193,18 +193,23 @@ def _prompt(scope: Scope, angle: str, groups: dict[str, Record]) -> str:
     return "\n".join(lines)
 
 
+_STRIP = "\nLast image, never count/cite: one moment at the net in time order, ms from focus below."
+
+
 @dataclass(frozen=True, slots=True)
 class Packet:
     prompt: str
     schema: Record
     frames: list[Frame]
     checks: str = ""
+    strip: Frame | None = None
 
     def input_bound(self) -> int:
         # Worst case one token per ASCII byte including the serialized schema.
         # Reserve additional space for provider framing and schema instructions.
         text = len(encode(self.prompt + self.checks)) + len(encode(self.schema))
-        return text + 1024 + sum(f.patches + 32 for f in self.frames)
+        images = [*self.frames, *([self.strip] if self.strip else [])]
+        return text + 1024 + sum(f.patches + 32 for f in images)
 
 
 def _motion(
@@ -236,6 +241,7 @@ def packet(
     frames: list[Frame],
     topics: dict[str, Record],
     actors: list[Track],
+    strip: Frame | None = None,
 ) -> Packet:
     angle = clip["angle"]
     groups = {
@@ -340,6 +346,7 @@ def packet(
             views = result.frames.copy()
             needed.update(group)
     remaining = [f for f in frames if f.at not in needed]
+    fillers: list[Frame] = []
     while remaining:
         extra = max(remaining, key=lambda f: min(abs(f.at - v.at) for v in views))
         views.append(extra)
@@ -348,24 +355,45 @@ def packet(
             break
         result = candidate
         remaining.remove(extra)
-    # Without an assignment both readers must independently supply the entire
-    # print. A local camera hint may select pictures, never suggest an answer.
-    if scope.open_ice:
+        fillers.append(extra)
+
+    def checked(result: Packet) -> Packet:
+        # Without an assignment both readers must independently supply the entire
+        # print. A local camera hint may select pictures, never suggest an answer.
+        if scope.open_ice:
+            return result
+        # No check may displace a frame. Use only the remaining input allowance.
+        prefix = "\nHints only. Verify kit & digits twice. Never cite. Frame@x%,y% (rink top left)."
+        for check in checks(scope, clip, check_actors, result.frames):
+            amended = replace(result, checks=(result.checks or prefix) + "\n" + check)
+            if amended.input_bound() <= INPUT_LIMIT:
+                result = amended
+        if motion and {f.at for f in result.frames}.issuperset(motion):
+            # Both reviewers see identical pixels. Only the second gets a place
+            # to inspect. Coordinates refer to the rink above the black strip.
+            cue = clip["motionCue"]
+            index = next(i for i, f in enumerate(result.frames, 1) if f.at == motion[1])
+            x, y = round(cue["x"] * 100, 1), round(cue["y"] * 100, 1)
+            hint = f"\nVerify moving spot: frame {index} at {x}%,{y}% of rink from top left. Never cite hint."
+            hinted = replace(result, checks=result.checks + hint)
+            if hinted.input_bound() <= INPUT_LIMIT:
+                result = hinted
         return result
-    # No check may displace a frame. Use only the remaining input allowance.
-    prefix = "\nHints only. Verify kit & digits twice. Never cite. Frame@x%,y% (rink top left)."
-    for check in checks(scope, clip, check_actors, result.frames):
-        amended = replace(result, checks=(result.checks or prefix) + "\n" + check)
-        if amended.input_bound() <= INPUT_LIMIT:
-            result = amended
-    if motion and {f.at for f in result.frames}.issuperset(motion):
-        # Both reviewers see identical pixels. Only the second gets a place
-        # to inspect. Coordinates refer to the rink above the black strip.
-        cue = clip["motionCue"]
-        index = next(i for i, f in enumerate(result.frames, 1) if f.at == motion[1])
-        x, y = round(cue["x"] * 100, 1), round(cue["y"] * 100, 1)
-        hint = f"\nVerify moving spot: frame {index} at {x}%,{y}% of rink from top left. Never cite hint."
-        checked = replace(result, checks=result.checks + hint)
-        if checked.input_bound() <= INPUT_LIMIT:
-            result = checked
-    return result
+
+    final = checked(result)
+    if strip is not None and angle == "rink" and scope.goalies:
+        # The strip comes after the checks and costs none of them. Where six views
+        # fit, the last gap filler gives it its room.
+        kept = list(result.frames)
+        while True:
+            done = checked(build(kept))
+            trial = replace(done, prompt=done.prompt + _STRIP, strip=strip)
+            if (
+                trial.input_bound() <= INPUT_LIMIT
+                and trial.checks.count("\n") >= final.checks.count("\n")
+            ):
+                return trial
+            if len(kept) <= 5 or not fillers:
+                break
+            kept.remove(fillers.pop())
+    return final

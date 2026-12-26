@@ -87,14 +87,45 @@ describe("choosing a step", () => {
   it("gives the whole place the same first step, solo drill first", () => {
     expect(nextStep(input())).toEqual(nextStep(input()));
     expect(nextStep(input())).toMatchObject({
-      step: { id: "keep-spacing" },
+      step: { id: "short-shifts" },
       why: null,
-      drill: { id: "far-side-release", people: 1, done: false },
-      exercise: { id: "step-up", done: false },
+      exercise: { id: "fast-feet", done: false },
     });
-    expect(nextStep(input({ place: "defense" }))?.step.id).toBe("hold-a-gap");
+    expect(nextStep(input({ place: "defense" }))).toMatchObject({
+      step: { id: "inside-lane" },
+      drill: { id: "backward-c-cuts", people: 1, done: false },
+    });
     expect(nextStep(input({ place: "goalie" }))?.step.id).toBe("g-stance");
-    expect(nextStep(input({ place: undefined }))?.step.id).toBe("keep-spacing");
+    expect(nextStep(input({ place: undefined }))?.step.id).toBe("short-shifts");
+  });
+
+  it("teaches what a step needs before the step", () => {
+    const before = [
+      ["stop-both-ways", "quick-turn-up"],
+      ["pass-and-catch", "first-touch"],
+      ["pass-and-catch", "clean-first-pass"],
+      ["eyes-up-handling", "carried-entry"],
+      ["shot-on-net", "shoot-in-stride"],
+      ["hold-a-gap", "tight-gap"],
+    ];
+    const orders = {
+      forward: before,
+      defense: [...before, ["front-to-back", "hold-a-gap"]],
+      goalie: [
+        ["g-stance", "g-shuffle"],
+        ["g-shuffle", "g-push"],
+        ["g-short-side", "posts"],
+      ],
+    };
+    for (const [place, pairs] of Object.entries(orders)) {
+      const ids = stepsFor(place as Place).map((s) => s.id);
+      for (const [first = "", then = ""] of pairs) {
+        expect(ids).toContain(first);
+        expect(ids.indexOf(first), `${place}: ${first}`).toBeLessThan(
+          ids.indexOf(then),
+        );
+      }
+    }
   });
 
   it("lets the player's pick win, within skating or goaltending", () => {
@@ -106,7 +137,7 @@ describe("choosing a step", () => {
     ).toBe("high-forward");
     for (const pick of ["g-depth", "nothing"])
       expect(nextStep(input({ pick }))).toMatchObject({
-        step: { id: "keep-spacing" },
+        step: { id: "short-shifts" },
         why: null,
       });
   });
