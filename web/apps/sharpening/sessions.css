@@ -604,5 +604,12 @@
   }
 }
 
+/* What can be pressed has a corner for its wash. */
 @layer screens {
+  .grind-sessions__row > button {
+    border-radius: var(--radius);
+  }
+  .grind-sessions__row :is(button, a):focus-visible {
+    outline-offset: -2px;
+  }
 }
