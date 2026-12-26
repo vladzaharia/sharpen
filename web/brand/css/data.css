@@ -3,15 +3,6 @@
 /* Steps track tokens for Lineup, Roll call and Wrap-up. A track is a bar along the top of each step: off, on, and the step in progress. */
 @layer tokens {
   :root {
-    --step-track-height: 4px;
-    --step-track-radius: 2px;
-    --step-track-off: var(--line-strong);
-    --step-track-on: var(--brand);
-    --step-track-on-ice: var(--accent);
-    --step-track-fill-ms: var(--motion-count);
-    --step-track-ease: var(--motion-ease);
-    --step-gap: 6px;
-    --step-min-height: 60px;
     --answer-waitlist: var(--accent);
   }
 }

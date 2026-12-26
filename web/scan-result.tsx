@@ -1,5 +1,4 @@
 import { SCENES } from "../src/copy";
-import "./scan-result.css";
 
 /** One wording for a label that cannot be opened, on a direct link. The line is the cause or nothing. */
 export function labelFailure(

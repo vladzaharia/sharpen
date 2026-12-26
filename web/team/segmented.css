@@ -19,7 +19,7 @@
   }
   /* Use the whole count for the flex minimum. With anywhere, Firefox can
      round a digit up and push the label's last letter onto its own line. */
-  .segmented > .button > :where(b, .roster-count) {
+  .segmented > .button > :where(b) {
     overflow-wrap: break-word;
   }
   .segmented--fill {
