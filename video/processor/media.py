@@ -25,11 +25,11 @@ from vision.shape import MAX_PIXELS
 from .contract import JobError, require
 
 CLIP_BYTES = 64 * 1024**2
-# Seconds of the job's window for each second of film that must be shrunk: 2.9 to
-# cut, read and archive it and up to 4.2 to find skaters, both measured on two
-# processors, and room to spare. The window is what is left of six hours once the
-# job has started. The longest film that is ordered, 28 minutes, needs 4 1/5 of them.
-_SHRINK_SECONDS = 9
+# Seconds of the job's window for each second of film that must be shrunk: cutting,
+# reading, archiving and finding skaters took 13 to 14 on the slowest machine seen.
+# The window is what is left of six hours once the job has started, so such film
+# over 27 minutes is refused as too long.
+_SHRINK_SECONDS = 13
 _LOCAL = [
     "-protocol_whitelist",
     "file",
