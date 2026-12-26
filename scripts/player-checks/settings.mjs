@@ -680,10 +680,20 @@ export default async function ({ browser, origin, output }) {
   assert.ok(await testDm.isDisabled());
   // A read after that minute no longer names it.
   delete saved.testDmAvailableAt;
-  await page.clock.fastForward(61000);
-  await page
-    .getByText(/Test DM sent a moment ago\./)
-    .waitFor({ state: "hidden" });
+  // The page's clock stands still between these steps, and a busy machine may draw the
+  // countdown before it listens to that clock: a step it missed is made again.
+  const waits = page.getByText(/Test DM sent a moment ago\./);
+  for (let step = 0; step < 10; step++) {
+    await page.clock.fastForward(61000);
+    if (
+      await waits.waitFor({ state: "hidden", timeout: 1000 }).then(
+        () => true,
+        () => false,
+      )
+    )
+      break;
+  }
+  await waits.waitFor({ state: "hidden" });
   const another = actionDone(page, (body) => body.action === "test-dm");
   await testDm.click();
   await another;

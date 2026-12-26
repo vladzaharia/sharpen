@@ -43,13 +43,13 @@ export function useCalendarIce(
     const message = query.isPaused
       ? "Rink times unavailable offline"
       : "Rink times unavailable";
+    const retry = () => void query.refetch();
     return {
       ...empty,
       ...clock,
       unavailable: true,
-      notice: (
-        <IceFailed retry={() => void query.refetch()}>{message}</IceFailed>
-      ),
+      retry,
+      notice: <IceFailed retry={retry}>{message}</IceFailed>,
     };
   }
   if (data.status !== "available") {

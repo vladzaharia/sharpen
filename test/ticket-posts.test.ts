@@ -64,7 +64,7 @@ beforeEach(() => {
     return Response.json({
       id: String(input).match(/messages\/(\d+)/)?.[1] ?? nextId(),
       channel_id: channelId,
-      attachments: [{ id: nextId() }],
+      attachments: [],
       roles: [role],
     });
   });

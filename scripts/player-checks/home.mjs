@@ -537,7 +537,9 @@ async function reads(browser, origin) {
   const failed = await open(browser, origin, 390, {
     mock: { homeFail: true },
   });
-  await failed.main.getByText("Couldn’t load that.").waitFor();
+  await failed.main
+    .getByRole("heading", { name: "Couldn’t load your games" })
+    .waitFor();
   failed.state.homeFail = false;
   await failed.main.getByRole("button", { name: "Try again" }).click();
   await failed.main.getByText("Running late", { exact: true }).waitFor();

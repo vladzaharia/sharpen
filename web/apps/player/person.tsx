@@ -8,7 +8,7 @@ import { toast } from "../../../packages/ui/src/toast";
 import { MESSAGE_TEAMMATE } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { ApiError, embedded, isRefusal, openOutside } from "../../client";
+import { ApiError, embedded, openOutside } from "../../client";
 import { Art, Foot, Scrub, ScrubWaits, Sums } from "../../parts/season/card";
 import { figureOf, inGoal, lastGamesOf, lineOf } from "../../parts/season/log";
 import { lookOf } from "../../parts/season/look";
@@ -22,6 +22,7 @@ import {
 } from "../../parts/season/person";
 import { playerPaths } from "../../routes";
 import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
+import { Failed, useFailedPaint } from "../../shell/failed";
 import { useFrame } from "../../shell/frame";
 import { Missing } from "../../shell/missing";
 import { Styles } from "../../shell/styles";
@@ -44,6 +45,7 @@ const TITLE = "Player";
 
 export function PersonPage({ id }: { id: string }) {
   const { guild, team } = useSeasonPlace();
+  const lost = useFailedPaint();
   const person = useQuery(personQuery(guild, id));
   const mine = usePlayerIdentity().data;
   if (person.data)
@@ -53,6 +55,7 @@ export function PersonPage({ id }: { id: string }) {
         retry={person.isError ? () => void person.refetch() : undefined}
       />
     );
+  const unread = person.isError || person.isPaused;
   const look = lookOf(
     mine?.teams.find((entry) => entry.id === team) ?? mine?.teams[0],
     false,
@@ -78,16 +81,17 @@ export function PersonPage({ id }: { id: string }) {
       of={id}
       title={TITLE}
       view="team"
-      paint={person.isError ? "steel" : look.hero}
-      waits={!person.isError}
+      paint={unread ? lost : look.hero}
+      waits={!unread}
       picked={team}
       team={mine?.teams.find((entry) => entry.id === team) ?? mine?.teams[0]}
     >
-      {person.isError ? (
-        <Failure
-          poster
+      {unread ? (
+        <Failed
+          under
+          scene="unread"
+          what="this player"
           error={person.error}
-          what={isRefusal(person.error) ? undefined : "this player"}
           retry={() => void person.refetch()}
         />
       ) : (

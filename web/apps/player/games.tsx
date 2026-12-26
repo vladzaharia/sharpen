@@ -13,6 +13,7 @@ import { teamField } from "../../parts/season/results";
 import { SeasonPick } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
+import { Failed, useFailedPaint } from "../../shell/failed";
 import { DetailsPlace } from "../../shell/place";
 import { useTop } from "../../shell/stage";
 import { useCurrentPage } from "../../use-current-page";
@@ -32,6 +33,12 @@ import { SkipGames } from "./skip-games";
 import { profileTeams } from "./teams";
 
 const ALL = ALL_TEAMS.id;
+
+const UNREAD = {
+  results: "results",
+  leaders: "leaders",
+  upcoming: "upcoming games",
+};
 
 export function GamesPage() {
   const { guild } = useWorkspace();
@@ -133,9 +140,16 @@ export function GamesPage() {
         ? teams[0]?.name
         : "All teams"
       : selected?.name;
+  // Without a signal a first read never starts, so nothing is on its way.
+  const stuck = !data && games.isPaused;
+  const error = games.error ?? (stuck ? new Error("You are offline.") : null);
   const waiting =
-    games.isPending || ahead || asking || !!missingTeam || !!missingSeason;
-  const failed = games.isError;
+    (games.isPending && !stuck) ||
+    ahead ||
+    asking ||
+    !!missingTeam ||
+    !!missingSeason;
+  const failed = !!error;
   const bare =
     results || !waiting
       ? !(failed && !results) && seasonBare(segment, results ? shown : data)
@@ -169,8 +183,11 @@ export function GamesPage() {
     );
   // Every view stands on its team's color, and one without games on steel. Before it is in,
   // the page has none.
-  const field =
-    failed || (results ? shown : !waiting && !(leaders && firstRead(me)))
+  const lost = useFailedPaint();
+  const unread = failed && !waiting && (leaders || !(shown || data));
+  const field = unread
+    ? lost
+    : failed || (results ? shown : !waiting && !(leaders && firstRead(me)))
       ? teamless
         ? "accent"
         : teamField(bare ? undefined : color)
@@ -241,9 +258,18 @@ export function GamesPage() {
         }
         read={{
           data: games.data,
-          error: games.error,
+          error,
           retry: () => void games.refetch(),
         }}
+        failed={
+          <Failed
+            under
+            scene="unread"
+            what={UNREAD[segment]}
+            error={error}
+            retry={() => void games.refetch()}
+          />
+        }
         shown={shown}
         waiting={waiting}
         bare={bare}

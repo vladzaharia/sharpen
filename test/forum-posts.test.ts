@@ -90,7 +90,7 @@ beforeEach(() => {
       posts.push(id);
       return Response.json({
         id,
-        message: { attachments: [{ id: nextId() }] },
+        message: { attachments: [] },
       });
     }
     if (path === `/channels/${forum}`) {
@@ -107,7 +107,7 @@ beforeEach(() => {
     return Response.json({
       id: path.match(/messages\/(\d+)/)?.[1] ?? nextId(),
       channel_id: path.split("/")[2],
-      attachments: [{ id: nextId() }],
+      attachments: [],
     });
   });
 });

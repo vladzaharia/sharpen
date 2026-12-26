@@ -351,9 +351,13 @@ export class Bench {
     const kept = moveAddresses(sent.components, own, "attachment://");
     const named = JSON.stringify(sent.components ?? []);
     const message = { ...sent, ...(kept && { components: kept }) };
+    // The list of files belongs to the request that sent them: Discord refuses it on its own.
+    const { attachments: _sent, ...before } = old.message as Message & {
+      attachments?: unknown;
+    };
     this.out.push({
       ...old,
-      message: { ...old.message, ...message },
+      message: { ...before, ...message },
       edited: !old.private,
       editedAt: seconds(),
       files: !kept
@@ -374,10 +378,8 @@ export class Bench {
     const method = init?.method ?? "GET";
     const path = url.replace(/^https:\/\/discord\.com\/api(\/v\d+)?/, "");
     const { body, files } = await read(init?.body);
-    const attachments = Object.keys(files).map((filename) => ({
-      id: nextId(),
-      filename,
-    }));
+    // Discord names no file of a message that shows it in its parts.
+    const attachments: never[] = [];
     const [, webhook, original] =
       /^\/webhooks\/\d+\/([^/]+)(\/messages\/@original)?/.exec(path) ?? [];
     if (webhook) {

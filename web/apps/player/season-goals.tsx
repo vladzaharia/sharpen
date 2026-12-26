@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ComponentProps, useState } from "react";
-import { Failure } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { SEASON_GOALS } from "../../../src/copy";
@@ -16,6 +15,7 @@ import {
 } from "../../parts/season/goals";
 import type { SeasonGoal } from "../../parts/season/goals-words";
 import { playerPaths } from "../../routes";
+import { Failed, useFailedPaint } from "../../shell/failed";
 import { useFrame } from "../../shell/frame";
 import { Pending } from "../../ui";
 import { goalsQuery, type MyTeam } from "./api";
@@ -85,6 +85,7 @@ export function SeasonGoalsPage({
 }) {
   const { guild, season } = useSeasonPlace();
   const { pane } = useFrame();
+  const lost = useFailedPaint();
   const read = useQuery(goalsQuery(guild, { team: team.id, season }));
   const [chosen, choose] = useState<GoalKind>();
   const [open, setOpen] = useState(false);
@@ -103,7 +104,7 @@ export function SeasonGoalsPage({
         title={SEASON_GOALS}
         name={SEASON_GOALS}
         view="me"
-        paint={failed ? "steel" : paint}
+        paint={failed ? lost : paint}
         picked={team.id}
         team={team}
         teamPicker={teamPicker}
@@ -145,7 +146,13 @@ export function SeasonGoalsPage({
             )}
           </GoalsField>
         ) : failed ? (
-          <Failure what="season goals" retry={() => void read.refetch()} />
+          <Failed
+            under
+            scene="unread"
+            what="season goals"
+            error={read.error}
+            retry={() => void read.refetch()}
+          />
         ) : (
           <div className="stride-season__none">
             <Pending />

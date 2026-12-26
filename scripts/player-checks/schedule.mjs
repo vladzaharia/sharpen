@@ -232,7 +232,11 @@ async function agenda(browser, origin, output, width) {
     assert.equal(query(page).get("mode"), "asks");
     await line(page, /Team dinner/).waitFor();
     await button(page, "Today").click();
-    await mode(page, "My plans");
+    // Those that wait are a filter over my plans, and leave with it.
+    const pane = await filters(page);
+    await button(pane, "No reply").click();
+    await apply(page);
+    assert.equal(query(page).get("mode"), "mine");
     await expectDay(page, "2026-12-10");
     await line(page, /Skills night/).waitFor();
   }
@@ -371,7 +375,7 @@ async function agenda(browser, origin, output, width) {
     "South Sound",
     "North Sound",
   ]);
-  const search = dialog.getByLabel("Find a rink");
+  const search = dialog.getByRole("searchbox", { name: "Find a rink" });
   assert.equal(
     await search.evaluate((el) => el === document.activeElement),
     false,
@@ -1086,17 +1090,18 @@ async function back(browser, origin) {
         .and(page.locator(":focus"))
         .waitFor();
       // The focus can come back a frame before the router puts the place back.
+      // A page that stands at its end and is left moves by up to three pixels.
       await page.waitForFunction(
         (top) =>
           Math.abs(
             (innerWidth < 1100
               ? scrollY
               : document.querySelector("main").scrollTop) - top,
-          ) < 2,
+          ) < 4,
         top,
       );
       assert.ok(
-        Math.abs((await scrollTop()) - top) < 2,
+        Math.abs((await scrollTop()) - top) < 4,
         `Calendar position on ${from}: ${await scrollTop()} was ${top}`,
       );
     }

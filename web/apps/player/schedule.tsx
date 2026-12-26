@@ -19,6 +19,7 @@ import { roomRefresh } from "../../rinks/room";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
+import { Failed } from "../../shell/failed";
 import { Styles } from "../../shell/styles";
 import { Failure, focusAfterDialog, Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -210,6 +211,23 @@ function StrideCalendar({ home }: { home: boolean }) {
       <PersonalAgenda
         {...{ range, items, ice, sharpening, zone, now, notice }}
         busy={loading}
+      />
+    );
+  // Neither the plans nor the rinks' sessions could be read: no calendar is left to show.
+  if (
+    failed &&
+    !finder.on &&
+    (ice.unavailable === true || !moduleOn(scope, "stick-puck"))
+  )
+    return (
+      <Failed
+        scene="unread"
+        what="the calendar"
+        error={query.error}
+        retry={() => {
+          void query.refetch();
+          ice.retry?.();
+        }}
       />
     );
   return (
