@@ -1074,9 +1074,12 @@ try {
     await form.getByLabel("Ends", { exact: true }).selectOption("count");
     await form.getByLabel("How many", { exact: true }).fill("3");
     await form.getByText("Priority booking", { exact: true }).click();
-    await form
-      .locator('[name="priorityRoleId"]')
-      .selectOption(fixture.roles[0].id);
+    await form.locator('[name="priorityRoleId"]').click();
+    const books = page.getByRole("dialog", { name: "Books first" });
+    await books
+      .getByRole("radio", { name: `@${fixture.roles[0].name}` })
+      .check();
+    await books.getByRole("button", { name: "Done", exact: true }).click();
     await form.locator('[name="publicAt"]').fill("2030-02-01T09:00");
     await form.locator('[name="publicAt"]').blur();
     await screenshot("schedule");

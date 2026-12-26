@@ -100,7 +100,7 @@ import {
   type ScheduleInput,
   schedulePlan,
 } from "./schedule-model";
-import { ChannelField, WhenFields } from "./session-fields";
+import { ChannelField, RoleField, WhenFields } from "./session-fields";
 import { split12 } from "./session-panes";
 import { Shelf } from "./session-parts";
 import sessions from "./sessions.css?url";
@@ -653,19 +653,13 @@ function PlanForm({
                   Priority booking
                 </summary>
                 <div className="grind-plan__two">
-                  <Field label="Books first" error={problem("priorityRoleId")}>
-                    <Options
-                      name="priorityRoleId"
-                      value={input.priorityRoleId}
-                      onChange={(event) =>
-                        update({
-                          priorityRoleId: event.currentTarget.value,
-                        })
-                      }
-                      options={[{ id: "", name: "Nobody" }, ...roles]}
-                      disabled={busy}
-                    />
-                  </Field>
+                  <RoleField
+                    value={input.priorityRoleId}
+                    roles={roles}
+                    onChange={(priorityRoleId) => update({ priorityRoleId })}
+                    error={problem("priorityRoleId")}
+                    disabled={busy}
+                  />
                   <Field
                     label={`Opens to everyone ${zoneLabel(zone, isDay(input.publicAt.slice(0, 10)) ? input.publicAt.slice(0, 10) : undefined)}`}
                     error={problem("publicAt")}

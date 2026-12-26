@@ -1,6 +1,9 @@
+import { useState } from "react";
 import { DateField } from "../../../packages/ui/src";
+import { PickField } from "../../shell/pick-field";
+import { ServerPick } from "../../shell/pick-server";
 import { zoneLabel } from "../../team/format";
-import { Field, Options } from "../../ui";
+import { Field } from "../../ui";
 import { isDay } from "./plan-model";
 
 /** The day and the hour of a session. One that is not set yet looks empty. */
@@ -70,22 +73,78 @@ export function ChannelField({
   error?: string;
   disabled?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
+  const rows = [
+    ...(gone ? [{ id: gone, name: "Current channel", closed: true }] : []),
+    ...channels.map((item) => ({ id: item.id, name: `#${item.name}` })),
+  ];
   return (
-    <Field label="Channel" error={error}>
-      <Options
+    <>
+      <PickField
+        label="Channel"
         name="channelId"
-        value={value}
-        onChange={(event) => onChange(event.currentTarget.value)}
-        options={[
-          ...(gone
-            ? [{ id: gone, name: "Current channel" }]
-            : value
-              ? []
-              : [{ id: "", name: "Choose a channel" }]),
-          ...channels.map((item) => ({ ...item, name: `#${item.name}` })),
-        ]}
+        value={rows.find((row) => row.id === value)?.name ?? "Choose a channel"}
+        error={error}
         disabled={disabled}
+        onClick={() => setOpen(true)}
       />
-    </Field>
+      {open && (
+        <ServerPick
+          what="channel"
+          title="Channel"
+          rows={rows}
+          opened={value ? [value] : []}
+          onClose={() => setOpen(false)}
+          onDone={([id]) => {
+            if (id) onChange(id);
+            setOpen(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** The role that books before everyone else. */
+export function RoleField({
+  value,
+  roles,
+  onChange,
+  error,
+  disabled,
+}: {
+  value: string;
+  roles: { id: string; name: string }[];
+  onChange: (roleId: string) => void;
+  error?: string;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const rows = roles.map((item) => ({ id: item.id, name: `@${item.name}` }));
+  return (
+    <>
+      <PickField
+        label="Books first"
+        name="priorityRoleId"
+        value={rows.find((row) => row.id === value)?.name ?? "Nobody"}
+        error={error}
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      />
+      {open && (
+        <ServerPick
+          what="role"
+          title="Books first"
+          none="Nobody"
+          rows={rows}
+          opened={value ? [value] : []}
+          onClose={() => setOpen(false)}
+          onDone={([id = ""]) => {
+            onChange(id);
+            setOpen(false);
+          }}
+        />
+      )}
+    </>
   );
 }
