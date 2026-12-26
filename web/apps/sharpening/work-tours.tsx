@@ -2,6 +2,7 @@ import { useLocation } from "@tanstack/react-router";
 import { Compass } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useRef } from "react";
 import { TOUR_COPY } from "../../../src/copy";
+import type { TourDescriptor } from "../../../src/core/tours";
 import type { EventRoster } from "../../client";
 import type { useReservationFilter } from "../../event-reservations";
 import { grindPaths, isGrindPath } from "../../routes";
@@ -9,7 +10,7 @@ import { type TourPlan, useTourPlan, useTours } from "../../tour/context";
 import { IconButton } from "../../ui";
 import { useWorkDialog } from "./dialog";
 
-const TourPicker = lazy(() => import("../../tour/picker"));
+const Guides = lazy(() => import("../../tour/picker"));
 const off: TourPlan = { steps: [] };
 
 export function GrindPlans({
@@ -151,10 +152,9 @@ export function WorkTours({ children }: { children?: ReactNode }) {
   const tours = useTours();
   const { value, show, grind } = useWorkDialog<true>();
   const trigger = useRef<HTMLButtonElement>(null);
-  const items = tours?.items.filter(
-    (t) => t.surface === "sharpening" && t.steps[0]?.within === "pane",
-  );
-  if (!grind || !tours || !items?.length) return children;
+  const onPair = (t: TourDescriptor) =>
+    t.surface === "sharpening" && t.steps[0]?.within === "pane";
+  if (!grind || !tours?.items.some(onPair)) return children;
   return (
     <span className="work-pane-tools">
       <IconButton
@@ -169,16 +169,7 @@ export function WorkTours({ children }: { children?: ReactNode }) {
       </IconButton>
       {value && (
         <Suspense fallback={null}>
-          <TourPicker
-            app="sharpening"
-            anchor={trigger}
-            items={items}
-            close={() => show()}
-            start={(tour) => {
-              show();
-              tours.start(tour);
-            }}
-          />
+          <Guides app="sharpening" only={onPair} close={() => show()} />
         </Suspense>
       )}
       {children}

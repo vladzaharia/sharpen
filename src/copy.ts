@@ -690,11 +690,52 @@ export const TOUR_COPY = {
   skip: "Skip",
   focus: "Focus",
   close: "Close tour",
-  button: "Tours",
+  button: "Guides and tours",
+  tours: "Tours",
+  all: "All",
+  guides: "Guides",
+  support: "Support",
+  write: "Write to support",
+  terms: "Terms",
+  privacy: "Privacy",
   start: "Start tour",
   resume: "Resume",
   later: "Not now",
   position: (n: number, of: number) => `${n} of ${of}`,
+} as const;
+
+/** The guide pages of each app, for the reader that app has. */
+export const TOUR_GUIDES = {
+  player: [
+    ["Sign in", "/docs/start/sign-in"],
+    ["Games and answers", "/docs/player/games"],
+    ["Sharpening", "/docs/player/sharpening"],
+    ["Goalies", "/docs/player/goalies"],
+    ["On-ice training", "/docs/player/onice"],
+    ["Stride", "/docs/player/app"],
+  ],
+  gameday: [
+    ["Game day", "/docs/captain/game-day"],
+    ["Lineups", "/docs/captain/lineups"],
+    ["Subs and goalies", "/docs/captain/subs"],
+    ["Practice", "/docs/captain/practice"],
+    ["Rally in Discord", "/docs/discord/captains"],
+  ],
+  sharpening: [
+    ["Sharpening a session", "/docs/player/sharpeners"],
+    ["Skate notifications", "/docs/discord/hollows"],
+    ["Sharpening in Discord", "/docs/discord/sharpening"],
+  ],
+  dashboard: [
+    ["Set up your server", "/docs/start"],
+    ["Teams", "/docs/admin/teams"],
+    ["Games and the league", "/docs/admin/games"],
+    ["Sharpening", "/docs/admin/sharpening"],
+    ["Ice times", "/docs/admin/ice-times"],
+    ["Messages", "/docs/admin/messages"],
+    ["Settings", "/docs/admin/settings"],
+    ["Roles", "/docs/start/roles"],
+  ],
 } as const;
 
 /** Step text of the real tours, by anchor (settings design 7.3: titles up to 4 words, bodies up to 10). */

@@ -68,11 +68,19 @@ export const button = (root, name) =>
 export const target = (page, name) =>
   page.locator(`[data-tour="${name}"]:visible`).first();
 
+/** The sheet shows three tours first. */
+export async function allTours(picker) {
+  await picker.locator(".tour-list").waitFor();
+  const all = button(picker, "All");
+  if (await all.count()) await all.click();
+}
+
 export async function chooseTour(page, label) {
   await appSwitch(page).click();
-  await button(page, "Tours").click();
-  const picker = page.getByRole("dialog", { name: "Tours", exact: true });
+  await button(page, "Guides and tours").click();
+  const picker = page.locator(".tour-guides");
   await picker.waitFor();
+  await allTours(picker);
   if (label) await button(picker, label).click();
   return picker;
 }
