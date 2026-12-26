@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -37,9 +38,13 @@ _MODEL_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe99806
 # HockeyMON small, a finder for hockey that takes the whole rink in one look, and
 # was measured on nothing else. Its file is private: `ready` hands it over checked,
 # or says that there is none. It runs on ONNX Runtime; everything else on OpenCV.
-# Its picture is as wide as the home film's shape needs, so a 2:1 rink has no sides.
-_WHOLE_INPUT = 1472, 736
-_WHOLE_OUTPUT = 1, 22_218, 6
+# It is one finder at two declared sizes, each with its number of rows. The first is
+# as wide as the home film's shape needs, so a 2:1 rink has no sides. A wider picture
+# would be shrunk to fit it, and goes to the part `finder-wide`.
+_WHOLE_HEIGHT = 736
+_WHOLE_ROWS = {1472: 22_218, 1984: 29_946}
+# Width over height: 2:1, and a little for rounding.
+_WIDE = 2.02
 KINDS = "person", "goalie", "official"  # The last column of it, in this order.
 
 
@@ -69,8 +74,9 @@ class Player:
 
 
 class Detector:
-    _whole: InferenceSession | None = None
-    _asked = False  # for the finder of the whole rink
+    # The finders of the whole rink, each part asked for once. None: not to be had.
+    # Only ever replaced, never changed in place.
+    _wholes: Mapping[str, InferenceSession | None] = {}
     _named = False
 
     def __init__(self) -> None:
@@ -128,17 +134,19 @@ class Detector:
         """Everybody on a whole rink in one look. None: `boxes` finds them in closer views."""
         if self.net is None:
             return None
-        if not self._asked:
-            self._asked = True
-            self._whole = _whole_rink()
-        if self._whole is None:
-            return None
-        try:
-            return _find_whole(self._whole, image)
-        except Exception:  # noqa: BLE001 - the runtime's errors share no narrower class
-            # A model's file never ends a review. The other finder takes over.
-            self._whole = None
-            return None
+        h, w = image.shape[:2]
+        # A wide picture has a finder of its own, and the usual one behind it.
+        for part in ("finder-wide", "finder") if w > _WIDE * h else ("finder",):
+            if part not in self._wholes:
+                self._wholes = {**self._wholes, part: _whole_rink(part)}
+            if self._wholes[part] is None:
+                continue
+            try:
+                return _find_whole(self._wholes[part], image)
+            except Exception:  # noqa: BLE001 - the runtime's errors share no narrower class
+                # A model's file never ends a review. The next finder takes over.
+                self._wholes = {**self._wholes, part: None}
+        return None
 
     def boxes(
         self, image: Image, gray: Image | None = None, *, proposals: list[Found] | None = None
@@ -180,18 +188,21 @@ def strong(found: list[Found]) -> list[Box]:
     return [one.box for one in found if one.score > _REVIEW_SCORE_F32]
 
 
-def _whole_rink() -> InferenceSession | None:
+def _whole_rink(part: str) -> InferenceSession | None:
     folder = os.environ.get("HONE_MODELS")
-    model = weights.ready(Path(folder).parent, "finder") if folder else None
+    model = weights.ready(Path(folder).parent, part) if folder else None
     if model is None:
         return None
     try:
         session = _open(model.data)
         # Some files open and fail only at their first look. Let that one be blank.
-        _find_whole(session, np.zeros((*_WHOLE_INPUT[::-1], 3), np.uint8))
+        _find_whole(session, np.zeros((_WHOLE_HEIGHT, 2 * _WHOLE_HEIGHT, 3), np.uint8))
     except Exception:  # noqa: BLE001 - as above, and a runtime that does not load
         return None
-    weights.opened("finder", model.sha)
+    weights.opened(part, model.sha)
+    # A review's `finder` is the file that looked, not the image's, which did not.
+    if part != "finder":
+        weights.opened("finder", model.sha)
     return session
 
 
@@ -210,14 +221,18 @@ def _open(data: bytes) -> InferenceSession:
 
 def _find_whole(session: InferenceSession, image: Image) -> list[Found]:
     h, w = image.shape[:2]
-    width, height = _WHOLE_INPUT
+    # The wide file names its number of pictures and does not count it: that one is left out.
+    shape = session.get_inputs()[0].shape[1:]
+    width, height = shape[-1], _WHOLE_HEIGHT
+    if width not in _WHOLE_ROWS or shape != [3, height, width]:
+        raise VisionError("invalid_model")
     scale = min(width / w, height / h)
     dw, dh = round(w * scale), round(h * scale)
     left, top = (width - dw) // 2, (height - dh) // 2
     padded = np.zeros((height, width, 3), np.uint8)
     padded[top : top + dh, left : left + dw] = cv.resize(image, (dw, dh))
     (raw,) = session.run(["output"], {"input": cv.dnn.blobFromImage(padded, 1 / 255, swapRB=True)})
-    if raw.shape != _WHOLE_OUTPUT or not np.isfinite(raw).all():
+    if raw.shape != (1, _WHOLE_ROWS[width], 6) or not np.isfinite(raw).all():
         raise VisionError("invalid_model")
     rows = raw[0]
     # Its sureties run higher than the other finder's. On public pictures this

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 MAX_BYTES = 120_000_000
-PARTS = ("finder", "numbers-first", "numbers", "puck-a", "puck-b")
+PARTS = ("finder", "numbers-first", "numbers", "puck-a", "puck-b", "finder-wide")
 FILE = re.compile(r"[a-z0-9][a-z0-9-]{0,60}\.onnx")
 SHA = re.compile(r"[0-9a-f]{64}")
 # The only parts `src/team/coaching/run-evidence.ts` accepts in a review's versions.

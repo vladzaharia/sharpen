@@ -70,5 +70,18 @@
         "writes": "n: whether the spot is the puck"
       }
     }
+  },
+  "finder-wide": {
+    "live": "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0",
+    "previous": null,
+    "versions": {
+      "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0": {
+        "format": "onnx",
+        "bytes": 44607151,
+        "file": "finder-hockeymon-s.onnx",
+        "reads": "1x3x736x1984 RGB, 0 to 1",
+        "writes": "1x29946x6: corners, surety, kind"
+      }
+    }
   }
 }
