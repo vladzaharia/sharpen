@@ -170,7 +170,7 @@ describe("error pages", () => {
       "https://guides.sharpen.here/docs/nowhere",
       "Page not",
       "https://guides.sharpen.here/",
-      "Guides",
+      "All guides",
     ],
     [
       "https://rinks.sharpen.here/nowhere",

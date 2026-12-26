@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { APP_NAMES } from "../src/core/app-names.ts";
-import { DOWNLOADS_URL, TESTFLIGHT } from "../src/core/downloads.ts";
+import {
+  DOWNLOADS_URL,
+  FDROID_URL,
+  TESTFLIGHT,
+} from "../src/core/downloads.ts";
 import { publicUrl } from "../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
 import { ICE_OWLS, player, SUB_GOALIES } from "../src/review/cast.ts";
@@ -22,6 +26,7 @@ const footprint = (target) =>
     node.offsetWidth,
   ]);
 
+/** In a guide each button names its store. */
 export async function checkDownloads(page, app) {
   const name = APP_NAMES[app];
   const group = page.getByRole("navigation", { name: `Get ${name}` });
@@ -50,12 +55,13 @@ export async function checkDownloads(page, app) {
   assert.deepEqual(
     actions,
     [
-      ["iPhone", TESTFLIGHT[app], "platform-mark--ios"],
+      ["iPhone TestFlight", TESTFLIGHT[app], "platform-mark--ios"],
       [
-        "Android",
+        "Android APK",
         `${DOWNLOADS_URL}#${name.toLowerCase()}`,
         "platform-mark--android",
       ],
+      ["Android F-Droid", FDROID_URL, "platform-mark--fdroid"],
       ["Open in browser", publicUrl(`/apps/${app}`, CANONICAL_ORIGIN), null],
     ],
     `${name} downloads`,
@@ -175,7 +181,6 @@ export async function checkPlans(page) {
   assert.equal(await goalie.getAttribute("aria-pressed"), "false");
 }
 
-/** The pictures of each app, side by side and as large as the window. */
 /** Another picture of an enlarged app: by its tab, or by the picture itself
  * where the pictures stand side by side. */
 export async function pickLarge(dialog, at) {
@@ -185,6 +190,7 @@ export async function pickLarge(dialog, at) {
   await dialog.getByRole("button", { name: "Zoom" }).click();
 }
 
+/** The pictures of each app, side by side and as large as the window. */
 export async function checkGallery(page) {
   for (const name of ["Stride", "Rally", "Grind", "Front Office"]) {
     const section = page.getByRole("region", { name, exact: true });
