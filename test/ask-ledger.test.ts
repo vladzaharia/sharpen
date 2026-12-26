@@ -515,7 +515,7 @@ describe("two servers", () => {
     outbound.mockClear();
     const sent = () =>
       outbound.mock.calls.filter(([, init]) =>
-        String(init?.body).includes(THEN),
+        String(init?.body).includes("You have another game then"),
       ).length;
     outbound.mockImplementation(async () =>
       Response.json({ id: "123456789012345678", roles: [] }),

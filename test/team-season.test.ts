@@ -339,7 +339,7 @@ describe("found season", () => {
         )
         .one();
       const text = JSON.stringify(seasonAlertMessage(ctx.core, alert.subject));
-      expect(text).toContain("New season found");
+      expect(text).toContain("can be set up");
       expect(text).toContain("Set up season");
       expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
     });
@@ -462,7 +462,7 @@ describe("automatic rollover", () => {
       expect(alerts(ctx)).toBe(1);
       expect(
         JSON.stringify(seasonAlertMessage(ctx.core, "season:khl:9941:78")),
-      ).toContain("Started automatically");
+      ).toContain("It started by itself");
       // A second tick neither starts nor alerts again.
       seasonTick(ctx.core, s(PROBE_DAY + HOUR));
       expect(alerts(ctx)).toBe(1);

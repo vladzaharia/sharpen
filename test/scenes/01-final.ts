@@ -246,5 +246,11 @@ export default [
   final("Won in a shootout", { score: [3, 2], decided: "SO" }),
   final("Won, before the sheet", { score: [4, 2] }),
   answerOf("My stats, on the card", "my-stats", "Moreau", drawn, scoring),
-  answerOf("Game stats, on the card", "game-stats", "Moreau", drawn, scoring),
+  answerOf(
+    "Game stats, on the card",
+    "game-stats",
+    "Moreau",
+    { ...drawn, mvp: "Moreau" },
+    scoring,
+  ),
 ] satisfies Scene[];

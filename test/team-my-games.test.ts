@@ -192,7 +192,8 @@ describe("a player's games, from a My games button", () => {
     await workshop().handle(click(`tm:me:${g}:maybe`));
     const reply = await shown(click("tm:me:-:my-games"));
     expect(reply).toContain("You are a maybe");
-    expect(reply).not.toContain(`tm:me:${g}:next-`);
+    expect(reply).not.toContain(`tm:me:${g}:next-maybe`);
+    expect(reply).toContain(`tm:me:${g}:next-out`);
     expect(reply).toContain(`tm:me:${g}:note"`);
     expect(await shown(click("tm:me:-:everything"))).toContain('"reminders"');
     const modal = await shown(click("tm:me:-:reminders"));
@@ -350,7 +351,7 @@ describe("Skip games", () => {
     const press = modalSubmit("tm:me:-:away-submit", [a], "100000000000000077");
     const one = text(await workshop().handle(press));
     await workshop().handle(click(`tm:me:${a}:in`));
-    expect(one).toContain("Calendar");
+    expect(one).toContain("1 night before");
     await workshop().handle(press);
     expect(await answers()).toEqual([
       { game_id: a, person_id: "me", status: "in", source: "card" },
@@ -420,7 +421,7 @@ describe("Test DM and the profile", () => {
     vi.setSystemTime(new Date("2030-01-01T17:00:00Z"));
     const press = click("tm:me:-:testdm");
     const first = text(await workshop().handle(press));
-    expect(first).toContain("Test DM sent");
+    expect(first).toContain("A test message is on its way to you");
     expect(await blockedAt()).toBe(5);
     const ids = () =>
       inServer((_, sql) =>
@@ -455,7 +456,7 @@ describe("Test DM and the profile", () => {
 
     vi.setSystemTime(new Date("2030-01-01T17:01:00Z"));
     expect(text(await workshop().handle(click("tm:me:-:testdm")))).toContain(
-      "Test DM sent",
+      "A test message is on its way to you",
     );
     expect(await blockedAt()).toBe(refusedAt);
     await deliver(false);
@@ -469,15 +470,21 @@ describe("Test DM and the profile", () => {
     try {
       const press = async (id: string) =>
         text(await workshop().handle(click("tm:me:-:testdm", member, id)));
-      expect(await press("100000000000000088")).toContain("Test DM sent");
+      expect(await press("100000000000000088")).toContain(
+        "A test message is on its way to you",
+      );
       vi.setSystemTime(new Date("2030-01-01T17:00:20Z"));
       expect(await press("100000000000000089")).toContain(
         "Try again in 40 seconds",
       );
       // A replayed interaction id answers as it did, not as a second press.
-      expect(await press("100000000000000088")).toContain("Test DM sent");
+      expect(await press("100000000000000088")).toContain(
+        "A test message is on its way to you",
+      );
       vi.setSystemTime(new Date("2030-01-01T17:01:00Z"));
-      expect(await press("100000000000000090")).toContain("Test DM sent");
+      expect(await press("100000000000000090")).toContain(
+        "A test message is on its way to you",
+      );
     } finally {
       vi.useRealTimers();
     }

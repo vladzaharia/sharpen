@@ -60,7 +60,7 @@ export const gearWords = (gear: string) =>
 export function overview(sheet: Workout, unit: LoadUnit) {
   return sheet.lines.map((line) => {
     const x = movementFor(line.id);
-    return `${x.title}: ${setsOf(x, line.sets, unit)}${line.pair ? ", back to back with the next" : ""}`;
+    return `**${x.title}:** ${setsOf(x, line.sets, unit)}${line.pair ? ", back to back with the next" : ""}`;
   });
 }
 function build(c: Training) {
@@ -173,21 +173,22 @@ function generator(c: Training, action: string) {
   });
 }
 
-function list(c: Training) {
+function list(c: Training, done?: string) {
   const items = c.practice.strength?.routines ?? [];
   return panel(c, {
+    done,
     title: items.length ? counted(items.length, "routine") : "My routines",
     lines: items.length
       ? items.map(
           (item) =>
-            `${escapeMarkdown(item.name)}: ${counted(item.lines.length, "exercise")}, ${counted(setCount(item), "set")}`,
+            `**${escapeMarkdown(item.name)}:** ${counted(item.lines.length, "exercise")}, ${counted(setCount(item), "set")}`,
         )
       : ["No saved routines"],
     body: [
       items.length > 0 &&
         pick(
           c.id("away-routine"),
-          "Choose a routine",
+          "Pick a routine",
           items.map((item) => ({
             value: keyOf(item.id),
             label: item.name,
@@ -233,8 +234,13 @@ export function routines(c: Training, action: string) {
         check(c.arg === id);
         return panel(c, {
           title: `Delete ${escapeMarkdown(item.name)}?`,
-          body: [some(press("deleteroutine", c.id("away-erase", id)))],
-          back: c.id("away-routines"),
+          body: [
+            some(
+              press("deleteroutine", c.id("away-erase", id)),
+              press("keepit", c.id("away-routines")),
+            ),
+          ],
+          back: "",
         });
       }
       return panel(c, {
@@ -287,7 +293,7 @@ export function routines(c: Training, action: string) {
         },
         id: existing?.id,
       });
-      return list(c);
+      return list(c, `${escapeMarkdown(entry(c, "name"))} is saved`);
     }
   }
 }

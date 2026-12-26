@@ -212,7 +212,7 @@ describe("Find sub", () => {
     };
     expectRich(reply.data);
     const shown = text(reply);
-    expect(shown).toContain("Find sub");
+    expect(shown).toContain("A sub for");
     for (const s of SUBS) expect(shown).toContain(s.id);
     expect(shown).toContain("tm:game:g1:ask-all:s");
     expect(shown).toContain("tm:game:g1:ask-order:s");
@@ -235,8 +235,7 @@ describe("Find sub", () => {
   it("Find goalie has no position select", async () => {
     await seed();
     const reply = await send(click("tm:game:g1:find-goalie"));
-    expect(text(reply)).toContain("Find goalie");
-    expect(text(reply)).toContain("tm:game:g1:ask-all:g");
+    expect(text(reply)).toContain("A goalie for");
     expect(text(reply)).not.toContain("tm:game:g1:find-sub");
   });
 
@@ -303,12 +302,12 @@ describe("Find sub", () => {
     const before = await dmFor(first);
     expect(before?.ready).toBe("send");
     expect(text(await dm("sub-block", askId, second))).not.toContain(
-      "Sender blocked",
+      "Blocked. They can't ask you any more",
     );
     const request = nextId();
     const result = await dm("sub-block", askId, first, request);
     expect(result).toMatchObject({ type: 7 });
-    expect(text(result)).toContain("Sender blocked");
+    expect(text(result)).toContain("Blocked. They can't ask you any more");
     expect(text(result)).not.toContain(userId);
     expect(await dm("sub-block", askId, first, request)).toEqual(result);
     const id = text(result).match(/:([a-f0-9-]+):sub-unblock/)?.[1] ?? "";
@@ -322,10 +321,10 @@ describe("Find sub", () => {
       "you are playing",
     );
     expect(text(await dm("sub-unblock", id, second))).not.toContain(
-      "Sender unblocked",
+      "They can ask you again",
     );
     expect(text(await dm("sub-unblock", id, first))).toContain(
-      "Sender unblocked",
+      "They can ask you again",
     );
     expect(text(await dm("sub-accept", askId, first))).not.toContain(
       "you are playing",
@@ -398,7 +397,7 @@ describe("Find sub", () => {
     await started();
     await send(click("tm:game:g1:find-goalie"));
     const panel = text(await send(click("tm:game:g1:find-sub")));
-    expect(panel).toContain("Nobody to ask");
+    expect(panel).toContain("Nobody on the list is free");
   });
 });
 
@@ -528,7 +527,7 @@ describe("the sub-ask DM", () => {
   it("a tap on an ask that is not theirs edits the DM to closed", async () => {
     const askId = await started();
     const stranger = await dm("sub-accept", askId, "100000000000000077");
-    expect(text(stranger)).toContain("Ask closed");
+    expect(text(stranger)).toContain("Never mind, nobody is needed any more");
     expect(await seats()).toEqual([]);
   });
 

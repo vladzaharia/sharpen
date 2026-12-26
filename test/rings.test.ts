@@ -40,6 +40,7 @@ import {
   nextId,
   registeredHandle,
   registerPlayer,
+  sentText,
   userId,
   workshop,
 } from "./helpers";
@@ -331,7 +332,7 @@ describe("at night, from the answer to the message", () => {
     bodies.length = 0;
     outbound.mockImplementation(async (url, init) => {
       if (init?.method === "POST" && String(url).endsWith("/messages"))
-        bodies.push(String(init.body));
+        bodies.push(sentText(init.body));
       return Response.json({ id: nextId() });
     });
     await runInDurableObject(workshop(), (_, { storage }) => {

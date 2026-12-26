@@ -10,7 +10,6 @@ const player = {
   "game-stats": "stats",
   film: "film",
   "sub-list": "roster_sub",
-  "cant-do-it": "answer_out",
 } as const;
 
 describe("player actions in the action map", () => {

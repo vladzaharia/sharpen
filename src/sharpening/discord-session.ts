@@ -82,10 +82,10 @@ export function renderSession(
     note: string;
     facts?: (Fact | false)[];
     buttons: Buttons;
-    over?: boolean;
+    tone?: "done" | "off";
   }) =>
     ticket({
-      face: rackPicture(config, bookings, place, given.word, !!given.over),
+      face: rackPicture(config, bookings, place, given.word, given.tone),
       say: given.say,
       note: given.note,
       facts: given.facts,
@@ -124,7 +124,7 @@ export function renderSession(
     const had = config.had ?? bookings;
     return post({
       word: "Cancelled",
-      over: true,
+      tone: "off",
       say: `${capital(day)}'s sharpening is cancelled${done.length ? `. ${pairs(done.length)} sharpened` : ""}`,
       note: had.length
         ? `${list(had.map(who))} had ${had.length > 1 ? "slots" : "a slot"}`
@@ -138,8 +138,10 @@ export function renderSession(
     (lifecycle === "working" && bookings.length && bookings.every(settled))
   )
     return post({
-      word: "Finished",
-      over: true,
+      word: done.length
+        ? `${done.length} of ${bookings.length} done`
+        : "Finished",
+      tone: done.length ? "done" : "off",
       say: `${done.length ? pairs(done.length) : "No pairs"} sharpened ${/^to/.test(day) ? day : `on ${day}`}${not.length ? `, ${not.length} not` : ""}`,
       note: before,
       facts: taken,
@@ -187,7 +189,7 @@ export function renderSession(
     word: time,
     say: `Sharpening ${dayAndTime(config.startsAt, now, zone)}${
       first
-        ? `. <@&${config.priorityRoleId}> book first`
+        ? `. <@&${config.priorityRoleId}> reserve first`
         : config.bookingRoleId
           ? `, for <@&${config.bookingRoleId}>`
           : `. ${counted(free.length, "slot")} free`
@@ -251,7 +253,7 @@ export function upcomingMessage(
       !posted && config.publishAt
         ? `posted ${dayAndTime(config.publishAt, now, zone)}`
         : first
-          ? `${role} books first`
+          ? `${role} reserves first`
           : free
             ? `${free} of ${counted(config.capacity, "slot")} free`
             : "full";

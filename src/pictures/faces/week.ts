@@ -29,11 +29,19 @@ const NET_HIGH = 92;
 const NET_WIDE = NET_HIGH * NET_WIDTH;
 /** Where the empty net's top stands on the strip. */
 const NET_TOP = 304;
-const WIDE = 68;
-const LEFT = 56;
+const LEFT = 54;
+const RIGHT = STUB_X - 14;
+/** A day without times keeps a narrow place, and the others share the rest. */
+const NARROW = 54;
+const BROAD = 96;
 const TOP = 92;
-const FLOOR = 268;
-const GAP = 7;
+const FLOOR = 270;
+/** The figure of a day in a week with more times than fit. */
+const COUNT = 96;
+const COUNT_HIGH = 84;
+const GAP = 6;
+/** More rows than this leave no time large enough to read on a phone. */
+const ROWS = 4;
 const SWEATER = 118;
 
 const slab = (
@@ -58,7 +66,6 @@ const onSlab = (
   wide = 80,
 ) =>
   `<g transform="translate(0 ${f1(x * TAN)})">${words(text, x, y, h, w, color, { wide, align: "middle", small: 12 })}</g>`;
-const middle = (i: number) => LEFT + WIDE * (i + 0.5);
 
 /** A rink's week: a column a day, the times that are open, and who of the club meets there. */
 export function week(
@@ -67,6 +74,19 @@ export function week(
 ): string {
   const { days, meet, us, word } = of;
   const p = paint(us);
+  const quiet = (d: (typeof days)[number]) =>
+    !!word || d.over || !d.times.length;
+  const busy = days.filter((d) => !quiet(d)).length;
+  const broad = busy
+    ? Math.min(BROAD, (RIGHT - LEFT - NARROW * (days.length - busy)) / busy)
+    : 0;
+  const narrow =
+    (RIGHT - LEFT - broad * busy) / Math.max(1, days.length - busy);
+  const wides = days.map((d) => (quiet(d) ? narrow : broad));
+  const middle = (i: number) =>
+    LEFT +
+    wides.slice(0, i).reduce((sum, w) => sum + w, 0) +
+    (wides[i] as number) / 2;
   const dark = of.kind === "drop-in";
   const ground = dark ? p.deep : SNOW;
   const ink = dark ? SNOW : INK;
@@ -78,7 +98,8 @@ export function week(
   const am = half(false);
   const pm = half(true);
   const rows = Math.max(1, am + pm);
-  const noon = am && pm ? 12 : 0;
+  const many = rows > ROWS && !!of.soon;
+  const noon = am && pm ? 10 : 0;
   const h = Math.min(58, (FLOOR - TOP - noon - GAP * (rows - 1)) / rows);
   const y0 =
     TOP + Math.max(0, (FLOOR - TOP - noon - rows * (h + GAP) + GAP) / 2);
@@ -98,71 +119,110 @@ export function week(
   let cut = "";
   for (const m of meet) {
     const x = middle(m.on);
+    if (many) break;
     const y = places[m.on]?.[m.time] ?? FLOOR;
+    const side = (wides[m.on] as number) / 2;
     body += area(
       p.field,
-      [x - 34, y - 3],
-      [x + 34, y - 9],
-      [x + 34, 330],
-      [x - 34, 330],
+      [x - side, y - 2],
+      [x + side, y - 8],
+      [x + side, 330],
+      [x - side, 330],
     );
   }
-  if (!word) {
+  if (!word && !many) {
     const side = (text: string, y: number) =>
-      words(text, 26, y + h / 2 + 8, 15, 28, dim, {
+      words(text, 16, y + h / 2 + 9, 18, 30, dim, {
         wide: 72,
         level: true,
-        small: 11,
+        small: 14,
       });
     if (am) body += side("AM", y0);
     if (pm) body += side("PM", rowOf(true, 0));
     if (noon)
-      body += `<path stroke="${dim}" stroke-width="2" opacity=".55" d="M26 ${f1(rowOf(true, 0) - noon / 2 - GAP / 2)}H${STUB_X - 20}"/>`;
+      body += `<path stroke="${dim}" stroke-width="2" opacity=".55" d="M16 ${f1(rowOf(true, 0) - noon / 2 - GAP / 2)}H${STUB_X - 20}"/>`;
   }
   // A long day has low rows; the clock stays inside its row.
-  const clock = Math.min(20, h * 0.8);
-  const small = Math.min(16, h * 0.8);
+  const clock = Math.min(27, h * 0.76);
+  const small = Math.min(22, h * 0.7);
   days.forEach((d, i) => {
     const x = middle(i);
-    if (d.today) body += slab(x - 31, 12, 62, 68, ink);
+    const all = wides[i] as number;
+    const w = all - 6;
+    const room = w - 4;
+    const mark = Math.min(64, all);
+    if (d.today) body += slab(x - mark / 2, 12, mark, 68, ink);
     const color = d.over ? gone : d.today ? on : ink;
     const head = { wide: 84, align: "middle", level: true } as const;
     body +=
-      words(d.day, x, 37, 18, 60, color, { ...head, small: 14 }) +
-      words(d.date, x, 73, 28, 60, color, head);
+      words(d.day, x, 37, 18, Math.min(all, 64) - 14, color, {
+        ...head,
+        small: 13,
+      }) + words(d.date, x, 73, 28, Math.min(all, 64) - 16, color, head);
     const ys = places[i] as number[];
-    if (d.over || word || !d.times.length) return;
+    if (quiet(d)) return;
+    const full = d.times.every((t) => t.full);
+    if (many) {
+      // A day of a long week says how many times it has.
+      const meets = meet.some((m) => m.on === i);
+      const own = meets && !full;
+      const count = String(d.times.filter((t) => !t.full).length);
+      body += full
+        ? slab(x - w / 2 + 1, COUNT + 1, w - 2, COUNT_HIGH - 2, ground, dim) +
+          onSlab("Full", x, COUNT + COUNT_HIGH / 2 + 11, 22, room, ink)
+        : slab(x - w / 2, COUNT, w, COUNT_HIGH, own ? p.field : ink) +
+          onSlab(
+            count,
+            x,
+            COUNT + COUNT_HIGH / 2 + 21,
+            42,
+            room,
+            own ? read(p.field, INK, WHITE) : on,
+            90,
+          );
+      return;
+    }
     const [first, last] = [ys[0] as number, ys.at(-1) as number];
-    if (d.times.length > 1 && d.times.every((t) => t.full)) {
+    if (d.times.length > 1 && full) {
       const top = Math.min(first, ...ys);
       const end = Math.max(last, ...ys) + h;
       body +=
-        slab(x - 29, top + 1, 58, end - top - 2, ground, dim) +
-        onSlab("Full", x, (top + end) / 2 + 10, 20, 54, ink);
+        slab(x - w / 2 + 2, top + 1, w - 4, end - top - 2, ground, dim) +
+        onSlab("Full", x, (top + end) / 2 + 12, 24, room, ink);
       return;
     }
     d.times.forEach((t, k) => {
       const y = ys[k] as number;
       if (t.full)
         body +=
-          slab(x - 29, y + 1.5, 58, h - 3, ground, dim) +
-          (h > 44
-            ? onSlab(t.at, x, y + h / 2 - 3, 16, 54, dim) +
-              onSlab("Full", x, y + h / 2 + 19, 16, 52, ink)
-            : onSlab("Full", x, y + (h + small) / 2, small, 52, ink));
+          slab(x - w / 2 + 2, y + 1.5, w - 4, h - 3, ground, dim) +
+          (h > 52
+            ? onSlab(t.at, x, y + h / 2 - 4, 20, room - 4, dim) +
+              onSlab("Full", x, y + h / 2 + 21, 20, room - 4, ink)
+            : onSlab("Full", x, y + (h + small) / 2, small, room - 4, ink));
       else if (t.goalie)
         body +=
-          slab(x - 31, y, 62, h, AMBER) +
-          (h > 44
-            ? onSlab(t.at, x, y + h / 2 - 1, 18, 56, INK, 76) +
-              onSlab("G", x, y + h / 2 + 21, 18, 56, INK)
-            : onSlab(`${t.at} G`, x, y + (h + small) / 2, small, 56, INK, 72));
+          slab(x - w / 2, y, w, h, AMBER) +
+          (h > 52
+            ? onSlab(t.at, x, y + h / 2 - 2, 22, room, INK, 76) +
+              onSlab("G", x, y + h / 2 + 24, 20, room, INK)
+            : onSlab(
+                `${t.at} G`,
+                x,
+                y + (h + small) / 2,
+                small,
+                room,
+                INK,
+                72,
+              ));
       else
         body +=
-          slab(x - 31, y, 62, h, ink) +
-          onSlab(t.at, x, y + (h + clock) / 2, clock, 56, on, 76);
+          slab(x - w / 2, y, w, h, ink) +
+          onSlab(t.at, x, y + (h + clock) / 2, clock, room, on, 76);
     });
   });
+  if (many && of.soon)
+    body += words(of.soon, 24, 284, 56, STUB_X - 60, ink, { wide: 100 });
   if (word) body += words(word, 28, 262, 40, STUB_X - 80, ink, { wide: 92 });
   // What is left of the strip for the words after everyone stands on it.
   let lo = 0;
