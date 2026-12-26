@@ -21,11 +21,12 @@ Ints = NDArray[np.int64]
 Bools = NDArray[np.bool_]
 
 LOOK = 0.2  # Seconds between two pictures looked at.
+_SLOW_LOOK = 4 / 15  # The same at 3.75 looks a second, the slowest the search takes.
 WINDOW = 0.6  # The curve takes this much on each side of a moment.
 AROUND = 0.7  # What those looks cover, for "seen in 8 of 10".
 SEEN = 0.8
 NEAR = 0.05  # A picture this close to a moment showed it.
-NEXT = 0.25  # Two looks this close together saw what lies between them.
+NEXT = 0.31  # Two looks this close together saw what lies between them.
 WORKED = 0.8  # Seen moments this far apart work out what lies between.
 LOST = 3.0  # Longer than this without a sight of them is not filled.
 TOP = 32.0  # Feet a second nobody skates faster than.
@@ -265,15 +266,21 @@ def solve(
     shake = np.maximum(shake, _SHAKE)
 
     # Seen in 8 of 10: how much of the time around the moment the looks cover.
-    a, b = _near(seen_at, mine * _SECONDS + at, AROUND + LOOK / 2)
+    # What one look covers: more where the search had slowed down.
+    stamps = np.unique(film)
+    steps = np.diff(stamps)
+    step_at = np.minimum(np.r_[np.inf, steps], np.r_[steps, np.inf])
+    slow = (step_at > LOOK + 0.02) & (step_at < NEXT)
+    wide = np.where(slow, _SLOW_LOOK, LOOK)[np.searchsorted(stamps, t)]
+    a, b = _near(seen_at, mine * _SECONDS + at, AROUND + _SLOW_LOOK / 2)
     cover = np.zeros(len(m))
     for k in range(0, len(m), _BATCH):
         part_at = at[k : k + _BATCH]
         which, i = _spread(a[k : k + _BATCH], b[k : k + _BATCH])
-        each = np.minimum(t[i] + LOOK / 2, part_at[which] + AROUND) - np.maximum(
-            t[i] - LOOK / 2, part_at[which] - AROUND
+        each = np.minimum(t[i] + wide[i] / 2, part_at[which] + AROUND) - np.maximum(
+            t[i] - wide[i] / 2, part_at[which] - AROUND
         )
-        cover[k : k + _BATCH] = np.bincount(which, np.clip(each, 0, LOOK), len(part_at))
+        cover[k : k + _BATCH] = np.bincount(which, np.clip(each, 0, wide[i]), len(part_at))
     cover /= 2 * AROUND
 
     errors = {k: 1.0 if e is None else e for k, e in rink.errors.items()}

@@ -11,7 +11,6 @@ import unittest
 from collections.abc import Callable
 from contextlib import redirect_stderr
 from dataclasses import replace
-from math import inf
 from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
@@ -30,7 +29,6 @@ from test_record_make import _draw, _skater, _times
 from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
 from test_screen_clock import screened
-from vision import numbers
 from vision.media import VisionError, probe
 from vision.record import form as record_form
 from vision.record import make as record_make
@@ -228,36 +226,6 @@ class JobRecordTests(Offline):
         self.assertGreater(started[0], 100)
         self.assertLessEqual(started[0], 121)
 
-    def test_the_reader_of_numbers_hears_when_the_recording_is_made(self) -> None:
-        # One minute of film. Before it is made the recording's own time is kept back.
-        first_made: Record = {"archiveFirst": True}
-        for own, before, after in ((first_made, 270 + 120, 270 + 60), ({}, 390, 390)):
-            told: list[tuple[float, bool]] = []
-
-            def until(end: float, *, steady: bool = False, told: Any = told) -> None:
-                if end != inf:
-                    told.append((began + 10_000 - end, steady))
-
-            with (
-                self.subTest(**own),
-                patch.object(numbers, "finish_by", until),
-                self.service() as api,
-            ):
-                began = monotonic()
-                self.reviewed(api, windowSeconds=10_000, **own)
-            (first, slowed), (second, steady) = told
-            self.assertEqual((slowed, steady), (False, True))
-            self.assertAlmostEqual(first, before, delta=30)
-            self.assertAlmostEqual(second, after, delta=30)
-
-    def test_reading_numbers_leaves_a_short_film_its_ranking(self) -> None:
-        made = SimpleNamespace(index={"version": 1})
-        for minutes, ranked, kept in ((1, {}, 60), (1, {"screenWindows": []}, 330), (28, {}, 1680)):
-            with self.subTest(minutes=minutes, **ranked):
-                job = {"footageMinutes": minutes, "maxClips": 1, **ranked}
-                until = job_module._numbers_until(job, made, 10_000)  # type: ignore[arg-type]
-                self.assertEqual(until, 10_000 - 150 - 120 - kept)
-
     def test_near_the_limit_the_record_leaves_the_review_its_pair(self) -> None:
         # 150 s for delivery: the first window has 50 s over a pair, the second none.
         for window, most in ((400, 46), (350, 0)):
@@ -282,6 +250,17 @@ class JobRecordTests(Offline):
                 self.assertNotIn("record", result)
                 self.assertLessEqual(passed[0], most)
                 self.assertGreaterEqual(left[0], min(195, window - 150 - 5))
+
+    def test_a_window_with_little_room_ends_the_search_for_the_review(self) -> None:
+        # 150 s for delivery leaves 250: the search and clips end 195 s before that.
+        self.clock()
+        real = job_module.vision.process
+        with (
+            patch("processor.job.vision.process", wraps=real) as search,
+            self.service() as api,
+        ):
+            self.reviewed(api, archiveFirst=True, windowSeconds=400)
+        self.assertLessEqual(search.call_args.kwargs["export_in"], 400 - 150 - 195)
 
     def test_the_screening_keeps_the_time_of_the_record_back(self) -> None:
         game = request()

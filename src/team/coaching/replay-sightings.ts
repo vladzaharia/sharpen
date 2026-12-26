@@ -241,10 +241,10 @@ export function findSightings(
       // but has its own history and cannot extend a known color's run.
       const key = printKey(spot[14], spot[8]);
       const before = prior.get(key);
-      // Allow source-frame jitter around 5 Hz. Never infer an observation
-      // across a gap, a missed contact or a change of local track.
+      // Looks come 5 or 3.75 a second, give or take a picture. Never infer an
+      // observation across a gap, a missed contact or a change of local track.
       const run: Run =
-        before && step >= 150_000 && step <= 250_000 && gentle(before, spot)
+        before && step >= 150_000 && step <= 300_000 && gentle(before, spot)
           ? { ...before, last: spot, count: before.count + 1 }
           : { last: spot, count: 1, start: us };
       current.set(key, run);

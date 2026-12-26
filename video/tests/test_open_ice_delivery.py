@@ -78,6 +78,9 @@ class Boxes:
 
     net = object()
 
+    def look_seconds(self, *args: object) -> None:
+        return None
+
     def boxes(self, image: Image, *, proposals: list[Found] | None = None) -> list[Box]:
         x, y, w, h = cv.boundingRect(cv.inRange(image, (0, 0, 0), (200, 200, 200)))
         if h != BOX[3]:

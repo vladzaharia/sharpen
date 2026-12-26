@@ -131,7 +131,9 @@ class ChargeTests(Offline):
             self.assertEqual(api.run(recording()), 202)
             state = api.finish()
         self.assertEqual((state["error"], state["committed"]), ("unauthorized", False))
-        self.assertEqual(log.getvalue(), "livebarn_refused_password\n")
+        refused, steps = log.getvalue().splitlines()  # And the job's step times.
+        self.assertEqual(refused, "livebarn_refused_password")
+        self.assertTrue(steps.startswith("film_times "))
 
     def test_validate_all_real_upload_durations_and_indices_before_login(self) -> None:
         for index, seconds, body in ((0, 1, self.film), (1, 4, self.film), (0, 4, b"invalid")):

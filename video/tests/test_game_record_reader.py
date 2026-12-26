@@ -114,7 +114,10 @@ class ReaderTests(Offline):
 
     def test_past_the_time_for_reading_the_record_says_up_to_when(self) -> None:
         said = tiny(chance(37, 0.999))
-        with patch.object(numbers, "LIMIT", 0.0):
+        with (
+            patch.object(numbers, "finish_by"),
+            patch.object(numbers, "_until", 0.0),
+        ):
             result = self.reviewed(_film(4), 4, {"numbers-first": said, "numbers": said})
         self.assertIn(37, [row[1] for row in result["numbers"]])
         parts = result["record"]["parts"]
@@ -159,7 +162,11 @@ class ReaderTests(Offline):
             printed = io.StringIO()
             with redirect_stdout(printed), redirect_stderr(printed):
                 written.append(self.written(film, {"numbers-first": said, "numbers": said}))
-            written[-1]["printed"] = printed.getvalue()
+            # How long the steps took differs from run to run: numbers under fixed keys.
+            seconds = r'film_times \{("[a-z_0-9]+":[0-9.]+,?)+\}\n'
+            rest, lines = re.subn(seconds, "", printed.getvalue())
+            self.assertEqual(lines, 1)
+            written[-1]["printed"] = rest
         one, other = written
         self.assertEqual(one.keys(), other.keys())
         self.assertTrue(any("clip-tracks" in name for name in one))

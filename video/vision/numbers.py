@@ -23,7 +23,8 @@ import numpy as np
 from numpy.typing import NDArray
 from processor import weights
 
-from .detection import Box
+from . import times
+from .detection import FINDERS, Box
 from .media import Image
 
 # A read at least this sure is right 99 times in 100: the line for one shown by itself.
@@ -39,8 +40,6 @@ _APART = 0.3
 _SAME = 0.3
 # A review looks up numbers this often. In between, crops wait for a full batch.
 REVIEW = 1.0
-# All reading of one job together. Past it no more numbers are read.
-LIMIT = 45 * 60.0
 # One call of a network. It cannot be interrupted, so past this it is left to its
 # thread and no more is read with these files.
 CALL = 60.0
@@ -48,8 +47,6 @@ CALL = 60.0
 _MEASURED = 10.0
 # When the search of this job must have ended, on the monotonic clock.
 _until = math.inf
-# Nothing else is made beside the search: its pace holds for the rest of the film.
-_steady = False
 
 Said = tuple[int, float]  # Number, and the chance that it is right.
 Tell = Callable[[Box, Said | None], None]
@@ -71,7 +68,7 @@ class Numbers:
         self._said: dict[Box, Said | None] = {}
         self._asked: dict[Box, _Waiting] = {}
         self._queue: list[_Waiting] = []
-        self._spent = 0.0
+        self._spent = 0.0  # Seconds that reading took.
         self._ran = False
         self._answered = False  # The large network has said something.
         self.failed = False  # A file could not say: today's reader goes on.
@@ -89,7 +86,6 @@ class Numbers:
         everybody in the look: a skater hidden behind one of them is not read. A box
         asked about again for the same picture is not read again.
         """
-        self._limit()
         if self.failed or self.stopped:
             self._miss()
             return
@@ -115,12 +111,10 @@ class Numbers:
                     self._said[box] = None
                     tell(box, None)
         self._drain(_BATCH)
-        self._limit()
 
     def flush(self) -> None:
         """Read whatever waits."""
         self._drain(1)
-        self._limit()
 
     def look(
         self, picture: Image, boxes: Sequence[Box], others: Iterable[Box]
@@ -133,15 +127,16 @@ class Numbers:
             return None
         return {box: said for box, said in found.items() if said is not None}
 
-    def searched(self, done: float, film: float) -> None:
+    def searched(self, done: float, film: float, *, steady: bool = True) -> None:
         """How much of the job's film is looked at. Reading never costs the search its end:
         once the rest of the film alone, without reading, takes all the time that is left,
-        no more is read.
+        no more is read. Judged only from film searched while `steady`: at the slowest
+        pace, with nothing else made beside it.
         """
         if self.failed or self.stopped or _until == math.inf:
             return
         now = time.monotonic()
-        if not _steady:
+        if not steady:
             self._began = None
         elif self._began is None:
             self._began = now, done, self._spent
@@ -151,7 +146,8 @@ class Numbers:
             start, first, spent = self._began
             if done - first < _MEASURED:
                 return
-            alone = now - start - (self._spent - spent)
+            # The finders go on while one of them would be reading.
+            alone = now - start - (self._spent - spent) / FINDERS
             if now + (film - done) * alone / (done - first) <= _until:
                 return
         self._stop()
@@ -176,12 +172,8 @@ class Numbers:
                 if self.stopped and name == "numbers":
                     weights.opened("numbers-stopped", sha)
 
-    def _limit(self) -> None:
-        """Past the time for all reading, what waits is read out and reading stops."""
-        if self._spent > LIMIT and not (self.failed or self.stopped):
-            self._stop()
-
     def _stop(self) -> None:
+        """What waits is read out, and reading stops."""
         self._drain(1)
         self.stopped = True
 
@@ -217,6 +209,7 @@ class Numbers:
             self.failed, self._queue = True, []
             return None
         self._spent += time.monotonic() - began
+        times.took("read", time.monotonic() - began)
         self._ran = True
         return out
 
@@ -366,10 +359,10 @@ def forget() -> None:
     _open.cache_clear()
 
 
-def finish_by(until: float, *, steady: bool = False) -> None:
-    """When the search must have ended. `steady` once nothing is made beside it."""
-    global _until, _steady
-    _until, _steady = until, steady
+def finish_by(until: float) -> None:
+    """When the search must have ended."""
+    global _until
+    _until = until
 
 
 def reader() -> Numbers | None:
@@ -386,7 +379,8 @@ def _open(folder: str) -> Numbers | None:
         if model is None:
             return None
         try:
-            # The classic engine cannot load the reader.
+            # The classic engine cannot load the reader. For bytes, OpenCV 5.0 takes the
+            # new one whichever is asked for.
             net = cv.dnn.readNetFromONNX(np.frombuffer(model.data, np.uint8), cv.dnn.ENGINE_NEW)
             # Some files open and fail only at their first look. Let that one be blank.
             _timed(net, [np.zeros((112, 128, 3), np.uint8)])

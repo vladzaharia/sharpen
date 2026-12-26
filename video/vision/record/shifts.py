@@ -1462,6 +1462,8 @@ def shifts(
     reads = {id: list(some) for id, some in reads.items() if id not in closed}
     walks = _walks(places, paths, reads, closed)
     met = meetings(looks, {w.id for w in walks})
-    seconds = len(places) * MINUTE / RATE
+    # The film ends at its last map: nobody is led on through film that was not seen.
+    seen = max((at for at, spots in looks if spots is not None), default=0.0)
+    seconds = min(len(places) * MINUTE, math.floor(seen * RATE + 0.5) + 1) / RATE
     made, numbers = solve(walks, met, seconds, length, width, breaks=breaks(looks))
     return made, _rows(made, numbers, reads, looks)
