@@ -9,6 +9,14 @@
     align-items: center;
     gap: 8px;
   }
+  /* A row with a warning keeps its words wide: the buttons go under them. */
+  .office-team-discord__rows > li:has(.office-team-discord__warn) {
+    flex-wrap: wrap;
+    padding-block-end: 8px;
+    > label {
+      flex-basis: 16em;
+    }
+  }
   .office-team-discord__rows > li + li {
     border-block-start: 1px solid var(--rule);
   }
