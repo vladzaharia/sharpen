@@ -1156,8 +1156,7 @@ async function route(
         ...view,
         csrf: auth.csrf,
         channels,
-        forums,
-        ...(manager && { roles }),
+        ...(manager && { forums, roles }),
       });
     }
     if (request.method !== "POST")

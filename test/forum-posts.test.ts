@@ -1,7 +1,25 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import {
+  channelFits,
+  hasForumPermissions,
+  lackingPermissions,
+} from "../src/channel-permissions";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
+import {
+  SEND_IN_THREADS,
+  SEND_MESSAGES,
+  VIEW_CHANNEL,
+} from "../src/install-permissions.ts";
 import { teamModule } from "../src/team/module";
 import { cardPostId, planGamePosts } from "../src/team/posts";
 import { noteForums } from "../src/team/ticket/room";
@@ -211,4 +229,21 @@ it("posts the ticket in the text channel at its next change after a switch back"
     ),
   ).toHaveLength(1);
   expect((await card()).channel_id).toBe(text);
+});
+
+describe("a forum's rights", () => {
+  it("fits only where game posts go and names what is missing", () => {
+    const forum = { guild_id: "g", type: 15 };
+    expect(channelFits(forum, "g", "team.games")).toBe(true);
+    expect(channelFits(forum, "g", "team.channel")).toBe(true);
+    expect(channelFits(forum, "g", "core.announcements")).toBe(false);
+    expect(lackingPermissions("team.games", VIEW_CHANNEL, true)).toEqual([
+      "Create Posts",
+      "Send Messages in Threads",
+    ]);
+    expect(hasForumPermissions(VIEW_CHANNEL | SEND_MESSAGES)).toBe(false);
+    expect(
+      hasForumPermissions(VIEW_CHANNEL | SEND_MESSAGES | SEND_IN_THREADS),
+    ).toBe(true);
+  });
 });
