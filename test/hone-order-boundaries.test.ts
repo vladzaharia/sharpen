@@ -6,6 +6,7 @@ import { InputError } from "../src/errors";
 import {
   minimumRunSeconds,
   processingWindow,
+  rinkFilmMinutes,
 } from "../src/team/coaching/budget-pricing";
 import type { Runtime } from "../src/team/coaching/resources";
 import { reviewOrder } from "../src/team/coaching/review-order";
@@ -69,7 +70,7 @@ function runtime(rates = normal): Runtime {
   };
 }
 
-function game(startsAt: number, surface = "East", minutes = 50): RunRequest {
+function game(startsAt: number, surface = "East", minutes = 20): RunRequest {
   return {
     id: crypto.randomUUID(),
     level: "medium",
@@ -124,7 +125,7 @@ it.each(["earlier", "later"])(
   "refuses a shared recording block at preview with the %s game first",
   (first) =>
     run(({ storage }) => {
-      const games = [game(sevenPM + 900), game(sevenPM + 4500)];
+      const games = [game(sevenPM + 3000), game(sevenPM + 4500)];
       if (first === "later") games.reverse();
       const submit = order(storage, games);
       expect(submit).toThrow(InputError);
@@ -135,20 +136,22 @@ it.each(["earlier", "later"])(
 it.each([
   {
     label: "games meeting at a block boundary",
-    offset: 0,
+    offset: 1200,
+    gap: 3600,
     surface: "East",
     blocks: 2,
   },
   {
     label: "adjacent games on different sheets",
-    offset: 900,
+    offset: 3000,
+    gap: 1500,
     surface: "West",
-    blocks: 3,
+    blocks: 2,
   },
-])("reserves both $label once", ({ offset, surface, blocks }) =>
+])("reserves both $label once", ({ offset, gap, surface, blocks }) =>
   run(({ storage }) => {
     const start = sevenPM + offset;
-    const games = [game(start), game(start + 3600, surface)];
+    const games = [game(start), game(start + gap, surface)];
     const submit = order(storage, games);
     const { result } = submit();
     noHolds(storage.sql);
@@ -163,13 +166,17 @@ it.each([
   { label: "normal", rates: normal },
   { label: "low", rates: low },
 ])(
-  "funds a 30-minute scout through startup and the first review at $label rates",
+  "funds the longest scout through startup and the first review at $label rates",
   ({ rates }) =>
     run(({ storage }) => {
-      const submit = order(storage, [game(sevenPM, "East", 30)], rates);
+      const submit = order(
+        storage,
+        [game(sevenPM, "East", rinkFilmMinutes)],
+        rates,
+      );
       const { result: preview } = submit();
       expect(preview.games).toMatchObject([
-        { clips: 48, downloads: 1, footageMinutes: 30 },
+        { clips: 48, downloads: 1, footageMinutes: rinkFilmMinutes },
       ]);
       noHolds(storage.sql);
       const { dispatch } = submit(preview.confirmation);
@@ -202,7 +209,7 @@ function schedule(storage: DurableObjectStorage) {
     { sql } = storage;
   const refs = [source.id, league, season];
   sql.exec(
-    "INSERT INTO team_game_settings(team_id,game_minutes) VALUES(?,50)",
+    "INSERT INTO team_game_settings(team_id,game_minutes) VALUES(?,20)",
     teamId,
   );
   sql.exec(

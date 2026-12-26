@@ -28,7 +28,7 @@ CLIP_BYTES = 64 * 1024**2
 # Seconds of the job's window for each second of film that must be shrunk: 2.9 to
 # cut, read and archive it and up to 4.2 to find skaters, both measured on two
 # processors, and room to spare. The window is what is left of six hours once the
-# job has started. 35 minutes of film, which the refusal offers, need 5 1/4 of them.
+# job has started. The longest film that is ordered, 28 minutes, needs 4 1/5 of them.
 _SHRINK_SECONDS = 9
 _LOCAL = [
     "-protocol_whitelist",
@@ -388,7 +388,7 @@ def _mux(
             str(available),
             str(path),
         ],
-        60 + ceil((3 if _shrinks(source) else 2) * (stop - pts[0]) * source.time_base),
+        60 + ceil((5 if _shrinks(source) else 4) * (stop - pts[0]) * source.time_base),
     )
     require(0 < path.stat().st_size <= available, "input_limit")
     actual = probe(
