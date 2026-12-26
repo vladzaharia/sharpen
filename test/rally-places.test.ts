@@ -33,6 +33,14 @@ describe("Rally's places", () => {
     ]);
   });
 
+  it("opens Subs beside the page", () => {
+    const link = (path: string) => `${path}?guild=1`;
+    const subs = rallyPlaces({ ...now, link }, "basic").find(
+      ({ name }) => name === "Subs",
+    );
+    expect(subs?.to).toBe("?side=subs");
+  });
+
   it("counts blocked people once there are any", () => {
     const fact = (blocked?: number) =>
       rallyPlaces({ ...now, blocked }, "basic").find(

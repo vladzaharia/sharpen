@@ -170,7 +170,7 @@ export function rallyPlaces(
     "team",
     signFor("subs"),
     SUBS,
-    link("?side=subs"),
+    "?side=subs",
     "substitutes find goalie",
     now.counts && String(now.counts.subs),
   );
