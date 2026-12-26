@@ -112,15 +112,14 @@ const applyEmoji = (slot: string[]) => {
   const arg = (slot[0] ?? "").split(".")[0] ?? "";
   const [, kind, number] = /^(line|pair)-(\d)$/.exec(arg) ?? [];
   if (kind) return (kind === "line" ? lineEmoji : pairEmoji)(Number(number));
-  if (arg === "goalie") return "goalie_start";
+  if (arg === "goalie") return "pos_g";
   return /^(?:[cwdgs]|any)$/.test(arg) ? positionEmoji(arg) : undefined;
 };
 const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
-  ...anyOf("pos_g", ["know"]),
+  ...anyOf("pos_g", ["know", "find-goalie"]),
   ...anyOf("pos_s", ["bring"]),
   ...anyOf("answer_in", [
     "inlate",
-    "ontime",
     "in",
     "in-other",
     "still-in",
@@ -132,13 +131,11 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("answer_out", [
     "out",
     "event-out",
-    "sub-decline",
     "drop",
     "drop-confirm",
     "drop-maybe",
     "games",
     "out-other",
-    "cant-do-it",
   ]),
   ...anyOf("answer_late", ["late"]),
   ...anyOf("cancel", [
@@ -150,13 +147,12 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "train-ice-cancel",
     "group-ice-cancel",
   ]),
-  ...anyOf("calendar", ["train-ice", "group-ice", "calendar"]),
+  ...anyOf("calendar", ["calendar"]),
   ...anyOf("request", ["train-ice-run", "group-ice-run"]),
   ...anyOf("next", ["train-ice-ask", "group-ice-ask"]),
   ...anyOf("back", ["train-ice-back", "group-ice-back"]),
   ...anyOf("undo", ["all-undo", "sub-undo", "handover-undo", "handover-back"]),
   ...anyOf("note", ["note"]),
-  ...anyOf("positions", ["ranks"]),
   ...anyOf("reminder", ["reminders", "nudge"]),
   ...anyOf("game_manage", ["game"]),
   ...anyOf("people", ["answers"]),
@@ -167,7 +163,6 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("roster_spare", ["add-spare"]),
   ...anyOf("roster_sub", [
     "find-sub",
-    "find-goalie",
     "add-sub",
     "ask-selected",
     "ask-more",
@@ -206,14 +201,6 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "group-focus-recap",
   ]),
   ...anyOf("people", ["train-players", "group-players"]),
-  ...anyOf("complete", [
-    "train-complete",
-    "group-complete",
-    "train-away-finish",
-    "group-away-finish",
-    "train-away-set",
-    "group-away-set",
-  ]),
   ...anyOf("game_day", [
     "train-prep",
     "group-prep",
@@ -256,33 +243,32 @@ const LINK_DESTINATION: [RegExp, EmojiName][] = [
   [/^\/league/, "league"],
   [/^\/games\//, "game"],
   [/^\/apps\/gameday/, "game_day"],
-  [/^\/apps\/player/, "sharpen"],
+  [/^\/apps\/player\/?$/, "sharpen"],
   [/^\/rules/, "rules"],
   [/^\/(?:go)?$/, "sharpen"],
 ];
-export const linkEmoji = (url: string): EmojiName => {
+export const linkEmoji = (url: string): EmojiName | undefined => {
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    return "league";
+    return undefined;
   }
   if (
     /^\/apps\/player\/games\/[^/]+$/.test(internalPath(parsed)) &&
     parsed.searchParams.get("tab") === "rink"
   )
     return "rink";
-  if (parsed.hostname === "discord.com") return "servers";
-  if (
-    parsed.origin === "https://www.youtube.com" &&
-    parsed.pathname === "/watch"
-  )
-    return "rink";
+  // A link to one message is a link to a game's ticket, not to a server.
+  if (parsed.hostname === "discord.com")
+    return /^\/channels\/\d+\/\d+\/\d+$/.test(parsed.pathname)
+      ? undefined
+      : "servers";
   if (parsed.origin === "https://skyblue-hockey.pages.dev") return "stats";
   return (
     LINK_DESTINATION.find(([pattern]) =>
       pattern.test(internalPath(parsed)),
-    )?.[1] ?? "league"
+    )?.[1] ?? undefined
   );
 };
 /**

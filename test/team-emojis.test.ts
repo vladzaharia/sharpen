@@ -126,18 +126,11 @@ describe("team action emoji", () => {
   const dm = (action: string) => actionEmoji(`tm:dm:100:g1:${action}`);
   const table: Record<string, string[]> = {
     answer_in: ["in", "in-other", "still-in", "stay", "sub-accept"],
+    pos_g: ["find-goalie"],
     answer_maybe: ["maybe"],
-    answer_out: [
-      "out",
-      "sub-decline",
-      "drop",
-      "drop-confirm",
-      "games",
-      "out-other",
-    ],
+    answer_out: ["out", "drop", "drop-confirm", "games", "out-other"],
     answer_late: ["late"],
     note: ["note"],
-    positions: ["ranks"],
     reminder: ["reminders"],
     game_manage: ["game"],
     people: ["answers"],
@@ -147,7 +140,6 @@ describe("team action emoji", () => {
     roster_spare: ["add-spare"],
     roster_sub: [
       "find-sub",
-      "find-goalie",
       "add-sub",
       "ask-selected",
       "ask-more",
@@ -160,7 +152,6 @@ describe("team action emoji", () => {
     link_unlinked: ["not-me", "unlink"],
     link_suggested: ["ask-access"],
     stats: ["stats", "season"],
-    next: ["next"],
     back: ["back"],
     activity: ["profile"],
     rules: ["rules", "appeals"],
@@ -194,6 +185,12 @@ describe("team action emoji", () => {
       "settings",
       "dismiss",
       "no-thanks",
+      // Answering no to an ask, naming a duty or a place is not another state.
+      "sub-decline",
+      "cant-do-it",
+      "ontime",
+      "ranks",
+      "next",
       "add-role",
       "note-submit",
     ]) {
@@ -208,9 +205,7 @@ describe("team action emoji", () => {
     expect(actionEmoji("tm:game:g1:apply:line-2")).toBe("line_2");
     expect(actionEmoji("tm:game:g1:apply:pair-3")).toBe("pair_3");
     expect(actionEmoji("tm:game:g1:apply:bench")).toBeUndefined();
-    expect(actionEmoji("tm:alert:a1:apply:goalie.1a2b3c4d")).toBe(
-      "goalie_start",
-    );
+    expect(actionEmoji("tm:alert:a1:apply:goalie.1a2b3c4d")).toBe("pos_g");
     expect(actionEmoji("tm:alert:a1:apply:pair-1.1a2b3c4d")).toBe("pair_1");
     expect(actionEmoji("tm:alert:a1:apply:g.1a2b3c4d")).toBe("pos_g");
   });
@@ -251,8 +246,9 @@ describe("team action emoji", () => {
     ).toBe("game_day");
     expect(linkEmoji("https://stride.sharpen.here/?guild=1")).toBe("sharpen");
     expect(linkEmoji("https://go.sharpen.here/?guild=1")).toBe("sharpen");
-    expect(linkEmoji("https://discord.com/channels/1/2/3")).toBe("servers");
-    expect(linkEmoji("https://league.example/game/9")).toBe("league");
+    expect(linkEmoji("https://discord.com/channels/1/2")).toBe("servers");
+    expect(linkEmoji("https://discord.com/channels/1/2/3")).toBeUndefined();
+    expect(linkEmoji("https://league.example/game/9")).toBeUndefined();
     const rows = messageRows([
       {
         type: 1,
