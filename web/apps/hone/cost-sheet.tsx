@@ -255,6 +255,7 @@ function Fare(props: Shown) {
       title={title}
       paint={short ? "trouble" : "snow"}
       cancel={short || refusal ? "Close" : "Cancel"}
+      error={refusal ? new Error(refusal) : null}
       confirm={more ? "Credits" : props.action}
       busy={props.busy}
       disabled={offline || (!more && (short > 0 || !!refusal))}
@@ -303,12 +304,6 @@ function Fare(props: Shown) {
         {props.children}
         {props.note && !refusal && (
           <p className="hone-cost-sheet__note">{props.note}</p>
-        )}
-        {refusal && (
-          <p className="hone-cost-sheet__refusal" role="alert">
-            <CircleAlert aria-hidden="true" />
-            {refusal}
-          </p>
         )}
       </div>
     </ConfirmDialog>

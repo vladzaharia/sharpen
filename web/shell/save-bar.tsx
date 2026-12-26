@@ -76,6 +76,9 @@ export function Lost({ diffs }: { diffs: Diff[] }) {
   );
 }
 
+/** Told to the shell when a save has its answer: the tab bar may come back. */
+export const SAVE_ANSWERED = "sharpen:save-answered";
+
 /** The closest ancestor that scrolls, whose scroll padding has to clear the bar. */
 function paneOf(node: HTMLElement) {
   for (let at = node.parentElement; at; at = at.parentElement)
@@ -109,6 +112,18 @@ export function SaveBar({
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const expired = !!failure && status(failure) === 401;
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current && !busy) document.dispatchEvent(new Event(SAVE_ANSWERED));
+    sent.current = busy;
+  }, [busy]);
+  // A save that takes the bar away with it has its answer too.
+  useEffect(
+    () => () => {
+      document.dispatchEvent(new Event(SAVE_ANSWERED));
+    },
+    [],
+  );
   // What is focused below the bar scrolls clear of it.
   useLayoutEffect(() => {
     const node = bar.current;
