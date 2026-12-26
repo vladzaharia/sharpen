@@ -415,8 +415,17 @@ function holdHeight(footer: HTMLElement) {
   const sizes = new ResizeObserver(() => {
     if (!refused()) height = layer.offsetHeight;
   });
+  // A question has no body to give up room: it grows, upwards only.
+  const question = layer.classList.contains("modal--confirm");
   const said = new MutationObserver(() => {
-    layer.style.blockSize = refused() ? `${height}px` : "";
+    if (!question) {
+      layer.style.blockSize = refused() ? `${height}px` : "";
+      return;
+    }
+    layer.style.top = "";
+    if (!refused()) return;
+    const half = (layer.offsetHeight - height) / 2;
+    layer.style.top = `${-Math.min(half, layer.offsetTop)}px`;
   });
   sizes.observe(layer);
   said.observe(footer, { childList: true, subtree: true });
@@ -424,6 +433,7 @@ function holdHeight(footer: HTMLElement) {
     sizes.disconnect();
     said.disconnect();
     layer.style.blockSize = "";
+    layer.style.top = "";
   };
 }
 
