@@ -132,7 +132,7 @@ export async function run(h, size) {
 
     await p.goto(url());
     // The place says how many are here, so its name is more than two words.
-    if (size[0] !== "desktop")
+    if (size[0] === "phone")
       await p.getByRole("button", { name: "Everything", exact: true }).click();
     await p
       .getByRole("link", { name: /^Roll call/ })
