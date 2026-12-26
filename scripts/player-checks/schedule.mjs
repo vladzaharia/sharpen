@@ -745,7 +745,7 @@ async function publicIce(browser, origin, output) {
   await plan.locator('[data-pin="r1"]').click();
   await picked.waitFor();
   // The block has the way there, and so do the facts under it.
-  await button(guide, "Directions").first().click();
+  await button(guide, "Parking and directions").first().click();
   const drive = guide.getByRole("radio", { name: "Drive", checked: true });
   await drive.waitFor();
   assert.match(query(page).get("side"), /^rink\/renton\/2\/getting-here/);
@@ -754,7 +754,10 @@ async function publicIce(browser, origin, output) {
     await guide.getByRole("link", { name: "Google Maps" }).getAttribute("href"),
     /12620.*Renton.*travelmode=transit/,
   );
-  // The way there is another look at the guide, so one step back closes it.
+  // The chosen place was one step: Back leaves it, and Back again closes the guide.
+  await page.goBack();
+  await guide.locator(standing("r2")).waitFor();
+  assert.equal(query(page).get("side"), "rink/renton/2");
   await closeGuide();
   await button(opened(page), "I’m going").waitFor();
 

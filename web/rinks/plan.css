@@ -310,6 +310,10 @@
     color: var(--on-accent);
     z-index: 3;
   }
+  /* The one sign for every room is what a thumb is after. */
+  .rinks-plan__pin[data-on] {
+    z-index: 4;
+  }
   /* A ring, not a shadow, and apart from the focus outline, which it keeps. */
   .rinks-plan__pin[data-kind="rink"]:is(
     [data-picked],
