@@ -1,4 +1,5 @@
 import { InputError } from "../errors";
+import { NEWS, type NewsApp, newsId } from "./news";
 import {
   KNOWN_TOURS,
   mergeProgress,
@@ -10,6 +11,17 @@ import {
 } from "./tours";
 
 type Sql = Pick<SqlStorage, "exec">;
+
+/** "Got it" on What's new is kept as a tour record: the app's news number, done. Not a tour, so
+ * it stays out of `KNOWN_TOURS` and of every list of tours. */
+export const NEWS_RECORDS: readonly TourDescriptor[] = Object.entries(NEWS).map(
+  ([app, { version }]) =>
+    ({
+      id: newsId(app as NewsApp),
+      version,
+      steps: [{}],
+    }) as unknown as TourDescriptor,
+);
 
 /** Retain original IDs for unscoped progress. A team or player belongs to the
  * authenticated Workshop, never to a client-supplied row identifier. */

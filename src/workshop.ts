@@ -151,6 +151,7 @@ import {
   stepOf,
   switchesModules,
 } from "./core/module-registry";
+import { newsApp } from "./core/news";
 import {
   offerCounts,
   offersOn,
@@ -245,7 +246,11 @@ import {
   TeamLogos,
 } from "./core/team-logos";
 import { checkTeamText } from "./core/team-text";
-import { readTourProgress, writeTourProgress } from "./core/tour-progress";
+import {
+  NEWS_RECORDS,
+  readTourProgress,
+  writeTourProgress,
+} from "./core/tour-progress";
 import {
   DEMO_TOUR,
   KNOWN_TOURS,
@@ -10063,6 +10068,7 @@ export class Workshop extends DurableObject<Env> {
       context,
     );
     return {
+      news: readTourProgress(this.ctx.storage.sql, actor.id, NEWS_RECORDS),
       progress: readTourProgress(
         this.ctx.storage.sql,
         actor.id,
@@ -10087,6 +10093,15 @@ export class Workshop extends DurableObject<Env> {
     try {
       return {
         result: this.ctx.storage.transactionSync(() => {
+          // What's new put away: the caller's own row, in any app.
+          if (newsApp(payload.tour))
+            return writeTourProgress(
+              this.ctx.storage.sql,
+              actor.id,
+              payload,
+              Date.now(),
+              NEWS_RECORDS,
+            );
           const tour = tourById(payload.tour);
           if (!tour) throw new InputError("That tour isn’t available.");
           const access = this.tourAccess(actor, [tour], payload);
