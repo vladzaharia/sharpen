@@ -240,7 +240,7 @@
       outline: none;
     }
     & .office-season__lane-team a:focus-visible::after {
-      outline: 2px solid var(--accent);
+      outline: 2px solid var(--focus);
       outline-offset: -2px;
     }
     & .office-season__lane-do {

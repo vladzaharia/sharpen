@@ -67,6 +67,7 @@ import { checkRulings } from "./office-rulings-check.mjs";
 import { checkTeamEditors } from "./office-teams-check.mjs";
 import { mePayload } from "./player-checks/fixture.mjs";
 import { checkProfileEditors } from "./profile-editor-check.mjs";
+import { asSaid } from "./said.mjs";
 import { checkSeasonChanges } from "./season-browser-check.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -1823,7 +1824,7 @@ try {
         await teamDialog.locator('input[type="file"]').setInputFiles(teamImage);
         await page
           .getByRole("status")
-          .filter({ hasText: "Logo uploaded." })
+          .filter({ hasText: "Logo uploaded" })
           .waitFor();
         await screenshot("toast-over-dialog");
         assert.equal(
@@ -1964,14 +1965,14 @@ try {
               .click();
             await page
               .getByRole("alert")
-              .filter({ hasText: "The league image could not be fetched." })
+              .filter({ hasText: "The league image could not be fetched" })
               .first()
               .waitFor();
             // Shown inline, so not toasted a second time.
             assert.equal(await page.locator(".toast").count(), 0);
             assert.equal(
               await page
-                .getByText("The league image could not be fetched.")
+                .getByText(asSaid("The league image could not be fetched."))
                 .count(),
               1,
             );
@@ -2789,7 +2790,7 @@ try {
         .getByRole("button", { name: new RegExp(second.name) })
         .click();
       const joinDialog = task("Review join");
-      await joinDialog.getByText("Couldn’t check records.").waitFor();
+      await joinDialog.getByText(asSaid("Couldn’t check records.")).waitFor();
       const joinNow = joinDialog.getByRole("button", {
         name: "Join",
         exact: true,
@@ -2841,7 +2842,9 @@ try {
       );
       await joinDialog
         .getByText(
-          `1 record for a game both have: ${label(second)}'s stays, except a served suspension game or an accepted sub request.`,
+          asSaid(
+            `1 record for a game both have: ${label(second)}'s stays, except a served suspension game or an accepted sub request.`,
+          ),
         )
         .waitFor();
       await screenshot("players-join");
@@ -3032,7 +3035,9 @@ try {
         name: "Undo merge with Jamie H?",
       });
       await unlinkDialog
-        .getByText("Jamie H gets back their own answers and lineup spots.")
+        .getByText(
+          asSaid("Jamie H gets back their own answers and lineup spots."),
+        )
         .waitFor();
       await screenshot("players-account-unlink");
       const unlinked = await written(() =>
@@ -3067,7 +3072,7 @@ try {
       await addDialog
         .getByRole("button", { name: "Add player", exact: true })
         .click();
-      await addDialog.getByText("Required.", { exact: true }).waitFor();
+      await addDialog.getByText(asSaid("Required.", true)).waitFor();
       await screenshot("players-add-missing");
       await addDialog.getByRole("combobox", { name: "Team" }).click();
       await page.getByRole("option", { name: "Blue Team" }).click();
@@ -3076,7 +3081,7 @@ try {
           .getByRole("button", { name: "Add player", exact: true })
           .click(),
       );
-      await addDialog.getByText("Enter a name.", { exact: true }).waitFor();
+      await addDialog.getByText(asSaid("Enter a name.", true)).waitFor();
       await addDialog
         .getByLabel("Name", { exact: true })
         .and(page.locator(":focus"))
@@ -3089,7 +3094,7 @@ try {
           .getByRole("button", { name: "Add player", exact: true })
           .click(),
       );
-      await addDialog.getByText("Cara Lind has number 12.").waitFor();
+      await addDialog.getByText(asSaid("Cara Lind has number 12.")).waitFor();
       await addDialog
         .getByLabel("Number", { exact: true })
         .and(page.locator(":focus"))
@@ -3102,7 +3107,9 @@ try {
           .getByRole("button", { name: "Add player", exact: true })
           .click(),
       );
-      await addDialog.getByText("Jane Doe is already on the team.").waitFor();
+      await addDialog
+        .getByText(asSaid("Jane Doe is already on the team."))
+        .waitFor();
       await screenshot("players-add-anyway");
       const overridePlayer = addDialog.getByRole("button", {
         name: "Add anyway",
@@ -3164,7 +3171,7 @@ try {
       const linkDialog = page.getByRole("dialog", {
         name: "Link Rae Holm to Sam Ilves?",
       });
-      await linkDialog.getByText("Replaces Rae Holm.").waitFor();
+      await linkDialog.getByText(asSaid("Replaces Rae Holm.")).waitFor();
       assert.equal(writes.length, writesBefore);
       await screenshot("players-link-confirm");
       await linkDialog.getByRole("button", { name: "Back" }).click();
@@ -3286,7 +3293,10 @@ try {
       // Sync now shows the cooldown refusal as it is.
       writeError = { error: "Synced at 7:10 AM. Try again after 7:25 AM." };
       await updateNow("Ice Owls").click();
-      await page.getByText("Try again after 7:25 AM.").first().waitFor();
+      await page
+        .getByText(asSaid("Try again after 7:25 AM."))
+        .first()
+        .waitFor();
       await screenshot("league-cooldown");
       // A team on cooldown keeps its label and looks disabled.
       leagueState = leagueStates.cooling;
@@ -3309,10 +3319,10 @@ try {
       await page.goto(`${origin}/league?guild=${guildId}`);
       await page
         .getByText(
-          "League updates are paused until tomorrow. Upload the schedule to add games now.",
-          {
-            exact: true,
-          },
+          asSaid(
+            "League updates are paused until tomorrow. Upload the schedule to add games now.",
+            true,
+          ),
         )
         .waitFor();
       assert.equal(await page.getByText(/requests today/).count(), 0);
@@ -3335,14 +3345,18 @@ try {
       await page.goto(`${origin}/league?guild=${guildId}`);
       await page
         .getByText(
-          "Couldn’t read the league site. Upload the schedule instead.",
-          { exact: true },
+          asSaid(
+            "Couldn’t read the league site. Upload the schedule instead.",
+            true,
+          ),
         )
         .waitFor();
       await page
         .getByText(
-          "The league site doesn’t allow reading game pages. Upload the schedule instead.",
-          { exact: true },
+          asSaid(
+            "The league site doesn’t allow reading game pages. Upload the schedule instead.",
+            true,
+          ),
         )
         .waitFor();
       await screenshot("league-stopped");
@@ -3806,7 +3820,9 @@ try {
       const typeDialog = page.getByRole("dialog", {
         name: "Change to Summer?",
       });
-      await typeDialog.getByText("Who counts as short will change.").waitFor();
+      await typeDialog
+        .getByText(asSaid("Who counts as short will change."))
+        .waitFor();
       await screenshot("season-playoff-type");
       await typeDialog
         .getByRole("button", { name: "Keep Fall and winter" })
@@ -4198,7 +4214,7 @@ try {
       );
       await page
         .getByRole("status")
-        .filter({ hasText: "Label assigned." })
+        .filter({ hasText: "Label assigned" })
         .waitFor();
       assert.equal(assigned.action, "label-assign");
       assert.equal(assigned.expectedProfileId, null);
@@ -4221,7 +4237,7 @@ try {
       assert.equal(await labelDownload.failure(), null);
       const labelCopyInput = editor.getByLabel("Copies", { exact: true });
       await labelCopyInput.fill("21");
-      await editor.getByText("Choose 1 to 20.", { exact: true }).waitFor();
+      await editor.getByText(asSaid("Choose 1 to 20.", true)).waitFor();
       assert.equal(await printOneButton.isDisabled(), true);
       await labelCopyInput.fill("2");
       await printOneButton.click();
@@ -4306,7 +4322,7 @@ try {
         await (refused
           ? page.getByText("Staff access required", { exact: true })
           : sticker
-            ? page.getByText("Sharpeners scan this sticker.", { exact: true })
+            ? page.getByText(asSaid("Sharpeners scan this sticker.", true))
             : page.getByRole("heading", {
                 name: "My profile",
                 level: 1,
@@ -4559,7 +4575,9 @@ try {
           { times: 1 },
         );
         await editPhone.click();
-        await phoneModal.getByText("Phone editing unavailable.").waitFor();
+        await phoneModal
+          .getByText(asSaid("Phone editing unavailable."))
+          .waitFor();
         assert.equal(await phoneSave.count(), 0);
         assert.equal(await phoneModal.getByRole("textbox").count(), 0);
         await screenshot("manager-phone-unavailable");
@@ -4575,7 +4593,7 @@ try {
         );
         await editPhone.click();
         await phoneModal
-          .getByText("They asked us not to keep a number.")
+          .getByText(asSaid("They asked us not to keep a number."))
           .waitFor();
         assert.equal(await phoneSave.count(), 0);
         assert.equal(await phoneModal.getByRole("textbox").count(), 0);
@@ -4646,7 +4664,7 @@ try {
       assert.equal(phoneSaved.phone, "(415) 555-0132");
       await page
         .getByRole("status")
-        .filter({ hasText: "Phone saved." })
+        .filter({ hasText: "Phone saved" })
         .waitFor();
       assert.equal(
         writes.some((w) => w.action === "profile-save"),

@@ -207,9 +207,11 @@
 
 /* The marks at Next: slices. */
 [data-worn="thanksgiving"] .shell-bar__slats:not([data-volume="calm"] *) {
+  flex-direction: row;
   gap: 3px;
 }
 [data-worn="thanksgiving"] .shell-bar__slats:not([data-volume="calm"] *) > i {
+  flex: none;
   align-self: center;
   inline-size: 13px;
   block-size: 13px;

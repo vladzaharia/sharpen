@@ -72,17 +72,23 @@
   }
 
   .shell-bar__slats {
-    display: inline-flex;
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 3px;
+    justify-content: center;
+    gap: 2px;
+    /* Six of them fill the sign's place, and no more than that. */
+    block-size: 22px;
     color: inherit;
     font: 800 var(--t-lead) / 1 var(--heading);
   }
+  /* They lie one over the other and climb: two that stood side by side read as Pause. */
   .shell-bar__slats > i {
-    inline-size: 7px;
-    block-size: 17px;
+    flex: 0 1 4px;
+    inline-size: 22px;
+    min-block-size: 1px;
     background: var(--line-strong);
-    transform: skewX(var(--slant));
+    transform: skewY(var(--cut));
   }
   .shell-bar__slats > i[data-done] {
     background: var(--th-slat, var(--accent));
@@ -150,6 +156,6 @@
 }
 @keyframes shell-bar-lit {
   from {
-    scale: 1 0.2;
+    scale: 0.2 1;
   }
 }

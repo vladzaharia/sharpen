@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "./said.mjs";
 
 // Back and forward must preserve the choice between the active season
 // (omitted in a fresh URL) and an explicit selection of all seasons.
@@ -366,7 +367,7 @@ export async function checkGameRights({
     response = { json: { ...next, posts: [failed(true)] } };
     await page.goto(game("g-next"));
     await button("Retry Who's in").click();
-    await page.getByText("Retrying.", { exact: true }).waitFor();
+    await page.getByText(asSaid("Retrying.", true)).waitFor();
     assert.equal(payloads[0].action, "post-retry");
     assert.equal(payloads[0].key, "card");
     // After the game nothing is sent again.
@@ -424,7 +425,7 @@ export async function checkGameRights({
     response = { json: { ...manual, status: "cancelled" } };
     await edit.getByRole("button", { name: "Save", exact: true }).click();
     // The form stays and says why, and cannot be saved.
-    await edit.getByText("This game was cancelled.", { exact: true }).waitFor();
+    await edit.getByText(asSaid("This game was cancelled.", true)).waitFor();
     assert.equal(
       await edit
         .getByRole("button", { name: "Save", exact: true })
@@ -537,7 +538,7 @@ export async function checkGameRights({
       json: { error: "Enter a number from 0 to 99.", field: "goalsAgainst" },
     };
     await save.click();
-    await result.getByText("Enter a number from 0 to 99.").waitFor();
+    await result.getByText(asSaid("Enter a number from 0 to 99.")).waitFor();
     await theirs.and(page.locator('[aria-invalid="true"]:focus')).waitFor();
     await screenshot("game-score-refused");
     assert.equal(await ours.inputValue(), "3");

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { Temporal } from "@js-temporal/polyfill";
 import { openLine } from "../calendar-lines.mjs";
+import { asSaid } from "../said.mjs";
 
 const path = "/api/gameday/bench/events";
 const zone = "America/Los_Angeles";
@@ -363,7 +364,7 @@ export async function run(h, size) {
   game.endsAt += 900;
   sync();
   await button(edit, "Keep event time").click();
-  await edit.getByText("The game time changed.").waitFor();
+  await edit.getByText(asSaid("The game time changed.")).waitFor();
   assert.equal(writes.at(-1).confirmGameStartsAt, previous);
   await edit
     .getByRole("option", { name: /Wolves.*11:00/ })

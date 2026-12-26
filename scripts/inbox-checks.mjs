@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { targetSize } from "./office-navigation.mjs";
+import { asSaid } from "./said.mjs";
 
 const at = Date.parse("2026-12-10T20:00:00Z");
 const report = (n, patch = {}) => ({
@@ -115,12 +116,12 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   });
   // The next report takes its place where both have room, else the list is back.
   if (page.viewportSize().width >= 1024)
-    await side.getByText("And a second paragraph.").waitFor();
+    await side.getByText(asSaid("And a second paragraph.")).waitFor();
   else {
     await side.waitFor({ state: "detached" });
     await open(0);
   }
-  await side.getByText("And a second paragraph.").waitFor();
+  await side.getByText(asSaid("And a second paragraph.")).waitFor();
   await rows.nth(1).waitFor({ state: "detached" });
   // Closed by someone else: what is open is read again.
   held = { reports, requests };

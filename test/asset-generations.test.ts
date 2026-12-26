@@ -312,6 +312,8 @@ describe("asset guard", () => {
       theme = "team",
       cloth = null as string | null,
       refused = false,
+      onLine = true,
+      readyState = "loading",
     } = {},
   ) {
     const kept: Record<string, string> = {};
@@ -330,6 +332,7 @@ describe("asset guard", () => {
       "document",
       "localStorage",
       "setTimeout",
+      "navigator",
       guard,
     )(
       (type: string, listener: (event: unknown) => void) =>
@@ -348,6 +351,7 @@ describe("asset guard", () => {
       },
       { now: () => 1_000_000 },
       {
+        readyState,
         createElement: () => ({}),
         head: {
           appendChild: (one: Record<string, string>) => added.push(one),
@@ -362,6 +366,7 @@ describe("asset guard", () => {
       },
       { getItem: (key: string) => (key === "sharpen-cloth" ? cloth : null) },
       (run: () => void, ms: number) => timers.push({ run, ms }),
+      { onLine },
     );
     const scripts = () => added.map((one) => one.src ?? one.href);
     return { listeners, reloads: () => reloads, kept, timers, scripts, store };
@@ -402,6 +407,24 @@ describe("asset guard", () => {
     expect([last.reloads(), last.timers.length]).toEqual([0, 0]);
     expect(last.scripts()).toHaveLength(3);
     expect(last.store["asset-reload"]).toBe("3 999000");
+  });
+
+  it("asks for nothing without a signal, and begins once it is back", () => {
+    const page = run(undefined, { onLine: false });
+    page.listeners.error?.(chunk);
+    expect([page.reloads(), page.scripts()]).toEqual([0, []]);
+    expect(page.store["asset-reload"]).toBeUndefined();
+    page.listeners.online?.({});
+    expect(page.reloads()).toBe(1);
+
+    // A page that stands says itself that it is out, so its import has to fail.
+    const standing = run(undefined, { onLine: false, readyState: "complete" });
+    const lost = { prevented: false, preventDefault: () => {} };
+    lost.preventDefault = () => (lost.prevented = true);
+    standing.listeners["vite:preloadError"]?.(lost);
+    expect(lost.prevented).toBe(false);
+    expect(standing.reloads()).toBe(0);
+    expect(standing.listeners.online).toBeUndefined();
   });
 
   it("forgets the count after two minutes", () => {

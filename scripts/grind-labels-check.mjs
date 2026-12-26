@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSvg } from "../src/labels.ts";
 import { checkRoomBeside } from "./grind-stock-check.mjs";
+import { asSaid } from "./said.mjs";
 
 // Both the person and the printed name can change in a second tab. Check that
 // an old detail, preview, or confirmation can never authorize the next output.
@@ -161,7 +162,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     assert.equal(writes.length, 0);
     await count.fill("3");
     await submit.click();
-    await batch.getByText("Try creating the batch again.").waitFor();
+    await batch.getByText(asSaid("Try creating the batch again.")).waitFor();
     assert.equal(await count.inputValue(), "3");
     await by("button", "Try again", batch).click();
     await page.waitForURL((u) => u.searchParams.get("batch") === "winter");
@@ -211,7 +212,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     const image = by("img", "Skate label preview", dialog);
     const print = by("button", "Print label", dialog);
     const download = by("button", "Download SVG", dialog);
-    const stale = dialog.getByText("Somebody else changed this label.");
+    const stale = dialog.getByText(asSaid("Somebody else changed this label."));
     const name = by("textbox", "Label name", dialog);
     await player.focus();
     await page.keyboard.press("Enter");
@@ -235,7 +236,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await image.waitFor();
     imageFailure = "Unable to print.";
     await print.click();
-    await dialog.getByText("Couldn’t print the label.").waitFor();
+    await dialog.getByText(asSaid("Couldn’t print the label.")).waitFor();
     assert.equal(await page.evaluate(() => window.printed.length), 1);
     imageFailure = undefined;
     await by("button", "Try again", dialog).click();
@@ -277,7 +278,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await revoke.getByText(person.person.name).waitFor();
     await revoke.getByText(codes[0]).waitFor();
     await revoke
-      .getByText("Printed labels with this code will stop working.")
+      .getByText(asSaid("Printed labels with this code will stop working."))
       .waitFor();
     rows[0].label = "New label";
     await by("button", "Revoke code", revoke).click();
@@ -343,7 +344,9 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     imageFailure = "Access denied.";
     await download.click();
     const lost = by("dialog", "Label");
-    await lost.getByText("You can’t change labels here any more.").waitFor();
+    await lost
+      .getByText(asSaid("You can’t change labels here any more."))
+      .waitFor();
     assert.equal(await image.count(), 0);
     assert.equal(
       await page.getByRole("dialog").getByText(person.person.name).count(),

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { openBeside, settled } from "../calendar-lines.mjs";
 import { userAgent } from "../mobile-browser-fixture.mjs";
+import { asSaid } from "../said.mjs";
 export async function run(h, size) {
   const { now, open, url, game, shot, noOverflow } = h;
   const report = {
@@ -242,7 +243,10 @@ export async function run(h, size) {
   await focus.fill("Claim free Nitro https://example.org");
   await done();
   await button("Save reports").click();
-  await p.getByText("Remove threats or spam before sharing.").first().waitFor();
+  await p
+    .getByText(asSaid("Remove threats or spam before sharing."))
+    .first()
+    .waitFor();
   await openReport();
   await focus.fill("Call for the pass.");
   await done();
@@ -281,7 +285,7 @@ export async function run(h, size) {
   await go("g2");
   await panel.waitFor();
   assert.equal(await button("Edit reports").count(), 0);
-  await panel.getByText("The opponent is missing.").waitFor();
+  await panel.getByText(asSaid("The opponent is missing.")).waitFor();
   await panel.getByRole("link", { name: "Order film" }).waitFor();
   await panel.evaluate((el) => el.scrollIntoView());
   await shot(t, "film-missing");

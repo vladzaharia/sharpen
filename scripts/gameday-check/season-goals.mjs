@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 /** Season goals: the Captain sets, changes and removes them on the ice, everybody else only looks. */
 export async function run({ open, shot, noOverflow, url }, size) {
@@ -82,7 +83,7 @@ export async function run({ open, shot, noOverflow, url }, size) {
     const look = await start(set, (server) => {
       server.goalsEdit = false;
     });
-    await look.page.getByText(words).waitFor();
+    await look.page.getByText(asSaid(words)).waitFor();
     assert.equal(await lanes(look.page).count(), 3);
     assert.equal(await button(look.page, "Add season goal").count(), 0);
     assert.equal(await button(look.page, "Edit").count(), 0);

@@ -231,7 +231,6 @@
 .auth-panel .me .button:disabled,
 .auth-panel .me-delete:has(#sure:not(:checked)) .button--danger {
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--rule);
   color: #96a2aa;
   cursor: not-allowed;
 }
@@ -314,7 +313,6 @@ li.me-row {
 }
 .auth-panel .me-row .button:disabled {
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--rule);
   color: #96a2aa;
 }
 .me-row--past {
@@ -785,8 +783,8 @@ li.me-row {
   display: block;
 }
 .look input:focus-visible + .look-cloth {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
+  outline: 3px solid var(--snow);
+  outline-offset: 5px;
 }
 .me-theme .me-acts {
   position: sticky;

@@ -242,7 +242,7 @@ try {
       .click();
     await page
       .getByRole("status")
-      .filter({ hasText: "Availability saved." })
+      .filter({ hasText: "Availability saved" })
       .waitFor();
     await card("Record usage").waitFor();
     assert.equal(await coach.getByText("4 of 5", { exact: true }).count(), 1);

@@ -94,7 +94,20 @@
     flex: none;
     stroke-width: 2.8;
   }
+  .calendar-schedule__today > svg {
+    display: none;
+  }
+  /* The days keep the row: the way back to today is a sign, and its word is
+     for a screen reader. */
   @container calendar-head (inline-size < 30rem) {
+    .calendar-schedule__head-days > .calendar-schedule__today {
+      inline-size: 44px;
+      padding: 0;
+    }
+    .calendar-schedule__today > svg {
+      display: block;
+    }
+    .calendar-schedule__today > span,
     .calendar-schedule__add-word {
       position: absolute;
       inline-size: 1px;
@@ -151,6 +164,14 @@
   }
   /* Large text on a phone: the switch has the row, the filter the next one. */
   @container calendar-head (inline-size < 14rem) {
+    /* The days have a line of their own, and the ways to others the next. */
+    .calendar-schedule__head-days {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .calendar-schedule__head-name {
+      flex: 1 0 100%;
+    }
     .calendar-schedule__head-tools {
       flex-wrap: wrap;
     }
@@ -330,7 +351,9 @@
     font-stretch: 62%;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
-    inline-size: 1.05em;
+    /* As wide as the name of its day, however large the text is. */
+    inline-size: max(1.05em, 2rem);
+    white-space: nowrap;
   }
   .calendar-schedule__day-date > b {
     font-weight: inherit;

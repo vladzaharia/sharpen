@@ -79,6 +79,10 @@ const NOBODY: never[] = [];
 /** So many games that were played are shown at first. */
 const SHOWN = 4;
 const PLAIN = { name: DUTIES_HEADING };
+/** The line gets the game's name, so nothing is read in it before that is known. */
+const UNNAMED = {
+  name: <span className="rally-duties__unnamed">{DUTIES_HEADING}</span>,
+};
 
 /** The day as a button says it: "Tonight", "Wed 23". */
 const buttonDay = (at: number, now: number, zone: string) => {
@@ -107,15 +111,14 @@ export default function Duties({ team, guild }: ViewProps) {
   const now = useSessionClock([], data?.timeZone, data?.serverClock, true);
   const [picked, setPicked] = useState<string>();
   const giving = usePageDetail("detail");
-  if (!data)
+  if (!data) {
+    const failed = !!home.error || home.isPaused;
     return (
-      <Page paint="steel">
-        <Blank
-          failed={!!home.error || home.isPaused}
-          retry={() => void home.refetch()}
-        />
+      <Page paint="steel" opened={failed ? PLAIN : UNNAMED} waiting={!failed}>
+        <Blank failed={failed} retry={() => void home.refetch()} />
       </Page>
     );
+  }
   const games: Match[] = [
     ...(data.today && data.today.status === "scheduled"
       ? [data.today as unknown as DayGame]
@@ -158,21 +161,28 @@ export default function Duties({ team, guild }: ViewProps) {
 function Page({
   paint,
   opened = PLAIN,
+  waiting,
   full,
   below,
   children,
 }: {
   paint: Paint;
   opened?: Parameters<typeof OneBlock>[0]["opened"];
+  /** The field takes its own paint once the duties are known. */
+  waiting?: boolean;
   full?: boolean;
   below?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="rally-duties" data-full={full || undefined}>
+    <div
+      className="rally-duties"
+      data-full={full || undefined}
+      aria-busy={waiting || undefined}
+    >
       <Styles href={roll} />
       <Styles href={styles} />
-      <Place id="duties" title={DUTIES_HEADING} paint="black" bare>
+      <Place id="duties" title={DUTIES_HEADING} paint={paint} bare>
         <div className="shell-next__jobs">
           <OneBlock
             id="duties"
@@ -332,11 +342,12 @@ function Band({
   };
   if (!duties) {
     const barred = read.error instanceof ApiError && read.error.status === 403;
+    const failed = !!read.error || read.isPaused;
     return (
-      <Page paint="steel" opened={line}>
+      <Page paint="steel" opened={line} waiting={!failed}>
         <Blank
           count={game.standing.duties || 4}
-          failed={!!read.error || read.isPaused}
+          failed={failed}
           words={barred ? read.error?.message : undefined}
           retry={barred ? undefined : () => void read.refetch()}
         />

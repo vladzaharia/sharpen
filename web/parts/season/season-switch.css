@@ -13,11 +13,11 @@
     --on: var(--white);
     --block: var(--black);
   }
-  /* From 1100 px the views stand across the page and what is beside it. This keeps their room. */
+  /* From 1100 px the views stay in place while the page scrolls. This keeps their room. */
   .parts-season-switch__place {
     block-size: 48px;
   }
-  /* Across the page's whole length, whether or not something stands beside it: no tab moves the bar. */
+  /* The shell gives them their place and their end. */
   .parts-season-switch--across {
     margin-inline-end: 0;
     background: none;
