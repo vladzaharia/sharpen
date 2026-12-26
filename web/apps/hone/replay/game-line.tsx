@@ -25,7 +25,6 @@ export function GameLine({
   spans,
   log,
   now,
-  strip,
   cuts = [],
   sightings,
   of,
@@ -39,8 +38,6 @@ export function GameLine({
   spans: Window[];
   log: Log;
   now: number;
-  /** What the strip above shows, as the fan between the two. */
-  strip?: number;
   cuts?: readonly Segment[];
   sightings?: readonly number[];
   /** What the line is about right now. */
@@ -186,9 +183,8 @@ export function GameLine({
   return (
     <div
       className="hone-game-line__gamebar"
-      style={{ "--now": at, "--strip": strip } as React.CSSProperties}
+      style={{ "--now": at } as React.CSSProperties}
     >
-      <span className="hone-game-line__gamebar-fan" aria-hidden />
       <button
         type="button"
         aria-label="Back to the last moment"
