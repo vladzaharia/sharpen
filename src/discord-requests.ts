@@ -77,6 +77,8 @@ export function myRequests(
 export function requestForm(
   stock: readonly HollowStock[],
   days: readonly string[],
+  /** The server a direct message speaks for; its ids route from there. */
+  dm?: string,
 ) {
   const hollows = HOLLOW_CATALOG.filter(
     (one) => !stock.some((ring) => ring.id === one.id && bookable(ring)),
@@ -86,8 +88,11 @@ export function requestForm(
       sentence({
         say: "Every hollow is here to pick from",
         buttons: [
-          press("browse", "hollows:browse"),
-          press("sessions", "sharpen:upcoming"),
+          press("browse", dm ? `sharpen:dm:${dm}:-:browse` : "hollows:browse"),
+          press(
+            "sessions",
+            dm ? `sharpen:dm:${dm}:-:sessions` : "sharpen:upcoming",
+          ),
         ],
       }),
     );
@@ -98,7 +103,7 @@ export function requestForm(
   );
   const note = F.write("note", "Note", { long: true, max: 300, about: SEEN });
   return form(
-    "hollows:request-submit",
+    dm ? `sharpen:dm:${dm}:-:request-submit` : "hollows:request-submit",
     "Request a hollow",
     days.length
       ? [
@@ -123,6 +128,15 @@ export const requestNote = (i: Interaction) =>
   ]
     .filter(Boolean)
     .join("\n");
+
+/** The question behind "Dismiss": why, in a few words, or nothing. */
+export const dismissForm = (id: string, hollow: string, player: string) =>
+  form(id, `Dismiss ${hollowSize(hollow)}`, [
+    F.say(`**${name(player)}** asked for ${hollowSize(hollow)}`),
+    F.write("reason", "Reason", { max: 200, about: "The player sees it" }),
+  ]);
+export const dismissReason = (i: Interaction) =>
+  modalValue(i, "reason")?.value?.trim() || undefined;
 
 /** Six to a page keeps a message within what Discord carries. */
 const ANSWERED = 6;

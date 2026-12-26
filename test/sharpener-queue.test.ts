@@ -226,6 +226,103 @@ describe("the sharpener's queue", () => {
     ).toHaveLength(1);
   });
 
+  it("asks why before a request is dismissed, and the player reads it", async () => {
+    const { players } = await club("radius-1_2");
+    const player = players[0] as string;
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO requests VALUES (?, 'radius-5_16', '', 7)",
+        player,
+      );
+    });
+    const dismiss = `hollows:dismiss:${player}:radius-5_16:7`;
+    const as = (roles: string[], type: 3 | 5, reason?: string) =>
+      registeredHandle(
+        interaction({
+          type,
+          member: {
+            user: { id: operator.id, username: "Sharpener" },
+            roles,
+            permissions: "0",
+          },
+          data: {
+            custom_id: dismiss,
+            ...(reason !== undefined && {
+              components: [
+                {
+                  type: 18,
+                  component: { type: 4, custom_id: "reason", value: reason },
+                },
+              ],
+            }),
+          },
+        }),
+      );
+    const waiting = () => stored("SELECT * FROM requests");
+    // The form alone answers nothing, and it is the sharpener's only.
+    expect(await as(operator.roles, 3)).toMatchObject({
+      type: 9,
+      data: { custom_id: dismiss },
+    });
+    await as([], 3);
+    await as([], 5, "No");
+    await as(operator.roles, 5, "x".repeat(201));
+    expect(await waiting()).toHaveLength(1);
+    await as(operator.roles, 5, "Worn out, *new* in <@&1> January");
+    expect(await waiting()).toEqual([]);
+    const notices = () =>
+      stored<{ message: string }>(
+        "SELECT message FROM notices WHERE id LIKE 'request-dismissed:%'",
+      );
+    const [notice] = await notices();
+    expect(notice?.message).toContain("Worn out");
+    expect(notice?.message).not.toContain("*new*");
+    expect(notice?.message).not.toContain("<@&1>");
+    expect(notice?.message).toContain(`sharpen:dm:${guildId}:-:request`);
+    // Pressed again on an old list, it is gone: no form, and nothing is sent twice.
+    expect(await as(operator.roles, 3)).not.toMatchObject({ type: 9 });
+    expect(await notices()).toHaveLength(1);
+  });
+
+  it("says once that a requested hollow is here when it is done and on a ring", async () => {
+    const { players } = await club("radius-1_2");
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO requests VALUES (?, 'radius-1_2', '', 7)",
+        players[0] as string,
+      );
+    });
+    await press(`hollows:done:${players[0]}:radius-1_2:7`);
+    const told = await stored<{ message: string }>(
+      "SELECT message FROM notices WHERE id LIKE 'request%'",
+    );
+    expect(told).toHaveLength(1);
+    expect(told[0]?.message).toContain("1/2″ is here");
+  });
+
+  it("offers the hollows on rings first to a Walk-in", async () => {
+    const { session } = await club("radius-1_2");
+    const form = await registeredHandle(
+      interaction({
+        type: 3,
+        member: {
+          user: { id: operator.id, username: "Sharpener" },
+          roles: operator.roles,
+          permissions: "0",
+        },
+        data: { custom_id: `sharpen:walkin:${session}` },
+      }),
+    );
+    const offered = [
+      ...JSON.stringify(form).matchAll(
+        /"value":"((?:radius|fire)-[^"]+)"[^}]*?(On a ring)?[^}]*\}/g,
+      ),
+    ].map((one) => one[0].includes("On a ring"));
+    expect(offered.length).toBeGreaterThan(10);
+    expect(offered[0]).toBe(true);
+    expect(offered.lastIndexOf(true)).toBeLessThan(offered.indexOf(false));
+  });
+
   it("reads a day and a time as typed, and refuses a day there is none of", async () => {
     await club();
     const sharpener = {

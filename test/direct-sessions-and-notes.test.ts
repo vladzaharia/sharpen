@@ -122,6 +122,51 @@ it("the sessions in a direct message are those of the presser's own channels", a
   expect(after).not.toContain(name);
 });
 
+it("asks for a hollow from a direct message with the server's own form", async () => {
+  await registeredHandle(creation());
+  await registerPlayer(userId, "radius-1_2");
+  channels(false);
+  const send = async (custom_id: string, hollow?: string) => {
+    const input = inDm(custom_id, userId);
+    return JSON.stringify(
+      await workshop().handleDm(
+        hollow
+          ? {
+              ...input,
+              type: 5,
+              data: {
+                custom_id,
+                components: [
+                  {
+                    type: 18,
+                    component: {
+                      type: 3,
+                      custom_id: "hollow",
+                      values: [hollow],
+                    },
+                  },
+                ],
+              },
+            }
+          : input,
+        "https://sharpen.example",
+      ),
+    );
+  };
+  const form = await send(`sharpen:dm:${guildId}:-:request`);
+  expect(form).toContain('"type":9');
+  expect(form).toContain(`sharpen:dm:${guildId}:-:request-submit`);
+  const kept = await send(
+    `sharpen:dm:${guildId}:-:request-submit`,
+    "radius-5_16",
+  );
+  expect(kept).toContain("You asked for 5/16″");
+  const requests = await runInDurableObject(workshop(), (_, state) =>
+    state.storage.sql.exec("SELECT user_id, hollow_id FROM requests").toArray(),
+  );
+  expect(requests).toEqual([{ user_id: userId, hollow_id: "radius-5_16" }]);
+});
+
 it("two people pressing at once each see their own channels", async () => {
   await registeredHandle(creation());
   outbound.mockImplementation(async (input) => {

@@ -1099,12 +1099,12 @@
     "rows": [
       [
         {
-          "label": "{{e:radius_ring}} Browse hollows",
+          "label": "{{e:request}} Request a hollow",
           "style": 2
         },
         {
-          "label": "{{e:request}} Request a hollow",
-          "style": 5
+          "label": "{{e:radius_ring}} Browse hollows",
+          "style": 2
         }
       ]
     ]
@@ -1112,7 +1112,7 @@
   "priority": {
     "sent": "Dec 16, 9:30 PM",
     "lines": [
-      "### Sharpening tomorrow at 8:00 PM. @Ice Owls book first",
+      "### Sharpening tomorrow at 8:00 PM. @Ice Owls reserve first",
       "Ice Owls sharpening",
       "{{e:hollow_1_2}} **8:00 PM** @Braden, 1/2″",
       "{{e:hollow_1_2}} **8:05 PM** @Dunlop, 1/2″",
