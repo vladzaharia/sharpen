@@ -5,6 +5,7 @@ import { dayOfDate, gameDateTime } from "../core/game-clock";
 import type { Core } from "../core/module";
 import {
   type Buttons,
+  cut,
   jobs,
   name,
   only,
@@ -13,6 +14,7 @@ import {
   sentence,
 } from "../discord/parts";
 import { InputError } from "../errors";
+import { escapeMarkdown } from "../markdown";
 import { nameOf } from "../people/facts";
 import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
@@ -39,16 +41,49 @@ type Want = {
   team: string;
   teamName: string;
   key: string;
+  /** The same question without the mention, for the top line. */
+  head: string;
   say: string;
   note: string;
   yes: string;
   no: { who: string; gets: string };
+  /** A claim says who plays as whom: two that share either can't both be yes. */
+  claim?: { person: string; player: string };
   answer: (accept: boolean) => void;
+};
+
+const rivalled = (all: readonly Want[], want: Want) => {
+  const mine = want.claim;
+  return (
+    !!mine &&
+    all.some(
+      (one) =>
+        one.key !== want.key &&
+        one.team === want.team &&
+        (one.claim?.person === mine.person ||
+          one.claim?.player === mine.player),
+    )
+  );
 };
 
 const short = (value: string) =>
   sha256Hex(new TextEncoder().encode(value)).slice(0, 8);
 const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+/** A typed name on a control, where escape signs would show: only what would ring is broken. */
+const plain = (typed: string, most?: number) =>
+  cut(typed, most).replace(/@/g, "@\u200b");
+
+/** The whole name as Rally shows it, and the mention that says which account that is. */
+function whole(sql: Core["storage"]["sql"], personId: string, full: string) {
+  const id = sql
+    .exec<{ discord_id: string }>(
+      "SELECT discord_id FROM profiles WHERE person_id = ?",
+      personId,
+    )
+    .toArray()[0]?.discord_id;
+  return `${escapeMarkdown(cut(full, 80))}${id ? ` (<@${id}>)` : ""}`;
+}
 
 /** What is open for this team and this reader, read through each kind's own right check. */
 function open(core: Core, who: Who, teamId: string, now: number): Want[] {
@@ -69,15 +104,21 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
     if (!(error instanceof InputError)) throw error;
   }
   const joins = asked.map((row): Want => {
-    const person = name(row.name.split(" ")[0] ?? "");
+    const personId = sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM join_requests WHERE id = ?",
+        row.id,
+      )
+      .one().person_id;
     return {
       team: teamId,
       teamName: team,
       key: short(`${teamId}|join|${row.id}`),
-      say: `Does ${person} join?`,
+      head: `Does ${escapeMarkdown(cut(row.name, 80))} join?`,
+      say: `Does ${whole(sql, personId, row.name)} join?`,
       note: `Asked ${dayOfDate(gameDateTime(row.askedAt, zone).toPlainDate(), today)}`,
-      yes: `Let ${person} in`,
-      no: { who: person, gets: "Not now" },
+      yes: `Let ${plain(row.name.split(" ")[0] ?? "")} in`,
+      no: { who: cut(row.name, 80), gets: "Not now" },
       answer: (accept) => {
         answerJoin(core, who, { id: row.id, accept }, now);
       },
@@ -88,16 +129,18 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
   const leads =
     who.access.manager || rank === "captain" || rank === "alternate";
   const claims = (leads ? openClaims(sql, teamId) : []).map((row): Want => {
-    const person = name(nameOf(sql, row.personId).split(" ")[0] ?? "");
-    const player = name(row.player);
+    const full = nameOf(sql, row.personId);
+    const yours = ` your ${name(row.player)}${row.number == null ? "" : `, number ${row.number}`}?`;
     return {
       team: teamId,
       teamName: team,
       key: short(`${teamId}|claim|${row.personId}|${row.target}`),
-      say: `Is ${person} your ${player}${row.number == null ? "" : `, number ${row.number}`}?`,
+      claim: { person: row.personId, player: row.target },
+      head: `Is ${escapeMarkdown(cut(full, 80))}${yours}`,
+      say: `Is ${whole(sql, row.personId, full)}${yours}`,
       note: "On the league's list",
-      yes: `That is ${player}`,
-      no: { who: person, gets: `Is not ${player}` },
+      yes: `That is ${plain(row.player)}`,
+      no: { who: cut(full, 80), gets: `Is not ${cut(row.player)}` },
       answer: (accept) => {
         const { claimOutcomes } = core.storage.transactionSync(() =>
           applyPlayerAction(
@@ -116,7 +159,12 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
 }
 
 /** The message as it is now, or undefined when nothing is open. */
-export function wantsMessage(core: Core, who: Who, teamId: string) {
+export function wantsMessage(
+  core: Core,
+  who: Who,
+  teamId: string,
+  note?: string,
+) {
   const all = open(core, who, teamId, nowSeconds());
   const guildId = core.storage.kv.get<string>("guild-id") ?? "";
   const shown = all.slice(0, SHOWN);
@@ -126,7 +174,8 @@ export function wantsMessage(core: Core, who: Who, teamId: string) {
     dmId(guildId, keys.map((w) => w.key).join(":"), action);
   const more = all.length - 1;
   return jobs({
-    say: `${name(first.teamName)}: ${first.say.replace(/^./, (c) => c.toLowerCase())}${more ? ` And ${more} more to settle` : ""}`,
+    say: `${name(first.teamName)}: ${first.head.replace(/^./, (c) => c.toLowerCase())}${more ? ` And ${more} more to settle` : ""}`,
+    note,
     items: shown.map((want) => ({
       say: want.say,
       note: want.note,
@@ -135,19 +184,24 @@ export function wantsMessage(core: Core, who: Who, teamId: string) {
         look: "plain",
       }),
     })),
-    buttons: buttonsFor(shown, id),
+    buttons: buttonsFor(
+      shown,
+      id,
+      shown.some((want) => rivalled(all, want)),
+    ),
   });
 }
 
 function buttonsFor(
   shown: Want[],
   id: (keys: Want[], action: string) => string,
+  clash: boolean,
 ): Buttons {
   const many = shown.length > 1;
   const no = press("decline", id(shown, "wants-no"), {
     label: many ? "Say no to one" : "Say no",
   });
-  if (!many) return [no];
+  if (!many || clash) return [no];
   return [
     press("doall", id(shown, "wants-all"), {
       label: `Yes to all ${shown.length}`,
@@ -192,20 +246,39 @@ function pressed(context: TeamContext) {
   return { core, who, keys, values, now };
 }
 
-const redraw = (core: Core, who: Who, teamId: string | undefined) => ({
+const redraw = (
+  core: Core,
+  who: Who,
+  teamId: string | undefined,
+  note?: string,
+) => ({
   type: 7,
-  data: (teamId && wantsMessage(core, who, teamId)) || settled(core),
+  data: (teamId && wantsMessage(core, who, teamId, note)) || settled(core),
 });
 
 const yes: TeamHandler = (context) => {
   const { core, who, keys, now } = pressed(context);
+  // One press for several never decides between two, also on an older message.
+  const before = now();
+  const held = new Set(
+    keys.length > 1
+      ? before.filter((one) => rivalled(before, one)).map((one) => one.key)
+      : [],
+  );
   let team: string | undefined;
+  let left = false;
   for (const key of keys) {
     const want = now().find((one) => one.key === key);
-    want?.answer(true);
+    if (held.has(key)) left ||= !!want;
+    else want?.answer(true);
     team ??= want?.team;
   }
-  return redraw(core, who, team ?? now()[0]?.team);
+  return redraw(
+    core,
+    who,
+    team ?? now()[0]?.team,
+    left ? "Two of these can't both be yes, so they stay open" : undefined,
+  );
 };
 
 /** "Say no" asks who first, privately. */
@@ -223,9 +296,9 @@ const no: TeamHandler = (context) => {
           dmId(guildId, "pick", "wants-pick"),
           "Pick one",
           choices.map((want) => ({
-            label: want.no.who,
+            label: plain(want.no.who, 80),
             value: want.key,
-            note: want.no.gets,
+            note: plain(want.no.gets, 80),
           })),
         ),
       }),
@@ -240,7 +313,11 @@ const picked: TeamHandler = (context) => {
   want.answer(false);
   return {
     type: 7,
-    data: only(sentence({ say: `${want.no.who}: ${want.no.gets}` })),
+    data: only(
+      sentence({
+        say: `${escapeMarkdown(want.no.who)}: ${escapeMarkdown(want.no.gets)}`,
+      }),
+    ),
   };
 };
 

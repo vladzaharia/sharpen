@@ -262,7 +262,15 @@ export function askView(
     when,
     captain: lettered(core, captain, ask.started_by, game.team_id),
     asked: others,
-    places: placesOf(sql, ask.id),
+    // What is left of the places, without saying whose the others are.
+    places:
+      placesOf(sql, ask.id) -
+      sql
+        .exec<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM sub_ask_people WHERE ask_id = ? AND state = 'accepted'",
+          ask.id,
+        )
+        .one().n,
     until: ask.mode === "order" ? ask.until : null,
     face: wanted(),
     facts: facts.filter((fact) => fact !== false),
@@ -280,7 +288,7 @@ export function askMessage(
     when: string;
     captain: string;
     asked: number;
-    /** How many yeses the ask takes; one where it is not said. */
+    /** How many yeses the ask still takes; one where it is not said. */
     places?: number;
     until: number | null;
     face?: GameSpec;

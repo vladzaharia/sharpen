@@ -209,6 +209,16 @@ function stopUnposted(sql: Sql, gameId: string) {
   );
 }
 
+/** A Captain's notices of this game: sent on, or kept for whoever comes back. */
+function forgetCaptainNotices(sql: Sql, gameId: string) {
+  sql.exec(
+    "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2 OR (substr(id, 1, 3) = 'ca:' AND instr(substr(id, 4), ?3) > 0) OR (substr(id, 1, 8) = 'ca-kept:' AND instr(substr(id, 9), ?3) > 0)",
+    `ca:${gameId}:`,
+    `ca-kept:${gameId}:`,
+    `:${gameId}:`,
+  );
+}
+
 export const CALLED_OFF = ["cancelled", "postponed"];
 
 export const isFinalStatus = (status: string) =>
@@ -299,12 +309,11 @@ export function onChanged(
     stopUnposted(sql, gameId);
     forgetUnsent(sql, gameId);
     sql.exec(
-      "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2 OR substr(id, 1, length(?3)) = ?3 OR (substr(id, 1, 3) = 'ca:' AND instr(substr(id, 4), ?4) > 0)",
+      "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2",
       `game:${gameId}:`,
       `lineup:${gameId}:`,
-      `ca:${gameId}:`,
-      `:${gameId}:`,
     );
+    forgetCaptainNotices(sql, gameId);
     emit({ sql, gameId, before, game, now, kind: "called-off" });
     if (told === "called-off") {
       queueCancelled(sql, gameId);
@@ -868,11 +877,11 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
   protectAnalysis(sql, game.team_id, id);
   stopUnposted(sql, id);
   sql.exec(
-    "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2 OR substr(id, 1, length(?3)) = ?3",
+    "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2",
     `game:${id}:`,
     `lineup:${id}:`,
-    `ca:${id}:`,
   );
+  forgetCaptainNotices(sql, id);
   const people = penaltyPeople(sql, [id]);
   if (tableExists(sql, "sub_asks")) forgetGameAsks(sql, id);
   for (const table of GAME_DEPENDENTS)
@@ -923,11 +932,11 @@ export function removeTeamGames(sql: Sql, teamId: string) {
   for (const id of ids) {
     stopUnposted(sql, id);
     sql.exec(
-      "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2 OR substr(id, 1, length(?3)) = ?3",
+      "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2",
       `game:${id}:`,
       `lineup:${id}:`,
-      `ca:${id}:`,
     );
+    forgetCaptainNotices(sql, id);
     if (tableExists(sql, "sub_asks")) forgetGameAsks(sql, id);
     for (const table of GAME_DEPENDENTS)
       if (tableExists(sql, table))

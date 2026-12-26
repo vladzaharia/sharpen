@@ -73,7 +73,7 @@ export function sweepSeasonNews(core: Core, now: number) {
     storage.kv.put(key, now);
     for (const { one } of readers)
       enqueueNotice(storage, {
-        id: `${seasonNewsPrefix}${row.team_id}:${row.season_ref}:${one.personId}`,
+        id: `${seasonNewsPrefix}${row.team_id}:${row.provider}:${row.league_ref}:${row.season_ref}:${one.personId}`,
         userId: one.discordId,
         ring: "captain.league",
         startsAt: null,
