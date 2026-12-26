@@ -330,8 +330,11 @@ it("saves a review without its evidence when it cannot tell who was left out", a
     runInDurableObject(workshop(), (_, { storage }) =>
       storage.sql.exec(`ALTER TABLE ${from} RENAME TO ${to}`),
     );
+  // Somebody of this team is forgotten, though not from this game.
+  await forget();
+  await review("before", "theirs");
   await rename("hone_scrimmages", "elsewhere");
   await review("again", "theirs");
   await rename("elsewhere", "hone_scrimmages");
-  expect(await evidenceOf("again")).toEqual(["none"]);
+  expect(await evidenceOf("before", "again")).toEqual(["stored", "none"]);
 });

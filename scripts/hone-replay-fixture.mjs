@@ -6,7 +6,7 @@ import { scrimmageFixture } from "../test/scrimmage-fixture.ts";
 /** @typedef {import("../src/team/coaching/replay-format").ReplayIndex} ReplayIndex */
 /** @typedef {import("../src/team/coaching/replay-format").ReplayTick} ReplayTick */
 /** @typedef {import("./hone-browser-fixture.mjs").Hub} Hub */
-/** @typedef {{id:string, kind:"index"|"plays"|"movie"|"map"|"sightings"|"highlights"|"motion"|"denied", part?:number}} ReplayRead */
+/** @typedef {{id:string, kind:"index"|"plays"|"movie"|"map"|"sightings"|"highlights"|"motion"|"record"|"denied", part?:number}} ReplayRead */
 
 export const gameId = "game-10000000-0000-4000-8000-000000000001";
 export const viewer = /** @type {const} */ ({
@@ -174,6 +174,22 @@ export async function serveReplay(route, data, log, drawn) {
       ? 3600
       : game?.seconds;
   assert.ok(seconds && seconds % partSeconds === 0, "Unlisted replay");
+  if (params.has("record")) {
+    // No film of this server has a record: the page asks once and goes on as it is.
+    assert.deepEqual([...params.keys()].sort(), [
+      "guild",
+      "id",
+      "record",
+      "team",
+    ]);
+    assert.equal(params.get("record"), "head");
+    log.push({ id, kind: "record" });
+    return route.fulfill({
+      status: 404,
+      headers,
+      json: { error: "Unavailable." },
+    });
+  }
   const part = params.get("part");
   const keys = ["guild", "team", "id"];
   if (part !== null) keys.push("part");

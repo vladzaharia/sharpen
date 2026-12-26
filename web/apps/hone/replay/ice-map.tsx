@@ -53,6 +53,7 @@ import {
 } from "./route-data";
 import { endNames, type FilmSide } from "./sides";
 import type { Jump, Window } from "./timeline";
+import { crease, Spots } from "./world/markings";
 
 type Seek = (t: number) => void;
 const heatBands = [0.28, 0.4, 0.52, 0.64, 0.76, 0.88, 1];
@@ -135,18 +136,8 @@ export const Ice = memo(function Ice() {
       {["", "translate(200 0) scale(-1 1)"].map((transform) => (
         <g key={transform} transform={transform || undefined}>
           <path data-net="" d="M11 39.5H7.4V45.5H11" />
-          <path
-            data-crease=""
-            d="M11 38.5H15.5Q17.2 39.8 17.2 42.5T15.5 46.5H11Z"
-          />
-          {[20.5, 64.5].map((y) => (
-            <g key={y} transform={`translate(31 ${y})`}>
-              <circle r={15} />
-              <circle r={1} />
-              <circle cx={49} r={1} />
-              <path d="M-2-14.87v-2M2-14.87v-2M-2 14.87v2M2 14.87v2M-6-1.5h4v-3M6-1.5h-4v-3M-6 1.5h4v3M6 1.5h-4v3" />
-            </g>
-          ))}
+          <path data-crease="" d={crease} />
+          <Spots />
         </g>
       ))}
       <RinkLines px={0.22} />

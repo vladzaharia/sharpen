@@ -267,7 +267,12 @@ export function ownTraining(sql: Sql, a: Owner, rank: Rank | null) {
   } as const;
 }
 
-function available(sql: Sql, a: PracticeActor, numberFor?: TeamNumber) {
+/** The players of the team that this member may choose, for every list and every check of a choice. */
+export function available(
+  sql: Sql,
+  a: Pick<PracticeActor, "teamId" | "userId" | "personId">,
+  numberFor?: TeamNumber,
+) {
   const blocked = contactLimits(sql, a.userId).people;
   const ids = teamMembership(sql, a.teamId)
     .map((m) => m.personId)

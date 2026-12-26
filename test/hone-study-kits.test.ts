@@ -1,4 +1,4 @@
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { env, evictDurableObject, runInDurableObject } from "cloudflare:test";
 import {
   afterAll,
   afterEach,
@@ -9,10 +9,16 @@ import {
   it,
   vi,
 } from "vitest";
+import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
 import type { KitChange, StudyKits } from "../src/team/coaching/learning-types";
 import { scrimmageKey } from "../src/team/coaching/scrimmage-types";
-import { kitChoices, updateKits } from "../src/team/coaching/study-library";
+import { drainStudies } from "../src/team/coaching/study-index";
+import {
+  digest,
+  kitChoices,
+  updateKits,
+} from "../src/team/coaching/study-library";
 import type { StudyMotion } from "../src/team/coaching/study-motion";
 import { replayOverlaps } from "../src/team/coaching/study-pairs";
 import type { CoachingActor } from "../src/team/coaching/view";
@@ -272,6 +278,86 @@ describe("Recording-specific sweater choices", () => {
       expect(await choices()).toEqual([]);
     },
   );
+});
+
+describe("What a study holds", () => {
+  const study = () =>
+    db((sql) =>
+      sql
+        .exec<Record<string, SqlStorageValue>>(
+          "SELECT * FROM hone_studies WHERE source='game-own'",
+        )
+        .one(),
+    );
+
+  it("is read as before with both sides in it, and nothing else in it changes", async () => {
+    const before = await study();
+    const row = await current();
+    const { guildId, teamId, userId, personId } = captain;
+    expect(row.version).toBe(
+      digest([
+        ...[guildId, teamId, userId, personId],
+        {
+          id: "game-own",
+          side: "home",
+          starts: row.startsAt,
+          title: "Wolves",
+          rev: 0,
+          edition: before.id,
+          home: null,
+          away: null,
+          options: "[9,4]",
+          assignments: '[[0,"t-a"],[8,"t-b"]]',
+        },
+      ]),
+    );
+    await panel(change(row));
+    await panel(change(await current(), 4, 9));
+    expect(await study()).toEqual({
+      ...before,
+      home_color: 4,
+      away_color: 9,
+      revision: 2,
+    });
+    expect(await overlaps()).toMatchObject([{ game: "own", seconds: 20 }]);
+  });
+
+  it("offers both colors beside our own rows, and wakes to read the map again after a choice", async () => {
+    const colors = [4, 9];
+    await db((sql) =>
+      ready(sql, "game-own", {
+        colors,
+        jerseys: motion.jerseys.filter((j) => j.color === 9),
+        pairs: motion.pairs.filter((p) => p.color === 9),
+      }),
+    );
+    expect((await current()).choices).toEqual(colors);
+    await panel(change(await current()));
+    expect(await overlaps()).toMatchObject([{ game: "own", seconds: 60 }]);
+    await db((_, store) => store.deleteAlarm());
+    await panel(change(await current(), 4, 9));
+    expect(await overlaps()).toEqual([]);
+    expect(
+      (await db((_, store) => store.getAlarm())) ?? Infinity,
+    ).toBeLessThanOrEqual(now * 1000 + 250);
+    // Its film is not there any more.
+    await db((_, store) =>
+      drainStudies(
+        store,
+        (env as Env).HONE_FILM,
+        guildId,
+        () => true,
+        now * 1000 + 250,
+      ),
+    );
+    expect(await study()).toMatchObject({
+      status: "ready",
+      motion: JSON.stringify({ colors, jerseys: [], pairs: [] }),
+      progress: null,
+      check_at: null,
+    });
+    expect((await current()).choices).toEqual(colors);
+  });
 });
 
 describe("Assignment and recording changes", () => {

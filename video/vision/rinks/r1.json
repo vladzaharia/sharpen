@@ -1,0 +1,164 @@
+{
+  "kind": "rink-map",
+  "sheet_id": "r1",
+  "version": 1,
+  "picture": [3840, 1920],
+  "camera": {
+    "x": 0.35536910622929696,
+    "y": -47.8763817523506,
+    "height": 15.067289216261312,
+    "yaw": -0.02080522333698906,
+    "pitch": -0.3446642881900763,
+    "roll": 0.013405190629456432,
+    "pixel": 0.0008166764135751868,
+    "row": 955.3815933691228,
+    "column": 1919.5
+  },
+  "sheet": {
+    "length": 200.0,
+    "width": 85.0,
+    "blue": 25.5
+  },
+  "marks": [
+    {
+      "name": "left-end-dot-near",
+      "u": 512.2,
+      "v": 1051.5,
+      "snapped": false,
+      "error_ft": 0.231
+    },
+    {
+      "name": "right-end-dot-near",
+      "u": 3371.0,
+      "v": 1038.5,
+      "snapped": false,
+      "error_ft": 0.442
+    },
+    {
+      "name": "left-end-dot-far",
+      "u": 997.0,
+      "v": 844.0,
+      "snapped": false,
+      "error_ft": 0.335
+    },
+    {
+      "name": "right-end-dot-far",
+      "u": 2885.5,
+      "v": 834.3,
+      "snapped": false,
+      "error_ft": 0.678
+    },
+    {
+      "name": "left-neutral-dot-near",
+      "u": 1204.0,
+      "v": 1142.3,
+      "snapped": false,
+      "error_ft": 0.257
+    },
+    {
+      "name": "right-neutral-dot-near",
+      "u": 2666.0,
+      "v": 1138.5,
+      "snapped": false,
+      "error_ft": 0.18
+    },
+    {
+      "name": "left-neutral-dot-far",
+      "u": 1599.0,
+      "v": 801.0,
+      "snapped": false,
+      "error_ft": 0.246
+    },
+    {
+      "name": "right-neutral-dot-far",
+      "u": 2269.0,
+      "v": 797.0,
+      "snapped": false,
+      "error_ft": 0.419
+    },
+    {
+      "name": "left-goal-line-near",
+      "u": 613.5,
+      "v": 951.75,
+      "snapped": false,
+      "error_ft": 0.189
+    },
+    {
+      "name": "left-goal-line-far",
+      "u": 673.5,
+      "v": 926.75,
+      "snapped": false,
+      "error_ft": 0.382
+    },
+    {
+      "name": "right-goal-line-far",
+      "u": 3210.0,
+      "v": 913.25,
+      "snapped": false,
+      "error_ft": 0.762
+    },
+    {
+      "name": "right-goal-line-near",
+      "u": 3270.5,
+      "v": 938.75,
+      "snapped": false,
+      "error_ft": 0.527
+    },
+    {
+      "name": "left-blue-line-far-end",
+      "u": 1597.5,
+      "v": 748.0,
+      "snapped": false,
+      "error_ft": 1.169
+    },
+    {
+      "name": "right-blue-line-far-end",
+      "u": 2277.0,
+      "v": 742.5,
+      "snapped": false,
+      "error_ft": 0.442
+    },
+    {
+      "name": "center-line-far-end",
+      "u": 1938.0,
+      "v": 734.0,
+      "snapped": false,
+      "error_ft": 0.42
+    },
+    {
+      "name": "center-line-near",
+      "u": 1928.7,
+      "v": 1200.0,
+      "snapped": false,
+      "error_ft": 0.014
+    },
+    {
+      "name": "center-line-far",
+      "u": 1934.5,
+      "v": 905.0,
+      "snapped": false,
+      "error_ft": 0.019
+    },
+    {
+      "name": "left-blue-line-near",
+      "u": 900.0,
+      "v": 1240.0,
+      "snapped": false,
+      "error_ft": 0.151
+    },
+    {
+      "name": "right-blue-line-near",
+      "u": 2990.0,
+      "v": 1241.0,
+      "snapped": false,
+      "error_ft": 0.14
+    }
+  ],
+  "errors": {
+    "middle": 0.246,
+    "ends": 0.412
+  },
+  "refused": null,
+  "bench": "near",
+  "freed": []
+}

@@ -968,7 +968,7 @@ describe("Hone+ video admission", () => {
       const before = stored();
       for (const number of [17, 18])
         expect(() => estimate(named(number))).toThrow(
-          `Leave ${number} without a player. They asked to be left out of film.`,
+          `Choose another player for ${number}.`,
         );
       expect(stored()).toEqual(before);
       sql.exec(
@@ -989,7 +989,7 @@ describe("Hone+ video admission", () => {
       expect(reserve(order).quote).toEqual({ ...first, duplicate: true });
       expect(sql.exec("SELECT * FROM hone_numbers").toArray()).toEqual([]);
       expect(() => reserve({ ...order, id: own().id })).toThrow(
-        "They asked to be left out of film.",
+        /^Choose another player for \d+\.$/,
       );
     }));
 

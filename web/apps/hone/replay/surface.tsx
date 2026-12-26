@@ -86,6 +86,8 @@ export type ReplaySurfaceHandle = {
   reset(): void;
   /** Where the viewer holds the picture, when they moved it. */
   held?(): Pose | undefined;
+  /** The picture as it is framed now; nothing on a plain or whole film. */
+  shown?(): Camera | null;
   hold?(pose: Pose): void;
 };
 
@@ -1257,6 +1259,7 @@ export function mountSurface(
     reset,
     zoom,
     held: () => manual,
+    shown: () => (current && available(current, settings.lens) ? view : null),
     hold: (pose: Pose) => {
       // The first picture may not be drawn yet: `choose` would refuse it.
       if (!settings.lens) return;
@@ -1565,6 +1568,7 @@ export function ReplaySurface({
       zoom: (direction) => surface.current?.zoom(direction),
       reset: () => surface.current?.reset(),
       held: () => surface.current?.held?.(),
+      shown: () => surface.current?.shown?.() ?? null,
       hold: (pose) => surface.current?.hold?.(pose),
     }),
     [],

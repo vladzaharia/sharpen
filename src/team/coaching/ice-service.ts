@@ -5,6 +5,7 @@ import { iceEvents } from "../../stick-puck/film-calendar";
 import { personOf } from "../positions";
 import { rinkFilmMinutes } from "./budget-pricing";
 import { expectVideo } from "./evidence";
+import { checkForgotten } from "./forgotten";
 import {
   type IceAction,
   type IceCatalog,
@@ -19,7 +20,8 @@ import { type IceInk, printed } from "./ice-prints";
 import { iceRink } from "./ice-rinks";
 import { iceAccess, iceRequest } from "./ice-source";
 import { iceCameraSql, iceFixtureSql, iceReviewSql } from "./ice-sql";
-import { releaseIceJersey } from "./people";
+import { assignIceJersey, claimIceJersey, releaseIceJersey } from "./people";
+import { available } from "./practice";
 import { publishedReplay } from "./replay-parent";
 import { printKey, validColor } from "./replay-print";
 import { allowances } from "./resources";
@@ -51,6 +53,7 @@ type Link = {
   number: number;
   color: number;
   disputed: number;
+  left: number;
 };
 const changed = "Session changed. Open it again.";
 const digest = (data: unknown) =>
@@ -79,7 +82,8 @@ function identities(sql: Sql, a: CoachingActor, jobs: Job[]) {
   const links = new Map<string, Link[]>();
   if (!jobs.length) return links;
   for (const row of sql.exec<Link>(
-    `SELECT n.job,n.person_id,n.number,n.color,n.disputed
+    `SELECT n.job,n.person_id,n.number,n.color,n.disputed,
+      n.person_id IN (SELECT person_id FROM lineup_excluded) "left"
     FROM hone_numbers n JOIN hone_jobs j ON j.id=n.job WHERE j.team_id=?1
     AND n.job IN (SELECT value FROM json_each(?2)) ORDER BY n.number,n.color`,
     a.teamId,
@@ -137,34 +141,42 @@ function detail(a: CoachingActor, j: Job, links: Link[]): IceSession {
     if (keys.has(key)) return event;
     keys.add(key);
     const owner = links.find((l) => l.number === number && l.color === color);
+    const wearer = a.staff &&
+      owner &&
+      !owner.left && {
+        wearer: owner.person_id,
+        ...((ink.released || owner.disputed) && { unsure: true as const }),
+      };
     if (owner && owner.person_id === a.personId && !owner.disputed) {
       prints.push({
         ...print,
         mine: ink.automatic ? "auto" : "manual",
+        ...wearer,
       });
       event.personal = 0;
     } else
       prints.push({
         ...print,
         ...(owner && { taken: true as const }),
+        ...wearer,
       });
   }
   event.prints = prints;
-  if (
-    a.personId &&
-    !links.some((l) => l.person_id === a.personId && l.disputed)
-  )
-    event.version = digest([
-      a.guildId,
-      a.teamId,
-      a.staff,
-      a.userId,
-      a.personId,
-      j.id,
-      j.revision,
-      j.request,
-      links,
-    ]).slice(0, 32);
+  if (!a.personId) return event;
+  const version = digest([
+    a.guildId,
+    a.teamId,
+    a.staff,
+    a.userId,
+    a.personId,
+    j.id,
+    j.revision,
+    j.request,
+    links,
+  ]).slice(0, 32);
+  if (a.staff) event.assign = version;
+  if (!links.some((l) => l.person_id === a.personId && l.disputed))
+    event.version = version;
   return event;
 }
 
@@ -336,6 +348,7 @@ function match(
   input: Extract<IceAction, { version: string }>,
 ) {
   const { sessionId, version, number, color } = input;
+  expectVideo(input.action !== "assign" || a.staff);
   expectVideo(
     a.personId &&
       personOf(sql, a.userId) === a.personId &&
@@ -351,20 +364,39 @@ function match(
   const print = event.prints?.find(
     (p) => p.number === number && p.color === color,
   );
-  expectVideo(event.version === version && print && !print.taken, changed);
+  const current = input.action === "assign" ? event.assign : event.version;
+  expectVideo(current === version && print, changed);
+  if (input.action === "assign") {
+    const { person } = input;
+    if (person === null) expectVideo(print.taken || print.mine, changed);
+    else {
+      expectVideo(
+        typeof person === "string" && available(sql, a).has(person),
+        "Choose a player on this team.",
+      );
+      checkForgotten(sql, a.userId, [{ personId: person, number }]);
+      expectVideo(
+        !links.some(
+          (l) =>
+            l.person_id === person &&
+            (l.number !== number || l.color !== color),
+        ),
+        "Remove their other jersey first.",
+      );
+    }
+    assignIceJersey(sql, person, job, number, color, {
+      id: a.userId,
+      at: a.now,
+    });
+    return;
+  }
+  expectVideo(!print.taken, changed);
   if (input.action === "match") {
     expectVideo(
       !print.mine && !links.some((x) => x.person_id === a.personId),
       "Remove your current match first.",
     );
-    sql.exec(
-      "INSERT INTO hone_numbers(job,person_id,number,goalie,color) VALUES(?,?,?,0,?)",
-      job.id,
-      a.personId,
-      number,
-      color,
-    );
-    sql.exec("UPDATE hone_jobs SET revision=revision+1 WHERE id=?", job.id);
+    claimIceJersey(sql, a.personId, job, number, color);
   } else {
     expectVideo(print.mine, changed);
     releaseIceJersey(sql, a.personId, job, number, color);
@@ -372,9 +404,10 @@ function match(
 }
 
 // The caller owns a synchronous Workshop transaction. Clients can select a
-// session or a visible print. They cannot choose a rink, time, owner, team
-// member, clip ceiling, recording credentials or level. A Captain or
-// Alternate may choose whether the team's credits or their own pay.
+// session or a visible print. They cannot choose a rink, time, owner, clip
+// ceiling, recording credentials or level. A Captain or Alternate may choose
+// whether the team's credits or their own pay, and which player of the team
+// wore a print.
 export function iceChange(
   core: Core,
   a: CoachingActor,
@@ -392,17 +425,19 @@ export function iceChange(
     "team",
     "action",
     "sessionId",
-    ...(action === "match" || action === "unmatch"
-      ? ["version", "number", "color"]
-      : action === "run"
-        ? ["id", "confirmation", "payer"]
-        : ["id", "payer"]),
+    ...(action === "assign"
+      ? ["version", "number", "color", "person"]
+      : action === "match" || action === "unmatch"
+        ? ["version", "number", "color"]
+        : action === "run"
+          ? ["id", "confirmation", "payer"]
+          : ["id", "payer"]),
   ];
   expectVideo(
     Object.keys(raw).every((k) => fields.includes(k)) &&
       (!("team" in raw) || raw.team === a.teamId),
   );
-  if (action === "match" || action === "unmatch") {
+  if (action === "match" || action === "unmatch" || action === "assign") {
     match(core.storage.sql, a, input);
     return iceCatalog(core, a);
   }

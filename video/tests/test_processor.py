@@ -151,7 +151,9 @@ class Local:
     def status(self) -> Record:
         code, body = self.call("GET", "/status")
         assert code == 200
-        assert not any(s in body for s in (b"private", b"mock-", b"path", b"frame-", b"Bearer"))
+        hidden = (b"private", b"mock-", b"path", b"frame-", b"Bearer")
+        # "paths" is a part the record's head names.
+        assert not any(s in body.replace(b'"paths"', b"") for s in hidden)
         data: Record = json.loads(body)
         return data
 
