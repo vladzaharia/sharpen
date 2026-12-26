@@ -1692,9 +1692,6 @@
   .list-row__name > code {
     letter-spacing: 0.035em;
   }
-  .labels {
-    gap: var(--space);
-  }
 }
 
 @layer features {
