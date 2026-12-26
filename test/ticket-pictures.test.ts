@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { press, ticket } from "../src/discord/parts";
 import { besides, pictured } from "../src/pictures/attach";
 import { board, duty, votes } from "../src/pictures/faces/board";
 import { quip } from "../src/team/ticket/final";
@@ -25,6 +26,22 @@ test("a picture goes over or beside the first line, and nothing else moves", () 
     9, 1,
   ]);
   expect(pictured(message, undefined)).toBe(message);
+});
+
+test("a picture's description is never longer than Discord takes", () => {
+  const message = { components: [{ type: 10, content: "**Lines**" }] } as never;
+  const long = { ...(face as object), alt: "Moreau, ".repeat(200) } as never;
+  const shown = [
+    pictured(message, long),
+    besides(message, long),
+    ticket({
+      face: long,
+      say: "Lines",
+      buttons: [press("undo", "sharpen:undo")],
+    }),
+  ].map((one) => JSON.stringify(one.components));
+  for (const parts of shown)
+    expect(/"description":"([^"]*)"/.exec(parts)?.[1]).toHaveLength(1024);
 });
 
 test("the duty, the votes and the lines are drawn with an open place", () => {

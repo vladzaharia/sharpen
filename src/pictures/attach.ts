@@ -1,5 +1,5 @@
 import type { Message } from "../protocol";
-import { PICTURE_FILE, type PictureSpec } from "./spec";
+import { described, PICTURE_FILE, type PictureSpec } from "./spec";
 
 type Part = NonNullable<Message["components"]>[number];
 const isHead = (part: Part) =>
@@ -20,7 +20,7 @@ export function pictured(message: Message, spec?: PictureSpec): Message {
         items: [
           {
             media: { url: `attachment://${PICTURE_FILE}` },
-            description: spec.alt,
+            description: described(spec),
           },
         ],
       },
@@ -45,7 +45,7 @@ export function besides(message: Message, spec?: PictureSpec): Message {
             accessory: {
               type: 11,
               media: { url: `attachment://${PICTURE_FILE}` },
-              description: spec.alt,
+              description: described(spec),
             },
           }
         : part,

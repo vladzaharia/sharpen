@@ -9,6 +9,8 @@ import type { DoneWorkout, Drill, ExerciseSet } from "./faces/training";
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
 const ART_VERSION = 5;
 export const PICTURE_FILE = "ticket.png";
+/** What the picture says to a reader who cannot see it, as long as Discord takes it. */
+export const described = (spec: { alt: string }) => spec.alt.slice(0, 1024);
 export const MOVING_FILE = "ticket.gif";
 
 export type PictureLogo = {
