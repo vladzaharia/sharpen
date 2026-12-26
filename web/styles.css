@@ -74,7 +74,6 @@
     }
   }
 
-  .legal a,
   .record-label a {
     display: inline-flex;
     align-items: center;
@@ -216,11 +215,6 @@
   }
   td .hollow-value {
     white-space: nowrap;
-  }
-  @container table (max-width: 36rem) {
-    .table-scroll td .hollow-value {
-      white-space: normal;
-    }
   }
   .work-choice {
     display: flex;
