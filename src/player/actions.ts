@@ -43,6 +43,7 @@ import { askAccess } from "../team/players-discord";
 import { positionsPerson, savePositions } from "../team/positions";
 import type { RankRoles } from "../team/ranks";
 import { saveReminderLevel } from "../team/reminders";
+import { hasReviews, setReviews } from "../team/review-told";
 import { reportRoom, teamRoom } from "../team/rink/room";
 import { type Quiet, replyAsk } from "../team/sub-asks";
 import {
@@ -147,6 +148,7 @@ export type PlayerAction =
       subPositions?: unknown;
       subWindow?: SubWindow;
       reminders?: unknown;
+      reviews?: boolean;
     }
   | { action: "duty-opt-in"; teamId: string; duty: Duty; on: boolean }
   | { action: "phone-save"; phone: string }
@@ -409,7 +411,7 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         on: body.on,
       };
     case "settings-save": {
-      const keys = [...POSITION_KEYS, "reminders"].filter(
+      const keys = [...POSITION_KEYS, "reminders", "reviews"].filter(
         (key) => body[key] !== undefined,
       );
       if (body.subWindow !== undefined) {
@@ -463,6 +465,7 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
           ? {}
           : { subPositions: body.subPositions }),
         ...(body.reminders === undefined ? {} : { reminders: body.reminders }),
+        ...(typeof body.reviews === "boolean" ? { reviews: body.reviews } : {}),
       };
     }
     case "appeal":
@@ -870,6 +873,11 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
         });
       if (action.reminders !== undefined)
         saveReminderLevel(sql, env.actorId, action.reminders);
+      if (action.reviews !== undefined) {
+        if (!hasReviews(sql, env.personId))
+          throw new InputError(REQUEST_OUT_OF_DATE);
+        setReviews(sql, env.personId, action.reviews);
+      }
       return { saved: true };
     }
     case "event-answer": {

@@ -14,7 +14,6 @@ import {
 } from "../src/team/alerts";
 import { autoPublish, autoPublishWakes } from "../src/team/auto-publish";
 import { answer, answerOf } from "../src/team/availability";
-import { cardMessage } from "../src/team/card";
 import { applyDisciplineAction } from "../src/team/discipline";
 import type { Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
@@ -209,21 +208,6 @@ const _post = (gameId: string) =>
       )
       .one(),
   );
-const _card = (gameId: string) =>
-  inServer((sql, core) =>
-    text(
-      cardMessage(
-        core,
-        sql
-          .exec(
-            "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name FROM games JOIN teams ON teams.id = games.team_id WHERE games.id = ?",
-            gameId,
-          )
-          .one() as never,
-        nowSeconds(),
-      ),
-    ),
-  );
 const open = async (gameId: string) => {
   await send(click(`tm:game:${gameId}:lineup`));
   return (await roster(gameId))?.revision ?? -1;
@@ -264,8 +248,21 @@ const full = [C, W, W, C, W, W, D, D, D, D, G];
 // One line, two pairs and a goalie: eight places, so ten players leave two spares.
 const small = { max_lines: 1, max_pairs: 2, goalies: 1 };
 const tenth = [C, W, W, D, D, D, D, G, W, W];
-const press = (gameId: string, action: string, who = captain, id?: string) =>
-  send(click(`tm:game:${gameId}:${action}`, who, id ? { id } : {}));
+/** The players picked to sit, at the revision the tab showed. */
+const sit = (
+  gameId: string,
+  revision: number | undefined,
+  slots: string[],
+  who = captain,
+) =>
+  send(
+    interaction({
+      type: 3,
+      member: who,
+      data: { custom_id: `tm:game:${gameId}:sit:${revision}`, values: slots },
+      message: { flags: 64 },
+    } as never),
+  );
 const playerOf = (id: string) => member(discordOf(id), `Player ${id.slice(1)}`);
 const notices = () =>
   inServer((sql) =>
@@ -296,7 +293,7 @@ const rowsOf = (body: string) =>
   [...body.matchAll(/"content":"((?:[^"\\]|\\.)*)"/g)]
     .flatMap((m) => (JSON.parse(`"${m[1]}"`) as string).split("\n"))
     .filter((row) => !row.startsWith("<@"))
-    .map((row) => row.replace(/^## /, ""));
+    .map((row) => row.replace(/^##+ /, ""));
 const shown = (row: string) =>
   row.replace(/<a?:\w+:\d+>/g, "E").replace(/<t:\d+:\w>/g, "00:00 PM").length;
 const suggestion = (alertId: string) =>
@@ -335,10 +332,10 @@ describe("staged edits and Update lineup", () => {
     await reply(g, ids[0] as string, "out");
     await reply(g, ids[1] as string, "out");
     expect(await notices()).toEqual([]);
-    await publish(g, "update");
+    await publish(g);
     expect(await notices()).toHaveLength(2);
     await reply(g, ids[2] as string, "out");
-    await publish(g, "update");
+    await publish(g);
     const rows = await notices();
     expect(rows).toHaveLength(3);
     expect(new Set(rows.map((row) => row.id)).size).toBe(3);
@@ -361,7 +358,7 @@ describe("staged edits and Update lineup", () => {
     );
     const body = await send(
       click(
-        `tm:game:${g}:update:${stale}`,
+        `tm:game:${g}:publish:${stale}`,
         member(captain2.user.id, "Kim", true),
       ),
     );
@@ -531,7 +528,11 @@ describe("over the maximum", () => {
     const spares =
       r?.slots.filter((s) => s.slot.startsWith("S") && s.personId) ?? [];
     expect(spares).toHaveLength(2);
-    await press(g, `scratch:${r?.revision}`);
+    await sit(
+      g,
+      r?.revision,
+      spares.map((s) => s.slot),
+    );
     const after = await roster(g);
     expect(
       after?.slots.filter((s) => s.slot.startsWith("SC") && s.personId),
@@ -545,20 +546,6 @@ describe("over the maximum", () => {
     expect(await send(click(`tm:game:${g}:lineup`))).not.toContain(
       "more than the",
     );
-  });
-
-  it("takes out the suggested players in one press", async () => {
-    await seed(small);
-    await inServer((sql) =>
-      saveGameSettings(sql, "t1", { min_dressed: 4, max_skaters: 8 }),
-    );
-    const g = await game();
-    const _ids = await players(g, ...tenth);
-    await open(g);
-    await send(
-      click(`tm:game:${g}:scratch:${(await roster(g))?.revision}`, captain),
-    );
-    expect((await roster(g))?.slots.some((s) => s.slot === "SC1")).toBe(true);
   });
 });
 
@@ -643,7 +630,7 @@ describe("before the season starts, and with teams off", () => {
       );
     });
     await reply(g, ids[0] as string, "out");
-    await publish(g, "update");
+    await publish(g);
     expect(await notices()).toEqual([]);
   });
 
@@ -711,7 +698,7 @@ describe("late alerts", () => {
     for (const row of done) expect(shown(row), row).toBeLessThan(40);
 
     // A full Update with the place still open does not clear its alert.
-    await publish(g, "update");
+    await publish(g);
     await detect();
     now = await lateOuts();
     expect(now[1]?.resolved_at).toBeNull();
@@ -960,7 +947,9 @@ describe("late alerts", () => {
         ),
       ).toContain("Captains and Alternates only");
     const rev = (await roster(g))?.revision;
-    expect(await press(g, `scratch:${rev}`, player)).not.toContain("Scratch");
+    expect(await sit(g, rev, ["S1"], player)).toContain(
+      "Only a Captain, an Alternate or a manager can change games",
+    );
     expect((await roster(g))?.slots.some((s) => s.slot.startsWith("SC"))).toBe(
       false,
     );
@@ -1005,11 +994,11 @@ describe("Lineup changed timing", () => {
     await publish(g);
     const who = ids[0] as string;
     await _move(g, "L1C", "spare", (await roster(g))?.revision as number);
-    await publish(g, "update");
+    await publish(g);
     vi.setSystemTime(Date.now() + 60_000);
     const spare = (await slotOf(g, who)) as string;
     await _move(g, spare, "L1C", (await roster(g))?.revision as number);
-    await publish(g, "update");
+    await publish(g);
     const mine = (await notices()).filter((n) => n.id.endsWith(discordOf(who)));
     expect(mine).toHaveLength(1);
     expect(mine[0]?.next_attempt).toBe((nowSeconds() + 300) * 1000);
@@ -1033,7 +1022,7 @@ describe("Lineup changed timing", () => {
     await open(g);
     await publish(g);
     await reply(g, ids[0] as string, "out");
-    await publish(g, "update");
+    await publish(g);
     const [row] = await notices();
     expect(row?.next_attempt).toBe((nowSeconds() + 120) * 1000);
   });
@@ -1056,7 +1045,7 @@ describe("Lineup changed timing", () => {
       await open(g);
       await publish(g);
       await reply(g, ids[0] as string, "out");
-      await publish(g, "update");
+      await publish(g);
     }
     const rows = await notices();
     expect(rows).toHaveLength(2);
@@ -1164,7 +1153,7 @@ describe("over the maximum, subs and stale views", () => {
     expect(tab).toContain(guest.name);
     expect(tab).toContain(`tm:game:${g}:sit:`);
     await reply(g, ids[2] as string, "out");
-    expect(await press(g, `scratch:${stale}`)).toContain("The lines changed");
+    expect(await sit(g, stale, ["S1"])).toContain("The lines changed");
     expect((await roster(g))?.slots.some((s) => s.slot.startsWith("SC"))).toBe(
       false,
     );

@@ -5,8 +5,9 @@ import { publicRinkPath } from "../src/core/rink-guides";
 import { COMPONENTS_V2, messageSize, webUrl } from "../src/discord-layout";
 import type { Interaction, Message } from "../src/protocol";
 import type { Actor } from "../src/settings";
-import { type CardGame, cardMessage, GAME_SQL } from "../src/team/card";
+import { type CardGame, GAME_SQL } from "../src/team/card";
 import { parseTeamId } from "../src/team/discord";
+import { gameTicket } from "../src/team/posts";
 import { calledOffTicket } from "../src/team/ticket/changed";
 import { finalTicket } from "../src/team/ticket/final";
 import { expectRich } from "./discord-expect";
@@ -199,7 +200,9 @@ const card = () =>
       if (!finished) throw new Error("Expected a finished game card");
       return finished;
     }
-    return cardMessage(core, game, Math.floor(Date.now() / 1000));
+    const made = gameTicket(core, game, Math.floor(Date.now() / 1000));
+    if (!made) throw new Error("Expected a game ticket");
+    return made;
   });
 async function entry() {
   const message = await card();
@@ -212,10 +215,8 @@ async function entry() {
       ? message.components.filter((part) => part.type === 17)
       : message.components,
   });
-  const { controls } = partsOf(message);
-  const button = controls.find((c) => c.label === extrasLabel);
-  expect(button?.custom_id).toBeTypeOf("string");
-  return String(button?.custom_id);
+  // The ticket carries no button for them; buttons already standing in a channel still answer.
+  return `tm:game:g1:gameday:${guildId}`;
 }
 const shared = (who: Actor, id: string) => ({
   ...press(who, id),

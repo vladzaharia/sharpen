@@ -3,12 +3,9 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
+import { F, form } from "./discord/parts";
 import { refused } from "./discord/refusals";
 import { hollowRingEmoji } from "./emojis";
-
-export { richMessage } from "./discord-layout";
-
-import { F, form } from "./discord/parts";
 import { commonHollowIds, HOLLOW_CATALOG, type HollowStock } from "./hollows";
 import { outgoing } from "./pictures/spec";
 import type {

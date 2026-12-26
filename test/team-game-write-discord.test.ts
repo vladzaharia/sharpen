@@ -1,13 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CA_ONLY, WRITE_REFUSAL } from "../src/copy";
 import type { Actor } from "../src/settings";
 import { parseTeamId } from "../src/team/discord";
@@ -273,14 +265,12 @@ describe("Add game from Discord", () => {
     );
   });
 
-  it("opens one form, and offers it again for a button of the old steps", async () => {
+  it("opens one form", async () => {
     await seed();
-    for (const action of ["add", "add-next"]) {
-      const modal = text(await send(click(`tm:game:t1:${action}`)));
-      expect(modal).toContain("tm:game:t1:add-submit");
-      for (const label of ["What", "Against", "Day", "Time", "Rink"])
-        expect(modal).toContain(label);
-    }
+    const modal = text(await send(click("tm:game:t1:add")));
+    expect(modal).toContain("tm:game:t1:add-submit");
+    for (const label of ["What", "Against", "Day", "Time", "Rink"])
+      expect(modal).toContain(label);
   });
 
   it("offers Add anyway near a league game and adds once it is pressed", async () => {
@@ -535,7 +525,6 @@ describe("where the controls are", () => {
       ...customIds(await send(click(`tm:game:${id}:game`))),
       ...customIds(await send(click(`tm:game:${id}:cancel`))),
       ...customIds(await send(click("tm:game:t1:add"))),
-      ...customIds(await send(click("tm:game:t1:add-next"))),
       ...customIds(await send(click(`tm:game:${id}:edit`))),
       ...customIds(await added({ date: "2020-01-01" })).filter(
         (value) => !value.startsWith("tm:v:"),
@@ -595,7 +584,6 @@ describe("fixes from review", () => {
       });
     });
     await send(click("tm:game:t1:add"));
-    await send(click("tm:game:t1:add-next"));
     await added();
     expect((await games())[0]?.time_zone).toBe("America/New_York");
   });
@@ -638,8 +626,6 @@ describe("fixes from review", () => {
       `tm:game:${id}:cancel`,
       `tm:game:${id}:cancel-confirm`,
       "tm:game:t1:add",
-      "tm:game:t1:add-next",
-      "tm:game:t1:add-kind",
     ]) {
       const reply = text(await send(click(customId, other, ["game"])));
       expect(reply).toContain("My games");

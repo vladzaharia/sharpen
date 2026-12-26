@@ -2,7 +2,7 @@ import { POSITION_NAMES, teamOffRefusal } from "../copy";
 import { runMutation } from "../core/ledger";
 import { pick, text, view } from "../discord/parts";
 import { answerTo, idOf, subjectOf, under } from "../discord/views/private";
-import { modalValue, privateReply } from "../discord-ui";
+import { privateReply } from "../discord-ui";
 import { positionEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { positionsRow } from "./card";
@@ -170,29 +170,5 @@ function changeRank(context: TeamContext) {
 export function ranksGoalie(context: TeamContext) {
   const person = gate(context);
   save(context, person, ["G"]);
-  return show(context, person, "Positions saved");
-}
-
-/** `ranks-submit`: the form an older message opened. */
-export function ranksSubmit(context: TeamContext) {
-  const { core, i, actor } = context;
-  const ranking: Record<string, string | null> = {};
-  for (const p of SKATER_POSITIONS) {
-    const picked = modalValue(i, p)?.values?.[0] ?? null;
-    ranking[p] = picked === "no" ? null : picked;
-  }
-  const person = gate(context);
-  try {
-    savePositions(
-      core.storage.sql,
-      person,
-      { kind: "skater", ...ranking },
-      "self",
-      actor.id,
-    );
-  } catch (error) {
-    if (!(error instanceof InputError)) throw error;
-    return privateReply(error.message, [positionsRow()]);
-  }
   return show(context, person, "Positions saved");
 }

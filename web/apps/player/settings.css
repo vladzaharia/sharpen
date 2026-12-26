@@ -37,6 +37,13 @@
     font-size: var(--t-small);
     line-height: 1.4;
   }
+  /* A switch has air of its own inside its height. */
+  .stride-settings__says + .ui-binary {
+    margin-block-start: 14px;
+  }
+  .stride-settings .ui-binary + .stride-settings__says {
+    margin-block-start: 0;
+  }
   .stride-settings__more {
     gap: 0;
   }

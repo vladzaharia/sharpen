@@ -5,11 +5,12 @@ import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { textEmoji } from "../src/emojis";
 import { Profiles } from "../src/profiles";
-import { cardMessage, GAME_SQL } from "../src/team/card";
+import { GAME_SQL } from "../src/team/card";
 import type { DmGame } from "../src/team/dm-messages";
 import { addGame, editGame, type Who } from "../src/team/games";
 import { nightMessage } from "../src/team/night-dm";
 import { placeLine } from "../src/team/place";
+import { gameTicket } from "../src/team/posts";
 import type { TeamRoom } from "../src/team/rink/room";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { guildId, namespace } from "./helpers";
@@ -97,13 +98,14 @@ describe("rink and locker room on Discord surfaces", () => {
 
   it("shows both on the team card, and no locker room when empty", () =>
     inServer(({ core, sql, game }) => {
-      const bare = text(cardMessage(core, game, NOW));
+      const bare = text(gameTicket(core, game, NOW));
       expect(bare).toContain("Kraken Iceplex");
       expect(bare).not.toContain("Locker room");
       editGame(sql, manager, NOW, game.id, { lockerRoom: "LR5" });
-      const shown = text(cardMessage(core, game, NOW));
+      // The room reaches the ticket's face on the night itself.
+      const shown = text(gameTicket(core, game, game.starts_at - 3600));
       expect(shown).toContain("Kraken Iceplex");
-      expect(shown).toContain("Locker room 5");
+      expect(shown).toContain('"room":"LR5"');
     }));
 
   it("shows both in the player's night, and no room when none is known", () =>

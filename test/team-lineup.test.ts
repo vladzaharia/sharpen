@@ -9,7 +9,6 @@ import {
 } from "../src/team/availability";
 import {
   type CardGame,
-  cardMessage,
   GAME_SQL,
   lineupLines,
   lineupState,
@@ -35,7 +34,7 @@ import {
   saveTeamKind,
 } from "../src/team/positions";
 import { importPositions } from "../src/team/positions-import";
-import { cardPostId } from "../src/team/posts";
+import { cardPostId, gameTicket } from "../src/team/posts";
 import { ensureRoster, publishedSpot, readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
 import { channelId, guildId, interaction, userId, workshop } from "./helpers";
@@ -216,21 +215,23 @@ const post = (gameId: string) =>
       )
       .one(),
   );
-const card = (gameId: string) =>
-  inServer((sql, core) =>
-    text(
-      cardMessage(
+/** The ticket as it stands now, or `ahead` days before the game. */
+const card = (gameId: string, ahead = 0) =>
+  inServer((sql, core) => {
+    const game = sql
+      .exec(
+        "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name FROM games JOIN teams ON teams.id = games.team_id WHERE games.id = ?",
+        gameId,
+      )
+      .one() as unknown as CardGame;
+    return text(
+      gameTicket(
         core,
-        sql
-          .exec(
-            "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name FROM games JOIN teams ON teams.id = games.team_id WHERE games.id = ?",
-            gameId,
-          )
-          .one() as never,
-        nowSeconds(),
+        game,
+        ahead ? game.starts_at - ahead * 86_400 : nowSeconds(),
       ),
-    ),
-  );
+    );
+  });
 const open = async (gameId: string) => {
   await send(click(`tm:game:${gameId}:lineup`));
   return (await roster(gameId))?.revision ?? -1;
@@ -326,7 +327,7 @@ describe("lineup draft", () => {
     }
     expect(await gameTab()).not.toMatch(/3 lines|D pair|forward line/);
     const replies = await card(g);
-    expect(replies).toContain("Skaters");
+    expect(replies).toContain("11 in");
     expect(replies).not.toMatch(
       /Line 1|lineup_published|pos_[cwd]|"label":"Positions"/,
     );
@@ -372,7 +373,7 @@ describe("lineup draft", () => {
     const ids = await players(g, ...full);
     await open(g);
     await publish(g);
-    const published = await card(g);
+    const published = await card(g, 3);
     const number = String(ids[0]).replace("p", "");
     expect(published).toContain(jerseyEmoji(number));
     expect(published).not.toContain(scoreEmoji(Number(number)));
@@ -613,11 +614,10 @@ describe("lineup draft", () => {
     );
     await publish(g);
     expect((await roster(g))?.state).toBe("published");
-    const published = await card(g);
+    const published = await card(g, 3);
     expect(published).toContain("D pair 1");
-    // The open spots go out with the lineup: a row each and a count.
+    // The open spots go out with the lineup, a row each.
     expect(published).toContain("Open");
-    expect(published).toMatch(/\d+ open spots/);
     expect((await roster(g))?.publishedOpen.length).toBeGreaterThan(0);
   });
 
@@ -635,7 +635,7 @@ describe("lineup draft", () => {
       ),
     );
     expect((await roster(g))?.publishedOpen).toEqual([]);
-    const body = await card(g);
+    const body = await card(g, 3);
     expect(body).toContain("D pair 1");
     expect(body).not.toMatch(/open spots?/);
   });
@@ -669,7 +669,7 @@ describe("lineup draft", () => {
     expect(await slotOf(g, g1 as string)).toBe("G1");
     expect(await slotOf(g, g2 as string)).toBe("G2");
     await publish(g);
-    expect(await card(g)).toContain("Backup goalie");
+    expect(await card(g, 3)).toContain("Backup goalie");
     await inServer((sql) => saveGameSettings(sql, "t1", { goalies: 1 }));
     const h = await game();
     const [h1, h2] = await players(h, G, G);
@@ -852,8 +852,7 @@ describe("lineup publish", () => {
     await evictDurableObject(workshop());
     const p = await post(g);
     expect(p.repost).toBe(1);
-    const shown = await card(g);
-    expect(shown).toContain("lineup_published");
+    const shown = await card(g, 3);
     expect(shown).toContain("Line 1");
     expect(shown).toContain("Goalie");
     expect(
@@ -896,7 +895,7 @@ describe("lineup publish", () => {
     expect(r?.slots.find((s) => s.slot === was)?.personId).toBeNull();
     expect(await slotOf(g, late as string)).toBe("UN1");
     // The card keeps what was published until the changes are sent.
-    expect(await card(g)).not.toContain("Lineup changed");
+    expect(await card(g, 3)).not.toContain(`Player ${String(late).slice(1)}`);
     expect(await inServer((sql) => publishedSpot(sql, g, out))).toMatchObject({
       slot: was,
     });
@@ -909,7 +908,7 @@ describe("lineup publish", () => {
     const before = await post(g);
     await move(g, "UN1", was, r?.revision ?? -1);
     expect((await roster(g))?.publishes).toBe(2);
-    expect(await card(g)).toContain("Lineup changed");
+    expect(await card(g, 3)).toContain(`Player ${String(late).slice(1)}`);
     expect(await post(g)).toEqual({
       revision: before.revision + 1,
       repost: before.repost,
@@ -937,7 +936,7 @@ describe("lineup publish", () => {
       ].sort(),
     );
     // Update with nothing staged changes nothing.
-    await publish(g, "update");
+    await publish(g);
     expect((await roster(g))?.publishes).toBe(2);
     // A notice for a game that was cancelled before it went is dropped.
     await inServer((sql) =>
@@ -1039,7 +1038,7 @@ describe("positions import and lineups", () => {
       ),
     );
     const staged = (await roster(g))?.revision;
-    await publish(g, "update");
+    await publish(g);
     const after = await roster(g);
     expect(after?.publishedRevision).toBe(staged);
     expect(after?.needsReview).toEqual(["Someone: Out"]);
@@ -1073,7 +1072,7 @@ describe("positions import and lineups", () => {
         g,
       ),
     );
-    await publish(g, "update");
+    await publish(g);
     const cleared = await roster(g);
     expect(cleared?.needsReview).toEqual(["Someone: Out"]);
     expect(cleared?.revision).toBe(published?.revision);

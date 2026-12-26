@@ -14,6 +14,7 @@ import {
   PINNED_NOW,
   viewer,
 } from "./empty-team-fixture.mjs";
+import { keepFailure } from "./failed-page.mjs";
 import { awayGame, jerseys } from "./hone-desk-fixture.mjs";
 import { iceCatalog } from "./hone-ice-fixture.mjs";
 import { planRead } from "./hone-plan-read.mjs";
@@ -799,6 +800,8 @@ async function visit(
           if (pale.length) pale.push(await page.evaluate(barState));
           lines = [...lines, ...pale];
         }
+        if (lines.length)
+          await keepFailure(page, `reach ${where} ${width}x${height} ${text}`);
         for (const line of lines)
           failures.push({
             line: `${where}: ${line}`,

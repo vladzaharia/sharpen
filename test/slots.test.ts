@@ -1204,23 +1204,18 @@ describe("channels stored before saves were checked", () => {
       ].sort(),
     }));
 
+  let stops = 0;
+  /** The id of a stopped alert ends with the second it stopped, which the message shows. */
+  const stopped = (reason: string) =>
+    `league:stopped:khl:${reason}:${Math.floor(Date.now() / 1000) + stops++}`;
+
   /** League alerts queued (and, with `sent`, one published) for a channel by an older Worker. */
   const queued = (channel: string, sent = false) =>
     inside((core) => {
       core.storage.kv.put("slot-verified", [channel]);
-      createAlert(
-        core,
-        `league:stopped:khl:refused:${nextId()}`,
-        "stopped:khl:refused",
-        Date.now(),
-      );
+      createAlert(core, stopped("refused"), "stopped:khl:refused", Date.now());
       if (sent)
-        createAlert(
-          core,
-          `league:stopped:khl:budget:${nextId()}`,
-          "stopped:khl:budget",
-          Date.now(),
-        );
+        createAlert(core, stopped("budget"), "stopped:khl:budget", Date.now());
       core.storage.kv.delete("slot-verified");
       core.storage.sql.exec(
         "UPDATE posts SET publish_at = 0, next_attempt = 0, expires_at = ?",
@@ -1502,7 +1497,7 @@ describe("channels stored before saves were checked", () => {
       expect(
         createAlert(
           core,
-          `league:stopped:khl:refused:${nextId()}`,
+          stopped("refused"),
           "stopped:khl:refused",
           Date.now(),
         ),

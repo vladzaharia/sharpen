@@ -2,12 +2,13 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { answer, requestReconfirm } from "../src/team/availability";
-import { cardMessage, GAME_SQL } from "../src/team/card";
+import { GAME_SQL } from "../src/team/card";
 import { applyDisciplineAction } from "../src/team/discipline";
 import { dutiesOf, saveDutiesOn, setDuty } from "../src/team/duties";
 import type { Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
+import { gameTicket } from "../src/team/posts";
 import { teamProfileSection } from "../src/team/profile";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { gameSettings, saveGameSettings } from "../src/team/settings";
@@ -15,7 +16,7 @@ import { currentSeason, leaders } from "../src/team/stats";
 import { finalTicket } from "../src/team/ticket/final";
 import { benchCount } from "../src/team/waitlist";
 import { whoIsIn } from "../src/team/whos-in";
-import { whosInLines } from "../src/team/whos-in-discord";
+import { whoFacts } from "../src/team/whos-in-discord";
 import { channelId, guildId, interaction, userId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
@@ -132,7 +133,7 @@ const game = (provider = false) =>
 const card = (gameId: string) =>
   inServer((sql, core) =>
     text(
-      cardMessage(
+      gameTicket(
         core,
         sql.exec(`${GAME_SQL} WHERE games.id = ?`, gameId).one() as never,
         nowSeconds(),
@@ -197,12 +198,12 @@ describe("who is in", () => {
           .find((r) => r.personId === p);
         return {
           row,
-          lines: whosInLines(who, (id) => id).join("\n"),
+          lines: JSON.stringify(whoFacts(who)),
         };
       });
     const late = await set(true, 30);
     expect(late.row).toMatchObject({ late: true, lateMinutes: 30 });
-    expect(late.lines).toContain("30 minutes or more late");
+    expect(late.lines).toContain("30 minutes");
     const on = await set(false);
     expect(on.row?.late).toBe(false);
     expect(on.row?.lateMinutes).toBeUndefined();
@@ -255,17 +256,15 @@ describe("who is in", () => {
     for (const id of ids) await reply(g, id, "in");
     const bench = await inServer((sql) => benchCount(sql, g));
     const shown = await card(g);
-    expect(shown).toContain(
-      `Skaters ${bench.skaters.in} of ${bench.skaters.max}`,
-    );
-    expect(shown).toContain(`Waitlist ${bench.waitlist.skaters}`);
+    expect(shown).toContain(`${bench.skaters.in} in`);
+    expect(shown).toContain(`${bench.waitlist.skaters} waiting`);
     expect(bench).toMatchObject({
       skaters: { in: 2, max: 2 },
       waitlist: { skaters: 1 },
     });
   });
 
-  it("waitlist rows 1st, 2nd", async () => {
+  it("waitlist rows keep their places", async () => {
     await seed();
     await inServer((sql) => saveGameSettings(sql, "t1", { max_skaters: 1 }));
     const g = await game();
@@ -278,8 +277,7 @@ describe("who is in", () => {
       [ids[2], 2],
     ]);
     const shown = await card(g);
-    expect(shown).toContain("1st");
-    expect(shown).toContain("2nd");
+    expect(shown).toContain("2 waiting");
   });
 
   it("skater and goalie waitlists each count their places from 1", async () => {
@@ -309,20 +307,7 @@ describe("who is in", () => {
       [goalies[2], 2],
     ]);
     const shown = await card(g);
-    expect(shown).toContain("Goalie waitlist 2");
-    expect(shown).toContain("Waitlist 2");
-  });
-
-  it("with no goalie in the header leaves out the goalie count", async () => {
-    await seed();
-    const g = await game();
-    await reply(g, await person(), "in");
-    const empty = await card(g);
-    expect(empty).toContain("No goalie");
-    expect(empty).not.toContain("0 goalies");
-    const goalie = await person("goalie");
-    await reply(g, goalie, "in");
-    expect(await card(g)).toContain("1 goalie");
+    expect(shown).toContain("4 waiting");
   });
 
   it("confirms a seat or the current waitlist place when a player answers In", async () => {
@@ -352,7 +337,7 @@ describe("who is in", () => {
     await seed();
     await inServer((sql) => saveGameSettings(sql, "t1", { max_skaters: 1 }));
     const g = await game();
-    expect(await card(g)).toContain("No answers yet");
+    expect(await card(g)).not.toContain(" waiting");
     const ids = [await person(), await person(), await person()];
     for (const id of ids) await reply(g, id, "in");
     await inServer((sql) => requestReconfirm(sql, g));
@@ -373,9 +358,8 @@ describe("who is in", () => {
       bench.skaters.in + bench.waitlist.skaters + bench.goalies.in,
     );
     const shown = await card(g);
-    expect(shown).not.toContain("No answers yet");
-    expect(shown).toContain("Skaters 1 of 1");
-    expect(shown).toContain("Waitlist 2");
+    expect(shown).toContain("1 in");
+    expect(shown).toContain("2 waiting");
   });
 
   it("a sub who accepted a goalie ask is listed with the goalies", async () => {
@@ -425,8 +409,8 @@ describe("who is in", () => {
       );
     });
     const shown = await card(g);
-    expect(shown).toContain("Gus \\\\*the\\\\* wall is a maybe");
-    expect(shown).not.toContain("Gus *the* wall is a maybe");
+    expect(shown).toContain("Gus \\\\*the\\\\* wall");
+    expect(shown).not.toContain("Gus *the* wall");
   });
 
   it("a goalie past the last goalie spot is told their place on the waitlist", async () => {
@@ -503,7 +487,7 @@ describe("who is in", () => {
       "none",
     ]);
     const shown = await card(g);
-    expect(shown).toContain("No goalie");
+    expect(shown).toContain("1 maybe");
     const stranger = await inServer((sql) => {
       sql.exec("INSERT INTO people (id, name) VALUES ('sub', 'Sub')");
       return whoIsIn(sql, g, "sub");

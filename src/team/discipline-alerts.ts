@@ -75,11 +75,12 @@ import {
   list,
   name,
   press,
+  rowsOfFour,
   sentence,
   stubs,
 } from "../discord/parts";
 import { says } from "../discord/refusals";
-import { escapeMarkdown, richMessage } from "../discord-layout";
+import { escapeMarkdown } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -125,7 +126,6 @@ const DAY = 86400;
 /** The appeal reminder goes at noon, two days before the deadline. */
 const APPEAL_LEAD_DAYS = 2;
 const RECENT = 7 * DAY;
-const GREY = 0x747f8d;
 
 /** A calendar date as one instant, at noon in the server's zone. */
 const noon = (date: string, zone: string) =>
@@ -895,7 +895,13 @@ const warningOf = (core: Core, alert: { detail: string }) => {
 };
 
 const confirmed = (title: string, dm: boolean, lines: string[] = []) =>
-  privateMessage(richMessage(title, lines, refusalRows(dm), [], GREY));
+  privateMessage(
+    sentence({
+      say: title,
+      note: lines.join("\n") || undefined,
+      more: rowsOfFour(refusalRows(dm)),
+    }),
+  );
 
 /** Add suspension, Dismiss and Appeal sent on a discipline alert (`tm:alert:<ref>:<action>`), for the team's Captains and Alternates. */
 export const disciplineAlert: TeamHandler = (context) => {
@@ -921,16 +927,16 @@ export const disciplineAlert: TeamHandler = (context) => {
       key: string;
     };
     return privateMessage(
-      richMessage(
-        DISC_WARNING_CHANGED_HERE,
-        [
+      sentence({
+        say: DISC_WARNING_CHANGED_HERE,
+        note: [
           detail.title,
           ...detail.lines,
           ...penaltiesOf(sql, warning.basis).map((p) =>
             escapeMarkdown(p.infraction),
           ),
-        ],
-        [
+        ].join("\n"),
+        more: rowsOfFour([
           {
             type: 1,
             components: disciplineRows(
@@ -940,10 +946,8 @@ export const disciplineAlert: TeamHandler = (context) => {
               warning.version,
             ),
           },
-        ],
-        [],
-        GREY,
-      ),
+        ]),
+      }),
     );
   };
   const closed = () =>

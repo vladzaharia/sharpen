@@ -438,7 +438,7 @@ const failures = new Map([
   ],
   [
     "too_long",
-    "This rink’s film is too large for a session this long. The limit is 35 minutes.",
+    "This rink’s film is too large for a session this long. Choose a shorter session.",
   ],
   // The job never started.
   ["expired", "Analysis time ran out."],
@@ -458,6 +458,7 @@ const publicFailures = new Set([
   unfinished(true),
   unfinished(false),
   // As stored before.
+  "This rink’s film is too large for a session this long. The limit is 35 minutes.",
   "This rink’s film is too large for a session this long. Choose 35 minutes or less.",
 ]);
 
