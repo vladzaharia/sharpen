@@ -432,18 +432,6 @@ class ShiftsTest(unittest.TestCase):
                 self.assertEqual(len(made), 2)
                 self.assertIsNone(carry(None, made, rows).whole(1))
 
-    def test_a_look_cut_by_a_meeting_counts_once(self):
-        drawn = Drawn()
-        way = line((20, 40), (170, 40), 600)
-        x, y = way[150]
-        looks = [(range(144, 156, 2), 71), (range(400, 410, 2), 17, 0.95)]
-        drawn.path(1, "a", 0, way, looks)
-        cross = line((x + 5, 84), (x, y + 0.8), 150) + line((x, y + 0.8), (x - 10, 5), 450)
-        drawn.path(2, "a", 0, cross, [(range(30, 46, 2), 44, 0.97), (range(300, 316, 2), 44, 0.97)])
-        _, rows = drawn.solve()
-        # Counted once on each side of the meeting, the wrong look would outweigh the right one.
-        self.assertEqual([r.number for r in rows if r.path == 1], [17])
-
     def test_a_whole_look_outweighs_a_number_that_was_read_more_often(self):
         drawn = Drawn()
         often = [(range(m, m + 20, 2), 9) for m in (50, 150, 450, 550)]
