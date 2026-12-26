@@ -445,11 +445,13 @@ describe("discipline through the routes", () => {
       );
       evaluatePerson(sql, target, now);
     });
-    const read = async () => {
-      const view = (await call(boss, "/api/team/discipline?team=t1")).body as {
+    const list = async () =>
+      (await call(boss, "/api/team/discipline?team=t1")).body as {
         warnings: { id: string; version: number }[];
         dismissed: { id: string; version: number; by: string | null }[];
       };
+    const read = async () => {
+      const view = await list();
       const overview = (await call(boss, "/api/team/overview?")).body as {
         likelySuspensions: number;
       };
@@ -461,12 +463,11 @@ describe("discipline through the routes", () => {
         counts: [overview.likelySuspensions, players.players.length],
       };
     };
-    const before = await read();
-    const [warning] = before.warnings;
+    const [warning] = (await list()).warnings;
     if (!warning) throw new Error("No warning");
     return {
+      list,
       read,
-      before,
       dismiss: {
         action: "warning-dismiss",
         id: warning.id,
@@ -494,9 +495,9 @@ describe("discipline through the routes", () => {
     });
   });
 
-  it("takes a dismissed suspension off every list", async () => {
-    const { before, read, dismiss } = await likely();
-    expect(before.counts).toEqual([1, 1]);
+  it("takes a dismissed suspension off every list and brings it back", async () => {
+    const { read, dismiss } = await likely();
+    expect((await read()).counts).toEqual([1, 1]);
     expect(
       (await post(boss, { ...dismiss, reason: "sheet-wrong" })).status,
     ).toBe(200);
@@ -506,19 +507,23 @@ describe("discipline through the routes", () => {
     expect(after.dismissed).toMatchObject([
       { id: dismiss.id, by: boss.name, reason: "sheet-wrong" },
     ]);
-  });
-
-  it("brings a dismissed suspension back, and it can be dismissed again", async () => {
-    const { read, dismiss } = await likely();
-    expect((await post(boss, dismiss)).status).toBe(200);
     const restored = await post(boss, {
       action: "warning-restore",
       id: dismiss.id,
-      expectedVersion: (await read()).dismissed[0]?.version,
+      expectedVersion: after.dismissed[0]?.version,
     });
     expect(restored.status).toBe(200);
-    const back = await read();
-    expect(back.counts).toEqual([1, 1]);
+    expect((await read()).counts).toEqual([1, 1]);
+  });
+
+  it("keeps both changes in the team's history and dismisses a returned suspension again", async () => {
+    const { list, dismiss } = await likely();
+    await post(boss, { ...dismiss, reason: "sheet-wrong" });
+    await post(boss, {
+      action: "warning-restore",
+      id: dismiss.id,
+      expectedVersion: (await list()).dismissed[0]?.version,
+    });
     const team = (await call(boss, "/api/team/team?id=t1")).body as {
       history: { what: string }[];
     };
@@ -528,7 +533,7 @@ describe("discipline through the routes", () => {
     ]);
     const again = await post(owner, {
       ...dismiss,
-      expectedVersion: back.warnings[0]?.version,
+      expectedVersion: (await list()).warnings[0]?.version,
     });
     expect(again.status).toBe(200);
   });

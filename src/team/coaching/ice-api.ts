@@ -4,7 +4,8 @@ import { isMetric, type Metric, topics } from "./topics";
 import type { RunStatus } from "./video-api";
 
 // Omit identities from the shared list. A player can only associate their own
-// account with one unclaimed print from this particular recording.
+// account with one unclaimed print from this particular recording. A Captain or
+// Alternate says whose a print is, so only they learn who has it.
 export type IcePrint = {
   number: number;
   color: number;
@@ -12,6 +13,10 @@ export type IcePrint = {
   more?: number[];
   mine?: "auto" | "manual";
   taken?: true;
+  /** For a Captain or Alternate: the person who has it. */
+  wearer?: string;
+  /** With `wearer`: their figures stay closed until a Captain or Alternate names them. */
+  unsure?: true;
 };
 
 export type IcePattern = {
@@ -52,6 +57,8 @@ export type IceSession = IceEvent & {
   paid?: Payer;
   replay?: string;
   version?: string;
+  /** The version for a Captain or Alternate who says whose a print is, also while their own match is disputed. */
+  assign?: string;
   prints?: IcePrint[];
   reviewed?: number;
   reviewedSeconds?: number;
@@ -91,6 +98,15 @@ export type IceAction =
       version: string;
       number: number;
       color: number;
+    }
+  // A Captain or Alternate says who wore it, or `null` for nobody.
+  | {
+      action: "assign";
+      sessionId: string;
+      version: string;
+      number: number;
+      color: number;
+      person: string | null;
     };
 
 export function iceHighlights(event: IceSession) {

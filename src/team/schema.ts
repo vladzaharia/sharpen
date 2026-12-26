@@ -4,8 +4,9 @@ import { initCredits } from "../credits/ledger";
 import { handoverSchema } from "./captain/handover-store";
 import { initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
-import { initForgotten } from "./coaching/forgotten";
+import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
+import { initNumbers } from "./coaching/record/numbers";
 import {
   chartNumber,
   legacyScrimmageEligible,
@@ -2506,6 +2507,14 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0102-review-messages",
     run(sql) {
       initReviewMessages(sql);
+    },
+  },
+  {
+    // Which path of a film wore which number, and marks that last as long as the game.
+    name: "team-0103-film-numbers",
+    run(sql) {
+      marksOfGames(sql);
+      initNumbers(sql);
     },
   },
 ];

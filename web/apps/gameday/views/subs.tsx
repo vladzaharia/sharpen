@@ -90,6 +90,8 @@ export default function Subs({
     game?.id ?? null,
     game !== undefined || !!home.error,
   );
+  // The list never asks while the game it waits for has no signal to come by.
+  const stopped = !home.data && home.isPaused;
   const { subs: queue } = useRallyQueues();
   const [moved, setMoved] = useState<string | null>(null);
   const [heard, setHeard] = useState("");
@@ -200,11 +202,11 @@ export default function Subs({
       <div className="rally-subs">{children}</div>
     </Task>
   );
-  if (!read.data && (read.error || read.isPaused))
+  if (!read.data && (read.error || read.isPaused || stopped))
     return page(
       <Failure
         error={readFailure(read.error, online, "Couldn’t load subs")}
-        retry={() => void read.refetch()}
+        retry={() => void (stopped ? home : read).refetch()}
       />,
     );
   if (!read.data) return page(<Pending />);

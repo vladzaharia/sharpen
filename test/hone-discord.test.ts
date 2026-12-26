@@ -663,81 +663,92 @@ describe("Private training in Discord", () => {
 
 describe("Practice sessions in Discord", () => {
   const menu = "Practice sessions";
-  it("previews and saves all sessions with their exact timing, drills and signed Stride links on base training", async () => {
-    await seed();
-    await db((sql) => {
-      sql.exec("INSERT INTO server_hone(id,enabled) VALUES(1,0)");
-    });
-    const profile = await handle(
-      interaction({ member: me, data: { name: "profile" } }),
-    );
-    const next = await click(profile.id("Next"));
-    let page = await sessionsFrom(await click(next.id("Training")));
-    const options = [menu, "More sessions"].flatMap(
-      (m) => page.control(m).options ?? [],
-    );
-    expect(options).toHaveLength(34);
-    expect(options.map((o) => o.label)).toEqual(
-      quickSessions.map((s) => s.title),
-    );
-    for (const [
-      i,
-      { title, drills, setup, work, rating },
-    ] of quickSessions.entries()) {
-      const { people, goalie, minutes } = setup;
-      const group = `${people}${goalie ? "g" : "s"}`;
-      expect(options[i]?.description).toBe(
-        `${minutes} minutes, ${groupLabel(people, goalie)}, ${goalie ? `${goalieSessionPace(drills)}, ` : ""}${ratingText(rating)}`,
-      );
-      const detail = await choose(
-        await sessionsFrom(page),
-        i < 25 ? menu : "More sessions",
-        me,
-        String(i),
-      );
-      expect(detail.text).toContain(title);
-      expect(detail.text).toContain(ratingText(rating));
-      expect(detail.text).toContain("Warm-up and resets, 4 minutes");
-      expect(minutes).toBe(work + 4);
-      const url = detail.url("Open in app");
-      expect(internalPath(url)).toBe("/apps/player/hone");
-      expect(url.searchParams.get("section")).toBe("sessions");
-      expect(url.searchParams.get("detail")).toBe(String(i));
-      expect(url.searchParams.get("team")).toBe(team);
-      expect(url.searchParams.get("guild")).toBe(guildId);
-      expect(url.searchParams.has("sig")).toBe(true);
-      expect(
-        detail.control("View a drill").options?.map((o) => o.value),
-      ).toEqual(drills.map((d) => `${d}.${group}`));
-      for (const [n, d] of drills.entries()) {
-        const x = activity(d, people, goalie);
-        expect(detail.text).toContain(
-          `${n + 1}. ${x.title}, ${counted(x.minutes, "minute")}`,
-        );
-        const drill = await choose(detail, "View a drill", me, `${d}.${group}`);
-        expect(drill.text).toContain(x.title);
-        expect(drill.url("Open it").searchParams.get("detail")).toBe(group);
-        const watch = await choose(drill, "More on this drill", me, "watch");
-        expect(watch.text).toMatch(/\[Technique video\]\(\S+[?&]t=\d+s/);
-        expect(drill.has("Back")).toBe(true);
-      }
-      page = await click(detail.id("Use this plan"));
-      if (i > 0) {
-        expect(page.text).toContain("Replace your plan?");
-        expect((await state()).revision).toBe(i);
-        page = await click(page.id("Replace it"));
-      }
-      expect(page.has("Start")).toBe(true);
-      expect(page.has("Share the plan")).toBe(true);
-      expect(await state()).toMatchObject({
-        revision: i + 1,
-        plan: { ...setup, drills, participants: [] },
-        log: [],
-        shared: [],
+  it.each([
+    [0, 12],
+    [12, 24],
+    [24, 34],
+  ])(
+    "previews and saves sessions %i to %i with their exact timing, drills and signed Stride links on base training",
+    async (from, to) => {
+      await seed();
+      await db((sql) => {
+        sql.exec("INSERT INTO server_hone(id,enabled) VALUES(1,0)");
       });
-    }
-    expect(outbound).not.toHaveBeenCalled();
-  });
+      const profile = await handle(
+        interaction({ member: me, data: { name: "profile" } }),
+      );
+      const next = await click(profile.id("Next"));
+      let page = await sessionsFrom(await click(next.id("Training")));
+      const options = [menu, "More sessions"].flatMap(
+        (m) => page.control(m).options ?? [],
+      );
+      expect(options).toHaveLength(34);
+      expect(options.map((o) => o.label)).toEqual(
+        quickSessions.map((s) => s.title),
+      );
+      for (const [i, { title, drills, setup, work, rating }] of [
+        ...quickSessions.entries(),
+      ].slice(from, to)) {
+        const { people, goalie, minutes } = setup;
+        const group = `${people}${goalie ? "g" : "s"}`;
+        expect(options[i]?.description).toBe(
+          `${minutes} minutes, ${groupLabel(people, goalie)}, ${goalie ? `${goalieSessionPace(drills)}, ` : ""}${ratingText(rating)}`,
+        );
+        const detail = await choose(
+          await sessionsFrom(page),
+          i < 25 ? menu : "More sessions",
+          me,
+          String(i),
+        );
+        expect(detail.text).toContain(title);
+        expect(detail.text).toContain(ratingText(rating));
+        expect(detail.text).toContain("Warm-up and resets, 4 minutes");
+        expect(minutes).toBe(work + 4);
+        const url = detail.url("Open in app");
+        expect(internalPath(url)).toBe("/apps/player/hone");
+        expect(url.searchParams.get("section")).toBe("sessions");
+        expect(url.searchParams.get("detail")).toBe(String(i));
+        expect(url.searchParams.get("team")).toBe(team);
+        expect(url.searchParams.get("guild")).toBe(guildId);
+        expect(url.searchParams.has("sig")).toBe(true);
+        expect(
+          detail.control("View a drill").options?.map((o) => o.value),
+        ).toEqual(drills.map((d) => `${d}.${group}`));
+        for (const [n, d] of drills.entries()) {
+          const x = activity(d, people, goalie);
+          expect(detail.text).toContain(
+            `${n + 1}. ${x.title}, ${counted(x.minutes, "minute")}`,
+          );
+          const drill = await choose(
+            detail,
+            "View a drill",
+            me,
+            `${d}.${group}`,
+          );
+          expect(drill.text).toContain(x.title);
+          expect(drill.url("Open it").searchParams.get("detail")).toBe(group);
+          const watch = await choose(drill, "More on this drill", me, "watch");
+          expect(watch.text).toMatch(/\[Technique video\]\(\S+[?&]t=\d+s/);
+          expect(drill.has("Back")).toBe(true);
+        }
+        page = await click(detail.id("Use this plan"));
+        if (i > from) {
+          expect(page.text).toContain("Replace your plan?");
+          expect((await state()).revision).toBe(i - from);
+          page = await click(page.id("Replace it"));
+        }
+        expect(page.has("Start")).toBe(true);
+        expect(page.has("Share the plan")).toBe(true);
+        expect(await state()).toMatchObject({
+          revision: i - from + 1,
+          plan: { ...setup, drills, participants: [] },
+          log: [],
+          shared: [],
+        });
+      }
+      expect(outbound).not.toHaveBeenCalled();
+    },
+  );
   it("guards both steps of replacement, preserves shares and logs a session only once", async () => {
     await seed();
     const hub = await sessionsFrom(await click(personal));

@@ -830,6 +830,11 @@ async function checkSaved() {
 /** Even a single alternative requires a choice when the link names a different server. */
 /** My profile and Register are Home's own page, on Home's host: what can be changed stands
  * beside it from 1100 px and under it below. The account stays a side of Home. */
+/** Named, because taking it away by address alone takes the mocks with it. */
+function noSignal(route) {
+  return route.abort("internetdisconnected");
+}
+
 async function checkHomeSide(size, viewport) {
   const context = await browser.newContext({
     viewport,
@@ -964,15 +969,16 @@ async function checkHomeSide(size, viewport) {
   await page.waitForLoadState("networkidle");
   await context.setOffline(true);
   // A routed request is still answered offline, so the signal is cut there too.
-  await page.route(`${origin}/api/**`, (route) =>
-    route.abort("internetdisconnected"),
-  );
+  await page.route(`${origin}/api/**`, noSignal);
   await headerLink(page, "My profile").click();
   await page.getByRole("alert").waitFor();
   assert.equal(await rows.count(), 0);
   assert.equal(await name.count(), 0);
+  // With the signal back the side reads itself again.
+  await page.unroute(`${origin}/api/**`, noSignal);
   await context.setOffline(false);
-  await page.unroute(`${origin}/api/**`);
+  await rows.first().waitFor();
+  await page.waitForLoadState("networkidle");
 
   // Without the team module the same page shows what the club keeps.
   await mockPlayer(page, origin, {
@@ -1164,13 +1170,13 @@ async function checkHomeSide(size, viewport) {
   await headerLink(page, "Account").focus();
   await page.waitForLoadState("networkidle");
   await context.setOffline(true);
-  await page.route(`${origin}/api/**`, (route) =>
-    route.abort("internetdisconnected"),
-  );
+  await page.route(`${origin}/api/**`, noSignal);
   await headerLink(page, "Account").click();
   await account.getByRole("alert").waitFor();
+  await page.unroute(`${origin}/api/**`, noSignal);
   await context.setOffline(false);
-  await page.unroute(`${origin}/api/**`);
+  await account.getByRole("alert").waitFor({ state: "detached" });
+  await page.waitForLoadState("networkidle");
 
   // With no server the profile's name is dropped, and the account still opens.
   await mockPlayer(page, origin, { apps: [] });

@@ -13,10 +13,10 @@ from unittest.mock import patch
 import cv2 as cv
 import numpy as np
 from vision import VisionError, process
-from vision.detection import Detector, Player
+from vision.detection import Box, Detector, Player
 from vision.jersey import palette
 from vision.media import Image, Record, decode, probe
-from vision.panorama import players, project
+from vision.panorama import Top, players, project
 from vision.tracking import Tracker
 from vision.shape import Shape
 
@@ -263,7 +263,7 @@ class PanoramaTests(unittest.TestCase):
         self.assertEqual(person.box, project((x, y, 96, 170), (3840, 1920), (1280, 640)))
         self.assertEqual((person.number, person.side), ("37", "home"))
 
-    def test_ice_support_follows_the_scene_and_unclear_bodies_are_withheld(self) -> None:
+    def test_ice_support_follows_the_scene_and_touching_bodies_both_stay(self) -> None:
         image = np.full((960, 1920, 3), 40, np.uint8)
         image[420:, 32:-32] = 232
         image[510:620, 430:550] = 40
@@ -274,16 +274,55 @@ class PanoramaTests(unittest.TestCase):
             (470, 240, 42, 88),  # No support below the feet.
             (90, 140, 16, 16),  # Too small.
             (300, 250, 60, 130),
-            (320, 255, 65, 120),  # Occlusion.
+            (320, 255, 65, 120),  # Somebody right beside them.
             (490, 654, 32, 78),  # Cut off at the bottom.
         ]
         detector = Detector()
         view: Image = np.asarray(cv.resize(image, (1280, 640)), dtype=np.uint8)
         with patch.object(detector, "boxes", side_effect=[candidates, [], []]):
-            (person,) = players(detector, image, view, None)
-        self.assertEqual(person.pano_box, (132, 904, 60, 124))
+            found = players(detector, image, view, None)
+        self.assertEqual(
+            [p.pano_box for p in found],
+            [(640, 990, 130, 240), (600, 980, 120, 260), (132, 904, 60, 124)],
+        )
         image.fill(32)
         self.assertFalse(players(detector, image, image, None))
+
+    def test_the_views_leave_out_a_roof_and_nothing_else(self) -> None:
+        detector = Detector()
+
+        def top(image: Image, film: Top | None = None) -> int:
+            heights: list[int] = []
+
+            def observe(patch: Image) -> list[Box]:
+                heights.append(patch.shape[0])
+                return []
+
+            view = np.asarray(cv.resize(image, (1280, 640), interpolation=cv.INTER_AREA))
+            with patch.object(detector, "boxes", side_effect=observe):
+                players(detector, image, view, None, film)
+            self.assertEqual(len(set(heights)), 1)
+            return image.shape[0] - heights[0]
+
+        rink = np.full((1920, 3840, 3), 45, np.uint8)
+        rink[600:] = 225
+        self.assertEqual(top(rink), 360)
+        # A light roof that comes down to the ice at one side, with stands between.
+        roof = rink.copy()
+        roof[:400] = 225
+        roof[400:600, :900] = 225
+        self.assertAlmostEqual(top(roof), 360, delta=12)
+        # A dark band in the ice is no roof: skaters at the far boards stay in view.
+        band = rink.copy()
+        band[1000:1060, 600:3000] = 45
+        self.assertEqual(top(band), 360)
+        # Ice from edge to edge has no neck.
+        flat = np.full_like(rink, 225)
+        self.assertEqual(top(flat), 0)
+        # A film settles it once, and one odd look neither decides it nor moves it.
+        film = Top()
+        self.assertEqual([top(rink if i else flat, film) for i in range(25)], [0] * 24 + [360])
+        self.assertEqual([top(look, film) for look in (flat, rink)], [360, 360])
 
     def test_one_wide_detection_cannot_inherit_either_nearby_track(self) -> None:
         def unknown(x: int, width: int) -> Player:

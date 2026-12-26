@@ -33,6 +33,9 @@ function coverageSummary({
 }: VideoJob) {
   if (!coverage) return null;
   const observations = plural(seen, "observation");
+  const upTo = coverage.cut !== undefined && (
+    <span>Film seen up to {clock(coverage.cut)}</span>
+  );
   if (additionalReviews !== undefined)
     return (
       <span>
@@ -41,10 +44,13 @@ function coverageSummary({
     );
   if (!coverage.screening)
     return (
-      <span>
-        {clock(coverage.seconds)} sampled · {plural(clips, "clip")} ·{" "}
-        {observations}
-      </span>
+      <>
+        <span>
+          {clock(coverage.seconds)} sampled · {plural(clips, "clip")} ·{" "}
+          {observations}
+        </span>
+        {upTo}
+      </>
     );
   const { frames, reviewed, reviewedSeconds } = coverage.screening;
   const span = coverage.seconds;
@@ -63,6 +69,7 @@ function coverageSummary({
         {reviewed > 0 && ` (${sampleTime(reviewedSeconds * 1000)})`} ·{" "}
         {observations}
       </span>
+      {upTo}
     </>
   );
 }

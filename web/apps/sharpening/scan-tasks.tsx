@@ -315,8 +315,8 @@ export function FindTask({
             maxLength={100}
           />
         </form>
-        {q && found.isPending && <Pending />}
-        {found.error && (
+        {q && found.isPending && !found.isPaused && <Pending />}
+        {(found.error || (!found.data && found.isPaused)) && (
           <Failure
             error={new Error("Couldn’t load players")}
             retry={() => void found.refetch()}

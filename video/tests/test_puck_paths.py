@@ -159,12 +159,13 @@ class PuckPaths(unittest.TestCase):
 
     def test_exact_cadence_limits_including_zero_and_near_thirty_fps(self) -> None:
         self.index, self.sources = mapped((0, 2)), [1]
-        for step in (197_999, 198_000, 200_200, 202_000, 202_001):
+        allowed = (198_000, 200_200, 202_000, 264_667, 266_933, 268_667)
+        for step in (197_999, 202_001, 233_567, 264_666, 268_668, *allowed):
             with self.subTest(step=step):
                 row = transit(source=1, step=step)
                 self.frames = observations(row)
                 paths = self.export([row])
-                self.assertEqual(bool(paths), 198_000 <= step <= 202_000)
+                self.assertEqual(bool(paths), step in allowed)
                 if paths:
                     self.assertEqual([p[0] for p in paths[0]], [i * step for i in range(5)])
 
@@ -303,6 +304,7 @@ class Publication(unittest.TestCase):
             options: Record,
             *,
             observe: Observer | None = None,
+            ended: object = None,
         ) -> Record:
             snapshots.append(status(server))
             if observe:

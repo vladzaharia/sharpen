@@ -7,6 +7,8 @@ from functools import partial
 from pathlib import Path
 from time import monotonic
 
+from vision import times
+
 from .contract import Record, ReviewError, Scope, settings, topics
 from .evidence import batch_scope, candidates, consensus, repeated, tracks
 from .frames import eligible, frames
@@ -106,13 +108,14 @@ def review(
                     offered = reviewed + 1 + len(rest - seen)
                     break
                 raise ReviewError("timeout")
-            answers = meters.ask(
-                question,
-                options,
-                transport,
-                partial(_remaining, until),
-                partial(_candidate, scope, registry, clip["angle"], len(question.frames)),
-            )
+            with times.span("play"):
+                answers = meters.ask(
+                    question,
+                    options,
+                    transport,
+                    partial(_remaining, until),
+                    partial(_candidate, scope, registry, clip["angle"], len(question.frames)),
+                )
             reviewed += 1
             if options.get("measureReview") is True:
                 measurements.append((clip["id"], len(question.frames)))

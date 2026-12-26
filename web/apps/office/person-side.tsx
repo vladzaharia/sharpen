@@ -136,6 +136,9 @@ export function PersonSide({ rest, onClose }: SideProps) {
   const gone =
     elsewhere.error instanceof ApiError && elsewhere.error.status === 404;
   const failed = roster.error ?? elsewhere.error;
+  const paused = [roster, elsewhere].some(
+    (read) => !read.data && read.isPaused,
+  );
   const known = elsewhere.data?.person;
   return (
     <OfficePane
@@ -145,12 +148,12 @@ export function PersonSide({ rest, onClose }: SideProps) {
       {/* A refused record is said here too: a name alone would be an empty side. */}
       {gone ? (
         <EmptyPage sign={<Sign of="members" />} />
-      ) : failed ? (
+      ) : failed || paused ? (
         <FailedRead
           what="this person"
           error={failed}
           retry={() => {
-            void roster.refetch();
+            if (manager) void roster.refetch();
             void elsewhere.refetch();
           }}
         />

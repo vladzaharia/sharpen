@@ -8,7 +8,9 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from . import garment, panorama, sweater
+import numpy as np
+
+from . import garment, joins, numbers, panorama, roles, sweater
 from .contacts import Contact
 from .crossings import link
 from .detection import Box, Player
@@ -117,6 +119,7 @@ def _marks(path: Track) -> list[_Mark]:
                 p.vote.stamp
                 if shirt and p.vote and path.reads.get(p.tick) == p.vote.key == shirt
                 else None,
+                i + 1 == len(points),
             )
         )
     return out
@@ -275,6 +278,13 @@ class Segment:
     cloth: list[tuple[ContactPoint, Image]] = field(default_factory=list)
     pending: list[_Overlay] = field(default_factory=list)
     confirmed: set[int] = field(default_factory=set)
+    shown: dict[int, int] = field(default_factory=dict)
+    # Every path that stopped, and the last looks whose paths may still have.
+    ends: list[joins.End] = field(default_factory=list)
+    names: dict[ContactPoint, tuple[int, float, _Return]] = field(default_factory=dict)
+    reads: dict[int, list[tuple[float, int]]] = field(default_factory=dict)
+    numbers: dict[int, list[tuple[float, int, float]]] = field(default_factory=dict)
+    settle: Callable[[], None] | None = None  # Reads that still wait are done first.
 
     def _shades(self) -> None:
         # A five-second local ice baseline with no state across cuts.
@@ -332,15 +342,34 @@ class Segment:
             for spot in sample.row:
                 if spot[0] not in self.confirmed:
                     spot[7] = -1
+                spot[0] = self.shown.get(spot[0], spot[0])
             self.observe(self.index, sample.at, sample.row, sample.cut)
         del self.pending[:stop]
         keep = {r.serial for r in self.waiting.values()}
         keep.update(spot[0] for sample in self.pending for spot in sample.row)
         self.confirmed.intersection_update(keep)
+        self.shown = {k: v for k, v in self.shown.items() if k in keep}
+
+    def _open(self, p: ContactPoint) -> tuple[_Return, list[int]] | None:
+        # The end of a path shown by the block before, while it is still held back.
+        # Only a block that sees past the seam may be sure who goes on from there.
+        # An end that already went on elsewhere stays with what both blocks agreed.
+        if p in self.names:
+            _, at, prior = self.names[p]
+            for sample in self.pending:
+                for spot in sample.row if sample.at == at else ():
+                    if spot[0] == prior.serial and not spot[6]:
+                        return prior, spot
+        return None
 
     def _flush(self, stop: int, *, final: bool = False) -> None:
+        if self.settle:
+            self.settle()
         self._shades()
-        by_tick = _screen_paths([r.points for r in self.frames])
+        rows = [r.points for r in self.frames]
+        by_tick = _screen_paths(rows)
+        found = joins.extend(by_tick, rows, self.size[0])
+        joined = {j.after.point for j in found if j.outcome == "sure"}
         for frame in self.frames[self.first : stop]:
             row = []
             proof: dict[int, int] = {}
@@ -351,6 +380,10 @@ class Segment:
             for m in marks:
                 p = m.point
                 prior = self.waiting.pop(p, None)
+                late = None
+                if prior is None and p in joined and m.previous:
+                    late = self._open(m.previous)
+                    prior = late[0] if late else None
                 back = 0
                 key = m.shirt
                 color = m.color
@@ -361,18 +394,33 @@ class Segment:
                     and (not prior.key or not key or prior.key == key)
                 ):
                     back = p.tick - prior.source.tick
+                    if late:
+                        late[1][6] = back
                     serial = prior.serial
                     key = prior.key or key
                     color = prior.color or color
+                    if p in joined:
+                        # A join keeps the marker. It never lets one side's
+                        # reading confirm or number the other.
+                        self.serial += 1
+                        self.shown[self.serial] = self.shown.get(serial, serial)
+                        serial = self.serial
                 else:
                     self.serial += 1
                     serial = self.serial
                 ahead = 0
+                shown = _Return(p, serial, key, color)
                 if m.following:
                     ahead = m.following.tick - p.tick
-                    self.waiting[m.following] = _Return(p, serial, key, color)
+                    self.waiting[m.following] = shown
                 if m.shirt and m.proof is not None and m.quality == 2:
                     proof[serial] = m.proof
+                path = self.shown.get(serial, serial)
+                self.names[p] = path, frame.at, shown
+                if p.vote:
+                    self.reads.setdefault(path, []).append((frame.at, p.vote.key[0]))
+                if p.number:
+                    self.numbers.setdefault(path, []).append((frame.at, *p.number))
                 box = panorama.project(p.box, self.size)
                 row.append(
                     [
@@ -383,6 +431,7 @@ class Segment:
                         m.shirt[0] if m.shirt else -1,
                         m.quality,
                         m.color,
+                        p.hint,
                     ]
                 )
             # Only the next measured return can consume an outstanding link.
@@ -391,14 +440,63 @@ class Segment:
                     p: v for p, v in self.waiting.items() if p.tick > points[0].tick
                 }
             self.pending.append(_Overlay(frame.at, frame.cut, row, proof))
+        self._close(by_tick, found, self.frames[:stop], final)
         self._publish(final)
+
+    def _close(
+        self,
+        by_tick: dict[int, list[_Mark]],
+        found: list[joins.Join],
+        frames: list[_Row],
+        final: bool,
+    ) -> None:
+        # Somebody may go on from the last looks of a block in the next one, so
+        # those paths wait for it. The end of the film ends them all.
+        looks = {r.points[0].tick: r.points for r in self.frames if r.points}
+        # Looks at an empty rink count too. They have no box to tell their number.
+        latest = max((r.points[0].tick - i for i, r in enumerate(frames) if r.points), default=0)
+        latest += len(frames) - 1
+        marks = {m.point: m for row in by_tick.values() for m in row}
+        on: dict[ContactPoint, list[joins.Join]] = {}
+        for join in found:
+            # A sure one that was not made, at the seam of two blocks, is still named.
+            if join.after.point in self.names and join.chance:
+                on.setdefault(join.before.point, []).append(join)
+        for p in {path: p for p, (path, *_) in self.names.items()}.values():
+            if latest - p.tick < MAX_STEPS and not final:
+                continue
+            path, at, _ = self.names[p]
+            mark = marks.get(p)
+            if p.tick == latest:
+                why = "film"
+            else:
+                why = (
+                    joins.reason(mark, looks.get(p.tick + 1, []), self.size[0]) if mark else "lost"
+                )
+            links = [
+                joins.Link(path, self.names[j.after.point][0], min(j.chance, 99), j.by)
+                for j in sorted(on.get(p, ()), key=lambda j: -j.chance)
+            ]
+            self.ends.append(
+                joins.End(
+                    path,
+                    at,
+                    why,
+                    tuple(links),
+                    tuple(self.reads.pop(path, ())),
+                    tuple(self.numbers.pop(path, ())),
+                )
+            )
+        self.names = {p: n for p, n in self.names.items() if latest - p.tick < MAX_STEPS}
 
     def finish(self) -> None:
         if self.frames:
             self._flush(len(self.frames), final=True)
             self.confirmed.clear()
+            self.shown.clear()
             self.frames.clear()
             self.waiting.clear()
+            self.names.clear()
             self.first = 0
 
 
@@ -427,6 +525,11 @@ class ReplayTracker:
         self.last: list[ContactPoint] = []
         self.at = 0.0
         self.reader: Reader | None = None
+        self.numbers = numbers.reader()
+        self.pace = numbers.Pace()
+        self.beyond: list[Box] = []  # Cut off by the lower edge, yet in front of others.
+        if self.numbers:
+            self.segment.settle = self.numbers.flush
         try:
             self.reader = Reader(MODEL_SHA256)
         except ValueError:
@@ -460,13 +563,34 @@ class ReplayTracker:
                 guesses = self.reader.predict(native, boxes)
             except ValueError:
                 self.reader = None
+        kinds = [c.kind for c in contacts if c.kind is not None]
+        hints = roles.hint(
+            native,
+            np.array(boxes, np.int64).reshape(-1, 4),
+            kinds if len(kinds) == len(contacts) else None,
+        )
         points = []
         for i, (c, (shirt, gear)) in enumerate(zip(contacts, colors, strict=True)):
-            mark = read_box(native, c.box) if c.primary else None
-            evidence = vote(native, c.box, mark, guesses[i] if guesses else None)
+            evidence = None
+            if not c.shared:
+                mark = read_box(native, c.box) if c.primary else None
+                evidence = vote(native, c.box, mark, guesses[i] if guesses else None)
             if self.direct and c.primary and c.ice and c.score > 0.30 and evidence:
                 immediate[c.box] = evidence
-            points.append(ContactPoint(self.tick, c.box, c.score, c.ice, shirt, gear, evidence))
+            point = ContactPoint(self.tick, c.box, c.score, c.ice, shirt, gear, evidence)
+            point.hint = hints[i]
+            points.append(point)
+        if self.numbers:
+            clear = {
+                p.box: p
+                for p, c in zip(points, contacts, strict=True)
+                if c.primary and c.ice and not c.shared
+            }
+
+            def heard(box: Box, said: tuple[int, float], at_look: dict = clear) -> None:
+                at_look[box].number = said
+
+            self.pace.look(self.numbers, native, at, list(clear), boxes + self.beyond, cut, heard)
         if self.gray is not None and not cut and self.last and points:
             forward = garment.flow(self.gray, gray, [p.box for p in self.last], self.size)
             backward = garment.flow(gray, self.gray, boxes, self.size)
@@ -479,7 +603,8 @@ class ReplayTracker:
         self.tick += 1
         return immediate
 
-    def finish(self) -> None:
+    def finish(self) -> list[joins.End]:
+        """Every path that stopped, for whoever puts whole shifts together."""
         self.segment.finish()
         if self.survey:
             self.source.measured_plane = self.survey.finish()
@@ -489,3 +614,4 @@ class ReplayTracker:
             self.motion = None
         self.last = []
         self.gray = None
+        return self.segment.ends

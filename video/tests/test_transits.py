@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import unittest
 from dataclasses import FrozenInstanceError, replace
 from unittest.mock import patch
@@ -106,11 +107,8 @@ class TransitTests(unittest.TestCase):
     def test_late_source_fault_revokes_previous_result_and_stops_scan(self) -> None:
         for case, at in (
             ("cut", 1_200_000),
-            ("missing sample", 1_400_000),
             ("repeated", 1_000_000),
             ("backwards", 999_999),
-            ("early", 1_197_999),
-            ("late", 1_202_001),
             ("dimensions", 1_200_000),
             ("dtype", 1_200_000),
             ("mask", 1_200_000),
@@ -139,6 +137,37 @@ class TransitTests(unittest.TestCase):
                 scan.add(self.image, [], at + 200_000, False)
                 self.assertEqual(extract.call_count, before)
                 self.assertEqual(scan.finish(True), [])
+
+    def test_either_step_makes_runs_and_another_keeps_the_finished_ones(self) -> None:
+        # Five looks a second, a lost picture, five again, 3.75, and a short step.
+        steps = [200_000] * 5 + [166_800] + [200_000] * 5 + [266_667] * 7 + [233_567]
+        times = list(itertools.accumulate(steps, initial=0))
+        marks = iter(replace(_mark(i), at_us=at) for i, at in enumerate(times))
+        scan = TransitScan()
+        with patch.object(Pixels, "add", side_effect=lambda *_: [next(marks)]):
+            for at in times:
+                scan.add(self.image, [], at, False)
+            found = [tuple(point[0] for point in t.points) for t in scan.finish(True)]
+        self.assertEqual(
+            found, [tuple(times[0:6]), tuple(times[6:12]), tuple(times[12:19])]
+        )
+
+    def test_the_speed_limits_hold_at_either_step(self) -> None:
+        # Tenths of a foot between looks: at most 90 feet a second at both.
+        for step, reach, keep in (
+            (200_000, 180, True),
+            (200_000, 181, False),
+            (266_667, 240, True),
+            (266_667, 241, False),
+            (266_667, 17, False),
+            (200_000, 17, True),
+        ):
+            with self.subTest(step=step, reach=reach):
+                rows = [
+                    [replace(_mark(i), at_us=i * step, position=complex(i * reach))]
+                    for i in range(8)
+                ]
+                self.assertEqual(bool(_runs(rows)), keep)
 
     def test_no_reuse_after_rejection(self) -> None:
         with patch.object(Pixels, "add") as extract:

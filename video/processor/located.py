@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from reviewer.contract import Record, integer, shirt_color
+from vision.record.judge import GameRecord
+from vision.record.judge import places_in as _places
 
 from .cache import _micros
 from .contract import JobError
@@ -20,6 +22,7 @@ def _locate(
     frames: list[tuple[int, Spots]],
     centers: dict[int, list[int]],
     number: int,
+    record: GameRecord,
 ) -> int | None:
     """Require the same isolated print, anchored to the reviewed upper body at each stop."""
     local = color = last = 0
@@ -49,8 +52,7 @@ def _locate(
             spot[0] != local
             or not integer(spot[14], 99)
             or spot[7] != 2
-            or spot[5] is None
-            or spot[6] is None
+            or record.judge(spot[0], clock / US, "other") is None
             or (i and spot[12] != 1)
             or (i + 1 < len(frames) and spot[13] != 1)
         ):
@@ -76,6 +78,7 @@ class ReplayColors:
             return rows
 
         self.ticks = ticks
+        self.record = _places(root / "record")
 
     def at(self, number: int, points: dict[float, list[int]]) -> int | None:
         # Camera containment has already been established by annotate(). Do not
@@ -94,7 +97,7 @@ class ReplayColors:
                     at = start + (tick[5] if len(tick) == 6 else i * STEP)
                     if first <= at <= last:
                         frames.append((at, tick[4]))
-            return _locate(frames, centers, number)
+            return _locate(frames, centers, number, self.record) if self.record else None
         except (JobError, OSError, TypeError, KeyError, IndexError, ValueError, OverflowError):
             # Missing maps cannot invalidate an otherwise playable coaching clip.
             return None

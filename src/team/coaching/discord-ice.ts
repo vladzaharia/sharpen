@@ -19,6 +19,7 @@ import {
   tightFilm,
 } from "./budget-pricing";
 import { check, keyOf, row, type Training } from "./discord-controls";
+import { label } from "./discord-sessions";
 import {
   type IceCatalog,
   type IcePreview,
@@ -35,7 +36,9 @@ import { outcome } from "./video-status";
 const unavailable = "Open ice is unavailable.";
 const changed = "Session changed. Choose it again.";
 const expired = "Request expired. Check the session again.";
+const moved = "Jerseys changed. Choose again.";
 const pageSize = 25;
+const nobody = "nobody";
 const payerName = (p: Payer) => (p === "team" ? "Team credits" : YOUR_CREDITS);
 
 function details(c: Training, s: IceSession) {
@@ -89,7 +92,7 @@ function choice(c: Training, s: IceSession, p: IcePrint, action: string) {
     staff,
     s.id,
     s.replay,
-    s.version,
+    s.version ?? s.assign,
     p.number,
     p.color,
     p.at,
@@ -120,11 +123,57 @@ function canChange(s: IceSession, p: IcePrint) {
   );
 }
 
+// Who has a jersey, for a Captain or Alternate. Someone off the roster has no name here.
+const wornBy = (c: Training, p: IcePrint) => {
+  const name =
+    p.wearer && c.practice.roster.find((x) => x.id === p.wearer)?.name;
+  return [
+    !p.mine && (name || (p.taken && "Already matched")),
+    p.unsure && "Not confirmed",
+  ];
+};
+
+// Captains and Alternates only: they say who wore a jersey, or that nobody did. Nobody has two in one session.
+function wearers(c: Training, s: IceSession, p: IcePrint, page: number) {
+  const self = c.actor.personId;
+  const others = new Set(
+    jerseys(s)
+      .filter((q) => q !== p)
+      .map((q) => (q.mine ? self : q.wearer)),
+  );
+  const options = [
+    ...(p.taken || p.mine ? [{ label: "Nobody", value: nobody }] : []),
+    ...c.practice.roster
+      .filter((person) => !others.has(person.id))
+      .map((person) => ({
+        label: label(person),
+        value: person.id,
+        ...(person.id === self && { description: "You" }),
+      })),
+  ];
+  const shown = options.slice(page * pageSize, (page + 1) * pageSize);
+  check(shown.length || !page, changed);
+  if (!shown.length) return [];
+  const turn = (name: string, to: number) =>
+    c.button("ice-people", name, `${choice(c, s, p, "people")}.${to}`);
+  const turns = [
+    ...(page ? [turn("Previous players", page - 1)] : []),
+    ...((page + 1) * pageSize < options.length
+      ? [turn("More players", page + 1)]
+      : []),
+  ];
+  return [
+    c.select("ice-assign", "Worn by", shown, choice(c, s, p, "assign")),
+    ...(turns.length ? [row(...turns)] : []),
+  ];
+}
+
 function session(
   c: Training,
   s: IceSession,
   anchor?: IcePrint,
   selected = false,
+  people = 0,
 ) {
   const prints = jerseys(s);
   const mine = prints.find((p) => p.mine);
@@ -172,7 +221,8 @@ function session(
       label: jersey(p),
       description: [
         filmClock(Math.floor(p.at)),
-        p.mine ? "Your jersey" : p.taken ? "Already matched" : "",
+        p.mine && "Your jersey",
+        ...wornBy(c, p),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -203,7 +253,13 @@ function session(
   const actions = [];
   if (selected && anchor && s.replay) {
     lines.push(
-      `**${anchor.mine ? "Your jersey · " : ""}${jersey(anchor)}** · ${filmClock(Math.floor(anchor.at))}`,
+      [
+        `**${anchor.mine ? "Your jersey · " : ""}${jersey(anchor)}**`,
+        filmClock(Math.floor(anchor.at)),
+        ...wornBy(c, anchor).map((x) => x && escapeMarkdown(x)),
+      ]
+        .filter(Boolean)
+        .join(" · "),
     );
     const times = iceJumps(anchor, s.endsAt - s.startsAt);
     for (const at of times)
@@ -219,13 +275,16 @@ function session(
           },
         ),
       );
+    const assigns = c.staff && !!s.assign;
+    if (assigns) {
+      lines.push("Only the player, Captains and Alternates see it");
+      rows.push(...wearers(c, s, anchor, people));
+    }
     if (canChange(s, anchor)) {
       const verb = anchor.mine ? "unmatch" : "match";
-      lines.push(
-        anchor.mine
-          ? "This removes your match for this recording."
-          : "Only you, Captains and Alternates see it",
-      );
+      if (anchor.mine)
+        lines.push("This removes your match for this recording.");
+      else if (!assigns) lines.push("Only you, Captains and Alternates see it");
       actions.push(
         c.button(
           `ice-${verb}`,
@@ -234,8 +293,7 @@ function session(
           anchor.mine ? 4 : 1,
         ),
       );
-    } else if (anchor.taken) lines.push("Already matched");
-    else if (mine && s.version)
+    } else if (!anchor.taken && mine && s.version)
       lines.push("Remove your match before choosing another jersey.");
     actions.push(c.button("ice-back", "Back to session", s.id));
   } else {
@@ -430,7 +488,7 @@ function finish(c: Training, s: IceSession, action: string) {
     const p = jerseys(s).find((item) => choice(c, s, item, verb) === c.arg);
     check(
       p && s.version && canChange(s, p) && !!p.mine === (verb === "unmatch"),
-      "Jerseys changed. Choose again.",
+      moved,
     );
     const result = iceChange(core, c.actor, {
       action: verb,
@@ -445,12 +503,37 @@ function finish(c: Training, s: IceSession, action: string) {
   return session(c, updated ? current(c, updated, s.id) : s);
 }
 
+// The jersey stays open with its new wearer, so the next choice undoes this one.
+function assign(c: Training, s: IceSession) {
+  const p = jerseys(s).find((item) => choice(c, s, item, "assign") === c.arg);
+  let updated: IceCatalog | undefined;
+  c.once(() => {
+    check(p && s.assign && c.value, moved);
+    const result = iceChange(c.context.core, c.actor, {
+      action: "assign",
+      sessionId: s.id,
+      number: p.number,
+      color: p.color,
+      version: s.assign,
+      person: c.value === nobody ? null : c.value,
+    });
+    check("events" in result, changed);
+    updated = result;
+  });
+  const now = updated ? current(c, updated, s.id) : s;
+  const same = jerseys(now).find(
+    (q) => q.number === p?.number && q.color === p.color,
+  );
+  return session(c, now, same, !!same);
+}
+
 export function iceAction(c: Training, action: string) {
   const { core, i } = c.context;
   check(c.data.plus && !c.actor.review && i.type === 3, unavailable);
   const select =
     action === "ice-jersey" ||
     action === "ice-payer" ||
+    action === "ice-assign" ||
     (action === "ice-session" && !c.arg);
   check(select ? i.data?.values?.length === 1 && c.value : !i.data?.values);
   const catalog = iceCatalog(core, c.actor);
@@ -485,6 +568,18 @@ export function iceAction(c: Training, action: string) {
     const p = jerseys(s).find((item) => choice(c, s, item, "page") === c.arg);
     check(p, changed);
     return session(c, s, p);
+  }
+  if (action === "ice-assign") {
+    check(c.staff, changed);
+    return assign(c, s);
+  }
+  if (action === "ice-people") {
+    const [, , page] = c.arg.split(".");
+    const p = jerseys(s).find(
+      (item) => `${choice(c, s, item, "people")}.${page}` === c.arg,
+    );
+    check(c.staff && p && /^\d{1,2}$/.test(page ?? ""), changed);
+    return session(c, s, p, true, Number(page));
   }
   check(["ice-run", "ice-cancel", "ice-match", "ice-unmatch"].includes(action));
   return finish(c, s, action);

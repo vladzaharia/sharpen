@@ -638,6 +638,19 @@ export const PLACES: Record<string, Place> = {
     inside: "report",
     plain: "team_id local_date revision",
   },
+  hone_path_films: {
+    kind: "film",
+    plain: "team_id film job recording parts",
+  },
+  hone_paths: {
+    kind: "film",
+    gone: "corrected_by",
+    stays: {
+      number:
+        "A sweater number; `forgetFilm` closes the paths that wore theirs",
+    },
+    plain: "team_id film path color reads sure first last corrected_at",
+  },
   hone_forgotten: {
     kind: "film",
     stays: {

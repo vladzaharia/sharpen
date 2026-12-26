@@ -4,10 +4,12 @@ import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
 import { assignedNumbers, linkedFixture } from "./identity";
 import type { StudyKits } from "./learning-types";
+import { ownColor } from "./record/grant";
 import { publishedReplay } from "./replay-parent";
 import { validColor } from "./replay-print";
 import { type Scrimmage, scrimmageKey } from "./scrimmage-types";
 import type { StudyLessons } from "./study-index";
+import { newMotion, type StudyMotion } from "./study-motion";
 import type { CoachingActor, HoneData } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -108,8 +110,8 @@ export function kitChoices(sql: Sql, a: CoachingActor): StudyKits[] {
       `WITH valid AS MATERIALIZED (${assignedNumbers()} AND j.team_id=?1 AND j.active=1 AND n.goalie=0)
     SELECT d.source id,j.our_side side,j.starts_at starts,g.opponent title,d.revision rev,d.id edition,
       d.home_color home,d.away_color away,
-      (SELECT json_group_array(DISTINCT p.value->>'$.color') FROM json_each(d.motion,'$.jerseys') p
-        WHERE p.value->>'$.seconds'>=1) options,
+      coalesce(d.motion->'$.colors',(SELECT json_group_array(DISTINCT p.value->>'$.color')
+        FROM json_each(d.motion,'$.jerseys') p WHERE p.value->>'$.seconds'>=1)) options,
       (SELECT json_group_array(json_array(n.number,n.person_id) ORDER BY n.number)
         FROM valid n WHERE n.job=j.id) assignments
     FROM hone_studies d JOIN hone_jobs j ON d.source='game-'||j.id AND d.team_id=j.team_id
@@ -145,6 +147,34 @@ export function kitChoices(sql: Sql, a: CoachingActor): StudyKits[] {
   });
 }
 
+/**
+ * A game's study holds our own rows alone. When they are not of the color chosen now, they go at once and its map is
+ * read once more. A study from before that holds both sides and stays as it is.
+ */
+function readOwn(sql: Sql, team: string, source: string) {
+  const { motion } = sql
+    .exec<{ motion: string }>(
+      "SELECT motion FROM hone_studies WHERE team_id=? AND source=?",
+      team,
+      source,
+    )
+    .one();
+  const { colors, jerseys } = JSON.parse(motion) as StudyMotion;
+  if (!colors) return;
+  const own = ownColor(sql, source.slice(5));
+  if (jerseys.length && jerseys.every((j) => j.color === own)) return;
+  const known = own !== undefined;
+  sql.exec(
+    `UPDATE hone_studies SET motion=?,progress=?,check_at=?,cursor=0,attempts=0,lease=lease+1
+      WHERE team_id=? AND source=?`,
+    JSON.stringify({ colors, jerseys: [], pairs: [] } satisfies StudyMotion),
+    known ? JSON.stringify(newMotion()) : null,
+    known ? 1 : null,
+    team,
+    source,
+  );
+}
+
 export function updateKits(
   sql: Sql,
   a: CoachingActor,
@@ -175,6 +205,7 @@ export function updateKits(
     a.teamId,
     row.id,
   );
+  readOwn(sql, a.teamId, row.id);
   sql.exec(
     "INSERT INTO team_audit(team_id,subject,before,after,actor_id,at) VALUES (?,?,?,?,?,?)",
     a.teamId,

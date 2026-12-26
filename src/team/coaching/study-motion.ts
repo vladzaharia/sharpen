@@ -8,7 +8,7 @@ import {
   validReplayMap,
 } from "./replay-format";
 import { continuous, type LocatedPoint, onSheet } from "./replay-motion";
-import { printColor, printKey, printNumber } from "./replay-print";
+import { printColor, printKey, printNumber, validColor } from "./replay-print";
 
 import type { PairCoverage } from "./study-shifts";
 import {
@@ -20,6 +20,8 @@ import {
 } from "./study-skating";
 
 export type StudyMotion = {
+  /** Only in a game against another team, whose rows are our own alone: every color worn, for the choice of ours. */
+  colors?: number[];
   routes?: SkatingRead[];
   jerseys: { number: number; color: number; seconds: number; at: number }[];
   pairs: { a: number; b: number; color: number; seconds: number; at: number }[];
@@ -44,6 +46,8 @@ export type MotionAccumulator = {
   next: number;
   end: number;
   live: Run[];
+  /** Every color worn so far, once the other team's rows are gone. */
+  colors?: number[];
   reads?: Reads;
   jerseys: Totals;
   pairs: Totals;
@@ -251,6 +255,7 @@ function results(totals: Totals) {
 export function finishMotion(
   state: MotionAccumulator,
   coverage?: PairCoverage,
+  game?: { own: number | undefined },
 ): StudyMotion {
   // A snapshot between parts must not terminate a resumable run.
   if (state.live.length) {
@@ -263,21 +268,65 @@ export function finishMotion(
     );
   }
   const routes = Object.values(state.reads ?? {});
-  return {
-    ...(routes.length && { routes }),
-    jerseys: results(state.jerseys).map(({ key, ...time }) => ({
-      number: printNumber(key),
-      color: printColor(key),
+  const jerseys = results(state.jerseys).map(({ key, ...time }) => ({
+    number: printNumber(key),
+    color: printColor(key),
+    ...time,
+  }));
+  const pairs = results(state.pairs).map(({ key, ...time }) => {
+    const first = Math.floor(key / 100);
+    return {
+      a: printNumber(first),
+      b: printNumber(key),
+      color: printColor(first),
       ...time,
-    })),
-    pairs: results(state.pairs).map(({ key, ...time }) => {
-      const first = Math.floor(key / 100);
-      return {
-        a: printNumber(first),
-        b: printNumber(key),
-        color: printColor(first),
-        ...time,
-      };
-    }),
+    };
+  });
+  if (!game) return { ...(routes.length && { routes }), jerseys, pairs };
+  // Nothing is kept about one opponent, nor about anybody while our color is not known.
+  const ours = ({ color }: { color: number }) => color === game.own;
+  return {
+    colors: [
+      ...new Set([...(state.colors ?? []), ...jerseys.map((j) => j.color)]),
+    ]
+      .filter(validColor)
+      .sort((a, b) => a - b),
+    jerseys: jerseys.filter(ours),
+    pairs: pairs.filter(ours),
   };
+}
+
+/** Leaves only these sweaters in a read under way. */
+export function keepSweaters(
+  state: MotionAccumulator,
+  stays: (sweater: { number: number; color: number }) => boolean,
+) {
+  const keyStays = (key: number) =>
+    stays({ number: printNumber(key), color: printColor(key) });
+  const keep = (totals: Totals, still: (key: number) => boolean) => {
+    totals.rows = Object.fromEntries(
+      Object.entries(totals.rows).filter(([key]) => still(Number(key))),
+    );
+    totals.size = Object.keys(totals.rows).length;
+  };
+  state.live = state.live.filter((run) => keyStays(run.key));
+  if (state.reads)
+    state.reads = Object.fromEntries(
+      Object.entries(state.reads).filter(([, read]) => stays(read)),
+    );
+  keep(state.jerseys, keyStays);
+  // A pair is the first sweater's key and the other's number, in one color.
+  keep(state.pairs, (key) => {
+    const first = Math.floor(key / 100);
+    return (
+      keyStays(first) &&
+      stays({ number: printNumber(key), color: printColor(first) })
+    );
+  });
+}
+
+/** Leaves only our own rows in a game's read under way, and the colors both teams wore. */
+export function keepOwn(state: MotionAccumulator, own: number) {
+  state.colors = finishMotion(state, undefined, { own }).colors;
+  keepSweaters(state, ({ color }) => color === own);
 }

@@ -11,8 +11,9 @@ type Sql = Pick<SqlStorage, "exec">;
 type Bucket = Pick<R2Bucket, "list" | "delete">;
 const pageSize = 500;
 // A full Pano can have a movie and map per part plus indices, sightings, puck paths, highlights, stills and evidence.
+// Its record has a file of places and of movement for each of 240 minutes, four more parts and a head.
 const maxPages = Math.ceil(
-  (2 * replayPartLimit + 7 + evidenceFiles) / pageSize,
+  (2 * replayPartLimit + 7 + evidenceFiles + 2 * 240 + 5) / pageSize,
 );
 type Removal = {
   id: number;
@@ -173,7 +174,7 @@ async function remove(sql: Sql, bucket: Bucket, guild: string, item: Removal) {
       await bucket.delete(objects.map((o) => o.key));
     }
   }
-  // The film can be back since the last list. Then its marks stay with it.
+  // The film can be back since the last list. Then its marks stay with it, as a game's do.
   if (target.film && !target.retained())
     dropMarks(sql, item.team_id, target.film);
 }
