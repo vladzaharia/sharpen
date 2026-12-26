@@ -15,7 +15,7 @@ export const teams = {
   barn: { id: "t2", name: "Barn Owls", color: "#d97706" },
 };
 /** One crest per team in every picture, the drawings Home shows. A logo goes by its team's name or its emoji's id. */
-const emojiCrests = { 100000000000000007: "ice-owls" };
+const emojiCrests = { "100000000000000007": "ice-owls" };
 export const crestFile = (logo) =>
   new URL(
     `../../web/site/home/art/${emojiCrests[logo] ?? logo}.svg`,
