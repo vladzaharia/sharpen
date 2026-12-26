@@ -405,7 +405,10 @@ async function spent({ browser, origin }) {
     await page.goto(playerUrl(origin, "/sharpening"));
     await page.getByRole("button", { name: /^Reserve, .*Wolves/ }).click();
     await page.getByRole("button", { name: /^Reserve( \d.*)?$/ }).click();
-    await page.getByRole("alert").filter({ hasText: words }).waitFor();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: asSaid(words) })
+      .waitFor();
     const sessions = page.getByRole("list", { name: "Session" });
     const gone = sessions.getByRole("button", { name: /Wolves/ });
     // Choosing another clears the refusal, and the spent one stays shut.
