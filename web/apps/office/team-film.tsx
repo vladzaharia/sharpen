@@ -250,7 +250,7 @@ export function HonePlus({
           <small>{filmAutoCost()}</small>
         </div>
       )}
-      <ExternalLink href={appHref("/docs/hone+/manager")}>
+      <ExternalLink href={appHref("/docs/hone+#turn-it-on")}>
         Hone+ guide
       </ExternalLink>
       {on && !blocked && <Film guild={guild} team={team} />}

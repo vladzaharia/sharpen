@@ -226,15 +226,14 @@ describe("the guides under /docs", () => {
       expect(html).toContain(`>${permission}<`);
   });
   it("shows each message in its destination without working Discord controls", () => {
-    const entries = Object.entries(pages).filter(([path]) =>
-      path.startsWith("/docs/discord"),
-    );
-    const samples = entries.flatMap(([, html]) => [
+    // A message stands in the Discord guides and in the guide of the role that
+    // reads it.
+    const samples = Object.values(pages).flatMap((html) => [
       ...html.matchAll(
         /<figure class="dc example" data-message="(\w+)">[\s\S]*?<\/figure>/g,
       ),
     ]);
-    expect(samples.map((match) => match[1]).sort()).toEqual(
+    expect([...new Set(samples.map((match) => match[1]))].sort()).toEqual(
       Object.keys(messages).sort(),
     );
     for (const [figure, name] of samples) {

@@ -521,6 +521,106 @@
       ]
     ]
   },
+  "managePanel": {
+    "sent": "Dec 16, 9:30 PM",
+    "lines": [
+      "### 9 in for Thu 9:30 PM. 1 has not answered",
+      "{{e:answer_none}} **Not answered:** Mendoza",
+      "{{e:answer_in}} **In:** Braden, Conway, Dolo, Dunlop, Germaine, Goldberg, Hitch, Hollander and Shoresy",
+      "{{e:answer_out}} **Out:** Jonesy",
+      "{{e:goalie_start}} 1 goalie in"
+    ],
+    "rows": [
+      [
+        {
+          "label": "Send a reminder",
+          "style": 1
+        }
+      ],
+      [
+        {
+          "label": "Answer for somebody",
+          "style": 0
+        }
+      ],
+      [
+        {
+          "label": "Who's in",
+          "style": 0
+        }
+      ],
+      [
+        {
+          "label": "{{e:back}} Back",
+          "style": 2
+        },
+        {
+          "label": "{{e:next}} Next",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "announcements": {
+    "accent": 7634829,
+    "sent": "Dec 16, 9:30 PM",
+    "lines": [
+      "## Announcements & events",
+      "{{e:game}} Ice Owls vs Northshore · Thu Dec 17, 9:30 PM",
+      "**Announcement**",
+      "Use the west entrance. The lobby doors are locked.",
+      "Dolo · Posted Wed Dec 16, 8:30 PM",
+      "**Team event** · Post-game drinks",
+      "Thu Dec 17, 11:00 PM to Fri Dec 18, 12:00 AM",
+      "Kirkland Taproom"
+    ],
+    "rows": [
+      [
+        {
+          "label": "Post announcement",
+          "style": 2
+        },
+        {
+          "label": "Edit",
+          "style": 2
+        },
+        {
+          "label": "Remove",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:answer_in}} In",
+          "style": 2
+        },
+        {
+          "label": "{{e:answer_maybe}} Maybe",
+          "style": 2
+        },
+        {
+          "label": "{{e:answer_out}} Out",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "Refresh",
+          "style": 2
+        },
+        {
+          "label": "Back to team",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Rally events",
+          "style": 5
+        }
+      ]
+    ]
+  },
   "testDm": {
     "sent": "Dec 17, 6:30 PM",
     "lines": ["**Test DM**", "DMs from your teams reach you here"],
@@ -726,10 +826,10 @@
     "sent": "Dec 14, 9:30 PM",
     "lines": [
       "### Ice Owls: 2 games moved",
-      "**Thu Dec 17, 2026, 9:30 PM vs Northshore**",
-      "Was Wed Dec 16, 2026, 9:30 PM",
-      "**Thu Dec 24, 2026, 9:30 PM vs Wolves**",
-      "Was Tue Dec 22, 2026, 9:30 PM"
+      "**Thu Dec 17, 9:30 PM vs Northshore**",
+      "Was Wed Dec 16, 9:30 PM",
+      "**Thu Dec 24, 9:30 PM vs Wolves**",
+      "Was Tue Dec 22, 9:30 PM"
     ],
     "rows": [
       [

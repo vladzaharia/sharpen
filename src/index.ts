@@ -354,6 +354,15 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     const target = publicUrl(`/docs${url.search}`, url.origin);
     return Response.redirect(new URL(target, url.origin).href, 301);
   }
+  const merged = /^\/docs\/discord\/hollows\/*$/.test(path)
+    ? "/docs/discord/sharpening"
+    : /^\/docs\/hone(\+|%2B)\/manager\/*$/i.test(path)
+      ? "/docs/hone+"
+      : null;
+  if (merged) {
+    const target = publicUrl(`${merged}${url.search}`, url.origin);
+    return Response.redirect(new URL(target, url.origin).href, 301);
+  }
   if (hostMode(url.hostname) === "single") return null;
   if (["docs", "rinks"].includes(ownerOf(url.pathname))) {
     const target = publicUrl(

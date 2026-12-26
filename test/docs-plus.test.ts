@@ -16,7 +16,6 @@ const unlisted = [
   "/docs/hone+/practice",
   "/docs/hone+/discord",
   "/docs/hone+/credits",
-  "/docs/hone+/manager",
 ];
 const named = /hone\+|hone%2b/i;
 
@@ -34,6 +33,16 @@ describe("the unlisted Hone+ guide", () => {
       );
     }
     for (const path of ["/docs/hone%2B", "/docs/hone+/", "/docs/hone%2b/"]) {
+      const response = await get(path);
+      expect(response.status, path).toBe(301);
+      expect(
+        new URL(response.headers.get("Location") ?? "", origin).pathname,
+      ).toBe("/docs/hone+");
+    }
+  });
+
+  it("sends the manager's guide on to the front one", async () => {
+    for (const path of ["/docs/hone+/manager", "/docs/hone%2B/manager/"]) {
       const response = await get(path);
       expect(response.status, path).toBe(301);
       expect(

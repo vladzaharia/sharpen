@@ -722,7 +722,6 @@ export const TOUR_GUIDES = {
   ],
   sharpening: [
     ["Sharpening a session", "/docs/sharpeners"],
-    ["Skate notifications", "/docs/discord/hollows"],
     ["Sharpening in Discord", "/docs/discord/sharpening"],
   ],
   dashboard: [
