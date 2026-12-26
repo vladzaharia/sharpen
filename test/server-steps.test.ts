@@ -55,7 +55,11 @@ function shape(sql: SqlStorage) {
   return lines;
 }
 
-/** A step's own code, without the numbers the test build gives its imports. */
+/**
+ * A step's own code, without the numbers the test build gives its imports. An
+ * update of the build tools can change it with no step touched: compare the
+ * step's own lines with main before taking a new number.
+ */
 const source = (step: Migration) =>
   step.run
     .toString()
