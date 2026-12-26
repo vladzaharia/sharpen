@@ -4,6 +4,11 @@
     gap: 8px;
     min-inline-size: 0;
   }
+  .shell-pick__people {
+    display: grid;
+    gap: 12px;
+    min-inline-size: 0;
+  }
   .shell-pick__tip {
     color: var(--muted);
   }

@@ -3,6 +3,7 @@ import { Board, Poster } from "../../../packages/ui/src";
 import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { KEEP_OURS, PENALTY_CLASS_NAMES, USE_LEAGUE } from "../../../src/copy";
 import type { PenaltyLine } from "../../../src/team/penalty-view";
+import { PersonField } from "../../shell/pick-person";
 import { Task } from "../../shell/side";
 import {
   Badge,
@@ -353,15 +354,11 @@ function AddPenalty({
   const [klass, setKlass] = useState("minor");
   const [period, setPeriod] = useState("");
   const [minutes, setMinutes] = useState("2");
+  const [missing, setMissing] = useState(false);
   const people = game.people.map((item) => ({
-    value: item.id,
-    label: item.name,
-    content: (
-      <span className="logo-name">
-        {item.number ? `#${item.number} ` : ""}
-        {item.name}
-      </span>
-    ),
+    id: item.id,
+    name: item.name,
+    number: item.number,
   }));
   return (
     <Task
@@ -378,6 +375,7 @@ function AddPenalty({
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
+          if (!personId) return setMissing(true);
           const form = new FormData(event.currentTarget);
           const clock = String(form.get("clock") ?? "").trim();
           onSave({
@@ -392,13 +390,13 @@ function AddPenalty({
           });
         }}
       >
-        <SelectField
+        <PersonField
           label="Player"
-          required
           value={personId}
-          onValueChange={setPersonId}
-          options={people}
+          onChange={setPersonId}
+          people={people}
           empty="Choose a player"
+          error={missing && !personId ? "Choose a player" : null}
         />
         <Field label="Infraction">
           <input name="infraction" maxLength={40} />

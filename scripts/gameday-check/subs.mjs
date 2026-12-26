@@ -414,7 +414,6 @@ export async function run(h, size) {
     await sheetRow(t, "Nils").waitFor();
     const list = new URL(t.page.url());
     assert.equal(list.searchParams.get("detail"), "add");
-    await t.page.getByLabel("Name or number").fill("Nils");
     assert.equal(t.page.url(), list.href);
     await sheetRow(t, "Nils").click();
     await t.page.getByRole("button", { name: /^Add Nils as/ }).waitFor();

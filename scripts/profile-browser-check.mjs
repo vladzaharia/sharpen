@@ -2959,8 +2959,11 @@ try {
       };
       const linkPane = task("Link account");
       const pickAccount = async (name) => {
-        await linkPane.getByRole("combobox", { name: "Account" }).click();
-        await page.getByRole("option", { name, exact: true }).click();
+        await linkPane.getByRole("button", { name: /^Account / }).click();
+        await page
+          .getByRole("dialog", { name: "Account", exact: true })
+          .getByRole("button", { name, exact: true })
+          .click();
         await linkPane
           .getByRole("button", { name: "Link account", exact: true })
           .click();
