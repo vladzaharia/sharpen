@@ -3182,6 +3182,38 @@ describe("One failed call to the Workshop", () => {
     await closed(h);
   });
 
+  it("frees a place whose grant never reached the job", async () => {
+    const h = await setup();
+    const gate = () => (env as Env).HONE_COORDINATOR.getByName("installation");
+    const leases = () =>
+      runInDurableObject(gate(), (_, { storage }) =>
+        Object.keys(storage.kv.get("leases") ?? {}),
+      );
+    h.host.coordinator = {
+      getByName: () => ({
+        enter: async (...args: [string, boolean, number]) => {
+          await gate().enter(...args);
+          throw new Error("Network connection lost.");
+        },
+        release: (...args: [string, number | null, boolean]) =>
+          gate().release(...args),
+      }),
+    } as unknown as Env["HONE_COORDINATOR"];
+    await h.start();
+    await h.step().catch(() => {});
+    const token = h.stub.id.toString();
+    expect(await leases()).toContain(token);
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      const run = storage.kv.get<{ deadline: number }>("run");
+      storage.kv.put("run", { ...run, deadline: Date.now() - 1 });
+    });
+    await h.step();
+    expect(await leases()).not.toContain(token);
+    // The same request, arriving late, takes nothing.
+    expect(await gate().enter(token, true, Date.now() + 60000)).toBe(false);
+    await closed(h);
+  });
+
   it("never waits past the job's time", async () => {
     const { h } = await launchedUpload(request("medium"));
     h.host.status = complete();

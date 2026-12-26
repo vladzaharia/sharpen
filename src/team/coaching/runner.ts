@@ -114,6 +114,9 @@ type Run = {
   partial?: Debits;
   known?: BudgetUsage;
 };
+// The coordinator may hold a place, or a turn in line, for this run. A deadline
+// means it was asked for one, whether or not its answer arrived.
+const placed = (run: Run) => !!(run.admitted || run.waiting || run.deadline);
 const SECOND = 1000;
 // The longest wait between tries and one unanswered call < this < the 60 seconds
 // budget-pricing.ts keeps for the end of a job.
@@ -264,8 +267,11 @@ export class HoneRunner extends DurableObject<Env> {
     const run = storage.kv.get<Run>("run");
     storage.kv.put("closed", true);
     await this.ctx.container?.destroy().catch(() => {});
-    if (run?.admitted)
-      await this.coordinator().release(this.ctx.id.toString(), null, true);
+    // Unanswered, the place lasts until its lease ends.
+    if (run && placed(run))
+      await this.answered(
+        this.coordinator().release(this.ctx.id.toString(), null, true),
+      ).catch(() => {});
     storage.kv.delete("run");
     await storage.deleteAlarm();
   }
@@ -360,7 +366,7 @@ export class HoneRunner extends DurableObject<Env> {
     // retry ever crosses the provider boundary.
     await this.next(run, 30000);
     await this.ctx.container?.destroy().catch(() => {});
-    if (run.admitted || run.waiting) {
+    if (placed(run)) {
       const debit =
         receipt.action === "complete"
           ? receipt.result.usage.downloads
