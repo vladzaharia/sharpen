@@ -25,6 +25,8 @@ type Props = {
   bookmark?: ReplayReturn;
   practice: (drill: number, setup: string, bookmark: ReplayReturn) => void;
   learn?: (detail: string, bookmark: ReplayReturn) => void;
+  /** Where a Captain or Alternate adds film. */
+  addFilm?: () => void;
 };
 
 function title(game: ReplayListing) {
@@ -65,6 +67,7 @@ export function Replays({
   practice,
   learn,
   bookmark,
+  addFilm,
 }: Props) {
   const allowed = data.hone && data.plus;
   const session =
@@ -102,12 +105,25 @@ export function Replays({
       : games.map((other) => ({ id: other.id, name: title(other) })),
     select,
   };
-  if (!id)
+  if (!id) {
+    // A scrimmage's way on is its list, a game's the latest one with film.
+    const latest = games[0];
+    const [on, go] = addFilm
+      ? ["Add film", addFilm]
+      : scrimmage
+        ? ["Scrimmages", () => select?.("")]
+        : latest && select
+          ? ["Team replays", () => select(latest.id)]
+          : ["Back to Hone+", onBack];
     return (
       <NoFilm view="empty" heading={heading}>
         <p role="status">No film of this game</p>
+        <button type="button" className="button" onClick={go}>
+          {on}
+        </button>
       </NoFilm>
     );
+  }
   const saved = bookmark?.game === choice ? bookmark : undefined;
   return (
     <Viewer

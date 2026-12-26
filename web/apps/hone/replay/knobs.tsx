@@ -1,11 +1,4 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  LocateFixed,
-  Minus,
-  Plus,
-  X,
-} from "lucide-react";
+import { ChevronRight, LocateFixed, Minus, Plus, X } from "lucide-react";
 import { Options, Switch } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { PUCK_UNSEEN } from "../../../../src/copy";
@@ -48,7 +41,7 @@ export function Knobs({
               disabled={state.seconds <= first}
               onClick={() => go(state.seconds - 0.2, true)}
             >
-              <ChevronLeft aria-hidden />
+              <Minus aria-hidden />
             </button>
             <span>0.2 s</span>
             <button
@@ -58,7 +51,7 @@ export function Knobs({
               disabled={state.seconds >= last - 1 / 30}
               onClick={() => go(state.seconds + 0.2, true)}
             >
-              <ChevronRight aria-hidden />
+              <Plus aria-hidden />
             </button>
           </div>
         </div>

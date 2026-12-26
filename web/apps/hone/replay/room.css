@@ -75,7 +75,7 @@
   }
   @media (min-width: 68.75em) {
     .hone-room__word {
-      --word: min(6.75rem, 120px);
+      --word: min(4.25rem, 76px);
       font-size: min(var(--word), 96cqi / var(--n, 5));
     }
     /* What stands beside the word keeps its place in a narrow room. */
@@ -580,7 +580,7 @@
     .hone-room[data-view] {
       --name: 58px;
       --under: 184px;
-      --pic: calc(100dvh - 58px - 184px - 138px);
+      --pic: calc(100dvh - 58px - 184px - 96px);
     }
     .hone-room__over:is(.hone-room:not([data-full]) *) {
       --safe-x: var(--lean);

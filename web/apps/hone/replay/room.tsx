@@ -269,17 +269,19 @@ export function NoFilm({
   children: ReactNode;
 }) {
   const others = heading?.games.filter((game) => game.id !== heading.game);
+  // A game without film has no tools to show, only the one way on.
+  const bare = view === "empty";
   return (
     <Frame view={view} heading={heading}>
       <div className="hone-room__view">
         <div className="hone-glass__stage">
           <div className="hone-glass__wait">{children}</div>
         </div>
-        <RestingKeys />
+        {!bare && <RestingKeys />}
       </div>
       <div className="hone-room__block-body">
-        {heading && <RestingWays />}
-        {heading && (
+        {heading && !bare && <RestingWays />}
+        {heading && !bare && (
           <div className="hone-room__panel hone-room__panel--games">
             {view !== "loading" && !!others?.length && (
               <section aria-labelledby="hone-other-games">
@@ -830,7 +832,6 @@ export function Room({
               spans={desk.windows}
               log={desk.clockLog}
               now={now}
-              strip={(strip.end - strip.start) / (index.seconds || 1)}
               cuts={net?.cuts}
               sightings={desk.times}
               of={

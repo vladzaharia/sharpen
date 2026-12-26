@@ -15,6 +15,15 @@
     scrollbar-width: thin;
     scrollbar-color: var(--film-off) var(--film);
   }
+  /* The paint behind the room would make the track black on this black panel. */
+  .hone-knobs .ui-switch {
+    --switch-on: var(--hone);
+    --switch-thumb-on: var(--hone-ink);
+    --switch-off: var(--film-key);
+    --switch-thumb: var(--film-ink);
+    --switch-edge: var(--film-off);
+    --switch-edge-on: transparent;
+  }
   .hone-knobs__nudge:is(.hone-knobs *):has(> .switch:not(:disabled)) {
     cursor: pointer;
   }
@@ -163,7 +172,7 @@
       margin-top: calc(-14px - 100cqi * var(--tan));
     }
     .hone-knobs__set {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
     }
     .hone-knobs__set > :is(.ui-slab) {
       grid-column: 1 / -1;

@@ -587,6 +587,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             playerView={playerView}
             onBack={back}
             bookmark={bookmark}
+            addFilm={staff && plus ? () => go("video") : undefined}
             learn={(detail, fromReplay) =>
               navigate({ page: "focus", detail, fromReplay })
             }

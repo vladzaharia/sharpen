@@ -164,9 +164,7 @@ export function FilmStrip({
           return (
             <span
               key={key}
-              data-line={
-                picture || still ? undefined : ["blue", "red", "blue"][key % 3]
-              }
+              data-bare={picture || still ? undefined : true}
               data-skated={
                 skated.some((s) => s.start <= middle && middle < s.end) ||
                 undefined
