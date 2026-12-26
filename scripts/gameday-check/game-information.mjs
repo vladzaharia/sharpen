@@ -161,7 +161,10 @@ export async function run(h, size) {
       /10601%205th%20Ave/,
     );
     // The room: who said it, the way to say otherwise, and back to where it was pressed.
-    const room = page(p).getByRole("button", { name: "Locker room 4", exact: true });
+    const room = page(p).getByRole("button", {
+      name: "Locker room 4",
+      exact: true,
+    });
     await room.click();
     // A dialog below the desktop width, a part of the side pane at it.
     const task = p.getByRole(desktop ? "region" : "dialog", {
