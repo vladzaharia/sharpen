@@ -1,30 +1,5 @@
 /* The note beside an answer, and its form. */
 @layer features {
-  .pgame-mine__bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-    align-items: center;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  .pgame-note-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-  }
-  .pgame-note-row > div {
-    display: grid;
-    min-inline-size: 0;
-    flex: 1 1 9rem;
-    overflow-wrap: anywhere;
-  }
-  .pgame-note-row span {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
   .pgame-note {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
     column-gap: var(--space-sm);
