@@ -34,7 +34,10 @@ import {
   screenRates,
   verificationPacket,
 } from "../src/team/coaching/budget-pricing";
-import { canonicalBlocks } from "../src/team/coaching/coordinator";
+import {
+  canonicalBlocks,
+  handInWindow,
+} from "../src/team/coaching/coordinator";
 import type { FilmProfile } from "../src/team/coaching/film-limits";
 import { forgetFilm } from "../src/team/coaching/forget";
 import { forgottenIn } from "../src/team/coaching/forgotten";
@@ -3139,7 +3142,7 @@ describe("One failed call to the Workshop", () => {
     },
   );
 
-  it("holds the money once the job's time is up", async () => {
+  it("holds the money once the time to hand a review in is over", async () => {
     const { h } = await launchedUpload(request("medium"));
     h.host.status = complete();
     const metered = breakCalls(h, "meter", Number.POSITIVE_INFINITY);
@@ -3309,14 +3312,71 @@ describe("One failed call to the Workshop", () => {
   });
 
   it("never waits past the job's time", async () => {
-    const { h } = await launchedUpload(request("medium"));
-    h.host.status = complete();
+    const h = await setup();
+    await launch(h);
+    h.host.status = { state: "running", downloads: h.quote.downloads };
     breakCalls(h, "meter");
     const { run } = await h.snapshot();
     const { deadline } = run as { deadline: number };
     vi.setSystemTime(deadline - 3000);
     await h.step();
     expect((await h.snapshot()).alarm).toBe(deadline);
+  });
+
+  // The review is finished 3 seconds before the job's time is up.
+  async function finishedLate(refusals: number) {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    const metered = breakCalls(h, "meter", refusals);
+    const { run } = await h.snapshot();
+    const { deadline } = run as { deadline: number };
+    vi.setSystemTime(deadline - 3000);
+    const until = Date.now() + handInWindow;
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({
+      done: true,
+      deadline: until,
+    });
+    return { h, metered, deadline, until };
+  }
+
+  it("takes a review finished just before the job's time is up", async () => {
+    const { h, metered, deadline } = await finishedLate(3);
+    for (const ms of [5000, 10000, 20000]) {
+      await waits(h, ms);
+      vi.setSystemTime(Date.now() + ms);
+      await h.step();
+    }
+    expect(Date.now()).toBeGreaterThan(deadline);
+    expect(metered()).toHaveLength(4);
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
+
+  it("keeps the time to hand a review in across a restart, and gives no second one", async () => {
+    const { h, until } = await finishedLate(2);
+    await evictDurableObject(h.stub);
+    vi.setSystemTime(Date.now() + 5000);
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({ deadline: until });
+    await evictDurableObject(h.stub);
+    vi.setSystemTime(Date.now() + 10000);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
+
+  it("publishes nothing for a team cancelled while its review waits to be taken", async () => {
+    const { h } = await finishedLate(1);
+    await disable();
+    vi.setSystemTime(Date.now() + 5000);
+    await h.step();
+    expect(await h.job()).toMatchObject({
+      state: "cancelled",
+      clips: 0,
+      heldMicros: 0,
+    });
+    await closed(h);
   });
 
   it("asks again when the check before the review fails", async () => {
@@ -4045,7 +4105,7 @@ describe("Replay delivery failures", () => {
   });
 
   it.each(["/clip/play-0", "/replay/1.mp4", "/cache"])(
-    "bounds a persistent 503 on %s to three delivery attempts and removes every scouting object",
+    "retries a persistent 503 on %s until the time to hand in is over, then removes every scouting object",
     async (path) => {
       const h = await setup(request("medium"));
       await launch(h);
@@ -4055,16 +4115,19 @@ describe("Replay delivery failures", () => {
         path,
         () => new Response("offline", { status: 503 }),
       );
-      for (const attempt of [1, 2, 3]) {
+      for (const [i, ms] of [1000, 2000, 4000, 8000].entries()) {
         await h.step();
-        expect(h.traffic.filter((r) => r.path === path)).toHaveLength(attempt);
-        if (attempt === 3) break;
-        expect((await h.snapshot()).run).toMatchObject({
-          deliveryRetries: attempt,
-        });
+        expect(h.traffic.filter((r) => r.path === path)).toHaveLength(i + 1);
+        const { alarm, run } = await h.snapshot();
+        expect(run).toMatchObject({ deliveryRetries: i + 1 });
+        expect(alarm).toBe(Date.now() + ms);
         expect((await balance()).heldMicros).toBe(h.quote.totalMicros);
         await evictDurableObject(h.stub);
       }
+      const { run } = await h.snapshot();
+      vi.setSystemTime((run as { deadline: number }).deadline - 1);
+      await h.step();
+      expect(h.traffic.filter((r) => r.path === path)).toHaveLength(5);
       expect(await h.job()).toMatchObject({
         state: "failed",
         coverage: null,
@@ -4091,7 +4154,7 @@ describe("Replay delivery failures", () => {
     },
   );
 
-  it("never extends the processing deadline for delivery backoff", async () => {
+  it("keeps trying a finished review's file until the time to hand it in is over", async () => {
     const h = await setup();
     await launch(h);
     await stageMaster(h, manifest(false, 1));
@@ -4101,8 +4164,15 @@ describe("Replay delivery failures", () => {
       "/clip/play-0",
       () => new Response(null, { status: 502 }),
     );
+    const until = Date.now() + handInWindow;
     await h.step();
-    expect(h.traffic.filter((r) => r.path === "/clip/play-0")).toHaveLength(1);
+    expect((await h.snapshot()).run).toMatchObject({
+      deadline: until,
+      deliveryRetries: 1,
+    });
+    vi.setSystemTime(until - 1);
+    await h.step();
+    expect(h.traffic.filter((r) => r.path === "/clip/play-0")).toHaveLength(2);
     expect(await h.job()).toMatchObject({
       state: "failed",
       heldMicros: 0,
@@ -4779,7 +4849,9 @@ describe("Hone+ replay transfer", () => {
       const h = await reviewed();
       await runInDurableObject(h.stub, (_, { storage }) => {
         const run = storage.kv.get<{ deadline: number }>("run");
-        storage.kv.put("run", { ...run, deadline: Date.now() + 30_000 });
+        // Its time to be handed in has begun and is almost over.
+        const deadline = Date.now() + 30_000;
+        storage.kv.put("run", { ...run, done: true, deadline });
       });
       await h.step();
       expect(h.traffic.filter((t) => t.path.startsWith("/record/"))).toEqual(
@@ -6354,7 +6426,7 @@ describe("Recording balance and media delivery", () => {
     expect((await balance()).spent.downloads).toBe(0);
     await closed(h);
   });
-  it("settles confirmed costs after three failed private clip writes across eviction", async () => {
+  it("settles confirmed costs after private clip writes fail for the whole hand-in time", async () => {
     const h = await setup();
     await launch(h);
     const result = complete();
@@ -6366,7 +6438,7 @@ describe("Recording balance and media delivery", () => {
       put,
       delete: film.delete.bind(film),
     } as unknown as R2Bucket;
-    for (const retry of [1, 2]) {
+    for (const retry of [1, 2, 3]) {
       await h.step();
       expect(put).toHaveBeenCalledTimes(retry);
       expect((await h.snapshot()).run).toMatchObject({
@@ -6376,8 +6448,10 @@ describe("Recording balance and media delivery", () => {
       expect((await balance()).heldMicros).toBe(h.quote.totalMicros);
       await evictDurableObject(h.stub);
     }
+    const { run } = await h.snapshot();
+    vi.setSystemTime((run as { deadline: number }).deadline - 1);
     await h.step();
-    expect(put).toHaveBeenCalledTimes(3);
+    expect(put).toHaveBeenCalledTimes(4);
     expect(h.posts()).toHaveLength(1);
     const charged = await balance();
     expect(charged.heldMicros).toBe(0);
@@ -6547,10 +6621,10 @@ describe("Still pictures", () => {
     );
     await h.step();
     expect(await film.head(clipKey(h))).not.toBeNull();
-    for (let i = 0; i < 2; i++) {
-      await evictDurableObject(h.stub);
-      await h.step();
-    }
+    await evictDurableObject(h.stub);
+    const { run } = await h.snapshot();
+    vi.setSystemTime((run as { deadline: number }).deadline - 1);
+    await h.step();
     expect(await h.job()).toMatchObject({ state: "failed", clips: 0 });
     expect(await film.head(clipKey(h))).toBeNull();
     expect(await film.head(clipKey(h, "play-0", "mp4"))).toBeNull();

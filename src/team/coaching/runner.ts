@@ -8,7 +8,11 @@ import {
   minimumRunSeconds,
   processingWindow,
 } from "./budget-pricing";
-import { canonicalBlocks, type RecordingQuote } from "./coordinator";
+import {
+  canonicalBlocks,
+  handInWindow,
+  type RecordingQuote,
+} from "./coordinator";
 import { expectVideo, jobKey } from "./evidence";
 import { iceRink } from "./ice-rinks";
 import {
@@ -134,7 +138,7 @@ type Run = {
   /** The call that failed last, and how often in a row. */
   unanswered?: { call: string; times: number };
   resultVersion?: string;
-  /** The container finished the review: handing it in gets longer. */
+  /** The container's result is in: handing it in has its own time. */
   done?: boolean;
   // The evidence list first seen. A later one leaves the review as it was.
   evidenceVersion?: string;
@@ -159,8 +163,9 @@ const recordWindow = 5 * 60 * SECOND;
 const publishWindow = 60 * SECOND;
 const LONGEST_WAIT = 30 * SECOND;
 const CALL_LIMIT = 12 * SECOND;
-// A finished review is lost to a server that is only slow, so a call about one
-// gets longer. Its wait is shorter, to keep the sum under IDLE.
+// A server that always takes longer than the limit would never take a finished
+// review, however long it is asked, so a call about one gets longer. Its wait is
+// shorter, to keep the sum under IDLE.
 const HAND_IN = 20 * SECOND;
 const callLimit = (run: Run) => (run.done ? HAND_IN : CALL_LIMIT);
 // A complete receipt must fit atomically alongside the job and transfer
@@ -853,6 +858,13 @@ export class HoneRunner extends DurableObject<Env> {
     // The processor has already reported the transfer. A reset or stale
     // terminal response cannot lower that checkpoint, even after eviction.
     expectVideo(result.state === "complete" || result.state === "failed");
+    // What is finished is not lost to the job's own time. Once only, so that a
+    // restart gets no second window.
+    if (!run.done) {
+      run.done = true;
+      run.deadline = Math.max(run.deadline ?? 0, Date.now() + handInWindow);
+      this.ctx.storage.kv.put("run", run);
+    }
     // The persisted ledger retains the second-provider column for older
     // jobs. Protocol 3 sends only a single provider total.
     const other =
@@ -945,7 +957,6 @@ export class HoneRunner extends DurableObject<Env> {
       );
     }
     const usage = meter(job, result);
-    run.done = true;
     if (!run.known && !(await this.confirm(run, usage))) return this.again(run);
     expectVideo(
       job.quote.protocol !== filmProtocol ||
@@ -1354,9 +1365,11 @@ export class HoneRunner extends DurableObject<Env> {
     } catch (error) {
       if (this.ctx.storage.kv.get("closed")) return;
       if (run.receipt || run.review) throw error;
-      if (error instanceof DeliveryError && (run.deliveryRetries ?? 0) < 2) {
-        const n = run.deliveryRetries ?? 0;
-        const delay = 1000 * 2 ** n;
+      // A film that cannot be sent is given three tries. A finished one has
+      // been made: the container or the store may answer later.
+      const n = run.deliveryRetries ?? 0;
+      if (error instanceof DeliveryError && (run.done || n < 2)) {
+        const delay = Math.min(1000 * 2 ** n, LONGEST_WAIT);
         if ((run.deadline ?? 0) > Date.now() + delay) {
           run.deliveryRetries = n + 1;
           return this.next(run, delay);
