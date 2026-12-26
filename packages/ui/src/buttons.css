@@ -10,7 +10,8 @@
     align-items: center;
     justify-content: center;
     gap: 9px;
-    min-inline-size: min(100%, 44px);
+    /* In a row it is never narrower than its longest word. */
+    min-inline-size: auto;
     max-inline-size: 100%;
     min-block-size: var(--control-height);
     padding: 4px 16px;
@@ -23,7 +24,7 @@
     letter-spacing: var(--body-tracking);
     text-align: center;
     text-decoration: none;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     white-space: normal;
     touch-action: manipulation;
     transition:

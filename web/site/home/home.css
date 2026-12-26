@@ -1133,7 +1133,7 @@ hr {
   padding-inline: 12px;
 }
 .btn {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .btns > .btn,
 .stand > .btn {
