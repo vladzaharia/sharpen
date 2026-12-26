@@ -30,7 +30,7 @@ const ask = async (bench: Bench, who: Person, kind: "goalie" | "skater") => {
   });
   await bench.alarm();
 };
-const asked =
+export const asked =
   (who: Person, kind: "goalie" | "skater", ...also: Person[]) =>
   async (bench: Bench) => {
     await club(
