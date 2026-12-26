@@ -942,6 +942,8 @@
       --rest: calc(92px + var(--told, 0px));
       --inset: 8px;
       padding: calc(var(--safe-top) + 26px) var(--inset) 8px;
+      /* Its color runs on above the bar, where the way to the account stands. */
+      box-shadow: 12rem 0 0 var(--block);
     }
     .rally-board__say {
       margin-block-end: 6px;
@@ -962,17 +964,16 @@
     }
     .rally-board > .rally-board__bar {
       grid-area: 1 / 2 / -1 / 3;
-      /* The way to the account stands over it. */
+      --top: calc(var(--head) + var(--safe-top));
       z-index: 1;
-      inset-block: 0 auto;
+      inset-block: var(--top) auto;
       align-self: start;
       flex-flow: column;
       align-items: stretch;
       justify-content: end;
-      block-size: var(--screen, 100dvh);
-      margin: 0;
-      padding: calc(var(--head) + var(--safe-top)) var(--pad-r)
-        calc(12px + var(--safe-bottom)) 16px;
+      block-size: calc(var(--screen, 100dvh) - var(--top));
+      margin: var(--top) 0 0;
+      padding: 0 var(--pad-r) calc(12px + var(--safe-bottom)) 16px;
     }
     .rally-board__bar::before {
       content: none;
