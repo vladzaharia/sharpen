@@ -109,7 +109,7 @@ class Rates(unittest.TestCase):
         # It slows the search too: without the ranking the film would fit at 5.
         for ranked, rate in ((0, 5), (960, 3.75)):
             with self.subTest(ranked=ranked):
-                slow = Pace(1_390, 10, 960, Clock(), ranked=ranked)
+                slow = Pace(1_250, 10, 960, Clock(), ranked=ranked)
                 slow.start(0.1)
                 self.assertEqual(slow.rate, rate)
 
