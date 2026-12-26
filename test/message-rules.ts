@@ -382,6 +382,8 @@ export function messageViolations(message: unknown): string[] {
     } else if (typeof control.url === "string") {
       if (
         !drawnAs(DRAWN_LINKS, label, emoji) &&
+        // A link that does what a press does elsewhere wears that action's sign.
+        !drawnAs(DRAWN_PRESSES, label, emoji) &&
         !sameEmoji(emoji, componentEmoji(linkEmoji(control.url)))
       )
         found.push(`emoji not from the link map: ${label}`);

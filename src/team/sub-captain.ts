@@ -1,6 +1,6 @@
 /** What the Captain or Alternate who asked reads: one message of an ask, edited as it goes. */
 
-import { REQUEST_OUT_OF_DATE, SPOT_TAKEN } from "../copy";
+import { firstYes, REQUEST_OUT_OF_DATE, SPOT_TAKEN } from "../copy";
 import { gameDateTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
@@ -29,6 +29,7 @@ import {
   ASK_MORE_AT_ONCE,
   captainPrefix,
   newerAsk,
+  placesOf,
   queueCaptain,
   replyAskFor,
   spotTaken,
@@ -162,7 +163,8 @@ export function captainView(core: Core, askId: string): Message | undefined {
   const otherNames = others.map((one) => name(first(core, one.personId)));
 
   if (ask.state === "filled") {
-    const yes = people.find((one) => one.state === "accepted");
+    const yeses = people.filter((one) => one.state === "accepted");
+    const yes = yeses[0];
     if (!yes) return;
     const still = people
       .filter((one) => one.state === "taken" && one.asked_at !== null)
@@ -170,7 +172,7 @@ export function captainView(core: Core, askId: string): Message | undefined {
     const one = still.length === 1;
     return sentence({
       mark: "complete",
-      say: `${team}: ${name(first(core, yes.person_id))} is ${goalie ? "in goal" : "playing"} ${night}`,
+      say: `${team}: ${list(yeses.map((in_) => name(first(core, in_.person_id))))} ${yeses.length === 1 ? "is" : "are"} ${goalie ? "in goal" : "playing"} ${night}`,
       note: still.length
         ? yes.answered_by
           ? `${list(still)} ${one ? "was" : "were"} still asked. ${one ? "They read" : "Each reads"} that you have it`
@@ -190,7 +192,8 @@ export function captainView(core: Core, askId: string): Message | undefined {
     const verb = who.length === 1 ? "is" : "are";
     return alert({
       say: `${team}: ${list(who)} ${verb} asked${until ? ` until <t:${until}:t>` : ""}`,
-      note: who.length > 1 ? "The first yes plays" : undefined,
+      note:
+        who.length > 1 ? `The ${firstYes(placesOf(sql, ask.id))}` : undefined,
       facts: otherNames.length
         ? [[goalie ? "pos_g" : "people", "Also free", list(otherNames)]]
         : [],
@@ -275,7 +278,7 @@ function choose(core: Core, ask: Ask, discordId: string): Message {
     sentence({
       say: `Who else for ${nightOf(game)}?`,
       note: who.length
-        ? `${list(who)} ${who.length === 1 ? "is" : "are"} asked${until ? ` until <t:${until}:t>` : ""}. The first yes plays`
+        ? `${list(who)} ${who.length === 1 ? "is" : "are"} asked${until ? ` until <t:${until}:t>` : ""}. The ${firstYes(placesOf(sql, ask.id))}`
         : undefined,
       select: pick(
         dmId(guildId, ask.id, "cap-pick"),

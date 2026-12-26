@@ -593,7 +593,9 @@ function advanceAsk(sql: Sql, ask: AskRow, now: number, quiet: Quiet) {
       ask.id,
     )
     .toArray().length;
-  if (!left) endAsk(sql, ask.id, "ended", now);
+  // One of several places may be taken when nobody is left to answer.
+  if (!left)
+    endAsk(sql, ask.id, saidYes(sql, ask.id) ? "filled" : "ended", now);
 }
 
 /** Retire unanswered invitations in both directions. A person who already
@@ -648,6 +650,8 @@ export function startAsk(
     too?: boolean;
     /** With `too`: the ask they join, from the asker's message. It takes up to three at once. */
     askId?: string;
+    /** How many are out: an ask of everyone at once takes that many yeses. */
+    places?: number;
   },
   now: number,
   quiet: Quiet,
@@ -731,9 +735,10 @@ export function startAsk(
     if (!asking.length)
       throw new InputError("Nobody available for this game.", "personIds");
   }
+  const places = input.mode === "all" ? Math.max(1, input.places ?? 1) : 1;
   const id = crypto.randomUUID();
   sql.exec(
-    "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES (?, ?, ?, ?, ?, 'asking', ?, ?)",
+    "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at, places) VALUES (?, ?, ?, ?, ?, 'asking', ?, ?, ?)",
     id,
     gameId,
     input.kind,
@@ -741,6 +746,7 @@ export function startAsk(
     input.mode,
     who.personId,
     now,
+    places,
   );
   for (const [index, personId] of asking.entries())
     sql.exec(
@@ -764,6 +770,19 @@ export function startAsk(
   advanceAsk(sql, row, now, quiet);
   return toAsk(askRow(sql, id) ?? row);
 }
+
+/** How many yeses the ask takes. */
+export const placesOf = (sql: Sql, askId: string) =>
+  sql
+    .exec<{ places: number }>("SELECT places FROM sub_asks WHERE id = ?", askId)
+    .toArray()[0]?.places ?? 1;
+const saidYes = (sql: Sql, askId: string) =>
+  sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM sub_ask_people WHERE ask_id = ? AND state = 'accepted'",
+      askId,
+    )
+    .one().n;
 
 /** How many the asker's own message adds to an ask in one press. */
 export const ASK_MORE_AT_ONCE = 3;
@@ -1141,12 +1160,18 @@ export function replyAsk(
     askId,
     personId,
   );
-  sql.exec(
-    "UPDATE sub_ask_people SET state = 'taken', answered_at = ? WHERE ask_id = ? AND state = 'asked'",
-    now,
-    askId,
-  );
-  endAsk(sql, askId, "filled", now);
+  if (saidYes(sql, askId) < placesOf(sql, askId) && !spotTaken(sql, ask)) {
+    // Another place is open: the others keep their buttons.
+    queueAskEdits(sql, askId);
+    advanceAsk(sql, ask, now, quiet);
+  } else {
+    sql.exec(
+      "UPDATE sub_ask_people SET state = 'taken', answered_at = ? WHERE ask_id = ? AND state = 'asked'",
+      now,
+      askId,
+    );
+    endAsk(sql, askId, "filled", now);
+  }
   settleEvening(sql, personId, ask.game_id, now, quiet);
   // Two merged games can leave two goalie asks open: the net is filled, so the other one stops.
   if (ask.kind === "goalie")

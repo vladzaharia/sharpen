@@ -6,7 +6,7 @@ import { answers, club, crests, game, positions, TEAM } from "./club";
 import { saying } from "./league-moves";
 import type { Scene } from "./scene";
 
-const listed = async (bench: Bench) => {
+export const listed = async (bench: Bench) => {
   await club("2026-12-10T09:00", game(), crests, positions)(bench);
   await bench.alarm();
   await answers({ Germaine: "in", Dolo: "in" })(bench);
@@ -24,7 +24,7 @@ const listed = async (bench: Bench) => {
 };
 
 /** The league moved the game an hour and a half ago, and two can't come. */
-const movedGame = async (bench: Bench) => {
+export const movedGame = async (bench: Bench) => {
   await answers({ Shoresy: "out", Jonesy: "out" })(bench);
   await bench.inServer((core, sql) => {
     const now = Math.floor(Date.now() / 1000);

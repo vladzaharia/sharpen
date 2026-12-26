@@ -16,7 +16,7 @@ import {
   USE_LEAGUE,
   USE_RINK_SCHEDULE,
 } from "../copy";
-import { clock, gameDateTime, monthOf, weekdayOf } from "../core/game-clock";
+import { clock, dayOfDate, gameDateTime, monthOf } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { gameRinkPath } from "../core/rink-guides";
 import { alert, jobs, name, press } from "../discord/parts";
@@ -265,7 +265,7 @@ const titled = (team: string, line: string, short?: string) => {
 };
 
 const dayName = (date: ReturnType<typeof gameDateTime>) =>
-  `${weekdayOf(date)}, ${monthOf(date)} ${date.day}`;
+  dayOfDate(date, null);
 const dayOf = (game: GameRow) =>
   dayName(gameDateTime(game.starts_at, game.time_zone));
 

@@ -2567,3 +2567,9 @@ export const timesRefused = (count: number) =>
   count === 1
     ? "1 new time could not be used"
     : `${count} new times could not be used`;
+
+/** After "The" or "the": who gets the spots when several are asked at once. */
+export const firstYes = (places: number) =>
+  places > 1
+    ? `first ${["two", "three"][places - 2] ?? places} yeses play`
+    : "first yes plays";

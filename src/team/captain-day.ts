@@ -1,9 +1,9 @@
 /** What is open for a team, to its Captain: Monday's week, Tuesday's news, the noon of a game. */
 
 import type { Temporal } from "@js-temporal/polyfill";
-import { DUTY_NAMES } from "../copy";
+import { DUTY_NAMES, firstYes } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { clock, gameDateTime } from "../core/game-clock";
+import { clock, dayOfDate, gameDateTime, weekdayOf } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { gameRinkPath } from "../core/rink-guides";
@@ -38,7 +38,7 @@ import { quietTimes } from "./posts";
 import { effectiveRank, type RankRoles } from "./ranks";
 import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
-import { startAsk, stopAsk } from "./sub-asks";
+import { placesOf, startAsk, stopAsk } from "./sub-asks";
 import { dmId } from "./sub-messages";
 import { allowed, askable, codeFor } from "./subs-discord";
 import { redrawn } from "./ticket/answers";
@@ -102,6 +102,8 @@ type Item = {
   action?: "ask" | "remind" | "give" | "open";
   label?: string;
   people?: string[];
+  /** An ask: how many yeses it takes. */
+  places?: number;
   duty?: Duty;
   game: Game;
 };
@@ -134,15 +136,12 @@ const installed = (sql: SqlStorage) =>
     .toArray().length > 0;
 
 const zoned = (seconds: number, zone: string) => gameDateTime(seconds, zone);
-/** "Wed" within a week, else "Sat, Jan 2". */
+/** "Wed" within a week, else "Sat Jan 2". */
 function dayName(game: Game, now: number) {
   const date = zoned(game.starts_at, game.time_zone).toPlainDate();
-  return date.toLocaleString(
-    "en-US",
-    game.starts_at - now < 7 * DAY
-      ? { weekday: "short" }
-      : { weekday: "short", month: "short", day: "numeric" },
-  );
+  return game.starts_at - now < 7 * DAY
+    ? weekdayOf(date)
+    : dayOfDate(date, null);
 }
 
 const upcoming = (core: Core, teamId: string, now: number) =>
@@ -273,6 +272,7 @@ function skaterItem(
     action: "ask",
     label: names.length === 1 ? `Ask ${names[0]}` : "Ask both",
     people,
+    places: missing,
   };
 }
 
@@ -632,7 +632,10 @@ function question(
     return {
       message: alert({
         say: `${name(teamName)}: ${list(names)} ${names.length === 1 ? "is" : "are"} asked${until ? ` until ${dayClock(until, game.time_zone)}` : ""}`,
-        note: names.length > 1 ? "The first yes plays" : undefined,
+        note:
+          names.length > 1
+            ? `The ${firstYes(placesOf(core.storage.sql, asks[0]?.id ?? ""))}`
+            : undefined,
         facts: [also(people)],
         buttons: next
           ? [
@@ -651,7 +654,7 @@ function question(
       items,
     };
   }
-  const someone = press("open", link, { label: "Someone else" });
+  const someone = press("else", link);
   if (kind === "moved" || kind === "short") {
     const asked = people.slice(0, 3);
     const names = (ids: string[]) =>
@@ -682,13 +685,18 @@ function question(
     if (kind === "moved") {
       const out = cannot(core, game);
       const start = clock(game.starts_at, game.time_zone);
+      const made = items.find((item) => item.key === "skater|moved");
+      if (made) made.places = out.length;
       return {
         message: alert({
           say: titled(
             teamName,
             `${out.length} of ${skaterCount(core, game)} can't make ${start}. ${asked.length ? subs : "Nobody is free"}`,
           ),
-          note: asked.length > 1 ? "The first yes plays" : undefined,
+          note:
+            asked.length > 1
+              ? `The ${firstYes(Math.min(out.length, asked.length))}`
+              : undefined,
           facts: [
             ["answer_out", "Can't", names(out)],
             asked.length
@@ -709,6 +717,8 @@ function question(
       now,
     ).belowStart;
     if (!short) return done("nothing left to settle");
+    const sought = items.find((item) => item.key === "skater|short");
+    if (sought) sought.places = short.minimum - short.count;
     const silent = unanswered(core, game, row.made_at);
     let remind: ReturnType<typeof press> | undefined;
     if (silent.length) {
@@ -736,7 +746,13 @@ function question(
         ),
         facts: [
           asked.length
-            ? (["roster_sub", "Free", names(asked)] as const)
+            ? ([
+                "roster_sub",
+                "Free",
+                asked.length > 1
+                  ? `${names(asked)}. The ${firstYes(Math.min(short.minimum - short.count, asked.length))}`
+                  : names(asked),
+              ] as const)
             : undefined,
           silent.length
             ? (["answer_none", "Not answered", names(silent)] as const)
@@ -746,6 +762,7 @@ function question(
         buttons: [
           ask ?? someone,
           ...(remind ? [remind] : []),
+          press("therule", webUrl("/apps/player/rules", guildId)),
         ] as unknown as Parameters<typeof alert>[0]["buttons"],
       }),
       keys: [],
@@ -836,7 +853,15 @@ function view(core: Core, row: Row, now: number) {
           label: item.label,
           look: "plain",
         })
-      : press("open", link(item.game), { label: item.label });
+      : press(
+          item.label === "Lineup"
+            ? "lines"
+            : item.label === "Someone else"
+              ? "else"
+              : "open",
+          link(item.game),
+          { label: item.label },
+        );
   const stop = (one: Waiting) =>
     press("stop", dmId(guildId, `${one.askId}.${row.id}`, "list-stop"), {
       label: `Stop asking ${one.who}`.slice(0, 80),
@@ -858,7 +883,7 @@ function view(core: Core, row: Row, now: number) {
     // Not twice: a line may be the way to the lineup itself.
     items.some((item) => item.label === "Lineup")
       ? press("open", webUrl("/", guildId), { label: "Open Sharpen" })
-      : press("open", link(game), { label: "Lineup" }),
+      : press("lines", link(game)),
   ] as unknown as Buttons;
   const said = [
     ...notes,
@@ -1228,6 +1253,7 @@ function run(core: Core, me: Who, item: Item, now: number) {
         kind: item.key.startsWith("goalie") ? "goalie" : "skater",
         mode: (item.people?.length ?? 0) > 1 ? "all" : "order",
         personIds: item.people ?? [],
+        places: item.places,
       },
       now,
       quiet,

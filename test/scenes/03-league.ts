@@ -1,7 +1,10 @@
 /** The league moves several games at once: one message. */
 
+import { seedRules } from "../../src/team/rules/store";
+import { chooseBook } from "../helpers/team-rulebook";
+import { listed } from "./01-moved";
 import { type Bench, type Out, stored } from "./bench";
-import { club, crests, game, positions } from "./club";
+import { answers, club, crests, game, positions, TEAM } from "./club";
 import { moved, saying } from "./league-moves";
 import type { Scene } from "./scene";
 
@@ -22,6 +25,28 @@ export const threeMoved = moved([
   { game: "wolves", time: "2027-01-13T20:00" },
 ]);
 
+/** A rulebook with a minimum of six, five skaters in the evening before, and two who have said nothing. */
+export const short = async (bench: Bench) => {
+  await listed(bench);
+  bench.at("2026-12-15T10:00");
+  await bench.alarm();
+  await bench.inServer((core, sql) => {
+    seedRules(core.storage);
+    chooseBook(sql, TEAM);
+  });
+  await answers({
+    Conway: "in",
+    Dunlop: "in",
+    Mendoza: "in",
+    Goldberg: "out",
+    Hollander: "out",
+    Shoresy: "out",
+    Hitch: "out",
+    Averman: "out",
+    Tyler: "out",
+  })(bench);
+};
+
 export default [
   {
     page: "03",
@@ -31,6 +56,15 @@ export default [
       await threeMoved(bench);
       await bench.alarm();
       return saying(bench, "Take the new times?") as Out;
+    }),
+  },
+  {
+    page: "03",
+    title: "Near a forfeit",
+    ...stored(short, async (bench) => {
+      bench.at("2026-12-16T20:30");
+      await bench.alarm();
+      return saying(bench, "are needed") as Out;
     }),
   },
 ] satisfies Scene[];
