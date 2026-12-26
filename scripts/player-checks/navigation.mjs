@@ -625,7 +625,7 @@ export default async function ({ browser, origin, output }) {
       return link.first();
     };
     const main = page.getByRole("main");
-    const ice = main.getByRole("region", { name: /^vs Ice Hogs/ });
+    const ice = main.getByRole("region", { name: /vs Ice Hogs/ });
     const late = ice.getByRole("button", { name: "Running late", exact: true });
     await late.waitFor();
     await accountTrigger(page)

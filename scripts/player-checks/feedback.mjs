@@ -72,15 +72,16 @@ export default async function feedback({ browser, origin }) {
     await settled();
 
     await open("");
-    const ice = page.getByRole("region", { name: /^vs Ice Hogs/ });
+    const ice = page.getByRole("region", { name: /vs Ice Hogs/ });
     const button = (where, name) =>
       where.getByRole("button", { name, exact: true });
     const dialog = page.getByRole("dialog");
     await button(ice, "Running late").tap();
-    const delay = page.getByText("10", { exact: true });
+    const delay = page.getByText("10 min", { exact: true });
     await reject(delay);
+    // A press closes the minutes, also when it is refused.
+    await button(ice, "Running late").tap();
     await delay.tap();
-    await button(page.getByRole("main"), "Done").tap();
     await button(ice, /10 min/).waitFor();
     await settled();
 

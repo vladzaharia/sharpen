@@ -271,7 +271,7 @@ export default async function decisions({ browser, origin, output }) {
   await passDuty();
   await page
     .locator(".toast--success")
-    .getByText(/passed\./)
+    .getByText(/passed\.?$/)
     .waitFor();
   await page.clock.fastForward(6000);
   await page.locator(".toast--success:visible").waitFor({ state: "hidden" });
@@ -289,7 +289,7 @@ export default async function decisions({ browser, origin, output }) {
     .filter({ hasText: /Wed Dec 9/ })
     .waitFor();
   await main.getByRole("button", { name: "Maybe", exact: true }).click();
-  await page.getByText(asSaid("Maybe for Thursday.")).first().waitFor();
+  await page.getByText(asSaid("Maybe for tonight.")).first().waitFor();
   assert.equal(state.actions.at(-1).action, "still-in");
   assert.equal(state.actions.at(-1).expectedVersion, 4);
   row.previousStartsAt = null;

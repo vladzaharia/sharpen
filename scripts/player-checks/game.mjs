@@ -843,9 +843,7 @@ async function assertRink(browser, origin, output) {
   await page.getByRole("heading", { name: /On now/ }).waitFor();
   assert.equal(await answers(page).count(), 0);
   assert.equal(
-    await page
-      .getByRole("button", { name: /Running late|minutes late/ })
-      .count(),
+    await page.getByRole("button", { name: /Running late|min late/ }).count(),
     0,
   );
   await page.getByRole("button", { name: /^Details/ }).click();
@@ -1075,7 +1073,7 @@ async function assertStates(browser, origin, output) {
         fullPage: true,
       });
       if (name === "late") {
-        await page.getByRole("button", { name: "30+ minutes late" }).click();
+        await page.getByRole("button", { name: "30+ min late" }).click();
         await page
           .getByRole("button", { name: "On time", exact: true })
           .waitFor();
@@ -1223,7 +1221,7 @@ async function assertWrites(browser, origin, output) {
   await dialog.getByRole("textbox").fill("Bringing the good tape");
   // Late has its one picker, opened from here too; leaving early is a switch beside it.
   await dialog.getByRole("button", { name: "Running late" }).click();
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await dialog.getByRole("button", { name: "On time" }).click();
   assert.equal(
     await dialog.getByRole("textbox").inputValue(),
     "Bringing the good tape",
@@ -1255,7 +1253,6 @@ async function assertWrites(browser, origin, output) {
     await page.getByRole("button", { name: choice, exact: true }).click();
     await saved;
     await clearToasts(page);
-    await page.getByRole("button", { name: "Done" }).click();
   };
   const lateBox = async (name) => {
     const { x, width, height } = await lateButton(name).boundingBox();
@@ -1264,9 +1261,9 @@ async function assertWrites(browser, origin, output) {
   const lateRest = await lateBox("Running late");
   let current = "Running late";
   for (const [choice, minutes, label] of [
-    ["10 minutes", 10, "10 minutes late"],
-    ["15 minutes", 15, "15 minutes late"],
-    ["30 minutes or more", 30, "30+ minutes late"],
+    ["10 minutes", 10, "10 min late"],
+    ["15 minutes", 15, "15 min late"],
+    ["30 minutes or more", 30, "30+ min late"],
   ]) {
     await pickLate(current, choice, "running-late", minutes);
     await lateButton(label).waitFor();
@@ -1298,12 +1295,11 @@ async function assertWrites(browser, origin, output) {
   await page.getByRole("button", { name: /^Details/ }).click();
   const details = sheet(page, "Details");
   const duties = details.getByRole("list", { name: "Duties" });
-  await duties.getByText("Beer, you").waitFor();
-  const mark = duties.getByRole("listitem").filter({ hasText: "Beer, you" });
-  assert.equal(
-    await mark.locator("svg.lucide-beer[aria-hidden=true]").count(),
-    1,
-  );
+  const beer = duties
+    .getByRole("listitem")
+    .filter({ hasText: "You’re on beer" });
+  await beer.waitFor();
+  assert.equal(await beer.locator("svg[aria-hidden=true]").count(), 1);
   const passed = actionDone(page, (a) => a.action === "cant-do-it");
   await details.getByRole("button", { name: "Can’t do it, Beer" }).click();
   await confirm("Can’t do beer?", "Can’t do it");
@@ -1379,7 +1375,7 @@ async function assertOthers(browser, origin) {
     "Vic asks",
     /^Answer by /,
     "Light jersey",
-    "Full bench, 1 goalie",
+    /^\d+ skaters, 1 goalie$/,
   ])
     await sub.main.getByText(said).first().waitFor();
   const subbed = actionDone(sub.page, (a) => a.action === "sub-reply");
