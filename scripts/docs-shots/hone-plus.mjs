@@ -109,19 +109,22 @@ export async function run(browser) {
     await page.getByRole("button", { name: /^Start / }).waitFor();
   });
   // A game with this player's shifts beside the film, stopped on the second.
-  await scene(browser, "desktop", "replay", { archive: true }, async (page) => {
-    await visitHone(page, "Overview");
-    const address = new URL(page.url());
-    address.searchParams.set("section", "scrimmages");
-    await page.goto(address.href);
-    await button(page, "Watch replay").click();
-    await watch(page, "Events");
-    await page.getByRole("radio", { name: "My shifts" }).check({ force: true });
-    await page.getByText(/^Shift 1 ·/).waitFor();
-    // The sample film has no marks of its own, so rings would lie on empty ice.
-    await page.keyboard.press("m");
-    await page.evaluate(() => document.activeElement?.blur());
-  });
+  for (const kind of ["desktop", "phone"])
+    await scene(browser, kind, "replay", { archive: true }, async (page) => {
+      await visitHone(page, "Overview");
+      const address = new URL(page.url());
+      address.searchParams.set("section", "scrimmages");
+      await page.goto(address.href);
+      await button(page, "Watch replay").click();
+      await watch(page, "Events");
+      await page
+        .getByRole("radio", { name: "My shifts" })
+        .check({ force: true });
+      await page.getByText(/^Shift 1 ·/).waitFor();
+      // The sample film has no marks of its own, so rings would lie on empty ice.
+      await page.keyboard.press("m");
+      await page.evaluate(() => document.activeElement?.blur());
+    });
   // One moment answered with No, turned to the better play on the rink.
   await scene(browser, "phone", "answer", {}, answered);
   // Six reviewed games.
@@ -144,23 +147,20 @@ export async function run(browser) {
     },
   );
   // A Captain with reviews of the team.
-  await scene(
-    browser,
-    "desktop",
-    "team-coaching",
-    { staff: true },
-    async (page) => {
-      await visitHone(page, "Overview");
-      await button(page, "Manage film").waitFor();
-    },
-  );
+  for (const kind of ["desktop", "phone"])
+    await scene(
+      browser,
+      kind,
+      "team-coaching",
+      { staff: true },
+      async (page) => {
+        await visitHone(page, "Overview");
+        await button(page, "Manage film").waitFor();
+      },
+    );
   // Manage film with video on and the next game chosen.
-  await scene(
-    browser,
-    "desktop",
-    "manage-film",
-    { staff: true },
-    async (page) => {
+  for (const kind of ["desktop", "phone"])
+    await scene(browser, kind, "manage-film", { staff: true }, async (page) => {
       const desk = await mockDesk(page, origin);
       desk.enabled = true;
       // How much of a film was read is nobody's business in a guide.
@@ -179,25 +179,30 @@ export async function run(browser) {
       });
       await visitHone(page, "Overview");
       await button(page, "Manage film").click();
-      await button(page, "Check video").waitFor();
-    },
-  );
+      await button(
+        page,
+        kind === "phone" ? "Set the sheet" : "Check video",
+      ).waitFor();
+    });
   // Two scouted games of the next opponent.
-  await scene(
-    browser,
-    "desktop",
-    "scouting",
-    { staff: true, scouting: true },
-    async (page) => {
-      await visitHone(page, "Overview");
-      await button(page, "Scouting").click();
-      await page
-        .getByRole("button", { name: /Northshore/ })
-        .first()
-        .click();
-      await heading(page, "Inside pressure");
-    },
-  );
+  for (const kind of ["desktop", "phone"])
+    await scene(
+      browser,
+      kind,
+      "scouting",
+      { staff: true, scouting: true },
+      async (page) => {
+        await visitHone(page, "Overview");
+        await button(page, "Scouting").click();
+        // A phone opens on the report; the list of opponents is behind its name.
+        if (kind === "desktop")
+          await page
+            .getByRole("button", { name: /Northshore/ })
+            .first()
+            .click();
+        await heading(page, "Inside pressure");
+      },
+    );
   await credits(browser);
   await capturePages(["desktop"], [frontOffice]);
 }
