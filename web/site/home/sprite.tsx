@@ -160,12 +160,13 @@ export const downloads = (app: "player" | "gameday") =>
   renderToStaticMarkup(
     downloadLinks(app, {
       button: "btn",
+      stores: false,
       // The Worker leads each path of this page to its own host.
       at: (path) => path,
       outside: (place) => ({
         "data-out": place,
         "data-needs": "signal",
-        "data-why": `${place} needs a signal`,
+        "data-why": "The download needs a signal",
       }),
     }),
   );

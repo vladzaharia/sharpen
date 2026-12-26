@@ -589,9 +589,14 @@ try {
         ),
         `${label}: account and phone links`,
       );
+      const developers = page.locator(
+        '#who-works-where details[data-group="Development"]',
+      );
+      assert.equal(await developers.locator("a:visible").count(), 0, label);
+      await developers.locator("summary").click();
       assert.deepEqual(
-        await group("Development").locator("a:visible").allTextContents(),
-        ["SharpenUI", "AGENTS.md", "llms.txt", "Emoji gallery", "SharpenBot"],
+        await developers.locator("a:visible").allTextContents(),
+        ["SharpenUI", "AGENTS.md", "llms.txt", "Our web crawler"],
       );
       // A component is found from here although the list does not show it.
       const find = page.getByRole("searchbox");
@@ -732,6 +737,7 @@ try {
     await drawer
       .getByRole("link", { name: "Sharpening a session", exact: true })
       .waitFor();
+    await drawer.getByText("For developers", { exact: true }).click();
     await drawer.getByRole("link", { name: "SharpenUI" }).click();
     await page.waitForURL(guideUrl("/docs/development/sharpen-ui"));
     await enlarge();

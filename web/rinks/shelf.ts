@@ -1,4 +1,7 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { publicHoliday } from "../../src/core/holidays";
 import type { RinkGuideId } from "../../src/core/rink-guides";
+import { DEFAULT_TIMEZONE } from "../../src/zones";
 import { facilities } from "./details/facilities";
 import type { Detail, GuideLink } from "./details/guide";
 import type { SignName } from "./plan/signs";
@@ -123,6 +126,32 @@ export const seattleDay = (now: Date) =>
     }).format(now),
   ) + 1;
 
+/** The usual hours do not hold in Seattle today. */
+export const holidayHours = (now: Date) =>
+  publicHoliday(
+    Temporal.Instant.fromEpochMilliseconds(now.getTime())
+      .toZonedDateTimeISO(DEFAULT_TIMEZONE)
+      .toPlainDate(),
+  );
+
+/** Where each rink says what it does on a holiday, the likeliest first. */
+const notices = [
+  "Rink notices",
+  "Rink hours",
+  "Ice calendar",
+  "Ice schedule",
+  "Public skating",
+  "Arena events",
+];
+export function noticeOf(id: RinkGuideId): GuideLink {
+  const links = facilities[id].hours.flatMap(([, , ...links]) => links);
+  for (const notice of notices) {
+    const link = links.find(({ label }) => label === notice);
+    if (link) return link;
+  }
+  throw new Error(`Missing notices ${id}`);
+}
+
 /** An early session or a season's box office is no closing time. */
 const early = /^(?!12)\d+:\d\d\u00a0AM$/;
 const span = /[\d:]+(?:\u00a0[AP]M)?\u2013([\d:]+\u00a0[AP]M|Midnight|Noon)/;
@@ -146,9 +175,12 @@ export function closes(hours: string | undefined, day: number) {
 /** The facts about a building, on the shelves a person looks along. */
 export function shelves(id: RinkGuideId, now: Date) {
   const day = seattleDay(now);
+  const holiday = holidayHours(now);
   const row = ([title, text, ...links]: Detail): Row => {
     const { short, end, warning } = said[id]?.[title] ?? {};
-    const until = closes(hours.find(([name]) => name === title)?.[1], day);
+    const until = holiday
+      ? undefined
+      : closes(hours.find(([name]) => name === title)?.[1], day);
     return {
       title,
       text,

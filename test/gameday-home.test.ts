@@ -210,6 +210,10 @@ it("shows the same team marks across club games without granting the opponent’
     },
   });
   expect(await workshop().player(player, "me")).toMatchObject({ teams: [own] });
+  // Front Office's list of games carries the same logo.
+  expect((await workshop().teamGamesView(manager, {})).games).toContainEqual(
+    expect.objectContaining({ id, opponentLogo: mark.opponentLogo }),
+  );
   expect((await workshop().teamOverview(manager)).teams).toMatchObject([
     own,
     { id: "t2", logo: mark.opponentLogo, color: mark.opponentColor },

@@ -57,6 +57,9 @@
 .gallery .find__box .input {
   padding-inline-end: 48px;
 }
+.gallery .find__box .input:placeholder-shown {
+  padding-inline-end: 8px;
+}
 .gallery .nohits {
   padding-block: 44px 28px;
 }
@@ -85,10 +88,19 @@
   font-stretch: 62%;
   word-spacing: 0.05em;
 }
+.gallery .gallery__bar {
+  grid-template-columns: minmax(0, 1fr) clamp(92px, 27cqi, 200px);
+}
+.gallery .gallery__bar .find__box {
+  grid-column: auto;
+}
 .gallery .emos {
-  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 16px 12px;
   margin-top: 14px;
+}
+.gallery .emos code {
+  font: 650 0.8125rem / 1.25 var(--body);
 }
 .emos li {
   position: relative;
@@ -111,8 +123,11 @@
   pointer-events: none;
   transition: opacity 0.12s ease-out;
 }
+.emos li > div {
+  gap: 4px;
+}
 .emos li > div .btn {
-  padding-inline: 12px;
+  padding-inline: 7px;
   background: #3a4348;
 }
 /* The buttons take the foot of the picture, which makes room for them: nothing around it moves. */
@@ -130,6 +145,48 @@
   }
   .emos li:hover .emos__art > * {
     transform: translateY(-25px) scale(0.66);
+  }
+}
+/* Four small ones in a row on a phone. The buttons of one lie over what is under it. */
+@container main (max-width: 47.99rem) {
+  .gallery .emos {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px 6px;
+  }
+  .gallery .emos li {
+    gap: 5px;
+  }
+  .emos__art {
+    height: 68px;
+  }
+  .emos__art img {
+    width: 44px;
+    height: 44px;
+  }
+  .gallery .emos code {
+    font-size: 0.75rem;
+  }
+  .gallery .emos li > div {
+    inset: 62px auto auto 50%;
+    z-index: 2;
+    padding: 4px;
+    background: #000;
+    translate: -50% 0;
+  }
+  .gallery .emos li:nth-child(4n + 1) > div {
+    left: 0;
+    translate: 0 0;
+  }
+  .gallery .emos li:nth-child(4n) > div {
+    right: 0;
+    left: auto;
+    translate: 0 0;
+  }
+  .gallery .emos li:is(:hover, :focus-within, .is-open) .emos__art {
+    background: #3a4348;
+  }
+  .gallery .emos li:is(:hover, :focus-within, .is-open) .emos__art > * {
+    transform: none;
   }
 }
 /* "Copied" is the wider word: it holds the button's width from the start. */

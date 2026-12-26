@@ -47,6 +47,8 @@
     /* The bar has its own row, so nothing under it keeps room for one. */
     --head: 0px;
     --safe-top: 0px;
+    /* The titles stand under the mark. */
+    --pad: var(--side);
     container: shell-main / inline-size;
     min-inline-size: 0;
   }
@@ -93,7 +95,8 @@
   .rinks-alone__nav > .rinks-alone__add {
     min-block-size: 44px;
     margin-inline-start: 6px;
-    padding-inline: 16px;
+    /* With the button's own edge, as wide as on every other page. */
+    padding-inline: 14px;
     font: 800 1rem / 1 var(--heading);
     font-stretch: 88%;
     word-spacing: 0.12em;
@@ -231,6 +234,11 @@
       background: var(--paint-off);
     }
   }
+  @media (max-width: 68.74em) {
+    .rinks-alone__main {
+      --pad-r: var(--side);
+    }
+  }
   @media (min-width: 48em) {
     .rinks-alone {
       --side: max(28px, env(safe-area-inset-left), env(safe-area-inset-right));
@@ -291,7 +299,8 @@
       block-size: 84px;
     }
     .rinks-alone {
-      --wing: clamp(400px, 31vw, 560px);
+      /* The facts keep their width, whatever stands free at the end. */
+      --wing: calc(clamp(400px, 31vw, 560px) + var(--side) - 24px);
       --side: max(48px, env(safe-area-inset-left), env(safe-area-inset-right));
       --screen: calc(max(100dvh, 640px) - var(--bar));
       --lean: calc(var(--screen) * var(--tan));
@@ -323,6 +332,15 @@
         100% 100%,
         6px 100%
       );
+    }
+    .rinks-alone__pane .shell-side > * {
+      --layer-end: var(--side);
+    }
+  }
+  /* The same edges as every page of the site. */
+  @media (min-width: 1700px) {
+    .rinks-alone {
+      --side: calc((100vw - 1600px) / 2 + 48px);
     }
   }
 }
