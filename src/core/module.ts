@@ -125,8 +125,8 @@ export interface Module {
   tick(core: Core): Promise<void>;
   /** A league response for one of this module's jobs, in one transaction; a throw rolls it back and `LeagueFeed` retries the delivery. */
   league?(core: Core, jobId: string, response: FeedResponse): void;
-  /** Re-checks a queued notice of this module just before it is sent: "drop" deletes it, and it may rewrite its message. A throw retries the notice with its backoff. */
-  noticeReady?(core: Core, noticeId: string): "send" | "drop";
+  /** Re-checks a queued notice of this module just before it is sent: "drop" deletes it, "wait" leaves it for the time the module has moved it to, and it may rewrite its message. A throw retries the notice with its backoff. */
+  noticeReady?(core: Core, noticeId: string): "send" | "drop" | "wait";
   /** A notice of this module was sent, or given up as undeliverable: it is never tried again. */
   noticeDone?(core: Core, noticeId: string): void;
   /** A notice of this module reached Discord as this message (a sent DM, or an edit of one). */

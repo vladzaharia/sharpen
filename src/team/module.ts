@@ -4,6 +4,7 @@ import type { Core, Module } from "../core/module";
 import {
   ALERT_POSTS,
   alertNoticeReady,
+  alertNoticeSent,
   alertWakes,
   dispatchAlerts,
 } from "./alerts";
@@ -129,6 +130,22 @@ function subAskSent(
   recordSubAskSent(sql, noticeId, userId, Math.floor(Date.now() / 1000));
   if (sent) keepSubAskMessage(sql, noticeId, userId, sent);
 }
+
+type NoticeReady = NonNullable<Module["noticeReady"]>;
+/** Who answers whether a notice still goes, by how its id begins. The first match counts. */
+const NOTICE_READY: [string, NoticeReady][] = [
+  [seasonNewsPrefix, () => "send"],
+  [wantsPrefix, wantsReady],
+  [handoverPrefix, handoverReady],
+  [captainDayPrefix, captainDayReady],
+  ["final:", finalReady],
+  ["clip:", (core, id) => clipNoticeReady(core.storage.sql, id)],
+  ["ca:", alertNoticeReady],
+  ["ca-kept:", alertNoticeReady],
+  ["sub:", subNoticeReady],
+  [askEditPrefix, askEditReady],
+  [captainPrefix, captainReady],
+];
 
 export const teamModule: Module = {
   id: "team",
@@ -292,29 +309,13 @@ export const teamModule: Module = {
     });
   },
   noticeReady: (core, noticeId) =>
-    noticeId.startsWith(seasonNewsPrefix)
-      ? "send"
-      : noticeId.startsWith(wantsPrefix)
-        ? wantsReady(core, noticeId)
-        : noticeId.startsWith(handoverPrefix)
-          ? handoverReady(core, noticeId)
-          : noticeId.startsWith(captainDayPrefix)
-            ? captainDayReady(core, noticeId)
-            : noticeId.startsWith("final:")
-              ? finalReady(core, noticeId)
-              : noticeId.startsWith("clip:")
-                ? clipNoticeReady(core.storage.sql, noticeId)
-                : noticeId.startsWith("ca:")
-                  ? alertNoticeReady(core, noticeId)
-                  : noticeId.startsWith("sub:")
-                    ? subNoticeReady(core, noticeId)
-                    : noticeId.startsWith(askEditPrefix)
-                      ? askEditReady(core, noticeId)
-                      : noticeId.startsWith(captainPrefix)
-                        ? captainReady(core, noticeId)
-                        : isDisciplineNotice(noticeId)
-                          ? disciplineNoticeReady(core, noticeId)
-                          : noticeReady(core, noticeId),
+    NOTICE_READY.find(([start]) => noticeId.startsWith(start))?.[1](
+      core,
+      noticeId,
+    ) ??
+    (isDisciplineNotice(noticeId)
+      ? disciplineNoticeReady(core, noticeId)
+      : noticeReady(core, noticeId)),
   noticeDone: (core, noticeId) => {
     movedManyDone(core, noticeId);
     answeredForDone(core, noticeId);
@@ -326,11 +327,13 @@ export const teamModule: Module = {
         ? captainDaySent(core, noticeId, sent)
         : noticeId.startsWith("final:")
           ? finalSent(core, noticeId, sent)
-          : noticeId.startsWith("sub:")
-            ? subAskSent(core, noticeId, userId, sent)
-            : noticeId.startsWith(captainPrefix)
-              ? captainSent(core, noticeId, sent)
-              : recordGameDayDm(core, noticeId, userId, sent),
+          : noticeId.startsWith("ca:") || noticeId.startsWith("ca-kept:")
+            ? alertNoticeSent(core, noticeId)
+            : noticeId.startsWith("sub:")
+              ? subAskSent(core, noticeId, userId, sent)
+              : noticeId.startsWith(captainPrefix)
+                ? captainSent(core, noticeId, sent)
+                : recordGameDayDm(core, noticeId, userId, sent),
   noticeEdit: (core, noticeId) =>
     finalEdit(core, noticeId) ??
     askEdit(core, noticeId) ??
