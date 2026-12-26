@@ -89,6 +89,10 @@ export const newsId = (app: NewsApp) => `news-${app}`;
 export const newsApp = (id: unknown): NewsApp | undefined =>
   (Object.keys(NEWS) as NewsApp[]).find((app) => newsId(app) === id);
 
+/** Whether this reader has yet to put the app's newest number away. */
+export const newsDue = (app: NewsApp, seen?: { version: number }) =>
+  !seen || seen.version < NEWS[app].version;
+
 /** The rows one reader gets: what their role and their team's level can use, at most three. */
 export const newsFor = (
   app: NewsApp,

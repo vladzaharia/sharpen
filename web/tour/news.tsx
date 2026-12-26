@@ -3,7 +3,13 @@ import { Link } from "@tanstack/react-router";
 import { buttonClass } from "../../packages/ui/src/buttons";
 import { Group } from "../../packages/ui/src/group";
 import { ListRow, RowList } from "../../packages/ui/src/rows";
-import { NEWS, type NewsApp, newsFor, newsId } from "../../src/core/news";
+import {
+  NEWS,
+  type NewsApp,
+  newsDue,
+  newsFor,
+  newsId,
+} from "../../src/core/news";
 import type { TourProgress, TourRank } from "../../src/core/tours";
 import { get, post, workspaceKey } from "../client";
 import { useSignal } from "../offline/signal";
@@ -64,7 +70,7 @@ export function News({
   const items = newsFor(app, plus, record.data?.ranks ?? []);
   const read = record.data?.news;
   if (!on || !read || record.isError || !items.length) return null;
-  if ((read[id]?.version ?? 0) >= version) return null;
+  if (!newsDue(app, read[id])) return null;
 
   const putAway = () => {
     const { csrf, ranks } = record.data as Record_;
