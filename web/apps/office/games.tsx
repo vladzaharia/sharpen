@@ -475,7 +475,7 @@ function Games({
             nextId={nextId || undefined}
             current={gameId}
             filters={filters}
-            oneTeam={Boolean(team) || data.teams.length === 1}
+            oneTeam={Boolean(team)}
             onOpen={(id) => {
               if (id === gameId) return;
               swap(() =>
