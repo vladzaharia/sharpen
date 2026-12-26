@@ -165,26 +165,17 @@ class JoinedHeadTests(unittest.TestCase):
                     estimate = self.cut(film, start, total)[3]
                     self.assertAlmostEqual(estimate, head * 1000 / per_second, delta=1)
 
-    def test_steps_rounded_by_a_coarse_clock_are_joined_too(self) -> None:
+    def test_steps_rounded_by_a_coarse_clock_are_encoded_whole(self) -> None:
         # 59.94 pictures a second on a 90 kHz clock: steps of 1501 and 1502 ticks.
-        for b_frames in (0, 2):
-            film = drawn(
-                self.root / "film.mp4",
-                "60000/1001",
-                60,
-                b_frames,
-                "-video_track_timescale",
-                "90000",
-            )
-            stamps = times(film)
-            self.assertEqual({b - a for a, b in pairwise(stamps)}, {1501, 1502})
-            for first in (60, 59, 20):
-                with self.subTest(b_frames=b_frames, first=first):
-                    head = (60 - first) % 60
-                    start = first * 1001 // 60
-                    self.check(film, start, 3004, first, head, FRAMES - first - head)
-        # One picture short of the end: the last B picture kept is encoded anew.
-        self.check(film, 333, 3003, 20, 40, 118)
+        # FFmpeg 7.1 can end such a join a tick short, so none is tried.
+        film = drawn(
+            self.root / "film.mp4", "60000/1001", 60, 2, "-video_track_timescale", "90000"
+        )
+        self.assertEqual({b - a for a, b in pairwise(times(film))}, {1501, 1502})
+        real = media._encode_cut
+        with patch.object(media, "_encode_cut", side_effect=real) as encode:
+            _, _, answers, estimate = self.cut(film, 333, 3004)
+        self.assertEqual((answers, encode.call_count, estimate), ([False], 1, 3004 - 333))
 
     def test_a_cut_mostly_before_its_key_picture_is_encoded_once(self) -> None:
         film = drawn(self.root / "film.mp4", "30", 120, 2)

@@ -285,7 +285,7 @@ def _encode_cut(
         scale, preset = f",scale={w}:{h}:flags=area", "ultrafast"
     # A short cut can fit even as lossless H.264. For long Pano cuts constrain
     # CRF by this block's byte budget, including a VBV burst and mux space.
-    # A piece joined to copied pictures has their `lead`: how many ticks their
+    # A piece joined to copied pictures has their `lead`: how many frames their
     # decode clock runs ahead of the presentation clock.
     if lead is not None:
         quality = ["-bf", "0", "-x264-params", f"repeat-headers=1:sps-id={_HEAD_SETS}"]
@@ -305,11 +305,11 @@ def _encode_cut(
     # Use a frame-sized encoder tick for steady cuts. With a much finer
     # container tick, FFmpeg 5 can report N/A durations on reordered packets,
     # including a newly encoded tail. The muxer still uses the original clock.
-    steady = _steady(pts, stop, source.frame_ticks) and not (lead or 0) % source.frame_ticks
+    steady = _steady(pts, stop, source.frame_ticks)
     encoder_tick = source.time_base * (source.frame_ticks if steady else 1)
     # setpts clears frame durations in FFmpeg 7, so give the last packet one.
     step = source.time_base * source.frame_ticks
-    dts = f"DTS-{lead // source.frame_ticks if steady else lead}" if lead else "DTS"
+    dts = f"DTS-{lead}" if lead else "DTS"
     timing = [
         "-bsf:v",
         f"setts=pts=PTS:dts={dts}:duration='if(DURATION,DURATION,{step}/TB)'",
@@ -321,7 +321,7 @@ def _encode_cut(
             "-bf",
             "0",
             "-bsf:v",
-            f"setts=dts={dts}:duration='if(eq(N,{len(pts) - 1}),{stop - pts[-1]},DURATION)'",
+            f"setts=duration='if(eq(N,{len(pts) - 1}),{stop - pts[-1]},DURATION)'",
         ]
     return [
         "-vf",
@@ -348,12 +348,6 @@ def _steady(pts: list[int], stop: int, step: int) -> bool:
     return stop - pts[0] == len(pts) * step and all(
         p == pts[0] + i * step for i, p in enumerate(pts)
     )
-
-
-def _even(pts: list[int], stop: int) -> bool:
-    """A steady camera's pictures, on a clock too coarse to space them exactly alike."""
-    steps = [b - a for a, b in zip(pts, [*pts[1:], stop], strict=True)]
-    return max(steps) - min(steps) <= 1
 
 
 def _input(source: Source, first: int | None = None) -> list[str]:
@@ -563,15 +557,17 @@ def _join_plan(
     The packet of its first key picture, how many pictures come before that one, how
     many are copied from it, how many ticks their decode clock runs ahead, and the
     film's coding. None too where more than half would be encoded anew: a join that
-    then failed its check would cost that work twice.
+    then failed its check would cost that work twice. Steps must be exactly alike:
+    where a clock rounds them, FFmpeg 7.1 can end the joined film a tick short.
     """
+    frame = source.frame_ticks
     if (
         _shrinks(source)
         or not video.clean
         or not video.dts
         or source.time_base.denominator > 1_000_000
         or not pts
-        or not _even(pts, stop)
+        or not _steady(pts, stop, frame)
     ):
         return None
     try:
@@ -582,7 +578,9 @@ def _join_plan(
         copied = video.prefix(pts[head:], key)
         rest = len(pts) - head - copied
         ahead = video.packets[key] - video.dts[key]
-        if not copied or rest > 16 or 2 * (head + rest) > len(pts) or ahead < 0:
+        if not copied or rest > 16 or 2 * (head + rest) > len(pts):
+            return None
+        if ahead < 0 or ahead % frame:
             return None
         coding = _coding(source, source.path)
     except (OSError, ValueError, JobError, VisionError):
@@ -625,7 +623,9 @@ def _join_head(
             (folder / "original.mp4").hardlink_to(source.path)
 
             def encode(name: str, piece: list[int], end: int, budget: int) -> Source:
-                codec = _encode_cut(source, piece, end, video.pixels, budget, lead=ahead)
+                codec = _encode_cut(
+                    source, piece, end, video.pixels, budget, lead=ahead // source.frame_ticks
+                )
                 codec += ["-profile:v", _PROFILES[coding["profile"]]]
                 codec += ["-level", str(coding["level"] / 10)]
                 made = _mux(
