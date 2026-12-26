@@ -2458,4 +2458,19 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       );
     },
   },
+  {
+    // How many yeses an ask of everyone at once takes.
+    name: "team-0100-ask-places",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(sub_asks)")
+          .toArray()
+          .some((c) => c.name === "places")
+      )
+        sql.exec(
+          "ALTER TABLE sub_asks ADD COLUMN places INTEGER NOT NULL DEFAULT 1",
+        );
+    },
+  },
 ];

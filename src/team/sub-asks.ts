@@ -724,7 +724,7 @@ export function startAsk(
   const places = input.mode === "all" ? Math.max(1, input.places ?? 1) : 1;
   const id = crypto.randomUUID();
   sql.exec(
-    "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES (?, ?, ?, ?, ?, 'asking', ?, ?)",
+    "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at, places) VALUES (?, ?, ?, ?, ?, 'asking', ?, ?, ?)",
     id,
     gameId,
     input.kind,
@@ -732,13 +732,14 @@ export function startAsk(
     input.mode,
     who.personId,
     now,
+    places,
   );
   for (const [index, personId] of asking.entries())
     sql.exec(
       "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES (?, ?, ?, 'waiting')",
       id,
       personId,
-      (places - 1) * PLACES_STEP + index + 1,
+      index + 1,
     );
   const row = askRow(sql, id);
   if (!row) throw new InputError("This request is out of date.");
@@ -756,17 +757,11 @@ export function startAsk(
   return toAsk(askRow(sql, id) ?? row);
 }
 
-/** An ask's places are kept in the order of its people: each place past the first is one step. */
-const PLACES_STEP = 1000;
 /** How many yeses the ask takes. */
 export const placesOf = (sql: Sql, askId: string) =>
   sql
-    .exec<{ n: number }>(
-      "SELECT COALESCE((MIN(seq) - 1) / ?, 0) + 1 AS n FROM sub_ask_people WHERE ask_id = ?",
-      PLACES_STEP,
-      askId,
-    )
-    .one().n;
+    .exec<{ places: number }>("SELECT places FROM sub_asks WHERE id = ?", askId)
+    .toArray()[0]?.places ?? 1;
 const saidYes = (sql: Sql, askId: string) =>
   sql
     .exec<{ n: number }>(
