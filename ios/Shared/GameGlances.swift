@@ -111,8 +111,9 @@ extension PhoneSchedule {
         guard let plan = plans.first(where: { self.key($0.id) == key }),
             let state = currentTrip(key: key, now: now, live: live), let action = state.shortcut
         else { return nil }
-        let offered = action == shortcut || state.gameDay?.signs.contains(shortcut) == true
-        guard offered, shortcut != .game, shortcut != .directions else {
+        let offered = action == shortcut || state.liveSigns.contains(shortcut)
+        // An old roll card has no page but the game's.
+        guard offered, shortcut != .game, shortcut != .directions, !state.isLegacyRoll else {
             return state.destination
         }
         #if RALLY

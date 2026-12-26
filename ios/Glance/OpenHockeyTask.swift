@@ -29,8 +29,8 @@ struct OpenTripShortcut: LiveActivityIntent {
                 var action = trip.shortcut
             else { throw GameLookupError.empty }
             // An empty place opens the game, as the card around it does.
-            if let place, let day = trip.gameDay {
-                let signs = Array(day.signs.reversed())
+            if let place {
+                let signs = Array(trip.liveSigns.reversed())
                 action = signs.indices.contains(place) ? signs[place] : .game
             }
             if action == .directions,

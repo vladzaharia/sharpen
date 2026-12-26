@@ -73,9 +73,12 @@ final class LiveCardTests: XCTestCase {
         var state = night(at: time(20, 20))
         state.rinkChanged = true
         let moment = LiveMoment(state: state, day: try XCTUnwrap(state.gameDay))
-        XCTAssertEqual(moment.facts.first, .rinkChanged)
-        XCTAssertEqual(moment.facts.count, 3)
-        XCTAssertEqual(moment.day.signs, [.game])
+        XCTAssertEqual(moment.lede, "Rink changed")
+        XCTAssertEqual(moment.headline.spoken, "Leave 8:30")
+        XCTAssertEqual(moment.paint, .warning)
+        XCTAssertEqual(moment.facts.map(\.text), ["Locker room 3", "Northshore", "25 min drive"])
+        XCTAssertEqual(moment.signs, [.rink, .game])
+        try picture(moment, name: "rink-light", scheme: .light)
         try picture(moment, name: "rink-dark")
     }
 
@@ -83,10 +86,10 @@ final class LiveCardTests: XCTestCase {
         let room = try moment(at: time(21, 5))
         XCTAssertEqual(room.headline.spoken, "Room 3")
         XCTAssertEqual(room.heading, "Dressed by 9:20")
-        XCTAssertEqual(room.day.signs, [.rink, .game])
-        XCTAssertEqual(try moment(at: time(21, 52)).day.signs, [.game])
-        XCTAssertEqual(try moment(at: time(20, 20)).day.signs, [.bag, .directions])
-        XCTAssertEqual(try moment(at: time(20, 42)).day.signs, [.rink, .directions])
+        XCTAssertEqual(room.signs, [.rink, .game])
+        XCTAssertEqual(try moment(at: time(21, 52)).signs, [.game])
+        XCTAssertEqual(try moment(at: time(20, 20)).signs, [.bag, .directions])
+        XCTAssertEqual(try moment(at: time(20, 42)).signs, [.rink, .directions])
         var state = night(at: time(21, 5))
         state.facts?.room = "Visitors"
         let named = LiveMoment(state: state, day: try XCTUnwrap(state.gameDay))
@@ -112,6 +115,132 @@ final class LiveCardTests: XCTestCase {
         state.facts?.opponent = "Puget Sound Thunderbirds Old Timers"
         state.facts?.rink = "Sno-King Kirkland, Rink 2"
         try picture(LiveMoment(state: state, day: try XCTUnwrap(state.gameDay)), name: "long-dark")
+    }
+
+    /// The Captain's card, as the phone would hold it at this time.
+    private func captain(
+        at date: Date, task: TeamTask? = nil, lineup: Bool = false, final: Bool = false,
+        roll: GameActivity.Roll? = nil, checked: Date? = nil, changed: Bool = false
+    ) throws -> LiveMoment {
+        var state = GameActivity.Trip(
+            game: URL(string: "https://example.com/game")!, directions: false,
+            checked: checked ?? date.addingTimeInterval(-60), start: time(21, 30), end: time(22, 45),
+            zone: Self.zone, practice: false)
+        state.captain = true
+        state.dress = time(21, 20)
+        state.teamTask = task
+        state.hasLineup = lineup
+        state.final = final
+        state.roll = roll
+        state.rinkChanged = changed
+        state.presented = date
+        return LiveMoment(state: state, team: try XCTUnwrap(state.teamDay))
+    }
+
+    private func roll(arrived: Int = 0, goalies: Int = 1, here: Int = 0, missing: Int = 1, short: Int? = nil)
+        -> GameActivity.Roll
+    {
+        .init(
+            expected: 11, arrived: arrived, missing: missing, goalies: goalies, active: true, short: short,
+            goaliesHere: here)
+    }
+
+    func testEachCaptainsMomentHasItsWordsAndDraws() throws {
+        let moments: [(String, LiveMoment, String, String, [String], [String], [GameDay.Shortcut])] = [
+            ("replies", try captain(at: time(19, 10), roll: roll()), "To reply", "1",
+                ["11 expected", "1 goalie expected", "As of 7:09\u{202F}PM"], ["Roll call", "Puck drop"], [.team]),
+            ("short", try captain(at: time(20, 42), roll: roll(goalies: 0)), "Short to start", "1 goalie",
+                ["0 of 11 here", "As of 8:41\u{202F}PM"], ["Puck drop", "Ends"], [.roll, .team]),
+            ("skaters", try captain(at: time(21, 16), roll: roll(arrived: 4, short: 2)), "Short to start",
+                "2 short", ["4 of 11 here", "As of 9:15\u{202F}PM"], ["Puck drop", "Ends"], [.roll, .team]),
+            ("roll", try captain(at: time(21, 5), roll: roll(arrived: 9, here: 1)), "Here", "9 of 11",
+                ["Goalie here", "As of 9:04\u{202F}PM"], ["Dressed", "Puck drop"], [.roll, .team]),
+            ("lineup", try captain(at: time(20, 52), task: .bench, lineup: true, checked: time(20, 51)),
+                "Roll call confirmed", "Check team", ["As of 8:51\u{202F}PM"], ["Dressed", "Puck drop"], [.team]),
+            ("playing", try captain(at: time(21, 40), lineup: true), "Lineup posted", "Review lineup",
+                ["As of 9:39\u{202F}PM"], ["Ends"], [.team]),
+            ("mvp", try captain(at: time(22, 52), task: .mvp, final: true), "Final", "Choose MVP",
+                ["As of 10:51\u{202F}PM"], [], [.wrap]),
+            ("wrap", try captain(at: time(23, 5), final: true, checked: time(22, 52)), "Final",
+                "Review wrap-up", [], [], [.wrap]),
+        ]
+        for (name, moment, lede, word, facts, next, signs) in moments {
+            XCTAssertEqual(moment.lede, lede, name)
+            XCTAssertEqual(moment.headline.spoken, word, name)
+            XCTAssertEqual(moment.facts.map(\.text), facts, name)
+            XCTAssertEqual(moment.next.map(\.label), next, name)
+            XCTAssertEqual(moment.signs, signs, name)
+            try picture(moment, name: "captain-\(name)-light", scheme: .light)
+            try picture(moment, name: "captain-\(name)-dark")
+            try picture(moment, name: "captain-\(name)-dimmed", dimmed: true)
+            try picture(moment, name: "captain-\(name)-text", type: .accessibility3)
+            try picture(moment, name: "captain-\(name)-hidden", redaction: .privacy)
+            try small(moment, name: "captain-\(name)")
+        }
+        let changed = try captain(at: time(21, 5), roll: roll(arrived: 9, here: 1), changed: true)
+        XCTAssertEqual(changed.lede, "Rink changed")
+        XCTAssertEqual(changed.paint, .warning)
+        try picture(changed, name: "captain-rink-dark")
+    }
+
+    func testALockedPhoneKeepsTheCaptainsCountsToItself() throws {
+        for moment in [
+            try captain(at: time(19, 10), roll: roll()),
+            try captain(at: time(20, 42), roll: roll(goalies: 0)),
+            try captain(at: time(21, 5), roll: roll(arrived: 9, here: 1)),
+        ] {
+            let hidden = moment.redacted(.privacy)
+            XCTAssertNil(hidden.bar)
+            XCTAssertEqual(hidden.paint, .accent)
+            XCTAssertEqual(hidden.spokenFacts, [])
+            XCTAssertNil((hidden.lede + hidden.headline.spoken).firstMatch(of: /11 |^[0-9]|short|Short/))
+        }
+    }
+
+    func testStaleAndOldCards() throws {
+        let state = night(at: time(20, 20))
+        let stale = LiveMoment(state: state, source: .stale(over: false))
+        XCTAssertEqual(stale.lede, "As of 8:20\u{202F}PM")
+        XCTAssertEqual(stale.headline.spoken, "Leave 8:30")
+        XCTAssertEqual(stale.facts, [.unchecked])
+        XCTAssertEqual(stale.next.map(\.label), ["Puck drop"])
+        XCTAssertEqual(stale.signs, [.game])
+        try picture(stale, name: "stale-dark")
+        try picture(stale, name: "stale-light", scheme: .light)
+        try small(stale, name: "stale")
+        let over = LiveMoment(state: state, source: .stale(over: true))
+        XCTAssertEqual(over.headline.spoken, "Open game")
+        XCTAssertTrue(over.next.isEmpty)
+        try picture(over, name: "over-dark")
+        var captains = state
+        captains.captain = true
+        let team = LiveMoment(state: captains, source: .stale(over: false))
+        XCTAssertEqual(team.headline.spoken, "Puck drop 9:30")
+        XCTAssertEqual(team.next.map(\.label), ["Ends"])
+        try picture(team, name: "captain-stale-dark")
+        let legacy = night(at: time(21, 4))
+        let old = LiveMoment(state: legacy, source: .oldRoll(roll(arrived: 9)))
+        XCTAssertEqual(old.lede, "Roll call")
+        XCTAssertEqual(old.headline.spoken, "9 of 11")
+        XCTAssertEqual(old.facts.map(\.text), ["1 goalie", "As of 9:04\u{202F}PM"])
+        XCTAssertEqual(old.signs, [.roll])
+        try picture(old, name: "old-dark")
+    }
+
+    func testSmallCardsDraw() throws {
+        for (name, date) in [("pack", time(20, 10)), ("leave", time(20, 20)), ("room", time(21, 5)), ("home", time(23, 2))] {
+            try small(try moment(at: date), name: name)
+        }
+        XCTAssertEqual(try moment(at: time(20, 20)).one?.brief, "Iceplex Rink 2")
+        XCTAssertEqual(try moment(at: time(23, 2)).one?.brief, "5–3")
+    }
+
+    private func small(_ moment: LiveMoment, name: String) throws {
+        let size = CGSize(width: 200, height: 96)
+        try draw(
+            LiveSmall(moment: moment).frame(width: size.width, height: size.height)
+                .clipShape(RoundedRectangle(cornerRadius: 16)).environment(\.colorScheme, .dark),
+            size: size, name: "small-\(name)")
     }
 
     func testHiddenWordsAreNotReadOut() {
@@ -168,6 +297,10 @@ final class LiveCardTests: XCTestCase {
             // The extension caps the reader's text size the same way.
             .environment(\.dynamicTypeSize, min(type, .xxLarge))
             .environment(\.locale, Locale(identifier: "en_US"))
+        try draw(face, size: size, name: name)
+    }
+
+    private func draw(_ face: some View, size: CGSize, name: String) throws {
         let renderer = ImageRenderer(content: face)
         renderer.scale = 2
         let image = try XCTUnwrap(renderer.uiImage, name)
