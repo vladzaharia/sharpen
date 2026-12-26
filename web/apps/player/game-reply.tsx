@@ -82,19 +82,15 @@ export function NoteModal({
             Done
           </Button>
         ) : (
-          <>
-            <Button onClick={onClose} disabled={busy !== null}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="pgame-note"
-              variant="primary"
-              disabled={busy !== null}
-            >
-              {removing ? "Remove note" : "Save"}
-            </Button>
-          </>
+          <Button
+            type="submit"
+            form="pgame-note"
+            variant="primary"
+            wide
+            working={busy !== null}
+          >
+            {removing ? "Remove note" : "Save"}
+          </Button>
         )
       }
     >
@@ -102,6 +98,7 @@ export function NoteModal({
       <Form
         hidden={picking}
         id="pgame-note"
+        inert={busy !== null}
         className="form-grid form-grid--top pgame-note"
         onSubmit={async (event) => {
           event.preventDefault();

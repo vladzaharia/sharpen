@@ -135,7 +135,7 @@ export function AddPlayer({
           type={same ? "button" : "submit"}
           form={same ? undefined : "add-player"}
           variant="primary"
-          disabled={!validTeam || write.isPending}
+          working={write.isPending}
           onClick={same ? () => send(true) : undefined}
         >
           {same ? ADD_ANYWAY : PLAYER_ADD}
@@ -144,6 +144,7 @@ export function AddPlayer({
     >
       <Form
         id="add-player"
+        inert={write.isPending}
         className="office-players__add"
         onSubmit={(event) => {
           event.preventDefault();

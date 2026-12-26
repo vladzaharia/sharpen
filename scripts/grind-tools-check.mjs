@@ -173,7 +173,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     await preview
       .getByText("And 5 more, the last Sun Mar 31", { exact: true })
       .waitFor();
-    await form.getByText("Time PT", { exact: true }).waitFor();
+    await form.getByLabel("Time", { exact: true }).waitFor();
     await form.getByText("Priority booking", { exact: true }).click();
     await field("priorityRoleId", form).selectOption(dashboard.roles[0].id);
     await create.click();

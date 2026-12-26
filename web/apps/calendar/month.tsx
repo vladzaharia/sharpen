@@ -25,8 +25,9 @@ export function CalendarMonth({
   small,
   marked,
   every,
+  pick,
 }: {
-  range: CalendarRange;
+  range: Pick<CalendarRange, "day" | "today">;
   byDay: Map<string, CalendarItem[]>;
   choose(day: string): void;
   /** Beside the agenda, without signs. */
@@ -35,9 +36,22 @@ export function CalendarMonth({
   marked?: string;
   /** Whatever is listed is for me: Find ice shows nothing else. */
   every?: boolean;
+  /** Several days picked in a form, where `choose` only moves the cursor. */
+  pick?: {
+    on: Set<string>;
+    /** Days before this one are closed. */
+    from: string;
+    /** What each day already holds, drawn as bars. */
+    held: Map<string, number>;
+    label(day: string): string;
+    toggle(day: string): void;
+  };
 }) {
   const selected = Temporal.PlainDate.from(range.day);
-  const { from, weeks } = calendarGrid(range.day, true);
+  const shown = calendarGrid(range.day, true);
+  const { from } = shown;
+  // Six weeks in a form, so that turning the month moves nothing under it.
+  const weeks = pick ? 6 : shown.weeks;
   const grid = useRef<HTMLFieldSetElement>(null);
   const focus = useRef(false);
   const name = useId();
@@ -115,7 +129,11 @@ export function CalendarMonth({
   }
 
   return (
-    <div className="calendar-schedule__month" data-small={small || undefined}>
+    <div
+      className="calendar-schedule__month"
+      data-small={small || undefined}
+      data-pick={pick ? true : undefined}
+    >
       <div className="calendar-schedule__month-letters" aria-hidden>
         {LETTERS.map((letter, at) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: the seven weekdays never move
@@ -129,7 +147,7 @@ export function CalendarMonth({
         onKeyDown={keys}
       >
         <legend id={name} className="sr-only">
-          {monthAndYear(selected)}
+          {pick ? "Days" : monthAndYear(selected)}
         </legend>
         {Array.from({ length: weeks * 7 }, (_, index) => {
           const date = Temporal.PlainDate.from(from).add({ days: index });
@@ -137,9 +155,21 @@ export function CalendarMonth({
           const items = byDay.get(key) ?? [];
           const lead = dayLeader(items);
           const picked = key === range.day;
-          const own = items.some(
-            (item) => !item.look.off && (every || isOwn(item)),
-          );
+          const on = pick?.on.has(key);
+          const bars = pick
+            ? Array.from(
+                { length: Math.min(3, pick.held.get(key) ?? 0) },
+                (_, bar) => String(bar),
+              )
+            : items.length > 1
+              ? items
+                  .filter((item) => item !== lead)
+                  .slice(0, 3)
+                  .map((item) => item.key)
+              : [];
+          const own =
+            on ||
+            items.some((item) => !item.look.off && (every || isOwn(item)));
           return (
             <button
               key={key}
@@ -149,11 +179,16 @@ export function CalendarMonth({
               data-day={key}
               data-plan={own || undefined}
               data-outside={date.month !== selected.month || undefined}
-              aria-pressed={key === (marked ?? range.day)}
+              disabled={pick && key < pick.from}
+              aria-pressed={pick ? on : key === (marked ?? range.day)}
               aria-current={key === range.today ? "date" : undefined}
-              aria-label={`${dayButtonLabel(date)}${items.length ? `, ${countWords(items.length, "event")}` : ""}`}
+              aria-label={
+                pick
+                  ? pick.label(key)
+                  : `${dayButtonLabel(date)}${items.length ? `, ${countWords(items.length, "event")}` : ""}`
+              }
               tabIndex={picked ? 0 : -1}
-              onClick={() => choose(key)}
+              onClick={() => (pick ? pick.toggle(key) : choose(key))}
             >
               <span>{date.day}</span>
               {lead && !small && (
@@ -161,14 +196,11 @@ export function CalendarMonth({
                   {lead.look.sign}
                 </span>
               )}
-              {items.length > 1 && (
+              {bars.length > 0 && (
                 <span className="calendar-schedule__month-more" aria-hidden>
-                  {items
-                    .filter((item) => item !== lead)
-                    .slice(0, 3)
-                    .map((item) => (
-                      <i key={item.key} />
-                    ))}
+                  {bars.map((bar) => (
+                    <i key={bar} />
+                  ))}
                 </span>
               )}
             </button>

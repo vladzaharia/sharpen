@@ -3,7 +3,6 @@ import type { ComponentProps, ReactNode } from "react";
 import { Button, Field } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { Task } from "../../shell/side";
-import { zoneLabel } from "../../team/format";
 
 /** The one task of the calendar's entries: its form, what was refused above
  * the button, and the button across the whole width. */
@@ -57,7 +56,8 @@ export function EntrySheet({
             onClick={onForce}
             variant="primary"
             size="big"
-            disabled={busy || disabled}
+            working={busy}
+            disabled={disabled}
           >
             {action}
           </Button>
@@ -68,12 +68,6 @@ export function EntrySheet({
     </Task>
   );
 }
-
-export const GAME_KINDS = [
-  { value: "game", label: "Game" },
-  { value: "scrimmage", label: "Scrimmage" },
-  { value: "practice", label: "Practice" },
-] as const;
 
 export function KindSlab<K extends string>({
   label,
@@ -99,12 +93,6 @@ export const Pair = ({ children }: { children: ReactNode }) => (
   <div className="rally-entry__pair">{children}</div>
 );
 
-/** Whoever is elsewhere reads the zone; at home the hour alone is enough. */
-export function timeLabel(word: string, zone: string, date?: string) {
-  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return here === zone ? word : `${word}, ${zoneLabel(zone, date)}`;
-}
-
 /** The clocks go back: which of the two hours is meant. */
 export function FoldSlab({
   twice,
@@ -123,6 +111,7 @@ export function FoldSlab({
         options={twice.choices}
         value={value || null}
         onChange={onChange}
+        required
       />
     </div>
   );

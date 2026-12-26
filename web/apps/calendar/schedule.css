@@ -870,6 +870,30 @@
       block-size: 88px;
     }
   }
+  /* The month as a form's field: several days, the past closed. */
+  .calendar-schedule__month[data-pick] {
+    margin: 0;
+    padding: 0;
+  }
+  .calendar-schedule__month[data-pick] .calendar-schedule__month-day {
+    block-size: 52px;
+    padding: 7px;
+    font-size: 1.375rem;
+  }
+  .calendar-schedule__month[data-pick] .calendar-schedule__month-more {
+    inset: auto auto 6px 7px;
+    display: flex;
+  }
+  .calendar-schedule__month[data-pick] .calendar-schedule__month-more > i {
+    inline-size: 9px;
+    block-size: 3px;
+  }
+  .calendar-schedule__month-day:disabled {
+    background: none;
+    color: var(--muted);
+    opacity: 0.6;
+    cursor: default;
+  }
   @media (prefers-reduced-motion: reduce) {
     .calendar-schedule__month-day::after,
     .calendar-schedule__month-day > span:first-child {

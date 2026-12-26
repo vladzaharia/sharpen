@@ -142,6 +142,13 @@
   .button[aria-busy="true"] {
     cursor: progress;
   }
+  .button > .in-flight {
+    color: inherit;
+  }
+  /* A form that is being saved dims as one, with its button. */
+  form[inert] {
+    opacity: 0.55;
+  }
   @media (prefers-reduced-motion: reduce) {
     .button {
       transition: none;

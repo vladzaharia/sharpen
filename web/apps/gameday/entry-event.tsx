@@ -6,7 +6,8 @@ import {
   TextField,
 } from "../../../packages/ui/src";
 import { EVENT_PLACE_LABEL, EVENT_WHO } from "../../../src/copy";
-import { Pair, timeLabel } from "./entry-parts";
+import { fieldZone } from "../../team/format";
+import { Pair } from "./entry-parts";
 import { fixtureLabel, safeDate, type useEventForm } from "./event-form";
 
 type EventForm = ReturnType<typeof useEventForm>;
@@ -20,7 +21,8 @@ function Ends({ form, zone }: { form: EventForm; zone: string }) {
     <>
       <Pair>
         <TextField
-          label={timeLabel("Ends", zone, safeDate(endDate))}
+          label="Ends"
+          suffix={fieldZone(zone, safeDate(endDate))}
           error={on("end")}
           type="time"
           required

@@ -114,9 +114,17 @@
     opacity: 0.68;
   }
   .grind-sessions__rack time {
+    align-self: center;
     padding-block-start: 5px;
     font: 650 var(--t-small) / 1.2 var(--heading);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* Large text on a narrow slot: every other time, each whole. */
+  @container (inline-size < 2.3em) {
+    .grind-sessions__rack > li:nth-child(even) time {
+      visibility: hidden;
+    }
   }
   .grind-sessions__rack > [data-open] time {
     opacity: 0.8;

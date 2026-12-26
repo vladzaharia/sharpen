@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { clockIssue, plainDate } from "./date-values.js";
 import { Field } from "./forms.js";
 
@@ -8,6 +8,8 @@ type FieldOptions = {
   disabled?: boolean;
   error?: string;
   timeZone?: string;
+  /** What stands at the field's end, such as a time zone. */
+  suffix?: ReactNode;
 };
 type LocalProps = FieldOptions & {
   value: string;
@@ -60,7 +62,12 @@ export function DateField(props: LocalProps) {
       ? clockIssue(props.date, value, props.timeZone) || props.error
       : props.error;
   return (
-    <Field label={label} error={error} className="ui-date-field">
+    <Field
+      label={label}
+      error={error}
+      suffix={props.suffix}
+      className="ui-date-field"
+    >
       <input
         ref={(node) => {
           node?.setCustomValidity(problem);
