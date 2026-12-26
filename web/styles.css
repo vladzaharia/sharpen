@@ -1492,9 +1492,8 @@
   }
 }
 
-/* Front Office filters and row treatments. SharpenUI supplies the shared list layout. */
+/* Row logos */
 @layer features {
-
   /* A 32px row logo spans the plate's width (36 of 40), so its gap to the name matches a lettered crest. */
   .list-row__lead > .crest--logo[width="32"] {
     inline-size: 29px;
