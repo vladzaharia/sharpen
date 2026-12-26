@@ -116,7 +116,7 @@ export async function run(h, size) {
     await t.page.evaluate(() => document.fonts.ready);
     const before = await h.placed(button);
     contact.resolve();
-    await t.page.getByRole("button", { name: "Add number" }).waitFor();
+    await t.page.getByText("No number").waitFor();
     assert.deepEqual(
       await h.placed(button),
       before,
@@ -174,6 +174,16 @@ export async function run(h, size) {
     await menu.waitFor();
     await t.page.evaluate(() => document.fonts.ready);
     await noOverflow(t, "home with sync");
+    // A sheet's headings find their lines in its first frames.
+    await menu.evaluate(async (element) => {
+      const frame = () => new Promise(requestAnimationFrame);
+      for (let still = 0, was = Number.NaN; still < 3; ) {
+        await frame();
+        const { y } = element.getBoundingClientRect();
+        still = y === was ? still + 1 : 0;
+        was = y;
+      }
+    });
     const box = await menu.boundingBox();
     const header = t.page
       .locator(".ui-group__head")

@@ -359,6 +359,9 @@
       calc(var(--layer-end) * -1) 0 calc(var(--layer-start) * -1);
     container-type: inline-size;
   }
+  .rinks-guide--side .ui-strip__fact {
+    margin-inline-start: auto;
+  }
   .rinks-guide--side > .rinks-guide__plan {
     flex: none;
     block-size: calc(360px + var(--rise));

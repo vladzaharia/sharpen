@@ -44,6 +44,9 @@
   @media (min-width: 68.75em) {
     .calendar-schedule[data-board] .calendar-schedule__top {
       inset-block-start: 0;
+      /* Stuck there it keeps air over "Add"; at rest it stands where it did. */
+      margin-block-start: -12px;
+      padding-block-start: 12px;
     }
   }
   .calendar-schedule__head {
@@ -79,8 +82,12 @@
   }
   .calendar-schedule__head-name[data-long] {
     font-size: var(--t-name);
+    /* A range with both years breaks in two before it runs under Today. */
+    white-space: normal;
+    text-wrap: balance;
   }
-  .calendar-schedule__head-days > button {
+  .calendar-schedule__head-days > button:not(.calendar-schedule__head-name) {
+    flex: none;
     white-space: nowrap;
   }
   .calendar-schedule__head-name svg {
@@ -140,6 +147,19 @@
     }
     .calendar-schedule__head-tools:has(> :nth-child(3)) > span > button {
       inline-size: 100%;
+    }
+  }
+  /* Large text on a phone: the switch has the row, the filter the next one. */
+  @container calendar-head (inline-size < 14rem) {
+    .calendar-schedule__head-tools {
+      flex-wrap: wrap;
+    }
+    .calendar-schedule__head-tools > .ui-slab {
+      flex: 1 0 100%;
+      grid-auto-columns: minmax(min-content, 1fr);
+    }
+    .calendar-schedule__head-tools > .ui-slab .ui-slab__words {
+      white-space: normal;
     }
   }
   @media (min-width: 68.75em) {

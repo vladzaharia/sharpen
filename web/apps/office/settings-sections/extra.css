@@ -169,17 +169,45 @@
   .office-extra__links {
     margin-block-start: 24px;
   }
+  .office-extra__links {
+    container-type: inline-size;
+  }
+  /* The index's row: sign, name, value beside it, arrow. */
   .office-extra__links > a {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 21px 148px minmax(0, 1fr) 18px;
     align-items: center;
-    gap: 4px 14px;
+    gap: 2px 14px;
     min-block-size: 58px;
     padding-block: 8px;
     padding-inline: 0;
     border-block-end: 1px solid var(--rule);
     color: inherit;
     text-decoration: none;
+  }
+  .office-extra__links > a > :last-child {
+    grid-column: -2;
+  }
+  .office-extra__links strong:has(+ svg) {
+    grid-column: span 2;
+  }
+  /* A phone sets the value beneath the name. */
+  @container (inline-size < 30rem) {
+    .office-extra__links > a {
+      grid-template-columns: 21px minmax(0, 1fr) 18px;
+    }
+    .office-extra__links strong:has(+ svg) {
+      grid-column: auto;
+    }
+    .office-extra__links span {
+      grid-area: 2 / 2;
+    }
+    .office-extra__links > a > :is(:first-child, :last-child) {
+      grid-row: 1 / span 2;
+    }
+    .office-extra__links > a:not(:has(span)) > :is(:first-child, :last-child) {
+      grid-row: auto;
+    }
   }
   .office-extra__links > a:hover {
     background: var(--surface);
@@ -191,10 +219,7 @@
     color: var(--muted);
   }
   .office-extra__links strong {
-    flex: 1;
-    /* At large text the value goes to the next line; the label keeps its words. */
-    min-inline-size: min-content;
-    overflow-wrap: normal;
+    overflow-wrap: anywhere;
     font-weight: 650;
   }
   .office-extra__links span {

@@ -147,7 +147,7 @@ export function GameNight({
   return (
     <DayProvider value={day}>
       {/* The shell says there is no signal; this says what of the game is not saved. */}
-      <div className="rally-day__save">
+      <div className="rally-day__save" data-head="ground">
         {(props.ops.length > 0 || props.conflicts.length > 0) && (
           <DockStatus
             home

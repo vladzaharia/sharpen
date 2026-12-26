@@ -115,7 +115,6 @@
   }
   .shell-everything__none {
     padding-block: 24px;
-    color: var(--muted);
   }
   .shell-everything__again {
     min-block-size: 48px;

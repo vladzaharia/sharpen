@@ -145,7 +145,6 @@ function Grant({
       onClose={close}
       footer={
         <>
-          <Button onClick={close}>Cancel</Button>
           <Button type="submit" form="platform-grant" variant="primary">
             Review grant
           </Button>
@@ -337,6 +336,8 @@ export function CreditsPage({ guild }: { guild: string }) {
           const { balance } = report;
           const grant = (userId: string | null, name: string) =>
             choose({ teamId: club.id, userId, name });
+          // The side's own action leads while it is open.
+          const granting = recipient?.teamId === club.id && !club.archived;
           return (
             <>
               <div className="platform-bar">
@@ -366,7 +367,7 @@ export function CreditsPage({ guild }: { guild: string }) {
                       <h2 id="team-credits">Team credits</h2>
                       {!club.archived && (
                         <Button
-                          variant="primary"
+                          variant={granting ? "secondary" : "primary"}
                           aria-haspopup="dialog"
                           aria-label="Grant team credits"
                           onClick={() => grant(null, club.name)}

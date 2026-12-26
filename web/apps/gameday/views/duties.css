@@ -128,10 +128,11 @@
     }
   }
   .rally-duties__bar {
-    inline-size: 100%;
-    block-size: 64px;
-    margin-block-end: 10px;
-    transform: skewX(var(--slant));
+    inline-size: 96%;
+    block-size: min(130px, 21cqi);
+    margin-block-end: 7px;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
     background: currentColor;
     opacity: 0.18;
   }

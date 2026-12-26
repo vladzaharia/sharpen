@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { ListRow, Plate, RowList, SearchField } from "../../../packages/ui/src";
 import { POSITION_NAMES } from "../../../src/copy";
@@ -36,7 +37,7 @@ export function PickMate({
           {people.length ? "No players match" : "No players available"}
         </Empty>
       ) : (
-        <RowList label={label} cells={{ lead: true }}>
+        <RowList label={label} cells={{ lead: true, fact: true }}>
           {found.map((who) => (
             <ListRow
               key={who.personId}
@@ -46,6 +47,7 @@ export function PickMate({
               meta={
                 POSITION_NAMES[who.positions[0] as keyof typeof POSITION_NAMES]
               }
+              fact={<Plus size={18} aria-hidden />}
               open={<button type="button" onClick={() => onPick(who)} />}
             />
           ))}

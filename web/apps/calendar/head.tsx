@@ -92,7 +92,8 @@ export function CalendarHead({
           aria-label={`${words}, go to date`}
           onClick={() => setJumping(true)}
         >
-          {words}
+          {/* A day stays with its month where the name takes two lines. */}
+          {words.replace(/([a-z]{3}) (?=\d)/g, "$1\u00a0")}
           <ChevronDown size={18} aria-hidden />
         </button>
         {day !== today && (

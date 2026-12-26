@@ -1,9 +1,10 @@
 /* The error scenes: one look on every host, under a fixed address so it stands when nothing else loads.
    Part 1 the page (.er) · 2 the card · 3 what the machines are made of · 4 a holiday. */
 
-@font-face { font-family: Archivo; src: url("/fonts/archivo-latin.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-@font-face { font-family: Inter; src: url("/fonts/inter-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "Sharpen Clock Plain"; src: url("/fonts/sharpen-clock.woff2") format("woff2"); font-display: swap; }
+/* Names of their own: an app that shows a scene keeps the letters it already has. */
+@font-face { font-family: "Scene Heading"; src: url("/fonts/archivo-latin.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: "Scene Text"; src: url("/fonts/inter-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Scene Clock"; src: url("/fonts/sharpen-clock.woff2") format("woff2"); font-display: swap; }
 
 /* ---------- 1 the page ----------
    One set for every host. The scene owns the colour; the size of .er itself (not of the window) picks the layout:
@@ -16,7 +17,7 @@
   --accent: #c9fa3d; --field: #c9fa3d; --ink: #000; --go: var(--field);
   --n: 9; --m: 14;
   container-type: size; position: relative; isolation: isolate; height: var(--high, 100dvh);
-  background: var(--ground); color: var(--text); font: 500 1rem/1.4 Inter, sans-serif;
+  background: var(--ground); color: var(--text); font: 500 1rem/1.4 "Scene Text", sans-serif;
 }
 .er[data-scene="missing"] { --accent: #c9fa3d; --field: #c9fa3d; }
 .er[data-scene="broke"] { --accent: #ff5064; --field: #ff5064; }
@@ -31,12 +32,12 @@
 .er[data-m="9"] { --m: 9; } .er[data-m="12"] { --m: 12; } .er[data-m="15"] { --m: 15; } .er[data-m="17"] { --m: 17; } .er[data-m="21"] { --m: 21; }
 .er *, .er *::before, .er *::after { box-sizing: border-box; }
 .er__page { --cut: -5deg; --tan: .0875; --ice: 6px; --low: 0; --head: 56px; --pad: 16px; --type: min((100cqi - 32px) / (var(--n) * .405), 21cqh); display: grid; --drop: 0px; grid-template: calc(var(--head) + var(--drop)) minmax(0, 1fr) auto / minmax(0, 1fr); min-height: 100cqh; }
-.er__head { position: relative; display: flex; align-items: center; gap: 9px; padding-inline: var(--pad); background: #000; color: #f3f7f8; font: 800 1.0625rem/1 Archivo, sans-serif; font-stretch: 88%; text-decoration: none; }
+.er__head { position: relative; display: flex; align-items: center; gap: 9px; padding-inline: var(--pad); background: #000; color: #f3f7f8; font: 800 1.0625rem/1 "Scene Heading", sans-serif; font-stretch: 88%; text-decoration: none; }
 .er__head svg { width: 22px; height: 22px; }
 
 .er__field { position: relative; overflow: clip; min-height: 200px; background: var(--field); color: var(--ink); }
 .er__field::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, color-mix(in srgb, var(--ink) 15%, transparent) 1.1px, transparent 1.5px) 0 0 / 9px 9px; }
-.er__title { position: relative; z-index: 2; margin: 0; padding: calc((100cqi - 2 * var(--pad)) * var(--tan) + 12px) var(--pad) 0; font: 900 var(--type)/.86 Archivo, sans-serif; font-stretch: 62%; letter-spacing: -.014em; white-space: nowrap; pointer-events: none; transform: skewY(var(--cut)); transform-origin: 0 100%; }
+.er__title { position: relative; z-index: 2; margin: 0; padding: calc((100cqi - 2 * var(--pad)) * var(--tan) + 12px) var(--pad) 0; font: 900 var(--type)/.86 "Scene Heading", sans-serif; font-stretch: 62%; letter-spacing: -.014em; white-space: nowrap; pointer-events: none; transform: skewY(var(--cut)); transform-origin: 0 100%; }
 .er__title > span { display: block; width: max-content; }
 .er__title b { display: inline-block; font: inherit; }
 
@@ -61,7 +62,7 @@
 .er__acts { display: grid; }
 .er__btn {
   display: inline-flex; align-items: center; justify-content: center; min-height: 56px; padding: 6px 22px; border: 0; border-radius: 8px; background: var(--go); color: #000;
-  font: 800 1.25rem/1.05 Archivo, sans-serif; font-stretch: 88%; text-align: center; text-decoration: none; cursor: pointer;
+  font: 800 1.25rem/1.05 "Scene Heading", sans-serif; font-stretch: 88%; text-align: center; text-decoration: none; cursor: pointer;
 }
 .er__btn[aria-disabled="true"] { background: color-mix(in srgb, var(--text) 14%, var(--ground)); color: color-mix(in srgb, var(--text) 62%, var(--ground)); cursor: not-allowed; }
 @media (hover: hover) { .er__btn:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--go) 84%, #fff); } }
@@ -126,13 +127,13 @@
 .er[data-form="card"] .er__head { display: none; }
 .er[data-form="card"] .er__field { grid-row: 1 / 3; grid-column: 1; min-height: 132px; height: 100%; }
 .er[data-form="card"] .er__world::after { height: 40px; border-top-width: 3px; background: #121517; }
-.er[data-form="card"] .er__title { grid-area: 1 / 2; align-self: end; padding: 14px 12px 0 0; color: var(--text); font: 800 1.25rem/1.1 Archivo, sans-serif; font-stretch: 84%; letter-spacing: -.01em; white-space: normal; transform: none; }
+.er[data-form="card"] .er__title { grid-area: 1 / 2; align-self: end; padding: 14px 12px 0 0; color: var(--text); font: 800 1.25rem/1.1 "Scene Heading", sans-serif; font-stretch: 84%; letter-spacing: -.01em; white-space: normal; transform: none; }
 .er[data-form="card"] .er__title > span { display: inline; }
 .er[data-form="card"] .er__foot { grid-area: 2 / 2; display: block; margin: 0; padding: 10px 12px 14px 0; background: none; color: var(--text); }
 .er[data-form="card"] .er__line { display: none; }
 .er[data-form="card"] .er__line[data-left] { display: block; margin: -4px 0 8px; font-size: .9375rem; }
 .er[data-form="card"] .er__acts { justify-content: start; }
-.er[data-form="card"] .er__btn { min-height: 48px; min-width: 0; padding-inline: 18px; font: 700 1rem/1.1 Inter, sans-serif; background: var(--go); color: #000; }
+.er[data-form="card"] .er__btn { min-height: 48px; min-width: 0; padding-inline: 18px; font: 700 1rem/1.1 "Scene Text", sans-serif; background: var(--go); color: #000; }
 .er[data-form="card"] .er__btn[aria-disabled="true"] { background: color-mix(in srgb, var(--text) 14%, #121517); color: color-mix(in srgb, var(--text) 62%, #121517); }
 .er[data-form="card"][data-scheme="light"], .er[data-form="card"][data-scheme="light"] .er__world::after { background: #eef2f4; }
 
@@ -150,7 +151,7 @@
 .er .rope-w { fill: none; stroke: #f3f7f8; stroke-width: 16; stroke-linecap: round; } .er .rope { fill: none; stroke: #c4222f; stroke-width: 9; stroke-linecap: round; }
 .er .gust { fill: none; stroke: #f3f7f8; stroke-width: 6; stroke-linecap: round; }
 .er .wing { fill: #e2d3b1; stroke: #000; stroke-width: 3; stroke-linejoin: round; }
-.er .year { font: 850 30px/1 Archivo, sans-serif; font-stretch: 84%; fill: #000; }
+.er .year { font: 850 30px/1 "Scene Heading", sans-serif; font-stretch: 84%; fill: #000; }
 .er .s { fill: #f3f7f8; }
 .er .a { fill: var(--accent); }
 .er .edge { fill: #c9fa3d; } /* the mark's blade: lime in every theme */
@@ -172,9 +173,9 @@
 .er .mesh { fill: url(#er-mesh); stroke: #f3f7f8; stroke-width: 4; stroke-linejoin: round; }
 .er .mesh-bg { fill: #04182e; opacity: .32; }
 .er .meshline { fill: none; stroke: #f3f7f8; stroke-width: 1.8; }
-.er .num { font-family: "Sharpen Clock Plain", monospace; font-size: 30px; fill: var(--accent); }
+.er .num { font-family: "Scene Clock", monospace; font-size: 30px; fill: var(--accent); }
 .er .num--big { font-size: 58px; } .er .num--mid { font-size: 42px; }
-.er .cap { font: 700 15px Archivo, sans-serif; font-stretch: 88%; fill: #f3f7f8; }
+.er .cap { font: 700 15px "Scene Heading", sans-serif; font-stretch: 88%; fill: #f3f7f8; }
 .er .spark { fill: none; stroke: #ffd76a; stroke-width: 4; stroke-linecap: round; }
 .er .puff { fill: #46525a; }
 .er .steam { fill: #fff; }
@@ -190,7 +191,7 @@
 
 /* What a page adds to the drawing: the quieter ways beside it. */
 .er__acts form { display: grid; }
-.er__more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 20px; font: 600 .875rem/1.2 Inter, sans-serif; pointer-events: auto; }
+.er__more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 20px; font: 600 .875rem/1.2 "Scene Text", sans-serif; pointer-events: auto; }
 .er__more form { display: contents; }
 .er__more :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .er__more :disabled { opacity: .5; cursor: not-allowed; }
@@ -212,7 +213,7 @@
 body.er-body { --legal: calc(48px + env(safe-area-inset-bottom)); margin: 0; background: #000; }
 body.er-body .er { height: calc(100dvh - var(--legal)); }
 body.er-body .er__foot { padding-bottom: 12px; }
-.er-legal { min-height: var(--legal); box-sizing: border-box; background: #000; font: 600 .875rem/1.2 Inter, sans-serif; }
+.er-legal { min-height: var(--legal); box-sizing: border-box; background: #000; font: 600 .875rem/1.2 "Scene Text", sans-serif; }
 .er-legal nav { display: flex; flex-wrap: wrap; padding: 0 8px env(safe-area-inset-bottom); }
 .er-legal a { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding-inline: 8px; box-sizing: border-box; color: #b9c3c9; text-decoration: none; }
 .er-legal a:last-child { margin-inline-start: auto; font-size: min(.875rem, 7.6vw); }

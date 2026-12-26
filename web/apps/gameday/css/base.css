@@ -104,7 +104,9 @@
   .more-actions--row {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     > .button {
-      padding-inline: 4px;
+      padding-inline: 2px;
+      font-size: var(--t-small);
+      white-space: nowrap;
     }
   }
   .more-actions__foot {
@@ -252,8 +254,8 @@
       padding-block-start: calc(var(--head) + var(--safe-top));
     }
   }
-  /* The season stands as in Stride, also while it is read: under the top, not the header. */
-  .rally-page.old-page--own:has(.rally-season, .rally-roster) {
+  /* The season and the rulebook stand as in Stride, also while they are read: under the top, not the header. */
+  .rally-page.old-page--own:has(.rally-season, .rally-roster, .parts-rulebook) {
     padding-block-start: 0;
   }
   /* Leave space beside a replay for cues or a rink plan for walking directions. */
