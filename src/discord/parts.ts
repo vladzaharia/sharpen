@@ -570,6 +570,13 @@ export const sentence = (
     ...(given.more ?? []),
   ]);
 
+const grouped = (group: { say?: string; facts: readonly Maybe<Fact>[] }) =>
+  text(
+    [group.say && `**${group.say}**`, facts(group.facts)]
+      .filter(Boolean)
+      .join("\n"),
+  );
+
 /** Figures, in groups. */
 export const sheet = (
   given: Words & {
@@ -584,15 +591,7 @@ export const sheet = (
     [
       given.face && pic(given.face),
       head(given),
-      ...lined(
-        given.groups.map((group) => [
-          text(
-            [group.say && `**${group.say}**`, facts(group.facts)]
-              .filter(Boolean)
-              .join("\n"),
-          ),
-        ]),
-      ),
+      ...lined(given.groups.map((group) => [grouped(group)])),
       ...(given.picks ?? []),
       ...rows(given.buttons),
     ],
@@ -695,6 +694,8 @@ export const alert = (
 export const jobs = (
   given: Words & {
     items: readonly (Words & { button: Button })[];
+    /** Figures under the lines, in groups. */
+    groups?: readonly { say?: string; facts: readonly Maybe<Fact>[] }[];
     buttons: Buttons;
   },
 ) =>
@@ -709,6 +710,9 @@ export const jobs = (
         },
       ]),
     ),
+    ...(given.groups?.length
+      ? [line, ...lined(given.groups.map((group) => [grouped(group)]))]
+      : []),
     line,
     row(given.buttons),
   ]);

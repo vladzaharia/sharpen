@@ -1,9 +1,9 @@
 /** A Captain or Alternate hands over for some days: the form, what each of the two reads, and the end. */
 
 import { Temporal } from "@js-temporal/polyfill";
-import { CA_ONLY } from "../../copy";
+import { CA_ONLY, DUTY_NAMES } from "../../copy";
 import { enqueueNotice } from "../../core/delivery";
-import { dayOfDate } from "../../core/game-clock";
+import { dayOfDate, gameDateTime } from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
 import type { Core } from "../../core/module";
 import {
@@ -13,6 +13,7 @@ import {
   F,
   form,
   jobs,
+  list,
   only,
   press,
   sentence,
@@ -24,11 +25,16 @@ import { modalValue } from "../../discord-ui";
 import type { Message } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { currentCa } from "../alerts";
+import { openLines } from "../captain-day";
 import { type CardGame, GAME_SQL } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
+import { gameDuties } from "../duties";
+import { teamPlayerKinds } from "../positions";
 import { settingsOf } from "../posts";
+import { outcomeEmoji, resultGame } from "../result";
 import { dmId } from "../sub-messages";
-import { dayClock } from "../ticket/times";
+import { headline } from "../ticket/final";
+import { dayClock, weekday } from "../ticket/times";
 import {
   endHandover,
   findHandover,
@@ -135,23 +141,34 @@ function toMessage(
   ] as const;
   const say = `${team.name}: the team is yours ${span(row)}`;
   const note = `${from} is away`;
-  const games = gamesIn(
+  const { lines: items } = openFor(core, row, "to", now);
+  if (!items.length) return sentence({ say, note, buttons: [buttons] });
+  return jobs({ say, note, items, buttons });
+}
+
+/** What is open for the one a message goes to: for the days handed over, or now that they are over. */
+const openFor = (core: Core, row: Handover, kind: "to" | "home", now: number) =>
+  openLines(
     core,
-    row.team_id,
-    Math.max(now, row.starts_at),
-    row.ends_at,
+    {
+      key: `${row.id}:${kind}`,
+      teamId: row.team_id,
+      personId: kind === "to" ? row.to_person : row.from_person,
+      ...(kind === "to" && {
+        span: { from: row.starts_at, to: row.ends_at },
+      }),
+    },
+    now,
   );
-  if (!games.length) return sentence({ say, note, buttons: [buttons] });
-  return jobs({
-    say,
-    note,
-    items: games.map((game) => ({
-      say: titleOf(game),
-      note: `${inCount(core, game.id)} in`,
-      button: lines(core, game.id),
-    })),
-    buttons,
-  });
+
+/** A message with rows as it stands, for a press on one of them. */
+export function handedView(core: Core, key: string, now: number) {
+  const [id = "", kind] = key.split(":");
+  const row = findHandover(core.storage.sql, id);
+  if (!row || (kind !== "to" && kind !== "home")) return;
+  const { items, keys } = openFor(core, row, kind, now);
+  const message = RENDER[kind](core, row, now);
+  return message && { message, keys, items };
 }
 
 /** To the one who handed over: the other one can't. */
@@ -200,36 +217,85 @@ function homeMessage(
 ): Message | undefined {
   const team = teamOf(core, row.team_id);
   if (!team || row.ended !== null) return;
-  const played = gamesIn(core, row.team_id, row.starts_at, now);
-  const [next] = gamesIn(core, row.team_id, now, Number.MAX_SAFE_INTEGER);
-  const fact = (game: CardGame) =>
-    [
-      "calendar",
-      dayClock(game.starts_at, game.time_zone),
-      `${what(game)}, ${inCount(core, game.id)} in`,
-    ] as const;
-  return sheet({
-    say: `${team.name}: welcome back`,
-    groups: [
-      ...(played.length
-        ? [
-            {
-              say: "While you were away",
-              facts: played.map(fact),
-            },
-          ]
+  const { sql } = core.storage;
+  const played = sql
+    .exec<CardGame>(
+      `${GAME_SQL} WHERE games.team_id = ? AND games.status IN ('scheduled', 'final', 'forfeit') AND games.archived_at IS NULL
+         AND games.starts_at >= ? AND games.starts_at < ? ORDER BY games.starts_at DESC, games.id LIMIT 5`,
+      row.team_id,
+      row.starts_at,
+      now,
+    )
+    .toArray()
+    .reverse();
+  const coming = gamesIn(core, row.team_id, now, Number.MAX_SAFE_INTEGER);
+  const [next] = coming;
+  const goalies = teamPlayerKinds(sql, row.team_id);
+  const inGoal = (gameId: string) =>
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM availability WHERE game_id = ? AND status = 'in' ORDER BY set_at, person_id",
+        gameId,
+      )
+      .toArray()
+      .filter((one) => goalies.get(one.person_id) === "goalie")
+      .map((one) => nameIn(core, row.team_id, one.person_id));
+  const day = (game: CardGame) => weekday(game.starts_at, game.time_zone);
+  const results = played.flatMap((game) => {
+    const final = resultGame(sql, game.id);
+    if (!final || final.goals_for === null) return [];
+    const keeper = inGoal(game.id);
+    return [
+      [outcomeEmoji(final), day(game), headline(final)] as const,
+      ...(keeper.length
+        ? [["pos_g", "Goalie", list(keeper, "and")] as const]
         : []),
-      ...(next
-        ? [
-            {
-              say: "Next",
-              facts: [fact(next)],
-            },
-          ]
-        : []),
-    ],
-    buttons: [next ? [lines(core, next.id), calendar(core)] : [calendar(core)]],
+    ];
   });
+  // Who has the next duty: the first that somebody was given.
+  const [duty] = coming.flatMap((game) =>
+    gameDuties(sql, game.id).flatMap(({ duty, personId }) =>
+      personId
+        ? [
+            [
+              `duty_${duty}`,
+              `${DUTY_NAMES[duty]} ${dayOfDate(gameDateTime(game.starts_at, game.time_zone).toPlainDate(), null)}`,
+              nameIn(core, row.team_id, personId),
+            ] as const,
+          ]
+        : [],
+    ),
+  );
+  const away = [...results, ...(duty ? [duty] : [])];
+  const groups = [
+    ...(away.length ? [{ say: "While you were away", facts: away }] : []),
+    ...(next
+      ? [
+          {
+            say: "Next",
+            facts: [
+              [
+                "calendar",
+                dayClock(next.starts_at, next.time_zone),
+                `${what(next)}, ${inCount(core, next.id)} in`,
+              ] as const,
+            ],
+          },
+        ]
+      : []),
+  ];
+  const { lines: items } = openFor(core, row, "home", now);
+  const buttons = [
+    ...(next ? [lines(core, next.id)] : []),
+    calendar(core),
+  ] as unknown as Buttons;
+  return items.length
+    ? jobs({ say: `${team.name}: welcome back`, items, groups, buttons })
+    : sheet({
+        say: `${team.name}: welcome back. Nothing is waiting for you`,
+        groups,
+        buttons: [buttons],
+      });
 }
 
 const RENDER = {

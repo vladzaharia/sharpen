@@ -25,7 +25,7 @@ type Player = Sheet["players"] extends Map<string, infer P> ? P : never;
 const HOW: Record<string, string> = { OT: "overtime", SO: "a shootout" };
 
 /** "Won 3–2 in a shootout against Northshore"; without a score, only that it was played. */
-function headline(game: Result): string {
+export function headline(game: Result): string {
   const { goals_for: ours, goals_against: theirs } = game;
   const them = game.opponent ? name(game.opponent) : "";
   if (ours === null || theirs === null)

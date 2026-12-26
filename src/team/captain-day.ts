@@ -27,6 +27,7 @@ import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import { currentCa } from "./alerts";
 import { lastGoalieOut } from "./availability";
+import { handedView } from "./captain/handover";
 import { standIn } from "./captain/handover-store";
 import type { TeamHandler } from "./discord";
 import { type Duty, gameDuties, nextUp, setDuty } from "./duties";
@@ -74,8 +75,8 @@ type Row = {
   id: string;
   team_id: string;
   person_id: string;
-  kind: Kind | Trouble;
-  /** The local date of a list; empty for a question. */
+  kind: Kind | Trouble | "away";
+  /** The local date of a list; empty for a question; for "away", the handover and which message. */
   day: string;
   /** The game of a question. */
   game_id: string | null;
@@ -285,7 +286,13 @@ function unanswered(core: Core, game: Game, since: number) {
 }
 
 /** Everything open now. The first game has all of it; a later one only who is missing. */
-function openThings(core: Core, row: Row, discordId: string, now: number) {
+function openThings(
+  core: Core,
+  row: Row,
+  discordId: string,
+  now: number,
+  span?: { from: number; to: number },
+) {
   const { sql } = core.storage;
   // The games the message was made for: a game that has started leaves it, and no later one moves in.
   const all = upcoming(core, row.team_id, row.made_at);
@@ -296,8 +303,15 @@ function openThings(core: Core, row: Row, discordId: string, now: number) {
             zoned(game.starts_at, game.time_zone).toPlainDate().toString() ===
             row.day,
         )
-      : all.slice(0, 2)
+      : all
+          .filter(
+            (game) =>
+              !span ||
+              (game.starts_at >= span.from && game.starts_at < span.to),
+          )
+          .slice(0, 2)
   ).filter((game) => game.starts_at > now);
+  const away = row.kind === "away";
   const items: (Item | undefined)[] = [];
   for (const [index, game] of games.entries()) {
     const near = row.kind === "day" || index === 0;
@@ -306,9 +320,10 @@ function openThings(core: Core, row: Row, discordId: string, now: number) {
       gone.filter((one) => one.kind === kind).map((one) => one.person_id);
     items.push(goalieItem(core, game, discordId, now, without("goalie")));
     items.push(skaterItem(core, game, discordId, now, without("skater")));
-    if (!near) continue;
+    // For days handed over, a duty nobody has counts in every game.
+    if (!near && !away) continue;
     const day = dayName(game, now);
-    const waiting = unanswered(core, game, row.made_at);
+    const waiting = near ? unanswered(core, game, row.made_at) : [];
     if (waiting.length) {
       const names = waiting.map((id) => first(core, id));
       const said =
@@ -343,7 +358,7 @@ function openThings(core: Core, row: Row, discordId: string, now: number) {
         ...(!next && { action: "open" as const, label: "Open the game" }),
       });
     }
-    if (row.kind !== "week" && !readRoster(sql, game.id)?.publishedAt) {
+    if (near && row.kind !== "week" && !readRoster(sql, game.id)?.publishedAt) {
       const count = benchCount(sql, game.id).skaters.in;
       items.push({
         key: `lines|${game.id}`,
@@ -799,6 +814,81 @@ function question(
   };
 }
 
+/** The rows of what is open, each with its one button. */
+function rowsOf(guildId: string, rowId: string) {
+  const to = (action: string, item: Item) =>
+    dmId(guildId, `${rowId}-${mark(item)}`, action);
+  const button = (item: Item): Button =>
+    pressed(item)
+      ? press("ask", to(`list-${item.action}`, item), {
+          label: item.label,
+          look: "plain",
+        })
+      : press(
+          item.label === "Lineup"
+            ? "lines"
+            : item.label === "Someone else"
+              ? "else"
+              : "open",
+          webUrl(gameRinkPath(item.game.id), guildId),
+          { label: item.label },
+        );
+  const stop = (one: Waiting) =>
+    press("stop", dmId(guildId, `${one.askId}.${rowId}`, "list-stop"), {
+      label: `Stop asking ${one.who}`.slice(0, 80),
+    });
+  const lines = (items: Item[], waiting: Waiting[]) => [
+    ...items.map((item) => ({
+      say: item.say,
+      note: item.note,
+      button: button(item),
+    })),
+    ...waiting.map((one) => ({
+      say: one.say,
+      note: one.until ? `${one.who}, ${one.until}` : one.who,
+      button: stop(one),
+    })),
+  ];
+  return { stop, lines };
+}
+
+/**
+ * What is open for the Captain who reads a message about days handed over, in the rows and with the
+ * buttons of the day's message. The row holds the presses; who may press is asked there, as always.
+ */
+export function openLines(
+  core: Core,
+  of: {
+    key: string;
+    teamId: string;
+    personId: string;
+    span?: { from: number; to: number };
+  },
+  now: number,
+) {
+  const none = { lines: [], keys: [] as string[], items: [] as Item[] };
+  const guildId = core.storage.kv.get<string>("guild-id");
+  const discordId = discordOf(core, of.personId);
+  const id = short(`${of.key}|away`);
+  core.storage.sql.exec(
+    "INSERT OR IGNORE INTO captain_lists (id, team_id, person_id, kind, day, made_at, seen) VALUES (?, ?, ?, 'away', ?, ?, '[]')",
+    id,
+    of.teamId,
+    of.personId,
+    of.key,
+    now,
+  );
+  const row = rowOf(core, id);
+  if (!row || !guildId || !discordId || !stillCaptain(core, row)) return none;
+  const { games, items } = openThings(core, row, discordId, now, of.span);
+  const { waiting } = doneNotes(core, row, games, now);
+  return {
+    lines: rowsOf(guildId, id).lines(items, waiting),
+    keys: items.map((item) => item.key),
+    items,
+  };
+}
+
 function view(core: Core, row: Row, now: number) {
   const guildId = core.storage.kv.get<string>("guild-id");
   const discordId = discordOf(core, row.person_id);
@@ -806,6 +896,7 @@ function view(core: Core, row: Row, now: number) {
     .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", row.team_id)
     .toArray()[0];
   if (!guildId || !discordId || !team || !stillCaptain(core, row)) return;
+  if (row.kind === "away") return handedView(core, row.day, now);
   if (troubled(row.kind))
     return question(core, row, row.kind, discordId, team.name, guildId, now);
   const found = openThings(core, row, discordId, now);
@@ -845,27 +936,7 @@ function view(core: Core, row: Row, now: number) {
         ? things
         : `${items[0]?.head}${rest ? `, and ${rest} more to settle` : ""}`
   }`;
-  const to = (action: string, item: Item) =>
-    dmId(guildId, `${row.id}-${mark(item)}`, action);
-  const button = (item: Item): Button =>
-    pressed(item)
-      ? press("ask", to(`list-${item.action}`, item), {
-          label: item.label,
-          look: "plain",
-        })
-      : press(
-          item.label === "Lineup"
-            ? "lines"
-            : item.label === "Someone else"
-              ? "else"
-              : "open",
-          link(item.game),
-          { label: item.label },
-        );
-  const stop = (one: Waiting) =>
-    press("stop", dmId(guildId, `${one.askId}.${row.id}`, "list-stop"), {
-      label: `Stop asking ${one.who}`.slice(0, 80),
-    });
+  const { stop, lines: linesOf } = rowsOf(guildId, row.id);
   // With nothing else to press, or after a stop, each waiting ask is its own line.
   const lined = !count || stopped;
   // One press for every line with its own press, from two lines on.
@@ -897,20 +968,7 @@ function view(core: Core, row: Row, now: number) {
   const note = said.length
     ? `${textEmoji("complete")} ${said.join(". ")}`
     : undefined;
-  const lines = [
-    ...items.map((item) => ({
-      say: item.say,
-      note: item.note,
-      button: button(item),
-    })),
-    ...(lined
-      ? waiting.slice(0, 8).map((one) => ({
-          say: one.say,
-          note: one.until ? `${one.who}, ${one.until}` : one.who,
-          button: stop(one),
-        }))
-      : []),
-  ];
+  const lines = linesOf(items, lined ? waiting.slice(0, 8) : []);
   const message = lines.length
     ? jobs({ say, note, items: lines, buttons: ways })
     : sentence({ mark: "complete", say, note, buttons: ways });
