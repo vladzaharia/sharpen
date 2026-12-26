@@ -529,13 +529,15 @@ describe("private replay cleanup", () => {
         mapped: false,
         master: true,
       }),
+      // The longest record there is: its head, 240 minutes twice, four files.
+      ...Array.from({ length: 485 }, (_, n) => `${own}record/${n}`),
     ]);
     expect(all.has(`${own}sightings.json`)).toBe(true);
     expect(all.has(`${own}highlights.json`)).toBe(true);
     expect(all.has(`${own}puck.json`)).toBe(true);
     expect(all.has(`${own}stills.json`)).toBe(true);
     expect(all.has(`${own}stills.bin`)).toBe(true);
-    expect(all.size).toBe(2 * replayPartLimit + 7);
+    expect(all.size).toBe(2 * replayPartLimit + 7 + 485);
     const sizes: number[] = [];
     let verified = false;
     await drain({
@@ -558,13 +560,32 @@ describe("private replay cleanup", () => {
     });
     expect(verified).toBe(true);
     expect(all.size).toBe(0);
-    expect(sizes).toEqual([500, 500, 500, 500, 55]);
+    expect(sizes).toEqual([500, 500, 500, 500, 500, 40]);
     expect(await wake()).toBeUndefined();
   });
 
+  it.each(["games", "hone_jobs"])(
+    "leaves no object of a game's record once its %s row is gone",
+    async (table) => {
+      await seeded();
+      const record = [
+        "head.json",
+        "places-0123456789ab/0.gz",
+        "movement-0123456789ab/239.gz",
+      ].map((name) => `${own}record/${name}`);
+      await put([...keys(), ...record]);
+      await db((sql) => {
+        sql.exec(`DELETE FROM ${table}`);
+      });
+      await drain();
+      expect(await listed()).toEqual([]);
+    },
+  );
+
   it("continues short R2 pages on the next wake without treating progress as a failure", async () => {
     await seeded();
-    await put([...keys(), `${own}master.json`]);
+    // One file more than a single wake takes away.
+    await put([...keys(), `${own}master.json`, `${own}highlights.json`]);
     await db((sql) => {
       sql.exec("DELETE FROM hone_jobs");
     });

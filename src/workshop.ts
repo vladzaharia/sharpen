@@ -570,6 +570,7 @@ import {
   filmStatus,
   reconcileFilm,
 } from "./team/coaching/reconciliation";
+import { recordGrant } from "./team/coaching/record/grant";
 import {
   drainReplayCleanup,
   replayCleanupWake,
@@ -3436,8 +3437,9 @@ export class Workshop extends DurableObject<Env> {
       denied = false;
       const result = coachingPanel(this.ctx.storage, who, body);
       if (body) this.cameBack(actor);
-      // A sent clip queues a message.
-      if (body?.action === "clip-send") await this.schedule();
+      // A sent clip queues a message, and a game's map is read again for our color.
+      if (body?.action === "clip-send" || body?.action === "study-colors")
+        await this.schedule();
       if (!body && game && result.plus && "practice" in result) {
         const action = eventAction(this.ctx.storage.sql, who, this.env, game);
         if (action) result.eventAction = action;
@@ -3484,6 +3486,22 @@ export class Workshop extends DurableObject<Env> {
           },
         ),
       } as const;
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  /** What this person may see of a full replay's record and numbers. Nothing: none of it. */
+  honeRecord(actor: Actor, surface: HoneSurface, team: unknown, id: string) {
+    let denied = true;
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, surface, team);
+      denied = false;
+      if (who.admin || who.review)
+        throw new InputError("Game film is unavailable.");
+      return { result: recordGrant(this.ctx.storage.sql, who, id) } as const;
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, denied } as const;

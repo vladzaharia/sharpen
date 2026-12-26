@@ -89,6 +89,12 @@ export function inputs(files, read) {
       "cloudflare.config.ts",
       "scripts/ci/film-image.sh",
       "src/team/coaching/topics.json",
+      // Mounted for the film tests, which the image does not hold.
+      ...files.filter((file) =>
+        /^(test\/fixtures\/record\/|src\/team\/coaching\/record\/form\.ts$|video\/lab\/weights\/upload\.py$)/.test(
+          file,
+        ),
+      ),
     ],
     lab: [
       ...how,

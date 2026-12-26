@@ -9,6 +9,10 @@ import type { Env } from "../src/env";
 import { replayResponse } from "../src/replay-route";
 import { REVIEW_USER } from "../src/review/club";
 import {
+  type RecordGrant,
+  recordGrant,
+} from "../src/team/coaching/record/grant";
+import {
   manifestBytes,
   mapBytes,
   type ReplayManifest,
@@ -438,10 +442,23 @@ describe("Jersey sightings", () => {
       expected: { parts: manifest.parts.length, mapped: true },
     };
     const query = new URLSearchParams(`id=${full}${sightings}`);
+    const record = await runInDurableObject(
+      workshop(),
+      (_, { storage }) =>
+        recordGrant(
+          storage.sql,
+          {
+            ...{ teamId: "t", guildId, now: Math.floor(Date.now() / 1000) },
+            ...{ admin: false, review: false, staff: false, personId: "p" },
+          },
+          full,
+        ) as RecordGrant,
+    );
     const read = (grant: ReplayLocation) =>
-      replayResponse(film(), grant, query);
+      replayResponse(film(), grant, query, null, record);
     const granted = { ...loc, fullGame: true as const };
     expect(await json(read(granted))).toEqual([[1000, 9]]);
+    await missing(replayResponse(film(), granted, query));
     await missing(read(loc));
     await missing(read({ ...granted, window: { start: 0, end: 20 } }));
     await missing(read({ ...granted, required: { start: 0, end: 2 } }));
@@ -450,7 +467,10 @@ describe("Jersey sightings", () => {
         film(),
         grant,
         new URLSearchParams(`id=${full}${motion()}`),
+        null,
+        record,
       );
+    expect((await movement(granted)).status).toBe(200);
     await missing(movement(loc));
     await missing(movement({ ...granted, window: { start: 0, end: 20 } }));
     await missing(movement({ ...granted, required: { start: 0, end: 2 } }));

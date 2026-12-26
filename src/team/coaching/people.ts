@@ -52,10 +52,78 @@ export function filmReceipt(sql: Sql, game: SqlStorageValue, person: string) {
     .toArray()[0]?.receipt;
 }
 
+const inInk = (test: string) =>
+  `EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(request) THEN request END,'$.assignment.numbers')
+    WHERE ${test})`;
+const changeInks = (test: string, to: string) =>
+  `UPDATE hone_jobs SET request=json_set(request,'$.assignment.numbers',(
+      SELECT json_group_array(json(CASE WHEN ${test} THEN ${to} ELSE value END))
+      FROM json_each(request,'$.assignment.numbers')))
+    WHERE ${inInk(test)}`;
+
+/** A review with a sweater that `who`, a test of a person's id, gave up. */
+export const releasedBy = (who: string) => inInk(`value->>'$.released' ${who}`);
+/** Puts the value `to` in the place of `who` in every sweater they gave up. */
+export const replaceReleased = (who: string, to = "json('true')") =>
+  changeInks(
+    `value->>'$.released' ${who}`,
+    `json_set(value,'$.released',${to})`,
+  );
+
+/** A review with a sweater that `who`, a test of an account, gave to somebody. */
+export const assignedBy = (who: string) => inInk(`value->>'$.by.id' ${who}`);
+export const replaceAssigned = (who: string, to: string) =>
+  changeInks(`value->>'$.by.id' ${who}`, `json_set(value,'$.by.id',${to})`);
+export const dropAssigned = changeInks(
+  "value->>'$.by' IS NOT NULL",
+  "json_remove(value,'$.by')",
+);
+
+type IceJob = { id: string; request: string };
+/** Changes one sweater in the list of a session. */
+function changeInk(
+  sql: Sql,
+  job: IceJob,
+  number: number,
+  color: number,
+  change: (ink: IceInk) => void,
+) {
+  const request = JSON.parse(job.request) as VideoDispatch["request"];
+  const ink = (request.assignment.numbers as IceInk[]).find(
+    (p) => p.number === number && p.color === color,
+  );
+  if (ink) change(ink);
+  sql.exec(
+    "UPDATE hone_jobs SET request=?,revision=revision+1 WHERE id=?",
+    JSON.stringify(request),
+    job.id,
+  );
+}
+
+export function claimIceJersey(
+  sql: Sql,
+  person: string,
+  job: IceJob,
+  number: number,
+  color: number,
+) {
+  sql.exec(
+    "INSERT INTO hone_numbers(job,person_id,number,goalie,color) VALUES(?,?,?,0,?)",
+    job.id,
+    person,
+    number,
+    color,
+  );
+  changeInk(sql, job, number, color, (ink) => {
+    if (ink.released === person) delete ink.released;
+    else if (ink.released) ink.released = true;
+  });
+}
+
 export function releaseIceJersey(
   sql: Sql,
   person: string,
-  job: { id: string; request: string },
+  job: IceJob,
   number: number,
   color: number,
 ) {
@@ -68,17 +136,45 @@ export function releaseIceJersey(
   );
   if (removed.rowsWritten !== 1)
     throw new InputError("Session changed. Open it again.");
-  // Never auto-link a removed print again, even if the wearer later changes.
-  const request = JSON.parse(job.request) as VideoDispatch["request"];
-  const ink = (request.assignment.numbers as IceInk[]).find(
-    (p) => p.number === number && p.color === color,
-  );
-  if (ink) delete ink.automatic;
+  changeInk(sql, job, number, color, (ink) => {
+    // Never auto-link a removed print again, even if the wearer later changes.
+    delete ink.automatic;
+    ink.released = ink.released ? true : person;
+  });
+}
+
+/**
+ * A Captain or Alternate says who wore a sweater, or that nobody did. Their word counts more than who took it before. A
+ * sweater they gave to nobody opens again only by hand.
+ */
+export function assignIceJersey(
+  sql: Sql,
+  person: string | null,
+  job: IceJob,
+  number: number,
+  color: number,
+  by: NonNullable<IceInk["by"]>,
+) {
   sql.exec(
-    "UPDATE hone_jobs SET request=?,revision=revision+1 WHERE id=?",
-    JSON.stringify(request),
+    "DELETE FROM hone_numbers WHERE job=? AND number=? AND color=?",
     job.id,
+    number,
+    color,
   );
+  if (person !== null)
+    sql.exec(
+      "INSERT INTO hone_numbers(job,person_id,number,goalie,color) VALUES(?,?,?,0,?)",
+      job.id,
+      person,
+      number,
+      color,
+    );
+  changeInk(sql, job, number, color, (ink) => {
+    delete ink.automatic;
+    if (person === null) ink.released = true;
+    else delete ink.released;
+    ink.by = by;
+  });
 }
 
 // A captain may have updated reports or confirmed a new sweater between

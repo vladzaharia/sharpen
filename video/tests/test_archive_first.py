@@ -22,7 +22,17 @@ from reviewer import review
 from reviewer.contract import Record, Scope
 from reviewer.providers import OPENAI, Transport
 from test_panorama import _movie
-from test_processor import COUNT, FEED, SOL, START, TERRA, Local, Offline, answer, request
+from test_processor import (
+    COUNT,
+    FEED,
+    SOL,
+    START,
+    TERRA,
+    Local,
+    Offline,
+    answer,
+    request,
+)
 from test_processor_charges import authorize, pending, quoted, recording
 from test_replay_encoder import decode, inspect, synthetic
 from vision.index import coverage
@@ -293,9 +303,11 @@ class ArchiveFirstTests(Offline):
                 transport = self.use_transport(partial(failure, lost=uncertain))
                 job = recording(archiveFirst=True, startsAt=START, endsAt=START + 4)
                 result = self.authorize_recording(api, job, self.pano)
+                # A film with no surveyed rink leaves only the record's numbers.
+                self.assertEqual(result["numbers"], [])
                 self.assert_failed(
                     api,
-                    result,
+                    {k: v for k, v in result.items() if k != "numbers"},
                     "unknown_debit" if uncertain else "invalid_response",
                     downloads=1,
                     total=3800 if uncertain else 5700,
@@ -314,7 +326,7 @@ class ArchiveFirstTests(Offline):
         snapshots = []
 
         def interrupt(
-            index: Record, rows: list[Observation], dest: Path, *, pano: bool
+            index: Record, rows: list[Observation], dest: Path, **_: object
         ) -> None:
             (dest / "0.json").write_bytes(b"[")
             snapshots.append(playback(api))

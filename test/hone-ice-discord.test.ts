@@ -897,7 +897,8 @@ it("opens exact replay seconds with no Going requirement and binds both colors o
     });
     expect(taken.has("Match my jersey")).toBe(false);
     expect(taken.has("Remove my match")).toBe(false);
-    expect(taken.text).not.toContain("Player 2");
+    // Only a Captain or Alternate learns who has it.
+    expect(taken.text.includes("Player 2")).toBe(scope === group);
     const next = await click(entry.id("More jerseys"), actor);
     expect(next.options("Choose a jersey")).toHaveLength(3);
     const later = await print(next, "#32 · Light blue", actor);
@@ -949,6 +950,8 @@ it.each([
     expect(red.has("Match my jersey")).toBe(false);
     expect(red.has("Remove my match")).toBe(false);
     expect(red.text).toContain("Remove your match");
+    // Both players of the team have another one.
+    expect(red.has("Worn by")).toBe(false);
     const owned = await print(after, "#0 · Blue", actor);
     expect(owned.has("Match my jersey")).toBe(false);
     const remove = press(owned.id("Remove my match"), actor);
@@ -972,6 +975,217 @@ it.each([
     ]);
   },
 );
+
+const skater = (id: string, name: string) =>
+  db((sql) => {
+    sql.exec("INSERT INTO people(id,name) VALUES(?,?)", id, name);
+    sql.exec(
+      "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES(?,?,'test',1)",
+      team,
+      id,
+    );
+  });
+const seven = { number: 7, color: 9 };
+
+it.each([
+  ["Captain", captain],
+  ["Alternate", alternate],
+])(
+  "lets a %s say who wore a jersey, somebody else and nobody",
+  async (_, actor) => {
+    await recorded();
+    await skater("p2", "Player 3");
+    const entry = await session(actor, group);
+    expect(entry.has("Worn by")).toBe(false);
+    expect(
+      entry.options("Choose a jersey").map((o) => o.description),
+    ).toContain("0:42 · Player 2");
+    const theirs = await print(entry, "#7 · Blue", actor);
+    expect(theirs.text).toContain("#7 · Blue** · 0:42 · Player 2");
+    expect(theirs.text).toContain(
+      "Only the player, Captains and Alternates can see the coaching for this jersey.",
+    );
+    expect(theirs.text).not.toContain("Already matched");
+    expect(
+      theirs.options("Worn by").map((o) => [o.label, o.description]),
+    ).toEqual([
+      ["Nobody", undefined],
+      ["Player 1", "You"],
+      ["Player 2", undefined],
+      ["Player 3", undefined],
+    ]);
+
+    const other = await pick(theirs, "Worn by", "Player 3", actor);
+    expect(other.type).toBe(7);
+    expect(other.text).toContain("#7 · Blue** · 0:42 · Player 3");
+    expect(await wearer()).toEqual([{ person_id: "p2", ...seven }]);
+    expect((await session(peer)).text).not.toContain("Personal coaching");
+
+    const free = await pick(other, "Worn by", "Nobody", actor);
+    expect(free.text).toContain("#7 · Blue** · 0:42");
+    expect(free.text).not.toMatch(/Player [23]|Not confirmed/);
+    expect(free.options("Worn by").map((o) => o.label)).not.toContain("Nobody");
+    expect(await wearer()).toEqual([]);
+
+    const own = await pick(free, "Worn by", "Player 1", actor);
+    expect(own.text).toContain("Your jersey · #7 · Blue** · 0:42");
+    expect(own.has("Remove my match")).toBe(true);
+    expect(await wearer()).toEqual([{ person_id: "p0", ...seven }]);
+  },
+);
+
+it("writes who wore a jersey once, also when Discord sends it twice or after a restart", async () => {
+  await recorded();
+  await skater("p2", "Player 3");
+  const page = await print(await session(captain, group), "#7 · Blue", captain);
+  const choose = press(page.id("Worn by"), captain, "p2");
+  for (const answer of await Promise.all([handle(choose), handle(choose)]))
+    expect(answer.text).not.toMatch(/Player 2|changed/);
+  await click(
+    (await print(await session(captain, group), "#7 · Blue", captain)).id(
+      "Worn by",
+    ),
+    captain,
+    "p1",
+  );
+  await evictDurableObject(workshop());
+  await configure();
+  expect((await handle(choose)).text).not.toContain("changed");
+  expect(await wearer()).toEqual([{ person_id: "p1", ...seven }]);
+  // The same choice from the old page is another press.
+  expect((await click(page.id("Worn by"), captain, "p2")).text).toContain(
+    "Jerseys changed",
+  );
+  expect(await wearer()).toEqual([{ person_id: "p1", ...seven }]);
+});
+
+it("offers and takes who wore a jersey from Captains and Alternates only", async () => {
+  await recorded();
+  await skater("p2", "Player 3");
+  await db((sql) =>
+    sql.exec("INSERT INTO people(id,name) VALUES('stranger','Stranger')"),
+  );
+  for (const actor of [me, peer, captain]) {
+    const page = await print(await session(actor), "#7 · Blue", actor);
+    expect(page.has("Worn by")).toBe(false);
+    expect(page.text).not.toContain("Player 2");
+    expect(JSON.stringify(page.options("Choose a jersey"))).not.toContain(
+      "Player",
+    );
+  }
+  const page = await print(await session(captain, group), "#7 · Blue", captain);
+  const id = page.id("Worn by");
+  // p1 has the other one already.
+  const red = await print(await session(captain, group), "#0 · Red", captain);
+  expect(red.options("Worn by").map((o) => o.label)).toEqual([
+    "Player 1",
+    "Player 3",
+  ]);
+  const refused = [
+    await click(id, me, "p2"),
+    await click(id, peer, "p2"),
+    await click(id.replace(group, train), captain, "p2"),
+    await click(id, captain, "p2", 0),
+    await click(id, captain),
+    await click(id, captain, "stranger"),
+    await click(id, captain, "nobody else"),
+    await click(red.id("Worn by"), captain, "p1"),
+  ];
+  expect(refused[5]?.text).toContain("Choose a player on this team");
+  expect(refused[7]?.text).toContain("Remove their other jersey first");
+  expect(await wearer()).toEqual([{ person_id: "p1", ...seven }]);
+  await db((sql) => sql.exec("UPDATE team_hone SET plus_enabled=0"));
+  await click(id, captain, "p2");
+  expect(await wearer()).toEqual([{ person_id: "p1", ...seven }]);
+});
+
+it("tells a Captain which match waits for them, and settles it with their word", async () => {
+  await recorded();
+  const theirs = async () =>
+    print(await session(captain, group), "#7 · Blue", captain);
+  const unsure = "0:42 · Player 2 · Not confirmed";
+  for (const change of [
+    "UPDATE hone_numbers SET disputed=1",
+    `UPDATE hone_jobs SET request=json_set(request,'$.assignment.numbers[2].released',json('true'))`,
+  ]) {
+    await db((sql) => sql.exec(change));
+    const page = await theirs();
+    expect(page.text).toContain(unsure);
+    expect(page.options("Choose a jersey").map((o) => o.description)).toContain(
+      unsure,
+    );
+    const settled = await pick(page, "Worn by", "Player 2", captain);
+    expect(settled.text).toContain("0:42 · Player 2");
+    expect(settled.text).not.toContain("Not confirmed");
+  }
+  // Somebody left out is named to nobody.
+  await db((sql) =>
+    sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('p1',1)"),
+  );
+  const hidden = await theirs();
+  expect(hidden.text).toContain("Already matched");
+  expect(hidden.text).not.toContain("Player 2");
+});
+
+it("lets a Captain whose own match waits say who wore any jersey", async () => {
+  await recorded();
+  await skater("p2", "Player 3");
+  await db((sql) =>
+    sql.exec(
+      "INSERT INTO hone_numbers(job,person_id,number,color,goalie,disputed) SELECT id,'p0',0,9,0,1 FROM hone_jobs",
+    ),
+  );
+  const mine = await print(await session(), "#7 · Blue");
+  expect(mine.has("Match my jersey")).toBe(false);
+  const theirs = await print(
+    await session(captain, group),
+    "#7 · Blue",
+    captain,
+  );
+  expect(theirs.options("Worn by").map((o) => o.label)).toEqual([
+    "Nobody",
+    "Player 2",
+    "Player 3",
+  ]);
+  const other = await pick(theirs, "Worn by", "Player 3", captain);
+  expect(other.text).toContain("#7 · Blue** · 0:42 · Player 3");
+  // Theirs waits still, so they take no other one for themself.
+  const red = await print(other, "#0 · Red", captain);
+  expect(red.has("Match my jersey")).toBe(false);
+  const own = await print(red, "#0 · Blue", captain);
+  expect(own.text).toContain("Player 1 · Not confirmed");
+  const settled = await pick(own, "Worn by", "Player 1", captain);
+  expect(settled.text).toContain("Your jersey · #0 · Blue");
+  expect(settled.has("Remove my match")).toBe(true);
+});
+
+it("pages a team of more than 25 players", async () => {
+  await recorded();
+  for (let i = 10; i < 60; i++) await skater(`q${i}`, `Skater ${i}`);
+  const first = await print(
+    await session(captain, group),
+    "#7 · Blue",
+    captain,
+  );
+  expect(first.has("Previous players")).toBe(false);
+  const second = await click(first.id("More players"), captain);
+  const third = await click(second.id("More players"), captain);
+  expect(third.has("More players")).toBe(false);
+  const names = [first, second, third].map((p) =>
+    p.options("Worn by").map((o) => o.label),
+  );
+  expect(names.map((n) => n.length)).toEqual([25, 25, 3]);
+  expect(new Set(names.flat()).size).toBe(53);
+  expect(
+    (await click(third.id("Previous players"), captain)).options("Worn by"),
+  ).toEqual(second.options("Worn by"));
+  const last = await pick(third, "Worn by", "Skater 59", captain);
+  expect(last.text).toContain("0:42 · Skater 59");
+  expect(await wearer()).toEqual([{ person_id: "q59", ...seven }]);
+  expect((await click(first.id("More players"), captain)).text).toContain(
+    "Session changed",
+  );
+});
 
 it("removes an automatic match and allows only one wearer to claim a print", async () => {
   await recorded();

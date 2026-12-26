@@ -137,4 +137,26 @@ describe("the steps that build a server's tables", () => {
       expect([...shape(storage.sql)].sort()).toEqual(today),
     );
   });
+
+  it("brings a server from before the film numbers to a new server's tables", async () => {
+    const fresh = await runInDurableObject(
+      namespace().getByName("new-server"),
+      (_, { storage }) => [...shape(storage.sql)].sort(),
+    );
+    const server = namespace().getByName("before-film-numbers");
+    await runInDurableObject(server, async (_, { storage }) => {
+      await storage.deleteAll();
+      for (const [module, steps] of LISTS)
+        runMigrations(
+          storage,
+          steps.filter((step) => step.name !== "team-0103-film-numbers"),
+          module,
+        );
+      expect([...shape(storage.sql)].sort()).not.toEqual(fresh);
+    });
+    await evictDurableObject(server);
+    await runInDurableObject(server, (_, { storage }) =>
+      expect([...shape(storage.sql)].sort()).toEqual(fresh),
+    );
+  });
 });

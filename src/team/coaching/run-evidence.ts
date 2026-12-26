@@ -1,11 +1,10 @@
+import weights from "../../../video/weights.json";
 import { hex } from "../../bytes";
 import { sha256Hex } from "../../sha256";
-import { filmFolder, forgottenIn } from "./forgotten";
+import { forgottenIn } from "./forgotten";
 import { stillsWait } from "./replay-transfer";
-import { archivePrefix, historyPrefix } from "./replays";
+import { archivePrefix } from "./replays";
 import { sameSession } from "./scrimmage-conflicts";
-import type { ScrimmageReport } from "./scrimmage-types";
-import { hasRecording } from "./storage";
 import type { VideoDispatch } from "./video-api";
 
 /** What made one review, and what is kept of its doubts. */
@@ -34,10 +33,10 @@ const columns: Record<string, string> = {
   review:
     "clip reader phase quality relevance event eventConfidence eventFrames",
   reads:
-    "clip reader side metric before decision after observed confidence sideConfidence number sweater numberConfidence kit unit digits",
-  control: "clip reader view at state same carrier number sweater visible",
-  "clip-tracks": "clip track first last seen side number color",
-  tracks: "input track first last seen quality number color",
+    "clip reader side metric before decision after observed confidence sideConfidence sweater numberConfidence kit digits",
+  control: "clip reader view at state same carrier sweater",
+  "clip-tracks": "clip track first last seen side color",
+  tracks: "input track first last seen quality color",
   // The last file says what the limit left out.
   cut: "part kept files",
 };
@@ -51,8 +50,10 @@ const ids: Record<string, RegExp> = {
 const sha = /^[0-9a-f]{64}$/;
 const model = /^[a-z0-9][a-z0-9.-]{0,39}$/;
 const versionParts: Record<string, RegExp> = {
-  finder: sha,
-  numbers: sha,
+  // Every part the store may hand a model to, as weights.json names them.
+  ...Object.fromEntries(Object.keys(weights).map((part) => [part, sha])),
+  // The number reader that reached its time and read no further.
+  "numbers-stopped": sha,
   prompts: sha,
   topics: sha,
   rules: sha,
@@ -241,25 +242,7 @@ function leftOut(sql: Sql, job: { id: string; team_id: string }) {
       .toArray().length
   )
     return true;
-  const films = sql
-    .exec<{ id: string }>(
-      `SELECT o.id FROM hone_jobs j JOIN hone_jobs o ON ${sameGame("o", "j")} WHERE j.id=?`,
-      job.id,
-    )
-    .toArray()
-    .map(({ id }) => `game-${id}`);
-  // A scrimmage's own recording has its mark under another name.
-  for (const { report } of sql.exec<{ report: string }>(
-    `SELECT s.report FROM hone_jobs j JOIN games g ON g.id=j.game_id
-     JOIN hone_scrimmages s ON ${sameSession} WHERE j.id=? AND ${hasRecording("s")}`,
-    job.id,
-  ))
-    films.push(
-      filmFolder(
-        historyPrefix("", job.team_id, JSON.parse(report) as ScrimmageReport),
-      ),
-    );
-  return films.some((name) => forgottenIn(sql, job.team_id, name).length > 0);
+  return forgottenIn(sql, job.team_id, `game-${job.id}`).length > 0;
 }
 
 /** Written with the review itself. One from an older runner has no receipt.

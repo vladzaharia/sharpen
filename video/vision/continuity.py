@@ -189,7 +189,7 @@ class Context:
             matching = [
                 m
                 for m in self.rows[src.index, t]
-                if len(m) == 10 and m[7] == number and m[9] in (0, color)
+                if len(m) >= 10 and m[7] == number and m[9] in (0, color)
             ]
             if len(matching) != 1:
                 return False
@@ -226,7 +226,7 @@ class Context:
             matches = [
                 m
                 for m in self.rows.get((src.index, at), ())
-                if len(m) == 10 and tuple(m[1:5]) == player.pano_box
+                if len(m) >= 10 and tuple(m[1:5]) == player.pano_box
             ]
             if len(matches) != 1:
                 continue

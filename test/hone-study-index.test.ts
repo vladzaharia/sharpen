@@ -15,15 +15,29 @@ import {
   vi,
 } from "vitest";
 import type { Env } from "../src/env";
+import { markForgotten } from "../src/team/coaching/forgotten";
 import { observationSource } from "../src/team/coaching/observations";
+import type { NumberRow } from "../src/team/coaching/record/carry";
+import {
+  type Head,
+  headKey,
+  type PartName,
+  type PathRow,
+  recordKey,
+  type Shift,
+  unpackPart,
+} from "../src/team/coaching/record/form";
+import { writeNumbers } from "../src/team/coaching/record/numbers";
 import {
   manifestBytes,
   mapBytes,
   type ReplayManifest,
+  type ReplaySpot,
   type ReplayTick,
 } from "../src/team/coaching/replay-format";
 import { highlightBytes } from "../src/team/coaching/replay-highlights";
 import type { ReplayPlay } from "../src/team/coaching/replay-plays";
+import { printKey } from "../src/team/coaching/replay-print";
 import {
   archivePrefix,
   gameReplays,
@@ -33,6 +47,11 @@ import {
 import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
 import { coachingPanel } from "../src/team/coaching/service";
 import { drainStudies } from "../src/team/coaching/study-index";
+import { kitChoices, updateKits } from "../src/team/coaching/study-library";
+import type {
+  MotionAccumulator,
+  StudyMotion,
+} from "../src/team/coaching/study-motion";
 import {
   refreshScrimmageReviews,
   studyAlarm,
@@ -42,6 +61,7 @@ import { inventory } from "../src/team/coaching/study-version";
 import { honeView } from "../src/team/coaching/view";
 import { editGame } from "../src/team/games";
 import { teamModule } from "../src/team/module";
+import madeUp from "./fixtures/record/made-up.json";
 import { admin, guildId, workshop } from "./helpers";
 import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
@@ -56,6 +76,8 @@ const report = scrimmageFixture("2026-12-13");
 const history = historyPrefix(guildId, "t", report);
 const own = archivePrefix(guildId, "t", "job", true);
 const film = () => (env as Env).HONE_FILM;
+// Asked for once, right after the first maps.
+const head = "record/head.json";
 const db = <T>(run: (storage: DurableObjectStorage) => T | Promise<T>) =>
   runInDurableObject(workshop(), (_, ctx) => run(ctx.storage));
 const wake = () => db(({ sql }) => studyWake(sql));
@@ -134,6 +156,19 @@ function insertJob(
       replay: { parts: index.parts.length, mapped: !!index.lens },
     }),
   );
+  if (kind === "scrimmage") return;
+  // What was read on our side tells what we wear.
+  sql.exec(
+    `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires)
+     VALUES (?1,?1,'cut','rink',1,5,3,95,?2)`,
+    id,
+    now / 1000 + 86400,
+  );
+  sql.exec(
+    `INSERT INTO hone_reads(clip,side,metric,observed,confidence,at,jersey_points)
+     VALUES (?,'home','touch',1,0.95,3,'{"color":9}')`,
+    id,
+  );
 }
 
 function study(sql: SqlStorage) {
@@ -178,6 +213,8 @@ function together(seconds: number, at: number) {
     pairs: [{ a: 0, b: 8, color: 9, seconds, at }],
   };
 }
+/** A game keeps the colors in it beside our own rows. */
+const ours = (rows: StudyMotion): StudyMotion => ({ colors: [9], ...rows });
 async function put(key: string, value: unknown) {
   await film().put(key, JSON.stringify(value));
 }
@@ -286,7 +323,7 @@ it("backfills an enabled 0060 Workshop, schedules one replay per alarm and recov
         )
         .one().motion,
   );
-  expect(JSON.parse(motion)).toEqual(together(17.8, 8.9));
+  expect(JSON.parse(motion)).toEqual(ours(together(17.8, 8.9)));
 });
 
 describe("Replay grants and clocks", () => {
@@ -355,7 +392,7 @@ describe("Replay grants and clocks", () => {
       expect(files.keys).toEqual([]);
       await drain(files, gameEnd);
       expect(files.keys).toEqual(
-        ["index.json", "0.json", "2.json", "highlights.json"].map(
+        ["index.json", "0.json", head, "2.json", "highlights.json"].map(
           (key) => own + key,
         ),
       );
@@ -366,7 +403,10 @@ describe("Replay grants and clocks", () => {
         progress: null,
         lease: 1,
       });
-      expect(JSON.parse(row.motion ?? "null")).toEqual(together(3.6, 0.9));
+      const rows = together(3.6, 0.9);
+      expect(JSON.parse(row.motion ?? "null")).toEqual(
+        kind === "scrimmage" ? rows : ours(rows),
+      );
       expect(JSON.parse(row.lessons ?? "null")).toEqual({
         plays: [],
         highlights: [highlight],
@@ -374,7 +414,7 @@ describe("Replay grants and clocks", () => {
       await db(({ sql }) => {
         for (const table of [
           "hone_numbers",
-          "hone_reads",
+          ...(kind === "scrimmage" ? ["hone_reads"] : []),
           "hone_scrimmage_links",
           "hone_focus",
           "hone_game_focus",
@@ -656,7 +696,7 @@ describe("Recording revisions", () => {
       const fresh = observe();
       await drain(fresh);
       expect(fresh.keys).toEqual(
-        ["index.json", "0.json", "plays.json", "highlights.json"].map(
+        ["index.json", "0.json", head, "plays.json", "highlights.json"].map(
           (name) => prefix + name,
         ),
       );
@@ -702,7 +742,8 @@ describe("Bounded reads and leases", () => {
     expect(JSON.parse(first.progress ?? "null")).toMatchObject({ next: 8 });
     expect(files.keys).toEqual([
       `${own}index.json`,
-      ...Array.from({ length: 8 }, (_, i) => `${own}${i}.json`),
+      ...["0.json", "1.json", head].map((name) => own + name),
+      ...Array.from({ length: 6 }, (_, i) => `${own}${i + 2}.json`),
     ]);
     await evictDurableObject(workshop());
     const remaining = observe();
@@ -711,7 +752,9 @@ describe("Bounded reads and leases", () => {
     await drain(remaining, now + 250);
     await drain(remaining, now + 100000);
     expect(remaining.keys).toEqual(
-      ["index.json", "8.json", "9.json", "highlights.json"].map((p) => own + p),
+      ["index.json", "8.json", "9.json", head, "highlights.json"].map(
+        (p) => own + p,
+      ),
     );
     const row = await current();
     expect(row).toMatchObject({
@@ -721,7 +764,7 @@ describe("Bounded reads and leases", () => {
       lease: 2,
       manifest: first.manifest,
     });
-    expect(JSON.parse(row.motion ?? "null")).toEqual(together(19.8, 9.9));
+    expect(JSON.parse(row.motion ?? "null")).toEqual(ours(together(19.8, 9.9)));
     expect(await wake()).toBeUndefined();
   });
 
@@ -749,6 +792,7 @@ describe("Bounded reads and leases", () => {
     expect(retry.keys).toEqual([
       `${own}index.json`,
       `${own}0.json`,
+      own + head,
       `${own}highlights.json`,
     ]);
     const row = await current();
@@ -781,7 +825,9 @@ describe("Bounded reads and leases", () => {
     await drain(film(), retry.due);
     const done = await current();
     expect(done).toMatchObject({ status: "ready", attempts: 0, cursor: 9 });
-    expect(JSON.parse(done.motion ?? "null")).toEqual(together(17.8, 8.9));
+    expect(JSON.parse(done.motion ?? "null")).toEqual(
+      ours(together(17.8, 8.9)),
+    );
   });
 
   it("stops before another pair of maps when permission disappears mid-batch", async () => {
@@ -798,6 +844,7 @@ describe("Bounded reads and leases", () => {
         `${own}index.json`,
         `${own}0.json`,
         `${own}1.json`,
+        own + head,
       ]);
       expect(study(sql)).toMatchObject({
         ...unpublished,
@@ -841,6 +888,7 @@ describe("Bounded reads and leases", () => {
     expect(reads.keys).toEqual([
       `${own}index.json`,
       `${own}8.json`,
+      own + head,
       `${own}highlights.json`,
     ]);
     const row = await current();
@@ -850,7 +898,7 @@ describe("Bounded reads and leases", () => {
       attempts: 0,
       progress: null,
     });
-    expect(JSON.parse(row.motion ?? "null")).toEqual(together(17.8, 8.9));
+    expect(JSON.parse(row.motion ?? "null")).toEqual(ours(together(17.8, 8.9)));
   });
 
   it("stops paying for an unreachable metadata source after a day of storage retries", async () => {
@@ -956,9 +1004,14 @@ describe("Historical clocks and teaching metadata", () => {
     expect(files.keys).toEqual([]);
     await drain(files, due);
     expect(files.keys).toEqual(
-      ["index.json", "0.json", "1.json", "plays.json", "highlights.json"].map(
-        (name) => history + name,
-      ),
+      [
+        "index.json",
+        "0.json",
+        "1.json",
+        head,
+        "plays.json",
+        "highlights.json",
+      ].map((name) => history + name),
     );
     const row = await current();
     expect(row).toMatchObject({ status: "ready", progress: null });
@@ -1087,7 +1140,7 @@ describe("Historical clocks and teaching metadata", () => {
     expect(files.keys).toEqual([`${own}index.json`, `${own}highlights.json`]);
     const row = await current();
     expect(row.status).toBe("ready");
-    expect(JSON.parse(row.motion ?? "null")).toEqual(empty);
+    expect(JSON.parse(row.motion ?? "null")).toEqual({ colors: [], ...empty });
     expect(JSON.parse(row.lessons ?? "null")).toEqual(noLessons);
   });
 
@@ -1127,6 +1180,7 @@ describe("Replay study rechecks", () => {
   const metadata = [
     "index.json",
     "0.json",
+    head,
     "plays.json",
     "highlights.json",
   ].map((name) => history + name);
@@ -1679,7 +1733,9 @@ describe("Replay study rechecks", () => {
       cursor: 1,
       attempts: 0,
     });
-    expect(JSON.parse(ready.motion ?? "null")).toEqual(together(1.8, 0.9));
+    expect(JSON.parse(ready.motion ?? "null")).toEqual(
+      ours(together(1.8, 0.9)),
+    );
     expect(JSON.parse(ready.lessons ?? "null")).toEqual({
       plays: [],
       highlights: [highlight],
@@ -1788,7 +1844,7 @@ describe("Publication with a scrimmage assignment", () => {
       drainStudies(storage, files, guildId, allowed, now, () => clock),
     );
     expect(files.keys).toEqual(
-      ["index.json", "0.json", "1.json", "2.json", "3.json"].map(
+      ["index.json", "0.json", "1.json", head, "2.json", "3.json"].map(
         (p) => own + p,
       ),
     );
@@ -1816,6 +1872,7 @@ describe("Publication with a scrimmage assignment", () => {
     expect(rest.keys).toEqual([
       `${own}index.json`,
       `${own}4.json`,
+      own + head,
       `${own}highlights.json`,
     ]);
     const row = await current();
@@ -2052,4 +2109,515 @@ describe("Publication with a scrimmage assignment", () => {
     expect(JSON.parse(row.motion ?? "null")).toEqual(together(20, 10));
     expect(await revision()).toBe(before);
   });
+});
+
+describe("Feet and digits of a study", () => {
+  beforeEach(setup);
+  // The drawn film: path 1 is read as 9 from 6 to 20 seconds and as 17 from 50, path 2 as 10 from 2 to 30.
+  // Nobody is linked from one part to the next, so each part costs one look.
+  const drawn = madeUp.head as unknown as Head;
+  const read = madeUp.numbers as unknown as NumberRow[];
+  const raw = (gz: string) =>
+    Uint8Array.from(atob(gz), (c) => c.charCodeAt(0)).buffer;
+  const part = (name: PartName) =>
+    unpackPart(name, raw(madeUp.files[name as "paths"][0]), drawn);
+  const index = {
+    ...manifest(),
+    parts: [0, 20, 40].map((start) => ({ start, seconds: 20 })),
+  };
+  /** Two skaters side by side: digits and feet as this map tells them itself. */
+  const looks = (
+    digits: (number | null)[],
+    feet: number | null,
+    paths: number[],
+  ): ReplayTick[] =>
+    Array.from({ length: 100 }, (_, i): ReplayTick => {
+      const [prior, next] = [+(i > 0), +(i < 99)];
+      const spots = paths.map(
+        (id, n): ReplaySpot => [
+          ...([id, 500 * n, 700, 40, 60, feet, feet, 2, 1] as const),
+          ...([prior, 0, 0, prior, next, digits[n] ?? null] as const),
+        ],
+      );
+      return [0, 18, 56, 90, spots];
+    });
+  async function keepFilm(
+    digits: (number | null)[],
+    feet: number | null,
+    paths = [1, 2],
+  ) {
+    await db(({ sql }) => {
+      insertJob(sql, index);
+      sql.exec(`UPDATE hone_reads SET jersey_points='{"color":1}'`);
+    });
+    await put(`${own}index.json`, index);
+    for (const n of index.parts.keys())
+      await put(`${own}${n}.json`, looks(digits, feet, paths));
+  }
+  async function storeRecord() {
+    await put(headKey(own), drawn);
+    for (const name of ["places", "paths"] as const)
+      for (const [n, gz] of Object.entries(madeUp.files[name])) {
+        const { make, files } = drawn.parts[name] ?? { make: "", files: 0 };
+        await film().put(recordKey(own, name, make, +n, files), raw(gz));
+      }
+  }
+  async function storeRows(rows = read) {
+    const record = {
+      paths: (await part("paths")) as PathRow[],
+      shifts: (await part("shifts")) as Shift[],
+    };
+    await db(({ sql }) =>
+      expect(writeNumbers(sql, "t", "game-job", rows, record)).toBe(true),
+    );
+  }
+  async function counted() {
+    await drain(film());
+    const row = await current();
+    expect(row.status).toBe("ready");
+    const { jerseys, pairs } = JSON.parse(row.motion ?? "null") as StudyMotion;
+    return [
+      Object.fromEntries(jerseys.map((j) => [j.number, j.seconds])),
+      pairs.map((p) => [p.a, p.b, p.seconds]),
+    ];
+  }
+
+  it("come from the record and its rows in a new film", async () => {
+    await keepFilm([null, null], null);
+    await storeRecord();
+    await storeRows();
+    expect(await counted()).toEqual([
+      { 9: 13.8, 10: 27.8, 17: 9.8 },
+      [[9, 10, 13.8]],
+    ]);
+  });
+
+  it("are none in a new film without a record", async () => {
+    await keepFilm([null, null], null);
+    await storeRows();
+    expect(await counted()).toEqual([{}, []]);
+  });
+
+  it("are an old map's own before its rows, without somebody forgotten", async () => {
+    await keepFilm([9, 10], 100);
+    await db(({ sql }) =>
+      markForgotten(
+        sql,
+        { team_id: "t", film: "game-job", number: 9, color: 1 },
+        0,
+      ),
+    );
+    expect(await counted()).toEqual([{ 10: 59.4 }, []]);
+  });
+
+  it("are none while the record of its rows is missing", async () => {
+    await keepFilm([9, 10], 100);
+    await storeRows();
+    expect(await counted()).toEqual([{}, []]);
+  });
+
+  // Paths 1 and 2 are on our side. Of the other side's own numbers the color stays, for the choice of ours.
+  it.each([
+    ["not in the color of the other side", 2, 6, [1]],
+    ["in the color of their side", 3, 6, [1, 6]],
+  ])("are those of a path %s", async (_, path, color, colors) => {
+    await keepFilm([null, null], null, [1, path]);
+    await storeRecord();
+    await storeRows([
+      ...read.filter((r) => r[0] === 1),
+      [path, 10, color, 40, 94, 20, 300],
+    ]);
+    expect((await counted())[0]).toEqual({ 9: 13.8, 17: 9.8 });
+    expect(JSON.parse((await current()).motion ?? "null")).toMatchObject({
+      colors,
+    });
+  });
+});
+
+describe("Our own rows of a game", () => {
+  beforeEach(setup);
+  const index = {
+    ...manifest(),
+    parts: Array.from({ length: 9 }, (_, i) => ({ start: i * 4, seconds: 4 })),
+  };
+  // Ours are 0 and 8 in color 9. The other team has an 8 too.
+  const teams = { 4: [5, 8], 9: [0, 8] } as const;
+  const time = { seconds: 35.8, at: 17.9 };
+  const rows = (...worn: (keyof typeof teams)[]): StudyMotion => ({
+    jerseys: worn.flatMap((color) =>
+      teams[color].map((number) => ({ number, color, ...time })),
+    ),
+    pairs: worn.map((color) => {
+      const [a, b] = teams[color];
+      return { a, b, color, ...time };
+    }),
+  });
+  const colors = [4, 9];
+  const none = { colors, ...empty };
+  const theirs: ReplaySpot[] = [
+    [3, 500, 730, 40, 70, 200, 0, 2, 4, 1, 0, 0, 1, 1, 5],
+    [4, 1700, 720, 40, 70, 270, 60, 2, 4, 1, 0, 0, 1, 1, 8],
+  ];
+  async function game(kind = "game") {
+    await db(({ sql }) => {
+      insertJob(sql, index, "job", kind);
+      sql.exec(`INSERT INTO people(id,name) VALUES ('p','First'),('q','Second');
+        INSERT INTO hone_numbers(job,person_id,number,goalie,color)
+          VALUES ('job','p',0,0,0),('job','q',8,0,0)`);
+    });
+    await put(`${own}index.json`, index);
+    for (const [i, part] of index.parts.entries())
+      await put(
+        `${own}${i}.json`,
+        readings(part.seconds).map((tick) =>
+          tick.with(4, [...(tick[4] ?? []), ...theirs]),
+        ),
+      );
+  }
+  const motion = async () => JSON.parse((await current()).motion ?? "null");
+  const check = () =>
+    db(
+      ({ sql }) =>
+        sql
+          .exec<{ check_at: number | null }>(
+            "SELECT check_at FROM hone_studies",
+          )
+          .one().check_at,
+    );
+  function choose(sql: SqlStorage, home: number | null, away: number | null) {
+    const actor = {
+      teamId: "t",
+      guildId,
+      userId: "coach",
+      staff: true,
+      admin: false,
+      review: false,
+      now: now / 1000,
+    };
+    const [row] = kitChoices(sql, actor);
+    expect(row?.choices).toEqual(colors);
+    updateKits(sql, actor, { ...row, home, away });
+  }
+  const chosen = (home: number | null, away: number | null) =>
+    db(({ sql }) => choose(sql, home, away));
+  /** Reads until nothing is due, and returns the maps read. */
+  async function finish() {
+    const files = observe();
+    for (let i = 0; i < 6; i++) {
+      const due = await db(({ sql }) => studyAlarm(sql));
+      if (due === undefined)
+        return files.keys.flatMap((key) =>
+          /^\d+\.json$/.test(key.slice(own.length))
+            ? [Number.parseInt(key.slice(own.length), 10)]
+            : [],
+        );
+      await drain(files, Math.max(now, due));
+    }
+    throw new Error("It never ends");
+  }
+  const every = [...index.parts.keys()];
+
+  it.each(["game", "playoff"])(
+    "are all a new %s keeps, with the colors of both teams",
+    async (kind) => {
+      await game(kind);
+      expect(await finish()).toEqual(every);
+      expect(await motion()).toEqual({ colors, ...rows(9) });
+      expect(await check()).toBeNull();
+    },
+  );
+
+  it("are none until our color is known", async () => {
+    await game();
+    await db(({ sql }) => sql.exec("DELETE FROM hone_reads"));
+    await finish();
+    expect(await motion()).toEqual(none);
+    await chosen(9, 4);
+    expect(await finish()).toEqual(every);
+    expect(await motion()).toEqual({ colors, ...rows(9) });
+  });
+
+  it("are both sides where the team plays itself", async () => {
+    await game("scrimmage");
+    await finish();
+    expect(await motion()).toEqual(rows(4, 9));
+  });
+
+  it("are read once more after another choice, across a restart, and not again", async () => {
+    await game();
+    await finish();
+    const first = await current();
+    await chosen(9, 4);
+    expect(await finish()).toEqual([]);
+    expect(await current()).toEqual({
+      ...first,
+      home_color: 9,
+      away_color: 4,
+      revision: 1,
+    });
+
+    await chosen(4, 9);
+    expect(await motion()).toEqual(none);
+    await drain(film());
+    expect(await current()).toMatchObject({ status: "ready", cursor: 8 });
+    expect(await motion()).toEqual(none);
+    await evictDurableObject(workshop());
+    const early = observe();
+    await drain(early, now + 249);
+    expect(early.keys).toEqual([]);
+    expect(await finish()).toEqual([8]);
+    expect(await motion()).toEqual({ colors, ...rows(4) });
+    expect(await current()).toMatchObject({
+      id: first.id,
+      status: "ready",
+      progress: null,
+      lessons: first.lessons,
+      manifest: first.manifest,
+    });
+    await drain(early, now + 30 * 86_400_000);
+    expect(early.keys).toEqual([]);
+  });
+
+  it("are of the last choice alone, back and forth", async () => {
+    await game();
+    await finish();
+    await chosen(4, 9);
+    await drain(film());
+    await chosen(9, 4);
+    expect(await motion()).toEqual(none);
+    expect(await finish()).toEqual(every);
+    expect(await motion()).toEqual({ colors, ...rows(9) });
+
+    // Without a choice our color is the one read on our side, and none without that.
+    await chosen(4, 9);
+    await chosen(null, null);
+    await finish();
+    expect(await motion()).toEqual({ colors, ...rows(9) });
+    await chosen(4, 9);
+    await drain(film());
+    await db(({ sql }) => sql.exec("DELETE FROM hone_reads"));
+    await chosen(null, null);
+    expect(await finish()).toEqual([]);
+    expect(await motion()).toEqual(none);
+  });
+
+  it("are of a choice made while the last map is read", async () => {
+    await game();
+    await finish();
+    await chosen(4, 9);
+    await drain(film());
+    let made = false;
+    await db((storage) =>
+      drainStudies(
+        storage,
+        observe((key) => {
+          if (key !== `${own}8.json`) return;
+          made = true;
+          choose(storage.sql, 9, 4);
+        }),
+        guildId,
+        allowed,
+        now + 250,
+      ),
+    );
+    expect(made).toBe(true);
+    expect(await motion()).toEqual(none);
+    expect(await finish()).toEqual(every);
+    expect(await motion()).toEqual({ colors, ...rows(9) });
+  });
+
+  it.each(["index", "map", "recording"])(
+    "are none, without another try, when the %s is gone by then",
+    async (what) => {
+      await game();
+      await finish();
+      await chosen(4, 9);
+      if (what === "index") await film().delete(`${own}index.json`);
+      if (what === "map") await film().delete(`${own}8.json`);
+      if (what === "recording")
+        await db(({ sql }) =>
+          sql.exec("UPDATE games SET opponent='White' WHERE id='job'"),
+        );
+      await finish();
+      expect(await motion()).toEqual(none);
+      expect(await current()).toMatchObject({
+        status: "ready",
+        progress: null,
+      });
+      expect(await check()).toBeNull();
+    },
+  );
+
+  it("wait for the storage, go on where they stopped and give up in the end", async () => {
+    await game();
+    await finish();
+    const offline = {
+      async get(): Promise<never> {
+        throw new Error("temporary storage failure");
+      },
+    };
+    await chosen(4, 9);
+    await drain(film());
+    await drain(offline, now + 250);
+    expect(await check()).toBe(now + 10_250);
+    expect(await finish()).toEqual([8]);
+    expect(await motion()).toEqual({ colors, ...rows(4) });
+
+    await chosen(9, 4);
+    let tries = 0;
+    for (;;) {
+      const due = await db(({ sql }) => studyAlarm(sql));
+      if (due === undefined) break;
+      tries++;
+      await drain(offline, Math.max(now, due));
+    }
+    expect(tries).toBe(29);
+    expect(await motion()).toEqual(none);
+    expect((await current()).progress).toBeNull();
+  });
+
+  /** Every sweater a checkpoint names, and the colors it kept. */
+  async function checkpoint() {
+    const { progress } = await current();
+    const { live, jerseys, pairs, colors }: MotionAccumulator = JSON.parse(
+      progress ?? "null",
+    );
+    const keys = ({ size, rows }: MotionAccumulator["pairs"]) => {
+      expect(Object.keys(rows)).toHaveLength(size);
+      return Object.keys(rows).map(Number);
+    };
+    return {
+      colors,
+      live: live.map((run) => run.key).sort((a, b) => a - b),
+      jerseys: keys(jerseys),
+      pairs: keys(pairs),
+    };
+  }
+  function held(...worn: (keyof typeof teams)[]) {
+    const keys = worn.flatMap((color) =>
+      teams[color].map((number) => printKey(number, color)),
+    );
+    return {
+      live: keys,
+      jerseys: keys,
+      pairs: worn.map((c) => printKey(teams[c][0], c) * 100 + teams[c][1]),
+    };
+  }
+  /** Our color is not known, until what this returns is called. */
+  const unread = () =>
+    db(({ sql }) => {
+      const read = sql.exec("SELECT * FROM hone_reads").one();
+      sql.exec("DELETE FROM hone_reads");
+      const names = Object.keys(read);
+      return () =>
+        db(({ sql }) =>
+          sql.exec(
+            `INSERT INTO hone_reads(${names}) VALUES(${names.map(() => "?")})`,
+            ...Object.values(read),
+          ),
+        );
+    });
+
+  it("are all a checkpoint holds, in the first read and after a choice", async () => {
+    await game();
+    await drain(film());
+    expect(await current()).toMatchObject({ status: "queued", cursor: 8 });
+    expect(await checkpoint()).toEqual({ colors, ...held(9) });
+    await evictDurableObject(workshop());
+    expect(await finish()).toEqual([8]);
+    expect(await motion()).toEqual({ colors, ...rows(9) });
+
+    await chosen(4, 9);
+    await drain(film());
+    expect(await checkpoint()).toEqual({ colors, ...held(4) });
+    expect(await finish()).toEqual([8]);
+    expect(await motion()).toEqual({ colors, ...rows(4) });
+  });
+
+  it("keep the color of a team last seen many checkpoints ago", async () => {
+    await game();
+    for (const [i, part] of [...index.parts.entries()].slice(2))
+      await put(`${own}${i}.json`, readings(part.seconds));
+    for (const cursor of [2, 4, 6, 8]) {
+      const due = await db(({ sql }) => studyAlarm(sql));
+      const at = Math.max(now, due ?? 0);
+      // Five seconds pass with the first two maps.
+      await db((storage) =>
+        drainStudies(storage, film(), guildId, allowed, at, () => at + 5000),
+      );
+      expect((await current()).cursor).toBe(cursor);
+      expect(await checkpoint()).toEqual({ colors, ...held(9) });
+    }
+    await finish();
+    expect(await motion()).toEqual({ colors, ...rows(9) });
+  });
+
+  it("leave a checkpoint as it is while our color is not known", async () => {
+    await game();
+    await unread();
+    await drain(film());
+    expect(await checkpoint()).toEqual(held(4, 9));
+    await finish();
+    expect(await motion()).toEqual(none);
+  });
+
+  it("are both sides in a checkpoint where the team plays itself", async () => {
+    await game("scrimmage");
+    await drain(film());
+    expect(await checkpoint()).toEqual(held(4, 9));
+    await finish();
+    expect(await motion()).toEqual(rows(4, 9));
+  });
+
+  it("end right from a checkpoint that holds both sides", async () => {
+    await game();
+    const known = await unread();
+    await drain(film());
+    const { progress } = await current();
+    await known();
+    expect(await finish()).toEqual([8]);
+    expect(await motion()).toEqual({ colors, ...rows(9) });
+
+    await chosen(4, 9);
+    await drain(film());
+    await db(({ sql }) =>
+      sql.exec("UPDATE hone_studies SET progress=?", progress),
+    );
+    expect(await finish()).toEqual([8]);
+    expect(await motion()).toEqual({ colors, ...rows(4) });
+  });
+
+  it.each(["forgotten", "left out"])(
+    "are without somebody %s, also from the middle of a read",
+    async (how) => {
+      await game();
+      await finish();
+      await chosen(4, 9);
+      await chosen(9, 4);
+      await drain(film());
+      await db(({ sql }) => {
+        if (how === "forgotten")
+          markForgotten(
+            sql,
+            { team_id: "t", film: "game-job", number: 0, color: 9 },
+            0,
+          );
+        else
+          sql.exec(
+            "INSERT INTO lineup_excluded(person_id,at,inherited) VALUES ('p',0,0)",
+          );
+      });
+      const eight = {
+        colors,
+        jerseys: rows(9).jerseys.filter((j) => j.number === 8),
+        pairs: [],
+      };
+      await finish();
+      expect(await motion()).toEqual(eight);
+      await chosen(4, 9);
+      await chosen(9, 4);
+      await finish();
+      expect(await motion()).toEqual(eight);
+    },
+  );
 });

@@ -15,14 +15,14 @@ from test_uprights import _posts, _skater
 
 from vision import panorama
 from vision.contacts import Contact, collect
-from vision.detection import Detector, Scored, describe
+from vision.detection import Box, Detector, Found, Player, describe
 from vision.goal_frame import END_CROPS
 from vision.jersey import palette
 from vision.media import Image
 from vision.uprights import Uprights
 
 
-def _output(height: int, *items: Scored) -> NDArray[np.float32]:
+def _output(height: int, *items: tuple[Box, float]) -> NDArray[np.float32]:
     # Zero grid and unit stride isolate the native box decode from model weights.
     raw = np.zeros((1, 110, 6), np.float32)
     scale = 640 / height
@@ -53,7 +53,7 @@ class ContactsTests(unittest.TestCase):
         self.detector.grid = np.zeros((110, 2), np.int64)
         self.detector.strides = np.ones((110, 1), np.int64)
 
-    def test_one_forward_per_tile_preserves_seam_choice_and_numerical_thresholds(self) -> None:
+    def test_one_forward_per_tile_keeps_the_surer_box_at_a_seam_and_its_thresholds(self) -> None:
         native: Image = np.full((1920, 3840, 3), 225, np.uint8)
         native[:720] = 36
         shirt = native[815:985, 1267:1363]
@@ -79,18 +79,18 @@ class ContactsTests(unittest.TestCase):
                 ((700, 330, 60, 120), 0.04),
                 ((702, 331, 60, 120), 0.05),
             ),
-            # More confidence but less context at this seam.
+            # The same skater again, surer, from the other side of the seam.
             _output(1440, ((68, 337, 95, 171), 0.9)),
             _output(1440),
         ]
         self.net.forward.side_effect = tiles
         with patch.object(cv.dnn, "NMSBoxes", wraps=cv.dnn.NMSBoxes) as nms:
             original = panorama.players(self.detector, native, view, colors)
-            self.assertEqual([call.args[2:] for call in nms.call_args_list], [(0.30, 0.50)] * 2)
+            self.assertEqual([call.args[2:] for call in nms.call_args_list], [(0.032, 0.50)] * 2)
         self.assertEqual(
-            [p.pano_box for p in original], [(300, 810, 60, 120), (1267, 815, 96, 170)]
+            [p.pano_box for p in original], [(1268, 817, 95, 171), (300, 810, 60, 120)]
         )
-        self.assertEqual((original[1].number, original[1].side), ("37", "home"))
+        self.assertEqual((original[0].number, original[0].side), ("37", "home"))
 
         self.net.reset_mock()
         self.net.forward.side_effect = tiles
@@ -107,12 +107,26 @@ class ContactsTests(unittest.TestCase):
         self.assertEqual(
             found,
             [
-                Contact((1267, 815, 96, 170), 0.5, True, True),
+                Contact((1268, 817, 95, 171), float(np.float32(0.9)), True, True),
                 Contact((300, 810, 60, 120), above, True, True),
                 Contact((100, 810, 60, 120), float(np.float32(0.30)), True, False),
                 Contact((702, 811, 60, 120), float(np.float32(0.05)), True, False),
             ],
         )
+
+    def test_the_finder_says_box_score_and_kind(self) -> None:
+        self.net.forward.return_value = _output(
+            1440, ((100, 330, 60, 120), 0.25), ((300, 330, 60, 120), 0.5)
+        )
+        native: Image = np.full((1440, 1440, 3), 225, np.uint8)
+        self.assertEqual(
+            self.detector.find(native, 0.125),
+            [
+                ((300, 330, 60, 120), 0.5, "person", False),
+                ((100, 330, 60, 120), 0.25, "person", False),
+            ],
+        )
+        self.assertEqual([one.score for one in self.detector.find(native, 0.375)], [0.5])
 
     def test_weak_skate_support_only_supplies_a_link_and_no_ice_abstains(self) -> None:
         native: Image = np.full((1920, 3840, 3), 225, np.uint8)
@@ -161,12 +175,12 @@ class ContactsTests(unittest.TestCase):
                     found, [Contact((width - tile + x, y, w, h), 0.125, True, False)]
                 )
 
-    def test_obscured_boxes_stay_out_of_review_even_when_replay_keeps_a_contact(self) -> None:
+    def test_two_boxes_on_one_body_are_one_player_and_touching_bodies_stay_two(self) -> None:
         native: Image = np.full((1920, 3840, 3), 225, np.uint8)
         self.net.forward.side_effect = [
             _output(
                 1920,
-                # Overlap, containment and two distinct centers.
+                # Two bodies that touch, one box inside another, and two bodies again.
                 ((120, 600, 100, 200), 0.75),
                 ((160, 600, 100, 200), 0.5),
                 ((440, 600, 120, 230), 0.75),
@@ -180,16 +194,48 @@ class ContactsTests(unittest.TestCase):
         originals, reviewed, found = collect(
             self.detector, native, _view(native), None, None, 0
         )
-        self.assertEqual((originals, reviewed), ([], []))
-        self.assertFalse(any(c.primary for c in found))
+        self.assertEqual(originals, reviewed)
+        lefts = [p.native_box[0] for p in originals if p.native_box]
+        self.assertEqual(lefts, [900, 440, 120, 950, 160])
+        self.assertTrue(all(c.primary for c in found))
         self.assertEqual([c.box[0] for c in found], [120, 440, 900, 950])
+
+    def test_a_box_that_may_hold_two_bodies_keeps_its_player_and_gives_no_number(self) -> None:
+        native: Image = np.full((1920, 3840, 3), 225, np.uint8)
+        native[:720] = 36
+        front, beside, behind = (1267, 815, 96, 170), (1330, 815, 96, 170), (1296, 800, 96, 170)
+        around = (1267, 815, 159, 170)
+
+        def read(_image: Image, box: Box, _colors: object) -> Player:
+            return Player(box, (50, 60, 70), "home", "37", 100)
+
+        for name, left, middle, shared in (
+            ("around both", (around, 0.9), [(front, 0.8), (beside, 0.7)], True),
+            ("rear one surer", (behind, 0.9), [(front, 0.8)], True),
+            ("one body twice", (front, 0.9), [((1269, 818, 95, 168), 0.8)], False),
+        ):
+            with self.subTest(name):
+                (x, y, w, h), score = left
+                self.net.forward.side_effect = [
+                    _output(1440, ((x, y - 480, w, h), score)),
+                    _output(1440, *(((x - 1200, y - 480, w, h), s) for (x, y, w, h), s in middle)),
+                    _output(1440),
+                ]
+                with patch.object(panorama, "describe", side_effect=read):
+                    _, (player,), (contact,) = collect(
+                        self.detector, native, _view(native), None, None, 0
+                    )
+                self.assertEqual(player.native_box, left[0])
+                self.assertEqual(player.number, None if shared else "37")
+                self.assertEqual((player.shared, contact.shared), (shared, shared))
+                self.assertTrue(contact.primary)
 
     def test_bounds_apply_only_to_replay_and_equal_scores_use_geometry(self) -> None:
         native: Image = np.full((1920, 3840, 3), 225, np.uint8)
         boxes = [(80 + i % 10 * 120, 470 + i // 10 * 100, 36, 80) for i in range(100)]
         raw = _output(1920, *((box, 0.5) for box in reversed(boxes)))
         self.net.forward.return_value = raw
-        proposals: list[Scored] = []
+        proposals: list[Found] = []
         self.assertEqual(
             self.detector.boxes(native[:, :1440], proposals=proposals), boxes[::-1]
         )

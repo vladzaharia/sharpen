@@ -10,6 +10,7 @@
 !video/vision/
 !video/vision/*.py
 !video/vision/digits.onnx
+!video/vision/rinks/*.json
 !video/vision/requirements.txt
 !video/reviewer/
 !video/reviewer/*.py
