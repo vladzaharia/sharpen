@@ -2391,6 +2391,34 @@ describe("Which one are you?", () => {
     );
   });
 
+  it("looks for whom nobody was found again a day later, not at every In", async () => {
+    await ready();
+    const change = (statement: string) =>
+      runInDurableObject(workshop(), (_, state) =>
+        state.storage.sql.exec(statement).toArray(),
+      );
+    await change("DELETE FROM league_roster");
+    const inAgain = async () => text(await press("tm:game:which:in", 0));
+    expect(await inAgain()).not.toContain("Which one are you?");
+    const marker = "which-asked:pa";
+    const looked = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        state.storage.kv.get<{ asked: boolean; at: number }>(marker),
+      );
+    const first = await looked();
+    expect(first?.asked).toBe(false);
+    await inAgain();
+    expect(await looked()).toEqual(first);
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put(marker, {
+        asked: false,
+        at: Date.now() - 25 * 60 * 60_000,
+      }),
+    );
+    await inAgain();
+    expect((await looked())?.at).toBeGreaterThanOrEqual(first?.at ?? 0);
+  });
+
   it("saves the In when the question fails", async () => {
     await ready();
     const failed = vi.spyOn(console, "error").mockImplementation(() => {});

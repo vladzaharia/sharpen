@@ -538,6 +538,8 @@ function whichOne(
   });
 }
 
+const LOOK_AGAIN_MS = 24 * 60 * 60_000;
+
 /**
  * Which one are you?, asked once after an In: of somebody with no league name who has open suggestions on
  * the game's team. The answer is saved before this is called.
@@ -553,7 +555,9 @@ export function whichAfterIn(
     const personId = personOf(sql, actor.id);
     if (!personId) return null;
     const marker = `which-asked:${personId}`;
-    if (storage.kv.get(marker) !== undefined) return null;
+    const looked = storage.kv.get<{ asked: boolean; at: number }>(marker);
+    if (looked && (looked.asked || Date.now() - looked.at < LOOK_AGAIN_MS))
+      return null;
     // Linked already, or waiting for a Captain about one they picked.
     const known = sql
       .exec(
@@ -563,13 +567,14 @@ export function whichAfterIn(
       )
       .toArray().length;
     if (known) return null;
-    // Somebody who has just arrived is matched now, not at the next tick.
+    // Somebody who has just arrived is matched now, not at the next tick. It reads the whole server, so
+    // whoever nobody was found for is looked at again a day later at the earliest.
     refreshPlayerSuggestions(sql);
     const targets = openSuggestions(sql, personId).filter(
       (target) => rosterRow(sql, target)?.team_id === game.team_id,
     );
+    storage.kv.put(marker, { asked: targets.length > 0, at: Date.now() });
     if (!targets.length) return null;
-    storage.kv.put(marker, Date.now());
     return whichOne(context, targets, weekday(game as CardGame));
   });
 }
