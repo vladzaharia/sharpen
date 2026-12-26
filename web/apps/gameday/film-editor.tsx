@@ -548,7 +548,6 @@ export function FilmEditor({
             <Field label="Scrimmage report link">
               <input
                 ref={link}
-                required
                 type="url"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -560,7 +559,13 @@ export function FilmEditor({
               aria-label="Import report"
               disabled={!online || busy}
               onClick={() => {
-                if (link.current?.reportValidity()) void importLink();
+                // Required for the import alone: the reports save without a link.
+                const field = link.current;
+                if (!field) return;
+                field.required = true;
+                const filled = field.reportValidity();
+                field.required = false;
+                if (filled) void importLink();
               }}
             >
               Import
