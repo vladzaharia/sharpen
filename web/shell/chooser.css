@@ -311,19 +311,21 @@
   }
   /* The doors of the account, on the other side. */
   .choice-utilities {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+    display: grid;
+    /* My apps keeps its place while My profile is still read. */
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2px;
     padding: 8px 8px 0;
   }
+  .choice-utilities .open-in-app,
+  .choice-stopped + .choice-utilities > a {
+    grid-column: 1 / -1;
+  }
   .choice-utilities > a {
     display: grid;
-    flex: 1 1 0;
     gap: 6px;
     justify-items: center;
     align-content: center;
-    min-inline-size: min-content;
     min-block-size: 62px;
     padding: 8px 4px 0;
     border-radius: 4px;
