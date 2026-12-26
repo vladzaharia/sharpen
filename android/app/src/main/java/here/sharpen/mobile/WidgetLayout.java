@@ -343,7 +343,9 @@ final class WidgetLayout {
         }
         float most = sentence ? 25 * Math.min(scale, 1.2f) : Math.min(116, field * (tiny ? 0.8f : wide ? 0.66f : 0.56f));
         List<CharSequence> ways = new ArrayList<>(List.of(value));
-        if (!(value instanceof Spanned) && value.toString().indexOf('\n') < 0) {
+        // A count stays with its unit: "8 reps" is set smaller before it is set on two lines.
+        boolean count = value.length() > 0 && Character.isDigit(value.charAt(0));
+        if (!count && !(value instanceof Spanned) && value.toString().indexOf('\n') < 0) {
             String all = value.toString();
             for (int i = all.indexOf(' '); i > 0; i = all.indexOf(' ', i + 1)) {
                 ways.add(all.substring(0, i) + "\n" + all.substring(i + 1));
