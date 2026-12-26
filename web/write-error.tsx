@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { ApiError, embedded, workspaceKey } from "./client";
 import { Button, Notice } from "./ui";
 import { signInUrl } from "./workspace";
+import "./write-error.css";
 
 /**
  * A failed save. An expired session offers Sign in in a new tab, so the open
