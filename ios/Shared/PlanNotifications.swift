@@ -236,26 +236,40 @@ extension PhonePlan {
     private func revision(_ label: String, _ time: Int64, previous: Int64?) -> String {
         let value = "\(label) \(noticeStep(time))"
         guard let previous, previous != time else { return value }
-        return "\(value), was \(noticeStep(previous))"
+        return "\(value)\nWas \(noticeStep(previous))"
     }
 
-    /// What holds now, then only what it was.
-    private func movedWords(from old: PhonePlan) -> String {
+    /// What holds now, then only what it was, on its own line.
+    private func movedWords(from old: PhonePlan) -> [String] {
         let ends = start == old.start && zone == old.zone && end != old.end
         var words = [ends ? "\(noticeDay(start)), ends \(noticeStep(end))" : noticeWhen(start)]
         let rink = noticeRink(place)
         if let rink { words.append(rink) }
+        var was: [String] = []
         if ends {
-            words.append("was \(noticeStep(old.end))")
+            was.append(noticeStep(old.end))
         } else if start != old.start || zone != old.zone {
-            words.append(
-                "was \(old.noticeDay(old.start) == noticeDay(start) ? old.noticeClock(old.start) : old.noticeWhen(old.start))")
+            was.append(old.noticeDay(old.start) == noticeDay(start) ? old.noticeClock(old.start) : old.noticeWhen(old.start))
         }
         if old.noticeRink(old.place) != nil, old.noticeRink(old.place) != rink {
-            let left = RinkWords.former(old.place, now: place)
-            words.append(words.contains { $0.hasPrefix("was ") } ? left : "was \(left)")
+            was.append(RinkWords.former(old.place, now: place))
         }
-        return words.joined(separator: ", ")
+        let now = words.joined(separator: ", ")
+        return was.isEmpty ? [now] : [now, "Was \(was.joined(separator: ", "))"]
+    }
+
+    /// The title names what it is, never who it is against.
+    private func titled(_ what: String) -> String {
+        let noun: String? =
+            switch kind {
+            case .game: "Game"
+            case .practice: "Practice"
+            case .ice: "Ice"
+            case .event: "Event"
+            case .sharpening, .busy: nil
+            }
+        guard let noun else { return what.prefix(1).uppercased() + what.dropFirst() }
+        return "\(noun) \(what)"
     }
 
     fileprivate func changeNotice(from old: PhonePlan, key: String, now: Int64, samePreferences: Bool)
@@ -265,19 +279,19 @@ extension PhonePlan {
         if old.cancelled {
             guard !cancelled, confirmed || include || reply != nil else { return nil }
             return PlanNotice(
-                key: key, kind: .change, title: "Back on",
+                key: key, kind: .change, title: titled("back on"),
                 body: intervalAndPlace, directions: !place.isEmpty)
         }
         guard old.end > now, old.confirmed || old.include || old.reply != nil else { return nil }
         if cancelled {
             return PlanNotice(
-                key: key, kind: .change, title: "Cancelled",
+                key: key, kind: .change, title: titled("cancelled"),
                 body: old.whenAndWhere, cancellation: true)
         }
         // In a collapsed banner the player may see only the first line.
         let moved = start != old.start || zone != old.zone
         if moved || place != old.place || end != old.end {
-            var lines = [movedWords(from: old)]
+            var lines = movedWords(from: old)
             #if STRIDE
                 if let leave { lines.append("Leave \(noticeStep(leave))") }
             #else
@@ -285,7 +299,7 @@ extension PhonePlan {
             #endif
             return PlanNotice(
                 key: key, kind: .change,
-                title: moved ? "Moved" : place != old.place ? "Rink changed" : "End changed",
+                title: moved ? titled("moved") : place != old.place ? "Rink changed" : titled("end changed"),
                 body: lines.joined(separator: "\n"), directions: !place.isEmpty)
         }
         guard confirmed, old.confirmed, start > now, kind == .game || kind == .practice,
@@ -304,7 +318,7 @@ extension PhonePlan {
         #if STRIDE
             if let leave { steps.insert(revision("Leave", leave, previous: old.leave), at: 0) }
         #endif
-        steps.append(whenAndWhere)
+        steps.append([noticeDay(start), noticeRink(place)].compactMap { $0 }.joined(separator: ", "))
         return PlanNotice(
             key: key, kind: .change, title: title, body: steps.joined(separator: "\n"),
             directions: !place.isEmpty)
