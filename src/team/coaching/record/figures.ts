@@ -133,28 +133,36 @@ const indexed = ({ keys, rows, bins }: Tally) => ({
 
 /**
  * Who wears a sweater in one game: the present members of the team, and the one person whose alone it is.
- * Everybody is counted for that, also who has left: what they skated is nobody else's.
+ * Everybody noted for it counts there, also who has left or is in doubt: what they skated is nobody else's.
  */
 function wearers(sql: Sql, a: Viewer, id: string) {
   const members = new Set(teamMemberIds(sql, a.teamId));
-  const all = sql
-    .exec<{ number: number; person_id: string }>(
+  type Row = { number: number; person_id: string };
+  const job = id.slice(5);
+  const sure = sql
+    .exec<Row>(
       `SELECT v.number,v.person_id FROM (${assignedNumbers()}) v WHERE v.job=?`,
-      id.slice(5),
+      job,
+    )
+    .toArray();
+  const noted = sql
+    .exec<Row>(
+      "SELECT number+100*color AS number,person_id FROM hone_numbers WHERE job=?",
+      job,
     )
     .toArray();
   return (number: number, color: number) => {
-    const worn = new Set(
-      all
+    const of = (rows: Row[]) =>
+      rows
         .filter(
           (v) =>
             printNumber(v.number) === number &&
             [0, color].includes(printColor(v.number)),
         )
-        .map((v) => v.person_id),
-    );
-    const present = [...worn].filter((person) => members.has(person));
-    return { present, alone: worn.size === 1 ? present[0] : undefined };
+        .map((v) => v.person_id);
+    const present = [...new Set(of(sure))].filter((one) => members.has(one));
+    const alone = new Set([...of(sure), ...of(noted)]).size === 1;
+    return { present, alone: alone ? present[0] : undefined };
   };
 }
 
