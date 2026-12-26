@@ -294,7 +294,8 @@ final class WidgetSurface {
             boolean here = day.phase() == TeamDay.Phase.ROLL;
             figure = here ? new Figure(word(R.string.widget_here), suffix(roll.arrived(), " / " + roll.expected()),
                     status.asOf(), 0, roll.arrived(), roll.expected())
-                    : new Figure(word(R.string.widget_expected), String.valueOf(roll.expected()), status.asOf());
+                    : new Figure(word(R.string.widget_expected), context.getString(R.string.widget_of,
+                            roll.expected(), roll.expected() + roll.missing()), status.asOf());
             focus = goalies(roll, here);
             if (here) arrivals = count(roll.arrived(), roll.expected());
             trouble = day.shortfall() > 0 || roll.goalies() == 0 && game.kind().equals("game");
