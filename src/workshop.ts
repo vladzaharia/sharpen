@@ -3493,6 +3493,8 @@ export class Workshop extends DurableObject<Env> {
   private activityFor(actor: Actor, app: DeviceApp, game: string) {
     const guild = this.serverIdOrNull();
     if (!guild || this.review || this.suspended()) return null;
+    // The phone sends this by itself, so it brings nobody back who was removed.
+    if (isKeptAway(this.ctx.storage.sql, actor.id)) return null;
     return activityGame(this.phoneContext(actor, guild, Date.now()), app, game);
   }
 
