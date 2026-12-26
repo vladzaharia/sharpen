@@ -10,13 +10,12 @@ body {
   overflow: clip;
   background: var(--accent);
   color: #000;
-  --mark-cut: #000;
 }
 .og > b {
   position: absolute;
   left: 5cqi;
-  bottom: 5cqi;
-  font: 900 14.4cqi / 0.84 var(--heading);
+  bottom: 2.6cqi;
+  font: 900 17cqi / 0.84 var(--heading);
   font-stretch: 62%;
   letter-spacing: -0.014em;
   word-spacing: 0.055em;
@@ -26,8 +25,8 @@ body {
 .og__logo {
   position: absolute;
   z-index: 2;
-  right: 4cqi;
-  bottom: 4cqi;
+  right: 4.5cqi;
+  bottom: 4.5cqi;
   display: flex;
   align-items: center;
   gap: 1.4cqi;
@@ -35,12 +34,18 @@ body {
   font-stretch: 84%;
 }
 .og__logo .mark {
-  width: 5.6cqi;
-  height: 5.6cqi;
+  box-sizing: border-box;
+  width: 7cqi;
+  height: 7cqi;
+  padding: 0.5cqi;
+  border-radius: 1.5cqi;
+  background: #101214;
+  color: #f3f7f8;
+  --mark-cut: var(--accent);
 }
 .og__rail {
   position: absolute;
-  inset: 3cqi 4cqi auto;
+  inset: 2cqi 4cqi auto;
   display: flex;
   justify-content: space-between;
 }
@@ -48,12 +53,12 @@ body {
   content: "";
   position: absolute;
   inset: -30cqi -10cqi auto;
-  height: 27.5cqi;
+  height: 28.5cqi;
   background: #000;
   transform: skewY(var(--cut));
 }
 .og__rail s-sweater {
-  inline-size: 15.5cqi;
+  inline-size: 14.6cqi;
   transform: translateY(calc((var(--k, 2) - 2) * -1.65cqi));
 }
 .og__rail s-sweater:nth-child(1) {
