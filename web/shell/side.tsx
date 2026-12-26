@@ -17,6 +17,7 @@ import {
 import { createPortal } from "react-dom";
 import { Action } from "../../packages/ui/src/actions-row";
 import { Button, IconButton } from "../../packages/ui/src/buttons";
+import { placed } from "../../packages/ui/src/climb";
 import { layerOpener } from "../../packages/ui/src/focus-guards";
 import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
 import { ConfirmDialog, LayerBase, Sheet } from "../../packages/ui/src/layers";
@@ -112,6 +113,7 @@ function holder() {
       const nested = [...inner];
       scroller?.removeEventListener("scroll", scrolled);
       transfer(slot, own);
+      placed(own);
       scroller = slot.closest(SCROLLER);
       scroller?.addEventListener("scroll", scrolled, { passive: true });
       if (!turned) return;

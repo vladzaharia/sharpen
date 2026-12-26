@@ -18,7 +18,6 @@ import { TOURS } from "../src/core/tours";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
 import messages from "../web/docs/discord-examples.json" with { type: "json" };
 import docs from "../web/generated/docs.json";
-import studies from "../web/site/page.html?raw";
 import { outbound } from "./setup";
 
 const origin = "https://sharpen.example";
@@ -97,7 +96,6 @@ describe("the guides under /docs", () => {
       if (!unlisted(path)) expect(page, path).not.toMatch(privateText);
     }
     expect(JSON.stringify(docs.index)).not.toMatch(privateText);
-    expect(studies).not.toMatch(privateText);
   });
 
   it("leads players and captains from the app guides to the right practice flow", () => {
@@ -396,7 +394,7 @@ describe("the guides under /docs", () => {
 
   it("serves exactly the screenshots used by the guides", () => {
     const shown = new Set(
-      [studies, ...Object.values(pages)].flatMap((html) =>
+      Object.values(pages).flatMap((html) =>
         [...html.matchAll(/(?:src|href)="(\/docs\/img\/[^"]+)"/g)].map(
           (m) => m[1],
         ),

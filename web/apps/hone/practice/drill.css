@@ -1,66 +1,12 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .hp-stage,
-  .hp-clock-actions,
-  .hp-instructions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-  }
-  .hp-stage {
-    container: hp-stage / inline-size;
-  }
-  .hp-instructions h3 {
-    margin-block-start: var(--space-sm);
-  }
-  .hp-instructions + .hp-instructions {
-    border-block-start: 1px solid var(--line);
-  }
-  .hp-instructions + .hp-instructions {
-    padding-block-start: var(--space);
-  }
-  .hp-timer {
-    display: flex;
-    align-items: center;
-    gap: var(--space);
-    justify-content: center;
-    --reading: min(29cqi, 8rem);
-  }
-  .hp-timer [role="timer"] {
-    line-height: 0;
-  }
   .hp-route {
     inline-size: min(32%, 10rem);
     border-radius: var(--radius);
   }
-  .hp-clock-actions {
-    grid-template-columns: minmax(0, 1fr) 5.5em;
-    align-items: center;
-    font-weight: var(--weight-strong);
-    text-align: center;
-  }
-  .hp-clock-actions .button {
-    font-size: var(--text-lg);
-    padding-inline: var(--space-sm);
-  }
-  @container practice (inline-size < 17.5rem) {
-    .hp-clock-actions {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .hp-clock-actions svg {
-      display: none;
-    }
-  }
   @container practice (inline-size >= 43rem) {
     .hp-route {
       display: none;
-    }
-  }
-  @media (max-height: 28rem) {
-    .hp-timer {
-      --reading: min(22cqi, 4rem);
     }
   }
 }

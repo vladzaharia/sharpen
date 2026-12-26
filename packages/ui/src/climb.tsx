@@ -36,6 +36,15 @@ export function onResize(element: Element, change: () => void): () => void {
     watcher?.unobserve(element);
   };
 }
+/** For whoever has just put `inside` on the page: its parts were made off it and
+ * have no size yet. Asks them again before the first paint. */
+export function placed(inside: Element) {
+  for (const [element, watch] of watched) {
+    if (watch.size !== "0 0" || !inside.contains(element)) continue;
+    watch.change();
+    watch.size = sizeOf(element);
+  }
+}
 
 const lineOf = (element: Element) => {
   const { lineHeight, fontSize } = getComputedStyle(element);

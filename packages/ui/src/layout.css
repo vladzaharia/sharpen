@@ -20,10 +20,4 @@
     min-inline-size: 0;
     max-inline-size: 100%;
   }
-  .panel-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-    gap: var(--space);
-    align-items: start;
-  }
 }

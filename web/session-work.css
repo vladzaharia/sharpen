@@ -104,35 +104,6 @@
     font-size: var(--text-sm);
   }
 }
-
-@layer features {
-  /* The select queries .repeat-fields itself, half the width of the panel. */
-  .repeat-days {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 3px;
-  }
-  #schedule-form .field-suffix,
-  #import-form .field-suffix {
-    white-space: normal;
-    padding-inline: var(--space-sm);
-    max-inline-size: 60%;
-  }
-  /* Seven 44px targets and six 3px gaps. */
-  @container (width < 326px) or (width < 20.375rem) {
-    .repeat-days {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-  @container (max-width: 12rem) {
-    .repeat-days {
-      grid-template-columns: repeat(
-          auto-fit,
-          minmax(min(100%, max(44px, 2.75rem)), 1fr)
-        );
-    }
-  }
-}
 @layer features {
   .session-count {
     color: var(--muted);

@@ -283,9 +283,6 @@
 .ice__head {
   fill: currentColor;
 }
-.ice__them {
-  fill: currentColor;
-}
 .ice__puck {
   fill: #000;
   stroke: #fff;

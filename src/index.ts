@@ -6,17 +6,9 @@ import activity from "../web/generated/activity.js?raw";
 import besideHashes from "../web/generated/beside-csp.json";
 import botPage from "../web/generated/bot.html?raw";
 import emojiPage from "../web/generated/emojis.html?raw";
-import gameSheet from "../web/generated/game-sheet.html?raw";
-import gameSheetHashes from "../web/generated/game-sheet-csp.json";
-import review from "../web/generated/motion-review.html?raw";
-import reviewHashes from "../web/generated/motion-review-csp.json";
-import napkinPage from "../web/generated/napkin-review.html?raw";
-import napkinHashes from "../web/generated/napkin-review-csp.json";
 import plusPage from "../web/generated/plus.html?raw";
 import plusHashes from "../web/generated/plus-csp.json";
 import privacy from "../web/generated/privacy.html?raw";
-import rinksidePage from "../web/generated/rinkside.html?raw";
-import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
@@ -135,7 +127,6 @@ import {
 import { joinRequestRoute } from "./join-request-routes";
 import { agendaRoute } from "./mobile/route";
 import { InputError } from "./model";
-import { selectNapkin } from "./napkin-preview";
 import { accountReturn, nativeDocument } from "./native-apps";
 import { CANONICAL_ORIGIN } from "./origin";
 import { peopleAddress } from "./people/address";
@@ -185,12 +176,6 @@ export { Workshop } from "./workshop";
 const ownPolicy = new WeakSet<Response>();
 
 const currentHomepage = { html: sitePage, hashes: siteHashes };
-const motionPreviews = new Map([
-  ["/motion", { html: review, hashes: reviewHashes }],
-  ["/motion/game-sheet", { html: gameSheet, hashes: gameSheetHashes }],
-  ["/motion/current", currentHomepage],
-  ["/motion/rinkside", { html: rinksidePage, hashes: rinksideHashes }],
-]);
 
 /** `keep` names one path whose links stay on this host. */
 function localLinks(page: Response, origin: string, keep = "") {
@@ -259,23 +244,18 @@ function hashedPage(
 function marketingPage(
   env: Env,
   origin: string,
-  {
-    preview,
-    signedIn = false,
-  }: { preview?: typeof currentHomepage; signedIn?: boolean } = {},
+  { signedIn = false }: { signedIn?: boolean } = {},
 ) {
-  const edition = preview ?? currentHomepage;
   const install = installUrl(env.DISCORD_APPLICATION_ID)
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;");
   return hashedPage(
-    edition.html
+    currentHomepage.html
       .replaceAll("{{install}}", install)
       .replaceAll("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
       .replaceAll("{{account-label}}", signedIn ? "My apps" : "Sign in"),
-    edition.hashes,
+    currentHomepage.hashes,
     origin,
-    Boolean(preview),
   );
 }
 
@@ -583,15 +563,6 @@ async function route(
       return hashedPage(plusPage, plusHashes, url.origin, true);
     if (/^\/hone(?:\+|%2B)\/?$/i.test(url.pathname))
       return Response.redirect(`${url.origin}/hone+${url.search}`, 301);
-    if (url.pathname === "/motion/hone")
-      return marketingPage(env, url.origin, {
-        preview: {
-          html: selectNapkin(napkinPage, url.searchParams.get("take")),
-          hashes: napkinHashes,
-        },
-      });
-    const preview = motionPreviews.get(url.pathname);
-    if (preview) return marketingPage(env, url.origin, { preview });
   }
   const form = await accountRequestRoute(request, env, url);
   if (form) return form;

@@ -4,8 +4,6 @@ export type Placement = {
   top: number;
   width: number;
   side: "below" | "above" | "right" | "left" | "dock";
-  /** Where the arrow meets the card's edge, from its left; absent when docked or beside. */
-  arrow?: number;
   /** When the card cannot fit beside a control, allow it to scroll. */
   maxHeight?: number;
 };
@@ -38,9 +36,26 @@ export function placeCard(
   anchor: Box,
   height: number,
   preferredWidth = CARD,
-  { across, dialog }: { across?: boolean; dialog?: Box } = {},
+  {
+    across,
+    dialog,
+    heading,
+    inset = MARGIN,
+    rim = 0,
+  }: {
+    across?: boolean;
+    dialog?: Box;
+    /** The name of the part the anchor belongs to: kept in sight where there is a choice. */
+    heading?: Box;
+    /** The room a phone's card leaves at its sides. */
+    inset?: number;
+    /** How far the light's edge reaches past the anchor: the card begins with it. */
+    rim?: number;
+  } = {},
 ): Placement {
-  const right = area.left + area.width - MARGIN;
+  const dock = !across && area.width <= DOCK_WIDTH;
+  const side = dock ? inset : MARGIN;
+  const right = area.left + area.width - side;
   const bottom = area.top + area.height - MARGIN;
   // A card taller than the room keeps its top on screen; it scrolls inside.
   const lowest = Math.max(area.top + MARGIN, bottom - height);
@@ -53,15 +68,14 @@ export function placeCard(
   };
   seen.width = Math.max(
     0,
-    Math.min(anchor.left + anchor.width, right + MARGIN) - seen.left,
+    Math.min(anchor.left + anchor.width, right + side) - seen.left,
   );
   seen.height = Math.max(
     0,
     Math.min(anchor.top + anchor.height, bottom + MARGIN) - seen.top,
   );
   const candidates: Placement[] = [];
-  const dock = !across && area.width <= DOCK_WIDTH;
-  const start = area.left + MARGIN;
+  const start = area.left + side;
   const spans = right - start;
   // With the controls alongside the text, a shorter line can make room
   // beside an action when the app has a fixed footer in landscape.
@@ -80,14 +94,13 @@ export function placeCard(
         spans,
         across && (beside >= ACROSS_MIN || stackBeside) ? beside : spans,
       );
-  const left = clamp(anchor.left + anchor.width - width, start, right - width);
-  const arrow = clamp(anchor.left + anchor.width / 2 - left, 16, width - 16);
+  const left = clamp(anchor.left - rim, start, right - width);
   const middle = clamp(
     anchor.top + (anchor.height - height) / 2,
     area.top + MARGIN,
     lowest,
   );
-  const sides = (around: Box) => {
+  const after = (around: Box) => {
     if (around.left + around.width + GAP + width <= right)
       candidates.push({
         left: around.left + around.width + GAP,
@@ -95,6 +108,8 @@ export function placeCard(
         width,
         side: "right",
       });
+  };
+  const ahead = (around: Box) => {
     if (around.left - GAP - width >= start)
       candidates.push({
         left: around.left - GAP - width,
@@ -107,20 +122,22 @@ export function placeCard(
     // A target scrolled below the room would otherwise take the card with it.
     const top = Math.min(around.top - GAP - height, lowest);
     if (top >= area.top + MARGIN)
-      candidates.push({ left, top, width, side: "above", arrow });
+      candidates.push({ left, top, width, side: "above" });
   };
   // Keep a form's fields and Save action together. Prefer space outside
   // the dialog, then the area above its target if the form fills the screen.
   if (dialog) {
-    sides(dialog);
+    after(dialog);
+    ahead(dialog);
     before(dialog);
     before(anchor);
   }
-  const after = anchor.top + anchor.height + GAP;
-  if (after <= lowest)
-    candidates.push({ left, top: after, width, side: "below", arrow });
+  const under = anchor.top + anchor.height + GAP;
+  if (under <= lowest)
+    candidates.push({ left, top: under, width, side: "below" });
+  if (!dock) after(anchor);
   if (!dialog) before(anchor);
-  if (!dock) sides(anchor);
+  if (!dock) ahead(anchor);
   candidates.push(
     { left: right - width, top: lowest, width, side: "dock" },
     { left: right - width, top: area.top + MARGIN, width, side: "dock" },
@@ -135,8 +152,14 @@ export function placeCard(
         height: seen.height + 2 * GAP,
       },
     );
+  // The anchor comes first, however large the heading it leaves uncovered.
+  const cost = (p: Placement) =>
+    covered(p) * 1000 +
+    (heading
+      ? overlap({ left: p.left, top: p.top, width: p.width, height }, heading)
+      : 0);
   const best = candidates.reduce((best, next) =>
-    covered(next) < covered(best) ? next : best,
+    cost(next) < cost(best) ? next : best,
   );
   const top = area.top + MARGIN;
   const room = Math.max(0, bottom - top);
@@ -146,8 +169,8 @@ export function placeCard(
   // Keep the highlighted action operable while the person reads the step.
   const above = seen.top - GAP - top;
   const below = bottom - seen.top - seen.height - GAP;
-  const side = Math.max(above, below);
-  const maxHeight = Math.min(room, side >= 48 && covered(best) ? side : room);
+  const most = Math.max(above, below);
+  const maxHeight = Math.min(room, most >= 48 && covered(best) ? most : room);
   return {
     left: best.left,
     top: below >= above ? bottom - maxHeight : top,
