@@ -14,10 +14,11 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 COPY video/vision/requirements.txt /app/video/vision/requirements.txt
 RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r vision/requirements.txt
 # OpenCV Zoo YOLOX, with the exact Git LFS digest and the upstream license.
+# The download host drops requests now and then: curl waits 1, 2, 4 seconds and on.
 RUN mkdir -p /opt/hone \
-  && curl --fail --location --proto '=https' --retry 2 -o /opt/hone/yolox.onnx https://media.githubusercontent.com/media/opencv/opencv_zoo/0b263e423d012606b83d1f81238d11c177da2b9c/models/object_detection_yolox/object_detection_yolox_2022nov.onnx \
+  && curl --fail --location --proto '=https' --retry 8 --retry-all-errors --connect-timeout 30 --max-time 300 -o /opt/hone/yolox.onnx https://media.githubusercontent.com/media/opencv/opencv_zoo/0b263e423d012606b83d1f81238d11c177da2b9c/models/object_detection_yolox/object_detection_yolox_2022nov.onnx \
   && echo 'c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063  /opt/hone/yolox.onnx' | sha256sum -c - \
-  && curl --fail --location --proto '=https' --retry 2 -o /opt/hone/LICENSE https://raw.githubusercontent.com/opencv/opencv_zoo/0b263e423d012606b83d1f81238d11c177da2b9c/models/object_detection_yolox/LICENSE
+  && curl --fail --location --proto '=https' --retry 8 --retry-all-errors --connect-timeout 30 --max-time 300 -o /opt/hone/LICENSE https://raw.githubusercontent.com/opencv/opencv_zoo/0b263e423d012606b83d1f81238d11c177da2b9c/models/object_detection_yolox/LICENSE
 COPY --from=browser /usr/local/bin/node /usr/local/bin/node
 COPY --from=browser /app/node_modules /app/node_modules
 COPY src/team/coaching/topics.json /app/src/team/coaching/topics.json
