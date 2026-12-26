@@ -33,10 +33,13 @@
     align-items: center;
     gap: 12px;
     min-block-size: 48px;
-    padding-block: 4px;
+    /* The ring and the wash stand clear of the sign and the words. */
+    margin-inline: -10px;
+    padding: 4px 10px;
+    border-radius: var(--radius);
     color: inherit;
     text-decoration: none;
-    outline-offset: -3px;
+    outline-offset: -2px;
   }
   .shell-everything__sign {
     --plate: 1.75rem;
@@ -85,11 +88,16 @@
   .shell-everything__fact[data-tone="good"] {
     color: var(--success);
   }
+  /* Every line of the list answers alike; the one that is chosen already does. */
   @media (hover: hover) {
-    .shell-everything__row:hover .shell-everything__name {
-      text-decoration: underline;
-      text-underline-offset: 3px;
+    .shell-everything__row:where(:not([aria-selected="true"])):hover,
+    .shell-everything__fold:hover {
+      background: var(--raised);
     }
+  }
+  .shell-everything__row:where(:not([aria-selected="true"])):active,
+  .shell-everything__fold:active {
+    background: var(--raised);
   }
 
   .shell-everything__heading {
@@ -198,8 +206,6 @@
   }
   .shell-everything[data-view="pane"]
     .shell-everything__row[aria-selected="true"] {
-    margin-inline: -10px;
-    padding-inline: 10px;
     background: var(--raised);
   }
   .shell-everything__fold {
@@ -207,15 +213,17 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    inline-size: 100%;
+    inline-size: calc(100% + 20px);
     min-block-size: 48px;
-    padding: 0;
+    margin-inline: -10px;
+    padding: 0 10px;
     border: 0;
+    border-radius: var(--radius);
     background: none;
     color: inherit;
     font: inherit;
     text-align: start;
-    outline-offset: -3px;
+    outline-offset: -2px;
   }
   .shell-everything__signs {
     --plate: 1.25rem;
@@ -283,7 +291,7 @@
   .shell-everything[data-view="page"] .shell-everything__group[data-alone] {
     padding-block-start: 16px;
   }
-  .shell-everything[data-view="page"] li + li > .shell-everything__row {
+  .shell-everything[data-view="page"] li + li {
     border-block-start: 1px solid var(--rule);
   }
   .shell-everything[data-view="page"] .shell-everything__heading {
@@ -300,16 +308,13 @@
   .shell-everything[data-view="page"][data-finding] .shell-everything__heading {
     display: none;
   }
-  .shell-everything[data-view="page"][data-finding]
-    li
-    > .shell-everything__row {
+  .shell-everything[data-view="page"][data-finding] li {
     border-block-start: 0;
     border-block-end: 1px solid var(--rule);
   }
   .shell-everything[data-view="page"][data-finding]
     .shell-everything__group:first-child
-    li:first-child
-    > .shell-everything__row {
+    li:first-child {
     border-block-start: 1px solid var(--rule);
   }
   .shell-everything[data-view="page"][data-finding] .shell-everything__row {
@@ -357,7 +362,7 @@
     transform: skewY(var(--slope));
     transform-origin: 0 100%;
   }
-  .shell-everything[data-view="wide"] li + li > .shell-everything__row {
+  .shell-everything[data-view="wide"] li + li {
     border-block-start: 1px solid var(--rule);
   }
   .shell-everything[data-view="wide"] .shell-everything__row {
@@ -368,9 +373,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-content: start;
   }
-  .shell-everything[data-view="wide"][data-finding]
-    li
-    > .shell-everything__row {
+  .shell-everything[data-view="wide"][data-finding] li {
     border-block-start: 0;
     border-block-end: 1px solid var(--rule);
   }
@@ -380,9 +383,6 @@
     --plate-face: var(--on-accent);
     --plate-ink: var(--accent);
 
-    margin-inline: -10px;
-    padding-inline: 10px;
-    border-color: transparent;
     background: var(--accent);
     color: var(--on-accent);
   }
@@ -462,6 +462,7 @@
     .shell-everything__row[aria-current] {
     margin-inline: -20px -8px;
     padding-inline: 20px 8px;
+    border-radius: 0;
     background: var(--raised);
   }
   .shell-everything[data-calm][data-view="pane"]
@@ -490,7 +491,7 @@
   }
   .shell-everything[data-calm][data-view="wide"]
     .shell-everything__row[aria-selected="true"] {
-    --focus: var(--accent);
+    --focus: var(--snow);
     --plate-face: var(--steel);
     --plate-ink: var(--snow);
 

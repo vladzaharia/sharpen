@@ -279,7 +279,7 @@
     grid-auto-rows: 1fr;
   }
   .ui-slab[data-tall] .ui-slab__words {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .ui-slab[data-tall] .ui-slab__words > span {
     min-inline-size: 0;

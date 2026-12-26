@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
+import { asSaid } from "../said.mjs";
 import {
   guildId,
   homePayload,
@@ -260,17 +261,17 @@ export default async function decisions({ browser, origin, output }) {
   assert.equal(await page.getByRole("dialog").getByRole("combobox").count(), 0);
   await button("Save").click();
   await button("Edit note").waitFor();
-  await page.getByText("Note saved.").first().waitFor();
+  await page.getByText(asSaid("Note saved.")).first().waitFor();
   assert.equal(state.actions.at(-1).note.length, 60);
   assert.equal("timing" in state.actions.at(-1), false);
   state.refuse = true;
   await page.getByRole("button", { name: /^Details/ }).click();
   await passDuty();
-  await page.getByText("Couldn’t pass that duty.").waitFor();
+  await page.getByText(asSaid("Couldn’t pass that duty.")).waitFor();
   await passDuty();
   await page
     .locator(".toast--success")
-    .getByText(/passed\./)
+    .getByText(/passed/)
     .waitFor();
   await page.clock.fastForward(6000);
   await page.locator(".toast--success:visible").waitFor({ state: "hidden" });
@@ -288,7 +289,7 @@ export default async function decisions({ browser, origin, output }) {
     .filter({ hasText: /Wed Dec 9/ })
     .waitFor();
   await main.getByRole("button", { name: "Maybe", exact: true }).click();
-  await page.getByText("Maybe for Thursday.").first().waitFor();
+  await page.getByText(asSaid("Maybe for Thursday.")).first().waitFor();
   assert.equal(state.actions.at(-1).action, "still-in");
   assert.equal(state.actions.at(-1).expectedVersion, 4);
   row.previousStartsAt = null;
@@ -335,7 +336,7 @@ export default async function decisions({ browser, origin, output }) {
   row.spot = null;
   state.now += 21;
   await page.clock.fastForward(21000);
-  await page.getByText("Moved in.").waitFor();
+  await page.getByText(asSaid("Moved in.")).waitFor();
   assert.equal(
     await page
       .getByRole("main")
@@ -344,7 +345,7 @@ export default async function decisions({ browser, origin, output }) {
     0,
   );
   await page.clock.fastForward(6000);
-  await page.getByText("Moved in.").waitFor({ state: "hidden" });
+  await page.getByText(asSaid("Moved in.")).waitFor({ state: "hidden" });
   assert.equal(
     await page
       .locator(".toast-title:visible")

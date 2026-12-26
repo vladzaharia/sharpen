@@ -283,6 +283,22 @@
   .calendar-week-board__fold button[aria-pressed="true"] i {
     background: var(--on-accent);
   }
+  /* Large text: the hours would lie on each other, so the days stand in a row.
+     Seven names do not fit, and the date under each letter tells them apart. */
+  @container (inline-size < 14rem) {
+    .calendar-week-board__full {
+      display: none;
+    }
+    .calendar-week-board__fold {
+      display: grid;
+    }
+    .calendar-week-board__fold b {
+      font-size: min(1.375rem, 10cqi);
+    }
+    .calendar-week-board__fold small > span {
+      display: none;
+    }
+  }
   @media (max-height: 719px) {
     .calendar-week-board__full {
       display: none;

@@ -105,7 +105,7 @@
   .field > label,
   .field > .field-label {
     font-weight: 700;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .field
     :where(

@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect } from "react";
+import { createContext, useContext, useLayoutEffect, useState } from "react";
 import type { Paint } from "../../packages/ui/src/paint";
 import type { Job } from "../../src/shell/jobs";
 
@@ -29,29 +29,47 @@ export function useStage(): Stage {
   return stage;
 }
 
-/** Every field a standing part has named, the last one on top. */
-const named = new WeakMap<Stage["setTop"], Field[]>();
+export type Named = { field: Field; frame: boolean; turn: number };
+/** Every field a standing part has named, the one that counts last. */
+const named = new WeakMap<Stage["setTop"], Named[]>();
+let turns = 0;
+/** A frame lies under every part, and a part under the ones drawn inside it. */
+export function nameField(all: Named[], said: Named) {
+  const over = all.findIndex((other) =>
+    other.frame === said.frame ? other.turn > said.turn : said.frame,
+  );
+  all.splice(over < 0 ? all.length : over, 0, said);
+}
 
 /** Colors the header like the field under it. Without a paint it says nothing, so a page keeps
- * what a part inside it says; a part that goes hands back what was named before it. */
-export function useTop(paint: Paint | null, quiet = false, far?: Paint) {
+ * what a part inside it says; a part that goes hands back what was named before it. `frame` is
+ * said by what stands around a page, and counts only while nothing in the page says more. */
+export function useTop(
+  paint: Paint | null,
+  quiet = false,
+  far?: Paint,
+  frame = false,
+) {
   // The wait of a page also stands where there is no shell.
   const setTop = useContext(StageContext)?.setTop;
+  // Effects run from the inside out, rendering from the outside in: only the second is an order.
+  const [turn] = useState(() => ++turns);
   // A team's paint is written anew at every render.
   const key = JSON.stringify([paint, far]);
   useLayoutEffect(() => {
     const [own, end] = JSON.parse(key) as [Paint | null, Paint | null];
     if (!own || !setTop) return;
     const field: Field = { paint: own, quiet, ...(end && { far: end }) };
-    const fields = named.get(setTop) ?? [];
-    named.set(setTop, fields);
-    fields.push(field);
-    setTop(field);
+    const said: Named = { field, frame, turn };
+    const all = named.get(setTop) ?? [];
+    named.set(setTop, all);
+    nameField(all, said);
+    setTop(all.at(-1)?.field ?? null);
     return () => {
-      fields.splice(fields.indexOf(field), 1);
-      setTop(fields.at(-1) ?? null);
+      all.splice(all.indexOf(said), 1);
+      setTop(all.at(-1)?.field ?? null);
     };
-  }, [key, quiet, setTop]);
+  }, [key, quiet, frame, turn, setTop]);
 }
 
 export type Tally = { seen: Job[]; left: number; done: number };

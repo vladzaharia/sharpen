@@ -375,10 +375,10 @@
 
 /* The marks at Next: four bars of unequal width. */
 [data-worn="canada"] .shell-bar__slats > i {
-  --th-slat: linear-gradient(90deg, #fff 80%, #0000 0);
+  --th-slat: #fff;
 }
 [data-worn="canada"] .shell-bar__slats > i:nth-child(even) {
-  --th-slat: linear-gradient(90deg, #0000 30%, #f5222d 0 70%, #0000 0);
+  --th-slat: #f5222d;
 }
 
 /* The house round the pages: a menu of graphite sheet, its rules and its edge bars of

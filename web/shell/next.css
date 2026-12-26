@@ -79,10 +79,13 @@
       --tall: 78px;
     }
   }
-  /* A short phone: the open job gives way, so that what answers it stands above
+  /* A short phone, or one on its side: the open job gives way, so that what answers it stands above
      the bar. Its headline is smaller, its distances tighter and its facts share
      a line where they fit. The strips below may slide out of sight. */
-  @media (orientation: portrait) and (max-width: 47.99em) and (max-height: 43em) {
+  @media (orientation: portrait) and (max-width: 47.99em) and (
+      max-height: 43em
+    ),
+    (orientation: landscape) and (max-width: 68.74em) and (max-height: 30em) {
     .shell-next__jobs .ui-poster {
       --tall: 0.15;
     }

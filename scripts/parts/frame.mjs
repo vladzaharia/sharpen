@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 const at = (page, search = "") =>
   page.goto(
@@ -324,14 +325,14 @@ export async function check({ page }) {
   // Without a signal one line says so, asks again, and goes once it is back.
   await open("&signal=off&waiting=2");
   const strip = page.getByRole("status").filter({ hasText: "signal" });
-  await strip.getByText("2 to send.").waitFor();
+  await strip.getByText(asSaid("2 to send.")).waitFor();
   assert((await wide()) <= 0, "wider than the window");
   const again = page.getByRole("button", { name: "Try again" });
   await again.click();
-  await page.getByText("Still no signal.").waitFor();
+  await page.getByText(asSaid("Still no signal.")).waitFor();
   await again.click();
-  await page.getByText("2 sent.").waitFor();
-  await page.getByText("2 sent.").waitFor({ state: "detached" });
+  await page.getByText(asSaid("2 sent.")).waitFor();
+  await page.getByText(asSaid("2 sent.")).waitFor({ state: "detached" });
 
   if (own.searchParams.get("volume") !== "loud" || width !== 390) return;
   // They watch things move: the views that keep still are left out.

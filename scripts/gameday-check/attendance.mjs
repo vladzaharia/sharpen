@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 const button = (page, name) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
@@ -126,7 +127,7 @@ export async function run(h, size) {
     await filters(h, t, "All 2", "Here 1", "Not marked 1");
     await button(p, "All showed").click();
     const all = dialog(p, "All showed");
-    await all.getByText("Mark 1 player here and confirm.").waitFor();
+    await all.getByText(asSaid("Mark 1 player here and confirm.")).waitFor();
     await button(all, "Cancel").click();
     await h.closeList(t);
     await shot(t, "attendance-recovered");
@@ -243,7 +244,7 @@ export async function run(h, size) {
     await p.goto(`${url("/g1")}&tab=roll`);
     const turn = (tab) => p.goto(`${url("/g1")}&tab=${tab}`);
     const shut = (words) =>
-      p.getByText(words).filter({ visible: true }).first().waitFor();
+      p.getByText(asSaid(words)).filter({ visible: true }).first().waitFor();
     await shut(/^Opens /);
     await allClosed(p);
     await turn("after");

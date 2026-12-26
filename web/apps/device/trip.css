@@ -107,7 +107,7 @@
     outline: none;
   }
   .device-trip__night button:focus-visible::after {
-    outline: 3px solid var(--focus, var(--accent));
+    outline: 3px solid var(--focus, var(--ink));
     outline-offset: -3px;
   }
   .device-trip__night small {

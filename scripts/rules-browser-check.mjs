@@ -4,6 +4,7 @@ import { assertLayerFits } from "./browser-media.mjs";
 import { chromium } from "./browsers.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
+import { asSaid } from "./said.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -386,7 +387,7 @@ try {
     assert.equal(writes.length, 0);
     assert.equal(await text.inputValue(), changed);
     await button("Save", pane).click();
-    await pane.getByText("Text is 1 to 300 characters.").waitFor();
+    await pane.getByText(asSaid("Text is 1 to 300 characters.")).waitFor();
     assert.equal(await text.inputValue(), changed);
     await shot("invalid");
     const wide = width >= 1100;
@@ -395,7 +396,7 @@ try {
       await row("Captains").click();
       await pane.getByRole("heading", { name: "Captains" }).waitFor();
       assert.equal(
-        await pane.getByText("Text is 1 to 300 characters.").count(),
+        await pane.getByText(asSaid("Text is 1 to 300 characters.")).count(),
         0,
       );
       // Words not saved hold Publish back, and the rule that has them opens.
@@ -451,7 +452,7 @@ try {
       .getByRole("textbox", { name: "Text" })
       .fill("Teams name one Captain.");
     await button("Save", pane).click();
-    const copied = table.getByText("Teams name one Captain.").first();
+    const copied = table.getByText(asSaid("Teams name one Captain.")).first();
     await copied.waitFor({ state: "attached" });
     await pane.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).setId, "draft-2");

@@ -6,6 +6,7 @@ import {
   openTeams,
   teamChoice,
 } from "../account-controls.mjs";
+import { asSaid } from "../said.mjs";
 
 /** Home and the states that stand in for a game: none, several, denied, offline, a game that is gone. */
 export async function run(h, size) {
@@ -138,7 +139,7 @@ export async function run(h, size) {
         route.fulfill({ status, json: { error: text, code } });
     });
     await t.page.goto(url());
-    await t.page.getByText(shown).first().waitFor();
+    await t.page.getByText(asSaid(shown)).first().waitFor();
     if (name === "denied")
       await t.page.getByRole("link", { name: "Open Stride" }).waitFor();
     await appSwitch(t.page).waitFor();

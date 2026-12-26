@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 export async function check({ page }) {
   const day = page.getByLabel("Day", { exact: true });
@@ -16,7 +17,9 @@ export async function check({ page }) {
 
   const both = page.getByRole("group", { name: "Posts at" });
   // The field knows better than its caller why this time cannot be.
-  const fault = both.getByText("Clocks skip this time. Choose another.");
+  const fault = both.getByText(
+    asSaid("Clocks skip this time. Choose another."),
+  );
   assert(await fault.isVisible());
   const late = both.getByLabel("Time");
   assert.equal(await late.getAttribute("aria-invalid"), "true");

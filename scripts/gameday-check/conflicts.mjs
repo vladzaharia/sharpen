@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { assertToastClear } from "../browser-media.mjs";
+import { asSaid } from "../said.mjs";
 
 /** Someone else changed it first. */
 export async function run(h, size) {
@@ -101,7 +102,7 @@ export async function run(h, size) {
     });
     await publish.and(t.page.locator(":disabled")).waitFor();
     // Whose answer it is, what they said and what mine would be.
-    await meanwhile.getByText("Sam answered in for Max.").waitFor();
+    await meanwhile.getByText(asSaid("Sam answered in for Max.")).waitFor();
     await meanwhile.getByRole("button", { name: "Keep in" }).waitFor();
     assert.equal(t.writes.length, before, "a held row sends nothing more");
     await noOverflow(t, "answer conflict");

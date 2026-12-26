@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import { asSaid } from "./said.mjs";
 
 // The My Profile sign-in methods panel, clicked through against the fixture-mocked account API.
 // Shared by the dashboard profile check and the Stride profile check.
@@ -184,18 +185,22 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await shot("address");
     await address.fill("not-an-address");
     await send.click();
-    await dialog.getByText("Enter an email address.").waitFor();
+    await dialog.getByText(asSaid("Enter an email address.")).waitFor();
     assert.equal(state.writes.length, 0);
     await shot("address-invalid");
     await address.fill("limited@example.com");
     await send.click();
-    await dialog.getByText("Too many tries. Wait a few minutes.").waitFor();
+    await dialog
+      .getByText(asSaid("Too many tries. Wait a few minutes."))
+      .waitFor();
     await shot("address-limited");
 
     // Code step: wrong, expired and taken stay in the dialog; the code field keeps its place.
     await address.fill("skater@example.com");
     await send.click();
-    await dialog.getByText("Check skater@example.com for a code.").waitFor();
+    await dialog
+      .getByText(asSaid("Check skater@example.com for a code."))
+      .waitFor();
     const code = dialog.getByRole("textbox", { name: "Code" });
     assert.equal(await code.getAttribute("autocomplete"), "one-time-code");
     const box = await dialog.boundingBox();
@@ -258,7 +263,9 @@ export async function checkMySignIn(page, state, { surface, open }) {
     const longAddress = `${"long".repeat(15)}@example.com`;
     await address.fill(longAddress);
     await send.click();
-    await dialog.getByText(`Check ${longAddress} for a code.`).waitFor();
+    await dialog
+      .getByText(asSaid(`Check ${longAddress} for a code.`))
+      .waitFor();
     const longNotice = await noticeAt(longAddress);
     assert.equal(
       longNotice.found.height,
@@ -292,7 +299,9 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await add.click();
     await address.fill("skater@example.com");
     await send.click();
-    await dialog.getByText("Check skater@example.com for a code.").waitFor();
+    await dialog
+      .getByText(asSaid("Check skater@example.com for a code."))
+      .waitFor();
     const submit = dialog.getByRole("button", { name: "Add", exact: true });
     for (const [value, message, name] of [
       ["00000000", "That code didn’t work.", "code-wrong"],
@@ -301,7 +310,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     ]) {
       await code.fill(value);
       await submit.click();
-      await dialog.getByText(message, { exact: true }).waitFor();
+      await dialog.getByText(asSaid(message, true), { exact: true }).waitFor();
       await shot(name);
     }
 
@@ -324,7 +333,9 @@ export async function checkMySignIn(page, state, { surface, open }) {
       .getByRole("button", { name: "Send again", exact: true })
       .and(page.locator(":enabled"))
       .waitFor();
-    await dialog.getByText("Check skater@example.com for a code.").waitFor();
+    await dialog
+      .getByText(asSaid("Check skater@example.com for a code."))
+      .waitFor();
 
     // In flight: the action keeps its label, looks disabled, and a second click sends nothing.
     await code.fill("12345678");
@@ -343,7 +354,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     state.hold = null;
     release();
     await dialog.waitFor({ state: "hidden" });
-    await page.getByText("Email added.", { exact: true }).waitFor();
+    await page.getByText(asSaid("Email added.", true)).waitFor();
     assert.equal(state.writes.length, sent + 1);
     await panel().getByText("skater@example.com", { exact: true }).waitFor();
     const remove = panel().getByRole("button", {
@@ -364,7 +375,9 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await confirm.waitFor();
     await confirm
       .getByText(
-        "You can’t sign in with skater@example.com until you add it again.",
+        asSaid(
+          "You can’t sign in with skater@example.com until you add it again.",
+        ),
       )
       .waitFor();
     const buttons = await confirm.getByRole("button").allTextContents();
@@ -407,7 +420,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     state.hold = null;
     done();
     await confirm.waitFor({ state: "hidden" });
-    await page.getByText("Email removed.", { exact: true }).waitFor();
+    await page.getByText(asSaid("Email removed.", true)).waitFor();
     await panel()
       .getByRole("button", { name: "Add email", exact: true })
       .waitFor();
@@ -458,7 +471,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await gone
       .getByRole("button", { name: "Remove Apple", exact: true })
       .click();
-    await page.getByText("Apple removed.", { exact: true }).waitFor();
+    await page.getByText(asSaid("Apple removed.", true)).waitFor();
     assert.deepEqual(state.writes.slice(providerWrites), [
       { path: "/api/account/methods/remove", body: { method: "apple" } },
     ]);

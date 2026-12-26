@@ -36,6 +36,7 @@ import {
   setTextScale,
 } from "./player-checks/fixture.mjs";
 import { payload } from "./player-checks/game.mjs";
+import { asSaid } from "./said.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-apps";
@@ -774,7 +775,7 @@ async function checkSaved() {
       };
       const picture = (state) =>
         page.screenshot({ path: `${output}/last-${state}-${size}.png` });
-      const strip = page.getByRole("status").filter({ hasText: "No signal." });
+      const strip = page.getByRole("status").filter({ hasText: "No signal" });
       await open();
       const apps = await appLinks(page).allTextContents();
       await picture(name);
@@ -1846,7 +1847,7 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   // The refusal dropped the saved copy, so a failure now has nothing to show but itself.
   status = 503;
   await retry.click();
-  await dialog.getByRole("alert").getByText("Unavailable.").waitFor();
+  await dialog.getByRole("alert").getByText(asSaid("Unavailable.")).waitFor();
   assert.equal(await rows.count(), 0);
   assert.equal(await mine.count(), 0);
   status = 200;

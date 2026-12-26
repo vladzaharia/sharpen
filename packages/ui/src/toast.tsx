@@ -48,9 +48,12 @@ export type ToastOptions = {
   action?: Action;
 };
 
+/** A receipt is a line, not a sentence: it ends without a period. */
+const line = (words: string) => words.trim().replace(/([^.])\.$/, "$1");
+
 /** Says what was just done, in the past tense: "Published". */
 export function toast(
-  title: string,
+  words: string,
   tone: "success" | "error" | "neutral" = "success",
   options: ToastOptions | string = {},
 ) {
@@ -60,6 +63,7 @@ export function toast(
     sign,
     action,
   } = typeof options === "string" ? { scope: options } : options;
+  const title = line(words);
   const id = receiptId(scope);
   const order = ++receiptOrder;
   const show = () => {
@@ -113,7 +117,7 @@ function inlineChanged() {
 }
 
 export function useInlineFailure(message: unknown) {
-  const text = typeof message === "string" ? message : null;
+  const text = typeof message === "string" ? line(message) : null;
   useEffect(() => {
     if (!text) return;
     inline.set(text, (inline.get(text) ?? 0) + 1);
@@ -235,21 +239,58 @@ const give = room("--toast");
 /** `--receipt`: the same for the sheet or dialog the receipt lies over. */
 const reserve = room("--receipt");
 
-const MAIN = "main .button--primary";
+/** What a page keeps in reach at its end, and its main button wherever that stands. */
+const FEET =
+  ".app-dock, main .ui-foot, main .ui-actions-row, main .button--primary";
 
-/** Lifts the receipt until no main button is under it. */
-function clearOfMain(viewport: HTMLElement, rest: DOMRect, from: number) {
+/** Whatever stays put while the page scrolls under it: a page's own foot. */
+function stuckUnder(viewport: HTMLElement, left: number, width: number) {
+  const { top, bottom } = viewport.getBoundingClientRect();
+  const found = new Set<Element>();
+  for (const x of [0.04, 0.5, 0.96])
+    for (const y of [top + 4, (top + bottom) / 2, bottom - 4])
+      for (const hit of document.elementsFromPoint(left + width * x, y)) {
+        if (viewport.contains(hit)) continue;
+        for (
+          let node: Element | null = hit;
+          node && node !== document.body && !found.has(node);
+          node = node.parentElement
+        )
+          if (/sticky|fixed/.test(getComputedStyle(node).position)) {
+            // A column or a whole screen that stays put is no foot.
+            if (node.clientHeight < innerHeight * 0.4) found.add(node);
+            break;
+          }
+      }
+  return [...found];
+}
+
+/** The page's own actions stay in reach: the receipt stands above its foot,
+ * never between the foot's rows. */
+function clearOfFoot(viewport: HTMLElement, rest: DOMRect, from: number) {
   let bottom = from;
-  const buttons = [...document.querySelectorAll(MAIN)]
-    .map((button) => button.getBoundingClientRect())
-    .filter(
-      (box) => box.height && box.left < rest.right && box.right > rest.left,
-    )
-    .sort((a, b) => b.bottom - a.bottom);
-  for (const box of buttons)
-    if (box.top < bottom && box.bottom > bottom - rest.height) bottom = box.top;
-  if (bottom === from || bottom < rest.height) return;
-  viewport.style.insetBlockEnd = `${Math.max(0, innerHeight - bottom)}px`;
+  const lift = (nodes: Iterable<Element>) => {
+    const boxes = [...nodes]
+      .map((node) => node.getBoundingClientRect())
+      .filter(
+        (box) => box.height && box.left < rest.right && box.right > rest.left,
+      )
+      .sort((a, b) => b.bottom - a.bottom);
+    const before = bottom;
+    for (const box of boxes)
+      if (box.top < bottom && box.bottom > bottom - rest.height)
+        bottom = box.top;
+    if (bottom < rest.height) bottom = before;
+    if (bottom === before) return false;
+    viewport.style.insetBlockEnd = `${Math.max(0, innerHeight - bottom)}px`;
+    return true;
+  };
+  // One foot may stand on another; what is under the new place is asked again.
+  for (let step = 0; step < 3; step++) {
+    const stuck = lift(stuckUnder(viewport, rest.left, rest.width));
+    if (!lift(document.querySelectorAll(FEET)) && !stuck) break;
+  }
+  return bottom;
 }
 
 /** Calls `again` when the page under the receipt draws or scrolls. */
@@ -331,21 +372,7 @@ function seat(viewport: HTMLElement) {
     }
   }
   reserve(layer, reserved);
-  // A page's own actions stay reachable: the receipt stands on top of them.
-  const dock = document.querySelector(".app-dock")?.getBoundingClientRect();
-  if (
-    !viewport.style.insetBlockEnd &&
-    dock?.height &&
-    dock.top < rest.bottom &&
-    dock.bottom > rest.top &&
-    dock.left < rest.right &&
-    dock.right > rest.left
-  ) {
-    bottom = dock.top;
-    viewport.style.insetBlockEnd = `${Math.max(0, innerHeight - bottom)}px`;
-  }
-  // Nor does it lie over the page's main button: it stands above that one too.
-  if (!layer) clearOfMain(viewport, rest, bottom);
+  if (!layer) bottom = clearOfFoot(viewport, rest, bottom);
   // Snow on snow would be lost.
   const under = document
     .elementsFromPoint(rest.left + rest.width / 2, bottom - rest.height / 2)

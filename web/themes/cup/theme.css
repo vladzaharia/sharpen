@@ -137,6 +137,7 @@
 /* The marks at Next: the barrel from the side, a ring, a band, a ring. */
 [data-worn="cup"] .shell-bar__slats > i {
   --th-slat: linear-gradient(
+    90deg,
     #fff 0 2.5px,
     transparent 0 4px,
     #dce3e8 0 calc(100% - 4px),

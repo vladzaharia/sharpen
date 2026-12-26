@@ -4,6 +4,7 @@
 // Usage: SHARPEN_PREVIEW_URL=http://127.0.0.1:<port> node scripts/settings-browser-check.mjs
 // SETTINGS_ONLY=<scenario> and SETTINGS_SIZE=<narrow|phone|tablet|laptop|desktop> narrow a run,
 // --shard=1/2 takes one hand of the size and scenario pairs, and --list only names them.
+
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
@@ -17,6 +18,7 @@ import {
   team,
 } from "./office-fixture.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
+import { asSaid } from "./said.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
@@ -1172,7 +1174,7 @@ try {
         .getByRole("button", { name: "League for Blue Liners" })
         .click();
       await dialog
-        .getByText("That link is not a calendar. Replace it.")
+        .getByText(asSaid("That link is not a calendar. Replace it."))
         .waitFor();
       assert.equal(
         await dialog.getByText("Only administrators see the host").count(),
@@ -1672,7 +1674,7 @@ try {
       // The server's words for a fault of its own are not shown: the bar says what it means.
       await page
         .getByRole("alert")
-        .getByText("Not saved. Your changes are still here.", { exact: true })
+        .getByText(asSaid("Not saved. Your changes are still here.", true))
         .waitFor();
       // The failure does not move Save: "Try again" takes the room "Save" had.
       const after = await save.boundingBox();
@@ -1916,7 +1918,7 @@ try {
         behaviour.reject = true;
         await control.click();
         await enable.getByRole("button", { name: "Turn on" }).click();
-        await enable.getByText("Teams could not be enabled.").waitFor();
+        await enable.getByText(asSaid("Teams could not be enabled.")).waitFor();
         await shot("rejected");
         const gate = Promise.withResolvers();
         behaviour.hold = gate.promise;

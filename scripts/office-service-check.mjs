@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { assertLayerFits, fixtureMedia } from "./browser-media.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
+import { asSaid } from "./said.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const north = "100000000000000002";
@@ -169,7 +170,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     await channel.locator(`input[value="${spare.id}"]`).check();
     refusal = { error: "Channel unavailable." };
     await button("Post there", channel).tap();
-    await channel.getByText(refusal.error).waitFor();
+    await channel.getByText(asSaid(refusal.error)).waitFor();
     refusal = undefined;
     await button("Post there", channel).tap();
     await channel.waitFor({ state: "hidden" });

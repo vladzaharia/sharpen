@@ -5,6 +5,7 @@ import { openWithHeaderFocus } from "../browser-media.mjs";
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
 import { todayHead } from "../gameday-fixture.mjs";
 import { userAgent } from "../mobile-browser-fixture.mjs";
+import { asSaid } from "../said.mjs";
 
 const endpoint = "/api/gameday/bench/events";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
@@ -191,7 +192,7 @@ export async function run(h, size) {
   await h.shot(captain, "announcement-add");
   await field.fill("    ");
   await button(add, "Announce").click();
-  await add.getByText("Use 1 to 300 characters.").waitFor();
+  await add.getByText(asSaid("Use 1 to 300 characters.")).waitFor();
   assert.equal(posts.length, 0);
   await field.fill(first);
   await button(add, "Announce").click();
@@ -211,7 +212,7 @@ export async function run(h, size) {
   await listed(page, first).waitFor();
   await away();
   await notice.shows(first);
-  assert.equal(await page.getByText("Announcement posted.").count(), 0);
+  assert.equal(await page.getByText(asSaid("Announcement posted.")).count(), 0);
   await h.shot(captain, "announcement-home");
   // A team switch must hide private text without acknowledging it.
   await pickTeam(page, /Red Team/, "Blue Team");
@@ -376,13 +377,15 @@ export async function run(h, size) {
   await button(page, "Announce").click();
   await field.fill("Claim free Nitro https://spam.example");
   await button(add, "Announce").click();
-  await add.getByText("Remove threats or spam before sharing.").waitFor();
+  await add
+    .getByText(asSaid("Remove threats or spam before sharing."))
+    .waitFor();
   await field.fill("Room 5 after all.");
   await button(add, "Announce").click();
   await add.waitFor({ state: "hidden" });
   await page
     .getByRole("listitem")
-    .filter({ hasText: "Room 5 after all." })
+    .filter({ hasText: "Room 5 after all" })
     .getByText("To send")
     .waitFor();
   await captain.context.setOffline(false);
@@ -448,7 +451,7 @@ export async function run(h, size) {
   await asked.waitFor();
   newerOne("Use the south door.");
   await alternate.advance(11000);
-  await asked.getByText("This announcement changed.").waitFor();
+  await asked.getByText(asSaid("This announcement changed.")).waitFor();
   await button(asked, "Close").click();
   await last.getByText("Sam Ortiz changed this").waitFor({ timeout: 5000 });
   assert.equal(await last.getByRole("textbox").inputValue(), "Half a thought");
@@ -515,12 +518,12 @@ export async function run(h, size) {
   const both = gameNotice(reader.page);
   await both.shows("Wear white.");
   await button(both.region, "Read").click();
-  await both.region.getByText("Door two.", { exact: true }).waitFor();
+  await both.region.getByText(asSaid("Door two.", true)).waitFor();
   await h.noOverflow(reader, "two announcements");
   await h.shot(reader, "announcement-both");
   await button(both.region, "Less").click();
   await both.region
-    .getByText("Door two.", { exact: true })
+    .getByText(asSaid("Door two.", true))
     .waitFor({ state: "hidden" });
   await reader.context.close();
 }

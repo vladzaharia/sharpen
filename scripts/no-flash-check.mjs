@@ -5,9 +5,11 @@
 // changed by itself (a parameter added to it is not counted). Nor may anything that was drawn be hidden
 // while a part under it waits for its code or its styles, however short. The order of the reads decides, never the clock: the page's clock stands still
 // and is moved by hand. A read the server refuses and an error thrown by the page fail the run, unless the
-// page's entry lists the refusal. `node scripts/no-flash-check.mjs games` runs the pages whose name has
+// page's entry lists the refusal. Once everything is there, the words and signs of the header are read
+// against what lies under them, on a desktop and on a phone. `node scripts/no-flash-check.mjs games` runs the pages whose name has
 // "games"; NO_FLASH_ENGINE=webkit runs them in WebKit; `--shard=1/2` runs the first of two hands.
 
+import { barFaults } from "./bar-ink.mjs";
 import { webkit } from "./browsers.mjs";
 import { deal, takeShard } from "./ci/deal.mjs";
 import * as harness from "./gameday-harness.mjs";
@@ -17,6 +19,11 @@ const SLACK = 8;
 const LANES = 4;
 /** Only so that a page that never comes to rest is named instead of hanging the run. */
 const GIVE_UP = 60_000;
+/** The other width the header is read at: a page that opens on a phone is made wide, and the reverse. */
+const ACROSS = {
+  phone: { width: 390, height: 844 },
+  desktop: { width: 1440, height: 900 },
+};
 
 /** What is drawn as content now. Waiting states and the frame's own chrome are not content. */
 function look() {
@@ -320,7 +327,23 @@ async function one(entry, order) {
       return { faults: ["Page not found"], decided, refused, errors };
     if (entry.side && !seen.some(({ kind }) => kind === "side title"))
       return { faults: ["the side never opened"], decided, refused, errors };
-    return { faults: [], refused, errors, reads: released.length, seen };
+    // The header is the same whatever answered first.
+    const bar = order === "asked" ? await barFaults(page) : [];
+    if (order === "asked") {
+      await page.setViewportSize(
+        entry.width < 768 ? ACROSS.desktop : ACROSS.phone,
+      );
+      await settle(page, reads, () => true);
+      bar.push(...(await barFaults(page)));
+    }
+    return {
+      faults: bar,
+      decided: bar.length ? "everything" : undefined,
+      refused,
+      errors,
+      reads: released.length,
+      seen,
+    };
   } catch (error) {
     throw stuck
       ? new Error(`${stuck} ${where.join("")}, waiting on ${reads?.under()}`)

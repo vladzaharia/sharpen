@@ -11,6 +11,7 @@ import { articles, names } from "../web/docs/development/catalog.ts";
 import { listed } from "../web/docs/development/components.ts";
 import { chromium, firefox, webkit } from "./browsers.mjs";
 import { uiOutput } from "./build-ui.mjs";
+import { asSaid } from "./said.mjs";
 import { check as actions } from "./sharpen-ui/actions.mjs";
 import { check as charts } from "./sharpen-ui/charts.mjs";
 import { check as color } from "./sharpen-ui/color.mjs";
@@ -486,9 +487,9 @@ async function checkSource(page) {
     window.denyCopy = true;
   });
   await copy.press("Enter");
-  const refused = page.getByText("Code selected. Copy it yourself.", {
-    exact: true,
-  });
+  const refused = page.getByText(
+    asSaid("Code selected. Copy it yourself.", true),
+  );
   await refused.waitFor();
   assert.equal(
     await page.evaluate(() => getSelection().toString().trimEnd()),

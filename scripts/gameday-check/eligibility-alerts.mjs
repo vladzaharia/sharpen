@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 const dates = Array.from({ length: 15 }, (_, back) => {
   const day = new Date(Date.UTC(2030, 0, 15 - back));
@@ -53,7 +54,7 @@ export async function run(h, size) {
     assert.equal(added.decision, "apply");
     assert.equal(added.date, dates[0]);
     assert.equal(added.games, "2");
-    await panel.getByText("Suspension added.").waitFor();
+    await panel.getByText(asSaid("Suspension added.")).waitFor();
     await shot(t, "elig-alerts-added");
     await t.context.close();
   }
@@ -83,7 +84,7 @@ export async function run(h, size) {
       (p) => p.action === "susp-review",
     );
     assert.deepEqual([kept.decision, kept.target], ["keep", "other"]);
-    await t.page.getByText("Dismissed.").waitFor();
+    await t.page.getByText(asSaid("Dismissed.")).waitFor();
     await t.context.close();
   }
   {

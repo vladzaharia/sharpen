@@ -8,6 +8,7 @@ import {
   toPlace,
 } from "./account-controls.mjs";
 import { setTextScale } from "./player-checks/fixture.mjs";
+import { asSaid } from "./said.mjs";
 
 export const digest = (...parts) =>
   createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
@@ -344,7 +345,7 @@ async function iconControls(page, trigger, shot) {
   await option("Cut Steel").click({ force: true });
   await dialog
     .getByRole("alert")
-    .getByText("The icon didn’t change.")
+    .getByText(asSaid("The icon didn’t change."))
     .waitFor();
   assert.ok(await option("Enamel").isChecked());
   assert.equal(await cookie(), false);

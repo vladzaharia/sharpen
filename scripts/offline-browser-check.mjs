@@ -13,6 +13,7 @@ import { guildId, mockPlayer } from "./player-checks/fixture.mjs";
 import { payload } from "./player-checks/game.mjs";
 import { sample } from "./player-checks/mobile-trip.mjs";
 import { kept, keptReads } from "./player-checks/offline.mjs";
+import { asSaid } from "./said.mjs";
 
 // The offline workers in a real browser, against one build of the app served by `vite preview`.
 // A small proxy stands between them, so the check can hold an answer, take the network away and serve a changed or retiring worker without building again. API answers are stubbed there: a signed-out app would otherwise leave for the sign-in host.
@@ -913,7 +914,7 @@ async function covered(browser) {
   await signIn("g");
   await back();
   await cover.waitFor();
-  await cover.getByText("You are offline.").waitFor();
+  await cover.getByText(asSaid("You are offline.")).waitFor();
   assert.equal(await draft.isVisible(), false);
   assert.equal(await shown(page, "Ice Hogs").count(), 0);
   const folder = process.env.SCREENSHOTS;
@@ -1080,6 +1081,53 @@ async function withoutWorkers(browser) {
   await settled(frame);
   assert.equal(await registrations(page), 0, "framed page");
   net.overrides.clear();
+  await context.close();
+}
+
+/** A page whose code was on its way when the signal went: it says so, and stands by itself once
+ * the signal is back. */
+async function lostCode(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    // On a first visit nothing is saved yet.
+    serviceWorkers: "block",
+  });
+  net.api = await playerApi();
+  const page = await context.newPage();
+  await page.goto(at("stride", `/?guild=${guildId}`));
+  await page
+    .getByRole("main")
+    .getByText("Running late", { exact: true })
+    .waitFor();
+  await settled(page);
+
+  net.hang = (path) => path.startsWith("/assets/");
+  await page.getByRole("link", { name: "Training", exact: true }).click();
+  const limit = Date.now() + 30_000;
+  while (![...net.unanswered].some(({ path }) => path.endsWith(".js"))) {
+    assert.ok(Date.now() < limit, "the page asks for its code");
+    await page.waitForTimeout(50);
+  }
+  net.down = true;
+  await context.setOffline(true);
+  server.closeAllConnections();
+  await page.locator('[data-scene="offline"]').waitFor();
+  assert.equal(await page.locator('[data-scene="broke"]').count(), 0);
+  const folder = process.env.SCREENSHOTS;
+  if (folder) {
+    // The turn to this page has to end first.
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${folder}/lost-code.png` });
+  }
+
+  net.hang = null;
+  net.down = false;
+  await context.setOffline(false);
+  await page.locator('[data-scene="offline"]').waitFor({ state: "detached" });
+  await page.getByRole("main").getByRole("heading").first().waitFor();
+  assert.equal(await page.locator("[data-scene]").count(), 0);
+  if (folder) await page.screenshot({ path: `${folder}/lost-code-back.png` });
+  net.api = null;
   await context.close();
 }
 
@@ -1664,6 +1712,8 @@ async function safari(browser) {
 try {
   const chrome = await chromium.launch();
   try {
+    // One part alone: `CHECK=lostCode node scripts/offline-browser-check.mjs`.
+    const only = process.env.CHECK;
     for (const check of [
       names,
       failedInstall,
@@ -1686,13 +1736,14 @@ try {
       updates,
       minimumBuild,
       withoutWorkers,
+      lostCode,
       nextPage,
       tripAndBag,
       people,
       covered,
       themes,
       plans,
-    ]) {
+    ].filter(({ name }) => !only || name === only)) {
       await check(chrome);
       console.log(`offline: ${check.name} passed`);
     }

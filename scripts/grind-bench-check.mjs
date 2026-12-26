@@ -1,8 +1,10 @@
 // The bench and the sheet the scanner opens over it share what is set on a pair.
+
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { publicUrl } from "../src/hosts.ts";
 import { chromium } from "./browsers.mjs";
+import { asSaid } from "./said.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 const preview = new URL(
@@ -521,7 +523,7 @@ const checks = {
     await t.click("Sharpened", t.front);
     await t.click("Use current ring", t.front);
     await t.page.waitForTimeout(300);
-    assert.equal(await t.page.getByText("Ring moved.").count(), 0);
+    assert.equal(await t.page.getByText(asSaid("Ring moved.")).count(), 0);
   },
   async "a ring with too few cycles is said and can still be used"(t) {
     t.state.remaining = 6;

@@ -9,6 +9,7 @@ import {
 import { openWithHeaderFocus } from "../browser-media.mjs";
 import { openBeside, settled } from "../calendar-lines.mjs";
 import { calendarIcePayload, setTextScale } from "../player-checks/fixture.mjs";
+import { asSaid } from "../said.mjs";
 
 const day = "2026-12-11";
 const at = (date, time) => Date.parse(`${date}T${time}:00-08:00`) / 1000;
@@ -555,7 +556,7 @@ async function pendingChanges(h) {
   await form.waitFor();
   assert.equal(page.url(), month);
   edit.resolve();
-  await page.getByText("Game saved.").waitFor();
+  await page.getByText(asSaid("Game saved.")).waitFor();
   await form.waitFor({ state: "detached" });
   // Calendar follows the game to its new day. Back returns, then reaches Game day.
   await page.waitForURL((u) => u.searchParams.get("day") === "2027-01-11");
@@ -613,7 +614,7 @@ async function pendingChanges(h) {
       await ready(page);
     }
     reply.resolve();
-    await page.getByText("Game added.").first().waitFor();
+    await page.getByText(asSaid("Game added.")).first().waitFor();
     if (leave) {
       assert.equal(page.url(), opened);
       await strip(row(page, "game-first")).getByText("Ravens").waitFor();

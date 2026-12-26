@@ -91,6 +91,18 @@ const root = createRootRoute({
   component: Workspace,
   notFoundComponent: NotFound,
 });
+/** Loads a page's code. When the signal takes it, the code is not missing: the router would load
+ * the whole page again at once, into the browser's own "no internet". `Crashed` waits instead. */
+const page: typeof lazyRouteComponent = (load, name) =>
+  lazyRouteComponent(
+    () =>
+      load().catch((error: unknown) => {
+        throw navigator.onLine
+          ? error
+          : new Error("The signal went", { cause: error });
+      }),
+    name,
+  );
 // Only top-level route components participate in router preloading. Nested
 // pages suspend through React after setup or their module gate admits them.
 const nested = (load: () => Promise<ComponentType>) =>
@@ -122,10 +134,7 @@ const dashboard = createRoute({
 const historyPage = createRoute({
   getParentRoute: () => root,
   path: "/sync-history",
-  component: lazyRouteComponent(
-    () => import("./apps/office/syncs"),
-    "SyncHistory",
-  ),
+  component: page(() => import("./apps/office/syncs"), "SyncHistory"),
 });
 const sessions = createRoute({
   getParentRoute: () => root,
@@ -153,26 +162,17 @@ const requests = createRoute({
 const settings = createRoute({
   getParentRoute: () => root,
   path: "/settings",
-  component: lazyRouteComponent(
-    () => import("./apps/office/settings"),
-    "SettingsOverview",
-  ),
+  component: page(() => import("./apps/office/settings"), "SettingsOverview"),
 });
 const settingsSection = createRoute({
   getParentRoute: () => root,
   path: "/settings/$section",
-  component: lazyRouteComponent(
-    () => import("./apps/office/settings"),
-    "SettingsSection",
-  ),
+  component: page(() => import("./apps/office/settings"), "SettingsSection"),
 });
 const setup = createRoute({
   getParentRoute: () => root,
   path: "/setup",
-  component: lazyRouteComponent(
-    () => import("./apps/office/setup/page"),
-    "SetupPage",
-  ),
+  component: page(() => import("./apps/office/setup/page"), "SetupPage"),
 });
 /** An old address of the two pages People replaced goes on before anything is drawn. */
 const moved = ({
@@ -204,10 +204,7 @@ const profiles = createRoute({
 const people = createRoute({
   getParentRoute: () => root,
   path: "/people",
-  component: lazyRouteComponent(
-    () => import("./apps/office/people"),
-    "PeoplePage",
-  ),
+  component: page(() => import("./apps/office/people"), "PeoplePage"),
 });
 const profile = createRoute({
   getParentRoute: () => root,
@@ -218,10 +215,7 @@ const profile = createRoute({
 const teamsFrame = createRoute({
   getParentRoute: () => root,
   id: "teams",
-  component: lazyRouteComponent(
-    () => import("./apps/office/teams"),
-    "TeamsPage",
-  ),
+  component: page(() => import("./apps/office/teams"), "TeamsPage"),
 });
 const teams = createRoute({
   getParentRoute: () => teamsFrame,
@@ -230,10 +224,7 @@ const teams = createRoute({
 const games = createRoute({
   getParentRoute: () => root,
   path: "/games",
-  component: lazyRouteComponent(
-    () => import("./apps/office/games"),
-    "GamesPage",
-  ),
+  component: page(() => import("./apps/office/games"), "GamesPage"),
 });
 const players = createRoute({
   getParentRoute: () => root,
@@ -243,35 +234,23 @@ const players = createRoute({
 const suspensions = createRoute({
   getParentRoute: () => root,
   path: "/suspensions",
-  component: lazyRouteComponent(
-    () => import("./apps/office/suspensions"),
-    "SuspensionsPage",
-  ),
+  component: page(() => import("./apps/office/suspensions"), "SuspensionsPage"),
 });
 const league = createRoute({
   getParentRoute: () => root,
   path: "/league",
   // LeaguePage checks availability after the workspace has verified the server and role.
-  component: lazyRouteComponent(
-    () => import("./apps/office/league"),
-    "LeaguePage",
-  ),
+  component: page(() => import("./apps/office/league"), "LeaguePage"),
 });
 const rules = createRoute({
   getParentRoute: () => root,
   path: "/rules",
-  component: lazyRouteComponent(
-    () => import("./apps/office/rules-page"),
-    "RulesPage",
-  ),
+  component: page(() => import("./apps/office/rules-page"), "RulesPage"),
 });
 const season = createRoute({
   getParentRoute: () => root,
   path: "/league/seasons/$seasonId",
-  component: lazyRouteComponent(
-    () => import("./apps/office/season"),
-    "SeasonPage",
-  ),
+  component: page(() => import("./apps/office/season"), "SeasonPage"),
 });
 /** The list stays in place under an open game. */
 const game = createRoute({
@@ -295,10 +274,7 @@ const ScannerPage = gated(
 const grind = createRoute({
   getParentRoute: () => root,
   id: "grind",
-  component: lazyRouteComponent(
-    () => import("./apps/sharpening/frame"),
-    "GrindFrame",
-  ),
+  component: page(() => import("./apps/sharpening/frame"), "GrindFrame"),
 });
 const scan = createRoute({
   getParentRoute: () => grind,
@@ -338,27 +314,21 @@ const grindMissing = createRoute({
 const apps = createRoute({
   getParentRoute: () => root,
   path: "/apps",
-  component: lazyRouteComponent(() => import("./apps/home/apps"), "MyApps"),
+  component: page(() => import("./apps/home/apps"), "MyApps"),
 });
 /** My profile outside Stride stands in Home's frame. */
 const homeMe = createRoute({
   getParentRoute: () => root,
   path: HOME_ME,
-  component: lazyRouteComponent(() => import("./apps/home/apps"), "MyApps"),
+  component: page(() => import("./apps/home/apps"), "MyApps"),
 });
 const gameday = createRoute({
   getParentRoute: () => root,
   id: "rally",
   beforeLoad: oldGuide(rallyRinks),
-  component: lazyRouteComponent(
-    () => import("./apps/gameday/app"),
-    "RallyFrame",
-  ),
+  component: page(() => import("./apps/gameday/app"), "RallyFrame"),
 });
-const gamedayPage = lazyRouteComponent(
-  () => import("./apps/gameday/gameday"),
-  "GameDay",
-);
+const gamedayPage = page(() => import("./apps/gameday/gameday"), "GameDay");
 const gamedayHome = createRoute({
   getParentRoute: () => gameday,
   path: "/apps/gameday/",
@@ -375,10 +345,7 @@ const gamedayView = createRoute({
   path: "/apps/gameday/team/$view",
   component: gamedayPage,
 });
-const rallyGuides = lazyRouteComponent(
-  () => import("./apps/gameday/rinks"),
-  "RinksPage",
-);
+const rallyGuides = page(() => import("./apps/gameday/rinks"), "RinksPage");
 const gamedayRinks = createRoute({
   getParentRoute: () => gameday,
   path: rallyRinks,
@@ -400,10 +367,7 @@ const stride = createRoute({
   getParentRoute: () => root,
   path: playerPaths.home,
   beforeLoad: oldGuide(playerPaths.rinks),
-  component: lazyRouteComponent(
-    () => import("./apps/player/app"),
-    "StrideFrame",
-  ),
+  component: page(() => import("./apps/player/app"), "StrideFrame"),
 });
 const playerMissing = createRoute({
   getParentRoute: () => stride,
@@ -432,7 +396,7 @@ const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
   return createRoute({
     getParentRoute: () => stride,
     path: (path.slice(playerPaths.home.length) || "/") as InStride<P>,
-    component: lazyRouteComponent(async () => {
+    component: page(async () => {
       const Page = (await load())[name] as ComponentType;
       return {
         default: function PlayerRoute() {

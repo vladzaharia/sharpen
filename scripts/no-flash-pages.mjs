@@ -232,6 +232,10 @@ const stridePages = [
     scenario: "final",
     edit: { "/api/player/games/g1": (now) => gamePayload("final", now) },
   }),
+  // Its lineup is another paint than the page it stands in.
+  stride("game on its lineup", "/games/g1?detail=lineup", {
+    edit: { "/api/player/games/g1": (now) => gamePayload("published", now) },
+  }),
   stride("training", "/hone"),
   stride("Hone+", "/hone", { mock: rostered("plus"), edit: { hone: "plus" } }),
   stride("Hone+ privacy", "/hone?section=privacy", {
@@ -345,7 +349,16 @@ const askers = (team) =>
 function rally(
   name,
   path,
-  { setup, hone = "plus", plan, run, film, asks, viewport = DESKTOP } = {},
+  {
+    setup,
+    hone = "plus",
+    plan,
+    run,
+    film,
+    asks,
+    duties,
+    viewport = DESKTOP,
+  } = {},
 ) {
   return {
     name: `rally ${name}`,
@@ -374,6 +387,22 @@ function rally(
       if (asks)
         await page.route(`${origin}/api/gameday/bench/joins**`, (route) =>
           route.fulfill({ json: { requests: asks, csrf: "csrf" } }),
+        );
+      if (duties)
+        await page.route(`${origin}/api/gameday/bench/duties**`, (route) =>
+          route.fulfill({
+            json: {
+              game: new URL(route.request().url()).searchParams.get("game"),
+              duties,
+              eligible: duties.map(({ holder }) => holder),
+              turns: [],
+              season: [],
+              timeZone: "America/Los_Angeles",
+              csrf: "csrf",
+              viewer: server.viewer,
+              guildId,
+            },
+          }),
         );
       await page.route(`${origin}/api/tours**`, (route) =>
         route.fulfill({
@@ -436,6 +465,17 @@ const rallyPages = [
     setup: (server) => {
       server.goals = "three";
     },
+  }),
+  // Everyone has one: the page is snow.
+  rally("duties all set", "/team/duties", {
+    duties: [
+      {
+        duty: "beer",
+        holder: { personId: "p1", name: "Kim Lee" },
+        version: 1,
+        mayEdit: true,
+      },
+    ],
   }),
   rally("open ice", "/team/hone?section=ice"),
   rally("focus", "/team/hone?section=focus", {

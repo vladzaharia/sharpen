@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { APP_NAMES } from "../src/core/app-names.ts";
 import { chromium, firefox, webkit } from "./browsers.mjs";
+import { asSaid } from "./said.mjs";
 import {
   checkGallery,
   checkGoalie,
@@ -180,13 +181,13 @@ async function checkSignal(page) {
     .first();
   await page.context().setOffline(true);
   const strip = page.locator(".signal");
-  await strip.getByText("No signal.", { exact: true }).waitFor();
+  await strip.getByText(asSaid("No signal.", true)).waitFor();
   assert.equal(await add.getAttribute("aria-disabled"), "true");
   const before = page.url();
   await add.click({ force: true });
   assert.equal(page.url(), before);
   await strip.getByRole("button", { name: "Try again" }).click();
-  await strip.getByText("Still no signal.", { exact: true }).waitFor();
+  await strip.getByText(asSaid("Still no signal.", true)).waitFor();
   await page.context().setOffline(false);
   await strip.waitFor({ state: "detached" });
   assert.equal(await add.getAttribute("aria-disabled"), null);

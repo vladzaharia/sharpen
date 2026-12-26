@@ -163,7 +163,7 @@
   }
   .shell-find[data-view="wide"][data-calm] {
     --words: 5.5rem;
-    --focus: var(--accent);
+    --focus: var(--snow);
 
     block-size: calc(var(--safe-top) + var(--head) + 128px);
     background: var(--ground);

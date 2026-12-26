@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 const player = (id, name, number, positions, over = {}) => ({
   personId: id,
@@ -231,7 +232,7 @@ async function asked({ open, shot, noOverflow, url, origin }, size, serve) {
     ["Di Moss", "Accept", "Already on the team"],
   ]) {
     await row(name).getByRole("button", { name: press }).click();
-    await row(name).getByRole("status").getByText(says).waitFor();
+    await row(name).getByRole("status").getByText(asSaid(says)).waitFor();
     assert.equal(await row(name).getByRole("button").count(), 0);
   }
   assert.deepEqual(
@@ -292,7 +293,7 @@ async function naming({ open, shot, url }, size, serve) {
   );
   refuse = true;
   await flip.click();
-  await t.page.getByText("Not on this team.").waitFor();
+  await t.page.getByText(asSaid("Not on this team.")).waitFor();
   assert.equal(await flip.isChecked(), false);
   await t.context.setOffline(true);
   await t.page.locator('[role="switch"][disabled]').waitFor();

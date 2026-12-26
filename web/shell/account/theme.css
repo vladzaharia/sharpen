@@ -101,8 +101,8 @@
     scale: 1;
   }
   .shell-theme input:focus-visible + .shell-theme__cloth {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
+    outline: 3px solid var(--focus);
+    outline-offset: 5px;
   }
   .shell-theme__grid--special {
     grid-template-columns: repeat(2, minmax(0, 1fr));

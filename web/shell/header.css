@@ -35,6 +35,7 @@
     --plate: min(2rem, 38px);
     --plate-face: var(--ink);
     --plate-ink: var(--block);
+    --wash: color-mix(in srgb, currentColor 16%, transparent);
 
     display: inline-flex;
     flex: none;
@@ -53,7 +54,10 @@
     font-stretch: 88%;
     text-decoration: none;
     white-space: nowrap;
-    outline-offset: -3px;
+    outline-offset: -2px;
+  }
+  .shell-header__button:is(a, button):active {
+    background: var(--wash);
   }
   /* The room of the plate, before there is a number to put on it. */
   .shell-header__button[data-tour="shell-account"] {
@@ -202,8 +206,7 @@
 
   @media (hover: hover) {
     .shell-header__button:is(a, button):hover {
-      text-decoration: underline;
-      text-underline-offset: 3px;
+      background: var(--wash);
     }
   }
   @media (min-width: 48em) {
@@ -216,7 +219,7 @@
     .shell-header__side:not(.shell-header__side--right) {
       --ink: var(--snow);
       --block: var(--ground);
-      --focus: var(--accent);
+      --focus: var(--ink);
 
       flex: none;
       /* Its ends stand over those of the field under it. */
@@ -252,14 +255,14 @@
     .shell-header__side {
     --ink: var(--snow);
     --block: var(--ground);
-    --focus: var(--accent);
+    --focus: var(--ink);
   }
   /* Its right end over the third pane, over the ice in it, or over a page that scrolls under it. */
   .shell-header:is([data-view="ground"], [data-view="corner"])
     .shell-header__side--right {
     --ink: var(--snow);
     --block: var(--ground);
-    --focus: var(--accent);
+    --focus: var(--ink);
   }
   .shell-header:is([data-view="ground"], [data-view="corner"])
     .shell-header__side--right

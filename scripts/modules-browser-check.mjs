@@ -13,6 +13,7 @@ import {
   refreshOffice,
 } from "./office-navigation.mjs";
 import { mePayload } from "./player-checks/fixture.mjs";
+import { asSaid } from "./said.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -716,7 +717,7 @@ try {
             { times: 1 },
           );
           await scheduleButton(form).click();
-          await form.getByText("Choose a Discord channel.").waitFor();
+          await form.getByText(asSaid("Choose a Discord channel.")).waitFor();
           assert.equal(await input("description").inputValue(), "Open skate");
           assert.equal(await input("date").inputValue(), "2030-02-03");
           assert.equal(await input("time").inputValue(), "18:00");
@@ -758,7 +759,10 @@ try {
             .waitFor();
           await form.waitFor();
           assert.equal(await input("description").inputValue(), "");
-          assert.equal(await page.getByText("1 session scheduled.").count(), 0);
+          assert.equal(
+            await page.getByText(asSaid("1 session scheduled.")).count(),
+            0,
+          );
           await noPrivateWork(page);
         },
       );
@@ -862,7 +866,7 @@ try {
         await openStaffActions(page);
         assert.equal(await refresh.isDisabled(), true);
         held.resolve();
-        await page.getByText("Updated.", { exact: true }).waitFor();
+        await page.getByText(asSaid("Updated.", true)).waitFor();
         assert.equal(await refresh.isEnabled(), true);
         await closeOfficeMenu(staff);
 
@@ -1294,7 +1298,7 @@ try {
             await form.waitFor();
             assert.equal(await pane.getByRole("textbox").count(), 2);
             await pane.getByRole("button", { name: "Save" }).click();
-            await pane.getByText("Add the score first.").waitFor();
+            await pane.getByText(asSaid("Add the score first.")).waitFor();
             await shot("result-form");
           }
         },
