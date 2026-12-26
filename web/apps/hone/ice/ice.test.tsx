@@ -215,10 +215,10 @@ describe("Open ice film", () => {
     const offered = { ...ice, kind: "drop-in" as const };
     const both = markup(offered, false, { payers: payers(84, 3), left: 84 });
     expect(both).toContain("Team credits, 84 to 69 left");
-    expect(both).toContain("My credits, 12 short");
+    expect(both).toContain("Your credits, 12 short");
     const none = markup(offered, false, { payers: payers(1, 3), left: 1 });
     expect(none).toContain("Team credits, 14 short");
-    expect(none).toContain("My credits, 12 short");
+    expect(none).toContain("Your credits, 12 short");
     // Not read yet: both can be chosen and neither claims an amount.
     const unread = markup(offered, false, { payers: payers() });
     expect(unread.match(/type="radio"/g)).toHaveLength(2);

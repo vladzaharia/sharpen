@@ -14,7 +14,7 @@ import {
   dayAhead,
   type Minimum,
 } from "../../../../src/core/app-versions";
-import { dateLabel, today } from "../../../../src/core/game-clock";
+import { dayOfDate, today } from "../../../../src/core/game-clock";
 import { get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { accessRefused } from "../../../query-client";
@@ -36,7 +36,7 @@ export const minimumWords = (minimum: Minimum | null) => {
   if (!minimum) return "Any version";
   const { build, day, held } = minimum;
   if (!day || !dayAhead(day)) return `Build ${build} and newer`;
-  const from = `from ${dateLabel(day, null)}`;
+  const from = `from ${dayOfDate(day, null)}`;
   return held
     ? `Build ${held} and newer, ${build} ${from}`
     : `Build ${build} ${from}`;
@@ -211,7 +211,7 @@ function Versioned({
       <ConfirmDialog
         title={
           drop
-            ? `Drop build ${minimum?.build} from ${dateLabel(planned ?? "", null)}?`
+            ? `Drop build ${minimum?.build} from ${dayOfDate(planned ?? "", null)}?`
             : to
               ? `Require ${app} build ${to.build}?`
               : `Remove the ${app} minimum?`
@@ -245,9 +245,9 @@ function Versioned({
         ) : later ? (
           <p>
             {inForce !== null && `Build ${inForce} stays required until then. `}
-            From {dateLabel(later, null)}, people with an older {who} must
+            From {dayOfDate(later, null)}, people with an older {who} must
             update before they can go on. Until then they see “Update by{" "}
-            {dateLabel(later, null)}”.
+            {dayOfDate(later, null)}”.
           </p>
         ) : (
           <p>

@@ -239,7 +239,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await purse("Team credits, 285 to 270 left")
         .and(page.locator(":checked"))
         .waitFor();
-      await purse("My credits, 40 to 25 left").waitFor();
+      await purse("Your credits, 40 to 25 left").waitFor();
     } else {
       await details.getByText(/^40\s*25 left$/).waitFor();
       assert.equal(await details.getByRole("radio").count(), 0);
@@ -256,7 +256,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await radio("Team credits, 270 left")
         .and(page.locator(":checked"))
         .waitFor();
-      await radio("My credits, 25 left").waitFor();
+      await radio("Your credits, 25 left").waitFor();
     } else {
       await dialog.getByText("Your credits", { exact: true }).waitFor();
       assert.equal(await dialog.getByRole("radio").count(), 0);
@@ -264,8 +264,8 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await capture("review");
     if (staff) {
       // A change of payer asks for a new price, and is remembered.
-      await choose("My credits");
-      await radio("My credits, 25 left")
+      await choose("Your credits");
+      await radio("Your credits, 25 left")
         .and(page.locator(":checked"))
         .waitFor();
       await button("Analyze").and(page.locator(":enabled")).waitFor();
@@ -273,12 +273,12 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await capture("review-own");
       await button("Cancel").click();
       await dialog.waitFor({ state: "hidden" });
-      await purse("My credits, 40 to 25 left")
+      await purse("Your credits, 40 to 25 left")
         .and(page.locator(":checked"))
         .waitFor();
       left.player = 3;
       await button("Analyze session").click();
-      await radio("My credits, 12 short")
+      await radio("Your credits, 12 short")
         .and(page.locator(":checked"))
         .waitFor();
       assert.equal(await button("Analyze").isDisabled(), true);
@@ -296,11 +296,11 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     if (staff) {
       // Asked beside the price, the dialog opens with the same answer. What one account is short
       // stands on its own choice.
-      await purse("My credits, 12 short").waitFor();
+      await purse("Your credits, 12 short").waitFor();
       await capture("review-price-short");
-      await details.locator("label", { hasText: "My credits" }).click();
+      await details.locator("label", { hasText: "Your credits" }).click();
       await button("Analyze session").click();
-      await radio("My credits, 25 left")
+      await radio("Your credits, 25 left")
         .and(page.locator(":checked"))
         .waitFor();
       await button("Cancel").click();

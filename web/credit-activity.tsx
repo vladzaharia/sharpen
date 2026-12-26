@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { YOUR_CREDITS } from "../src/copy";
 import {
   type CreditBalance,
   type CreditEntry,
@@ -34,7 +35,7 @@ export function CreditSummary({
   return (
     <div className="credit-summary">
       <div className="credit-line">
-        <strong>{personal ? "My credits" : "Team credits"}</strong>
+        <strong>{personal ? YOUR_CREDITS : "Team credits"}</strong>
         <span>
           {plans[balance.plan].name} · {creditMonthName(balance.month)}
         </span>

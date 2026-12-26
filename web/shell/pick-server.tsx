@@ -168,18 +168,13 @@ export function ServerPick({
       busy={busy}
       unsaved={changed}
       footer={
-        <>
-          <Button disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={busy || !changed || blocked?.(value)}
-            onClick={() => onDone(value)}
-          >
-            {action}
-          </Button>
-        </>
+        <Button
+          variant="primary"
+          disabled={busy || !changed || blocked?.(value)}
+          onClick={() => onDone(value)}
+        >
+          {action}
+        </Button>
       }
     >
       <Styles href={css} />

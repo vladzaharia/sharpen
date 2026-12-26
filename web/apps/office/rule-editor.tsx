@@ -1,4 +1,4 @@
-import { ChevronRight, CircleAlert, ExternalLink } from "lucide-react";
+import { ChevronRight, ExternalLink } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import {
   Badge,
@@ -88,6 +88,8 @@ export function RuleEditor({
       : undefined;
   const leave = () => {
     const words = kept.get(slot);
+    // Closing puts the words away; the toast's Undo brings them back.
+    kept.delete(slot);
     write.reset();
     onClose();
     if (words)
@@ -191,15 +193,6 @@ export function RuleEditor({
         footer={
           <div className="office-rule-editor__foot">
             {trouble && <Refusal>{trouble}</Refusal>}
-            <Button
-              disabled={busy}
-              onClick={() => {
-                leave();
-                kept.delete(slot);
-              }}
-            >
-              Cancel
-            </Button>
             {stale ? (
               <Button
                 variant="primary"

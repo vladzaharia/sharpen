@@ -13,7 +13,7 @@ import {
   counted,
   FIND_ACTION,
 } from "../../../../src/copy";
-import { dateLabel } from "../../../../src/core/game-clock";
+import { dayOfDate } from "../../../../src/core/game-clock";
 import type { PlatformAudit } from "../../../../src/core/platform";
 import { appHref, get } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
@@ -60,7 +60,7 @@ const value = (minimum: NonNullable<PlatformAudit["app"]>["to"]) =>
   !minimum
     ? "any"
     : minimum.day
-      ? `${minimum.held ? `${minimum.held}, ` : ""}${minimum.build} from ${dateLabel(minimum.day, null)}`
+      ? `${minimum.held ? `${minimum.held}, ` : ""}${minimum.build} from ${dayOfDate(minimum.day, null)}`
       : String(minimum.build);
 const changed = ({ from, to }: NonNullable<PlatformAudit["app"]>) =>
   `${value(from)} to ${value(to)}`;

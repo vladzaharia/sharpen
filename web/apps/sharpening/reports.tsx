@@ -20,6 +20,7 @@ import { download } from "../../dashboard";
 import { isFire, rim } from "../../hollows/blade";
 import { Ring } from "../../hollows/ring";
 import { SeasonPick } from "../../parts/season/top";
+import { SideLink } from "../../shell/area";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Button, toast } from "../../ui";
@@ -318,7 +319,7 @@ export function ReportBody({
           ) : quiet && !persons.length ? (
             <Empty>No bookings or sharpenings</Empty>
           ) : (
-            <People persons={persons} most={most} worn={worn} />
+            <People persons={persons} most={most} worn={worn} quiet={quiet} />
           )}
         </>
       )}
@@ -441,10 +442,13 @@ function People({
   persons,
   most,
   worn,
+  quiet,
 }: {
   persons: Dashboard["people"];
   most: number;
   worn: ReturnType<typeof numbers>;
+  /** In the Front Office a person opens beside the report. */
+  quiet?: boolean;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -464,16 +468,23 @@ function People({
             {persons.map((person) => (
               <tr key={person.id} data-wear={wearOf(person.id)}>
                 <th scope="row">
-                  <Link
-                    to="/people"
-                    search={{
-                      ...scopedSearch(search, guild),
-                      player: person.id,
-                    }}
-                  >
-                    <Worn worn={worn.get(person.id)} />
-                    {person.name}
-                  </Link>
+                  {quiet ? (
+                    <SideLink side={`person/${person.id}`}>
+                      <Worn worn={worn.get(person.id)} />
+                      {person.name}
+                    </SideLink>
+                  ) : (
+                    <Link
+                      to="/people"
+                      search={{
+                        ...scopedSearch(search, guild),
+                        player: person.id,
+                      }}
+                    >
+                      <Worn worn={worn.get(person.id)} />
+                      {person.name}
+                    </Link>
+                  )}
                 </th>
                 <td data-none={!person.reservations || undefined}>
                   {person.reservations}

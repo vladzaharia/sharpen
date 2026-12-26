@@ -25,7 +25,7 @@ import {
   PLAYER_ADD,
 } from "../../../src/copy";
 import { answerWord } from "../../../src/core/answers";
-import { monthDay } from "../../../src/core/game-clock";
+import { dayLabel } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import { playerHollow } from "../../../src/hollows";
 import type { PeopleRow } from "../../../src/people";
@@ -448,7 +448,7 @@ export function PeoplePage() {
       ...(registered
         ? [
             person.registeredAt
-              ? monthDay(
+              ? dayLabel(
                   person.registeredAt / 1000,
                   Date.now() / 1000,
                   data?.timeZone ?? "",

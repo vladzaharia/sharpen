@@ -218,16 +218,13 @@ export function AnswerPane({
       unsaved={false}
       footer={
         beside ? undefined : (
-          <>
-            <Button onClick={onClose}>Cancel</Button>
-            <Button
-              variant="primary"
-              disabled={!!ask.problem?.(held)}
-              onClick={done}
-            >
-              Done
-            </Button>
-          </>
+          <Button
+            variant="primary"
+            disabled={!!ask.problem?.(held)}
+            onClick={done}
+          >
+            Done
+          </Button>
         )
       }
     >
