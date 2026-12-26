@@ -65,6 +65,7 @@ export const RINGS = {
   "league.alert": { who: "managers", sound: "silent", night: "wait" },
   "setup.welcome": { who: "installer", sound: "ring", night: "ring" },
   "setup.steps": { who: "managers", sound: "silent", night: "wait" },
+  "dm.joined": { who: "player", sound: "ring", night: "wait" },
 } as const satisfies Record<string, Ring>;
 
 export type RingId = keyof typeof RINGS;

@@ -32,12 +32,15 @@ import {
   currentCa,
   detectAlerts,
   dispatchAlerts,
+  forgetTeamThreads,
   raiseAlert,
   resolveAlert,
 } from "../src/team/alerts";
+import { moveSeats } from "../src/team/captain/first-evening";
 import type { TeamContext } from "../src/team/discord";
 import { joinPress } from "../src/team/join-press";
 import { teamModule } from "../src/team/module";
+import { forgetKeptFor } from "../src/team/nudges";
 import { guildId, interaction, nextId, sentJson, workshop } from "./helpers";
 import { chooseBook } from "./helpers/team-rulebook";
 import { outbound } from "./setup";
@@ -1732,5 +1735,114 @@ describe("the message of a request to join", () => {
     await alarm();
     expect(await joins()).toEqual([]);
     expect(text(calls)).not.toContain("asks to join");
+  });
+});
+
+describe("the first evening with a letter", () => {
+  const lee = "100000000000000209";
+  const join = () =>
+    inServer((_, sql) => {
+      sql.exec("INSERT INTO people (id, name) VALUES ('lee', 'Lee')");
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'lee', ?)",
+        lee,
+        JSON.stringify([role, captainRole]),
+      );
+    });
+  const wears = (letter: boolean) =>
+    inServer((_, sql) => {
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE discord_id = ?",
+        JSON.stringify(letter ? [role, captainRole] : [role]),
+        lee,
+      );
+    });
+  // Check again waits between looks, so the clock moves on first.
+  const check = () => {
+    vi.setSystemTime(Date.now() + 3_600_000);
+    return inServer((core) => checkThreadAgain(core, "t1", nowSeconds()));
+  };
+  const seats = () =>
+    inServer((_, sql) =>
+      sql
+        .exec<{ id: string; active: number }>(
+          "SELECT id, active FROM posts WHERE kind = 'ca-seat' ORDER BY id",
+        )
+        .toArray(),
+    );
+  const rang = () =>
+    path(`/channels/${thread}/messages`, "POST").filter((call) =>
+      JSON.stringify(call.body).includes(`<@${lee}>`),
+    );
+  const begun = async () => {
+    await seed();
+    await game(nowSeconds() + 48 * HOUR);
+    discord();
+    await check();
+  };
+
+  it("says nothing to those there when the thread begins", async () => {
+    await begun();
+    expect(await seats()).toEqual([
+      { id: "seat:t1:kim", active: 0 },
+      { id: "seat:t1:raj", active: 0 },
+    ]);
+  });
+
+  it("says nothing to those who were in the thread before", async () => {
+    await seed();
+    await inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO ca_threads (team_id, thread_id, created_at) VALUES ('t1', ?, 0)",
+        thread,
+      );
+      for (const user of [kim, raj])
+        sql.exec(
+          "INSERT INTO ca_thread_members (team_id, user_id) VALUES ('t1', ?)",
+          user,
+        );
+    });
+    discord();
+    await check();
+    expect(await seats()).toEqual([]);
+  });
+
+  it("is one message to a new Captain, however often the letter is given", async () => {
+    await begun();
+    await join();
+    await check();
+    await alarm();
+    expect(rang()).toHaveLength(1);
+    expect(rang()[0]?.body).toMatchObject({
+      allowed_mentions: { users: [lee] },
+    });
+    const said = JSON.stringify(rang()[0]?.body);
+    expect(said).toContain("you wear a C now");
+    expect(said).toContain("Ask for a goalie");
+    await wears(false);
+    await check();
+    await wears(true);
+    await check();
+    await alarm();
+    expect(rang()).toHaveLength(1);
+  });
+
+  it("is not sent once the letter is gone", async () => {
+    await begun();
+    await join();
+    await check();
+    await wears(false);
+    await alarm();
+    expect(rang()).toEqual([]);
+  });
+
+  it("goes with a forgotten person, a joined record and a deleted team", async () => {
+    await begun();
+    await inServer((core) => forgetKeptFor(core, "kim"));
+    expect((await seats()).map((row) => row.id)).toEqual(["seat:t1:raj"]);
+    await inServer((_, sql) => moveSeats(sql, "raj", "raj2"));
+    expect((await seats()).map((row) => row.id)).toEqual(["seat:t1:raj2"]);
+    await inServer((core) => forgetTeamThreads(core.storage, "t1"));
+    expect(await seats()).toEqual([]);
   });
 });

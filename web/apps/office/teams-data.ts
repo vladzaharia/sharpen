@@ -9,9 +9,15 @@ export type TeamDialogKind =
   | { kind: "accept"; items: Suggestion[]; team: Team }
   | { kind: "suggestions" };
 
-export async function readTeams(guild: string, signal?: AbortSignal) {
+/** `fresh` reads Discord's channels and roles again. */
+export async function readTeams(
+  guild: string,
+  signal?: AbortSignal,
+  fresh = false,
+) {
   const data = await get<Teams & { guildId?: string }>("/api/teams", {
     guild,
+    values: fresh ? { fresh: "1" } : undefined,
     signal,
   });
   if (data.guildId && data.guildId !== guild)

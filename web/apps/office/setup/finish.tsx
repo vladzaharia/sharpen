@@ -11,15 +11,23 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ROLE_SLOT_COPY } from "../../../../src/copy";
+import {
+  ALLOW_IN_DISCORD,
+  CHECK_AGAIN,
+  CHECK_AGAIN_FAILED,
+  cantRing,
+  ROLE_SLOT_COPY,
+  readsToo,
+  ringFix,
+} from "../../../../src/copy";
 import { dayAndTime } from "../../../../src/core/game-clock";
 import type { InitStep } from "../../../../src/core/module-registry";
 import { SECTIONS, type SectionField } from "../../../../src/core/sections";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
-import { serversQuery } from "../../../client";
+import { embedded, serversQuery } from "../../../client";
 import { DiscordPicker } from "../../../settings/controls";
 import { draftOf, fieldLabel, rendererOf } from "../../../settings/fields";
-import { Button, Crest, Failure, Group, Switch } from "../../../ui";
+import { Button, Crest, Failure, Group, Switch, toast } from "../../../ui";
 import { useWrite } from "../../../use-write";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { DONE_NAMES, INIT_NAMES, slotLabel } from "./copy";
@@ -57,6 +65,70 @@ function firstPost(data: SetupData) {
     now.epochMilliseconds / 1000,
     zone,
   );
+}
+
+const roleNames = (data: SetupData, ids: string[]) =>
+  ids.flatMap((id) => data.roles.find((role) => role.id === id)?.name ?? []);
+const channelOf = (data: SetupData, id: string | null) =>
+  data.channels.find((channel) => channel.id === id)?.name;
+
+/** Where each team's first ticket goes, whom it rings and when. */
+function firstTickets(data: SetupData) {
+  const places = data.places ?? [];
+  return places.flatMap(({ teamId, name, channelId, roleIds, ...place }) => {
+    const channel = channelOf(data, channelId);
+    if (!channel || !place.first) return [];
+    const { days, at } = place.first;
+    const before =
+      days === 0
+        ? "the same day"
+        : `${days === 7 ? "a week" : days === 1 ? "a day" : `${days} days`} before`;
+    const rung = place.rings ? roleNames(data, roleIds) : [];
+    return [
+      {
+        key: teamId,
+        label: places.length > 1 ? `First ticket, ${name}` : "First ticket",
+        line: [
+          `#${channel}`,
+          ...rung.map((role) => `@${role}`),
+          before,
+          `at ${at}`,
+        ].join(", "),
+      },
+    ];
+  });
+}
+
+/** What is worth a look but stops nothing: a channel others read, a role that can't be rung. */
+function warnings(data: SetupData) {
+  const places = data.places ?? [];
+  const readers = places.flatMap((place) => {
+    const channel = channelOf(data, place.channelId);
+    const reach = data.reach?.[place.channelId ?? ""];
+    if (!channel || !reach) return [];
+    const fact = readsToo(
+      channel,
+      reach.everyone,
+      roleNames(
+        data,
+        reach.roleIds.filter((id) => !place.roleIds.includes(id)),
+      ),
+    );
+    return fact
+      ? [{ key: `read:${place.teamId}`, label: place.name, fact, ring: false }]
+      : [];
+  });
+  const rung = places.flatMap((place) => (place.rings ? place.roleIds : []));
+  const silent = roleNames(
+    data,
+    [...new Set(rung)].filter((id) => data.silent?.includes(id)),
+  ).map((role) => ({
+    key: `ring:${role}`,
+    label: cantRing(role),
+    fact: ringFix(role),
+    ring: true,
+  }));
+  return [...readers, ...silent];
 }
 
 export function finished(data: SetupData) {
@@ -195,6 +267,26 @@ export function Finish({
   const checked = state("check")?.status === "done" && !dirty && !failed;
   const ready = checked && !running;
   const problems = dirty && !complete ? [] : findings(data);
+  const cautions = warnings(data);
+  const [checking, setChecking] = useState(false);
+  const checkAgain = async () => {
+    setChecking(true);
+    try {
+      await queryClient.fetchQuery({
+        ...setupQuery(guild, true),
+        staleTime: 0,
+      });
+    } catch {
+      toast(CHECK_AGAIN_FAILED);
+    } finally {
+      setChecking(false);
+    }
+  };
+  const allow = !embedded && data.allow && (
+    <a className="button" href={data.allow} target="_blank" rel="noreferrer">
+      {ALLOW_IN_DISCORD}
+    </a>
+  );
   const consent =
     !!panel && approved === panel.id && panelState?.status !== "done";
   const servers = useQuery(serversQuery());
@@ -301,10 +393,16 @@ export function Finish({
         <span className="office-setup__when">{weekly}</span>
       </li>
     ) : null;
-  const attention = problems.length > 0 && (
+  const tickets = firstTickets(data).map((ticket) => (
+    <li key={ticket.key}>
+      <strong>{ticket.label}</strong>
+      <span className="office-setup__when">{ticket.line}</span>
+    </li>
+  ));
+  const attention = problems.length + cautions.length > 0 && (
     <Group
       name="Needs attention"
-      fact={problems.length}
+      fact={problems.length + cautions.length}
       action={
         checked &&
         !complete &&
@@ -319,37 +417,71 @@ export function Finish({
       }
     >
       <ul className="office-setup__faults">
-        {problems.map(({ key, label, fact, field, section }) => {
+        {problems.map(({ key, label, fact, field, section, health }) => {
           const fix =
             field.kind === "channel" ? "Change channel" : "Change role";
           return (
             <li key={key}>
               <strong>{label}</strong>
               <span>{fact}</span>
-              {stepFor(field) && !complete ? (
-                <Button
-                  aria-label={`${fix}: ${label}`}
-                  disabled={running}
-                  onClick={() => edit(field)}
-                >
-                  {fix}
-                </Button>
-              ) : (
-                <Link
-                  className="button"
-                  aria-label={`${fix}: ${label}`}
-                  to="/settings/$section"
-                  params={{ section }}
-                  search={scopedSearch(search, guild, {
-                    part: section === "ice-times" ? "posts" : undefined,
-                  })}
-                >
-                  {fix}
-                </Link>
-              )}
+              <div className="office-setup__mend">
+                {health === "cant-post" && field.kind === "channel" && allow}
+                {stepFor(field) && !complete ? (
+                  <Button
+                    aria-label={`${fix}: ${label}`}
+                    disabled={running}
+                    onClick={() => edit(field)}
+                  >
+                    {fix}
+                  </Button>
+                ) : (
+                  <Link
+                    className="button"
+                    aria-label={`${fix}: ${label}`}
+                    to="/settings/$section"
+                    params={{ section }}
+                    search={scopedSearch(search, guild, {
+                      part: section === "ice-times" ? "posts" : undefined,
+                    })}
+                  >
+                    {fix}
+                  </Link>
+                )}
+              </div>
             </li>
           );
         })}
+        {cautions.map((item) => (
+          <li key={item.key}>
+            <strong>{item.label}</strong>
+            <span>{item.fact}</span>
+            {item.ring ? (
+              <div className="office-setup__mend">
+                <Button
+                  aria-label={`${CHECK_AGAIN}: ${item.label}`}
+                  aria-busy={checking}
+                  disabled={checking || running}
+                  onClick={() => void checkAgain()}
+                >
+                  {CHECK_AGAIN}
+                </Button>
+              </div>
+            ) : (
+              complete && (
+                <div className="office-setup__mend">
+                  <Link
+                    className="button"
+                    aria-label={`Change channel: ${item.label}`}
+                    to="/teams"
+                    search={scopedSearch(search, guild)}
+                  >
+                    Change channel
+                  </Link>
+                </div>
+              )
+            )}
+          </li>
+        ))}
       </ul>
     </Group>
   );
@@ -457,13 +589,22 @@ export function Finish({
                   {item?.status === "failed" && (
                     <p>{item.error || "Try again"}</p>
                   )}
+                  {item?.status === "failed" && key === "panel" && allow && (
+                    <div className="office-setup__allow">{allow}</div>
+                  )}
                 </li>
               );
             })}
             {checked && posts}
+            {checked && tickets}
           </ul>
         )}
-        {complete && posts && <ul className="office-setup__checks">{posts}</ul>}
+        {complete && (posts || tickets.length > 0) && (
+          <ul className="office-setup__checks">
+            {posts}
+            {tickets}
+          </ul>
+        )}
         {attention}
         {complete && (
           <nav className="office-setup__next" aria-label="Next">
