@@ -1579,7 +1579,7 @@ try {
     await page.screenshot({ path: `${output}/sign-in-${name}.png` });
     // The header theme trigger follows the lockup and precedes sign-in.
     const order = [];
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < 12; index += 1) {
       await page.keyboard.press("Tab");
       order.push(
         await page.evaluate(
@@ -1597,6 +1597,8 @@ try {
       "Email",
       "Continue",
       "Guides",
+      "Rinks",
+      "Get the app",
       "Terms",
       "Privacy",
       "support@sharpen.here",
