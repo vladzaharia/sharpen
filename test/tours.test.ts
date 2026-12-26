@@ -981,6 +981,32 @@ describe("what is new", () => {
     expect((await read(other.cookie)).news["news-stride"]?.version).toBe(2);
   });
 
+  it("gives no tour and no role to somebody who puts another app's news away", async () => {
+    discord();
+    const grind = async () => {
+      const answer = await SELF.fetch(`${url}&surface=sharpening`, {
+        headers: { Cookie: session.cookie },
+      });
+      const {
+        news,
+        csrf: _,
+        ...rest
+      } = (await answer.json()) as {
+        news: object;
+        csrf: string;
+      } & Record<string, unknown>;
+      return { news, rest };
+    };
+    const before = await grind();
+    expect(before.rest.ranks).not.toContain("sharpener");
+    expect(
+      (await save({ tour: "news-grind", status: "done", version: 1 })).status,
+    ).toBe(200);
+    const after = await grind();
+    expect(after.news).toMatchObject({ "news-grind": { status: "done" } });
+    expect(after.rest).toEqual(before.rest);
+  });
+
   it("shows again for a newer number only", () => {
     expect(newsDue("stride")).toBe(true);
     expect(newsDue("stride", { version: 0 })).toBe(true);
