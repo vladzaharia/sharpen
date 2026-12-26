@@ -210,6 +210,14 @@
   background: none;
   color: var(--bar-ink);
 }
+/* The ground under the phone's clock, as an element of its own: the app reads
+   that paint to draw the clock in ink that shows on it. */
+.auth .site-top__clock {
+  position: absolute;
+  inset: auto 0 100%;
+  block-size: var(--safe-top);
+  background: var(--yoke);
+}
 /* The words end before the collar begins; a long club name shortens there. */
 .auth .site-lockup {
   --lock-words: calc(
