@@ -746,7 +746,13 @@ function question(
         ),
         facts: [
           asked.length
-            ? (["roster_sub", "Free", names(asked)] as const)
+            ? ([
+                "roster_sub",
+                "Free",
+                asked.length > 1
+                  ? `${names(asked)}. The ${firstYes(Math.min(short.minimum - short.count, asked.length))}`
+                  : names(asked),
+              ] as const)
             : undefined,
           silent.length
             ? (["answer_none", "Not answered", names(silent)] as const)
@@ -756,6 +762,7 @@ function question(
         buttons: [
           ask ?? someone,
           ...(remind ? [remind] : []),
+          press("therule", webUrl("/apps/player/rules", guildId)),
         ] as unknown as Parameters<typeof alert>[0]["buttons"],
       }),
       keys: [],
