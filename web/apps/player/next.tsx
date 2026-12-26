@@ -7,6 +7,7 @@ import { PLAYER_POLL_MS } from "../../poll";
 import { rememberedFor } from "../../shell/memory";
 import { Next } from "../../shell/next";
 import { Styles } from "../../shell/styles";
+import { News } from "../../tour/news";
 import { Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { STRIDE_TEAM } from "../device/privacy";
@@ -135,6 +136,7 @@ function Loaded({
   seen: boolean;
 }) {
   const { data: me, isLoading, failed, retry } = usePlayerIdentity();
+  const { guild } = useWorkspace();
   // Without a signal the strip says so, and the page shows no failure.
   const { on } = useSignal();
   const state = useHomeState(data, me);
@@ -166,9 +168,12 @@ function Loaded({
       {made.person && join ? (
         <Join teams={data.teams} />
       ) : (
-        <StrideNext
-          last={drawnTraining(made.training, film, drill, team, seen)}
-        />
+        <>
+          <StrideNext
+            last={drawnTraining(made.training, film, drill, team, seen)}
+          />
+          <News app="stride" guild={guild} />
+        </>
       )}
     </HomeProvider>
   );

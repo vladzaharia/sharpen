@@ -37,6 +37,7 @@ import { canRetainWork, useEventRoster } from "../../event-reservations";
 import { grindPaths, routePaths } from "../../routes";
 import { nextRinkDay, useSessionClock } from "../../session-clock";
 import type { WorkTarget } from "../../sharpening";
+import { News } from "../../tour/news";
 import {
   ExternalLink,
   scopedSearch,
@@ -378,6 +379,7 @@ function NoSession({
           </Glove>
         </Bare>
       </BenchState>
+      {!gone && <News app="grind" guild={guild} />}
     </>
   );
 }

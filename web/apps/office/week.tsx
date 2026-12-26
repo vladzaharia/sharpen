@@ -21,6 +21,7 @@ import { useSessionClock } from "../../session-clock";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
+import { News } from "../../tour/news";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
 import { booked } from "../sharpening/session-status";
@@ -400,6 +401,7 @@ export function OfficeWeek() {
           />
         </>
       )}
+      <News app="office" guild={guild} />
     </Frame>
   );
 }
