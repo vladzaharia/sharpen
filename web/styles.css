@@ -1333,9 +1333,6 @@
     flex-wrap: wrap;
     gap: var(--space-sm);
   }
-  .server-picker {
-    min-inline-size: 0;
-  }
   .reservation-row > .badge {
     justify-self: end;
     white-space: nowrap;
