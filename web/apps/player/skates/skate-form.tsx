@@ -32,6 +32,14 @@ import { type SaveLog, useSaving } from "./use-saving";
 
 const OTHER = "other";
 
+/** The skate being removed, as a sentence says it. */
+const skateOf = (name: string) =>
+  name === "Skate" || name === "Game"
+    ? "skate"
+    : name === "Practice"
+      ? "practice skate"
+      : `skate vs ${name}`;
+
 export function PairSlab({
   log,
   value,
@@ -239,7 +247,7 @@ export function SkateForm({
           title={
             cut
               ? "Unlink this sharpening?"
-              : `Remove ${entryName(entry, games)}, ${dateShort(entry.at, zone)}?`
+              : `Remove ${skateOf(entryName(entry, games))}, ${dateShort(entry.at, zone)}?`
           }
           confirm={cut ? "Unlink" : "Remove skate"}
           cancel={cut ? "Keep sharpening" : "Keep skate"}

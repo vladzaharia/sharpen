@@ -51,6 +51,10 @@ import { Changed } from "./trip-gone";
 import { OpenGame, OtherTrips } from "./trip-tools";
 import { jerseyWords, partsOf, roomOf, waiting } from "./trip-words";
 
+/** The other side of the bag, and the list of games, start under the head. */
+const toHead = (view: HTMLElement | null) =>
+  view?.closest(".layer-body")?.scrollTo(0, 0);
+
 /** The bag before the drive, or what to know at the rink, beside any page. Both
  * open without a signal. Its address is `kit/<bag or rink>/<game>`. */
 export function BagSide({
@@ -97,7 +101,16 @@ export function BagSide({
       onClose={onClose}
     >
       <Styles />
-      {children}
+      {/* Opening lands here, so no ring shows before a key is pressed. */}
+      <div
+        key={`${kind} ${choosing}`}
+        ref={toHead}
+        className="device-bag-side"
+        tabIndex={-1}
+        data-landing=""
+      >
+        {children}
+      </div>
     </Task>
   );
   const alone = (children: ReactNode) =>
