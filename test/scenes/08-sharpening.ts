@@ -200,7 +200,8 @@ const dismissed = async (b: Bench) => {
       operatorRoleId: PEOPLE.Hans.roles[0],
     });
   });
-  await b.press("hollows:requests", "Hans");
+  await b.command("profile", [], "Hans");
+  await b.press("profile:else", "Hans", ["hollows:requests"]);
   await b.press("hollows:dismiss", "Hans");
   await b.submit(
     { reason: "That ring is worn out, a new one comes in January" },

@@ -1113,7 +1113,7 @@
     "rows": [
       [
         {
-          "label": "Request a hollow",
+          "label": "{{e:request}} Request a hollow",
           "style": 2
         },
         {

@@ -358,7 +358,7 @@ export function confirmForm(
       long: true,
       max: 200,
       value: note,
-      about: "Only sharpeners see it",
+      about: "Sharpeners see it",
     }),
   ]);
 }
@@ -382,7 +382,7 @@ export const walkInForm = (
           ...(ready.has(h.id) && { note: "On a ring" }),
         })),
     ),
-    F.write("note", "Note", { max: 200, about: "Only sharpeners see it" }),
+    F.write("note", "Note", { max: 200, about: "Sharpeners see it" }),
   ]);
 };
 

@@ -130,23 +130,21 @@ export const requestAnswered = (
   session?: { id: string },
   reason?: string,
 ): Message =>
-  only(
-    sentence({
-      ...(outcome === "resolved" && { mark: "complete" as const }),
-      say: from(
-        club,
-        `your request for ${hollowSize(hollow)} ${outcome === "resolved" ? "is done" : "was dismissed"}`,
-      ),
-      ...(reason && { note: escapeText(reason) }),
-      buttons:
-        outcome === "resolved"
-          ? [slotIn(guildId, session), browse(guildId)]
-          : [
-              press("askhollow", `sharpen:dm:${guildId}:-:request`),
-              browse(guildId),
-            ],
-    }),
-  );
+  sentence({
+    ...(outcome === "resolved" && { mark: "complete" as const }),
+    say: from(
+      club,
+      `your request for ${hollowSize(hollow)} ${outcome === "resolved" ? "is done" : "was dismissed"}`,
+    ),
+    ...(reason && { note: escapeText(reason) }),
+    buttons:
+      outcome === "resolved"
+        ? [slotIn(guildId, session), browse(guildId)]
+        : [
+            press("askhollow", `sharpen:dm:${guildId}:-:request`),
+            browse(guildId),
+          ],
+  });
 
 /** What a request made from a direct message is answered with there. */
 export const requestKept = (hollow: string, guildId: string): Message =>
