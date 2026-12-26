@@ -24,7 +24,7 @@ import {
 import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
-import { nightMessage } from "../src/team/night-dm";
+import { nightMessage, planOf } from "../src/team/night-dm";
 import {
   forgetUnsent,
   gameDayDueAt,
@@ -2699,25 +2699,19 @@ describe("games to answer, all in one message", () => {
 describe("his night at practice", () => {
   const starts = utc("2030-01-02T04:15:00Z");
   let id = "";
+  const practice = () =>
+    ({
+      id,
+      team_id: "t1",
+      team_name: "Owls",
+      kind: "practice",
+      starts_at: starts,
+      time_zone: "America/Los_Angeles",
+      rink: "Harbor Ice, Rink 1",
+      opponent: "",
+    }) as DmGame;
   const read = () =>
-    inServer((core) =>
-      text(
-        nightMessage(
-          core,
-          {
-            id,
-            team_id: "t1",
-            team_name: "Owls",
-            kind: "practice",
-            starts_at: starts,
-            time_zone: "America/Los_Angeles",
-            rink: "Harbor Ice, Rink 1",
-            opponent: "",
-          } as DmGame,
-          pa.id,
-        ),
-      ),
-    );
+    inServer((core) => text(nightMessage(core, practice(), pa.id)));
 
   it("names the rink, and a Captain's plan only when one is set", async () => {
     await seed();
@@ -2738,7 +2732,12 @@ describe("his night at practice", () => {
     const said = await read();
     expect(said).toContain("Kim's plan");
     expect(said).toMatch(/\d+ minutes/);
-    expect(said).toContain("section=shared");
+    // The plan opens from More, so the evening's answers stay on one line.
+    expect(said).not.toContain("section=shared");
+    expect(said).toContain(`${id}:more`);
+    expect(
+      JSON.stringify(await inServer((core) => planOf(core, practice(), pa.id))),
+    ).toContain("section=shared");
   });
 });
 
