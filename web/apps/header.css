@@ -1,0 +1,189 @@
+@layer features {
+  .app-switcher,
+  .app-wordmark,
+  .app-context,
+  .app-identity,
+  .app-identity > :is(a, button),
+  .app-context > :is(a, button) {
+    display: flex;
+    align-items: center;
+    gap: var(--control-gap);
+    min-inline-size: 0;
+    text-decoration: none;
+  }
+  .app-switcher {
+    --mark-pad: 12px;
+    gap: 0;
+    flex: none;
+  }
+  .app-switcher:first-child {
+    margin-inline-start: calc(-1 * var(--mark-pad));
+  }
+  .app-wordmark,
+  .app-identity > :is(a, button),
+  .app-context > :is(a, button) {
+    min-block-size: var(--control-height);
+    min-inline-size: 44px;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    padding: var(--space-xs) var(--space-sm);
+    color: var(--snow);
+    font: inherit;
+    font-weight: var(--weight-strong);
+    justify-content: center;
+  }
+  .app-wordmark > strong {
+    font-family: var(--heading);
+    font-weight: var(--display-weight);
+    font-stretch: 96%;
+    letter-spacing: -0.035em;
+    font-size: 1.375rem;
+    line-height: var(--leading-tight);
+    white-space: nowrap;
+  }
+  .app-switcher .app-wordmark {
+    padding-inline: var(--mark-pad);
+  }
+  .app-wordmark > svg {
+    color: var(--silver);
+  }
+  .app-start {
+    display: grid;
+    place-content: center;
+    place-items: center;
+    gap: var(--space-md);
+    min-block-size: 100dvh;
+  }
+  .app-header-mark {
+    flex: none;
+    inline-size: 28px;
+    block-size: 28px;
+  }
+  .app-header-title {
+    line-height: var(--leading-tight);
+    font-family: var(--body);
+    font-weight: var(--weight-strong);
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--text-action);
+    letter-spacing: var(--body-tracking);
+    word-spacing: normal;
+  }
+  .app-context {
+    flex: 0 1 auto;
+    margin-inline-start: auto;
+    font-size: var(--text-action);
+  }
+  .app-context > :is(a, button) {
+    max-inline-size: 100%;
+  }
+  .settings-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--control-gap);
+    align-items: center;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .settings-tools {
+    border: 0;
+    max-inline-size: 100%;
+  }
+  .settings-tools :where(.button) > svg {
+    color: var(--accent);
+  }
+  /* The heading and section list must respond to the same container on resize. */
+  .settings-tools .button {
+    inline-size: var(--tool-width, auto);
+    padding-inline: var(--tool-pad, var(--space));
+  }
+  .settings-tools :where(.button) > span:where(:not(.sr-only)) {
+    display: var(--tool-label, inline);
+  }
+  .app-identity {
+    flex: none;
+  }
+  .app-identity > :is(a, button) {
+    min-inline-size: max(44px, var(--identity-size));
+    min-block-size: max(var(--control-height), var(--identity-size));
+    padding: 0 var(--space-xs);
+  }
+  .app-identity:only-child,
+  .app-header:not(:has(.app-context, .app-header-title)) > .app-identity {
+    margin-inline-start: auto;
+  }
+  .app-identity .jersey-disc {
+    --plate: var(--identity-size);
+    color: var(--inverse);
+    background: var(--snow);
+    font-weight: var(--display-weight);
+    font-stretch: var(--display-width);
+    border-radius: 7px;
+    box-shadow: none;
+  }
+  .app-header .button--quiet {
+    color: var(--snow);
+  }
+  .app-header .button--quiet:hover,
+  :is(button, a).app-wordmark:hover,
+  .app-identity > :is(button, a):hover,
+  .app-context > :is(button, a):hover {
+    background: var(--well);
+    color: var(--snow);
+  }
+  @container app-header (max-width: 30rem) {
+    .app-context {
+      font-size: var(--text-sm);
+    }
+    .app-wordmark > strong {
+      font-size: 1.25rem;
+    }
+  }
+  @container app-header (max-width: 26rem) {
+    .app-switcher {
+      --mark-pad: var(--space-sm);
+    }
+  }
+  @container app-header (max-width: 20rem) {
+    .app-wordmark {
+      gap: 5px;
+    }
+    .app-context > :is(a, button) {
+      font-size: var(--text-xs);
+      padding-inline: var(--space-xs);
+    }
+    .app-header-mark {
+      inline-size: 25px;
+      block-size: 25px;
+    }
+  }
+  @container app-header (max-width: 19rem) {
+    .app-wordmark > strong {
+      position: absolute;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+    }
+    .app-wordmark {
+      min-inline-size: 44px;
+    }
+  }
+  @container app-header (max-width: 13rem) {
+    .app-switcher {
+      margin-inline-start: -6px;
+    }
+    .app-identity {
+      margin-inline-end: -6px;
+    }
+  }
+  .app-sheet-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: var(--text-lg);
+  }
+}

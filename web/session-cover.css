@@ -1,0 +1,12 @@
+@layer features {
+  .session-cover {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: var(--background);
+  }
+}
+:root[data-covered] body > :not(.session-cover),
+:root[data-covered] body > :not(.session-cover) * {
+  visibility: hidden;
+}

@@ -1,0 +1,15 @@
+@layer features {
+  .hollow-readout {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+  .hollow-readout dt {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .hollow-readout dd {
+    font-size: var(--text-md);
+    font-weight: var(--weight-strong);
+  }
+}
