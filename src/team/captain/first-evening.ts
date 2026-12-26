@@ -1,5 +1,6 @@
 /** The first evening with a letter: what is open for the next game, once, in the Captains' thread. */
 
+import { NO_REPLY } from "../../copy";
 import { clock, gameDateTime, weekdayOf } from "../../core/game-clock";
 import type { Core, PostKind } from "../../core/module";
 import { alert, type Buttons, cut, list, press } from "../../discord/parts";
@@ -208,7 +209,7 @@ function firstEvening(core: Core, id: string, now: number): Message | null {
       ],
       waiting.length > 0 && [
         "answer_none",
-        "Not answered",
+        NO_REPLY,
         `${list(named, "and")}${asked}`,
       ],
       noLines && ["lineup_draft", "Lines", lines],

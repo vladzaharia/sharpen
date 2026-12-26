@@ -1,7 +1,7 @@
 /** What is open for a team, to its Captain: Monday's week, Tuesday's news, the noon of a game. */
 
 import type { Temporal } from "@js-temporal/polyfill";
-import { DUTY_NAMES, firstYes } from "../copy";
+import { DUTY_NAMES, firstYes, NO_REPLY } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { clock, dayOfDate, gameDateTime, weekdayOf } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
@@ -347,7 +347,7 @@ function openThings(
           ? more > 0
             ? `${names.slice(0, 6).join(", ")} and ${more} more`
             : list(names, "and")
-          : `Not answered for ${day} yet`,
+          : `No reply for ${day} yet`,
         action: "remind",
         label: names.length === 1 ? `Remind ${names[0]}` : "Remind them",
         people: waiting,
@@ -795,7 +795,7 @@ function question(
               ] as const)
             : undefined,
           silent.length
-            ? (["answer_none", "Not answered", names(silent)] as const)
+            ? (["answer_none", NO_REPLY, names(silent)] as const)
             : undefined,
           ["game_forfeit", "", "Without them it counts as a loss"],
         ],

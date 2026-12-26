@@ -1013,7 +1013,7 @@ export const OUTCOME_WORDS = {
 } as const;
 /** What one person says to a game or an event. `src/core/answers.ts` reads them. */
 export const ANSWER_WORDS = { in: "In", maybe: "Maybe", out: "Out" } as const;
-export const NO_REPLY = "Not answered";
+export const NO_REPLY = "No reply";
 /** The hour a form shows as its example. */
 export const TIME_LIKE = "8:15 PM";
 /** Beside a scoreboard, where the digits do not stand in the same line. */
@@ -2346,7 +2346,7 @@ export const captainWords = {
   head: (count: number, day: string, silent: number, waiting = 0) =>
     `${count} in for ${day}${waiting ? `, ${waiting} on the waitlist` : silent ? `. ${silent} ${silent === 1 ? "has" : "have"} not answered` : ""}`,
   cancelled: (day: string) => `${day} is cancelled`,
-  silent: "Not answered",
+  silent: NO_REPLY,
   unreachable: (who: string) => `${who} cannot be reached here`,
   call: (who: string, phone: string) =>
     `${who} cannot be reached here. Call ${phone}?`,

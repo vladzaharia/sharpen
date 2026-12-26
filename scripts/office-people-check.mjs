@@ -358,7 +358,7 @@ async function checkAskedToJoin(browser, origin, output) {
     await page.getByText("That roster name is taken.").first().waitFor();
     await press("Ann Ray", "Accept");
     await row("Ann Ray").getByText("Accepted").waitFor();
-    await press("Ben Ode", "Not now");
+    await press("Ben Ode", "Say no");
     await row("Ben Ode").getByText("Not accepted").waitFor();
     assert.deepEqual(sent, [
       { id: "j0", accept: true, roster: "khl:1:10" },

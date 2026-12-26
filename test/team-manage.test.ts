@@ -170,7 +170,7 @@ describe("Manage game access", () => {
     expect(open.type).toBe(7);
     const body = text(open);
     expect(body).toContain("Rookie");
-    expect(body).toContain("Not answered");
+    expect(body).toContain("No reply");
     expect(body).toContain("cannot be reached here");
     expect(body).toContain(`tm:game:${id}:part`);
     const refused = text(await send(click(`tm:game:${id}:manage`, player)));
