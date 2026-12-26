@@ -44,6 +44,34 @@ describe("The league moves games", () => {
     });
   });
 
+  it("gives each game its new time on a press of Take all", async ({
+    task,
+  }) => {
+    // The answered lines still print the league's time as it is stored; the form of days is not this test's.
+    Object.assign(task.meta, { typedNames: true });
+    const club = new Bench();
+    await club.hold();
+    await threeGames(club);
+    club.at("2026-12-19T09:00");
+    await threeMoved(club);
+    await club.alarm();
+    const times = () =>
+      club.inServer((_, sql) =>
+        sql
+          .exec<{ id: string; local_time: string }>(
+            "SELECT id, local_time FROM games WHERE id IN ('ducks', 'wolves') ORDER BY id",
+          )
+          .toArray()
+          .map((row) => `${row.id} ${row.local_time}`),
+      );
+    const one = saying(club, "Take the new times?") as Out;
+    await club.press(
+      ids(one).find((id) => id.includes("sched-all")) as string,
+      "Hollander",
+    );
+    expect(await times()).toEqual(["ducks 19:00", "wolves 20:00"]);
+  });
+
   it("asks the Captain about subs once a move leaves some out", async () => {
     const [scene] = moved;
     const built = await scene?.build();
