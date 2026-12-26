@@ -193,10 +193,7 @@ def _prompt(scope: Scope, angle: str, groups: dict[str, Record]) -> str:
     return "\n".join(lines)
 
 
-_STRIP = (
-    "\nLast image is not a frame: one moment at the net, looks left to right then down, "
-    "ms from focus under each. Never count or cite it."
-)
+_STRIP = "\nLast image, never count/cite: up to 10 looks in time order, 0.2s apart, at goalie save."
 
 
 @dataclass(frozen=True, slots=True)

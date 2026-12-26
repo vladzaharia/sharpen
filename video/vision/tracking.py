@@ -11,7 +11,7 @@ import cv2 as cv
 import numpy as np
 
 from . import contacts, impressions, numbers, panorama, sweater
-from .detection import Ahead, Box, Detector, Player, Point, dark_points, motion
+from .detection import Ahead, Detector, Player, Point, dark_points, motion
 from .digits import Reader
 from .jersey import Palette
 from .joins import End
@@ -33,7 +33,7 @@ class Sample:
     pucks: list[Point]
     signature: bytes
     cut: bool
-    goalies: list[Box] = field(default_factory=list)
+    goalies: list[tuple[float, float, float, float]] = field(default_factory=list)
 
 
 @dataclass(slots=True)

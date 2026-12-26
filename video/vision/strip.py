@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from bisect import bisect_left
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
@@ -78,7 +79,7 @@ def fall(
 
 def plan(
     looks: list[tuple[int, int, list[Box]]],  # pts, ms, goalies
-    film: list[int],  # pts of every picture the job holds
+    film: Sequence[int],  # pts of every picture the job holds
     tick: float,  # microseconds of one pts
     size: tuple[int, int],
     focus: int,

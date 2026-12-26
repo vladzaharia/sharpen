@@ -198,7 +198,7 @@ class GoalieStripTests(unittest.TestCase):
         review([clip], self.root, case.options, transport=case.send)
         self.assertTrue(case.calls, "Nothing was asked")
         content = case.calls[0][2]["input"][0]["content"]
-        self.assertIn("Last image is not a frame", content[0]["text"])
+        self.assertIn("Last image, never", content[0]["text"])
         self.assertIn(
             base64.b64encode(strip(clip, self.root).jpeg).decode(), str(content[-1])
         )
@@ -246,7 +246,7 @@ class StripPacketTests(unittest.TestCase):
             self.assertEqual((len(plain.frames), len(shown.frames)), (before, 5))
             self.assertLessEqual(shown.input_bound(), INPUT_LIMIT)
             self.assertLessEqual({f.at for f in shown.frames}, {f.at for f in plain.frames})
-            self.assertIn("Last image is not a frame", shown.prompt)
+            self.assertIn("Last image, never", shown.prompt)
             self.assertNotIn("Last image", plain.prompt)
             for body in _requests(shown):
                 images = [c for c in body["input"][0]["content"] if c["type"] == "input_image"]
@@ -263,6 +263,15 @@ class StripPacketTests(unittest.TestCase):
                     with patch("reviewer.packet.INPUT_LIMIT", plain.input_bound() + spare):
                         shown = self.question(height, self.strip)
                         self.assertEqual(shown.checks, plain.checks)
+
+    def test_a_view_with_a_check_is_not_given_up_for_the_strip(self) -> None:
+        def six_only(scope, clip, actors, frames):
+            return ["x" * 40] if len(frames) == 6 else []
+
+        with patch("reviewer.packet.checks", side_effect=six_only):
+            plain = self.question(640, None)
+            self.assertTrue(plain.checks)
+            self.assertEqual(self.question(640, self.strip), plain)
 
     def test_no_room_keeps_the_views(self) -> None:
         plain = self.question(720, None)
