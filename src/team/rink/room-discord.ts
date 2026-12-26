@@ -6,6 +6,7 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { REQUEST_OUT_OF_DATE, ROOM_MAX } from "../../copy";
+import { dayAndTime } from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
 import { rowsOfFour, ticket } from "../../discord/parts";
 import { escapeMarkdown } from "../../discord-layout";
@@ -73,7 +74,7 @@ function panel(s: View, outcome?: string) {
   const reply = ticket({
     say: gameName(game),
     facts: [
-      `${textEmoji("game")} Game <t:${game.starts_at}:F>`,
+      `${textEmoji("game")} Game ${dayAndTime(game.starts_at, s.now, game.time_zone)}`,
       privatePlaceLine(game, room),
       gameKitLine(game),
       outcome ? escapeMarkdown(outcome) : "",
@@ -112,7 +113,7 @@ function compose(s: View) {
       .setTitle(s.room.label ? "Update the room" : "Share the room")
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
-          `${gameName(s.game)} · <t:${s.game.starts_at}:f>\n${escapeMarkdown(checkIn(s.game))}`,
+          `${gameName(s.game)} · ${dayAndTime(s.game.starts_at, s.now, s.game.time_zone)}\n${escapeMarkdown(checkIn(s.game))}`,
         ),
       )
       .addLabelComponents(

@@ -127,7 +127,8 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
       title: accessAskTitle("Jonesy"),
       key: "tay",
       lines: [
-        `${textEmoji("team")} On the Ice Owls roster · ${jerseyEmoji("74")} Jonesy`,
+        `${textEmoji("team")} On the Ice Owls roster`,
+        `${jerseyEmoji("74")} Jonesy`,
         `${textEmoji("pos_w")} Wing`,
       ],
     },

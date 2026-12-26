@@ -2,7 +2,7 @@ import { ButtonBuilder } from "@discordjs/builders";
 import { counted, POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core } from "../core/module";
 import type { Thumb } from "../discord/parts";
-import { escapeMarkdown, webUrl } from "../discord-layout";
+import { escapeMarkdown, webUrl, withoutEmoji } from "../discord-layout";
 import {
   jerseyEmoji,
   lineEmoji,
@@ -366,7 +366,8 @@ export function gameExtrasRows(
     {
       type: 1,
       components: [
-        open.toJSON(),
+        // No emoji of the set means announcing, and the game day one is the Rally link's.
+        withoutEmoji(open.toJSON()),
         ...(typeof game === "string" ? [] : roomEntry(game, guildId)),
       ],
     },

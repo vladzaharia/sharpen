@@ -621,6 +621,7 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
     const row = rosterRow(sql, target);
     if (!discordId || !row) continue;
     const { emoji, title } = OUTCOMES[outcome];
+    const team = teamOf(sql, row.team_id);
     enqueueNotice(storage, {
       id: `claim-outcome:${target}:${discordId}:${outcome}:${at}`,
       userId: discordId,
@@ -631,7 +632,10 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
       message: sentence({
         mark: emoji,
         say: title,
-        note: `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
+        note: [
+          `${logo(team)} On the ${escapeMarkdown(team?.name ?? row.league_team ?? "")} roster`,
+          jersey(row.roster_number, row.name),
+        ].join("\n"),
         more: rowsOfFour(refusalRows(false)),
       }),
     });
@@ -671,7 +675,8 @@ export function askAccess(
       about: [personId],
       title: accessAskTitle(escapeMarkdown(name)),
       lines: [
-        `${logo(match.team)} On the ${escapeMarkdown(match.team.name)} roster · ${jersey(match.row.roster_number, match.row.name)}`,
+        `${logo(match.team)} On the ${escapeMarkdown(match.team.name)} roster`,
+        jersey(match.row.roster_number, match.row.name),
         position,
       ],
       mention: false,

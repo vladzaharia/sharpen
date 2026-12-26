@@ -193,7 +193,7 @@ describe("Find sub", () => {
       setSubWindow(sql, "s2", now, { until, expectedVersion: 0 });
     });
     const open = text(await send(click("tm:game:g1:find-sub")));
-    expect(open).toContain(`Available until <t:${until}:t>`);
+    expect(open).toContain("Available until 8:00 AM");
     expect(open).toContain("tm:game:g1:ask-available:s");
     expect(await asks()).toEqual([]);
     const request = click("tm:game:g1:ask-available:s");

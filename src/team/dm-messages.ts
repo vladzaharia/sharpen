@@ -16,6 +16,7 @@ import {
   yesWords,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
+import { dayAndTime as gameDayAndTime } from "../core/game-clock";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
   type Buttons,
@@ -702,13 +703,11 @@ export function lineupChangedMessage(
   return ticket({
     say: `${textEmoji("lineup_published")} Lineup changed`,
     facts: [
-      `${textEmoji("game")} ${gameName(game)}`,
+      // One line names the game and its day and time.
+      `${textEmoji(today ? "game_day" : "game")} ${gameName(game)} · ${today ? `Today, ${clock(game.starts_at, game.time_zone)}` : gameDayAndTime(game.starts_at, null, game.time_zone)}`,
       spotLine(spot, true),
       // The row's heading repeats the spot line; keep the partners under it.
       ...(row?.includes("\n") ? [row.slice(row.indexOf("\n") + 1)] : []),
-      today
-        ? `${textEmoji("game_day")} Game today <t:${game.starts_at}:t>`
-        : `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
       ...(out ? [`${textEmoji("answer_out")} You're out`] : []),
     ],
     above: rowsOfFour(

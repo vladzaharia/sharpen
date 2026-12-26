@@ -608,7 +608,7 @@ const tabHandler =
 /** Manage Game on a game that was called off: what happened, and the way back. */
 function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
   const { title } = header(context.core, game, false);
-  const status = `${calledOffStatus(game)} · ${dayAndTime(game.starts_at, nowSeconds(), game.time_zone)}`;
+  const status = calledOffStatus(game);
   return sheet({
     say: headline(title, " · ").say,
     groups: [{ facts: [...headline(title, " · ").under, status] }],

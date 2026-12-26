@@ -18,6 +18,7 @@ import {
   WAITLIST,
   WRITE_REFUSAL,
 } from "../copy";
+import { clock, dayAndTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { fitted, rowsOfFour, sentence, text, ticket } from "../discord/parts";
@@ -189,7 +190,7 @@ function findPanel(
   if (!matched && code !== "g") code = "s";
   const kind = code === "g" ? "goalie" : "skater";
   const lines = [
-    `${textEmoji("game")} ${gameName(game)} · <t:${game.starts_at}:f>`,
+    `${textEmoji("game")} ${gameName(game)} · ${dayAndTime(game.starts_at, now, game.time_zone)}`,
   ];
   if (notice) lines.push(notice);
   const open: { askId: string; word: string }[] = [];
@@ -198,7 +199,7 @@ function findPanel(
     if (ask.state === "asking") {
       open.push({ askId: ask.askId, word });
       lines.push(
-        `${textEmoji("roster_sub")} ${word} · Asking ${ask.asked} of ${ask.of}${ask.current ? ` · ${name(ask.current.personId)}${noDirect(sql, ask.current.personId)} until <t:${ask.current.until}:t>` : ""}`,
+        `${textEmoji("roster_sub")} ${word} · Asking ${ask.asked} of ${ask.of}${ask.current ? ` · ${name(ask.current.personId)}${noDirect(sql, ask.current.personId)} until ${clock(ask.current.until, game.time_zone)}` : ""}`,
       );
     } else
       lines.push(`${textEmoji("roster_sub")} ${word} · ${ENDED[ask.state]}`);
@@ -214,7 +215,7 @@ function findPanel(
         matched || kind === "goalie" ? seatWord(kind, candidate.position) : "",
         SOURCES[candidate.source],
         candidate.availableUntil
-          ? subUntil(`<t:${candidate.availableUntil}:t>`)
+          ? subUntil(clock(candidate.availableUntil, game.time_zone))
           : "",
         candidate.clash ? "Same day" : "",
         candidate.out ? ASK_AWAY : "",

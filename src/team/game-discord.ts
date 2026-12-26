@@ -7,7 +7,7 @@ import {
   TEST_DM_SENT,
   yesWords,
 } from "../copy";
-import { dayLabel } from "../core/game-clock";
+import { dayAndTime, dayLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
@@ -137,7 +137,7 @@ const TITLES: Record<Answer, [EmojiName, string]> = {
   out: ["answer_out", "You're out"],
 };
 const WHEN = (game: CardGame) =>
-  `<t:${game.starts_at}:f> · <t:${game.starts_at}:R>`;
+  dayAndTime(game.starts_at, Math.floor(Date.now() / 1000), game.time_zone);
 
 const button = (customId: string, label: string) =>
   ({ type: 2, style: 2, label, custom_id: customId }) as const;

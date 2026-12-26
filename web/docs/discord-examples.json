@@ -159,7 +159,8 @@
     "sent": "Dec 17, 6:30 PM",
     "lines": [
       "### Jonesy requests the Discord team role",
-      "{{e:team}} On the Ice Owls roster · {{e:number_74}} Jonesy",
+      "{{e:team}} On the Ice Owls roster",
+      "{{e:number_74}} Jonesy",
       "{{e:pos_w}} Wing"
     ],
     "rows": [
@@ -666,9 +667,8 @@
     "sent": "Dec 17, 6:30 PM",
     "lines": [
       "### {{e:lineup_published}} Lineup changed",
-      "{{e:game}} Ice Owls vs Northshore",
-      "{{e:line_1}} You're now on Line 1 · {{e:pos_w}} Wing",
-      "{{e:game_day}} Game today 9:30 PM"
+      "{{e:game_day}} Ice Owls vs Northshore · Today, 9:30 PM",
+      "{{e:line_1}} You're now on Line 1 · {{e:pos_w}} Wing"
     ],
     "rows": [
       [
@@ -813,7 +813,8 @@
     "sent": "Dec 9, 4:00 PM",
     "lines": [
       "{{e:link_linked}} **Linked**",
-      "{{e:team}} Ice Owls roster · {{e:number_07}} Dunlop"
+      "{{e:team}} On the Ice Owls roster",
+      "{{e:number_07}} Dunlop"
     ],
     "rows": [
       [
@@ -828,7 +829,8 @@
     "sent": "Dec 9, 4:00 PM",
     "lines": [
       "{{e:link_unlinked}} **Not linked**",
-      "{{e:team}} Ice Owls roster · {{e:number_07}} Dunlop"
+      "{{e:team}} On the Ice Owls roster",
+      "{{e:number_07}} Dunlop"
     ],
     "rows": [
       [
@@ -843,7 +845,8 @@
     "sent": "Dec 9, 4:00 PM",
     "lines": [
       "{{e:link_conflict}} **Linked to someone else**",
-      "{{e:team}} Ice Owls roster · {{e:number_07}} Dunlop"
+      "{{e:team}} On the Ice Owls roster",
+      "{{e:number_07}} Dunlop"
     ],
     "rows": [
       [
@@ -1021,8 +1024,8 @@
   "appealDue": {
     "sent": "Dec 16, 12:00 PM",
     "lines": [
-      "### Ice Owls",
-      "Mendoza's appeal is due Fri Dec 18. Has it gone out?"
+      "### Mendoza's appeal is due Fri Dec 18. Has it gone out?",
+      "Ice Owls"
     ],
     "rows": [
       [
