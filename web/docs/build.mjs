@@ -410,7 +410,7 @@ const navigation = groups.map((group) =>
   group.key === "discord"
     ? {
         ...group,
-        pages: [...group.pages, { path: "/emojis", title: "Emoji gallery" }],
+        pages: [...group.pages, { path: "/emojis", title: "Emojis" }],
       }
     : group.key !== "development"
       ? group
