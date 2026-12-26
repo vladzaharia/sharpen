@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, suppress
 from functools import partial
 from pathlib import Path
@@ -16,7 +17,7 @@ from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
 
-from . import cache, evidence, stills, weights
+from . import cache, evidence, game_record, stills, weights
 from .citations import annotate
 from .contract import (
     EXTRA,
@@ -64,6 +65,17 @@ def _scout_until(
     return deadline - _DELIVERY - 2 * context_seconds(job, [*retained, current])
 
 
+def _record(job: Record, archive: OwnArchive, replay: Record) -> None:
+    """Make the record beside the replay's maps, for the team's own mapped replays."""
+    if not own_replay(job) or "lens" not in replay:
+        return
+    try:
+        of = {**evidence.versions(True), **weights.ran()}
+    except Exception:  # noqa: BLE001 - the replay and review stand without them
+        of = {}
+    archive.record = game_record.write(replay, archive.dest, archive.rink, of, archive.hints)
+
+
 def _candidates(
     job: Record,
     scope: Scope,
@@ -82,9 +94,9 @@ def _candidates(
         report, clips = cache.unpack(raw / "cache", work, job, scope)
         return report, clips, None
     inputs.extend(acquire(job, raw, usage, gate))
+    films = inputs
     whole, lens = cameras(job, inputs)
     pano.update(lens)
-    archive.prepare(inputs, job, gate, usage.downloads)
     options = {k: job[k] for k in VISION_FIELDS if k in job}
     # The signed offset locates the first video exposure. Only the job's
     # schedule can authorize the interval scanned and sent for review.
@@ -98,6 +110,9 @@ def _candidates(
         options["coverage"] = "full"
         if job["recording"]["view"] == "pano":
             options["providerStart"] = len(job["feeds"])
+    # The record of the game is for the team's own film alone.
+    if pano and own_replay(job):
+        archive.rink = game_record.find_rink(job, inputs, pano)
     if whole:
         # A mixed job can have unmarked 2:1 uploads. Only cameras known to
         # show the whole rink may use native panorama detection.
@@ -107,20 +122,36 @@ def _candidates(
             inputs = [{**raw, "panorama": i in whole} for i, raw in enumerate(inputs)]
 
     def observe(index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
+        if master.done():
+            master.result()  # A recording that cannot be kept ends the search at once.
         if index in pano and 0 <= at < options["gameSeconds"]:
             observations.append((index, at, tracks, cut))
 
+    def check() -> None:
+        # End here, with the known cost, before the runner gives up on this job.
+        require(deadline is None or monotonic() < deadline - _DELIVERY, "search_timeout")
+
+    def until() -> float | None:
+        # The recording is kept, and its room in the window known, before any model call.
+        master.result()
+        return _review_until(job, deadline, archive, job["maxClips"])
+
     hooks: Record = {"observe": observe} if whole else {}
+    if deadline is not None:
+        hooks["check"] = check
     receipt = None
-    if "screenWindows" in job:
-        until = _review_until(job, deadline, archive, job["maxClips"])
-        screening = Screening(work, job, usage, options.get("providerStart"), until)
-        with closing(screening.frames):
-            proposal = vision.process(inputs, work, options, screening=screening, **hooks)
-        require(screening.receipt is not None, "invalid_coverage")
-        receipt = screening.receipt
-    else:
-        proposal = vision.process(inputs, work, options, **hooks)
+    # Leaving waits for the recording, so it also survives a failed search.
+    with ThreadPoolExecutor(max_workers=1) as beside:
+        master = beside.submit(archive.prepare, films, job, gate, usage.downloads, deadline)
+        if "screenWindows" in job:
+            screening = Screening(work, job, usage, options.get("providerStart"), until)
+            with closing(screening.frames):
+                proposal = vision.process(inputs, work, options, screening=screening, **hooks)
+            require(screening.receipt is not None, "invalid_coverage")
+            receipt = screening.receipt
+        else:
+            proposal = vision.process(inputs, work, options, **hooks)
+        master.result()
     if pano and own_replay(job):
         planes = proposal.get("icePlanes")
         if isinstance(planes, list):
@@ -151,6 +182,8 @@ def _run(
         job, scope, raw, work, usage, gate, inputs, pano, observations, archive, deadline
     )
     archive.direct(pano, observations)
+    if archive.index:
+        _record(job, archive, archive.index)
     seen = set()
     for clip in candidates:
         eligible(clip)  # validates id and clock, quality remains the reviewer's decision
@@ -196,8 +229,10 @@ def _run(
         replay, sources = archive.index, archive.sources
     else:
         replay, sources = deliver(
-            inputs, job, clips, out / "replay", pano, observations, archive.planes
+            inputs, job, clips, out / "replay", pano, observations, archive.hints
         )
+        if replay is not None:
+            _record(job, archive, replay)
     moments: list[Record] = []
     paths: list[PuckPath] = []
     if replay is not None:
@@ -228,12 +263,14 @@ def _run(
         **({"highlights": moments} if moments else {}),
         **({"puckPaths": paths} if paths else {}),
         "reviewed": result["reviewed"],
+        **({"offered": result["offered"]} if "offered" in result else {}),
         "verificationMicros": result["verificationMicros"],
         **({"crossChecks": result["crossChecks"]} if "crossChecks" in result else {}),
         **({"screening": receipt} if receipt is not None else {}),
         "cache": cached > 0,
         **({"cachedClips": cached} if cached else {}),
         **({"replay": replay} if replay else {}),
+        **archive.record,
         **({"stills": pictured} if pictured else {}),
         **kept,
         **usage.counters(),
@@ -278,6 +315,7 @@ def execute(root: Path, job: Record, gate: RecordingGate | None = None) -> Recor
         "error": code if re.fullmatch("[a-z_]{1,64}", code) else "processing_failed",
         "committed": usage.committed,
         **({"replay": archive.index} if archive.index else {}),
+        **(archive.record if archive.index else {}),
         "uncertain": usage.uncertain,
         **usage.counters(),
     }

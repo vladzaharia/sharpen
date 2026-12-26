@@ -242,7 +242,9 @@ export function reviewOrder(
   const dispatch: VideoDispatch[] = [];
   const games = quotes.map((quote, i) => {
     const r = requests[i] as RunRequest;
-    if (!pending) return check(r, quote, decisions[i]?.charge?.amount);
+    const tight = decisions[i]?.tight && { tight: true as const };
+    if (!pending)
+      return { ...check(r, quote, decisions[i]?.charge?.amount), ...tight };
     // Re-evaluate the whole batch before any runner is woken. A concurrent
     // duplicate is harmless. Replacing an existing game with new work is not.
     expectVideo(quote.duplicate || pending.checked[i] === checked[i], changed);
@@ -264,7 +266,7 @@ export function reviewOrder(
       );
       dispatch.push(held.dispatch);
     }
-    return check(r, held.quote, held.charge?.amount);
+    return { ...check(r, held.quote, held.charge?.amount), ...tight };
   });
   const approval: Approval = pending
     ? { ...pending, checked: [], completed: games }

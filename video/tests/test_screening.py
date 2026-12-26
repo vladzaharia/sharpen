@@ -115,7 +115,7 @@ class RoutingTests(TestCase):
         usage = Usage()
         group = tuple((picture(i),) for i in range(3))
         with TemporaryDirectory() as folder, ThreadPoolExecutor(1) as pool:
-            screen = Screening(Path(folder), order(), usage, None, None)
+            screen = Screening(Path(folder), order(), usage, None, lambda: None)
             self.addCleanup(screen.frames.close)
             submit = pool.submit
 
@@ -432,7 +432,7 @@ class RoutingTests(TestCase):
                     order(screenWindows=13, endsAt=START + 104, openaiMicros=81_000),
                     usage,
                     None,
-                    None,
+                    lambda: None,
                 )
                 self.addCleanup(screen.frames.close)
                 batch = [picture(i) for i in range(13)]
@@ -517,7 +517,8 @@ class ScreenedHTTPTests(Offline):
             if result["state"] == "failed":
                 self.assertEqual(
                     set(result),
-                    {"state", "error", "committed", "uncertain", "downloads", "openaiMicros"},
+                    {"state", "error", "committed", "uncertain", "downloads", "openaiMicros"}
+                    | {"protocol"},
                 )
             return result
 

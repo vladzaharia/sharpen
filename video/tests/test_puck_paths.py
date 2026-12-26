@@ -292,6 +292,7 @@ class Publication(unittest.TestCase):
             dest: Path,
             *,
             sources: list[int],
+            deadline: float | None = None,
         ) -> Record:
             sources.extend([0, 1 if swap else 0])
             return deepcopy(master)
@@ -348,7 +349,10 @@ class Publication(unittest.TestCase):
             running: Record = {"state": "running"}
             if early:
                 running.update(master=master, downloads=0)
-            self.assertEqual(snapshots, [running, running], final)
+            # The recording is kept beside the search, and is there before the result.
+            searching, finishing = snapshots
+            self.assertIn(searching, ({"state": "running"}, running), final)
+            self.assertEqual(finishing, running, final)
             self.assertEqual(final["state"], "failed" if fail else "complete", final)
             self.assertNotIn("anthropicMicros", final)
             self.assertEqual(final["openaiMicros"], 0)
