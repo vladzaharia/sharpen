@@ -266,6 +266,12 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     // The previous export disappears during a rejected refresh or a loss of access.
     await page.goto(`${sessions}&view=reports&by=people`);
     await by("region", "Sharpenings by person").waitFor();
+    // A person opens beside the report.
+    await page.locator(".grind-reports__table th a").first().click();
+    await page.waitForURL(/view=reports.*side=person/);
+    assert.equal(await page.locator(".grind-reports__table").count(), 1);
+    await page.goBack();
+    await page.waitForURL((url) => !url.searchParams.has("side"));
     unavailable = true;
     await refresh();
     await page.getByText("Couldn’t load reports").waitFor();

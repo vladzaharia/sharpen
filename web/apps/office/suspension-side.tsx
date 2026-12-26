@@ -4,6 +4,7 @@ import { Button, SelectField } from "../../../packages/ui/src";
 import { counted, DISC_ADD } from "../../../src/copy";
 import { AppealDeadline } from "../../appeal-deadline";
 import { useRinkDay } from "../../session-clock";
+import type { SideProps } from "../../shell/area";
 import { PersonField } from "../../shell/pick-person";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
@@ -164,6 +165,19 @@ export function SuspendSide({
         )}
       </div>
     </OfficePane>
+  );
+}
+
+/** A player's record beside whatever page named it: `side=record/<team>/<person>`. */
+export function RecordSide({ rest, onClose }: SideProps) {
+  const [teamId = "", personId] = rest.split("/");
+  return (
+    <SuspensionSide
+      key={rest}
+      teamId={teamId}
+      personId={personId}
+      onClose={onClose}
+    />
   );
 }
 
