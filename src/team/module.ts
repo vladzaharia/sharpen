@@ -75,6 +75,7 @@ import {
 } from "./nudges";
 import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
 import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
+import { reviewNoticeReady, reviewWakes, tellReviews } from "./review-told";
 import { scheduleWakes, syncScheduleAlerts } from "./schedule-alerts";
 import { countEvenings, eveningWake } from "./season-goal-evenings";
 import { keepReachedGames } from "./season-goals-store";
@@ -161,6 +162,8 @@ const NOTICE_READY: [string, NoticeReady][] = [
   [captainDayPrefix, captainDayReady],
   ["final:", finalReady],
   ["clip:", (core, id) => clipNoticeReady(core.storage.sql, id)],
+  ["review:", reviewNoticeReady],
+  ["review-again:", reviewNoticeReady],
   ["ca:", alertNoticeReady],
   ["ca-kept:", alertNoticeReady],
   ["sub:", subNoticeReady],
@@ -193,6 +196,7 @@ export const teamModule: Module = {
       () => nextPlanning(core, Math.floor(Date.now() / 1000)),
       () => leagueWake(core),
       () => noticeWakes(core, Math.floor(Date.now() / 1000)),
+      () => reviewWakes(core, Math.floor(Date.now() / 1000)),
       () => draftWakes(core, Math.floor(Date.now() / 1000)),
       () => leagueLogoWake(core),
       () => offerWakes(core.storage),
@@ -320,6 +324,9 @@ export const teamModule: Module = {
         await editEphemeralOffers(core);
       })(),
     );
+    await runModuleStep(core.storage, "team", "tick:reviews", async () => {
+      tellReviews(core, Math.floor(Date.now() / 1000));
+    });
     await runModuleStep(core.storage, "team", "tick:gameday", async () => {
       pruneGamedayOps(core.storage.sql, Date.now());
       pruneInteractionReplies(core.storage.sql, Date.now());

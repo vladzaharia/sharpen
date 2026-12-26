@@ -641,6 +641,8 @@ export const DEFENSE_PAIRS = "Defense pairs";
 /** The button that opens a teammate's Discord direct message. */
 export const MESSAGE_TEAMMATE = "Message";
 export const DISCORD_MESSAGES = "Discord messages";
+export const REVIEW_MESSAGES_SAY =
+  "Your best clip the morning after, and one reminder";
 export const DISCORD_MESSAGES_SEEN = "Teammates see a Message button.";
 export const MESSAGE_CHOICE = {
   openDays: "Players get the Who's in card",

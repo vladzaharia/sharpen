@@ -2,7 +2,6 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { TEAMS_OFF } from "../src/copy";
 import { InputError } from "../src/errors";
-import type { ModalComponent } from "../src/protocol";
 import { teamModule } from "../src/team/module";
 import {
   playerKind,
@@ -92,22 +91,11 @@ const press = (custom_id: string) =>
     data: { custom_id },
     message: { flags: 64 } as never,
   });
-const submit = (
-  values: Record<string, string>,
-  custom_id = "tm:me:-:ranks-submit",
-) =>
+const choose = (slot: number, value: string, scope = "tm:me:") =>
   interaction({
-    type: 5,
+    type: 3,
+    data: { custom_id: `${scope}${slot}:ranks-pick`, values: [value] },
     message: { flags: 64 } as never,
-    data: {
-      custom_id,
-      components: Object.entries(values).map(
-        ([id, value]): ModalComponent => ({
-          type: 18,
-          component: { type: 3, custom_id: id, values: [value] },
-        }),
-      ),
-    },
   });
 const all = (c: string, w: string, d: string) => ({ C: c, W: w, D: d });
 const stored = () =>
@@ -329,21 +317,14 @@ describe("Positions in Discord", () => {
     expect(text(reply as never)).toContain("Teams are off");
   });
 
-  it("refuses a submitted answer while teams are off and stores nothing", async () => {
+  it("refuses a choice while teams are off and stores nothing", async () => {
     await registerPlayer();
     await teamsOff();
-    expect(text(await workshop().handle(submit(all("1", "2", "3"))))).toContain(
+    expect(text(await workshop().handle(choose(1, "C")))).toContain(
       "Teams are off",
     );
     expect(await stored()).toBeNull();
   });
-
-  const choose = (slot: number, value: string, scope = "tm:me:") =>
-    interaction({
-      type: 3,
-      data: { custom_id: `${scope}${slot}:ranks-pick`, values: [value] },
-      message: { flags: 64 } as never,
-    });
 
   it("names the first choice when nothing is chosen above the list used", async () => {
     await registerPlayer();
@@ -372,7 +353,7 @@ describe("Positions in Discord", () => {
     expect(await stored()).toEqual(kept);
   });
 
-  it("lists each choice, saves one at a time and answers the older buttons and form", async () => {
+  it("lists each choice, saves one at a time and answers the older buttons", async () => {
     await registerPlayer();
     await teamsOn();
     // Positions are chosen in Everything now; an older profile card's button still answers.
@@ -398,26 +379,12 @@ describe("Positions in Discord", () => {
     await workshop().handle(choose(1, "D"));
     expect((await stored())?.ranking).toEqual(ranking(2, null, 1));
 
-    expect(text(await workshop().handle(submit(all("1", "2", "3"))))).toContain(
-      "You play center, then wing, then defense",
-    );
     expect(
       text(await workshop().handle(press("tm:me:-:ranks-goalie"))),
     ).toContain("You play in goal");
     expect(
       text(await workshop().handle(press("tm:me:-:ranks-skater"))),
     ).toContain("1:ranks-pick");
-  });
-
-  it("refuses a repeated rank or no 1st choice from the older form", async () => {
-    await registerPlayer();
-    await teamsOn();
-    await workshop().handle(submit(all("1", "2", "3")));
-    const twice = text(await workshop().handle(submit(all("1", "1", "no"))));
-    expect(twice).toContain("Use each rank once");
-    const none = text(await workshop().handle(submit(all("2", "no", "3"))));
-    expect(none).toContain("Pick a 1st choice");
-    expect((await stored())?.ranking).toEqual(ranking(1, 2, 3));
   });
 
   it("works from a direct message", async () => {
@@ -500,14 +467,13 @@ describe("Positions on the web profile", () => {
     });
   });
 
-  it("refuses the same input in Discord and on the web with the same words", async () => {
+  it("refuses a bad answer on the web and saves the same answer as Discord", async () => {
     await registerPlayer();
     await teamsOn();
     for (const [values, refusal] of [
       [all("1", "1", "no"), "Use each rank once"],
       [all("2", "no", "3"), "Pick a 1st choice"],
     ] as const) {
-      expect(text(await workshop().handle(submit(values)))).toContain(refusal);
       expect(
         await workshop().submitProfile(player, {
           requestId: crypto.randomUUID(),
@@ -532,7 +498,8 @@ describe("Positions on the web profile", () => {
       }),
     ).toEqual({ error: "Choose Skater or Goalie" });
     // The same answer saved from each surface reads back the same.
-    await workshop().handle(submit(all("2", "1", "no")));
+    await workshop().handle(choose(1, "W"));
+    await workshop().handle(choose(2, "C"));
     const fromDiscord = await stored();
     await workshop().profileMutation(player, {
       requestId: crypto.randomUUID(),

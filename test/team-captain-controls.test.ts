@@ -4,11 +4,13 @@ import { WRITE_REFUSAL } from "../src/copy";
 import type { Core } from "../src/core/module";
 import { textEmoji } from "../src/emojis";
 import { type Answerer, answer } from "../src/team/availability";
-import { type CardGame, cardMessage, GAME_SQL } from "../src/team/card";
+import { benchMessage } from "../src/team/captain-ticket";
+import { type CardGame, GAME_SQL } from "../src/team/card";
 import { dutyDmAction, dutyMessage } from "../src/team/dm-messages";
 import { gameDuties, saveDutiesOn, setDuty } from "../src/team/duties";
 import { dutyVersion } from "../src/team/duties-discord";
 import { teamModule } from "../src/team/module";
+import { gameTicket } from "../src/team/posts";
 import { saveGameSettings } from "../src/team/settings";
 import { channelId, guildId, interaction, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -129,11 +131,23 @@ const card = () =>
     const game = sql
       .exec<CardGame>(`${GAME_SQL} WHERE games.id = 'g1'`)
       .toArray()[0] as CardGame;
-    return text(cardMessage(core, game, nowSeconds()));
+    return text(gameTicket(core, game, nowSeconds()));
   });
 const duties = (sql: SqlStorage) =>
   gameDuties(sql, "g1").map((row) => `${row.duty}:${row.personId}`);
 const captainWho = as("cap");
+/** The Captain's thread, where the duties stand. */
+const bench = () =>
+  inServer((sql, core) =>
+    text(
+      benchMessage(
+        core,
+        sql
+          .exec<CardGame>(`${GAME_SQL} WHERE games.id = 'g1'`)
+          .toArray()[0] as CardGame,
+      ),
+    ),
+  );
 const dutyNotices = (sql: SqlStorage) =>
   sql
     .exec<{ id: string }>(
@@ -157,15 +171,15 @@ describe("captain controls", () => {
       saveGameSettings(sql, "t1", { max_skaters: 15 });
       for (let n = 1; n <= 16; n++) sayIn(sql, n);
     });
-    expect(await card()).not.toContain("16 of 15");
+    expect(await card()).toContain("15 in");
     const panel = text(await open("p16"));
     expect(panel).toContain("Move in");
     const asked = text(await click(await seatButton("move-in", "p16")));
     expect(asked).toContain("Skaters 16 of 15");
     expect(asked).toContain("Move in anyway");
-    expect(await card()).not.toContain("16 of 15");
+    expect(await card()).toContain("15 in");
     await click(await seatButton("move-in-yes", "p16"));
-    expect(await card()).toContain("Skaters 16 of 15");
+    expect(await card()).toContain("16 in");
   });
 
   it("opening player A, then B, then pressing on A's panel still applies; a real change is told", async () => {
@@ -245,7 +259,7 @@ describe("captain controls", () => {
     });
   });
 
-  it("duty line reads Pucks Kim · Water Bo and matches gameDuties", async () => {
+  it("the Captain's thread names each duty's holder and matches gameDuties", async () => {
     await seed(3, ["Kim", "Bo", "Ann"]);
     await inServer((sql) => {
       saveDutiesOn(sql, "t1", ["pucks", "water"]);
@@ -253,10 +267,9 @@ describe("captain controls", () => {
       setDuty(sql, captainWho, "g1", "pucks", "p1", nowSeconds());
       setDuty(sql, captainWho, "g1", "water", "p2", nowSeconds());
     });
-    const shown = await card();
-    expect(shown).toContain(
-      `${textEmoji("duty_pucks")} Pucks Kim · ${textEmoji("duty_water")} Water Bo`,
-    );
+    const shown = await bench();
+    expect(shown).toContain(`${textEmoji("duty_pucks")} **Pucks:** Kim`);
+    expect(shown).toContain(`${textEmoji("duty_water")} **Water:** Bo`);
     await inServer((sql) =>
       expect(duties(sql)).toEqual(["pucks:p1", "water:p2"]),
     );
@@ -377,20 +390,20 @@ describe("captain controls", () => {
     await inServer((sql) => expect(duties(sql)).toEqual(["pucks:null"]));
   });
 
-  it("the card shows the duty line only while duties are on and one is held", async () => {
+  it("the Captain's thread shows a duty only while it is on", async () => {
     await seed(2, ["Kim", "Bo"]);
     await inServer((sql) => {
       saveDutiesOn(sql, "t1", ["pucks"]);
       sayIn(sql, 1);
       sayIn(sql, 2);
     });
-    expect(await card()).not.toContain("Pucks");
+    expect(await bench()).toContain("**Pucks:** open");
     await inServer((sql) =>
       setDuty(sql, captainWho, "g1", "pucks", "p1", nowSeconds()),
     );
-    expect(await card()).toContain("Pucks Kim");
+    expect(await bench()).toContain("**Pucks:** Kim");
     await inServer((sql) => saveDutiesOn(sql, "t1", []));
-    expect(await card()).not.toContain("Pucks");
+    expect(await bench()).not.toContain("Pucks");
   });
 
   describe("Can't do it in the handover DM", () => {
