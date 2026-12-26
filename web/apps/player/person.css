@@ -2,7 +2,7 @@
 @layer screens {
   /* The hem of the sweater ends clear of the big name, whose tall letters climb to it. */
   @media (width < 68.75em) {
-    .stride-season__none > .ui-sweater:has(+ .ui-poster) {
+    .stride-person__bare > .ui-sweater:has(+ .ui-poster) {
       margin-block-end: calc(12px + 3cqi);
     }
   }

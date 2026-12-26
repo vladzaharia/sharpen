@@ -22,7 +22,7 @@ import { TripClash } from "../../device/phone";
 import { AlertReply, useAlerted } from "../../device/reply";
 import { useDropOut } from "../drop-out";
 import { GameAnswer } from "../game-answer";
-import { Late, lateSign, useReturnFocus } from "../late";
+import { Late, LateSign, lateSign, useReturnFocus } from "../late";
 import { Away, DirectionsAction, gameFacts } from "../next/parts";
 import { isPractice, leaveWords } from "../next/words";
 import {
@@ -207,7 +207,9 @@ export function TonightBody() {
                 sign={<AlarmClock aria-hidden />}
                 onClick={() => setLate(true)}
               >
-                {answer === "in" ? lateSign(row) : RUNNING_LATE}
+                <LateSign
+                  words={answer === "in" ? lateSign(row) : RUNNING_LATE}
+                />
               </Action>
             )}
             <DirectionsAction rink={data.rink} />

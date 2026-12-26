@@ -23,7 +23,7 @@ import { GameAnswer } from "../game-answer";
 import { GameDetailsLink } from "../game-link";
 import { NoteModal } from "../game-reply";
 import type { GameJob } from "../jobs";
-import { Late, lateSign, useReturnFocus } from "../late";
+import { Late, LateSign, lateSign, useReturnFocus } from "../late";
 import {
   ANSWER_WORDS,
   clock,
@@ -327,7 +327,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
                   sign={<AlarmClock aria-hidden />}
                   onClick={() => setPanel("late")}
                 >
-                  {lateSign(row)}
+                  <LateSign words={lateSign(row)} />
                 </Action>
               )}
             {!tonight(job) && <LaterAction {...turn} />}

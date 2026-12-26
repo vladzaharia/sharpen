@@ -1,10 +1,18 @@
 @layer screens {
+  /* Its own place in the page, without a box. */
+  .stride-next {
+    display: contents;
+  }
+  .stride-next > .shell-next {
+    margin-block-end: calc(var(--nav) + var(--safe-bottom));
+  }
   /* Why the person could not be read, under the header and above the jobs. */
   .stride-next__unread {
     padding: calc(var(--head) + var(--safe-top) + 8px) var(--pad-r) 8px
       var(--pad);
   }
-  .stride-next__unread ~ .shell-next {
+  .stride-next__unread ~ .shell-next,
+  .stride-next__unread ~ .stride-next > .shell-next {
     padding-block-start: 0;
   }
   /* Who has answered fills the field over the answers. */
@@ -34,20 +42,12 @@
   }
   /* A tablet: the facts stay with the answer they belong to, under the big time. */
   @media (min-width: 48em) and (max-width: 68.74em) and (min-height: 48em) {
-    .ui-stack__body:has(> .stride-next__foot)
-      > .stride-next__time
-      + .facts-row {
+    .stride-next__time:has(~ .stride-next__foot) + .facts-row {
       margin-block-start: auto;
     }
-    .ui-stack__body:has(> .stride-next__time + .facts-row)
-      > .stride-next__foot:last-child {
+    .stride-next__time + .facts-row ~ .stride-next__foot:last-child {
       margin-block-start: 4px;
     }
-  }
-  /* A question lands above the answer it asks about. */
-  body:has(.stride-next__answer, .stride-game-before__foot) .modal--confirm {
-    align-self: start;
-    margin-block-start: 17dvh;
   }
   /* A wide window has the answers right under the facts. */
   @media (min-width: 48em) {
@@ -110,13 +110,13 @@
     padding-block-end: calc(var(--rise) * 0.7);
   }
   /* What a plan or a job is about stands left, its day at the right edge. */
-  .shell-next__jobs .ui-strip[data-form="shut"] .ui-strip__name {
+  .stride-next .ui-strip[data-form="shut"] .ui-strip__name {
     flex: 1 1 5em;
   }
-  .shell-next__jobs .ui-strip[data-form="shut"] .ui-strip__words {
+  .stride-next .ui-strip[data-form="shut"] .ui-strip__words {
     column-gap: 6px;
   }
-  .shell-next__jobs .ui-strip[data-form="shut"] .ui-strip__fact {
+  .stride-next .ui-strip[data-form="shut"] .ui-strip__fact {
     font-stretch: 78%;
     margin-inline-start: auto;
     color: inherit;
@@ -649,16 +649,21 @@
   }
   /* A phone on its side: the time and the answer beside each other. */
   @media (orientation: landscape) and (max-height: 30em) {
-    .ui-stack__body:has(> .stride-next__time):has(> .stride-next__foot) {
+    .stride-next
+      .ui-stack__body:has(> .stride-next__time):has(> .stride-next__foot) {
       display: grid;
       grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr);
       gap: 8px 16px;
       align-content: start;
     }
-    .ui-stack__body:has(> .stride-next__time) > :not(.stride-next__time) {
+    .stride-next
+      .ui-stack__body:has(> .stride-next__time)
+      > :not(.stride-next__time) {
       grid-column: 1 / -1;
     }
-    .ui-stack__body:has(> .stride-next__time) > .stride-next__foot {
+    .stride-next
+      .ui-stack__body:has(> .stride-next__time)
+      > .stride-next__foot {
       grid-row: 1;
       grid-column: 2;
       align-self: end;

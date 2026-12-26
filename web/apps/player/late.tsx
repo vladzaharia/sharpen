@@ -11,12 +11,26 @@ import { DetailsPlace } from "../../shell/place";
 import type { PlayerGameRow } from "./api";
 import type { useAnswerer } from "./shared";
 
+const last = Math.max(...LATE_CHOICES);
 export const lateNow = (row: PlayerGameRow) => row.mine?.runningLate != null;
 
 /** The sign that opens the minutes says them, in one line. */
 export function lateSign(row: PlayerGameRow) {
   const minutes = row.mine?.runningLate?.minutes;
   return minutes == null ? RUNNING_LATE : shortLateWords(minutes);
+}
+
+/** Those words as wide as the widest of them, so that no sign beside them moves. */
+export function LateSign({ words }: { words: string }) {
+  return (
+    <span
+      className="stride-late__sign"
+      data-off={RUNNING_LATE}
+      data-on={shortLateWords(last)}
+    >
+      {words}
+    </span>
+  );
 }
 
 /** The minutes take the place of the control that opened them, so they cannot hand focus
@@ -34,7 +48,6 @@ export function useReturnFocus() {
   return { opener, want };
 }
 
-const last = LATE_CHOICES[LATE_CHOICES.length - 1];
 const minutes = [
   { value: "0", label: ON_TIME },
   ...LATE_CHOICES.map((many) => ({
@@ -44,27 +57,63 @@ const minutes = [
   })),
 ];
 
-/** The minutes stand in the place of the answer. A press is saved and closes them, so
- * there is nothing to finish; Escape and the minutes already held only close. */
-export function Late({
-  answerer: { row, runningLate, onTime },
-  close,
-  className,
-}: {
+type LateProps = {
   answerer: ReturnType<typeof useAnswerer>;
   close(): void;
-  className?: string;
-}) {
+};
+
+/** A press is saved and closes the minutes, so there is nothing to finish; the minutes
+ * already held only close. */
+export function LateChoice({
+  answerer: { row, runningLate, onTime },
+  close,
+}: LateProps) {
   const held = lateNow(row)
     ? String(row.mine?.runningLate?.minutes ?? last)
     : "0";
   const place = useRef<HTMLDivElement>(null);
-  const leave = useRef(close);
-  leave.current = close;
   useEffect(() => {
     place.current
       ?.querySelector<HTMLElement>("button[aria-pressed=true]")
       ?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div
+      ref={place}
+      className="stride-late"
+      // The group says nothing when the held one is pressed again.
+      onClickCapture={({ target }) => {
+        if (
+          target instanceof Element &&
+          target.closest("button[aria-pressed=true]")
+        )
+          close();
+      }}
+    >
+      <Slab
+        label="Minutes late"
+        buttons
+        options={minutes}
+        value={held}
+        onChange={(next) => {
+          void (next === "0"
+            ? onTime()
+            : runningLate(Number(next) as LateMinutes));
+          close();
+        }}
+      />
+    </div>
+  );
+}
+
+/** The minutes stand in the place of the answer. Escape only closes them. */
+export function Late({
+  className,
+  ...choice
+}: LateProps & { className?: string }) {
+  const leave = useRef(choice.close);
+  leave.current = choice.close;
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) leave.current();
     };
@@ -72,32 +121,9 @@ export function Late({
     return () => document.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <Foot className={className} data-late>
-      <div
-        ref={place}
-        // The group says nothing when the held one is pressed again.
-        onClickCapture={({ target }) => {
-          if (
-            target instanceof Element &&
-            target.closest("button[aria-pressed=true]")
-          )
-            close();
-        }}
-      >
-        <Slab
-          label="Minutes late"
-          buttons
-          options={minutes}
-          value={held}
-          onChange={(next) => {
-            void (next === "0"
-              ? onTime()
-              : runningLate(Number(next) as LateMinutes));
-            close();
-          }}
-        />
-      </div>
-      <p className="stride-late">Captains and Alternates see it</p>
+    <Foot className={className}>
+      <LateChoice {...choice} />
+      <p className="stride-late__seen">Captains and Alternates see it</p>
       {/* While the minutes are picked, nothing else is offered. */}
       <span hidden>
         <DetailsPlace />

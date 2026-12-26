@@ -1,6 +1,6 @@
 @layer screens {
   /* Who sees how late somebody is. It takes the height of the signs it stands in for. */
-  .stride-late {
+  .stride-late__seen {
     display: flex;
     align-items: start;
     min-height: 52px;
@@ -9,18 +9,34 @@
     font-size: var(--t-small);
     font-weight: 650;
   }
+  .stride-late__sign {
+    display: inline-grid;
+    justify-items: start;
+  }
+  .stride-late__sign::before,
+  .stride-late__sign::after {
+    order: 1;
+    block-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    visibility: hidden;
+    content: attr(data-off);
+  }
+  .stride-late__sign::after {
+    content: attr(data-on);
+  }
   /* Six in a row on a phone: every one on one line. */
   @media (max-width: 47.99em), (max-height: 30em) {
-    .ui-foot[data-late] .ui-slab__option {
+    .stride-late .ui-slab__option {
       font-size: 0.875rem;
       font-stretch: 78%;
     }
-    .ui-foot[data-late] .ui-slab__words {
+    .stride-late .ui-slab__words {
       padding-inline: 1px;
     }
   }
   @media (orientation: landscape) and (max-height: 30em) {
-    .ui-foot[data-late] .ui-slab__option {
+    .stride-late .ui-slab__option {
       font-size: 0.8125rem;
       font-stretch: 68%;
     }
