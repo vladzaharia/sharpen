@@ -184,7 +184,7 @@ export function messages(options: MessageOptions): Message[] {
       "captains",
       "gameday",
       `Still waiting on replies for the next ${named}game?`,
-      "Once the season starts, answer the game post and tap **Manage game** in your private reply. Open **Answers** and check who’s listed under **Nudge**. Tap **Send nudge** to remind players who picked **Maybe** or haven’t replied.",
+      "Once the season starts, answer the game post and tap **Who’s in** in your private reply. Send a reminder to players who picked **Maybe** or haven’t replied.",
       "Players need DMs open and reminders set to **Everything**. Each player gets at most one nudge per start time, including automatic nudges.",
       url("/docs/captain/discord#nudge-players"),
     ),
@@ -249,7 +249,7 @@ export function messages(options: MessageOptions): Message[] {
       "gameday",
       `Who’s staying for food after the next ${named}game?`,
       "Open the game in Rally. Under **Team events**, tap **Add**, then **New event**. Check the time and tap **Add event**. Everyone can reply separately from the game.",
-      "Locker room change? On the Discord game post, open **Announcements & events** and tap **Post announcement**. The team sees it in Stride too. Text guest subs directly.",
+      "Locker room change? In Discord, type `/team`, open **Everything** and pick **Write to the team**. The team sees it in Stride too. Text guest subs directly.",
       url("/docs/captain/game-day#team-events"),
     ),
     post(
