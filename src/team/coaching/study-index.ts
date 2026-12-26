@@ -30,6 +30,7 @@ import { type ReplayLocation, replayLocation } from "./replays";
 import {
   addMotion,
   finishMotion,
+  keepOwn,
   MIN_CONNECTED_SECONDS,
   type MotionAccumulator,
   newMotion,
@@ -239,7 +240,7 @@ async function examine(
   edition: StudyInventory | undefined,
   told: Told,
   coverage?: ReturnType<typeof chartCoverage>,
-  /** Our color in a game, asked at the end: it can be chosen during a read. */
+  /** Our color in a game, asked at each checkpoint and at the end: it can become known during a read. */
   own?: () => number | undefined,
 ) {
   const raw = await read(bucket, `${loc.prefix}index.json`, manifestBytes);
@@ -297,8 +298,12 @@ async function examine(
       }
     }
   if (!live()) return;
-  if (end < index.parts.length)
+  if (end < index.parts.length) {
+    // While our color is not known, both sides wait for it here.
+    const color = own?.();
+    if (color !== undefined) keepOwn(motion, color);
     return { manifest, progress: JSON.stringify(motion), end };
+  }
   const guide = await lessons(bucket, loc, index);
   if (live()) guide.observations = await observe(bucket, loc, edition);
   const totals = finishMotion(motion, coverage?.pairs, own && { own: own() });

@@ -46,6 +46,8 @@ export type MotionAccumulator = {
   next: number;
   end: number;
   live: Run[];
+  /** Every color worn so far, once the other team's rows are gone. */
+  colors?: number[];
   reads?: Reads;
   jerseys: Totals;
   pairs: Totals;
@@ -284,10 +286,47 @@ export function finishMotion(
   // Nothing is kept about one opponent, nor about anybody while our color is not known.
   const ours = ({ color }: { color: number }) => color === game.own;
   return {
-    colors: [...new Set(jerseys.map((j) => j.color))]
+    colors: [
+      ...new Set([...(state.colors ?? []), ...jerseys.map((j) => j.color)]),
+    ]
       .filter(validColor)
       .sort((a, b) => a - b),
     jerseys: jerseys.filter(ours),
     pairs: pairs.filter(ours),
   };
+}
+
+/** Leaves only these sweaters in a read under way. */
+export function keepSweaters(
+  state: MotionAccumulator,
+  stays: (sweater: { number: number; color: number }) => boolean,
+) {
+  const keyStays = (key: number) =>
+    stays({ number: printNumber(key), color: printColor(key) });
+  const keep = (totals: Totals, still: (key: number) => boolean) => {
+    totals.rows = Object.fromEntries(
+      Object.entries(totals.rows).filter(([key]) => still(Number(key))),
+    );
+    totals.size = Object.keys(totals.rows).length;
+  };
+  state.live = state.live.filter((run) => keyStays(run.key));
+  if (state.reads)
+    state.reads = Object.fromEntries(
+      Object.entries(state.reads).filter(([, read]) => stays(read)),
+    );
+  keep(state.jerseys, keyStays);
+  // A pair is the first sweater's key and the other's number, in one color.
+  keep(state.pairs, (key) => {
+    const first = Math.floor(key / 100);
+    return (
+      keyStays(first) &&
+      stays({ number: printNumber(key), color: printColor(first) })
+    );
+  });
+}
+
+/** Leaves only our own rows in a game's read under way, and the colors both teams wore. */
+export function keepOwn(state: MotionAccumulator, own: number) {
+  state.colors = finishMotion(state, undefined, { own }).colors;
+  keepSweaters(state, ({ color }) => color === own);
 }
