@@ -2342,6 +2342,28 @@ export class Workshop extends DurableObject<Env> {
   private suspended(): boolean {
     return this.ctx.storage.kv.get("suspended") !== undefined;
   }
+  /** A write of their own brings somebody who was removed back; for everybody else it changes nothing. */
+  private cameBack(actor: Actor) {
+    if (isKeptAway(this.ctx.storage.sql, actor.id)) this.profiles.press(actor);
+  }
+  /** What the dashboard saves goes through here, once per key. Inside the change, so a refused save brings nobody back. */
+  private saveAs<T>(
+    actor: Actor,
+    key: string,
+    save: () => T,
+    authorizeReplay?: (value: T) => void,
+  ): T {
+    return runMutation(
+      this.ctx.storage,
+      "mutations",
+      key,
+      () => {
+        this.cameBack(actor);
+        return save();
+      },
+      authorizeReplay,
+    );
+  }
   /** Moves waiters in up to each team's maximum; a paused server or one with Teams off moves nobody until it resumes. */
   private settleTeams() {
     if (this.suspended() || this.teamOff() !== null) return;
@@ -2541,14 +2563,15 @@ export class Workshop extends DurableObject<Env> {
   ) {
     this.pauseRefusal();
     this.requireManager(actor);
-    this.ctx.storage.transactionSync(() =>
+    this.ctx.storage.transactionSync(() => {
+      this.cameBack(actor);
       new TeamLogos(this.ctx.storage.sql).commit(
         teamId,
         expect,
         next,
         Date.now(),
-      ),
-    );
+      );
+    });
   }
   /** A sync records the league image of a team without touching the chosen source. */
   async logoLeagueImage(teamId: string, hash: string | null) {
@@ -2770,9 +2793,8 @@ export class Workshop extends DurableObject<Env> {
       if (off) throw new InputError(off);
       if (!isMutationId(payload.requestId))
         throw new InputError(REQUEST_OUT_OF_DATE);
-      const result = runMutation(
-        this.ctx.storage,
-        "mutations",
+      const result = this.saveAs(
+        actor,
         `team-league-source:${actor.id}:${payload.requestId}`,
         () => {
           const access = computeAccess(
@@ -2939,9 +2961,8 @@ export class Workshop extends DurableObject<Env> {
           throw new InputError(CAL_LINK_REFUSED.unavailable);
         checked = link;
       }
-      const result = runMutation(
-        this.ctx.storage,
-        "mutations",
+      const result = this.saveAs(
+        actor,
         `team-league-link:${actor.id}:${payload.requestId}`,
         () => {
           // Judged again inside the write: the settings may have changed while the link was sealed.
@@ -3083,9 +3104,8 @@ export class Workshop extends DurableObject<Env> {
       const zone = ianaZone(payload.zone);
       if (!zone) throw new InputError(CAL_ZONE_REFUSED);
       const teamId = String(payload.teamId ?? "");
-      const result = runMutation(
-        this.ctx.storage,
-        "mutations",
+      const result = this.saveAs(
+        actor,
         `team-league-zone:${actor.id}:${payload.requestId}`,
         () => {
           const access = computeAccess(
@@ -3238,9 +3258,8 @@ export class Workshop extends DurableObject<Env> {
         );
         result = answer;
       } else {
-        result = runMutation(
-          this.ctx.storage,
-          "mutations",
+        result = this.saveAs(
+          actor,
           `team-rink:${actor.id}:${payload.requestId}`,
           () => {
             if (payload.op === "confirm")
@@ -3411,6 +3430,7 @@ export class Workshop extends DurableObject<Env> {
       const who = this.honeActor(actor, surface, team);
       denied = false;
       const result = coachingPanel(this.ctx.storage, who, body);
+      if (body) this.cameBack(actor);
       // A sent clip queues a message.
       if (body?.action === "clip-send") await this.schedule();
       if (!body && game && result.plus && "practice" in result) {
@@ -4028,8 +4048,8 @@ export class Workshop extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     const who = this.teamGamesWho(actor);
     const roles = this.settings();
-    // Their own write: somebody who was removed comes back before they are looked for.
-    if (isKeptAway(sql, actor.id)) this.profiles.press(actor);
+    // Before they are looked for.
+    this.cameBack(actor);
     const personId = personOf(sql, actor.id);
     if (!personId) throw new InputError("Profile not found.");
     this.profiles.ensure(actor);
@@ -4790,6 +4810,7 @@ export class Workshop extends DurableObject<Env> {
   async joinAnswer(actor: Actor, input: Record<string, unknown>) {
     return this.joinRun((now) => {
       this.pauseRefusal();
+      this.cameBack(actor);
       return joins.answerJoin(
         this.leagueCore(),
         this.teamGamesWho(actor),
@@ -7136,6 +7157,7 @@ export class Workshop extends DurableObject<Env> {
           requestKey,
           JSON.stringify({ saved: true }),
         );
+        this.cameBack(actor);
         await this.schedule();
         return { saved: true };
       } catch (error) {
@@ -7171,6 +7193,7 @@ export class Workshop extends DurableObject<Env> {
       guildId,
       target,
     );
+    this.cameBack(actor);
     return { saved: true };
   }
   async refreshEquipment(): Promise<void> {
@@ -10778,9 +10801,8 @@ export class Workshop extends DurableObject<Env> {
         : []),
     ].join("|");
     try {
-      const stored = runMutation(
-        this.ctx.storage,
-        "mutations",
+      const stored = this.saveAs(
+        actor,
         `ice-pick:${actor.id}:${payload.requestId}`,
         () => {
           this.writeRefusal("ice-pick");
@@ -10850,9 +10872,8 @@ export class Workshop extends DurableObject<Env> {
         payload.requestId,
         typeof payload.phone === "string" ? payload.phone : "",
       );
-      const stored = runMutation(
-        this.ctx.storage,
-        "mutations",
+      const stored = this.saveAs(
+        actor,
         `phone-save:${actor.id}:${payload.requestId}`,
         () => {
           this.writeRefusal("phone-save");
@@ -10918,9 +10939,8 @@ export class Workshop extends DurableObject<Env> {
       return { error: "Unknown action." };
     if (!isMutationId(payload.requestId)) return { error: REQUEST_OUT_OF_DATE };
     try {
-      const result = runMutation(
-        this.ctx.storage,
-        "mutations",
+      const result = this.saveAs(
+        actor,
         `section:${actor.id}:${payload.requestId}`,
         () => {
           recordVerified(this.ctx.storage, verified);
@@ -11104,9 +11124,8 @@ export class Workshop extends DurableObject<Env> {
   ) {
     const entry = stepOf(payload.module, payload.step);
     if (!entry) throw new InputError(SETTINGS_UNKNOWN);
-    const result = runMutation(
-      this.ctx.storage,
-      "mutations",
+    const result = this.saveAs(
+      actor,
       `setup-step:${actor.id}:${requestId}`,
       () => {
         if (
@@ -11258,7 +11277,7 @@ export class Workshop extends DurableObject<Env> {
           : "missing";
       }
     }
-    return runMutation(this.ctx.storage, "mutations", key, () => {
+    return this.saveAs(actor, key, () => {
       this.pauseRefusal();
       this.requireManager(actor);
       const { kv } = this.ctx.storage;
@@ -11345,31 +11364,26 @@ export class Workshop extends DurableObject<Env> {
    * is done or skipped. It ends the offer for the server and for each module that is on.
    */
   private finishSetupRun(actor: Actor, requestId: string) {
-    return runMutation(
-      this.ctx.storage,
-      "mutations",
-      `setup-finish:${actor.id}:${requestId}`,
-      () => {
-        const steps = this.offeredSteps();
-        if (!steps.length) throw new InputError(SETTINGS_UNKNOWN);
-        if (steps.some((one) => one.status === "todo"))
-          throw new InputError(SETUP_STEPS_OPEN);
-        if (
-          INIT_STEPS.some((step) => {
-            const status = readInit(this.ctx.storage, step)?.status;
-            return status === "queued" || status === "failed";
-          })
-        )
-          throw new InputError(SETUP_RUNNING);
-        const modules = modulesOf(this.ctx.storage);
-        finishSetup(
-          this.ctx.storage,
-          ["core", ...MODULE_IDS.filter((id) => moduleOn(modules, id))],
-          Date.now(),
-        );
-        return { saved: true as const };
-      },
-    );
+    return this.saveAs(actor, `setup-finish:${actor.id}:${requestId}`, () => {
+      const steps = this.offeredSteps();
+      if (!steps.length) throw new InputError(SETTINGS_UNKNOWN);
+      if (steps.some((one) => one.status === "todo"))
+        throw new InputError(SETUP_STEPS_OPEN);
+      if (
+        INIT_STEPS.some((step) => {
+          const status = readInit(this.ctx.storage, step)?.status;
+          return status === "queued" || status === "failed";
+        })
+      )
+        throw new InputError(SETUP_RUNNING);
+      const modules = modulesOf(this.ctx.storage);
+      finishSetup(
+        this.ctx.storage,
+        ["core", ...MODULE_IDS.filter((id) => moduleOn(modules, id))],
+        Date.now(),
+      );
+      return { saved: true as const };
+    });
   }
   /**
    * Section saves (settings design 4.3) in the current transaction, from the web or a Discord
@@ -11869,18 +11883,13 @@ export class Workshop extends DurableObject<Env> {
           false,
         );
     }
-    const result = runMutation(
-      this.ctx.storage,
-      "mutations",
-      payload.requestId,
-      () => {
-        this.writeRefusal(payload.action);
-        recordVerified(this.ctx.storage, verified);
-        return this.withEquipmentReply(String(payload.requestId), () =>
-          this.applyMutation(actor, guildId, payload),
-        );
-      },
-    );
+    const result = this.saveAs(actor, payload.requestId, () => {
+      this.writeRefusal(payload.action);
+      recordVerified(this.ctx.storage, verified);
+      return this.withEquipmentReply(String(payload.requestId), () =>
+        this.applyMutation(actor, guildId, payload),
+      );
+    });
     // A repost leaves the old copy behind when the bot could not edit it.
     const orphan = (
       result as { orphan?: { channelId: string; messageId: string } }

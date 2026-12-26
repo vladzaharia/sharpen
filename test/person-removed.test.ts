@@ -7,6 +7,7 @@ import { DEFAULT_CHOICES, joinPreview, linkAccount } from "../src/team/merge";
 import {
   admin,
   creation,
+  guildId,
   namespace,
   registerPlayer,
   userId,
@@ -126,6 +127,42 @@ it("brings them back empty by their own write and by their own press", async () 
     registered_at: null,
   });
   expect(await personOfAccount(gone)).toBeDefined();
+});
+
+it("brings them back by what they save on the dashboard, and by nothing they only read or may not save", async () => {
+  const boss = { ...admin, id: gone, name: "Shoresy" };
+  const saves: Record<string, (actor: typeof boss) => Promise<unknown>> = {
+    settings: (by) =>
+      workshop().submit(by, guildId, {
+        action: "settings",
+        requestId: crypto.randomUUID(),
+        settings: { slotMinutes: 10 },
+      }),
+    section: (by) =>
+      workshop().submitSettings(by, guildId, {
+        action: "settings-section",
+        requestId: crypto.randomUUID(),
+        section: "sharpening",
+        values: { slotMinutes: 15 },
+      }),
+    phone: async (by) =>
+      workshop().savePlayerPhone(by, {
+        requestId: crypto.randomUUID(),
+        personId: String(await personOfAccount(owner)),
+        phone: "+14155550110",
+      }),
+  };
+  await registerPlayer(owner);
+  for (const [name, save] of Object.entries(saves)) {
+    await registerPlayer(gone);
+    await remove(gone);
+    await workshop().settingsRead(boss);
+    await save({ ...boss, permissions: "0", roles: [] }).catch(() => {});
+    expect(await away(), name).toBe(true);
+    const said = await save(boss);
+    expect(said, name).not.toHaveProperty("error");
+    expect(await away(), name).toBe(false);
+  }
 });
 
 const block = async () => {
