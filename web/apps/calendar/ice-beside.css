@@ -4,6 +4,13 @@
     --slab: var(--th-answer, var(--black));
     --slab-ink: var(--th-answer-ink, var(--white));
   }
+  .calendar-ice-beside__other {
+    margin: 8px 0 0;
+    color: inherit;
+    font: 600 var(--t-small) / 1.3 var(--body);
+    text-align: center;
+    text-wrap: balance;
+  }
   .calendar-ice-beside__times {
     display: flex;
     justify-content: space-between;

@@ -33,7 +33,7 @@ import { IceDay, iceLook, signOf } from "./ice-day";
 import { IceHoursTask } from "./ice-hours";
 import { iceCoverage, iceLabels, iceVenue } from "./ice-listings";
 import { IceShut, NoIce } from "./ice-none";
-import { saidTrip, useIceSearch } from "./ice-search";
+import { saidTrip, skateTrip, useIceSearch } from "./ice-search";
 import { IceGap } from "./ice-trouble";
 import type {
   CalendarFilters,
@@ -147,6 +147,7 @@ export function useIceFinder({
           day,
           range: said.range,
           session: fit.session,
+          trip: skateTrip(fit),
           key: `ice-${skate.session.key}`,
         },
       ];
@@ -156,7 +157,7 @@ export function useIceFinder({
   const { skates, fitting, listing, byDay } = useMemo(() => {
     const skates = look(filter);
     const fitting = skates.filter(({ fits }) => fits);
-    const listing = fitting.map(({ session, range, key, day }) => ({
+    const listing = fitting.map(({ session, trip, key, day }) => ({
       day,
       item: {
         key,
@@ -173,7 +174,8 @@ export function useIceFinder({
             timeZone={zone}
             serverClock={ice?.serverClock}
             found={{
-              trip: { leave: range.start / 1000, back: range.end / 1000 },
+              // biome-ignore lint/style/noNonNullAssertion: a skate is listed only with a said trip.
+              trip: trip!,
               onDone: () => setTaken(session.key),
             }}
           />

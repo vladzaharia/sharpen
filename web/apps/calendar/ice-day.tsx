@@ -39,7 +39,7 @@ import {
   iceRole,
   iceVenue,
 } from "./ice-listings";
-import { useSkateTrip } from "./ice-search";
+import { type SkateTrip, useSkateTrip } from "./ice-search";
 import type { DayLook } from "./model";
 import { Opened } from "./opened";
 import { IceGuide } from "./row";
@@ -112,7 +112,7 @@ export function IceDay({
   timeZone: string;
   serverClock?: ServerClock;
   /** Find ice knows the way there and back, and stays open after an answer. */
-  found?: { trip: { leave: number; back: number }; onDone(): void };
+  found?: { trip: SkateTrip; onDone(): void };
 }) {
   const { close } = usePageDetail("iceTime");
   const offline = !useIceOnline();
@@ -143,6 +143,11 @@ export function IceDay({
   const roles = choices.flatMap((choice) =>
     choice === "going" ? [] : [choice],
   );
+  // The usual role's times stand above; the other's are read before it is picked.
+  const other =
+    !mine && kind === "drop-in" && roles.every(available)
+      ? trip?.other
+      : undefined;
   return (
     <Opened
       lede={expired ?? (going ? `${day}, ${going}` : day)}
@@ -242,6 +247,13 @@ export function IceDay({
                     {IM_GOING}
                   </Button>
                 )
+              )}
+              {other && (
+                <p className="calendar-ice-beside__other">
+                  {iceRole(other.role)} leaves{" "}
+                  {clockFrom(startsAt, other.leave, timeZone)}, home{" "}
+                  {clockFrom(startsAt, other.back, timeZone)}
+                </p>
               )}
             </div>
           )}
