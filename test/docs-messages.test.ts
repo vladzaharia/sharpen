@@ -10,7 +10,7 @@ import { renderSession } from "../src/sharpening/discord-session";
 import { renderPanel } from "../src/sharpening/discord-slot";
 import { arenaMessage } from "../src/stick-puck/render";
 import { ALERT_POSTS, type AlertKind, alertMessage } from "../src/team/alerts";
-import { calledOffStatus, cardMessage, versus } from "../src/team/card";
+import { calledOffStatus, versus } from "../src/team/card";
 import {
   answeredForMessage,
   cancelledMessage,
@@ -30,6 +30,7 @@ import { nightMessage } from "../src/team/night-dm";
 import { offerMessage } from "../src/team/offer-store";
 import { placeLine } from "../src/team/place";
 import { savePositions } from "../src/team/positions";
+import { gameTicket } from "../src/team/posts";
 import { syncScheduleAlerts } from "../src/team/schedule-alerts";
 import { seasonAlertMessage } from "../src/team/season";
 import { askMessage } from "../src/team/sub-messages";
@@ -329,7 +330,9 @@ const team = () =>
       );
       if (status === "in") slots.push({ slot, personId: person, rankUsed: 1 });
     }
-    const card = guideMessage(cardMessage(core, game, at), at, names);
+    // The Guide shows the ticket as it stands before game day.
+    const early = at - 3 * day;
+    const card = guideMessage(gameTicket(core, game, early), early, names);
     const post = (kind: keyof typeof ALERT_POSTS, ref: string) => {
       sql.exec(
         "INSERT INTO posts (id,kind,channel_id,expires_at,publish_at,next_attempt,module,subject) VALUES (?,?,?,?,0,0,'team',?)",
@@ -356,7 +359,7 @@ const team = () =>
       JSON.stringify(slots),
     );
     const captains = captainPosts(core, at, names);
-    const lines = guideMessage(cardMessage(core, game, at), at, names);
+    const lines = guideMessage(gameTicket(core, game, early), early, names);
     const calledOff = guideMessage(
       calledOffTicket(core, { ...game, status: "cancelled" }),
       at,

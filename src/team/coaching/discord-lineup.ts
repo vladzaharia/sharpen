@@ -254,7 +254,7 @@ export function lineup(c: Training) {
     ...draft.tradeoffs.slice(0, 2).map(escapeMarkdown),
   ];
   const evidence = enhanced ? review(c, draft, names) : undefined;
-  // richMessage stops at 3,800 characters. Reserve each complete result
+  // The message stops at 3,800 characters. Reserve each complete result
   // before expanding group names or adding the per-line summaries.
   const details = evidence?.lines ?? [];
   let room =

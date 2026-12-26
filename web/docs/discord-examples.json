@@ -323,71 +323,49 @@
     ]
   },
   "card": {
-    "accent": 14388796,
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Dec 14, 6:30 PM",
     "lines": [
-      "@Ice Owls",
-      "## Ice Owls vs Northshore",
-      "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 3 hours",
-      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3 · {{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
-      "**{{e:answer_in}} Skaters 8** · 1 goalie · {{e:warning}} Need 10 to play",
-      "{{e:pos_g}} Goalies · {{e:number_33}} Goldberg",
-      "{{e:pos_c}} Centers · {{e:number_00}} Germaine · {{e:number_24}} Hollander {{e:rank_c}}",
-      "{{e:pos_w}} Wings · {{e:number_10}} Braden · {{e:number_96}} Conway · {{e:number_07}} Dunlop · {{e:number_69}} Shoresy",
-      "{{e:pos_d}} Defense · {{e:number_03}} Dolo {{e:rank_a}} · {{e:number_14}} Hitch",
-      "**{{e:answer_maybe}} Maybe 1** · {{e:number_22}} Mendoza",
-      "**{{e:answer_out}} Out 1**"
+      "### Thu 9:30 PM vs Northshore. In or out?",
+      "{{e:clock}} **Puck drop:** Thu Dec 17, 2026, 9:30 PM",
+      "{{e:jersey_dark}} Dark jersey, Iceplex, Rink 2",
+      "{{e:answer_in}} **9 in:** Germaine, Hollander, Braden, Conway, Dunlop and Shoresy up front; Dolo and Hitch on defense; Goldberg in goal",
+      "{{e:answer_maybe}} **1 maybe:** Mendoza",
+      "{{e:answer_out}} **1 out:** Jonesy",
+      "{{e:reminder}} Reminders come if you have not answered, and on game day"
     ],
     "rows": [
       [
         {
-          "label": "{{e:answer_in}} In",
+          "label": "In",
           "style": 3
         },
         {
-          "label": "{{e:answer_maybe}} Maybe",
+          "label": "Maybe",
           "style": 2
         },
         {
-          "label": "{{e:answer_out}} Out",
+          "label": "Out",
           "style": 2
         },
         {
-          "label": "{{e:note}} Note",
+          "label": "More",
           "style": 2
         }
       ],
       [
         {
-          "label": "{{e:positions}} Positions",
-          "style": 2
-        },
-        {
-          "label": "{{e:game}} My games",
-          "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:game_day}} Announcements & events",
-          "style": 2
-        },
-        {
-          "label": "{{e:locker}} Rink & room",
+          "label": "{{e:reminder}} Reminders",
           "style": 2
         }
       ]
     ]
   },
   "lines": {
-    "accent": 2662524,
-    "sent": "Dec 17, 6:30 PM",
+    "sent": "Dec 14, 6:30 PM",
     "lines": [
-      "@Ice Owls",
-      "## Ice Owls vs Northshore",
-      "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 3 hours",
-      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3 · {{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
-      "**{{e:lineup_published}} Lineup**",
+      "### Thu 9:30 PM vs Northshore. In or out?",
+      "{{e:clock}} **Puck drop:** Thu Dec 17, 2026, 9:30 PM",
+      "{{e:jersey_dark}} Dark jersey, Iceplex, Rink 2",
       "{{e:line_1}} Line 1",
       "{{e:pos_w}} {{e:number_07}} Dunlop",
       "{{e:pos_c}} {{e:number_24}} Hollander {{e:rank_c}}",
@@ -401,44 +379,32 @@
       "{{e:pos_d}} {{e:number_14}} Hitch",
       "{{e:goalie_start}} Goalie",
       "{{e:pos_g}} {{e:number_33}} Goldberg",
-      "**{{e:answer_out}} Out 1**"
+      "{{e:answer_maybe}} **1 maybe:** Mendoza",
+      "{{e:answer_out}} **1 out:** Jonesy",
+      "{{e:reminder}} Reminders come if you have not answered, and on game day"
     ],
     "rows": [
       [
         {
-          "label": "{{e:answer_in}} In",
+          "label": "In",
           "style": 3
         },
         {
-          "label": "{{e:answer_maybe}} Maybe",
+          "label": "Maybe",
           "style": 2
         },
         {
-          "label": "{{e:answer_out}} Out",
+          "label": "Out",
           "style": 2
         },
         {
-          "label": "{{e:note}} Note",
+          "label": "More",
           "style": 2
         }
       ],
       [
         {
-          "label": "{{e:positions}} Positions",
-          "style": 2
-        },
-        {
-          "label": "{{e:game}} My games",
-          "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:game_day}} Announcements & events",
-          "style": 2
-        },
-        {
-          "label": "{{e:locker}} Rink & room",
+          "label": "{{e:reminder}} Reminders",
           "style": 2
         }
       ]
@@ -555,9 +521,8 @@
     ]
   },
   "testDm": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["## Test DM", "DMs from your teams reach you here"],
+    "lines": ["**Test DM**", "DMs from your teams reach you here"],
     "rows": [
       [
         {
@@ -698,11 +663,10 @@
     ]
   },
   "lineup": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## {{e:lineup_published}} Lineup changed",
-      "Ice Owls vs Northshore",
+      "### {{e:lineup_published}} Lineup changed",
+      "{{e:game}} Ice Owls vs Northshore",
       "{{e:line_1}} You're now on Line 1 · {{e:pos_w}} Wing",
       "{{e:game_day}} Game today 9:30 PM"
     ],
@@ -846,10 +810,9 @@
     ]
   },
   "claimLinked": {
-    "accent": 2662524,
     "sent": "Dec 9, 4:00 PM",
     "lines": [
-      "## {{e:link_linked}} Linked",
+      "{{e:link_linked}} **Linked**",
       "{{e:team}} Ice Owls roster · {{e:number_07}} Dunlop"
     ],
     "rows": [
@@ -862,10 +825,9 @@
     ]
   },
   "claimDeclined": {
-    "accent": 2662524,
     "sent": "Dec 9, 4:00 PM",
     "lines": [
-      "## {{e:link_unlinked}} Not linked",
+      "{{e:link_unlinked}} **Not linked**",
       "{{e:team}} Ice Owls roster · {{e:number_07}} Dunlop"
     ],
     "rows": [
@@ -878,10 +840,9 @@
     ]
   },
   "claimPassed": {
-    "accent": 2662524,
     "sent": "Dec 9, 4:00 PM",
     "lines": [
-      "## {{e:link_conflict}} Linked to someone else",
+      "{{e:link_conflict}} **Linked to someone else**",
       "{{e:team}} Ice Owls roster · {{e:number_07}} Dunlop"
     ],
     "rows": [

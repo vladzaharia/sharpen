@@ -11,11 +11,10 @@ import {
 import type { Core, Post } from "../src/core/module";
 import { ALERT_POSTS, detectAlerts } from "../src/team/alerts";
 import { answer } from "../src/team/availability";
-import { cardMessage } from "../src/team/card";
 import { teamModule } from "../src/team/module";
 import { noticeReady, planNotices } from "../src/team/nudges";
 import { savePositions } from "../src/team/positions";
-import { cardPostId } from "../src/team/posts";
+import { cardPostId, gameTicket } from "../src/team/posts";
 import { readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
 import {
@@ -692,7 +691,7 @@ async function lifeUnder(start: Method, until: Stage) {
         {
           label: `${label}: card`,
           kind: "player" as Kind,
-          value: cardMessage(
+          value: gameTicket(
             core,
             sql
               .exec(

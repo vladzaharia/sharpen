@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { enqueueNotice } from "../src/core/delivery";
 import { gameRinkPath } from "../src/core/rink-guides";
 import { webUrl } from "../src/discord-layout";
-import { type CardGame, cardMessage, GAME_SQL } from "../src/team/card";
+import { type CardGame, GAME_SQL } from "../src/team/card";
 import { type GameRow, onChanged } from "../src/team/games";
 import { runGameMerged } from "../src/team/league/game-merged";
 import {
@@ -14,6 +14,7 @@ import {
   queueGameDayEdits,
   recordGameDayDm,
 } from "../src/team/nudges";
+import { gameTicket } from "../src/team/posts";
 import { officialRoomChanged } from "../src/team/rink/apply";
 import { reportRoom, teamRoom } from "../src/team/rink/room";
 import { ticketFacts } from "../src/team/ticket/state";
@@ -59,7 +60,7 @@ const team = () => send(interaction({ member, data: { name: "team" } }));
 const card = () =>
   inServer((sql, storage) => {
     const game = sql.exec<CardGame>(`${GAME_SQL} WHERE games.id='g1'`).one();
-    return JSON.stringify(cardMessage({ storage }, game, now));
+    return JSON.stringify(gameTicket({ storage }, game, now));
   });
 
 beforeEach(() =>
@@ -164,7 +165,7 @@ describe("Discord room sources", () => {
     });
   });
 
-  it("keeps a private correction out of the card and rechecks room and team on repeated answers", async () => {
+  it("keeps who shared a correction off the card and rechecks room and team on repeated answers", async () => {
     await inServer((sql) => {
       sql.exec(
         "UPDATE games SET locker_room='East', locker_by='person' WHERE id='g1'",
@@ -177,15 +178,17 @@ describe("Discord room sources", () => {
       expect(view).toMatch(/Visitors B.*Shared by Lee/);
       expect(view).not.toContain("East");
     }
-    expect(await card()).not.toMatch(/Visitors B|Shared by Lee/);
+    expect(await card()).not.toMatch(/Shared by|Lee/);
     await post("LR17");
     await evictDurableObject(workshop());
     // Answered, so Next has moved on to another night.
     const again = () => send(press("tm:me:g1:maybe"));
-    for (const view of [await card(), await again()]) {
-      expect(view).toContain("Locker room 17");
+    // The ticket hands the room to its drawn face.
+    expect(await card()).toContain('"room":"LR17"');
+    const shown = await again();
+    expect(shown).toContain("Locker room 17");
+    for (const view of [shown, await card()])
       expect(view).not.toMatch(/East|Visitors B|Shared by Lee/);
-    }
     await post(null);
     await share("West");
     expect(await again()).toMatch(/West.*Shared by Lee/);
@@ -255,7 +258,7 @@ describe("Discord room sources", () => {
     expect(shared).toContain("Kraken Community Iceplex");
     expect(shared).not.toMatch(/North|Lee/);
     expect(up).toContain("Rink guide");
-    expect(await card()).not.toMatch(/North|Lee/);
+    expect(await card()).not.toMatch(/Shared by|Lee/);
     await inServer((sql) => {
       sql.exec("UPDATE profiles SET roles='[]'");
     });

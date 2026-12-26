@@ -14,7 +14,6 @@ import {
 } from "../src/team/alerts";
 import { autoPublish, autoPublishWakes } from "../src/team/auto-publish";
 import { answer, answerOf } from "../src/team/availability";
-import { cardMessage } from "../src/team/card";
 import { applyDisciplineAction } from "../src/team/discipline";
 import type { Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
@@ -209,21 +208,6 @@ const _post = (gameId: string) =>
       )
       .one(),
   );
-const _card = (gameId: string) =>
-  inServer((sql, core) =>
-    text(
-      cardMessage(
-        core,
-        sql
-          .exec(
-            "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name FROM games JOIN teams ON teams.id = games.team_id WHERE games.id = ?",
-            gameId,
-          )
-          .one() as never,
-        nowSeconds(),
-      ),
-    ),
-  );
 const open = async (gameId: string) => {
   await send(click(`tm:game:${gameId}:lineup`));
   return (await roster(gameId))?.revision ?? -1;
@@ -309,7 +293,7 @@ const rowsOf = (body: string) =>
   [...body.matchAll(/"content":"((?:[^"\\]|\\.)*)"/g)]
     .flatMap((m) => (JSON.parse(`"${m[1]}"`) as string).split("\n"))
     .filter((row) => !row.startsWith("<@"))
-    .map((row) => row.replace(/^## /, ""));
+    .map((row) => row.replace(/^##+ /, ""));
 const shown = (row: string) =>
   row.replace(/<a?:\w+:\d+>/g, "E").replace(/<t:\d+:\w>/g, "00:00 PM").length;
 const suggestion = (alertId: string) =>

@@ -1,12 +1,8 @@
 import { ButtonBuilder } from "@discordjs/builders";
-import { counted, NO_REPLY, POSITION_NAMES, RANK_WORDS } from "../copy";
+import { counted, POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core } from "../core/module";
-import {
-  escapeMarkdown,
-  type MessageImage,
-  richMessage,
-  webUrl,
-} from "../discord-layout";
+import type { Thumb } from "../discord/parts";
+import { escapeMarkdown, webUrl } from "../discord-layout";
 import {
   jerseyEmoji,
   lineEmoji,
@@ -14,20 +10,13 @@ import {
   positionEmoji,
   textEmoji,
 } from "../emojis";
-import { isSnowflake, type Message, type MessageRows } from "../protocol";
-import {
-  type AnswerRow,
-  answerCounts,
-  noReply,
-  shownAnswers,
-} from "./availability";
-import { dutyLine } from "./duties-discord";
+import { isSnowflake, type MessageRows } from "../protocol";
+import type { AnswerRow } from "./availability";
 import { IMAGE_EXTENSION, type ImageMime } from "./league/images";
 import { buildLineup, type LineupPlayer } from "./lineup";
-import { gameKitLine } from "./place";
 import { lineupRanks, POSITIONS, type Position } from "./positions";
 import { effectiveRank } from "./ranks";
-import { roomEntry, sharedPlaceLine } from "./rink/room-controls";
+import { roomEntry } from "./rink/room-controls";
 import {
   openSlots,
   type Roster,
@@ -38,15 +27,10 @@ import {
   slotPosition,
 } from "./roster";
 import { gameSettings } from "./settings";
-import { lineupOptions, usesPositions } from "./smartmatch/method";
-import { type Person, people, teamMemberIds, whoIsIn } from "./whos-in";
-import { whosInHeader, whosInLines } from "./whos-in-discord";
+import { lineupOptions } from "./smartmatch/method";
+import { type Person, people, teamMemberIds } from "./whos-in";
 
 export { type Person, people, teamMemberIds };
-
-const GREEN = 0x28a07c;
-const AMBER = 0xdb8e3c;
-const GREY = 0x747f8d;
 
 /** The columns of a game and its team that a card or its private replies read. */
 export type CardGame = {
@@ -108,7 +92,7 @@ export function opponentLogoPath(
 }
 
 /** The opponent's logo as a card image; nothing until it is stored. */
-export function opponentImage(core: Core, game: CardGame): MessageImage[] {
+export function opponentImage(core: Core, game: CardGame): Thumb[] {
   const path = opponentLogoPath(core, game);
   return path ? [{ url: webUrl(path, ""), description: game.opponent }] : [];
 }
@@ -311,15 +295,6 @@ export function lineupLines(
   });
 }
 
-/** Out and No reply on one line, each only when someone is in it. */
-const tally = (out: number, silent: number) => {
-  const parts = [
-    out ? `**${textEmoji("answer_out")} Out ${out}**` : "",
-    silent ? `**${textEmoji("answer_none")} ${NO_REPLY} ${silent}**` : "",
-  ].filter(Boolean);
-  return parts.length ? [parts.join(" · ")] : [];
-};
-
 /** The published row a player stands in (their line, pair or goalie row), formatted as on the card; null for a spare or nobody. */
 export function lineupRowFor(
   core: Core,
@@ -398,12 +373,6 @@ export function gameExtrasRows(
   ];
 }
 
-/** Positions and My games share one row. */
-const toolsRow = (): MessageRows[number] => ({
-  type: 1,
-  components: [...positionsRow().components, ...myGamesRow().components],
-});
-
 /** The word for a game the league or a person called off. */
 export const calledOffWord = (game: Pick<CardGame, "status">) =>
   game.status === "postponed" ? "Postponed" : "Cancelled";
@@ -413,105 +382,3 @@ export const calledOffStatus = (game: Pick<CardGame, "status">) =>
   game.status === "postponed"
     ? "Postponed"
     : `${textEmoji("game_cancelled")} Cancelled`;
-
-/** The Who's in card (design 8.5), open before the game and without answer buttons once it starts. */
-export function cardMessage(
-  core: Core,
-  game: CardGame,
-  now: number,
-  { logo = true } = {},
-): Message {
-  const sql = core.storage.sql;
-  const settings = gameSettings(sql, game.team_id);
-  const answers = shownAnswers(sql, game.id);
-  const open = now < game.starts_at;
-  const mark = markPerson(core, game.team_id);
-  const ins = answers.filter(
-    (row) => row.status === "in" && row.wait_seq === null,
-  );
-  const counts = answerCounts(sql, game.id);
-
-  const lines = [
-    `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
-  ];
-  if (
-    game.previous_starts_at &&
-    game.moved_at &&
-    now - game.moved_at < MOVED_SECONDS
-  )
-    lines.push(
-      `${textEmoji("game_moved")} Moved from <t:${game.previous_starts_at}:f>`,
-    );
-  const detail = [sharedPlaceLine(sql, game), gameKitLine(game)]
-    .filter(Boolean)
-    .join(" · ");
-  if (detail) lines.push(detail);
-  if (game.dress_minutes != null)
-    lines.push(`Dressed by <t:${game.starts_at - 60 * game.dress_minutes}:t>`);
-  let color = open ? GREEN : GREY;
-  const roster = readRoster(sql, game.id);
-  if (roster?.state === "published") {
-    // The Lineup phase (8.5): the lineup as published; staged edits show after Update Lineup.
-    lines.push(
-      `**${textEmoji("lineup_published")} ${roster.publishes > 1 ? "Lineup changed" : "Lineup"}**`,
-      ...lineupLines(publishedShown(roster), mark),
-      ...(roster.publishedOpen.length
-        ? [
-            `${textEmoji("roster_short")} ${counted(roster.publishedOpen.length, "open spot")}`,
-          ]
-        : []),
-      ...tally(
-        counts.out,
-        noReply(sql, game.id, teamMemberIds(sql, game.team_id)).length,
-      ),
-    );
-  } else {
-    const who = whoIsIn(sql, game.id, "");
-    if (who.groups.every((group) => group.key === "none")) {
-      lines.push("No answers yet");
-    } else {
-      const state = lineupState(core, game, ins);
-      if (open && state.tone === "short") color = AMBER;
-      lines.push(whosInHeader(who, state.text), ...whosInLines(who, mark));
-      const duties = dutyLine(who);
-      if (duties) lines.push(duties);
-      lines.push(
-        ...tally(
-          counts.out,
-          who.groups.find((group) => group.key === "none")?.rows.length ?? 0,
-        ),
-      );
-    }
-  }
-  const rows: MessageRows = open
-    ? [
-        answerRow(game.id),
-        usesPositions(sql, game.team_id) ? toolsRow() : myGamesRow(),
-      ]
-    : [myGamesRow()];
-  const message = richMessage(
-    gameName(game),
-    lines,
-    [...rows, ...gameExtrasRows(core, now < game.ends_at ? game : game.id)],
-    logo ? opponentImage(core, game) : [],
-    color,
-  );
-  const roleIds = settings.ping_role
-    ? sql
-        .exec<{ role_id: string }>(
-          "SELECT role_id FROM team_roles WHERE team_id = ?",
-          game.team_id,
-        )
-        .toArray()
-        .map((row) => `<@&${row.role_id}>`)
-    : [];
-  if (!roleIds.length) return message;
-  // The ping is text above the card; only the first publish may notify (the post kind's mentions).
-  return {
-    ...message,
-    components: [
-      { type: 10, content: roleIds.join(" ") },
-      ...(message.components ?? []),
-    ] as Message["components"],
-  };
-}

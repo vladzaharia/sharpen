@@ -1,12 +1,4 @@
-import {
-  ButtonBuilder,
-  ContainerBuilder,
-  MediaGalleryBuilder,
-  MediaGalleryItemBuilder,
-  SectionBuilder,
-  TextDisplayBuilder,
-  ThumbnailBuilder,
-} from "@discordjs/builders";
+import { ButtonBuilder } from "@discordjs/builders";
 import { OPEN_SHARPEN } from "./copy";
 import { APPS } from "./core/apps";
 import {
@@ -19,12 +11,7 @@ import {
 import { hostMode, internalPath, publicUrl } from "./hosts";
 import { escapeMarkdown, escapeText } from "./markdown";
 import { CANONICAL_ORIGIN } from "./origin";
-import {
-  isSnowflake,
-  type Message,
-  type MessageRows,
-  noMentions,
-} from "./protocol";
+import { isSnowflake, type Message, type MessageRows } from "./protocol";
 import { linkSignature } from "./server-link";
 
 export const COMPONENTS_V2 = 1 << 15;
@@ -92,62 +79,6 @@ export const built = (message: Message) => {
   globalThis.__messageBuilt?.(message);
   return message;
 };
-/** How much of a message's text is shown before the rest is cut. */
-const TEXT_LIMIT = 3800;
-export type MessageImage = { url: string; description: string };
-export function richMessage(
-  title: string,
-  lines: string[],
-  rows: MessageRows = [],
-  images: MessageImage[] = [],
-  color = 0x28a07c,
-): Message {
-  const visible: string[] = [];
-  let length = title.length + 4;
-  for (const line of lines) {
-    if (length + line.length > TEXT_LIMIT) break;
-    visible.push(line);
-    length += line.length + 1;
-  }
-  if (visible.length < lines.length)
-    visible.push(`… ${lines.length - visible.length} more`);
-  const text = new TextDisplayBuilder().setContent(
-    visible.length ? `## ${title}\n${visible.join("\n")}` : `## ${title}`,
-  );
-  const container = new ContainerBuilder().setAccentColor(color);
-  if (images.length === 1 && images[0]) {
-    container.addSectionComponents(
-      new SectionBuilder()
-        .addTextDisplayComponents(text)
-        .setThumbnailAccessory(
-          new ThumbnailBuilder()
-            .setURL(images[0].url)
-            .setDescription(images[0].description),
-        ),
-    );
-  } else {
-    container.addTextDisplayComponents(text);
-    if (images.length)
-      container.addMediaGalleryComponents(
-        new MediaGalleryBuilder().addItems(
-          images
-            .slice(0, 10)
-            .map((img) =>
-              new MediaGalleryItemBuilder()
-                .setURL(img.url)
-                .setDescription(img.description),
-            ),
-        ),
-      );
-  }
-  for (const row of messageRows(rows)) container.addActionRowComponents(row);
-  return built({
-    flags: COMPONENTS_V2,
-    components: [container.toJSON()],
-    allowed_mentions: noMentions,
-  });
-}
-
 /** Text characters of every text display, and every component counted recursively (accessories included). */
 export function messageSize(message: Message): {
   text: number;
