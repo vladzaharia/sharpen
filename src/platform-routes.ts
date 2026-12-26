@@ -28,6 +28,7 @@ import { creditJson, creditPage } from "./credits/routes";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { InputError } from "./model";
+import type { Remove } from "./person-removal/api";
 import {
   type FilmApproval,
   type FilmCharge,
@@ -46,7 +47,7 @@ const ACCOUNT =
   /^\/api\/platform\/accounts\/(\d{17,20})(\/sign-out|\/remove)?$/;
 const SEARCH_LIMIT = 100;
 const SERVER =
-  /^\/api\/platform\/servers\/(\d{17,20})(?:\/([a-z]+(?:\/[a-z]+)?))?$/;
+  /^\/api\/platform\/servers\/(\d{17,20})(?:\/([a-z]+(?:[/-][a-z]+)?))?$/;
 const WRITES = [
   "film",
   "credits",
@@ -57,6 +58,7 @@ const WRITES = [
   "retry/posts",
   "retry/notices",
   "forget",
+  "remove-person",
   "hold",
   "release",
 ];
@@ -143,6 +145,15 @@ const json = (body: unknown) => Response.json(body);
 const refused = (message: string) =>
   Response.json({ error: message }, { status: 400 });
 const typeName = "Type the server name.";
+/** What the operator read is no longer so. */
+const numbersMoved = () =>
+  Response.json(
+    {
+      code: "stale",
+      error: "These numbers changed. Check them and try again.",
+    },
+    { status: 409 },
+  );
 
 const APP_WRITES = new Set(["/api/platform/apps", "/api/platform/apps/newest"]);
 const APP_REFUSED = {
@@ -339,7 +350,9 @@ export async function platformRoute(
     const read = target(url.pathname);
     if (
       !read ||
-      !["", "film", "credits", "people", "forget"].includes(read.action)
+      !["", "film", "credits", "people", "forget", "remove-person"].includes(
+        read.action,
+      )
     )
       return notFound();
     const server = await directory.platformServer(read.guildId);
@@ -363,6 +376,31 @@ export async function platformRoute(
       return json({
         csrf: session.csrf,
         ...(await env.WORKSHOPS.getByName(server.id).platformPeople()),
+      });
+    }
+    if (read.action === "remove-person") {
+      // Also a paused server and one Sharpen left, while its records are there.
+      if (server.deletedAt !== null || isReviewGuild(server.id))
+        return notFound();
+      const workshop = env.WORKSHOPS.getByName(server.id);
+      const removal = url.searchParams.get("removal");
+      if (removal !== null)
+        return json({
+          csrf: session.csrf,
+          removal: await workshop.platformRemoval(removal),
+        });
+      const person = url.searchParams.get("person");
+      if (person !== null)
+        return json({
+          csrf: session.csrf,
+          ...(await workshop.platformRemoveLook(person)),
+        });
+      return json({
+        csrf: session.csrf,
+        people: await workshop.platformRemoveFind(
+          (url.searchParams.get("find") ?? "").slice(0, 100),
+          session.id,
+        ),
       });
     }
     if (read.action === "forget") {
@@ -634,6 +672,29 @@ export async function platformRoute(
     );
     return json({ ok: true });
   }
+  if (action === "remove-person") {
+    if (isReviewGuild(guildId)) return notFound();
+    if (
+      typeof body?.personId !== "string" ||
+      typeof body.name !== "string" ||
+      !Array.isArray(body.counts)
+    )
+      return refused("Choose a player.");
+    const result = await workshop.platformRemovePerson(
+      {
+        personId: body.personId,
+        name: body.name,
+        counts: body.counts as Remove["counts"],
+        league: body.league === true,
+        film: body.film === true,
+      },
+      session.id,
+    );
+    if (!("refused" in result)) return json(result);
+    return result.refused === "name"
+      ? refused("Type their name.")
+      : numbersMoved();
+  }
   if (action === "forget") {
     if (isReviewGuild(guildId)) return notFound();
     if (
@@ -647,14 +708,7 @@ export async function platformRoute(
       counts: body.counts as Shown["counts"],
     });
     if (result.refused === "name") return refused("Type their name.");
-    if (result.refused === "changed")
-      return Response.json(
-        {
-          code: "stale",
-          error: "These numbers changed. Check them and try again.",
-        },
-        { status: 409 },
-      );
+    if (result.refused === "changed") return numbersMoved();
     return json(result);
   }
   // A pause and a remove need the server's name, as the dialog asks for it.
