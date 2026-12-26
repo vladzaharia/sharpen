@@ -177,7 +177,7 @@ export function benchMessage(
     ? `${open} ${open === 1 ? "thing" : "things"} open`
     : "nothing open";
   return ticket({
-    say: `${club ? `${name(club)}: ` : ""}${dayClock(game.starts_at, game.time_zone)} vs ${name(game.opponent)}: ${things}`,
+    say: `${club ? `${name(club)}: ` : ""}${dayClock(game.starts_at, game.time_zone)} ${game.opponent ? `vs ${name(game.opponent)}` : "practice"}: ${things}`,
     facts: [
       ["pos_g", "Goalie", inGoal.say],
       ...duties.map(

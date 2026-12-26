@@ -476,23 +476,6 @@ const isRows = (rows: Rows): rows is readonly Buttons[] =>
   Array.isArray(rows[0]);
 const rows = (buttons?: Rows): Row[] =>
   !buttons?.length ? [] : isRows(buttons) ? buttons.map(row) : [row(buttons)];
-/**
- * A title longer than a phone's first line puts one end of it below the heading: after the last " · "
- * the game and day, and before the first ": " the team's name, so that the heading keeps the news.
- */
-export const headline = (title: string, at: " · " | ": ") => {
-  const seen = [...title.replace(/<a?:\w+:\d+>\s*/g, "")].length;
-  const team = at === ": ";
-  const cut =
-    seen > 60 ? (team ? title.indexOf(at) : title.lastIndexOf(at)) : -1;
-  if (cut <= 0) return { say: title, under: [] };
-  const head = title.slice(0, cut);
-  const tail = title.slice(cut + at.length);
-  if (!team) return { say: head, under: [tail] };
-  const [, mark = "", name = head] =
-    /^((?:<a?:\w+:\d+>\s*)*)(.*)$/.exec(head) ?? [];
-  return { say: `${mark}${tail}`, under: [name] };
-};
 /** In, Maybe, Out, More. `day` where two games stand in one message, so that a screen reader hears which. */
 export const answers = (
   to: (answer: "in" | "maybe" | "out" | "more") => string,

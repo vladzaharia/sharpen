@@ -7,6 +7,7 @@ import {
   BELOW_MINIMUM,
   CA_MOVED,
   CA_ONLY,
+  counted,
   DISC_RULE,
   INELIGIBLE_IN_LINEUP,
   isOnIt,
@@ -36,7 +37,6 @@ import { DiscordError, discordRequest } from "../discord";
 import {
   ACTIONS,
   fact,
-  headline,
   press,
   row,
   rowsOfFour,
@@ -68,7 +68,7 @@ import type {
   MessageRows,
 } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
-import { answerCounts, lastGoalieOut } from "./availability";
+import { answerCounts, lastGoalieOut, noReply } from "./availability";
 import {
   forgetTeamSeats,
   seatCaptains,
@@ -142,7 +142,7 @@ import {
 import { gameSettings } from "./settings";
 import { servedCount } from "./standing";
 import { SUB_HANDLERS } from "./subs-discord";
-import { dayClock } from "./ticket/times";
+import { dateClock, dayClock } from "./ticket/times";
 import { quietAdjust } from "./timing";
 import { playerName } from "./whos-in";
 
@@ -779,6 +779,50 @@ const mentionedCa = (core: Core, alert: AlertRow) =>
         .toArray().length > 0,
   );
 
+/**
+ * A game that is short, as it stands now: the team, the day and what is wrong,
+ * and in place of the counts that made the title, who is still to answer.
+ */
+function shortGame(core: Core, kind: AlertKind, game: CardGame, now: number) {
+  const { sql } = core.storage;
+  const short = kind === "below-start" ? belowStart(core, game, now) : null;
+  const counts = short
+    ? { n: short.count, need: short.minimum }
+    : kind === "below-min"
+      ? {
+          n: answerCounts(sql, game.id).in,
+          need: gameSettings(sql, game.team_id).min_dressed,
+        }
+      : null;
+  if (!counts && kind !== "goalie-out") return null;
+  const when = (game.starts_at - now < 6 * DAY ? dayClock : dateClock)(
+    game.starts_at,
+    game.time_zone,
+  );
+  const what = counts
+    ? `${counted(counts.n, "player")} for ${when}, ${counts.need} are needed`
+    : `no goalie for ${when}`;
+  const waiting = counts
+    ? noReply(sql, game.id, teamMemberIds(sql, game.team_id)).length
+    : 0;
+  return {
+    title: `${escapeMarkdown(game.team_name)}: ${what}`,
+    lines: (stored: readonly string[]) =>
+      counts
+        ? [
+            ...(waiting
+              ? [
+                  `${textEmoji("answer_none")} ${waiting} ${waiting === 1 ? "hasn't" : "haven't"} answered`,
+                ]
+              : []),
+            ...stored.filter(
+              (line) => !line.startsWith(textEmoji("answer_in")),
+            ),
+          ]
+        : [...stored],
+  };
+}
+
 /** The alert as a message: in the Captains thread (`dm` false), or in a direct message, where only links work. */
 export function alertMessage(
   core: Core,
@@ -803,7 +847,11 @@ export function alertMessage(
     if (open) return open;
   }
   const done = resolved ? detail.done : undefined;
-  const lines = [...(done?.lines ?? detail.lines)];
+  const short =
+    game && !resolved ? shortGame(core, alert.kind, game, now) : null;
+  const lines = [
+    ...(done?.lines ?? short?.lines(detail.lines) ?? detail.lines),
+  ];
   const claimant = alert.claimed_by
     ? (people(core.storage.sql).get(alert.claimed_by)?.name ?? "A Captain")
     : null;
@@ -828,7 +876,7 @@ export function alertMessage(
         true,
         alert.kind !== SCHEDULE_KIND,
       )
-    : alertTitle(alert.kind, plainly(detail.title), resolved);
+    : alertTitle(alert.kind, short?.title ?? plainly(detail.title), resolved);
   const ref = alertRef(alert.id);
   const asker =
     alert.kind === "access-request" ? askerDiscordId(core, detail) : null;
@@ -905,7 +953,7 @@ export function alertMessage(
                       ...(SHORT_KINDS.includes(alert.kind) && !resolved
                         ? [
                             plain("Find sub", `tm:alert:${ref}:find-sub`),
-                            plain("Nudge", `tm:alert:${ref}:nudge`),
+                            plain("Remind them", `tm:alert:${ref}:nudge`),
                           ]
                         : []),
                       plain(ACTIONS.manage[0], `tm:alert:${ref}:manage`),
@@ -948,8 +996,8 @@ export function alertMessage(
                       ];
   // The roster and forfeit alerts carry Game Day and the rule they cite; no dashboard link.
   const message = sheet({
-    say: headline(title, ": ").say,
-    groups: [{ facts: [...headline(title, ": ").under, ...lines] }],
+    say: title,
+    groups: [{ facts: lines }],
     picks: rowsOfFour([
       {
         type: 1,
@@ -1039,10 +1087,11 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
     "rally",
     webUrl(`/apps/gameday/${encodeURIComponent(game.id)}`),
   );
-  if (game.status !== "scheduled")
+  const cancelled = game.status === "cancelled";
+  if (cancelled || game.status === "postponed")
     return sentence({
-      mark: "game_cancelled",
-      say: `${escapeMarkdown(game.team_name)}: ${dayClock(game.starts_at, game.time_zone)} vs ${escapeMarkdown(game.opponent)} is ${game.status === "postponed" ? "postponed" : "called off"}`,
+      ...(cancelled && { mark: "game_cancelled" as const }),
+      say: `${escapeMarkdown(game.team_name)}: ${dayClock(game.starts_at, game.time_zone)} ${escapeMarkdown(versus(game))} is ${cancelled ? "cancelled" : "postponed"}`,
       buttons: [rally],
     });
   return benchMessage(core, game, {
@@ -1056,14 +1105,22 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
 
 const statusGame = (postId: string) =>
   postId.slice("ca:".length, -":status".length);
+const playedOut = (game?: CardGame) =>
+  game?.status === "final" || game?.status === "forfeit";
 const statusPost: PostKind = {
   ring: "captain.today",
   startsAt: (core, post) => gameOf(core, statusGame(post.id))?.starts_at,
-  render: (core, post) => statusMessage(core, statusGame(post.id)),
+  // A game that was played keeps the words it had at puck drop.
+  render(core, post) {
+    const id = statusGame(post.id);
+    return playedOut(gameOf(core, id)) ? null : statusMessage(core, id);
+  },
   phase(core, post) {
     const game = gameOf(core, statusGame(post.id));
     if (!game) return "gone";
-    return fnv(JSON.stringify(statusMessage(core, game.id)));
+    return playedOut(game)
+      ? "kept"
+      : fnv(JSON.stringify(statusMessage(core, game.id)));
   },
   edges(core, post) {
     const game = gameOf(core, statusGame(post.id));
