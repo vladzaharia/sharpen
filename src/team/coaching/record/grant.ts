@@ -41,7 +41,7 @@ export type RecordGrant = {
 };
 
 /** What we wear in a game: both teams' colors as staff set them, or the one color read on our side and never on theirs. */
-function ownColor(sql: Sql, job: string) {
+export function ownColor(sql: Sql, job: string) {
   const [set] = sql
     .exec<{ own: number | null; other: number | null }>(
       `SELECT CASE j.our_side WHEN 'home' THEN d.home_color WHEN 'away' THEN d.away_color END own,

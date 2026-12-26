@@ -1,6 +1,11 @@
 import { sha256Hex } from "../../sha256";
 import { refreshHone } from "../hone";
-import { filmFolder, forgottenIn, withoutForgotten } from "./forgotten";
+import {
+  filmFolder,
+  forgottenIn,
+  hiddenIn,
+  withoutForgotten,
+} from "./forgotten";
 import { assignedNumbers } from "./identity";
 import {
   type Observations,
@@ -8,7 +13,7 @@ import {
   parseObservations,
 } from "./observations";
 import { mapReader, type Told } from "./record/feet";
-import { isGame, sidedRows } from "./record/grant";
+import { isGame, ownColor, sidedRows } from "./record/grant";
 import { filmOf, numbersOf } from "./record/numbers";
 import {
   manifestBytes,
@@ -71,16 +76,20 @@ export type StudyLessons = {
 const batch = 8;
 
 /**
- * The numbers a study counts, of both sides: its charts and the choice of our color need them. Whoever is left out by
- * now is left out again where it is read.
+ * Whoever a study does not count. In a game also who is left out by now: its map is read again when our color is chosen.
+ * Elsewhere they are left out where the study is read.
  */
+const marksOf = (sql: Sql, team: string, source: string, film: string) =>
+  (isGame(sql, source) ? hiddenIn : forgottenIn)(sql, team, film);
+
+/** The numbers a study counts, of both sides: a game keeps the colors of both. */
 function toldOf(sql: Sql, team: string, source: string, prefix: string): Told {
   const film = filmOf(prefix);
   const numbers = numbersOf(sql, team, film);
   const game = isGame(sql, source);
   return {
     rows: numbers,
-    marks: forgottenIn(sql, team, film),
+    marks: marksOf(sql, team, source, film),
     bySide: (sides, paths) => sidedRows({ game, numbers }, sides, paths),
   };
 }
@@ -119,11 +128,11 @@ function location(
 // Read the marks at the write itself: a player can be forgotten during a read.
 const keep = (
   sql: Sql,
-  team: string,
+  { team_id, source }: Pick<Work, "team_id" | "source">,
   loc: ReplayLocation,
   read: Partial<Parameters<typeof withoutForgotten>[1]>,
 ) =>
-  withoutForgotten(forgottenIn(sql, team, filmFolder(loc.prefix)), {
+  withoutForgotten(marksOf(sql, team_id, source, filmFolder(loc.prefix)), {
     motion: null,
     lessons: null,
     progress: null,
@@ -230,6 +239,8 @@ async function examine(
   edition: StudyInventory | undefined,
   told: Told,
   coverage?: ReturnType<typeof chartCoverage>,
+  /** Our color in a game, asked at the end: it can be chosen during a read. */
+  own?: () => number | undefined,
 ) {
   const raw = await read(bucket, `${loc.prefix}index.json`, manifestBytes);
   if (!live()) return;
@@ -290,7 +301,7 @@ async function examine(
     return { manifest, progress: JSON.stringify(motion), end };
   const guide = await lessons(bucket, loc, index);
   if (live()) guide.observations = await observe(bucket, loc, edition);
-  const totals = finishMotion(motion, coverage?.pairs);
+  const totals = finishMotion(motion, coverage?.pairs, own && { own: own() });
   return {
     manifest,
     progress: null,
@@ -300,6 +311,82 @@ async function examine(
     motion: JSON.stringify(totals),
     eligible: totals.pairs.some((p) => p.seconds >= MIN_CONNECTED_SECONDS),
   };
+}
+
+const ownIn = (sql: Sql, source: string) =>
+  isGame(sql, source) ? () => ownColor(sql, source.slice(5)) : undefined;
+
+/**
+ * Reads a game's map once more after staff chose our color, for our own rows. The rest of its study stays. When the
+ * film or its map is gone it ends without rows, and only another choice starts it again.
+ */
+async function readAgain(
+  storage: Pick<DurableObjectStorage, "sql" | "transactionSync">,
+  bucket: Bucket,
+  work: NonNullable<ReturnType<typeof claimCheck>>,
+  loc: ReplayLocation | undefined,
+  { active, live }: Record<"active" | "live", () => boolean>,
+  clock: () => number,
+  yieldBatch: () => boolean,
+) {
+  const { sql } = storage;
+  const { id, lease, team_id, source } = work;
+  const wait = (ms: number, attempts: number) =>
+    sql.exec(
+      "UPDATE hone_studies SET check_at=?,attempts=? WHERE id=? AND lease=?",
+      clock() + ms,
+      attempts,
+      id,
+      lease,
+    );
+  const end = () =>
+    sql.exec(
+      "UPDATE hone_studies SET progress=NULL,check_at=NULL,attempts=0 WHERE id=? AND lease=?",
+      id,
+      lease,
+    );
+  try {
+    if (!loc) throw new Error("Recording unavailable");
+    const result = await examine(
+      bucket,
+      work,
+      loc,
+      live,
+      yieldBatch,
+      undefined,
+      toldOf(sql, team_id, source, loc.prefix),
+      undefined,
+      ownIn(sql, source),
+    );
+    if (!result || !live()) return;
+    storage.transactionSync(() => {
+      const kept = keep(sql, work, loc, result);
+      sql.exec(
+        "UPDATE hone_studies SET cursor=?,progress=?,motion=coalesce(?,motion) WHERE id=? AND lease=?",
+        result.end,
+        kept.progress,
+        kept.motion,
+        id,
+        lease,
+      );
+      if (result.progress !== null) wait(250, 0);
+      else end();
+      if (result.eligible)
+        refreshHone(sql, Math.floor(clock() / 1000), team_id);
+    });
+  } catch (error) {
+    if (!active()) return;
+    const { attempts } = sql
+      .exec<{ attempts: number }>(
+        "SELECT attempts FROM hone_studies WHERE id=?",
+        id,
+      )
+      .one();
+    // As patient with the storage as the first read.
+    if (error instanceof InterruptedRead && attempts + 1 < 29)
+      wait(Math.min(3600000, 10000 * 4 ** attempts), attempts + 1);
+    else end();
+  }
 }
 
 // One bounded lease per alarm. Reclaim the cursor after a Worker restart.
@@ -328,6 +415,23 @@ export async function drainStudies(
       active() &&
       !!loc &&
       location(sql, guild, check, now())?.prefix === loc.prefix;
+    // The files of a game never change, so a published one is only due for this.
+    if (
+      check.status === "ready" &&
+      check.source.startsWith("game-") &&
+      check.progress
+    ) {
+      await readAgain(
+        storage,
+        bucket,
+        check,
+        loc,
+        { active, live },
+        clock,
+        () => clock() >= nowMs + 5000,
+      );
+      return;
+    }
     let delay = checkAfter;
     try {
       if (loc) {
@@ -356,7 +460,7 @@ export async function drainStudies(
           );
           if (!result || !live()) return;
           if (result.progress !== null) {
-            const { progress } = keep(sql, check.team_id, loc, result);
+            const { progress } = keep(sql, check, loc, result);
             sql.exec(
               `UPDATE hone_studies SET cursor=?,progress=?,check_at=? WHERE id=? AND lease=?`,
               result.end,
@@ -375,7 +479,7 @@ export async function drainStudies(
           }
           if (final.observations !== snapshot?.observations)
             throw new InterruptedRead();
-          const kept = keep(sql, check.team_id, loc, result);
+          const kept = keep(sql, check, loc, result);
           // The extra route examples are for review only. Never recalculate
           // draft weights or replace confirmed pairs during a review upgrade.
           sql.exec(
@@ -412,7 +516,7 @@ export async function drainStudies(
           sql.exec(
             `UPDATE hone_studies SET lessons=json_patch(lessons,json(?)),check_at=?
             WHERE id=? AND lease=?`,
-            keep(sql, check.team_id, loc, {
+            keep(sql, check, loc, {
               lessons: JSON.stringify({ observations: observations ?? null }),
             }).lessons,
             clock() + checkAfter,
@@ -489,6 +593,7 @@ export async function drainStudies(
       snapshot,
       toldOf(sql, work.team_id, work.source, loc.prefix),
       chartCoverage(sql, work.team_id, work.source),
+      ownIn(sql, work.source),
     );
     if (!result || !live()) return;
     if (revision && result.progress === null) {
@@ -502,7 +607,7 @@ export async function drainStudies(
         throw new InterruptedRead();
     }
     storage.transactionSync(() => {
-      const kept = keep(sql, work.team_id, loc, result);
+      const kept = keep(sql, work, loc, result);
       if (result.progress !== null) {
         sql.exec(
           `UPDATE hone_studies SET manifest=?,progress=?,cursor=?,due=?,attempts=0
