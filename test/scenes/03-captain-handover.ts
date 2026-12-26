@@ -95,7 +95,7 @@ const shown = (b: Bench, who: Person, say: string) => [
 const awayFor = async (b: Bench) => {
   await game({ id: "practice", at: "2026-12-29T20:15", kind: "practice" })(b);
   await game({ id: "second", at: "2027-01-02T19:45", opponent: "Wolves" })(b);
-  const coming = [...SKATERS.slice(0, 8), "Gaffney"];
+  const coming = [...SKATERS.slice(0, 7), "Gaffney"];
   await answers(
     Object.fromEntries(coming.map((n) => [n, "in"])),
     "practice",
@@ -122,6 +122,20 @@ const awayFor = async (b: Bench) => {
     );
     sql.exec(
       "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES ('second', 'beer', 'Hitch', 'Dolo', 0)",
+    );
+  });
+};
+
+/** Everything the week had open is closed: enough are coming, and both games have their beer. */
+const settled = async (b: Bench) => {
+  await answers(
+    Object.fromEntries([...SKATERS, "Gaffney"].map((n) => [n, "in"])),
+    "second",
+  )(b);
+  await b.inServer((_, sql) => {
+    sql.exec("UPDATE team_game_settings SET min_dressed = 7");
+    sql.exec(
+      "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES ('practice', 'beer', 'Shoresy', 'Hollander', 0)",
     );
   });
 };
@@ -172,6 +186,27 @@ export default [
     ...stored(monday, async (b) => {
       await handed(b);
       await awayFor(b);
+      await settled(b);
+      b.at("2026-12-28T18:00");
+      await b.alarm(4);
+      return shown(b, "Hollander", "welcome back");
+    }),
+  },
+  {
+    page: "03",
+    title: "Back, with two still open",
+    ...stored(monday, async (b) => {
+      await handed(b);
+      await awayFor(b);
+      await settled(b);
+      await b.inServer((_, sql) => {
+        sql.exec(
+          "DELETE FROM game_duties WHERE duty = 'beer' AND game_id = 'practice'",
+        );
+        sql.exec(
+          "DELETE FROM availability WHERE game_id = 'second' AND person_id = 'Gaffney'",
+        );
+      });
       b.at("2026-12-28T18:00");
       await b.alarm(4);
       return shown(b, "Hollander", "welcome back");

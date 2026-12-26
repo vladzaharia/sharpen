@@ -36,7 +36,7 @@ export const REASONS = {
     say: (_: { since: string; by: string }) =>
       "Too late to reserve. You have no slot",
     note: (f: { since: string; by: string }) =>
-      `Closed since ${f.since}. <@${f.by}> can still take you as a Walk-in`,
+      `Closed since ${f.since}${f.by ? `. <@${f.by}> can still take you as a Walk-in` : ""}`,
     next: "back",
   },
   cancel_late: {

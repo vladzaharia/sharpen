@@ -13,6 +13,7 @@ import {
   press,
   sentence,
 } from "../discord/parts";
+import { under } from "../discord/views/private";
 import { InputError } from "../errors";
 import { escapeMarkdown } from "../markdown";
 import { nameOf } from "../people/facts";
@@ -41,8 +42,6 @@ type Want = {
   team: string;
   teamName: string;
   key: string;
-  /** The same question without the mention, for the top line. */
-  head: string;
   say: string;
   note: string;
   yes: string;
@@ -74,15 +73,15 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 const plain = (typed: string, most?: number) =>
   cut(typed, most).replace(/@/g, "@\u200b");
 
-/** The whole name as Rally shows it, and the mention that says which account that is. */
-function whole(sql: Core["storage"]["sql"], personId: string, full: string) {
+/** The note under a whole name: the mention that says which account that is, then what they did. */
+function noted(sql: Core["storage"]["sql"], personId: string, did: string) {
   const id = sql
     .exec<{ discord_id: string }>(
       "SELECT discord_id FROM profiles WHERE person_id = ?",
       personId,
     )
     .toArray()[0]?.discord_id;
-  return `${escapeMarkdown(cut(full, 80))}${id ? ` (<@${id}>)` : ""}`;
+  return id ? `<@${id}>, ${did}` : did.replace(/^./, (c) => c.toUpperCase());
 }
 
 /** What is open for this team and this reader, read through each kind's own right check. */
@@ -114,9 +113,12 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
       team: teamId,
       teamName: team,
       key: short(`${teamId}|join|${row.id}`),
-      head: `Does ${escapeMarkdown(cut(row.name, 80))} join?`,
-      say: `Does ${whole(sql, personId, row.name)} join?`,
-      note: `Asked ${dayOfDate(gameDateTime(row.askedAt, zone).toPlainDate(), today)}`,
+      say: `Does ${escapeMarkdown(cut(row.name, 80))} join?`,
+      note: noted(
+        sql,
+        personId,
+        `asked ${dayOfDate(gameDateTime(row.askedAt, zone).toPlainDate(), today)}`,
+      ),
       yes: `Let ${plain(row.name.split(" ")[0] ?? "")} in`,
       no: { who: cut(row.name, 80), gets: "Not now" },
       answer: (accept) => {
@@ -130,15 +132,19 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
     who.access.manager || rank === "captain" || rank === "alternate";
   const claims = (leads ? openClaims(sql, teamId) : []).map((row): Want => {
     const full = nameOf(sql, row.personId);
-    const yours = ` your ${name(row.player)}${row.number == null ? "" : `, number ${row.number}`}?`;
+    const yours = ` your ${name(row.player)}?`;
+    // The number would take the title to a third line.
+    const listed =
+      row.number == null
+        ? "on the league's list"
+        : `number ${name(String(row.number))} on the league's list`;
     return {
       team: teamId,
       teamName: team,
       key: short(`${teamId}|claim|${row.personId}|${row.target}`),
       claim: { person: row.personId, player: row.target },
-      head: `Is ${escapeMarkdown(cut(full, 80))}${yours}`,
-      say: `Is ${whole(sql, row.personId, full)}${yours}`,
-      note: "On the league's list",
+      say: `Is ${escapeMarkdown(cut(full, 80))}${yours}`,
+      note: noted(sql, row.personId, listed),
       yes: `That is ${plain(row.player)}`,
       no: { who: cut(full, 80), gets: `Is not ${cut(row.player)}` },
       answer: (accept) => {
@@ -174,7 +180,7 @@ export function wantsMessage(
     dmId(guildId, keys.map((w) => w.key).join(":"), action);
   const more = all.length - 1;
   return jobs({
-    say: `${name(first.teamName)}: ${first.head.replace(/^./, (c) => c.toLowerCase())}${more ? ` And ${more} more to settle` : ""}`,
+    say: `${name(first.teamName)}: ${first.say.replace(/^./, (c) => c.toLowerCase())}${more ? ` And ${more} more to settle` : ""}`,
     note,
     items: shown.map((want) => ({
       say: want.say,
@@ -301,6 +307,7 @@ const no: TeamHandler = (context) => {
             note: plain(want.no.gets, 80),
           })),
         ),
+        buttons: under(context, "everything"),
       }),
     ),
   };
@@ -335,10 +342,12 @@ export function* captains(core: Core) {
     .toArray()) {
     const ranked = currentCa(core, id);
     const captain = ranked.filter((one) => one.rank === "captain");
+    // Also who stands in: which of the two hears is decided when it is sent.
     const heard = new Set(
-      (captain.length ? captain : ranked).map((one) =>
+      (captain.length ? captain : ranked).flatMap((one) => [
+        one,
         standIn(core.storage.sql, id, one, ranked, nowSeconds()),
-      ),
+      ]),
     );
     for (const one of heard) yield { teamId: id, one };
   }
@@ -413,12 +422,56 @@ export function wantsWake(core: Core, now: number): number[] {
   ];
 }
 
+/** Who has handed over waits for the one who has the team, and hears it if that one did not. */
+function keptFor(
+  core: Core,
+  row: { team_id: string; day: string },
+  me: string,
+  noticeId: string,
+) {
+  const { sql } = core.storage;
+  const seats = currentCa(core, row.team_id);
+  const mine = seats.find((seat) => seat.personId === me);
+  if (!mine) return;
+  const to = standIn(sql, row.team_id, mine, seats, nowSeconds());
+  if (to.personId === me) return;
+  const id = short(`${row.team_id}|${to.personId}|wants|${row.day}`);
+  if (
+    sql
+      .exec("SELECT 1 FROM captain_lists WHERE id = ? AND shown = 'sent'", id)
+      .toArray()[0]
+  )
+    return "drop";
+  const theirs = sql
+    .exec<{ at: number }>(
+      "SELECT next_attempt AS at FROM notices WHERE id = ?",
+      `${wantsPrefix}${id}`,
+    )
+    .toArray()[0];
+  if (!theirs) return;
+  sql.exec(
+    "UPDATE notices SET next_attempt = ? WHERE id = ?",
+    Math.max(theirs.at, Date.now()) + 60_000,
+    noticeId,
+  );
+  return "wait";
+}
+
+export const wantsSent = (core: Core, noticeId: string) =>
+  core.storage.sql.exec(
+    "UPDATE captain_lists SET shown = 'sent' WHERE id = ?",
+    noticeId.slice(wantsPrefix.length),
+  );
+
 /** Drawn when it is sent: nothing open by then, nothing goes. */
-export function wantsReady(core: Core, noticeId: string): "send" | "drop" {
+export function wantsReady(
+  core: Core,
+  noticeId: string,
+): "send" | "drop" | "wait" {
   const { sql } = core.storage;
   const row = sql
-    .exec<{ team_id: string; person_id: string }>(
-      "SELECT team_id, person_id FROM captain_lists WHERE id = ?",
+    .exec<{ team_id: string; person_id: string; day: string }>(
+      "SELECT team_id, person_id, day FROM captain_lists WHERE id = ?",
       noticeId.slice(wantsPrefix.length),
     )
     .toArray()[0];
@@ -428,6 +481,8 @@ export function wantsReady(core: Core, noticeId: string): "send" | "drop" {
       (c) => c.teamId === row.team_id && c.one.personId === row.person_id,
     );
   if (!row || !seat) return "drop";
+  const kept = keptFor(core, row, row.person_id, noticeId);
+  if (kept) return kept;
   const message = wantsMessage(
     core,
     asWho(seat.one.discordId, seat.one.rank),

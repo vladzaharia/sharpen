@@ -3,11 +3,8 @@ import { useState } from "react";
 import {
   Button,
   ConfirmDialog,
-  Empty,
   Field,
-  ListRow,
   Pending,
-  RowList,
 } from "../../../../packages/ui/src";
 import type {
   FoundPerson,
@@ -20,7 +17,7 @@ import { ApiError, get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { accessRefused } from "../../../query-client";
 import { Task } from "../../../shell/side";
-import { Facts } from "./parts";
+import { Facts, listed, once, PersonFind, PersonHead } from "./parts";
 
 const KINDS: Record<LeftKind, string> = {
   lineups: "Lineup ratings",
@@ -30,27 +27,9 @@ const KINDS: Record<LeftKind, string> = {
   practice: "Practice plans",
   history: "Film history",
 };
-const listed = new Intl.ListFormat("en-US");
-const meta = (person: FoundPerson) =>
-  [
-    person.number && `#${person.number}`,
-    listed.format(person.teams),
-    !person.account && "No account",
-  ]
-    .filter(Boolean)
-    .join(" · ");
 const counts = (left: LeftCount[]) => (
   <Facts items={left.map(({ kind, count }) => [KINDS[kind], count])} />
 );
-/** Every read is asked for by the operator, so nothing is read again on its own. */
-const once = {
-  gcTime: 0,
-  staleTime: Number.POSITIVE_INFINITY,
-  retry: false,
-  refetchOnWindowFocus: false,
-  refetchOnReconnect: false,
-} as const;
-
 /** One person of a server, found, checked and left out of game film and lineups. */
 export function LeaveOut({
   guild,
@@ -145,77 +124,19 @@ export function LeaveOut({
         }
       >
         {chosen === null ? (
-          <div className="office-platform platform-pane">
-            <form
-              className="platform-hold"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const next = word.trim();
-                if (next.length < 2) return;
-                if (next === term) void found.refetch();
-                else setTerm(next);
-              }}
-            >
-              <Field label="Discord ID or name">
-                <input
-                  value={word}
-                  maxLength={100}
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(event) => setWord(event.target.value)}
-                />
-              </Field>
-              <Button
-                type="submit"
-                disabled={word.trim().length < 2 || found.isFetching}
-              >
-                Find
-              </Button>
-            </form>
-            {term !== null && (
-              <PrivateRead query={found} what="people">
-                {({ people }) =>
-                  people.length ? (
-                    <RowList label="People found" cells={{ last: true }}>
-                      {people.map((one) => (
-                        <ListRow
-                          key={one.id}
-                          item={one.id}
-                          className="list-row--wrap"
-                          name={<bdi>{one.name}</bdi>}
-                          meta={meta(one)}
-                          open={
-                            <button
-                              type="button"
-                              aria-label={`${one.name} · ${meta(one)}`}
-                              onClick={() => choose(one.id)}
-                            >
-                              {null}
-                            </button>
-                          }
-                        />
-                      ))}
-                    </RowList>
-                  ) : (
-                    <Empty>Nobody found</Empty>
-                  )
-                }
-              </PrivateRead>
-            )}
-          </div>
+          <PersonFind
+            word={word}
+            setWord={setWord}
+            term={term}
+            setTerm={setTerm}
+            found={found}
+            choose={choose}
+          />
         ) : (
           <PrivateRead query={look} what="the person">
             {({ person }) => (
               <div className="office-platform platform-pane">
-                <div>
-                  <h3>
-                    <bdi>{person.name}</bdi>
-                  </h3>
-                  {person.joined.length > 0 && (
-                    <p>Also {listed.format(person.joined)}</p>
-                  )}
-                  <p>{meta(person)}</p>
-                </div>
+                <PersonHead person={person} />
                 {write.isSuccess ? (
                   <output className="platform-section">
                     {person.counts.length ? (

@@ -82,6 +82,7 @@ export const fact = (emoji: EmojiName, label: string, value: string) =>
 /** The links whose own emoji their address does not tell. */
 export const LINK: Partial<Record<Action, EmojiName | false>> = {
   week: false,
+  dashboard: "dashboard",
   howto: "drill",
   watch: "hone_plus",
   site: "venue",
@@ -111,6 +112,7 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   mine: "activity",
   lines: "lineup_draft",
   else: "people",
+  find: "people",
   session: "blade",
   browse: "radius_ring",
   create: "sharpening",
@@ -153,6 +155,7 @@ export const ACTIONS = {
   ask: ["Ask", "main"],
   askmore: ["Ask more", "plain"],
   else: ["Someone else", "plain"],
+  find: ["Find one", "plain"],
   stop: ["Stop asking", "plain"],
   doall: ["Do all", "plain"],
   list: ["Show me", "plain"],

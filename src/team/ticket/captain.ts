@@ -36,6 +36,7 @@ import { GAME_SQL } from "../card";
 import type { TeamHandler } from "../discord";
 import { standing } from "../game-discord";
 import { applyGamedayOp, GamedayRefusal, mvpCandidates } from "../gameday";
+import { hiddenText } from "../league/hidden";
 import { decideReview } from "../league/sync";
 import { personOf } from "../positions";
 import { resultGame, storedSheet } from "../result";
@@ -240,6 +241,7 @@ function asks(core: Core, now: number): Ask[] {
         }),
     });
   }
+  const published = hiddenText(sql);
   for (const row of sql
     .exec<{ id: string; game_id: string; detail: string; updated_at: number }>(
       "SELECT id, game_id, detail, updated_at FROM league_review WHERE kind = 'sheet' AND decision IS NULL AND json_extract(detail, '$.superseded') IS NULL",
@@ -248,6 +250,8 @@ function asks(core: Core, now: number): Ask[] {
     const game = gameOf(core, row.game_id);
     if (!game || game.ends_at <= now - OVER) continue;
     const detail = JSON.parse(row.detail);
+    detail.league = published(detail.league);
+    detail.yours = published(detail.yours);
     if (!sheetChanges(detail).length) continue;
     out.push({
       id: `final:review:${row.id}:${row.updated_at}`,

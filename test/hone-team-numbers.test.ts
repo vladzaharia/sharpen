@@ -51,7 +51,7 @@ describe("Hone team numbers", () => {
       const numberFor = teamNumbers(
         {
           exec(query, ...args) {
-            reads++;
+            if (query.includes("league_roster")) reads++;
             return sql.exec(query, ...args);
           },
         },

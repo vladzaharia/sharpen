@@ -141,6 +141,8 @@ const apiPaths = [
   `/api/platform/servers/${A}/people`,
   `/api/platform/servers/${A}/forget?find=ab`,
   `/api/platform/servers/${A}/forget?person=p1`,
+  `/api/platform/servers/${A}/remove-person?find=ab`,
+  `/api/platform/servers/${A}/remove-person?person=p1`,
   "/api/platform/gone",
 ];
 const pagePaths = [
@@ -219,6 +221,7 @@ describe("platform routes answer only operators", () => {
         "hold",
         "release",
         "forget",
+        "remove-person",
       ]) {
         // A valid origin and token do not change the answer; nor does a missing one.
         await same(
@@ -1233,7 +1236,7 @@ describe("an operator's writes", () => {
       ]);
       expect(
         await rows<{ detail: string }>("SELECT detail FROM platform_audit"),
-      ).toEqual([{ detail: "p1" }]);
+      ).toEqual([{ detail: null }]);
       expect(await stored()).toEqual(["p2"]);
       const again = await (await get(`${path}?person=p1`, headers)).json();
       expect(again).toMatchObject({ person: { out: true, counts: [] } });

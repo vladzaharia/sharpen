@@ -21,6 +21,7 @@ export const DIRECTORY_ACTIONS: readonly string[] = [
   "retry-notices",
   "find-player",
   "forget",
+  "person-removed",
   "remove",
   "remove-failed",
   "sign-out-everywhere",
