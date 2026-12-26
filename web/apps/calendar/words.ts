@@ -15,9 +15,14 @@ import type { CalendarItem, CalendarRange } from "./model";
 
 const date = (day: string) => Temporal.PlainDate.from(day);
 
-/** The days of the agenda that starts on `day`: "Dec 10 to Dec 16". */
-export const weekWords = (day: string, today: string) =>
-  dateRange(day, date(day).add({ days: 6 }), today);
+/** The days of the agenda that starts on `day`: "Dec 10 to Dec 16". Within half a year the months say enough. */
+export function weekWords(day: string, today: string) {
+  const [first, last] = [date(day), date(day).add({ days: 6 })];
+  if (first.year === last.year && last.year === date(today).year)
+    return dateRange(first, last, null);
+  const near = Math.abs(date(today).until(last).days) < 183;
+  return `${dayWords(day)} to ${dateLabel(last, near ? null : today)}`;
+}
 
 /** The name over the calendar. This week and a month are named by the month. */
 export function rangeWords({ day, today, view }: CalendarRange) {

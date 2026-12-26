@@ -12,7 +12,7 @@ import {
   UserCheck,
   Zap,
 } from "lucide-react";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { ListRow, NumberField, RowList } from "../../../packages/ui/src";
 import {
   SEASON_GOAL,
@@ -33,6 +33,7 @@ import {
   type SeasonGoal,
   type SeasonGoals,
   stepOf,
+  unitOf,
 } from "../../parts/season/goals-words";
 import { Task } from "../../shell/side";
 import { Button, Form, toast } from "../../ui";
@@ -54,6 +55,13 @@ const SIGNS: Record<GoalKind, LucideIcon> = {
   in: UserCheck,
 };
 
+/** What the number in the puck is held against: "of 12", "max 2.5". */
+export const aimWords = ({
+  kind,
+  number,
+}: Pick<SeasonGoal, "kind" | "number">) =>
+  `${countsUp(kind) ? "of" : GOAL_KINDS[kind].atMost ? "max" : "goal"} ${numberWords(kind, number)}`;
+
 /** The way from the players to the goals. Without one it leads a Captain to the first. */
 export function TeamStrip({ guild, team }: { guild: string; team: string }) {
   const search = useSearch({ strict: false });
@@ -72,7 +80,40 @@ export function TeamStrip({ guild, team }: { guild: string; team: string }) {
         params={{ view: "goals" }}
         search={scopedSearch(search, guild, { team })}
       >
-        <GoalsStrip goals={goals} />
+        <GoalsStrip goals={[]} />
+        {data && (
+          <span
+            className="rally-roster__goals"
+            data-many={goals.length > 2 || undefined}
+            style={{ "--n": goals.length || 1 } as CSSProperties}
+          >
+            {goals.map((goal, at) => (
+              <span
+                key={goal.kind}
+                className="rally-roster__goal"
+                style={{ "--i": at } as CSSProperties}
+              >
+                <span
+                  className="parts-goals__strip-puck"
+                  data-state={goal.state}
+                >
+                  {nowWords(goal.kind, goal.now)}
+                </span>
+                <span>
+                  <b>{aimWords(goal)}</b> {unitOf(goal.kind)}
+                </span>
+              </span>
+            ))}
+            {!goals.length && (
+              <span
+                className="rally-roster__goal"
+                style={{ "--i": 0 } as CSSProperties}
+              >
+                <b>None yet</b>
+              </span>
+            )}
+          </span>
+        )}
       </Link>
     </>
   );

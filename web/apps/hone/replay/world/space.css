@@ -2,7 +2,8 @@
   .hone-space {
     position: absolute;
     inset: 0;
-    overflow: hidden;
+    /* A button past the edge must not scroll the picture when focused. */
+    overflow: clip;
     background: var(--black);
     animation: hone-space-in 320ms ease-out;
     -webkit-user-select: none;
@@ -25,9 +26,22 @@
     cursor: grabbing;
   }
 
+  .hone-space:focus-visible {
+    outline: 3px solid var(--hone);
+    outline-offset: -3px;
+  }
   .hone-space canvas:focus-visible {
     outline: 3px solid var(--hone);
     outline-offset: -3px;
+  }
+
+  /* Where the page's slants end, for the drawing to read. */
+  .hone-space__safe {
+    position: absolute;
+    top: var(--safe-y, 0);
+    right: var(--safe-x, 0);
+    visibility: hidden;
+    pointer-events: none;
   }
 
   .hone-space__tags {
@@ -53,6 +67,11 @@
     font-stretch: 86%;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+
+  /* It says what it is under a resting pointer. */
+  .hone-space__tag--net {
+    pointer-events: auto;
   }
 
   .hone-space__tag--speed {

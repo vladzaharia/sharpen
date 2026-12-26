@@ -55,7 +55,7 @@ export function LineupSetup({
       ? LINEUP_METHOD_HELD_SAVING
       : null;
   return (
-    <SteppedTask title="Lineup setup" paint="black" onClose={onClose}>
+    <SteppedTask title="Lineup setup" onClose={onClose}>
       <div className="rally-board__setup">
         {method && (
           <LineupOptions
@@ -73,13 +73,16 @@ export function LineupSetup({
           />
         )}
         {smart && (
-          <Slab
-            label={LINEUP_METHOD_LABEL}
-            options={METHODS}
-            value={smart.method}
-            onBlocked={reason ? () => sayBlocked(reason) : undefined}
-            onChange={(next) => void send(methodOp(game, next))}
-          />
+          <div className="rally-board__method">
+            <b aria-hidden>{LINEUP_METHOD_LABEL}</b>
+            <Slab
+              label={LINEUP_METHOD_LABEL}
+              options={METHODS}
+              value={smart.method}
+              onBlocked={reason ? () => sayBlocked(reason) : undefined}
+              onChange={(next) => void send(methodOp(game, next))}
+            />
+          </div>
         )}
         <RowList label="Lineup" cells={{ lead: true }}>
           {roster && roster.state !== "published" && (

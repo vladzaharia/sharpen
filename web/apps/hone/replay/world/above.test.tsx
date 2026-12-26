@@ -9,9 +9,11 @@ import {
 } from "../../../../../src/team/coaching/record/form";
 import { openRecord } from "../../../../../src/team/coaching/record/judge";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
-import { Above, type AboveProps } from "./above";
+import { camera as filmCamera } from "../lens";
+import { Above, type AboveProps, leftOut } from "./above";
+import { filmView, ofRink, project } from "./camera";
 import { looks } from "./load";
-import { apart, ease, playPart, type Skater, scene } from "./seen";
+import { apart, ease, followed, playPart, type Skater, scene } from "./seen";
 
 const head = sentHead(madeUp.head as unknown as Head);
 const loaded: Loaded = {};
@@ -26,16 +28,16 @@ for (const [name, files] of Object.entries(madeUp.files)) {
   loaded[name as PartName] = minutes;
 }
 const record = openRecord(head, loaded);
-const look = looks({
-  head,
-  paths: loaded.paths?.[0],
-  numbers: [
+const look = looks(
+  {
+    head,
+    paths: loaded.paths?.[0],
+  },
+  [
     [1, 18, 1, 0, 699, 99],
     [3, 44, 6, 0, 699, 60],
   ],
-  figures: "all",
-  today: "all",
-});
+);
 const props: AboveProps = {
   record,
   head,
@@ -59,7 +61,8 @@ describe("the view from above", () => {
     const page = draw();
     expect(count(page, /data-s="/)).toBe(record.present(20).ids.length);
     expect(page).toContain(">18</text>");
-    expect(page).toMatch(/opacity="0.65">44</);
+    // Read, but not surely: still in full colour.
+    expect(page).toContain('fill="#0b1013">44</text>');
     // The official stands outside the part opened on: no button for him there.
     expect(count(page, /data-id="/)).toBe(record.present(20).ids.length - 1);
   });
@@ -73,7 +76,7 @@ describe("the view from above", () => {
     const scale = Number(page.match(/scale\(([\d.]+)\)/)?.[1]);
     expect(scale).toBeGreaterThan(wide.h / 89);
     expect(page).toContain('aria-label="The rink from above"');
-    expect(page).toContain(">Whole rink</button>");
+    expect(page).toMatch(/data-quiet="true".*Whole rink<\/button>/);
   });
 
   it("draws a player hollow who was not seen", () => {
@@ -109,6 +112,32 @@ describe("the view from above", () => {
     expect(own.find((tag) => tag.id === 1)?.mine).toBe(true);
   });
 
+  it("widens after a move until the player and the lines are whole", () => {
+    const stage = { w: 390, h: 300 };
+    // Down against the boards, far from where he was.
+    const page = draw({ size: stage, moved: [{ id: 1, at: [12, 1] }] });
+    const [, ox = 0, oy = 0, by = 0] = (
+      page.match(/translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/) ?? []
+    ).map(Number);
+    const inside = (x: number, y: number, room: number) => {
+      const [px, py] = [ox + x * by, oy + y * by];
+      expect(px).toBeGreaterThanOrEqual(room);
+      expect(px).toBeLessThanOrEqual(stage.w - room);
+      expect(py).toBeGreaterThanOrEqual(room);
+      expect(py).toBeLessThanOrEqual(stage.h - room);
+    };
+    const found = scene({
+      ...props,
+      moved: [{ id: 1, at: [12, 1] }],
+    });
+    const him = found.skaters.find((one) => one.id === 1);
+    expect(him).toBeDefined();
+    if (him) inside(him.x, him.y, 16);
+    expect(found.lanes.length).toBeGreaterThan(0);
+    for (const lane of found.lanes)
+      for (const end of [lane.from, lane.end]) inside(end[0], end[1], 0);
+  });
+
   it("shows the outline, the feet and the lines after a move", () => {
     const moved = [{ id: 1, at: [40, 20] as [number, number] }];
     const page = draw({ moved });
@@ -117,13 +146,223 @@ describe("the view from above", () => {
     expect(count(page, /data-tag="ft"/)).toBe(3);
     expect(page).toContain('data-open="');
     expect(page).not.toContain('data-tag="mph"');
-    expect(page).toMatch(/Net \d+ ft\./);
+    expect(page).toMatch(/Distance to the net: \d+ ft\./);
     // Nothing is measured while the film plays.
     expect(draw({ moved, playing: true })).not.toContain("data-tag");
   });
 
   it("draws nobody past the end of the record", () => {
     expect(draw({ now: 80 })).not.toContain("data-s=");
+  });
+});
+
+// Frames as the page gives them: a phone, a tablet both ways, a computer.
+const stages = [
+  { w: 390, h: 270 },
+  { w: 620, h: 560 },
+  { w: 430, h: 330 },
+  { w: 900, h: 480 },
+];
+/** The sweaters drawn wholly inside the picture, by their path. */
+function inPicture(page: string, stage: { w: number; h: number }) {
+  const [, ox = 0, oy = 0, ppf = 0] = (
+    page.match(/translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/) ?? []
+  ).map(Number);
+  return new Set(
+    [
+      ...page.matchAll(
+        /translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)" data-s="(\d+)"/g,
+      ),
+    ]
+      .filter(([, x, y, k]) => {
+        const s = Number(k) * 50 * ppf;
+        const [px, py] = [ox + Number(x) * ppf, oy + Number(y) * ppf];
+        return (
+          px - s / 2 >= 0 &&
+          px + s / 2 <= stage.w &&
+          py - s * 0.42 >= 0 &&
+          py + s * 0.5 <= stage.h
+        );
+      })
+      .map((found) => Number(found[4])),
+  );
+}
+
+describe("nobody who matters is left outside", () => {
+  it("holds whoever a line goes to, wherever the player is put", () => {
+    let lines = 0;
+    for (const stage of stages)
+      for (const x of [8, 60, 100, 150, 192])
+        for (const y of [3, 42, 82]) {
+          const moved = [{ id: 1, at: [x, y] as [number, number] }];
+          const shown = inPicture(draw({ size: stage, moved }), stage);
+          for (const lane of scene({ ...props, moved }).lanes) {
+            lines++;
+            expect(shown, `${stage.w}x${stage.h} at ${x},${y}`).toContain(
+              lane.to,
+            );
+          }
+        }
+    expect(lines).toBeGreaterThan(0);
+  });
+
+  it("holds every line from end to end after a move of 12 ft", () => {
+    const wrong: string[] = [];
+    let ends = 0;
+    const by = [0, 45, 90, 135, 180, 225, 270, 315];
+    for (const now of [5, 20, 33, 55]) {
+      const here = scene({ ...props, now }).skaters.filter(
+        (one) => one.look.kind !== "official",
+      );
+      for (const one of here)
+        for (const turn of by) {
+          const [dx, dy] = [
+            12 * Math.cos((turn * Math.PI) / 180),
+            12 * Math.sin((turn * Math.PI) / 180),
+          ];
+          const clamp = (v: number, most: number) =>
+            Math.min(most, Math.max(0, v));
+          // Moves are on the rink, which reads up from the near boards.
+          const at: [number, number] = [
+            clamp(one.x + dx, head.rink.length),
+            clamp(head.rink.width - one.y + dy, head.rink.width),
+          ];
+          const moved = [{ id: one.id, at }];
+          const { lanes } = scene({ ...props, now, moved });
+          if (!lanes.length) continue;
+          // The last three are tall: a phone's, in the page and full.
+          for (const stage of [
+            ...stages,
+            { w: 390, h: 420 },
+            { w: 390, h: 270 },
+            { w: 390, h: 650 },
+          ]) {
+            const page = draw({ size: stage, now, moved });
+            const shown = inPicture(page, stage);
+            const [, ox = 0, oy = 0, ppf = 0] = (
+              page.match(
+                /translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/,
+              ) ?? []
+            ).map(Number);
+            const where = `${stage.w}x${stage.h} at ${now}: ${one.id} to ${at.map(Math.round)}`;
+            for (const lane of lanes) {
+              if (!shown.has(lane.to)) wrong.push(`${where}: ${lane.to} cut`);
+              for (const [x, y] of [lane.from, lane.end]) {
+                ends++;
+                const [px, py] = [ox + x * ppf, oy + y * ppf];
+                if (px < 0 || px > stage.w || py < 0 || py > stage.h)
+                  wrong.push(
+                    `${where}: end ${Math.round(px)},${Math.round(py)}`,
+                  );
+              }
+            }
+          }
+        }
+    }
+    expect(ends).toBeGreaterThan(700);
+    expect(wrong).toEqual([]);
+  });
+
+  it("never leaves out whoever a line goes to, however he is cut", () => {
+    const moved = [{ id: 1, at: [40, 20] as [number, number] }];
+    const found = scene({ ...props, moved });
+    const linked = found.lanes.map((lane) => lane.to);
+    expect(linked.length).toBeGreaterThan(0);
+    // Everybody cut by an edge.
+    const left = leftOut(found, () => true);
+    for (const id of linked) expect(left.has(id)).toBe(false);
+    expect(left.size).toBeGreaterThan(0);
+  });
+
+  it("holds every skater the film's picture shows", () => {
+    const film = filmCamera([0, 0, 0], [8, 20, 60]);
+    if (!film) throw new Error("no film camera");
+    const view = filmView(head, film, 16 / 9);
+    const { width } = head.rink;
+    let checked = 0;
+    for (const stage of stages)
+      for (const now of [5, 20, 33, 55]) {
+        const shown = inPicture(
+          draw({ size: stage, now, lens: () => film }),
+          stage,
+        );
+        for (const one of followed(scene({ ...props, now }).skaters)) {
+          const at = project(
+            view,
+            16 / 9,
+            ofRink([one.x, width - one.y], head.rink, 3),
+          );
+          if (!at || at.some((n) => n < 0 || n > 1)) continue;
+          checked++;
+          expect(shown, `${stage.w}x${stage.h} at ${now}`).toContain(one.id);
+        }
+      }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it("rests near on a tall stage, however many the film shows", () => {
+    const film = filmCamera([0, 0, 0], [8, 20, 60]);
+    if (!film) throw new Error("no film camera");
+    for (const stage of [
+      { w: 390, h: 270 },
+      { w: 390, h: 650 },
+      { w: 532, h: 540 },
+    ])
+      for (const now of [5, 20, 33, 55]) {
+        const page = draw({ size: stage, now, lens: () => film });
+        const ppf = Number(page.match(/scale\(([\d.]+)\)/)?.[1]);
+        // The ice fills the height: no whole rink, no dark bands.
+        expect(ppf * (head.rink.width + 4)).toBeGreaterThanOrEqual(
+          stage.h - 0.5,
+        );
+        // Where the film looks at few, the view moves on to more of them.
+        expect(inPicture(page, stage).size).toBeGreaterThan(1);
+      }
+  });
+
+  it("holds every line on a tall stage too", () => {
+    let ends = 0;
+    for (const stage of [
+      { w: 390, h: 270 },
+      { w: 390, h: 650 },
+    ])
+      for (const x of [8, 60, 100, 150, 192])
+        for (const y of [3, 42, 82]) {
+          const moved = [{ id: 1, at: [x, y] as [number, number] }];
+          const page = draw({ size: stage, moved });
+          const shown = inPicture(page, stage);
+          const [, ox = 0, oy = 0, ppf = 0] = (
+            page.match(/translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/) ??
+            []
+          ).map(Number);
+          for (const lane of scene({ ...props, moved }).lanes) {
+            const where = `${stage.w}x${stage.h} at ${x},${y}`;
+            expect(shown, where).toContain(lane.to);
+            for (const [ex, ey] of [lane.from, lane.end]) {
+              ends++;
+              expect(ox + ex * ppf, where).toBeGreaterThanOrEqual(0);
+              expect(ox + ex * ppf, where).toBeLessThanOrEqual(stage.w);
+              expect(oy + ey * ppf, where).toBeGreaterThanOrEqual(0);
+              expect(oy + ey * ppf, where).toBeLessThanOrEqual(stage.h);
+            }
+          }
+        }
+    expect(ends).toBeGreaterThan(0);
+  });
+
+  it("offers no button for the whole rink where that is what it shows", () => {
+    // So far a move that the lines need all of the rink on a tall stage.
+    const page = draw({
+      size: { w: 390, h: 650 },
+      moved: [{ id: 1, at: [8, 3] }],
+    });
+    expect(page).not.toContain("Whole rink");
+  });
+
+  it("shows the button once a player has been moved", () => {
+    const page = draw({ moved: [{ id: 1, at: [150, 40] }] });
+    expect(page).toContain("Whole rink</button>");
+    expect(page).not.toContain("data-quiet");
   });
 });
 

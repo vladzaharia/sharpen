@@ -1518,7 +1518,7 @@ describe("the table", () => {
         expect(
           sql
             .exec(
-              "SELECT 1 FROM _migrations WHERE name IN ('core-0096-server-deletion','team-0095-film-numbers')",
+              "SELECT 1 FROM _migrations WHERE name IN ('core-0096-server-deletion','team-0103-film-numbers')",
             )
             .toArray(),
         ).toHaveLength(2);

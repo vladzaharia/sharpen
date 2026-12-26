@@ -1,5 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { Trophy, UserCheck, Users } from "lucide-react";
+import {
+  BookOpen,
+  MessageCircle,
+  Trophy,
+  UserCheck,
+  Users,
+} from "lucide-react";
 import { type ComponentProps, type ReactElement, useState } from "react";
 import {
   Actions,
@@ -9,7 +15,7 @@ import {
   Stack,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { WATCH_HEADING } from "../../../../src/copy";
+import { RULEBOOK, WATCH_HEADING } from "../../../../src/copy";
 import { dayLabel } from "../../../../src/core/game-clock";
 import { gameStage } from "../../../brand";
 import { DetailsPlace } from "../../../shell/place";
@@ -26,13 +32,15 @@ import {
   homeOf,
   paintOf,
   playedOn,
+  rollCallBy,
   useTabLink,
+  Ways,
 } from "../bench";
 import type { Home } from "../data";
 import { type Day, DayProvider, type Night } from "../day/context";
 import { DutyTask } from "../day/duty-task";
 import { Duties } from "../day/groups";
-import { gameLine, TheirCrest } from "../day/parts";
+import { ACTION, gameLine, inAction, TheirCrest } from "../day/parts";
 import { apart, dayWord, isPractice, teamPaint, titleOf } from "../day/words";
 import { useDuties } from "../duties";
 import type { ScreenProps } from "../frame";
@@ -189,11 +197,7 @@ export function GameDetails(props: ScreenProps) {
       shut: {
         sign: <UserCheck aria-hidden />,
         name: "Attendance",
-        fact: rollCall.at
-          ? rollCall.by
-            ? `Confirmed by ${rollCall.by}`
-            : "Confirmed"
-          : undefined,
+        fact: rollCall.at ? rollCallBy(rollCall.by) : undefined,
       },
       children: (
         <>
@@ -303,32 +307,22 @@ export function GameDetails(props: ScreenProps) {
             <PhoneButton game={own} returning={over} />
             {!off && <Duties />}
             <GameExtras props={props} />
+            {off && <Ways props={props} tabs={["lineup", "roll", "after"]} />}
           </>
         }
         menu={
           <>
-            {off && (
-              <>
-                <Link className={buttonClass({})} {...to("lineup")}>
-                  {own.lineupEnabled === false ? "Replies" : "Lineup"}
-                </Link>
-                <Link className={buttonClass({})} {...to("roll")}>
-                  Roll call
-                </Link>
-                <Link className={buttonClass({})} {...to("after")}>
-                  Wrap-up
-                </Link>
-              </>
-            )}
-            <RulebookLink game team={own.teamId} />
+            <RulebookLink game team={own.teamId} className={ACTION}>
+              {inAction(<BookOpen aria-hidden />, RULEBOOK)}
+            </RulebookLink>
             {own.cardUrl && (
               <a
-                className={buttonClass({})}
+                className={ACTION}
                 href={own.cardUrl}
                 target="_blank"
                 rel="noreferrer"
               >
-                Open in Discord
+                {inAction(<MessageCircle aria-hidden />, "Open in Discord")}
               </a>
             )}
           </>
@@ -341,7 +335,7 @@ export function GameDetails(props: ScreenProps) {
         }
       >
         <Styles href={styles} />
-        <div className="rally-day__save">
+        <div className="rally-day__save" data-head="ground">
           <GameNoticeFor props={props} />
         </div>
         <div className="rally-game" style={ON_ICE}>

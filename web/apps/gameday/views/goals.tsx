@@ -1,12 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { useState } from "react";
-import { AddButton } from "../../../../packages/ui/src";
-import { SEASON_GOAL_ADD, SEASON_GOALS } from "../../../../src/copy";
+import { AddButton, ListRow, RowList } from "../../../../packages/ui/src";
+import {
+  SEASON_GOAL_ADD,
+  SEASON_GOAL_NAMES,
+  SEASON_GOALS,
+} from "../../../../src/copy";
 import { GOAL_KINDS, type GoalKind } from "../../../../src/team/season-goals";
 import { GoalSheet, GoalsField, GoalTold } from "../../../parts/season/goals";
 import {
   firstNumber,
+  nowWords,
   numberError,
   numberWords,
   type SeasonGoal,
@@ -20,7 +25,7 @@ import { goalsQuery } from "../../player/api";
 import { readFailure, retryRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { RosterFrame } from "../roster";
-import { GoalTask, NEEDS_SIGNAL } from "../season-goals";
+import { aimWords, GoalTask, NEEDS_SIGNAL } from "../season-goals";
 import { rallySeasonLinks } from "../season-tabs";
 
 export const title = SEASON_GOALS;
@@ -175,6 +180,35 @@ export default function Goals({ team, guild, today }: ViewProps) {
             </AddButton>
           )}
         </GoalsField>
+        {!pane && !task && goals.length > 0 && (
+          <div className="rally-roster__aims">
+            <RowList
+              label={SEASON_GOALS}
+              cells={{ fact: true, action: canEdit }}
+            >
+              {goals.map((goal) => (
+                <ListRow
+                  key={goal.kind}
+                  item={goal.kind}
+                  name={SEASON_GOAL_NAMES[goal.kind]}
+                  fact={`${nowWords(goal.kind, goal.now)} ${aimWords(goal)}`}
+                  action={
+                    canEdit && (
+                      <Button
+                        aria-haspopup="dialog"
+                        aria-label={`Edit ${SEASON_GOAL_NAMES[goal.kind].toLowerCase()}`}
+                        blocked={blocked}
+                        onClick={() => detail.open(`edit-${goal.kind}`)}
+                      >
+                        Edit
+                      </Button>
+                    )
+                  }
+                />
+              ))}
+            </RowList>
+          </div>
+        )}
       </RosterFrame>
       {sheet && (
         <GoalSheet

@@ -6,7 +6,7 @@ import { themeVariables } from "../src/core/theme.ts";
 import { openAccount } from "./account-controls.mjs";
 import { assertReadable, assertTouchLink } from "./browser-media.mjs";
 import { webkit } from "./browsers.mjs";
-import { takeShard } from "./ci/deal.mjs";
+import { dealer, takeShard } from "./ci/deal.mjs";
 import {
   browser,
   open,
@@ -102,14 +102,12 @@ const heading = (page, name) =>
 const places = (page) => page.getByRole("navigation", { name: "Places" });
 /** Next is the app's front, on the bar and atop the side. @param {Page} page */
 const home = (page) => places(page).getByRole("link", { name: /^Next/ });
-// `--shard=2/3` runs every third check, beginning with the second.
-const [hand, hands] = takeShard();
+// `--shard=2/3` runs the second of three hands, each with about as much to do.
+const mine = dealer(takeShard(), 10);
 const all = tally();
-let turn = 0;
 const parts = {
   ...all,
-  run: async (name, part) =>
-    turn++ % hands === hand - 1 ? all.run(name, part) : undefined,
+  run: async (name, part) => (mine(name) ? all.run(name, part) : undefined),
 };
 const mint = "#12e8ca";
 /** @param {string} hex */

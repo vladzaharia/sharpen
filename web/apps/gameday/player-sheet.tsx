@@ -185,91 +185,92 @@ export function PlayerSheet({
       fact={late ?? (slot && onIce(slot) ? slotTitle(slot) : undefined)}
       paint={paint}
       onClose={onClose}
-      className="rally-player-sheet"
     >
-      <Styles href={styles} />
-      {slot && (
-        <Where
-          lineup={lineup}
-          people={people}
-          slot={slot}
-          frozen={frozen}
-          late={(id) =>
-            game.answers.some(
-              (item) => item.personId === id && !!item.runningLateAt,
-            )
-          }
-          onMove={onMove}
-        />
-      )}
-      <Slab
-        label="Answer"
-        options={ANSWERS}
-        value={ANSWERS.find(({ value }) => value === status)?.value ?? null}
-        disabled={answerClosed}
-        onChange={onAnswer}
-        answer
-      />
-      <PhoneRow
-        guild={game.guildId}
-        csrf={game.csrf}
-        team={game.teamId}
-        personId={person.id}
-        mine={game.viewer?.personId === person.id}
-      />
-      <ApprovedControl
-        game={game}
-        person={person}
-        send={send}
-        disabled={!online}
-      />
-      {((saved?.by && !answer?.queued) || mark?.status) && (
-        <RowList
-          label="Replies and roll call"
-          cells={{ lead: true, action: true }}
-        >
-          {mark?.status && (
-            <ListRow
-              lead={<ClipboardCheck aria-hidden />}
-              name={markWord(mark.status) ?? ""}
-              meta={
-                marked?.by && !mark.queued
-                  ? `Marked by ${marked.by}, ${clock(marked.at, game.timeZone)}`
-                  : "Roll call"
-              }
-              action={onRoll && <Button onClick={onRoll}>Roll call</Button>}
-            />
-          )}
-          {saved?.by && !answer?.queued && (
-            <ListRow
-              lead={<ClipboardCheck aria-hidden />}
-              name={answerWord(saved.status)}
-              meta={`Answered by ${saved.by}`}
-            />
-          )}
-        </RowList>
-      )}
-      <DisciplineLine discipline={person.discipline} />
-      <PlayoffLine playoff={person.playoff} />
-      {gameTeam(game)?.hone === "plus" && (
-        <RowList label="Hone+" cells={{ lead: true }}>
-          <ListRow
-            lead={<HoneMark plus size={28} />}
-            name="Player coaching"
-            open={
-              <HoneLink
-                staff
-                team={game.teamId}
-                player={person.id}
-                section="players"
-                className=""
-              >
-                Player coaching
-              </HoneLink>
+      <div className="rally-player-sheet">
+        <Styles href={styles} />
+        {slot && (
+          <Where
+            lineup={lineup}
+            people={people}
+            slot={slot}
+            frozen={frozen}
+            late={(id) =>
+              game.answers.some(
+                (item) => item.personId === id && !!item.runningLateAt,
+              )
             }
+            onMove={onMove}
           />
-        </RowList>
-      )}
+        )}
+        <Slab
+          label="Answer"
+          options={ANSWERS}
+          value={ANSWERS.find(({ value }) => value === status)?.value ?? null}
+          disabled={answerClosed}
+          onChange={onAnswer}
+          answer
+        />
+        <PhoneRow
+          guild={game.guildId}
+          csrf={game.csrf}
+          team={game.teamId}
+          personId={person.id}
+          mine={game.viewer?.personId === person.id}
+        />
+        <ApprovedControl
+          game={game}
+          person={person}
+          send={send}
+          disabled={!online}
+        />
+        {((saved?.by && !answer?.queued) || mark?.status) && (
+          <RowList
+            label="Replies and roll call"
+            cells={{ lead: true, action: true }}
+          >
+            {mark?.status && (
+              <ListRow
+                lead={<ClipboardCheck aria-hidden />}
+                name={markWord(mark.status) ?? ""}
+                meta={
+                  marked?.by && !mark.queued
+                    ? `Marked by ${marked.by}, ${clock(marked.at, game.timeZone)}`
+                    : "Roll call"
+                }
+                action={onRoll && <Button onClick={onRoll}>Roll call</Button>}
+              />
+            )}
+            {saved?.by && !answer?.queued && (
+              <ListRow
+                lead={<ClipboardCheck aria-hidden />}
+                name={answerWord(saved.status)}
+                meta={`Answered by ${saved.by}`}
+              />
+            )}
+          </RowList>
+        )}
+        <DisciplineLine discipline={person.discipline} />
+        <PlayoffLine playoff={person.playoff} />
+        {gameTeam(game)?.hone === "plus" && (
+          <RowList label="Hone+" cells={{ lead: true }}>
+            <ListRow
+              lead={<HoneMark plus size={28} />}
+              name="Player coaching"
+              open={
+                <HoneLink
+                  staff
+                  team={game.teamId}
+                  player={person.id}
+                  section="players"
+                  className=""
+                >
+                  Player coaching
+                </HoneLink>
+              }
+            />
+          </RowList>
+        )}
+      </div>
     </Task>
   );
 }

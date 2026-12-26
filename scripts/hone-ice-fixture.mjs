@@ -44,7 +44,7 @@ export function iceCatalog() {
     venue: going.venue,
     surface: "West",
     startsAt: now - 72000,
-    endsAt: now - 68400,
+    endsAt: now - 69000,
     going: false,
     requestable: true,
   };

@@ -1,6 +1,7 @@
 // The view "From above": every player as a numbered sweater on the rink. A
 // moment that passes changes only the places that moved; the sweaters and the
 // rink are drawn again only when they look different.
+import { Maximize2, Minimize2 } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -16,14 +17,18 @@ import type {
   SentHead,
   XY,
 } from "../../../../../src/team/coaching/record/form";
+import type { Camera as Lens } from "../lens";
+import { filmView, ofRink, onIce, project } from "./camera";
 import { crease, Spots } from "./markings";
 import { fingers, step } from "./move";
+import { netOf, reached } from "./reached";
 import {
   apart,
   type Box,
   cloth,
   ease,
   inkOn,
+  lean,
   nextSeen,
   note,
   type Part,
@@ -33,12 +38,14 @@ import {
   type Skater,
   said,
   scene,
-  sureEnough,
+  followed as skating,
   type Tag,
+  toNet,
   who,
+  widen,
 } from "./seen";
-import type { Look, ViewProps } from "./view";
-import "./world.css";
+import type { Look, Moved, ViewProps } from "./view";
+import { keep, whole as seen } from "./visible";
 
 const shirt =
   "M-6-19Q0-15 6-19L16-15Q18-14 19-11L25 5 17 9 14 2 15 18H-15L-14 2-17 9-25 5-19-11Q-18-14-16-15Z";
@@ -112,12 +119,14 @@ const Rink = memo(function Rink({
 const Shirt = memo(function Shirt({
   color,
   number,
-  sure,
   kind,
   hollow,
+  faded,
   stripes,
-}: Pick<Look, "color" | "number" | "sure" | "kind"> & {
+}: Pick<Look, "color" | "number" | "kind"> & {
   hollow: boolean;
+  /** His place was worked out, not seen: the cloth fades, never the number. */
+  faded: boolean;
   stripes: string;
 }) {
   const official = kind === "official";
@@ -126,34 +135,41 @@ const Shirt = memo(function Shirt({
   const ink = official ? "#0b1013" : inkOn(fill);
   return (
     <g strokeLinejoin="round">
-      {kind === "goalie" && !hollow && (
-        <g fill={fill} stroke="#0b1013" strokeWidth="2.4">
-          <rect x="-16" y="10" width="13" height="15" rx="4" />
-          <rect x="3" y="10" width="13" height="15" rx="4" />
-        </g>
-      )}
-      <path
-        d={shirt}
-        fill={hollow ? "#ffffff" : fill}
-        stroke={hollow ? team : "#0b1013"}
-        strokeWidth={hollow ? 3.4 : 2.4}
-        {...(hollow && { strokeDasharray: "6 4", "data-hollow": true })}
-      />
-      {official && !hollow && (
-        <>
-          <path d={shirt} fill={`url(#${stripes})`} />
-          <path d="M-22-1l8 4M22-1l-8 4" stroke="#e8792b" strokeWidth="4" />
-        </>
-      )}
-      {!hollow && !official && (
-        <path d={trim} fill="none" stroke={ink} strokeWidth="2" opacity=".55" />
-      )}
+      <g opacity={faded ? 0.7 : 1}>
+        {kind === "goalie" && !hollow && (
+          <g fill={fill} stroke="#0b1013" strokeWidth="2.4">
+            <rect x="-16" y="10" width="13" height="15" rx="4" />
+            <rect x="3" y="10" width="13" height="15" rx="4" />
+          </g>
+        )}
+        <path
+          d={shirt}
+          fill={hollow ? "#ffffff" : fill}
+          stroke={hollow ? team : "#0b1013"}
+          strokeWidth={hollow ? 3.4 : 2.4}
+          {...(hollow && { strokeDasharray: "6 4", "data-hollow": true })}
+        />
+        {official && !hollow && (
+          <>
+            <path d={shirt} fill={`url(#${stripes})`} />
+            <path d="M-22-1l8 4M22-1l-8 4" stroke="#e8792b" strokeWidth="4" />
+          </>
+        )}
+        {!hollow && !official && (
+          <path
+            d={trim}
+            fill="none"
+            stroke={ink}
+            strokeWidth="2"
+            opacity=".55"
+          />
+        )}
+      </g>
       {number !== null && !official && (
         <text
-          y="11"
+          y="10"
           className="hone-world__number"
           fill={hollow ? "#0b1013" : ink}
-          opacity={sure >= sureEnough ? 1 : 0.65}
         >
           {number}
         </text>
@@ -168,7 +184,6 @@ const Player = memo(function Player({
   k,
   color,
   number,
-  sure,
   kind,
   known,
   chosen,
@@ -217,13 +232,13 @@ const Player = memo(function Player({
           data-wedge
         />
       )}
-      <g opacity={known === "worked" ? 0.7 : 1}>
+      <g>
         <Shirt
           color={color}
           number={number}
-          sure={sure}
           kind={kind}
           hollow={hollow}
+          faded={known === "worked"}
           stripes={stripes}
         />
       </g>
@@ -256,18 +271,22 @@ function Tags({
   sweater,
   stage,
   taken,
+  hard,
 }: {
   tags: Tag[];
   at: Map<number, XY>;
   sweater: number;
   stage: { w: number; h: number };
   taken: Box[];
+  /** Players, nets and what the page covers: a tag is never over these. */
+  hard: Box[];
 }) {
   const used = [...taken];
   return tags.map((tag) => {
     const from = at.get(tag.id);
     if (!from || from[0] < 0 || from[0] > stage.w) return null;
-    const box = place(from, tagSize(tag), sweater, stage, used);
+    const box = place(from, tagSize(tag), sweater, stage, used, hard);
+    if (!box) return null;
     used.push(box);
     return (
       <g
@@ -278,6 +297,7 @@ function Tags({
         data-tag={tag.net ? "net" : tag.unit}
       >
         <rect width={box.w} height={box.h} />
+        {tag.net && <title>{toNet}</title>}
         {tag.net && <path d="M5 6h12v10H5zM9 6v10M13 6v10M5 11h12" />}
         <text x={box.w / 2 + (tag.net ? 9 : 0)} y="16">
           {tag.text}
@@ -300,7 +320,31 @@ export type AboveProps = ViewProps & {
   toggle?(): void;
   /** The stage before it is measured. */
   size?: { w: number; h: number };
+  /** Where the film's picture looks, if it looks anywhere. */
+  lens?(): Lens | null | undefined;
 };
+
+/** The shape of the film's picture. */
+/** Who is not drawn for being cut by an edge: never the chosen, a moved one
+ * or one a line goes to. */
+export function leftOut(
+  { skaters, lanes }: Pick<Scene, "skaters" | "lanes">,
+  cut: (one: Skater) => boolean,
+) {
+  const linked = new Set(lanes.map((lane) => lane.to));
+  return new Set(
+    skaters
+      .filter(
+        (one) => !one.chosen && !one.moved && !linked.has(one.id) && cut(one),
+      )
+      .map((one) => one.id),
+  );
+}
+
+const FILM = 16 / 9;
+const span = (at: number[]) => [Math.min(...at), Math.max(...at)] as const;
+/** Seconds of film the nearer view must hold before it comes back. */
+const CALM = 3;
 
 export function Above(props: AboveProps) {
   const { record, head, now, playing, chosen, moved } = props;
@@ -308,6 +352,9 @@ export function Above(props: AboveProps) {
   const root = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(props.size ?? { w: 800, h: 356 });
   const [camera, setCamera] = useState({ zoom: 1, x: 0, y: 0 });
+  // How much the page's slants cover at the top and bottom, and at the right.
+  const probe = useRef<HTMLDivElement>(null);
+  const [safe, setSafe] = useState({ y: 0, x: 0 });
   const { look, figures, ours, mine } = props;
   const found = useMemo(
     () =>
@@ -328,64 +375,391 @@ export function Above(props: AboveProps) {
 
   const { length, width } = head.rink;
   const { w, h } = size;
+  // After a move the moved player and both ends of every line are to be seen.
+  const measured = !playing && moved.length > 0;
   const fit = Math.min(w / (length + 4), h / (width + 4));
+  // The whole rink, far enough out that a sweater on the boards is whole.
+  const roomy = Math.min(fit, (w - 44) / length, (h - 44 - 2 * safe.y) / width);
   // Close enough to fill the height; never so close that under 45 ft of ice
   // stand high or 60 ft wide.
   const least = Math.max(fit, h / (width + 4));
   const most = Math.max(least, Math.min(h / 45, w / 60));
-  const closeness = (part: Part) =>
-    Math.min(most, Math.max(least, Math.min(w / part.w, h / part.h)));
+  // After a move it goes out further to hold the player and the net, but the
+  // dark above and below the ice stays at most a sixth of the picture.
+  const floor = Math.max(fit, (h * 5) / (6 * width));
+  // Only the whole rink goes further out than that.
+  const closeness = (part: Part & { out?: boolean }) =>
+    Math.min(
+      most,
+      Math.max(
+        part.out ? roomy : measured ? floor : least,
+        Math.min(w / part.w, h / part.h),
+      ),
+    );
+  const narrowest =
+    typeof window !== "undefined" && window.innerWidth >= 700 ? 34 : 32;
+  const sizeAt = (ppf: number) => Math.max(narrowest, 3.9 * ppf);
+  /** Where the view's middle lands for a wish: never far past the boards. */
+  const centre = (
+    want: number,
+    ppf: number,
+    view: number,
+    long: number,
+    /** Pixels of the picture the page covers along this way. */
+    covered = 0,
+  ) => {
+    // How far past the boards the view may go: a sweater's half.
+    const edge = Math.max(2, 22 / ppf);
+    if (covered) {
+      // Somebody at the boards is brought out from under the page's slant.
+      const room =
+        Math.max(0, (long + 2 * edge - view / ppf) / 2) + covered / ppf;
+      return Math.min(long / 2 + room, Math.max(long / 2 - room, want));
+    }
+    return view / ppf >= long + 2 * edge
+      ? long / 2
+      : Math.min(
+          long + edge - view / ppf / 2,
+          Math.max(view / ppf / 2 - edge, want),
+        );
+  };
+  /** A sweater on the screen, the view's middle being at `x`, `y`. */
+  const worn = (x: number, y: number, ppf: number, at: XY) => {
+    const s = sizeAt(ppf);
+    const [px, py] = [w / 2 + (at[0] - x) * ppf, h / 2 + (at[1] - y) * ppf];
+    return { x: px - s / 2, y: py - s * 0.42, w: s, h: s * 0.92 };
+  };
+  /** All of it can be seen, the button in the corner not over it. */
+  const clearly = (box: Box) =>
+    !(box.x < 110 && box.y < safe.y + 44) && seen(box, size, safe);
+  /** Cut by an edge of what is seen: neither wholly in nor wholly out. */
+  const cut = (x: number, y: number, ppf: number, at: XY) => {
+    const box = worn(x, y, ppf, at);
+    const [l, r, t, b] = [box.x, box.x + box.w, box.y, box.y + box.h];
+    // The top and bottom edges rise to the right.
+    const top = safe.y * (1 - Math.max(0, l) / w);
+    const bottom = h - (safe.y * Math.min(w, r)) / w;
+    if (r <= 0 || l >= w - safe.x || b <= top || t >= bottom) return false;
+    return !clearly(box);
+  };
+  /** Moves a wished view a little, so that nobody near an edge is cut. */
+  const nudge = (part: Part, skaters: Skater[]): Part => {
+    const ppf = closeness(part);
+    const cx = centre(part.x, ppf, w, length);
+    const cy = centre(part.y, ppf, h, width);
+    const many = (x: number, y: number) =>
+      skaters.filter((one) => cut(x, y, ppf, [one.x, one.y])).length;
+    let best = { x: cx, y: cy, n: many(cx, cy), far: 0 };
+    if (!best.n) return part;
+    for (let dx = -10; dx <= 10; dx += 2)
+      for (let dy = -6; dy <= 6; dy += 2) {
+        const x = centre(cx + dx, ppf, w, length);
+        const y = centre(cy + dy, ppf, h, width);
+        const n = many(x, y);
+        const far = Math.hypot(x - cx, y - cy);
+        if (n < best.n || (n === best.n && far < best.far))
+          best = { x, y, n, far };
+      }
+    return { ...part, x: best.x, y: best.y };
+  };
 
   // The view goes calmly with the play while it plays, goes there at once when
-  // the film is moved, and holds still otherwise, so nothing walks away under
-  // a finger.
-  const followed = useRef<Part & { now: number }>(undefined);
+  // the film is moved or a player has been, and holds still otherwise, so
+  // nothing walks away under a finger.
+  const followed = useRef<
+    Part & {
+      now: number;
+      moved: Moved[];
+      /** What it was worked out for. */
+      key: string;
+      /** The whole rink: the nearer view cannot hold who it must. */
+      out: boolean;
+      /** Since when it could again. */
+      since?: number;
+    }
+  >(undefined);
+  const holding = useRef(false);
+  const [, setLetGo] = useState(0);
   const had = followed.current;
-  if (!had || playing || had.now !== now) {
-    const want = playPart(found.skaters);
+  // The whole rink rests only where it fits with dark of at most a sixth
+  // above and below; on a taller stage it would be a thin strip.
+  const thin = width * roomy < (h * 5) / 6;
+  // Who has to be in the picture: whoever a line goes to, and whoever the film
+  // shows of those playing. Without the film's own camera, everybody playing.
+  const lens = props.lens?.();
+  const film = lens ? filmView(head, lens, FILM) : null;
+  const sent = new Set(found.lanes.map((lane) => lane.to));
+  const must = new Set([
+    ...sent,
+    ...skating(found.skaters)
+      .filter((one) => {
+        if (!film) return true;
+        const at = project(
+          film,
+          FILM,
+          ofRink([one.x, width - one.y], head.rink, 3),
+        );
+        return !!at && at.every((n) => n >= 0 && n <= 1);
+      })
+      .map((one) => one.id),
+  ]);
+  const key = `${w} ${h} ${safe.x} ${safe.y} ${thin} ${[...must]}`;
+  if (
+    !had ||
+    (!holding.current &&
+      (playing || had.now !== now || had.moved !== moved || had.key !== key))
+  ) {
+    const play = playPart(found.skaters);
+    const last = measured
+      ? found.skaters.find((one) => one.id === moved.at(-1)?.id)
+      : undefined;
+    // The net his distance is to.
+    const net =
+      last &&
+      netOf(
+        head.rink.goals.map(([x, y]): XY => [x, width - y]),
+        [last.x, last.y],
+      );
+    const held = [...reached(found), ...(net ? [net] : [])];
+    const want = play && measured ? widen(play, held) : play;
     if (want) {
-      const step = had ? Math.abs(now - had.now) : 0;
-      const next = had && playing && step < 2 ? ease(had, want, step) : want;
-      // The chosen player never leaves the view.
-      const him = found.skaters.find((one) => one.chosen);
-      const by = closeness(next);
+      const by = closeness(want);
+      const fits = want.w <= w / by + 0.1 && want.h <= h / by + 0.1;
+      let towards: Part = want;
+      if (!fits && last && net) {
+        // Too much to hold: the moved player and his net stay in, and the
+        // view leans from them toward everybody else.
+        const s = sizeAt(by);
+        const side = s / 2 / by;
+        towards = {
+          ...want,
+          x: lean(want.x, [last.x, net[0]], w / by, side, side + safe.x / by),
+          y: lean(
+            want.y,
+            [last.y, net[1]],
+            h / by,
+            side + safe.y / by,
+            side + safe.y / by,
+          ),
+        };
+      }
+      // The view leans far enough to take in all who must be there.
+      const asked = found.skaters.filter((one) => must.has(one.id));
+      if (fits && asked.length) {
+        const s = sizeAt(by);
+        const side = s / 2 / by;
+        towards = {
+          ...towards,
+          x: lean(
+            towards.x,
+            span(asked.map((one) => one.x)),
+            w / by,
+            side,
+            side + safe.x / by,
+          ),
+          y: lean(
+            towards.y,
+            span(asked.map((one) => one.y)),
+            h / by,
+            side + safe.y / by,
+            side + safe.y / by,
+          ),
+        };
+      }
+      let aim = nudge(towards, found.skaters);
+      if (measured && fits) {
+        // Whoever the move brought in is kept clear of the page's edges.
+        const ppf = closeness(aim);
+        const s = sizeAt(ppf);
+        const cx = centre(aim.x, ppf, w, length, safe.x);
+        const cy = centre(aim.y, ppf, h, width, safe.y);
+        const { k, dx, dy } = keep(
+          held.map(([x, y]) => ({
+            x: w / 2 + (x - cx) * ppf - s / 2,
+            y: h / 2 + (y - cy) * ppf - s * 0.42,
+            w: s,
+            h: s * 0.92,
+          })),
+          size,
+          safe,
+        );
+        aim = {
+          x: cx - dx / ppf,
+          y: cy - dy / ppf,
+          w: aim.w / k,
+          h: aim.h / k,
+        };
+      }
+      // The chosen player, or the one just moved, never leaves the view.
+      const him = last ?? found.skaters.find((one) => one.chosen);
       const hold = (at: number, his: number, half: number) =>
         Math.min(his + half, Math.max(his - half, at));
+      const kept = (part: Part): Part => {
+        if (!him) return part;
+        const reach = closeness(part);
+        return {
+          ...part,
+          x: hold(part.x, him.x, Math.max(0, w / reach / 2 - 6)),
+          y: hold(part.y, him.y, Math.max(0, h / reach / 2 - 6)),
+        };
+      };
+      // The nearer view cannot always hold everybody: there the lines alone
+      // may ask for the whole rink.
+      const needed = thin ? asked.filter((one) => sent.has(one.id)) : asked;
+      /** Whether this view holds all who must be there, and every line from
+       * one end to the other. */
+      const holds = (part: Part, set?: Map<number, XY>) => {
+        const ppf = closeness(part);
+        const under = measured ? safe : { x: 0, y: 0 };
+        const x = centre(part.x, ppf, w, length, under.x);
+        const y = centre(part.y, ppf, h, width, under.y);
+        const spots = set ?? apart(found.skaters, sizeAt(ppf) / ppf);
+        return (
+          needed.every((one) =>
+            clearly(worn(x, y, ppf, spots.get(one.id) ?? [one.x, one.y])),
+          ) &&
+          found.lanes.every((lane) =>
+            [lane.from, lane.end].every(([ex, ey]) =>
+              seen(
+                {
+                  x: w / 2 + (ex - x) * ppf - 2,
+                  y: h / 2 + (ey - y) * ppf - 2,
+                  w: 4,
+                  h: 4,
+                },
+                size,
+                safe,
+              ),
+            ),
+          )
+        );
+      };
+      /** The same view, gone to where as many as fit are in it: the lines
+       * first, then the film's skaters, then everybody playing, then as near
+       * as can be to `from`. */
+      const fitted = (part: Part, [fx, fy]: XY): Part => {
+        const ppf = closeness(part);
+        const under = measured ? safe : { x: 0, y: 0 };
+        const spots = apart(found.skaters, sizeAt(ppf) / ppf);
+        const bx = centre(fx, ppf, w, length, under.x);
+        const by = centre(fy, ppf, h, width, under.y);
+        const playing = found.skaters.filter((o) => o.look.kind !== "official");
+        let best = part;
+        let most: number[] = [];
+        // The boards stop the view: many wishes land on one and the same spot.
+        const tried = new Set<string>();
+        for (let dx = -100; dx <= 100; dx += 2)
+          for (let dy = -40; dy <= 40; dy += 2) {
+            const next = kept({ ...part, x: bx + dx, y: by + dy });
+            const x = centre(next.x, ppf, w, length, under.x);
+            const y = centre(next.y, ppf, h, width, under.y);
+            if (tried.has(`${x} ${y}`)) continue;
+            tried.add(`${x} ${y}`);
+            const inside = (all: Skater[]) =>
+              all.filter((one) =>
+                clearly(worn(x, y, ppf, spots.get(one.id) ?? [one.x, one.y])),
+              ).length;
+            const lines = Number(!found.lanes.length || holds(next, spots));
+            // Worse on the lines: nothing else can make up for it.
+            if (lines < (most[0] ?? 0)) continue;
+            const score = [
+              lines,
+              inside(asked),
+              inside(playing),
+              -Math.hypot(x - bx, y - by),
+            ];
+            const first = score.findIndex((n, i) => n !== most[i]);
+            if (
+              first >= 0 &&
+              (score[first] ?? 0) > (most[first] ?? -Infinity)
+            ) {
+              best = next;
+              most = score;
+            }
+          }
+        return best;
+      };
+      if (thin) {
+        // At rest it looks where the film does.
+        const on = film && !measured ? onIce(film, head.rink) : undefined;
+        aim = fitted(aim, on ? [on[0], width - on[1]] : [aim.x, aim.y]);
+      }
+      const lost = !holds(kept(aim));
+      const step = had ? Math.abs(now - had.now) : 0;
+      const going = !!had && playing && step < 2;
+      // Playing, the view does not come back the moment it can.
+      const since = going && had.out && !lost ? (had.since ?? now) : undefined;
+      const out = lost || (since !== undefined && now - since < CALM);
+      if (out)
+        aim = { x: length / 2, y: width / 2, w: w / roomy, h: h / roomy };
+      const eased = going ? ease(had, { ...aim }, step) : aim;
+      // On its way back in, it is still allowed to be that far out.
+      const next = {
+        ...eased,
+        out: out || (going && had.out && w / eased.w < least),
+      };
       followed.current = {
-        ...next,
+        ...(next.out ? next : { ...next, ...kept(next) }),
         now,
-        ...(him && {
-          x: hold(next.x, him.x, Math.max(0, w / by / 2 - 6)),
-          y: hold(next.y, him.y, Math.max(0, h / by / 2 - 6)),
-        }),
+        moved,
+        key,
+        ...(since !== undefined && { since }),
       };
     }
   }
-  const part = followed.current ?? { x: length / 2, y: width / 2, w: 0, h: 0 };
+  const part = followed.current ?? {
+    x: length / 2,
+    y: width / 2,
+    w: 0,
+    h: 0,
+    out: false,
+  };
   const whole = camera.zoom < 1;
   const ppf = whole
-    ? fit
-    : Math.min(most * 4, Math.max(fit, closeness(part) * camera.zoom));
-  const narrowest =
-    typeof window !== "undefined" && window.innerWidth >= 700 ? 34 : 32;
-  const sweater = Math.max(narrowest, 3.9 * ppf);
-  const centre = (want: number, view: number, long: number) =>
-    view >= long + 4
-      ? long / 2
-      : Math.min(long + 2 - view / 2, Math.max(view / 2 - 2, want));
-  const cx = centre(part.x + camera.x, w / ppf, length);
-  const cy = centre(part.y + camera.y, h / ppf, width);
+    ? roomy
+    : Math.min(
+        most * 4,
+        Math.max(part.out ? roomy : fit, closeness(part) * camera.zoom),
+      );
+  const sweater = sizeAt(ppf);
+  const under = measured && !whole && !part.out ? safe : { x: 0, y: 0 };
+  const cx = centre(part.x + camera.x, ppf, w, length, under.x);
+  const cy = centre(part.y + camera.y, ppf, h, width, under.y);
   const [ox, oy] = [w / 2 - cx * ppf, h / 2 - cy * ppf];
   const screen = (x: number, y: number): XY => [ox + x * ppf, oy + y * ppf];
+
+  // The film's camera is read after it has drawn: looked for once more.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new moment is looked at again, though nothing here reads it.
+  useEffect(() => {
+    const later = setTimeout(() => setLetGo((was) => was + 1), 400);
+    return () => clearTimeout(later);
+  }, [now, playing]);
 
   // Where the sweaters are drawn and taken: apart, so every number reads.
   const shown = apart(found.skaters, sweater / ppf);
   const spot = (one: Skater): XY => shown.get(one.id) ?? [one.x, one.y];
 
+  // Nobody is shown half: one still cut by an edge is left out. Never the
+  // chosen or a moved one.
+  const linked = new Set(found.lanes.map((lane) => lane.to));
+  const left = whole
+    ? new Set<number>()
+    : leftOut(found, (one) => cut(cx, cy, ppf, spot(one)));
+
   // Everything the handlers need, as it is now.
   const live = useRef({ props, found, ppf, screen, sweater, cx, cy, spot });
   live.current = { props, found, ppf, screen, sweater, cx, cy, spot };
 
+  /** Lets the view go to what is now to be seen. */
+  const reframe = () =>
+    setCamera((was) => (was.zoom < 1 ? was : { zoom: 1, x: 0, y: 0 }));
+  /** A finger has left the ice: after a drag the view widens. */
+  const letGo = () => {
+    if (!holding.current) return;
+    holding.current = false;
+    reframe();
+    setLetGo((was) => was + 1);
+  };
   const put = ({ rink }: SentHead, id: number, x: number, y: number) =>
     live.current.props.move({
       id,
@@ -415,6 +789,7 @@ export function Above(props: AboveProps) {
         const { found, ppf, props, spot } = live.current;
         const him = found.skaters.find((one) => one.id === id);
         if (!him || props.playing) return;
+        holding.current = true;
         if (taken.current?.id !== id) {
           // Taken where he is drawn, so he does not jump under the finger.
           const [x, y] = spot(him);
@@ -461,7 +836,14 @@ export function Above(props: AboveProps) {
     if (!element) return;
     const watch = new ResizeObserver(([entry]) => {
       const box = entry?.contentRect;
-      if (box?.width && box.height) setSize({ w: box.width, h: box.height });
+      if (!box?.width || !box.height) return;
+      setSize({ w: box.width, h: box.height });
+      const mark = probe.current;
+      if (mark)
+        setSafe({
+          y: mark.offsetTop,
+          x: element.clientWidth - mark.offsetLeft,
+        });
     });
     watch.observe(element);
     return () => watch.disconnect();
@@ -504,16 +886,32 @@ export function Above(props: AboveProps) {
   }, [say, line, gap]);
 
   const k = sweater / ppf / units;
-  const at = new Map(
-    found.skaters.map((one) => [one.id, screen(...spot(one))]),
-  );
-  const boxes = [...at.values()].map(([x, y]) => ({
+  const there = found.skaters.filter((one) => !left.has(one.id));
+  const at = new Map(there.map((one) => [one.id, screen(...spot(one))]));
+  const players = [...at.values()].map(([x, y]) => ({
     x: x - sweater / 2,
-    y: y - sweater * 0.4,
+    y: y - sweater * 0.42,
     w: sweater,
-    h: sweater * 0.8,
+    h: sweater * 0.92,
   }));
-  if (found.hidden) boxes.push({ x: w - 110, y: 0, w: 110, h: 44 });
+  const nets = head.rink.goals.map(([gx, gy]) => {
+    const [x, y] = screen(gx, width - gy);
+    return { x: x - 4.5 * ppf, y: y - 4 * ppf, w: 9 * ppf, h: 8 * ppf };
+  });
+  // The button is offered once somebody has zoomed, slid or moved; until then
+  // it is there for the keyboard alone. None where it would do nothing.
+  const offers = !(part.out && camera.zoom === 1);
+  const touched =
+    camera.zoom !== 1 || !!camera.x || !!camera.y || moved.length > 0;
+  // The slants, the button and the count.
+  const covered = [
+    { x: 0, y: 0, w, h: safe.y },
+    { x: 0, y: h - safe.y, w, h: safe.y },
+    { x: w - safe.x, y: 0, w: safe.x, h },
+    ...(offers && touched ? [{ x: 0, y: safe.y, w: 124, h: 44 }] : []),
+    ...(found.hidden ? [{ x: w - 110, y: safe.y, w: 110, h: 44 }] : []),
+  ];
+  const boxes: Box[] = [];
   // Tags keep off the outlines and the lines too.
   for (const ghost of found.ghosts) {
     const [x, y] = screen(ghost.x, ghost.y);
@@ -538,9 +936,7 @@ export function Above(props: AboveProps) {
   }
   // Who is lower on the ice lies on top; the chosen over all. Drawn and taken
   // in this order.
-  const order = [...found.skaters].sort(
-    (a, b) => +a.chosen - +b.chosen || a.y - b.y,
-  );
+  const order = [...there].sort((a, b) => +a.chosen - +b.chosen || a.y - b.y);
   const lastMoved = found.skaters.find((one) => one.id === moved.at(-1)?.id);
 
   return (
@@ -548,6 +944,8 @@ export function Above(props: AboveProps) {
       ref={root}
       aria-label="The rink from above"
       className="hone-world"
+      // Where the focus goes when there is no player to hand it to.
+      tabIndex={-1}
       data-paused={!playing}
       onPointerDown={(event) => {
         if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -562,8 +960,14 @@ export function Above(props: AboveProps) {
         );
       }}
       onPointerMove={(event) => hand.move(event.pointerId, ...local(event))}
-      onPointerUp={(event) => hand.up(event.pointerId)}
-      onPointerCancel={(event) => hand.cancel(event.pointerId)}
+      onPointerUp={(event) => {
+        hand.up(event.pointerId);
+        letGo();
+      }}
+      onPointerCancel={(event) => {
+        hand.cancel(event.pointerId);
+        letGo();
+      }}
     >
       {/* Said by the buttons and the status below, not by the drawing. */}
       <svg aria-hidden="true">
@@ -661,8 +1065,9 @@ export function Above(props: AboveProps) {
           tags={found.tags}
           at={at}
           sweater={sweater}
-          stage={size}
+          stage={{ w: w - safe.x, h }}
           taken={boxes}
+          hard={[...players, ...nets, ...covered]}
         />
       </svg>
       {!!found.hidden && (
@@ -670,10 +1075,10 @@ export function Above(props: AboveProps) {
       )}
       {!playing &&
         // Listed by player so the tab order holds; stacked as drawn.
-        found.skaters.map((one) => {
+        there.map((one) => {
           const [x, y] = screen(...spot(one));
           const gone = x < -22 || x > w + 22 || y < -22 || y > h + 22;
-          if (gone) return null;
+          if (gone && !linked.has(one.id)) return null;
           const speed = found.tags.find(
             (tag) => tag.id === one.id && tag.unit === "mph",
           );
@@ -697,28 +1102,34 @@ export function Above(props: AboveProps) {
                 event.preventDefault();
                 const [fx, fy] = spot(one);
                 put(head, one.id, fx + by[0], fy + by[1]);
-                // The view goes along, so he keeps his button and the focus.
-                const [nx, ny] = screen(fx + by[0], fy + by[1]);
-                const dx = Math.min(w - 22, Math.max(22, nx)) - nx;
-                const dy = Math.min(h - 22, Math.max(22, ny)) - ny;
-                if (dx || dy) slide(dx, dy);
+                // The view widens to him, so he keeps his button and the focus.
+                reframe();
               }}
             />
           );
         })}
+      <div ref={probe} className="hone-world__safe" />
       <p className="hone-world__said" role="status">
         {said(found, ours, lastMoved)}
       </p>
-      <button
-        type="button"
-        className="hone-world__all"
-        // Its own press: the ice under it is not taken.
-        onPointerDown={(event) => event.stopPropagation()}
-        onPointerUp={(event) => event.stopPropagation()}
-        onClick={() => setCamera({ zoom: whole ? 1 : 0.5, x: 0, y: 0 })}
-      >
-        {whole ? "Follow play" : "Whole rink"}
-      </button>
+      {offers && (
+        <button
+          type="button"
+          className="hone-world__all"
+          data-quiet={!touched || undefined}
+          // Its own press: the ice under it is not taken.
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}
+          onClick={() => setCamera({ zoom: whole ? 1 : 0.5, x: 0, y: 0 })}
+        >
+          {whole ? (
+            <Minimize2 size={14} aria-hidden />
+          ) : (
+            <Maximize2 size={14} aria-hidden />
+          )}
+          {whole ? "Follow play" : "Whole rink"}
+        </button>
+      )}
     </section>
   );
 }

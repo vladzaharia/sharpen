@@ -268,7 +268,7 @@ async function readUpTo(
     }
     chunks.push(value);
   }
-  return new Blob(chunks).arrayBuffer();
+  return new Blob(chunks as Uint8Array<ArrayBuffer>[]).arrayBuffer();
 }
 
 const options = {

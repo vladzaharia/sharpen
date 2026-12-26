@@ -222,7 +222,7 @@ export function Composer({
 
   return (
     <Task
-      title="Announcement"
+      title={adding ? "Announce" : "Announcement"}
       className="rally-announcement-form__task"
       busy={busy}
       onClose={onClose}
@@ -235,7 +235,7 @@ export function Composer({
             variant="primary"
             disabled={busy || removed || Boolean(changed)}
           >
-            {adding ? "Post" : "Save"}
+            {adding ? "Announce" : "Save"}
           </Button>
           {onRemove && change.action === "announcement-edit" && !again && (
             <Button

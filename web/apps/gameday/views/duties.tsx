@@ -1,10 +1,11 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import {
+  Ban,
   CalendarDays,
   ListOrdered,
   MessageSquare,
+  PartyPopper,
   Plus,
-  TriangleAlert,
   Undo2,
   Users,
 } from "lucide-react";
@@ -129,9 +130,11 @@ export default function Duties({ team, guild }: ViewProps) {
     games[0];
   if (!game)
     return (
-      <Page paint="steel">
+      <Page paint="steel" full>
         <Poster lines={["No games"]} />
+        <NoCrates />
         <GameDay team={team.id} guild={guild} />
+        <TeamSide team={team.id} guild={guild} />
       </Page>
     );
   return (
@@ -192,7 +195,7 @@ function Page({
 function Blank({
   count = 4,
   failed,
-  words = "Couldn’t load duties.",
+  words = "Couldn’t load duties",
   retry,
 }: {
   count?: number;
@@ -220,6 +223,54 @@ function Blank({
         ))}
       </div>
     </>
+  );
+}
+
+/** The slats of a page that has nothing to give out. */
+const NoCrates = () => (
+  <div className="rally-duties__crates" aria-hidden>
+    {["beer", "pucks", "water", "scorekeeper"].map((none) => (
+      <span className="rally-duties__crate" data-state="none" key={none}>
+        <i />
+        {dutySign(none)}
+      </span>
+    ))}
+  </div>
+);
+
+const TEAM_PAGES = [
+  { view: "events", name: "Team events", Sign: PartyPopper },
+  { view: "discipline", name: "Suspensions", Sign: Ban },
+] as const;
+
+/** Beside a page without duties: what else there is of the team. */
+function TeamSide({ team, guild }: { team: string; guild: string }) {
+  const search = useSearch({ strict: false });
+  if (useFrame().pane === null) return null;
+  return (
+    <Touches of="duties team" title="Team" paint="black">
+      <Group name="Team">
+        <RowList label="Team" cells={{ lead: true, last: true }}>
+          {TEAM_PAGES.map(({ view, name, Sign }) => (
+            <ListRow
+              key={view}
+              item={view}
+              lead={<Sign aria-hidden />}
+              name={name}
+              open={
+                <Link
+                  to="/apps/gameday/team/$view"
+                  params={{ view }}
+                  search={scopedSearch(search, guild, { team })}
+                >
+                  {null}
+                </Link>
+              }
+            />
+          ))}
+        </RowList>
+      </Group>
+    </Touches>
   );
 }
 
@@ -298,15 +349,9 @@ function Band({
     return (
       <Page paint="steel" full>
         <Poster lines={["No duties", "on this team"]} />
-        <div className="rally-duties__crates" aria-hidden>
-          {["beer", "pucks", "water", "scorekeeper"].map((none) => (
-            <span className="rally-duties__crate" data-state="none" key={none}>
-              <i />
-              {dutySign(none)}
-            </span>
-          ))}
-        </div>
+        <NoCrates />
         <GameDay team={home.team.id} guild={guild} />
+        <TeamSide team={home.team.id} guild={guild} />
       </Page>
     );
 
@@ -340,6 +385,7 @@ function Band({
         duties.some((row) => row.holder === personId) ||
         had(personId) >= had(up.personId),
     );
+  const listed = games.length > 1 || season.length > 0;
   const team = <Turns turns={turns} people={people} />;
   const sent: typeof choose = async (row, to) => {
     const words = await choose(row, to);
@@ -352,22 +398,24 @@ function Band({
         paint={none || open.length ? "accent" : "snow"}
         opened={line}
         below={
-          <div className="rally-duties__below">
-            {(games.length > 1 || season.length > 0) && (
-              <SeasonTable
-                home={home}
-                guild={guild}
-                games={games}
-                season={season}
-                on={game.id}
-                now={now}
-                columns={duties.map((row) => row.duty)}
-                give={give}
-                show={show}
-              />
-            )}
-            {!beside && team}
-          </div>
+          (listed || !beside) && (
+            <div className="rally-duties__below">
+              {listed && (
+                <SeasonTable
+                  home={home}
+                  guild={guild}
+                  games={games}
+                  season={season}
+                  on={game.id}
+                  now={now}
+                  columns={duties.map((row) => row.duty)}
+                  give={give}
+                  show={show}
+                />
+              )}
+              {!beside && team}
+            </div>
+          )
         }
       >
         {first && (
@@ -548,7 +596,8 @@ function Turns({
   people: { id: string; mark?: "captain" | "alternate" | null }[];
 }) {
   if (!turns.length) return null;
-  const most = Math.max(...turns.map((one) => one.turns));
+  // Before the first duty of the season everybody still has an empty mark.
+  const most = Math.max(1, ...turns.map((one) => one.turns));
   return (
     <Group name="Turns" fact="fewest first">
       <RowList

@@ -186,7 +186,7 @@ export async function run(h, size) {
     await shot(t, "contact-own");
     await t.page.goBack();
     sheet = await reach(t, "Ned");
-    await sheet.getByRole("button", { name: "Add number" }).waitFor();
+    await sheet.getByText("No number").waitFor();
     assert.equal(await sheet.getByText(/@(kimmy|alex)/).count(), 0);
     await t.context.close();
   }
@@ -205,7 +205,7 @@ export async function run(h, size) {
     await t.page.goto(url("/team/players"));
     const sheet = await reach(t, "Alex");
     await sheet.getByText("@alex", { exact: true }).waitFor();
-    await sheet.getByRole("button", { name: "Add number" }).waitFor();
+    await sheet.getByText("No number").waitFor();
     const found = await buttons(sheet);
     assert.equal(found.Call.enabled, false);
     assert.equal(found.Text.enabled, false);
@@ -265,7 +265,7 @@ export async function run(h, size) {
     });
     await t.page.goto(url("/team/players"));
     const sheet = await reach(t, "Ned");
-    await sheet.getByRole("button", { name: "Add number" }).click();
+    await sheet.getByRole("button", { name: "Edit" }).click();
     await sheet
       .getByText("Their Captains, Alternates and managers see it.")
       .waitFor();

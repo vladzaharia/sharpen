@@ -32,6 +32,7 @@ import {
   lineOf,
   OneBlock,
   Queue,
+  rollCallBy,
   ShutBlock,
   Unsent,
   Ways,
@@ -289,7 +290,7 @@ export function RollMarks({
         {locked ? (
           <button type="button" className="rally-day__rest" onClick={list}>
             <span>
-              Confirmed{game.rollCall.by ? ` by ${game.rollCall.by}` : ""}
+              {rollCallBy(game.rollCall.by)}
               {game.rollCall.at && (
                 <>
                   {", "}
@@ -318,7 +319,7 @@ export function RollMarks({
             {receipt.action}
           </output>
         )}
-        <Unsent count={waiting} />
+        <Unsent count={waiting} online={props.online} />
       </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears the focus of the sweaters inside. */}
       <div
@@ -365,7 +366,7 @@ export function RollMarks({
               className="rally-roll__main"
               onClick={() => setChanging(true)}
             >
-              Change
+              Change roll call
             </Button>
           ) : (
             <>
@@ -392,7 +393,7 @@ export function RollMarks({
 
 /** Everybody by name, for whoever is easier found in a list. */
 export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
-  const { game } = props;
+  const { game, online } = props;
   const { lineup, others, ids, statusOf, marks, missing, confirmed } = roll;
   const search = useSearch({ strict: false });
   const update = usePageChange();
@@ -427,7 +428,9 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
         : state?.state === "held"
           ? "Couldn’t save"
           : state?.queued
-            ? "To send"
+            ? online
+              ? "Sending"
+              : "Waits for a signal"
             : status && saved?.by && saved.byId !== game.viewer.discordId
               ? `Marked by ${saved.by}`
               : null;
@@ -482,7 +485,9 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
         <Chips
           label="Show"
           single
-          options={FILTERS.map(([value, label]) => ({
+          options={FILTERS.filter(
+            ([value]) => value === "all" || value === filter || count(value),
+          ).map(([value, label]) => ({
             value,
             label,
             count: count(value),
@@ -533,8 +538,8 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
       )}
       {confirm && missing.length > 0 && !confirmed && (
         <ConfirmDialog
-          title={`Mark ${plural(missing.length, "no-show")}`}
-          confirm="Confirm no-show"
+          title={`Mark ${plural(missing.length, "no-show")}?`}
+          confirm={missing.length === 1 ? "Mark no-show" : "Mark no-shows"}
           tone="danger"
           onClose={() => setConfirm(false)}
           onConfirm={() => {

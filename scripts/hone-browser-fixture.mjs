@@ -788,7 +788,7 @@ export async function mockHone(
       myNumber: 85,
       myColor: 14,
       startsAt: now - 10800,
-      seconds: 3600,
+      seconds: 3000,
     });
     data.replays?.push({
       id: "game-10000000-0000-4000-8000-000000000007",

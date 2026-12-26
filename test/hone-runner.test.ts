@@ -143,7 +143,7 @@ const request = (level: RunRequest["level"] = "own"): RunRequest => ({
           home: "Test home",
           away: "Test away",
           startsAt,
-          minutes: 60,
+          minutes: 50,
         },
       }),
   assignment: {
@@ -188,7 +188,7 @@ beforeEach(async () => {
     sql.exec(
       "UPDATE games SET home=0,starts_at=?,ends_at=?",
       startsAt,
-      startsAt + 3600,
+      startsAt + 3000,
     );
     sql.exec(
       "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES (?,1,1)",
@@ -272,6 +272,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     checkpoint: undefined as unknown,
     status: { state: "empty", protocol: 3 } as Record<string, unknown>,
     loseAck: false,
+    // The Workshop takes the call, and its reply never arrives.
     broken: undefined as ((update: Update) => boolean) | undefined,
     postStatus: 202,
     unavailable: false,
@@ -334,6 +335,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
         host.loseAck = false;
         throw new Error("Lost receipt acknowledgement");
       }
+      if (host.broken?.(update)) throw new Error("Network connection lost.");
       return reply;
     },
   }));
@@ -546,7 +548,7 @@ describe("Hone+ runner", () => {
         archiveFirst: true,
         windowSeconds: processingWindow(h.quote) / 1000,
         startsAt,
-        endsAt: startsAt + 3600,
+        endsAt: startsAt + 3000,
         expectedSide: "away",
         numbers: [{ number: 18, goalie: false }],
         jerseyColors: colors,
@@ -556,7 +558,7 @@ describe("Hone+ runner", () => {
         ],
         downloads: 0,
         footageMinutes: 2,
-        screenWindows: 450,
+        screenWindows: 375,
         profile: "detailed",
         maxClips: h.quote.clips,
         upgrade: false,
@@ -1229,15 +1231,15 @@ describe("Hone+ receipts and private media", () => {
         level: "medium",
         windowSeconds: processingWindow(h.quote) / 1000,
         startsAt,
-        endsAt: startsAt + 3600,
+        endsAt: startsAt + 3000,
         expectedSide: "away",
         numbers: [],
         jerseyColors: colors,
         feeds: [{ angle: "rink", offset: 0, seconds: 60 }],
         recording,
         downloads: 2,
-        footageMinutes: 61,
-        screenWindows: 450,
+        footageMinutes: 51,
+        screenWindows: 375,
         profile: "balanced",
         maxClips: h.quote.clips,
         upgrade: false,
@@ -1364,7 +1366,7 @@ describe("Hone+ receipts and private media", () => {
         level: "deep",
         windowSeconds: processingWindow(deep.quote) / 1000,
         startsAt,
-        endsAt: startsAt + 3600,
+        endsAt: startsAt + 3000,
         expectedSide: "away",
         numbers: [],
         jerseyColors: colors,
@@ -1445,7 +1447,7 @@ function manifest(mapped: boolean, count = 9): ReplayManifest {
   // A gap in the source and a fractional last segment must not change the game clock.
   return {
     version: 1,
-    seconds: 3600,
+    seconds: 3000,
     lens: mapped ? [-1, 20, 0.7] : undefined,
     parts: Array.from({ length: count }, (_, i) => ({
       start: 15 * i + (i >= 4 ? 5 : 0),
@@ -1547,10 +1549,10 @@ describe("Hone+ analysis allowances", () => {
           jobId: "quick",
           fixtureId: "quick",
           level: "quick",
-          minutes: 60,
+          minutes: 50,
           feeds: 1,
           downloads: 2,
-          screenWindows: 450,
+          screenWindows: 375,
         },
         now,
       ),
@@ -1580,7 +1582,7 @@ describe("Hone+ analysis allowances", () => {
     await launch(h);
     expect(h.posts()[0]).toMatchObject({
       maxClips: 384,
-      openaiMicros: routingCost(450, "detailed") + 384 * pairCost,
+      openaiMicros: routingCost(375, "detailed") + 384 * pairCost,
     });
     h.host.status = complete();
     await h.step();
@@ -1623,19 +1625,19 @@ describe("Hone+ analysis allowances", () => {
         });
       const h = await setup(req);
       const wide = profile === "balanced" ? 1_500 : 15_000;
-      const screen = 113 * (15_000 + wide);
+      const screen = 94 * (15_000 + wide);
       const openaiMicros = screen + clips * pairCost;
       expect(h.quote).toMatchObject({
         clips,
         profile,
         openaiMicros,
-        screenWindows: 450,
+        screenWindows: 375,
       });
       const ledger = await billing(h);
       expect(ledger.request).toMatchObject({
         profile,
         rankedClips: clips,
-        screenWindows: 450,
+        screenWindows: 375,
         gamesRemaining: 1,
       });
       expect(ledger.held).toEqual(h.quote);
@@ -1658,16 +1660,16 @@ describe("Hone+ analysis allowances", () => {
           kind,
           level,
           profile,
-          screenWindows: 450,
+          screenWindows: 375,
           maxClips: clips,
           openaiMicros,
           windowSeconds: processingWindow(h.quote) / 1000,
         },
       ]);
       const result = complete(clips);
-      // Space seven-second cuts nine seconds apart, all on the same game clock.
+      // Space seven-second cuts 7.5 seconds apart, all on the same game clock.
       for (const [i, clip] of result.clips.entries()) {
-        const at = 10 + i * 9;
+        const at = 10 + i * 7.5;
         Object.assign(clip, { at, start: at - 3, end: at + 4 });
         for (const read of clip.reads) {
           read.at = at;
@@ -1680,15 +1682,15 @@ describe("Hone+ analysis allowances", () => {
         }
       }
       Object.assign(result.coverage, {
-        intervals: [{ start: 0, end: 3600 }],
-        seconds: 3600,
-        sampledFrames: 18_000,
+        intervals: [{ start: 0, end: 3000 }],
+        seconds: 3000,
+        sampledFrames: 15_000,
       });
       Object.assign(result.screening, {
-        windows: 450,
-        frames: 3600,
+        windows: 375,
+        frames: 3000,
         openaiMicros: screen,
-        wideMicros: 113 * wide,
+        wideMicros: 94 * wide,
       });
       h.host.status = {
         ...result,
@@ -2428,9 +2430,9 @@ describe("Hone+ timeline screening", () => {
       } else {
         result.coverage.intervals = [
           { start: 0, end: 176 },
-          { start: 3596, end: 3600 },
+          { start: 2996, end: 3000 },
         ];
-        Object.assign(cut, { start: 3596, at: 3599, end: 3600.000001 });
+        Object.assign(cut, { start: 2996, at: 2999, end: 3000.000001 });
         for (const read of cut.reads) read.at = cut.at;
         result.screening.reviewedSeconds = 11.000001;
       }
@@ -2924,6 +2926,303 @@ describe("Hone+ timeline screening", () => {
   );
 });
 
+describe("One failed call to the Workshop", () => {
+  function breakCalls(h: Harness, action: Update["action"], times = 1) {
+    let left = times;
+    h.host.broken = (update) => update.action === action && left-- > 0;
+    const before = h.updates.length;
+    return () => h.updates.slice(before).filter((u) => u.action === action);
+  }
+
+  async function waits(h: Harness, ms = 5000) {
+    const { alarm, run } = await h.snapshot();
+    expect(run).not.toHaveProperty("receipt");
+    expect(alarm).toBe(Date.now() + ms);
+  }
+
+  // The coordinator does what is asked, and its first reply never arrives.
+  function breakCoordinator(h: Harness, method: "authorize" | "release") {
+    type Stub = ReturnType<Env["HONE_COORDINATOR"]["getByName"]>;
+    const asked: unknown[][] = [];
+    function lost<T>(name: string, args: unknown[], answer: T) {
+      if (name === method && asked.push(args) === 1)
+        throw new Error("Network connection lost.");
+      return answer;
+    }
+    // A stub belongs to the object that asked for it, so each is made there.
+    const real = () => (env as Env).HONE_COORDINATOR.getByName("installation");
+    h.host.coordinator = {
+      getByName: () => ({
+        enter: (...args: Parameters<Stub["enter"]>) => real().enter(...args),
+        authorize: async (...args: Parameters<Stub["authorize"]>) =>
+          lost("authorize", args, await real().authorize(...args)),
+        release: async (...args: Parameters<Stub["release"]>) =>
+          lost("release", args, await real().release(...args)),
+      }),
+    } as unknown as Env["HONE_COORDINATOR"];
+    return asked;
+  }
+
+  async function charged(h: Harness, openaiMicros: number) {
+    expect(await balance()).toMatchObject({
+      heldMicros: 0,
+      spentMicros:
+        h.quote.processingMicros +
+        h.quote.attemptMicros +
+        h.quote.recordingMicros +
+        openaiMicros,
+      spent: { openaiMicros, downloads: h.quote.downloads },
+    });
+  }
+
+  it("charges a finished review once when the reply to its cost is lost", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    const result = complete();
+    h.host.status = result;
+    const metered = breakCalls(h, "meter");
+    await h.step();
+    await waits(h);
+    await h.step();
+    // The Workshop had recorded the first one: the same usage, sent twice.
+    expect(metered()).toEqual([metered()[0], metered()[0]]);
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await charged(h, result.openaiMicros);
+    await closed(h);
+  });
+
+  it.each([
+    ["while the recording is copied", "running"],
+    ["before a finished review is saved", "complete"],
+  ] as const)("keeps a review when a check %s fails", async (_, phase) => {
+    const h = await setup();
+    await launch(h);
+    const result = complete();
+    if (phase === "complete") {
+      await stageMaster(h, manifest(false, 2));
+      offerReplay(h, manifest(true, 2), result);
+    } else
+      h.host.status = {
+        state: "running",
+        downloads: h.quote.downloads,
+        master: manifest(false, 2),
+      };
+    breakCalls(h, "check");
+    await h.step();
+    await waits(h);
+    await h.step();
+    if (phase === "running") {
+      expect((await h.snapshot()).run).toMatchObject({
+        master: { published: true },
+      });
+      offerReplay(h, manifest(true, 2), result);
+      await h.step();
+    }
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await charged(h, result.openaiMicros);
+    await closed(h);
+  });
+
+  it.each(["meter", "check"] as const)(
+    "keeps a failed review's recording when its %s call fails",
+    async (action) => {
+      const h = await setup();
+      await launch(h);
+      await stageMaster(h, manifest(false, 2));
+      offerReplay(h, manifest(true, 2), failedReview());
+      const asked = breakCalls(h, action);
+      await h.step();
+      await waits(h);
+      await h.step();
+      expect(asked().length).toBeGreaterThan(1);
+      expect(await h.job()).toMatchObject({
+        state: "failed",
+        replayOnly: true,
+      });
+      await charged(h, failedReview().openaiMicros);
+      await closed(h);
+    },
+  );
+
+  it("keeps the recording when the cost of an unconfirmed review is not taken", async () => {
+    const h = await setup();
+    await launch(h);
+    await stageMaster(h, manifest(false, 2));
+    offerReplay(h, manifest(true, 2), failedReview(true));
+    breakCalls(h, "meter");
+    await h.step();
+    await waits(h);
+    await h.step();
+    expect(await h.job()).toMatchObject({
+      state: "uncertain",
+      replayOnly: true,
+    });
+    await closed(h);
+  });
+
+  it("goes on when the note of a finished download is not taken", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = { state: "running", downloads: h.quote.downloads };
+    breakCalls(h, "meter");
+    await h.step();
+    await waits(h);
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({
+      recorded: h.quote.downloads,
+    });
+  });
+
+  it("asks again before it answers the recorder", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = {
+      state: "recording",
+      key: "ticket1",
+      venue: "11",
+      surface: "22",
+      view: "pano",
+      blocks: [startsAt, startsAt + 1800],
+    };
+    breakCalls(h, "check");
+    await h.step();
+    await waits(h);
+    expect(h.posts()).toHaveLength(1);
+    await h.step();
+    expect(h.posts().at(-1)).toEqual({ key: "ticket1", allow: true });
+  });
+
+  it.each(["budget", "cancelled", "forgotten"])(
+    "ends at once on a refusal (%s)",
+    async (reason) => {
+      const { h } = await launchedUpload(request("medium"));
+      await db((sql) => {
+        sql.exec(
+          reason === "budget"
+            ? "UPDATE hone_budget_jobs SET actual=held,completed=0,settled_at=1 WHERE job_id=?"
+            : reason === "cancelled"
+              ? "UPDATE hone_jobs SET state='cancelled' WHERE id=?"
+              : "DELETE FROM hone_jobs WHERE id=?",
+          h.ticket.id,
+        );
+      });
+      h.host.status = complete();
+      const before = h.updates.length;
+      await h.step();
+      expect(h.updates.slice(before).map((u) => u.action)).toEqual([
+        "meter",
+        "failed",
+      ]);
+      expect((await h.snapshot()).closed).toBe(true);
+    },
+  );
+
+  it("holds the money once the job's time is up", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    const metered = breakCalls(h, "meter", Number.POSITIVE_INFINITY);
+    for (const ms of [5000, 10000, 20000]) {
+      await h.step();
+      await waits(h, ms);
+      vi.setSystemTime(Date.now() + ms);
+    }
+    expect(metered()).toHaveLength(3);
+    const { run } = await h.snapshot();
+    vi.setSystemTime((run as { deadline: number }).deadline);
+    await h.step();
+    expect(metered()).toHaveLength(3);
+    expect(await h.job()).toMatchObject({
+      state: "uncertain",
+      heldMicros: h.quote.totalMicros,
+    });
+    await closed(h);
+  });
+
+  it("asks the coordinator again before it answers the recorder", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = {
+      state: "recording",
+      key: "ticket1",
+      venue: "11",
+      surface: "22",
+      view: "pano",
+      blocks: [startsAt, startsAt + 1800],
+    };
+    const asked = breakCoordinator(h, "authorize");
+    await h.step();
+    await waits(h);
+    expect(h.posts()).toHaveLength(1);
+    await h.step();
+    expect(asked).toEqual([asked[0], asked[0]]);
+    expect(h.posts().at(-1)).toEqual({ key: "ticket1", allow: true });
+  });
+
+  it("tells the coordinator of a finished download again", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = { state: "running", downloads: h.quote.downloads };
+    const asked = breakCoordinator(h, "release");
+    await h.step();
+    await waits(h);
+    await h.step();
+    expect(asked).toEqual([asked[0], asked[0]]);
+    expect((await h.snapshot()).run).toMatchObject({
+      recorded: h.quote.downloads,
+    });
+  });
+
+  it("waits longer each time in a row, across evictions", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    breakCalls(h, "meter", 5);
+    for (const ms of [5000, 10000, 20000, 30000, 30000]) {
+      await h.step();
+      await waits(h, ms);
+      await evictDurableObject(h.stub);
+      vi.setSystemTime(Date.now() + ms);
+    }
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete" });
+  });
+
+  it("starts the waits over after an answer", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = { state: "running", downloads: h.quote.downloads };
+    breakCalls(h, "meter", 2);
+    await h.step();
+    await h.step();
+    await waits(h, 10000);
+    await h.step();
+    expect((await h.snapshot()).run).not.toHaveProperty("unanswered");
+  });
+
+  it("never waits past the job's time", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    breakCalls(h, "meter");
+    const { run } = await h.snapshot();
+    const { deadline } = run as { deadline: number };
+    vi.setSystemTime(deadline - 3000);
+    await h.step();
+    expect((await h.snapshot()).alarm).toBe(deadline);
+  });
+
+  it("asks again when the check before the review fails", async () => {
+    const h = await setup();
+    breakCalls(h, "check");
+    await h.start();
+    await h.step();
+    await h.step();
+    await waits(h);
+    expect(h.posts()).toHaveLength(0);
+    expect((await balance()).spentMicros).toBe(0);
+    await h.step();
+    expect(h.posts()).toHaveLength(1);
+    expect(await h.job()).not.toMatchObject({ state: "failed" });
+  });
+});
+
 describe("Early team recording", () => {
   it.each(["invalid read", "missing provider debit"])(
     "rolls back rejected observations but keeps verified team film across a lost receipt (%s)",
@@ -3049,7 +3348,7 @@ describe("Early team recording", () => {
       fullGame: true,
       replayOnly: true,
       prefix: ownPrefix(h),
-      seconds: 3600,
+      seconds: 3000,
       expected: { parts: 2, mapped: true },
     });
     const ledger = () =>
@@ -3169,14 +3468,14 @@ describe("Early team recording", () => {
         replayOnly: true,
         prefix,
         expected,
-        seconds: 3600,
+        seconds: 3000,
       });
       expect(await locateGame(h)).toEqual({
         fullGame: true,
         replayOnly: true,
         prefix,
         expected,
-        seconds: 3600,
+        seconds: 3000,
       });
       expect(await h.job()).toMatchObject({
         replayOnly: true,
@@ -3271,7 +3570,7 @@ describe("Early team recording", () => {
         keep
           ? {
               prefix,
-              seconds: 3600,
+              seconds: 3000,
               fullGame: true,
               replayOnly: true,
               master: true,
@@ -3339,7 +3638,7 @@ describe("Early team recording", () => {
       archiveFirst: true,
       windowSeconds: processingWindow(h.quote) / 1000,
       startsAt,
-      endsAt: startsAt + 3600,
+      endsAt: startsAt + 3000,
       recording,
     });
     const master = await stageMaster(h);
@@ -3385,7 +3684,7 @@ describe("Early team recording", () => {
     expect(await locateGame(h, skater)).toEqual({
       fullGame: true,
       prefix,
-      seconds: 3600,
+      seconds: 3000,
       expected: { parts: 9, mapped: true },
     });
     expect(await h.job()).toMatchObject({
@@ -3493,7 +3792,7 @@ describe("Early team recording", () => {
           id: `game-${h.ticket.id}`,
           game: "private-game",
           startsAt,
-          seconds: 3600,
+          seconds: 3000,
         },
       ]);
       expect(await locateGame(h, { ...actor, admin: true })).toBeUndefined();
@@ -3979,28 +4278,28 @@ describe("Hone+ replay transfer", () => {
     ["medium", -10, -7, -4, -7],
     ["medium", -8, 1, 3, -7],
     ["medium", -0.25, 0, 2, -0.01],
-    ["medium", 3598, 3600, 3600, 3600],
-    ["medium", 3598, 3599, 3608, 3607],
-    ["medium", 3604, 3607, 3610, 3607],
+    ["medium", 2998, 3000, 3000, 3000],
+    ["medium", 2998, 2999, 3008, 3007],
+    ["medium", 3004, 3007, 3010, 3007],
     ["own", -8, 1, 3, -7],
-    ["own", 3598, 3600, 3600, 3600],
+    ["own", 2998, 3000, 3000, 3000],
   ] as const)(
     "does not grant neighboring footage on %s for an off-clock cut [%s, %s, %s] with a read at %s",
     async (level, start, at, end, observed) => {
       // A legacy report can discard an out-of-game cut individually. A
       // screened report can still have a read exactly at the final buzzer.
-      const outside = start < 0 || end > 3600;
+      const outside = start < 0 || end > 3000;
       const req = request(level);
       const h = outside ? await legacyReservation(req) : await setup(req);
       if (!outside) await launch(h);
-      // The cut [3598, 3600) is wholly inside [3590, 3600).
+      // The cut [2998, 3000) is wholly inside [2990, 3000).
       const screened = outside ? undefined : complete(2);
       if (screened) screened.screening.reviewedSeconds = 10;
       const result = screened ?? legacyReport(2);
       const [off, live] = result.clips;
       if (!off || !live) throw new Error("Missing reviews");
       const late = start > 0;
-      if (late) result.coverage.intervals = [{ start: 3420, end: 3600 }];
+      if (late) result.coverage.intervals = [{ start: 2820, end: 3000 }];
       // The stronger off-clock decision must not displace a valid nearby
       // decision or gain access to its retained movie.
       Object.assign(off, { start, at, end, score: 100 });
@@ -4008,7 +4307,7 @@ describe("Hone+ replay transfer", () => {
       Object.assign(
         live,
         late
-          ? { start: 3590, at: 3599.5, end: 3600 }
+          ? { start: 2990, at: 2999.5, end: 3000 }
           : { start: 0, at: 0, end: 10 },
       );
       for (const read of live.reads) read.at = live.at;
@@ -4016,8 +4315,8 @@ describe("Hone+ replay transfer", () => {
         h,
         {
           version: 1,
-          seconds: 3600,
-          parts: [{ start: late ? 3585 : 0, seconds: 15 }],
+          seconds: 3000,
+          parts: [{ start: late ? 2985 : 0, seconds: 15 }],
         },
         result,
       );
@@ -4043,13 +4342,13 @@ describe("Hone+ replay transfer", () => {
       if (level === "own")
         expect(grant).toEqual({
           prefix: ownPrefix(h),
-          seconds: 3600,
+          seconds: 3000,
           expected: { parts: 1, mapped: false },
         });
       else
         expect(grant).toMatchObject({
           required: { start: live.start, end: live.end },
-          window: late ? { start: 3530, end: 3600 } : { start: 0, end: 70 },
+          window: late ? { start: 2930, end: 3000 } : { start: 0, end: 70 },
         });
       expect(
         h.traffic.filter((t) => t.path.startsWith("/clip/")).map((t) => t.path),
@@ -4424,9 +4723,7 @@ describe("Hone+ replay transfer", () => {
         let checks = 0;
         h.host.broken = (u) =>
           u.action === "check" && !!u.delivery && ++checks === failing;
-        // The first is made again later; the second is left to the alarm.
-        if (failing === 1) await h.step();
-        else await expect(h.step()).rejects.toThrow("Workshop unavailable");
+        await h.step();
         expect((await h.job())?.state).toBe("running");
         expect((await h.snapshot()).alarm).not.toBeNull();
         await h.step();
@@ -4550,11 +4847,11 @@ describe("Hone+ replay transfer", () => {
       else expect(h.posts()[0]).not.toHaveProperty("archiveFirst");
       const replay: ReplayManifest = {
         version: 1,
-        seconds: 3600,
+        seconds: 3000,
         lens: [-1, 20, 0.7],
         parts: [
           { start: 0, seconds: 20 },
-          { start: 3580, seconds: 20 },
+          { start: 2980, seconds: 20 },
         ],
       };
       const report = { ...complete(), clips: [], highlights: [shot] };
@@ -4565,7 +4862,7 @@ describe("Hone+ replay transfer", () => {
       if (kind === "scrimmage") {
         await checkHighlightAccess(await locateGame(h, skater), [shot]);
         expect(listings).toMatchObject([
-          { game: req.gameId, kind: "scrimmage", startsAt, seconds: 3600 },
+          { game: req.gameId, kind: "scrimmage", startsAt, seconds: 3000 },
         ]);
         expect(await (await film.get(`${prefix}index.json`))?.json()).toEqual(
           replay,
@@ -4596,7 +4893,7 @@ describe("Hone+ replay transfer", () => {
       offerReplay(h, replay, report);
       expect(h.posts()[0]).toMatchObject({
         startsAt,
-        endsAt: startsAt + 3600,
+        endsAt: startsAt + 3000,
         downloads: 0,
       });
       for (const next of [4, 8]) {
@@ -4662,14 +4959,14 @@ describe("Hone+ replay transfer", () => {
       expect(listing).toMatchObject({
         game: req.gameId,
         startsAt,
-        seconds: 3600,
+        seconds: 3000,
       });
       const locate = () =>
         db((sql) => replayLocation(sql, player, listing.id, () => undefined));
       expect(await locate()).toEqual({
         fullGame: true,
         prefix,
-        seconds: 3600,
+        seconds: 3000,
         expected: stored,
       });
       await checkHighlightAccess(await locate(), []);
@@ -4820,7 +5117,7 @@ describe("Hone+ replay transfer", () => {
       else read.confidence = 0.79;
       offerReplay(
         h,
-        { version: 1, seconds: 3600, parts: [{ start: 0, seconds: 15 }] },
+        { version: 1, seconds: 3000, parts: [{ start: 0, seconds: 15 }] },
         result,
       );
       await h.step();
@@ -4864,7 +5161,7 @@ describe("Hone+ replay transfer", () => {
         h,
         {
           version: 1,
-          seconds: 3600,
+          seconds: 3000,
           parts: [
             { start: 0, seconds: 15 },
             { start, seconds },
@@ -4897,7 +5194,7 @@ describe("Hone+ replay transfer", () => {
     await launch(h);
     const replay: ReplayManifest = {
       version: 1,
-      seconds: 3600,
+      seconds: 3000,
       parts: [
         { start: 0, seconds: 15 },
         { start: 57, seconds: 17 },
@@ -4968,7 +5265,7 @@ describe("Hone+ replay transfer", () => {
       for (const read of duplicate.reads) read.at = duplicate.at;
       const replay: ReplayManifest = {
         version: 1,
-        seconds: 3600,
+        seconds: 3000,
         lens: [0, 20, 0],
         parts: [
           { start: 45, seconds: 12 },
@@ -5093,7 +5390,7 @@ describe("Hone+ processing costs", () => {
       if (change === "shortened within the same bin after eviction") {
         await restartBeforeDispatch(h);
         expect((await h.snapshot()).run).toMatchObject({
-          job: { quote: { screenWindows: 450 } },
+          job: { quote: { screenWindows: 375 } },
         });
       }
       if (change === "team disabled") await disable();
@@ -5445,7 +5742,7 @@ describe("Recording balance and media delivery", () => {
       const origin = Date.now();
       const window = processingWindow(h.quote);
       // Two thirds of the fixture's compute allowance at 62 µUSD/s, less 60s.
-      expect(window).toBe(7_762_000);
+      expect(window).toBe(6_687_000);
       expect(await gate().enter(blocker, true, origin + 6 * 3600000)).toBe(
         true,
       );
@@ -5512,7 +5809,7 @@ describe("Recording balance and media delivery", () => {
           windowSeconds: window / 1000 - 13,
           archiveFirst: true,
           startsAt,
-          endsAt: startsAt + 3600,
+          endsAt: startsAt + 3000,
         });
         h.host.status = complete();
         await h.step();
@@ -5633,7 +5930,7 @@ describe("Recording balance and media delivery", () => {
             fullGame: true,
             ...(phase === "failed" && { replayOnly: true }),
             prefix: ownPrefix(h),
-            seconds: 3600,
+            seconds: 3000,
             expected: { parts: 2, mapped: true },
           });
           await checkHighlightAccess(
@@ -5683,7 +5980,7 @@ describe("Recording balance and media delivery", () => {
           guildId,
           teamId,
           startsAt: 1800,
-          endsAt: 3600,
+          endsAt: 3000,
           request: { recording: { view: "auto" } },
           quote: { downloads: 1 },
         } as unknown as Dispatch,
@@ -6461,7 +6758,7 @@ describe("Open ice runner", () => {
       requestable: true,
       venue: "Kraken Community Iceplex",
       surface: "Rink 2",
-      startsAt: iceNow - (practice ? 6300 : 17100),
+      startsAt: iceNow - (practice ? 5700 : 16200),
       endsAt: iceNow - (practice ? 2700 : 13200),
     });
     const id = crypto.randomUUID();
@@ -6590,7 +6887,7 @@ describe("Open ice runner", () => {
         view: "pano",
         blocks: Array.from(
           { length: downloads },
-          (_, i) => event.startsAt + 1800 * i,
+          (_, i) => event.startsAt - (event.startsAt % 1800) + 1800 * i,
         ),
       };
       await h.step();

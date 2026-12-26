@@ -94,16 +94,6 @@
   .hone-practice .hp-fields .button[aria-expanded="true"] > svg {
     transform: rotate(180deg);
   }
-  .hone-practice .hp-steps {
-    display: grid;
-    gap: var(--space-sm);
-    margin: 0;
-    padding-inline-start: 1.5rem;
-  }
-  .hone-practice .hp-steps > li::marker {
-    font-weight: var(--weight-strong);
-    color: var(--accent);
-  }
   .hone-practice .hp-meta {
     display: block;
     color: var(--muted);
@@ -165,9 +155,6 @@
     }
     .hone-away .hp-heading h1 {
       font-size: var(--text-xl);
-    }
-    .hone-away .hp-stage > .hone-lesson {
-      grid-row: 1;
     }
   }
   @container practice (inline-size < 24rem) {

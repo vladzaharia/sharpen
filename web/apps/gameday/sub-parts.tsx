@@ -1,5 +1,6 @@
 import {
   ASKING_EVERYONE,
+  askBy,
   askingWho,
   SUB_ASK_GONE,
   SUB_DISCARD,
@@ -48,7 +49,7 @@ export function askWindow(
   const left =
     minutes <= 60
       ? `${minutes} minute${minutes === 1 ? "" : "s"} left to ask`
-      : `Ask until ${until}`;
+      : askBy(until);
   return {
     stops,
     step,

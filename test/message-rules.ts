@@ -43,6 +43,10 @@ const PROPER = new Set([
   // The rink of the seed that has a guide.
   "Marta",
   "Iceplex",
+  // What the drawing's question asks about and the places it offers.
+  "Wed's",
+  "Grill",
+  "Dunlop's",
   "Discord",
   "Stick",
   "Puck",
@@ -85,6 +89,9 @@ const PROPER = new Set([
   "Ice",
   // The one name for sharpening without a reservation, as WALK_IN in src/copy.ts.
   "Walk-in",
+  // The league players Which one are you? offers in the unit tests.
+  "Doe",
+  "Rowan",
 ]);
 /** Values a test supplies as data: names of people, teams, rinks and servers. */
 const DATA = [
@@ -141,6 +148,8 @@ const DATA = [
     "g",
   ),
   /\b(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day(?:'s)?/g,
+  // And the short form a heading uses, "on Wed's lines".
+  /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)'s/g,
 ];
 /** The product's own exceptions to the maps, by the words on the button. */
 const byWords = (table: typeof LINK) =>
@@ -376,6 +385,8 @@ export function messageViolations(message: unknown): string[] {
     } else if (typeof control.url === "string") {
       if (
         !drawnAs(DRAWN_LINKS, label, emoji) &&
+        // A link that does what a press does elsewhere wears that action's sign.
+        !drawnAs(DRAWN_PRESSES, label, emoji) &&
         !sameEmoji(emoji, componentEmoji(linkEmoji(control.url)))
       )
         found.push(`emoji not from the link map: ${label}`);

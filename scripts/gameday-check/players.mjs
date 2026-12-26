@@ -98,7 +98,9 @@ export async function run(h, size) {
   const named = (name) =>
     t.page.getByRole("heading", { level: 2, name: new RegExp(`^${name}`) });
   await named("Lee").waitFor();
-  await t.page.locator(".badge", { hasText: "Suspended" }).waitFor();
+  await t.page
+    .locator(".rally-roster__tag", { hasText: "Suspended" })
+    .waitFor();
   await t.page.getByText("Defense", { exact: true }).first().waitFor();
   for (const word of ["L1", /\d{3}.\d{4}/])
     assert.equal(await t.page.getByText(word).count(), 0, `page shows ${word}`);

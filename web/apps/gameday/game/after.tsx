@@ -1,24 +1,19 @@
 import { Link } from "@tanstack/react-router";
 import { Trophy } from "lucide-react";
 import { type CSSProperties, useId } from "react";
-import {
-  Group,
-  ListRow,
-  Plate,
-  RowList,
-  Sweater,
-} from "../../../../packages/ui/src";
+import { Group, Sweater } from "../../../../packages/ui/src";
 import { Cloth } from "../../../../packages/ui/src/sweater";
 import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../../packages/ui/src/wear";
 import { goalieLine, skaterLine } from "../../../brand/game-figures";
 import { Badge } from "../../../ui";
-import { assistWords, isTimed, periodWords } from "../../player/game/goals";
 import { useRollRows } from "../attendance";
 import { useTabLink } from "../bench";
 import type { ScreenProps } from "../frame";
+import { countedRows } from "../night-goals";
 import { effectiveMvp, MARK_BADGE, MARK_WORDS, type Mark } from "../ops";
 import { placeWords, type Spot } from "./places";
+import { ScoreBoard, Scorers } from "./scorers";
 
 /** Small figures in a row, each under its word. */
 export function Figures({
@@ -61,49 +56,50 @@ export function NightBody({
   const spot = mvp && places.find(({ personId }) => personId === mvp.id);
   const line = game.myLine;
   const goals = game.goalRows ?? [];
-  const timed = isTimed(goals);
+  const { result } = game;
+  const score =
+    result && result.goalsFor !== null && result.goalsAgainst !== null
+      ? { home: result.goalsFor, away: result.goalsAgainst }
+      : null;
+  const rows = countedRows(game, score, result?.decidedIn).map((row, at) => ({
+    ...row,
+    mine: goals[at]?.mine,
+  }));
   const missing =
     game.nightGoals?.from === "night" &&
     goals.length < (game.result?.goalsFor ?? 0);
   return (
     <div className="rally-game__night">
-      {mvp && (
-        <div className="rally-game__mvp">
-          <Sweater
-            side="back"
-            number={mvp.number ?? ""}
-            name={mvp.name}
-            colors={game.team?.jerseyColors?.home}
-          />
-          <p>
-            <span>
-              <Trophy aria-hidden /> MVP
-            </span>
-            <strong>{mvp.name}</strong>
-            {spot && <small>{placeWords(spot.slot)}</small>}
-          </p>
+      {(score || mvp) && (
+        <div className="rally-game__final">
+          {score && <ScoreBoard props={props} score={score} />}
+          {mvp && (
+            <div className="rally-game__mvp">
+              <Sweater
+                side="back"
+                number={mvp.number ?? ""}
+                name={mvp.name}
+                colors={game.team?.jerseyColors?.home}
+              />
+              <p>
+                <span>
+                  <Trophy aria-hidden /> MVP
+                </span>
+                <strong>{mvp.name}</strong>
+                {spot && <small>{placeWords(spot.slot)}</small>}
+              </p>
+            </div>
+          )}
         </div>
       )}
       <div className="rally-game__told">
         {goals.length > 0 && (
           <Group name="Our goals" fact={missing ? undefined : goals.length}>
-            <RowList label="Our goals" cells={{ lead: true, fact: timed }}>
-              {goals.map((goal, at) => (
-                <ListRow
-                  // biome-ignore lint/suspicious/noArrayIndexKey: two goals can read the same
-                  key={at}
-                  lead={<Plate number={goal.numeral ?? null} me={goal.mine} />}
-                  name={goal.scorer}
-                  meta={assistWords(goal.assists) || undefined}
-                  fact={
-                    timed &&
-                    [periodWords(goal), goal.time?.replace(/^0(?=\d:)/, "")]
-                      .filter(Boolean)
-                      .join(" ")
-                  }
-                />
-              ))}
-            </RowList>
+            <Scorers
+              label="Our goals"
+              rows={rows}
+              colors={game.team?.jerseyColors?.home}
+            />
           </Group>
         )}
         {line && (

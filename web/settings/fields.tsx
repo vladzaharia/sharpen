@@ -38,6 +38,8 @@ import { DiscordSetting, discordValue } from "./controls";
 /** What a control needs besides its own value. */
 export type FieldEnv = {
   channels: Choice[];
+  /** Forum channels, offered where game posts go. */
+  forums?: Choice[];
   roles: Choice[];
   /** The server's message defaults, while Teams is on. */
   messages: GameSettings | null;

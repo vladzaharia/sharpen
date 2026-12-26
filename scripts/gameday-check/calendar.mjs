@@ -20,7 +20,13 @@ const strip = (line) => line.locator(".ui-strip__press").first();
 const ready = (page) =>
   page.locator(".calendar-schedule [data-job]").first().waitFor();
 const action = (line, name) => line.getByRole("link", { name, exact: true });
-const change = (line) => line.getByRole("button", { name: /^Change game/ });
+const change = (line) => line.getByRole("button", { name: /^Edit game/ });
+
+/** Presses a line in the More menu of an open plan. */
+async function more(page, line, name) {
+  await button(line, "More").click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
 
 /** Opens the line of a plan where it stands. One that the address names is open already. */
 async function openPlan(page, key) {
@@ -267,11 +273,11 @@ export async function run(h, size) {
     await setTextScale(page, null);
     await openPlan(page, "event-e1");
   }
-  await gathering.getByRole("link", { name: "After Northshore" }).click();
+  await more(page, gathering, "After Northshore");
   await page.locator(".rally-game").waitFor();
   assert.equal(params(page).origin, "schedule");
   await page.goBack();
-  await gathering.locator("a:focus").waitFor();
+  await gathering.locator("button:focus", { hasText: "More" }).waitFor();
   await openPlan(page, "ice-drop-in-2026-12-11");
   assert.equal(await button(pick, "Skater").isDisabled(), true);
   await button(pick, "Goalie").click();
@@ -369,7 +375,7 @@ export async function run(h, size) {
   await action(game, "Roll call").waitFor();
   await noOverflow(t, "Game overview");
   await shot(t, "calendar-overview");
-  await action(game, "Rink guide").click();
+  await more(page, game, "Rink guide");
   await h.planMark(page, "r1");
   assert.deepEqual(params(page), { ...open, side: "rink/kirkland/1" });
   await page.getByText("Screens", { exact: true }).waitFor();
@@ -389,7 +395,7 @@ export async function run(h, size) {
     )
     .waitFor();
   await page.goBack();
-  await action(game, "Rink guide").waitFor();
+  await button(game, "More").waitFor();
   assert.deepEqual(params(page), open);
   const venue = game.locator(".rink-place-link");
   await venue.focus();
@@ -539,7 +545,7 @@ async function pendingChanges(h) {
   const edit = Promise.withResolvers();
   server.action = () => edit.promise;
   await change(await openPlan(page, "game-g1")).click();
-  const form = page.getByRole("dialog", { name: "Change", exact: true });
+  const form = page.getByRole("dialog", { name: "Edit game", exact: true });
   await form.getByLabel("Date").fill("2027-01-11");
   const changed = await t.written(() => button(form, "Save").click());
   assert.equal(changed.gameId, "g1");
@@ -584,7 +590,7 @@ async function pendingChanges(h) {
         },
       });
     };
-    const plan = await openPlan(page, "game-g1");
+    await openPlan(page, "game-g1");
     const opened = page.url();
     await action(await openBeside(page), "Game details").click();
     await button(page, "Details").click();
@@ -653,13 +659,6 @@ async function actions(h) {
     fixture.startsAt = at(next, "18:30");
     fixture.endsAt = at(next, "19:45");
   };
-  const sync = [];
-  await page.route(`${h.origin}/api/gameday/bench/league**`, (route) => {
-    sync.push(route.request().postDataJSON());
-    return route.fulfill({
-      json: { saved: true, changed: true, current: { syncedAt: server.now } },
-    });
-  });
   await page.goto(
     `${h.url("/team/calendar")}&team=t1&day=${day}&view=month&mode=mine`,
   );
@@ -673,14 +672,6 @@ async function actions(h) {
   await nudge.click();
   // An open line covers the head, so Add is used from the days.
   await closePlan(page, "game-g1");
-  await add.click();
-  const synced = page.waitForResponse(`${h.origin}/api/gameday/bench/league**`);
-  await button(sheet, "Sync now").click();
-  await synced;
-  assert.deepEqual(
-    sync.map(({ action, team }) => [action, team]),
-    [["sync-now", "t1"]],
-  );
   await add.click();
   await sheet.getByRole("radio", { name: "Event" }).check();
   assert.equal(
@@ -706,17 +697,19 @@ async function actions(h) {
   await page.waitForURL((u) => u.searchParams.get("day") === day);
   await ready(page);
   await openPlan(page, "event-e1");
-  await row(page, "event-e1")
-    .getByText(/, new time/)
-    .waitFor();
+  await button(row(page, "event-e1"), "More").click();
+  const related = page.getByRole("menuitem", { name: /, new time/ });
+  await related.waitFor();
+  await page.keyboard.press("Escape");
+  await related.waitFor({ state: "detached" });
   assert.equal(await game.count(), 0);
   await closePlan(page, "event-e1");
   await button(page, "Next month").click();
   await openPlan(page, "game-g1");
-  await game.getByRole("button", { name: /^Cancel game/ }).click();
+  await more(page, game, "Cancel game");
   await page
-    .getByRole("dialog", { name: "Cancel it?" })
-    .getByRole("button", { name: "Cancel it" })
+    .getByRole("dialog", { name: "Cancel this game?" })
+    .getByRole("button", { name: "Cancel game" })
     .click();
   await game.getByText("Cancelled").first().waitFor();
   await openPlan(page, "game-g1");
@@ -754,7 +747,6 @@ async function actions(h) {
     await sheet.getByRole("radio", { name: "Game", exact: true }).isDisabled(),
     true,
   );
-  assert.equal(await button(sheet, "Sync now").isDisabled(), true);
   assert.equal(
     await sheet.getByRole("button", { name: "Add event" }).isDisabled(),
     false,

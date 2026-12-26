@@ -5,7 +5,8 @@
     width: 100%;
     height: 100%;
     min-height: 16rem;
-    overflow: hidden;
+    /* A button past the edge must not scroll the picture when focused. */
+    overflow: clip;
     isolation: isolate;
     background: var(--black);
     touch-action: pan-y;
@@ -24,7 +25,7 @@
     font-stretch: 82%;
   }
   .hone-world__number {
-    font-size: 24px;
+    font-size: 27px;
     text-anchor: middle;
   }
   .hone-world__teal {
@@ -112,6 +113,9 @@
     fill: var(--black);
   }
   .hone-world__all {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     position: absolute;
     top: 8px;
     left: 8px;
@@ -127,6 +131,15 @@
     box-shadow: none;
     cursor: pointer;
     z-index: 100;
+  }
+  /* Not yet asked for: out of sight until the keyboard reaches it. */
+  .hone-world__all[data-quiet]:not(:focus-visible) {
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .hone-world__all:focus-visible {
     outline: 3px solid var(--hone);
@@ -160,12 +173,23 @@
     touch-action: none;
     cursor: grab;
   }
+  .hone-world:focus-visible {
+    outline: 3px solid var(--hone);
+    outline-offset: -3px;
+  }
   .hone-world__grab:active {
     cursor: grabbing;
   }
   .hone-world__grab:focus-visible {
     outline: 3px solid var(--black);
     box-shadow: 0 0 0 6px var(--hone);
+  }
+  .hone-world__safe {
+    position: absolute;
+    top: var(--safe-y, 0);
+    right: var(--safe-x, 0);
+    visibility: hidden;
+    pointer-events: none;
   }
   .hone-world__said {
     position: absolute;

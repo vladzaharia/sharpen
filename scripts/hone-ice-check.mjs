@@ -30,7 +30,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     credits: 15,
     payer: staff ? "team" : "player",
     clips: 12,
-    minutes: 60,
+    minutes: 50,
     duplicate: false,
   };
   /** @type {string[]} */

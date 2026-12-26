@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
-import { Failure } from "../../../packages/ui/src";
+import { Failure, Group } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { LEADERS_EMPTY } from "../../../src/copy";
 import { recordOf } from "../../apps/calendar/record";
@@ -214,7 +214,14 @@ export function NextPane({
           {children}
         </ComingGames>
       ) : (
-        read.error && <Failure error={read.error} retry={read.retry} />
+        read.error && (
+          // The way to the calendar stays when the games cannot be read.
+          <div className="calendar-results__pane">
+            <Group name="Next" action={action}>
+              <Failure error={read.error} retry={read.retry} />
+            </Group>
+          </div>
+        )
       )}
     </Touches>
   );

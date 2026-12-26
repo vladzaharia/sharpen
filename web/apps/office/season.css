@@ -212,9 +212,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
-    & > .search-field {
-      max-inline-size: 420px;
-    }
   }
   .office-season__lanes--years {
     --name: 14.375rem;
@@ -289,7 +286,8 @@
     .office-season__page .ui-band__field:has(.office-season__do[data-step]) {
       flex-wrap: wrap;
       & > .ui-climb {
-        flex: 1 1 calc(100% - 4rem);
+        /* The sign and the way back before it. */
+        flex: 1 1 calc(100% - 7.5rem);
       }
       & > .ui-band__action {
         margin-inline-start: auto;

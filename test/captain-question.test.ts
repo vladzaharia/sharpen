@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import { type AlertRow, alertMessage } from "../src/team/alerts";
 import { runGameMerged } from "../src/team/league/game-merged";
+import { listed, movedGame } from "./scenes/01-moved";
 import { Bench } from "./scenes/bench";
 import { answers, club, crests, game, positions, TEAM } from "./scenes/club";
 
@@ -75,6 +76,39 @@ describe("a goalie drops out", () => {
       sql.exec("SELECT state FROM sub_asks").toArray(),
     );
     expect(asks).toEqual([{ state: "asking" }]);
+  });
+});
+
+describe("two can't make a moved game", () => {
+  it("takes two yeses, and the third reads that it is settled", async () => {
+    const made = new Bench();
+    bench = made;
+    await made.hold();
+    await listed(made);
+    made.at("2026-12-10T18:00");
+    await movedGame(made);
+    await made.alarm();
+    await made.press("Ask all 3", "Dolo");
+    await made.alarm();
+    expect(JSON.stringify(made.out)).toContain("The first two yeses play");
+    const state = () =>
+      made.inServer((_, sql) => ({
+        ask: sql.exec("SELECT state FROM sub_asks").one().state,
+        people: sql
+          .exec("SELECT person_id, state FROM sub_ask_people ORDER BY seq")
+          .toArray()
+          .map((row) => `${row.person_id} ${row.state}`),
+      }));
+    await made.press("I'm in", "Braden");
+    expect((await state()).ask).toBe("asking");
+    await made.press("I'm in", "Wu");
+    expect(await state()).toEqual({
+      ask: "filled",
+      people: ["Braden accepted", "Wu accepted", "Reed taken"],
+    });
+    await made.press("I'm in", "Reed");
+    expect(JSON.stringify(made.out.at(-1))).toMatch(/taken|filled/i);
+    expect((await state()).people).toContain("Reed taken");
   });
 });
 
