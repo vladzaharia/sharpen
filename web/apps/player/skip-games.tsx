@@ -80,7 +80,7 @@ export function SkipGames({
       },
       { waitForRead: true, inlineFailure: true },
     );
-    if (outcome.kind === "failed") {
+    if (!outcome.ok && outcome.kind === "failed") {
       setAsking(null);
       setFailed(outcome.message);
     }

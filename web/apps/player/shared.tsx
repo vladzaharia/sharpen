@@ -1325,7 +1325,7 @@ export function ReserveLayer({
           },
           { inlineFailure: true },
         );
-        if (outcome.kind === "failed") setFailed(outcome.message);
+        if (!outcome.ok && outcome.kind === "failed") setFailed(outcome.message);
         if (!outcome.ok) return;
         // Older replay receipts predate the slot timestamp. Never substitute
         // the session start for a confirmed arrival.
