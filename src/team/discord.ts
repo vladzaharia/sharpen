@@ -292,6 +292,48 @@ const gameNow = (sql: SqlStorage, teamId: string) =>
     )
     .toArray()[0];
 
+/** Which of the teams they write for: a button each, or a paged list when
+ * more than four fill a row. */
+function whichTeam(
+  context: TeamContext,
+  teams: ReturnType<typeof written>,
+  action: "manage" | "own-game",
+) {
+  // 25 to a page of the list.
+  const pages = Math.ceil(teams.length / 25);
+  const at = Math.min(Math.max(0, Number(context.target.arg) || 0), pages - 1);
+  return view({
+    body: [
+      text(
+        action === "manage" ? "### Which team?" : "### Add a game or practice",
+      ),
+      teams.length > 4
+        ? pick(
+            `tm:me:-:${action}`,
+            "Pick a team",
+            teams
+              .slice(at * 25, at * 25 + 25)
+              .map((one) => ({ label: one.name, value: one.id })),
+          )
+        : row(
+            teams.map((one) =>
+              press(
+                "open",
+                action === "manage"
+                  ? `tm:me:${one.id}:manage`
+                  : `tm:game:${one.id}:add`,
+                { label: one.name, look: "plain" },
+              ),
+            ) as unknown as Parameters<typeof row>[0],
+          ),
+      ...(at < pages - 1
+        ? [row([press("older", `tm:me:-:${action}:${at + 1}`)])]
+        : []),
+    ],
+    ways: under(context, "everything"),
+  });
+}
+
 /** Manage: the pages of the game a team they write for is at; the teams first for more than one. */
 const manage: TeamHandler = (context) => {
   const { core, actor, target } = context;
@@ -299,39 +341,8 @@ const manage: TeamHandler = (context) => {
   const picked = context.i.data?.values?.[0] ?? subjectOf(context);
   const team =
     teams.length === 1 ? teams[0] : teams.find((one) => one.id === picked);
-  if (!team) {
-    // Four names fit a row. More of them take a list, 25 to a page.
-    const pages = Math.ceil(teams.length / 25);
-    const at = Math.min(Math.max(0, Number(target.arg) || 0), pages - 1);
-    return privateMessage(
-      view({
-        body: [
-          text("### Which team?"),
-          teams.length > 4
-            ? pick(
-                "tm:me:-:manage",
-                "Pick a team",
-                teams
-                  .slice(at * 25, at * 25 + 25)
-                  .map((one) => ({ label: one.name, value: one.id })),
-              )
-            : row(
-                teams.map((one) =>
-                  press("open", `tm:me:${one.id}:manage`, {
-                    label: one.name,
-                    look: "plain",
-                  }),
-                ) as unknown as Parameters<typeof row>[0],
-              ),
-          ...(at < pages - 1
-            ? [row([press("older", `tm:me:-:manage:${at + 1}`)])]
-            : []),
-        ],
-        ways: under(context, "everything"),
-      }),
-      context.i,
-    );
-  }
+  if (!team)
+    return privateMessage(whichTeam(context, teams, "manage"), context.i);
   const game = gameNow(core.storage.sql, team.id);
   const open = MANAGE_HANDLERS.manage;
   if (game && open)
@@ -369,29 +380,15 @@ function forOthers(context: TeamContext) {
 /** Add a game or practice: the form at once for one team, the teams first for more. */
 const ownGame: TeamHandler = (context) => {
   const teams = written(context.core, context.actor);
-  const [only, ...more] = teams;
-  if (only && !more.length)
-    return openAdd({
-      ...context,
-      target: { ...context.target, subject: only.id },
-    });
-  return answerTo(
-    context,
-    view({
-      body: [
-        text("### Add a game or practice"),
-        row(
-          teams.slice(0, 4).map((team) =>
-            press("open", `tm:game:${team.id}:add`, {
-              label: team.name,
-              look: "plain",
-            }),
-          ) as unknown as Parameters<typeof row>[0],
-        ),
-      ],
-      ways: under(context, "everything"),
-    }),
-  );
+  const picked = context.i.data?.values?.[0];
+  const team =
+    teams.length === 1 ? teams[0] : teams.find((one) => one.id === picked);
+  return team
+    ? openAdd({
+        ...context,
+        target: { ...context.target, subject: team.id },
+      })
+    : answerTo(context, whichTeam(context, teams, "own-game"));
 };
 
 const teamPlayers: TeamHandler = (context) =>
