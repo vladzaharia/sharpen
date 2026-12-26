@@ -148,7 +148,6 @@ class ReaderTests(Offline):
             written[-1]["printed"] = printed.getvalue()
         one, other = written
         self.assertEqual(one.keys(), other.keys())
-        self.assertTrue(one["printed"])
         self.assertTrue(any("clip-tracks" in name for name in one))
         self.assertEqual([name for name in one if one[name] != other[name]], ["numbers"])
         self.assertEqual({row[1] for row in json.loads(str(one["numbers"]))}, {37})

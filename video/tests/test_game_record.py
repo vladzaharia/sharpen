@@ -394,7 +394,7 @@ class CameraTests(Offline):
         rinks = {0: _rink(), 1: _turned(_rink(), sheet_id="other")}
         with patch("processor.game_record.build", side_effect=RuntimeError) as build:
             index = {"parts": parts}
-            game_record.write(index, [0, 1], Path("unused"), rinks, {}, {}, monotonic() + 60)
+            game_record.write(index, [0, 1], Path("unused"), rinks, {}, {}, {}, monotonic() + 60)
         self.assertEqual(build.call_args.kwargs["blind"], [(10, 15)])
 
     def test_each_probe_gets_only_the_time_left(self) -> None:
@@ -451,7 +451,7 @@ class CameraTests(Offline):
             long = {**index, "seconds": game_record.MAX_FILM + 1}
             with patch("processor.game_record.find_rinks") as search:
                 got = game_record.record(
-                    {}, [], {0}, frozenset(), long, [0], folder, {}, {}, monotonic() + 60
+                    {}, [], {0}, frozenset(), long, [0], folder, {}, {}, {}, monotonic() + 60
                 )
                 self.assertEqual(got, {"numbers": []})
                 search.assert_not_called()
