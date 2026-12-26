@@ -230,15 +230,14 @@ describe("nobody who matters is left outside", () => {
           const moved = [{ id: one.id, at }];
           const { lanes } = scene({ ...props, now, moved });
           if (!lanes.length) continue;
-          // The last two are a phone held upright, in the page and full.
-          for (const [n, stage] of [
+          // The last three are tall: a phone's, in the page and full.
+          for (const stage of [
             ...stages,
             { w: 390, h: 420 },
             { w: 390, h: 270 },
             { w: 390, h: 650 },
-          ].entries()) {
-            const upright = n > stages.length;
-            const page = draw({ size: stage, now, moved, upright });
+          ]) {
+            const page = draw({ size: stage, now, moved });
             const shown = inPicture(page, stage);
             const [, ox = 0, oy = 0, ppf = 0] = (
               page.match(
@@ -301,20 +300,16 @@ describe("nobody who matters is left outside", () => {
     expect(checked).toBeGreaterThan(0);
   });
 
-  it("rests near on an upright phone, however many the film shows", () => {
+  it("rests near on a tall stage, however many the film shows", () => {
     const film = filmCamera([0, 0, 0], [8, 20, 60]);
     if (!film) throw new Error("no film camera");
     for (const stage of [
       { w: 390, h: 270 },
       { w: 390, h: 650 },
+      { w: 532, h: 540 },
     ])
       for (const now of [5, 20, 33, 55]) {
-        const page = draw({
-          size: stage,
-          now,
-          upright: true,
-          lens: () => film,
-        });
+        const page = draw({ size: stage, now, lens: () => film });
         const ppf = Number(page.match(/scale\(([\d.]+)\)/)?.[1]);
         // The ice fills the height: no whole rink, no dark bands.
         expect(ppf * (head.rink.width + 4)).toBeGreaterThanOrEqual(
@@ -325,7 +320,7 @@ describe("nobody who matters is left outside", () => {
       }
   });
 
-  it("holds every line on an upright phone too", () => {
+  it("holds every line on a tall stage too", () => {
     let ends = 0;
     for (const stage of [
       { w: 390, h: 270 },
@@ -334,7 +329,7 @@ describe("nobody who matters is left outside", () => {
       for (const x of [8, 60, 100, 150, 192])
         for (const y of [3, 42, 82]) {
           const moved = [{ id: 1, at: [x, y] as [number, number] }];
-          const page = draw({ size: stage, moved, upright: true });
+          const page = draw({ size: stage, moved });
           const shown = inPicture(page, stage);
           const [, ox = 0, oy = 0, ppf = 0] = (
             page.match(/translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/) ??
@@ -356,7 +351,11 @@ describe("nobody who matters is left outside", () => {
   });
 
   it("offers no button for the whole rink where that is what it shows", () => {
-    const page = draw({ size: { w: 260, h: 500 } });
+    // So far a move that the lines need all of the rink on a tall stage.
+    const page = draw({
+      size: { w: 390, h: 650 },
+      moved: [{ id: 1, at: [8, 3] }],
+    });
     expect(page).not.toContain("Whole rink");
   });
 

@@ -309,8 +309,6 @@ function Tags({
 }
 
 export type AboveProps = ViewProps & {
-  /** A phone held upright. Read from the window where it is not said. */
-  upright?: boolean;
   /** The reader's own side: speed tags are kept to it. */
   ours?: "a" | "b" | null;
   /** The reader's own path: his speed is in teal. */
@@ -483,12 +481,9 @@ export function Above(props: AboveProps) {
   const holding = useRef(false);
   const [, setLetGo] = useState(0);
   const had = followed.current;
-  // An upright phone rests near: the whole rink is too small on it.
-  const upright =
-    props.upright ??
-    (typeof window !== "undefined" &&
-      window.innerWidth < 700 &&
-      window.innerHeight > window.innerWidth);
+  // The whole rink rests only where it fits with dark of at most a sixth
+  // above and below; on a taller stage it would be a thin strip.
+  const thin = width * roomy < (h * 5) / 6;
   // Who has to be in the picture: whoever a line goes to, and whoever the film
   // shows of those playing. Without the film's own camera, everybody playing.
   const lens = props.lens?.();
@@ -508,7 +503,7 @@ export function Above(props: AboveProps) {
       })
       .map((one) => one.id),
   ]);
-  const key = `${w} ${h} ${safe.x} ${safe.y} ${upright} ${[...must]}`;
+  const key = `${w} ${h} ${safe.x} ${safe.y} ${thin} ${[...must]}`;
   if (
     !had ||
     (!holding.current &&
@@ -608,17 +603,17 @@ export function Above(props: AboveProps) {
           y: hold(part.y, him.y, Math.max(0, h / reach / 2 - 6)),
         };
       };
-      // An upright phone cannot hold everybody: there the lines alone may
-      // ask for the whole rink.
-      const needed = upright ? asked.filter((one) => sent.has(one.id)) : asked;
+      // The nearer view cannot always hold everybody: there the lines alone
+      // may ask for the whole rink.
+      const needed = thin ? asked.filter((one) => sent.has(one.id)) : asked;
       /** Whether this view holds all who must be there, and every line from
        * one end to the other. */
-      const holds = (part: Part) => {
+      const holds = (part: Part, set?: Map<number, XY>) => {
         const ppf = closeness(part);
         const under = measured ? safe : { x: 0, y: 0 };
         const x = centre(part.x, ppf, w, length, under.x);
         const y = centre(part.y, ppf, h, width, under.y);
-        const spots = apart(found.skaters, sizeAt(ppf) / ppf);
+        const spots = set ?? apart(found.skaters, sizeAt(ppf) / ppf);
         return (
           needed.every((one) =>
             clearly(worn(x, y, ppf, spots.get(one.id) ?? [one.x, one.y])),
@@ -651,17 +646,24 @@ export function Above(props: AboveProps) {
         const playing = found.skaters.filter((o) => o.look.kind !== "official");
         let best = part;
         let most: number[] = [];
+        // The boards stop the view: many wishes land on one and the same spot.
+        const tried = new Set<string>();
         for (let dx = -100; dx <= 100; dx += 2)
           for (let dy = -40; dy <= 40; dy += 2) {
             const next = kept({ ...part, x: bx + dx, y: by + dy });
             const x = centre(next.x, ppf, w, length, under.x);
             const y = centre(next.y, ppf, h, width, under.y);
+            if (tried.has(`${x} ${y}`)) continue;
+            tried.add(`${x} ${y}`);
             const inside = (all: Skater[]) =>
               all.filter((one) =>
                 clearly(worn(x, y, ppf, spots.get(one.id) ?? [one.x, one.y])),
               ).length;
+            const lines = Number(!found.lanes.length || holds(next, spots));
+            // Worse on the lines: nothing else can make up for it.
+            if (lines < (most[0] ?? 0)) continue;
             const score = [
-              Number(!found.lanes.length || holds(next)),
+              lines,
               inside(asked),
               inside(playing),
               -Math.hypot(x - bx, y - by),
@@ -677,7 +679,7 @@ export function Above(props: AboveProps) {
           }
         return best;
       };
-      if (upright) {
+      if (thin) {
         // At rest it looks where the film does.
         const on = film && !measured ? onIce(film, head.rink) : undefined;
         aim = fitted(aim, on ? [on[0], width - on[1]] : [aim.x, aim.y]);
