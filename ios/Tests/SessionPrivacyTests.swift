@@ -248,6 +248,12 @@ final class SessionPrivacyTests: XCTestCase {
 
     @MainActor
     func testSiteDataOfOurHostsGoesAndCookiesStay() {
+        XCTAssertEqual(
+            AppWebSession.siteData,
+            [
+                WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeFetchCache,
+                WKWebsiteDataTypeServiceWorkerRegistrations, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache,
+            ])
         XCTAssertFalse(AppWebSession.siteData.contains(WKWebsiteDataTypeCookies))
         XCTAssertFalse(AppWebSession.siteData.contains(WKWebsiteDataTypeLocalStorage))
         XCTAssertTrue(AppWebSession.covers(record: "sharpen.here", host: "rally.sharpen.here"))
