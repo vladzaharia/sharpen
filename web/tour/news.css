@@ -17,6 +17,11 @@
   }
 }
 
+/* A first page fills its screen. With news after it, it ends where its content does. */
+.shell-next:has(~ .news) {
+  min-block-size: 0;
+}
+
 /* The loud pages run to the screen's edges: keep their margins, and stay clear of the bar. */
 .news.ui-group:not(.news--office) {
   margin-block-start: 0;
