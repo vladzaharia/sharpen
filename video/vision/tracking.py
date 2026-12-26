@@ -11,7 +11,7 @@ import cv2 as cv
 import numpy as np
 
 from . import contacts, impressions, numbers, panorama, sweater
-from .detection import Detector, Player, Point, dark_points, motion
+from .detection import Ahead, Detector, Player, Point, dark_points, motion
 from .digits import Reader
 from .jersey import Palette
 from .joins import End
@@ -245,7 +245,7 @@ def scan(
     puck = PuckTracker()
     top = panorama.Top()
     w, h = source.width, source.height
-    with closing(decode(source)) as frames:
+    with closing(decode(source)) as film, Ahead(film, detector) as frames:
         for pts, native in frames:
             ms = source.at(pts)
             image = (

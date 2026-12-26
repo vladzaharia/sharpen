@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 import math
 import os
-from collections.abc import Mapping
+from collections import deque
+from collections.abc import Iterator, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, Self
 
 import cv2 as cv
 import numpy as np
@@ -46,6 +48,8 @@ _WHOLE_ROWS = {1472: 22_218, 1984: 29_946}
 # Width over height: 2:1, and a little for rounding.
 _WIDE = 2.02
 KINDS = "person", "goalie", "official"  # The last column of it, in this order.
+# So many look at a time, each at its own picture, all with the one open file.
+FINDERS = os.cpu_count() or 1
 
 
 class Found(NamedTuple):
@@ -74,6 +78,7 @@ class Player:
 
 
 class Detector:
+    ahead: Ahead | None = None  # The film that is searched now.
     # The finders of the whole rink, each part asked for once. None: not to be had.
     # Only ever replaced, never changed in place.
     _wholes: Mapping[str, InferenceSession | None] = {}
@@ -142,10 +147,14 @@ class Detector:
             if self._wholes[part] is None:
                 continue
             try:
+                if self.ahead and FINDERS > 1:
+                    return self.ahead.look(self._wholes[part], image)
                 return _find_whole(self._wholes[part], image)
             except Exception:  # noqa: BLE001 - the runtime's errors share no narrower class
                 # A model's file never ends a review. The next finder takes over.
                 self._wholes = {**self._wholes, part: None}
+                if self.ahead:
+                    self.ahead.stop()
         return None
 
     def boxes(
@@ -184,6 +193,72 @@ class Detector:
         return out
 
 
+class Ahead:
+    """A film's pictures in their order, with the next ones already being looked at.
+
+    What a finder says of a picture, and an error in reading one, comes out only at that
+    picture's turn. So whoever follows the film sees what one finder would have said.
+    """
+
+    def __init__(self, film: Iterator[tuple[int, Image]], detector: Detector) -> None:
+        self._film, self._detector = film, detector
+        self._waiting: deque[tuple[int, Image, Future[list[Found]] | None]] = deque()
+        self._look: Future[list[Found]] | None = None  # at the picture whose turn it is
+        self._late: Exception | None = None
+        self._pool: ThreadPoolExecutor | None = None
+        self._threads = 0
+
+    def __enter__(self) -> Self:
+        self._detector.ahead = self
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._detector.ahead = None
+        self.stop()
+
+    def __iter__(self) -> Iterator[tuple[int, Image]]:
+        while True:
+            if self._waiting:
+                pts, image, self._look = self._waiting.popleft()
+            elif one := self._read():
+                (pts, image), self._look = one, None
+            else:
+                break
+            yield pts, image
+        if self._late:
+            raise self._late
+
+    def _read(self) -> tuple[int, Image] | None:
+        try:
+            return next(self._film, None)
+        except Exception as error:  # noqa: BLE001 - raised at its own turn
+            self._late = error
+            return None
+
+    def look(self, session: InferenceSession, image: Image) -> list[Found]:
+        """At the picture whose turn it is. Only this reads ahead: no ice, no looks."""
+        if self._pool is None:
+            # One processor for each finder. This counts for the whole program.
+            self._threads = cv.getNumThreads()
+            cv.setNumThreads(1)
+            self._pool = ThreadPoolExecutor(FINDERS, "finder")
+        now = self._look or self._pool.submit(_find_whole, session, image)
+        # With the one of now, two more pictures than finders are held at most.
+        while len(self._waiting) <= FINDERS and (one := self._read()):
+            self._waiting.append((*one, self._pool.submit(_find_whole, session, one[1])))
+        return now.result()
+
+    def stop(self) -> None:
+        """No helper is left when this returns: each ends the look it is at."""
+        if self._pool:
+            self._pool.shutdown(cancel_futures=True)
+            self._pool = None
+            cv.setNumThreads(self._threads)
+            # What it said of the next pictures goes too. Another finder may look at them.
+            self._look = None
+            self._waiting = deque((pts, image, None) for pts, image, _ in self._waiting)
+
+
 def strong(found: list[Found]) -> list[Box]:
     return [one.box for one in found if one.score > _REVIEW_SCORE_F32]
 
@@ -213,7 +288,7 @@ def _open(data: bytes) -> InferenceSession:
     import onnxruntime as ort
 
     options = ort.SessionOptions()
-    options.intra_op_num_threads = cv.getNumThreads()
+    options.intra_op_num_threads = 1  # There is a finder for each processor.
     options.inter_op_num_threads = 1
     options.log_severity_level = 3  # errors
     return ort.InferenceSession(data, options, providers=["CPUExecutionProvider"])

@@ -16,7 +16,6 @@ import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
 from processor import weights
-
 from vision import detection, panorama
 from vision.contacts import collect
 from vision.detection import Box, Detector, Player
@@ -459,10 +458,7 @@ class WholeFinderRuntimeTests(unittest.TestCase):
         (((data, options), named),) = self.sessions.call_args_list
         self.assertEqual((type(data), data), (bytes, self.good))
         self.assertEqual(named, {"providers": ["CPUExecutionProvider"]})
-        self.assertEqual(
-            (options.intra_op_num_threads, options.inter_op_num_threads),
-            (cv.getNumThreads(), 1),
-        )
+        self.assertEqual((options.intra_op_num_threads, options.inter_op_num_threads), (1, 1))
         self.assertEqual((options.enable_profiling, options.optimized_model_filepath), (False, ""))
         self.assertEqual(
             [file.name for file in sorted(self.store.iterdir())],
