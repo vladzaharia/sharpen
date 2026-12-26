@@ -138,7 +138,7 @@ export function prep(c: Training) {
     );
   const saved = gameCues(c, next.id);
   const lines = [
-    `${textEmoji("game")} ${escapeMarkdown(next.title)} · <t:${next.startsAt}:f>`,
+    `${textEmoji("game")} ${escapeMarkdown(next.title)} · ${c.when(next.startsAt)}`,
     ...saved.lines,
     ...standings(c),
   ];
@@ -263,12 +263,17 @@ function scoutingSelection(c: Training) {
   return { club, key: pin, dateKey: c.value === "all" ? undefined : c.value };
 }
 
-function counter(name: string, focus: Finding, game?: EvidenceGame) {
+function counter(
+  c: Training,
+  name: string,
+  focus: Finding,
+  game?: EvidenceGame,
+) {
   const topic = topics[focus.key];
   const only = game ?? (focus.games.length === 1 ? focus.games[0] : undefined);
   const lines = [
     only
-      ? `**${escapeMarkdown(name)}** vs ${escapeMarkdown(only.title)} · <t:${only.at}:f>`
+      ? `**${escapeMarkdown(name)}** vs ${escapeMarkdown(only.title)} · ${c.when(only.at)}`
       : `**${escapeMarkdown(name)}**`,
     `**${topic.name}** · ${count(focus)} ${unitOf(focus.key, focus.seen)}`,
   ];
@@ -288,7 +293,9 @@ function counter(name: string, focus: Finding, game?: EvidenceGame) {
   if (!only) {
     lines.push("**Recent games**");
     for (const g of focus.games.slice(0, 3))
-      lines.push(`<t:${g.at}:f> vs ${escapeMarkdown(g.title)} · ${sample(g)}`);
+      lines.push(
+        `${c.when(g.at)} vs ${escapeMarkdown(g.title)} · ${sample(g)}`,
+      );
   }
   return lines;
 }
@@ -387,7 +394,7 @@ export function scouting(c: Training) {
   );
   const upcoming = c.data.next;
   const bench = upcoming && nextOpponent(c)?.id === side.id;
-  const lines = counter(side.name, focus, game);
+  const lines = counter(c, side.name, focus, game);
   const setups: Setup[] = [];
   for (const f of [focus, ...findings.filter((f) => f !== focus)]) {
     if (!f.hits) continue;
