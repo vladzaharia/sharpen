@@ -30,7 +30,7 @@ import { whoIsIn } from "../whos-in";
 import { whoFacts } from "../whos-in-discord";
 import { isNight, type TicketFacts, type TicketState } from "./state";
 import { clock, dayClock, eveningWord } from "./times";
-import { gameWords, kitFact } from "./week";
+import { brief, gameWords, kitFact } from "./week";
 
 /** The states the second ticket draws itself; a move or a call off reads the same day and night. */
 export const NIGHT_STATES = new Set<TicketState>([
@@ -173,6 +173,7 @@ export function nightTicket(
       whoIsIn(core.storage.sql, game.id, ""),
       true,
       state === "started" ? 0 : open,
+      true,
     );
   const beer = gameDuties(core.storage.sql, game.id).find(
     (duty) => duty.duty === "beer",
@@ -180,7 +181,7 @@ export function nightTicket(
   const beerName = beer && personName(core, beer);
   const listed: (Fact | string | false | undefined)[] =
     state === "hole"
-      ? [["rink", "", where]]
+      ? []
       : [
           // The jersey, then the game: the face says neither. A practice is the game.
           state === "room" &&
@@ -192,7 +193,6 @@ export function nightTicket(
                     rink: `${at} ${game.opponent ? `vs ${game.opponent}` : against}`,
                   },
             ),
-          state === "filled" && !!rink && ["rink", "", where],
           ...(lines ?? who()),
           state !== "started" && lateFact(core, game.id),
           state !== "started" &&
@@ -245,7 +245,7 @@ export function nightTicket(
     ),
     say,
     ...(state === "hole" && { note: holeNote(core, game, noGoalie) }),
-    facts: listed as Fact[],
+    facts: lines ? (listed as Fact[]) : brief(listed.filter(Boolean) as Fact[]),
     buttons: (row.length ? [row] : []) as Rows,
   });
 }

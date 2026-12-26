@@ -1,0 +1,77 @@
+import { expect, test } from "vitest";
+import { besides, pictured } from "../src/pictures/attach";
+import { board, duty, votes } from "../src/pictures/faces/board";
+import { quip } from "../src/team/ticket/final";
+
+const us = {
+  name: "Ice Owls",
+  short: "OWL",
+  primary: "#7fd6fa",
+  secondary: "#1a3a57",
+};
+const face = { face: "sweater", alt: "A sweater", data: { us } } as never;
+
+test("a picture goes over or beside the first line, and nothing else moves", () => {
+  const message = {
+    components: [
+      { type: 10, content: "**Ice Owls: you have beer Thu**" },
+      { type: 1, components: [] },
+    ],
+  } as never;
+  expect(pictured(message, face).components?.map((part) => part.type)).toEqual([
+    12, 10, 1,
+  ]);
+  expect(besides(message, face).components?.map((part) => part.type)).toEqual([
+    9, 1,
+  ]);
+  expect(pictured(message, undefined)).toBe(message);
+});
+
+test("the duty, the votes and the lines are drawn with an open place", () => {
+  const when = { day: "Thu", date: "17", rink: "2" };
+  expect(duty({ us, duty: "Beer", kit: "dark", ...when }, "Beer")).toContain(
+    "<title>Beer</title>",
+  );
+  expect(
+    votes({ us, answers: [{ word: "Pizza", votes: 1 }], total: 1 }, "Pizza"),
+  ).not.toContain("NaN");
+  expect(
+    board(
+      {
+        us,
+        kit: "dark",
+        ...when,
+        lines: [[{ who: "Moreau", number: "18" }, null, null]],
+        pairs: [],
+        goalie: null,
+      },
+      "Lines",
+    ),
+  ).not.toContain("NaN");
+});
+
+test("only the first win of a week gets its line, never a loss, a tie or a forfeit", () => {
+  const line = (game: object, earlier = 0) =>
+    quip(
+      {
+        storage: {
+          sql: { exec: () => ({ toArray: () => Array(earlier).fill({}) }) },
+        },
+      } as never,
+      {
+        id: "g",
+        team_id: "t",
+        starts_at: 1_797_600_000,
+        status: "final",
+        goals_for: 4,
+        goals_against: 2,
+        ...game,
+      } as never,
+      "America/Los_Angeles",
+    );
+  expect(line({})).toBeTruthy();
+  expect(line({}, 1)).toBeUndefined();
+  expect(line({ goals_for: 1 })).toBeUndefined();
+  expect(line({ goals_for: 2 })).toBeUndefined();
+  expect(line({ status: "forfeit" })).toBeUndefined();
+});

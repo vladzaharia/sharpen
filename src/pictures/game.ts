@@ -107,6 +107,16 @@ export function offPicture(core: Core, game: CardGame): GameSpec | undefined {
   };
 }
 
+/** What became of a game, for the message of one person: off, at its new time, or at its new rink. */
+export const changedPicture = (core: Core, game: CardGame, rinkWas?: string) =>
+  game.status !== "scheduled"
+    ? offPicture(core, game)
+    : movedPicture(
+        core,
+        game,
+        rinkWas && game.rink.trim() ? game.rink.trim() : undefined,
+      );
+
 export function gamePicture(core: Core, game: CardGame): GameSpec | undefined {
   const us = teamClub(core, game.team_id);
   if (!us) return;

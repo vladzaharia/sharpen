@@ -36,7 +36,9 @@ import { escapeMarkdown, playerGameLink } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { numberOf } from "../people/facts";
+import { pictured } from "../pictures/attach";
 import { teamClub } from "../pictures/club";
+import { nightPicture } from "../pictures/team";
 import type { Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import {
@@ -828,8 +830,25 @@ export function myGameStatsHandler(context: TeamContext) {
       })
     : null;
   const played = season && season.games + season.goalieGames;
-  return privateMessage(
-    only(
+  const points = goals + assists;
+  const saves = keeper?.[1].saves;
+  const face =
+    me && mine.length
+      ? nightPicture(context.core, game, me, {
+          big: String(saves ?? points),
+          word:
+            saves === undefined || saves === null
+              ? points === 1
+                ? "point"
+                : "points"
+              : saves === 1
+                ? "save"
+                : "saves",
+          ...(result && { ended: `${result.word} ${result.score}` }),
+        })
+      : undefined;
+  const shown = only(
+    pictured(
       sheetMessage({
         say: did.length
           ? `${andList(did)} in ${inGame}`
@@ -855,8 +874,12 @@ export function myGameStatsHandler(context: TeamContext) {
         ],
         buttons: [press("next", "tm:me:-:next")] as unknown as Buttons,
       }),
+      face,
     ),
   );
+  return face && context.core.respond
+    ? context.core.respond(shown)
+    : privateMessage(shown);
 }
 
 /** `tm:game:<gameId>:game-stats`: the box score of a finished game, private to the reader. */

@@ -6,6 +6,7 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 import { type Club, chroma, type Logo } from "./draw";
 import { announced } from "./faces/announced";
+import { board, duty, votes } from "./faces/board";
 import { clash } from "./faces/clash";
 import { clip } from "./faces/clip";
 import { final } from "./faces/final";
@@ -155,6 +156,12 @@ function drawn(
       );
     case "season":
       return season({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
+    case "duty":
+      return duty({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
+    case "votes":
+      return votes({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
+    case "board":
+      return board({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
     case "ring":
       return ring(spec.data, spec.alt);
     case "clip":

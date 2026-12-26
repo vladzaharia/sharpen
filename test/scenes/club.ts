@@ -445,6 +445,7 @@ const COLOURS: Record<string, string> = {
   "fog-hawks": "#2f86a6",
   wolves: "#ff6a33",
 };
+const REAL_TEAMS = { "ice-owls": true, "barn-owls": true };
 /** A club's logo on its team; a club that is only an opponent gets a team kept for its sign. */
 function crest(sql: SqlStorage, id: string, png: string) {
   sql.exec(
@@ -467,6 +468,13 @@ function crest(sql: SqlStorage, id: string, png: string) {
     id,
     id,
   );
+  // The preview answers the address of an opponent's logo with its crest, by its place in the list.
+  if (!(id in REAL_TEAMS))
+    sql.exec(
+      "UPDATE teams SET logo_emoji_id = ?, logo_emoji_name = 'crest' WHERE id = ?",
+      `1000000000000000${String(Object.keys(CRESTS).indexOf(id)).padStart(2, "0")}`,
+      id,
+    );
   sql.exec(
     "UPDATE games SET opponent_team_id = ? WHERE opponent = ?",
     id,

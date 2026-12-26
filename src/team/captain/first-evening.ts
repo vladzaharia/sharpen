@@ -5,6 +5,8 @@ import type { Core, PostKind } from "../../core/module";
 import { alert, type Buttons, cut, list, press } from "../../discord/parts";
 import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { nameOf } from "../../people/facts";
+import { besides } from "../../pictures/attach";
+import { letterPicture } from "../../pictures/team";
 import type { Message } from "../../protocol";
 import { currentCa } from "../alerts";
 import { nudgeable, nudgeDueAt } from "../nudges";
@@ -230,7 +232,15 @@ function firstEvening(core: Core, id: string, now: number): Message | null {
     type: 10,
     content: `<@${ca.discordId}>`,
   } as { type: number });
-  return message;
+  return besides(
+    message,
+    letterPicture(
+      core,
+      game.team_id,
+      personId,
+      ca.rank === "captain" ? "C" : "A",
+    ),
+  );
 }
 
 export const seatPost: PostKind = {

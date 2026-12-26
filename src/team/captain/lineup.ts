@@ -25,6 +25,8 @@ import {
   textEmoji,
 } from "../../emojis";
 import { InputError } from "../../errors";
+import { pictured } from "../../pictures/attach";
+import { linesPicture } from "../../pictures/team";
 import type { Message } from "../../protocol";
 import { answersFor } from "../availability";
 import { type CardGame, lineupState } from "../card";
@@ -357,15 +359,18 @@ export function linesView(
         .filter((set) => set.length)
         .map((set) => row(set as unknown as Parameters<typeof row>[0]))
     : [];
-  return partView(context, game, "lines", {
-    done: refused ? undefined : done,
-    body: [
-      text(`### ${head}${refused && done ? `\n${done}` : ""}`),
-      ...(facts.length ? [text(facts.join("\n"))] : []),
-      ...sitting,
-      ...buttons,
-    ],
-  });
+  return pictured(
+    partView(context, game, "lines", {
+      done: refused ? undefined : done,
+      body: [
+        text(`### ${head}${refused && done ? `\n${done}` : ""}`),
+        ...(facts.length ? [text(facts.join("\n"))] : []),
+        ...sitting,
+        ...buttons,
+      ],
+    }),
+    linesPicture(core, game, roster.slots),
+  );
 }
 
 /** What still stands against sending: each thing, the approval that would clear it, and the send over it. */

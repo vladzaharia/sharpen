@@ -66,7 +66,11 @@ const AFTER_A_WIN = [
 const AFTER_A_SHOOTOUT = "Nobody sat down for that one.";
 
 /** One line for a team's first win of the week, the same each time the ticket is written; nothing for any other game. */
-function quip(core: Core, game: Result, zone: string): string | undefined {
+export function quip(
+  core: Core,
+  game: Result,
+  zone: string,
+): string | undefined {
   if (game.status !== "final") return;
   if ((game.goals_for ?? 0) <= (game.goals_against ?? 0)) return;
   const day = Temporal.Instant.fromEpochMilliseconds(game.starts_at * 1000)

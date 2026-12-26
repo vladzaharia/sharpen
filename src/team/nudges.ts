@@ -3,7 +3,10 @@ import { enqueueNotice } from "../core/delivery";
 import type { Core } from "../core/module";
 import { quietSpan } from "../core/quiet-hours";
 import { InputError } from "../errors";
-import { spellingsOf } from "../people/facts";
+import { namesOf, numberOf, spellingsOf } from "../people/facts";
+import { changedPicture, yoursPicture } from "../pictures/game";
+import { orWords } from "../pictures/post";
+import { dutyPicture } from "../pictures/team";
 import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import {
@@ -1072,7 +1075,13 @@ function changeReady(
     if (!["cancelled", "postponed"].includes(game.status)) return "drop";
     sql.exec(
       "UPDATE notices SET message = ? WHERE id = ?",
-      JSON.stringify(cancelledMessage(game, guildId)),
+      JSON.stringify(
+        cancelledMessage(
+          game,
+          guildId,
+          orWords(() => changedPicture(core, game)),
+        ),
+      ),
       noticeId,
     );
     return "send";
@@ -1088,6 +1097,7 @@ function changeReady(
   if (dated ? mine && !mine.reconfirm : mine?.status === "out") return "drop";
   // Whether to ask is what the answer still waits for, not which move this DM was queued for.
   const reask = mine ? !!mine.reconfirm : dated;
+  const rinkWas = rinkJustChanged(sql, game);
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
@@ -1100,7 +1110,8 @@ function changeReady(
         reask && mine && mine.set_by !== who.personId
           ? spellingsOf(sql, [mine.set_by]).get(mine.set_by)?.[0]
           : undefined,
-        rinkJustChanged(sql, game),
+        rinkWas,
+        orWords(() => changedPicture(core, game, rinkWas)),
       ),
     ),
     noticeId,
@@ -1544,7 +1555,13 @@ function movedUpReady(
         guildId,
         publishedSpot(sql, game.id, who.personId),
         room,
-        opponentImage(core, game)[0],
+        orWords(() =>
+          yoursPicture(core, game, {
+            who: namesOf(sql, [who.personId]).get(who.personId) ?? "",
+            number: numberOf(sql, who.personId, game.team_id) || undefined,
+            word: "You are in",
+          }),
+        ),
       ),
     ),
     noticeId,
@@ -1565,22 +1582,27 @@ function dutyReady(
   if (!open) return "drop";
   const { game, guildId } = open;
   const holder = sql
-    .exec<{ discord_id: string }>(
-      `SELECT p.discord_id FROM game_duties d JOIN profiles p ON p.person_id = d.person_id
+    .exec<{ discord_id: string; person_id: string }>(
+      `SELECT p.discord_id, p.person_id FROM game_duties d JOIN profiles p ON p.person_id = d.person_id
          WHERE d.game_id = ? AND d.duty = ? AND d.version = ?`,
       gameId,
       duty,
       Number(version),
     )
     .toArray();
-  if (
-    !holder.some((row) => row.discord_id === discordId) ||
-    blocked(sql, discordId)
-  )
-    return "drop";
+  const has = holder.find((row) => row.discord_id === discordId);
+  if (!has || blocked(sql, discordId)) return "drop";
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
-    JSON.stringify(dutyMessage(game, guildId, duty as Duty)),
+    JSON.stringify(
+      dutyMessage(
+        game,
+        guildId,
+        duty as Duty,
+        undefined,
+        dutyPicture(core, game, duty as Duty, has.person_id),
+      ),
+    ),
     noticeId,
   );
   return "send";

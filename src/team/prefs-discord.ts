@@ -104,8 +104,8 @@ function dutiesView(context: TeamContext, seat: Seat, page = 0, done?: string) {
     body: [
       text(
         chosen.length
-          ? `### Captains can give you ${listed(chosen)}`
-          : "### Captains give you no duties",
+          ? `### Your turns: ${listed(chosen)}`
+          : "### No turns for you",
       ),
       ...teams
         .slice(at * TEAMS_PER_PAGE, (at + 1) * TEAMS_PER_PAGE)

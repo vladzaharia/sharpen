@@ -141,7 +141,7 @@ describe("Duties in Discord", () => {
     expect(json).toContain("Blue Team");
     expect(json).not.toContain("Purple Team");
     expect(json).toContain("tm:me:t1:duties-save");
-    expect(json).toContain("### Captains can give you beer and water");
+    expect(json).toContain("### Your turns: beer and water");
     const select = selected(open)["tm:me:t1:duties-save"];
     expect(select?.values).toEqual([
       "beer",

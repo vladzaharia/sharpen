@@ -13,13 +13,16 @@ import {
   pick,
   press,
   sentence,
+  ticket,
 } from "../discord/parts";
 import { webUrl } from "../discord-layout";
 import { InputError } from "../errors";
-import { nameOf } from "../people/facts";
-import { gamePicture } from "../pictures/game";
+import { nameOf, namesOf, numberOf } from "../people/facts";
+import { gamePicture, yoursPicture } from "../pictures/game";
+import { orWords } from "../pictures/post";
 import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
+import type { CardGame } from "./card";
 import type { TeamHandler } from "./discord";
 import { queueAnsweredFor } from "./nudges";
 import { personOf } from "./positions";
@@ -39,6 +42,7 @@ import {
 import { dmId } from "./sub-messages";
 import { allowed, askable, codeFor, values } from "./subs-discord";
 import { redrawn } from "./ticket/answers";
+import { faceOf } from "./ticket/night";
 import { dayClock } from "./ticket/times";
 import { benchCount } from "./waitlist";
 
@@ -231,8 +235,23 @@ export function captainView(core: Core, askId: string): Message | undefined {
       .filter((one) => one.state === "taken" && one.asked_at !== null)
       .map((one) => name(first(core, one.person_id)));
     const one = still.length === 1;
-    return sentence({
-      mark: "complete",
+    const filled = orWords(() =>
+      goalie
+        ? faceOf(
+            core,
+            game as unknown as CardGame,
+            "filled",
+            `${first(core, yes.person_id)} is in`,
+            "",
+          )
+        : yoursPicture(core, game, {
+            who: namesOf(sql, [yes.person_id]).get(yes.person_id) ?? "",
+            number: numberOf(sql, yes.person_id, game.team_id) || undefined,
+            word: `${first(core, yes.person_id)} is in`,
+          }),
+    );
+    return ticket({
+      face: filled,
       say: `${team}: ${playing}`,
       note: still.length
         ? yes.answered_by
@@ -308,9 +327,7 @@ export function captainView(core: Core, askId: string): Message | undefined {
     }`,
     note: [
       ...(under ? [under] : []),
-      `${list(offered)} ${offered.length === 1 ? "is" : "are"} free. Ask ${
-        goalie ? "him" : "them"
-      }?`,
+      `${list(offered)} ${offered.length === 1 ? "is" : "are"} free. Ask ${"them"}?`,
       ...(offered.length > 1 ? ["The first yes plays"] : []),
     ].join("\n"),
     buttons: [

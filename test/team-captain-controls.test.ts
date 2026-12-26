@@ -45,6 +45,16 @@ const as = (personId: string): Answerer => ({
   onTeam: () => true,
 });
 
+/** The reply that waits for its picture. */
+const waiting = () =>
+  inServer(
+    (sql) =>
+      sql
+        .exec<{ response: string }>(
+          "SELECT response FROM replies ORDER BY rowid DESC LIMIT 1",
+        )
+        .toArray()[0]?.response ?? "",
+  );
 const inServer = <T>(run: (sql: SqlStorage, core: Core) => T) =>
   runInDurableObject(workshop(), async (_, state) =>
     run(state.storage.sql, { storage: state.storage } as Core),
@@ -374,7 +384,8 @@ describe("captain controls", () => {
       answer(sql, as("p3"), nowSeconds(), { gameId: "g1", status: "out" });
       setDuty(sql, captainWho, "g1", "pucks", "p1", nowSeconds());
     });
-    const picker = text(await click("tm:game:g1:seat", captain, ["d:pucks"]));
+    await click("tm:game:g1:seat", captain, ["d:pucks"]);
+    const picker = await waiting();
     expect(picker).toContain("Kim");
     expect(picker).toContain("Bo");
     expect(picker).not.toContain("Ann");
@@ -383,9 +394,8 @@ describe("captain controls", () => {
     await click("tm:game:g1:set-duty:pucks", captain, [`open.${v}`]);
     await inServer((sql) => expect(duties(sql)).toEqual(["pucks:null"]));
     expect(await card()).not.toContain("Pucks");
-    const stale = text(
-      await click("tm:game:g1:set-duty:pucks", captain, [`p2.${v}`]),
-    );
+    await click("tm:game:g1:set-duty:pucks", captain, [`p2.${v}`]);
+    const stale = await waiting();
     expect(stale).toContain("Duty changed");
     await inServer((sql) => expect(duties(sql)).toEqual(["pucks:null"]));
   });
