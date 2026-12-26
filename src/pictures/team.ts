@@ -89,8 +89,13 @@ export function linesPicture(
       return three.map((one) => spot(one.personId));
     });
   };
-  const spot = (personId: string | null) =>
-    personId ? worn(core, game.team_id, personId) : null;
+  // Everybody's names once, not again for each of up to 21 places.
+  const team = people(core.storage.sql, game.team_id);
+  const spot = (personId: string | null) => {
+    if (!personId) return null;
+    const { name: who = "", number } = team.get(personId) ?? {};
+    return { who, ...(number && { number }) };
+  };
   const lines = rows("line");
   const pairs = rows("pair");
   if (![...lines, ...pairs].flat().some(Boolean)) return;

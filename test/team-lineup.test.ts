@@ -2,6 +2,7 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { jerseyEmoji, scoreEmoji, textEmoji } from "../src/emojis";
+import { linesPicture } from "../src/pictures/team";
 import {
   answer,
   answerCounts,
@@ -613,6 +614,44 @@ describe("lineup draft", () => {
     expect(body).toContain(`Line ${lines}`);
     expect(body).toContain(`D pair ${pairs}`);
     expect(body).not.toContain(`Line ${lines + 1}`);
+  });
+
+  it("reads everybody's names once for the picture of the lines", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, C, W, W, C, W, W, D, D, G);
+    const reads = (count: number) =>
+      inServer((sql, core) => {
+        const row = sql
+          .exec<CardGame>("SELECT * FROM games WHERE id = ?", g)
+          .one();
+        const asked: string[] = [];
+        const counting = new Proxy(sql, {
+          get: (target, key) =>
+            key === "exec"
+              ? (query: string, ...values: unknown[]) => {
+                  asked.push(query);
+                  return target.exec(query, ...values);
+                }
+              : Reflect.get(target, key),
+        });
+        const storage = new Proxy(core.storage, {
+          get: (target, key) =>
+            key === "sql" ? counting : Reflect.get(target, key),
+        });
+        const places = ["L1C", "L1W1", "L1W2", "L2C", "L2W1", "L2W2"];
+        const picture = linesPicture(
+          { ...core, storage },
+          row,
+          places.slice(0, count).map((slot, n) => ({
+            slot,
+            personId: ids[n] ?? null,
+          })),
+        );
+        expect(picture?.alt).toContain("Player");
+        return asked.length;
+      });
+    expect(await reads(6)).toBe(await reads(1));
   });
 
   it("leaves slots open when too few are In, and still publishes", async () => {
