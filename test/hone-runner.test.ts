@@ -280,6 +280,8 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     // The call never comes back by itself: what would end it late is kept here.
     hung: undefined as ((update: Update) => boolean) | undefined,
     unanswered: [] as ((error: Error) => void)[],
+    // How long the Workshop takes over every call, on the fake clock.
+    slow: 0,
     postStatus: 202,
     unavailable: false,
     runtime: { ...policy },
@@ -334,8 +336,15 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
         return new Promise<never>((_, reject) => {
           host.unanswered.push(reject);
           // Once the runner waits, its limit passes. Not a wall-clock wait.
-          queueMicrotask(() => vi.advanceTimersByTime(12_000));
+          queueMicrotask(() => vi.advanceTimersByTime(30_000));
         });
+      if (host.slow)
+        await new Promise<void>((resolve) =>
+          queueMicrotask(() => {
+            vi.advanceTimersByTime(host.slow);
+            resolve();
+          }),
+        );
       const reply = await (env as Env).WORKSHOPS.getByName(guild).honeLifecycle(
         t,
         update,
@@ -3189,7 +3198,8 @@ describe("One failed call to the Workshop", () => {
     const { h } = await launchedUpload(request("medium"));
     h.host.status = complete();
     breakCalls(h, "meter", 5);
-    for (const ms of [5000, 10000, 20000, 30000, 30000]) {
+    // A finished review waits at most 20 seconds, so the container stays up.
+    for (const ms of [5000, 10000, 20000, 20000, 20000]) {
       await h.step();
       await waits(h, ms);
       await evictDurableObject(h.stub);
@@ -3286,6 +3296,15 @@ describe("One failed call to the Workshop", () => {
     expect(await leases()).not.toContain(token);
     // The same request, arriving late, takes nothing.
     expect(await gate().enter(token, true, Date.now() + 60000)).toBe(false);
+    await closed(h);
+  });
+
+  it("hands in a finished review to a server that takes 13 seconds each time", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    h.host.slow = 13_000;
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
     await closed(h);
   });
 

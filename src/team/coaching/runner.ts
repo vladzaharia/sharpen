@@ -134,6 +134,8 @@ type Run = {
   /** The call that failed last, and how often in a row. */
   unanswered?: { call: string; times: number };
   resultVersion?: string;
+  /** The container finished the review: handing it in gets longer. */
+  done?: boolean;
   // The evidence list first seen. A later one leaves the review as it was.
   evidenceVersion?: string;
   expires?: number;
@@ -157,6 +159,10 @@ const recordWindow = 5 * 60 * SECOND;
 const publishWindow = 60 * SECOND;
 const LONGEST_WAIT = 30 * SECOND;
 const CALL_LIMIT = 12 * SECOND;
+// A finished review is lost to a server that is only slow, so a call about one
+// gets longer. Its wait is shorter, to keep the sum under IDLE.
+const HAND_IN = 20 * SECOND;
+const callLimit = (run: Run) => (run.done ? HAND_IN : CALL_LIMIT);
 // A complete receipt must fit atomically alongside the job and transfer
 // cursors after eviction. Real full-size reviews use well under 1 MiB.
 const maxReceiptBytes = 2 * 1024 ** 2;
@@ -343,15 +349,16 @@ export class HoneRunner extends DurableObject<Env> {
         run.ticket,
         update,
       ),
+      callLimit(run),
     );
   }
   // A call that hangs would hold the alarm, and with it the container and the
   // place. Past the limit it is a failed call: what it does later is ignored, so
   // only a call that is safe to repeat goes through here.
-  private async answered<T>(asked: PromiseLike<T>) {
+  private async answered<T>(asked: PromiseLike<T>, ms = CALL_LIMIT) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("No answer")), CALL_LIMIT);
+      timer = setTimeout(() => reject(new Error("No answer")), ms);
     });
     try {
       return await Promise.race([asked, limit]);
@@ -384,7 +391,8 @@ export class HoneRunner extends DurableObject<Env> {
   private again(run: Run) {
     const wait = 5000 * 2 ** ((run.unanswered?.times ?? 1) - 1);
     const left = run.review ? LONGEST_WAIT : (run.deadline ?? 0) - Date.now();
-    return this.next(run, Math.max(1, Math.min(wait, LONGEST_WAIT, left)));
+    const longest = run.done ? HAND_IN : LONGEST_WAIT;
+    return this.next(run, Math.max(1, Math.min(wait, longest, left)));
   }
   private async next(run: Run, delay: number) {
     this.open();
@@ -434,6 +442,7 @@ export class HoneRunner extends DurableObject<Env> {
             : null;
       await this.answered(
         this.coordinator().release(this.ctx.id.toString(), debit ?? null, true),
+        callLimit(run),
       );
     }
     // Read here and not kept in the receipt, which has little room.
@@ -936,6 +945,7 @@ export class HoneRunner extends DurableObject<Env> {
       );
     }
     const usage = meter(job, result);
+    run.done = true;
     if (!run.known && !(await this.confirm(run, usage))) return this.again(run);
     expectVideo(
       job.quote.protocol !== filmProtocol ||
