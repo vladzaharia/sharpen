@@ -74,7 +74,8 @@ export function initNumbers(sql: Sql) {
 }
 
 /** The key of a film in every table here: its folder, never its date. */
-export const filmOf = filmFolder;
+// Not `= filmFolder`: forgotten.ts and this module import each other.
+export const filmOf = (prefix: string) => filmFolder(prefix);
 
 type Film = { job: string | null; recording: string | null; state: string };
 /** Nothing when the film is gone, withdrawn or another recording now. An opponent's scouting film is never one. */

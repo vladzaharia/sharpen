@@ -2,7 +2,9 @@ import { spellingsOf } from "../../people/facts";
 import { isSnowflake } from "../../protocol";
 import { lineupRows } from "../smartmatch/store";
 import { type FilmKind, filmCounts, samePerson } from "./forget";
+import { forgetOtherSide } from "./forgotten";
 import { plainName } from "./plain-name";
+import { ownColor } from "./record/grant";
 
 /** What an operator reads to leave one person out of game film and lineups. No Discord ID, contact or film. */
 type Sql = Pick<SqlStorage, "exec">;
@@ -146,4 +148,78 @@ export function personLook(sql: Sql, personId: string): PersonLook | undefined {
       ...filmCounts(sql, root.id),
     ],
   };
+}
+
+/** A team's games against another team that have film, newest first. */
+export type FilmedTeam = {
+  id: string;
+  name: string;
+  games: { id: string; startsAt: number; opponent: string }[];
+};
+
+/** Against another team, and with a film of ours. */
+const FILMED = `g.kind IN ('game','playoff') AND EXISTS (SELECT 1 FROM hone_jobs j WHERE j.team_id=g.team_id AND j.game_id=g.id)`;
+
+export function filmedGames(sql: Sql): FilmedTeam[] {
+  if (!has(sql, "hone_jobs")) return [];
+  const teams = new Map<string, FilmedTeam>();
+  for (const { teamId, team, ...game } of sql
+    .exec<{
+      teamId: string;
+      team: string;
+      id: string;
+      startsAt: number;
+      opponent: string;
+    }>(
+      `SELECT t.id teamId,t.name team,g.id,g.starts_at startsAt,g.opponent
+        FROM games g JOIN teams t ON t.id=g.team_id WHERE ${FILMED} ORDER BY t.name,t.id,g.starts_at DESC`,
+    )
+    .toArray()) {
+    const found = teams.get(teamId) ?? { id: teamId, name: team, games: [] };
+    found.games.push(game);
+    teams.set(teamId, found);
+  }
+  return [...teams.values()];
+}
+
+/**
+ * Takes the number of somebody on the other team out of a team's film of one game. It needs the one color we wore:
+ * without it nothing is done. Nothing comes back for a game, team or number that is none.
+ */
+export function leaveOtherOut(
+  sql: Sql,
+  {
+    teamId,
+    gameId,
+    number,
+  }: { teamId: string; gameId: string; number: number },
+  now: number,
+): "done" | "color" | undefined {
+  if (
+    !has(sql, "hone_jobs") ||
+    !Number.isInteger(number) ||
+    number < 0 ||
+    number > 99
+  )
+    return;
+  const films = sql
+    .exec<{ id: string }>(
+      `SELECT j.id FROM games g JOIN hone_jobs j ON j.team_id=g.team_id AND j.game_id=g.id
+        WHERE g.team_id=? AND g.id=? AND ${FILMED}`,
+      teamId,
+      gameId,
+    )
+    .toArray();
+  const [film] = films;
+  if (!film) return;
+  const colors = new Set(films.flatMap(({ id }) => ownColor(sql, id) ?? []));
+  const [own] = colors;
+  if (!own || colors.size !== 1) return "color";
+  // Every film of the game is under the one name the mark gets.
+  forgetOtherSide(
+    sql,
+    { team_id: teamId, film: `game-${film.id}`, number, own },
+    now,
+  );
+  return "done";
 }

@@ -559,7 +559,9 @@ import {
   videoJobs,
 } from "./team/coaching/jobs";
 import {
+  filmedGames,
   findPeople,
+  leaveOtherOut,
   type PersonLook,
   personLook,
   type Shown,
@@ -2209,6 +2211,43 @@ export class Workshop extends DurableObject<Env> {
     const look = personLook(this.ctx.storage.sql, String(personId));
     if (!look) throw new InputError("Player not found.");
     return look;
+  }
+  /** The games an operator can take an opponent's number out of. */
+  platformFilmedGames() {
+    this.leaveOutRefusal();
+    return filmedGames(this.ctx.storage.sql);
+  }
+  /** An operator's removal on request of somebody of the other team, by number, from one game's film. */
+  async platformForgetOther(
+    teamId: string,
+    gameId: string,
+    number: number,
+    operatorId: string,
+  ) {
+    this.leaveOutRefusal();
+    const sql = this.ctx.storage.sql;
+    const outcome = this.ctx.storage.transactionSync(() =>
+      leaveOtherOut(
+        sql,
+        { teamId: String(teamId), gameId: String(gameId), number },
+        Math.floor(Date.now() / 1000),
+      ),
+    );
+    if (!outcome) throw new InputError("Player not found.");
+    if (outcome === "color") return { refused: outcome };
+    const guildId = this.serverId();
+    await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
+      { operatorId, action: "forget-other", guildId },
+    );
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: operatorId,
+        action: "forget-other",
+        guild: guildId,
+      }),
+    );
+    return { done: true };
   }
   /** A deleted account: the ledgers of its Discord accounts are emptied. */
   async forgetAsks(discordIds: string[]) {

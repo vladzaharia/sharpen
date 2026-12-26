@@ -521,6 +521,8 @@ const CALLS: Record<string, Owner> = {
     "platformFindPeople",
     "platformForgetLook",
     "platformForget",
+    "platformFilmedGames",
+    "platformForgetOther",
     "platformForgetAudit",
     "platformRemoveFind",
     "platformRemoveLook",

@@ -1,6 +1,7 @@
 import { InputError } from "../../errors";
 import { localDate } from "../../local-time";
 import { DEFAULT_TIMEZONE } from "../../zones";
+import { closeForgotten } from "./record/numbers";
 import { historyPrefix } from "./replays";
 import { sameSession } from "./scrimmage-conflicts";
 import type { ScrimmageReport } from "./scrimmage-types";
@@ -19,7 +20,8 @@ export type Mark = { number: number; color: number };
  * review shows the same people, so they stay as long as the game does. A recording's marks are its day's, under
  * `day-<date>`: a day can be imported again with another recording, and they were there all the same. That can hide
  * somebody else with that number on that day. A review without a game has both, its own id and its day. No person. Color
- * 0 stands for every sweater with that number, and every new mark has it: what was noted and what is read can differ.
+ * 0 stands for every sweater with that number, and every mark of a player of ours has it: what was noted and what is read
+ * can differ. A color below 0 stands for every color but that one: somebody of the other team (`forgetOtherSide`).
  */
 export function initForgotten(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_forgotten (
@@ -247,7 +249,11 @@ export function marksOfGames(sql: Sql) {
 /** Whether a sweater is one of these. A color nobody knows, on either side, is every color. */
 export const marked = (marks: Mark[], number: number, color: number | null) =>
   marks.some(
-    (m) => m.number === number && (!m.color || !color || m.color === color),
+    (m) =>
+      m.number === number &&
+      (!m.color ||
+        !color ||
+        (m.color < 0 ? color !== -m.color : color === m.color)),
   );
 
 type Study = {
@@ -285,4 +291,64 @@ export function withoutForgotten(marks: Mark[], study: Study): Study {
       keepSweaters(m, stays),
     ),
   };
+}
+
+/**
+ * Takes what a team's marks cover out of what is stored: its studies, which the season is told from, and its record's
+ * numbers. Maps, jumps and later readings ask the marks themselves.
+ */
+export function clearMarked(sql: Sql, team: string) {
+  for (const { id, film } of sql
+    .exec<{ id: number; film: string }>(
+      "SELECT id,source film FROM hone_studies WHERE team_id=? AND source LIKE 'game-%'",
+      team,
+    )
+    .toArray())
+    clearStudy(sql, id, forgottenIn(sql, team, film));
+  for (const { id, report } of sql
+    .exec<{ id: number; report: string }>(
+      `SELECT d.id,${recording("s")} report FROM hone_studies d JOIN hone_scrimmages s
+        ON s.team_id=d.team_id AND d.source='scrimmage-'||s.local_date WHERE d.team_id=? AND ${hasRecording("s")}`,
+      team,
+    )
+    .toArray())
+    clearStudy(sql, id, forgottenIn(sql, team, recordingFolder(team, report)));
+  closeForgotten(sql, team);
+}
+
+function clearStudy(sql: Sql, id: number, marks: Mark[]) {
+  if (!marks.length) return;
+  const kept = withoutForgotten(
+    marks,
+    sql
+      .exec<{
+        motion: string | null;
+        lessons: string | null;
+        progress: string | null;
+      }>("SELECT motion,lessons,progress FROM hone_studies WHERE id=?", id)
+      .one(),
+  );
+  sql.exec(
+    "UPDATE hone_studies SET motion=?,lessons=?,progress=? WHERE id=?",
+    kept.motion,
+    kept.lessons,
+    kept.progress,
+    id,
+  );
+}
+
+/**
+ * Somebody of the other team, who asked with a number and a game: that number in every color but ours, so a reading
+ * that names their color differently is covered too, and ours with the same number keeps everything.
+ */
+export function forgetOtherSide(
+  sql: Sql,
+  {
+    own,
+    ...film
+  }: { team_id: string; film: string; number: number; own: number },
+  now: number,
+) {
+  markForgotten(sql, { ...film, color: -own }, now);
+  clearMarked(sql, film.team_id);
 }
