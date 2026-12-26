@@ -1,6 +1,31 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
+  .sheet-back-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-inline-size: 0;
+  }
+  .sheet-back-title .icon-button {
+    background: transparent;
+    color: var(--ink);
+  }
+  .sheet-back-title .display {
+    min-inline-size: 0;
+    font-size: var(--text-xl);
+  }
+  @container layer-screen (max-width: 16rem) {
+    .sheet-back-title {
+      align-items: start;
+    }
+    .sheet-back-title .display {
+      font-size: var(--text-lg);
+    }
+  }
+}
+
+@layer features {
   .app-preferences {
     --preference-inset: max(16px, var(--space));
     display: grid;

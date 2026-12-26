@@ -1,0 +1,31 @@
+/* What's new, at the foot of an app's first page. It fades in where nothing sits below it. */
+.news.ui-group {
+  padding-block-start: 0;
+  margin-block-start: 24px;
+  transition:
+    opacity 240ms ease-out,
+    translate 240ms ease-out;
+
+  @starting-style {
+    opacity: 0;
+    translate: 0 8px;
+  }
+
+  & .ui-row__name,
+  & .ui-row__meta {
+    white-space: normal;
+  }
+}
+
+/* The loud pages run to the screen's edges: keep their margins, and stay clear of the bar. */
+.news.ui-group:not(.news--office) {
+  margin-block-start: 0;
+  padding: 24px var(--pad-r, 16px)
+    calc(var(--nav, 0px) + var(--safe-bottom, 0px) + 16px) var(--pad, 16px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .news.ui-group {
+    transition: none;
+  }
+}

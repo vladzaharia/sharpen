@@ -1,6 +1,16 @@
 /* Somebody's own account, reporting and deletion: their back on the stage of auth.css, and one page beside it. */
 
 /* ---------- Whose page it is ---------- */
+@layer features {
+  .report-form .actions {
+    column-gap: calc(1.5 * var(--space));
+  }
+  .report-form p {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+}
+
 .auth .site-lockup > svg {
   flex: none;
 }

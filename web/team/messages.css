@@ -1,0 +1,6 @@
+@layer features {
+  .message-group-heading {
+    margin-block: var(--space) 0.5rem;
+    font-size: var(--text-lg);
+  }
+}

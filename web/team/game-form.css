@@ -1,0 +1,10 @@
+@layer features {
+  .game-form {
+    container: game-form / inline-size;
+  }
+  @container game-form (width < 30rem) {
+    .game-form .form-grid--two {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

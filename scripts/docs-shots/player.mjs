@@ -1,8 +1,7 @@
 import { appSwitch } from "../account-controls.mjs";
-import { gameNotice } from "../game-notice-check.mjs";
 import { playerUrl } from "../player-checks/fixture.mjs";
 import { offer } from "../tours/harness.mjs";
-import { agendaShot, origin, wanted } from "./common.mjs";
+import { origin } from "./common.mjs";
 import { button, dialog, focus, notice, scene } from "./player-club.mjs";
 
 const sheet = { selector: "[role=dialog]", pad: 0 };
@@ -64,19 +63,17 @@ export async function run(browser, kinds) {
           await invitation.waitFor({ state: "detached" });
           await appSwitch(page).click();
           const switcher = page.getByRole("dialog", { name: "Switch apps" });
-          await button(switcher, "Tours").waitFor();
+          await button(switcher, "Guides and tours").waitFor();
           await shot("tour-entry", {
             selector: 'dialog[aria-label="Switch apps"]',
             pad: 0,
           });
-          await button(switcher, "Tours").click();
-          const picker = page.getByRole("dialog", {
-            name: "Tours",
-            exact: true,
-          });
+          await button(switcher, "Guides and tours").click();
+          const picker = page.locator(".tour-guides");
+          await picker.waitFor();
           await button(picker, "Set reminders").waitFor();
           await shot("tour-picker", {
-            selector: "dialog.choice-dialog[open]:has(.tour-list)",
+            selector: ".tour-guides",
             pad: 0,
           });
           await button(picker, "Set reminders").click();
@@ -114,9 +111,8 @@ export async function run(browser, kinds) {
         await shot("late");
         await load();
         await button(page, "Add note").click();
-        await dialog(page).getByRole("combobox", { name: "Timing" }).click();
-        await page
-          .getByRole("option", { name: "Leaves early", exact: true })
+        await dialog(page)
+          .getByRole("switch", { name: "Leaves early" })
           .click();
         await dialog(page)
           .getByRole("textbox")
@@ -171,8 +167,10 @@ export async function run(browser, kinds) {
       "/schedule",
       { room: true },
       async (page, shot) => {
-        await page.getByRole("button", { name: /^Northshore In/ }).click();
-        await page.getByRole("link", { name: "Iceplex Rink 2" }).click();
+        await page
+          .getByRole("button", { name: /^vs Northshore \S+ In\b/ })
+          .click();
+        await page.getByRole("link", { name: /^Iceplex,? Rink 2$/ }).click();
         await button(page, "Update room").waitFor();
         await page.waitForTimeout(600);
         await shot("game-map");
@@ -218,11 +216,7 @@ export async function run(browser, kinds) {
         await page.goto(playerUrl(origin, "/settings"));
         await trips(page);
         await row(page, "Upcoming trips").click();
-        await page
-          .getByRole("term")
-          .filter({ hasText: /^Leave$/ })
-          .first()
-          .waitFor();
+        await page.getByRole("button", { name: "Drive time" }).waitFor();
         await shot("device-trip");
       },
     );
@@ -300,13 +294,21 @@ export async function run(browser, kinds) {
         await page.keyboard.press("Escape");
         await dialog(page).waitFor({ state: "detached" });
         await page
-          .locator(".app-nav")
+          .getByRole("navigation", { name: "Places" })
           .getByRole("link", { name: "Calendar" })
           .click();
-        await button(page, "Find ice").click();
-        await dialog(page).getByRole("radio", { name: "7 days" }).click();
-        await dialog(page).locator(".trip-fit").getByText("Goalie").waitFor();
-        await shot("trip-ice", { ...sheet, fit: true });
+        await page
+          .getByRole("radio", { name: "Find ice" })
+          .check({ force: true });
+        await page
+          .getByRole("button", { name: /^Drop-in/ })
+          .first()
+          .click();
+        await page
+          .getByText(/Home\s*7:05/)
+          .first()
+          .waitFor();
+        await shot("trip-ice");
       },
     );
     await open(
@@ -336,8 +338,7 @@ export async function run(browser, kinds) {
       await modal.getByLabel("To", { exact: true }).fill("2026-12-23");
       await modal.getByRole("checkbox", { name: /practice/i }).uncheck();
       await shot("skip", sheet);
-      await button(modal, "Skip games").click();
-      await button(page, "Skip 2 games").waitFor();
+      await button(modal, "Skip 2 games").waitFor();
     });
     await open(
       ["final"],
@@ -410,11 +411,11 @@ export async function run(browser, kinds) {
       { travel: true },
       async (page, shot) => {
         await button(page, "Reserve a slot").click();
-        const modal = dialog(page);
         await button(page, "Go back").waitFor();
         await shot("reserve");
         await button(page, "Reserve").last().click();
         await button(page, "Change hollow").waitFor();
+        await page.locator(".toast").waitFor();
         await page.locator(".toast").waitFor({ state: "detached" });
         await shot("sharpening");
         const booked = ".stride-skates__deck.is-booked";

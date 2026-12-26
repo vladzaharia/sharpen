@@ -1,7 +1,6 @@
-import { openAccount } from "../account-controls.mjs";
 import { registration } from "../player-checks/fixture.mjs";
 import { teams } from "./cast.mjs";
-import { at, button, dialog, focus, kim, scene } from "./player-club.mjs";
+import { at, button, focus, kim, scene } from "./player-club.mjs";
 import { entries, pageLink, rulebooks } from "./rules-book.mjs";
 
 const rules = {
@@ -76,11 +75,10 @@ export async function run(browser, kinds) {
     scene(browser, "phone", names, path, options, visit);
   await open(["register"], "/profile", { me: player }, async (page, shot) => {
     await button(page, "Register").click();
-    const form = dialog(page);
-    await form.getByLabel("Number", { exact: true }).fill("9");
-    await form.getByRole("combobox", { name: "Team", exact: true }).click();
+    await page.getByLabel("Number", { exact: true }).fill("9");
+    await page.getByRole("combobox", { name: "Team", exact: true }).click();
     await page.getByRole("option", { name: "Ice Owls" }).click();
-    await shot("register", { selector: "[role=dialog]", pad: 0 });
+    await shot("register");
   });
   await open(["profile"], "/profile", {}, async (page, shot) => {
     await button(page, "Share my card").waitFor();
@@ -177,6 +175,8 @@ export async function run(browser, kinds) {
     },
   );
   await open(["positions"], "/profile", {}, async (page, shot) => {
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: /^Positions/ }).click();
     await page.getByRole("heading", { name: "Positions" }).waitFor();
     await shot("positions", { selector: "[role=dialog]", pad: 0 });
   });

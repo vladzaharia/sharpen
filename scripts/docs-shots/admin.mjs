@@ -124,7 +124,8 @@ const reportsPhone = (p, kind) =>
   kind === "phone" && p.setViewportSize({ width: 390, height: 1000 });
 async function changeHollow(page) {
   await button(page, "Hollow").click();
-  await dialog(page, "Hollow")
+  await page
+    .getByRole("dialog", { name: /’s hollow$/ })
     .getByRole("button", { name: "5/8″", exact: true })
     .click();
   await button(page, "One pass more").click();
@@ -171,7 +172,7 @@ const screens = [
       const picker = await chooseTour(p);
       await button(picker, "Finish a pair").waitFor();
     },
-    photo: { selector: "dialog.choice-dialog[open]:has(.tour-list)", pad: 0 },
+    photo: { selector: ".tour-guides", pad: 0 },
   },
   {
     ...benchTour,
@@ -197,7 +198,7 @@ const screens = [
     ready: (p) => p.getByRole("heading", { name: "This week" }).waitFor(),
     act: async (p) => {
       await button(p, "Everything").click();
-      await p.getByRole("link", { name: "Rules" }).waitFor();
+      await p.getByRole("link", { name: "Rulebook", exact: true }).waitFor();
     },
   },
   {
@@ -228,7 +229,8 @@ const screens = [
     ready: (p) => button(p, "Reed").waitFor(),
     act: async (p) => {
       await button(p, "Add player").click();
-      await p.getByRole("radio", { name: "Ice Owls" }).check({ force: true });
+      await p.getByRole("combobox", { name: "Team" }).click();
+      await p.getByRole("option", { name: "Ice Owls", exact: true }).click();
       await p.getByLabel("Name", { exact: true }).fill("Goldberg");
       await p.getByLabel("Number", { exact: true }).fill("33");
       await p.getByLabel("Number", { exact: true }).blur();
@@ -305,7 +307,7 @@ const screens = [
     act: async (p, kind) => {
       if (kind === "desktop") {
         await text(p, "Friday skills class").click();
-        await p.getByRole("link", { name: "Event view" }).waitFor();
+        await p.getByRole("link", { name: "Open session" }).waitFor();
       } else await button(p, "Session tools").waitFor();
     },
     photo: { fit: true },
@@ -316,14 +318,12 @@ const screens = [
     role: "sharpener",
     setup: (p, kind) =>
       kind === "phone" && p.setViewportSize({ width: 414, height: 896 }),
-    ready: onShift,
+    ready: (p) => p.getByRole("link", { name: /^Germaine, / }).waitFor(),
     photo: (_, kind) => (kind === "desktop" ? { full: true } : {}),
     act: async (p, kind) => {
-      await openMenu(p, "More actions", "Show slot times");
-      await item(p, "Show slot times").click();
       if (kind === "desktop") {
-        await button(p, /Germaine .*jersey 00/).click();
-        await button(p, "Correct outcome").waitFor();
+        await p.getByRole("link", { name: /^Germaine, / }).click();
+        await button(p, "Correct").waitFor();
       }
     },
   },

@@ -15,6 +15,7 @@ import {
 import type { ScreenProps } from "./frame";
 import type { Game, Payload, PenaltyPayload } from "./ops";
 import { Jersey } from "./parts";
+import "./penalties.css";
 
 const isFinal = (status: string) => status === "final" || status === "forfeit";
 const CLASSES = Object.entries(PENALTY_CLASS_NAMES)

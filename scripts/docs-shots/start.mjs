@@ -306,7 +306,7 @@ export async function run(kinds) {
       });
     });
     for (const [path, json] of [
-      ["overview-games", { games: [] }],
+      ["overview-games", { games: [], teams: [], unscored: [], likely: [] }],
       ["suspensions", { suspended: [] }],
       ["players", { players: [] }],
     ])
@@ -497,7 +497,7 @@ export async function run(kinds) {
     await page
       .getByRole("button", { name: /^Change channel: Captains/ })
       .click();
-    const repair = page.getByRole("dialog");
+    const repair = page.locator(SIDE[kind]);
     await repair.getByRole("radio", { name: "#team-leads" }).check();
     await repair.getByRole("button", { name: "Save", exact: true }).click();
     await next("Recheck").click();

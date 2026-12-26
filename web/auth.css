@@ -3,6 +3,95 @@
    Phone first; from 1100px the sweater stands on the left of one long cut. */
 
 /* The sweater follows the theme. The black around it is the same in all of them. */
+@layer features {
+  .entry-server {
+    display: flex;
+    align-items: center;
+    gap: var(--control-gap);
+    min-inline-size: 0;
+    font-weight: var(--weight-strong);
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .entry-footer {
+    inline-size: 100%;
+    max-inline-size: 32rem;
+  }
+  /* Google and Apple share one row under Discord. */
+  .provider-row {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .provider-row--pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    container: providers / inline-size;
+  }
+  .provider-row > .button {
+    min-inline-size: 0;
+    inline-size: 100%;
+    white-space: nowrap;
+    padding-inline: 12px;
+  }
+  .provider-short {
+    display: none;
+  }
+  /* Where "Continue with" no longer fits beside the mark, the name stands alone. */
+  @container providers (inline-size < 30rem) {
+    .provider-full {
+      display: none;
+    }
+    .provider-short {
+      display: inline;
+    }
+  }
+  .sign-in-or {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .sign-in-or::before,
+  .sign-in-or::after {
+    content: "";
+    flex: 1 1 0;
+    border-block-start: 1px solid var(--rule);
+  }
+  .entry-footer {
+    border-block-start: 1px solid var(--rule);
+    padding-block: var(--space-sm);
+  }
+  .entry-footer nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 6px;
+  }
+  .entry-footer nav a[href] {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    min-inline-size: 44px;
+    text-decoration: none;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  /* A separator belongs between facts on a single line. Right-aligned
+     facts wrap as a pair, leaving the separator beyond the row's edge. */
+  .entry-footer a:hover {
+    text-decoration: underline;
+    color: var(--ink);
+  }
+  @media (min-width: 56rem) and (height > 32rem) {
+    .entry-footer {
+      max-inline-size: min(39dvw, 38rem);
+    }
+  }
+}
+
 .auth {
   --cloth: var(--th-cloth, var(--primary));
   --yoke: var(--th-yoke, #000);
