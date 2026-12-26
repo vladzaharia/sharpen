@@ -5,6 +5,7 @@ import { dayOfDate, gameDateTime } from "../core/game-clock";
 import type { Core } from "../core/module";
 import {
   type Buttons,
+  cut,
   jobs,
   name,
   only,
@@ -43,7 +44,23 @@ type Want = {
   note: string;
   yes: string;
   no: { who: string; gets: string };
+  /** A claim says who plays as whom: two that share either can't both be yes. */
+  claim?: { person: string; player: string };
   answer: (accept: boolean) => void;
+};
+
+const rivalled = (all: readonly Want[], want: Want) => {
+  const mine = want.claim;
+  return (
+    !!mine &&
+    all.some(
+      (one) =>
+        one.key !== want.key &&
+        one.team === want.team &&
+        (one.claim?.person === mine.person ||
+          one.claim?.player === mine.player),
+    )
+  );
 };
 
 const short = (value: string) =>
@@ -94,6 +111,7 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
       team: teamId,
       teamName: team,
       key: short(`${teamId}|claim|${row.personId}|${row.target}`),
+      claim: { person: row.personId, player: row.target },
       say: `Is ${person} your ${player}${row.number == null ? "" : `, number ${row.number}`}?`,
       note: "On the league's list",
       yes: `That is ${player}`,
@@ -116,7 +134,12 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
 }
 
 /** The message as it is now, or undefined when nothing is open. */
-export function wantsMessage(core: Core, who: Who, teamId: string) {
+export function wantsMessage(
+  core: Core,
+  who: Who,
+  teamId: string,
+  note?: string,
+) {
   const all = open(core, who, teamId, nowSeconds());
   const guildId = core.storage.kv.get<string>("guild-id") ?? "";
   const shown = all.slice(0, SHOWN);
@@ -127,6 +150,7 @@ export function wantsMessage(core: Core, who: Who, teamId: string) {
   const more = all.length - 1;
   return jobs({
     say: `${name(first.teamName)}: ${first.say.replace(/^./, (c) => c.toLowerCase())}${more ? ` And ${more} more to settle` : ""}`,
+    note,
     items: shown.map((want) => ({
       say: want.say,
       note: want.note,
@@ -135,19 +159,24 @@ export function wantsMessage(core: Core, who: Who, teamId: string) {
         look: "plain",
       }),
     })),
-    buttons: buttonsFor(shown, id),
+    buttons: buttonsFor(
+      shown,
+      id,
+      shown.some((want) => rivalled(all, want)),
+    ),
   });
 }
 
 function buttonsFor(
   shown: Want[],
   id: (keys: Want[], action: string) => string,
+  clash: boolean,
 ): Buttons {
   const many = shown.length > 1;
   const no = press("decline", id(shown, "wants-no"), {
     label: many ? "Say no to one" : "Say no",
   });
-  if (!many) return [no];
+  if (!many || clash) return [no];
   return [
     press("doall", id(shown, "wants-all"), {
       label: `Yes to all ${shown.length}`,
@@ -192,20 +221,39 @@ function pressed(context: TeamContext) {
   return { core, who, keys, values, now };
 }
 
-const redraw = (core: Core, who: Who, teamId: string | undefined) => ({
+const redraw = (
+  core: Core,
+  who: Who,
+  teamId: string | undefined,
+  note?: string,
+) => ({
   type: 7,
-  data: (teamId && wantsMessage(core, who, teamId)) || settled(core),
+  data: (teamId && wantsMessage(core, who, teamId, note)) || settled(core),
 });
 
 const yes: TeamHandler = (context) => {
   const { core, who, keys, now } = pressed(context);
+  // One press for several never decides between two, also on an older message.
+  const before = now();
+  const held = new Set(
+    keys.length > 1
+      ? before.filter((one) => rivalled(before, one)).map((one) => one.key)
+      : [],
+  );
   let team: string | undefined;
+  let left = false;
   for (const key of keys) {
     const want = now().find((one) => one.key === key);
-    want?.answer(true);
+    if (held.has(key)) left ||= !!want;
+    else want?.answer(true);
     team ??= want?.team;
   }
-  return redraw(core, who, team ?? now()[0]?.team);
+  return redraw(
+    core,
+    who,
+    team ?? now()[0]?.team,
+    left ? "Two of these can't both be yes, so they stay open" : undefined,
+  );
 };
 
 /** "Say no" asks who first, privately. */

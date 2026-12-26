@@ -3,7 +3,8 @@ import { cancelGame, deleteGame } from "../src/team/games";
 import { listed, movedGame } from "./scenes/01-moved";
 import { fogHawks } from "./scenes/03-captain-answers";
 import { hand } from "./scenes/03-captain-handover";
-import { Bench } from "./scenes/bench";
+import { noon, wanting } from "./scenes/03-wants";
+import { Bench, stored } from "./scenes/bench";
 import { club, PEOPLE, TEAM } from "./scenes/club";
 
 beforeEach(({ task }) => {
@@ -166,5 +167,67 @@ describe("two places and one yes", () => {
     const message = captain(b);
     expect(message).toContain("Wu and Reed can't");
     expect(message).toContain("1 spot left");
+  });
+});
+
+/** Wu says he is the same league player Reed says he is. */
+const second = (b: Bench) =>
+  b.inServer((_, sql) => {
+    sql.exec(
+      "INSERT OR IGNORE INTO members (id, name) VALUES (?, 'Wu')",
+      PEOPLE.Wu.id,
+    );
+    sql.exec(
+      "INSERT INTO link_suggestions (kind, subject_id, target_ref, confidence, evidence, source, created_at) VALUES ('player-league', 'Wu', 'khl:990001:900001', 1, '[\"name\"]', 'claim', 2)",
+    );
+  });
+
+const asking = (
+  seed: (b: Bench) => Promise<unknown>,
+  act: (b: Bench) => Promise<void>,
+) =>
+  stored(
+    club("2026-12-21T11:00", async (b) => {
+      await wanting(b);
+      await seed(b);
+    }),
+    async (b) => {
+      await noon(b);
+      await act(b);
+    },
+  ).build();
+
+const shown = (b: Bench) => words(b.out.at(-1)?.message);
+const linked = (b: Bench) =>
+  b.inServer((_, sql) =>
+    sql
+      .exec("SELECT person_id FROM player_league_links ORDER BY person_id")
+      .toArray()
+      .map((row) => row.person_id),
+  );
+
+describe("two asks for one league player", () => {
+  it("have no press that answers both", async () => {
+    await asking(second, async (b) => {
+      expect(shown(b)).toContain("Say no to one");
+      expect(shown(b)).not.toContain("Yes to all");
+    });
+  });
+
+  it("stay open when an older message is pressed", async () => {
+    await asking(
+      async () => {},
+      async (b) => {
+        await second(b);
+        await b.press("Yes to all 2", "Hollander");
+        expect(await linked(b)).toEqual([]);
+        expect(
+          await b.inServer(
+            (_, sql) => sql.exec("SELECT state FROM join_requests").one().state,
+          ),
+        ).toBe("accepted");
+        expect(shown(b)).toContain("can't both be yes, so they stay open");
+      },
+    );
   });
 });
