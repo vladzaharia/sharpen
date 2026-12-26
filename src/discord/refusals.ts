@@ -3,7 +3,7 @@
  * The table below names the next step of each reason: one without it does not compile, and `to` must give an
  * address for each step it names. "back" is the way back to what the press was about, given as `rows`.
  */
-import { escapeMarkdown, messageRows } from "../discord-layout";
+import { escapeMarkdown } from "../discord-layout";
 import { DrawnRefusal } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import {
@@ -15,6 +15,7 @@ import {
   press,
   refusal,
   row,
+  rowsFrom,
   sentence,
 } from "./parts";
 
@@ -268,8 +269,6 @@ export function refuse<R extends ReasonId>(
   });
 }
 
-const isButton = (part: MessageRows[number]["components"][number]) =>
-  part.type === 2;
 /** A refusal in the words of the rule that made it. Its first sentence leads; the rest stands under it. */
 export function refused(
   words: string,
@@ -287,13 +286,7 @@ export function refused(
       mark: "denied",
       say: first(lead),
       note: [rest, note].filter(Boolean).join(" ") || undefined,
-      more: messageRows(rows).flatMap((given) => {
-        if (!given.components.every(isButton)) return [given];
-        const kept: MessageRows = [];
-        for (let at = 0; at < given.components.length; at += 4)
-          kept.push(row(given.components.slice(at, at + 4) as never));
-        return kept;
-      }),
+      more: rowsFrom(rows),
     }),
   );
 }

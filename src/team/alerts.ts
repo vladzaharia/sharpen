@@ -22,18 +22,17 @@ import {
   suspTeamLead,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { gameDateTime, weekdayOf } from "../core/game-clock";
+import { dayAndTime, gameDateTime, weekdayOf } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
 import { candidates, teamChannel } from "../core/slots";
 import { DiscordError, discordRequest } from "../discord";
-import { fact, press, row, sentence } from "../discord/parts";
+import { fact, press, row, rowsFrom, sentence, sheet } from "../discord/parts";
 import { refuse, says } from "../discord/refusals";
 import type { NoticeRing, PostRing } from "../discord/rings";
 import {
   escapeMarkdown,
   forServer,
-  richMessage,
   webUrl,
   withoutEmoji,
 } from "../discord-layout";
@@ -158,8 +157,6 @@ const STATUS_POST = "ca-status";
 const MOVED_POST = "ca-moved";
 const HOUR = 3600;
 const DAY = 86400;
-const AMBER = 0xdb8e3c;
-const GREY = 0x747f8d;
 const RETRIES = 3;
 /** A missing permission is looked at again after this long, or when a manager asks. */
 const RECHECK = HOUR;
@@ -927,10 +924,10 @@ export function alertMessage(
                         },
                       ];
   // The roster and forfeit alerts carry Game Day and the rule they cite; no dashboard link.
-  const message = richMessage(
-    title,
-    lines,
-    [
+  const message = sheet({
+    say: title,
+    groups: [{ facts: lines }],
+    picks: rowsFrom([
       {
         type: 1,
         components:
@@ -955,10 +952,8 @@ export function alertMessage(
               ]
             : buttons,
       },
-    ],
-    [],
-    resolved ? GREY : AMBER,
-  );
+    ]),
+  });
   if (!alert.mention || dm || resolved) return message;
   const users = mentionedCa(core, alert).map((c) => `<@${c.discordId}>`);
   if (!users.length) return message;
@@ -1020,7 +1015,7 @@ const movedLine = (game: CardGame) => {
     moved_at?: number | null;
   };
   return game.status === "scheduled" && was && at
-    ? `${textEmoji("game_moved")} Moved from <t:${was}:f>`
+    ? `${textEmoji("game_moved")} Moved from ${dayAndTime(was, Math.floor(Date.now() / 1000), game.time_zone)}`
     : "";
 };
 function statusMessage(core: Core, gameId: string, dm = false): Message | null {
@@ -1032,10 +1027,10 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
     movedLine(game),
   ].filter(Boolean);
   const manage = `tm:game:${game.id}:manage`;
-  return richMessage(
-    title,
-    lines,
-    [
+  return sheet({
+    say: title,
+    groups: [{ facts: lines }],
+    picks: rowsFrom([
       {
         type: 1,
         components: [
@@ -1054,10 +1049,8 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
               },
         ],
       },
-    ],
-    [],
-    game.status !== "scheduled" ? GREY : AMBER,
-  );
+    ]),
+  });
 }
 
 const statusGame = (postId: string) =>
@@ -1087,10 +1080,9 @@ const movedPost: PostKind = {
     const guild = core.storage.kv.get<string>("guild-id");
     if (!guild) return null;
     const thread = post.id.slice(post.id.lastIndexOf(":") + 1);
-    return richMessage(
-      CA_MOVED,
-      [],
-      [
+    return sentence({
+      say: CA_MOVED,
+      more: rowsFrom([
         {
           type: 1,
           components: [
@@ -1102,10 +1094,8 @@ const movedPost: PostKind = {
             },
           ],
         },
-      ],
-      [],
-      GREY,
-    );
+      ]),
+    });
   },
   phase: () => "moved",
   edges: () => [],
@@ -3064,15 +3054,19 @@ export const alertSheet: TeamHandler = (context) => {
           refusalRows(context.dm),
         );
       return privateMessage(
-        richMessage(
-          done === "kept"
-            ? `${textEmoji("complete")} Mark kept`
-            : `${textEmoji(done === "here" ? "roll_here" : "roll_noshow")} Marked ${done === "here" ? "here" : "no-show"}`,
-          [],
-          manageRows(gameId),
-          [],
-          GREY,
-        ),
+        sentence({
+          mark:
+            done === "kept"
+              ? "complete"
+              : done === "here"
+                ? "roll_here"
+                : "roll_noshow",
+          say:
+            done === "kept"
+              ? "Mark kept"
+              : `Marked ${done === "here" ? "here" : "no-show"}`,
+          more: rowsFrom(manageRows(gameId)),
+        }),
       );
     },
   );
@@ -3323,7 +3317,7 @@ export const alertLate: TeamHandler = (context) => {
         if (outcome.kind === "stale")
           return privateReply(outcome.message, manage);
         return privateMessage(
-          richMessage(outcome.notice, [], manage, [], GREY),
+          sentence({ say: outcome.notice, more: rowsFrom(manage) }),
         );
       } catch (error) {
         if (error instanceof PublishIssuesError)

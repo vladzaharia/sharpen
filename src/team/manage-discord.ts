@@ -14,13 +14,14 @@ import {
   WAITLIST,
   WRITE_REFUSAL,
 } from "../copy";
+import { clock, dayAndTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
+import { rowsFrom, sentence, sheet } from "../discord/parts";
 import { says } from "../discord/refusals";
 import {
   escapeMarkdown,
   keepOrder,
-  richMessage,
   webUrl,
   withoutEmoji,
 } from "../discord-layout";
@@ -75,7 +76,6 @@ import { whoIsIn } from "./whos-in";
 
 type Sql = SqlStorage;
 const MAX_OPTIONS = 25;
-const GREY = 0x747f8d;
 
 const find = (sql: Sql, gameId: string) =>
   sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, gameId).toArray()[0];
@@ -109,13 +109,15 @@ export function issuesPanel(
       return emoji ? `${textEmoji(emoji)} ${text}` : text;
     },
   );
-  return richMessage(
-    error.stale ? ISSUES_CHANGED : ask,
-    lines,
-    keepOrder(rows),
-    [],
-    GREY,
-  );
+  return sentence({
+    say: error.stale ? ISSUES_CHANGED : ask,
+    note:
+      (lines.length > 20
+        ? [...lines.slice(0, 20), `… ${lines.length - 20} more`]
+        : lines
+      ).join("\n") || undefined,
+    more: rowsFrom(keepOrder(rows)),
+  });
 }
 
 type Tab = "answers" | "lineup" | "game" | "after";
@@ -204,7 +206,7 @@ export const header = (
   );
   const roster = readRoster(sql, game.id);
   return {
-    title: `${gameName(game)} · <t:${game.starts_at}:f>`,
+    title: `${gameName(game)} · ${dayAndTime(game.starts_at, nowSeconds(), game.time_zone)}`,
     status: [
       [
         counts.in ? `${textEmoji("answer_in")} In ${counts.in}` : "",
@@ -267,7 +269,9 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
   const lines = [status];
   if (panel.notice) lines.push(panel.notice);
   if (game.dress_minutes != null)
-    lines.push(`Dressed by <t:${game.starts_at - 60 * game.dress_minutes}:t>`);
+    lines.push(
+      `Dressed by ${clock(game.starts_at - 60 * game.dress_minutes, game.time_zone)}`,
+    );
   lines.push(
     `Who's in opens ${settings.open_days} days before`,
     `Nudge ${settings.nudge ? "on" : "off"} · Game day ${SETTING_WORD.gameday[settings.gameday]}`,
@@ -294,34 +298,34 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
           },
         ]),
   ];
-  return richMessage(
-    title,
-    lines,
-    keepOrder([
-      ...(captainSeat(context, game.team_id)
-        ? [
-            parts(context.core.storage.sql, game, "game"),
-            ...gameExtrasRows(context.core, game.id),
-          ]
-        : []),
-      ...(captainSeat(context, game.team_id) && game.status === "scheduled"
-        ? [
-            {
-              type: 1 as const,
-              components: [
-                button(game.id, "edit", "Edit game"),
-                button(game.id, "dress", "Dressed by"),
-                button(game.id, "cancel", "Cancel game"),
-                button(game.team_id, "add", "Add game"),
-              ],
-            },
-          ]
-        : []),
-      ...(syncRow.length ? [{ type: 1 as const, components: syncRow }] : []),
-    ]),
-    [],
-    GREY,
-  );
+  return sheet({
+    say: title,
+    groups: [{ facts: lines }],
+    picks: rowsFrom(
+      keepOrder([
+        ...(captainSeat(context, game.team_id)
+          ? [
+              parts(context.core.storage.sql, game, "game"),
+              ...gameExtrasRows(context.core, game.id),
+            ]
+          : []),
+        ...(captainSeat(context, game.team_id) && game.status === "scheduled"
+          ? [
+              {
+                type: 1 as const,
+                components: [
+                  button(game.id, "edit", "Edit game"),
+                  button(game.id, "dress", "Dressed by"),
+                  button(game.id, "cancel", "Cancel game"),
+                  button(game.team_id, "add", "Add game"),
+                ],
+              },
+            ]
+          : []),
+        ...(syncRow.length ? [{ type: 1 as const, components: syncRow }] : []),
+      ]),
+    ),
+  });
 }
 
 /** A game without lines shows its roll where its lines would be. */
@@ -428,13 +432,11 @@ function seatPanel(
   const back = button(game.id, "back", "Back");
   if (row?.status !== "in") {
     lines.push(SEAT_CHANGED);
-    return richMessage(
-      title,
-      lines,
-      keepOrder([{ type: 1, components: [back] }]),
-      [],
-      GREY,
-    );
+    return sheet({
+      say: title,
+      groups: [{ facts: lines }],
+      picks: rowsFrom(keepOrder([{ type: 1, components: [back] }])),
+    });
   }
   const out: MessageRows = [];
   const id = (action: string) => seatId(game.id, action, personId, row.version);
@@ -481,7 +483,11 @@ function seatPanel(
       ],
     });
   }
-  return richMessage(title, lines, keepOrder(out), [], GREY);
+  return sheet({
+    say: title,
+    groups: [{ facts: lines }],
+    picks: rowsFrom(keepOrder(out)),
+  });
 }
 
 const pickSeat: TeamHandler = (context) => {
@@ -600,35 +606,35 @@ const tabHandler =
 /** Manage Game on a game that was called off: what happened, and the way back. */
 function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
   const { title } = header(context.core, game, false);
-  const status = `${calledOffStatus(game)} · <t:${game.starts_at}:F>`;
-  return richMessage(
-    title,
-    [status],
-    keepOrder([
-      ...(!confirm && captainSeat(context, game.team_id)
-        ? gameExtrasRows(context.core, game.id)
-        : []),
-      {
-        type: 1,
-        components: confirm
-          ? [
-              button(game.id, "restore-confirm", "Restore game", 1),
-              withoutEmoji(button(game.id, "manage", "Keep cancelled")),
-            ]
-          : [
-              button(game.id, "restore", "Restore game", 1),
-              {
-                type: 2,
-                style: 5,
-                label: GAME_DAY,
-                url: webUrl(`/apps/gameday/${game.id}`),
-              },
-            ],
-      },
-    ]),
-    [],
-    GREY,
-  );
+  const status = `${calledOffStatus(game)} · ${dayAndTime(game.starts_at, nowSeconds(), game.time_zone)}`;
+  return sheet({
+    say: title,
+    groups: [{ facts: [status] }],
+    picks: rowsFrom(
+      keepOrder([
+        ...(!confirm && captainSeat(context, game.team_id)
+          ? gameExtrasRows(context.core, game.id)
+          : []),
+        {
+          type: 1,
+          components: confirm
+            ? [
+                button(game.id, "restore-confirm", "Restore game", 1),
+                withoutEmoji(button(game.id, "manage", "Keep cancelled")),
+              ]
+            : [
+                button(game.id, "restore", "Restore game", 1),
+                {
+                  type: 2,
+                  style: 5,
+                  label: GAME_DAY,
+                  url: webUrl(`/apps/gameday/${game.id}`),
+                },
+              ],
+        },
+      ]),
+    ),
+  });
 }
 
 const askRestore: TeamHandler = (context) => {
@@ -707,10 +713,9 @@ const _select = (
 /** An old Team settings button or form on a posted card: the settings are on the dashboard. */
 const settingsMoved: TeamHandler = (context) =>
   privateMessage(
-    richMessage(
-      TEAM_SETTINGS_ON_DASHBOARD,
-      [],
-      [
+    sentence({
+      say: TEAM_SETTINGS_ON_DASHBOARD,
+      more: rowsFrom([
         {
           type: 1,
           components: context.access.manager
@@ -733,8 +738,8 @@ const settingsMoved: TeamHandler = (context) =>
                 ]
               : [button(context.target.subject, "manage", "Manage game")],
         },
-      ],
-    ),
+      ]),
+    }),
   );
 
 /** `tm:game:<gameId>:<action>` of Manage Game, by action. */

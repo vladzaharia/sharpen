@@ -9,7 +9,8 @@ import {
 import { dateLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
-import { escapeMarkdown, richMessage } from "../discord-layout";
+import { rowsFrom, sentence } from "../discord/parts";
+import { escapeMarkdown } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { InputError } from "../errors";
 import { DEFAULT_TIMEZONE } from "../zones";
@@ -72,41 +73,43 @@ function view(row: OwnSuspension, title: string, today: string, note?: string) {
     : row.appealDeadline === null
       ? null
       : appealDeadlineStatus(row.appealDeadline, today).label;
-  return richMessage(
-    title,
-    [
+  return sentence({
+    say: title,
+    note: [
       ...(note ? [note] : []),
       `${row.teamName ? `${escapeMarkdown(row.teamName)} · ` : ""}${gamesLeft(row.left)}`,
       ...(status ? [status] : []),
-    ],
-    open(row)
-      ? [
-          {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                style: 1,
-                label: APPEAL_RECORD_CONFIRM,
-                custom_id: `tm:me:${row.id}:appeal-confirm:${row.version}`,
-              },
-            ],
-          },
-        ]
-      : [
-          {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                style: 2,
-                label: "My profile",
-                custom_id: "profile:view",
-              },
-            ],
-          },
-        ],
-  );
+    ].join("\n"),
+    more: rowsFrom(
+      open(row)
+        ? [
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 1,
+                  label: APPEAL_RECORD_CONFIRM,
+                  custom_id: `tm:me:${row.id}:appeal-confirm:${row.version}`,
+                },
+              ],
+            },
+          ]
+        : [
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 2,
+                  label: "My profile",
+                  custom_id: "profile:view",
+                },
+              ],
+            },
+          ],
+    ),
+  });
 }
 
 /** The player's own suspensions now. */
@@ -174,7 +177,10 @@ function confirmAppeal(context: TeamContext) {
     if (!after)
       return {
         type: 7,
-        data: richMessage("Appeal recorded", [], refusalRows(context.dm)),
+        data: sentence({
+          say: "Appeal recorded",
+          more: rowsFrom(refusalRows(context.dm)),
+        }),
       };
     return {
       type: 7,

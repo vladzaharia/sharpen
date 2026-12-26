@@ -6,6 +6,7 @@ import {
 } from "../../copy";
 import {
   clock,
+  dayAndTime,
   gameDateTime,
   shortDay,
   weekdayOf,
@@ -13,12 +14,11 @@ import {
 import type { Core, Post, PostKind } from "../../core/module";
 import { gameRinkPath } from "../../core/rink-guides";
 import { resolveChannel } from "../../core/slots";
-import { alert, name, press, sentence } from "../../discord/parts";
-import { richMessage, webUrl } from "../../discord-layout";
-import { textEmoji } from "../../emojis";
-import { escapeMarkdown } from "../../markdown";
+import { alert, name, press, rowsFrom, sentence } from "../../discord/parts";
+import { webUrl } from "../../discord-layout";
 import type { Message, MessageRows } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
+import { quietTimes } from "../posts";
 import { seasonAlertMessage, seasonAlertPhase } from "../season";
 import { quietAdjust } from "../timing";
 import { activeLinks } from "./active";
@@ -32,7 +32,6 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 /** A source is silent after a day without an answer. */
 const SILENT = 24 * 60 * 60;
 const OPEN_KEY = "league-alerts-open";
-const RED = 0xd9534f;
 
 /** The league site each provider reads, for the name on an alert and the League page. */
 export const providerHost = (provider: string) => {
@@ -324,36 +323,34 @@ function failedMessage(core: Core, teamId: string, post: Post): Message | null {
     .toArray()[0];
   if (!team) return null;
   if (!activeLinks(core, teamId).length)
-    return richMessage(
-      team.name,
-      [SYNC_STOPPED],
-      [{ type: 1, components: [gameDay()] }],
-    );
+    return sentence({
+      say: name(team.name),
+      note: SYNC_STOPPED,
+      more: rowsFrom([{ type: 1, components: [gameDay()] }]),
+    });
   // A calendar that has to be replaced: Captains cannot cure it, so the control leads to the dashboard.
   if (stillFailed(core, teamId) && calendarFailure(core, teamId))
-    return richMessage(
-      `${textEmoji("sync_failed")} ${escapeMarkdown(team.name)} sync failed`,
-      [CAL_UNREADABLE],
-      [{ type: 1, components: [dashboard(core, teamId)] }],
-      [],
-      RED,
-    );
+    return sentence({
+      mark: "sync_failed",
+      say: `${name(team.name)} sync failed`,
+      note: CAL_UNREADABLE,
+      more: rowsFrom([{ type: 1, components: [dashboard(core, teamId)] }]),
+    });
   return silentMessage(core, team.name, teamId, post);
 }
 
 function stoppedMessage(core: Core, post: Post): Message {
   const [, , provider = "", reason = "refused", at = ""] = post.id.split(":");
-  return richMessage(
-    `${textEmoji("sync_failed")} ${providerHost(provider)}`,
-    [
+  return sentence({
+    mark: "sync_failed",
+    say: providerHost(provider),
+    note: [
       STOP_COPY[reason as StopReason] ?? STOP_COPY.refused,
-      `Stopped <t:${at}:R>`,
-    ],
+      `Stopped ${dayAndTime(Number(at), Math.floor(Date.now() / 1000), quietTimes(core)?.timeZone)}`,
+    ].join("\n"),
     // One post for the whole server: the links name no team.
-    [{ type: 1, components: [dashboard(core), gameDay()] }],
-    [],
-    RED,
-  );
+    more: rowsFrom([{ type: 1, components: [dashboard(core), gameDay()] }]),
+  });
 }
 
 const subjectOf = (core: Core, post: Post) =>

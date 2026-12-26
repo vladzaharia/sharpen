@@ -283,6 +283,7 @@ import {
   only,
   press,
   row,
+  rowsFrom,
   sentence,
   name as shownName,
 } from "./discord/parts";
@@ -316,7 +317,6 @@ import {
   postWhen,
   privateMessage,
   privateReply,
-  richMessage,
   sessionModal,
 } from "./discord-ui";
 import { hollowSize } from "./emojis";
@@ -8260,10 +8260,10 @@ export class Workshop extends DurableObject<Env> {
         });
       if (finishAction[1] === "cancel")
         return privateMessage(
-          richMessage(
-            "Confirmation cancelled",
-            [this.escape(config.description)].filter(Boolean),
-            [
+          sentence({
+            say: "Confirmation cancelled",
+            note: this.escape(config.description) || undefined,
+            more: rowsFrom([
               {
                 type: 1,
                 components: [
@@ -8275,8 +8275,8 @@ export class Workshop extends DurableObject<Env> {
                   },
                 ],
               },
-            ],
-          ),
+            ]),
+          }),
         );
       return this.queue(
         i,

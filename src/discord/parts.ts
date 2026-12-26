@@ -19,11 +19,12 @@ import {
   chosenEmoji,
   escapeMarkdown,
   linkEmoji,
+  messageRows,
   withoutEmoji,
 } from "../discord-layout";
 import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
 import { PICTURE_FILE, type PictureSpec } from "../pictures/spec";
-import { type Message, noMentions } from "../protocol";
+import { type Message, type MessageRows, noMentions } from "../protocol";
 
 const V2 = 32768;
 const PRIVATE = 64;
@@ -422,6 +423,15 @@ const isRows = (rows: Rows): rows is readonly Buttons[] =>
   Array.isArray(rows[0]);
 const rows = (buttons?: Rows): Row[] =>
   !buttons?.length ? [] : isRows(buttons) ? buttons.map(row) : [row(buttons)];
+/** Rows written elsewhere, each button with the emoji its id gives it, four to a row. */
+export const rowsFrom = (given: MessageRows): Row[] =>
+  messageRows(given).flatMap((one) => {
+    if (!one.components.every((part) => part.type === 2)) return [one as Row];
+    const kept: Row[] = [];
+    for (let at = 0; at < one.components.length; at += 4)
+      kept.push(row(one.components.slice(at, at + 4) as unknown as Buttons));
+    return kept;
+  });
 /** In, Maybe, Out, More. `day` where two games stand in one message, so that a screen reader hears which. */
 export const answers = (
   to: (answer: "in" | "maybe" | "out" | "more") => string,
@@ -602,7 +612,11 @@ export const sheet = (
     [
       given.face && pic(given.face),
       head(given),
-      ...lined(given.groups.map((group) => [grouped(group)])),
+      ...lined(
+        given.groups
+          .filter((group) => group.say || facts(group.facts))
+          .map((group) => [grouped(group)]),
+      ),
       ...(given.picks ?? []),
       ...rows(given.buttons),
     ],
