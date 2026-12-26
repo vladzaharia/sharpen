@@ -224,7 +224,7 @@ async function seed() {
     }
     // They changed something for the team, and corrected a teammate's film.
     sql.exec(
-      "INSERT INTO hone_options(team_id,data,revision,updated,actor) VALUES ('t','{\"disabled\":[]}',1,1,?)",
+      "INSERT INTO hone_options(team_id,data,revision,actor) VALUES ('t','{\"disabled\":[]}',1,?)",
       userId,
     );
     sql.exec(

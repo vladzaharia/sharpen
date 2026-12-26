@@ -2517,4 +2517,21 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       initNumbers(sql);
     },
   },
+  {
+    // Written and never read.
+    name: "team-0104-unused-film-columns",
+    run(sql) {
+      for (const [table, column] of [
+        ["hone_budget_months", "config"],
+        ["hone_options", "updated"],
+      ])
+        if (
+          sql
+            .exec<{ name: string }>(`PRAGMA table_info(${table})`)
+            .toArray()
+            .some((c) => c.name === column)
+        )
+          sql.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+    },
+  },
 ];
