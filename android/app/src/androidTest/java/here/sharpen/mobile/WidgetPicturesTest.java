@@ -140,6 +140,9 @@ public class WidgetPicturesTest {
             JSONObject plain = plan("1", "game", "Northshore", "Owls", 200);
             plain.remove("jersey");
             faces.add(new Face(WidgetKind.TEAM, TrainingMode.NEXT, sample(data(plain), 0)));
+            JSONObject custom = plan("1", "game", "Northshore", "Owls", 200).put("jersey", "Winter Classic throwback");
+            faces.add(new Face(WidgetKind.TEAM, TrainingMode.NEXT, sample(data(custom), 0)));
+            faces.add(new Face(WidgetKind.NEXT, TrainingMode.NEXT, sample(data(custom), 0)));
             JSONObject later = plan("1", "practice", "Practice", "Owls", 2875);
             faces.add(new Face(WidgetKind.NEXT, TrainingMode.NEXT, sample(data(later), 0)));
         } else {
