@@ -423,17 +423,16 @@ const icon = (name, cls = "ic") =>
 
 /* ---------- Custom emoji (as web/site/build.mjs draws them) ---------- */
 
-// An emoji drawn only as a PNG is embedded once in its page's symbol and reused.
+// An emoji drawn only as a picture is embedded once in its page's symbol and reused,
+// from its WebP copy here: the PNG that Discord takes is four times the size.
 function emojiSource(name) {
   for (const file of [name, `sharpen_${name}`]) {
     const svg = join(EMOJI, `${file}.svg`);
     if (existsSync(svg)) return readFileSync(svg, "utf8");
   }
-  for (const file of [name, `sharpen_${name}`]) {
-    const png = join(EMOJI, `${file}.png`);
-    if (existsSync(png))
-      return `<svg><image href="data:image/png;base64,${readFileSync(png).toString("base64")}" width="64" height="64"/></svg>`;
-  }
+  const picture = join(DIR, `emoji/${name}.webp`);
+  if (existsSync(picture))
+    return `<svg><image href="data:image/webp;base64,${readFileSync(picture).toString("base64")}" width="64" height="64"/></svg>`;
   return null;
 }
 

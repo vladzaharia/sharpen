@@ -675,6 +675,8 @@ describe("the guides under /docs", () => {
     const visible = (html: string) =>
       html
         .replace(/<(style|script)[\s\S]*?<\/\1>/g, " ")
+        // The list of a page's headings is not the start of its first sentence.
+        .replace(/<\/nav>/g, " . ")
         .replace(
           /\s(?:alt|aria-label|title|content)="([^"]*)"/g,
           (_, text: string) => `> ${text}. <`,
