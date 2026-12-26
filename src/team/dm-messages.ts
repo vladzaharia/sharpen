@@ -16,22 +16,20 @@ import {
   yesWords,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
+import { dayAndTime as gameDayAndTime } from "../core/game-clock";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
   type Buttons,
   cut,
   name,
   press,
+  rowsOfFour,
   sentence,
   stubs,
   type Thumb,
+  ticket,
 } from "../discord/parts";
-import {
-  escapeMarkdown,
-  keepOrder,
-  richMessage,
-  webUrl,
-} from "../discord-layout";
+import { escapeMarkdown, keepOrder, webUrl } from "../discord-layout";
 import {
   componentEmoji,
   type EmojiName,
@@ -310,17 +308,19 @@ function stateOf(
 
 /** The Test DM (design 8.8): what a player gets after asking whether DMs reach them. */
 export function testDmMessage(guildId: string): Message {
-  return richMessage(
-    TEST_DM,
-    ["DMs from your teams reach you here"],
-    keepOrder([
-      {
-        type: 1,
-        components: [myGamesButton(guildId)],
-      },
-      remindersButton(guildId),
-    ]),
-  );
+  return sentence({
+    say: TEST_DM,
+    note: "DMs from your teams reach you here",
+    more: rowsOfFour(
+      keepOrder([
+        {
+          type: 1,
+          components: [myGamesButton(guildId)],
+        },
+        remindersButton(guildId),
+      ]),
+    ),
+  });
 }
 
 /** The player's spot in words: "You're on Line 2 · Wing"; `changed` words it as news ("You're now on"). */
@@ -700,35 +700,35 @@ export function lineupChangedMessage(
 ): Message {
   const out = mine?.status === "out";
   const id = (action: string) => dmId(guildId, withKind("lc", game.id), action);
-  return richMessage(
-    `${textEmoji("lineup_published")} Lineup changed`,
-    [
-      gameName(game),
+  return ticket({
+    say: `${textEmoji("lineup_published")} Lineup changed`,
+    facts: [
+      // One line names the game and its day and time.
+      `${textEmoji(today ? "game_day" : "game")} ${gameName(game)} · ${today ? `Today, ${clock(game.starts_at, game.time_zone)}` : gameDayAndTime(game.starts_at, null, game.time_zone)}`,
       spotLine(spot, true),
       // The row's heading repeats the spot line; keep the partners under it.
       ...(row?.includes("\n") ? [row.slice(row.indexOf("\n") + 1)] : []),
-      today
-        ? `${textEmoji("game_day")} Game today <t:${game.starts_at}:t>`
-        : `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
       ...(out ? [`${textEmoji("answer_out")} You're out`] : []),
     ],
-    keepOrder([
-      {
-        type: 1,
-        components: [
-          out
-            ? { type: 2, style: 2, label: "In", custom_id: id("in") }
-            : {
-                type: 2,
-                style: 2,
-                label: "Can't make it",
-                custom_id: id("out"),
-              },
-          ...cardLink(cardUrl).flatMap((link) => link.components),
-        ],
-      } as MessageRows[number],
-    ]),
-  );
+    above: rowsOfFour(
+      keepOrder([
+        {
+          type: 1,
+          components: [
+            out
+              ? { type: 2, style: 2, label: "In", custom_id: id("in") }
+              : {
+                  type: 2,
+                  style: 2,
+                  label: "Can't make it",
+                  custom_id: id("out"),
+                },
+            ...cardLink(cardUrl).flatMap((link) => link.components),
+          ],
+        } as MessageRows[number],
+      ]),
+    ),
+  });
 }
 
 /** The DM that tells a person someone else saved a number for them: clear it or change it. */

@@ -3,10 +3,10 @@
     <string name="app_name" translatable="false">Rally</string>
     <color name="accent">#ff5064</color>
     <string name="widget_lock_sample_description">Sample game. As of 8:50 PM, 4 of 12 here, 1 to reply, goalie unmarked.</string>
-    <string name="widget_sample_description">Sample game. 4 of 12 here. Goalie unmarked.</string>
+    <string name="widget_sample_description">Sample game. Expected 12 of 13.</string>
     <color name="widget_day">#ff7d8b</color>
     <string name="widget_team">@string/roll_call</string>
     <string name="widget_training">Practice</string>
     <string name="widget_mode">Choose practice</string>
-    <string name="widget_library">OnIce drills</string>
+    <string name="widget_library">On ice drills</string>
 </resources>

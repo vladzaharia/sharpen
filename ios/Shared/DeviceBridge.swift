@@ -62,6 +62,11 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             replyHandler(nil, "Unavailable")
             return
         }
+        receive(request, replyHandler: replyHandler)
+    }
+
+    /// What a request does. A page's message comes here only past the check of its frame and origin above.
+    func receive(_ request: DeviceRequest, replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
         if let feel = request.kind {
             haptics.play(feel)
             replyHandler(try? DeviceReply(id: request.id).encoded(), nil)

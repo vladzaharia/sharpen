@@ -32,6 +32,11 @@ struct NextGameEntry: Sendable {
         task.link(base: linkBase, key: game?.key ?? selectedKey)
     }
 
+    /// A page of its own, such as the calendar, needs no game or team.
+    func door(_ page: WidgetTarget) -> URL? {
+        linkBase?.appending(queryItems: [.init(name: "open", value: page.rawValue)])
+    }
+
     var destination: URL? {
         guard !isExample else { return nil }
         switch kind {
@@ -105,7 +110,7 @@ struct NextGameEntry: Sendable {
         game = accessory ? selected?.lockScreen : selected
         selectedKey = selected?.key
         if kind == .schedule {
-            schedule = accessory ? upcoming.prefix(2).map(\.lockScreen) : upcoming
+            schedule = accessory ? upcoming.prefix(3).map(\.lockScreen) : upcoming
         } else {
             schedule = accessory ? [] : Array(upcoming.dropFirst().prefix(3))
         }
@@ -282,9 +287,9 @@ struct WidgetBoard: Equatable, Sendable {
 
 extension GameActivity.Trip {
     func widgetDate(_ date: Date) -> String {
-        var format = Date.FormatStyle().weekday(.abbreviated).month(.abbreviated).day()
-        format.timeZone = timeZone
-        return date.formatted(format)
+        var day = Date.FormatStyle().month(.abbreviated).day()
+        day.timeZone = timeZone
+        return "\(widgetWeekday(date)) \(date.formatted(day))"
     }
 
     func sameDay(_ a: Date, _ b: Date) -> Bool {

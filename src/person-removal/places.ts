@@ -111,7 +111,7 @@ export const PLACES: Record<string, Place> = {
     kind: "settings",
     theirs: "person_id",
     plain:
-      "sub_requests sub_positions sub_available_until sub_version discord_messages",
+      "sub_requests sub_positions sub_available_until sub_version discord_messages review_messages",
   },
   // A block made against them stays: `keepAway` moves it to `removed_blocks`, under the salted mark.
   person_blocks: {
@@ -558,6 +558,11 @@ export const PLACES: Record<string, Place> = {
     kind: "film",
     theirs: "person_id",
     plain: "team_id game side",
+  },
+  review_told: {
+    kind: "film",
+    theirs: "person_id",
+    plain: "game_id team_id told_at again_at",
   },
   game_film: { kind: "film", theirs: "person_id", plain: "game_id report" },
   hone_practice: {

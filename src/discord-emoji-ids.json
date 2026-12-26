@@ -79,24 +79,6 @@
       "animated": false,
       "art": "246437"
     },
-    "elig_division": {
-      "id": "1585105850576670720",
-      "name": "elig_division_78b957",
-      "animated": false,
-      "art": "78b957"
-    },
-    "elig_playoff": {
-      "id": "1585105852350595096",
-      "name": "elig_playoff_8acfe0",
-      "animated": false,
-      "art": "8acfe0"
-    },
-    "elig_restricted": {
-      "id": "1585105853982187570",
-      "name": "elig_restricted_a88294",
-      "animated": false,
-      "art": "a88294"
-    },
     "elig_roster": {
       "id": "1585105855475351714",
       "name": "elig_roster_c15c87",
@@ -1231,23 +1213,11 @@
       "animated": false,
       "art": "444733"
     },
-    "ejected": {
-      "id": "1585106267959984289",
-      "name": "sharpen_ejected_587dcb",
-      "animated": false,
-      "art": "587dcb"
-    },
     "film": {
       "id": "1585106269470068859",
       "name": "sharpen_film_866438",
       "animated": false,
       "art": "866438"
-    },
-    "fire": {
-      "id": "1585106270967435429",
-      "name": "sharpen_fire_7616e1",
-      "animated": false,
-      "art": "7616e1"
     },
     "game": {
       "id": "1585106272783704095",
@@ -1291,12 +1261,6 @@
       "animated": false,
       "art": "8584b3"
     },
-    "game_live": {
-      "id": "1585106287094661378",
-      "name": "sharpen_game_live_a2e765",
-      "animated": false,
-      "art": "a2e765"
-    },
     "game_manage": {
       "id": "1585106289296679004",
       "name": "sharpen_game_manage_46b2f5",
@@ -1315,12 +1279,6 @@
       "animated": false,
       "art": "6a8277"
     },
-    "help": {
-      "id": "1585106294078177290",
-      "name": "sharpen_help_cb5cdd",
-      "animated": false,
-      "art": "cb5cdd"
-    },
     "history": {
       "id": "1585106295739121754",
       "name": "sharpen_history_9ea4e0",
@@ -1332,12 +1290,6 @@
       "name": "sharpen_hone_plus_cf679e",
       "animated": false,
       "art": "cf679e"
-    },
-    "kept": {
-      "id": "1585106298733723708",
-      "name": "sharpen_kept_f8ae95",
-      "animated": false,
-      "art": "f8ae95"
     },
     "label": {
       "id": "1585106300738470058",
@@ -1356,12 +1308,6 @@
       "name": "sharpen_league_decides_21439d",
       "animated": false,
       "art": "21439d"
-    },
-    "left_skate": {
-      "id": "1585106306795307171",
-      "name": "sharpen_left_skate_27f352",
-      "animated": false,
-      "art": "27f352"
     },
     "lineup_draft": {
       "id": "1585106308145877104",
@@ -1399,12 +1345,6 @@
       "animated": false,
       "art": "0f8c1b"
     },
-    "no_signal": {
-      "id": "1585106321777234020",
-      "name": "sharpen_no_signal_e2c425",
-      "animated": false,
-      "art": "e2c425"
-    },
     "note": {
       "id": "1585106323190587432",
       "name": "sharpen_note_641ee0",
@@ -1422,12 +1362,6 @@
       "name": "sharpen_phone_d0f767",
       "animated": false,
       "art": "d0f767"
-    },
-    "pool": {
-      "id": "1585106327766835434",
-      "name": "sharpen_pool_8d01ee",
-      "animated": false,
-      "art": "8d01ee"
     },
     "positions": {
       "id": "1585106329717051473",
@@ -1447,12 +1381,6 @@
       "animated": false,
       "art": "ac4253"
     },
-    "radius": {
-      "id": "1585106337220661439",
-      "name": "sharpen_radius_11824c",
-      "animated": false,
-      "art": "11824c"
-    },
     "register": {
       "id": "1585106339074678985",
       "name": "sharpen_register_134ea9",
@@ -1465,12 +1393,6 @@
       "animated": false,
       "art": "467553"
     },
-    "reminder_off": {
-      "id": "1585106342644031531",
-      "name": "sharpen_reminder_off_cba72f",
-      "animated": false,
-      "art": "cba72f"
-    },
     "request": {
       "id": "1585106344342716528",
       "name": "sharpen_request_0386b8",
@@ -1482,12 +1404,6 @@
       "name": "sharpen_reserved_870d13",
       "animated": false,
       "art": "870d13"
-    },
-    "right_skate": {
-      "id": "1585106347928850463",
-      "name": "sharpen_right_skate_ea7123",
-      "animated": false,
-      "art": "ea7123"
     },
     "ring_low": {
       "id": "1585106349597925419",
@@ -1536,12 +1452,6 @@
       "name": "sharpen_rules_a6b26d",
       "animated": false,
       "art": "a6b26d"
-    },
-    "scan": {
-      "id": "1585106366501101568",
-      "name": "sharpen_scan_19b1f7",
-      "animated": false,
-      "art": "19b1f7"
     },
     "servers": {
       "id": "1585106368279478352",
@@ -1644,12 +1554,6 @@
       "name": "sharpen_warning_34c600",
       "animated": false,
       "art": "34c600"
-    },
-    "workout": {
-      "id": "1585106402957860884",
-      "name": "sharpen_workout_c26579",
-      "animated": false,
-      "art": "c26579"
     },
     "susp_active": {
       "id": "1585106405860442143",

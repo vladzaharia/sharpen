@@ -16,6 +16,7 @@ import {
   pick,
   press,
   row,
+  rowsOfFour,
   line as rule,
   sentence,
   text,
@@ -24,7 +25,7 @@ import {
 import { refused } from "../discord/refusals";
 import { nextView } from "../discord/views/next";
 import { answerTo, four, idOf, weekday, what } from "../discord/views/private";
-import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
+import { escapeMarkdown, webUrl } from "../discord-layout";
 import { profileMessage } from "../discord-profiles";
 import { privateMessage } from "../discord-ui";
 import { textEmoji } from "../emojis";
@@ -591,7 +592,10 @@ export function meLink(context: TeamContext): Reply {
   if (!targets.length)
     return {
       type: 7,
-      data: richMessage("No league players to choose", [], refusalRows(false)),
+      data: sentence({
+        say: "No league players to choose",
+        more: rowsOfFour(refusalRows(false)),
+      }),
     };
   return { type: 7, data: whichOne(context, targets) };
 }
@@ -617,6 +621,7 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
     const row = rosterRow(sql, target);
     if (!discordId || !row) continue;
     const { emoji, title } = OUTCOMES[outcome];
+    const team = teamOf(sql, row.team_id);
     enqueueNotice(storage, {
       id: `claim-outcome:${target}:${discordId}:${outcome}:${at}`,
       userId: discordId,
@@ -624,13 +629,15 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
       startsAt: null,
       module: "team",
       at: dmAt(core),
-      message: richMessage(
-        `${textEmoji(emoji)} ${title}`,
-        [
-          `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
-        ],
-        refusalRows(false),
-      ),
+      message: sentence({
+        mark: emoji,
+        say: title,
+        note: [
+          `${logo(team)} On the ${escapeMarkdown(team?.name ?? row.league_team ?? "")} roster`,
+          jersey(row.roster_number, row.name),
+        ].join("\n"),
+        more: rowsOfFour(refusalRows(false)),
+      }),
     });
   }
 }
@@ -668,7 +675,8 @@ export function askAccess(
       about: [personId],
       title: accessAskTitle(escapeMarkdown(name)),
       lines: [
-        `${logo(match.team)} On the ${escapeMarkdown(match.team.name)} roster · ${jersey(match.row.roster_number, match.row.name)}`,
+        `${logo(match.team)} On the ${escapeMarkdown(match.team.name)} roster`,
+        jersey(match.row.roster_number, match.row.name),
         position,
       ],
       mention: false,
@@ -685,10 +693,11 @@ export function meAskAccess(context: TeamContext): Reply {
   const { team } = askAccess(core, personId, actor, context.target.subject);
   return {
     type: 7,
-    data: richMessage(
-      `${textEmoji("link_suggested")} ${ACCESS_ASKED}`,
-      [`${logo(team)} ${escapeMarkdown(team.name)}`],
-      refusalRows(false),
-    ),
+    data: sentence({
+      mark: "link_suggested",
+      say: ACCESS_ASKED,
+      note: `${logo(team)} ${escapeMarkdown(team.name)}`,
+      more: rowsOfFour(refusalRows(false)),
+    }),
   };
 }

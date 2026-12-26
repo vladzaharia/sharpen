@@ -7,12 +7,8 @@ import {
 } from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
 import { playerPaths } from "../../core/player-paths";
-import {
-  escapeMarkdown,
-  keepOrder,
-  richMessage,
-  webUrl,
-} from "../../discord-layout";
+import { fitted, rowsOfFour, ticket } from "../../discord/parts";
+import { escapeMarkdown, keepOrder, webUrl } from "../../discord-layout";
 import { privateMessage } from "../../discord-ui";
 import { InputError } from "../../errors";
 import { PICTURE_FILE, type PictureSpec } from "../../pictures/spec";
@@ -327,13 +323,13 @@ export class Training {
   page(title: string, lines: string[], rows: MessageRows) {
     // A public component or a modal without a private source must never edit the original.
     return privateMessage(
-      richMessage(
-        title,
-        [escapeMarkdown(this.data.name), ...lines].filter(Boolean),
-        keepOrder(rows),
-        [],
-        0x12e8ca,
-      ),
+      ticket({
+        say: title,
+        facts: fitted(
+          [escapeMarkdown(this.data.name), ...lines].filter(Boolean),
+        ),
+        above: rowsOfFour(keepOrder(rows)),
+      }),
       this.context.i,
     );
   }

@@ -7,11 +7,7 @@ struct NextGameControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "OpenNextGame") {
             ControlWidgetButton(action: OpenHockeyTask(.next)) {
-                #if STRIDE
-                    Label("Next game", systemImage: "figure.hockey")
-                #else
-                    Label("Next game", systemImage: "flag.fill")
-                #endif
+                Label("Next game", systemImage: HockeyWidgetKind.next.symbol)
             }
         }
         .displayName("Next game")
@@ -64,7 +60,7 @@ struct TrainingControl: ControlWidget {
         var body: some ControlWidgetConfiguration {
             StaticControlConfiguration(kind: "PackBag") {
                 ControlWidgetButton(action: OpenHockeyTask(.bag)) {
-                    Label("Pack my bag", systemImage: "bag")
+                    Label("Pack my bag", systemImage: HockeyWidgetKind.kit.symbol)
                 }
             }
             .displayName("Pack my bag")
@@ -88,7 +84,7 @@ struct TrainingControl: ControlWidget {
         var body: some ControlWidgetConfiguration {
             StaticControlConfiguration(kind: "OpenRollCall") {
                 ControlWidgetButton(action: OpenHockeyTask(.roll)) {
-                    Label("Roll call", systemImage: "person.3.fill")
+                    Label("Roll call", systemImage: HockeyWidgetKind.roll.symbol)
                 }
             }
             .displayName("Roll call")

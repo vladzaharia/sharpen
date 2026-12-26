@@ -110,7 +110,7 @@ const HOME_STATES = {
     "people",
     "pos_d",
     "pos_g",
-    "radius",
+    "pos_c",
     "rink",
     "roster_spare",
   ],

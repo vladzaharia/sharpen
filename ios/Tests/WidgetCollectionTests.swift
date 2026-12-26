@@ -92,7 +92,7 @@ final class WidgetCollectionTests: XCTestCase {
         XCTAssertTrue(filtered.schedule.allSatisfy { $0.teamID == teamKey })
         XCTAssertTrue(NextGameEntry(at: card.expires, kind: .schedule, card: card).schedule.isEmpty)
         let lock = NextGameEntry(at: now.date, accessory: true, kind: .schedule, card: card)
-        XCTAssertEqual(lock.schedule.count, 2)
+        XCTAssertEqual(lock.schedule.count, 3)
         XCTAssertTrue(lock.schedule.allSatisfy { $0.team == nil && $0.dutyNames == nil && $0.jersey == nil && $0.opponent == nil })
         XCTAssertNil(all.training)
     }
@@ -110,7 +110,7 @@ final class WidgetCollectionTests: XCTestCase {
         XCTAssertFalse(String(decoding: raw, as: UTF8.self).contains(team))
         let entry = NextGameEntry(at: now.date, kind: .training, card: stored)
         let display = try XCTUnwrap(entry.training)
-        XCTAssertEqual(display.ice?.group, "1 goalie + 1 skater")
+        XCTAssertEqual(display.ice?.skaters, 1)
         XCTAssertEqual(display.ice?.pace, "Low shots")
         #if STRIDE
             XCTAssertEqual(display.away?.progress, "Set 2 of 2")
@@ -294,7 +294,7 @@ final class WidgetCollectionTests: XCTestCase {
             current.training?[0].ice = .init(minutes: 8, people: 1, goalie: false, drills: ["Staggered entry"])
             try current.validate()
             let entry = NextGameEntry(at: now.date, kind: .training, card: current.glance(at: now))
-            XCTAssertEqual(entry.training?.ice?.group, "1 skater")
+            XCTAssertEqual(entry.training?.ice?.skaters, 1)
             XCTAssertEqual(entry.training?.target(for: .automatic), .plan)
             current.training?[0].ice = nil
             let card = PhoneStore.Card(schedule: current, received: now)
