@@ -240,6 +240,11 @@ class ScreenFramesTests(unittest.TestCase):
                     (w,) = routing.frames.windows()
                     self.assertTrue(w.protect)
                     self.assertEqual(_read(w.stills[0]).shape, (180, 320, 3))
+        # A search with an end leaves time to rank the whole game.
+        with patch("vision.Pace", wraps=vision.Pace) as paced:
+            routing = Routing(self.frames(3))
+            vision.process([item], self.work, options, screening=routing, export_in=1000)
+        self.assertEqual(paced.call_args.kwargs["ranked"], 3)
 
     def _capture(
         self,

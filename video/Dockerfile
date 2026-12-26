@@ -5,7 +5,8 @@ COPY video/browser/package.json video/browser/package-lock.json ./
 RUN npm ci --no-fund --no-audit --ignore-scripts
 
 FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HONE_BROWSER_PATH=/usr/bin/chromium HONE_YOLOX_PATH=/opt/hone/yolox.onnx
+# ONNX Runtime reads ORT_DISABLE_TELEMETRY as it loads, so it is set for every program here.
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 ORT_DISABLE_TELEMETRY=1 HONE_BROWSER_PATH=/usr/bin/chromium HONE_YOLOX_PATH=/opt/hone/yolox.onnx
 WORKDIR /app/video
 # Debian packages are left unversioned so that each build takes the current security fixes.
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends chromium chromium-sandbox ca-certificates ffmpeg libglib2.0-0 curl \

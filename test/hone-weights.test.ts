@@ -40,11 +40,13 @@ describe("handing model files to the container", () => {
         if (named !== null)
           expect(Object.keys(versions), part).toContain(named);
     }
-    // Only what something opens is fetched.
+    // Only what something opens is fetched: what every film needs first, then
+    // the finder that only a wide one opens.
     expect(liveWeights().map((w) => w.part)).toEqual([
       "finder",
       "numbers-first",
       "numbers",
+      "finder-wide",
     ]);
     for (const { sha256, bytes, file } of liveWeights()) {
       expect(sha256).toMatch(/^[0-9a-f]{64}$/);
@@ -61,6 +63,42 @@ describe("handing model files to the container", () => {
         { part: "finder", sha256: live, ...versions[live] },
       ]);
     expect(liveWeights({ finder: { live: null, versions } })).toEqual([]);
+  });
+
+  it("goes back to the wide finder for every film by naming the previous one", () => {
+    const { finder } = manifest;
+    expect(finder.previous).toBe(manifest["finder-wide"].live);
+    const back = liveWeights({
+      ...manifest,
+      finder: { ...finder, live: finder.previous },
+    });
+    expect(back[0]).toEqual({
+      ...liveWeights().find((w) => w.part === "finder-wide"),
+      part: "finder",
+    });
+  });
+
+  it("sends every other file when the wide finder is not in the store", async () => {
+    const list = liveWeights();
+    const wide = list.find((w) => w.part === "finder-wide");
+    const partly = {
+      get: async (key: string) =>
+        key === wide?.sha256
+          ? null
+          : {
+              size: list.find((w) => w.sha256 === key)?.bytes,
+              body: new Response("x").body,
+            },
+    } as unknown as R2Bucket;
+    const { put, fetch } = container();
+    const state = run();
+    while (await handWeights(partly, fetch, state, saved));
+    expect(state.tried).toEqual(list.map((w) => w.part));
+    expect(put.map((p) => p.headers.get("X-Hone-Part"))).toEqual([
+      "finder",
+      "numbers-first",
+      "numbers",
+    ]);
   });
 
   it("lets a review name the file that ran for any part, and no other", () => {

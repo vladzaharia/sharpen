@@ -11,6 +11,7 @@ from time import monotonic
 from reviewer.contract import Record, ReviewError, integer
 from reviewer.routing import route
 from reviewer.screen_providers import PAIR_SECONDS, ScreenGate, limits
+from vision import times
 from vision.media import US
 from vision.screen import Frames, Window
 from vision.selection import ScreenHint
@@ -115,8 +116,8 @@ class Screening:
         require(not self.started)
         self.started = True
         self.until = self.ready()
-        times = self.frames.times()
-        schedule = _schedule(times, coverage(report, self.job))
+        stamps = self.frames.times()
+        schedule = _schedule(stamps, coverage(report, self.job))
         require(len(schedule) <= self.job["screenWindows"], "invalid_coverage")
         hints: dict[int, ScreenHint] = {}
         batches = batched(self.frames.windows(), 4)
@@ -130,12 +131,13 @@ class Screening:
                         )
                 if self.until is not None and monotonic() + MINIMUM_SECONDS > self.until:
                     raise ReviewError("search_timeout")
-                for chunk in self._run(pool, group):
-                    hints.update(chunk)
+                with times.span("wave"):
+                    for chunk in self._run(pool, group):
+                        hints.update(chunk)
         require(not schedule, "invalid_coverage")
         self.receipt = {
             "windows": len(hints),
-            "frames": len(times),
+            "frames": len(stamps),
             "openaiMicros": self.usage.openai,
             "wideMicros": self.wide,
         }

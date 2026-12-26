@@ -162,10 +162,18 @@ describe("Measured jersey jumps", () => {
     expect(local).toBeGreaterThanOrEqual(78231 + 50000);
     expect(local).toBeLessThanOrEqual(244898 - 50000);
     // Three tightly packed readings and a long pause do not imply 5 Hz.
-    const irregular = [0, 120000, 230000, 530000, 810000];
+    const irregular = [0, 300000, 420000, 530000, 800000];
     for (const [i, tick] of ticks.entries()) tick[5] = irregular[i];
     expect(validReplayMap(ticks, span)).toBe(true);
     expect(findSightings(ticks, span)).toEqual([]);
+  });
+
+  it("follows a run of looks 3.75 a second apart", () => {
+    const ticks = series();
+    for (const [i, tick] of ticks.entries()) tick[5] = 266_933 * i;
+    const part = { ...span, seconds: 1.3 };
+    expect(validReplayMap(ticks, part)).toBe(true);
+    expect(findSightings(ticks, part)).toEqual([[6210, 0]]);
   });
 
   it("starts only after a real direct link and never labels a brief or legacy observation", () => {

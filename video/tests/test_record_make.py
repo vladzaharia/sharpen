@@ -194,6 +194,13 @@ class GapTests(unittest.TestCase):
         off = {m: v[3] for m, v in _unpacked(rows)[1].items()}
         self.assertGreater(off[45], off[40] + 4)
 
+    def test_speeds_are_counted_at_the_slower_pace(self) -> None:
+        # 3.75 looks a second of film with 29.97 pictures: 8 pictures a look.
+        times = np.arange(100) * 8 * 1001 / 30000
+        looks = _draw({1: _skater(5, -20)}, times)
+        speed = _moves(movement(looks, _rink(), 26))[1]
+        self.assertGreater(sum(speed[m] is not None for m in range(20, 240)), 200)
+
     def test_looks_further_apart_than_0_8_seconds_do_not_work_it_out(self) -> None:
         looks = _draw({1: _skater(3, 0)}, np.r_[_times(2), _times(2, 2.69)])
         how = "".join(places(looks, _rink(), 5)[0][0]["how"])
