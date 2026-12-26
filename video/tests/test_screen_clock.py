@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from concurrent.futures import wait
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
@@ -166,6 +168,67 @@ class ScreenClockTests(TestCase):
             [(c.args[0], c.args[2]["model"]) for c in transport.call_args_list], PAIR
         )
         self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (5700, 1900))
+
+    def searched_beside(
+        self, order: Record, released: str
+    ) -> tuple[list[object], float | None]:
+        """An archive-first job whose recording ends when `released` happens: what the
+        search saw of the recording, and until when its ranking may run.
+        """
+        events = {name: Event() for name in ("awaited", "ranked", "made")}
+        seen: list[object] = []
+        ends: list[float | None] = []
+
+        def prepare(*_: object) -> None:
+            seen.append("started")
+            seen.append(events[released].wait(30))
+
+        def awaited(*args: object) -> object:
+            events["awaited"].set()
+            return wait(*args)
+
+        def scan(
+            inputs: list[Record],
+            root: Path,
+            options: Record,
+            *,
+            screening: Screening,
+            recording: object,
+            **_: object,
+        ) -> Record:
+            seen.append("timed")
+            recording(events["made"].set)
+            ends.append(screening.ready())
+            events["ranked"].set()
+            seen.append(events["made"].wait(30))
+            raise JobError("invalid_coverage")
+
+        with (
+            TemporaryDirectory() as folder,
+            patch("processor.job.monotonic", return_value=ORIGIN),
+            patch("processor.job.wait", side_effect=awaited),
+            patch("processor.job.acquire", return_value=[]),
+            patch("processor.job.cameras", return_value=(set(), {0})),
+            patch.object(OwnArchive, "prepare", prepare),
+            patch("vision.process", side_effect=scan),
+        ):
+            root = Path(folder).resolve()
+            (root / "raw").mkdir()
+            job.execute(root, {**order, "archiveFirst": True})
+        return seen, ends[0]
+
+    def test_the_recording_starts_after_the_blank_looks_and_is_awaited(self) -> None:
+        order = screened("own", 1, seconds=8)
+        seen, _ = self.searched_beside(order, "awaited")
+        self.assertEqual(seen, ["timed", "started", True, True])
+
+    def test_a_recording_that_would_cost_clips_is_awaited_after_the_ranking(self) -> None:
+        # 40 clips and one wave need 525 s; the window leaves the search 450 s.
+        order = {**screened("own", 40, seconds=8), "windowSeconds": 600}
+        seen, end = self.searched_beside(order, "ranked")
+        self.assertEqual(seen, ["timed", "started", True, True])
+        # The record still has its room: the delivery and 120 s come off the window.
+        self.assertEqual(end, ORIGIN + 600 - 150 - 120)
 
     def test_ninety_minute_scan_and_strong_pairs_share_one_deadline(self) -> None:
         times = tuple(i * 1_000_000 + 500_000 for i in range(5400))

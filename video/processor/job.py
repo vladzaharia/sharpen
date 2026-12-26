@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 import re
 import shutil
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import closing, suppress
 from functools import partial
 from pathlib import Path
@@ -165,9 +166,20 @@ def _candidates(
         else:
             inputs = [{**raw, "panorama": i in whole} for i, raw in enumerate(inputs)]
 
+    kept: list[Future[None]] = []
+
+    def record(made: Callable[[], None] | None = None) -> Future[None]:
+        """Start the recording beside the search, once. `made` is told when it is done."""
+        if not kept:
+            args = films, job, gate, usage.downloads, deadline
+            kept.append(beside.submit(archive.prepare, *args))
+        if made is not None:
+            kept[0].add_done_callback(lambda _: made())
+        return kept[0]
+
     def observe(index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
-        if master.done():
-            master.result()  # A recording that cannot be kept ends the search at once.
+        if kept and kept[0].done():
+            kept[0].result()  # A recording that cannot be kept ends the search at once.
         if index in pano and 0 <= at < options["gameSeconds"]:
             observations.append((index, at, tracks, cut))
 
@@ -178,29 +190,46 @@ def _candidates(
 
     def until() -> float | None:
         # The recording is kept, and its room in the window known, before any model call.
-        master.result()
+        # One so late that the wait would cost clips is awaited after them instead.
+        spare = None
+        if job.get("archiveFirst"):
+            clips = job["maxClips"] * pace.CLIP_SECONDS
+            spare = export_by - clips - pace.ranking(options["gameSeconds"]) - monotonic()
+            spare = max(0, spare)
+        late = not wait([record()], spare).done
+        if not late:
+            record().result()
         end = _review_until(job, deadline, archive, job["maxClips"])
         # The record is made between the screening and the review.
-        if end is not None and archive.index and pano:
+        if end is not None and (late or archive.index) and pano:
             end -= game_record.SECONDS
         return end
 
     hooks: Record = {"observe": observe, "ended": ended} if whole else {}
     if deadline is not None:
         hooks["export_in"] = export_by - monotonic()
+        if job.get("archiveFirst"):
+            # The search starts it, once it has timed its blank looks.
+            hooks["recording"] = record
     receipt = None
     # Leaving waits for the recording, so it also survives a failed search.
     with ThreadPoolExecutor(max_workers=1) as beside:
-        master = beside.submit(archive.prepare, films, job, gate, usage.downloads, deadline)
-        if "screenWindows" in job:
-            screening = Screening(work, job, usage, options.get("providerStart"), until)
-            with closing(screening.frames):
-                proposal = vision.process(inputs, work, options, screening=screening, **hooks)
-            require(screening.receipt is not None, "invalid_coverage")
-            receipt = screening.receipt
-        else:
-            proposal = vision.process(inputs, work, options, **hooks)
-        master.result()
+        if "recording" not in hooks:
+            record()
+        try:
+            if "screenWindows" in job:
+                screening = Screening(work, job, usage, options.get("providerStart"), until)
+                with closing(screening.frames):
+                    proposal = vision.process(
+                        inputs, work, options, screening=screening, **hooks
+                    )
+                require(screening.receipt is not None, "invalid_coverage")
+                receipt = screening.receipt
+            else:
+                proposal = vision.process(inputs, work, options, **hooks)
+        finally:
+            record()  # A search that failed before it started the recording leaves one too.
+        record().result()
     if pano and own_replay(job):
         planes = proposal.get("icePlanes")
         if isinstance(planes, list):
