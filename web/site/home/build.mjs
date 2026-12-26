@@ -258,7 +258,10 @@ ${fonts.map((name) => `<link rel="preload" href="/fonts/${name}.woff2" as="font"
 <script>document.documentElement.removeAttribute("data-noscript")</script>
 ${asset.tag}</head>${body.replace(/^<body[^>]*>/, (tag) => `${tag}<svg class="sprite" aria-hidden="true"><defs>${symbols}</defs></svg>`)}</html>`;
   const leftover = page
-    .replaceAll(/\{\{(install|account-path|account-label)\}\}/g, "")
+    .replaceAll(
+      /\{\{(install|account-path|account-label|(day|date)[+-]\d)\}\}/g,
+      "",
+    )
     .match(/\{\{[^}]*\}\}/g);
   if (leftover)
     throw new Error(`Unexpanded homepage tokens: ${leftover.join(", ")}`);

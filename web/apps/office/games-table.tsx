@@ -9,7 +9,7 @@ import {
 } from "../../../src/copy";
 import type { Search } from "../../router";
 import { Styles } from "../../shell/styles";
-import { calledOffKey, clock, dayLabel } from "../../team/format";
+import { calledOffKey, dayLabel } from "../../team/format";
 import { gameSearch } from "../../team/schedule";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { DayCell, dayCellCss, TimeCell } from "./day-cell";
@@ -56,7 +56,11 @@ function Opponent({
       {practice ? (
         <TrafficCone aria-hidden className="office-games__cone" />
       ) : (
-        <Crest team={crestOf(opponent, name)} size={32} decorative />
+        <Crest
+          team={{ ...crestOf(opponent, name), logoUrl: game.opponentLogo }}
+          size={32}
+          decorative
+        />
       )}
       <span>
         <Link

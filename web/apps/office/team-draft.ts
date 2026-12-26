@@ -71,6 +71,8 @@ export function useTeamDraft(
   const [jerseys, setJerseys] = useState(() => jerseySettings(team));
   const [uploading, setUploading] = useState(false);
   const [fileError, setFileError] = useState("");
+  // The server's answer to a picture stands in the foot; a file of the wrong kind, at the field.
+  const [fileRefusal, setFileRefusal] = useState("");
   const [adopted, setAdopted] = useState<string>();
   const write = useWrite(guild, data.csrf, true);
   const [reading, setReading] = useState(false);
@@ -215,6 +217,7 @@ export function useTeamDraft(
   async function choose(next: "upload" | "league") {
     if (!team || blocked || next === source) return;
     setFileError("");
+    setFileRefusal("");
     try {
       await write.mutateAsync({
         action: "team-logo-source",
@@ -233,6 +236,7 @@ export function useTeamDraft(
     setEmojiEdited(true);
     setAdopted(undefined);
     setFileError("");
+    setFileRefusal("");
     if (!emoji) return;
     setUploading(true);
     try {
@@ -251,6 +255,7 @@ export function useTeamDraft(
   async function upload(file?: File) {
     if (!file) return;
     setFileError("");
+    setFileRefusal("");
     if (
       file.size > 256 * 1024 ||
       !["image/png", "image/jpeg", "image/gif"].includes(file.type)
@@ -277,7 +282,7 @@ export function useTeamDraft(
         setColor((current) => (current === color ? suggestion : current));
     } catch (error) {
       if (denied(error)) return;
-      setFileError(
+      setFileRefusal(
         error instanceof Error ? error.message : "Unable to upload logo.",
       );
     } finally {
@@ -339,6 +344,7 @@ export function useTeamDraft(
     emojiEdited,
     emojis,
     fileError,
+    fileRefusal,
     hasLeague,
     hasUpload,
     jerseys,

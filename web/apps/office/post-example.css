@@ -7,8 +7,8 @@
   }
   /*
    * Discord's own type and measures, not ours: the numbers are those of the Discord bench, so
-   * that a post looks the same here and there. The component brings its colours. Light where the
-   * device is.
+   * that a post looks the same here and there. The component brings its colours. Dark, as the app
+   * around it is; light on paper.
    */
   .office-post-example__post {
     color-scheme: dark;
@@ -28,7 +28,7 @@
     letter-spacing: -0.013em;
     overflow-wrap: anywhere;
   }
-  @media (prefers-color-scheme: light), print {
+  @media print {
     .office-post-example__post {
       color-scheme: light;
     }

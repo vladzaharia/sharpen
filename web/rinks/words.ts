@@ -220,15 +220,15 @@ const rail: [keys: string[], label: string][] = [
   [["seats"], "Seats"],
   [["score"], "Score"],
   [["aid"], "First aid"],
-  [["corridor"], "Rooms"],
   [["pickup"], "Pickup"],
   [["dropoff"], "Drop-off"],
   [["lift"], "Elevator"],
   [["bench"], "Viewing"],
 ];
-/** The signs between the plan and the block under it: the first five the rink has. */
-export const railPlaces = (id: RinkGuideId, places: Record<string, unknown>) =>
-  rail
+/** The signs between the plan and the block under it: the first five the rink has. The
+ * locker rooms stand between the desk and restrooms and the others. */
+export function railPlaces(id: RinkGuideId, places: Record<string, unknown>) {
+  const all = rail
     .flatMap(([keys, label]) => {
       const place = keys.find((key) => Object.hasOwn(places, key));
       // At Angel of the Winds the counter is the arena's own, on another street.
@@ -237,6 +237,10 @@ export const railPlaces = (id: RinkGuideId, places: Record<string, unknown>) =>
         : [];
     })
     .slice(0, 5);
+  const near = ({ label }: { label: string }) =>
+    label === "Desk" || label === "Restrooms";
+  return [all.filter(near), all.filter((place) => !near(place))] as const;
+}
 
 /** Street, then town. */
 export function addressLines(guide: RinkGuide): [string, string] {

@@ -40,20 +40,23 @@ const costs = (text: string) =>
     ),
   ].map(([, price = "", what]) => ({ price, what }));
 
-/** Facts with their price first, or today's closing time where a day is given. */
+/** Facts with their price first, or today's closing time where a day is given.
+ * On a holiday the closing time of a usual day is left out. */
 export function Facts({
   items,
   day,
+  holiday = false,
 }: {
   items: readonly Detail[];
   day?: number;
+  holiday?: boolean;
 }) {
   const rows = items.map(([title, text, ...links]) => ({
     title,
     text,
     links,
     lead: day
-      ? [closes(text, day)].flatMap((price) =>
+      ? [holiday ? undefined : closes(text, day)].flatMap((price) =>
           price ? [{ price, what: "today" }] : [],
         )
       : costs(text),

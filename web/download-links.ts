@@ -110,6 +110,7 @@ const ways = [
  * The ways to get an app, the same on the home page and in the guides.
  * `button` is the class of a button there, `outside` what a link to a store
  * carries besides, `at` the address of a path where the page is served.
+ * Without `stores` each phone has one button, and no store is named.
  */
 export function downloadLinks(
   app: App,
@@ -117,17 +118,19 @@ export function downloadLinks(
     button = "button",
     outside = () => ({}),
     at = (path) => publicUrl(path, CANONICAL_ORIGIN),
+    stores = true,
   }: {
     button?: string;
-    outside?: (store: string) => Record<`data-${string}`, string>;
+    outside?: (place: string) => Record<`data-${string}`, string>;
     at?: (path: string) => string;
+    stores?: boolean;
   } = {},
 ) {
   const name = APP_NAMES[app];
   return h(
     "nav",
     { className: "download-links", "aria-label": `Get ${name}` },
-    ways.map(([platform, device, store, href]) =>
+    (stores ? ways : ways.slice(0, 2)).map(([platform, device, store, href]) =>
       h(
         "a",
         {
@@ -135,11 +138,13 @@ export function downloadLinks(
           className: button,
           href: href(app),
           "data-platform": platform,
-          "aria-label": `${device} ${store}, ${name}`,
-          ...outside(store),
+          "aria-label": `${stores ? `${device} ${store}` : device}, ${name}`,
+          ...outside(stores ? store : device),
         },
         platformMark(platform),
-        h("span", null, device, " ", h("small", null, store)),
+        stores
+          ? h("span", null, device, " ", h("small", null, store))
+          : h("span", null, device),
       ),
     ),
     h(

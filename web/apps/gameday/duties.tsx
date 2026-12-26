@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, MessageSquare } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
-import { Foot, Plate } from "../../../packages/ui/src";
+import { Foot, Plate, Refusal } from "../../../packages/ui/src";
 import {
   ANSWERED,
   DUTY_FAILED,
@@ -359,16 +359,13 @@ export function GiveDuty({
       );
   });
   const [sending, setSending] = useState(false);
-  const [refused, setRefused] = useState<{
-    to: string | null;
-    words: string;
-  }>();
+  const [refused, setRefused] = useState<string>();
   const give = async (to: string | null) => {
     setRefused(undefined);
     setSending(true);
     const words = await choose(duty, to);
     setSending(false);
-    if (words) setRefused({ to, words });
+    if (words) setRefused(words);
     else onClose();
   };
   const row = (
@@ -390,11 +387,6 @@ export function GiveDuty({
           {small && <small>{small}</small>}
         </span>
       </button>
-      {refused && refused.to === to && (
-        <p role="alert">
-          <CircleAlert aria-hidden /> {refused.words}
-        </p>
-      )}
     </li>
   );
   return (
@@ -405,6 +397,7 @@ export function GiveDuty({
       onClose={onClose}
       footer={
         <Foot>
+          {refused && <Refusal>{refused}</Refusal>}
           <Button
             size="big"
             wide

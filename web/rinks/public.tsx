@@ -6,7 +6,7 @@ import { AllRinks } from "./all";
 import { Alone } from "./alone";
 import { Bar, Foot } from "./bar";
 import { Guide } from "./guide";
-import { publicSheet } from "./navigation";
+import { placeAsked, placePath, publicSheet } from "./navigation";
 
 const at = (path: string) => publicUrl(path, location.origin);
 
@@ -33,19 +33,27 @@ export default function RinkPage() {
           navigation={{
             section: params.get("section") ?? undefined,
             topic: params.get("topic") ?? undefined,
+            place: placeAsked(params),
             show(section, topic) {
+              // A sheet opens over the chosen place, and closes on it.
+              const over = section === "hockey" || section === "services";
+              const place =
+                over && placeAsked(new URLSearchParams(location.search));
               const url = new URL(
-                at(publicRinkPath(id, sheet)),
+                at(
+                  place
+                    ? placePath(id, sheet, place)
+                    : publicRinkPath(id, sheet),
+                ),
                 location.origin,
               );
               if (section !== "map") url.searchParams.set("section", section);
               if (topic) url.searchParams.set("topic", topic);
               if (url.href === location.href) return;
               // A sheet counts its entries, so closing it goes back over them.
-              const rinksSheet =
-                section === "hockey" || section === "services"
-                  ? (history.state?.rinksSheet ?? 0) + 1
-                  : 0;
+              const rinksSheet = over
+                ? (history.state?.rinksSheet ?? 0) + 1
+                : 0;
               history.pushState(rinksSheet ? { rinksSheet } : null, "", url);
               update(url.searchParams);
             },
@@ -56,6 +64,30 @@ export default function RinkPage() {
               url.searchParams.delete("section");
               url.searchParams.delete("topic");
               history.replaceState(null, "", url);
+              update(url.searchParams);
+            },
+            choose(place) {
+              const now = new URL(location.href);
+              const over = now.searchParams.has("section");
+              const chosen = placeAsked(now.searchParams) !== undefined;
+              if (!place) {
+                if (!chosen) return;
+                if (history.state?.rinksPlace) return history.back();
+              }
+              const url = new URL(
+                at(
+                  place
+                    ? placePath(id, sheet, place)
+                    : publicRinkPath(id, sheet),
+                ),
+                location.origin,
+              );
+              if (url.href === now.href) return;
+              // From place to place is one step, so Back closes it at once.
+              if (chosen && !over)
+                history.replaceState(place ? history.state : null, "", url);
+              else
+                history.pushState(over ? null : { rinksPlace: true }, "", url);
               update(url.searchParams);
             },
           }}

@@ -22,7 +22,7 @@ import { ComeBy, copyAddress, Directions } from "./directions";
 import styles from "./guide.css?url";
 import { useHeaderInk } from "./header-ink";
 import { surveys } from "./maps/surveys";
-import { type GuideNavigation, sharePath } from "./navigation";
+import { type GuideNavigation, placePath, sharePath } from "./navigation";
 import old from "./old.css?url";
 import { type Panel, Panels, RinkFacts } from "./panels";
 import panels from "./panels.css?url";
@@ -68,9 +68,35 @@ export type GuideGame = {
 };
 
 /** The levels and the signs of the places people look for. */
-function Rail({ way, onFind }: { way: RinkWay; onFind: () => void }) {
+function Rail({
+  way,
+  onRooms,
+  onFind,
+}: {
+  way: RinkWay;
+  onRooms: () => void;
+  onFind: () => void;
+}) {
   const { id, survey, layer } = way;
   const levels = id === "iceplex";
+  const inRooms =
+    way.chosen && (!!roomNumber(way.dest) || way.dest === "corridor");
+  const [near, rest] = railPlaces(id, survey.places);
+  const sign = (place: { id: string; label: string }) => {
+    const on = way.chosen && way.dest === place.id;
+    return (
+      <button
+        key={place.id}
+        type="button"
+        data-place={place.id}
+        aria-pressed={on}
+        onClick={() => (on ? way.room() : way.pick(place.id))}
+      >
+        <RinkSign name={placeSign(place.id)} />
+        <span>{place.label}</span>
+      </button>
+    );
+  };
   return (
     <div className="rinks-guide__rail">
       {levels && (
@@ -95,20 +121,17 @@ function Rail({ way, onFind }: { way: RinkWay; onFind: () => void }) {
         }
       />
       <div className="rinks-guide__signs">
-        {railPlaces(id, survey.places).map((place) => {
-          const on = way.chosen && way.dest === place.id;
-          return (
-            <button
-              key={place.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => (on ? way.room() : way.pick(place.id))}
-            >
-              <RinkSign name={placeSign(place.id)} />
-              <span>{place.label}</span>
-            </button>
-          );
-        })}
+        {near.map(sign)}
+        <button
+          type="button"
+          data-place="rooms"
+          data-on={inRooms || undefined}
+          onClick={onRooms}
+        >
+          <RinkSign name="room" />
+          <span>Locker rooms</span>
+        </button>
+        {rest.map(sign)}
         <button type="button" aria-label="Find a place" onClick={onFind}>
           <RinkSign name="find" />
           <span>Find</span>
@@ -212,9 +235,6 @@ export function Guide({
   }
   function pick(key: string) {
     open(undefined);
-    // A visit to another rink moves on from the sheet, and Back returns to it.
-    const leaving = section === "hockey" || section === "services";
-    if (leaving && !key.startsWith("@")) navigation?.close();
     way.pick(key);
   }
   const { arrival, dest, place, trip, mode, site, door } = way;
@@ -257,7 +277,7 @@ export function Guide({
   );
   const directions = !wide && (
     <Action sign={<RinkSign name="directions" />} onClick={way.arrive}>
-      Directions
+      Parking and directions
     </Action>
   );
   const call = (
@@ -324,16 +344,21 @@ export function Guide({
         )}
         {services && call}
         {services && hours}
-        {goto === "place" && find}
         {goto === "place" && !services && directions}
+        {goto === "place" && way.chosen && (
+          <Action
+            sign={<RinkSign name="share" />}
+            onClick={() => copyLink(placePath(id, undefined, dest))}
+          >
+            Share
+          </Action>
+        )}
         {theRink}
       </Actions>
     </div>
   );
 
-  async function share() {
-    const sheet = game?.sheet ?? initialSheet;
-    const path = sharePath(id, sheet, mode, site);
+  async function copyLink(path: string) {
     try {
       // One origin for everything answers with a path, and a copied path opens nothing.
       const link = new URL(publicUrl(path, location.origin), location.origin);
@@ -343,6 +368,9 @@ export function Guide({
       toast("Copy the address of this page.", "error");
     }
   }
+
+  const share = () =>
+    copyLink(sharePath(id, game?.sheet ?? initialSheet, mode, site));
 
   const rinkName = {
     sign: <RinkSign name="pin" />,
@@ -366,7 +394,7 @@ export function Guide({
       <div className="rinks-guide__goto">
         {!side && <Poster lines={words.poster} cap={0.1} width={0.5} />}
         <Button variant="primary" size="big" onClick={way.arrive}>
-          Directions
+          Parking and directions
         </Button>
       </div>
       {!wide && (
@@ -476,7 +504,7 @@ export function Guide({
           }))}
         />
         <div className="rinks-guide__by">
-          <ComeBy mode={mode} choose={way.choose} />
+          <ComeBy mode={mode} choose={way.travel} />
           <Actions>
             <Action
               sign={<RinkSign name="list" />}
@@ -609,11 +637,16 @@ export function Guide({
           onFull={side ? undefined : setFull}
           onLarge={onLarge}
           onPick={way.pick}
+          onRooms={() => open("rooms")}
           walker={game?.number ?? <RinkSign name="walk" />}
           credit={<Credit way={way} />}
         />
         {way.scene.kind !== "streets" && !arrival && (
-          <Rail way={way} onFind={() => open("find")} />
+          <Rail
+            way={way}
+            onRooms={() => open("rooms")}
+            onFind={() => open("find")}
+          />
         )}
       </section>
       <div className="rinks-guide__blocks">
