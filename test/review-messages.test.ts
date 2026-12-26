@@ -423,6 +423,38 @@ describe("the morning after", () => {
     expect((await readyFor("review", "t-a")).verdict).toBe("drop");
   });
 
+  it("draws it again on a later try, without a clip that is gone", async () => {
+    await run((_, sql) =>
+      sql.exec(
+        "UPDATE hone_clips SET stills=json_array(json_array(at,'l',0,10))",
+      ),
+    );
+    await look(morning);
+    const shown = async () =>
+      JSON.parse((await readyFor("review", "t-b")).message).pictures[0].data
+        .still.key as string;
+    const first = await shown();
+    const gone = await run((_, sql) =>
+      sql
+        .exec<{ id: string; job: string; source: string }>(
+          "SELECT id,job,source FROM hone_clips",
+        )
+        .toArray()
+        .find((c) => stillsPath(guild, "t", c.job, c.source) === first),
+    );
+    await run((_, sql) =>
+      sql.exec("DELETE FROM hone_clips WHERE id=?", gone?.id),
+    );
+    expect(await shown()).not.toBe(first);
+    expect((await readyFor("review", "t-b")).message).not.toContain(first);
+  });
+
+  it("drops it when the team is archived by the time it leaves", async () => {
+    await look(morning);
+    await run((_, sql) => sql.exec("UPDATE teams SET archived_at=1"));
+    expect((await readyFor("review", "t-a")).verdict).toBe("drop");
+  });
+
   it("gives somebody without Hone+ neither the message nor the choice", async () => {
     await run((_, sql) => sql.exec("UPDATE team_hone SET plus_enabled=0"));
     await look(morning);

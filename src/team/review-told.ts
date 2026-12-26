@@ -74,6 +74,9 @@ export const setReviews = (sql: Sql, personId: string, on: boolean) => {
 };
 
 const plusMember = (sql: Sql, teamId: string, personId: string) =>
+  sql
+    .exec("SELECT 1 FROM teams WHERE id=? AND archived_at IS NULL", teamId)
+    .toArray().length > 0 &&
   lineupSettings(sql, teamId).honePlusEnabled &&
   teamMembership(sql, teamId).some((m) => m.personId === personId);
 
@@ -398,7 +401,7 @@ function draw(
     : view({ body, ways });
 }
 
-/** Asked as the message leaves: draws it the first time, and drops what is no longer true. */
+/** Asked as the message leaves: draws it anew each time, and drops what is no longer true. */
 export function reviewNoticeReady(
   core: Core,
   noticeId: string,
@@ -409,7 +412,7 @@ export function reviewNoticeReady(
   const message = draw(core, userId, parts.join(":"), kind === "review-again");
   if (!message) return "drop";
   core.storage.sql.exec(
-    "UPDATE notices SET message=? WHERE id=? AND message='{}'",
+    "UPDATE notices SET message=? WHERE id=?",
     JSON.stringify(message),
     noticeId,
   );
