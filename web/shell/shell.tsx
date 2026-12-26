@@ -10,7 +10,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { preinit } from "react-dom";
 import { Button, type CrestTeam, useMotion } from "../../packages/ui/src";
 import { paintProps } from "../../packages/ui/src/paint";
 import { media } from "../../packages/ui/src/tokens";
@@ -385,20 +384,32 @@ export function Shell({
 const FIELDS =
   "textarea, select, [contenteditable]:not([contenteditable=false]), input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=submit], [type=reset], [type=file], [type=color])";
 
+const SCENES = "/scenes.css";
+
 /** The look of an error page, read while nothing else happens: a page that is refused later
  * is not blank until its styles are here, and they are here without a signal too. */
 function useScenesReady() {
   useEffect(() => {
     let here = true;
-    // Fetched first: a stylesheet that fails would stay failed for this page.
-    const read = () =>
-      void fetch("/scenes.css").then(
+    const inPage = () =>
+      document.querySelector(`link[rel="stylesheet"][href="${SCENES}"]`);
+    // Fetched first, so that one that fails is never put in. A plain element, which React takes
+    // over as it does a server's: its own early read turns a page left meanwhile into an error.
+    const read = () => {
+      if (inPage()) return;
+      void fetch(SCENES).then(
         ({ ok }) => {
-          if (ok && here)
-            preinit("/scenes.css", { as: "style", precedence: "default" });
+          if (!ok || !here || inPage()) return;
+          const link = document.createElement("link");
+          link.rel = "stylesheet";
+          link.href = SCENES;
+          link.dataset.precedence = "default";
+          link.onerror = () => link.remove();
+          document.head.appendChild(link);
         },
         () => {},
       );
+    };
     let drop: () => void;
     if ("requestIdleCallback" in window) {
       const asked = requestIdleCallback(read, { timeout: 5000 });
@@ -407,7 +418,7 @@ function useScenesReady() {
       const asked = setTimeout(read, 1000);
       drop = () => clearTimeout(asked);
     }
-    addEventListener("online", read, { once: true });
+    addEventListener("online", read);
     return () => {
       here = false;
       drop();

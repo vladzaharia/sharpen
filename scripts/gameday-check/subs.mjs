@@ -1013,8 +1013,12 @@ export async function run(h, size) {
     await t.page.route(`${h.origin}/api/gameday/home?*`, (route) => {
       held.push(route);
     });
+    const asked = t.page.waitForRequest((request) =>
+      request.url().includes("/api/gameday/home?"),
+    );
     await t.page.goto(url("/team/subs"));
-    await until(() => held.length > 0, "the game was asked for");
+    await asked;
+    await until(() => held.length > 0, "the game's read was held");
     await t.context.setOffline(true);
     for (const route of held) await route.abort("internetdisconnected");
     await t.page
