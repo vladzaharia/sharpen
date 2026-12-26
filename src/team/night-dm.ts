@@ -1,6 +1,6 @@
 /** His night: the ticket one player who is in gets before the game, and the word that the room changed. */
 
-import { lockerRoomName, runningLateWords } from "../copy";
+import { IM_LATE, lockerRoomName, runningLateWords } from "../copy";
 import type { Core } from "../core/module";
 import { playerPaths } from "../core/player-paths";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
@@ -22,6 +22,7 @@ import { slotKind, slotLine } from "./lineup-slots";
 import { targetSession } from "./offer-store";
 import type { TeamRoom } from "./rink/room";
 import { publishedSpot, readRoster } from "./roster";
+import { wordsAlone } from "./ticket/buttons";
 import { DRESSED_BEFORE, faceOf } from "./ticket/night";
 import { clock } from "./ticket/times";
 import { kitFact } from "./ticket/week";
@@ -179,6 +180,13 @@ const gameFact = (game: DmGame, room = ""): Fact => [
     .join(", "),
 ];
 
+/** The plan a practice has for him, as the button that opens it. */
+export const planOf = (core: Core, game: DmGame, personId: string) => {
+  const plan =
+    game.kind === "practice" ? practicePlan(core, game, personId) : undefined;
+  return plan && planButton(core, game, plan.title);
+};
+
 export function nightMessage(
   core: Core,
   game: DmGame,
@@ -248,14 +256,16 @@ export function nightMessage(
   const guildId = core.storage.kv.get<string>("guild-id") ?? "";
   const id = (action: string) => dmId(guildId, `gd:${game.id}`, action);
   const guide = guideButton(core, game);
-  const planned = plan && planButton(core, game, plan.title);
   const answers = out
     ? [press("in", id("in"))]
-    : [press("late", id("late")), press("drop", id("out"))];
-  // A plan and the guide stand on their own row: four on one row would cost every button its emoji.
-  const shown = planned
-    ? [answers, [planned, ...(guide ? [guide] : [])]]
-    : [guide ? [...answers, guide] : answers];
+    : [press("late", id("late"), { label: IM_LATE }), press("drop", id("out"))];
+  // The plan and the rink guide are behind More, so what he may press now stands on one line.
+  const shown = [
+    wordsAlone([
+      ...answers,
+      ...(guide || plan ? [press("more", id("more"))] : []),
+    ]),
+  ];
   // After puck drop there is nothing left to answer; only the way in stays.
   const buttons =
     given.now !== undefined && given.now >= game.starts_at

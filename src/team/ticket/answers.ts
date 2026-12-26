@@ -69,7 +69,7 @@ export const clashView = (
         : []),
       row([
         press("in", first.id, { label: first.label, look: "main" }),
-        press("in", second.id, { label: second.label, look: "main" }),
+        press("in", second.id, { label: second.label, look: "plain" }),
         press("out", neither, { label: "Neither" }),
       ]),
     ],
@@ -109,6 +109,11 @@ const SAID: Record<string, string> = {
   maybe: "You are a maybe",
   out: "You are out",
 };
+const SIGN: Record<string, EmojiName> = {
+  in: "answer_in",
+  maybe: "answer_maybe",
+  out: "answer_out",
+};
 /** The answer and the kit above an offer, whose two buttons are the only ones. */
 export const answered = (
   game: TicketGame,
@@ -117,7 +122,7 @@ export const answered = (
   ways: Buttons,
 ): Message => {
   const kit = kitFact(game);
-  const said = `${textEmoji("complete")} **${place ? `You are ${nth(place)} on the waitlist` : SAID[status]}: ${gameWords(game)}**`;
+  const said = `${textEmoji(place ? "waitlist" : (SIGN[status] ?? "answer_in"))} **${place ? `You are ${nth(place)} on the waitlist` : SAID[status]}: ${gameWords(game)}**`;
   // Not a builder's message: the offer is put between the words and the ways to the other pages.
   return {
     flags: 1 << 15,

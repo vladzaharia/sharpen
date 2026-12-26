@@ -18,7 +18,7 @@
       },
       {
         "type": "text",
-        "text": "<:sharpen_rink_75f5a1:1585106351754055832> Kraken Community Iceplex, Rink 3. 1 h 15 min each"
+        "text": "<:sharpen_rink_bcb1b7:1586338363512717312> Kraken Community Iceplex, Rink 3. 1 h 15 min each"
       },
       {
         "type": "buttons",
@@ -33,7 +33,7 @@
           },
           {
             "label": "Arena site",
-            "emoji": "sharpen_venue_f4eaa1",
+            "emoji": "sharpen_venue_c352fd",
             "style": 5
           }
         ]

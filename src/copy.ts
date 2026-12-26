@@ -1314,6 +1314,8 @@ export const TIME_CHANGED = "Time changed";
 /** The yes after a game's time moved, on Next and the game. */
 export const CONFIRM_IN = "Confirm I’m in";
 export const RUNNING_LATE = "Running late";
+/** The same on a button of a ticket, where three or four share one line of a phone. */
+export const IM_LATE = "I'm late";
 export const ON_TIME = "On time";
 export const RUNNING_LATE_GAME_DAY = "Running late opens on game day";
 /** The choices for how late, in the order shown; 30 means "30 or more". */
