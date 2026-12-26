@@ -49,6 +49,7 @@ import {
 } from "../src/team/coaching/jobs";
 import type { Head } from "../src/team/coaching/record/form";
 import type { RecordGrant } from "../src/team/coaching/record/grant";
+import { storeWait } from "../src/team/coaching/record/store";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import type {
   ReplayManifest,
@@ -56,7 +57,7 @@ import type {
   ReplayTick,
 } from "../src/team/coaching/replay-format";
 import type { ReplayHighlight } from "../src/team/coaching/replay-highlights";
-import { clearFilm } from "../src/team/coaching/replay-transfer";
+import { clearFilm, stillsWait } from "../src/team/coaching/replay-transfer";
 import {
   archivePrefix,
   gameReplays,
@@ -271,6 +272,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     checkpoint: undefined as unknown,
     status: { state: "empty", protocol: 3 } as Record<string, unknown>,
     loseAck: false,
+    broken: undefined as ((update: Update) => boolean) | undefined,
     postStatus: 202,
     unavailable: false,
     runtime: { ...policy },
@@ -320,6 +322,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
   const getByName = vi.fn((guild: string) => ({
     async honeLifecycle(t: Ticket, update: Update) {
       updates.push(update);
+      if (host.broken?.(update)) throw new Error("Workshop unavailable");
       const reply = await (env as Env).WORKSHOPS.getByName(guild).honeLifecycle(
         t,
         update,
@@ -4123,6 +4126,12 @@ describe("Hone+ replay transfer", () => {
       ]);
     const recordKeys = async (h: Harness) =>
       (await replayKeys(ownPrefix(h))).filter((k) => k.startsWith("record/"));
+    /** The record's folder is cleared once more, and nothing is left to do. */
+    async function done(h: Harness) {
+      // One that wrote nothing has no alarm left.
+      if ((await h.snapshot()).alarm !== null) await h.step();
+      await closed(h);
+    }
     const replayOf = (h: Harness) =>
       db(
         (sql) =>
@@ -4144,7 +4153,8 @@ describe("Hone+ replay transfer", () => {
       expect(await recordKeys(h)).toHaveLength(sent.length + 1);
       expect(await kept()).toEqual([[1, 18]]);
       expect(await replayKeys(ownPrefix(h))).not.toContain("sightings.json");
-      await closed(h);
+      await done(h);
+      expect(await recordKeys(h)).toHaveLength(sent.length + 1);
     });
 
     it("is left out whole when a file is wrong, and the review stays", async () => {
@@ -4155,7 +4165,206 @@ describe("Hone+ replay transfer", () => {
       expect(await replayOf(h)).not.toHaveProperty("record");
       expect(await recordKeys(h)).toEqual([]);
       expect(await replayKeys(ownPrefix(h))).toContain("0.mp4");
-      await closed(h);
+      await done(h);
+    });
+
+    const unanswered = () => new Response(null, { status: 503 });
+    /** One try at the last file has failed: the review waits on the record. */
+    async function waiting(path = "/record/plays/0") {
+      const h = await reviewed();
+      h.host.responses.set(path, unanswered);
+      await h.step();
+      expect((await h.job())?.state).toBe("running");
+      return h;
+    }
+    const stored = <T>(h: Harness, key: string) =>
+      runInDurableObject(h.stub, (_, state) => state.storage.kv.get<T>(key));
+    type Waiting = {
+      deadline: number;
+      record: { until: number };
+      review: unknown;
+    };
+    const change = (h: Harness, edit: (run: Waiting) => void) =>
+      runInDurableObject(h.stub, (_, { storage }) => {
+        const run = storage.kv.get<Waiting>("run") as Waiting;
+        edit(run);
+        storage.kv.put("run", run);
+      });
+    const without = async (h: Harness) => {
+      expect(await h.job()).toMatchObject({ state: "complete", clips: 0 });
+      expect((await billing(h)).actual).not.toBeNull();
+      expect(await replayOf(h)).not.toHaveProperty("record");
+      expect(await recordKeys(h)).toEqual([]);
+      expect(await stored(h, "numbers")).toBeUndefined();
+      await done(h);
+    };
+
+    it("gives a file three tries, then lets the review go without it", async () => {
+      const h = await waiting();
+      await h.step();
+      expect((await h.job())?.state).toBe("running");
+      expect(await stored(h, "numbers")).toEqual(rows);
+      await h.step();
+      await without(h);
+    });
+
+    it.each<[string, (h: Harness) => unknown]>([
+      ["the container stops", (h) => (h.container.running = false)],
+      [
+        "the job's deadline passes",
+        (h) =>
+          change(h, (run) => {
+            run.deadline = run.record.until = Date.now() - 1;
+          }),
+      ],
+      [
+        "its five minutes are over",
+        (h) => change(h, (run) => (run.record.until = Date.now() - 1)),
+      ],
+    ])("publishes the review without it once %s", async (_, happen) => {
+      const h = await waiting();
+      const { record } = (await stored<Waiting>(h, "run")) as Waiting;
+      expect(record.until).toBeLessThanOrEqual(Date.now() + 5 * 60_000);
+      await happen(h);
+      await evictDurableObject(h.stub);
+      await h.step();
+      await without(h);
+    });
+
+    it("is not begun when the job has too little time left", async () => {
+      const h = await reviewed();
+      await runInDurableObject(h.stub, (_, { storage }) => {
+        const run = storage.kv.get<{ deadline: number }>("run");
+        storage.kv.put("run", { ...run, deadline: Date.now() + 30_000 });
+      });
+      await h.step();
+      expect(h.traffic.filter((t) => t.path.startsWith("/record/"))).toEqual(
+        [],
+      );
+      await without(h);
+    });
+
+    it.each([`/record/${Object.keys(madeUp.files)[0]}/0`, "/replay/0.json"])(
+      "writes nothing more once stopped while %s arrives",
+      async (path) => {
+        const h = await reviewed();
+        let instance: { stop(): Promise<void> } | undefined;
+        let stopped: Promise<void> | undefined;
+        await runInDurableObject(h.stub, (i) => {
+          instance = i as unknown as typeof instance;
+        });
+        const answer = h.host.responses.get(path) as () => Response;
+        h.host.responses.set(path, () => {
+          const { body, headers } = answer();
+          const through = new TransformStream({
+            async transform(chunk, c) {
+              stopped ??= instance?.stop();
+              await stopped;
+              c.enqueue(chunk);
+            },
+          });
+          return new Response(body?.pipeThrough(through), { headers });
+        });
+        const put = vi.spyOn(film, "put");
+        await h.step();
+        // The stop can still be on its way when the step has ended.
+        await runInDurableObject(h.stub, () => stopped);
+        expect(stopped).toBeDefined();
+        expect(put.mock.calls.filter(([k]) => k.includes("/record/"))).toEqual(
+          [],
+        );
+        put.mockRestore();
+        expect(await stored(h, "run")).toBeUndefined();
+        expect(await stored(h, "numbers")).toBeUndefined();
+        expect((await h.snapshot()).closed).toBe(true);
+        // A write that was under way can land after the stop has cleared.
+        if (path.startsWith("/record/"))
+          await film.put(`${ownPrefix(h)}record/late.gz`, "late");
+        if (path.startsWith("/record/")) await h.step();
+        expect(await recordKeys(h)).toEqual([]);
+        expect((await h.snapshot()).alarm).toBeNull();
+      },
+    );
+
+    it.each([
+      ["game", "UPDATE games SET status='cancelled'"],
+      ["team", "UPDATE teams SET archived_at=1"],
+    ])("is removed when the %s goes while it is taken", async (_, gone) => {
+      const h = await waiting();
+      await db((sql) => {
+        sql.exec(gone);
+      });
+      await h.step();
+      expect((await h.job())?.state).toBe("cancelled");
+      expect(await recordKeys(h)).toEqual([]);
+      expect(await kept()).toEqual([]);
+      expect(await stored(h, "numbers")).toBeUndefined();
+      await done(h);
+    });
+
+    it("is still kept when the reply to the completion is lost", async () => {
+      const h = await reviewed();
+      h.host.loseAck = true;
+      await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
+      await evictDurableObject(h.stub);
+      await h.step();
+      expect(await replayOf(h)).toMatchObject({ record: true });
+      expect(await recordKeys(h)).toHaveLength(sent.length + 1);
+      expect(await kept()).toEqual([[1, 18]]);
+      await done(h);
+    });
+
+    const failed = async (recorded: boolean) => {
+      const h = await reviewed();
+      h.host.status = {
+        ...failedReview(),
+        replay: manifest(true, 1),
+        ...(recorded && { record: head, numbers: rows }),
+      };
+      return h;
+    };
+
+    it.each([true, false])(
+      "keeps it with a failed review's recording: %s",
+      async (recorded) => {
+        const h = await failed(recorded);
+        await h.step();
+        expect((await h.job())?.state).toBe("failed");
+        // The review's own end, not that of a step that broke.
+        expect(h.updates.at(-1)).toMatchObject({
+          action: "failed",
+          uncertain: false,
+          error: "processing_failed",
+          usage: { downloads: 2 },
+        });
+        expect(await recordKeys(h)).toHaveLength(
+          recorded ? sent.length + 1 : 0,
+        );
+        expect(await kept()).toEqual(recorded ? [[1, 18]] : []);
+        expect(await stored(h, "numbers")).toBeUndefined();
+        if (recorded) await done(h);
+        else await closed(h);
+      },
+    );
+
+    it("is thrown away when somebody is forgotten during a failed review", async () => {
+      const h = await failed(true);
+      const last = h.host.responses.get("/record/plays/0") as () => Response;
+      h.host.responses.set("/record/plays/0", unanswered);
+      await h.step();
+      await db((sql) => {
+        sql.exec(
+          `INSERT INTO hone_forgotten(team_id,film,number,color,at)
+            SELECT team_id,'game-'||coalesce(game_id,id),18,9,0 FROM hone_jobs WHERE id=?`,
+          h.ticket.id,
+        );
+      });
+      h.host.responses.set("/record/plays/0", last);
+      await h.step();
+      expect((await h.job())?.state).toBe("failed");
+      expect(await recordKeys(h)).toEqual([]);
+      expect(await kept()).toEqual([]);
+      await done(h);
     });
 
     it("is thrown away when somebody is forgotten while it is taken", async () => {
@@ -4181,7 +4390,62 @@ describe("Hone+ replay transfer", () => {
       expect(await replayOf(h)).not.toHaveProperty("record");
       expect(await recordKeys(h)).toEqual([]);
       expect(await kept()).toEqual([]);
-      await closed(h);
+      await done(h);
+    });
+
+    it("clears once more what landed after it was left out", async () => {
+      const h = await reviewed();
+      h.host.responses.delete("/record/clock/0");
+      await h.step();
+      await film.put(`${ownPrefix(h)}record/late.gz`, "late");
+      const list = vi.spyOn(film, "list").mockRejectedValueOnce(new Error());
+      await h.step();
+      expect((await h.snapshot()).alarm).not.toBeNull();
+      list.mockRestore();
+      await done(h);
+      expect(await recordKeys(h)).toEqual([]);
+      expect((await h.snapshot()).alarm).toBeNull();
+    });
+
+    it("clears what is left of a kept one that was removed", async () => {
+      const h = await reviewed();
+      await h.step();
+      for (const key of await recordKeys(h))
+        await film.delete(ownPrefix(h) + key);
+      await film.put(`${ownPrefix(h)}record/late.gz`, "late");
+      await done(h);
+      expect(await recordKeys(h)).toEqual([]);
+    });
+
+    it.each([1, 2])(
+      "keeps a finished review when check %i for its delivery fails",
+      async (failing) => {
+        const h = await reviewed();
+        let checks = 0;
+        h.host.broken = (u) =>
+          u.action === "check" && !!u.delivery && ++checks === failing;
+        // The first is made again later; the second is left to the alarm.
+        if (failing === 1) await h.step();
+        else await expect(h.step()).rejects.toThrow("Workshop unavailable");
+        expect((await h.job())?.state).toBe("running");
+        expect((await h.snapshot()).alarm).not.toBeNull();
+        await h.step();
+        expect(await h.job()).toMatchObject({ state: "complete" });
+        expect(await replayOf(h)).toMatchObject({ record: true });
+        await done(h);
+      },
+    );
+
+    it("takes no numbers over what one stored value may hold", async () => {
+      const h = await reviewed();
+      h.host.status = {
+        ...(h.host.status as object),
+        numbers: Array.from({ length: 60_000 }, () => rows[0]),
+      } as typeof h.host.status;
+      h.host.responses.set("/record/plays/0", unanswered);
+      await h.step();
+      expect(await stored(h, "record")).toBeDefined();
+      expect(await stored(h, "numbers")).toBeUndefined();
     });
   });
 
@@ -5762,13 +6026,11 @@ describe("What made a review", () => {
     checker: "gpt-6.1-terra",
   };
   const clipId = "rink-1-10000-0123456789abcdef";
-  const table = (
-    row: unknown[] = [clipId, "t1-4", 0, 2.5, 9, "home", 12, null],
-  ) =>
+  const table = (row: unknown[] = [clipId, "t1-4", 0, 2.5, 9, "home", null]) =>
     JSON.stringify({
       format: 1,
       part: "clip-tracks",
-      columns: "clip track first last seen side number color".split(" "),
+      columns: "clip track first last seen side color".split(" "),
       rows: [row],
     });
   const entry = (body: string, name = "clip-tracks-0") => ({
@@ -5802,6 +6064,69 @@ describe("What made a review", () => {
         mediaResponse(body),
       );
   };
+
+  it("lets the review go when the evidence takes too long, and writes none of it late", async () => {
+    const h = await setup();
+    await launch(h);
+    const body = table();
+    offer(h, [entry(body)], body);
+    const late = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+      ms === 2 * stillsWait ? late.signal : new AbortController().signal,
+    );
+    h.host.responses.set(
+      "/evidence/clip-tracks-0",
+      () =>
+        new Response(
+          new ReadableStream({
+            pull(c) {
+              late.abort();
+              // It arrives while the review is still on its way out: the hash
+              // of it is taken after the wait has ended.
+              c.enqueue(new TextEncoder().encode(body));
+              c.close();
+            },
+          }),
+          { headers: { "Content-Length": String(body.length) } },
+        ),
+    );
+    const put = vi.spyOn(film, "put");
+    await h.step();
+    expect(receipt(h)).toMatchObject({ evidence: "missing" });
+    expect(put.mock.calls.filter(([k]) => k.includes("/evidence/"))).toEqual(
+      [],
+    );
+    put.mockRestore();
+    expect(await kept(h)).toEqual([]);
+    await closed(h);
+  });
+
+  it("lets the review go when deleting half an evidence set hangs", async () => {
+    const h = await setup();
+    await launch(h);
+    const body = table();
+    offer(h, [entry(body), entry(body, "clip-tracks-1")], body);
+    h.host.responses.set("/evidence/clip-tracks-1", () =>
+      mediaResponse("not the table"),
+    );
+    let last = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const one = new AbortController();
+      if (ms === storeWait) last = one;
+      return one.signal;
+    });
+    const remove = vi.spyOn(film, "delete").mockImplementationOnce(() => {
+      queueMicrotask(() => last.abort());
+      return new Promise<void>(() => {});
+    });
+    await h.step();
+    expect(remove.mock.calls[0]?.[0]).toEqual([
+      expect.stringContaining("evidence/clip-tracks-0.json"),
+    ]);
+    remove.mockRestore();
+    expect(receipt(h)).toMatchObject({ evidence: "missing" });
+    await closed(h);
+  });
 
   it("keeps the versions and the evidence with the film across eviction, and takes them back with it", async () => {
     const h = await setup();
@@ -6348,7 +6673,7 @@ describe("Open ice runner", () => {
       b,
       c,
       d,
-      spots && spots.map((spot) => spot.with(14, null)),
+      spots?.map((spot) => spot.with(14, null)) ?? spots,
     ]);
   function tracks(h: Harness, part: number, ...prints: Print[]) {
     return tracksAt(h, part, 0, ...prints);

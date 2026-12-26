@@ -16,7 +16,6 @@ from reviewer.contract import REGISTRY, SIDES, Record, integer, topics
 from reviewer.control import NEUTRAL
 from reviewer.highlights import KINDS
 from reviewer.providers import SOL, TERRA
-from vision import numbers
 
 from .contract import NAME
 from .director import Observation
@@ -25,14 +24,15 @@ FILES = 32
 BYTES = 512 * 1024
 _PHASES = ("live", "drill", "warmup", "stopped", "missing", "uncertain")
 # In order of worth: the first parts keep their place when the files run out.
+# No sweater number is written here: those are kept only where one can be forgotten.
 COLUMNS = {
     "select": "clip input angle start end at score quality route offered outcome published",
     "review": "clip reader phase quality relevance event eventConfidence eventFrames",
     "reads": "clip reader side metric before decision after observed confidence sideConfidence"
-    " number sweater numberConfidence kit unit digits",
-    "control": "clip reader view at state same carrier number sweater visible",
-    "clip-tracks": "clip track first last seen side number color",
-    "tracks": "input track first last seen quality number color",
+    " sweater numberConfidence kit digits",
+    "control": "clip reader view at state same carrier sweater",
+    "clip-tracks": "clip track first last seen side color",
+    "tracks": "input track first last seen quality color",
     # The last file, when the limit left something out.
     "cut": "part kept files",
 }
@@ -121,9 +121,7 @@ def _control(
             _word(column("state")[i], ("session", *SIDES, *NEUTRAL)),
             same if type(same) is bool else None,
             _whole(column("carrier")[i]),
-            _whole(column("number")[i]),
             _whole(column("sweater")[i]),
-            _wholes(column("visible")[i]),
         ]
 
 
@@ -162,12 +160,11 @@ def _answers(answers: list[Record], tables: dict[str, list[list[object]]]) -> No
                             for k in (
                                 "confidence",
                                 "sideConfidence",
-                                "number",
                                 "sweater",
                                 "numberConfidence",
                             )
                         ),
-                        *(_wholes(read.get(k)) for k in ("kit", "unit", "digits")),
+                        *(_wholes(read.get(k)) for k in ("kit", "digits")),
                     ]
                 )
             tables["control"] += _control(
@@ -176,12 +173,8 @@ def _answers(answers: list[Record], tables: dict[str, list[list[object]]]) -> No
 
 
 def _clip_tracks(clip: Record) -> Iterator[list[object]]:
-    # What the store's readers read leaves a job only as the record's number rows.
-    reader = numbers.reader()
-    hidden = reader is not None and reader.ran
     for track in clip["tracks"]:
         times = [seen["at"] for seen in track["observations"]]
-        number = None if hidden else track.get("number")
         if times:
             yield [
                 clip["id"],
@@ -190,7 +183,6 @@ def _clip_tracks(clip: Record) -> Iterator[list[object]]:
                 round(max(times), 3),
                 len(times),
                 _word(track.get("side"), ("session", *SIDES)),
-                int(number) if number is not None else None,
                 _whole(track.get("sweater")),
             ]
 
@@ -202,15 +194,14 @@ def _tracks(observations: list[Observation]) -> list[list[object]]:
         for row in rows:
             # Without the replay map a row is [id, x, y, w, h], nothing read.
             serial = row[0]
-            number, quality, color = row[7:10] if len(row) >= 10 else (-1, 0, 0)
+            quality, color = row[8:10] if len(row) >= 10 else (0, 0)
             path = paths.setdefault(
-                (index, serial), [index, serial, round(at, 3), 0, 0, 0, None, 0]
+                (index, serial), [index, serial, round(at, 3), 0, 0, 0, 0]
             )
             path[3] = round(at, 3)
             path[4] += 1
             path[5] = max(path[5], quality)
-            path[6] = number if number >= 0 else path[6]
-            path[7] = color or path[7]
+            path[6] = color or path[6]
     return list(paths.values())
 
 

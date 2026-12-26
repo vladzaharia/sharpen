@@ -33,10 +33,10 @@ const columns: Record<string, string> = {
   review:
     "clip reader phase quality relevance event eventConfidence eventFrames",
   reads:
-    "clip reader side metric before decision after observed confidence sideConfidence number sweater numberConfidence kit unit digits",
-  control: "clip reader view at state same carrier number sweater visible",
-  "clip-tracks": "clip track first last seen side number color",
-  tracks: "input track first last seen quality number color",
+    "clip reader side metric before decision after observed confidence sideConfidence sweater numberConfidence kit digits",
+  control: "clip reader view at state same carrier sweater",
+  "clip-tracks": "clip track first last seen side color",
+  tracks: "input track first last seen quality color",
   // The last file says what the limit left out.
   cut: "part kept files",
 };

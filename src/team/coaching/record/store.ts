@@ -9,9 +9,11 @@ import {
   type Loaded,
   PARTS,
   type PartName,
+  type PathRow,
   partBytes,
   recordBytes,
   recordKey,
+  type Shift,
   unpackPart,
   validHead,
 } from "./form";
@@ -19,6 +21,8 @@ import {
 const step = 24;
 /** How long one file, or one word with the bucket, may take. */
 export const storeWait = 15_000;
+/** Longer than a write that was given up, or cut off, can still take to land. */
+export const lateWait = 10 * 60_000;
 
 /** Rejects when `work` takes too long. The work itself may still end later. */
 export function within<T>(
@@ -64,6 +68,62 @@ export function keysForRecord(prefix: string, head?: Head): string[] {
   ];
 }
 
+/** Everything under the record's folder, page by page. */
+async function listRecord(
+  bucket: R2Bucket,
+  prefix: string,
+  wait?: () => AbortSignal,
+) {
+  const root = headKey(prefix).slice(0, -"head.json".length);
+  const objects: R2Object[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await within(bucket.list({ prefix: root, cursor }), wait?.());
+    objects.push(...page.objects);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return objects;
+}
+
+/** Removes the record's folder, whatever is in it. A `held` record stays while
+ * it is whole: once some of it is gone, the rest is what landed after. */
+export async function clearRecord(
+  bucket: R2Bucket,
+  prefix: string,
+  held = false,
+) {
+  const keys = (await listRecord(bucket, prefix)).map((o) => o.key);
+  if (held) {
+    const file = await within<R2ObjectBody | null>(bucket.get(headKey(prefix)));
+    if (file) {
+      const head = await within(file.json<Head>());
+      if (keysForRecord(prefix, head).every((k) => keys.includes(k))) return;
+    }
+  }
+  if (keys.length) await within(bucket.delete(keys));
+}
+
+/** What of a stored record says which sweater each path wore. */
+export async function storedPaths(
+  bucket: R2Bucket,
+  prefix: string,
+  head: Head,
+) {
+  const read = async (part: "paths" | "shifts") => {
+    const made = head.parts[part];
+    if (!made) return;
+    const file = await within<R2ObjectBody | null>(
+      bucket.get(recordKey(prefix, part, made.make, 0, made.files)),
+    );
+    if (!file) throw new Error("The record lost a file");
+    return unpackPart(part, await within(file.arrayBuffer()), head);
+  };
+  return {
+    paths: (await read("paths")) as PathRow[],
+    shifts: ((await read("shifts")) ?? []) as Shift[],
+  };
+}
+
 /** The part each of these must fit, at the same number. */
 const needs: Partial<Record<PartName, PartName>> = {
   movement: "places",
@@ -81,15 +141,41 @@ export async function transferRecord(
   prefix: string,
   head: Head,
   at: number,
+  /** Ends every wait, and with it the writing. */
+  limit?: AbortSignal,
 ): Promise<number | "done" | "refused"> {
-  const root = headKey(prefix).slice(0, -"head.json".length);
-  const stored = async () =>
-    (await within(bucket.list({ prefix: root }))).objects;
+  const wait = () => {
+    limit?.throwIfAborted();
+    const own = AbortSignal.timeout(storeWait);
+    return limit ? AbortSignal.any([limit, own]) : own;
+  };
+  const stored = () => listRecord(bucket, prefix, wait);
   const refuse = async () => {
     const keys = (await stored()).map((o) => o.key);
-    if (keys.length) await within(bucket.delete(keys));
+    if (keys.length) await within(bucket.delete(keys), wait());
     return "refused" as const;
   };
+  // False when a put was given up while under way. It can still land, so it is
+  // removed once it has, and the record is not tried again.
+  const put = async (key: string, data: ArrayBuffer | string) => {
+    const signal = wait();
+    let settled = false;
+    const work = bucket.put(key, data, options).finally(() => {
+      settled = true;
+    });
+    try {
+      await within(work, signal);
+    } catch (error) {
+      if (settled) throw error;
+      work.then(() => bucket.delete(key)).catch(() => {});
+      return false;
+    }
+    return true;
+  };
+  // After a write was given up the same names are never written again, also
+  // when the clearing fails: the late write removes itself, and the folder is
+  // cleared later.
+  const givenUp = () => refuse().catch(() => "refused" as const);
   // Only what can be checked here is kept.
   const { prior: _, ...rest } = head;
   const kept = {
@@ -107,7 +193,7 @@ export async function transferRecord(
     total += sizes.get(keyOfFile(prefix, f)) ?? 0;
   const stop = Math.min(files.length, at + step);
   for (const f of files.slice(at, stop)) {
-    const signal = AbortSignal.timeout(storeWait);
+    const signal = wait();
     const answer = await within(
       fetch(`/record/${f.part}/${f.n}`, { signal }),
       signal,
@@ -116,12 +202,16 @@ export async function transferRecord(
       await answer.body?.cancel();
       throw new Error("No answer");
     }
-    const length = Number(answer.headers.get("Content-Length"));
-    if (answer.status !== 200 || !(length <= partBytes(f.part).packed)) {
+    const { packed } = partBytes(f.part);
+    if (
+      answer.status !== 200 ||
+      Number(answer.headers.get("Content-Length")) > packed
+    ) {
       await answer.body?.cancel();
       return refuse();
     }
-    const data = await within(answer.arrayBuffer(), signal);
+    const data = await readUpTo(answer, packed, signal);
+    if (!data) return refuse();
     total += data.byteLength;
     if (total > recordBytes) return refuse();
     let value: unknown;
@@ -135,9 +225,10 @@ export async function transferRecord(
     if (other && made) {
       const file = await within(
         bucket.get(keyOfFile(prefix, { ...f, part: other, make: made.make })),
+        wait(),
       );
       if (!file) return refuse();
-      const before = await within(file.arrayBuffer());
+      const before = await within(file.arrayBuffer(), wait());
       try {
         const parts: Loaded = {
           [other]: { [f.n]: await unpackPart(other, before, kept) },
@@ -148,11 +239,36 @@ export async function transferRecord(
         return refuse();
       }
     }
-    await within(bucket.put(keyOfFile(prefix, f), data, options));
+    if (!(await put(keyOfFile(prefix, f), data))) return givenUp();
   }
   if (stop < files.length) return stop;
-  await within(bucket.put(headKey(prefix), JSON.stringify(kept), options));
+  // A removal between two steps takes files the head would still name.
+  const there = new Set((await stored()).map((o) => o.key));
+  if (!files.every((f) => there.has(keyOfFile(prefix, f)))) return refuse();
+  if (!(await put(headKey(prefix), JSON.stringify(kept)))) return givenUp();
   return "done";
+}
+
+/** Counted as it arrives: the length a sender states is not trusted. */
+async function readUpTo(
+  { body }: Response,
+  limit: number,
+  signal: AbortSignal,
+) {
+  const chunks: Uint8Array[] = [];
+  const reader = body?.getReader();
+  let size = 0;
+  while (reader) {
+    const { done, value } = await within(reader.read(), signal);
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new Blob(chunks).arrayBuffer();
 }
 
 const options = {
