@@ -13,6 +13,7 @@ import {
   press,
   sentence,
 } from "../discord/parts";
+import { under } from "../discord/views/private";
 import { InputError } from "../errors";
 import { escapeMarkdown } from "../markdown";
 import { nameOf } from "../people/facts";
@@ -301,6 +302,7 @@ const no: TeamHandler = (context) => {
             note: plain(want.no.gets, 80),
           })),
         ),
+        buttons: under(context, "everything"),
       }),
     ),
   };
