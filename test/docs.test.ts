@@ -186,7 +186,7 @@ describe("the guides under /docs", () => {
     const guides = {
       player: "/docs/player/app",
       gameday: "/docs/captain/game-day",
-      sharpening: "/docs/player/sharpeners",
+      sharpening: "/docs/sharpeners",
       dashboard: "/docs/admin",
     };
     for (const { surface, label } of TOURS) {
@@ -755,7 +755,7 @@ describe("the guides under /docs", () => {
         "/docs/admin",
         "/docs/captain/game-day",
         "/docs/player/app",
-        "/docs/player/sharpeners",
+        "/docs/sharpeners",
       ])
         expect(html, guide).toContain(`href="${publicUrl(guide, base)}"`);
     },

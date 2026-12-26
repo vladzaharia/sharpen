@@ -346,6 +346,10 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     const target = publicUrl(`${playerPaths.hone}?section=library`, url.origin);
     return Response.redirect(new URL(target, url.origin).href, 302);
   }
+  if (/^\/docs\/player\/sharpeners\/*$/.test(path)) {
+    const target = publicUrl(`/docs/sharpeners${url.search}`, url.origin);
+    return Response.redirect(new URL(target, url.origin).href, 301);
+  }
   if (/^\/docs\/reference\/words\/*$/.test(path)) {
     const target = publicUrl(`/docs${url.search}`, url.origin);
     return Response.redirect(new URL(target, url.origin).href, 301);

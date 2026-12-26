@@ -721,7 +721,7 @@ export const TOUR_GUIDES = {
     ["Rally in Discord", "/docs/discord/captains"],
   ],
   sharpening: [
-    ["Sharpening a session", "/docs/player/sharpeners"],
+    ["Sharpening a session", "/docs/sharpeners"],
     ["Skate notifications", "/docs/discord/hollows"],
     ["Sharpening in Discord", "/docs/discord/sharpening"],
   ],

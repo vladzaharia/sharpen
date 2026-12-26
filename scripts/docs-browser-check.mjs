@@ -70,10 +70,10 @@ async function checkGuideSearch(drawer) {
   const search = drawer.getByRole("searchbox");
   const results = drawer.locator(".hits a:visible");
   for (const [query, ...paths] of [
-    ["Grind", "/docs/player/sharpeners"],
+    ["Grind", "/docs/sharpeners"],
     ["download Stride", "/docs/player/app"],
     ["install Rally", "/docs/captain/game-day"],
-    ["For Sharpeners", "/docs/player/sharpeners"],
+    ["For Sharpeners", "/docs/sharpeners"],
     ["  front   OFFICE ", "/docs/admin"],
     ["Managers and administrators", "/docs/admin"],
     ["setup", "/docs/start"],
@@ -161,7 +161,7 @@ async function checkGuideSearch(drawer) {
       "/docs/development/sharpen-ui/hockey#SegmentTime",
       "/docs/development/sharpen-ui/hockey#SegmentScore",
     ],
-    ["walk in", "/docs/player/sharpeners", "/docs/admin/sharpening"],
+    ["walk in", "/docs/sharpeners", "/docs/admin/sharpening"],
     [
       "announcements",
       "/docs/player/games",
@@ -724,7 +724,7 @@ try {
     await page.locator(".foot-bar > :first-child").click();
     const drawer = scripts ? list(page) : page.locator("#drawer");
     await drawer
-      .getByRole("link", { name: "For Sharpeners", exact: true })
+      .getByRole("link", { name: "Sharpening a session", exact: true })
       .waitFor();
     await drawer.getByRole("link", { name: "SharpenUI" }).click();
     await page.waitForURL(guideUrl("/docs/development/sharpen-ui"));

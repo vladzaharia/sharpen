@@ -153,7 +153,7 @@ describe("the marketing page at /", () => {
     const apps = {
       player: ["player/app", "Players"],
       gameday: ["captain", "Captains and Alternates"],
-      sharpening: ["player/sharpeners", "Sharpeners"],
+      sharpening: ["sharpeners", "Sharpeners"],
       dashboard: ["admin", "Managers"],
     } as const;
     for (const id of Object.keys(apps) as (keyof typeof apps)[]) {
