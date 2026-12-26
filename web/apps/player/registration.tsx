@@ -342,7 +342,8 @@ export function RegistrationFoot({
         size="big"
         wide
         blocked={form.noSignal}
-        disabled={form.working || busy}
+        working={form.working}
+        disabled={busy}
       >
         {label}
       </Button>

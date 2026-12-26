@@ -56,7 +56,8 @@ export function EntrySheet({
             onClick={onForce}
             variant="primary"
             size="big"
-            disabled={busy || disabled}
+            working={busy}
+            disabled={disabled}
           >
             {action}
           </Button>

@@ -511,6 +511,7 @@ function PlanForm({
     <div className="grind-plan" ref={form}>
       <Form
         id={formId}
+        inert={busy}
         className="grind-plan__form"
         data-import={importing || undefined}
         onSubmit={(event) => {
@@ -754,6 +755,7 @@ function PlanForm({
                 variant="primary"
                 type="submit"
                 form={formId}
+                working={busy}
                 disabled={blocked}
               >
                 {done}

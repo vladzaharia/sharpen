@@ -298,6 +298,7 @@ export function AddGameForm({
       id={id}
       className="stack game-form"
       aria-busy={pending}
+      inert={pending}
       onSubmit={(event) => {
         event.preventDefault();
         submit(new FormData(event.currentTarget));
@@ -612,6 +613,7 @@ export function EditGameForm({
       id={id}
       className="stack game-form"
       aria-busy={pending}
+      inert={pending}
       onSubmit={(event) => {
         event.preventDefault();
         void submit(new FormData(event.currentTarget));

@@ -188,6 +188,7 @@ export function AddSheet({
       onClose={onClose}
     >
       <Form
+        inert={own ? write.isPending : event.busy}
         ref={form}
         id={id}
         className="rally-entry__form"

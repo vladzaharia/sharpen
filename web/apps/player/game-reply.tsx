@@ -90,7 +90,7 @@ export function NoteModal({
               type="submit"
               form="pgame-note"
               variant="primary"
-              disabled={busy !== null}
+              working={busy !== null}
             >
               {removing ? "Remove note" : "Save"}
             </Button>

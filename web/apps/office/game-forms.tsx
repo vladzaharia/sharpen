@@ -50,7 +50,7 @@ export function AddGame({
           type="submit"
           form="add-game"
           variant="primary"
-          disabled={write.isPending}
+          working={write.isPending}
         >
           Add game
         </Button>
@@ -166,7 +166,8 @@ export function EditGame({
             type="submit"
             form="edit-game"
             variant="primary"
-            disabled={write.isPending || stale || Boolean(closed)}
+            working={write.isPending}
+            disabled={stale || Boolean(closed)}
           >
             Save
           </Button>
@@ -278,7 +279,7 @@ export function ScorePane({
           type="submit"
           form="enter-result"
           variant="primary"
-          disabled={write.isPending}
+          working={write.isPending}
         >
           {RESULT_SAVE}
         </Button>
@@ -287,6 +288,7 @@ export function ScorePane({
       <Form
         id="enter-result"
         aria-busy={write.isPending}
+        inert={write.isPending}
         className="office-game__form"
         onSubmit={(event) => {
           event.preventDefault();
