@@ -332,7 +332,6 @@ function draw(
         ),
       ],
       ways: [
-        press("myreview", page("review")),
         press("watch", page("replays"), {
           label:
             count === 1
@@ -341,6 +340,7 @@ function draw(
                 ? "Watch both"
                 : "Watch them",
         }),
+        press("myreview", page("review")),
       ],
     });
   }
@@ -364,7 +364,7 @@ function draw(
     : [];
   const body = [
     text(
-      `### ${name(game.team)}: ${topic.name.toLowerCase()}\n${firstSentence(clip.matched ? topic.observed : topic.action)}`,
+      `### ${name(game.team)}: ${topic.name.toLowerCase()}\n${firstSentence(topic.action)}`,
     ),
     text(
       fact(

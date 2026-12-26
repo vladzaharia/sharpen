@@ -72,7 +72,7 @@ function job(
     `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,
        starts_at,ends_at,home_ref,away_ref,home_name,away_name,our_side,request,quote)
      SELECT ?4,team_id,id,id,'own',kind,'captain','running',?1,?1,
-       starts_at,ends_at,'t',?2,'Our team',opponent,'home',?5,'{}' FROM games WHERE id=?3`,
+       starts_at,ends_at,team_id,?2,'Our team',opponent,'home',?5,'{}' FROM games WHERE id=?3`,
     now,
     rival,
     game,
@@ -90,7 +90,7 @@ function job(
     );
 }
 
-function deliver(sql: SqlStorage) {
+function deliver(sql: SqlStorage, id = "video") {
   const clips: ReviewedClip[] = [0, 8, 8].map((number, i) => {
     const start = 10 * i;
     const read = {
@@ -135,7 +135,7 @@ function deliver(sql: SqlStorage) {
   saveEvidence(
     sql,
     {
-      job: "video",
+      job: id,
       maxClips: 3,
       seconds: 3600,
       skatersOnly: false,
@@ -155,10 +155,16 @@ function deliver(sql: SqlStorage) {
     },
     now,
   );
-  sql.exec("UPDATE hone_jobs SET state='complete',active=1 WHERE id='video'");
+  sql.exec("UPDATE hone_jobs SET state='complete',active=1 WHERE id=?", id);
 }
 
-function game(sql: SqlStorage, id: string, at: number, ready: number) {
+function game(
+  sql: SqlStorage,
+  id: string,
+  at: number,
+  ready: number,
+  film = "video",
+) {
   sql.exec(
     `UPDATE games SET starts_at=?,ends_at=?,source='league',season_ref='s',
        opponent_ref='wolves',home=1 WHERE id=?`,
@@ -166,8 +172,8 @@ function game(sql: SqlStorage, id: string, at: number, ready: number) {
     at + 3600,
     id,
   );
-  job(sql, id);
-  deliver(sql);
+  job(sql, id, undefined, film);
+  deliver(sql, film);
   sql.exec("UPDATE hone_jobs SET updated=? WHERE game_id=?", ready, id);
 }
 
@@ -280,7 +286,60 @@ describe("the morning after", () => {
     expect(message).toContain('"face":"clip"');
     for (const label of ["Watch it", "Reviews", "Not me"])
       expect(message).toContain(label);
+    // What to do, never how the clip was judged.
+    expect(message).toContain(
+      "Scan inside, then show your blade away from pressure.",
+    );
     expect(message).not.toContain("Wolves");
+  });
+
+  it("tells a person told for the first time of the newest game only", async () => {
+    await run((_, sql) => {
+      seedGame(sql, "t", "newer", 1, {});
+      game(sql, "newer", now + 3600, now + 7200, "second");
+    });
+    await look(morning);
+    expect(await noticed()).toEqual([
+      `review:newer:${ids["t-a"]}`,
+      `review:newer:${ids["t-b"]}`,
+    ]);
+    await look(morning + 60);
+    expect(await noticed()).toHaveLength(2);
+  });
+
+  it("tells a person on two teams of each review once, with that team's name", async () => {
+    await look(morning);
+    await run((_, sql) => {
+      seedTeam(sql, "u");
+      seedGame(sql, "u", "other", 1, {});
+      sql.exec(
+        "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('u',1,1)",
+      );
+      sql.exec(
+        "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES('u','t-a','t',0)",
+      );
+      game(sql, "other", now + 3600, morning + 30, "second");
+    });
+    await look(morning + 60);
+    await look(morning + 120);
+    const theirs = (await noticed()).filter((id) => id.endsWith(ids["t-a"]));
+    expect(theirs).toEqual([
+      `review:old:${ids["t-a"]}`,
+      `review:other:${ids["t-a"]}`,
+    ]);
+    const said = await run((storage, sql) =>
+      theirs.map((id) => {
+        reviewNoticeReady({ storage } as never, id);
+        return sql
+          .exec<{ message: string }>(
+            "SELECT message FROM notices WHERE id=?",
+            id,
+          )
+          .one().message;
+      }),
+    );
+    expect(said[0]).toContain("Team t:");
+    expect(said[1]).toContain("Team u:");
   });
 
   it("waits until the quiet hours end", async () => {
@@ -442,6 +501,8 @@ describe("a review is waiting", () => {
     const { verdict, message } = await readyFor("review-again", "t-a");
     expect(verdict).toBe("send");
     expect(message).toContain("waiting");
+    // The same order as the first message's buttons.
+    expect(message.indexOf("Watch")).toBeLessThan(message.indexOf("Reviews"));
     await sent();
     await look(secondEvening + 3600);
     expect(await noticed()).toEqual([]);
