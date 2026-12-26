@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
 
@@ -164,6 +165,35 @@ class JoinedHeadTests(unittest.TestCase):
                     estimate = self.cut(film, start, total)[3]
                     self.assertAlmostEqual(estimate, head * 1000 / per_second, delta=1)
 
+    def test_steps_rounded_by_a_coarse_clock_are_joined_too(self) -> None:
+        # 59.94 pictures a second on a 90 kHz clock: steps of 1501 and 1502 ticks.
+        for b_frames in (0, 2):
+            film = drawn(
+                self.root / "film.mp4",
+                "60000/1001",
+                60,
+                b_frames,
+                "-video_track_timescale",
+                "90000",
+            )
+            stamps = times(film)
+            self.assertEqual({b - a for a, b in pairwise(stamps)}, {1501, 1502})
+            for first in (60, 59, 20):
+                with self.subTest(b_frames=b_frames, first=first):
+                    head = (60 - first) % 60
+                    start = first * 1001 // 60
+                    self.check(film, start, 3004, first, head, FRAMES - first - head)
+        # One picture short of the end: the last B picture kept is encoded anew.
+        self.check(film, 333, 3003, 20, 40, 118)
+
+    def test_a_cut_mostly_before_its_key_picture_is_encoded_once(self) -> None:
+        film = drawn(self.root / "film.mp4", "30", 120, 2)
+        real = media._encode_cut
+        # Ninety of the 150 pictures would be new, and a failed check would repeat them.
+        with patch.object(media, "_encode_cut", side_effect=real) as encode:
+            _, _, answers, estimate = self.cut(film, 1000, 6000)
+        self.assertEqual((answers, encode.call_count, estimate), ([False], 1, 5000))
+
     def test_a_seek_into_the_copied_part_finds_the_same_picture(self) -> None:
         film = drawn(self.root / "film.mp4", "30", 45, 2)
         target = self.cut(film, 1000, 6000)[0]
@@ -209,7 +239,8 @@ class JoinedHeadTests(unittest.TestCase):
                 target, _, answers, estimate = self.cut(film, start, 6000)
                 self.assertEqual(answers, [False])
                 self.assertEqual(len(times(target)), (6000 - start) * 30 // 1000)
-                if name == "end":
+                # Only the interlaced film shows its mismatch after encoding.
+                if name != "interlaced":
                     self.assertEqual(estimate, 6000 - start)
 
     def test_a_join_that_fails_its_check_is_thrown_away(self) -> None:

@@ -25,10 +25,11 @@ from vision.shape import MAX_PIXELS
 from .contract import JobError, require
 
 CLIP_BYTES = 64 * 1024**2
-# Seconds of the job's window for each second of film that must be shrunk. Cutting,
-# reading, archiving and finding skaters took 13 to 14 on the slowest machine seen, and
-# the finder has become quicker since. 28 minutes of film, the longest that may be
-# ordered, then need 5.6 of the six hours. Film that does not fit is refused as too long.
+# Seconds of the job's window for each second of film that must be shrunk. An estimate:
+# cutting, reading, archiving and finding skaters took 13 to 14 on the slowest machine
+# seen, less what the finder has since become quicker. 28 minutes of film, the longest
+# that may be ordered, then need 5.6 of the six hours. Film that does not fit is refused
+# as too long.
 _SHRINK_SECONDS = 12
 # A head encoded anew carries its parameter sets under this id, apart from a camera's.
 _HEAD_SETS = 7
@@ -284,7 +285,7 @@ def _encode_cut(
         scale, preset = f",scale={w}:{h}:flags=area", "ultrafast"
     # A short cut can fit even as lossless H.264. For long Pano cuts constrain
     # CRF by this block's byte budget, including a VBV burst and mux space.
-    # A piece joined to copied pictures has their `lead`: how many frames their
+    # A piece joined to copied pictures has their `lead`: how many ticks their
     # decode clock runs ahead of the presentation clock.
     if lead is not None:
         quality = ["-bf", "0", "-x264-params", f"repeat-headers=1:sps-id={_HEAD_SETS}"]
@@ -304,11 +305,11 @@ def _encode_cut(
     # Use a frame-sized encoder tick for steady cuts. With a much finer
     # container tick, FFmpeg 5 can report N/A durations on reordered packets,
     # including a newly encoded tail. The muxer still uses the original clock.
-    steady = _steady(pts, stop, source.frame_ticks)
+    steady = _steady(pts, stop, source.frame_ticks) and not (lead or 0) % source.frame_ticks
     encoder_tick = source.time_base * (source.frame_ticks if steady else 1)
     # setpts clears frame durations in FFmpeg 7, so give the last packet one.
     step = source.time_base * source.frame_ticks
-    dts = f"DTS-{lead}" if lead else "DTS"
+    dts = f"DTS-{lead // source.frame_ticks if steady else lead}" if lead else "DTS"
     timing = [
         "-bsf:v",
         f"setts=pts=PTS:dts={dts}:duration='if(DURATION,DURATION,{step}/TB)'",
@@ -320,7 +321,7 @@ def _encode_cut(
             "-bf",
             "0",
             "-bsf:v",
-            f"setts=duration='if(eq(N,{len(pts) - 1}),{stop - pts[-1]},DURATION)'",
+            f"setts=dts={dts}:duration='if(eq(N,{len(pts) - 1}),{stop - pts[-1]},DURATION)'",
         ]
     return [
         "-vf",
@@ -347,6 +348,12 @@ def _steady(pts: list[int], stop: int, step: int) -> bool:
     return stop - pts[0] == len(pts) * step and all(
         p == pts[0] + i * step for i, p in enumerate(pts)
     )
+
+
+def _even(pts: list[int], stop: int) -> bool:
+    """A steady camera's pictures, on a clock too coarse to space them exactly alike."""
+    steps = [b - a for a, b in zip(pts, [*pts[1:], stop], strict=True)]
+    return max(steps) - min(steps) <= 1
 
 
 def _input(source: Source, first: int | None = None) -> list[str]:
@@ -548,6 +555,47 @@ def _coding(source: Source, path: Path) -> Record:
     return {k: v for k, v in streams[0].items() if (k, v) != ("chroma_location", "left")}
 
 
+def _join_plan(
+    source: Source, video: _Video, pts: list[int], stop: int
+) -> tuple[int, int, int, int, Record] | None:
+    """How a cut that starts inside the film can copy most of it, or None.
+
+    The packet of its first key picture, how many pictures come before that one, how
+    many are copied from it, how many ticks their decode clock runs ahead, and the
+    film's coding. None too where more than half would be encoded anew: a join that
+    then failed its check would cost that work twice.
+    """
+    if (
+        _shrinks(source)
+        or not video.clean
+        or not video.dts
+        or source.time_base.denominator > 1_000_000
+        or not pts
+        or not _even(pts, stop)
+    ):
+        return None
+    try:
+        key = _key_after(source, video, pts[0], pts[-1])
+        if key is None:
+            return None
+        head = bisect_left(pts, video.packets[key])
+        copied = video.prefix(pts[head:], key)
+        rest = len(pts) - head - copied
+        ahead = video.packets[key] - video.dts[key]
+        if not copied or rest > 16 or 2 * (head + rest) > len(pts) or ahead < 0:
+            return None
+        coding = _coding(source, source.path)
+    except (OSError, ValueError, JobError, VisionError):
+        return None
+    if (
+        coding.get("codec_name") != "h264"
+        or coding.get("profile") not in _PROFILES
+        or not isinstance(coding.get("level"), int)
+    ):
+        return None
+    return key, head, copied, ahead, coding
+
+
 def _join_head(
     source: Source,
     video: _Video,
@@ -562,31 +610,14 @@ def _join_head(
     a run of B frames, its last few pictures encoded anew. False leaves no output, and
     the whole cut is then encoded.
     """
-    tick = source.time_base
-    frame = source.frame_ticks
-    if (
-        not video.clean
-        or not video.dts
-        or tick.denominator > 1_000_000
-        or not _steady(pts, stop, frame)
-    ):
+    plan = _join_plan(source, video, pts, stop)
+    if plan is None:
         return False
+    key, head, copied, ahead, coding = plan
+    tick = source.time_base
+    tail = pts[head:]
+    rest = tail[copied:]
     try:
-        key = _key_after(source, video, pts[0], pts[-1])
-        if key is None:
-            return False
-        head = bisect_left(pts, video.packets[key])
-        tail = pts[head:]
-        copied = video.prefix(tail, key)
-        rest = tail[copied:]
-        ahead = video.packets[key] - video.dts[key]
-        if not copied or len(rest) > 16 or ahead < 0 or ahead % frame:
-            return False
-        coding = _coding(source, source.path)
-        profile = _PROFILES.get(coding.get("profile", ""))
-        level = coding.get("level")
-        if coding.get("codec_name") != "h264" or not profile or not isinstance(level, int):
-            return False
         # What the copied pictures take is not there for the new ones.
         spare = available - sum(size for _, size, _ in video.places[key : key + copied])
         with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
@@ -594,10 +625,9 @@ def _join_head(
             (folder / "original.mp4").hardlink_to(source.path)
 
             def encode(name: str, piece: list[int], end: int, budget: int) -> Source:
-                codec = _encode_cut(
-                    source, piece, end, video.pixels, budget, lead=ahead // frame
-                )
-                codec += ["-profile:v", profile, "-level", str(level / 10)]
+                codec = _encode_cut(source, piece, end, video.pixels, budget, lead=ahead)
+                codec += ["-profile:v", _PROFILES[coding["profile"]]]
+                codec += ["-level", str(coding["level"] / 10)]
                 made = _mux(
                     source,
                     folder / name,
@@ -712,6 +742,24 @@ def _join_edge(
         return False
 
 
+def _cut_pictures(source: Source, video: _Video, block: Block) -> tuple[list[int], int, Fraction]:
+    """The pictures of a block's cut, the stamp at which they end, and the end asked for."""
+    # The quote is relative to the first video exposure. Audio may precede
+    # that exposure. Neither the container epoch nor average FPS defines a cut.
+    origin = video.pts[0]
+    tick = source.time_base * 1000
+    requested_end = min(video.duration * tick, Fraction(block.trim_end_ms))
+    first = bisect_left(video.pts, origin + ceil(block.trim_start_ms / tick))
+    end = origin + floor(requested_end / tick)
+    # Keep only complete exposure intervals. Never round an NTSC tail up.
+    stop = (
+        origin + video.duration
+        if end == origin + video.duration
+        else video.pts[bisect_right(video.pts, end) - 1]
+    )
+    return video.pts[first : bisect_left(video.pts, stop)], stop, requested_end
+
+
 def _trim(
     item: Recording,
     path: Path,
@@ -727,25 +775,14 @@ def _trim(
     # The directory can be wrong about a rink. Stop before hours of work and the review.
     require(shrink or not _shrinks(source), "too_long")
     video = _video(source)
-    # The quote is relative to the first video exposure. Audio may precede
-    # that exposure. Neither the container epoch nor average FPS defines a cut.
     origin = video.pts[0]
     tick = source.time_base * 1000
-    requested_end = min(video.duration * tick, Fraction(block.trim_end_ms))
+    pts, stop, requested_end = _cut_pictures(source, video, block)
     require(
         requested_end > block.trim_start_ms
         and requested_end + MAX_SHORTFALL_MS >= block.trim_end_ms,
         "incomplete",
     )
-    first = bisect_left(video.pts, origin + ceil(block.trim_start_ms / tick))
-    end = origin + floor(requested_end / tick)
-    # Keep only complete exposure intervals. Never round an NTSC tail up.
-    stop = (
-        origin + video.duration
-        if end == origin + video.duration
-        else video.pts[bisect_right(video.pts, end) - 1]
-    )
-    pts = video.pts[first : bisect_left(video.pts, stop)]
     covered = requested_end - block.trim_start_ms
     # Use the replay clock's pause threshold. A long held final picture
     # can make a truncated recording advertise the full requested duration.
@@ -767,7 +804,7 @@ def _trim(
     elif not (
         _join_edge(source, video, path, pts, stop, available, prefix)
         if prefix
-        else not _shrinks(source) and _join_head(source, video, path, pts, stop, available)
+        else _join_head(source, video, path, pts, stop, available)
     ):
         codec = _encode_cut(source, pts, stop, video.pixels, available)
         _mux(source, path, pts, stop, available, _input(source, pts[0]), codec)
@@ -793,7 +830,7 @@ def _validate_blocks(blocks: tuple[Block, ...], start: int, end: int) -> None:
 def _encoded_ms(item: Recording, pano: bool) -> int:
     """How much of this recording may be encoded. A whole one is copied unless it shrinks.
 
-    One that starts later is usually encoded only up to its next key picture.
+    One that starts later is encoded only up to its next key picture, where it can be.
     """
     block = item.block
     length = block.trim_end_ms - block.trim_start_ms
@@ -804,12 +841,11 @@ def _encoded_ms(item: Recording, pano: bool) -> int:
             return length
         if block.trim_start_ms:
             video = _video(source)
-            tick = source.time_base * 1000
-            first = video.pts[0] + ceil(block.trim_start_ms / tick)
-            end = video.pts[0] + floor(block.trim_end_ms / tick)
-            key = _key_after(source, video, first, end)
-            if key is not None:
-                return min(length, ceil((video.packets[key] - first) * tick))
+            pts, stop, _ = _cut_pictures(source, video, block)
+            plan = _join_plan(source, video, pts, stop)
+            if plan:
+                head = plan[1]
+                return min(length, ceil((pts[head] - pts[0]) * source.time_base * 1000))
     return length if length < block.end_ms - block.start_ms else 0
 
 
