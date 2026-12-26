@@ -95,6 +95,9 @@ describe("verified app domains", () => {
     expect(of("/teams?side=record%2Ft1%2Fp1")).toBe(
       "/teams?side=record%2Ft1%2Fp1",
     );
+    expect(of("/league?side=league%2Ft1%2Fschedule")).toBe(
+      "/league?side=league%2Ft1%2Fschedule",
+    );
     expect(of("/apps/sharpening?side=find")).toBe("/apps/sharpening?side=find");
   });
 
