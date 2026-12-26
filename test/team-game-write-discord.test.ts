@@ -514,6 +514,40 @@ describe("where the controls are", () => {
     );
   });
 
+  it("Manage lists more than four teams, 25 to a page, and checks the one picked", async () => {
+    await seed();
+    const roles = Array.from(
+      { length: 26 },
+      (_, n) => `2000000000000000${n + 10}`,
+    );
+    const lead = { ...captain, roles: [...captain.roles, ...roles] };
+    await inServer((sql) => {
+      for (let n = 2; n <= 27; n++) {
+        const id = `t${String(n).padStart(2, "0")}`;
+        sql.exec(
+          "INSERT INTO teams (id, name) VALUES (?, ?)",
+          id,
+          `Team ${id}`,
+        );
+        sql.exec(
+          "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+          id,
+          roles[n - 2],
+        );
+      }
+    });
+    const first = await send(click("tm:me:-:manage", lead));
+    expect(customIds(first)).toContain("tm:me:-:manage:1");
+    expect(text(first).match(/"value":"t/g)).toHaveLength(25);
+    const second = await send(click("tm:me:-:manage:1", lead));
+    expect(text(second).match(/"value":"t/g)).toHaveLength(2);
+    expect(customIds(second)).not.toContain("tm:me:-:manage:2");
+    const picked = await send(click("tm:me:-:manage", lead, ["t27"]));
+    expect(text(picked)).toContain("Team t27 has no games yet");
+    const forged = await send(click("tm:me:-:manage", lead, ["nobody"]));
+    expect(text(forged)).toContain("Which team?");
+  });
+
   it("every control fits Discord's limit and routes after a restart", async () => {
     await seed();
     const id = await game();

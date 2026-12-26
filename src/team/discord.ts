@@ -2,7 +2,7 @@ import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { HONE_PLUS, TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
-import { cut, press, row, text, view } from "../discord/parts";
+import { cut, pick, press, row, text, view } from "../discord/parts";
 import { refuse } from "../discord/refusals";
 import { CALENDAR_HANDLERS, calendarView } from "../discord/views/calendar";
 import {
@@ -296,28 +296,42 @@ const gameNow = (sql: SqlStorage, teamId: string) =>
 const manage: TeamHandler = (context) => {
   const { core, actor, target } = context;
   const teams = written(core, actor);
+  const picked = context.i.data?.values?.[0] ?? subjectOf(context);
   const team =
-    teams.length === 1
-      ? teams[0]
-      : teams.find((one) => one.id === subjectOf(context));
-  if (!team)
+    teams.length === 1 ? teams[0] : teams.find((one) => one.id === picked);
+  if (!team) {
+    // Four names fit a row. More of them take a list, 25 to a page.
+    const pages = Math.ceil(teams.length / 25);
+    const at = Math.min(Math.max(0, Number(target.arg) || 0), pages - 1);
     return privateMessage(
       view({
         body: [
           text("### Which team?"),
-          row(
-            teams.slice(0, 4).map((one) =>
-              press("open", `tm:me:${one.id}:manage`, {
-                label: one.name,
-                look: "plain",
-              }),
-            ) as unknown as Parameters<typeof row>[0],
-          ),
+          teams.length > 4
+            ? pick(
+                "tm:me:-:manage",
+                "Pick a team",
+                teams
+                  .slice(at * 25, at * 25 + 25)
+                  .map((one) => ({ label: one.name, value: one.id })),
+              )
+            : row(
+                teams.map((one) =>
+                  press("open", `tm:me:${one.id}:manage`, {
+                    label: one.name,
+                    look: "plain",
+                  }),
+                ) as unknown as Parameters<typeof row>[0],
+              ),
+          ...(at < pages - 1
+            ? [row([press("older", `tm:me:-:manage:${at + 1}`)])]
+            : []),
         ],
         ways: under(context, "everything"),
       }),
       context.i,
     );
+  }
   const game = gameNow(core.storage.sql, team.id);
   const open = MANAGE_HANDLERS.manage;
   if (game && open)
