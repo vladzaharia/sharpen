@@ -1173,8 +1173,14 @@ export const dutyWords = {
 export const editionWords = (label: string) =>
   label.replace(
     /\brev (\d{1,2})\/(\d{1,2})\/(\d{4})\b/,
-    (_, month, day, year) =>
-      `${dateLabel(`${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`, null)}, ${year}`,
+    (label, month, day, year) => {
+      const words = dateLabel(
+        `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`,
+        null,
+      );
+      // A day that no calendar has stays as somebody typed it.
+      return words ? `${words}, ${year}` : label;
+    },
   );
 /** The question an open duty asks, the same in Rally and Discord. */
 export const dutyQuestion = (duty: string) =>
