@@ -109,6 +109,7 @@ class Reader:
             if not model or sha256(model).hexdigest() != digest:
                 raise ValueError("Invalid jersey model")
             # Give OpenCV the exact bytes we verified, never a second read by path.
+            # For bytes OpenCV 5.0 takes its new engine, whichever one is asked for.
             self._net = cv.dnn.readNetFromONNX(
                 np.frombuffer(model, dtype=np.uint8), cv.dnn.ENGINE_CLASSIC
             )

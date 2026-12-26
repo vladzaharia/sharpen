@@ -375,7 +375,8 @@ def _open(folder: str) -> Numbers | None:
         if model is None:
             return None
         try:
-            # The classic engine cannot load the reader.
+            # The classic engine cannot load the reader. For bytes, OpenCV 5.0 takes the
+            # new one whichever is asked for.
             net = cv.dnn.readNetFromONNX(np.frombuffer(model.data, np.uint8), cv.dnn.ENGINE_NEW)
             # Some files open and fail only at their first look. Let that one be blank.
             _timed(net, [np.zeros((112, 128, 3), np.uint8)])
