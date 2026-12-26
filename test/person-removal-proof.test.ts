@@ -338,6 +338,56 @@ it("decides for each place whether a name there is theirs", async () => {
   });
 });
 
+it("takes a name out of a text and leaves every other letter of it", async () => {
+  const cases: [name: string, text: string, left: string][] = [
+    [
+      NAME,
+      `${NAME} is In\n\\[Free skates\\](https://rink.example) is  Out\nHollow ½`,
+      "Someone who left is In\n\\[Free skates\\](https://rink.example) is  Out\nHollow ½",
+    ],
+    [NAME, `ﬁrst\t${NAME}\r\n`, "ﬁrst\tSomeone who left\r\n"],
+    [
+      NAME,
+      '{"a":"\\u00bd Shane  \\"Rocket\\" O\\u0027Shore, Jr.\\n\\u00bd"',
+      '{"a":"\\u00bd Someone who left\\n\\u00bd"',
+    ],
+    ['"Rocket" Shane', '{"a":"\\"Rocket\\" Shane"', '{"a":"Someone who left"'],
+    [
+      NAME,
+      `½ ${NAME}, ${NAME}; ${NAME}y`,
+      `½ Someone who left, Someone who left; ${NAME}y`,
+    ],
+    [NAME, "½ name:shane rocket o shore jr, ½", "½ name:gone, ½"],
+    [
+      "Zoé Roy",
+      "e\u0301 Zoe\u0301\nRoy e\u0301",
+      "e\u0301 Someone who left e\u0301",
+    ],
+    [
+      "Zoé Roy",
+      `½ Zoé Roy <@${ACCOUNT}> ${PHONE}`,
+      "½ Someone who left <@gone> +",
+    ],
+    [HEBREW, `½ עם ${HEBREW}, מחר`, "½ עם \u200fSomeone who left\u200f, מחר"],
+    ["가나 다라", "½ \u1100\u1161\u1102\u1161 다라 ½", "½ Someone who left ½"],
+    [
+      "Shane Two",
+      "½ Shane Two Three, Shane Two",
+      "½ Shane Two Three, Someone who left",
+    ],
+  ];
+  await store((storage) => {
+    club(storage, NAME, "Shane Two Three");
+    const person = known(storage.sql);
+    for (const [name, text, left] of cases) {
+      const search = searchStore(storage, { ...person, names: [name] });
+      const without = search.without(text, { whose: "unknown" });
+      expect(without, text).toBe(left);
+      expect(search.says(without), text).toEqual([]);
+    }
+  });
+});
+
 it("tells what others wrote from what was written about them", async () => {
   await store((storage) => {
     club(storage);

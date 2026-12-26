@@ -62,6 +62,53 @@ const loose = (text: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** A letter with every mark and part that can become one letter with it. */
+const LETTER = /[\s\S][\p{M}\u1160-\u11ff\uff9e-\uffa0\uffc2-\uffdc]*/gu;
+
+/** The spelling of `loose`, and for each unit of it the first and the last place in the text it comes from. */
+function mapped(text: string) {
+  let spelled = text;
+  let from = Array.from({ length: text.length }, (_, at) => at);
+  let to = from.map((at) => at + 1);
+  const step = (pattern: RegExp, by: (found: string) => string) => {
+    let next = "";
+    const starts: number[] = [];
+    const ends: number[] = [];
+    let last = 0;
+    const keep = (until: number) => {
+      next += spelled.slice(last, until);
+      for (; last < until; last++) {
+        starts.push(from[last] ?? 0);
+        ends.push(to[last] ?? 0);
+      }
+    };
+    for (const found of spelled.matchAll(pattern)) {
+      keep(found.index);
+      last += found[0].length;
+      const put = by(found[0]);
+      next += put;
+      for (let unit = 0; unit < put.length; unit++) {
+        starts.push(from[found.index] ?? 0);
+        ends.push(to[last - 1] ?? 0);
+      }
+    }
+    keep(spelled.length);
+    [spelled, from, to] = [next, starts, ends];
+  };
+  step(/\\+u[0-9a-f]{4}/gi, (found) =>
+    String.fromCharCode(Number.parseInt(found.slice(-4), 16)),
+  );
+  step(/\\+[nrt]/g, () => " ");
+  // An escape sign belongs to the sign after it.
+  step(/\\+[^\\\p{L}\p{N}\s]/gu, (found) => found.replace(/\\/g, ""));
+  step(/\\/g, () => "");
+  step(/\p{Cf}/gu, () => "");
+  step(LETTER, (found) => found.normalize("NFKC"));
+  step(/\s+/g, () => " ");
+  step(/^ | $/g, () => "");
+  return { spelled, from, to };
+}
+
 /** A lone letter or a number is no name to look for: it stands everywhere. */
 const telling = (name: string) =>
   (name.match(/\p{L}/gu)?.length ?? 0) > 1 ||
@@ -243,14 +290,26 @@ function searchFor(
       if (phone) rest = rest.replace(phone, "");
       const names = counted(text, where);
       if (!names) return rest;
-      const spelled = loose(rest);
-      if (names.ref && has(names.ref, spelled))
-        rest = spelled.replace(names.ref, `name:${LEFT}`);
-      if (!anyName || !has(names.name, loose(rest))) return rest;
-      // In one pass, so that a longer name which holds this one stays.
-      return loose(rest).replace(anyName, (found) =>
-        names.own.has(found) ? SOMEONE : found,
-      );
+      const { spelled, from, to } = mapped(rest);
+      const cuts = [
+        ...[...(names.ref ? spelled.matchAll(names.ref) : [])].map((found) => ({
+          found,
+          by: `name:${LEFT}`,
+        })),
+        // A longer name which holds this one is found first, and stays.
+        ...[...(anyName ? spelled.matchAll(anyName) : [])]
+          .filter(([found]) => names.own.has(found))
+          .map((found) => ({ found, by: SOMEONE })),
+      ].sort((a, b) => a.found.index - b.found.index);
+      let next = "";
+      let last = 0;
+      for (const { found, by } of cuts) {
+        const start = from[found.index] ?? 0;
+        if (start < last) continue;
+        next += rest.slice(last, start) + by;
+        last = to[found.index + found[0].length - 1] ?? rest.length;
+      }
+      return next + rest.slice(last);
     },
   };
 }
