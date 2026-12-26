@@ -160,10 +160,7 @@ const CALL_LIMIT = 12 * SECOND;
 // A complete receipt must fit atomically alongside the job and transfer
 // cursors after eviction. Real full-size reviews use well under 1 MiB.
 const maxReceiptBytes = 2 * 1024 ** 2;
-export function meter(
-  { quote: q, perDownloadMicros }: Dispatch,
-  result: Debits,
-): BudgetUsage {
+export function meter({ quote: q }: Dispatch, result: Debits): BudgetUsage {
   const anthropicMicros =
     q.protocol === filmProtocol && result.anthropicMicros === undefined
       ? 0
@@ -188,9 +185,8 @@ export function meter(
     anthropicMicros,
     downloads: result.downloads,
     downloadMinutes: 30 * result.downloads,
-    recordingMicros: result.downloads
-      ? q.recordingMicros - (q.downloads - result.downloads) * perDownloadMicros
-      : 0,
+    // Only a stored hold that paid for recordings holds anything here.
+    recordingMicros: result.downloads ? q.recordingMicros : 0,
   };
 }
 

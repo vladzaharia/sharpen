@@ -291,7 +291,6 @@ describe("Hone navigation", () => {
           teamId: "team",
           month: "2026-12",
           jobs: [],
-          remaining: zero,
           used: zero,
           enabled: false,
           upload: false,

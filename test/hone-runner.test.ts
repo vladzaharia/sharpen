@@ -19,12 +19,10 @@ import { replayResponse } from "../src/replay-route";
 import { sha256Hex } from "../src/sha256";
 import { admit } from "../src/team/coaching/admission";
 import {
-  type BudgetConfig,
   type BudgetQuote,
   type BudgetRequest,
   getBudget,
   holdBudget,
-  monthConfig,
 } from "../src/team/coaching/budget";
 import {
   emptyUsage,
@@ -98,24 +96,8 @@ const actor = {
   admin: false,
   review: false,
 };
-const rates: BudgetConfig = {
-  teamId,
-  month: "2030-01",
-  verified: true,
-  fixedMicros: 0,
-  subscriptionMicros: 0,
-  perGameMicros: 10000,
-  perDownloadMicros: 2000,
-  perIngestMicros: 5000,
-  perAttemptMicros: 75000,
-  perFeedHourMicros: 400000,
-  downloads: 12,
-  downloadMinutes: 360,
-  footageMinutes: 480,
-};
 const runtime: Runtime = {
   HONE_PROCESSING: "on",
-  HONE_VIDEO_POLICY: JSON.stringify([{ ...rates, guildId }]),
   HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
   HONE_LIVEBARN_PASSWORD: "test-only-password",
   HONE_OPENAI_API_KEY: "test-only-openai",
@@ -163,10 +145,7 @@ const db = <T>(fn: (sql: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_, state) =>
     state.storage.transactionSync(() => fn(state.storage.sql)),
   );
-const balance = () =>
-  db((sql) =>
-    getBudget(sql, teamId, now, monthConfig(sql, teamId, rates.month) ?? rates),
-  );
+const balance = () => db((sql) => getBudget(sql, teamId, now));
 const disable = () =>
   db((sql) => {
     sql.exec("UPDATE team_hone SET plus_enabled=0");
@@ -708,12 +687,7 @@ async function legacyReservation(
   tariff: "original" | "screened" = "original",
   launched = true,
 ) {
-  const h = await setup(req, {
-    ...runtime,
-    HONE_VIDEO_POLICY: JSON.stringify([
-      { ...rates, guildId, anthropicMicros: 50_000_000 },
-    ]),
-  });
+  const h = await setup(req);
   // Obtain a real lease and dispatch (including any pinned parent) before
   // restoring the old snapshot. No PUT or POST is issued on this path.
   if (launched) {
@@ -1579,7 +1553,7 @@ describe("Hone+ analysis allowances", () => {
     expect(quick).not.toHaveProperty("profile");
     expect(await db((sql) => jobs(sql, teamId))).toEqual([]);
     expect(await balance()).toEqual(before);
-    const h = await setup(request(), { ...runtime, HONE_VIDEO_POLICY: "" });
+    const h = await setup(request());
     expect(h.quote).toMatchObject({
       clips: 384,
       providerMetered: true,
@@ -5246,7 +5220,7 @@ describe("Hone+ replay transfer", () => {
         footageMinutes: h.quote.footageMinutes,
         downloads: 1,
         downloadMinutes: 30,
-        recordingMicros: rates.perGameMicros + rates.perDownloadMicros,
+        recordingMicros: 0,
         openaiMicros: result.openaiMicros,
         anthropicMicros: 0,
       };
@@ -5761,16 +5735,6 @@ describe("Hone+ interrupted submissions", () => {
 
   it("settles only the confirmed download blocks and model amounts on a known partial failure", async () => {
     const h = await setup();
-    // Pricing can change between reservation and dispatch. The original
-    // month's per-block rate still determines this receipt.
-    await runInDurableObject(workshop(), (instance) => {
-      const policy = JSON.stringify([
-        { ...rates, guildId, perDownloadMicros: 9000 },
-      ]);
-      Object.assign(instance, {
-        env: { ...runtime, HONE_VIDEO_POLICY: policy },
-      });
-    });
     await launch(h);
     expect(h.quote.downloads).toBe(2);
     h.host.status = {
@@ -5788,7 +5752,7 @@ describe("Hone+ interrupted submissions", () => {
       footageMinutes: h.quote.footageMinutes,
       downloads: 1,
       downloadMinutes: 30,
-      recordingMicros: rates.perGameMicros + rates.perDownloadMicros,
+      recordingMicros: 0,
       openaiMicros: 125,
       anthropicMicros: 0,
     });
@@ -5966,10 +5930,31 @@ describe("Recording balance and media delivery", () => {
     "keeps queue time separate from funded processing across eviction (%s)",
     async (outcome) => {
       const h = await setup();
+      // A hold stored before jobs ran on the standard rates paid for compute,
+      // and keeps the window it paid for.
+      const quote = {
+        ...h.quote,
+        processingMicros: 252_432,
+        attemptMicros: 75_000,
+        totalMicros: h.quote.totalMicros + 327_432,
+      };
+      delete quote.providerMetered;
+      await db((sql) => {
+        sql.exec(
+          "UPDATE hone_budget_jobs SET held=? WHERE team_id=? AND job_id=?",
+          JSON.stringify(quote),
+          teamId,
+          h.ticket.id,
+        );
+        sql.exec(
+          "UPDATE hone_jobs SET quote=? WHERE id=?",
+          JSON.stringify(quote),
+          h.ticket.id,
+        );
+      });
       const blocker = crypto.randomUUID();
       const origin = Date.now();
-      const window = processingWindow(h.quote);
-      // Two thirds of the fixture's compute allowance at 112 µUSD/s, less 60s.
+      const window = processingWindow(quote);
       expect(window).toBe(1_889_000);
       expect(await gate().enter(blocker, true, origin + 6 * 3600000)).toBe(
         true,
@@ -5992,7 +5977,7 @@ describe("Recording balance and media delivery", () => {
       expect(waits()).toEqual([{ action: "wait", waiting: true }]);
       expect(await h.job()).toMatchObject({ state: "running", waiting: true });
       expect(await balance()).toMatchObject({
-        heldMicros: h.quote.totalMicros,
+        heldMicros: quote.totalMicros,
         spentMicros: 0,
       });
       await gate().release(blocker, 0, true);
@@ -6915,7 +6900,7 @@ describe("Open ice runner", () => {
     name: "C",
     roles: [role, captainRoleId],
   };
-  const policy = { ...env, ...icePolicy(guildId, teamId) };
+  const policy = { ...env, ...icePolicy() };
   const surface = (who: typeof player) =>
     who === captain ? "gameday" : "player";
   const budget = () => db((sql) => getBudget(sql, teamId, iceNow));

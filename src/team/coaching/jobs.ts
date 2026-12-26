@@ -13,7 +13,6 @@ import {
   type BudgetQuote,
   type BudgetUsage,
   budgetMonth,
-  monthConfig,
   recordBudgetUsage,
   settleBudget,
 } from "./budget";
@@ -40,7 +39,7 @@ import { archivePrefix } from "./replays";
 import {
   cachePath,
   clipPath,
-  filmRates,
+  filmReady,
   keyOf,
   mediaPermission,
   type Runtime,
@@ -88,9 +87,7 @@ type Job = {
   team_changed?: number;
 };
 export type Ticket = { guildId: string; teamId: string; id: string };
-export type Dispatch = VideoDispatch & {
-  perDownloadMicros: number;
-};
+export type Dispatch = VideoDispatch & {};
 export type Update =
   | { action: "begin" }
   | { action: "check"; delivery?: true }
@@ -465,11 +462,8 @@ function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
     : (request.sessionId || request.cameraSession) && j.ends_at !== null
       ? j.ends_at
       : j.starts_at + 60 * (request.fixture?.minutes ?? 0);
-  const rates = monthConfig(sql, t.teamId, quote.month);
-  expectVideo(rates);
   return {
     ...t,
-    perDownloadMicros: rates.perDownloadMicros,
     level: j.level,
     startsAt: j.starts_at,
     endsAt,
@@ -665,7 +659,7 @@ export function lifecycle(
   const active =
     allowed &&
     quote.month === budgetMonth(now) &&
-    !!filmRates(env, t.guildId, t.teamId, now) &&
+    filmReady(env) &&
     (!(
       update.action === "begin" ||
       (update.action === "check" && !update.delivery)

@@ -180,26 +180,6 @@ const assigned = (sql: SqlStorage) =>
     .map((r) => r.person_id);
 
 const runtime: Runtime = {
-  HONE_VIDEO_POLICY: JSON.stringify([
-    {
-      guildId,
-      teamId: "t",
-      month: "2030-01",
-      verified: true,
-      fixedMicros: 0,
-      subscriptionMicros: 0,
-      perGameMicros: 10_000,
-      perDownloadMicros: 2_000,
-      perFeedHourMicros: 400_000,
-      perIngestMicros: 5_000,
-      perAttemptMicros: 75_000,
-      openaiMicros: 100_000_000,
-      anthropicMicros: 100_000_000,
-      footageMinutes: 240,
-      downloads: 6,
-      downloadMinutes: 180,
-    },
-  ]),
   HONE_PROCESSING: "on",
   HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
   HONE_LIVEBARN_PASSWORD: "test-only-password",

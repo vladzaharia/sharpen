@@ -24,7 +24,6 @@ export function deploymentSecrets(
   // Omission preserves a remote setting. A new optional binding starts empty.
   for (const name of [
     "STRIDE_ACTIVITY_KEY",
-    "HONE_VIDEO_POLICY",
     "HONE_OPENAI_API_KEY",
     "HONE_LIVEBARN_EMAIL",
     "HONE_LIVEBARN_PASSWORD",

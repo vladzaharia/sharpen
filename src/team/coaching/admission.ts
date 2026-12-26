@@ -38,7 +38,7 @@ import { resolvedOpponent } from "./identity";
 import { scoutCacheLimit } from "./replay-format";
 import { printKey, validColor } from "./replay-print";
 import {
-  filmRates,
+  filmReady,
   liveBarnAccess,
   mediaPermission,
   type Runtime,
@@ -479,7 +479,7 @@ export function admitGame(
       !settings.honePlusEnabled ||
       !settings.filmAuto ||
       !liveBarnAccess(env) ||
-      !filmRates(env, guildId, teamId, now)
+      !filmReady(env)
     )
       return;
     const game = sql
@@ -658,8 +658,8 @@ function consider(
       Array.isArray(input.feeds) &&
       input.feeds.length <= 12,
   );
-  const config = filmRates(env, a.guildId, a.teamId, a.now);
-  expectVideo(config, "Video processing is unavailable.");
+  const ready = filmReady(env);
+  expectVideo(ready, "Video processing is unavailable.");
   const game = event(sql, a, input, teams, ice ?? camera?.session);
   expectVideo(
     input.skills === undefined ||
@@ -866,12 +866,7 @@ function consider(
       rankedClips: (JSON.parse(old.quote) as BudgetQuote).clips + old.cache,
     }),
   };
-  const quote = (commit ? holdBudget : quoteBudget)(
-    sql,
-    billing,
-    a.now,
-    config,
-  );
+  const quote = (commit ? holdBudget : quoteBudget)(sql, billing, a.now, ready);
   expectVideo(quote.clips > 0, "No new clips qualify for review.");
   expectVideo(!old || (quote.upgrade && quote.clips <= old.cache));
   if (quote.duplicate) return { quote };
