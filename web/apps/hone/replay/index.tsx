@@ -1,3 +1,5 @@
+import { Button } from "../../../../packages/ui/src/buttons";
+import { Empty } from "../../../../packages/ui/src/states";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
   printKey,
@@ -29,8 +31,11 @@ type Props = {
   addFilm?: () => void;
 };
 
+const against = (game: ReplayListing) =>
+  !game.sessionId && game.kind === "scrimmage" ? "Scrimmage" : game.opponent;
+
 function title(game: ReplayListing) {
-  return `${clubDay(game.startsAt)} · ${!game.sessionId && game.kind === "scrimmage" ? "Scrimmage" : game.opponent}`;
+  return `${clubDay(game.startsAt)} · ${against(game)}`;
 }
 
 // A bookmark can point to any visible sweater. Only the signed-in catalog
@@ -102,7 +107,12 @@ export function Replays({
     game: session?.date ?? game?.id,
     games: scrimmage
       ? []
-      : games.map((other) => ({ id: other.id, name: title(other) })),
+      : games.map((other) => ({
+          id: other.id,
+          name: title(other),
+          opponent: against(other),
+          startsAt: other.startsAt,
+        })),
     select,
   };
   if (!id) {
@@ -117,10 +127,16 @@ export function Replays({
           : ["Back to Hone+", onBack];
     return (
       <NoFilm view="empty" heading={heading}>
-        <p role="status">No film of this game</p>
-        <button type="button" className="button" onClick={go}>
-          {on}
-        </button>
+        <Empty
+          poster
+          action={
+            <Button variant="primary" onClick={go}>
+              {on}
+            </Button>
+          }
+        >
+          No film of this game
+        </Empty>
       </NoFilm>
     );
   }

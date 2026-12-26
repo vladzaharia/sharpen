@@ -154,6 +154,29 @@
       transition: scale 200ms var(--ease);
     }
   }
+  /* A game without film: the film's field takes the rest of the page, with the
+     fact, the way on and the other games on it. */
+  .hone-room__none {
+    --rule: var(--film-rule);
+    --muted: var(--film-dim);
+    flex: 1;
+    display: grid;
+    align-content: start;
+    gap: var(--space-sm);
+    margin-bottom: calc(-24px - var(--nav, 0px) - var(--safe-bottom));
+    padding: var(--rise) var(--pad, 16px)
+      calc(var(--nav, 0px) + var(--safe-bottom) + 24px);
+    background: var(--film);
+    color: var(--ink);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .hone-room__none > * {
+    min-width: 0;
+    width: min(100%, 40rem);
+  }
+  .hone-room[data-view="empty"]::after {
+    content: none;
+  }
   .hone-room__games {
     margin: 0;
     padding: 0;
@@ -677,17 +700,16 @@
       background: var(--film);
       clip-path: polygon(calc(100% - 5px) 0, 100% 0, 5px 100%, 0 100%);
     }
-    /* No film and no other game: nothing stands at the side, so the film's
-       field has the width. */
-    .hone-room[data-view="empty"]:not(
-      [data-full],
-      :has(.hone-room__panel--games)
-    ) {
+    /* Nothing stands beside a game without film. */
+    .hone-room[data-view="empty"]:not([data-full]) {
+      display: flex;
       --across: var(--lean);
-      column-gap: 0;
     }
-    .hone-room[data-view="empty"]:not(:has(.hone-room__panel--games))::after {
-      display: none;
+    .hone-room__none {
+      min-height: 0;
+      margin-bottom: 0;
+      overflow-y: auto;
+      padding-inline: 28px;
     }
     .hone-room__modes:is(.hone-room *) {
       grid-area: 1 / 2 / 4 / 3;

@@ -7,7 +7,7 @@ const game = {
   id: "g1",
   game: "1",
   opponent: "Ice Hogs",
-  startsAt: Date.UTC(2026, 11, 9, 20),
+  startsAt: Date.UTC(2026, 11, 9, 20) / 1000,
 };
 const page = (props: object, replays: object[] = [game]) =>
   renderToStaticMarkup(
@@ -24,9 +24,11 @@ const page = (props: object, replays: object[] = [game]) =>
     />,
   );
 const ways = (html: string) =>
-  [...html.matchAll(/<button[^>]*class="button"[^>]*>([^<]*)</g)].map(
-    (match) => match[1],
-  );
+  [
+    ...html.matchAll(
+      /<button[^>]*class="button[^"]*"[^>]*>(?:<[^>]*>)*([^<]*)</g,
+    ),
+  ].map((match) => match[1]);
 
 describe("a game without film", () => {
   // The test runner resolves stylesheet and picture imports to nothing.
@@ -35,7 +37,8 @@ describe("a game without film", () => {
   });
   it("sends a player to the team's replays", () => {
     const html = page({});
-    expect(html).toContain("No film of this game");
+    // The large line is set in two.
+    expect(html.replace(/<[^>]*>/g, "")).toContain("No film of this game");
     expect(ways(html)).toEqual(["Team replays"]);
   });
   it("lets a Captain or Alternate add the film", () => {
@@ -49,27 +52,50 @@ describe("a game without film", () => {
   it("lists the other games, and a row leads to its game", () => {
     expect(page({})).toContain("Other games");
     const select = vi.fn();
-    const tree = NoFilm({
-      view: "empty",
-      heading: {
-        name: "Game film",
-        back: () => {},
-        games: [{ id: "g1", name: "Ice Hogs" }],
-        select,
-      },
-      children: null,
-    });
+    const heading = {
+      name: "Game film",
+      back: () => {},
+      games: [
+        {
+          id: "g1",
+          name: "Wed Dec 9 · Ice Hogs",
+          opponent: "Ice Hogs",
+          startsAt: game.startsAt,
+        },
+      ],
+      select,
+    };
+    type Node = {
+      type?: unknown;
+      props?: { onClick?: () => void; open?: Node; children?: unknown };
+    };
+    // The list is a component of its own, so the walk opens it too.
     const find = (node: unknown): (() => void) | undefined => {
       if (Array.isArray(node)) return node.map(find).find(Boolean);
-      const element = node as {
-        type?: unknown;
-        props?: { onClick?: () => void; children?: unknown };
-      };
-      if (element?.type === "button") return element.props?.onClick;
+      const element = node as Node;
+      if (
+        typeof element?.type === "function" &&
+        element.type.name === "OtherGames"
+      )
+        return find(
+          (element.type as (props: unknown) => unknown)(element.props),
+        );
+      if (element?.props?.open) return element.props.open.props?.onClick;
       return element?.props && find(element.props.children);
     };
-    find(tree)?.();
+    find(NoFilm({ view: "empty", heading, children: null }))?.();
     expect(select).toHaveBeenCalledWith("g1");
+  });
+  it("rows name the opponent and lead with its day", () => {
+    const html = page({});
+    expect(html).toContain("list-row__dated");
+    expect(html).toContain("list-row__chevron");
+    expect(html).toContain("Ice Hogs");
+  });
+  it("says it as every empty page does", () => {
+    const html = page({});
+    expect(html).toContain("empty--poster");
+    expect(html).not.toContain("hone-glass__stage");
   });
   it("has no list without other games", () => {
     expect(page({}, [])).not.toContain("Other games");

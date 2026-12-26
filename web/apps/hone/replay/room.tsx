@@ -8,12 +8,17 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { Crest } from "../../../../packages/ui/src/crest";
+import { Group } from "../../../../packages/ui/src/group";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { paintProps } from "../../../../packages/ui/src/paint";
+import { ListRow, RowList } from "../../../../packages/ui/src/rows";
 import { filmClock } from "../../../../src/team/film-facts";
 import { PageBack } from "../../../shell/back";
 import { Task } from "../../../shell/side";
 import { useTop } from "../../../shell/stage";
+import { RowLead } from "../../gameday/team-event-row";
+import { clubZone } from "../club-zone";
 import momentsStyles from "../film/moments.css?url";
 import stillStyles from "../film/still.css?url";
 import { momentStills } from "../film/stills";
@@ -77,7 +82,13 @@ export type Heading = {
   name: string;
   fact?: string;
   back(): void;
-  games: readonly { id: string; name: string }[];
+  /** `name` says day and opponent in one; a row of the games shows them apart. */
+  games: readonly {
+    id: string;
+    name: string;
+    opponent: string;
+    startsAt: number;
+  }[];
   game?: string;
   select?(id: string): void;
 };
@@ -193,7 +204,7 @@ export function Frame({
       data-off={desk ? undefined : ""}
       data-drawn={(view === "answer" && side === "do") || undefined}
       // Beside the film its own pane lies under the right end of the header.
-      data-head={wide && heading ? "ground" : undefined}
+      data-head={wide && heading && view !== "empty" ? "ground" : undefined}
       onKeyDown={onKeyDown}
     >
       {sheets.map((href) => (
@@ -258,6 +269,41 @@ function Games({ heading, close }: { heading: Heading; close(): void }) {
   );
 }
 
+/** The team's other games, as games stand everywhere. */
+function OtherGames({ heading }: { heading: Heading }) {
+  const others = heading.games.filter((game) => game.id !== heading.game);
+  if (!others.length) return null;
+  return (
+    <Group name="Other games" heading="h3" aria-label="Other games">
+      <RowList label="Other games" cells={{ lead: true, last: true }}>
+        {others.map((game) => {
+          // A session is named with its rink: the rink is the line under it.
+          const [name = "", ...place] = game.opponent.split(" · ");
+          return (
+            <ListRow
+              key={game.id}
+              item={game.id}
+              lead={
+                <RowLead at={game.startsAt} zone={clubZone()}>
+                  <Crest team={{ name }} size={32} decorative />
+                </RowLead>
+              }
+              name={name}
+              meta={place.join(" · ")}
+              open={
+                <button
+                  type="button"
+                  onClick={() => heading.select?.(game.id)}
+                />
+              }
+            />
+          );
+        })}
+      </RowList>
+    </Group>
+  );
+}
+
 /** A dark field where the film would be, and what can be done about it. */
 export function NoFilm({
   view,
@@ -268,40 +314,29 @@ export function NoFilm({
   heading?: Heading;
   children: ReactNode;
 }) {
-  const others = heading?.games.filter((game) => game.id !== heading.game);
-  // A game without film has no tools and no ways to watch to show.
-  const bare = view === "empty";
+  // A game without film has no film, tools or ways to watch: the field is the page.
+  if (view === "empty")
+    return (
+      <Frame view={view} heading={heading}>
+        <div {...paintProps("black")} className="hone-room__none">
+          {children}
+          {heading && <OtherGames heading={heading} />}
+        </div>
+      </Frame>
+    );
   return (
     <Frame view={view} heading={heading}>
       <div className="hone-room__view">
         <div className="hone-glass__stage">
           <div className="hone-glass__wait">{children}</div>
         </div>
-        {!bare && <RestingKeys />}
+        <RestingKeys />
       </div>
       <div className="hone-room__block-body">
-        {heading && !bare && <RestingWays />}
-        {heading && (!bare || !!others?.length) && (
+        {heading && <RestingWays />}
+        {heading && (
           <div className="hone-room__panel hone-room__panel--games">
-            {view !== "loading" && !!others?.length && (
-              <section aria-labelledby="hone-other-games">
-                <h3 id="hone-other-games" className="hone-room__panel-head">
-                  Other games
-                </h3>
-                <ul className="hone-room__games">
-                  {others.map((game) => (
-                    <li key={game.id}>
-                      <button
-                        type="button"
-                        onClick={() => heading.select?.(game.id)}
-                      >
-                        {game.name}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
+            {view !== "loading" && <OtherGames heading={heading} />}
           </div>
         )}
       </div>
