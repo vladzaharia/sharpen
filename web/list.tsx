@@ -3,6 +3,7 @@ import { Children, type ReactNode } from "react";
 import { RowMenu } from "./row-menu";
 import { Segmented } from "./team/segmented";
 import { Button, SelectField, type SelectOption } from "./ui";
+import "./list.css";
 
 export { ListRow, type RowCells, RowList } from "../packages/ui/src";
 
