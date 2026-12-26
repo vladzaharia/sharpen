@@ -3497,6 +3497,24 @@ describe("One failed call to the Workshop", () => {
     expect((await h.snapshot()).run).toBeUndefined();
   });
 
+  it("writes no run back for a job stopped while a clip is asked for", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    let instance: { stop(): Promise<void> } | undefined;
+    let stopped = false;
+    await runInDurableObject(h.stub, (i) => {
+      instance = i as unknown as typeof instance;
+    });
+    h.host.responses.set("/clip/play-0", (async () => {
+      await instance?.stop();
+      stopped = true;
+      return new Response("video", { headers: { "Content-Length": "5" } });
+    }) as unknown as () => Response);
+    await h.step();
+    expect(stopped).toBe(true);
+    expect((await h.snapshot()).run).toBeUndefined();
+  });
+
   it("asks again when the check before the review fails", async () => {
     const h = await setup();
     breakCalls(h, "check");

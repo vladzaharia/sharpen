@@ -1206,6 +1206,7 @@ export class HoneRunner extends DurableObject<Env> {
           bytes > 0 &&
           bytes <= limit,
       );
+      this.open();
       if (!run.stored.includes(key)) {
         run.stored.push(key);
         this.ctx.storage.kv.put("run", run);
@@ -1232,6 +1233,7 @@ export class HoneRunner extends DurableObject<Env> {
       const pictures: unknown = c.stills;
       if (pictures !== undefined && !run.unpictured) {
         const key = stillsPath(job.guildId, job.teamId, job.id, c.id);
+        this.open();
         if (!run.stored.includes(key)) {
           run.stored.push(key);
           this.ctx.storage.kv.put("run", run);
