@@ -308,6 +308,7 @@ function TeamView({ view }: { view: string }) {
   if (list.error || (!list.data && list.isPaused))
     return frame(
       <ListFailure
+        what="your team"
         error={list.error}
         online={online}
         retry={() => void list.refetch()}

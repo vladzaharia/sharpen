@@ -8,7 +8,7 @@ import { toast } from "../../../packages/ui/src/toast";
 import { MESSAGE_TEAMMATE } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { ApiError, embedded, openOutside } from "../../client";
+import { ApiError, embedded, isRefusal, openOutside } from "../../client";
 import { Art, Foot, Scrub, ScrubWaits, Sums } from "../../parts/season/card";
 import { figureOf, inGoal, lastGamesOf, lineOf } from "../../parts/season/log";
 import { lookOf } from "../../parts/season/look";
@@ -84,7 +84,12 @@ export function PersonPage({ id }: { id: string }) {
       team={mine?.teams.find((entry) => entry.id === team) ?? mine?.teams[0]}
     >
       {person.isError ? (
-        <Failure error={person.error} retry={() => void person.refetch()} />
+        <Failure
+          poster
+          error={person.error}
+          what={isRefusal(person.error) ? undefined : "this player"}
+          retry={() => void person.refetch()}
+        />
       ) : (
         <div className="stride-season__card" aria-busy="true">
           <div className="stride-season__card-side" data-side>

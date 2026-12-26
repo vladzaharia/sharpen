@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy, useEffect, useState } from "react";
 import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
+import { isRefusal } from "../../client";
 import { useSignal } from "../../offline/signal";
 import { PLAYER_POLL_MS } from "../../poll";
 import { rememberedFor } from "../../shell/memory";
@@ -61,7 +62,9 @@ function TeamHome() {
       ) : home.isError || home.isPaused ? (
         <PlayerPage title="Next" kind="bare" className="app-content">
           <Failure
-            error={home.error ?? new Error("No signal")}
+            poster
+            error={home.error ?? undefined}
+            what={isRefusal(home.error) ? undefined : "your games"}
             retry={() => void home.refetch()}
           />
         </PlayerPage>

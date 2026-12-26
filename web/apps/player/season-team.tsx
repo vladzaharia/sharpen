@@ -5,6 +5,7 @@ import { Failure, Sweater } from "../../../packages/ui/src";
 import { Poster } from "../../../packages/ui/src/poster";
 import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../packages/ui/src/wear";
+import { isRefusal } from "../../client";
 import { playerPaths } from "../../routes";
 import { useFrame } from "../../shell/frame";
 import { useWorkspace } from "../../workspace";
@@ -80,7 +81,14 @@ export function TeamRail({
   const wide = !!useFrame().pane;
   const many = wide ? 7 : 4;
   if (read.isError && !read.data)
-    return <Failure error={read.error} retry={() => void read.refetch()} />;
+    return (
+      <Failure
+        poster
+        error={read.error}
+        what={isRefusal(read.error) ? undefined : "the team"}
+        retry={() => void read.refetch()}
+      />
+    );
   const racks = racksOf(mates, many);
   return (
     <div

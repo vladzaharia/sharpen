@@ -62,7 +62,7 @@ export function SeasonPage() {
       waits={!(me.isError && refused(me.error))}
     >
       {me.isError && refused(me.error) ? (
-        <Failure error={me.error} retry={() => void me.refetch()} />
+        <Failure poster error={me.error} retry={() => void me.refetch()} />
       ) : (
         <Waits
           // Without a signal the read waits rather than fails.
@@ -78,7 +78,7 @@ export function SeasonPage() {
 /** Until it is known who, and what they played: nothing that could turn out wrong. */
 function Waits({ retry }: { retry?: () => void }) {
   return retry ? (
-    <Failure what="your season" retry={retry} />
+    <Failure poster what="your season" retry={retry} />
   ) : (
     <span className="sr-only" role="status">
       Loading
