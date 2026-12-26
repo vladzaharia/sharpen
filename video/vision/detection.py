@@ -304,7 +304,8 @@ def _open(data: bytes) -> InferenceSession:
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1  # There is a finder for each processor.
     options.inter_op_num_threads = 1
-    options.log_severity_level = 3  # errors
+    # A fault is raised. Its printed text would stay in the kept log.
+    options.log_severity_level = 4
     return ort.InferenceSession(data, options, providers=["CPUExecutionProvider"])
 
 
