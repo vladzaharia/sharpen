@@ -1643,6 +1643,12 @@ async function checkChooser(size, viewport) {
     await dialog.getByRole("button", { name: "Close" }).click();
     await dialog.waitFor({ state: "detached" });
     await trigger.waitFor({ state: "detached" });
+    // Made a Captain since: the next opening asks again and brings the menu.
+    await page.route(`${origin}/api/apps**`, (route) =>
+      route.fulfill({ json: { apps } }),
+    );
+    await page.reload();
+    await trigger.waitFor();
   }
   await context.close();
 }
