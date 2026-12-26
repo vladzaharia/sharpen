@@ -1,8 +1,15 @@
 {
   "finder": {
-    "live": "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0",
-    "previous": null,
+    "live": "1870db4722539e08f5819e3e81715bbb1c7d49ed3ccdf0b0294ea6d6fef6faa5",
+    "previous": "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0",
     "versions": {
+      "1870db4722539e08f5819e3e81715bbb1c7d49ed3ccdf0b0294ea6d6fef6faa5": {
+        "format": "onnx",
+        "bytes": 44607141,
+        "file": "finder-hockeymon-s-1472.onnx",
+        "reads": "1x3x736x1472 RGB, 0 to 1",
+        "writes": "1x22218x6: corners, surety, kind"
+      },
       "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0": {
         "format": "onnx",
         "bytes": 44607151,
