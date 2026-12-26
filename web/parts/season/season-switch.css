@@ -17,6 +17,7 @@
   .parts-season-switch__place {
     block-size: 48px;
   }
+  /* Across the page's whole length, whether or not something stands beside it: no tab moves the bar. */
   .parts-season-switch--across {
     margin-inline-end: 0;
     background: none;

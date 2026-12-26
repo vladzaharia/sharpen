@@ -8,6 +8,10 @@
     min-width: 0;
     container-type: inline-size;
   }
+  /* Without a number the plate is plain: a dash on it reads as a button that removes. */
+  .shell-block .ui-plate__none {
+    display: none;
+  }
   .shell-block section {
     padding-block-start: 24px;
   }

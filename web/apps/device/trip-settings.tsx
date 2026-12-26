@@ -1,10 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
   Bell,
   CalendarCheck,
   CalendarX,
-  Compass,
   Filter,
   LayoutGrid,
   ListChecks,
@@ -22,13 +20,10 @@ import {
   toast,
 } from "../../../packages/ui/src";
 import type { KitKind } from "../../../src/core/kit-tags";
-import { moduleOn } from "../../../src/core/module-registry";
 import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
 import { checkRange, type Preferences } from "../../../src/mobile/planner";
-import { playerPaths } from "../../routes";
 import { Place } from "../../shell/place";
 import { Button } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
 import { ROW } from "../player/rows";
 import { widgetChoices } from "./bridge";
 import type { Phone } from "./context";
@@ -83,7 +78,6 @@ export function TripSettings({
   tag: KitKind;
   showTag: (kind: KitKind) => void;
 }) {
-  const scope = useWorkspace();
   const { status, supports, settings } = phone;
   const { pending, run, setProblem } = command;
   const [clash, setClash] = useState<boolean>();
@@ -114,39 +108,43 @@ export function TripSettings({
   const calendar = supports("calendar");
   const conflicts = supports("conflicts");
   return (
-    <Place bare id="trip-settings" title="Trip settings" paint="steel">
+    <Place bare id="trip-settings" title="Trip settings" paint="accent">
       <link rel="stylesheet" href={tripStyles} precedence="trip" />
       <link rel="stylesheet" href={styles} precedence="trip" />
-      <div
-        className="device-trip-settings"
-        data-head="ground"
-        data-volume="calm"
-      >
-        <button
-          type="button"
-          className="device-trip-settings__back"
-          onClick={() => open()}
-        >
-          <ArrowLeft aria-hidden /> Trip
-        </button>
-        <p className="device-trip-settings__title" aria-hidden="true">
-          Trip settings
-        </p>
-        {trouble}
-        {phone.native && (
-          <TurnOnAgain
-            scope={agenda.scope}
-            phone={phone}
-            snapshot={snapshot}
-            command={command}
-            blocked={blocked}
-          />
-        )}
+      <div className="device-trip-settings" data-volume="calm">
         <TravelTimes
           key={JSON.stringify(settings.trip)}
           settings={settings}
           agenda={agenda}
           plan={plan}
+          head={
+            <>
+              <button
+                type="button"
+                className="device-trip-settings__back"
+                onClick={() => open()}
+              >
+                <ArrowLeft aria-hidden /> Trip
+              </button>
+              <p className="device-trip-settings__title" aria-hidden="true">
+                Trip settings
+              </p>
+            </>
+          }
+          trouble={
+            <>
+              {trouble}
+              {phone.native && (
+                <TurnOnAgain
+                  scope={agenda.scope}
+                  phone={phone}
+                  snapshot={snapshot}
+                  command={command}
+                  blocked={blocked}
+                />
+              )}
+            </>
+          }
           problem={
             failure && page === "times" ? (
               <Notice tone="error">{failure}</Notice>
@@ -286,20 +284,6 @@ export function TripSettings({
               name="Bag and rink tags"
               open={to("tags")}
             />
-            {moduleOn(scope, "stick-puck") && (
-              <ListRow
-                lead={<Compass aria-hidden />}
-                name="Find ice"
-                open={
-                  <Link
-                    to={playerPaths.schedule}
-                    search={(current) =>
-                      scopedSearch(current, scope.guild, { preference: "ice" })
-                    }
-                  />
-                }
-              />
-            )}
           </RowList>
         </Group>
       </div>

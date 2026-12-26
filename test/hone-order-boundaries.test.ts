@@ -3,10 +3,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
-import { minimumRunSeconds } from "../src/team/coaching/budget-pricing";
+import {
+  minimumRunSeconds,
+  processingWindow,
+} from "../src/team/coaching/budget-pricing";
 import type { Runtime } from "../src/team/coaching/resources";
 import { reviewOrder } from "../src/team/coaching/review-order";
-import { processingWindow } from "../src/team/coaching/runner";
 import {
   type ScoutGame,
   scoutResponse,
@@ -179,6 +181,10 @@ it.each([
         downloads: 1,
         clips: 48,
       });
+      // The team's own film has the time of its record instead of context.
+      expect(minimumRunSeconds({ ...job.quote, level: "own" })).toBe(
+        135 + 195 + 150 + 120,
+      );
       // Match processor/job.py, then allow a minute for startup and staging.
       const required = 135 + 195 + 150 + 2 * 180;
       expect(minimumRunSeconds(job.quote)).toBe(required);

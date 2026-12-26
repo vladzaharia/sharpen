@@ -199,38 +199,7 @@
   }
 
   .hone-credits__lost {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-block-size: 44px;
-    margin: 12px 0 0;
-    padding: 0 var(--pad-r) 0 var(--pad);
-    background: var(--surface);
-    font-weight: 650;
-    transform: skewY(var(--cut));
-    transform-origin: 0 0;
-  }
-  .hone-credits__lost > svg {
-    flex: none;
-    inline-size: 20px;
-    block-size: 20px;
-    color: var(--danger);
-  }
-  .hone-credits__lost > button {
-    min-block-size: 44px;
-    margin-inline-start: auto;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: 750 var(--t-body) / 1 var(--body);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-    cursor: pointer;
-  }
-  .hone-credits__lost > button:disabled {
-    opacity: 0.5;
-    cursor: default;
+    padding: 12px var(--pad-r) 0 var(--pad);
   }
 
   /* ---------- What waits for its analysis: the price is the button ---------- */

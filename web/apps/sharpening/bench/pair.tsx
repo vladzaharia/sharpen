@@ -765,6 +765,7 @@ export function PairBody({
         <ConfirmDialog
           title={`Take ${pair.name} off the bench?`}
           confirm="Take off the bench"
+          tone="danger"
           cancel="Keep pair"
           busy={write.isPending}
           onConfirm={() =>

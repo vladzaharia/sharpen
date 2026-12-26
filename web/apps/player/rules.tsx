@@ -13,7 +13,10 @@ import { rulesQuery } from "./api";
 import { PlayerPage } from "./app";
 
 function Frame({ paint, children }: { paint: Paint; children: ReactNode }) {
-  const back = useRulebookBack(true);
+  const from = useRulebookBack(true);
+  const { target, text, topic, signals } = useRuleLink();
+  // Further in, the one way back is the book's own.
+  const back = target || text || topic || signals ? undefined : from;
   useTop(paint);
   return (
     <PlayerPage

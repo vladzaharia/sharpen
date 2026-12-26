@@ -41,6 +41,7 @@ import {
   fakeRinks,
   seattleStatuses,
 } from "./stick-puck-fixtures";
+import { fakeDrawing } from "./support/drawing";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
@@ -99,6 +100,7 @@ const stickPucks = () => arenaWeek("kraken", 0).sessions;
 const first = (sessions: Session[]) => sessions[0] as Session;
 
 beforeEach(async () => {
+  fakeDrawing();
   // Only the arenas the tests use have sessions: each tick renders every session it is fed.
   feed.sessions = [
     ...stickPucks(),

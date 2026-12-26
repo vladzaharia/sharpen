@@ -51,7 +51,10 @@ export class EquipmentPool extends DurableObject<Env> {
   private notifying: Promise<void> | undefined;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    ctx.storage.sql.exec(`
+    this.prepare();
+  }
+  private prepare() {
+    this.ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS pool (id INTEGER PRIMARY KEY CHECK(id=1), owner TEXT NOT NULL, revision INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS members (guild_id TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS rings (id TEXT PRIMARY KEY, enabled INTEGER, uses INTEGER, ring_uses INTEGER, cycles_used INTEGER, cycle_capacity INTEGER, generation INTEGER, installed_at INTEGER);
@@ -211,6 +214,7 @@ export class EquipmentPool extends DurableObject<Env> {
       )
         this.changed();
       if (exclusive) this.ctx.storage.kv.put("exclusive-owner", guildId);
+      this.ctx.storage.kv.delete("owner-deleted");
       this.ctx.storage.kv.delete(`leaving:${guildId}`);
       return true;
     });
@@ -240,6 +244,8 @@ export class EquipmentPool extends DurableObject<Env> {
       return false;
     this.ctx.storage.transactionSync(() => {
       this.ctx.storage.kv.delete(`removed:${targetGuildId}`);
+      if (this.ctx.storage.kv.get("owner-deleted") === targetGuildId)
+        this.ctx.storage.kv.delete("owner-deleted");
       if (
         this.ctx.storage.sql
           .exec(
@@ -272,6 +278,57 @@ export class EquipmentPool extends DurableObject<Env> {
         this.changed();
     });
     await this.arm();
+    if (this.abandoned())
+      await this.ctx.blockConcurrencyWhile(async () => {
+        if (this.abandoned()) await this.empty();
+      });
+  }
+  /** Nobody uses this equipment and the records of its owner were deleted. */
+  private abandoned() {
+    const owner = this.owner();
+    return (
+      owner !== undefined &&
+      this.ctx.storage.kv.get("owner-deleted") === owner &&
+      !this.used()
+    );
+  }
+  private used() {
+    return (
+      this.ctx.storage.sql.exec("SELECT 1 FROM members LIMIT 1").toArray()
+        .length > 0
+    );
+  }
+  private async empty() {
+    await this.ctx.storage.deleteAll();
+    this.prepare();
+  }
+  /**
+   * A server whose records are deleted leaves this equipment. Others keep it as it is, without the names of that
+   * server's people. When nobody uses it and its owner is gone too, the pool is emptied. Can run twice.
+   */
+  async leaveForGood(guildId: string, people: string[]): Promise<void> {
+    if (!guildId) throw new InputError("Choose a Discord server.");
+    await this.detach(guildId);
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const { sql, kv } = this.ctx.storage;
+      const owner = this.owner();
+      if (owner === guildId) kv.put("owner-deleted", owner);
+      if (this.abandoned() || (!owner && !this.used())) {
+        await this.empty();
+        return;
+      }
+      this.ctx.storage.transactionSync(() => {
+        sql.exec(
+          "UPDATE history SET actor_id=NULL WHERE actor_id IN (SELECT value FROM json_each(?))",
+          JSON.stringify(people),
+        );
+        sql.exec(
+          "DELETE FROM operations WHERE substr(id,1,?)=?",
+          guildId.length + 1,
+          `${guildId}:`,
+        );
+      });
+    });
   }
   async snapshot(guildId: string): Promise<EquipmentSnapshot> {
     this.member(guildId);

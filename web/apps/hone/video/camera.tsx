@@ -585,9 +585,9 @@ export function Camera({
                       name={title}
                       meta={`${time} PT · ${clock(c.seconds)}`}
                       badge={
-                        c.state === "complete" && !c.reviewed
+                        c.state === "complete" && !c.reviewed && !c.partial
                           ? "No clear read"
-                          : outcome(c.state)
+                          : outcome(c)
                       }
                       action={
                         c.reviewed && (

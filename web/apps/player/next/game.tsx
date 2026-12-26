@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlarmClock, Info, SquarePen, Users } from "lucide-react";
+import { AlarmClock, SquarePen, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Action,
@@ -62,6 +62,7 @@ import {
   whoFact,
 } from "./parts";
 import {
+  askWords,
   dayWord,
   isPractice,
   leaveWords,
@@ -102,11 +103,7 @@ export function gameLook(job: GameJob, home: Home): Look {
   if (job.kind === "moved")
     return {
       paint,
-      shut: {
-        sign,
-        name: "New time, in or out?",
-        fact: `${day} ${time}`,
-      },
+      shut: { sign, ...askWords(game, home.now, "moved") },
       opened: gameLine(game, day),
     };
   if (job.kind === "waitlist" && game.waitlist)
@@ -122,7 +119,7 @@ export function gameLook(job: GameJob, home: Home): Look {
   if (!answer)
     return {
       paint,
-      shut: { sign, name: `${nameOf(game)}, in or out?`, fact: day },
+      shut: { sign, ...askWords(game, home.now, "answer") },
       opened,
     };
   return {
@@ -280,7 +277,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
     duties,
     row.waitlist && seat?.max
       ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
-      : whoFact(job, noGoalie),
+      : whoFact(job),
   );
   return (
     <>

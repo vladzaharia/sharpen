@@ -9,6 +9,7 @@ type Sql = Pick<SqlStorage, "exec">;
 export const unbought = (j: string) =>
   `(${j}.state IN('cancelled','failed')
   AND coalesce(${j}.error,'') NOT IN('No recording found.','Recording already used or awaiting confirmation.')
+  AND coalesce(${j}.error,'') NOT LIKE 'This film was too long to finish.%'
   AND EXISTS(SELECT 1 FROM credit_entries c WHERE c.team_id=${j}.team_id
     AND c.reference='hone:'||${j}.id AND c.state='released')
   AND NOT EXISTS(SELECT 1 FROM hone_budget_jobs b WHERE b.team_id=${j}.team_id AND b.job_id=${j}.id

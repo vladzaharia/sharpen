@@ -23,7 +23,7 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  .parts-season-none > .ui-sweater {
+  .parts-season-none > :is(.ui-sweater, .parts-picture) {
     justify-self: center;
     inline-size: min(62cqi, 34dvh);
   }
@@ -37,10 +37,10 @@
       column-gap: 48px;
     }
     .parts-season-none[data-art] > .ui-poster {
-      /* The sweater stands beside: a theme's drawing would end in mid-air. */
+      /* The drawing stands beside: a theme's drawing would end in mid-air. */
       --th-day: none;
     }
-    .parts-season-none > .ui-sweater {
+    .parts-season-none > :is(.ui-sweater, .parts-picture) {
       grid-area: 1 / 2 / 3 / 3;
       align-self: center;
       inline-size: min(100%, 62dvh);

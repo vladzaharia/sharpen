@@ -93,6 +93,7 @@ function onSignal(change: () => void) {
  * read: the words climb, with `art` beside them and one large way on. */
 export function Failure({
   error,
+  what,
   retry,
   action,
   since,
@@ -100,7 +101,10 @@ export function Failure({
   art,
 }: {
   /** What was thrown, or a fixed sentence. */
-  error: Error | string;
+  error?: Error | string;
+  /** The thing a read was for, such as "settings". It says "Couldn’t load
+   * settings" in place of `error`. */
+  what?: string;
   retry?: () => void;
   action?: ReactNode;
   /** When what is on the screen was last read, such as "5:20 PM". */
@@ -114,7 +118,11 @@ export function Failure({
     () => navigator.onLine,
     () => true,
   );
-  const said = typeof error === "string" ? error : error.message;
+  const said = what
+    ? `Couldn’t load ${what}`
+    : typeof error === "string"
+      ? error
+      : (error?.message ?? "Couldn’t load");
   const message = online ? said : "No signal";
   useInlineFailure(said);
   const Sign = online ? TriangleAlert : WifiOff;

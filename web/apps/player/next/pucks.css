@@ -1,0 +1,39 @@
+@layer screens {
+  .stride-pucks.shell-floor > [data-stick] {
+    inset: auto 0 6% auto;
+    inline-size: auto;
+    block-size: 82%;
+    max-block-size: 300px;
+    max-inline-size: 97%;
+    overflow: visible;
+  }
+  .stride-pucks :is([data-shaft], [data-tape], [data-shade], [data-wrap]) {
+    fill: none;
+  }
+  .stride-pucks [data-shade] {
+    stroke: var(--on-ice);
+    stroke-width: 13;
+    opacity: 0.1;
+  }
+  .stride-pucks [data-shaft] {
+    stroke: var(--on-ice);
+    stroke-width: 13;
+  }
+  .stride-pucks [data-tape] {
+    stroke: var(--accent);
+    stroke-width: 13;
+  }
+  .stride-pucks [data-blade] {
+    fill: var(--on-ice);
+  }
+  .stride-pucks [data-wrap] {
+    stroke: var(--ice);
+    stroke-width: 3;
+    opacity: 0.55;
+  }
+  .stride-pucks [data-puck] {
+    fill: var(--on-ice);
+    stroke: var(--mesh);
+    stroke-width: 2;
+  }
+}

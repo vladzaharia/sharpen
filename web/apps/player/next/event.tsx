@@ -10,6 +10,7 @@ import {
   Poster,
   RowList,
 } from "../../../../packages/ui/src";
+import { meetingWords } from "../../../rinks/short";
 import type { Turn } from "../../../shell/next";
 import { startAndEnd } from "../../calendar/dates";
 import { eventCountsWords, linkedGameWords } from "../../calendar/words";
@@ -71,7 +72,9 @@ export function EventBody({ job, turn }: { job: JobOf<"event">; turn: Turn }) {
       <Facts
         items={[
           { icon: Clock3, text: `${start} ${rest}` },
-          ...(event.place ? [{ icon: MapPin, text: event.place }] : []),
+          ...(event.place
+            ? [{ icon: MapPin, text: meetingWords(event.place) }]
+            : []),
         ]}
       />
       {event.note && <p className="stride-next__note">{event.note}</p>}

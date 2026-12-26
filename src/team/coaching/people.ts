@@ -52,10 +52,64 @@ export function filmReceipt(sql: Sql, game: SqlStorageValue, person: string) {
     .toArray()[0]?.receipt;
 }
 
+/** A review with a sweater that `who`, a test of a person's id, gave up. */
+export const releasedBy = (who: string) =>
+  `EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(request) THEN request END,'$.assignment.numbers')
+    WHERE value->>'$.released' ${who})`;
+
+/** Puts the value `to` in the place of `who` in every sweater they gave up. */
+export const replaceReleased = (who: string, to = "json('true')") =>
+  `UPDATE hone_jobs SET request=json_set(request,'$.assignment.numbers',(
+      SELECT json_group_array(json(CASE WHEN value->>'$.released' ${who}
+        THEN json_set(value,'$.released',${to}) ELSE value END))
+      FROM json_each(request,'$.assignment.numbers')))
+    WHERE ${releasedBy(who)}`;
+
+type IceJob = { id: string; request: string };
+/** Changes one sweater in the list of a session. */
+function changeInk(
+  sql: Sql,
+  job: IceJob,
+  number: number,
+  color: number,
+  change: (ink: IceInk) => void,
+) {
+  const request = JSON.parse(job.request) as VideoDispatch["request"];
+  const ink = (request.assignment.numbers as IceInk[]).find(
+    (p) => p.number === number && p.color === color,
+  );
+  if (ink) change(ink);
+  sql.exec(
+    "UPDATE hone_jobs SET request=?,revision=revision+1 WHERE id=?",
+    JSON.stringify(request),
+    job.id,
+  );
+}
+
+export function claimIceJersey(
+  sql: Sql,
+  person: string,
+  job: IceJob,
+  number: number,
+  color: number,
+) {
+  sql.exec(
+    "INSERT INTO hone_numbers(job,person_id,number,goalie,color) VALUES(?,?,?,0,?)",
+    job.id,
+    person,
+    number,
+    color,
+  );
+  changeInk(sql, job, number, color, (ink) => {
+    if (ink.released === person) delete ink.released;
+    else if (ink.released) ink.released = true;
+  });
+}
+
 export function releaseIceJersey(
   sql: Sql,
   person: string,
-  job: { id: string; request: string },
+  job: IceJob,
   number: number,
   color: number,
 ) {
@@ -68,17 +122,11 @@ export function releaseIceJersey(
   );
   if (removed.rowsWritten !== 1)
     throw new InputError("Session changed. Open it again.");
-  // Never auto-link a removed print again, even if the wearer later changes.
-  const request = JSON.parse(job.request) as VideoDispatch["request"];
-  const ink = (request.assignment.numbers as IceInk[]).find(
-    (p) => p.number === number && p.color === color,
-  );
-  if (ink) delete ink.automatic;
-  sql.exec(
-    "UPDATE hone_jobs SET request=?,revision=revision+1 WHERE id=?",
-    JSON.stringify(request),
-    job.id,
-  );
+  changeInk(sql, job, number, color, (ink) => {
+    // Never auto-link a removed print again, even if the wearer later changes.
+    delete ink.automatic;
+    ink.released = ink.released ? true : person;
+  });
 }
 
 // A captain may have updated reports or confirmed a new sweater between

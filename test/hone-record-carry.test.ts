@@ -5,7 +5,6 @@ import {
   checkRows,
   him,
   type NumberRow,
-  sentShifts,
 } from "../src/team/coaching/record/carry";
 import {
   type Head,
@@ -16,6 +15,7 @@ import {
 } from "../src/team/coaching/record/form";
 import { openRecord } from "../src/team/coaching/record/judge";
 import answers from "./fixtures/record/carried.json";
+import disputed from "./fixtures/record/disputed.json";
 import madeUp from "./fixtures/record/made-up.json";
 
 // Made by video/tests/record_made_up.py. The answers are Python's.
@@ -57,9 +57,16 @@ const spot = (row: unknown[] | null | undefined) =>
 const nobody = said(null);
 
 describe("whose moment it is", () => {
-  it("is what Python answers", async () => {
+  it.each([
+    ["is what Python answers", rows, answers],
+    [
+      "is what Python answers for two in one number, and for unsure readings",
+      disputed.numbers as unknown as NumberRow[],
+      disputed.answers as unknown as typeof answers,
+    ],
+  ])("%s", async (_, numbers, answers) => {
     const { record, shifts } = await opened();
-    const all = carry(record, shifts, rows);
+    const all = carry(record, shifts, numbers);
     for (const row of answers) {
       const { at } = row;
       expect(all.present(at)).toEqual(row.present);
@@ -101,6 +108,38 @@ describe("whose moment it is", () => {
         });
         expect(all.himself(1, m / 10)).toBeNull();
       }
+    }
+  });
+
+  // The same number, first in one color and then in the other, is two people.
+  it("gives nobody the time between two colors", async () => {
+    const { record, shifts } = await opened();
+    const all = carry(
+      record,
+      shifts,
+      disputed.numbers as unknown as NumberRow[],
+    );
+    expect(all.whole(1)).toBeNull();
+    for (const [at, color] of [
+      [12, 1],
+      [60, 6],
+    ] as const)
+      expect(all.of(1, at)).toMatchObject({ number: 9, color });
+    expect(all.of(1, 30)).toMatchObject({ number: null, sure: null });
+    expect(all.himself(1, 30)).toBeNull();
+  });
+
+  it("lets few sure readings beat many unsure ones", async () => {
+    const { record, shifts } = await opened();
+    const all = carry(
+      record,
+      shifts,
+      disputed.numbers as unknown as NumberRow[],
+    );
+    expect([all.whole(2), all.whole(8)]).toEqual([null, 10]);
+    for (let m = 0; m <= 350; m++) {
+      expect(all.of(8, m / 10).number).toBe(10);
+      expect(all.of(2, m / 10)).toMatchObject({ number: null, between: [10] });
     }
   });
 
@@ -173,13 +212,5 @@ describe("whose moment it is", () => {
         if (after.of(id, m / 10).sure !== before.of(id, m / 10).sure) moved++;
       }
     expect(moved).toBeGreaterThan(30);
-  });
-
-  it("sends no confidence without a number", async () => {
-    const { record, shifts } = await opened();
-    const sent = sentShifts(shifts, rows, record);
-    expect(sent.filter((s) => s.sure.length).map((s) => s.id)).toEqual([
-      2, 5, 8, 9,
-    ]);
   });
 });

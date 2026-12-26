@@ -55,22 +55,27 @@ describe("the end of a sub request", () => {
   const until = now + 2 * 3600;
 
   it("ends with my turn while the invitation lasts longer", () => {
-    expect(subDeadline({ until, closesAt: until + 60 }, now, zone)).toMatch(
-      /^Answer by 7:45\sPM$/u,
-    );
+    expect(
+      subDeadline({ until, closesAt: until + 60 }, now, zone, zone),
+    ).toMatch(/^Answer by 7:45\sPM$/u);
   });
 
   it("names the last moment to answer, with its day", () => {
     const later = until + 86400;
-    expect(subDeadline({ until: later, closesAt: later }, now, zone)).toMatch(
-      /^Answer by Fri 7:45\sPM$/u,
-    );
+    expect(
+      subDeadline({ until: later, closesAt: later }, now, zone, zone),
+    ).toMatch(/^Answer by Fri 7:45\sPM$/u);
   });
 
-  it("names the rink's zone on the card, where no heading says whose clock", () => {
+  it("names the rink's zone to a reader who is in another", () => {
     const later = until + 86400;
     expect(
-      subDeadline({ until: later, closesAt: later }, now, zone, true),
+      subDeadline(
+        { until: later, closesAt: later },
+        now,
+        zone,
+        "America/New_York",
+      ),
     ).toMatch(/^Answer by Fri 7:45\sPM\sPT$/u);
   });
 });

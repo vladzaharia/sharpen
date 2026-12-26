@@ -31,7 +31,14 @@ import type {
   BlockSource,
   PersonBlock,
 } from "../../../src/team/blocks";
-import { ApiError, get, post, profileQuery, workspaceKey } from "../../client";
+import {
+  ApiError,
+  get,
+  isRefusal,
+  post,
+  profileQuery,
+  workspaceKey,
+} from "../../client";
 import { offlineOf } from "../../offline/attached";
 import {
   Button,
@@ -206,7 +213,7 @@ function Confirm({
       title={`${confirm} ${name}?`}
       confirm={confirm}
       cancel={block ? "Cancel" : "Keep blocked"}
-      paint="snow"
+      tone={block ? "primary" : "danger"}
       onConfirm={() => void submit()}
       onClose={onClose}
       busy={saving}
@@ -452,20 +459,16 @@ export function BlockedPeople({ guild }: { guild: string }) {
   );
   // Without a signal a first read waits instead of failing.
   const unread = error ?? (isPaused && !data ? new Error("No signal") : null);
-  // A list that is not found has still to be read: it keeps Try again. A
-  // request that never arrived says so, not the browser's own words.
-  const failed =
-    unread instanceof TypeError
-      ? new Error("No signal")
-      : unread instanceof ApiError && unread.status === 404
-        ? new Error("Blocked people did not load")
-        : unread;
+  // Only a refusal and a lost signal have words of their own. A list that is
+  // not found has still to be read.
+  const failed = unread instanceof TypeError ? new Error("No signal") : unread;
   const failure = failed && (
     <Failure
-      error={
-        failed instanceof ApiError && failed.status >= 500
-          ? new Error("Couldn’t load blocked people.")
-          : failed
+      error={failed}
+      what={
+        failed instanceof ApiError && !isRefusal(failed)
+          ? "blocked people"
+          : undefined
       }
       retry={() => void refetch()}
     />

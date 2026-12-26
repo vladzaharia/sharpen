@@ -12,6 +12,7 @@ import {
   gameQuery,
   type PlayerAsk,
   type PlayerGameRow,
+  type PlayerGuest,
   playerKey,
   useAct,
 } from "./api";
@@ -183,7 +184,7 @@ export function SubAnswer({
         <ConfirmDialog
           title={`Can’t play ${dateShort(game.startsAt, game.timeZone)}?`}
           confirm="Can’t play"
-          cancel="Back"
+          cancel="Keep spot"
           onClose={() => setSure(false)}
           onConfirm={() => {
             setSure(false);
@@ -191,6 +192,90 @@ export function SubAnswer({
           }}
         >
           <p>You can’t take it back later.</p>
+        </ConfirmDialog>
+      )}
+    </div>
+  );
+}
+
+/** A spot I said yes to: In, or Can't play, which gives it back and takes the
+ * game off my games. */
+export function SubSeatAnswer({
+  seat,
+  game,
+  now,
+  left,
+}: {
+  seat: Extract<PlayerGuest, { state: "accepted" }>;
+  game: PlayerGameRow;
+  now: number;
+  /** Leaves the page, which is no longer mine to read. True when nothing is to be read again. */
+  left(): Promise<boolean>;
+}) {
+  const { guild } = useWorkspace();
+  const client = useQueryClient();
+  const act = useAct(guild);
+  const noSignal = useNeedsSignal("Your answer needs a signal");
+  const [sure, setSure] = useState(false);
+  const mutationKey = replyKey(guild, seat.askId);
+  const busy = useReplying(seat.askId);
+  const reply = useMutation({
+    mutationKey,
+    retry: false,
+    mutationFn: async (said: "accept" | "decline") => {
+      const scope = JSON.stringify(["player", guild, "sub-reply", seat.askId]);
+      const answer = await act(
+        seat.askId,
+        "sub-reply",
+        { askId: seat.askId, reply: said },
+        scope,
+      );
+      if (!answer.ok) return toast(answer.message, "error", scope);
+      const { state } = answer.data;
+      if (state === "passed") {
+        toast("Spot given back", "success", scope);
+        if (await left()) return;
+      } else if (state === "subbing")
+        toast(
+          `You’re in for ${weekdayLong(game.startsAt, game.timeZone)}.`,
+          "success",
+          scope,
+        );
+      await client.invalidateQueries({ queryKey: playerKey(guild) });
+    },
+  });
+  // After a moved time, or an Out said for me, In is not chosen until I say it.
+  const held = game.mine?.status === "in" && !game.reconfirm;
+  return (
+    <div className="stride-next__answer">
+      <Choice
+        answer
+        label={`Your answer for ${dayInWords(game.startsAt, now, game.timeZone)}`}
+        options={[
+          { value: "accept", label: "In" },
+          { value: "decline", label: "Can’t play" },
+        ]}
+        value={held ? "accept" : null}
+        pending={busy ? (reply.variables ?? null) : null}
+        blocked={noSignal}
+        onChange={(said) => {
+          if (busy) return;
+          if (said === "decline") setSure(true);
+          else if (!held) reply.mutate(said);
+        }}
+      />
+      {sure && (
+        <ConfirmDialog
+          title="Give the spot back?"
+          confirm="Give it back"
+          cancel="Keep spot"
+          onClose={() => setSure(false)}
+          onConfirm={() => {
+            setSure(false);
+            reply.mutate("decline");
+          }}
+        >
+          <p>The Captain sees this.</p>
         </ConfirmDialog>
       )}
     </div>

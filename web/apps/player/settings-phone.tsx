@@ -153,7 +153,7 @@ export function usePhone(data: PlayerMe) {
         title="Clear phone number?"
         confirm={PHONE_CLEAR}
         cancel="Keep number"
-        paint="snow"
+        tone="danger"
         busy={busy}
         onClose={() => {
           setClearing(false);

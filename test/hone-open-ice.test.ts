@@ -716,6 +716,63 @@ it("lets a player who asked to be left out match their own sweater", () =>
     expect(report(guest).personal).toHaveLength(1);
   }));
 
+const gaveUp = (sql: SqlStorage, job = id, { color } = sky) =>
+  sql
+    .exec<{ who: SqlStorageValue }>(
+      `SELECT value->>'$.released' who FROM hone_jobs,json_each(request,'$.assignment.numbers')
+        WHERE hone_jobs.id=? AND value->>'$.color'=?`,
+      job,
+      color,
+    )
+    .one().who;
+it("keeps who gave up a sweater until they take it again, and nobody once somebody else had it", () =>
+  inside(({ begin, finish, sql, change, link, list }) => {
+    finish(begin());
+    const toggle = (actor: CoachingActor, action: string) =>
+      change(actor, link(actor, sky, action));
+    toggle(player, "unmatch");
+    expect(gaveUp(sql)).toBe("t-a");
+    toggle(player, "match");
+    expect(gaveUp(sql)).toBeNull();
+    toggle(player, "unmatch");
+    // Another player of the team sees a free sweater, and not whose it was.
+    expect(list(guest).events[0]?.prints).toContainEqual({ ...sky, at: 0 });
+    expect(JSON.stringify(list(guest))).not.toContain("t-a");
+    toggle(guest, "match");
+    expect(gaveUp(sql)).toBe(1);
+    toggle(guest, "unmatch");
+    toggle(player, "match");
+    expect(gaveUp(sql)).toBe(1);
+  }));
+
+it("takes who gave up a sweater along with an account, and names nobody after an unlink", () =>
+  inside(({ begin, finish, sql, change, link }) => {
+    sql.exec("DELETE FROM profiles WHERE person_id='t-d'");
+    finish(begin());
+    finish(begin(staff, 1, other));
+    change(guest, link(guest, red, "match", 1));
+    change(guest, link(guest, red, "unmatch", 1));
+    const now = iceNow * 1000;
+    linkAccount(
+      sql,
+      guest.userId,
+      "t-d",
+      { name: "account", number: "account", team: "account" },
+      staff.userId,
+      now,
+    );
+    expect(gaveUp(sql, other, red)).toBe("t-d");
+    // The undo log of an account holds nothing about sweaters of others.
+    expect(
+      sql.exec("SELECT moved||dropped log FROM player_merges").one().log,
+    ).not.toContain("released");
+    const linked = { ...guest, personId: "t-d" };
+    change(linked, link(linked, red, "match", 1));
+    expect(gaveUp(sql, other, red)).toBeNull();
+    unlinkAccount(sql, guest.userId, staff.userId, now + 1);
+    expect(gaveUp(sql, other, red)).toBe(1);
+  }));
+
 it.each([0, 1])(
   "releases a wrong jersey without blocking a new match or accepting stale corrections, kind %i",
   (i) =>

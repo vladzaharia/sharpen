@@ -1,7 +1,10 @@
 import type { WhosIn } from "../../../../src/team/whos-in";
-import type { Hero, PlayerGame, PlayerGameRow } from "../api";
-import { dayWord, leftWords, whoWords } from "../next/words";
-import { monthDay, plural, weekday } from "../shared";
+import type { PlayerGame, PlayerGameRow } from "../api";
+import { dayWord, leftWords } from "../next/words";
+import { monthDay, weekday } from "../shared";
+
+/** The game could not be read, whether anything of it stands or not. */
+export const GAME_FAILED = "Couldn’t load this game";
 
 /** "Tonight, Thu Dec 17", "Sun Dec 13". */
 export function dayLine(
@@ -15,17 +18,6 @@ export function dayLine(
 /** How long until the puck drops, or that it has. */
 export const untilLine = (startsAt: number, now: number) =>
   now >= startsAt ? "On now" : `in ${leftWords(startsAt - now)}`;
-
-/** "11 skaters, 1 goalie", or "Full bench, 2 goalies" when no seat is left. */
-export function benchWords(counts: Hero["counts"]) {
-  const words = whoWords(counts);
-  if (!counts?.skaters.max || counts.skaters.in < counts.skaters.max)
-    return words;
-  const { goalies } = counts;
-  return goalies.in
-    ? `Full bench, ${plural(goalies.in, "goalie")}`
-    : "Full bench";
-}
 
 /** "L2" is "Line 2", "D1" is "Pair 1". */
 export function unitName(label: string) {

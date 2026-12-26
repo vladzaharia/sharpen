@@ -1246,7 +1246,7 @@ async function gated(t, traffic, { staff, tier }) {
     const reads = traffic.reads;
     entry.searchParams.set("team", "outside");
     await page.goto(entry.href);
-    await page.getByRole("heading", { name: /^No team ?selected$/ }).waitFor();
+    await page.getByRole("heading", { name: "Pick a team" }).waitFor();
     await page.getByRole("link", { name: "Blue Team", exact: true }).waitFor();
     assert.equal(
       traffic.reads,

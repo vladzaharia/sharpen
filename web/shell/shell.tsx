@@ -477,14 +477,14 @@ function useScrolled(main: RefObject<HTMLElement | null>, three: boolean) {
   return scrolled;
 }
 
-/** What lies under the header's right end in the third pane: the ice of a line, on which the bell
- * turns dark, or a picture, which gives it a black corner. */
+/** What lies under the header's right end in the third pane: the ice of a line or a
+ * pale picture, on which the bell turns dark, or a picture, which gives it a black corner. */
 function usePicture(aside: HTMLElement | null, beside: boolean) {
   const [picture, setPicture] = useState<"ice" | "corner">();
   useLayoutEffect(() => {
     if (!aside || !beside) return setPicture(undefined);
     const look = () => {
-      const first = aside.querySelector(".ui-iced, .layer-fill");
+      const first = aside.querySelector(".ui-iced, [data-ice], .layer-fill");
       const box = first?.getBoundingClientRect();
       const { top } = aside.getBoundingClientRect();
       const under =
@@ -495,7 +495,7 @@ function usePicture(aside: HTMLElement | null, beside: boolean) {
       setPicture(
         !under
           ? undefined
-          : first?.matches(".ui-iced, :has(> .ui-iced)")
+          : first?.matches(".ui-iced, [data-ice], :has(> .ui-iced)")
             ? "ice"
             : "corner",
       );

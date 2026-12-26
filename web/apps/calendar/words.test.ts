@@ -30,8 +30,8 @@ describe("the name over the calendar", () => {
     expect(rangeWords(range("2027-01-01", "month"))).toBe("January 2027");
   });
   it("is the days of another week", () => {
-    expect(rangeWords(range("2026-12-10", "agenda"))).toBe("Dec 10 to 16");
-    expect(weekWords("2026-12-28")).toBe("Dec 28 to Jan 3");
+    expect(rangeWords(range("2026-12-10", "agenda"))).toBe("Dec 10 to Dec 16");
+    expect(weekWords("2026-12-14", "2026-12-14")).toBe("Dec 14 to Dec 20");
   });
 });
 
@@ -56,7 +56,7 @@ describe("the time where the reader is", () => {
   const at = Date.parse("2026-12-18T05:30:00Z") / 1000;
   it("is said when it differs", () => {
     expect(hereTime(at, "America/Los_Angeles", "America/New_York")).toBe(
-      "12:30 AM ET",
+      "12:30\u00a0AM ET",
     );
   });
   it("is left out when it is the same", () => {

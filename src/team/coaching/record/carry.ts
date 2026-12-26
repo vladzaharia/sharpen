@@ -103,10 +103,8 @@ export function checkRows(rows: readonly NumberRow[]): NumberRow[] {
 function worn(some: NumberRow[]): Worn {
   if (some.some((r) => r[1] === null)) return NOBODY;
   const rows = [...some].sort((a, b) => a[5] - b[5] || a[0] - b[0]);
-  if (
-    new Set(rows.map((r) => r[1])).size !== 1 ||
-    together(rows) < enough / 100
-  )
+  const worn = new Set(rows.map((r) => `${r[1]}/${r[2]}`));
+  if (worn.size !== 1 || together(rows) < enough / 100)
     return { rows, one: null };
   return { rows, one: rows.reduce((a, b) => (b[3] > a[3] ? b : a)) };
 }
@@ -288,14 +286,4 @@ export function carry(
     },
   };
   return carried;
-}
-
-/** The shifts as a reader gets them: how sure stands only beside a number. */
-export function sentShifts(
-  shifts: readonly Shift[],
-  rows: readonly NumberRow[],
-  record: GameRecord,
-): Shift[] {
-  const { whole } = carry(record, shifts, rows);
-  return shifts.map((s) => (whole(s.id) === null ? { ...s, sure: [] } : s));
 }

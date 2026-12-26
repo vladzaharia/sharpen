@@ -106,7 +106,6 @@ export function CancelIt({
       confirm="Cancel it"
       cancel="Keep it"
       tone="danger"
-      paint="snow"
       busy={busy}
       error={error}
       onConfirm={onConfirm}

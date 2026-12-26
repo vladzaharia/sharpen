@@ -11,13 +11,10 @@ import {
   Notice,
   WasNow,
 } from "../../../../packages/ui/src";
-import {
-  NO_GOALIE,
-  RUNNING_LATE,
-  runningLateWords,
-} from "../../../../src/copy";
+import { RUNNING_LATE, runningLateWords } from "../../../../src/copy";
 import { dutySign } from "../../../duty-sign";
 import { sideOfRink } from "../../../rinks/browse";
+import { placeWords } from "../../../rinks/short";
 import { SideLink } from "../../../shell/area";
 import { usePageDetail } from "../../../use-page-search";
 import { untilWords } from "../../calendar/dates";
@@ -35,12 +32,14 @@ import {
   previousTime,
   subSeat,
   useAnswerer,
+  useLeaveGame,
   waitlistPromise,
 } from "../shared";
+import { SubSeatAnswer } from "../sub-answer";
 import { useNews } from "./news";
 import { roomOf } from "./room";
 import { useView } from "./view";
-import { benchWords } from "./words";
+import { benchWords, goalieWords } from "./who-words";
 
 /** The rink, the room and what to bring. What opens something is underlined. */
 export function PlaceFacts({ who = true }: { who?: boolean }) {
@@ -49,7 +48,8 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
   const { game } = data;
   const detail = usePageDetail("detail");
   const room = roomOf(data);
-  const rink = data.rink || game.place;
+  const raw = data.rink || game.place;
+  const rink = raw && placeWords(raw);
   const jersey = data.jersey ?? game.jersey;
   const press = (words: string, sheet: string) => (
     <button
@@ -63,8 +63,9 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
   );
   const mayCount = view.team || game.guest?.state === "accepted";
   const bench = who && mayCount && benchWords(data.hero.counts);
-  const guide = sideOfRink(rink);
-  const off = game.state === "cancelled" || game.state === "postponed";
+  const guide = sideOfRink(raw);
+  // How long the ice is ours says nothing of a night that is over, or off.
+  const past = !["scheduled", "started"].includes(view.state);
   const items: Fact[] = [
     ...gameFacts({
       rink:
@@ -76,7 +77,7 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
         ) : (
           rink
         )),
-      until: off
+      until: past
         ? undefined
         : untilWords(game.startsAt, game.endsAt, game.timeZone),
       room: room
@@ -117,21 +118,26 @@ export function TonightBody() {
   // A tapped reminder asks by itself: one set of answers at a time.
   const alerted = useAlerted();
   const started = state === "started";
-  const answer = row.mine?.status;
+  const left = useLeaveGame(game.id);
+  // A sub's yes can be taken back until the game starts.
+  const seat =
+    state === "scheduled" && game.guest?.state === "accepted"
+      ? game.guest
+      : null;
+  // The saved answer, which the game itself learns with the next read.
+  const answer = answerer.value;
   const gap = team && !isPractice(game) ? data.whoIsIn.gap : null;
   const asks = team && !started;
+  // It keeps its place whatever I answer, so nothing moves when I do.
+  const lateTonight = asks && !!answer && data.hero.stage === "day";
+  const canBeLate = data.runningLate && answer === "in";
   const answers = (
     <GameAnswer row={game} now={view.now} answerer={answerer} full={full} />
   );
   return (
     <div className="stride-game-before__tonight">
       {view.wrong}
-      {gap && (
-        <Notice tone="error">
-          {NO_GOALIE} yet
-          {gap.maybeName && `, maybe ${gap.maybeName}`}
-        </Notice>
-      )}
+      {gap && <Notice tone="error">{goalieWords(gap.maybeName)}</Notice>}
       {row.reconfirm && !started && (
         <Climb>
           The time moved{" "}
@@ -164,7 +170,10 @@ export function TonightBody() {
           }}
         />
       ) : (
-        <Foot className="stride-game-before__foot">
+        <Foot
+          className="stride-game-before__foot"
+          data-late={lateTonight || undefined}
+        >
           {asks && (
             <>
               <AlertReply
@@ -176,21 +185,24 @@ export function TonightBody() {
               {!alerted && answers}
             </>
           )}
+          {seat && (
+            <SubSeatAnswer seat={seat} game={game} now={view.now} left={left} />
+          )}
           <Actions>
-            {asks && data.runningLate && answer === "in" ? (
+            {lateTonight && (
               <Action
-                data-tour="player-late"
+                data-tour={canBeLate ? "player-late" : undefined}
+                disabled={!canBeLate}
                 ref={back.opener}
                 sign={<AlarmClock aria-hidden />}
                 onClick={() => setLate(true)}
               >
-                {lateNow(row)
+                {answer === "in" && lateNow(row)
                   ? runningLateWords(row.mine?.runningLate?.minutes)
                   : RUNNING_LATE}
               </Action>
-            ) : (
-              <DirectionsAction rink={data.rink} />
             )}
+            <DirectionsAction rink={data.rink} />
             {asks && answer && (
               <Action
                 sign={<SquarePen aria-hidden />}

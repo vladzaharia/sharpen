@@ -27,6 +27,7 @@ class RecordingGateTests(Offline):
                 "uncertain": False,
                 "downloads": 0,
                 "openaiMicros": 0,
+                "protocol": 3,
             },
         )
         self.client.return_value.download.assert_not_called()
@@ -221,4 +222,4 @@ class RecordingGateTests(Offline):
         job = recording()
         self.client.return_value.quote.return_value = quoted(job)
         with self.service() as api:
-            self.assert_denied(execute(api.server.root, job))
+            self.assert_denied({**execute(api.server.root, job), "protocol": 3})

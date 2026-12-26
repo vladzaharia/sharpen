@@ -339,6 +339,8 @@ function Person({
         <ConfirmDialog
           title={`${subRemove(firstName(sub.name))}?`}
           confirm={SUB_REMOVE}
+          cancel="Keep sub"
+          tone="danger"
           onConfirm={onRemove}
           onClose={() => setSure(false)}
         >

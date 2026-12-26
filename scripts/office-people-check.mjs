@@ -862,7 +862,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     revoke = true;
     await button(denied, "Hide").click();
     // The side says why it is empty, and the list is gone behind it.
-    await denied.getByText("Players unavailable.", { exact: true }).waitFor();
+    await denied.getByText("Players unavailable", { exact: true }).waitFor();
     await list.waitFor({ state: "detached" });
     await screenshot("decide-denied");
     deny = false;
@@ -870,7 +870,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     data.guildId = "another-club";
     await page.reload();
     await page
-      .getByText("Players unavailable.", { exact: true })
+      .getByText("Players unavailable", { exact: true })
       .first()
       .waitFor();
     assert.equal(await list.count(), 0);

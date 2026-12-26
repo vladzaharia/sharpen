@@ -2,12 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { CalendarDays, CalendarOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Failure } from "../../../packages/ui/src";
-import { buttonClass } from "../../../packages/ui/src/buttons";
+import { Poster } from "../../../packages/ui/src";
+import { Button, buttonClass } from "../../../packages/ui/src/buttons";
 import { DOWNLOAD_CALENDAR } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
 import { ApiError, embedded, endpoint } from "../../client";
 import { NextPane, SeasonGames, seasonBare } from "../../parts/season/games";
+import { Stall } from "../../parts/season/pictures";
 import { teamField } from "../../parts/season/results";
 import { SeasonPick } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
@@ -19,13 +20,16 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { type GamesParams, gamesQuery, meQuery } from "./api";
 import { PlayerPage } from "./app";
 import { gamesParams, gamesSearch, keptResults } from "./game-search";
+import { LeadGame, leadOf } from "./games-lead";
 import { Upcoming } from "./games-upcoming";
 import { firstRead } from "./next/opening";
-import { NoGames } from "./no-games";
+import { NoTeam } from "./no-team";
 import { ALL_TEAMS } from "./preferred-team";
+import { RegisterDialog } from "./register-sheet";
 import { useOpenView, VIEWS } from "./season-frame";
-import { clubSearch, GameClock, PlayerLoading, plural } from "./shared";
+import { clubSearch, GameClock, PlayerLoading, plural, useNow } from "./shared";
 import { SkipGames } from "./skip-games";
+import { profileTeams } from "./teams";
 
 const ALL = ALL_TEAMS.id;
 
@@ -38,6 +42,7 @@ export function GamesPage() {
   const { segment, team, season } = params;
   const open = useOpenView(team);
   const [skipping, setSkipping] = useState(false);
+  const [registering, setRegistering] = useState(false);
   const select = (selection: GamesParams, replace = false) => {
     if (
       selection.segment === segment &&
@@ -70,7 +75,18 @@ export function GamesPage() {
   if (data && !ahead) known.current = data;
   const teams = (data ?? known.current)?.teams ?? [];
   const leaders = segment === "leaders";
-  const me = useQuery({ ...meQuery(guild), enabled: leaders });
+  // Without a team or a game the page is about the person, whose teams may wait for a role.
+  const alone =
+    !!data &&
+    !games.isError &&
+    !teams.length &&
+    !data.games.length &&
+    !data.leaders;
+  const me = useQuery({ ...meQuery(guild), enabled: leaders || alone });
+  const asking = alone && firstRead(me);
+  const person = alone && !asking ? me.data : undefined;
+  const teamless =
+    alone && !asking && !(person && profileTeams(person).length > 0);
   const seasons = segment === "upcoming" ? [] : (known.current?.seasons ?? []);
   const pickedSeason =
     season ?? (leaders ? (data?.season ?? seasons[0]?.id) : undefined);
@@ -103,31 +119,41 @@ export function GamesPage() {
     (leaders
       ? (teams.find((entry) => entry.id === data?.leaders?.teamId) ?? teams[0])
       : undefined);
-  const shown = results
-    ? keptResults(
-        ahead ? undefined : data,
-        known.current,
-        ahead || games.isPending,
-      )
-    : null;
+  const shown =
+    results && !asking
+      ? keptResults(
+          ahead ? undefined : data,
+          known.current,
+          ahead || games.isPending,
+        )
+      : null;
   const club =
     picked === ALL
       ? teams.length === 1
         ? teams[0]?.name
         : "All teams"
       : selected?.name;
-  const waiting = games.isPending || ahead || !!missingTeam || !!missingSeason;
+  const waiting =
+    games.isPending || ahead || asking || !!missingTeam || !!missingSeason;
   const failed = games.isError;
   const bare =
     results || !waiting
       ? !(failed && !results) && seasonBare(segment, results ? shown : data)
       : false;
   const mine = me.data?.teams.find(({ id }) => id === data?.leaders?.teamId);
+  // The next game leads the games to come, on the color of its own team.
+  const now = useNow(data?.serverClock);
+  const next =
+    segment === "upcoming" && !waiting && !failed && data
+      ? leadOf(data.games, now)
+      : undefined;
   const color = leaders
     ? mine?.color
-    : teams.length === 1 || picked !== ALL
-      ? shown?.games.find((game) => !game.guest)?.teamColor
-      : undefined;
+    : segment === "upcoming"
+      ? next?.teamColor
+      : teams.length === 1 || picked !== ALL
+        ? shown?.games.find((game) => !game.guest)?.teamColor
+        : undefined;
   const skip = (segment === "upcoming" ? data : coming.data)?.skip ?? [];
   // The phone apps keep the calendar themselves, and Discord's window takes no file.
   const download =
@@ -142,26 +168,14 @@ export function GamesPage() {
           teams.some((entry) => entry.id === game.teamId)),
     );
   // Every view stands on its team's color, and one without games on steel. Before it is in,
-  // the page has none. The games to come are a list on black.
+  // the page has none.
   const field =
     failed || (results ? shown : !waiting && !(leaders && firstRead(me)))
-      ? segment === "upcoming" && !bare
-        ? "black"
+      ? teamless
+        ? "accent"
         : teamField(bare ? undefined : color)
       : undefined;
   useTop(field ?? null);
-  if (
-    data &&
-    !games.isError &&
-    !teams.length &&
-    !data.games.length &&
-    !data.leaders
-  )
-    return (
-      <PlayerPage title="Games" sign="games">
-        <NoGames teams={teams} />
-      </PlayerPage>
-    );
   // With no game played and none ahead the page has said it: no second panel repeats it.
   const beside =
     results &&
@@ -218,23 +232,11 @@ export function GamesPage() {
           </>
         }
         action={
-          segment === "upcoming" &&
-          (skip.length > 0 || download) && (
-            <>
-              {download && (
-                <a
-                  href={endpoint("/api/player/calendar.ics", guild).href}
-                  onClick={needsSignal("Downloads need a signal")}
-                >
-                  <CalendarDays aria-hidden /> {DOWNLOAD_CALENDAR}
-                </a>
-              )}
-              {skip.length > 0 && (
-                <button type="button" onClick={() => setSkipping(true)}>
-                  <CalendarOff aria-hidden /> Skip games
-                </button>
-              )}
-            </>
+          skip.length > 0 &&
+          segment === "upcoming" && (
+            <button type="button" onClick={() => setSkipping(true)}>
+              <CalendarOff aria-hidden /> Skip games
+            </button>
           )
         }
         read={{
@@ -245,31 +247,72 @@ export function GamesPage() {
         shown={shown}
         waiting={waiting}
         bare={bare}
-        team={club === "All teams" ? undefined : club}
+        team={
+          teamless
+            ? (person?.name ?? "")
+            : club === "All teams"
+              ? undefined
+              : club
+        }
+        {...(teamless && { nothing: ["No team", "yet"], art: <Stall /> })}
         colors={mine?.jerseyColors?.home}
+        lead={
+          segment === "upcoming" &&
+          !failed &&
+          (next && data ? (
+            <GameClock value={data.serverClock}>
+              <LeadGame
+                key={next.id}
+                game={next}
+                now={now}
+                teams={teams.length > 1 && picked === ALL}
+              />
+            </GameClock>
+          ) : waiting ? (
+            <div className="player-lead" data-waiting />
+          ) : (
+            <Poster lines={["No games", "coming up"]} />
+          ))
+        }
         empty={
-          <Link
-            className={buttonClass({ variant: "primary" })}
-            to={playerPaths.schedule}
-            search={clubSearch(guild)}
-          >
-            Calendar
-          </Link>
+          person && !person.registered ? (
+            <Button variant="primary" onClick={() => setRegistering(true)}>
+              Register
+            </Button>
+          ) : (
+            <Link
+              className={buttonClass({ variant: "primary" })}
+              to={playerPaths.schedule}
+              search={clubSearch(guild)}
+            >
+              Calendar
+            </Link>
+          )
         }
       >
-        {segment === "upcoming" && !bare && (
+        {segment === "upcoming" && !bare && !failed && (
           <div className="calendar-results__list player-games">
             {waiting ? (
               <PlayerLoading hero={false} />
-            ) : games.isError ? (
-              <Failure error={games.error} retry={() => void games.refetch()} />
             ) : (
-              <GameClock value={games.data.serverClock}>
-                <Upcoming data={games.data} />
-              </GameClock>
+              data && (
+                <GameClock value={data.serverClock}>
+                  <Upcoming data={data} now={now} lead={next} />
+                  {download && (
+                    <a
+                      className={`${buttonClass({ variant: "quiet" })} player-games__download`}
+                      href={endpoint("/api/player/calendar.ics", guild).href}
+                      onClick={needsSignal("Downloads need a signal")}
+                    >
+                      <CalendarDays aria-hidden /> {DOWNLOAD_CALENDAR}
+                    </a>
+                  )}
+                </GameClock>
+              )
             )}
           </div>
         )}
+        {person && <NoTeam me={person} />}
         <DetailsPlace />
       </SeasonGames>
       {beside && (
@@ -290,6 +333,9 @@ export function GamesPage() {
             </Link>
           }
         />
+      )}
+      {registering && person && (
+        <RegisterDialog me={person} onClose={() => setRegistering(false)} />
       )}
       {skipping && skip.length > 0 && !leaders ? (
         <SkipGames

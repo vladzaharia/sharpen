@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WhosIn } from "../../../../src/team/whos-in";
 import {
-  benchWords,
   dayLine,
   positionWords,
   replyGroups,
@@ -34,16 +33,6 @@ describe("the page of a game", () => {
     );
     expect(untilLine(startsAt, now)).toBe("in 3 h 45 min");
     expect(untilLine(startsAt, startsAt)).toBe("On now");
-  });
-  it("says a full bench only when every skater's seat is taken", () => {
-    const counts = (skaters: number, max: number | null) => ({
-      skaters: { in: skaters, max },
-      goalies: { in: 1, max: 2 },
-      waitlist: { skaters: 0, goalies: 0 },
-    });
-    expect(benchWords(counts(12, 12))).toBe("Full bench, 1 goalie");
-    expect(benchWords(counts(11, 12))).toBe("11 skaters, 1 goalie");
-    expect(benchWords(counts(11, null))).toBe("11 skaters, 1 goalie");
   });
   it("puts each pair with the line of the same place", () => {
     const seen = shifts({

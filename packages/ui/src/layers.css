@@ -372,7 +372,7 @@
     background: var(--accent);
     color: var(--on-accent);
   }
-  /* In calm the button that destroys carries the danger, not two bars. */
+  /* In calm the button that destroys carries the danger, under one thin line. */
   [data-volume="calm"]
     .modal--confirm[data-paint="trouble"]
     > .layer-footer
@@ -380,7 +380,11 @@
     background: var(--danger);
     color: var(--on-danger, #000);
   }
-  [data-volume="calm"] .modal--confirm[data-paint="trouble"]::before,
+  [data-volume="calm"] .modal--confirm[data-paint="trouble"]::before {
+    block-size: 3px;
+    background: var(--danger);
+    clip-path: none;
+  }
   [data-volume="calm"] .modal--confirm[data-paint="trouble"]::after {
     content: none;
   }

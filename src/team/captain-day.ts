@@ -11,6 +11,7 @@ import {
   alert,
   type Button,
   type Buttons,
+  cut,
   jobs,
   list,
   name,
@@ -18,7 +19,7 @@ import {
   press,
   sentence,
 } from "../discord/parts";
-import { webUrl } from "../discord-layout";
+import { escapeMarkdown, webUrl } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { nameOf } from "../people/facts";
@@ -108,8 +109,11 @@ const short = (value: string) =>
  */
 const mark = (item: Item) =>
   short([item.key, item.action, ...(item.people ?? [])].join("|"));
+/** A first name as a button shows it; `first` is the same one where Discord reads markdown. */
+const firstOnButton = (core: Core, personId: string) =>
+  cut(nameOf(core.storage.sql, personId).split(" ")[0] ?? "");
 const first = (core: Core, personId: string) =>
-  name(nameOf(core.storage.sql, personId).split(" ")[0] ?? "");
+  escapeMarkdown(firstOnButton(core, personId));
 const installed = (sql: SqlStorage) =>
   sql
     .exec(
@@ -220,7 +224,7 @@ function goalieItem(
       ? `${list(gone)} ${gone.length === 1 ? "is" : "are"} no longer asked`
       : `No goalie is in ${day}`,
     action: "ask",
-    label: `Ask ${first(core, one)}`,
+    label: `Ask ${firstOnButton(core, one)}`,
     people: [one],
   };
 }
@@ -321,7 +325,7 @@ function openThings(core: Core, row: Row, discordId: string, now: number) {
         ...(next && {
           note: `${first(core, next)} is next`,
           action: "give" as const,
-          label: `Give it to ${first(core, next)}`,
+          label: `Give it to ${firstOnButton(core, next)}`,
           people: [next],
         }),
         ...(!next && { action: "open" as const, label: "Open the game" }),
@@ -598,7 +602,7 @@ function question(
       buttons: next
         ? [
             press("ask", item("ask", `${kind}|${next}`, next), {
-              label: `Ask ${first(core, next)}`,
+              label: `Ask ${firstOnButton(core, next)}`,
               look: "main",
             }),
             someone,

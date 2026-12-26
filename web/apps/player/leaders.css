@@ -1,7 +1,8 @@
 @layer screens {
-  /* Black in the field, with the accent on what is chosen. */
+  /* The calendar's calm switch: the tabs above it are pages, this only sorts one. */
   .stride-leaders__by {
-    display: flex;
+    display: grid;
+    max-inline-size: 28rem;
     padding-block: 12px;
   }
   .stride-leaders__top {

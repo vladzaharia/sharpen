@@ -380,10 +380,12 @@ export function useIceFinder({
         return <IceShut off={ice?.status === "off"} close={ways.leave} />;
       if (failed === "plans")
         return (
-          <Failure
-            error={new Error("Couldn’t refresh your plans.")}
-            retry={() => phone?.refresh()}
-          />
+          <div className="calendar-find-ice__failed">
+            <Failure
+              error={new Error("Couldn’t refresh your plans.")}
+              retry={() => phone?.refresh()}
+            />
+          </div>
         );
       if (failed)
         return (

@@ -161,6 +161,7 @@ function Nested({ close }: Close) {
           title="Take Moreau off Line 2?"
           cancel="Keep Moreau"
           confirm="Take off"
+          tone="danger"
           onClose={() => setAsks(false)}
           onConfirm={() => {
             // Both go in one step.
@@ -243,6 +244,7 @@ function Gone() {
         <ConfirmDialog
           title={`Remove ${asks}?`}
           confirm="Remove"
+          cancel={`Keep ${asks}`}
           tone="danger"
           onClose={() => setAsks(undefined)}
           onConfirm={() => {

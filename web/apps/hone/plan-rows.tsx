@@ -1,11 +1,5 @@
 import { Ellipsis } from "lucide-react";
-import {
-  type CSSProperties,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   IconButton,
   Menu,
@@ -21,7 +15,6 @@ export function PlanRows<T extends SortItem>({
   label,
   items,
   busy,
-  row,
   order,
   remove,
   children,
@@ -29,7 +22,6 @@ export function PlanRows<T extends SortItem>({
   label: string;
   items: readonly T[];
   busy: boolean;
-  row?: (item: T, index: number) => { className: string; style: CSSProperties };
   order: (items: T[]) => void;
   remove: (item: T) => void;
   children: (item: T, index: number, menu: ReactNode) => ReactNode;
@@ -55,7 +47,6 @@ export function PlanRows<T extends SortItem>({
         disabled={busy}
         // The menu of a row holds every move.
         up={false}
-        row={row}
         onChange={order}
       >
         {(item, i) =>

@@ -301,6 +301,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .device-bag *,
+    .device-bag *::before,
     .device-bag__slats > button,
     .device-bag__slats > button::before,
     .device-bag__zip[data-just],

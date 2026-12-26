@@ -29,7 +29,7 @@ import { clock, clubSearch, plural } from "../player/shared";
 import { cycleOf, dueWords } from "../player/skates/cycle";
 import { useSkateLog } from "../player/skates/use-skate-log";
 import { calendarDay } from "./dates";
-import { iceClock, iceCount, iceVenue } from "./ice-listings";
+import { iceClock, iceCount, icePlace, iceVenue } from "./ice-listings";
 import { PracticeTeam, TrainingLink } from "./training";
 
 const Drills = lazy(() => import("./ice-drills"));
@@ -134,7 +134,7 @@ function Where({
   const { source, lockerRooms } = session;
   const { rink: rinkClock } = iceClock(session, timeZone);
   const room = lockerRooms ? POSTED_BY_RINK : !ended && guide?.checkIn;
-  const place = [venue.rink, venue.surface].filter(Boolean).join(" ");
+  const place = icePlace(session);
   return (
     <Group name="Where">
       <RowList label="Where" cells={ROW}>

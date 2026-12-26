@@ -1,0 +1,412 @@
+import { InputError } from "../../../errors";
+import { teamMemberIds } from "../../whos-in";
+import { hiddenIn, type Mark, marked } from "../forgotten";
+import { assignedNumbers } from "../identity";
+import { printColor, printNumber, validColor } from "../replay-print";
+import { replayLocation } from "../replays";
+import type { CoachingActor } from "../view";
+import { type Carried, carry, him, type NumberRow } from "./carry";
+import { type Head, type PathRow, RATE, type Shift } from "./form";
+import type { GameRecord, Spot } from "./judge";
+import { filmOf, numbersOf } from "./numbers";
+
+type Sql = Pick<SqlStorage, "exec">;
+type Viewer = Pick<
+  CoachingActor,
+  "admin" | "review" | "teamId" | "guildId" | "staff" | "personId" | "now"
+>;
+/** Without a number: everybody in this color. */
+type Sweater = { number: number | null; color: number };
+/** Whose figures. Sealed: a path is not one person, so nobody reads it by itself. `figuresOf` asks it. */
+export type Figures = { readonly sealed: never };
+const seal = (some: Sweater[]) => some as unknown as Figures;
+const open = (some: Figures) => some as unknown as Sweater[];
+
+/** What one viewer gets of one film. */
+export type RecordGrant = {
+  prefix: string;
+  seconds: number;
+  /** The numbers the page may show, each on its stretch of a path. Nothing: not written yet. */
+  numbers: NumberRow[] | undefined;
+  /** The sweaters nobody is told of in this film: forgotten, or left out by now. */
+  marks: Mark[];
+  /** The sweaters of our own, the same for every viewer. */
+  ours: Figures;
+  figures: Figures;
+  /** The heat map, the skate line and the time by zone, as they are open to everybody today. */
+  today: "all" | Figures;
+};
+
+/** What we wear in a game: both teams' colors as staff set them, or the one color read on our side and never on theirs. */
+function ownColor(sql: Sql, job: string) {
+  const [set] = sql
+    .exec<{ own: number | null; other: number | null }>(
+      `SELECT CASE j.our_side WHEN 'home' THEN d.home_color WHEN 'away' THEN d.away_color END own,
+          CASE j.our_side WHEN 'home' THEN d.away_color WHEN 'away' THEN d.home_color END other
+        FROM hone_jobs j JOIN hone_studies d ON d.team_id=j.team_id AND d.source='game-'||j.id WHERE j.id=?`,
+      job,
+    )
+    .toArray();
+  if (set && validColor(set.own))
+    return set.own === set.other ? undefined : set.own;
+  const read = sql
+    .exec<{ ours: number; color: number | null }>(
+      `SELECT DISTINCT r.side=j.our_side ours,
+          CASE WHEN json_valid(r.jersey_points) THEN json_extract(r.jersey_points,'$.color') END color
+        FROM hone_jobs j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
+        WHERE j.id=? AND j.our_side IS NOT NULL AND r.side IN ('home','away')`,
+      job,
+    )
+    .toArray()
+    .filter((r) => validColor(r.color));
+  const ours = read.filter((r) => r.ours);
+  const [one] = ours;
+  return one?.color &&
+    ours.length === 1 &&
+    one.color !== set?.other &&
+    !read.some((r) => !r.ours && r.color === one.color)
+    ? one.color
+    : undefined;
+}
+
+/**
+ * Whose figures: staff see the whole team's, a player their own. Every sweater has the color noted for this recording:
+ * by its number alone it could be somebody else's. In a game only our color is in here, for staff as well, and nothing
+ * while it is not known: nothing is counted about one opponent. Where the team plays itself both colors are, but only
+ * the numbers of its own people.
+ */
+function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
+  const job = id.startsWith("game-") ? id.slice(5) : undefined;
+  const [row] = sql
+    .exec<{ kind: string }>("SELECT kind FROM hone_jobs WHERE id=?", job ?? "")
+    .toArray();
+  if (job && row?.kind !== "scrimmage" && row?.kind !== "practice") {
+    const color = ownColor(sql, job);
+    if (color === undefined) return [];
+    if (a.staff) return [{ number: null, color }];
+    return sql
+      .exec<{ number: number }>(
+        `SELECT v.number FROM (${assignedNumbers()}) v WHERE v.job=? AND v.person_id=?`,
+        job,
+        a.personId ?? null,
+      )
+      .toArray()
+      .map((v) => ({ number: printNumber(v.number), color }));
+  }
+  const who = JSON.stringify(
+    a.staff ? teamMemberIds(sql, a.teamId) : [a.personId ?? null],
+  );
+  if (!job)
+    return sql
+      .exec<Sweater>(
+        `SELECT f.number,c.color FROM confirmed_scrimmage_film f
+          JOIN hone_scrimmage_colors c USING(team_id,local_date,number)
+          WHERE f.team_id=? AND f.local_date=? AND f.person_id IN (SELECT value FROM json_each(?))`,
+        a.teamId,
+        id.slice(10),
+        who,
+      )
+      .toArray()
+      .filter((s) => validColor(s.color));
+  // Two who wear the same at one session: nobody can tell them apart. A sweater somebody had and gave up opens again only
+  // for them (`claimIceJersey`), because its figures were made for them.
+  return sql
+    .exec<{ number: number }>(
+      `SELECT v.number FROM (${assignedNumbers()}) v JOIN hone_jobs j ON j.id=v.job
+        WHERE v.job=? AND v.person_id IN (SELECT value FROM json_each(?))
+          AND NOT EXISTS (SELECT 1 FROM hone_numbers o JOIN hone_jobs k ON k.id=o.job
+            WHERE (k.id=j.id OR (k.team_id=j.team_id AND k.game_id=j.game_id AND k.level='own'
+                AND k.state NOT IN ('withdrawn','failed','cancelled')))
+              AND o.person_id<>v.person_id AND o.disputed=0
+              AND o.number=v.number%100 AND o.color IN (0,v.number/100))
+          AND NOT EXISTS (SELECT 1 FROM json_each(j.request,'$.assignment.numbers') i
+            WHERE i.value->>'$.released' AND i.value->>'$.number'=v.number%100
+              AND i.value->>'$.color'=v.number/100)`,
+      job,
+      who,
+    )
+    .toArray()
+    .flatMap((v) => {
+      const color = printColor(v.number);
+      return validColor(color)
+        ? [{ number: printNumber(v.number), color }]
+        : [];
+    });
+}
+
+/** The grant of the full replay and nothing else: no window, no clip, no goalie camera alone. */
+export function recordGrant(
+  sql: Sql,
+  viewer: Viewer,
+  id: string,
+): RecordGrant | undefined {
+  const loc = replayLocation(sql, viewer, id, () => undefined);
+  if (!loc || !(loc.fullGame || loc.history) || loc.master) return;
+  const film = filmOf(loc.prefix);
+  return {
+    prefix: loc.prefix,
+    seconds: loc.seconds,
+    numbers: numbersOf(sql, viewer.teamId, film),
+    marks: hiddenIn(sql, viewer.teamId, film),
+    ours: seal(figures(sql, { ...viewer, staff: true }, id)),
+    figures: seal(figures(sql, viewer, id)),
+    today: "all",
+  };
+}
+
+const among = (some: Figures, number: number | null, color: number | null) =>
+  number !== null &&
+  open(some).some(
+    (s) => (s.number === null || s.number === number) && s.color === color,
+  );
+
+/**
+ * The rows anybody is told of, Captains too. Nothing about one opponent before version 3 of the privacy text is live:
+ * only sweaters of our own, and in a game none on a path that is not known to be on our side.
+ */
+export function ourRows(
+  { ours, numbers }: Pick<RecordGrant, "ours" | "numbers">,
+  sides: Head["sides"],
+  paths: readonly PathRow[],
+): NumberRow[] {
+  const on = new Map(paths.map((row) => [row[0], row[3]]));
+  const game = open(ours).some((s) => s.number === null);
+  return (numbers ?? []).filter(([path, number, color]) => {
+    const side = on.get(path);
+    return (
+      among(ours, number, color) && (!game || (!!side && sides[side] === color))
+    );
+  });
+}
+
+/** Somebody in a sweater: what is theirs, a whole shift or a stretch of a path, and from when to when they are on the ice. */
+type Wearer = {
+  shift: number | null;
+  path: number | null;
+  first: number;
+  last: number;
+  on: number;
+  off: number;
+};
+type Wearers = { number: number; color: number; worn: Wearer[] };
+
+/** Everybody who wears a sweater, by number and color. */
+function wearersOf(
+  said: Carried,
+  shifts: readonly Shift[],
+  rows: readonly NumberRow[],
+): Wearers[] {
+  const on = new Map<number, [shift: Shift, first: number, last: number][]>();
+  for (const shift of shifts)
+    for (const [path, first, last] of shift.parts)
+      on.set(path, [...(on.get(path) ?? []), [shift, first, last]]);
+  for (const parts of on.values()) parts.sort((a, b) => a[1] - b[1]);
+  const read = new Map<number, NumberRow[]>();
+  for (const row of rows) read.set(row[0], [...(read.get(row[0]) ?? []), row]);
+  /** The same person is on the ice for the whole shift, up to where somebody else's number is read in it. */
+  const present = (
+    shift: Shift,
+    [, number, color, , , first, last]: NumberRow,
+  ) => {
+    const others = shift.parts.flatMap(([path, a, b]) =>
+      (read.get(path) ?? []).filter(
+        (r) => (r[1] !== number || r[2] !== color) && a <= r[6] && r[5] <= b,
+      ),
+    );
+    return {
+      on: others.some((r) => r[5] < first) ? first : shift.on,
+      off: others.some((r) => r[5] > last) ? last : shift.off,
+    };
+  };
+  const all = new Map<string, Wearers>();
+  for (const row of rows) {
+    const [path, number, color, , , first, last] = row;
+    if (!path || number === null || color === null) continue;
+    const key = `${number}/${color}`;
+    const some: Wearers = all.get(key) ?? { number, color, worn: [] };
+    all.set(key, some);
+    const { worn } = some;
+    const add = (shift: Shift | null, from: number, to: number) => {
+      if (from <= to)
+        worn.push({
+          ...{ shift: shift?.id ?? null, path, first: from, last: to },
+          ...(shift ? present(shift, row) : { on: from, off: to }),
+        });
+    };
+    let from = first;
+    for (const [shift, a, b] of on.get(path) ?? []) {
+      if (b < first || last < a) continue;
+      add(null, from, a - 1);
+      if (said.whole(shift.id) === null)
+        add(shift, Math.max(a, first), Math.min(b, last));
+      else if (!worn.some((w) => w.shift === shift.id && w.path === null))
+        worn.push({
+          ...{ shift: shift.id, path: null },
+          ...{ first: shift.on, last: shift.off },
+          ...{ on: shift.on, off: shift.off },
+        });
+      from = b + 1;
+    }
+    add(null, from, last);
+  }
+  return [...all.values()];
+}
+
+/**
+ * Two in one sweater on the ice at one moment are two people. Which of them is the viewer nobody can tell, however often
+ * either was read: neither is.
+ */
+function twoAtOnce(all: Wearers[]) {
+  const out = new Set<Wearer>();
+  for (const { worn } of all) {
+    worn.sort((a, b) => a.on - b.on);
+    for (const [i, a] of worn.entries())
+      for (const b of worn.slice(i + 1)) {
+        if (b.on > a.off) break;
+        if (a.shift === null || a.shift !== b.shift) out.add(a).add(b);
+      }
+  }
+  return out;
+}
+
+/** What the viewer of a grant may count, on the shifts of its record. */
+export type Readers = {
+  /** Where this shift counts at this moment, if the viewer may see whose it is then. */
+  figure(shift: number, at: number): Spot | null;
+  /** Whose moment of a path this surely is, if the viewer may see their figures: the same word for the same sweater. */
+  who(path: number, at: number): string | null;
+  /** Whether this moment of a path is surely somebody whose figures the viewer may see. */
+  theirs(path: number, at: number): boolean;
+  /** The paths that are such a person's from end to end, for the page: one that changes hands is nobody's here. */
+  paths: number[];
+  /** The same for the heat map, the skate line and the time by zone. */
+  today: "all" | number[];
+  /** The shifts of each such player whose number is carried from on to off. */
+  players: number[][];
+};
+
+/** The one way from a grant to somebody's figures. Throws on numbers that do not fit the record. */
+export function figuresOf(
+  grant: Pick<RecordGrant, "numbers" | "figures" | "today">,
+  record: GameRecord,
+  shifts: readonly Shift[],
+): Readers {
+  const rows = grant.numbers ?? [];
+  const said = carry(record, shifts, rows);
+  const all = wearersOf(said, shifts, rows);
+  const out = twoAtOnce(all);
+  const wholes = new Set<number | null>();
+  const stretches = new Map<number, Wearer[]>();
+  for (const w of all.flatMap((some) => some.worn))
+    if (out.has(w)) continue;
+    else if (w.path === null) wholes.add(w.shift);
+    else stretches.set(w.path, [...(stretches.get(w.path) ?? []), w]);
+
+  const who = (path: number, at: number) => {
+    const { shift, number, color, sure } = said.at(path, at);
+    if (sure === null || sure < him || !among(grant.figures, number, color))
+      return null;
+    const m = Math.floor(at * RATE + 0.5);
+    const alone =
+      shift !== null && said.whole(shift) !== null
+        ? wholes.has(shift)
+        : stretches.get(path)?.some((w) => w.first <= m && m <= w.last);
+    return alone ? `${number}/${color}` : null;
+  };
+  const seen = (path: number, at: number) => who(path, at) !== null;
+
+  /** Every number on such a path and on the shifts it is in is theirs, and none of them is worn by two at once. */
+  function paths(some: Figures) {
+    const on = new Map<number, NumberRow[]>();
+    for (const row of rows) on.set(row[0], [...(on.get(row[0]) ?? []), row]);
+    const found = new Map(
+      [...on].map(([path, r]) => [path, { rows: [...r], known: true }]),
+    );
+    const lost = new Set([...out].flatMap((w) => w.path ?? []));
+    for (const { id, parts } of shifts) {
+      const near = parts.flatMap(([path]) => on.get(path) ?? []);
+      const whole = said.whole(id) !== null;
+      for (const [path] of parts) {
+        const one = found.get(path) ?? { rows: [], known: false };
+        one.rows.push(...near);
+        one.known ||= whole;
+        found.set(path, one);
+        if (whole && !wholes.has(id)) lost.add(path);
+      }
+    }
+    return [...found]
+      .filter(
+        ([path, one]) =>
+          path > 0 &&
+          one.known &&
+          !lost.has(path) &&
+          one.rows.every((r) => among(some, r[1], r[2])),
+      )
+      .map(([path]) => path)
+      .sort((a, b) => a - b);
+  }
+
+  return {
+    figure(shift, at) {
+      const path = said.path(shift, at);
+      return path !== null && seen(path, at) ? said.himself(shift, at) : null;
+    },
+    who,
+    theirs: seen,
+    paths: paths(grant.figures),
+    today: grant.today === "all" ? "all" : paths(grant.today),
+    players: all.flatMap(({ number, color, worn }) => {
+      const same = worn.flatMap((w) =>
+        w.path === null && w.shift !== null && !out.has(w) ? [w.shift] : [],
+      );
+      return same.length && among(grant.figures, number, color) ? [same] : [];
+    }),
+  };
+}
+
+/** Whether today's heat map, skate line and time by zone of one sweater are open to the viewer. */
+export const todayFor = (
+  grant: Pick<RecordGrant, "today">,
+  number: number,
+  color: number,
+) => grant.today === "all" || among(grant.today, number, color);
+
+/**
+ * Staff say who this is: that stretch of the path changes, and nothing else of it. It lasts until the film's numbers are
+ * written again. Never on a path of the other color, and one refusal for all: it must not tell that somebody asked to be
+ * forgotten.
+ */
+export function correctNumber(
+  sql: Sql,
+  viewer: Viewer & Pick<CoachingActor, "userId">,
+  id: string,
+  { path, at, number, color }: { path: number; at: number } & Mark,
+) {
+  const grant = viewer.staff ? recordGrant(sql, viewer, id) : undefined;
+  const m = Math.floor(at * RATE + 0.5);
+  const row = grant?.numbers?.find(
+    (r) => r[0] === path && r[5] <= m && m <= r[6],
+  );
+  if (
+    !grant ||
+    !row ||
+    row[2] !== color ||
+    !Number.isInteger(number) ||
+    number < 0 ||
+    number > 99 ||
+    !among(grant.figures, number, color) ||
+    marked(grant.marks, number, color)
+  )
+    throw new InputError("That number can't be changed here.");
+  sql.exec(
+    `UPDATE hone_paths SET number=?,sure=100,corrected_by=?,corrected_at=?
+      WHERE team_id=? AND film=? AND path=? AND first=?`,
+    number,
+    viewer.userId,
+    viewer.now,
+    viewer.teamId,
+    filmOf(grant.prefix),
+    path,
+    row[5],
+  );
+}

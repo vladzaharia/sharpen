@@ -1,6 +1,7 @@
 import { sha256Hex } from "../../sha256";
 import { expectVideo, scoutVideos } from "./evidence";
 import type { Dispatch } from "./jobs";
+import { keysForRecord } from "./record/store";
 import {
   contextSeconds,
   manifestBytes,
@@ -23,7 +24,13 @@ import {
 import { archivePrefix } from "./replays";
 import { replayStillBytes, validStills } from "./stills";
 import type { ReviewedClip } from "./video-api";
-export type ReplayStored = { parts: number; mapped: boolean; master?: true };
+export type ReplayStored = {
+  parts: number;
+  mapped: boolean;
+  master?: true;
+  // The game's record lies beside it.
+  record?: true;
+};
 export type Transfer = ReplayStored & {
   version: string;
   next: number;
@@ -45,8 +52,13 @@ export async function delivery<T>(send: () => Promise<T>) {
 }
 export function ready(transfer?: Transfer): ReplayStored | undefined {
   if (!transfer?.published) return;
-  const { parts, mapped, master } = transfer;
-  return { parts, mapped, ...(master && { master }) };
+  const { parts, mapped, master, record } = transfer;
+  return {
+    parts,
+    mapped,
+    ...(master && { master }),
+    ...(record && { record }),
+  };
 }
 export function masterIndex(replay: ReplayManifest): ReplayManifest {
   return {
@@ -83,6 +95,8 @@ export function keysForReplay(prefix: string, entry?: ReplayStored): string[] {
   // A retained raw master must never keep a discarded map's sightings.
   if (entry.mapped && !entry.master && prefix.startsWith("replays/"))
     keys.push(`${prefix}sightings.json`, `${prefix}puck.json`);
+  // Without its head only the head can be named. The rest goes by the folder.
+  if (entry.record) keys.push(...keysForRecord(prefix));
   for (let i = 0; i < entry.parts; i++) {
     keys.push(`${prefix + i}.mp4`);
     if (entry.mapped) keys.push(`${prefix + i}.json`);
@@ -313,6 +327,10 @@ export async function transferParts(
         sightings = findSightings(data, span, conflicts);
         if (conflicts?.size) transfer.iceConflicts = [...conflicts];
       }
+      // No stored file holds a sweater number. The Workshop's table does.
+      for (const tick of data)
+        for (const spot of tick[4] ?? [])
+          if (spot.length === 15) spot[14] = null;
       await delivery(() =>
         bucket.put(
           prefix + name,
@@ -391,22 +409,15 @@ export async function transferParts(
         );
       }
     }
-    const path = `${prefix}sightings.json`;
-    // Valid tuples contain only bounded integers, brackets and commas.
+    // The session's own matching reads this list. It is stored in no file.
     const items = transfer.sightings;
-    const json =
-      items?.length && validSightings(items, index)
-        ? JSON.stringify(items)
-        : undefined;
-    if (json && json.length <= sightingBytes) {
-      await delivery(() =>
-        bucket.put(path, json, privateOptions("application/json")),
-      );
-      if (job.request.sessionId) transfer.ice = items;
-    } else {
-      // An eviction may have lost the acknowledgement of an earlier write.
-      await delivery(() => bucket.delete(path));
-    }
+    if (
+      job.request.sessionId &&
+      items?.length &&
+      validSightings(items, index) &&
+      JSON.stringify(items).length <= sightingBytes
+    )
+      transfer.ice = items;
   }
   await delivery(() =>
     bucket.put(

@@ -3,9 +3,6 @@ import {
   ArrowUpDown,
   CalendarClock,
   Compass,
-  History,
-  Inbox,
-  Link2,
   Map as MapIcon,
   Plus,
 } from "lucide-react";
@@ -26,32 +23,12 @@ import type { SharpeningReservation, SharpeningSession } from "../api";
 import { ACTION, inAction, iso } from "../next/parts";
 import { useNeedsSignal } from "../next/signal";
 import { timeParts } from "../next/words";
-import { clock, clubSearch, dayNumber, weekday, weekdayLong } from "../shared";
-import { suggestions } from "../skate-log";
+import { clock, clubSearch, dateShort, weekdayLong } from "../shared";
 import { hollowWords } from "./blade";
 import { firstSlot, nextOpening, sessionName, useSkates } from "./context";
 import { Elsewhere } from "./deck-parts";
 import { Laps } from "./laps";
-import { requestable } from "./request";
 
-function LogSkate() {
-  const { log, open } = useSkates();
-  if (!log.log) return null;
-  return (
-    <Action sign={<Plus aria-hidden />} onClick={() => open({ is: "skate" })}>
-      Log a skate
-    </Action>
-  );
-}
-function OpenLog() {
-  const { log, open } = useSkates();
-  if (!log.log?.entries.length) return null;
-  return (
-    <Action sign={<History aria-hidden />} onClick={() => open({ is: "log" })}>
-      Skate log
-    </Action>
-  );
-}
 function FindIce() {
   const { guild } = useWorkspace();
   return (
@@ -64,17 +41,6 @@ function FindIce() {
     </Link>
   );
 }
-function RequestHollow() {
-  const skates = useSkates();
-  const { go } = skates;
-  if (!requestable(skates).length) return null;
-  return (
-    <Action sign={<Inbox aria-hidden />} onClick={() => go({ is: "request" })}>
-      Request hollow
-    </Action>
-  );
-}
-
 /** What the session comes before, or what it is called. */
 function titled(session: SharpeningSession, zone: string) {
   if (session.game) return `, before ${sessionName(session, zone)}`;
@@ -87,19 +53,13 @@ function Ticket({ slot }: { slot: SharpeningReservation }) {
   const { zone } = useSkates();
   return (
     <div className="stride-skates__ticket">
-      {slot.at === null ? (
-        <p>
-          <b>{weekdayLong(slot.startsAt, zone)}</b>
-        </p>
-      ) : (
+      {slot.at !== null && (
         <Clock {...timeParts(slot.at, zone)} dateTime={iso(slot.at)} />
       )}
       <p>
-        <b>Slot {slot.slot}</b>
+        <b>{dateShort(slot.at ?? slot.startsAt, zone)}</b>
         <span>
-          {weekday(slot.at ?? slot.startsAt, zone)}{" "}
-          {dayNumber(slot.at ?? slot.startsAt, zone)},{" "}
-          {hollowWords(slot.hollow)}
+          Slot {slot.slot}, {hollowWords(slot.hollow)}
         </span>
         {slot.change && <span>Hollow change, sharpened last</span>}
         {slot.at !== null && <Elsewhere at={slot.at} zone={zone} />}
@@ -127,7 +87,7 @@ function DropOff({ rink, big }: { rink?: string; big?: boolean }) {
 }
 
 function Booked({ slot }: { slot: SharpeningReservation }) {
-  const { go, cancel, log, open } = useSkates();
+  const { go, cancel } = useSkates();
   const changing = useNeedsSignal("Changing a slot needs a signal");
   const cancelling = useNeedsSignal("Cancelling needs a signal");
   const shut = !slot.canChange && !slot.canCancel;
@@ -145,7 +105,7 @@ function Booked({ slot }: { slot: SharpeningReservation }) {
           }
           onClick={() => go({ is: "change", sessionId: slot.sessionId, slot })}
         >
-          Change
+          Change hollow
         </Button>
       )}
       {slot.canCancel && (
@@ -160,22 +120,11 @@ function Booked({ slot }: { slot: SharpeningReservation }) {
       )}
       {shut && <Climb>Changes closed</Climb>}
       {shut && slot.rink && <DropOff rink={slot.rink} big />}
-      {shut && !slot.rink && log.log && (
-        <Button
-          variant="primary"
-          size="big"
-          className="is-alone"
-          onClick={() => open({ is: "skate" })}
-        >
-          Log a skate
-        </Button>
+      {!shut && slot.rink && (
+        <Actions className="is-wide">
+          <DropOff rink={slot.rink} />
+        </Actions>
       )}
-      <Actions className="is-wide">
-        {(!shut || slot.rink) && <LogSkate />}
-        <OpenLog />
-        {!shut && <DropOff rink={slot.rink} />}
-        <RequestHollow />
-      </Actions>
     </div>
   );
 }
@@ -201,9 +150,6 @@ export function HomeDeck() {
           Register
         </Link>
         <Actions>
-          <LogSkate />
-          <OpenLog />
-          <RequestHollow />
           <FindIce />
         </Actions>
       </div>
@@ -216,10 +162,7 @@ export function HomeDeck() {
   if (opening) {
     const known = HOLLOW_CATALOG.some(({ id }) => id === want);
     const first = firstSlot(opening, skates);
-    const cuts =
-      log.log && skates.pairId
-        ? suggestions(log.log, data, skates.pairId).cuts
-        : [];
+    const others = sessions.length > 1 && first;
     return (
       <div className="stride-skates__deck is-home">
         <Laps />
@@ -236,37 +179,28 @@ export function HomeDeck() {
         >
           {first ? `Reserve ${clock(first, zone)}` : "Reserve a slot"}
         </Button>
-        <Actions>
-          {sessions.length > 1 && first && (
-            <Action
-              sign={<CalendarClock aria-hidden />}
-              onClick={() => go({ is: "reserve", sessionId: opening.id })}
-            >
-              Other times
-            </Action>
-          )}
-          {known ? (
-            <Action
-              sign={<ArrowUpDown aria-hidden />}
-              onClick={() =>
-                go({ is: "change", sessionId: opening.id, slot: null })
-              }
-            >
-              Hollow
-            </Action>
-          ) : (
-            cuts.length > 0 && (
+        {(others || known) && (
+          <Actions>
+            {others && (
               <Action
-                sign={<Link2 aria-hidden />}
-                onClick={() => open({ is: "link" })}
+                sign={<CalendarClock aria-hidden />}
+                onClick={() => go({ is: "reserve", sessionId: opening.id })}
               >
-                Link sharpening
+                Other times
               </Action>
-            )
-          )}
-          <LogSkate />
-          <OpenLog />
-        </Actions>
+            )}
+            {known && (
+              <Action
+                sign={<ArrowUpDown aria-hidden />}
+                onClick={() =>
+                  go({ is: "change", sessionId: opening.id, slot: null })
+                }
+              >
+                Hollow
+              </Action>
+            )}
+          </Actions>
+        )}
       </div>
     );
   }
@@ -280,25 +214,23 @@ export function HomeDeck() {
       {!noPair && (
         <Climb>
           {later?.opensAt
-            ? `More slots ${weekday(later.opensAt, zone)} ${clock(later.opensAt, zone)}`
+            ? `More slots ${dateShort(later.opensAt, zone)}, ${clock(later.opensAt, zone)}`
             : skates.available.length
               ? "No sessions open"
               : "No hollows available"}
         </Climb>
       )}
-      {log.log && (
+      {noPair && (
         <Button
           variant="primary"
           size="big"
           wide
-          onClick={() => open(noPair ? { is: "pair" } : { is: "skate" })}
+          onClick={() => open({ is: "pair" })}
         >
-          {noPair ? "Add pair" : "Log a skate"}
+          <Plus aria-hidden /> Add pair
         </Button>
       )}
       <Actions>
-        <RequestHollow />
-        <OpenLog />
         <FindIce />
       </Actions>
     </div>

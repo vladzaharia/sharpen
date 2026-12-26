@@ -1,16 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useLocation, useSearch } from "@tanstack/react-router";
+import { useLocation, useSearch } from "@tanstack/react-router";
 import { TRAINING } from "../../../src/copy";
 import { levelOf, trainingName } from "../../../src/shell/level";
 import { playerPaths } from "../../routes";
 import { Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { useWorkspace } from "../../workspace";
 import { Hone } from "../hone";
-import { Standing, Unread } from "../hone/hub/states";
+import { Unread } from "../hone/hub/states";
 import { meQuery } from "./api";
 import { PlayerPage } from "./app";
 import { preferredTeam } from "./preferred-team";
+import { TrainingNone } from "./training-none";
 
 export function HonePage() {
   const { guild } = useWorkspace();
@@ -44,7 +45,7 @@ export function HonePage() {
     >
       {!here ? null : identity.error || stuck ? (
         <Unread
-          error={identity.error ?? new Error("Training unavailable offline.")}
+          error={identity.error ?? new Error("No signal")}
           name={title}
           retry={() => void identity.refetch()}
         />
@@ -60,28 +61,7 @@ export function HonePage() {
           logo={active.logo}
         />
       ) : (
-        <Standing lines={["No team", "selected"]}>
-          {teams.length ? (
-            teams.map((team, i) => (
-              <Link
-                key={team.id}
-                className={`button button--big ${i ? "button--secondary" : "button--primary"}`}
-                to={playerPaths.hone}
-                search={scopedSearch(search, guild, { team: team.id })}
-              >
-                {team.name}
-              </Link>
-            ))
-          ) : (
-            <Link
-              to={playerPaths.me}
-              search={scopedSearch(search, guild)}
-              className="button button--big button--primary"
-            >
-              My profile
-            </Link>
-          )}
-        </Standing>
+        <TrainingNone me={identity.data} name={title} />
       )}
     </PlayerPage>
   );

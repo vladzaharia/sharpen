@@ -32,13 +32,7 @@ export function AnnouncementText({
         )}
         <time dateTime={new Date(updatedAt * 1000).toISOString()}>
           {!today && `${dayLabel(updatedAt, Date.now() / 1000, timeZone)} · `}
-          {
-            calendarTime({
-              startsAt: updatedAt,
-              timeZone,
-              deviceZone: timeZone,
-            }).local
-          }
+          {calendarTime({ startsAt: updatedAt, timeZone }).local}
         </time>
       </small>
     </div>

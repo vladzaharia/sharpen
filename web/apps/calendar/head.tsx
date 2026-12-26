@@ -8,13 +8,8 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
-import {
-  Button,
-  Field,
-  Form,
-  IconButton,
-  Sheet,
-} from "../../../packages/ui/src";
+import { Button, Field, Form, IconButton } from "../../../packages/ui/src";
+import { Task } from "../../shell/side";
 import type { CalendarRange, CalendarView } from "./model";
 import { calendarDate } from "./search";
 import { rangeWords } from "./words";
@@ -155,8 +150,9 @@ export function JumpToDate({
   const id = useId();
   const [value, setValue] = useState(day);
   return (
-    <Sheet
+    <Task
       title="Go to date"
+      paint="snow"
       onClose={close}
       footer={
         <Button type="submit" variant="primary" form={id}>
@@ -184,6 +180,6 @@ export function JumpToDate({
           />
         </Field>
       </Form>
-    </Sheet>
+    </Task>
   );
 }

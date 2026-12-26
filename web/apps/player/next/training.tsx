@@ -28,6 +28,7 @@ import {
   sessionJersey,
 } from "../../../../src/team/coaching/scrimmage-types";
 import { post } from "../../../client";
+import { placeWords } from "../../../rinks/short";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { useWorkspace } from "../../../workspace";
@@ -127,7 +128,9 @@ export function FilmBody({ film, turn }: { film: Film; turn: Turn }) {
     <>
       {/* The film part of web/apps/hone/film stands here: a still that plays the session. */}
       <Poster
-        lede={mine ? sessionJersey(session, mine.number) : session.rink}
+        lede={
+          mine ? sessionJersey(session, mine.number) : placeWords(session.rink)
+        }
         lines={[scoring(session).score]}
         cap={0.2}
       />

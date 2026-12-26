@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from record_made_up import map_spots
 from vision.record import form
 from vision.record.build import build
 from vision.record.carry import carry
@@ -82,8 +83,10 @@ def _draw(
         bottom = v + 0.021 * h + rng.normal(0, 1) * foot
         for i, at in enumerate(times):
             if not hidden(ident, float(at)):
-                spot = [ident, round(u[i]), round(bottom[i]), round(0.45 * h[i]), round(h[i])]
-                rows[i].append([*spot, None, None, 2, 0, 1, 0, 0])
+                wide, high = round(0.45 * h[i]), round(h[i])
+                corner = round(u[i]) - wide / 2, round(bottom[i]) - high
+                # Nobody's number is read on the map, and all wear color 7.
+                rows[i] += map_spots([[ident, *corner, wide, high, 0, 0, -1, 2, 7]])
     return [(float(at), spots) for at, spots in zip(times, rows)]
 
 
@@ -316,7 +319,7 @@ class FormTests(unittest.TestCase):
             reads = {1: [(12.345 + 0.2 * n, 97, 0.96) for n in range(9)]}
             head, numbers = build(index, folder, _rink(), of, {}, reads)
             out = folder / "record"
-            self.assertEqual(numbers, [(1, 97, 1, 5, 99, 123, 139)])
+            self.assertEqual(numbers, [(1, 97, 7, 5, 89, 123, 139)])
             # The single readings are for the shifts and stay out of the files.
             for file in out.rglob("*.gz"):
                 self.assertNotIn(b"12.345", gzip.decompress(file.read_bytes()))

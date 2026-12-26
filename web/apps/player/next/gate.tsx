@@ -12,6 +12,7 @@ export function Gate({ game, place }: { game: PlayerGameRow; place: number }) {
   return (
     <div
       className="stride-next__gate"
+      data-ice=""
       style={rinkInks}
       role="img"
       aria-label={`You are ${ordinal(place)} at the gate`}

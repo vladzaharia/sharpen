@@ -96,7 +96,7 @@ export function RulebookLink({
 }
 
 /** Rebuild an in-app destination from a known route, never a return URL.
- * Direct phone search and shared links open under the selected team's Settings. */
+ * Opened from the menu, a search or a shared link, it has none. */
 export function useRulebookBack(
   active: boolean,
   team?: string,
@@ -113,9 +113,9 @@ export function useRulebookBack(
       if (location.pathname === from.path) returning = location.href;
     };
   }, [from]);
-  if (!active) return;
+  if (!from) return;
   const scope = scopedSearch(current, guild, team ? { team } : {});
-  if (from?.game && from.gameId)
+  if (from.game && from.gameId)
     return {
       to: playerPaths.game,
       params: { gameId: from.gameId },

@@ -620,7 +620,13 @@
     display: grid;
     align-content: space-between;
     justify-items: start;
-    block-size: 60px;
+    /* Six weeks and a line under them fill the first look. */
+    block-size: clamp(
+      60px,
+      (var(--screen, 100dvh) - var(--nav, 0px) - 380px) /
+      6,
+      92px
+    );
     min-inline-size: 0;
     margin: 0;
     padding: 7px 6px 6px 7px;
@@ -641,11 +647,8 @@
     background: var(--block);
     color: var(--ink);
   }
-  .calendar-schedule__month-day[data-outside]:not([data-plan]) {
-    background: none;
-  }
-  .calendar-schedule__month-day[data-outside][data-plan] {
-    opacity: 0.7;
+  .calendar-schedule__month-day[aria-current]:not([data-plan]) {
+    color: var(--accent);
   }
   .calendar-schedule__month-day::after {
     content: "";
@@ -671,10 +674,6 @@
   .calendar-schedule__month-day[aria-pressed="true"] > span:first-child {
     scale: 1.14;
   }
-  .calendar-schedule__month-day[aria-pressed="true"]:not([data-plan]) {
-    background: var(--snow);
-    color: var(--ground);
-  }
   .calendar-schedule__month-sign {
     justify-self: end;
     display: grid;
@@ -696,8 +695,7 @@
   .calendar-schedule__month-more > i {
     inline-size: 9px;
     block-size: 5px;
-    background: var(--block, currentColor);
-    outline: 1.5px solid var(--ground);
+    background: currentColor;
     transform: skewX(var(--slant));
   }
   .calendar-schedule__month[data-small] {
@@ -893,5 +891,20 @@
   }
   .calendar-schedule[data-folded] .calendar-week-board__fold {
     display: grid;
+  }
+
+  /* The bench stands on the page's foot, however tall the page is. */
+  .calendar-schedule__days:has(.calendar-bench) .ui-stack,
+  .calendar-schedule__days:has(.calendar-bench) [data-form="open"] {
+    flex-grow: 1;
+  }
+  /* On a phone the ways on share one line, so that the bench is in the first look. */
+  @media (max-width: 68.74em) {
+    @container (min-width: 21rem) {
+      .calendar-schedule__days:has(.calendar-bench) .ui-foot {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+      }
+    }
   }
 }

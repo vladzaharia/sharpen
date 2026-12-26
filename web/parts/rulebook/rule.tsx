@@ -108,6 +108,10 @@ function Words({
   }, [key]);
   const book = data.groups.find((one) => one.id === rule.rule_set_id);
   const number = numberOf(rule, data.facts?.claims);
+  // The link beside it says the page.
+  const cited = rule.page
+    ? rule.citation?.replace(/,?\s*(p\.|page)\s*\d+$/i, "")
+    : rule.citation;
   return (
     <div
       className="parts-rulebook__rule"
@@ -141,7 +145,7 @@ function Words({
       )}
       <div className="parts-rulebook__foot">
         <p>
-          {[book?.title, rule.citation].filter(Boolean).join(", ")}
+          {[book?.title, cited].filter(Boolean).join(", ")}
           {rule.edited && ` (${RULES_EDITED.toLowerCase()})`}
         </p>
         <div>

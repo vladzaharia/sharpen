@@ -633,13 +633,13 @@ describe("claim", () => {
     };
     expect(won.type).toBe(4);
     expect(won.data.flags & 64).toBe(64);
-    expect(text(won)).toContain(`tm:game:${g}:answers`);
+    expect(text(won)).toContain(`tm:game:${g}:part`);
     expect((await alerts())[0]?.claimed_by).toBe("kim");
     const second = (await press(raj, [role, alternateRole], ref)) as {
       type: number;
     };
     expect(second.type).toBe(4);
-    expect(text(second)).toContain(`tm:game:${g}:answers`);
+    expect(text(second)).toContain(`tm:game:${g}:part`);
     expect((await alerts())[0]?.claimed_by).toBe("raj");
     const refused = await press(pat, [role], ref);
     expect(text(refused)).toContain("Captains and Alternates only");

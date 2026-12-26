@@ -68,6 +68,15 @@ export interface Interaction {
       roles?: Record<string, { id: string; managed?: boolean }>;
       users?: Record<string, NonNullable<Interaction["user"]>>;
       members?: Record<string, { nick?: string | null; roles: string[] }>;
+      /** The message a message long-press entry was opened on. */
+      messages?: Record<
+        string,
+        {
+          content?: string;
+          author?: NonNullable<Interaction["user"]>;
+          timestamp?: string;
+        }
+      >;
     };
   };
 }

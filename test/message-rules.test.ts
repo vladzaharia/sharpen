@@ -105,12 +105,11 @@ describe("message rules", () => {
     );
   });
   it("gives the lineup emojis one meaning each", () => {
-    for (const id of [
-      "tm:game:g:lineup",
-      "tm:game:g:publish",
-      "tm:game:g:update",
-    ])
+    for (const id of ["tm:game:g:lineup", "tm:game:g:update"])
       expect(actionEmoji(id)).toBeUndefined();
+    // Both send the lineup out.
+    for (const id of ["tm:game:g:publish", "tm:game:g:publish-anyway"])
+      expect(actionEmoji(id)).toBe("lineup_published");
   });
   it("keeps the team emoji out of titles, and emojis in titles to a status", () => {
     const team = textEmoji("team");

@@ -56,7 +56,7 @@ import { levelOf } from "../../../src/shell/level";
 import type { IceSession } from "../../../src/team/coaching/ice-api";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { clubCrest } from "../../brand";
-import { ApiError, get, workspaceKey } from "../../client";
+import { ApiError, get, isRefusal, workspaceKey } from "../../client";
 import { useSignal } from "../../offline/signal";
 import { useLayer } from "../../shell/layers";
 import { Place } from "../../shell/place";
@@ -658,7 +658,7 @@ function Takes({
     <>
       {film?.plus && ice.isError && on ? (
         <Group name="Video analysis">
-          <Failure error={ice.error} retry={() => void ice.refetch()} />
+          <Failure what="video analysis" retry={() => void ice.refetch()} />
         </Group>
       ) : takes.length ? (
         <Group
@@ -847,7 +847,11 @@ function Month({
         <div className="hone-credits__turn">
           {/* With no signal the strip says so: what was read stays. */}
           {query.isError && on ? (
-            <Failure error={query.error} retry={() => void query.refetch()} />
+            <Failure
+              error={query.error}
+              what={isRefusal(query.error) ? undefined : "credits"}
+              retry={() => void query.refetch()}
+            />
           ) : !first ? (
             on && <Pending />
           ) : entries.length === 0 ? (
@@ -1004,26 +1008,26 @@ export function Credits({
           )}
         </div>
         {on && query.isError && statement && (
-          <p className="hone-credits__lost" role="alert">
-            <TriangleAlert aria-hidden="true" />
-            <span>Last updated {clock(query.dataUpdatedAt / 1000)}</span>
-            <button
-              type="button"
-              disabled={query.isFetching}
-              onClick={() =>
+          <div className="hone-credits__lost">
+            <Failure
+              what="credits"
+              since={clock(query.dataUpdatedAt / 1000)}
+              retry={() =>
                 void query.refetch().then(({ isSuccess }) => {
                   if (isSuccess) toast("Credits updated");
                 })
               }
-            >
-              Try again
-            </button>
-          </p>
+            />
+          </div>
         )}
         <Page wide>
           {!statement || !costs ? (
             query.isError ? (
-              <Failure error={query.error} retry={() => void query.refetch()} />
+              <Failure
+                error={query.error}
+                what={isRefusal(query.error) ? undefined : "credits"}
+                retry={() => void query.refetch()}
+              />
             ) : (
               <Pending />
             )

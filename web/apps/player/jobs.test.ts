@@ -87,7 +87,12 @@ describe("what comes up in Next", () => {
   });
 
   it("keeps a game that the person plays as a sub", () => {
-    const guest = { state: "accepted", seat: "skater", position: "D" } as const;
+    const guest = {
+      state: "accepted",
+      askId: "ask-1",
+      seat: "skater",
+      position: "D",
+    } as const;
     expect(kinds({ stream: [row("game", game("sub", { guest }))] })).toEqual([
       "game",
     ]);

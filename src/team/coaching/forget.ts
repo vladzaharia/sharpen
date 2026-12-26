@@ -1,12 +1,19 @@
 import { refreshHone } from "../hone";
-import { filmFolder, forgottenIn, withoutForgotten } from "./forgotten";
+import {
+  forgottenIn,
+  type Mark,
+  markForgotten,
+  recordingFolder,
+  sweatersOf,
+  withoutForgotten,
+} from "./forgotten";
 import { assignedNumbers } from "./identity";
+import { releasedBy, replaceReleased } from "./people";
 import { leaveSkates } from "./practice";
+import { closeForgotten } from "./record/numbers";
 import { printKey } from "./replay-print";
-import { historyPrefix } from "./replays";
 import { forgetRuns } from "./run-evidence";
-import type { ScrimmageReport } from "./scrimmage-types";
-import { hasRecording } from "./storage";
+import { hasRecording, recording } from "./storage";
 import type { ControlSample } from "./video-api";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -67,6 +74,7 @@ const ACTED: [table: string, column: string, where: string][] = [
     "actor_id",
     `actor_id ${ACCOUNTS} AND subject IN ${FILM_SUBJECTS}`,
   ],
+  ["hone_paths", "corrected_by", `corrected_by ${ACCOUNTS}`],
 ];
 const LINKED = {
   hone_numbers: `person_id ${THEIRS}`,
@@ -79,6 +87,7 @@ const NAMED: [table: string, where: string][] = [
   ...OWN,
   ...ACTED.map(([table, , where]): [string, string] => [table, where]),
   ...Object.entries(LINKED),
+  ["hone_jobs", releasedBy(THEIRS)],
   // Cleared by `leaveSkates`.
   ["hone_skaters", `person_id ${THEIRS}`],
   [
@@ -98,6 +107,23 @@ const NAMED: [table: string, where: string][] = [
       WHERE value->>'$.table' LIKE 'hone%' OR value->>'$.table' IN ('game_film','clip_sends'))`,
   ],
 ];
+
+/** What an operator reads for each of those tables. A table with no word here counts as history. */
+export type FilmKind = "clips" | "sent" | "links" | "practice" | "history";
+const KINDS: Record<string, FilmKind> = {
+  hone_numbers: "links",
+  hone_film_sides: "links",
+  game_film: "links",
+  hone_scrimmage_links: "links",
+  hone_scrimmage_roster: "links",
+  hone_uploads: "links",
+  clip_sends: "sent",
+  hone_practice: "practice",
+  hone_focus: "practice",
+  hone_skates: "practice",
+  hone_skaters: "practice",
+};
+const ORDER: FilmKind[] = ["clips", "sent", "links", "practice", "history"];
 
 const tablesOf = (sql: Sql) =>
   new Set(
@@ -120,6 +146,35 @@ export function inFilm(sql: Sql, personId: string) {
         .exec(`SELECT 1 FROM ${table} WHERE ${where} LIMIT 1`, people)
         .toArray().length > 0,
   );
+}
+
+/** How much `forgetFilm` would clear, by kind, from the list `inFilm` asks and the clips that go with them. */
+export function filmCounts(sql: Sql, personId: string) {
+  const people = JSON.stringify(samePerson(sql, personId));
+  const tables = tablesOf(sql);
+  const wheres = new Map<string, string[]>();
+  for (const [table, where] of NAMED)
+    if (tables.has(table))
+      wheres.set(table, [...(wheres.get(table) ?? []), `(${where})`]);
+  const found = new Map<FilmKind, number>();
+  const add = (kind: FilmKind, count: number) =>
+    found.set(kind, (found.get(kind) ?? 0) + count);
+  // One row once, however many ways it names them.
+  for (const [table, any] of wheres)
+    add(
+      KINDS[table] ?? "history",
+      sql
+        .exec<{ n: number }>(
+          `SELECT count(*) n FROM ${table} WHERE ${any.join(" OR ")}`,
+          people,
+        )
+        .one().n,
+    );
+  if (tables.has("hone_numbers")) add("clips", onlyTheirs(sql, people).length);
+  return ORDER.flatMap((kind) => {
+    const count = found.get(kind);
+    return count ? [{ kind, count }] : [];
+  });
 }
 
 /**
@@ -195,6 +250,7 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
     people,
   );
   if (film) {
+    sql.exec(replaceReleased(THEIRS), people);
     sql.exec(`DELETE FROM hone_numbers WHERE ${LINKED.hone_numbers}`, people);
     // Without their records a teammate's unclear link can look settled. It stays hidden until staff settle it.
     const still = new Set(unclearLinks(sql).map((n) => `${n.job}/${n.key}`));
@@ -221,76 +277,57 @@ const unclearLinks = (sql: Sql) =>
 
 /**
  * Leaves a mark in every film they had a number in, without saying whose it was, and clears that sweater from what was
- * read there. Everything read from the film later asks for the marks. Returns the teams. It runs before the links go.
+ * read there, in every review of the same game. Everything read from the film later asks for the marks. Returns the
+ * teams. It runs before the links go.
  */
 function markFilms(sql: Sql, people: string, now: number) {
-  const sweaters = [
-    ...sql
-      .exec<{ team_id: string; source: string; number: number; color: number }>(
-        `SELECT j.team_id,'game-'||n.job source,n.number,n.color FROM hone_numbers n
-          JOIN hone_jobs j ON j.id=n.job WHERE n.person_id ${THEIRS}`,
-        people,
+  const sweaters = sweatersOf(sql, people);
+  for (const sweater of sweaters) markForgotten(sql, sweater, now);
+  const teams = new Set(sweaters.map((s) => s.team_id));
+  for (const team of teams) {
+    for (const { id, film } of sql
+      .exec<{ id: number; film: string }>(
+        "SELECT id,source film FROM hone_studies WHERE team_id=? AND source LIKE 'game-%'",
+        team,
       )
-      .toArray()
-      .map((s) => ({ ...s, film: s.source })),
-    ...sql
-      .exec<{
-        team_id: string;
-        source: string;
-        number: number;
-        color: number;
-        report: string;
-      }>(
-        `SELECT s.team_id,'scrimmage-'||s.local_date source,n.number,coalesce(c.color,0) color,s.report
-          FROM hone_scrimmages s JOIN (
-            SELECT team_id,local_date,number FROM hone_scrimmage_links WHERE person_id ${THEIRS}
-            UNION SELECT r.team_id,r.local_date,r.number FROM hone_scrimmage_roster r JOIN player_league_links k
-              ON r.slot->>0=k.provider AND r.slot->>1=k.league_ref AND r.slot->>4=k.player_ref WHERE k.person_id ${THEIRS}
-          ) n USING(team_id,local_date) LEFT JOIN hone_scrimmage_colors c USING(team_id,local_date,number)
-          WHERE ${hasRecording("s")}`,
-        people,
+      .toArray())
+      clearStudy(sql, id, forgottenIn(sql, team, film));
+    for (const { id, report } of sql
+      .exec<{ id: number; report: string }>(
+        `SELECT d.id,${recording("s")} report FROM hone_studies d JOIN hone_scrimmages s
+          ON s.team_id=d.team_id AND d.source='scrimmage-'||s.local_date WHERE d.team_id=? AND ${hasRecording("s")}`,
+        team,
       )
-      .toArray()
-      .map(({ report, ...s }) => ({
-        ...s,
-        // The folder's own name does not depend on the server.
-        film: filmFolder(
-          historyPrefix("", s.team_id, JSON.parse(report) as ScrimmageReport),
-        ),
-      })),
-  ];
-  for (const { team_id, film, number, color } of sweaters)
-    sql.exec(
-      "INSERT OR IGNORE INTO hone_forgotten(team_id,film,number,color,at) VALUES (?,?,?,?,?)",
-      team_id,
-      film,
-      number,
-      color,
-      now,
-    );
-  for (const { team_id, source, film } of sweaters)
-    for (const { id, ...study } of sql
+      .toArray())
+      clearStudy(
+        sql,
+        id,
+        forgottenIn(sql, team, recordingFolder(team, report)),
+      );
+    closeForgotten(sql, team);
+  }
+  return teams;
+}
+
+function clearStudy(sql: Sql, id: number, marks: Mark[]) {
+  if (!marks.length) return;
+  const kept = withoutForgotten(
+    marks,
+    sql
       .exec<{
-        id: number;
         motion: string | null;
         lessons: string | null;
         progress: string | null;
-      }>(
-        "SELECT id,motion,lessons,progress FROM hone_studies WHERE team_id=? AND source=?",
-        team_id,
-        source,
-      )
-      .toArray()) {
-      const kept = withoutForgotten(forgottenIn(sql, team_id, film), study);
-      sql.exec(
-        "UPDATE hone_studies SET motion=?,lessons=?,progress=? WHERE id=?",
-        kept.motion,
-        kept.lessons,
-        kept.progress,
-        id,
-      );
-    }
-  return new Set(sweaters.map((s) => s.team_id));
+      }>("SELECT motion,lessons,progress FROM hone_studies WHERE id=?", id)
+      .one(),
+  );
+  sql.exec(
+    "UPDATE hone_studies SET motion=?,lessons=?,progress=? WHERE id=?",
+    kept.motion,
+    kept.lessons,
+    kept.progress,
+    id,
+  );
 }
 
 type Clip = { id: string; job: string; source: string; team_id: string };

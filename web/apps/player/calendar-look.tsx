@@ -1,7 +1,6 @@
 import { Check, Clock3, Hand, Hourglass, ListOrdered, X } from "lucide-react";
 import { FORFEIT_MARK, waitlistLine } from "../../../src/copy";
-import { rinkGuideFor } from "../../../src/core/rink-guides";
-import { shortRink } from "../../rinks/short";
+import { placeWords } from "../../rinks/short";
 import type { DayLook, DayState } from "../calendar/model";
 import { Cone } from "../calendar/signs";
 import { asking, isUnderway, underway } from "../calendar/waits";
@@ -191,7 +190,7 @@ export function gameLook(game: PlayerGameRow, now: number): DayLook {
     score: ended?.digits
       ? { digits: ended.digits, word: ended.text }
       : undefined,
-    place: rink ? shortRink(rinkGuideFor(rink), rink) : undefined,
+    place: rink ? placeWords(rink) : undefined,
     end: told
       ? game.guest
         ? `vs ${opponentOf(game)}`

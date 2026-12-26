@@ -1,5 +1,5 @@
 import type { Paint } from "../../../../packages/ui/src/paint";
-import { NO_GOALIE, OPPONENT_FALLBACK } from "../../../../src/copy";
+import { OPPONENT_FALLBACK } from "../../../../src/copy";
 import { dayWord } from "../../../../src/core/game-clock";
 import type { Hero, PlayerGameRow } from "../api";
 import { clock, dayKey, myLineWords, plural, weekdayLong } from "../shared";
@@ -12,10 +12,11 @@ export function timeParts(seconds: number, zone: string) {
   return { time, suffix: suffix as "AM" | "PM" | undefined };
 }
 
-/** The day inside a sentence: "tonight", "Wednesday". */
+/** The day inside a sentence: "tonight", "Wednesday", then the date. */
 export function dayInWords(seconds: number, now: number, zone: string) {
   const word = dayWord(seconds, now, zone);
-  return /^To/.test(word) ? word.toLowerCase() : weekdayLong(seconds, zone);
+  if (/^To/.test(word)) return word.toLowerCase();
+  return /\d/.test(word) ? word : weekdayLong(seconds, zone);
 }
 
 /** "2 h 45 min", "12 min", "3 days". Rounded up, so it never says 0. */
@@ -40,20 +41,21 @@ export const isPractice = (game: PlayerGameRow) => game.kind === "practice";
 export const nameOf = (game: PlayerGameRow) =>
   isPractice(game) ? "Practice" : game.guest ? game.teamName : opponentOf(game);
 
-export function whoWords(counts: Hero["counts"], open = false) {
-  if (!counts) return null;
-  const { skaters, goalies } = counts;
-  return [
-    plural(skaters.in, "skater"),
-    goalies.in
-      ? plural(goalies.in, "goalie")
-      : open
-        ? NO_GOALIE.toLowerCase()
-        : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
+/** The question of a game that waits for me, and its day: the same words on
+ * Next and in Notices. */
+export function askWords(
+  game: PlayerGameRow,
+  now: number,
+  ask: "sub" | "moved" | "answer",
+) {
+  const day = dayWord(game.startsAt, now, game.timeZone);
+  const fact = `${day} ${clock(game.startsAt, game.timeZone)}`;
+  if (ask === "sub") return { name: "Can you sub?", fact };
+  if (ask === "moved") return { name: "New time, in or out?", fact };
+  return { name: `${nameOf(game)}, in or out?`, fact: day };
 }
+
+export { benchWords as whoWords } from "../game/who-words";
 
 /** Whether nobody stands in the net of a game that is still ahead. */
 export const openNet = ({ counts, lineup }: Hero) =>

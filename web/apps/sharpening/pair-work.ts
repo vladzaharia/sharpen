@@ -152,7 +152,10 @@ export function usePairWork({
     void work.profile.refetch();
   };
   const retry = { label: "Try again", run: reread };
-  const sent = write.isPending || saved;
+  // Set by the press itself: the write says that it runs a moment later.
+  const [pressed, setPressed] = useState(false);
+  const busy = pressed || write.isPending;
+  const sent = busy || saved;
   // A read that failed or waits for a signal says nothing of the hollows.
   const unread =
     !sent && (!!work.profile.error || (rereading && work.profile.isPaused));
@@ -228,6 +231,7 @@ export function usePairWork({
   ) {
     if (sending.current) return;
     sending.current = true;
+    setPressed(true);
     let tried: Attempt | undefined;
     try {
       const request = requestOf(tries?.get(player), outcome, name, input);
@@ -272,6 +276,7 @@ export function usePairWork({
         toast(`${name}, not saved`, "error", { scope: `pair-${player}` });
     } finally {
       sending.current = false;
+      setPressed(false);
     }
   }
   // A lost answer may follow a record that was made: the same request is sent, word for word.
@@ -358,7 +363,7 @@ export function usePairWork({
     trouble,
     saved,
     locked,
-    busy: write.isPending,
+    busy,
     record,
     saveHollows,
     draft,

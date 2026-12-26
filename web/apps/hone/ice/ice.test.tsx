@@ -244,6 +244,14 @@ describe("Open ice film", () => {
     expect(of(read)).toBe("Which one is you?");
     expect(rowState(ice)).toBeUndefined();
     expect(rowState({ ...ice, status: "failed" })).toBe("Failed");
+    const waiting = { status: "running", waiting: true } as const;
+    expect(of(waiting)).toBe("Waiting");
+    expect(rowState({ ...ice, ...waiting })).toBe("Waiting");
+    const partial = { ...replay, partial: true as const };
+    expect(rowState(partial)).toBe("Partly reviewed");
+    expect(of({ ...partial, prints: [], observations: 0 })).toBe(
+      "Partly reviewed",
+    );
     expect(rowState(replay)).toBe("Reviewed");
   });
   it("lifts my own and the reviewed sessions above the days, newest first", () => {
@@ -436,6 +444,37 @@ describe("Open ice film", () => {
       sent,
     );
     expect(publication([])).not.toBe(sent);
+  });
+
+  it("says once in the open session that only some of its plays were reviewed", () => {
+    const partial = { ...replay, partial: true as const };
+    const read = { patterns: [{ key: "touch" as const, hits: 5, seen: 8 }] };
+    const asked = { mine: undefined };
+    for (const event of [
+      { ...partial, prints: partial.prints?.map((p) => ({ ...p, ...asked })) },
+      { ...partial, ...read, prints: [] },
+      { ...partial, prints: [], observations: 0 },
+    ])
+      expect(markup(event).match(/Partly/g)).toHaveLength(1);
+    expect(markup(replay)).not.toContain("Partly");
+  });
+
+  it("says before the order that long film may not finish", () => {
+    const at = (minutes: number) =>
+      dialog({
+        event: { ...ice, endsAt: ice.startsAt + minutes * 60 },
+        preview: { ...preview, minutes },
+      });
+    expect(at(41)).toContain("Film this long may not finish.");
+    expect(at(40)).not.toContain("may not finish");
+  });
+
+  it("gives the limit in place of a price when a session is too long", () => {
+    const html = markup({ ...ice, long: true });
+    expect(html.match(/The limit is 65 minutes\./g)).toHaveLength(1);
+    expect(html).toMatch(/aria-label="Analyze session" disabled/);
+    expect(html).not.toMatch(/data-priced|Your credits/);
+    expect(markup(ice)).not.toContain("The limit is");
   });
 
   it("keeps the schedule in order and offers a review without Going", () => {

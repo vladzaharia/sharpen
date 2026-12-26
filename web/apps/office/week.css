@@ -103,7 +103,7 @@
     }
     .office-week__lanes-grid {
       --name: 9rem;
-      --days: minmax(0, 2.2fr) repeat(6, minmax(0, 1fr));
+      --days: minmax(0, 1.4fr) repeat(6, minmax(0, 1fr));
       position: relative;
       display: grid;
       grid-template-columns: var(--name) var(--days);

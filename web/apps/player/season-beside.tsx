@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, IceSkate, Route, Settings } from "lucide-react";
+import { ChevronRight, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Button,
@@ -8,19 +8,14 @@ import {
   ListRow,
   RowList,
 } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import { ASK_FOR_ACCESS, ROLE_REQUESTED } from "../../../src/copy";
-import { moduleOn } from "../../../src/core/module-registry";
-import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { clubCrest } from "../../brand";
 import { keptOf, type SeasonGame } from "../../parts/season/log";
-import { NextRow, positionWords } from "../../parts/season/person";
+import { positionWords } from "../../parts/season/person";
 import { playerPaths } from "../../routes";
 import { SideLink } from "../../shell/area";
-import { RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
-import { MySignInMethods } from "../home/sign-in";
-import { HoneLink } from "../hone/entry";
-import { HoneMark } from "../hone/mark";
 import type { PlayerMe, Read } from "./api";
 import { Claims } from "./claim";
 import { useNeedsSignal } from "./next/signal";
@@ -137,74 +132,6 @@ function Teams({ person }: { person: PlayerMe }) {
   );
 }
 
-function skatesRow(person: PlayerMe) {
-  const { preferred, current } = person.skates ?? {};
-  const label = current ?? preferred;
-  const id = person.registration.hollows.find(
-    (entry) => entry.label === label,
-  )?.id;
-  const ring = HOLLOW_CATALOG.find((hollow) => hollow.id === id);
-  const meta = !label
-    ? undefined
-    : current && current === preferred
-      ? `${current} on skates and preferred`
-      : [
-          current && `${current} on skates`,
-          preferred && `${preferred} preferred`,
-        ]
-          .filter(Boolean)
-          .join(", ");
-  return { ring, meta };
-}
-
-function More({ person }: { person: PlayerMe }) {
-  const scope = useWorkspace();
-  const search = clubSearch(scope.guild);
-  const skates = skatesRow(person);
-  return (
-    <Group name="More">
-      <RowList label="More" cells={ROW}>
-        {person.teams.map((team) => (
-          <ListRow
-            key={team.id}
-            item={team.id}
-            lead={
-              team.hone === "plus" ? <HoneMark plus /> : <Route aria-hidden />
-            }
-            open={
-              <HoneLink team={team.id} section="hub">
-                {null}
-              </HoneLink>
-            }
-            name={team.hone === "plus" ? "Personal coaching" : "Training"}
-            meta={person.teams.length > 1 ? team.name : undefined}
-          />
-        ))}
-        {moduleOn(scope, "sharpening") && (
-          <ListRow
-            lead={
-              skates.ring ? (
-                <RingImage ring={skates.ring} size={30} />
-              ) : (
-                <IceSkate aria-hidden />
-              )
-            }
-            open={<Link to={playerPaths.sharpening} search={search} />}
-            name={skates.meta ? "My skates" : "Sharpening"}
-            meta={skates.meta}
-          />
-        )}
-        <ListRow
-          tour={person.prefs ? "player-settings-link" : undefined}
-          lead={<Settings aria-hidden />}
-          open={<SideLink side="settings" data-tour="player-settings-link" />}
-          name="Settings"
-        />
-      </RowList>
-    </Group>
-  );
-}
-
 /** Everything of mine that is not a number of the season. */
 export function Beside({
   person,
@@ -224,26 +151,19 @@ export function Beside({
   return (
     <>
       <Suspended mine={suspension} person={person} />
-      {!plus && night}
-      {person.nextGame && (
-        <NextRow
-          mine
-          name="Next"
-          game={person.nextGame}
-          answer={person.nextGame.mine?.status}
-          serverClock={person.serverClock}
-        />
-      )}
-      {plus && night}
+      {night}
       <Claims person={person} />
       <Record person={person} onOpen={onRecord} />
       <Teams person={person} />
-      {person.personId && <More person={person} />}
       {children}
       {person.personId && (
-        <div className="stride-season__methods">
-          <MySignInMethods />
-        </div>
+        <SideLink
+          side="settings"
+          className={`${buttonClass({ variant: "quiet" })} stride-season__settings`}
+          data-tour="player-settings-link"
+        >
+          <Settings aria-hidden /> Settings
+        </SideLink>
       )}
     </>
   );

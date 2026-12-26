@@ -33,137 +33,119 @@
     color: var(--ground);
   }
 
-  /* A drill fills its piece of ice, and its name runs along the lower edge. */
-  .hone-plan .hone-plan__down {
-    margin-block-start: calc(var(--up) * -0.2 + 10px);
+  /* One row for every drill, straight on the field, and what is left of the
+     time as the last of them. */
+  .hone-plan__rows {
+    --rail: color-mix(in srgb, currentColor 28%, transparent);
+    margin-block-start: 16px;
   }
-  .hone-plan__down .hone-library__deep {
-    min-block-size: max(
-      calc(148px + var(--up)),
-      calc(var(--m) * var(--per) * 1.4 + 50px + var(--up))
-    );
+  .hone-plan__rows .ui-reorder__row,
+  .hone-plan__rows .ui-reorder__row:first-child {
+    gap: 0 4px;
+    border-block-start-color: var(--rail);
   }
-  .hone-plan__down.hone-plan__down
-    .hone-library__deep
-    .ui-reorder__item
-    > .hone-drills__still {
-    inset: 0 0 48px;
-    background: var(--ground);
-    inline-size: 100%;
+  .hone-plan__rows .ui-reorder__item {
+    padding-block: 0;
   }
-  .hone-plan__down.hone-plan__down
-    .hone-library__deep
-    .ui-reorder__item
-    > .hone-drills__still
-    > svg {
-    inset: calc(var(--up) * 0.5) 0;
-    inline-size: 100%;
-    block-size: calc(100% - var(--up));
-    overflow: visible;
-    transform: none;
+  /* The dots stand under the edge of the number above. */
+  .hone-plan__rows .ui-reorder__grip {
+    margin-inline-start: max(24px - var(--pad), -11px);
+    color: inherit;
   }
-  .hone-plan__foot {
-    position: relative;
-    z-index: 2;
+  .hone-plan__row {
     display: flex;
     align-items: center;
-    gap: 4px 12px;
-    box-sizing: border-box;
-    inline-size: 100%;
-    min-block-size: 52px;
-    margin: auto 0 calc(var(--up) - 1px);
-    padding: 2px calc(var(--pad-r) - 12px) 2px var(--pad);
-    background: var(--ground);
-    color: var(--snow);
-    pointer-events: none;
-    transform: skewY(var(--cut));
-    transform-origin: 100% 100%;
+    gap: 4px;
   }
-  .hone-plan__foot > * {
+  .hone-plan__row > button {
+    cursor: pointer;
+  }
+  .hone-plan__row > :last-child {
     flex: none;
+    color: inherit;
   }
-  .hone-plan__foot > b {
-    flex: 0 1 auto;
-    min-inline-size: 0;
-    font: 800 1.125rem / 1.05 var(--heading);
+  .hone-plan__row > .hone-library__row {
+    min-block-size: 84px;
+    gap: 12px;
+  }
+  /* Past the boards lies the page, as around the drill itself. */
+  .hone-plan__row .hone-library__small {
+    --ground: var(--block);
+  }
+  .hone-plan__row .hone-library__small {
+    --w: 96px;
+    block-size: 68px;
+  }
+  .hone-plan__row .hone-library__name b {
+    font-size: 1.1875rem;
     font-stretch: 80%;
   }
-  .hone-plan__foot > small {
-    color: var(--muted);
-    font: 600 0.875rem / 1.15 var(--body);
+  .hone-plan__rows small {
+    color: inherit;
   }
-  .hone-plan__foot[data-problem] > small {
-    flex: 0 1 auto;
-    color: var(--warning);
+  .hone-plan__row small[data-problem] {
+    font-weight: 700;
   }
-  .hone-plan__foot > em {
+  .hone-plan__rows em {
     margin-inline-start: auto;
     font: 900 2rem / 0.8 var(--heading);
     font-stretch: 64%;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .hone-plan__foot > em small {
-    font: 700 0.875rem / 1 var(--body);
-  }
-  .hone-plan__foot > button {
-    pointer-events: auto;
-    color: inherit;
-  }
-  .hone-plan__foot > b:last-of-type:nth-last-child(2) {
-    margin-inline-end: auto;
-  }
-
-  /* A piece of ice is a row of the plan: its handle lies on its corner. */
-  .hone-plan__down .ui-reorder__row.hone-library__deep {
+  .hone-plan__free {
     display: flex;
-    gap: 0;
-    border: 0;
-    border-radius: 0;
-  }
-  .hone-plan__down .ui-reorder__row > .ui-reorder__item {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    align-self: stretch;
+    align-items: center;
+    gap: 10px;
     inline-size: 100%;
-  }
-  .hone-plan__down .ui-reorder__row > .ui-reorder__item > button {
-    position: absolute;
-    z-index: 1;
-    inset: 0;
-    inline-size: 100%;
+    min-block-size: 72px;
+    /* The minutes stand under those of the drills, beside their menus. */
+    padding: 0 48px 0 0;
     border: 0;
+    border-block-start: 1px solid var(--rail);
     background: none;
-    outline-offset: -9px;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+    outline-offset: -3px;
   }
-  /* Said twice, so it beats the full-bleed button of a piece of ice. */
-  .hone-plan__down.hone-plan__down .ui-reorder__row > .ui-reorder__grip {
-    position: absolute;
-    z-index: 3;
-    inset: var(--up) auto auto var(--pad);
+  .hone-plan__free > svg {
+    flex: none;
     inline-size: 44px;
-    block-size: 44px;
-    clip-path: none;
-    margin: 0;
-    background: var(--ground);
-    color: var(--snow);
+    margin-inline-start: max(24px - var(--pad), -11px);
   }
-
-  /* What is left of the time stands open. */
-  .hone-plan__free.hone-plan__free {
-    min-block-size: max(
-      calc(64px + var(--up)),
-      calc(var(--m) * var(--per) + var(--up))
-    );
-    --open: color-mix(in srgb, var(--ground) 22%, transparent);
-    background: var(--open);
+  .hone-plan__free > b {
+    font: 800 1.1875rem / 1.05 var(--heading);
+    font-stretch: 84%;
   }
-  .hone-plan__free > .hone-plan__foot {
-    padding-inline-end: var(--pad-r);
-  }
-  .hone-plan__free > button:hover ~ .hone-plan__foot b {
+  .hone-plan__free:hover > b {
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  .hone-plan__free:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  @media (min-width: 48em) {
+    .hone-plan__row > .hone-library__row {
+      min-block-size: 96px;
+      gap: 18px;
+    }
+    .hone-plan__rows .ui-reorder__row,
+    .hone-plan__rows .ui-reorder__row:first-child {
+      column-gap: 14px;
+    }
+    .hone-plan__row .hone-library__small {
+      --w: 124px;
+      block-size: 80px;
+    }
+    .hone-plan__row .hone-library__name b,
+    .hone-plan__free > b {
+      font-size: 1.375rem;
+    }
+    .hone-plan__rows em {
+      font-size: 2.5rem;
+    }
   }
   .hone-plan .hone-library__foot[data-two] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -178,6 +160,14 @@
   }
   .hone-plan__begin > .button {
     inline-size: 100%;
+  }
+  .hone-plan__begin[data-waits] {
+    visibility: hidden;
+  }
+  .hone-plan__begin:is(ul) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    padding: 0;
+    list-style: none;
   }
 
   /* Drills that still fit. */
@@ -450,7 +440,7 @@
   .hone-plan__shared.hone-plan__shared {
     display: grid;
     grid-template:
-      "who time" auto "ice ice" auto "words words" auto "do do" auto /
+      "who time" auto "ice ice" auto "people people" auto "words words" auto "do do" auto /
       minmax(0, 1fr) auto;
     gap: 0 18px;
     align-items: end;
@@ -476,15 +466,32 @@
     margin: calc(12px - 100cqi * var(--tan) * 0.5)
       calc(var(--pad-r, var(--pad)) * -1) 0 calc(var(--pad) * -1);
   }
+  .hone-plan__people {
+    grid-area: people;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin: 10px 0 4px;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-plan__people > li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-inline-size: 0;
+  }
+  .hone-plan__people b,
+  .hone-plan__shared > p > b {
+    font: 800 1.125rem / 1.15 var(--heading);
+    font-stretch: 84%;
+    overflow-wrap: anywhere;
+  }
   .hone-plan__shared > p {
     grid-area: words;
     display: grid;
     gap: 4px;
     margin: 6px 0 14px;
-  }
-  .hone-plan__shared > p > b {
-    font: 800 1.125rem / 1.15 var(--heading);
-    font-stretch: 84%;
   }
   .hone-plan__shared > p > small {
     color: var(--muted);

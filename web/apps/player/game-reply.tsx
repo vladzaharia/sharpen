@@ -1,24 +1,50 @@
 import { useState } from "react";
-import { TIMING_CHOICES } from "../../../src/copy";
+import { type LateMinutes, LatePick } from "../../../packages/ui/src";
+import {
+  LEAVES_EARLY,
+  RUNNING_LATE,
+  runningLateWords,
+  TIMING_CHOICES,
+} from "../../../src/copy";
 import { Task } from "../../shell/side";
-import { Button, Form, SelectField, TextArea } from "../../ui";
+import { Button, Form, SelectField, Switch, TextArea } from "../../ui";
 import { SHARED } from "../page-actions";
 import { useTeamText } from "../team-text";
 import type { PlayerGameRow, Timing } from "./api";
-import { useWrite } from "./shared";
+import { useAnswerer, useWrite } from "./shared";
 
 export const timingOf = (late: boolean, early: boolean): Timing =>
   late ? (early ? "late_early" : "late") : early ? "early" : "on_time";
+
+/** How late, picked the same way as on the game itself: a press is the answer. */
+function Minutes({ row }: { row: PlayerGameRow }) {
+  const { row: now, isBusy, runningLate, onTime } = useAnswerer(row);
+  const [pressed, setPressed] = useState<LateMinutes | null>(null);
+  const said = now.mine?.runningLate;
+  return (
+    <LatePick
+      value={said ? ((said.minutes ?? null) as LateMinutes | null) : 0}
+      pending={isBusy("running-late") ? pressed : null}
+      onChange={(next) => {
+        setPressed(next);
+        void (next === 0 ? onTime() : runningLate(next));
+      }}
+    />
+  );
+}
 
 export function NoteModal({
   row,
   onClose,
   addressed,
+  tonight,
 }: {
   row: PlayerGameRow;
   onClose: () => void;
   /** The note stands in the address. */
   addressed?: boolean;
+  /** The day of the game, when a player says how late with the minutes. */
+  tonight?: boolean;
 }) {
   const { busy, write } = useWrite();
   const sharing = useTeamText();
@@ -30,10 +56,18 @@ export function NoteModal({
   });
   // The timing the sheet opened with: it is sent only when the player changes it here.
   const [first] = useState<Timing>(
-    timingOf(row.mine?.late ?? false, row.mine?.leavesEarly ?? false),
+    timingOf(
+      !tonight && (row.mine?.late ?? false),
+      row.mine?.leavesEarly ?? false,
+    ),
   );
   const [timing, setTiming] = useState<Timing>(first);
   const timed = row.mine?.status !== "out";
+  const [picking, setPicking] = useState(false);
+  // Minutes picked from here moved the answer on: the note goes with the new one.
+  const [picked, setPicked] = useState(false);
+  const late = !!row.mine?.runningLate;
+  const early = timing === "early";
   const removing = !!row.mine?.note && !note.trim();
   return (
     <Task
@@ -43,22 +77,30 @@ export function NoteModal({
       busy={busy !== null}
       unsaved={note !== (row.mine?.note ?? "") || timing !== first}
       footer={
-        <>
-          <Button onClick={onClose} disabled={busy !== null}>
-            Cancel
+        picking ? (
+          <Button variant="primary" onClick={() => setPicking(false)}>
+            Done
           </Button>
-          <Button
-            type="submit"
-            form="pgame-note"
-            variant="primary"
-            disabled={busy !== null}
-          >
-            {removing ? "Remove note" : "Save"}
-          </Button>
-        </>
+        ) : (
+          <>
+            <Button onClick={onClose} disabled={busy !== null}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="pgame-note"
+              variant="primary"
+              disabled={busy !== null}
+            >
+              {removing ? "Remove note" : "Save"}
+            </Button>
+          </>
+        )
       }
     >
+      {picking && <Minutes row={row} />}
       <Form
+        hidden={picking}
         id="pgame-note"
         className="form-grid form-grid--top pgame-note"
         onSubmit={async (event) => {
@@ -67,8 +109,11 @@ export function NoteModal({
             return;
           const outcome = await write("note", "note", {
             ...seen,
+            ...(picked && { expectedVersion: row.mine?.version ?? null }),
             note: note.trim(),
-            ...(timed && timing !== first ? { timing } : {}),
+            ...(timed && timing !== first
+              ? { timing: tonight ? timingOf(late, early) : timing }
+              : {}),
           });
           if (outcome.ok) {
             onClose();
@@ -77,7 +122,26 @@ export function NoteModal({
             onClose();
         }}
       >
-        {timed ? (
+        {tonight ? (
+          <div className="field pgame-note__timing">
+            <Button
+              disabled={busy !== null}
+              onClick={() => {
+                setPicked(true);
+                setPicking(true);
+              }}
+            >
+              {late
+                ? runningLateWords(row.mine?.runningLate?.minutes)
+                : RUNNING_LATE}
+            </Button>
+            <Switch
+              label={LEAVES_EARLY}
+              checked={early}
+              onCheckedChange={(next) => setTiming(timingOf(false, next))}
+            />
+          </div>
+        ) : timed ? (
           <SelectField
             label="Timing"
             value={timing}

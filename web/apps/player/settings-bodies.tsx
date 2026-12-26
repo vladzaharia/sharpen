@@ -20,7 +20,7 @@ export const TripsBody = (props: ComponentProps<typeof PlanPreferences>) => (
 );
 
 export const AccountBody = () => (
-  <div className="app-preferences">
+  <div className="app-preferences stride-settings__account">
     <link rel="stylesheet" href={device} precedence="trip" />
     <AccountSettings />
     {!embedded && (

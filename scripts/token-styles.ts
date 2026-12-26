@@ -395,6 +395,11 @@ export function tokenStyles() {
       volumeRules("loud"),
       volumeRules("working"),
       volumeRules("calm"),
+      // A calm page's one field that keeps the cut.
+      rule("[data-angled]", {
+        "--cut": degrees(volumes.loud.cut),
+        "--tan": climb(volumes.loud.cut),
+      }),
       nightRule(),
       calmNightRule(),
       // A team's paint is a fill. As words on the black of the navigation it is lifted until it reads.

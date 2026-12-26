@@ -16,6 +16,7 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import { sampleTime } from "../../../../src/team/coaching/time";
+import { outcome } from "../../../../src/team/coaching/video-status";
 import { clock, dayLabel, plural, stamp } from "../../../team/format";
 import { clubDay } from "../club-zone";
 
@@ -77,7 +78,8 @@ export function publication(events: IceSession[]) {
       .filter((e) => e.status || e.replay)
       .map((e) => [
         e.id,
-        active(e) ? "pending" : e.status,
+        active(e) ? (e.waiting ? "waiting" : "pending") : e.status,
+        e.partial,
         e.replay,
         e.version,
         e.reviewed,
@@ -126,7 +128,10 @@ export type Standing = {
 /** Where a session stands. The poster and its row in the list both ask here. */
 export function standing(event: IceSession, staff = false): Standing {
   const { status, replay } = event;
+  const partly = event.partial && ["Partly", "reviewed"];
   if (status === "reserved") return { state: "starting", lines: ["Starting"] };
+  if (status === "running" && event.waiting)
+    return { state: "starting", lines: ["Waiting"] };
   if (status === "running")
     return { state: "reviewing", lines: ["Being", "reviewed"] };
   if (status === "uncertain")
@@ -149,25 +154,25 @@ export function standing(event: IceSession, staff = false): Standing {
       return { state: "done", lines: [`${hits} of ${seen}`] };
     }
     if (event.observations || event.personal)
-      return { state: "done", lines: ["Reviewed"] };
+      return { state: "done", lines: partly || ["Reviewed"] };
     return status === "complete"
-      ? { state: "unclear", lines: ["No clear", "read"] }
+      ? { state: "unclear", lines: partly || ["No clear", "read"] }
       : { state: "new", lines: ["Not reviewed"] };
   }
   if (status === "complete")
-    return { state: "unclear", lines: ["No clear", "read"] };
+    return { state: "unclear", lines: partly || ["No clear", "read"] };
   if (event.goalieCamera) return { state: "goalie", lines: ["In net"] };
   return { state: "off", lines: ["Analysis", "unavailable"] };
 }
 
 /** What a row says of its session, only when there is something to say. */
 export function rowState(event: IceSession) {
-  const { state } = standing(event);
-  if (state === "starting") return "Starting";
+  const { state, lines } = standing(event);
+  if (state === "starting") return lines[0];
   if (state === "reviewing") return "Being reviewed";
   if (state === "held") return "Needs review";
   if (state === "failed") return "Failed";
-  if (event.status === "complete") return "Reviewed";
+  if (event.status === "complete") return outcome(event.status, event);
 }
 
 /** The calendar knows it: they said they would go, and it is over. */

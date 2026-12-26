@@ -203,7 +203,10 @@ export function StrideFrame() {
       : undefined);
   // Without a choice, training opens for the team that its page would take.
   const training = honeTeam ?? preference.preferred ?? header?.teams[0];
-  const level = levelOf(training);
+  // Without a team its page is still a place of the menu, by its plain name.
+  const level =
+    levelOf(training) ??
+    (onHone && header && !header.teams.length ? "basic" : undefined);
   const shown = selected ?? preferred;
   // The slot stays empty while registration decides between the team and its club.
   const named =
@@ -265,6 +268,7 @@ export function StrideFrame() {
           messages,
           blocked,
           trainingTeam,
+          onTraining: onHone,
           team: teamOn,
           phone: installed("player"),
           when: (row) =>
@@ -286,6 +290,7 @@ export function StrideFrame() {
       messages,
       blocked,
       trainingTeam,
+      onHone,
       teamOn,
       read?.now,
       level,

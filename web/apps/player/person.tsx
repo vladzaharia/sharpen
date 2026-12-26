@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDown, MessageSquare, Shirt } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button, Failure, Sweater } from "../../../packages/ui/src";
-import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Poster } from "../../../packages/ui/src/poster";
 import { toast } from "../../../packages/ui/src/toast";
 import { MESSAGE_TEAMMATE } from "../../../src/copy";
@@ -24,6 +23,7 @@ import {
 import { playerPaths } from "../../routes";
 import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
 import { useFrame } from "../../shell/frame";
+import { Missing } from "../../shell/missing";
 import { Styles } from "../../shell/styles";
 import {
   askToMessage,
@@ -58,38 +58,33 @@ export function PersonPage({ id }: { id: string }) {
     false,
   );
   const gone = person.error instanceof ApiError && person.error.status === 404;
+  if (gone)
+    return (
+      <Missing
+        what="Player"
+        action={
+          <Link
+            className="er__btn"
+            to={playerPaths.profile}
+            search={clubSearch(guild, { view: "team" })}
+          >
+            Back to the team
+          </Link>
+        }
+      />
+    );
   return (
     <SeasonFrame
       of={id}
       title={TITLE}
       view="team"
-      paint={gone ? "steel" : look.hero}
+      paint={person.isError ? "steel" : look.hero}
       waits={!person.isError}
       picked={team}
       team={mine?.teams.find((entry) => entry.id === team) ?? mine?.teams[0]}
     >
-      {gone ? (
-        <div className="stride-season__none">
-          <Sweater number="" colors={look.dark} />
-          <Poster as="h2" lines={["Not found"]} cap={0.16} />
-          <div className="stride-season__stand">
-            <Link
-              to={playerPaths.profile}
-              search={clubSearch(guild, { view: "team" })}
-              className={buttonClass({
-                variant: "primary",
-                size: "big",
-                wide: true,
-              })}
-            >
-              Back to the team
-            </Link>
-          </div>
-        </div>
-      ) : person.isError ? (
-        <div className="stride-season__none">
-          <Failure error={person.error} retry={() => void person.refetch()} />
-        </div>
+      {person.isError ? (
+        <Failure error={person.error} retry={() => void person.refetch()} />
       ) : (
         <div className="stride-season__card" aria-busy="true">
           <div className="stride-season__card-side" data-side>

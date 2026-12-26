@@ -4,7 +4,7 @@ import {
   rinkGuideFor,
   scheduleRinkGuide,
 } from "../../src/core/rink-guides";
-import { fullRink, shortRink } from "./short";
+import { fullRink, meetingWords, placeWords, shortRink } from "./short";
 
 const ice = (id: string, rink: string, surface: string | null = null) =>
   shortRink(scheduleRinkGuide(id, surface), rink, surface);
@@ -39,4 +39,23 @@ it("leaves a place it does not know as it is", () => {
   expect(fullRink("Northgate Rink 12", "Rink 1")).toBe(
     "Northgate Rink 12, Rink 1",
   );
+});
+
+it("says a place in one form, however its schedule wrote it", () => {
+  for (const [rink, sheet] of [
+    ["Iceplex Rink 2"],
+    ["Iceplex, Rink 2"],
+    ["Kraken Community Iceplex", "Rink 2"],
+    ["Iceplex", "Smartsheet"],
+  ] as const)
+    expect(placeWords(rink, sheet)).toBe("Iceplex, Rink 2");
+  expect(placeWords("Iceplex")).toBe("Iceplex");
+  expect(placeWords("Harbor Arena Rink 2")).toBe("Harbor Arena, Rink 2");
+  expect(placeWords("Harbor Arena", "Rink 2")).toBe("Harbor Arena, Rink 2");
+  expect(placeWords("Harbor Arena")).toBe("Harbor Arena");
+});
+
+it("shortens a meeting place only when it is a rink", () => {
+  expect(meetingWords("Iceplex Rink 2")).toBe("Iceplex, Rink 2");
+  expect(meetingWords("Kirkland Taproom")).toBe("Kirkland Taproom");
 });

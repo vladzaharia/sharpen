@@ -109,9 +109,9 @@ describe("what is searched for a board's ice", () => {
     expect(beyondWords(known.to, zone)).toEqual([
       "Ice can be",
       "searched until",
-      "Jan 4",
+      "Mon Jan 4",
     ]);
-    expect(beyondWords(at("2027-01-05T12:00"), zone)[2]).toBe("Jan 5");
+    expect(beyondWords(at("2027-01-05T12:00"), zone)[2]).toBe("Tue Jan 5");
   });
 
   it("never searches before the plans were read", () => {

@@ -39,23 +39,20 @@ import {
   RinkDoor,
 } from "./parts";
 import { hereTimes, SUB_ASKED, SUB_ENDED, subDeadline } from "./sub-words";
-import { dayWord, teamPaint } from "./words";
+import { askWords, teamPaint } from "./words";
 
 /** A guest is asked by the other team, so it is that team's block. */
 export function subLook({ ask, ended }: JobOf<"sub">, { now }: Home): Look {
   const { game } = ask;
   const { timeZone: zone, startsAt } = game;
+  const asked = askWords(game, now, "sub");
   return {
     paint: ended ? "steel" : teamPaint(game.teamColor),
     shut: {
       sign: crestOf({ ...game, guest: { state: "asked", ...ask } }),
       name:
-        ended === "taken"
-          ? "Spot taken"
-          : ended
-            ? "Invite closed"
-            : "Can you sub?",
-      fact: `${dayWord(startsAt, now, zone)} ${clock(startsAt, zone)}`,
+        ended === "taken" ? "Spot taken" : ended ? "Invite closed" : asked.name,
+      fact: asked.fact,
     },
     opened: gameLine(
       game,

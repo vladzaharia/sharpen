@@ -304,6 +304,7 @@ export function Penalties({
         <ConfirmDialog
           title="Remove penalty"
           confirm="Remove"
+          cancel="Keep penalty"
           tone="danger"
           onClose={() => setRemoving(null)}
           onConfirm={() => {

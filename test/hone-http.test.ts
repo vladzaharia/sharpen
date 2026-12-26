@@ -264,7 +264,7 @@ describe("Open ice on the authenticated team routes", () => {
             kind: "drop-in",
             calendarKey: `kraken:${iceNow - 17100}:Rink 2:drop-in:Lunch hockey`,
             startsAt: iceNow - 17100,
-            endsAt: iceNow - 12600,
+            endsAt: iceNow - 13200,
           },
         ],
       });
@@ -277,7 +277,7 @@ describe("Open ice on the authenticated team routes", () => {
           teamId: "t",
           id: body.id,
           sessionId: session.id,
-          minutes: session.kind === "stick-puck" ? 60 : 75,
+          minutes: session.kind === "stick-puck" ? 60 : 65,
           credits: session.kind === "stick-puck" ? 6 : 15,
           payer: path === stride ? "player" : "team",
           clips: expect.any(Number),

@@ -1,16 +1,21 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { clock, gameDateTime } from "../../../src/core/game-clock";
+import {
+  clock,
+  gameDateTime,
+  monthAndYear,
+  weekdayOf,
+  awayZone as zoneAway,
+  zoneExact,
+  zoneShort,
+} from "../../../src/core/game-clock";
 import type { CalendarRange } from "./model";
 import { calendarSelection } from "./search";
 
 export const calendarDay = (seconds: number, timeZone: string) =>
   gameDateTime(seconds, timeZone).toPlainDate().toString();
 
-export const weekday = (date: Temporal.PlainDate) =>
-  date.toLocaleString("en-US", { weekday: "short" });
-
 export const dayButtonLabel = (date: Temporal.PlainDate) =>
-  `${weekday(date)} ${date.day} ${date.toLocaleString("en-US", { month: "long", year: "numeric" })}`;
+  `${weekdayOf(date)} ${date.day} ${monthAndYear(date)}`;
 
 export function calendarGrid(day: string, month: boolean) {
   const date = Temporal.PlainDate.from(day);
@@ -59,40 +64,12 @@ export type CalendarTimeProps = {
   deviceZone?: string;
 };
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
-function zoneName(date: Temporal.ZonedDateTime, generic: boolean) {
-  const key = `${date.timeZoneId}/${generic}`;
-  let format = formatters.get(key);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-US", {
-      timeZone: date.timeZoneId,
-      timeZoneName: generic ? "shortGeneric" : "short",
-    });
-    formatters.set(key, format);
-  }
-  return (
-    format
-      .formatToParts(date.epochMilliseconds)
-      .find((part) => part.type === "timeZoneName")?.value ?? date.timeZoneId
-  );
-}
-
-/** "PT", "MT": the zone as a reader says it. */
-export const zoneShort = (seconds: number, timeZone: string) =>
-  zoneName(gameDateTime(seconds, timeZone), true);
-
 /** The zone of a time, only when the reader's own clock says another. */
-export function awayZone(
+export const awayZone = (
   seconds: number,
   timeZone: string,
   reader = Temporal.Now.timeZoneId(),
-) {
-  const there = gameDateTime(seconds, timeZone);
-  return there.offsetNanoseconds ===
-    there.withTimeZone(reader).offsetNanoseconds
-    ? null
-    : zoneShort(seconds, timeZone);
-}
+) => zoneAway(seconds, timeZone, reader);
 
 /** "Until 8:30 PM", with the weekday when it ends on another day, and the zone
  * when it is not the reader's. */
@@ -107,14 +84,16 @@ export function untilWords(
 }
 
 /** A plan from its start to its end, the start apart so it can stand large:
- * "6:30" and "to 7:30 PM PT". */
+ * "6:30" and "to 7:30 PM", with the zone when it is not the reader's. */
 export function startAndEnd(
   startsAt: number,
   endsAt: number,
   timeZone: string,
+  reader?: string,
 ) {
+  const away = awayZone(endsAt, timeZone, reader);
   const [start = "", half] = clock(startsAt, timeZone).split(/\s+/u);
-  const ends = `to ${clockFrom(startsAt, endsAt, timeZone)} ${zoneShort(endsAt, timeZone)}`;
+  const ends = `to ${clockFrom(startsAt, endsAt, timeZone)}${away ? ` ${away}` : ""}`;
   return {
     start,
     rest: half && !ends.includes(half) ? `${half} ${ends}` : ends,
@@ -125,32 +104,39 @@ export function startAndEnd(
 export function clockFrom(startsAt: number, at: number, timeZone: string) {
   const day = gameDateTime(at, timeZone).toPlainDate();
   const same = day.equals(gameDateTime(startsAt, timeZone).toPlainDate());
-  return `${same ? "" : `${weekday(day)} `}${clock(at, timeZone)}`;
+  return `${same ? "" : `${weekdayOf(day)} `}${clock(at, timeZone)}`;
 }
 
 function rangeLabel(
   start: Temporal.ZonedDateTime,
   end: Temporal.ZonedDateTime | null,
-  visitor: boolean,
+  zone: "none" | "short" | "exact",
+  weekdayFirst = false,
 ) {
+  const seconds = (date: Temporal.ZonedDateTime) =>
+    date.epochMilliseconds / 1000;
   const show = (date: Temporal.ZonedDateTime) =>
-    clock(date.epochMilliseconds / 1000, date.timeZoneId).replace(":00", "");
-  const name = (date: Temporal.ZonedDateTime) => weekday(date.toPlainDate());
-  const first = visitor ? `${name(start)} ` : "";
+    clock(seconds(date), date.timeZoneId);
+  const named = (date: Temporal.ZonedDateTime, how = zone) =>
+    how === "none"
+      ? ""
+      : `\u00a0${(how === "exact" ? zoneExact : zoneShort)(seconds(date), date.timeZoneId)}`;
+  const first = weekdayFirst ? `${weekdayOf(start)} ` : "";
   const a = show(start);
-  if (!end) return `${first}${a}\u00a0${zoneName(start, !visitor)}`;
+  if (!end) return `${first}${a}${named(start)}`;
   const b = show(end);
   const overnight = !start.toPlainDate().equals(end.toPlainDate());
+  // Over a change of the clocks one hour comes twice, and only the zone tells them apart.
   const changed = start.offsetNanoseconds !== end.offsetNanoseconds;
   const left =
     !changed && !overnight && a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a;
-  const separator = overnight ? ` – ${name(end)} ` : changed ? " – " : "–";
-  const before = changed ? ` ${zoneName(start, false)}` : "";
-  return `${first}${left}${before}${separator}${b}\u00a0${zoneName(end, !visitor && !changed)}`;
+  const separator = overnight ? ` – ${weekdayOf(end)} ` : changed ? " – " : "–";
+  return `${first}${left}${changed ? named(start, "exact") : ""}${separator}${b}${named(end, changed ? "exact" : zone)}`;
 }
 
-/** The event clock is always first. Compare offsets at both endpoints, not
- * time-zone names or today's offset, especially over a daylight-saving change. */
+/** The event clock is always first, with its zone only for a reader in another.
+ * Compare offsets at both endpoints, not time-zone names or today's offset,
+ * especially over a daylight-saving change. */
 export function calendarTime({
   startsAt,
   endsAt,
@@ -160,12 +146,13 @@ export function calendarTime({
   const start = gameDateTime(startsAt, timeZone);
   const end =
     endsAt != null && endsAt > startsAt ? gameDateTime(endsAt, timeZone) : null;
-  const local = rangeLabel(start, end, false);
-  if (deviceZone === timeZone) return { local, visitor: null };
   const away = start.withTimeZone(deviceZone);
   const until = end?.withTimeZone(deviceZone) ?? null;
   const same =
     start.offsetNanoseconds === away.offsetNanoseconds &&
     end?.offsetNanoseconds === until?.offsetNanoseconds;
-  return { local, visitor: same ? null : rangeLabel(away, until, true) };
+  return {
+    local: rangeLabel(start, end, same ? "none" : "short"),
+    visitor: same ? null : rangeLabel(away, until, "exact", true),
+  };
 }

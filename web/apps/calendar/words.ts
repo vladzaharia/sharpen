@@ -1,39 +1,38 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { OPPONENT_FALLBACK } from "../../../src/copy";
+import {
+  awayZone,
+  clock,
+  dateLabel,
+  dateRange,
+  monthAndYear,
+  monthOf,
+  weekdayOf,
+  zoneShort,
+} from "../../../src/core/game-clock";
 import type { TeamEvent } from "../../../src/team/events";
 import type { CalendarItem, CalendarRange } from "./model";
 
 const date = (day: string) => Temporal.PlainDate.from(day);
-const short = (day: Temporal.PlainDate) =>
-  day.toLocaleString("en-US", { month: "short", day: "numeric" });
 
-/** The days of the agenda that starts on `day`: "Dec 10 to 16", "Dec 28 to Jan 3". */
-export function weekWords(day: string) {
-  const from = date(day);
-  const to = from.add({ days: 6 });
-  return `${short(from)} to ${from.month === to.month ? to.day : short(to)}`;
-}
+/** The days of the agenda that starts on `day`: "Dec 10 to Dec 16". */
+export const weekWords = (day: string, today: string) =>
+  dateRange(day, date(day).add({ days: 6 }), today);
 
 /** The name over the calendar. This week and a month are named by the month. */
 export function rangeWords({ day, today, view }: CalendarRange) {
-  if (view === "agenda" && day !== today) return weekWords(day);
-  const at = date(day);
-  return at.toLocaleString("en-US", {
-    month: "long",
-    ...(at.year !== date(today).year && { year: "numeric" }),
-  });
+  if (view === "agenda" && day !== today) return weekWords(day, today);
+  return date(day).year === date(today).year
+    ? monthOf(day, true)
+    : monthAndYear(day);
 }
 
 /** "Dec 13". */
-export const dayWords = (day: string) => short(date(day));
+export const dayWords = (day: string) => dateLabel(day, null);
 
 /** The two halves of a line's date: "Wed" and 23. */
 export function dayParts(day: string) {
-  const at = date(day);
-  return {
-    weekday: at.toLocaleString("en-US", { weekday: "short" }),
-    number: at.day,
-  };
+  return { weekday: weekdayOf(day), number: date(day).day };
 }
 
 export function countWords(count: number, one: string, many = `${one}s`) {
@@ -113,17 +112,9 @@ export const dayAnd = (day: string, said?: string | null) =>
 
 /** The time of a plan where its reader is, when that is another time than there. */
 export function hereTime(startsAt: number, zone: string, reader: string) {
-  const at = Temporal.Instant.fromEpochMilliseconds(startsAt * 1000);
-  if (
-    at.toZonedDateTimeISO(zone).offset === at.toZonedDateTimeISO(reader).offset
-  )
-    return null;
-  return at.toLocaleString("en-US", {
-    timeZone: reader,
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "shortGeneric",
-  });
+  return awayZone(startsAt, zone, reader)
+    ? `${clock(startsAt, reader)} ${zoneShort(startsAt, reader)}`
+    : null;
 }
 
 /** The plan an address has open, to carry through a change of the address. */

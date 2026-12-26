@@ -37,75 +37,75 @@ export function RecordFacts({
   const { discipline } = person;
   return (
     <div className="stride-season__stack">
-      <p className="stride-season__figures">
-        <span>
-          <small>Penalty min</small>
-          <b>{kept?.pim ?? 0}</b>
-        </span>
-        {discipline && (
-          <span>
-            <small>{inTwelveMonths(THREE_PENALTY_GAMES)}</small>
-            <b>{discipline.threePenalty}</b>
-          </span>
-        )}
-        {discipline && (
-          <span>
-            <small>{inTwelveMonths(MAJORS)}</small>
-            <b>{discipline.majors}</b>
-          </span>
-        )}
-      </p>
       {!!suspension.rows.length && (
-        <RowList label="Suspensions" cells={{ action: true }}>
-          {suspension.rows.map((row) => (
-            <ListRow
-              key={row.id}
-              item={row.id}
-              name={gamesLeft(row.left)}
-              meta={[
-                row.teamName,
-                row.appealSentOn
-                  ? appealSent(dateLabel(row.appealSentOn, today()))
-                  : row.appealable &&
-                    row.appealDeadline &&
-                    appealDeadlineStatus(row.appealDeadline, suspension.today)
-                      .label,
-              ]
-                .filter(Boolean)
-                .join(", ")}
-              action={
-                row.appealable && !row.appealSentOn ? (
-                  <Button
-                    disabled={suspension.working}
-                    blocked={suspension.blocked}
-                    onClick={() => suspension.record(row)}
-                  >
-                    {APPEAL_RECORD}
-                  </Button>
-                ) : undefined
-              }
-            />
-          ))}
-        </RowList>
-      )}
-      {kept && (!!kept.of || !!kept.played || !!kept.noShows) && (
-        <Group name="Replies">
-          <RowList label="Replies" cells={{ fact: true }}>
-            {!!kept.of && (
+        <Group name="Suspensions">
+          <RowList label="Suspensions" cells={{ action: true }}>
+            {suspension.rows.map((row) => (
               <ListRow
-                name="Answered"
-                fact={`${kept.answered} of ${kept.of}`}
+                key={row.id}
+                item={row.id}
+                name={gamesLeft(row.left)}
+                meta={[
+                  row.teamName,
+                  row.appealSentOn
+                    ? appealSent(dateLabel(row.appealSentOn, today()))
+                    : row.appealable &&
+                      row.appealDeadline &&
+                      appealDeadlineStatus(row.appealDeadline, suspension.today)
+                        .label,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                action={
+                  row.appealable && !row.appealSentOn ? (
+                    <Button
+                      disabled={suspension.working}
+                      blocked={suspension.blocked}
+                      onClick={() => suspension.record(row)}
+                    >
+                      {APPEAL_RECORD}
+                    </Button>
+                  ) : undefined
+                }
               />
-            )}
-            {(!!kept.played || !!kept.noShows) && (
-              <ListRow
-                name="No-shows"
-                fact={`${kept.noShows} of ${kept.played}`}
-              />
-            )}
+            ))}
           </RowList>
         </Group>
       )}
+      <dl className="stride-season__facts">
+        {!!kept?.of && (
+          <div>
+            <dt>Answered</dt>
+            <dd>
+              {kept.answered} <small>of {kept.of}</small>
+            </dd>
+          </div>
+        )}
+        {(!!kept?.played || !!kept?.noShows) && (
+          <div>
+            <dt>No-shows</dt>
+            <dd>
+              {kept.noShows} <small>of {kept.played}</small>
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>Penalty min</dt>
+          <dd>{kept?.pim ?? 0}</dd>
+        </div>
+        {discipline && (
+          <div>
+            <dt>{inTwelveMonths(THREE_PENALTY_GAMES)}</dt>
+            <dd>{discipline.threePenalty}</dd>
+          </div>
+        )}
+        {discipline && (
+          <div>
+            <dt>{inTwelveMonths(MAJORS)}</dt>
+            <dd>{discipline.majors}</dd>
+          </div>
+        )}
+      </dl>
     </div>
   );
 }
@@ -115,7 +115,7 @@ export function RecordTask({
   ...record
 }: Parameters<typeof RecordFacts>[0] & { onClose: () => void }) {
   return (
-    <Task title="Suspensions" paint="steel" onClose={onClose}>
+    <Task title="Record" paint="snow" onClose={onClose}>
       <RecordFacts {...record} />
     </Task>
   );

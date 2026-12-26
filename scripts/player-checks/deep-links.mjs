@@ -93,7 +93,10 @@ export default async function deepLinks({ browser, origin }) {
           waitUntil: "domcontentloaded",
         });
         if (!search.includes("kit="))
-          await page.locator(".calendar-schedule [data-job]").first().waitFor();
+          await page
+            .locator(".calendar-schedule :is([data-job], [data-day])")
+            .first()
+            .waitFor();
         await page.waitForLoadState("networkidle");
         await check(page);
       } catch (error) {

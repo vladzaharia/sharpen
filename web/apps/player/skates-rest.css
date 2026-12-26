@@ -127,6 +127,11 @@
     font: 750 var(--t-lead) / 1.1 var(--heading);
     font-stretch: 86%;
   }
+  .stride-skates-rest__fixed > svg {
+    flex: none;
+    width: 26px;
+    height: 26px;
+  }
 
   .stride-skates-rest__ticks {
     display: flex;

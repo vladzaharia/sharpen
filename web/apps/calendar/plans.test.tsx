@@ -93,13 +93,18 @@ it("says when a plan ends, and the zone only to a reader in another", () => {
 
 it("says a plan from its start to its end, the start apart", () => {
   const evening = at("2026-12-24T02:30Z");
-  expect(startAndEnd(evening, at("2026-12-24T03:30Z"), zone)).toEqual({
+  expect(startAndEnd(evening, at("2026-12-24T03:30Z"), zone, zone)).toEqual({
     start: "6:30",
-    rest: "to 7:30\u00a0PM PT",
+    rest: "to 7:30\u00a0PM",
   });
   // The start says which half of the day it is in once the end is in the other.
   expect(
-    startAndEnd(at("2026-12-23T19:30Z"), at("2026-12-23T21:00Z"), zone),
+    startAndEnd(
+      at("2026-12-23T19:30Z"),
+      at("2026-12-23T21:00Z"),
+      zone,
+      "America/Denver",
+    ),
   ).toEqual({ start: "11:30", rest: "AM to 1:00\u00a0PM PT" });
 });
 

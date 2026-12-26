@@ -1,0 +1,32 @@
+@layer screens {
+  /* Flat, black and outlined in white like the sweaters, so it stands on any team's field. */
+  .parts-picture {
+    display: block;
+    overflow: visible;
+    fill: var(--black);
+    stroke: var(--white);
+    stroke-width: 5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .parts-picture [data-tone="red"] {
+    fill: var(--ice-red);
+  }
+  .parts-picture [data-tone="paper"] {
+    fill: var(--white);
+  }
+  .parts-picture :is([data-line], [data-glint], [data-cord], [data-handle]) {
+    fill: none;
+  }
+  .parts-picture [data-ring] {
+    fill: none;
+    stroke-width: 7;
+  }
+  .parts-picture :is([data-cord], [data-handle]) {
+    stroke-width: 10;
+  }
+  .parts-picture [data-glint] {
+    stroke-width: 7;
+    opacity: 0.55;
+  }
+}

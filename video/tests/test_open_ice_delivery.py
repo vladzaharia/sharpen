@@ -155,12 +155,12 @@ class DeliveryTests(Offline):
         self.review.side_effect = partial(review, transport=sent)
         snapshots: list[tuple[Record, tuple[int, bytes]]] = []
 
-        def inspect_scan(*args: object, **kwargs: object) -> object:
+        def inspect_screen(*args: object, **kwargs: object) -> object:
             snapshots.append((api.status(), api.call("GET", "/replay/0.mp4")))
             return DEFAULT
 
-        with patch("vision.process", wraps=vision.process, side_effect=inspect_scan):
-            result = self.run_job(api, order(kind))
+        self.screen.side_effect = inspect_screen
+        result = self.run_job(api, order(kind))
         self.assertEqual(result["state"], "complete", result)
         self.assertEqual((result["downloads"], result["reviewed"]), (1, 1))
         self.assertFalse(result["cache"])

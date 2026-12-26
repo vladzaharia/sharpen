@@ -146,8 +146,26 @@ const counts = (o = {}) => ({
   ...o,
 });
 
+/** Two games an hour apart, both answered In: tonight's and the one after it. */
+const CLASH = {
+  other: {
+    id: "g-after",
+    name: "Purple Team vs Wolves",
+    out: "Out vs Wolves",
+  },
+  tonight: {
+    id: "g-hero",
+    name: "Blue Team vs Ice Hogs",
+    out: "Out vs Ice Hogs",
+  },
+};
+const clashing = (stage) => stage === "clash" || stage === "clash-one";
+
 /** Every hero stage, built from the one clock. */
-export function hero(stage, now) {
+export function hero(scenario, now) {
+  // The same evening with one thing about it: a second game, or a full team.
+  const stage =
+    clashing(scenario) || scenario === "waitlist" ? "day" : scenario;
   const at = {
     far: now + 9 * DAY,
     week: now + 2 * DAY,
@@ -196,18 +214,31 @@ export function hero(stage, now) {
               away: false,
               version: 1,
             },
-      spot: stage === "day" || stage === "started" ? "Line 2, left wing" : null,
+      waitlist: scenario === "waitlist" ? { place: 2, seat: "skater" } : null,
+      clash: clashing(scenario),
+      clashWith: clashing(scenario)
+        ? { ...CLASH.other, startsAt: at + HOUR }
+        : null,
+      spot:
+        scenario !== "waitlist" && (stage === "day" || stage === "started")
+          ? "Line 2, left wing"
+          : null,
       opponentTeamLogo: "/team-logos/hogs.png",
       opponentColor: "#d6541f",
       duties: stage === "day" ? ["beer"] : [],
       dutyCount: stage === "day" ? { covered: 2, total: 2 } : null,
     }),
-    counts: stage === "far" ? null : counts(),
+    counts:
+      stage === "far"
+        ? null
+        : counts(
+            scenario === "waitlist" && { waitlist: { skaters: 2, goalies: 0 } },
+          ),
     lockerRoom: stage === "day" || stage === "started" ? "Locker room 3" : null,
     jersey: stage === "day" || stage === "started" ? "dark" : null,
     until: null,
     lineup:
-      stage === "day" || stage === "started"
+      scenario !== "waitlist" && (stage === "day" || stage === "started")
         ? {
             slot: "L2W1",
             label: "L2",
@@ -672,6 +703,30 @@ export function homePayload(
     stream: (stage === "quiet-ice"
       ? (items) => items.filter((item) => item.kind === "ice")
       : (items) => items)([
+      ...(stage === "clash"
+        ? [
+            {
+              kind: "game",
+              actBy: null,
+              game: game("g-after", now, {
+                teamId: "t2",
+                teamName: "Purple Team",
+                teamLogo: null,
+                teamColor: "#6b3fa0",
+                opponent: "Wolves",
+                startsAt: heroGame.game.startsAt + HOUR,
+                endsAt: heroGame.game.startsAt + 2 * HOUR,
+                rink: "Iceplex Rink 1",
+                place: "Iceplex Rink 1",
+                clash: true,
+                clashWith: {
+                  ...CLASH.tonight,
+                  startsAt: heroGame.game.startsAt,
+                },
+              }),
+            },
+          ]
+        : []),
       {
         kind: "ask",
         actBy: now + 12 * HOUR,

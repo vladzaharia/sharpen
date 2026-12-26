@@ -45,6 +45,7 @@ const record: GameRecord = {
 const look = (id: number): Look => ({
   side: id < 3 ? "a" : "b",
   kind: "skater",
+  kindSure: 100,
   color: 1,
   number: id,
   sure: 100,
@@ -68,6 +69,24 @@ describe("what is around a player", () => {
       { to: 2, feet: 40, open: false, block: [70, 40] },
     ]);
     expect(around(record, 0, 1, [50, 10], [], look, goals).lanes[0]?.open).toBe(
+      true,
+    );
+  });
+
+  it("says nothing of a line with an unsure official on it", () => {
+    // Surely an opponent stands elsewhere; the one on the line may be one.
+    const unsure = (id: number): Look =>
+      id === 3
+        ? { ...look(id), side: null, kind: "official", kindSure: 60 }
+        : look(id);
+    const found = around(record, 0, 1, [50, 40], [], unsure, goals);
+    expect(found.lanes).toEqual([{ to: 2, feet: 40, open: null }]);
+    // A sure official is nobody's opponent, and the line is open.
+    const sure = (id: number): Look => ({
+      ...unsure(id),
+      kindSure: 100,
+    });
+    expect(around(record, 0, 1, [50, 40], [], sure, goals).lanes[0]?.open).toBe(
       true,
     );
   });

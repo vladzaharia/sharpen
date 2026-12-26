@@ -6,8 +6,8 @@ import {
   Plate,
   RowList,
 } from "../../../packages/ui/src";
-import { Chips } from "../../../packages/ui/src/chips";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { Slab } from "../../../packages/ui/src/slab";
 import { Sweater } from "../../../packages/ui/src/sweater";
 import { LEADERS_GOALIES, LEADERS_SKATERS } from "../../../src/copy";
 import type { PlayerGames } from "../../apps/player/api";
@@ -119,13 +119,12 @@ export function Leaders({
       <Styles href={styles} />
       {top && (
         <div className="stride-leaders__top" {...(field && paintProps(field))}>
-          <div className="stride-leaders__by">
-            <Chips
+          <div className="stride-leaders__by" data-volume="calm">
+            <Slab
               label="Leaders by"
-              single
               options={STATS.map(({ value, label }) => ({ value, label }))}
-              value={[by]}
-              onChange={([next]) => next && setBy(next)}
+              value={by}
+              onChange={setBy}
             />
           </div>
           <div

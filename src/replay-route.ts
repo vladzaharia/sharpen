@@ -1,10 +1,11 @@
+import { marked } from "./team/coaching/forgotten";
+import { mapReader, sightingsOf } from "./team/coaching/record/feet";
+import { type RecordGrant, todayFor } from "./team/coaching/record/grant";
 import {
   manifestBytes,
-  mapBytes,
   movieBytes,
   type ReplayIndex,
   validReplayManifest,
-  validReplayMap,
 } from "./team/coaching/replay-format";
 import {
   highlightBytes,
@@ -25,7 +26,7 @@ export const privateHeaders = {
   "Cross-Origin-Resource-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
 };
-const missing = () =>
+export const missing = () =>
   Response.json(
     { error: "Replay unavailable." },
     { status: 404, headers: privateHeaders },
@@ -124,11 +125,14 @@ export async function metadata(
 
 // A fresh Workshop grant is required for every object, even during a seek.
 // Part numbers are resolved against the same authorized window as the index.
+// Digits, jumps and one sweater's motion also need the grant of the record:
+// without it nobody's number is told.
 export async function replayResponse(
   bucket: R2Bucket,
   loc: ReplayLocation | undefined,
   query: URLSearchParams,
   range: string | null = null,
+  grant?: RecordGrant,
 ): Promise<Response> {
   if (!loc) return missing();
   const { prefix, seconds, window } = loc;
@@ -164,6 +168,8 @@ export async function replayResponse(
       "highlights",
       "puck",
     ].some((k) => query.getAll(k).length > 1) ||
+    query.has("record") ||
+    query.has("minute") ||
     (motion === null
       ? jersey !== null || color !== null
       : motion !== "1" ||
@@ -174,7 +180,9 @@ export async function replayResponse(
         sightings !== null ||
         highlights !== null ||
         !/^(?:0|[1-9]\d?)$/.test(jersey ?? "") ||
-        !/^[1-9]\d?$/.test(color ?? "")) ||
+        !/^[1-9]\d?$/.test(color ?? "") ||
+        !grant ||
+        !todayFor(grant, Number(jersey), Number(color))) ||
     (puck !== null && (puck !== "1" || highlights !== "1" || !full)) ||
     (highlights !== null &&
       (highlights !== "1" ||
@@ -216,13 +224,24 @@ export async function replayResponse(
   };
   if (!index.parts.length || !coversRequired(index.parts, loc.required))
     return missing();
+  const read = mapReader(
+    bucket,
+    prefix,
+    grant
+      ? { rows: grant.numbers, marks: grant.marks }
+      : { rows: [], marks: [] },
+    (key, limit) => metadata(bucket, key, limit),
+  );
   if (motion) {
     const page = await movement(
       index,
       Number(part),
       Number(jersey),
       Number(color),
-      (p) => metadata(bucket, `${prefix}${p}.json`, mapBytes),
+      async (n) => {
+        const span = index.parts[n];
+        return span && read(span);
+      },
     );
     return page ? Response.json(page, { headers: privateHeaders }) : missing();
   }
@@ -245,15 +264,23 @@ export async function replayResponse(
     );
   }
   if (sightings) {
-    if (!index.lens) return missing();
+    if (!index.lens || !grant) return missing();
+    const { numbers, marks } = grant;
+    if (numbers)
+      return Response.json(sightingsOf(numbers, manifest.parts), {
+        headers: privateHeaders,
+      });
     const list = await metadata(
       bucket,
       `${prefix}sightings.json`,
       sightingBytes,
     );
-    return Response.json(validSightings(list, manifest) ? list : [], {
-      headers: privateHeaders,
-    });
+    return Response.json(
+      validSightings(list, manifest)
+        ? list.filter(([, jersey, color]) => !marked(marks, jersey, color ?? 0))
+        : [],
+      { headers: privateHeaders },
+    );
   }
   if (plays) {
     const list = await metadata(bucket, `${prefix}plays.json`, manifestBytes);
@@ -274,8 +301,8 @@ export async function replayResponse(
   if (!selected) return missing();
   if (map) {
     if (!index.lens || selected.plain) return missing();
-    const ticks = await metadata(bucket, `${prefix}${part}.json`, mapBytes);
-    if (!validReplayMap(ticks, selected)) return missing();
+    const ticks = await read(selected);
+    if (!ticks) return missing();
     if (!tracks || !full) {
       // The parsed map belongs only to this response. Validate before trimming.
       for (const tick of ticks)

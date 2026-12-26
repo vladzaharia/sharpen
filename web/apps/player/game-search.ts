@@ -1,3 +1,4 @@
+import { LEADERS, MY_SEASON, UPCOMING } from "../../../src/copy";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { calendarSelection } from "../calendar/search";
@@ -47,6 +48,13 @@ export function keptResults<T extends { segment: string }>(
   return data ?? (pending && known?.segment === "results" ? known : null);
 }
 
+/** A way back is named after the tab it opens. */
+const GAME_LISTS = {
+  upcoming: UPCOMING,
+  results: "Results",
+  leaders: LEADERS,
+};
+
 /** Only local, known destinations. A fresh Discord link has no origin. */
 export function gameDestination(search: Query) {
   const { origin } = search;
@@ -66,15 +74,16 @@ export function gameDestination(search: Query) {
           label: "Profile",
           search: {},
         }
-      : { to: playerPaths.profile, label: "Profile", search: {} };
+      : { to: playerPaths.profile, label: MY_SEASON, search: {} };
   }
   if (origin === "home")
-    return { to: playerPaths.home, label: "Home", search: {} };
+    return { to: playerPaths.home, label: "Next", search: {} };
   if (origin === "sharpening")
-    return { to: playerPaths.sharpening, label: "Sharpening", search: {} };
+    return { to: playerPaths.sharpening, label: "My skates", search: {} };
+  const list = gamesParams(origin === "games" ? search : {});
   return {
     to: playerPaths.games,
-    label: "Games",
-    search: origin === "games" ? gamesSearch(gamesParams(search)) : {},
+    label: GAME_LISTS[list.segment ?? "upcoming"],
+    search: origin === "games" ? gamesSearch(list) : {},
   };
 }

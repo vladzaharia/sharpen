@@ -6,14 +6,9 @@ import {
 } from "@discordjs/builders";
 import {
   ADD_ANYWAY,
-  ANSWER_IN_ANYWAY,
-  ANSWER_IN_ANYWAY_ASK,
-  ANSWER_WORDS,
   ANSWERS_CLOSED,
   CA_ONLY,
   counted,
-  DUTY_NAMES,
-  DUTY_SKIPPED,
   GAME_ADDED,
   GAME_CANCEL_TELLS,
   GAME_DAY,
@@ -31,15 +26,13 @@ import {
   PLAYER_NAME_MAX,
   PLAYER_REMOVE,
   PLAYER_REMOVED,
-  PUBLISH_ANYWAY,
-  PUBLISH_ANYWAY_ASK,
   removePlayerTitle,
   resultAction,
   SYNC_NOW,
   TEAM_SETTINGS_ON_DASHBOARD,
+  WAITLIST,
   WRITE_REFUSAL,
 } from "../copy";
-import { answerWord } from "../core/answers";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { forget, heldAs, hold } from "../discord/held";
@@ -56,47 +49,28 @@ import { componentEmoji, jerseyEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE, zoneName } from "../zones";
-import { answerForPlayer } from "./answer-for";
-import {
-  ANSWERS,
-  type Answer,
-  answerCounts,
-  answersFor,
-  noReply,
-  shownAnswers,
-} from "./availability";
+import { ANSWERS, answerCounts, noReply, shownAnswers } from "./availability";
+import { answerFor, playerView, remindAll, rollView } from "./captain/answers";
+import { DUTY_HANDLERS, openDuties } from "./captain/duties";
+import { lineHandlers, openLines } from "./captain/lineup";
+import { parts, picked } from "./captain/part";
 import {
   type CardGame,
   calledOffStatus,
   GAME_SQL,
   gameExtrasRows,
   gameName,
-  lineupLines,
   lineupState,
   people,
   rankRoles,
   rowName,
   teamMemberIds,
 } from "./card";
-import { contactLimits } from "./contact";
 import type { TeamContext, TeamHandler } from "./discord";
+import { unknownControl } from "./discord-controls";
 import { refusalRows } from "./dm";
-import {
-  DUTIES,
-  type Duty,
-  dutiesOn,
-  gameDuties,
-  skippedDuties,
-} from "./duties";
-import { applyDutyPick, dutyVersion, dutyWord } from "./duties-discord";
-import {
-  AnswerAnywayError,
-  applyApprovalAction,
-  type IssuesError,
-  type PublishGate,
-  PublishIssuesError,
-  publishIssues,
-} from "./eligibility";
+import { DUTIES, type Duty } from "./duties";
+import type { IssuesError } from "./eligibility";
 import { captainSeat, standing } from "./game-discord";
 import {
   applyGamedayOp,
@@ -120,47 +94,21 @@ import { ISSUE_EMOJI, issueLines, issuesLine } from "./issues-view";
 import { effectiveScope } from "./league/jobs";
 import { leagueFeatures } from "./league/offer";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
-import { onIce, sameSpot } from "./lineup-slots";
 import {
   addManualPlayer,
   removable,
   removeManualPlayer,
 } from "./manual-player";
-import {
-  lastNudges,
-  nudgeable,
-  queueLineupChanged,
-  queueNudge,
-} from "./nudges";
-import { cardPostId, gameSeasonStarted, quietTimes, settingsOf } from "./posts";
+import { settingsOf } from "./posts";
 import { enterResult, mayEnterResult, resultLineOf } from "./result";
-import {
-  ensureRoster,
-  isPositionsNote,
-  moveSlot,
-  overMaximum,
-  publishFill,
-  publishRoster,
-  type Roster,
-  readRoster,
-  rebuildRoster,
-  SCRATCH,
-  SPARE,
-  scratchSlots,
-  slotKind,
-  slotWords,
-  stagedChanges,
-} from "./roster";
-import { seasonPath } from "./season-label";
+import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
 import { lineupOptions } from "./smartmatch/method";
-import { subsRow } from "./subs-discord";
-import { quietAdjust } from "./timing";
+import { openSubs } from "./subs-discord";
 import {
   benchCount,
   moveIn,
   moveWaiter,
-  seated,
   seatFull,
   seatOf,
   toWaitlist,
@@ -171,7 +119,6 @@ import { whoIsIn } from "./whos-in";
 type Sql = SqlStorage;
 const MAX_OPTIONS = 25;
 const GREY = 0x747f8d;
-const STATUS_WORD = { none: NO_REPLY, ...ANSWER_WORDS };
 
 const find = (sql: Sql, gameId: string) =>
   sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, gameId).toArray()[0];
@@ -182,7 +129,6 @@ const button = (gameId: string, action: string, label: string, style = 2) =>
     label,
     custom_id: customId(`tm:game:${gameId}:${action}`),
   }) as const;
-const SEASON_NOT_STARTED = "Season not started";
 const refuse = (title: string) => privateReply(title, refusalRows(false));
 /** A refusal from inside a game's panel: the way back is the panel. */
 const refuseGame = (title: string, gameId: string) =>
@@ -290,17 +236,10 @@ function names(sql: Sql, ids: string[], teamId?: string) {
   return result;
 }
 
-const ago = (seconds: number) =>
-  seconds < 3600
-    ? counted(Math.max(1, Math.floor(seconds / 60)), "minute")
-    : counted(Math.floor(seconds / 3600), "hour");
-
-/** `lineup` false on the Lineup tab, whose own status line says it. */
 export const header = (
   core: TeamContext["core"],
   game: CardGame,
   open = true,
-  lineup = true,
 ) => {
   const sql = core.storage.sql;
   const rows = shownAnswers(sql, game.id);
@@ -311,7 +250,7 @@ export const header = (
     game,
     rows.filter((row) => row.status === "in" && row.wait_seq === null),
   );
-  const roster = lineup ? readRoster(sql, game.id) : null;
+  const roster = readRoster(sql, game.id);
   return {
     title: `${gameName(game)} · <t:${game.starts_at}:f>`,
     status: [
@@ -328,38 +267,12 @@ export const header = (
       ]
         .filter(Boolean)
         .join(" · "),
-      lineup ? issuesLine(sql, game.id) : "",
+      issuesLine(sql, game.id),
     ]
       .filter(Boolean)
       .join("\n"),
   };
 };
-
-/** The tabs in a fixed order; the open one is primary. */
-const tabs = (
-  core: TeamContext["core"],
-  { id: gameId, lineup_enabled }: CardGame,
-  active: Tab,
-): MessageRows[number] => ({
-  type: 1,
-  components: [
-    button(gameId, "answers", "Answers", active === "answers" ? 1 : 2),
-    ...(lineup_enabled === 0
-      ? []
-      : [
-          button(
-            gameId,
-            readRoster(core.storage.sql, gameId)?.state === "published"
-              ? "lineup:out"
-              : "lineup",
-            "Lineup",
-            active === "lineup" ? 1 : 2,
-          ),
-        ]),
-    button(gameId, "game", "Game", active === "game" ? 1 : 2),
-    button(gameId, "after", "After", active === "after" ? 1 : 2),
-  ],
-});
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -368,211 +281,13 @@ type Panel = { notice?: string };
 const isOpen = (game: CardGame, now: number) =>
   game.status === "scheduled" && now < game.starts_at;
 
-/** The players a nudge can reach: not the Captain or Alternate who is sending it. */
-const reachableFor = (context: TeamContext, game: CardGame) => {
-  const self = standing(context, context.actor)?.personId;
-  const limited = contactLimits(
-    context.core.storage.sql,
-    context.actor.id,
-  ).people;
-  return nudgeable(context.core.storage.sql, game.id, game.team_id)
-    .filter((id) => id !== self && !limited.has(id))
-    .slice(0, MAX_OPTIONS);
-};
-
-/** The Answers tab: who has answered what, the nudge, and Answer for. */
-function answersTab(
-  context: TeamContext,
-  game: CardGame,
-  now: number,
-  panel: Panel = {},
-) {
-  const { core, actor } = context;
-  const sql = core.storage.sql;
-  const open = isOpen(game, now);
-  const { title, status } = header(core, game, open);
-  const rows = answersFor(sql, game.id);
-  const members = teamMemberIds(sql, game.team_id);
-  const everyone = [...new Set([...members, ...rows.map((r) => r.person_id)])];
-  const label = names(sql, everyone, game.team_id);
-  const list = (ids: string[]) =>
-    ids.map((id) => label.get(id)?.mark ?? "Player").join(" · ");
-  const withStatus = (s: Answer) =>
-    rows.filter((row) => row.status === s).map((row) => row.person_id);
-  const silent = noReply(sql, game.id, members);
-  const lines = [status];
-  if (panel.notice) lines.push(panel.notice);
-  const group = (emoji: string, word: string, ids: string[]) => {
-    if (ids.length)
-      lines.push(`**${emoji} ${word} ${ids.length}** · ${list(ids)}`);
-  };
-  group(textEmoji("answer_none"), NO_REPLY, silent);
-  group(textEmoji("answer_maybe"), "Maybe", withStatus("maybe"));
-  group(textEmoji("answer_out"), "Out", withStatus("out"));
-  group(textEmoji("answer_in"), "In", withStatus("in"));
-  if (!rows.length && !silent.length) lines.push("No answers yet");
-
-  const started = gameSeasonStarted(sql, game.id);
-  if (open && !started) lines.push(SEASON_NOT_STARTED);
-  const out: MessageRows = [
-    tabs(core, game, "answers"),
-    ...gameExtrasRows(core, game.id),
-  ];
-  const reachable = reachableFor(context, game);
-  const last = lastNudges(sql, game.id);
-  const ready = (id: string) => !last.has(id);
-  const waiting = [...silent, ...withStatus("maybe")];
-  if (open && reachable.length) {
-    const stored = core.storage.kv.get<string[]>(
-      `tm-pick:${game.id}:${actor.id}`,
-    );
-    const chosen = reachable.filter((id) =>
-      stored ? stored.includes(id) && ready(id) : ready(id),
-    );
-    if (!reachable.some(ready)) lines.push("Already nudged");
-    out.push({
-      type: 1,
-      components: [
-        {
-          type: 3,
-          custom_id: `tm:game:${game.id}:nudge`,
-          placeholder: "Nudge",
-          min_values: 0,
-          max_values: reachable.length,
-          options: reachable.map((id) => {
-            const at = last.get(id);
-            const answered = rows.find((r) => r.person_id === id);
-            return {
-              label: (label.get(id)?.label ?? "Player").slice(0, 100),
-              value: id,
-              description:
-                at !== undefined && !ready(id)
-                  ? `Nudged ${ago(now - at)} ago`
-                  : answered
-                    ? "Maybe"
-                    : NO_REPLY,
-              default: chosen.includes(id),
-            };
-          }),
-        },
-      ],
-    });
-    out.push({
-      type: 1,
-      components: [
-        {
-          ...button(game.id, "nudge-send", "Send nudge"),
-          disabled: chosen.length === 0 || !started,
-        },
-      ],
-    });
-  } else if (open && !waiting.length) lines.push("Everyone answered");
-  else if (open) {
-    const none = waiting.filter((id) => label.get(id)?.account === false);
-    if (none.length)
-      lines.push(
-        `${counted(none.length, "player")} ${none.length === 1 ? "has" : "have"} no Discord`,
-      );
-  }
-  if (open) {
-    const pickable = members
-      .filter((id) => standingOnTeam(context, game, id))
-      .sort(
-        (a, b) =>
-          rank(rows, a) - rank(rows, b) ||
-          (label.get(a)?.label ?? "").localeCompare(label.get(b)?.label ?? ""),
-      )
-      .slice(0, MAX_OPTIONS);
-    if (pickable.length)
-      out.push({
-        type: 1,
-        components: [
-          {
-            type: 3,
-            custom_id: `tm:game:${game.id}:for`,
-            placeholder: "Answer for",
-            options: pickable.map((id) => ({
-              label: (label.get(id)?.label ?? "Player").slice(0, 100),
-              value: id,
-              description:
-                STATUS_WORD[
-                  rows.find((r) => r.person_id === id)?.status ?? "none"
-                ],
-            })),
-          },
-        ],
-      });
-  }
-  if (captainSeat(context, game.team_id))
-    out.push({
-      type: 1,
-      components: [button(game.team_id, `player-add:${game.id}`, PLAYER_ADD)],
-    });
-  const seats = open ? seatSelect(context, game) : undefined;
-  if (seats) out.push(seats);
-  return richMessage(title, lines, keepOrder(out), [], GREY);
-}
-
 const standingOnTeam = (context: TeamContext, game: CardGame, id: string) =>
   standing(context, context.actor)?.who.onTeam(game.team_id, id) ?? false;
-const rank = (rows: { person_id: string; status: Answer }[], id: string) =>
-  ({ none: 0, maybe: 1, out: 2, in: 3 })[
-    rows.find((r) => r.person_id === id)?.status ?? "none"
-  ] ?? 0;
 
 /** A custom id is never cut: a cut one would route to the wrong place. */
 export function customId(id: string) {
   if (id.length > 100) throw new Error(`custom id too long: ${id.length}`);
   return id;
-}
-
-/** One player's answer, with the buttons that answer for them. */
-function answerForPanel(
-  context: TeamContext,
-  game: CardGame,
-  personId: string,
-) {
-  const sql = context.core.storage.sql;
-  const { title } = header(context.core, game, isOpen(game, nowSeconds()));
-  const who = names(sql, [personId], game.team_id).get(personId);
-  const current = answersFor(sql, game.id).find(
-    (r) => r.person_id === personId,
-  );
-  const lines = [`${who?.mark ?? "Player"} · ${answerWord(current?.status)}`];
-  const choose = (action: Answer, text: string) => ({
-    type: 2 as const,
-    style: current?.status === action ? (1 as const) : (2 as const),
-    label: text,
-    custom_id: customId(`tm:game:${game.id}:${action}:${personId}`),
-  });
-  return richMessage(
-    title,
-    lines,
-    keepOrder([
-      {
-        type: 1,
-        components: [
-          choose("in", "In"),
-          choose("maybe", "Maybe"),
-          choose("out", "Out"),
-          button(game.id, "back", "Back"),
-        ],
-      },
-      ...(removable(sql, game.team_id, personId) &&
-      captainSeat(context, game.team_id)
-        ? [
-            {
-              type: 1 as const,
-              components: [
-                button(game.id, `player-remove:${personId}`, PLAYER_REMOVE),
-              ],
-            },
-          ]
-        : []),
-    ]),
-    [],
-    GREY,
-  );
 }
 
 const SETTING_WORD = {
@@ -617,7 +332,7 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
       ? [button(game.id, "sync", SYNC_NOW)]
       : []),
     ...(captainSeat(context, game.team_id)
-      ? []
+      ? [button(game.team_id, `player-add:${game.id}`, PLAYER_ADD)]
       : [
           {
             type: 2 as const,
@@ -633,7 +348,7 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     keepOrder([
       ...(captainSeat(context, game.team_id)
         ? [
-            tabs(context.core, game, "game"),
+            parts(context.core.storage.sql, game, "game"),
             ...gameExtrasRows(context.core, game.id),
           ]
         : []),
@@ -650,9 +365,6 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
             },
           ]
         : []),
-      ...(captainSeat(context, game.team_id) && game.status === "scheduled"
-        ? [subsRow(game.id)]
-        : []),
       ...(syncRow.length ? [{ type: 1 as const, components: syncRow }] : []),
     ]),
     [],
@@ -660,585 +372,9 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
   );
 }
 
-const moveKey = (gameId: string, actorId: string) =>
-  `tm-move:${gameId}:${actorId}`;
-type Pick = { slot: string; revision: number };
-
-/** The Lineup tab (8.6): the draft or the published lineup with what is staged, Move… then Move to…, Publish or Update, Rebuild. */
-function lineupTab(
-  context: TeamContext,
-  game: CardGame,
-  roster: Roster,
-  now: number,
-  panel: Panel = {},
-) {
-  const { core, actor } = context;
-  const sql = core.storage.sql;
-  const open = isOpen(game, now);
-  const { title, status } = header(core, game, open, false);
-  const placed = roster.slots.filter((s) => s.personId);
-  const label = names(
-    sql,
-    placed.map((s) => s.personId as string),
-    game.team_id,
-  );
-  const staged = stagedChanges(roster);
-  const lines = [status];
-  if (panel.notice) lines.push(panel.notice);
-  lines.push(
-    roster.state === "draft"
-      ? `**${textEmoji("lineup_draft")} Draft** · built <t:${roster.updatedAt}:R>`
-      : `**${textEmoji("lineup_published")} Lineup out** <t:${roster.publishedAt}:t>${
-          staged ? ` · ${counted(staged, "change")} not published` : ""
-        }`,
-  );
-  for (const note of roster.needsReview)
-    lines.push(`${textEmoji("warning")} ${escapeMarkdown(note)}`);
-  const over = overMaximum(sql, roster);
-  if (over)
-    lines.push(
-      `${textEmoji("warning")} ${over.over} more than the ${over.limit} allowed`,
-      ...over.suggested.map(
-        (slot) =>
-          `${textEmoji("roster_scratch")} Suggested scratch · ${label.get(roster.slots.find((s) => s.slot === slot)?.personId as string)?.mark ?? "Player"}`,
-      ),
-    );
-  if (!placed.length) lines.push("Nobody is In yet");
-  else
-    lines.push(
-      ...lineupLines(
-        roster.slots,
-        (id) => label.get(id)?.mark ?? "Player",
-        true,
-      ),
-    );
-  const out: MessageRows = [tabs(core, game, "lineup")];
-  if (open && placed.length) {
-    const stored = core.storage.kv.get<Pick>(moveKey(game.id, actor.id));
-    const picked =
-      stored?.revision === roster.revision
-        ? placed.find((s) => s.slot === stored.slot)
-        : undefined;
-    out.push({
-      type: 1,
-      components: [
-        {
-          type: 3,
-          custom_id: customId(`tm:game:${game.id}:move:${roster.revision}`),
-          placeholder: "Move…",
-          options: placed.slice(0, MAX_OPTIONS).map((s) => ({
-            label: (label.get(s.personId as string)?.label ?? "Player").slice(
-              0,
-              100,
-            ),
-            value: s.slot.toLowerCase(),
-            description: slotWords(s.slot),
-            default: s === picked,
-          })),
-        },
-      ],
-    });
-    if (picked) {
-      const kind = slotKind(picked.slot);
-      const places = roster.slots
-        .filter((s) => onIce(s.slot) && !sameSpot(picked.slot, s.slot))
-        .map((s) => ({
-          label: slotWords(s.slot),
-          value: s.slot.toLowerCase(),
-          description: s.personId
-            ? `Swap with ${label.get(s.personId)?.label ?? "Player"}`.slice(
-                0,
-                100,
-              )
-            : "Open slot",
-        }));
-      out.push({
-        type: 1,
-        components: [
-          {
-            type: 3,
-            custom_id: customId(
-              `tm:game:${game.id}:move-to:${roster.revision}`,
-            ),
-            placeholder: "Move to…",
-            options: [
-              ...places.slice(0, MAX_OPTIONS - 2),
-              ...(kind === "spare" ? [] : [{ label: "Spare", value: SPARE }]),
-              ...(kind === "scratch"
-                ? []
-                : [
-                    {
-                      label: "Scratch",
-                      value: SCRATCH,
-                      description: "Not playing",
-                    },
-                  ]),
-            ],
-          },
-        ],
-      });
-    }
-  }
-  if (open && over)
-    out.push(
-      {
-        type: 1,
-        components: [
-          {
-            type: 3,
-            custom_id: customId(
-              `tm:game:${game.id}:scratch-pick:${roster.revision}`,
-            ),
-            placeholder: "Choose…",
-            min_values: 1,
-            max_values: Math.min(over.over, MAX_OPTIONS),
-            options: placed
-              .filter((s) => slotKind(s.slot) !== "scratch")
-              .slice(0, MAX_OPTIONS)
-              .map((s) => ({
-                label: (
-                  label.get(s.personId as string)?.label ?? "Player"
-                ).slice(0, 100),
-                value: s.slot.toLowerCase(),
-                description: slotWords(s.slot),
-              })),
-          },
-        ],
-      },
-      {
-        type: 1,
-        components: [button(game.id, `scratch:${roster.revision}`, "Apply", 1)],
-      },
-    );
-  if (open)
-    out.push({
-      type: 1,
-      components: [
-        roster.state === "draft"
-          ? {
-              ...button(
-                game.id,
-                `publish:${roster.revision}`,
-                "Publish lineup",
-                1,
-              ),
-              disabled: !placed.length,
-            }
-          : {
-              ...button(
-                game.id,
-                `update:${roster.revision}`,
-                "Update lineup",
-                1,
-              ),
-              disabled: !staged && !roster.needsReview.some(isPositionsNote),
-            },
-        {
-          ...button(game.id, `rebuild:${roster.revision}`, "Rebuild"),
-          disabled: !placed.length,
-        },
-      ],
-    });
-  return richMessage(title, lines, keepOrder(out), [], GREY);
-}
-
-/** Rebuild asks first; the moves a Captain or Alternate made stay. */
-function rebuildConfirm(context: TeamContext, game: CardGame, roster: Roster) {
-  const { title, status } = header(context.core, game, true, false);
-  return richMessage(
-    title,
-    [status, `${textEmoji("lineup_rebuild")} Rebuild lineup?`],
-    keepOrder([
-      {
-        type: 1,
-        components: [
-          button(
-            game.id,
-            `rebuild-confirm:${roster.revision}`,
-            "Rebuild lineup",
-            1,
-          ),
-          button(game.id, "lineup", "Keep lineup"),
-        ],
-      },
-    ]),
-    [],
-    GREY,
-  );
-}
-
-const revisionOf = (context: TeamContext) => Number(context.target.arg ?? -1);
-const picked = (context: TeamContext) =>
-  (context.i.data as { values?: string[] } | undefined)?.values?.[0] ?? "";
-
-/** Runs a lineup write for the game's Captain or Alternate: once per interaction, refused once the game starts; a refusal re-renders the tab and says why. */
-const lineupWrite =
-  (
-    write: (
-      context: TeamContext,
-      game: CardGame,
-      seat: NonNullable<ReturnType<typeof standing>>,
-      now: number,
-    ) => { notice?: string; message?: object } | undefined,
-  ): TeamHandler =>
-  (context) => {
-    const { core, i, target } = context;
-    const sql = core.storage.sql;
-    return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-      const checked = allowed(context, target.subject);
-      if ("error" in checked) return checked.error;
-      const { game, seat } = checked;
-      const now = nowSeconds();
-      if (game.lineup_enabled === 0)
-        return update(answersTab(context, game, now));
-      let notice: string | undefined;
-      try {
-        if (!isOpen(game, now))
-          throw new InputError(
-            says("underway", { time: `<t:${game.starts_at}:t>` }),
-          );
-        const result = write(context, game, seat, now);
-        if (result?.message) return result.message;
-        notice = result?.notice;
-      } catch (error) {
-        if (!(error instanceof InputError)) throw error;
-        notice = `${textEmoji("denied")} ${escapeMarkdown(error.message)}`;
-      }
-      const roster =
-        readRoster(sql, game.id) ??
-        ensureRoster(sql, game.id, seat.personId, now);
-      return update(lineupTab(context, game, roster, now, { notice }));
-    });
-  };
-
-/** The Lineup tab: the draft is created or brought up to date on the way in. */
-const openLineup: TeamHandler = (context) => {
-  const { core, i, target } = context;
-  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const checked = allowed(context, target.subject);
-    if ("error" in checked) return checked.error;
-    const now = nowSeconds();
-    if (checked.game.lineup_enabled === 0)
-      return update(answersTab(context, checked.game, now));
-    const roster = ensureRoster(
-      core.storage.sql,
-      checked.game.id,
-      checked.seat.personId,
-      now,
-    );
-    return update(lineupTab(context, checked.game, roster, now));
-  });
-};
-
-const currentRoster = (context: TeamContext, game: CardGame) => {
-  const roster = readRoster(context.core.storage.sql, game.id);
-  if (!roster) throw new InputError("Lineup changed");
-  return roster;
-};
-const stale = (context: TeamContext, roster: Roster) => {
-  if (roster.revision === revisionOf(context)) return;
-  const by = roster.updatedBy
-    ? names(context.core.storage.sql, [roster.updatedBy]).get(roster.updatedBy)
-        ?.label
-    : undefined;
-  throw new InputError(by ? `Lineup changed by ${by}` : "Lineup changed");
-};
-
-/** Move…: keeps the player picked for Move to…, at the revision it was picked from. */
-const pickMove = lineupWrite((context, game) => {
-  const roster = currentRoster(context, game);
-  stale(context, roster);
-  context.core.storage.kv.put(moveKey(game.id, context.actor.id), {
-    slot: picked(context).toUpperCase(),
-    revision: roster.revision,
-  } satisfies Pick);
-  return undefined;
-});
-
-/** Move to…: the move, checked against the revision the panel showed. */
-const moveTo = lineupWrite((context, game, seat, now) => {
-  const { core, actor } = context;
-  const sql = core.storage.sql;
-  const key = moveKey(game.id, actor.id);
-  const pick = core.storage.kv.get<Pick>(key);
-  core.storage.kv.delete(key);
-  const value = picked(context);
-  const to = value === SPARE || value === SCRATCH ? value : value.toUpperCase();
-  const roster = currentRoster(context, game);
-  stale(context, roster);
-  const who = roster.slots.find((s) => s.slot === pick?.slot)?.personId;
-  if (!pick || !who) throw new InputError("Choose a player to move");
-  try {
-    moveSlot(sql, game.id, seat.personId, pick.slot, to, roster.revision, now);
-  } catch (error) {
-    if (error instanceof InputError)
-      stale(context, currentRoster(context, game));
-    throw error;
-  }
-  const name = names(sql, [who]).get(who)?.label ?? "Player";
-  const where =
-    to === SPARE ? "Spare" : to === SCRATCH ? "Not playing" : slotWords(to);
-  return { notice: `${escapeMarkdown(name)} moved to ${where}` };
-});
-
-/** Over the maximum: Apply scratches the suggested players, Choose… the ones picked. */
-const scratch = (chosen: boolean) =>
-  lineupWrite((context, game, seat, now) => {
-    const sql = context.core.storage.sql;
-    const roster = currentRoster(context, game);
-    stale(context, roster);
-    const over = overMaximum(sql, roster);
-    if (!over) throw new InputError("Nobody is over the maximum");
-    const slots = chosen
-      ? ((context.i.data as { values?: string[] } | undefined)?.values ?? [])
-          .map((v) => v.toUpperCase())
-          .slice(0, over.over)
-      : over.suggested;
-    scratchSlots(sql, game.id, seat.personId, roster.revision, slots, now);
-    return {
-      notice: `${textEmoji("roster_scratch")} ${counted(slots.length, "player")} scratched`,
-    };
-  });
-
-/** Rebuild: the confirmation, before anything is written. */
-const askRebuild = lineupWrite((context, game) => {
-  const roster = currentRoster(context, game);
-  stale(context, roster);
-  return { message: update(rebuildConfirm(context, game, roster)) };
-});
-
-const confirmRebuild = lineupWrite((context, game, seat, now) => {
-  const roster = currentRoster(context, game);
-  stale(context, roster);
-  rebuildRoster(
-    context.core.storage.sql,
-    game.id,
-    seat.personId,
-    roster.revision,
-    now,
-  );
-  return { notice: `${textEmoji("lineup_rebuild")} Lineup rebuilt` };
-});
-
-/** In quiet hours the card is edited in place instead of reposted (8.5). */
-const quiet = (core: Core, now: number) => {
-  const time = quietTimes(core);
-  return (
-    !!time &&
-    quietAdjust(
-      now,
-      undefined,
-      time.timeZone,
-      time.team.quietStart,
-      time.team.quietEnd,
-    ) !== now
-  );
-};
-
-/**
- * Publish Lineup and Update Lineup: the lineup, the card's revision (and its repost on the first publish)
- * and the Lineup changed DMs are one transaction, so a restart before the card is edited finishes the edit,
- * and a redelivered or repeated press changes nothing. Automatic publish and Apply on a late alert use it too.
- */
-export function publishLineup(
-  core: Core,
-  gameId: string,
-  by: string,
-  revision: number,
-  now: number,
-  gate?: PublishGate,
-): { changed: boolean; first: boolean; told: number } {
-  const sql = core.storage.sql;
-  const result = publishRoster(sql, gameId, by, revision, now, gate);
-  if (!result.changed) return { changed: false, first: false, told: 0 };
-  sql.exec(
-    "UPDATE posts SET revision = revision + 1, repost = CASE WHEN ? THEN 1 ELSE repost END WHERE id = ?",
-    result.first && !quiet(core, now) ? 1 : 0,
-    cardPostId(gameId),
-  );
-  return {
-    changed: true,
-    first: result.first,
-    told: result.first
-      ? 0
-      : queueLineupChanged(core, gameId, result.moved, now),
-  };
-}
-
-/** Move In on a late alert: one fill published, the card edited and the players it moved told, in the caller's transaction. */
-export function publishFillLineup(
-  core: Core,
-  gameId: string,
-  by: string,
-  revision: number,
-  slot: string,
-  personId: string,
-  now: number,
-  gate?: PublishGate,
-): number {
-  const sql = core.storage.sql;
-  const result = publishFill(
-    sql,
-    gameId,
-    by,
-    revision,
-    slot,
-    personId,
-    now,
-    gate,
-  );
-  sql.exec(
-    "UPDATE posts SET revision = revision + 1 WHERE id = ?",
-    cardPostId(gameId),
-  );
-  return queueLineupChanged(core, gameId, result.moved, now);
-}
-
-/**
- * `publish` and `update` carry the lineup revision; `publish-anyway` carries `<revision>.<hash>` of the issues the
- * refusal listed. A refusal lists the issues now standing, with the button that publishes over exactly those; a
- * hash that no longer matches asks again with the new list.
- */
-const publishWith = (anyway: boolean) =>
-  lineupWrite((context, game, seat, now) => {
-    currentRoster(context, game);
-    const [revision, hash] = (context.target.arg ?? "").split(".");
-    let result: ReturnType<typeof publishLineup>;
-    try {
-      result = publishLineup(
-        context.core,
-        game.id,
-        seat.personId,
-        Number(revision ?? -1),
-        now,
-        anyway ? { acknowledged: hash ?? null } : undefined,
-      );
-    } catch (error) {
-      if (!(error instanceof PublishIssuesError)) throw error;
-      return {
-        message: update(
-          issuesPanel(context.core, error, PUBLISH_ANYWAY_ASK, [
-            {
-              type: 1,
-              components: [
-                button(
-                  game.id,
-                  `publish-anyway:${Number(revision ?? -1)}.${error.hash}`,
-                  PUBLISH_ANYWAY,
-                  1,
-                ),
-                ...approveButton(context.core.storage.sql, game.id),
-                button(game.id, "lineup", "Back"),
-              ],
-            },
-          ]),
-        ),
-      };
-    }
-    return publishedNotice(result);
-  });
-
-/** The lineup's players the league roster does not list: the ones an approval can cover. */
-const unlisted = (sql: Sql, gameId: string) => [
-  ...new Set(
-    publishIssues(sql, gameId)
-      .filter((issue) => issue.kind === "not-on-roster" && issue.personId)
-      .map((issue) => issue.personId as string),
-  ),
-];
-
-/** Opens Approve player: one name on the button, or Approve Players for several. */
-const approveButton = (sql: Sql, gameId: string) => {
-  const ids = unlisted(sql, gameId);
-  const first = ids[0];
-  if (!first) return [];
-  const label =
-    ids.length > 1
-      ? "Approve players"
-      : `${(names(sql, ids).get(first)?.label ?? "Player").split(" ")[0]} is approved`.slice(
-          0,
-          80,
-        );
-  return [button(gameId, "approve", label)];
-};
-
-/** Approve player: who, for this game or the rest of the season, and a note others see. */
-const openApprove: TeamHandler = (context) => {
-  const checked = allowed(context, context.target.subject);
-  if ("error" in checked) return checked.error;
-  const sql = context.core.storage.sql;
-  const ids = unlisted(sql, checked.game.id).slice(0, MAX_OPTIONS);
-  if (!ids.length)
-    return update(answersTab(context, checked.game, nowSeconds()));
-  const named = names(sql, ids);
-  return {
-    type: 9,
-    data: new ModalBuilder()
-      .setCustomId(customId(`tm:game:${checked.game.id}:approve-submit`))
-      .setTitle("Approve player")
-      .addLabelComponents(
-        select(
-          "player",
-          "Player",
-          ids.map((id) => [id, named.get(id)?.label ?? "Player"]),
-          ids[0] ?? "",
-        ),
-        select(
-          "scope",
-          "For",
-          [
-            ["game", "This game"],
-            ...(sql
-              .exec<{ season_ref: string | null }>(
-                "SELECT season_ref FROM games WHERE id = ?",
-                checked.game.id,
-              )
-              .toArray()[0]?.season_ref
-              ? ([["season", "Rest of season"]] as [string, string][])
-              : []),
-          ],
-          "game",
-        ),
-        textField("note", "Note, shown to Captains and Alternates"),
-      )
-      .toJSON(),
-  };
-};
-
-const submitApprove = lineupWrite((context, game) => {
-  const { i, core } = context;
-  const value = (id: string) => modalValue(i, id)?.values?.[0] ?? "";
-  const personId = value("player");
-  const who = whoOf(context);
-  applyApprovalAction(
-    { sql: core.storage.sql, who, now: nowSeconds() },
-    "approval-set",
-    {
-      gameId: game.id,
-      personId,
-      scope: value("scope"),
-      note: textOf(context, "note"),
-    },
-  );
-  const name = names(core.storage.sql, [personId]).get(personId)?.text;
-  return {
-    notice: `${textEmoji("elig_approved")} ${name ?? "Player"} approved`,
-  };
-});
-
-const publishedNotice = (result: ReturnType<typeof publishLineup>) => {
-  // The same lineup is already out: nothing to say beyond the status line.
-  if (!result.changed) return { notice: "No changes since publish" };
-  if (result.first)
-    return { notice: `${textEmoji("lineup_published")} Lineup published` };
-  return {
-    notice: `${textEmoji("lineup_published")} Lineup updated${
-      result.told ? ` · ${counted(result.told, "player")} told` : ""
-    }`,
-  };
-};
-const publish = publishWith(false);
-const publishAnyway = publishWith(true);
+/** A game without lines shows its roll where its lines would be. */
+const noLines = (context: TeamContext, game: CardGame) =>
+  rollView(context, game, { seats: seatSelect });
 
 const isFinished = (game: { status: string }) =>
   game.status === "final" || game.status === "forfeit";
@@ -1259,7 +395,6 @@ function afterTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     context.core,
     game,
     isOpen(game, nowSeconds()),
-    false,
   );
   const result = resultLineOf(sql, game.id);
   const marks = sql
@@ -1323,7 +458,7 @@ function afterTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
         ]),
   ];
   const out: MessageRows = [
-    tabs(context.core, game, "after"),
+    parts(context.core.storage.sql, game, "after"),
     ...gameExtrasRows(context.core, game.id),
     ...(actions.length ? [{ type: 1 as const, components: actions }] : []),
   ];
@@ -1502,7 +637,6 @@ const seatId = (
 ) => customId(`tm:game:${gameId}:${action}:${personId}.${version}`);
 const SEAT_CHANGED = "Answers changed";
 const SEAT_NOUN = { skater: "Skaters", goalie: "Goalies" } as const;
-const OPEN_DUTY = "open";
 
 type SeatRow = {
   status: string;
@@ -1519,22 +653,12 @@ const seatRow = (sql: Sql, gameId: string, personId: string) =>
     )
     .toArray()[0];
 
-/** The pick of the Answers tab for the waitlist and duties: a waiting player, a player over the maximum, or a duty. */
+/** The pick of the roll for the waitlist: a waiting player, or a player over the maximum. */
 function seatSelect(context: TeamContext, game: CardGame) {
   if (!captainSeat(context, game.team_id)) return undefined;
   const sql = context.core.storage.sql;
-  const who = whoIsIn(sql, game.id, "");
-  const skipped = skippedDuties(sql, game.id);
-  const duties = dutiesOn(sql, game.team_id).map((duty) => ({
-    label: `${DUTY_NAMES[duty]} duty`,
-    value: `d:${duty}`,
-    emoji: componentEmoji(`duty_${duty}`),
-    description: skipped.includes(duty)
-      ? DUTY_SKIPPED
-      : (who.duties.find((d) => d.duty === duty)?.name ?? "Open"),
-  }));
-  const players = who.groups
-    .filter((group) => !["maybe", "none", "out"].includes(group.key))
+  const players = whoIsIn(sql, game.id, "")
+    .groups.filter((group) => !["maybe", "none", "out"].includes(group.key))
     .flatMap(({ key, rows }) =>
       key === "waitlist" || key === "goalieWaitlist"
         ? rows.map((row) => ({
@@ -1550,16 +674,15 @@ function seatSelect(context: TeamContext, game: CardGame) {
             }))
           : [],
     );
-  const options = [...players.slice(0, MAX_OPTIONS - duties.length), ...duties];
-  if (!options.length) return undefined;
+  if (!players.length) return undefined;
   return {
     type: 1 as const,
     components: [
       {
         type: 3 as const,
         custom_id: `tm:game:${game.id}:seat`,
-        placeholder: "Waitlist and duties",
-        options,
+        placeholder: WAITLIST,
+        options: players.slice(0, MAX_OPTIONS),
       },
     ],
   };
@@ -1648,62 +771,6 @@ function seatPanel(
   return richMessage(title, lines, keepOrder(out), [], GREY);
 }
 
-/** One duty: who holds it, with a pick of the players who hold a seat, or Open. The version it was shown at rides in each value. */
-function dutyPanel(
-  context: TeamContext,
-  game: CardGame,
-  duty: Duty,
-  panel: Panel = {},
-) {
-  const sql = context.core.storage.sql;
-  const { title, status } = header(context.core, game, true);
-  const lines = [status];
-  if (panel.notice) lines.push(panel.notice);
-  const holder = gameDuties(sql, game.id).find(
-    (row) => row.duty === duty,
-  )?.personId;
-  const version = dutyVersion(sql, game.id, duty);
-  const skipped = skippedDuties(sql, game.id).includes(duty);
-  const label = names(sql, [...seated(sql, game.id)], game.team_id);
-  const players = [...label]
-    .sort((a, b) => a[1].label.localeCompare(b[1].label))
-    .slice(0, MAX_OPTIONS - 1);
-  lines.push(
-    `${dutyWord(duty)} duty · ${holder ? (names(sql, [holder], game.team_id).get(holder)?.text ?? "Player") : skipped ? DUTY_SKIPPED : "Open"}`,
-  );
-  return richMessage(
-    title,
-    lines,
-    keepOrder([
-      {
-        type: 1,
-        components: [
-          {
-            type: 3,
-            custom_id: customId(`tm:game:${game.id}:set-duty:${duty}`),
-            placeholder: "Set duty",
-            options: [
-              {
-                label: "Open",
-                value: `${OPEN_DUTY}.${version}`,
-                default: !holder && !skipped,
-              },
-              ...players.map(([id, name]) => ({
-                label: name.label.slice(0, 100),
-                value: `${id}.${version}`,
-                default: id === holder,
-              })),
-            ],
-          },
-        ],
-      },
-      { type: 1, components: [button(game.id, "back", "Back")] },
-    ]),
-    [],
-    GREY,
-  );
-}
-
 const pickSeat: TeamHandler = (context) => {
   const checked = allowed(context, context.target.subject);
   if ("error" in checked) return checked.error;
@@ -1713,10 +780,10 @@ const pickSeat: TeamHandler = (context) => {
     value.startsWith("d:") &&
     (DUTIES as readonly string[]).includes(value.slice(2))
   )
-    return update(dutyPanel(context, checked.game, value.slice(2) as Duty));
+    return openDuties(value.slice(2) as Duty)(context);
   if (value.startsWith("p:"))
     return update(seatPanel(context, checked.game, value.slice(2)));
-  return update(answersTab(context, checked.game, nowSeconds()));
+  return update(rollView(context, checked.game, { seats: seatSelect }));
 };
 
 /** One write on a player's seat, once per interaction; a tap on a panel shown before the answer changed is told, never applied. `ask` gives the words of a confirmation the first tap needs. */
@@ -1794,49 +861,6 @@ const moveWaiterHandler = (by: -1 | 1) =>
     moveWaiter(context.core.storage.sql, who, game.id, personId, by, now);
     return by === -1 ? "Moved up" : "Moved down";
   });
-/** Set duty: `tm:game:<gameId>:set-duty:<duty>` with the picked player, or Open, and the version shown; a duty that changed since is told, never applied. */
-const setDutyHandler: TeamHandler = (context) =>
-  runMutation(
-    context.core.storage,
-    "mutations",
-    `tm-int:${context.i.id}`,
-    () => {
-      const checked = allowed(context, context.target.subject);
-      if ("error" in checked) return checked.error;
-      const { game, seat } = checked;
-      const duty = context.target.arg ?? "";
-      if (!(DUTIES as readonly string[]).includes(duty))
-        return update(answersTab(context, game, nowSeconds()));
-      const picked =
-        (context.i.data as { values?: string[] } | undefined)?.values?.[0] ??
-        "";
-      try {
-        applyDutyPick(
-          context.core.storage.sql,
-          seat.who,
-          game.id,
-          duty as Duty,
-          picked,
-          nowSeconds(),
-        );
-      } catch (error) {
-        if (!(error instanceof InputError)) throw error;
-        return update(
-          dutyPanel(context, game, duty as Duty, {
-            notice: escapeMarkdown(error.message),
-          }),
-        );
-      }
-      return update(
-        dutyPanel(context, game, duty as Duty, {
-          notice: picked.startsWith(`${OPEN_DUTY}.`)
-            ? `${DUTY_NAMES[duty as Duty]} left open`
-            : `${DUTY_NAMES[duty as Duty]} set`,
-        }),
-      );
-    },
-  );
-
 const tabHandler =
   (tab: Tab): TeamHandler =>
   (context) => {
@@ -1855,14 +879,14 @@ const tabHandler =
     return show(
       context,
       tab === "answers" && seat
-        ? answersTab(context, game, nowSeconds())
+        ? rollView(context, game, { seats: seatSelect })
         : gameTab(context, game),
     );
   };
 
 /** Manage Game on a game that was called off: what happened, and the way back. */
 function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
-  const { title } = header(context.core, game, false, false);
+  const { title } = header(context.core, game, false);
   const status = `${calledOffStatus(game)} · <t:${game.starts_at}:F>`;
   return richMessage(
     title,
@@ -1928,7 +952,7 @@ const confirmRestore: TeamHandler = (context) => {
 /** The first panel of Manage game: Answers for a Captain or Alternate, the Game tab for a manager without a seat. */
 const tabHandlerMessage = (context: TeamContext, game: CardGame) =>
   captainSeat(context, game.team_id)
-    ? answersTab(context, game, nowSeconds())
+    ? rollView(context, game, { seats: seatSelect })
     : gameTab(context, game);
 
 /** The player picked under Answer for: the panel with the answer buttons. */
@@ -1938,160 +962,15 @@ const pickPlayer: TeamHandler = (context) => {
   const [personId] =
     (context.i.data as { values?: string[] } | undefined)?.values ?? [];
   if (!personId || !standingOnTeam(context, checked.game, personId))
-    return update(answersTab(context, checked.game, nowSeconds()));
-  return update(answerForPanel(context, checked.game, personId));
+    return update(rollView(context, checked.game, { seats: seatSelect }));
+  return update(playerView(context, checked.game, personId));
 };
-
-/** The hash of the issue an answer-for refusal showed: the button's id has no room for it after the player. */
-const anywayKey = (gameId: string, actorId: string, personId: string) =>
-  `tm-anyway:${gameId}:${actorId}:${personId}`;
 
 /**
  * In, Maybe or Out for a player, from the panel `pickPlayer` opened: `tm:game:<id>:<answer>:<personId>`. An In for a
  * suspended player is asked first; `in-anyway` (`anyway`) answers over the issue the refusal showed, and asks again
  * if it is no longer the same.
  */
-export const answerForHandler =
-  (status: Answer, anyway = false): TeamHandler =>
-  (context) => {
-    const { core, i, target } = context;
-    const sql = core.storage.sql;
-    // A redelivered interaction replays its first reply and writes nothing more.
-    return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-      const checked = allowed(context, target.subject);
-      if ("error" in checked) return checked.error;
-      const { game, seat } = checked;
-      const now = nowSeconds();
-      let notice = "";
-      try {
-        const key = anywayKey(game.id, context.actor.id, target.arg ?? "");
-        const shown = anyway ? core.storage.kv.get<string>(key) : undefined;
-        const result = answerForPlayer(core, seat.who, game, now, {
-          personId: target.arg,
-          status,
-          ...(typeof shown === "string" ? { anyway: true, hash: shown } : {}),
-        });
-        core.storage.kv.delete(key);
-        const who = target.arg
-          ? (names(sql, [target.arg], checked.game.team_id).get(target.arg)
-              ?.mark ?? "Player")
-          : "Player";
-        const word = { in: "In", maybe: "Maybe", out: "Out" }[status];
-        notice = `${who} ${result.changed ? "marked" : "is already"} ${word}`;
-      } catch (error) {
-        if (error instanceof AnswerAnywayError) {
-          core.storage.kv.put(
-            anywayKey(game.id, context.actor.id, target.arg ?? ""),
-            error.hash,
-          );
-          return update(
-            issuesPanel(core, error, ANSWER_IN_ANYWAY_ASK, [
-              {
-                type: 1,
-                components: [
-                  button(
-                    game.id,
-                    `in-anyway:${target.arg}`,
-                    ANSWER_IN_ANYWAY,
-                    1,
-                  ),
-                  button(game.id, "back", "Back"),
-                ],
-              },
-            ]),
-          );
-        }
-        if (!(error instanceof InputError)) throw error;
-        return refuseGame(error.message, game.id);
-      }
-      return update(answersTab(context, game, now, { notice }));
-    });
-  };
-
-/** The multi-select of Nudge: keeps the pick and shows the tab again. */
-const pickNudges: TeamHandler = (context) => {
-  const { core, i, actor, target } = context;
-  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const checked = allowed(context, target.subject);
-    if ("error" in checked) return checked.error;
-    const values = (i.data as { values?: string[] } | undefined)?.values ?? [];
-    const reachable = new Set(reachableFor(context, checked.game));
-    core.storage.kv.put(
-      `tm-pick:${checked.game.id}:${actor.id}`,
-      values.filter((id) => reachable.has(id)),
-    );
-    return update(answersTab(context, checked.game, nowSeconds()));
-  });
-};
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-/** Send Nudge: records it, enforces the cooldown per player, and queues the DMs through `queueNudge`. */
-const sendNudge: TeamHandler = (context) => {
-  const { core, i, actor, target } = context;
-  const sql = core.storage.sql;
-  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const checked = allowed(context, target.subject);
-    if ("error" in checked) return checked.error;
-    const { game, seat } = checked;
-    const now = nowSeconds();
-    if (!isOpen(game, now)) return refuseGame(ANSWERS_CLOSED, game.id);
-    const key = `tm-pick:${game.id}:${actor.id}`;
-    const stored = core.storage.kv.get<string[]>(key);
-    const last = lastNudges(sql, game.id);
-    const picked = reachableFor(context, game).filter(
-      (id) => !last.has(id) && (!stored || stored.includes(id)),
-    );
-    const result = queueNudge(core, game.id, seat.personId, picked, now);
-    if (result.season) {
-      const season =
-        game.provider && game.league_ref && game.season_ref
-          ? seasonPath({
-              provider: game.provider,
-              league_ref: game.league_ref,
-              season_ref: game.season_ref,
-            })
-          : `/league/seasons/${encodeURIComponent(game.season_ref ?? "")}`;
-      return privateReply(SEASON_NOT_STARTED, [
-        {
-          type: 1,
-          components: [
-            button(game.id, "manage", "Manage game"),
-            ...(context.access.manager && game.season_ref
-              ? [
-                  {
-                    type: 2 as const,
-                    style: 5 as const,
-                    label: "Open season",
-                    url: webUrl(season),
-                  },
-                ]
-              : []),
-          ],
-        },
-      ]);
-    }
-    core.storage.kv.delete(key);
-    const held = result.at > now;
-    return update(
-      answersTab(context, game, now, {
-        notice: `${result.quiet ? `${textEmoji("quiet")} ` : ""}${
-          result.quiet
-            ? "Not sent. Quiet hours, and the game is too close to wait"
-            : !result.queued
-              ? last.size &&
-                !reachableFor(context, game).some((id) => !last.has(id))
-                ? "Already nudged"
-                : "Nobody to nudge"
-              : held
-                ? `${plural(result.queued, "nudge")} held until <t:${result.at}:t>`
-                : `Nudged ${plural(result.queued, "player")}`
-        }`,
-      }),
-    );
-  });
-};
-
 const select = (
   id: string,
   label: string,
@@ -2678,7 +1557,7 @@ const askRemovePlayer: TeamHandler = (context) => {
   const personId = context.target.arg ?? "";
   const sql = context.core.storage.sql;
   if (!removable(sql, game.team_id, personId))
-    return update(answersTab(context, game, nowSeconds()));
+    return update(rollView(context, game, { seats: seatSelect }));
   const name = names(sql, [personId]).get(personId)?.label ?? "Player";
   return update(
     richMessage(
@@ -2913,11 +1792,37 @@ const confirmCancel: TeamHandler = (context) => {
 };
 
 /** `tm:game:<gameId>:<action>` of Manage Game, by action. */
+/** The roll with the next names in the list to answer for somebody. */
+const moreNames: TeamHandler = (context) => {
+  const checked = allowed(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  return update(
+    rollView(context, checked.game, {
+      seats: seatSelect,
+      from: Number(context.target.arg) || 0,
+    }),
+  );
+};
+
+/** The answer a Captain read from a player's message; Late is In and arriving late. */
+const takeSubmit: TeamHandler = (context) => {
+  const picked = modalValue(context.i, "a")?.values?.[0];
+  const status = picked === "late" ? "in" : ANSWERS.find((a) => a === picked);
+  if (!status) throw unknownControl();
+  // In, chosen beside Late, means on time.
+  const late = status === "in" ? picked === "late" : undefined;
+  return answerFor(status, seatSelect, false, late)(context);
+};
+
 export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  names: moreNames,
+  "take-submit": takeSubmit,
   manage: tabHandler("answers"),
   restore: askRestore,
   "restore-confirm": confirmRestore,
   answers: tabHandler("answers"),
+  // Messages sent before the reminder became one button still carry the list.
+  nudge: tabHandler("answers"),
   back: tabHandler("answers"),
   game: tabHandler("game"),
   add: openAdd,
@@ -2944,34 +1849,33 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "confirm-roll": confirmAttendance,
   "all-showed": allShowedNow,
   mvp: chooseMvp,
-  lineup: openLineup,
-  move: pickMove,
-  "move-to": moveTo,
-  publish,
-  update: publish,
-  "publish-anyway": publishAnyway,
-  approve: openApprove,
-  "approve-submit": submitApprove,
-  rebuild: askRebuild,
-  "rebuild-confirm": confirmRebuild,
-  scratch: scratch(false),
-  "scratch-pick": scratch(true),
+  ...lineHandlers(noLines),
+  part: (context) => {
+    const chosen = picked(context);
+    if (chosen === "duties") return openDuties()(context);
+    if (chosen === "subs") return openSubs(context);
+    return chosen === "lines"
+      ? openLines(noLines)(context)
+      : tabHandler(
+          chosen === "after" || chosen === "game" ? chosen : "answers",
+        )(context);
+  },
   for: pickPlayer,
-  nudge: pickNudges,
-  "nudge-send": sendNudge,
+  "nudge-send": remindAll(seatSelect),
   seat: pickSeat,
   "move-in": moveInHandler,
   "move-in-yes": moveInYesHandler,
   "to-waitlist": toWaitlistHandler,
   "move-up": moveWaiterHandler(-1),
   "move-down": moveWaiterHandler(1),
-  "set-duty": setDutyHandler,
+  ...DUTY_HANDLERS,
   settings: settingsMoved,
   "settings-submit": settingsMoved,
 };
 /** The answer buttons of the Answer for panel carry the player after the action. */
 export const ANSWER_FOR: Partial<Record<string, TeamHandler>> =
   Object.fromEntries([
-    ...ANSWERS.map((status) => [status, answerForHandler(status)]),
-    ["in-anyway", answerForHandler("in", true)],
+    ...ANSWERS.map((status) => [status, answerFor(status, seatSelect)]),
+    ["in-anyway", answerFor("in", seatSelect, true)],
+    ["late-anyway", answerFor("in", seatSelect, true, true)],
   ]);

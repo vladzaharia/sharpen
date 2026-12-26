@@ -294,6 +294,10 @@ export class ApiError extends Error {
   }
 }
 
+/** The reader may not have this. Any other failure is only a read that did not arrive. */
+export const isRefusal = (error: unknown): error is ApiError =>
+  error instanceof ApiError && [401, 403].includes(error.status);
+
 type Parameter = string | number | null | undefined;
 export function endpoint(
   path: string,

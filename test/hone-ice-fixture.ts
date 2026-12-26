@@ -62,7 +62,7 @@ export function iceSchedule(core: Core, adjust?: (s: Session[]) => Session[]) {
       rinkId: "kraken",
       surface: "Rink 2",
       startsAt: iceNow - 17100,
-      endsAt: iceNow - 12600,
+      endsAt: iceNow - 13200,
     },
   ];
   const snapshot: WeekSnapshot = {

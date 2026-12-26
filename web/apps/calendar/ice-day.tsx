@@ -19,7 +19,6 @@ import {
 import { colors } from "../../../packages/ui/src/tokens";
 import { FULL, IM_GOING } from "../../../src/copy";
 import { eventVenue, RinkPlace } from "../../rinks/event";
-import { fullRink } from "../../rinks/short";
 import type { ServerClock } from "../../server-clock";
 import { DetailsPlace } from "../../shell/place";
 import { Styles } from "../../shell/styles";
@@ -140,7 +139,7 @@ export function IceDay({
   const going =
     mine &&
     (session.as ? `going, ${iceRole(session.as).toLowerCase()}` : "going");
-  const place = fullRink(venue.rink, venue.surface);
+  const place = icePlace(session);
   const roles = choices.flatMap((choice) =>
     choice === "going" ? [] : [choice],
   );

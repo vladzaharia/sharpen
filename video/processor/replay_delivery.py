@@ -8,7 +8,6 @@ from pathlib import Path
 from reviewer.contract import Record
 from vision.media import probe
 from vision.record.build import Reads
-from vision.rinkmap import Rink
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
 from .director import Heard, Hints, Observation, direct_replay
@@ -98,7 +97,6 @@ class OwnArchive:
     def __init__(self, dest: Path) -> None:
         self.dest = dest
         # What the game's record is made from, and the record once made.
-        self.rink: Rink | None = None
         self.hints: Hints = {}
         self.heard: Heard = {}  # Number readings of the scan, in memory alone.
         self.reads: Reads = {}  # The same under the ids of the replay's maps.
@@ -109,11 +107,18 @@ class OwnArchive:
         self.transits: object = None
 
     def prepare(
-        self, inputs: list[Record], job: Record, gate: RecordingGate | None, downloads: int
+        self,
+        inputs: list[Record],
+        job: Record,
+        gate: RecordingGate | None,
+        downloads: int,
+        deadline: float | None = None,
     ) -> None:
         if not job.get("archiveFirst"):
             return
-        index = build_replay(inputs, job, [], self.dest, sources=self.sources)
+        index = build_replay(
+            inputs, job, [], self.dest, sources=self.sources, deadline=deadline
+        )
         if index is None:
             return
         self.index = index

@@ -177,6 +177,7 @@ function Directory() {
       failure={
         query.isError && (
           <FailedRead
+            strip
             what="rules"
             error={query.error}
             retry={() => void query.refetch()}

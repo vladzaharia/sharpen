@@ -29,18 +29,9 @@
   .parts-rulebook__find > input:disabled {
     opacity: 0.6;
   }
-  .parts-rulebook__over[data-paint="black"] .parts-rulebook__find > input {
-    background: var(--raised);
-    color: var(--snow);
-  }
   .parts-rulebook__find > input::placeholder {
     color: var(--solid-muted);
     opacity: 1;
-  }
-  .parts-rulebook__over[data-paint="black"]
-    .parts-rulebook__find
-    > input::placeholder {
-    color: var(--muted);
   }
   .parts-rulebook__find > input::-webkit-search-cancel-button {
     display: none;
@@ -68,11 +59,6 @@
     background: none;
     color: var(--solid-ink);
     cursor: pointer;
-  }
-  .parts-rulebook__over[data-paint="black"]
-    .parts-rulebook__find
-    > :is(svg, button) {
-    color: var(--snow);
   }
 
   /* ---------- the ice where nothing stands ---------- */
@@ -128,8 +114,22 @@
   .parts-rulebook__ice > .ui-net::before {
     display: none;
   }
+  /* The front without a number: the name, and a sweater giving a signal. */
   .parts-rulebook__name {
+    display: grid;
+    flex: 1;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 12px;
     padding: 20px var(--pad-r) calc(var(--rise) + 14px) var(--pad);
+  }
+  /* On a narrow screen its topics show under it. */
+  .parts-rulebook[data-view="topics"] .stride-season__hero {
+    min-block-size: 58dvh;
+  }
+  .parts-rulebook__name > svg {
+    justify-self: center;
+    inline-size: min(100%, 38rem);
+    block-size: clamp(170px, 30dvh, 520px);
   }
 
   /* The search and its row run up to the bell and the number, or to the cut. */
@@ -190,7 +190,12 @@
     }
   }
 
-  /* The way back stands in the row of the search. */
+  /* The way back stands in the row of the search, on a phone in the bar. */
+  @media (max-width: 767.98px) {
+    .parts-rulebook .stride-season__row > button:first-child > svg:first-child {
+      display: none;
+    }
+  }
   .parts-rulebook__back {
     display: none;
   }
@@ -201,19 +206,13 @@
   }
 
   /* ---------- lists ---------- */
-  .parts-rulebook:is([data-view="list"], [data-view="topics"])
-    .stride-season__hero {
+  .parts-rulebook[data-view="list"] .stride-season__hero {
     min-block-size: 0;
     padding: calc(var(--bar) + var(--rise) * 0.6 + 8px) var(--pad-r)
       calc(var(--rise) + 10px) var(--pad);
   }
   .parts-rulebook__under {
-    margin-block-start: -14px;
-    padding: 0 var(--pad-r) 32px var(--pad);
-  }
-  /* A search has no paint of its own: its rules start under the row. */
-  .parts-rulebook > .stride-season__over + .parts-rulebook__under {
-    padding-block-start: calc(var(--head) + var(--safe-top) + 106px);
+    padding: 16px var(--pad-r) 32px var(--pad);
   }
   .parts-rulebook__found {
     display: grid;
@@ -237,20 +236,19 @@
   }
   .parts-rulebook__rows b {
     display: block;
-    font-size: 1.0625rem;
-    font-weight: 700;
-    line-height: 1.25;
+    font: 850 1.5rem / 1.1 var(--heading);
+    font-stretch: 80%;
     text-wrap: pretty;
   }
   .parts-rulebook__rows small {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-    margin-block-start: 2px;
+    margin-block-start: 4px;
     overflow: hidden;
     color: var(--muted);
-    font-size: 0.875rem;
-    line-height: 1.35;
+    font-size: 1rem;
+    line-height: 1.4;
   }
   .parts-rulebook__rows small > i {
     color: var(--snow);
@@ -502,8 +500,17 @@
     .parts-rulebook__name {
       padding-block-end: 40px;
     }
-    .parts-rulebook:is([data-view="list"], [data-view="topics"])
-      .stride-season__hero {
+    .parts-rulebook[data-view="topics"]:not([data-taken]) .stride-season__hero {
+      min-block-size: 100dvh;
+    }
+    .parts-rulebook:not([data-taken]) .parts-rulebook__name > svg {
+      block-size: 50dvh;
+    }
+    .parts-rulebook[data-taken] .stride-season__hero {
+      min-block-size: 58dvh;
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+    }
+    .parts-rulebook[data-view="list"] .stride-season__hero {
       clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     }
     .parts-rulebook__topics .list-rows .list-row {
@@ -511,9 +518,6 @@
     }
     .parts-rulebook[data-view="none"] .parts-rulebook__ice {
       min-block-size: 180px;
-    }
-    .parts-rulebook > .stride-season__over + .parts-rulebook__under {
-      padding-block-start: 140px;
     }
     .parts-rulebook__near a {
       min-block-size: 44px;

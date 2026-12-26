@@ -1,7 +1,7 @@
 import { Layers, Route, TrendingUp } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog, toast } from "../../../../packages/ui/src";
-import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
+import { DRILLS, GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
 import type {
   Learning,
   LearningJump,
@@ -464,7 +464,7 @@ function Workspace(props: Props) {
         <GonePage
           title="Drill unavailable"
           sign={tabs.drills.sign}
-          action="All drills"
+          action={DRILLS}
           go={() => go("library")}
           back={back}
           also={[tabs.sessions, tabs.skills]}
@@ -517,6 +517,7 @@ function Workspace(props: Props) {
     if (page === "shared")
       return (
         <SharedPage
+          title={goalie ? GOALIE_TRAINING : TRAINING_TITLES.onice}
           editor={editor}
           side={beside}
           open={go}

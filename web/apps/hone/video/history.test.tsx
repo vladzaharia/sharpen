@@ -90,6 +90,19 @@ describe("Rally analysis history", () => {
     expect(html).not.toMatch(/frames|2 clips|sampled|windows|audited|\$|USD/);
   });
 
+  it("says when a job waits and when only some of the plays were reviewed", () => {
+    expect(
+      history({ ...job, state: "running", waiting: true, coverage: null }),
+    ).toContain("Waiting");
+    const html = history({
+      ...job,
+      partial: true,
+      coverage: { ...coverage, offered: 12, screening },
+    });
+    expect(html).toContain(">Partly reviewed<");
+    expect(html).toContain("3 of 12 clips reviewed (18.5 s)");
+  });
+
   it("uses singulars and keeps a short review distinct from zero", () => {
     const html = history({
       ...job,

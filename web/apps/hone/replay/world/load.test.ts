@@ -189,9 +189,16 @@ describe("the record in the page", () => {
     ["numbers", JSON.stringify([[1, 100, 1, 0, 1, 1]])],
     ["numbers", JSON.stringify([[1, 1, 1, 5, 4, 1]])],
     ["numbers", JSON.stringify({ rows: [] })],
+    ["numbers", JSON.stringify([[2 ** 31, 1, 1, 0, 1, 1]])],
   ])("is no record when %s is out of form", async (part, body) => {
     const { read } = route({ [part]: body });
     await expect(loadGame(read, "r", signal)).rejects.toThrow();
+  });
+
+  it("takes every path number the record itself may hold", async () => {
+    const row = [2 ** 31 - 1, 18, 1, 0, 1, 99];
+    const { read } = route({ numbers: JSON.stringify([row]) });
+    expect((await loadGame(read, "r", signal)).numbers).toEqual([row]);
   });
 
   it("is no record when a minute is out of form or refused", async () => {
@@ -210,6 +217,7 @@ describe("the record in the page", () => {
     expect(look(1, 10)).toEqual({
       side: "a",
       kind: "skater",
+      kindSure: 97,
       color: 1,
       number: 18,
       sure: 99,

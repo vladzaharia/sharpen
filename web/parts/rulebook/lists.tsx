@@ -130,7 +130,7 @@ export const placeOf = (rule: Rule) =>
   rule.group === "usah"
     ? (rule.citation.split(", p.")[0] ?? rule.citation)
     : rule.page
-      ? `p. ${rule.page}`
+      ? `Page ${rule.page}`
       : rule.citation;
 
 /** Every rule found, under the book it stands in. */

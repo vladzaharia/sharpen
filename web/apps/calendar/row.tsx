@@ -1,14 +1,14 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { createContext, type ReactNode, useContext } from "react";
 import { wearOf } from "../../../packages/ui/src/wear";
-import { dayLabel, gameDateTime } from "../../../src/core/game-clock";
-import { Crest, type CrestTeam, DayBlock } from "../../brand";
 import {
-  type CalendarTimeProps,
-  calendarDay,
-  calendarTime,
-  weekday,
-} from "./dates";
+  dayLabel,
+  dayOfDate,
+  gameDateTime,
+  weekdayOf,
+} from "../../../src/core/game-clock";
+import { Crest, type CrestTeam, DayBlock } from "../../brand";
+import { type CalendarTimeProps, calendarDay, calendarTime } from "./dates";
 
 /** Calendar groups by the club date. Elsewhere a row has the event's own date. */
 export const CalendarEntry = createContext<{
@@ -98,17 +98,9 @@ export function CalendarRow({
         </strong>
         {team && <span className="calendar-team"> · {team}</span>}
       </span>
-      {link && (
-        <span className="sr-only">
-          {date.toLocaleString("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-          })}
-        </span>
-      )}
+      {link && <span className="sr-only">{dayOfDate(date, null)}</span>}
       <span className="calendar-time">
-        {!start.equals(date) && `${weekday(start)} `}
+        {!start.equals(date) && `${weekdayOf(start)} `}
         {local}
       </span>
       {!placeAction && place && <span className="calendar-place">{place}</span>}
@@ -124,7 +116,7 @@ export function CalendarRow({
     >
       <time dateTime={date.toString()}>
         <DayBlock
-          weekday={weekday(date)}
+          weekday={weekdayOf(date)}
           date={date.day}
           today={date.toString() === today}
         />

@@ -7,6 +7,7 @@ import os
 import shutil
 import tempfile
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Protocol
@@ -247,6 +248,7 @@ def process(
     observe: Observer | None = None,
     ended: Ended | None = None,
     screening: Screening | None = None,
+    check: Callable[[], None] | None = None,
 ) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
 
@@ -272,6 +274,8 @@ def process(
     ended(index, ends) receives, once per followed source, how each of its paths
     stopped, with the number readings of each. They are never written anywhere.
     An optional screening stage sees the deduplicated timeline before selection.
+    check() runs after every sampled frame of every camera. It can only raise,
+    to end the search. observe can come minutes of film later, or never.
     """
     maximum, kind, expected = _validate(inputs, output_dir, options)
     if observe is not None and not callable(observe):
@@ -376,6 +380,7 @@ def process(
             observe,
             **({"ended": ended} if ended is not None else {}),
             provider_start=options.get("providerStart"),
+            check=check,
             **({"screen": screening.frames} if screening is not None else {}),
         )
         hints = screening.rank(report) if screening is not None else None

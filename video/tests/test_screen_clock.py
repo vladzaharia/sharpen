@@ -99,7 +99,7 @@ class ScreenClockTests(TestCase):
         for order, minimum in (
             (screened("medium", 80), 840),
             (screened("deep", 120, 60), 600),
-            (screened("own", 1) | {"kind": "practice"}, 480),
+            (screened("own", 1) | {"kind": "practice"}, 600),
         ):
             with (
                 self.subTest(level=order["level"]),
@@ -173,7 +173,12 @@ class ScreenClockTests(TestCase):
         }
 
         def scan(
-            inputs: list[Record], root: Path, options: Record, *, screening: Screening
+            inputs: list[Record],
+            root: Path,
+            options: Record,
+            *,
+            screening: Screening,
+            **_: object,
         ) -> Record:
             with (
                 patch.object(screening.frames, "times", return_value=times),

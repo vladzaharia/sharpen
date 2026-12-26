@@ -2,6 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ABSENCE_GRACE_MS } from "../src/core/platform";
 import { TeamLogos, teamLogoPrefix } from "../src/core/team-logos";
+import { DELETE_AFTER_MS } from "../src/server-deletion";
 import { Workshop } from "../src/workshop";
 import { guildId, interaction, namespace, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -14,6 +15,9 @@ const put = (key: string, value: unknown) =>
   runInDurableObject(workshop(), (_, state) => {
     state.storage.kv.put(key, value);
   });
+/** All that is left to do: the day before its records are due. */
+const firstQuestion = async () =>
+  Number(await flag("absent-since")) + DELETE_AFTER_MS - 86_400_000;
 /** The bot left long enough ago; the next alarm sees it. */
 async function leave(ago = ABSENCE_GRACE_MS + 1000) {
   await workshop().forgetServer();
@@ -62,7 +66,7 @@ describe("a server the bot has left", () => {
     await leave();
     await runDurableObjectAlarm(workshop());
     expect(calls.filter((call) => call.includes("/members"))).toEqual([]);
-    expect(await alarmAt()).toBeNull();
+    expect(await alarmAt()).toBe(await firstQuestion());
     expect(await flag("member-sync")).toBeDefined();
     await workshop().bootstrap(guildId, { name: "Club" });
     expect(await flag("absent-since")).toBeUndefined();
@@ -81,7 +85,7 @@ describe("a server the bot has left", () => {
   it("resumes on a command, without waiting for the next listing", async () => {
     await leave();
     await runDurableObjectAlarm(workshop());
-    expect(await alarmAt()).toBeNull();
+    expect(await alarmAt()).toBe(await firstQuestion());
     await workshop().handle(interaction({ data: { name: "sharpen" } }));
     expect(await flag("absent-since")).toBeUndefined();
     expect(await alarmAt()).not.toBeNull();

@@ -54,8 +54,8 @@ describe("Stride's notices", () => {
       now,
     );
     expect(list.map(({ text, when }) => [text, when])).toEqual([
-      ["Can you sub Sunday?", "Wolves, 12:00\u00a0PM"],
-      ["In for Tuesday?", "Wolves, 12:00\u00a0PM"],
+      ["Can you sub?", "Wolves, Sun 12:00\u00a0PM"],
+      ["Wolves, in or out?", "Tue 12:00\u00a0PM"],
       ["Text of a", "Kim, 11:00\u00a0AM"],
     ]);
     expect(list.map(({ note }) => !!note)).toEqual([false, false, true]);

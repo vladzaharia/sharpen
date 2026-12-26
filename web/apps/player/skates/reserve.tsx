@@ -13,6 +13,7 @@ import {
   type Ended,
   firstSlot,
   sessionName,
+  useHeld,
   useSkates,
 } from "./context";
 import { Elsewhere, OnSkatesNow, Refused } from "./deck-parts";
@@ -59,6 +60,7 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
   const several = (usePlayerIdentity().data?.teams.length ?? 0) > 1;
   const noSignal = useNeedsSignal("Reserving needs a signal");
   const { reserve, busy } = useReserve();
+  useHeld(busy);
   const all = [...data.sessions].sort((a, b) => a.startsAt - b.startsAt);
   const free = (session: SharpeningSession) =>
     !session.mine && bookable(session, now);
@@ -81,7 +83,6 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
           );
       }}
     >
-      <h2 className="sr-only">Reserve a slot</h2>
       <ul className="stride-skates__when is-wide" aria-label="Session">
         {all.map((session) => {
           const open = free(session);
@@ -170,9 +171,6 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
         disabled={busy || !chosen || !current || !offered}
       >
         {at ? `Reserve ${clock(at, zone)}` : "Reserve"}
-      </Button>
-      <Button wide disabled={busy} onClick={() => go({ is: "home" })}>
-        Go back
       </Button>
     </form>
   );

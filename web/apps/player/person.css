@@ -60,23 +60,22 @@
   .stride-person__block:is(.ui-group + *) {
     margin-block-start: 26px;
   }
+  /* Quiet: the ways to reach them lead. */
   .stride-person__block > .button {
-    min-block-size: 48px;
-    --button: var(--off);
-    --button-ink: var(--off-ink);
+    --button: transparent;
+    --button-ink: inherit;
     --button-line: transparent;
-    inline-size: 100%;
-  }
-  .stride-person__block:is(.stride-season__stand > *) > .button {
-    --button: var(--tile);
-    --button-ink: var(--white);
-    min-block-size: 64px;
-    font-size: var(--t-lead);
+    justify-self: start;
+    min-block-size: 44px;
+    margin-inline-start: -12px;
+    padding-inline: 12px;
+    font-size: var(--t-body);
+    opacity: 0.8;
   }
   .stride-person__block > .button::before {
     content: "";
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: 18px;
+    block-size: 18px;
     background: currentColor;
     mask:
       url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>')

@@ -79,12 +79,12 @@ export async function accountControls(page, shot) {
       "Trips and alarms",
       "Credits",
       "Rulebook",
-      "Report",
+      "Report abuse",
       "Account",
     ],
   );
   assert.equal(
-    await row("Report").evaluate((link) => link.href),
+    await row("Report abuse").evaluate((link) => link.href),
     new URL(
       publicUrl("/signin?report=abuse", new URL(page.url()).origin),
       new URL(page.url()).origin,
@@ -486,8 +486,10 @@ export async function signInControls(page, shot) {
           const action = button.getBoundingClientRect();
           return (
             list.scrollWidth <= list.clientWidth + 1 &&
-            action.left >= box.left + 16 &&
-            action.right <= box.right - 16
+            action.left >= box.left &&
+            action.right <= box.right + 1 &&
+            box.left >= 15 &&
+            box.right <= innerWidth - 15
           );
         }),
         "The email action fits inside the panel at double text size",

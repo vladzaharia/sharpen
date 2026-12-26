@@ -115,7 +115,7 @@ export function PairForm({
         <ConfirmDialog
           title="Remove this pair?"
           confirm="Remove pair"
-          cancel="Keep"
+          cancel="Keep pair"
           tone="danger"
           busy={busy}
           error={error}

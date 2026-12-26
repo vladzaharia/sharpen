@@ -143,7 +143,6 @@ export function CalendarFilter({
   return (
     <Task
       title="Filter"
-      fact={filterWords(filters, choices, teamId, finder && menu.ice)}
       paint="snow"
       onClose={close}
       footer={
@@ -266,8 +265,8 @@ export function ModeSlab({
   onChange(mode: CalendarMode): void;
 }) {
   const options: SlabOption<CalendarMode>[] = [
-    ...(all ? [{ value: "all" as const, label: "All events" }] : []),
     { value: "mine", label: "My plans" },
+    ...(all ? [{ value: "all" as const, label: "All events" }] : []),
     { value: "asks", label: "No reply" },
   ];
   return (

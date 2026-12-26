@@ -1129,7 +1129,7 @@ export function SubReply({
             showGame ? undefined : turn ? "player-turn" : "player-deadline"
           }
         >
-          {subDeadline(ask, now, row.timeZone, true)}
+          {subDeadline(ask, now, row.timeZone)}
           {until.visitor && (
             <span className="calendar-visitor">{until.visitor}</span>
           )}
@@ -1475,7 +1475,7 @@ export function OfferRow({
         </div>
       }
     >
-      <p className="player-row__title">Sharpen before puck drop?</p>
+      <p className="player-row__title">Sharpen before the game?</p>
       <CalendarTime
         className="player-row__note"
         startsAt={offer.startsAt}

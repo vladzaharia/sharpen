@@ -555,6 +555,20 @@ export class RinkFeed extends DurableObject<Env> {
     return this.games_.registerTeam(query);
   }
 
+  /** A server's records are deleted: nothing about it stays here. */
+  forgetServer(serverId: string) {
+    if (!serverId) throw new Error("Invalid server.");
+    this.ctx.storage.transactionSync(() => {
+      for (const table of ["interest", "interest_servers", "game_teams"])
+        this.sql.exec(`DELETE FROM ${table} WHERE server_id=?`, serverId);
+      // A name looked up for it is shared by everybody who asked.
+      this.sql.exec(
+        "UPDATE team_lookups SET server_id='' WHERE server_id=?",
+        serverId,
+      );
+    });
+  }
+
   unregisterTeam(query: Parameters<typeof this.games_.unregisterTeam>[0]) {
     return this.games_.unregisterTeam(query);
   }

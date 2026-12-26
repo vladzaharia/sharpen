@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { dayWords } from "./words";
+import { dayOfDate } from "../../../src/core/game-clock";
 
 /** The hours that the board shows. An end that stands on its edge is open. */
 export const FIRST = 5;
@@ -55,11 +55,11 @@ export const knowsDays = (
 export const beyondWords = (to: number, zone: string) => [
   "Ice can be",
   "searched until",
-  dayWords(
+  dayOfDate(
     Temporal.Instant.fromEpochMilliseconds(to - 1)
       .toZonedDateTimeISO(zone)
-      .toPlainDate()
-      .toString(),
+      .toPlainDate(),
+    null,
   ),
 ];
 

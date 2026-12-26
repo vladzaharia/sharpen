@@ -121,7 +121,7 @@ export default function PhoneSettings({
   };
   const saveLabel =
     page === "times"
-      ? "Save times"
+      ? "Save"
       : page === "filters" && loaded && !phone.failed
         ? "Save choices"
         : undefined;

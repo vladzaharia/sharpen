@@ -291,7 +291,7 @@ export async function run(h, size) {
     // Once played, the page still says when it was.
     assert.ok(
       (await facts(page(p))).some((line) =>
-        /^9:15.{1,3}10:30 PM PT$/.test(line),
+        /^9:15.{1,3}10:30 PM( PT)?$/.test(line),
       ),
     );
     const marks = await openBlock(p, /^Attendance/);

@@ -54,7 +54,6 @@ export function SettingsPanel({
     <SteppedTask
       {...task}
       title={title}
-      paint="steel"
       sign={<Sign of={sign} />}
       back={
         onBack && {

@@ -15,11 +15,24 @@ import {
   vi,
 } from "vitest";
 import type { Env } from "../src/env";
+import { markForgotten } from "../src/team/coaching/forgotten";
 import { observationSource } from "../src/team/coaching/observations";
+import type { NumberRow } from "../src/team/coaching/record/carry";
+import {
+  type Head,
+  headKey,
+  type PartName,
+  type PathRow,
+  recordKey,
+  type Shift,
+  unpackPart,
+} from "../src/team/coaching/record/form";
+import { writeNumbers } from "../src/team/coaching/record/numbers";
 import {
   manifestBytes,
   mapBytes,
   type ReplayManifest,
+  type ReplaySpot,
   type ReplayTick,
 } from "../src/team/coaching/replay-format";
 import { highlightBytes } from "../src/team/coaching/replay-highlights";
@@ -33,6 +46,7 @@ import {
 import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
 import { coachingPanel } from "../src/team/coaching/service";
 import { drainStudies } from "../src/team/coaching/study-index";
+import type { StudyMotion } from "../src/team/coaching/study-motion";
 import {
   refreshScrimmageReviews,
   studyAlarm,
@@ -42,6 +56,7 @@ import { inventory } from "../src/team/coaching/study-version";
 import { honeView } from "../src/team/coaching/view";
 import { editGame } from "../src/team/games";
 import { teamModule } from "../src/team/module";
+import madeUp from "./fixtures/record/made-up.json";
 import { admin, guildId, workshop } from "./helpers";
 import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
@@ -56,6 +71,8 @@ const report = scrimmageFixture("2026-12-13");
 const history = historyPrefix(guildId, "t", report);
 const own = archivePrefix(guildId, "t", "job", true);
 const film = () => (env as Env).HONE_FILM;
+// Asked for once, right after the first maps.
+const head = "record/head.json";
 const db = <T>(run: (storage: DurableObjectStorage) => T | Promise<T>) =>
   runInDurableObject(workshop(), (_, ctx) => run(ctx.storage));
 const wake = () => db(({ sql }) => studyWake(sql));
@@ -355,7 +372,7 @@ describe("Replay grants and clocks", () => {
       expect(files.keys).toEqual([]);
       await drain(files, gameEnd);
       expect(files.keys).toEqual(
-        ["index.json", "0.json", "2.json", "highlights.json"].map(
+        ["index.json", "0.json", head, "2.json", "highlights.json"].map(
           (key) => own + key,
         ),
       );
@@ -656,7 +673,7 @@ describe("Recording revisions", () => {
       const fresh = observe();
       await drain(fresh);
       expect(fresh.keys).toEqual(
-        ["index.json", "0.json", "plays.json", "highlights.json"].map(
+        ["index.json", "0.json", head, "plays.json", "highlights.json"].map(
           (name) => prefix + name,
         ),
       );
@@ -702,7 +719,8 @@ describe("Bounded reads and leases", () => {
     expect(JSON.parse(first.progress ?? "null")).toMatchObject({ next: 8 });
     expect(files.keys).toEqual([
       `${own}index.json`,
-      ...Array.from({ length: 8 }, (_, i) => `${own}${i}.json`),
+      ...["0.json", "1.json", head].map((name) => own + name),
+      ...Array.from({ length: 6 }, (_, i) => `${own}${i + 2}.json`),
     ]);
     await evictDurableObject(workshop());
     const remaining = observe();
@@ -711,7 +729,9 @@ describe("Bounded reads and leases", () => {
     await drain(remaining, now + 250);
     await drain(remaining, now + 100000);
     expect(remaining.keys).toEqual(
-      ["index.json", "8.json", "9.json", "highlights.json"].map((p) => own + p),
+      ["index.json", "8.json", "9.json", head, "highlights.json"].map(
+        (p) => own + p,
+      ),
     );
     const row = await current();
     expect(row).toMatchObject({
@@ -749,6 +769,7 @@ describe("Bounded reads and leases", () => {
     expect(retry.keys).toEqual([
       `${own}index.json`,
       `${own}0.json`,
+      own + head,
       `${own}highlights.json`,
     ]);
     const row = await current();
@@ -798,6 +819,7 @@ describe("Bounded reads and leases", () => {
         `${own}index.json`,
         `${own}0.json`,
         `${own}1.json`,
+        own + head,
       ]);
       expect(study(sql)).toMatchObject({
         ...unpublished,
@@ -841,6 +863,7 @@ describe("Bounded reads and leases", () => {
     expect(reads.keys).toEqual([
       `${own}index.json`,
       `${own}8.json`,
+      own + head,
       `${own}highlights.json`,
     ]);
     const row = await current();
@@ -956,9 +979,14 @@ describe("Historical clocks and teaching metadata", () => {
     expect(files.keys).toEqual([]);
     await drain(files, due);
     expect(files.keys).toEqual(
-      ["index.json", "0.json", "1.json", "plays.json", "highlights.json"].map(
-        (name) => history + name,
-      ),
+      [
+        "index.json",
+        "0.json",
+        "1.json",
+        head,
+        "plays.json",
+        "highlights.json",
+      ].map((name) => history + name),
     );
     const row = await current();
     expect(row).toMatchObject({ status: "ready", progress: null });
@@ -1127,6 +1155,7 @@ describe("Replay study rechecks", () => {
   const metadata = [
     "index.json",
     "0.json",
+    head,
     "plays.json",
     "highlights.json",
   ].map((name) => history + name);
@@ -1788,7 +1817,7 @@ describe("Publication with a scrimmage assignment", () => {
       drainStudies(storage, files, guildId, allowed, now, () => clock),
     );
     expect(files.keys).toEqual(
-      ["index.json", "0.json", "1.json", "2.json", "3.json"].map(
+      ["index.json", "0.json", "1.json", head, "2.json", "3.json"].map(
         (p) => own + p,
       ),
     );
@@ -1816,6 +1845,7 @@ describe("Publication with a scrimmage assignment", () => {
     expect(rest.keys).toEqual([
       `${own}index.json`,
       `${own}4.json`,
+      own + head,
       `${own}highlights.json`,
     ]);
     const row = await current();
@@ -2051,5 +2081,105 @@ describe("Publication with a scrimmage assignment", () => {
     expect(row.status).toBe("ready");
     expect(JSON.parse(row.motion ?? "null")).toEqual(together(20, 10));
     expect(await revision()).toBe(before);
+  });
+});
+
+describe("Feet and digits of a study", () => {
+  beforeEach(setup);
+  // The drawn film: path 1 is read as 9 from 6 to 20 seconds and as 17 from 50, path 2 as 10 from 2 to 30.
+  // Nobody is linked from one part to the next, so each part costs one look.
+  const drawn = madeUp.head as unknown as Head;
+  const read = madeUp.numbers as unknown as NumberRow[];
+  const raw = (gz: string) =>
+    Uint8Array.from(atob(gz), (c) => c.charCodeAt(0)).buffer;
+  const part = (name: PartName) =>
+    unpackPart(name, raw(madeUp.files[name as "paths"][0]), drawn);
+  const index = {
+    ...manifest(),
+    parts: [0, 20, 40].map((start) => ({ start, seconds: 20 })),
+  };
+  /** Two skaters side by side: digits and feet as this map tells them itself. */
+  const looks = (
+    digits: (number | null)[],
+    feet: number | null,
+  ): ReplayTick[] =>
+    Array.from({ length: 100 }, (_, i): ReplayTick => {
+      const [prior, next] = [+(i > 0), +(i < 99)];
+      const spots = [1, 2].map(
+        (id): ReplaySpot => [
+          ...([id, 500 * id, 700, 40, 60, feet, feet, 2, 1] as const),
+          ...([prior, 0, 0, prior, next, digits[id - 1] ?? null] as const),
+        ],
+      );
+      return [0, 18, 56, 90, spots];
+    });
+  async function keepFilm(digits: (number | null)[], feet: number | null) {
+    await db(({ sql }) => insertJob(sql, index));
+    await put(`${own}index.json`, index);
+    for (const n of index.parts.keys())
+      await put(`${own}${n}.json`, looks(digits, feet));
+  }
+  async function storeRecord() {
+    await put(headKey(own), drawn);
+    for (const [n, gz] of Object.entries(madeUp.files.places)) {
+      const { make, files } = drawn.parts.places ?? { make: "", files: 0 };
+      await film().put(recordKey(own, "places", make, +n, files), raw(gz));
+    }
+  }
+  async function storeRows() {
+    const record = {
+      paths: (await part("paths")) as PathRow[],
+      shifts: (await part("shifts")) as Shift[],
+    };
+    await db(({ sql }) =>
+      expect(writeNumbers(sql, "t", "game-job", read, record)).toBe(true),
+    );
+  }
+  async function counted() {
+    await drain(film());
+    const row = await current();
+    expect(row.status).toBe("ready");
+    const { jerseys, pairs } = JSON.parse(row.motion ?? "null") as StudyMotion;
+    return [
+      Object.fromEntries(jerseys.map((j) => [j.number, j.seconds])),
+      pairs.map((p) => [p.a, p.b, p.seconds]),
+    ];
+  }
+
+  it("come from the record and its rows in a new film", async () => {
+    await keepFilm([null, null], null);
+    await storeRecord();
+    await storeRows();
+    expect(await counted()).toEqual([
+      { 9: 13.8, 10: 27.8, 17: 9.8 },
+      [[9, 10, 13.8]],
+    ]);
+  });
+
+  it("are none in a new film without a record", async () => {
+    await keepFilm([null, null], null);
+    await storeRows();
+    expect(await counted()).toEqual([{}, []]);
+  });
+
+  it("are an old map's own before its rows, without somebody forgotten", async () => {
+    await keepFilm([9, 10], 100);
+    await db(({ sql }) =>
+      markForgotten(
+        sql,
+        { team_id: "t", film: "game-job", number: 9, color: 1 },
+        0,
+      ),
+    );
+    expect(await counted()).toEqual([{ 10: 59.4 }, []]);
+  });
+
+  it("are an old map's own feet, and the rows' digits as soon as they are there", async () => {
+    await keepFilm([9, 10], 100);
+    await storeRows();
+    expect(await counted()).toEqual([
+      { 9: 13.8, 10: 27.8, 17: 9.8 },
+      [[9, 10, 13.8]],
+    ]);
   });
 });

@@ -14,6 +14,7 @@ import {
   checkReviewJerseys,
   filmReceipt,
   recheckFilm,
+  replaceReleased,
   withdrawSkates,
 } from "./coaching/people";
 import { recountPerson } from "./discipline";
@@ -1045,6 +1046,8 @@ function mergePeople(
   if (exists(sql, "game_duties")) rewriteDutyPasses(sql, from, personId, moved);
   moveGameday(sql, from, personId, moved, dropped);
   rewriteAlerts(sql, from, personId);
+  if (exists(sql, "hone_numbers"))
+    sql.exec(replaceReleased("=?1", "?2"), from, personId);
   bumpSubLists(sql, subTeams, now);
   if (exists(sql, "rosters")) rewritePublished(sql, from, personId, moved);
   const team =
@@ -1283,7 +1286,11 @@ export function unlinkAccount(
     to,
   );
   repointProfile(sql, discordId, from);
-  if (exists(sql, "hone_numbers")) recheckFilm(sql, from, to);
+  if (exists(sql, "hone_numbers")) {
+    recheckFilm(sql, from, to);
+    // The player they were linked to never had those sweaters.
+    sql.exec(replaceReleased("=?1"), to);
+  }
   onUnmerged(sql, to, from, now);
   recountMoved(sql, from, to, now, set);
   for (const teamId of scrimmageTeams) refreshHone(sql, now, teamId);

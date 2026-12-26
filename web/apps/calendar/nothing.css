@@ -1,0 +1,31 @@
+@layer screens {
+  /* The day of a month with nothing: one line and its ways on. */
+  .calendar-nothing {
+    display: flex;
+    flex-flow: row wrap;
+    align-content: start;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: calc(100cqi * var(--tan) + 10px) var(--pad-r) 14px var(--pad);
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(0 calc(100cqi * var(--tan)), 100% 0, 100% 100%, 0 100%);
+  }
+  .calendar-nothing > p {
+    margin: 0;
+    font: 900 1.625rem / 1 var(--heading);
+    font-stretch: 78%;
+    letter-spacing: -0.02em;
+  }
+  .calendar-nothing > p > span {
+    margin-inline-start: 6px;
+    font-weight: 650;
+    opacity: 0.75;
+  }
+  .calendar-nothing > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}

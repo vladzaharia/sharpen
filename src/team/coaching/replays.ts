@@ -137,6 +137,7 @@ export function replayLocation(
     const s = JSON.parse(row.report) as ScrimmageReport;
     if (
       s.date !== id.slice(10) ||
+      typeof s.startsAt !== "number" ||
       !(s.startsAt < s.endsAt && s.endsAt <= now) ||
       !s.video?.follow ||
       !s.video.rink

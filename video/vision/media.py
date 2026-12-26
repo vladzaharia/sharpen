@@ -230,7 +230,12 @@ def _local_file(index: int, path: str) -> Path:
 
 
 def probe(
-    index: int, raw: Record, *, panorama: bool = False, ordered: bool = False
+    index: int,
+    raw: Record,
+    *,
+    panorama: bool = False,
+    ordered: bool = False,
+    timeout: int = 20,
 ) -> Source:
     """Read a film's size and clock. Only the provider's own panorama is `ordered`."""
     path, angle, offset = raw.get("path"), raw.get("angle"), raw.get("offset")
@@ -266,7 +271,7 @@ def probe(
         ],
         index,
         "invalid_video",
-        20,
+        timeout,
     )
     try:
         metadata = json.loads(data)
