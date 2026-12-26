@@ -169,7 +169,7 @@ export function WaitlistPanel({
   const { skaters, goalies } = read.bench;
   const seats = { skaters, goalies };
   const taken = ({ in: there, max }: (typeof seats)["skaters"]) =>
-    max === null ? `${there}` : `${there} of ${max}`;
+    max === null ? `${there} in` : `${there} of ${max} in`;
   if (waiting.length === 0 && latest.length === 0) {
     return (
       <div className="gd-waitlist">

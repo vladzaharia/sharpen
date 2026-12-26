@@ -6,7 +6,6 @@ import {
   type BoardPlace,
   Chips,
   Climb,
-  Clock,
   ListRow,
   move,
   Plate,
@@ -26,7 +25,8 @@ import { useTourPlan } from "../../tour/context";
 import { Button, ConfirmDialog, IconButton } from "../../ui";
 import { usePageChange } from "../../use-page-search";
 import { RallyActions } from "../device/phone";
-import { useAttendance } from "./attendance";
+import { clock } from "../player/shared";
+import { allHereWords, useAttendance } from "./attendance";
 import {
   BenchPage,
   lineOf,
@@ -37,11 +37,18 @@ import {
   Unsent,
   Ways,
 } from "./bench";
-import { MARKED, onBoard } from "./day/roll";
-import { firstName, markLetter, timeParts } from "./day/words";
+import { markLetter } from "./day/words";
 import type { ScreenProps } from "./frame";
 import { GameChanges } from "./game-changes";
 import { goalieMissing } from "./jobs";
+import {
+  fewOn,
+  MARKED,
+  onBoard,
+  onTheWay,
+  onTheWayWords,
+  useClocks,
+} from "./marks";
 import { MARK_WORDS, type Mark, type RollRow, standsAsMade } from "./ops";
 import {
   type Changes,
@@ -91,7 +98,12 @@ export function useMarking(props: ScreenProps, roll: Roll) {
       Date.now(),
     );
   }, [attendance, viewer.discordId]);
-  const next = missing[0];
+  // After a mark it is the turn of the next one along, and from the last the first again.
+  const [last, setLast] = useState<string>();
+  const from = last ? ids.indexOf(last) + 1 : 0;
+  const next = [...ids.slice(from), ...ids.slice(0, from)].find((id) =>
+    missing.includes(id),
+  );
   // Read when Undo is pressed, which is renders after the toast was made.
   const takeBack = (row: RollRow, deviceAt: number) => {
     const made = { personId: row.person.id, status: "here" as const, deviceAt };
@@ -124,6 +136,7 @@ export function useMarking(props: ScreenProps, roll: Roll) {
     if (justChanged(seen.current, id, Date.now())) return;
     feel("tick", slotOf(board.current, id) ?? undefined);
     setBegun(true);
+    setLast(id);
     setLate(false);
     request(row, statusOf(id) === mode ? null : mode, true);
     if (mode !== "here") setMode("here");
@@ -162,6 +175,11 @@ export function useMarking(props: ScreenProps, roll: Roll) {
     if (slot) move(slot, [{ scale: 1.12 }, { scale: 1 }]);
     feel("failure");
   };
+  const coming = onTheWay(rows, missing);
+  useClocks(
+    board,
+    coming.map(({ id }) => id),
+  );
   const places = ids.flatMap((id): BoardPlace[] => {
     const person = rowOf(id)?.person;
     return person
@@ -174,7 +192,10 @@ export function useMarking(props: ScreenProps, roll: Roll) {
             ),
             number: person.number,
             letter: markLetter(person.mark),
-            ...onBoard(statusOf(id)),
+            ...onBoard(
+              statusOf(id),
+              coming.find((one) => one.id === id),
+            ),
           },
         ]
       : [];
@@ -189,8 +210,8 @@ export function useMarking(props: ScreenProps, roll: Roll) {
     mode,
     setMode,
     begun,
+    coming,
     tooEarly: late && Boolean(next),
-    next: next ? rowOf(next)?.person : undefined,
   };
 }
 
@@ -230,25 +251,17 @@ export function RollMarks({
   const left = [
     late && `${late} late`,
     missing.length && `${missing.length} to mark`,
+    onTheWayWords(mark.coming),
     !mark.begun && time.beforeStart && !practice && goalieMissing(game)
       ? "no goalie"
       : null,
     short && startShort(short),
   ].filter(Boolean);
-  const next = mark.next;
-  const who =
-    next &&
-    `Next, ${next.number ? `${next.number} ` : ""}${sweaterNameAmong(
-      next.name,
-      game.people.map(({ name }) => name),
-    )}`;
   const words = mark.tooEarly
-    ? `Mark everyone first. ${who}`
+    ? `Mark everyone first, ${missing.length} to mark`
     : locked
       ? null
-      : mark.begun && who
-        ? [who, left.join(", ")].filter(Boolean).join(". ")
-        : left.join(", ").replace(/^n/, "N");
+      : left.join(", ").replace(/^n/, "N");
   const done = async () => {
     if (missing.length) return mark.stop();
     if (confirmed) {
@@ -294,7 +307,7 @@ export function RollMarks({
               {game.rollCall.at && (
                 <>
                   {", "}
-                  <Clock {...timeParts(game.rollCall.at, game.timeZone)} />
+                  {clock(game.rollCall.at, game.timeZone)}
                 </>
               )}
             </span>
@@ -323,7 +336,8 @@ export function RollMarks({
       </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears the focus of the sweaters inside. */}
       <div
-        className="rally-day__board rally-day__board--fill rally-roll__board"
+        className="rally-day__board rally-day__board--fill rally-day__grown rally-roll__board"
+        data-few={fewOn(mark.places.length)}
         ref={mark.board}
         // A focus does not scroll a sweater that is only partly in sight.
         onFocus={({ target }) => {
@@ -370,11 +384,17 @@ export function RollMarks({
             </Button>
           ) : (
             <>
-              {mark.plain > 0 && (
-                <Button className="rally-roll__main" onClick={mark.all}>
-                  Mark {mark.plain} {practice ? "came" : "here"}
-                </Button>
-              )}
+              {/* Its place stays when there is nobody left to mark, so that Done
+                  never comes under the finger that pressed here. */}
+              <Button
+                className="rally-roll__main"
+                data-gone={!mark.plain || undefined}
+                disabled={!mark.plain}
+                aria-hidden={!mark.plain || undefined}
+                onClick={mark.all}
+              >
+                Mark {mark.plain || ids.length} {practice ? "came" : "here"}
+              </Button>
               <Button
                 variant="primary"
                 className="rally-roll__main"
@@ -520,7 +540,7 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
       )}
       {!confirmed && missing.length > 0 && (
         <div className="rally-day__menu">
-          <Button onClick={roll.showAll}>All showed</Button>
+          <Button onClick={roll.showAll}>{allHereWords(missing.length)}</Button>
           {started && (
             <Button onClick={() => setConfirm(true)}>
               Mark {plural(missing.length, "no-show")}

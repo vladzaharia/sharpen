@@ -17,8 +17,8 @@ const lee = {
 const jo = { id: "p3", issues: [{ kind: "not-on-roster", hard: false }] };
 
 describe("roll call and suspended players", () => {
-  it("names a suspended player among those one mark or All showed would mark here", () => {
-    // One mark names one; All showed names every suspended player still missing.
+  it("names a suspended player among those one mark or everybody at once would mark here", () => {
+    // One mark names one; everybody at once names every suspended player still missing.
     expect(suspendedOf([kim, lee, jo], ["p2"]).map((p) => p.id)).toEqual([
       "p2",
     ]);

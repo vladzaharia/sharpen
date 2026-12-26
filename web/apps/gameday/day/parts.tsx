@@ -1,6 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import {
   ClipboardCheck,
+  Clock3,
   type LucideIcon,
   MapPin,
   Phone,
@@ -11,7 +12,7 @@ import {
   Trophy,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
-import { Action, type Fact } from "../../../../packages/ui/src";
+import { Action, type Fact, Facts } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { contrast } from "../../../../packages/ui/src/palette";
 import { Crest, clubCrest } from "../../../brand";
@@ -27,6 +28,7 @@ import {
   against,
   firstName,
   isPractice,
+  leftWords,
   outWords,
   shortWords,
   teamPaint,
@@ -253,6 +255,29 @@ export function IceWords({ game }: { game: DayGame }) {
         </span>
       )}
     </span>
+  );
+}
+
+/** How soon, where and in what: every job of a game says it. A short screen keeps its room for the job. */
+export function GameFacts({ game }: { game: DayGame }) {
+  const { now } = useDay();
+  const facts: Fact[] = [
+    ...(now < game.startsAt
+      ? [
+          {
+            icon: Clock3,
+            text: `Puck drop in ${leftWords(game.startsAt - now)}`,
+          },
+        ]
+      : []),
+    ...placeFacts(game),
+  ];
+  return (
+    facts.length > 0 && (
+      <div className="rally-day__where">
+        <Facts items={facts} />
+      </div>
+    )
   );
 }
 export function placeFacts(game: DayGame): Fact[] {
