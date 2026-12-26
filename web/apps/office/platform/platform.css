@@ -53,7 +53,6 @@
   }
   .office-platform .platform-head,
   .office-platform .platform-bar,
-  .office-platform .platform-actions,
   .office-platform .platform-ends {
     display: flex;
     flex-wrap: wrap;
@@ -67,7 +66,6 @@
     flex: 1 1 14rem;
   }
   .office-platform .platform-faults,
-  .office-platform .platform-cases,
   .office-platform .platform-log {
     margin: 0;
     padding: 0;
