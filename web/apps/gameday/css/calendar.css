@@ -25,10 +25,6 @@
     .rally-calendar.old-page--own:has(> .gd-home > .cal) {
       padding-block-start: 16px;
     }
-    /* Nothing stands beside the days: the account button is over their head. */
-    .rally-calendar:not(:root:has(.shell-side--touches) *) .cal-head {
-      padding-inline-end: 72px;
-    }
   }
 
   /* A narrow row says one thing whole; the rest is in the opened game. */

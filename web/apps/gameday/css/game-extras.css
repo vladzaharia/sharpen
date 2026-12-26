@@ -10,38 +10,6 @@
     min-inline-size: 0;
     overflow-wrap: anywhere;
   }
-  .gd-linked-events {
-    min-inline-size: 0;
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space-sm);
-  }
-  .gd-linked-events > header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 0 var(--space-sm);
-    min-block-size: var(--control-height);
-  }
-  .gd-linked-events h2 {
-    margin: 0;
-  }
-  .gd-event-actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    column-gap: var(--space);
-    min-inline-size: 0;
-  }
-  .gd-event-actions > * {
-    min-inline-size: 0;
-    max-inline-size: 100%;
-  }
-  .gd-game-extras .gd-linked-events > header .button {
-    padding-inline: var(--space-sm);
-    gap: var(--space-xs);
-    color: var(--accent);
-  }
   @container rally (inline-size >= 48rem) {
     .gd-game-extras {
       grid-template-columns: repeat(2, minmax(0, 1fr));

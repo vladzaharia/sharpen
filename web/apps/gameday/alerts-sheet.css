@@ -19,10 +19,6 @@
   .rally-alerts-sheet__row:is(li + li > *) {
     border-block-start: 1px solid var(--rule);
   }
-  /* The lineup's lists have a gap; here the line parts the rows. */
-  .rally-alerts-sheet__row:is(.alert-list > li + li > *) {
-    margin-block-start: calc(var(--space-sm) * -1);
-  }
   .rally-alerts-sheet__row:is(.gd-need-rows > li:last-child > *) {
     border-block-end: 1px solid var(--rule);
   }

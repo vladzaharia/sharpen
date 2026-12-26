@@ -259,36 +259,8 @@
     padding-block-start: 0;
   }
   /* Leave space beside a replay for cues or a rink plan for walking directions. */
-  .gd-home:not(:has(.rule-lookup, .replay-room, .hone-finding)) {
+  .gd-home:not(:has(.rule-lookup, .hone-finding)) {
     --gutter: max(var(--pad), (100% - 54rem) / 2);
-  }
-  .gd-title {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    min-block-size: var(--control-height);
-  }
-  .gd-title > span {
-    font-size: var(--text-action);
-    font-weight: var(--weight-strong);
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .gd-title h1,
-  .gd-title h2 {
-    margin: 0;
-  }
-  .gd-title a {
-    display: flex;
-    align-items: center;
-    min-block-size: var(--control-height);
-    gap: var(--space-sm);
-    text-decoration: none;
-  }
-  .gd-title a:hover {
-    text-decoration: underline;
   }
   /* The dock: one line that keeps its height, then the buttons in one row. */
   :root[data-app="gameday"] .app-dock {
