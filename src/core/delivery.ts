@@ -212,7 +212,7 @@ function earliestStepBackoff(storage: DurableObjectStorage, module: string) {
   return earliest;
 }
 
-/** The instants a module needs the alarm: its own wake() (backed off when it throws) and the end of a failed step's backoff. A time ahead keeps its time; one at or before now waits for the end of a step's backoff and one tick interval after the module's tick last ran. While a step is backed off, no time is sooner than that interval. Never throws. */
+/** The instants a module needs the alarm: its own wake() (backed off when it throws) and the end of a failed step's backoff. A time ahead keeps its time. One at or before now, or any while a step is backed off, waits one tick interval after the module's tick last ran; one that tick already left behind waits for the end of the backoff too. Never throws. */
 export function moduleWake(
   storage: DurableObjectStorage,
   module: Module,
@@ -233,8 +233,9 @@ export function moduleWake(
     return [
       ...times,
       ...wakes.filter(Number.isFinite).map((t) => {
-        if (t <= now) return Math.max(floor, settled);
-        return floor ? Math.max(t, settled) : t;
+        // What the last tick has already left behind.
+        if (t <= (ran ?? 0)) return Math.max(floor, settled);
+        return floor || t <= now ? Math.max(t, settled) : t;
       }),
     ];
   } catch (error) {

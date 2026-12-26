@@ -118,15 +118,20 @@ async function send<T>(
   let body: BodyInit | undefined;
   if (files) {
     const form = new FormData();
+    const attachments = files.map((file, id) => ({
+      id,
+      filename: file.name,
+      description: file.description,
+    }));
+    // A forum post carries its files in its first message, beside the post's name.
+    const { message } = payload as { message?: object };
     form.set(
       "payload_json",
       JSON.stringify({
         ...(payload as object),
-        attachments: files.map((file, id) => ({
-          id,
-          filename: file.name,
-          description: file.description,
-        })),
+        ...(message
+          ? { message: { ...message, attachments } }
+          : { attachments }),
       }),
     );
     files.forEach((file, id) => {

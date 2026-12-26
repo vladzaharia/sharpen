@@ -516,6 +516,7 @@ export function askAccess(
       kind: "access-request",
       teamId,
       key: personId,
+      about: [personId],
       title: accessAskTitle(escapeMarkdown(name)),
       lines: [
         `${logo(match.team)} On the ${escapeMarkdown(match.team.name)} roster · ${jersey(match.row.roster_number, match.row.name)}`,

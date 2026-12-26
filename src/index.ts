@@ -160,6 +160,7 @@ import {
   signInPage,
 } from "./web-routes";
 
+export { AskLedger } from "./ask-ledger";
 export { EquipmentPool } from "./equipment";
 export { Pictures } from "./pictures/render";
 export { RinkFeed } from "./stick-puck/feed";
@@ -1075,7 +1076,14 @@ async function route(
         manager,
       );
       if (!choices) return accessUnavailable("lists");
-      return Response.json({ ...dashboard, csrf: auth.csrf, ...choices });
+      const { channels, forums, roles } = choices;
+      return Response.json({
+        ...dashboard,
+        csrf: auth.csrf,
+        channels,
+        roles,
+        ...(manager && { forums }),
+      });
     }
     if (request.method === "GET" && setupRoute) {
       const view = await workshop.setupRead(auth.actor);
@@ -1121,13 +1129,13 @@ async function route(
         manager,
       );
       if (!choices) return accessUnavailable("lists");
-      const { channels, roles } = choices;
+      const { channels, forums, roles } = choices;
       // Only a manager can edit the role fields.
       return Response.json({
         ...view,
         csrf: auth.csrf,
         channels,
-        ...(manager && { roles }),
+        ...(manager && { forums, roles }),
       });
     }
     if (request.method !== "POST")

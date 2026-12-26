@@ -1,9 +1,9 @@
 /** What is open for a team, to its Captain: Monday's week, Tuesday's news, the noon of a game. */
 
 import type { Temporal } from "@js-temporal/polyfill";
-import { DUTY_NAMES } from "../copy";
+import { DUTY_NAMES, firstYes } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { gameDateTime } from "../core/game-clock";
+import { clock, dayOfDate, gameDateTime, weekdayOf } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { gameRinkPath } from "../core/rink-guides";
@@ -27,8 +27,11 @@ import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import { currentCa } from "./alerts";
 import { lastGoalieOut } from "./availability";
+import { handedView } from "./captain/handover";
+import { standIn } from "./captain/handover-store";
 import type { TeamHandler } from "./discord";
 import { type Duty, gameDuties, nextUp, setDuty } from "./duties";
+import { openEligibility } from "./eligibility-open";
 import { onGameMerged } from "./league/game-merged";
 import { lastNudges, nudgeable, queueNudge } from "./nudges";
 import { personOf, teamPlayerKinds } from "./positions";
@@ -37,11 +40,13 @@ import { effectiveRank, type RankRoles } from "./ranks";
 import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
 import { startAsk, stopAsk } from "./sub-asks";
+import { askedNote } from "./sub-captain";
 import { dmId } from "./sub-messages";
 import { allowed, askable, codeFor } from "./subs-discord";
 import { redrawn } from "./ticket/answers";
 import { dayClock } from "./ticket/times";
 import { benchCount } from "./waitlist";
+import { teamMemberIds } from "./whos-in";
 
 export const captainDayPrefix = "cap-list:";
 const DAY = 86_400;
@@ -49,10 +54,19 @@ const DAY = 86_400;
 const LATE = 3 * 3600;
 const HOURS = { week: "18:00", new: "12:00", day: "12:00" } as const;
 type Kind = keyof typeof HOURS;
-/** A question about one game: somebody dropped out of it. It goes out at once, not at an hour. */
-type Trouble = "goalie" | "skater";
+/**
+ * A question about one game: somebody dropped out of it, the league moved it and not all can come,
+ * or it is short of the league's minimum. It goes out when that happens, not at a set hour.
+ */
+type Trouble = "goalie" | "skater" | "moved" | "short";
 const troubled = (kind: string): kind is Trouble =>
-  kind === "goalie" || kind === "skater";
+  kind === "goalie" ||
+  kind === "skater" ||
+  kind === "moved" ||
+  kind === "short";
+const askKind = (kind: Trouble) => (kind === "goalie" ? "goalie" : "skater");
+/** After a move the players get this long to answer before the Captain is asked. */
+const MOVED_WAIT = 3600;
 /** The other Captain is asked after this long without an answer. */
 const SECOND = 600;
 /** A Captain is not rung about the same game again within this long. */
@@ -62,8 +76,8 @@ type Row = {
   id: string;
   team_id: string;
   person_id: string;
-  kind: Kind | Trouble;
-  /** The local date of a list; empty for a question. */
+  kind: Kind | Trouble | "away";
+  /** The local date of a list; empty for a question; for "away", the handover and which message. */
   day: string;
   /** The game of a question. */
   game_id: string | null;
@@ -90,6 +104,8 @@ type Item = {
   action?: "ask" | "remind" | "give" | "open";
   label?: string;
   people?: string[];
+  /** An ask: how many yeses it takes. */
+  places?: number;
   duty?: Duty;
   game: Game;
 };
@@ -122,15 +138,12 @@ const installed = (sql: SqlStorage) =>
     .toArray().length > 0;
 
 const zoned = (seconds: number, zone: string) => gameDateTime(seconds, zone);
-/** "Wed" within a week, else "Sat, Jan 2". */
+/** "Wed" within a week, else "Sat Jan 2". */
 function dayName(game: Game, now: number) {
   const date = zoned(game.starts_at, game.time_zone).toPlainDate();
-  return date.toLocaleString(
-    "en-US",
-    game.starts_at - now < 7 * DAY
-      ? { weekday: "short" }
-      : { weekday: "short", month: "short", day: "numeric" },
-  );
+  return game.starts_at - now < 7 * DAY
+    ? weekdayOf(date)
+    : dayOfDate(date, null);
 }
 
 const upcoming = (core: Core, teamId: string, now: number) =>
@@ -261,6 +274,7 @@ function skaterItem(
     action: "ask",
     label: names.length === 1 ? `Ask ${names[0]}` : "Ask both",
     people,
+    places: missing,
   };
 }
 
@@ -273,7 +287,13 @@ function unanswered(core: Core, game: Game, since: number) {
 }
 
 /** Everything open now. The first game has all of it; a later one only who is missing. */
-function openThings(core: Core, row: Row, discordId: string, now: number) {
+function openThings(
+  core: Core,
+  row: Row,
+  discordId: string,
+  now: number,
+  span?: { from: number; to: number },
+) {
   const { sql } = core.storage;
   // The games the message was made for: a game that has started leaves it, and no later one moves in.
   const all = upcoming(core, row.team_id, row.made_at);
@@ -284,8 +304,15 @@ function openThings(core: Core, row: Row, discordId: string, now: number) {
             zoned(game.starts_at, game.time_zone).toPlainDate().toString() ===
             row.day,
         )
-      : all.slice(0, 2)
+      : all
+          .filter(
+            (game) =>
+              !span ||
+              (game.starts_at >= span.from && game.starts_at < span.to),
+          )
+          .slice(0, 2)
   ).filter((game) => game.starts_at > now);
+  const away = row.kind === "away";
   const items: (Item | undefined)[] = [];
   for (const [index, game] of games.entries()) {
     const near = row.kind === "day" || index === 0;
@@ -294,9 +321,10 @@ function openThings(core: Core, row: Row, discordId: string, now: number) {
       gone.filter((one) => one.kind === kind).map((one) => one.person_id);
     items.push(goalieItem(core, game, discordId, now, without("goalie")));
     items.push(skaterItem(core, game, discordId, now, without("skater")));
-    if (!near) continue;
+    // For days handed over, a duty nobody has counts in every game.
+    if (!near && !away) continue;
     const day = dayName(game, now);
-    const waiting = unanswered(core, game, row.made_at);
+    const waiting = near ? unanswered(core, game, row.made_at) : [];
     if (waiting.length) {
       const names = waiting.map((id) => first(core, id));
       const said =
@@ -331,7 +359,7 @@ function openThings(core: Core, row: Row, discordId: string, now: number) {
         ...(!next && { action: "open" as const, label: "Open the game" }),
       });
     }
-    if (row.kind !== "week" && !readRoster(sql, game.id)?.publishedAt) {
+    if (near && row.kind !== "week" && !readRoster(sql, game.id)?.publishedAt) {
       const count = benchCount(sql, game.id).skaters.in;
       items.push({
         key: `lines|${game.id}`,
@@ -468,9 +496,26 @@ const goaliePerson = (core: Core, game: Game, personId: string) =>
   teamPlayerKinds(core.storage.sql, game.team_id).get(personId) === "goalie";
 
 /** Who dropped out and left a place nobody has taken: the reason for a question. */
-function trouble(core: Core, game: Game, kind: Trouble) {
+function trouble(core: Core, game: Game, kind: Trouble, now: number) {
   const { sql } = core.storage;
   const count = benchCount(sql, game.id);
+  if (kind === "moved") {
+    const at = sql
+      .exec<{ moved_at: number | null }>(
+        "SELECT moved_at FROM games WHERE id = ?",
+        game.id,
+      )
+      .toArray()[0]?.moved_at;
+    if (!at || now - at >= DAY || !cannot(core, game).length) return;
+    // At once when nobody can.
+    if (now < at + MOVED_WAIT && count.skaters.in) return;
+    return { person_id: `moved:${at}` };
+  }
+  if (kind === "short")
+    return openEligibility(sql, { ...game, status: "scheduled" }, now)
+      .belowStart
+      ? { person_id: "short" }
+      : undefined;
   if (kind === "goalie") {
     // The same moment the thread is told: the card is out and the game is near.
     const told = sql
@@ -487,6 +532,39 @@ function trouble(core: Core, game: Game, kind: Trouble) {
   if (max !== null && count.skaters.in >= max) return;
   return droppedSkater(core, game);
 }
+
+const cannot = (core: Core, game: Game) =>
+  core.storage.sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM availability WHERE game_id = ? AND status = 'out' ORDER BY set_at, person_id",
+      game.id,
+    )
+    .toArray()
+    .map((row) => row.person_id)
+    .filter((id) => !goaliePerson(core, game, id));
+
+/** The team's own skaters: not its goalies and not its subs. */
+function skaterCount(core: Core, game: Game) {
+  const { sql } = core.storage;
+  const subs = new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM team_subs WHERE team_id = ?",
+        game.team_id,
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
+  return teamMemberIds(sql, game.team_id).filter(
+    (id) => !subs.has(id) && !goaliePerson(core, game, id),
+  ).length;
+}
+
+/** The team in front of the first line, unless that runs past a phone's title. */
+const titled = (team: string, line: string) => {
+  const full = `${name(team)}: ${line}`;
+  return full.length <= 60 ? full : line;
+};
 
 /** "Goldberg is out tonight. Gaffney is free. Ask Gaffney?", and what became of it. */
 function question(
@@ -507,8 +585,10 @@ function question(
     .toPlainDate()
     .equals(zoned(game.starts_at, game.time_zone).toPlainDate());
   const day = today ? "tonight" : dayName(game, now);
-  const dropped = trouble(core, game, kind);
-  const asks = asking(core, game.id).filter((one) => one.kind === kind);
+  const dropped = trouble(core, game, kind, now);
+  const asks = asking(core, game.id).filter(
+    (one) => one.kind === askKind(kind),
+  );
   const to = (action: string, ref: string) =>
     dmId(guildId, `${row.id}-${ref}`, action);
   const link = webUrl(gameRinkPath(game.id), guildId);
@@ -532,7 +612,7 @@ function question(
     );
   }
   const already = new Set(asks.map((one) => one.person_id));
-  const people = free(core, game, kind, discordId, now).filter(
+  const people = free(core, game, askKind(kind), discordId, now).filter(
     (id) => !already.has(id) && id !== dropped.person_id,
   );
   const [next, ...others] = people;
@@ -557,7 +637,6 @@ function question(
     items.push(made);
     return to(`list-${action}`, mark(made));
   };
-  const out = first(core, dropped.person_id);
   if (asks.length) {
     const names = asks.map((one) => first(core, one.person_id));
     const until = asks[0]?.until;
@@ -569,14 +648,18 @@ function question(
     return {
       message: alert({
         say: `${name(teamName)}: ${list(names)} ${names.length === 1 ? "is" : "are"} asked${until ? ` until ${dayClock(until, game.time_zone)}` : ""}`,
-        note: names.length > 1 ? "The first yes plays" : undefined,
+        note: askedNote(core, asks[0]?.id ?? "", names.length),
         facts: [also(people)],
         buttons: next
           ? [
               stop,
-              press("askmore", item("ask", `${kind}-more|${next}`, next), {
-                label: "Ask more",
-              }),
+              press(
+                "askmore",
+                item("ask", `${askKind(kind)}-more|${next}`, next),
+                {
+                  label: "Ask more",
+                },
+              ),
             ]
           : [stop],
       }),
@@ -584,7 +667,122 @@ function question(
       items,
     };
   }
-  const someone = press("open", link, { label: "Someone else" });
+  const someone = press("else", link);
+  if (kind === "moved" || kind === "short") {
+    const asked = people.slice(0, 3);
+    const names = (ids: string[]) =>
+      list(ids.slice(0, 3).map((id) => first(core, id)));
+    let ask: ReturnType<typeof press> | undefined;
+    if (asked.length) {
+      const made: Item = {
+        key: `skater|${kind}`,
+        game,
+        head: "",
+        say: "",
+        action: "ask",
+        people: asked,
+      };
+      items.push(made);
+      ask = press("ask", to("list-ask", mark(made)), {
+        label:
+          asked.length === 1
+            ? `Ask ${firstOnButton(core, asked[0] as string)}`
+            : `Ask all ${asked.length}`,
+        look: "main",
+      });
+    }
+    const subs =
+      asked.length === 1
+        ? `Ask ${first(core, asked[0] as string)}?`
+        : "Ask subs?";
+    if (kind === "moved") {
+      const out = cannot(core, game);
+      const start = clock(game.starts_at, game.time_zone);
+      const made = items.find((item) => item.key === "skater|moved");
+      if (made) made.places = out.length;
+      return {
+        message: alert({
+          say: titled(
+            teamName,
+            `${out.length} of ${skaterCount(core, game)} can't make ${start}. ${asked.length ? subs : "Nobody is free"}`,
+          ),
+          note:
+            asked.length > 1
+              ? `The ${firstYes(Math.min(out.length, asked.length))}`
+              : undefined,
+          facts: [
+            ["answer_out", "Can't", names(out)],
+            asked.length
+              ? (["roster_sub", "Free", names(asked)] as const)
+              : undefined,
+          ],
+          buttons: (ask ? [ask, someone] : [someone]) as unknown as Parameters<
+            typeof alert
+          >[0]["buttons"],
+        }),
+        keys: [],
+        items,
+      };
+    }
+    const short = openEligibility(
+      sql,
+      { ...game, status: "scheduled" },
+      now,
+    ).belowStart;
+    if (!short) return done("nothing left to settle");
+    const sought = items.find((item) => item.key === "skater|short");
+    if (sought) sought.places = short.minimum - short.count;
+    const silent = unanswered(core, game, row.made_at);
+    let remind: ReturnType<typeof press> | undefined;
+    if (silent.length) {
+      const made: Item = {
+        key: "remind|short",
+        game,
+        head: "",
+        say: "",
+        action: "remind",
+        people: silent,
+      };
+      items.push(made);
+      remind = press("remind", to("list-remind", mark(made)), {
+        label:
+          silent.length <= 2
+            ? `Remind ${list(silent.map((id) => firstOnButton(core, id)))}`
+            : `Remind ${silent.length}`,
+      });
+    }
+    return {
+      message: alert({
+        say: titled(
+          teamName,
+          `${short.count} ${short.count === 1 ? "skater" : "skaters"} for ${today ? "tonight" : dayName(game, now)}, and ${short.minimum} are needed${asked.length > 1 ? `. Ask ${asked.length} subs?` : asked.length ? `. ${subs}` : ""}`,
+        ),
+        facts: [
+          asked.length
+            ? ([
+                "roster_sub",
+                "Free",
+                asked.length > 1
+                  ? `${names(asked)}. The ${firstYes(Math.min(short.minimum - short.count, asked.length))}`
+                  : names(asked),
+              ] as const)
+            : undefined,
+          silent.length
+            ? (["answer_none", "Not answered", names(silent)] as const)
+            : undefined,
+          ["game_forfeit", "", "Without them it counts as a loss"],
+        ],
+        buttons: [
+          ask ?? someone,
+          ...(remind ? [remind] : []),
+          press("therule", webUrl("/apps/player/rules", guildId)),
+        ] as unknown as Parameters<typeof alert>[0]["buttons"],
+      }),
+      keys: [],
+      items,
+    };
+  }
+  const out = first(core, dropped.person_id);
   return {
     message: alert({
       say: `${name(teamName)}: ${out} is out ${day}`,
@@ -614,6 +812,81 @@ function question(
   };
 }
 
+/** The rows of what is open, each with its one button. */
+function rowsOf(guildId: string, rowId: string) {
+  const to = (action: string, item: Item) =>
+    dmId(guildId, `${rowId}-${mark(item)}`, action);
+  const button = (item: Item): Button =>
+    pressed(item)
+      ? press("ask", to(`list-${item.action}`, item), {
+          label: item.label,
+          look: "plain",
+        })
+      : press(
+          item.label === "Lineup"
+            ? "lines"
+            : item.label === "Someone else"
+              ? "else"
+              : "open",
+          webUrl(gameRinkPath(item.game.id), guildId),
+          { label: item.label },
+        );
+  const stop = (one: Waiting) =>
+    press("stop", dmId(guildId, `${one.askId}.${rowId}`, "list-stop"), {
+      label: `Stop asking ${one.who}`.slice(0, 80),
+    });
+  const lines = (items: Item[], waiting: Waiting[]) => [
+    ...items.map((item) => ({
+      say: item.say,
+      note: item.note,
+      button: button(item),
+    })),
+    ...waiting.map((one) => ({
+      say: one.say,
+      note: one.until ? `${one.who}, ${one.until}` : one.who,
+      button: stop(one),
+    })),
+  ];
+  return { stop, lines };
+}
+
+/**
+ * What is open for the Captain who reads a message about days handed over, in the rows and with the
+ * buttons of the day's message. The row holds the presses; who may press is asked there, as always.
+ */
+export function openLines(
+  core: Core,
+  of: {
+    key: string;
+    teamId: string;
+    personId: string;
+    span?: { from: number; to: number };
+  },
+  now: number,
+) {
+  const none = { lines: [], keys: [] as string[], items: [] as Item[] };
+  const guildId = core.storage.kv.get<string>("guild-id");
+  const discordId = discordOf(core, of.personId);
+  const id = short(`${of.key}|away`);
+  core.storage.sql.exec(
+    "INSERT OR IGNORE INTO captain_lists (id, team_id, person_id, kind, day, made_at, seen) VALUES (?, ?, ?, 'away', ?, ?, '[]')",
+    id,
+    of.teamId,
+    of.personId,
+    of.key,
+    now,
+  );
+  const row = rowOf(core, id);
+  if (!row || !guildId || !discordId || !stillCaptain(core, row)) return none;
+  const { games, items } = openThings(core, row, discordId, now, of.span);
+  const { waiting } = doneNotes(core, row, games, now);
+  return {
+    lines: rowsOf(guildId, id).lines(items, waiting),
+    keys: items.map((item) => item.key),
+    items,
+  };
+}
+
 function view(core: Core, row: Row, now: number) {
   const guildId = core.storage.kv.get<string>("guild-id");
   const discordId = discordOf(core, row.person_id);
@@ -621,6 +894,7 @@ function view(core: Core, row: Row, now: number) {
     .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", row.team_id)
     .toArray()[0];
   if (!guildId || !discordId || !team || !stillCaptain(core, row)) return;
+  if (row.kind === "away") return handedView(core, row.day, now);
   if (troubled(row.kind))
     return question(core, row, row.kind, discordId, team.name, guildId, now);
   const found = openThings(core, row, discordId, now);
@@ -660,19 +934,7 @@ function view(core: Core, row: Row, now: number) {
         ? things
         : `${items[0]?.head}${rest ? `, and ${rest} more to settle` : ""}`
   }`;
-  const to = (action: string, item: Item) =>
-    dmId(guildId, `${row.id}-${mark(item)}`, action);
-  const button = (item: Item): Button =>
-    pressed(item)
-      ? press("ask", to(`list-${item.action}`, item), {
-          label: item.label,
-          look: "plain",
-        })
-      : press("open", link(item.game), { label: item.label });
-  const stop = (one: Waiting) =>
-    press("stop", dmId(guildId, `${one.askId}.${row.id}`, "list-stop"), {
-      label: `Stop asking ${one.who}`.slice(0, 80),
-    });
+  const { stop, lines: linesOf } = rowsOf(guildId, row.id);
   // With nothing else to press, or after a stop, each waiting ask is its own line.
   const lined = !count || stopped;
   // One press for every line with its own press, from two lines on.
@@ -690,7 +952,7 @@ function view(core: Core, row: Row, now: number) {
     // Not twice: a line may be the way to the lineup itself.
     items.some((item) => item.label === "Lineup")
       ? press("open", webUrl("/", guildId), { label: "Open Sharpen" })
-      : press("open", link(game), { label: "Lineup" }),
+      : press("lines", link(game)),
   ] as unknown as Buttons;
   const said = [
     ...notes,
@@ -704,20 +966,7 @@ function view(core: Core, row: Row, now: number) {
   const note = said.length
     ? `${textEmoji("complete")} ${said.join(". ")}`
     : undefined;
-  const lines = [
-    ...items.map((item) => ({
-      say: item.say,
-      note: item.note,
-      button: button(item),
-    })),
-    ...(lined
-      ? waiting.slice(0, 8).map((one) => ({
-          say: one.say,
-          note: one.until ? `${one.who}, ${one.until}` : one.who,
-          button: stop(one),
-        }))
-      : []),
-  ];
+  const lines = linesOf(items, lined ? waiting.slice(0, 8) : []);
   const message = lines.length
     ? jobs({ say, note, items: lines, buttons: ways })
     : sentence({ mark: "complete", say, note, buttons: ways });
@@ -754,7 +1003,15 @@ function* captains(core: Core) {
     .toArray()) {
     const ranked = currentCa(core, team.id);
     const captain = ranked.filter((one) => one.rank === "captain");
-    for (const one of captain.length ? captain : ranked) yield { team, one };
+    // Whoever has the team for these days gets the Captain's lists. Both are queued:
+    // who reads one is decided when it is sent.
+    const heard = new Set(
+      (captain.length ? captain : ranked).flatMap((one) => [
+        one,
+        standIn(core.storage.sql, team.id, one, ranked, nowSeconds()),
+      ]),
+    );
+    for (const one of heard) yield { team, one };
   }
 }
 
@@ -789,9 +1046,10 @@ function* troubles(core: Core, now: number) {
     .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
     .toArray())
     for (const game of upcoming(core, team.id, now)) {
-      if (game.starts_at > now + 3 * DAY) break;
-      for (const kind of ["goalie", "skater"] as const) {
-        const dropped = trouble(core, game, kind);
+      for (const kind of ["goalie", "skater", "moved", "short"] as const) {
+        // A move is asked about however far off the game is.
+        if (kind !== "moved" && game.starts_at > now + 3 * DAY) continue;
+        const dropped = trouble(core, game, kind, now);
         if (dropped) yield { team, game, kind, dropped };
       }
     }
@@ -804,11 +1062,19 @@ function* troubles(core: Core, now: number) {
 function askCaptain(core: Core, now: number) {
   const { sql } = core.storage;
   for (const { team, game, kind, dropped } of troubles(core, now)) {
-    if (asking(core, game.id).some((one) => one.kind === kind)) continue;
+    if (asking(core, game.id).some((one) => one.kind === askKind(kind)))
+      continue;
     const ranked = currentCa(core, team.id).sort(
       (a, b) => Number(b.rank === "captain") - Number(a.rank === "captain"),
     );
-    for (const one of ranked.slice(0, 2)) {
+    // Who has the team first, then as before; never somebody first about their own dropping out.
+    const order = new Set([
+      ...ranked.map((one) =>
+        standIn(sql, team.id, one, ranked, now, [dropped.person_id]),
+      ),
+      ...ranked,
+    ]);
+    for (const one of [...order].slice(0, 2)) {
       const before = sql
         .exec<Row>(
           "SELECT * FROM captain_lists WHERE game_id = ? AND person_id = ? AND kind = ? ORDER BY made_at DESC LIMIT 1",
@@ -856,11 +1122,21 @@ function askCaptain(core: Core, now: number) {
   }
 }
 
+/** When the next game that was moved is due to be asked about. */
+const movedDue = (core: Core, now: number) =>
+  core.storage.sql
+    .exec<{ at: number | null }>(
+      "SELECT MIN(moved_at) + ?1 AS at FROM games WHERE moved_at + ?1 > ?2 AND starts_at > ?2",
+      MOVED_WAIT,
+      now,
+    )
+    .one().at;
+
 /** When the second Captain is due, in epoch seconds. */
 const seconds = (core: Core, now: number) =>
   core.storage.sql
     .exec<{ at: number | null }>(
-      "SELECT MIN(made_at) + ?1 AS at FROM captain_lists WHERE kind IN ('goalie', 'skater') AND made_at + ?1 > ?2",
+      "SELECT MIN(made_at) + ?1 AS at FROM captain_lists WHERE kind IN ('goalie', 'skater', 'moved', 'short') AND made_at + ?1 > ?2",
       SECOND,
       now,
     )
@@ -943,6 +1219,8 @@ export function captainDayWakes(core: Core, now: number): number[] {
       }
   const second = seconds(core, now);
   if (second) times.push(second * 1000);
+  const moved = movedDue(core, now);
+  if (moved) times.push(moved * 1000);
   return times.length ? [Math.min(...times)] : [];
 }
 
@@ -969,10 +1247,50 @@ function redrawOthers(core: Core, row: Row, now: number) {
 const rowIn = (core: Core, noticeId: string) =>
   rowOf(core, noticeId.slice(captainDayPrefix.length));
 
-export function captainDayReady(core: Core, noticeId: string): "send" | "drop" {
+/** A list of somebody who has handed over waits for the one who has the team: never nobody. */
+function keptFor(core: Core, row: Row, noticeId: string) {
+  const { sql } = core.storage;
+  const now = Date.now();
+  const seats = currentCa(core, row.team_id);
+  const me = seats.find((seat) => seat.personId === row.person_id);
+  if (!me) return;
+  const to = standIn(sql, row.team_id, me, seats, Math.floor(now / 1000));
+  if (to === me) return;
+  const id = short(`${row.team_id}|${to.personId}|${row.kind}|${row.day}`);
+  if (
+    sql
+      .exec(
+        "SELECT 1 FROM captain_lists WHERE id = ? AND message_id IS NOT NULL",
+        id,
+      )
+      .toArray()[0]
+  )
+    return "drop";
+  const theirs = sql
+    .exec<{ at: number }>(
+      "SELECT next_attempt AS at FROM notices WHERE id = ?",
+      `${captainDayPrefix}${id}`,
+    )
+    .toArray()[0];
+  if (!theirs) return;
+  sql.exec(
+    "UPDATE notices SET next_attempt = ? WHERE id = ?",
+    Math.max(theirs.at, now) + 60_000,
+    noticeId,
+  );
+  return "wait";
+}
+
+export function captainDayReady(
+  core: Core,
+  noticeId: string,
+): "send" | "drop" | "wait" {
   const row = rowIn(core, noticeId);
   const drawn = row && view(core, row, nowSeconds());
   if (!row || !drawn) return "drop";
+  const kept =
+    !row.message_id && !troubled(row.kind) && keptFor(core, row, noticeId);
+  if (kept) return kept;
   const message = JSON.stringify(drawn.message);
   core.storage.sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
@@ -1033,6 +1351,7 @@ function run(core: Core, me: Who, item: Item, now: number) {
         kind: item.key.startsWith("goalie") ? "goalie" : "skater",
         mode: (item.people?.length ?? 0) > 1 ? "all" : "order",
         personIds: item.people ?? [],
+        places: item.places,
       },
       now,
       quiet,
