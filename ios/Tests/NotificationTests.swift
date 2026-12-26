@@ -45,10 +45,10 @@ final class NotificationTests: XCTestCase {
             XCTAssertEqual(notices.map(\.kind), [.change])
         #endif
         let lines = change.content.body.components(separatedBy: "\n")
-        XCTAssertEqual(lines.count, 3)
-        XCTAssertTrue(lines.first?.hasPrefix("Now ") == true)
-        XCTAssertTrue(lines.first?.contains("East rink") == true)
-        XCTAssertFalse(lines.first?.contains("West rink") == true)
+        XCTAssertEqual(change.content.title, "Rink changed")
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(lines.first, "\(moved.plans[0].noticeWhen(moved.plans[0].start)), East rink, was West rink")
+        XCTAssertFalse(change.content.body.contains("·"))
         #if STRIDE
             XCTAssertTrue(lines.contains(where: { $0.hasPrefix("Leave ") }))
         #else
@@ -56,8 +56,6 @@ final class NotificationTests: XCTestCase {
             XCTAssertTrue(lines.contains(where: { $0.hasPrefix("Dressed by ") }))
             XCTAssertEqual(change.content.categoryIdentifier, PlanNotice.directions)
         #endif
-        XCTAssertTrue(lines.last?.hasPrefix("Was ") == true)
-        XCTAssertTrue(lines.last?.contains("West rink") == true)
         XCTAssertFalse(change.content.body.contains("Owls"))
         XCTAssertFalse(queue(moved, previous: moved).removeDelivered(change))
         var cancelled = moved
@@ -73,13 +71,26 @@ final class NotificationTests: XCTestCase {
         let restored = queue(moved, previous: cancelled)
         XCTAssertTrue(restored.removeDelivered(cancellation))
         let back = try XCTUnwrap(restored.notices.first(where: { $0.kind == .change }))
-        XCTAssertTrue(back.title.contains("back on"))
+        XCTAssertEqual(back.title, "Back on")
         XCTAssertTrue(back.body.contains("East rink"))
-        XCTAssertFalse(back.body.contains("Was "))
+        XCTAssertFalse(back.body.contains("was "))
         XCTAssertTrue(queue(cancelled, previous: cancelled, at: moved.plans[0].end).removeDelivered(cancellation))
         var deleted = cancelled
         deleted.plans = []
         XCTAssertTrue(queue(deleted, previous: cancelled).removeDelivered(cancellation))
+    }
+
+    func testOneFormOfADayAndATimeSaysTheZoneOnlyForARinkFarAway() throws {
+        var plan = PhoneFixture.schedule().plans[0]
+        plan.start = 1_800_006_000_000  // Fri Jan 15, 2027, 1:40 AM in Los Angeles
+        plan.place = "Kraken Community Iceplex, Rink 2"
+        let home = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        XCTAssertEqual(plan.noticeWhen(plan.start, phone: home), "Fri Jan 15, 1:40 AM")
+        let east = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        XCTAssertEqual(plan.noticeWhen(plan.start, phone: east), "Fri Jan 15, 1:40 AM PST")
+        XCTAssertEqual(RinkWords.place(plan.place), "Iceplex, Rink 2")
+        XCTAssertEqual(RinkWords.former("Iceplex Rink 1", now: plan.place), "Rink 1")
+        XCTAssertEqual(RinkWords.place("Pineglass Arena Rink 2"), "Pineglass Arena, Rink 2")
     }
 
     func testAChangeToTheEndTimeShowsTheNewFinishFirstAndKeepsTheGamePrivate() throws {
@@ -91,8 +102,9 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(changes.count, 1)
         let change = try XCTUnwrap(changes.first)
         let lines = change.body.components(separatedBy: "\n")
-        XCTAssertTrue(lines.first?.contains(plan.tripTime(plan.end)) == true)
-        XCTAssertTrue(lines.last?.contains(plan.tripTime(original.plans[0].end)) == true)
+        XCTAssertEqual(change.title, "End changed")
+        XCTAssertTrue(lines.first?.contains("ends \(plan.noticeClock(plan.end))") == true)
+        XCTAssertTrue(lines.first?.hasSuffix("was \(plan.noticeClock(original.plans[0].end))") == true)
         XCTAssertFalse(change.body.contains(plan.title))
         XCTAssertFalse(queue(later, previous: later).notices.contains { $0.kind == .change })
     }
@@ -119,7 +131,7 @@ final class NotificationTests: XCTestCase {
             XCTAssertEqual(updates.map(\.kind), [.change])
             let notice = try XCTUnwrap(updates.first)
             XCTAssertTrue(notice.body.hasPrefix("Dressed by "))
-            XCTAssertTrue(notice.body.contains("(was "))
+            XCTAssertTrue(notice.body.contains(", was "))
             XCTAssertFalse(notice.body.contains("Leave "))
             XCTAssertTrue(notice.directions)
         }
@@ -160,9 +172,9 @@ final class NotificationTests: XCTestCase {
             let plan = earlier.plans[0]
             let leave = try XCTUnwrap(plan.leave)
             XCTAssertEqual(update.first { $0.kind == .leave }?.time, leave)
-            XCTAssertTrue(change.body.hasPrefix("Leave \(plan.tripTime(leave)) (was "))
+            XCTAssertTrue(change.body.hasPrefix("Leave \(plan.noticeStep(leave)), was "))
             let dress = try XCTUnwrap(plan.dress)
-            XCTAssertTrue(change.body.contains("Dressed by \(plan.tripTime(dress))"))
+            XCTAssertTrue(change.body.contains("Dressed by \(plan.noticeStep(dress))"))
             XCTAssertEqual(plan.start, first.plans[0].start)
             var goalie = earlier
             goalie.plans[0].leave? -= 15 * 60_000
