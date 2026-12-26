@@ -1,11 +1,15 @@
 @layer screens {
   .stride-story {
-    --column: min(100vw, calc((100dvh - 140px) * 9 / 16));
+    /* As wide as the picture most likely is: only the head and the foot are laid on it. */
+    --column: max(280px, min(100vw, calc((100dvh - 140px) * 9 / 16)));
     position: fixed;
     inset: 0;
     display: grid;
-    grid-template: auto minmax(0, 1fr) auto / var(--column);
-    justify-content: center;
+    grid-template:
+      "head" auto
+      "stage" minmax(0, 1fr)
+      "foot" auto / minmax(0, 1fr);
+    justify-items: center;
     width: 100%;
     max-width: none;
     height: 100dvh;
@@ -22,7 +26,13 @@
   .stride-story::backdrop {
     background: none;
   }
+  .stride-story > :is(header, footer) {
+    box-sizing: border-box;
+    z-index: 1;
+    width: min(100%, var(--column));
+  }
   .stride-story > header {
+    grid-area: head;
     display: flex;
     align-items: center;
     gap: 4px;
@@ -53,8 +63,12 @@
     scale: 1;
   }
   .stride-story__stage {
+    grid-area: stage;
     position: relative;
-    align-self: center;
+    /* As tall as what the head and the foot leave, never over them. */
+    height: 100%;
+    max-width: 100%;
+    min-height: 0;
     aspect-ratio: 9 / 16;
     touch-action: none;
     user-select: none;
@@ -63,6 +77,8 @@
   .stride-story__page {
     position: absolute;
     inset: 0;
+    display: grid;
+    align-content: center;
     overflow: hidden;
   }
   .stride-story__page > div > svg {
@@ -97,12 +113,13 @@
     display: none;
   }
   .stride-story > footer {
+    grid-area: foot;
     display: grid;
     padding: 10px 16px 14px;
   }
   @media (min-width: 768px) {
     .stride-story {
-      --column: min(560px, calc((100dvh - 140px) * 9 / 16));
+      --column: max(280px, min(560px, calc((100dvh - 140px) * 9 / 16)));
     }
     .stride-story__turn,
     .stride-story__turn[aria-label="Next"] {
@@ -125,10 +142,34 @@
       width: 30px;
       height: 30px;
     }
+    .stride-story__stage {
+      max-width: 560px;
+    }
     @media (hover: hover) {
       .stride-story__turn:not(:disabled):hover {
         background: var(--steel);
       }
+    }
+  }
+  /* A phone on its side: the picture takes the whole height, the controls stand beside it. */
+  @media (max-height: 30rem) and (orientation: landscape) {
+    .stride-story {
+      grid-template:
+        "stage head" auto
+        "stage ." minmax(0, 1fr)
+        "stage foot" auto / auto minmax(0, 280px);
+      justify-content: center;
+      column-gap: 124px;
+    }
+    .stride-story > :is(header, footer) {
+      width: 100%;
+    }
+    .stride-story__stage {
+      height: calc(
+        100dvh -
+        env(safe-area-inset-top) -
+        env(safe-area-inset-bottom)
+      );
     }
   }
 }

@@ -111,6 +111,7 @@ function Score({ apart }: { apart: boolean }) {
   const board = useRef<HTMLDivElement>(null);
   const [cheered, setCheered] = useRemembered("game.cheered", NONE);
   const { decidedIn, unofficial } = game.result ?? {};
+  const line = team && myLineWords(game.myLine);
   const steps = team && played ? goalSteps(played) : [];
   const whole = !!score && isWhole(steps, score, !!beyond(decidedIn));
   const first = team && !!score && !cheered.includes(game.id);
@@ -169,6 +170,7 @@ function Score({ apart }: { apart: boolean }) {
           home={side(ownTeam(game))}
           away={side(opponentTeam(game))}
         />
+        {line && <p className="stride-game-after__line">{line}</p>}
       </div>
       {!apart && (
         <Flow steps={steps} whole={whole} replay={replay}>
@@ -205,6 +207,7 @@ function Doing() {
   const detail = usePageDetail("detail");
   return (
     <>
+      {team && <StoryButton />}
       <Actions>
         <Action
           sign={<Share2 aria-hidden />}
@@ -213,7 +216,6 @@ function Doing() {
           Share
         </Action>
       </Actions>
-      {team && <StoryButton />}
     </>
   );
 }

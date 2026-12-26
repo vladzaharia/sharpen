@@ -50,6 +50,25 @@
   .stride-game-after__score {
     container-type: inline-size;
   }
+  .stride-game-after__board {
+    position: relative;
+  }
+  /* My own line lies on my team's field, along the edge of the board. */
+  .stride-game-after__line {
+    position: absolute;
+    bottom: calc(var(--rise) + 8px);
+    left: var(--gutter, 16px);
+    margin: 0;
+    color: var(--ink);
+    font: 850 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 78%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .stride-game-after__board:has(.stride-game-after__line)
+    .ui-score-entry__board {
+    padding-bottom: calc(var(--rise) + 40px);
+  }
   /* A result a player reads: the digits as tall as they go. */
   .stride-game-after__score .ui-score-entry__board {
     --snow: var(--ink);
