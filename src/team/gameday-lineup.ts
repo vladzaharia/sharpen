@@ -16,6 +16,7 @@ import {
   lastGoalieOut,
   NotOnTeamError,
 } from "./availability";
+import { publishLineup } from "./captain/lineup";
 import { IssuesError } from "./eligibility";
 import {
   answerRowView,
@@ -30,7 +31,6 @@ import {
 } from "./gameday";
 import { issuesDetail } from "./issues-view";
 import { onIce } from "./lineup-slots";
-import { publishLineup } from "./manage-discord";
 import {
   ensureRoster,
   moveSlot,

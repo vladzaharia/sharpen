@@ -122,7 +122,7 @@ import {
 import { editedUntil } from "./ticket/state";
 import { clock, dayClock, dayDate, weekday } from "./ticket/times";
 import { gameDay } from "./ticket/week";
-import { seatOf, waitingFor, waitlistPlace } from "./waitlist";
+import { netsTaken, seatOf, waitingFor, waitlistPlace } from "./waitlist";
 
 type Sql = SqlStorage;
 const find = (sql: Sql, gameId: string) =>
@@ -1076,6 +1076,13 @@ function record(context: TeamContext, gameId: string, change: Change) {
       change.status === "in"
         ? waitlistPlace(sql, game.id, seat.personId)
         : null;
+    const full = place ? netsTaken(sql, game.id, seat.personId) : undefined;
+    const nets = full && {
+      max: full.max,
+      names: full.holders.map((id) =>
+        name(people(sql, game.team_id).get(id)?.name ?? "Player"),
+      ),
+    };
     const clash =
       change.status === "in"
         ? clashWith(sql, seat.personId, game, now, seat.who.rank)
@@ -1092,7 +1099,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
     if (!offer && !clash) {
       if (place)
         return privateMessage(
-          waitlisted(game, place, `tm:game:${game.id}:out`),
+          waitlisted(game, place, `tm:game:${game.id}:out`, nets),
           i,
         );
       if (onTicket(context, game.id)) {
@@ -1108,7 +1115,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
       clash
         ? clashFor(game, find(sql, clash.id) as CardGame)
         : place
-          ? waitlisted(game, place, `tm:game:${game.id}:out`)
+          ? waitlisted(game, place, `tm:game:${game.id}:out`, nets)
           : offer
             ? answered(find(sql, game.id) as CardGame, change.status, place)
             : moreFor(context, find(sql, game.id) as CardGame, seat),

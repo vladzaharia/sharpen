@@ -4,7 +4,7 @@ import {
   runInDurableObject,
   SELF,
 } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   SERVER_PAUSED,
   SETTINGS_STALE,
@@ -41,10 +41,14 @@ const as = (roles: string[], permissions = "0"): Actor => ({
   roles,
   permissions,
 });
-// A fresh person per call: the server remembers a member's roles for a while.
+// A fresh person per member(): the server remembers a member's roles for a while.
 let who = userId;
+// One sign-in per person: each new session is another object to start.
+const sessions = new Map<string, TestSession>();
+beforeEach(() => sessions.clear());
 const cookie = async () => {
-  session = await signedIn({ id: who, name: "Someone" });
+  session = sessions.get(who) ?? (await signedIn({ id: who, name: "Someone" }));
+  sessions.set(who, session);
   return session.cookie;
 };
 function member(roles: string[]) {

@@ -854,9 +854,18 @@ const checks = {
     await t.passes(pair).fill("13");
     const release = t.hold();
     const reached = t.page.waitForRequest("**/api/profile-action**");
-    await t.by("button", "Sharpened at 5/8″", pair).evaluate((button) => {
+    await t.by("button", "Sharpened at 5/8″", pair).evaluate(async (button) => {
       button.click();
       button.click();
+      // The key right after the press, before the write has said that it runs.
+      for (let turn = 0; turn < 20; turn++) await null;
+      document.activeElement.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
     });
     await reached;
     // While it saves the pair cannot be left, by a key or a button, at any size.

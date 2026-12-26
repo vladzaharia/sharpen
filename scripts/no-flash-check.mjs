@@ -6,9 +6,10 @@
 // while a part under it waits for its code or its styles, however short. The order of the reads decides, never the clock: the page's clock stands still
 // and is moved by hand. A read the server refuses and an error thrown by the page fail the run, unless the
 // page's entry lists the refusal. `node scripts/no-flash-check.mjs games` runs the pages whose name has
-// "games"; NO_FLASH_ENGINE=webkit runs them in WebKit.
+// "games"; NO_FLASH_ENGINE=webkit runs them in WebKit; `--shard=1/2` runs the first of two hands.
 
 import { webkit } from "./browsers.mjs";
+import { deal, takeShard } from "./ci/deal.mjs";
 import * as harness from "./gameday-harness.mjs";
 import { pages } from "./no-flash-pages.mjs";
 
@@ -330,9 +331,16 @@ async function one(entry, order) {
   }
 }
 
+const shard = takeShard();
 const wanted = process.argv[2] ?? "";
+const mine = new Set(
+  deal(
+    pages.map(({ name }) => name),
+    shard,
+  ),
+);
 const queue = pages
-  .filter((entry) => entry.name.includes(wanted))
+  .filter((entry) => mine.has(entry.name) && entry.name.includes(wanted))
   .flatMap((entry) => ["asked", "reverse"].map((order) => ({ entry, order })));
 if (!queue.length) throw new Error("No page matched.");
 const red = new Map();

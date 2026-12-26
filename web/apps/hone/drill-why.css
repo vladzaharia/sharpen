@@ -51,4 +51,9 @@
     color: inherit;
     font-weight: 800;
   }
+  .hone-why__line > .hone-mark__plus {
+    --mark: 0.75em;
+    margin-inline-end: 2px;
+    vertical-align: baseline;
+  }
 }

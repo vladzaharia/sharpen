@@ -1,9 +1,4 @@
-import {
-  DUTY_NAMES,
-  POSITION_NAMES,
-  SUB_REQUEST_WORDS,
-  SUB_REQUESTS,
-} from "../copy";
+import { DUTY_NAMES, POSITION_NAMES, SUB_REQUEST_WORDS } from "../copy";
 import { clock, shortDay } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { subWindows } from "../core/sub-window";

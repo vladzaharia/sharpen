@@ -170,9 +170,9 @@ describe("Manage game access", () => {
     expect(open.type).toBe(7);
     const body = text(open);
     expect(body).toContain("Rookie");
-    expect(body).toContain("No reply");
-    expect(body).toContain("(no Discord)");
-    expect(body).toContain(`tm:game:${id}:answers`);
+    expect(body).toContain("Not answered");
+    expect(body).toContain("cannot be reached here");
+    expect(body).toContain(`tm:game:${id}:part`);
     const refused = text(await send(click(`tm:game:${id}:manage`, player)));
     expect(refused).toContain(said);
     expect(refused).toContain("My games");
@@ -234,7 +234,7 @@ describe("Manage game on a game that was called off", () => {
     expect(panel).toContain("Cancelled");
     expect(panel).toContain("Restore game");
     expect(panel).toContain("Rally");
-    expect(panel).not.toContain(`tm:game:${id}:lineup`);
+    expect(panel).not.toContain(`tm:game:${id}:part`);
     const ask = text(await send(click(`tm:game:${id}:restore`)));
     expect(ask).toContain("restore-confirm");
     expect(ask).toContain("Keep cancelled");
@@ -260,8 +260,8 @@ describe("Manage game on a game that was called off", () => {
   });
 });
 
-describe("the Game and Lineup tabs", () => {
-  it("count the lineup shape with real plurals, and the Lineup tab shows the published emoji once the lineup is out", async () => {
+describe("the Game part", () => {
+  it("counts the lineup shape with real plurals, and lists the parts of the game", async () => {
     await seed();
     const id = await game();
     await inServer((sql) =>
@@ -272,8 +272,8 @@ describe("the Game and Lineup tabs", () => {
     const tab = text(await send(click(`tm:game:${id}:game`)));
     expect(tab).toMatch(/\d forward lines?/);
     expect(tab).toMatch(/\d D pairs?/);
-    expect(tab).toContain(`tm:game:${id}:lineup"`);
-    expect(tab).not.toContain(`tm:game:${id}:lineup:out`);
+    expect(tab).toContain(`tm:game:${id}:part"`);
+    expect(tab).toContain('"value":"lines"');
   });
 });
 
@@ -339,10 +339,10 @@ describe("Nudge Now", () => {
     await seed();
     const id = await game();
     const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
-    expect(sent).toContain("Nudged 1 player");
+    expect(sent).toContain("is reminded");
     expect(await nudges()).toEqual([{ person_id: "pl", by: "cap" }]);
     expect(text(await send(click(`tm:game:${id}:nudge-send`)))).toContain(
-      "Already nudged",
+      "Already reminded",
     );
     expect(await nudges()).toHaveLength(1);
     // The cooldown is stored, and a player is nudged once per start time: 13 hours on, still nobody.
@@ -350,7 +350,7 @@ describe("Nudge Now", () => {
       sql.exec("UPDATE nudges SET at = at - ?", 13 * 3600),
     );
     expect(text(await send(click(`tm:game:${id}:nudge-send`)))).toContain(
-      "Already nudged",
+      "Already reminded",
     );
     expect(await nudges()).toHaveLength(1);
   });
@@ -369,12 +369,10 @@ describe("Nudge Now", () => {
     });
     const tab = text(await send(click(`tm:game:${id}:answers`)));
     expect(tab).toContain("Season not started");
-    expect(tab).toContain(
-      `"label":"Send nudge","custom_id":"tm:game:${id}:nudge-send","disabled":true`,
-    );
+    expect(tab).toContain(`"disabled":true`);
     const pressed = text(await send(click(`tm:game:${id}:nudge-send`)));
     expect(pressed).toContain("Season not started");
-    expect(pressed).toContain("Manage game");
+    expect(pressed).toContain(`tm:game:${id}:part`);
     expect(pressed).not.toContain("Nobody to nudge");
     expect(await nudges()).toEqual([]);
   });
@@ -390,62 +388,24 @@ describe("Nudge Now", () => {
       ),
     );
     const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
-    expect(sent).toContain("Nudged 1 player");
+    expect(sent).toContain("is reminded");
   });
 
-  it("keeps the tabs in one order whichever is active", async () => {
-    await seed();
-    const id = await game();
-    const order = (body: string) =>
-      [
-        ...body.matchAll(/"custom_id":"tm:game:\w+:(answers|lineup|game)"/g),
-      ].map((m) => m[1]);
-    for (const tab of ["answers", "lineup", "game"])
-      expect(order(text(await send(click(`tm:game:${id}:${tab}`))))).toEqual([
-        "answers",
-        "lineup",
-        "game",
-      ]);
-  });
-
-  it("lays the Answers tab out as tabs, Nudge, Send nudge, Answer for, with the open tab primary", async () => {
+  it("offers one reminder and an answer for somebody, and the parts below", async () => {
     await seed();
     const id = await game();
     const body = text(await send(click(`tm:game:${id}:answers`)));
     const at = (needle: string) => body.indexOf(needle);
-    expect(at(`tm:game:${id}:answers`)).toBeLessThan(
-      at(`tm:game:${id}:nudge"`),
+    expect(at(`tm:game:${id}:nudge-send`)).toBeGreaterThan(-1);
+    expect(at(`tm:game:${id}:nudge-send`)).toBeLessThan(
+      at(`tm:game:${id}:for`),
     );
-    expect(at(`tm:game:${id}:nudge"`)).toBeLessThan(at(`:nudge-send`));
-    expect(at(`:nudge-send`)).toBeLessThan(at(`tm:game:${id}:for`));
-    expect(body).toMatch(/"style":1,"label":"Answers"/);
-    expect(body).not.toContain('"disabled":true,"style":1');
-    const game_ = text(await send(click(`tm:game:${id}:game`)));
-    expect(game_).toMatch(/"style":2,"label":"Answers"/);
-    expect(game_).toMatch(/"style":1,"label":"Game"/);
+    expect(at(`tm:game:${id}:for`)).toBeLessThan(at(`tm:game:${id}:part`));
   });
 
-  it("does not offer the Captain who is sending", async () => {
+  it("reminds neither the Captain who is sending nor a player who answered", async () => {
     await seed();
     const id = await game();
-    const body = text(await send(click(`tm:game:${id}:answers`)));
-    const select = body
-      .slice(body.indexOf(`tm:game:${id}:nudge"`))
-      .split(`:for"`)[0];
-    expect(select).not.toContain('"value":"cap"');
-    expect(select).toContain('"value":"pl"');
-  });
-
-  it("nudges only the people picked, and not players who answered", async () => {
-    await seed();
-    const id = await game();
-    await send(click(`tm:game:${id}:in:cap`));
-    const picked = text(
-      await send(
-        click(`tm:game:${id}:nudge`, captain, { values: ["pl", "cap"] }),
-      ),
-    );
-    expect(picked).toContain(`tm:game:${id}:nudge-send`);
     await send(click(`tm:game:${id}:nudge-send`));
     expect(await nudges()).toEqual([{ person_id: "pl", by: "cap" }]);
   });
@@ -565,8 +525,8 @@ describe("Nudge Now in quiet hours", () => {
     at("2030-01-02T07:30:00Z"); // 23:30 in Los Angeles
     const id = await game(Date.parse("2030-01-02T20:00:00Z") / 1000);
     const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
-    expect(sent).toContain("1 nudge held until <t:1893600000:t>");
-    expect(sent).not.toContain("Nudged 1 player");
+    expect(sent).toContain("Reminder held until <t:1893600000:t>");
+    expect(sent).not.toContain("is reminded");
     expect(await nudges()).toHaveLength(1);
   });
 
@@ -580,14 +540,10 @@ describe("Nudge Now in quiet hours", () => {
   });
 });
 
-describe("Nudge picks and Answered for you", () => {
+describe("Answered for you", () => {
   beforeEach(() => {
     vi.setSystemTime(new Date("2030-01-01T18:00:00Z"));
   });
-  const pick = (id: string) =>
-    runInDurableObject(workshop(), async (_, state) =>
-      state.storage.kv.get<string[]>(`tm-pick:${id}:${userId}`),
-    );
   const notices = (user: string) =>
     inServer((sql) =>
       sql
@@ -595,15 +551,6 @@ describe("Nudge picks and Answered for you", () => {
         .toArray()
         .map((r) => r.id),
     );
-
-  it("keeps only picks the Captain could have chosen", async () => {
-    await seed();
-    const id = await game();
-    await send(
-      click(`tm:game:${id}:nudge`, captain, { values: ["pl", "nodisc", "x"] }),
-    );
-    expect(await pick(id)).toEqual(["pl"]);
-  });
 
   it("DMs the player an Answered for you, unless they chose fewer DMs", async () => {
     await seed();
@@ -830,8 +777,18 @@ describe("After tab", () => {
     const walk = (node: unknown) => {
       if (Array.isArray(node)) return node.forEach(walk);
       if (node && typeof node === "object") {
-        const value = node as { type?: number; options?: never };
-        if (value.type === 3 && value.options) selects.push(value as never);
+        const value = node as {
+          type?: number;
+          options?: never;
+          custom_id?: string;
+        };
+        // The list of the game's parts is under every one.
+        if (
+          value.type === 3 &&
+          value.options &&
+          !value.custom_id?.endsWith(":part")
+        )
+          selects.push(value as never);
         Object.values(node).forEach(walk);
       }
     };

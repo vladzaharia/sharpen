@@ -101,6 +101,13 @@ beforeEach(async () => {
   }
 });
 
+const forget = async () =>
+  workshop().platformForget(
+    "t-a",
+    userId,
+    await workshop().platformForgetLook("t-a"),
+  );
+
 it("says when a scouting review's evidence ends", async () => {
   expect(await runs()).toEqual([
     { job: "mine", ...stay, expires: null },
@@ -110,7 +117,7 @@ it("says when a scouting review's evidence ends", async () => {
 });
 
 it("forgets what was kept of a person's reviews, not their film or another person's", async () => {
-  expect(await workshop().platformForget("t-a", userId)).toEqual({
+  expect(await forget()).toMatchObject({
     forgotten: true,
   });
   expect(await runs()).toEqual([
@@ -131,7 +138,7 @@ it("forgets the reviews of every record a person was merged from", async () => {
   await runInDurableObject(workshop(), (_, { storage }) =>
     storage.sql.exec("UPDATE people SET merged_into='t-a' WHERE id='t-b'"),
   );
-  await workshop().platformForget("t-a", userId);
+  await forget();
   expect(await runs()).toEqual([
     { job: "mine", ...gone },
     { job: "scouted", ...gone },
@@ -143,7 +150,7 @@ it("keeps nothing of a review that was running while a person was forgotten", as
   await runInDurableObject(workshop(), (_, { storage }) =>
     storage.sql.exec("DELETE FROM hone_runs WHERE job='mine'"),
   );
-  await workshop().platformForget("t-a", userId);
+  await forget();
   await runInDurableObject(workshop(), (_, { storage }) =>
     saveRun(
       storage.sql,
@@ -174,9 +181,10 @@ it("tries a refused delete again, also when the audit fails", async () => {
         WORKSHOPS: { getByName: () => ({ recordPlatformAction: refused }) },
       },
     });
-    return expect(instance.platformForget("t-a", userId)).rejects.toThrow(
-      "Refused",
-    );
+    const shown = instance.platformForgetLook("t-a");
+    return expect(
+      instance.platformForget("t-a", userId, shown),
+    ).rejects.toThrow("Refused");
   });
   await runDurableObjectAlarm(workshop());
   await vi.waitFor(() => expect(refused).toHaveBeenCalledTimes(3));
@@ -232,7 +240,7 @@ it("forgets every camera's review of the game, and nothing of another game", asy
   await review("net", "mine", "t-b");
   await review("alone", null, "t-b");
   await film.put(key("net"), "{}");
-  await workshop().platformForget("t-a", userId);
+  await forget();
   expect(await evidenceOf("net", "alone", "theirs")).toEqual([
     "none",
     "stored",
@@ -247,7 +255,7 @@ it("forgets every camera's review of the game, and nothing of another game", asy
 });
 
 it("keeps nothing of a new review of the game after a person was forgotten", async () => {
-  await workshop().platformForget("t-a", userId);
+  await forget();
   await review("again", "mine");
   await review("other", "theirs");
   await review("alone", null);
@@ -294,7 +302,7 @@ it("forgets the reviews of a scrimmage a person was only tied to by its date", a
   });
   await review("skate", days[0], undefined, "scrimmage");
   await review("next", days[1], undefined, "scrimmage");
-  await workshop().platformForget("t-a", userId);
+  await forget();
   await review("skate-again", days[0], undefined, "scrimmage");
   await review("next-again", days[1], undefined, "scrimmage");
   expect(
@@ -306,7 +314,7 @@ it("forgets the files of a review that has no row", async () => {
   await runInDurableObject(workshop(), (_, { storage: { sql } }) =>
     sql.exec("DELETE FROM hone_runs WHERE job='mine'"),
   );
-  await workshop().platformForget("t-a", userId);
+  await forget();
   await runInDurableObject(workshop(), async (_, { storage }) => {
     storage.sql.exec("UPDATE hone_replay_cleanup SET next_attempt=0,leased=0");
     for (let n = 0; n < 3; n++)

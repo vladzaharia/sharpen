@@ -18,6 +18,7 @@ import type { Interaction, Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { APPEAL_HANDLERS } from "./appeal-discord";
+import { takeAnswer } from "./captain/answers";
 import { DM_DAY_HANDLERS } from "./captain-day";
 import {
   type CardGame,
@@ -272,7 +273,13 @@ const HELD_ENTRIES: Partial<Record<string, TeamHandler>> = {
   },
   "Ask to sub": forOthers,
   "Answer for them": forOthers,
-  "Take as an answer": forOthers,
+  "Take as an answer": (context) => {
+    const teams = written(context.core, context.actor).map((team) => team.id);
+    return (
+      (teams.length ? takeAnswer(context, teams) : undefined) ??
+      forOthers(context)
+    );
+  },
 };
 function forOthers(context: TeamContext) {
   if (written(context.core, context.actor).length) return manage(context);

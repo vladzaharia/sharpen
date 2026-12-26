@@ -10,6 +10,8 @@ import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 export type Look = {
   side: Side;
   kind: Kind;
+  /** 0 to 100: that it is this kind. Ask `countsAs` before measuring. */
+  kindSure: number;
   color: number | null;
   number: number | null;
   /** 0 to 100: that it is this number at this moment. */

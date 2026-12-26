@@ -1,0 +1,149 @@
+@layer screens {
+  .hone-space {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: var(--black);
+    animation: hone-space-in 320ms ease-out;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .hone-space canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    /* Up and down scrolls the page; everything else is the view's. */
+    touch-action: pan-y;
+  }
+
+  .hone-space canvas:active {
+    cursor: grabbing;
+  }
+
+  .hone-space canvas:focus-visible {
+    outline: 3px solid var(--hone);
+    outline-offset: -3px;
+  }
+
+  .hone-space__tags {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .hone-space__tag {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 7px;
+    transform: translate(-50%, -50%);
+    background: var(--black);
+    color: var(--white);
+    font:
+      800 0.8125rem / 22px Archivo,
+      system-ui,
+      sans-serif;
+    font-stretch: 86%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .hone-space__tag--speed {
+    border: 2px solid var(--black);
+    background: var(--hone);
+    color: var(--hone-ink);
+    line-height: 18px;
+  }
+
+  .hone-space__hidden {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    padding: 0 9px;
+    background: var(--black);
+    color: var(--white);
+    font:
+      800 0.8125rem / 28px Archivo,
+      system-ui,
+      sans-serif;
+    font-stretch: 86%;
+  }
+
+  /* Reached with the keyboard alone: fingers go to the picture below. */
+  .hone-space__grab {
+    position: absolute;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    transform: translate(-50%, -50%);
+    border: 0;
+    background: none;
+    pointer-events: none;
+  }
+
+  .hone-space__grab:focus-visible {
+    outline: 3px solid var(--hone);
+  }
+
+  .hone-space__said {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .hone-space__tag svg,
+  .hone-space__home svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+  }
+
+  .hone-space__home {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: var(--control, 44px);
+    padding: 0 14px;
+    border: 0;
+    background: var(--black);
+    color: var(--white);
+    font:
+      800 0.875rem / 1 Archivo,
+      system-ui,
+      sans-serif;
+    font-stretch: 86%;
+    cursor: pointer;
+  }
+
+  .hone-space__home:focus-visible {
+    outline: 3px solid var(--hone);
+  }
+
+  @keyframes hone-space-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hone-space {
+      animation: none;
+    }
+  }
+}

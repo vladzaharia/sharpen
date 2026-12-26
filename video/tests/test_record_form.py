@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 import tempfile
 import unittest
 import zlib
@@ -9,6 +10,7 @@ from pathlib import Path
 
 import record_made_up
 from vision.record.form import (
+    MAX_OF,
     PARTS,
     check_head,
     check_part,
@@ -153,6 +155,19 @@ class MapsTest(unittest.TestCase):
         for text in ("{}", "[1]", "[[1,2]]", "[[0,0,1,0,7]]", "[", " " * (512 * 1024 + 1)):
             with self.subTest(text[:12]), self.assertRaises(ValueError):
                 self.read({"parts": [{"start": 0}]}, text)
+
+
+class LimitTests(unittest.TestCase):
+    def test_both_sides_name_as_many_versions(self) -> None:
+        source = Path(__file__).parents[2] / "src/team/coaching/record/form.ts"
+        found = re.search(r"const maxOf = (\d+);", source.read_text())
+        assert found
+        self.assertEqual(int(found[1]), MAX_OF)
+        self.assertEqual(MAX_OF, 16)
+        of = {f"k{i}": "v" for i in range(MAX_OF)}
+        self.assertEqual(len(made(of, {}, 1)["of"]), 16)
+        with self.assertRaises(ValueError):
+            made({**of, "more": "v"}, {}, 1)
 
 
 if __name__ == "__main__":

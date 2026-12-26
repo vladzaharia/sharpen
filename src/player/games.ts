@@ -513,7 +513,7 @@ function guestSeats(ctx: PlayerCtx, rows: GameRecord[]) {
     if (!game || seats.has(game.id)) continue;
     const seat = { seat: ask.kind, position: ask.position };
     if (ask.state === "accepted") {
-      seats.set(game.id, { state: "accepted", ...seat });
+      seats.set(game.id, { state: "accepted", ...seat, askId: ask.ask_id });
       continue;
     }
     const closesAt = game.starts_at - ASK_STOP_BEFORE;

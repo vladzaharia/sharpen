@@ -6,11 +6,23 @@ in its twin, nowhere else: scripts/check-record-readers.mjs.
 
 from __future__ import annotations
 
+import json
 import math
 from itertools import accumulate
+from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
-from .form import MINUTE, RATE, Head, Kind, Loaded, check_head, check_parts
+from .form import (
+    MINUTE,
+    RATE,
+    Head,
+    Kind,
+    Loaded,
+    check_head,
+    check_parts,
+    record_file,
+    unpack,
+)
 
 HOLLOW = RATE  # Moments a skater is still shown after their path ends.
 _AS: dict[str, Literal["seen", "worked", "hollow"]] = {"s": "seen", "w": "worked", "f": "hollow"}
@@ -171,3 +183,21 @@ class GameRecord:
 def open_record(head: Head, parts: Loaded) -> GameRecord:
     """Throws a ValueError on anything out of form."""
     return GameRecord(head, parts)
+
+
+def places_in(folder: Path) -> GameRecord | None:
+    """Where a record still on disk has everybody, or None without one."""
+    try:
+        head = check_head(json.loads((folder / "head.json").read_bytes()))
+        part = head["parts"]["places"]
+        minutes = {
+            n: unpack(
+                "places",
+                (folder / record_file("places", part["make"], n, part["files"])).read_bytes(),
+                head,
+            )
+            for n in range(part["files"])
+        }
+        return open_record(head, {"places": minutes})
+    except (OSError, ValueError):
+        return None

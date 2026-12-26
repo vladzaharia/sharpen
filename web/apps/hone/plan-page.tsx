@@ -9,7 +9,7 @@ import {
   Users,
   Volume2,
 } from "lucide-react";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import {
   Action,
   Actions,
@@ -32,7 +32,7 @@ import { PageBack } from "../../shell/back";
 import { Task, Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
-import { DrillStill } from "./film";
+import { WhyLine } from "./drill-why";
 import css from "./library.css?url";
 import { DimRink, PlanBar, useSide } from "./library-side";
 import { AddDrill, Cut } from "./library-strip";
@@ -78,7 +78,7 @@ export function fitting(plan: Draft, state: Editor["state"]): DrillChoice[] {
     .map((i) => ({ i, x: activity(i, setup.people, setup.goalie) }));
 }
 
-/** The plan: every drill as deep as it is long, and the time that is left. */
+/** The plan: a row for every drill, and the time that is left. */
 export function PlanPage({
   name,
   actions,
@@ -239,9 +239,7 @@ export function PlanPage({
             <Poster
               as="h1"
               lines={[
-                timed && used >= setup.minutes
-                  ? `${used} of ${setup.minutes} min`
-                  : `${used} min`,
+                timed ? `${used} of ${setup.minutes} min` : `${used} min`,
               ]}
               cap={0.2}
             />
@@ -264,7 +262,7 @@ export function PlanPage({
                 )}
               </div>
             )}
-            <div className="hone-library__down hone-plan__down">
+            <div className="hone-plan__rows">
               <PlanRows
                 label="Session plan"
                 busy={busy}
@@ -273,13 +271,6 @@ export function PlanPage({
                   i,
                   label: preview(i, setup)?.title ?? "Drill unavailable",
                 }))}
-                row={({ i }, at) => ({
-                  className: "hone-library__deep",
-                  style: {
-                    "--m": preview(i, setup)?.minutes ?? 4,
-                    "--at": at,
-                  } as CSSProperties,
-                })}
                 order={(next) =>
                   update({ ...plan, drills: next.map((item) => item.i) })
                 }
@@ -288,29 +279,27 @@ export function PlanPage({
                 }
               >
                 {({ i }, _, menu) => (
-                  <Slice i={i} plan={plan} actions={actions} menu={menu} />
+                  <PlannedDrill
+                    i={i}
+                    plan={plan}
+                    actions={actions}
+                    menu={menu}
+                  />
                 )}
               </PlanRows>
               {choices.length > 0 && (
-                <div
-                  className="hone-library__deep hone-plan__free"
-                  style={{ "--m": free, "--at": ids.length } as CSSProperties}
+                <button
+                  type="button"
+                  className="hone-plan__free"
+                  data-add
+                  aria-label="Add a drill"
+                  disabled={busy}
+                  onClick={library}
                 >
-                  <button
-                    type="button"
-                    data-add
-                    aria-label="Add a drill"
-                    disabled={busy}
-                    onClick={library}
-                  />
-                  <span className="hone-plan__foot" aria-hidden>
-                    <Plus />
-                    <b>Add a drill</b>
-                    <em>
-                      {free} <small>min</small>
-                    </em>
-                  </span>
-                </div>
+                  <Plus aria-hidden />
+                  <b>Add a drill</b>
+                  <em>{free}</em>
+                </button>
               )}
             </div>
             {timed && !tight && (
@@ -405,7 +394,7 @@ export function PlanPage({
   );
 }
 
-function Slice({
+function PlannedDrill({
   i,
   plan,
   actions,
@@ -416,36 +405,43 @@ function Slice({
   actions: PlanActions;
   menu: ReactNode;
 }) {
+  const about = useId();
   const x = preview(i, plan.setup);
   const problem = issue(i, plan.setup);
   const goalieOnly =
     x?.selectedGoalie && x.selectedCount > 1 && !x.roles.length;
+  const words = (
+    <span className="hone-library__name">
+      <b>{x?.title ?? "Drill unavailable"}</b>
+      <span id={about}>
+        {(problem || goalieOnly) && (
+          <small data-problem={problem ? true : undefined}>
+            {problem || "Goalie only"}
+          </small>
+        )}
+        <WhyLine i={i} />
+      </span>
+    </span>
+  );
   return (
-    <>
-      {x && <DrillStill drill={x} />}
-      {x && (
+    <div className="hone-plan__row">
+      {x ? (
         <button
           type="button"
+          className="hone-library__row"
           aria-label={`${x.title}, ${x.minutes} min`}
+          aria-describedby={about}
           onClick={() => actions.open({ i, x })}
-        />
+        >
+          <Cut drill={x} />
+          {words}
+          <em>{x.minutes}</em>
+        </button>
+      ) : (
+        <span className="hone-library__row">{words}</span>
       )}
-      <span
-        className="hone-plan__foot"
-        data-problem={problem ? true : undefined}
-      >
-        <b aria-hidden={x ? true : undefined}>
-          {x?.title ?? "Drill unavailable"}
-        </b>
-        {(problem || goalieOnly) && <small>{problem || "Goalie only"}</small>}
-        {x && (
-          <em aria-hidden>
-            {x.minutes} <small>min</small>
-          </em>
-        )}
-        {menu}
-      </span>
-    </>
+      {menu}
+    </div>
   );
 }
 

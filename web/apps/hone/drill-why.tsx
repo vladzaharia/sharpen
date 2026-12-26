@@ -20,17 +20,52 @@ export const DrillWhys = createContext<{
   openLog: () => void;
 } | null>(null);
 
-/** What stands behind one drill: a clip of the person's own or the team's
+/** What stands behind one drill: a moment of the person's own or the team's
  * habit, or else when it was last run. Nothing where there is neither. */
-export function DrillWhy({ i }: { i: number }) {
+function useWhy(i: number) {
   const why = useContext(DrillWhys);
   if (!why) return null;
   const { film, staff, log, openLog } = why;
   const source = staff ? "team" : "personal";
-  for (const card of film?.data.learning?.cards ?? []) {
-    if (card.source !== source || card.lesson.ice.i !== i) continue;
-    const moment = film && moments(film.data, card)[0];
-    if (!film || !moment) continue;
+  if (film)
+    for (const card of film.data.learning?.cards ?? []) {
+      if (card.source !== source || card.lesson.ice.i !== i) continue;
+      const moment = moments(film.data, card)[0];
+      if (moment) return { card, moment, open: () => film.open(card.id) };
+    }
+  const last = log.find((session) => session.drills.includes(i));
+  if (!last) return null;
+  const date = gameDateTime(last.at);
+  return {
+    last,
+    day: `${weekdayOf(date)}, ${monthOf(date)} ${date.day}`,
+    open: openLog,
+  };
+}
+
+/** The same in one line, under a drill's name in the plan. */
+export function WhyLine({ i }: { i: number }) {
+  const why = useWhy(i);
+  if (!why) return null;
+  return (
+    <small className="hone-why__line">
+      <Styles href={css} />
+      {why.card ? (
+        <>
+          <PlusMark label="Hone+" /> {why.card.title}
+        </>
+      ) : (
+        `Last run ${why.day}`
+      )}
+    </small>
+  );
+}
+
+export function DrillWhy({ i }: { i: number }) {
+  const why = useWhy(i);
+  if (!why) return null;
+  if (why.card) {
+    const { card, moment } = why;
     const [sample] = card.samples;
     return (
       <section className="hone-why">
@@ -39,29 +74,21 @@ export function DrillWhy({ i }: { i: number }) {
           <PlusMark label="Hone+" /> {card.title}{" "}
           {sample?.count && <em>{count(sample.count)}</em>}
         </h2>
-        <button
-          type="button"
-          className="hone-why__clip"
-          onClick={() => film.open(card.id)}
-        >
+        <button type="button" className="hone-why__clip" onClick={why.open}>
           <Still card={card} moment={moment} />
           <b>{sample?.title ?? card.title}</b>
         </button>
       </section>
     );
   }
-  const last = log.find((session) => session.drills.includes(i));
-  if (!last) return null;
-  const date = gameDateTime(last.at);
+  const { last } = why;
   return (
     <section className="hone-why">
       <Styles href={css} />
-      <button type="button" className="hone-why__last" onClick={openLog}>
+      <button type="button" className="hone-why__last" onClick={why.open}>
         <span>
           <b>Last run</b>
-          <small>
-            {weekdayOf(date)}, {monthOf(date)} {date.day}
-          </small>
+          <small>{why.day}</small>
         </span>
         <em>
           {lengthWords(elapsedSeconds(last, last.at) ?? last.minutes * 60)}

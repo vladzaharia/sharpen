@@ -530,6 +530,19 @@ export function forget(sql: Sql, personId: string, now: number): boolean {
   return true;
 }
 
+/** The rows `forget` deletes for these people, a JSON list of ids. */
+export function lineupRows(sql: Sql, people: string): number {
+  if (!present(sql)) return 0;
+  return sql
+    .exec<{ n: number }>(
+      `SELECT (SELECT count(*) FROM lineup_ratings WHERE person_id IN (SELECT value FROM json_each(?1)))
+        + (SELECT count(*) FROM lineup_pairs WHERE person_id IN (SELECT value FROM json_each(?1))
+          OR partner_id IN (SELECT value FROM json_each(?1))) n`,
+      people,
+    )
+    .one().n;
+}
+
 /** A deleted team leaves nothing behind. */
 export function forgetTeam(sql: Sql, teamId: string) {
   if (!present(sql)) return;

@@ -459,7 +459,7 @@ function planPage(c: Training, editing?: number, done?: string) {
   const chosen =
     editing === undefined ? -1 : Math.min(editing, drills.length - 1);
   const one = planned[chosen];
-  const id = drills[chosen];
+  const _id = drills[chosen];
   const ice = planIce(c);
   const minutes = counted(
     planned.reduce((sum, x) => sum + x.minutes, 0),

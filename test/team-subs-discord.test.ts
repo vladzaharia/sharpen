@@ -240,13 +240,14 @@ describe("Find sub", () => {
     expect(text(reply)).not.toContain("tm:game:g1:find-sub");
   });
 
-  it("a Captain sees Find sub, Find goalie and Sub list on the game's Game tab, a player does not", async () => {
+  it("a Captain sees Find sub, Find goalie and Sub list in the game's Subs part, a player is refused it", async () => {
     allowNoControl();
     await seed();
-    const mine = text(await send(click("tm:game:g1:game")));
+    const mine = text(await send(click("tm:game:g1:part", captain, ["subs"])));
     for (const action of ["find-sub", "find-goalie", "sub-list"])
       expect(mine).toContain(`tm:game:g1:${action}`);
-    const theirs = text(await send(click("tm:game:g1:game", player)));
+    const theirs = text(await send(click("tm:game:g1:part", player, ["subs"])));
+    expect(theirs).toContain(WRITE_REFUSAL.replace(/\.$/, ""));
     expect(theirs).not.toContain("find-sub");
     const answers = text(await send(click("tm:game:g1:answers")));
     expect(answers).not.toContain("find-sub");
