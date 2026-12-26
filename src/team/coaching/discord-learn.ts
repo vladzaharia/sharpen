@@ -76,16 +76,17 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
         ],
         card.why ? step.id : SUGGESTED,
       ),
+      // The skill's page has its drills and its off-ice exercise.
       some(
-        press(
-          "opendrill",
-          c.id(
-            "drill",
-            `${drill.i}.${detail}_${role === "goalie" ? "n" : "k"}`,
-          ),
-        ),
-        all && press("alldrills", c.id("skill", all.id)),
-        press("trainaway", c.id("away-show", card.exercise.id)),
+        all
+          ? press("alldrills", c.id("skill", all.id))
+          : press(
+              "opendrill",
+              c.id(
+                "drill",
+                `${drill.i}.${detail}_${role === "goalie" ? "n" : "k"}`,
+              ),
+            ),
       ),
       some(...(empty && role === c.practice.position ? c.switchReviews() : [])),
     ],

@@ -3156,7 +3156,8 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect(net.has("Upload goalie clip")).toBe(false);
     const away = await choose(net, "More from Hone+", me, "away");
     expect(away.text).toContain("goalies");
-    expect(away.control("Open one").options).toHaveLength(21);
+    // "Find an exercise" stands first.
+    expect(away.control("Open one").options).toHaveLength(22);
     const plan = await choose(
       await drillsOf(net),
       "Drills and my plan",
@@ -3168,9 +3169,10 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect(plan.has("Upload goalie clip")).toBe(false);
     const next = await choose(plan, "Pick a step", me, "g-short-side");
     expect(next.text).toContain("Your pick");
-    expect((await click(next.id("Open drill"))).text).toContain(
-      summaries[55]?.title,
-    );
+    const drills = await click(next.id("All drills"));
+    expect(
+      drills.control("Practice a drill").options?.map((o) => o.label),
+    ).toContain(summaries[55]?.title);
     await evictDurableObject(workshop());
     const restored = await click(personal);
     expect(
@@ -3364,8 +3366,10 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       expect(page.text).toContain(`${total} exercises`);
       for (let n = 0; n < at; n++)
         page = await click(page.id("More exercises"));
-      const options = page.control("Open an exercise").options ?? [];
-      expect(options).toHaveLength(Math.min(25, total - at * 25));
+      const options = (page.control("Open an exercise").options ?? []).filter(
+        (o) => !o.value.startsWith("away-search:"),
+      );
+      expect(options).toHaveLength(Math.min(23, total - at * 23));
       for (const x of options) {
         const r = await choose(page, "Open an exercise", me, x.value);
         expect(r.text).toContain(x.label);
@@ -3388,7 +3392,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     await db((sql) => film(sql));
     const skater = await click((await click(personal)).id("TrainAway"));
     const keeper = await menu(skater, "Goalie workouts");
-    const search = await click(skater.id("Find an exercise"));
+    const search = await choose(skater, "Open one", me, "away-search:skater");
     const matches = await form(search, {
       query: "squat",
       place: "Home",
@@ -3426,9 +3430,20 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     await seed();
     await db((sql) => film(sql));
     const page = await click(`${personal}-away:skater`);
-    const list = await menu(page, "Skills");
-    expect(list.control("Pick a skill").options).toHaveLength(13);
-    for (const option of list.control("Pick a skill").options ?? []) {
+    // The skills stand on their role's exercise list.
+    const skaters = await menu(page, "All skater exercises");
+    const goalies = await menu(
+      await menu(page, "Goalie workouts"),
+      "All goalie exercises",
+    );
+    const skills = [skaters, goalies].flatMap((list) =>
+      (list.control("Pick a skill").options ?? []).map((option) => ({
+        list,
+        option,
+      })),
+    );
+    expect(skills).toHaveLength(13);
+    for (const { list, option } of skills) {
       const skill = await choose(list, "Pick a skill", me, option.value);
       const first = await choose(
         skill,
@@ -3451,7 +3466,9 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       level: "Beginner",
       intensity: "Low",
     });
-    const options = filtered.control("Open a workout").options ?? [];
+    const options = (filtered.control("Open a workout").options ?? []).filter(
+      (o) => !o.value.startsWith("away-search:"),
+    );
     expect(options.length).toBeGreaterThan(1);
     for (const option of options)
       expect(option.description).toContain("no gear");

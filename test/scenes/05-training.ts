@@ -493,18 +493,18 @@ const scenes: Scene[] = [
   }),
   scene("Finding an exercise", async (bench) => {
     await offIce(bench);
-    return bench.press("Find an exercise", "Moreau");
+    return also(bench, first(bench, "away-search:"));
   }),
   scene("Skills", async (bench) => {
     await offIce(bench);
     await bench.press("More", "Moreau");
-    return also(bench, "away-skills:");
+    return also(bench, "away-moves:skater.0");
   }),
   scene("A skill", async (bench) => {
     await offIce(bench);
     await bench.press("More", "Moreau");
-    await also(bench, "away-skills:");
-    return bench.press(id("away-skill"), "Moreau", [first(bench)]);
+    await also(bench, "away-moves:skater.0");
+    return bench.press(id("away-skill"), "Moreau", ["stride"]);
   }),
   scene("The off-ice plan", async (bench) => {
     await planTaken(bench);
