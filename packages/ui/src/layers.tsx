@@ -226,7 +226,7 @@ function useLayerSubmission(busy: boolean) {
       return;
     const errors = () =>
       layer.querySelectorAll<HTMLElement>(
-        ".notice--error, .failure, .field-error",
+        ".notice--error, .refusal, .failure, .field-error",
       );
     const before = new Map(
       Array.from(errors(), (node) => [node, node.textContent]),

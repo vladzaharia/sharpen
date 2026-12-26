@@ -1,6 +1,6 @@
 import { CircleAlert, Plus, Upload } from "lucide-react";
 import { useRef, useState } from "react";
-import { ListRow, Plate, RowList } from "../../../packages/ui/src";
+import { ListRow, Plate, Refusal, RowList } from "../../../packages/ui/src";
 import { JERSEY_SIDES, type JerseyHint } from "../../../src/core/jerseys";
 import { validFilmDetail } from "../../../src/team/film-detail";
 import { filmClock } from "../../../src/team/film-facts";
@@ -285,12 +285,7 @@ export function FilmEditor({
   const open = rows.find((row) => row.key === editing);
   const stale = revision !== game.revision;
   const problem = stale ? "Game changed" : error;
-  const refusal = problem && (
-    <p className="gd-film-problem" role="alert">
-      <CircleAlert size={18} aria-hidden />
-      {problem}
-    </p>
-  );
+  const refusal = problem && <Refusal>{problem}</Refusal>;
   const full = rows.length >= 50;
 
   function reportTask(row: Row) {
@@ -342,7 +337,6 @@ export function FilmEditor({
         // What is typed here is kept by the reports under it.
         unsaved={false}
         onClose={() => setEditing(undefined)}
-        className={error ? "gd-film-task--refused" : undefined}
         footer={
           <>
             {error && refusal}
@@ -415,7 +409,6 @@ export function FilmEditor({
       busy={busy}
       onClose={close}
       over={open && reportTask(open)}
-      className={problem ? "gd-film-task--refused" : undefined}
       footer={
         <>
           {refusal}
@@ -550,7 +543,6 @@ export function FilmEditor({
             <Field label="Scrimmage report link">
               <input
                 ref={link}
-                required
                 type="url"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -562,7 +554,13 @@ export function FilmEditor({
               aria-label="Import report"
               disabled={!online || busy}
               onClick={() => {
-                if (link.current?.reportValidity()) void importLink();
+                // Required for the import alone: the reports save without a link.
+                const field = link.current;
+                if (!field) return;
+                field.required = true;
+                const filled = field.reportValidity();
+                field.required = false;
+                if (filled) void importLink();
               }}
             >
               Import

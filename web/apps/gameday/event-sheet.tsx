@@ -16,7 +16,15 @@ import type { TeamEvent } from "../../../src/team/events";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { fieldZone } from "../../team/format";
-import { Button, Failure, Field, Form, Notice, TextField } from "../../ui";
+import {
+  Button,
+  Failure,
+  Field,
+  Form,
+  Notice,
+  Refusal,
+  TextField,
+} from "../../ui";
 import {
   type EventFormProps,
   fixtureLabel,
@@ -58,17 +66,12 @@ export function EventSheet(
     <Task
       title={event ? EVENT_EDIT : EVENT_ADD}
       paint="snow"
-      className={`rally-event-sheets${trouble ? " rally-event-sheets--refused" : ""}`}
+      className="rally-event-sheets"
       busy={busy}
       onClose={onClose}
       footer={
         <>
-          {trouble && (
-            <p className="rally-event-sheets__refused" role="alert">
-              <CircleAlert size={20} strokeWidth={2.6} aria-hidden />
-              <span>{trouble}</span>
-            </p>
-          )}
+          {trouble && <Refusal>{trouble}</Refusal>}
           <Button
             type="submit"
             form={form}

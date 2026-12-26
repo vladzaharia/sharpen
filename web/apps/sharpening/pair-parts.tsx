@@ -1,4 +1,4 @@
-import { ChevronDown, CircleAlert, Minus, Plus } from "lucide-react";
+import { ChevronDown, Minus, Plus } from "lucide-react";
 import type { CSSProperties } from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, IconButton, TextField } from "../../../packages/ui/src";
@@ -14,20 +14,11 @@ import {
 import type { Hollow } from "../../client";
 import { Ring } from "../../hollows/ring";
 import { signInUrl } from "../../workspace";
-import { Alert } from "./alert";
 import { inches } from "./bench/art";
 import { Picks } from "./bench/pair";
 import { ShortRing } from "./bench/short-ring";
 import { leftPasses, MOST_PASSES } from "./jobs";
 import type { PairWork, Trouble } from "./pair-work";
-
-/** What went wrong, over the buttons that put it right. */
-export const Said = ({ children }: { children: string }) => (
-  <Alert className="grind-pair__said">
-    <CircleAlert aria-hidden />
-    <strong>{children}</strong>
-  </Alert>
-);
 
 /**
  * The main button: the act, or while something stands in the way the one thing
@@ -75,6 +66,7 @@ export function MainButton({
       wide={!fix && wide}
       data-tour={fix ? undefined : tour}
       aria-disabled={off || undefined}
+      aria-busy={busy || undefined}
       blocked={trouble && !trouble.fix ? undefined : blocked}
       onClick={() => {
         if (!off) (fix ? fix.run : onPress)();

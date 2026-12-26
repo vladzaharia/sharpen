@@ -298,45 +298,15 @@
     margin: 14px -8px 0;
   }
 
-  /* What stands in the way lies on the foot, above the button that puts it right. */
-  .grind-pair--said .layer-footer {
-    position: relative;
-    isolation: isolate;
-    margin-block-start: calc(-100cqi * var(--tan));
-    padding-block-start: 0;
-    background: none;
+  /* While it saves, the pad stands back and takes no press. */
+  .grind-pair .layer-body {
+    @media (prefers-reduced-motion: no-preference) {
+      transition: opacity 0.15s;
+    }
   }
-  .grind-pair--said .layer-footer::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    border-block-start: 5px solid var(--danger);
-    background: var(--ground);
-    transform: skewY(var(--cut));
-    transform-origin: 100% 0;
-  }
-  .grind-pair--said .layer-body {
-    padding-block-end: calc(100cqi * var(--tan) + 12px);
-  }
-  .grind-pair__said {
-    display: flex;
-    flex: 1 0 100%;
-    align-items: center;
-    gap: 12px;
-    margin: 0;
-    padding: calc(50cqi * var(--tan) + 8px) 0 calc(50cqi * var(--tan));
-    color: var(--snow);
-    font: 800 var(--t-lead) / 1.15 var(--heading);
-    font-stretch: 82%;
-    transform: skewY(var(--cut));
-  }
-  .grind-pair__said svg {
-    flex: none;
-    inline-size: 24px;
-    block-size: 24px;
-    stroke-width: 2.6;
-    color: var(--danger);
+  .grind-pair--busy .layer-body {
+    opacity: 0.5;
+    pointer-events: none;
   }
 
   .grind-pair__jot {

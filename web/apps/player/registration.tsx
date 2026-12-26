@@ -4,6 +4,7 @@ import {
   Button,
   Crest,
   Form,
+  Refusal,
   SelectField,
   Switch,
   TextField,
@@ -311,10 +312,7 @@ export function RegistrationFoot({
 }) {
   return form.stale ? (
     <>
-      <p className="stride-register__refused" role="alert">
-        <CircleAlert aria-hidden />
-        <span>Your teams changed. Check your jersey number.</span>
-      </p>
+      <Refusal>Your teams changed. Check your jersey number.</Refusal>
       <Button
         key="review"
         variant="primary"
@@ -328,12 +326,7 @@ export function RegistrationFoot({
     </>
   ) : (
     <>
-      {form.failure && (
-        <p className="stride-register__refused" role="alert">
-          <CircleAlert aria-hidden />
-          <span>{form.failure}</span>
-        </p>
-      )}
+      {form.failure && <Refusal>{form.failure}</Refusal>}
       <Button
         key="save"
         type="submit"

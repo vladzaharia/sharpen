@@ -1,4 +1,11 @@
-import { Button, Failure, IconButton, InFlight, Notice } from "@sharpen/ui";
+import {
+  Button,
+  Failure,
+  IconButton,
+  InFlight,
+  Notice,
+  Refusal,
+} from "@sharpen/ui";
 import { RotateCcw } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -66,7 +73,7 @@ export default function SubOffer() {
       {result === "failed" && (
         <Failure error="Reply failed." retry={() => send(reply)} />
       )}
-      {result === "taken" && <Notice>Spot already filled.</Notice>}
+      {result === "taken" && <Refusal>Spot already filled.</Refusal>}
       {result === "saved" && (
         <Notice tone="success">
           {reply === "accept" ? "Subbing Thursday." : "Passed on Thursday."}

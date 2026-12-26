@@ -1,6 +1,6 @@
 import { CircleAlert } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
-import { Button, Field } from "../../../packages/ui/src";
+import { Button, Field, Refusal } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { Task } from "../../shell/side";
 
@@ -40,15 +40,10 @@ export function EntrySheet({
       busy={busy}
       unsaved={unsaved}
       onClose={onClose}
-      className={`rally-entry${refusal ? " rally-entry--refused" : ""}`}
+      className="rally-entry"
       footer={
         <>
-          {refusal && (
-            <p className="rally-entry__refused" role="alert">
-              <CircleAlert size={20} strokeWidth={2.6} aria-hidden />
-              <span>{refusal}</span>
-            </p>
-          )}
+          {refusal && <Refusal>{refusal}</Refusal>}
           <Button
             key={onForce ? "force" : "send"}
             type={onForce ? "button" : "submit"}

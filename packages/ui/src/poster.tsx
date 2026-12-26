@@ -99,12 +99,20 @@ export function Poster({
       if (corner) drop(box);
     };
     refit();
+    // The face may arrive after the first measure. WebKit does not always say
+    // so with `loadingdone`, so wait for the fonts themselves too.
     const { fonts } = document;
-    const waits = fonts && !fonts.check(FACE);
-    if (waits) fonts.addEventListener("loadingdone", refit);
+    let here = true;
+    const again = () => {
+      if (here) refit();
+    };
+    fonts?.addEventListener("loadingdone", again);
+    if (fonts && !fonts.check(FACE)) void fonts.load(FACE).then(again, again);
+    void fonts?.ready.then(again);
     const release = corner ? onResize(box, () => drop(box)) : undefined;
     return () => {
-      if (waits) fonts.removeEventListener("loadingdone", refit);
+      here = false;
+      fonts?.removeEventListener("loadingdone", again);
       release?.();
     };
   }, [words, corner]);

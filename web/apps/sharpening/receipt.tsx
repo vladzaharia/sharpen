@@ -7,7 +7,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Button } from "../../../packages/ui/src";
+import { Button, Refusal } from "../../../packages/ui/src";
 import { cycles, WALK_IN } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import type { EventRoster, ProfileContext } from "../../client";
@@ -19,13 +19,7 @@ import { useNeedsSignal } from "./bench/context";
 import { Jot } from "./bench/jot";
 import { Ring } from "./bench/ring";
 import type { PairSet } from "./jobs";
-import {
-  HollowTiles,
-  MainButton,
-  NoteField,
-  PassStep,
-  Said,
-} from "./pair-parts";
+import { HollowTiles, MainButton, NoteField, PassStep } from "./pair-parts";
 import { type Trouble, usePairWork, type WorkRead } from "./pair-work";
 import { SelectedTours, WorkTours } from "./work-tours";
 
@@ -238,12 +232,12 @@ export function CorrectTask({
     <Task
       title={`Correct ${name}`}
       paint="steel"
-      className={`grind-pair grind-pair--fix${trouble || said ? " grind-pair--said" : ""}`}
+      className={`grind-pair grind-pair--fix${busy ? " grind-pair--busy" : ""}`}
       busy={busy}
       onClose={onBack}
       footer={
         <>
-          {said && <Said>{said}</Said>}
+          {said && <Refusal>{said}</Refusal>}
           {!final && back}
           <MainButton
             trouble={trouble}
