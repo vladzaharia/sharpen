@@ -87,7 +87,7 @@
     grid-template-columns: var(--columns);
     column-gap: inherit;
     margin: 0;
-    font: 700 clamp(0.92rem, 0.73rem + 0.7cqi, 1.38rem) / 1.17 var(--font-body);
+    font: 700 clamp(0.92rem, 0.73rem + 0.7cqi, 1.38rem) / 1.17 var(--body);
     letter-spacing: -0.035em;
     word-spacing: normal;
     text-wrap: balance;
@@ -121,7 +121,7 @@
     justify-items: center;
     font:
       var(--label-weight) clamp(0.79rem, 0.75rem + 0.23cqi, 0.99rem) / 1.2
-      var(--font-body);
+      var(--body);
     letter-spacing: -0.018em;
     font-variant-numeric: tabular-nums;
     text-wrap: balance;

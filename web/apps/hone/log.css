@@ -121,7 +121,7 @@
     font-stretch: 70%;
   }
   .hone-log__runs em small {
-    font: 700 0.875rem / 1 var(--font-body);
+    font: 700 0.875rem / 1 var(--body);
     font-stretch: 100%;
   }
   @container (max-width: 3.3rem) {
@@ -135,7 +135,7 @@
     font-stretch: 76%;
   }
   .hone-log__runs button > small {
-    font: 650 0.875rem / 1.1 var(--font-body);
+    font: 650 0.875rem / 1.1 var(--body);
   }
   .hone-log__month > h2 {
     margin: 18px 0 2px;

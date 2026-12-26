@@ -248,7 +248,7 @@
   }
   .hone-workouts__names small,
   .hone-workouts__names-probe--sets {
-    font: 650 0.875rem / 1 var(--font-body);
+    font: 650 0.875rem / 1 var(--body);
     font-stretch: 100%;
     letter-spacing: -0.02em;
     white-space: nowrap;
@@ -705,7 +705,7 @@
     white-space: nowrap;
   }
   .hone-workouts__dose small {
-    font: 600 var(--t-small) / 1 var(--font-body);
+    font: 600 var(--t-small) / 1 var(--body);
     font-stretch: 100%;
     color: var(--muted);
   }

@@ -334,7 +334,7 @@
   }
   [data-volume="calm"] .layer-fact {
     color: var(--muted);
-    font: 600 var(--t-body) / 1.2 var(--font-body);
+    font: 600 var(--t-body) / 1.2 var(--body);
   }
   [data-volume="calm"] :is(.modal, .sheet) {
     clip-path: inset(0 0 calc(var(--spill) * -1) round 12px 12px 0 0);

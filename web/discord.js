@@ -31,7 +31,7 @@ const noticeStyle = `
 @media (min-width: 48em) {
   .discord-notice { inset: auto auto calc(20px + var(--app-nav-clearance, 0px)) 0; width: min(18.25rem, 100vw); padding: 0; background: #f3f7f8; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
   .discord-notice::before, .discord-notice > div::before { content: none; }
-  .discord-notice > div { min-height: 56px; padding: 4px 34px 4px 24px; font: 750 1rem/1.3 var(--font-body, var(--body, sans-serif)); font-stretch: normal; word-spacing: 0; transform: none; }
+  .discord-notice > div { min-height: 56px; padding: 4px 34px 4px 24px; font: 750 1rem/1.3 var(--body, sans-serif); font-stretch: normal; word-spacing: 0; transform: none; }
   .discord-notice svg { width: 20px; height: 20px; margin-inline: 0 10px; color: inherit; }
 }
 @media (prefers-reduced-motion: no-preference) {
