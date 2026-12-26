@@ -327,6 +327,57 @@ try {
             { kind: "clips", count: 12 },
           ],
     });
+    const removePath = `/api/platform/servers/${servers[0].id}/remove-person`;
+    // A Friday evening, so the goalie's badge names the day.
+    const friday = Date.parse("2026-12-26T03:00:00Z") / 1000;
+    let refused = null;
+    let stale = false;
+    let removalStep = "pools";
+    let removalReads = 0;
+    const counted7 = {
+      answers: 41,
+      lineups: 12,
+      suspensions: 2,
+      sharpening: 6,
+      film: 9,
+      messages: 1,
+      settings: 4,
+      other: 3,
+    };
+    const removeLook = () => ({
+      id: "p1",
+      name: "Sam Reed",
+      number: "7",
+      teams: ["Blue Team"],
+      joined: ["Sammy Reed"],
+      captain: true,
+      alternate: true,
+      goalieAt: friday,
+      openSharpening: true,
+      administrator: true,
+      league: true,
+      film: true,
+      counts: Object.entries(counted7).map(([kind, count]) => ({
+        kind,
+        count,
+      })),
+      texts: [],
+    });
+    const removal = () => ({
+      id: "r1",
+      name: "",
+      records: 79,
+      left: 0,
+      step: removalStep,
+    });
+    const written = (table, team) => ({
+      table,
+      column: "text",
+      row: { id: table },
+      what: "name",
+      team,
+      at: friday,
+    });
     await page.route(`${origin}/api/platform/**`, async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
@@ -341,6 +392,53 @@ try {
           json: {
             csrf: "csrf-token",
             reservations: counted ? [] : [filmCharge],
+          },
+        });
+      }
+      if (path === removePath) {
+        const params = new URL(request.url()).searchParams;
+        if (request.method() === "POST") {
+          assert.equal(request.headers()["x-csrf-token"], "csrf-token");
+          writes.push({ path, body: request.postDataJSON() });
+          if (stale) {
+            stale = false;
+            counted7.answers = 42;
+            return route.fulfill({
+              status: 409,
+              json: {
+                code: "stale",
+                error: "These numbers changed. Check them and try again.",
+              },
+            });
+          }
+          return route.fulfill({
+            json: {
+              removal: removal(),
+              texts: [
+                written("game_announcements", "Blue Team"),
+                written("team_events", "Blue Team"),
+              ],
+            },
+          });
+        }
+        if (params.has("removal")) {
+          removalReads++;
+          return route.fulfill({
+            json: { csrf: "csrf-token", removal: removal() },
+          });
+        }
+        if (params.has("person"))
+          return route.fulfill({
+            json: {
+              csrf: "csrf-token",
+              person: removeLook(),
+              refusal: refused,
+            },
+          });
+        return route.fulfill({
+          json: {
+            csrf: "csrf-token",
+            people: params.get("find") === "nobody" ? [] : namesakes,
           },
         });
       }
@@ -1029,6 +1127,129 @@ try {
       ]);
       await leaving.getByRole("button", { name: "Close" }).click();
       await leaving.waitFor({ state: "hidden" });
+
+      const removing = page
+        .getByRole("dialog", { name: "Remove a person" })
+        .or(page.getByRole("region", { name: "Remove a person" }));
+      const removeShot = async (label) => {
+        await noOverflow(`remove a person, ${label}`);
+        await page.screenshot({
+          path: `${output}/person-${label}-${name}.png`,
+        });
+      };
+      const question = (title) => page.getByRole("dialog", { name: title });
+      const openRemoving = async (word) => {
+        await paneButton("Remove a person").click();
+        await removing.getByLabel("Discord ID or name").fill(word);
+        await removing.getByRole("button", { name: "Find" }).click();
+      };
+      const closeRemoving = async () => {
+        await removing.getByRole("button", { name: "Close" }).click();
+        await removing.waitFor({ state: "hidden" });
+      };
+      const press = removing.getByRole("button", {
+        name: "Remove",
+        exact: true,
+      });
+      const choose = () =>
+        removing.getByRole("button", { name: /Sam Reed · #7/ }).click();
+      await openRemoving("nobody");
+      await removing.getByText("Nobody found").waitFor();
+      await removeShot("nobody");
+      await closeRemoving();
+
+      refused = "Their game is on. Try again after 9:40 PM.";
+      await openRemoving("sam reed");
+      await removing.getByRole("button", { name: /Sam Reed · #19/ }).waitFor();
+      await removeShot("found");
+      await choose();
+      await removing.getByText(refused).waitFor();
+      assert.ok(await press.isDisabled());
+      await removeShot("refused");
+      await closeRemoving();
+
+      refused = null;
+      await openRemoving("sam reed");
+      await choose();
+      await removing.getByText("Goalie on Friday").waitFor();
+      for (const badge of [
+        "Captain",
+        "Alternate",
+        "Open sharpening",
+        "Administrator",
+      ])
+        await removing.getByText(badge, { exact: true }).waitFor();
+      assert.ok(await press.isDisabled(), "film is not ticked");
+      await removeShot("chosen");
+      await removing.getByText("Also leave out their league record").click();
+      await removing.getByText("Their saved league film is cleared").click();
+      await removeShot("ticked");
+      await press.click();
+      const firstTitle = /^Remove Sam Reed from .+\?$/;
+      await question(firstTitle).waitFor();
+      await removeShot("first-question");
+      await question(firstTitle)
+        .getByRole("button", { name: "Continue" })
+        .click();
+      const sure = question("This can’t be undone");
+      const forGood = sure.getByRole("button", { name: "Remove for good" });
+      await sure.getByLabel("Their name").waitFor();
+      assert.ok(
+        !(await forGood.evaluate((node) => node === document.activeElement)),
+        "the removal is never the default",
+      );
+      await sure.getByLabel("Their name").fill("Sam");
+      assert.ok(await forGood.isDisabled());
+      await sure.getByLabel("Their name").fill("Sam Reed");
+      await removeShot("second-question");
+      stale = true;
+      const beforeRemoving = writes.length;
+      await forGood.click();
+      await sure.getByText("These numbers changed.").waitFor();
+      await removeShot("changed");
+      await forGood.click();
+      await removing.getByText("Finishing").waitFor();
+      await removing.getByText("79 records · 0 left").waitFor();
+      await removing.getByText("Their name is still in").waitFor();
+      await removeShot("finishing");
+      // Against the name above it: a sheet that stands at the bottom may move as a whole.
+      const under = () =>
+        removing
+          .getByText("79 records · 0 left")
+          .evaluate(
+            (node) =>
+              node.getBoundingClientRect().y -
+              node.closest(".platform-pane").getBoundingClientRect().y,
+          );
+      const before = await under();
+      removalStep = "done";
+      await removing.getByText("Removed", { exact: true }).waitFor();
+      assert.equal(await under(), before, "nothing jumps when it is done");
+      await removeShot("done");
+      await removing
+        .getByText("Their name is still in")
+        .scrollIntoViewIfNeeded();
+      await removing
+        .getByRole("listitem")
+        .last()
+        .scrollIntoViewIfNeeded()
+        .catch(() => {});
+      await removeShot("names");
+      const sent = {
+        personId: "p1",
+        name: "Sam Reed",
+        counts: removeLook().counts,
+        league: true,
+        film: true,
+      };
+      assert.deepEqual(
+        writes.slice(beforeRemoving).map((write) => write.body.counts[0].count),
+        [41, 42],
+      );
+      assert.deepEqual(writes.at(-1).body, sent);
+      const reads = removalReads;
+      await closeRemoving();
+      assert.equal(removalReads, reads);
 
       for (const [id, title, shot] of [
         [
