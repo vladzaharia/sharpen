@@ -471,7 +471,7 @@ export const remindAll =
               ? captainWords.already
               : captainWords.nobody
             : result.at > now
-              ? captainWords.held(result.at)
+              ? captainWords.held(clock(result.at, game.time_zone, "context"))
               : captainWords.reminded(ready.map(roll.who));
       const mark =
         result.season || result.quiet || !result.queued ? "denied" : undefined;

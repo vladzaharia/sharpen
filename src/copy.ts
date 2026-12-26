@@ -2363,7 +2363,7 @@ export const captainWords = {
   seasonNotStarted: "Season not started",
   quiet: "Not sent. Quiet hours, and the game is too close to wait",
   nobody: "Nobody to remind",
-  held: (at: number) => `Reminder held until <t:${at}:t>`,
+  held: (time: string) => `Reminder held until ${time}`,
   reminded: (who: string[]) =>
     who.length === 2
       ? `${who.join(" and ")} are reminded`

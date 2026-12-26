@@ -558,7 +558,7 @@ function runDrill(c: Training, swapped: boolean) {
     done: swapped ? "Swapped" : undefined,
     picture: drawn(c, x, i),
     lines: [
-      fact("clock", "Until", `<t:${end}:t>, <t:${end}:R>`),
+      fact("clock", "Until", `${c.time(end)}, <t:${end}:R>`),
       goalie && goalie !== "the goalie" ? `**In net:** ${goalie}` : "",
       now ? fact("people", "Now", now) : "",
       following === undefined

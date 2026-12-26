@@ -125,9 +125,7 @@ function known(context: TeamContext, mine: Seat, game: CardGame) {
     own?.status === "out"
       ? undefined
       : clashWith(sql, mine.personId, game, mine.now, mine.who.rank);
-  const clash = other
-    ? [sameDayWords(gameName(other), `<t:${other.starts_at}:t>`)]
-    : [];
+  const clash = other ? [sameDayWords(gameName(other), clock(other))] : [];
   const place = privatePlaceLine(game, room);
   const rest = [
     own && isLate(own.timing) && `${textEmoji("answer_late")} Running late`,

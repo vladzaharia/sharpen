@@ -521,7 +521,7 @@ describe("Nudge Now in quiet hours", () => {
     at("2030-01-02T07:30:00Z"); // 23:30 in Los Angeles
     const id = await game(Date.parse("2030-01-02T20:00:00Z") / 1000);
     const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
-    expect(sent).toContain("Reminder held until <t:1893600000:t>");
+    expect(sent).toContain("Reminder held until 8:00 AM");
     expect(sent).not.toContain("is reminded");
     expect(await nudges()).toHaveLength(1);
   });
