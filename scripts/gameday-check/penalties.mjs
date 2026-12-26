@@ -64,7 +64,7 @@ export async function run(h, size) {
     // Half a time keeps its field, also when another step is pressed.
     await sheet.getByLabel("Time").fill("5");
     await sheet.getByRole("button", { name: "Who", exact: true }).click();
-    await sheet.locator(".field-error").waitFor();
+    await sheet.getByText("Use minutes and seconds, like 5:18.").waitFor();
     await shot(empty, "penalties-half-time");
     await sheet.getByLabel("Time").fill("518");
     await press("Next");

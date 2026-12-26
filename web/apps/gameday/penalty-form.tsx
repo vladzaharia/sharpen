@@ -235,6 +235,7 @@ export function AddPenalty({
                   enterKeyHint="next"
                   autoComplete="off"
                   pattern={TIME}
+                  data-invalid="Use minutes and seconds, like 5:18."
                   value={clock}
                   onChange={(event) => setClock(clockOf(event.target.value))}
                 />
