@@ -92,6 +92,7 @@ export const LINK: Partial<Record<Action, EmojiName | false>> = {
   moveplayers: "positions",
   therule: "rules",
   report: false,
+  finish: false,
 };
 /** The presses whose emoji their custom id does not tell, or that carry none:
  * "Open the game" says neither word of the manage emoji, and the question before a drop is words alone. */
