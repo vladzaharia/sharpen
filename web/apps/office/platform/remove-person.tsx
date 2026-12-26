@@ -295,7 +295,7 @@ export function RemovePerson({
         ) : (
           <PrivateRead query={look} what="the person">
             {({ person }) => (
-              <div className="office-platform platform-pane">
+              <div className="office-platform platform-pane office-remove">
                 <PersonHead person={person} />
                 {write.data ? (
                   <Receipt

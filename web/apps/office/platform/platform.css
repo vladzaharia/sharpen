@@ -512,7 +512,7 @@
   .office-platform .office-remove__state {
     display: grid;
     align-content: center;
-    min-height: 3rem;
+    min-height: 3.75rem;
   }
   .office-platform.office-remove__foot {
     display: flex;
@@ -524,6 +524,13 @@
   }
   .office-platform.office-remove__foot p {
     flex: 1 1 14rem;
+    margin: 0;
+  }
+}
+
+@layer screens {
+  .office-platform.office-remove .platform-section h4,
+  .office-platform.office-remove .platform-section > p {
     margin: 0;
   }
 }

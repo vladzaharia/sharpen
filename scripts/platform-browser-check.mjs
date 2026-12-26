@@ -1212,15 +1212,19 @@ try {
       await removing.getByText("79 records · 0 left").waitFor();
       await removing.getByText("Their name is still in").waitFor();
       await removeShot("finishing");
-      const under = removing.getByText("79 records · 0 left");
-      const before = await under.boundingBox();
+      // Against the name above it: a sheet that stands at the bottom may move as a whole.
+      const under = () =>
+        removing
+          .getByText("79 records · 0 left")
+          .evaluate(
+            (node) =>
+              node.getBoundingClientRect().y -
+              node.closest(".platform-pane").getBoundingClientRect().y,
+          );
+      const before = await under();
       removalStep = "done";
       await removing.getByText("Removed", { exact: true }).waitFor();
-      assert.equal(
-        (await under.boundingBox()).y,
-        before.y,
-        "nothing jumps when the removal is done",
-      );
+      assert.equal(await under(), before, "nothing jumps when it is done");
       await removeShot("done");
       await removing
         .getByText("Their name is still in")
