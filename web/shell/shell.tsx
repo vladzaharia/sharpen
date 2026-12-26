@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, type CrestTeam, useMotion } from "../../packages/ui/src";
+import { Button, type CrestTeam, move, useMotion } from "../../packages/ui/src";
 import { paintProps } from "../../packages/ui/src/paint";
 import { media } from "../../packages/ui/src/tokens";
 import { APP_NAMES, type AppId } from "../../src/core/app-names";
@@ -149,7 +149,7 @@ export function Shell({
 
   useKeys(!side);
   useScenesReady();
-  const strip = useStrip(signal.on);
+  const strip = useStrip(signal.on, signal.waiting);
   useStripRoom(root, strip.shown && !side);
   const wing = useWing(aside, three);
   const scrolled = useScrolled(main, three);
@@ -525,6 +525,23 @@ function useWing(aside: HTMLElement | null, three: boolean): Wing {
     observer.observe(aside, { childList: true });
     return () => observer.disconnect();
   }, [aside, three]);
+  // It comes in from its own edge. A page that opens with it has it from the start.
+  const before = useRef<Wing | null>(null);
+  useLayoutEffect(() => {
+    const came = before.current === "none" && wing !== "none";
+    const settling = wing === "none" && !!aside?.childElementCount;
+    before.current = aside && three && !settling ? wing : null;
+    if (!came || !aside) return;
+    const run = move(
+      aside,
+      { translate: "0 0", opacity: 1 },
+      { from: { translate: "56px 0", opacity: 0 }, ms: 220 },
+    );
+    void run.finished.then(() => {
+      aside.style.translate = "";
+      aside.style.opacity = "";
+    });
+  }, [aside, three, wing]);
   return wing;
 }
 
