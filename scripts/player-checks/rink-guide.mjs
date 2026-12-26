@@ -313,7 +313,7 @@ async function gamePage({ browser, origin, output }) {
     // The number typed was never saved, so leaving the form asks first.
     await page
       .getByRole("dialog", { name: /Discard/ })
-      .getByRole("button", { name: "Discard", exact: true })
+      .getByRole("button", { name: "Discard changes", exact: true })
       .click();
     await dialog.waitFor({ state: "detached" });
     assert.equal(
