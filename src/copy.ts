@@ -1759,7 +1759,6 @@ export const NEEDS_SIGNAL = "Needs a signal";
 export const SIGNALS_TITLE = "Signals";
 export const HIDE_NAMES = "Hide names";
 export const SHOW_NAME = "Show name";
-export const RULES_ALL_TOPICS = "All";
 export const rulesPublishTitle = (revision: string) => `Publish ${revision}?`;
 /** A rule topic as a heading or chip. */
 const topicLabels: Readonly<Record<string, string>> = {
@@ -1780,7 +1779,6 @@ export const RULES_RESTORE = "Restore";
 export const RULES_EDIT = "Edit";
 export const RULES_SAVE = "Save";
 export const RULES_CLEAR = "Clear";
-export const RULES_TOPIC = "Topic";
 export const RULES_NONE = "No rules yet.";
 export const RULES_OFFLINE = "No signal.";
 export const RULES_FAILED = "Couldn’t do that. Try again.";

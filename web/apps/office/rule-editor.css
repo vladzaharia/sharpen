@@ -5,20 +5,18 @@
     gap: 14px;
     max-inline-size: 70ch;
   }
-  .office-rule-editor__read .rule-entry {
+  .office-rule-editor__text {
     display: grid;
     gap: 10px;
-    padding: 0;
-    border: 0;
   }
-  .office-rule-editor__read .rule-entry p {
+  .office-rule-editor__text p {
     margin: 0;
     font-size: 1rem;
     line-height: 1.5;
     text-wrap: pretty;
     overflow-wrap: anywhere;
   }
-  .office-rule-editor__read .rule-source {
+  .office-rule-editor__source {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -26,10 +24,10 @@
     color: var(--muted);
     font-size: 0.875rem;
   }
-  .office-rule-editor__read .rule-source:empty {
+  .office-rule-editor__source:empty {
     display: none;
   }
-  .office-rule-editor__read .rule-entry p.rule-source {
+  .office-rule-editor__text p.office-rule-editor__source {
     font-size: var(--t-small);
   }
   .office-rule-editor__row {
