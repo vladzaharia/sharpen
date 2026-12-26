@@ -45,7 +45,7 @@ export const NEWS: Record<
     version: 1,
     items: [
       {
-        name: "Name an alternate",
+        name: "Name an Alternate",
         say: "They can stand in for you.",
         ranks: ["captain"],
         page: "/apps/gameday/team/players",
