@@ -86,20 +86,12 @@ export default function Offer({
       ) {
         const trigger = document.querySelector(APP_MARK);
         if (!trigger) return latest.current(false);
-        const box = trigger.getBoundingClientRect();
         pos = {
           ...pos,
           left: frame.left + 12,
           top: frame.top + 12,
           side: "below",
           maxHeight: frame.height - 24,
-          arrow: Math.max(
-            20,
-            Math.min(
-              pos.width - 20,
-              box.left + box.width / 2 - frame.left - 12,
-            ),
-          ),
         };
       }
       setPlace((old) =>
@@ -164,9 +156,6 @@ export default function Offer({
             : { visibility: "hidden", inlineSize: 328 }
         }
       >
-        {place?.arrow !== undefined && (
-          <i className="coach-arrow" style={{ left: place.arrow }} />
-        )}
         <header className="coach-heading">
           <h2 id={title}>{tour.label}</h2>
         </header>
