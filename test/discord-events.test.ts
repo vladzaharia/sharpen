@@ -355,6 +355,10 @@ describe("registering the event", () => {
       });
     expect(await registerEvents("test-only", address, 68608n, request)).toBe(2);
     const url = "https://discord.com/api/v10/applications/@me";
+    const install = {
+      scopes: ["bot", "applications.commands"],
+      permissions: "68608",
+    };
     expect(sent).toEqual([
       { method: "GET", url },
       {
@@ -365,14 +369,10 @@ describe("registering the event", () => {
           event_webhooks_status: 2,
           event_webhooks_types: ["APPLICATION_AUTHORIZED"],
           integration_types_config: {
-            "0": {
-              oauth2_install_params: {
-                scopes: ["bot", "applications.commands"],
-                permissions: "68608",
-              },
-            },
+            "0": { oauth2_install_params: install },
             "1": { oauth2_install_params: null },
           },
+          install_params: install,
         },
       },
     ]);
