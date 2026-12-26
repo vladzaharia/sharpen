@@ -124,7 +124,10 @@ def _numbers_until(job: Record, archive: OwnArchive, deadline: float) -> float:
     """The search of the film comes first: reading numbers gives way to it."""
     if archive.index:
         # The recording is made. What comes after the search still needs its time.
-        until = deadline - _DELIVERY - job["footageMinutes"] * _AFTER_SEARCH
+        after = job["footageMinutes"] * _AFTER_SEARCH
+        if "screenWindows" in job:
+            after = max(after, MINIMUM_SECONDS)  # A short film's plays are ranked as well.
+        until = deadline - _DELIVERY - after
     else:
         until = _review_until(job, deadline, archive, job["maxClips"])
     return until - game_record.SECONDS

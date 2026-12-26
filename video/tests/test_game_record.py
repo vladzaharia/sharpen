@@ -251,6 +251,14 @@ class JobRecordTests(Offline):
             self.assertAlmostEqual(first, before, delta=30)
             self.assertAlmostEqual(second, after, delta=30)
 
+    def test_reading_numbers_leaves_a_short_film_its_ranking(self) -> None:
+        made = SimpleNamespace(index={"version": 1})
+        for minutes, ranked, kept in ((1, {}, 60), (1, {"screenWindows": []}, 330), (28, {}, 1680)):
+            with self.subTest(minutes=minutes, **ranked):
+                job = {"footageMinutes": minutes, "maxClips": 1, **ranked}
+                until = job_module._numbers_until(job, made, 10_000)  # type: ignore[arg-type]
+                self.assertEqual(until, 10_000 - 150 - 120 - kept)
+
     def test_near_the_limit_the_record_leaves_the_review_its_pair(self) -> None:
         # 150 s for delivery: the first window has 50 s over a pair, the second none.
         for window, most in ((400, 46), (350, 0)):
