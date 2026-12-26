@@ -3,12 +3,15 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  useContext,
   useLayoutEffect,
   useRef,
 } from "react";
 import { move } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { nextIndex } from "../../../packages/ui/src/slab";
+import { AccountDoor } from "./context";
+import { AppsDoor } from "./doors";
 
 /** The club or the team, sewn on. With a choice it is a box that opens it. */
 export function Patch({
@@ -116,9 +119,11 @@ export const GhostStripes = () => (
 );
 
 export function Doors({ children }: { children: ReactNode }) {
+  const alone = useContext(AccountDoor)?.alone;
   return (
     <nav className="shell-account__doors" aria-label="Go to">
       {children}
+      {alone && <AppsDoor />}
     </nav>
   );
 }

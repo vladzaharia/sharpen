@@ -22,25 +22,27 @@
        Chromium rechecks its container layout when this width changes. */
     --choice-gap: max(12px, var(--space-sm) + 0.25rem);
     --choice-row: 64px;
+    --size: 100dvw;
+    /* How far the cut climbs across it. */
+    --rise: calc(var(--size) * var(--tan, 0));
+    --start: max(var(--choice-gap), env(safe-area-inset-left));
+    --end: max(var(--choice-gap), env(safe-area-inset-right));
     position: fixed;
+    z-index: 20;
     inset: auto 0 0;
     margin: 0;
-    padding: 0 max(var(--choice-gap), env(safe-area-inset-right))
-      max(10px, env(safe-area-inset-bottom))
-      max(var(--choice-gap), env(safe-area-inset-left));
+    padding: 0 0 max(10px, env(safe-area-inset-bottom));
     inline-size: 100%;
     max-inline-size: none;
     max-block-size: calc(
       var(--layer-height, 100dvh) -
       max(12px, env(safe-area-inset-top))
     );
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: calc(var(--radius-panel) + 8px)
-      calc(var(--radius-panel) + 8px) 0 0;
-    box-shadow: var(--shadow-sheet);
-    overflow: auto;
+    background: var(--ground);
+    color: var(--snow);
+    border: 0;
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+    overflow: hidden auto;
     scroll-padding-block: var(--choice-gap);
   }
   .choice-dialog:modal,
@@ -57,7 +59,10 @@
     justify-content: space-between;
     gap: var(--space-sm);
     min-block-size: calc(var(--choice-row) + 6px);
-    padding-inline-start: 6px;
+    margin-block-start: var(--rise);
+    padding-inline: calc(var(--start) + 2px) var(--end);
+    transform: skewY(var(--cut, 0deg));
+    transform-origin: 0 0;
   }
   .choice-heading :is(h1, h2) {
     font-size: 1.75rem;
@@ -67,13 +72,13 @@
   .choice-dialog:has(> .theme-form) {
     --choice-gap: var(--space);
     --choice-row: max(54px, var(--control-height));
-    padding-block: var(--choice-gap)
-      max(var(--choice-gap), env(safe-area-inset-bottom));
+    padding: 0 var(--end) max(var(--choice-gap), env(safe-area-inset-bottom))
+      var(--start);
     row-gap: var(--space-sm);
   }
   .choice-heading:has(+ .theme-form) {
     min-block-size: var(--control-height);
-    padding-inline-start: 0;
+    padding-inline: 0;
   }
   .choice-heading:where(:has(+ .theme-form)) h1 {
     margin-block: 0;
@@ -82,6 +87,15 @@
   .choice-dialog:modal:has(> .choice-list, > .theme-form) {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
+  }
+  /* The first row climbs under the heading, which stays over it. */
+  .choice-dialog > .choice-list {
+    margin-block-start: calc(var(--rise) * -1);
+    padding-block-start: var(--rise);
+  }
+  .choice-heading:has(+ .choice-list) {
+    z-index: 1;
+    background: var(--ground);
   }
   .choice-dialog > .choice-list,
   .theme-options {
@@ -104,7 +118,7 @@
     flex: none;
     padding-inline: var(--space-sm);
     gap: 6px;
-    color: var(--accent);
+    color: inherit;
   }
   .choice-heading:has(.theme-trigger) {
     display: grid;
@@ -163,13 +177,13 @@
   }
   @media (min-width: 44rem) and (height > 29rem) {
     .choice-dialog:has(.theme-form) {
-      --left: calc(100dvw - var(--size) - var(--choice-gap));
       --top: max(70px, env(safe-area-inset-top));
     }
   }
   @media (forced-colors: active) {
-    .choice-dialog:has(.theme-form) {
-      border-color: CanvasText;
+    .choice-dialog {
+      border: 1px solid CanvasText;
+      clip-path: none;
     }
   }
   @media print {
@@ -179,7 +193,7 @@
     }
   }
   .choice-heading .icon-button {
-    color: var(--muted);
+    color: inherit;
   }
   .server-choices,
   .app-list {
@@ -187,8 +201,8 @@
     padding: 0;
     margin: 0;
   }
-  :is(.server-choices, .app-list) > li + li {
-    border-block-start: 1px solid var(--line);
+  .choice-dialog :is(.server-choices, .app-list) > li + li {
+    margin-block-start: 2px;
   }
   .app-row,
   .server-choices button {
@@ -197,21 +211,45 @@
     text-decoration: none;
     gap: 14px;
   }
+  /* Every row climbs from the same edge, so they lie against each other. */
   .choice-dialog .app-row,
   .server-choices button {
+    --tab: calc(var(--start) + 52px);
     position: relative;
-    grid-template-columns: 32px minmax(0, 1fr) 20px;
+    grid-template-columns: calc(var(--tab) - 14px) minmax(0, 1fr) 24px;
     inline-size: 100%;
     min-block-size: var(--choice-row);
-    background: transparent;
+    background: var(--waiting);
     border: none;
-    border-radius: var(--radius);
-    padding: 10px 14px;
+    color: var(--snow);
+    padding: 10px var(--end) 10px 0;
     text-align: start;
+    transform: skewY(var(--cut, 0deg));
+    transform-origin: 0 0;
+    outline-offset: -5px;
+  }
+  .server-choices button {
+    padding-inline-start: var(--start);
+    grid-template-columns: 36px minmax(0, 1fr) 24px;
   }
   .choice-dialog .app-row img {
-    inline-size: 30px;
-    block-size: 30px;
+    align-self: stretch;
+    margin-block: -10px;
+    padding: 0 10px 0 var(--start);
+    inline-size: 100%;
+    block-size: auto;
+    min-block-size: 100%;
+    max-block-size: calc(100% + 20px);
+    object-fit: contain;
+    background: var(--ground);
+    /* A hair past the row, so that no line of the row shows around it. */
+    outline: 1px solid var(--ground);
+    clip-path: polygon(
+      -1px -1px,
+      100% -1px,
+      calc(100% - 10px * var(--lip, 1)) calc(100% + 1px),
+      -1px calc(100% + 1px)
+    );
   }
   .choice-dialog :is(.app-row, .choice-wait) {
     font-size: 1.5rem;
@@ -221,7 +259,7 @@
   /* As tall as the apps were the last time, so that the panel keeps its size. */
   .choice-dialog .choice-wait {
     --row: max(var(--choice-row), 1lh + 20px);
-    min-block-size: calc(var(--rows) * (var(--row) + 1px) - 1px);
+    min-block-size: calc(var(--rows) * (var(--row) + 2px) - 2px);
   }
   .choice-dialog .choice-wait.choice-stopped {
     font-size: inherit;
@@ -230,6 +268,9 @@
   .choice-stopped > :is(.empty, .failure) {
     padding: var(--space) var(--space-sm);
   }
+  .choice-dialog .choice-wait {
+    padding-inline: var(--start) var(--end);
+  }
   .choice-wait > .pending {
     min-block-size: var(--row);
     padding-inline: 14px;
@@ -237,20 +278,22 @@
   }
   @container chooser (width < 11rem) {
     .choice-dialog .app-row {
+      --tab: 44px;
       gap: 6px;
-      padding-inline: 6px;
+      padding-inline-end: 6px;
       --display-width: 68%;
     }
   }
   .choice-dialog :where(.app-row, .server-choices button) > svg {
-    color: var(--accent);
-    stroke-width: 2.6;
+    color: inherit;
+    stroke-width: 3.2;
   }
-  .choice-dialog :is([aria-current], [aria-pressed="true"]) {
-    background: var(--raised);
-  }
-  .server-choices {
-    padding-block-end: var(--space-sm);
+  .choice-dialog
+    :is(.app-row[aria-current], .server-choices [aria-pressed="true"]) {
+    /* The letters of a crest are cut out of it. */
+    --block: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
   }
   .server-choices button {
     min-block-size: calc(var(--choice-row) + var(--space-sm));
@@ -258,55 +301,41 @@
   .server-choices small {
     display: block;
     font-size: var(--text-sm);
-    color: var(--muted);
+    color: inherit;
     font-weight: 550;
   }
   .choice-dialog > :is(.pending, .empty, .failure) {
-    padding: var(--space) var(--space-sm);
+    padding: var(--space) var(--start);
   }
+  /* The doors of the account, on the other side. */
   .choice-utilities {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px;
+    padding: 8px 8px 0;
   }
   .choice-utilities > a {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--control-gap);
+    display: grid;
+    flex: 1 1 0;
+    gap: 6px;
+    justify-items: center;
+    align-content: center;
+    min-inline-size: min-content;
+    min-block-size: 62px;
+    padding: 8px 4px 0;
+    border-radius: 4px;
+    color: var(--snow);
+    font: 650 var(--t-small) / 1.1 var(--body);
+    text-align: center;
     text-decoration: none;
-    color: var(--muted);
-    font-size: var(--text-action);
-    font-weight: var(--weight-strong);
-    min-block-size: var(--control-height);
     scroll-margin-block: var(--space-sm);
-    padding-block: var(--space-xs);
   }
   .choice-utilities svg {
     flex: none;
-  }
-  .choice-utilities a + a::before {
-    content: "";
-    position: absolute;
-    inset-inline-start: 0;
-    inline-size: 1px;
-    block-size: 50%;
-    background: var(--rule);
-  }
-  .choice-utilities {
-    border-block-start: 1px solid var(--line);
-    margin-block-start: var(--space-sm);
-    padding-block-start: var(--space-sm);
-    text-align: center;
-  }
-  .choice-utilities .open-in-app {
-    grid-column: 1 / -1;
-  }
-  .choice-utilities > a.open-in-app::before {
-    content: none;
-  }
-  :where(.failure, .empty) + .choice-utilities a {
-    grid-column: 1 / -1;
+    inline-size: 23px;
+    block-size: 23px;
+    stroke-width: 2.1;
   }
   @container chooser (width < 13rem) {
     .choice-utilities svg {
@@ -323,32 +352,55 @@
       --choice-pin: top;
       --choice-row: 60px;
       --size: min(23rem, 100dvw - 2 * var(--choice-gap));
-      --left: calc(var(--trigger-start) - var(--choice-gap));
       --top: clamp(
         var(--choice-gap),
         var(--trigger-bottom) +
-        9px,
+        4px,
         100dvh -
         210px
       );
-      inset: var(--top) auto auto
-        clamp(
-          var(--choice-gap),
-          var(--left),
-          100dvw -
-          var(--size) -
-          var(--choice-gap)
-        );
+      inset: var(--top) auto auto 0;
+      padding-block-end: 0;
       inline-size: var(--size);
       max-block-size: calc(
         var(--layer-height, 100dvh) -
         var(--top) -
         var(--choice-gap)
       );
-      border-radius: calc(var(--radius-panel) + 4px);
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     }
     .choice-dialog[data-align="end"] {
-      --left: calc(var(--trigger-end) + var(--choice-gap) - var(--size));
+      inset-inline: auto 0;
+    }
+    /* The cut and its line stay on the lower edge while the rows scroll. */
+    .choice-dialog::after {
+      position: sticky;
+      z-index: 2;
+      inset-block-end: 0;
+      display: block;
+      block-size: 6px;
+      margin-block-start: calc(var(--rise) + 8px);
+      transform: skewY(var(--cut, 0deg));
+      transform-origin: 0 100%;
+      background: var(--accent);
+      content: "";
+      pointer-events: none;
+    }
+    .choice-dialog:has(> .theme-form)::after {
+      margin-inline: calc(var(--start) * -1) calc(var(--end) * -1);
+    }
+    .choice-dialog:where([data-volume="calm"] *) {
+      padding-block-end: 12px;
+      background: var(--surface);
+      border-radius: 0 0 10px;
+      clip-path: inset(0 round 0 0 10px);
+    }
+    .choice-dialog[data-align="end"]:where([data-volume="calm"] *) {
+      border-radius: 0 0 0 10px;
+      clip-path: inset(0 round 0 0 0 10px);
+    }
+    .choice-dialog:where([data-volume="calm"] *)::after {
+      content: none;
     }
     .choice-dialog::backdrop {
       background: color-mix(in srgb, var(--scrim) 60%, transparent);
@@ -360,15 +412,6 @@
   @media (max-height: 29rem) {
     .choice-dialog {
       --choice-row: var(--control-height);
-    }
-  }
-  @media (hover: hover) {
-    .choice-dialog :is(.app-row, .server-choices button):hover {
-      background: var(--well);
-    }
-    .choice-utilities a:hover,
-    .choice-heading .server-switch:hover {
-      color: var(--accent);
     }
   }
   @media (forced-colors: active) {
@@ -386,9 +429,11 @@
     gap: 12px;
     align-items: center;
     padding-inline-end: 10px;
-    border-radius: var(--radius);
-    background: var(--raised);
+    background: var(--accent);
+    color: var(--on-accent);
     flex-wrap: wrap;
+    transform: skewY(var(--cut, 0deg));
+    transform-origin: 0 0;
   }
   .choice-dialog .tour-app-row .app-row[aria-current] {
     flex: 1 1 auto;
@@ -400,6 +445,10 @@
     max-width: 100%;
     padding-inline-end: 0;
     background: transparent;
+    transform: none;
+  }
+  .choice-dialog .tour-app-row .app-row img {
+    inline-size: calc(var(--tab) - 14px);
   }
   :where(.tour-app-row) .app-row > svg {
     display: none;
@@ -407,13 +456,13 @@
   .tour-app-row .tour-entry.button {
     flex: none;
     background: transparent;
-    color: var(--accent);
+    color: inherit;
     padding-inline: 8px;
     max-width: 100%;
     margin-inline-start: auto;
   }
   .tour-app-row .tour-entry.button:is(:hover, :focus-visible) {
-    background: var(--well);
+    background: color-mix(in srgb, currentColor 16%, transparent);
   }
   .tour-app-row :is(svg, img) {
     flex: none;
