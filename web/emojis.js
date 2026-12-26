@@ -7,7 +7,6 @@ const group = $("#emoji-group");
 const state = $("#emoji-state");
 const status = $("#emoji-status");
 const clear = $("#emoji-clear");
-const refresh = $("#emoji-refresh");
 const sections = [...grid.querySelectorAll("section")];
 const toast = $("#emoji-toast");
 const parts = $("#emoji-parts").content;
@@ -38,12 +37,11 @@ function notice(text, label, act) {
 }
 
 const category = (name) => {
-  if (/(^|_)hollow_\d/.test(name)) return "hollows";
-  if (/(^|_)number_/.test(name)) return "numbers";
-  if (/^jersey_/.test(name)) return "jerseys";
+  if (/^hollow_\d/.test(name)) return "hollows";
+  if (name.startsWith("number_")) return "numbers";
+  if (name.startsWith("jersey_")) return "jerseys";
   if (
-    /(^|_)team_/.test(name) ||
-    /^(pos|rank|answer|roll|result|line|pair|link|pen|susp|elig)_|^(sharpen_)?(game|lineup|roster|stat_|goalie|mvp|rink|locker|league|sync|reminder|quiet|dm|note|positions|rules|appeal|ejected)/.test(
+    /^(pos|rank|answer|roll|result|line|pair|link|pen|susp|elig|duty|stat)_|^(team|game|lineup|roster|goalie|mvp|rink|locker|league|sync|reminder|quiet|dm|note|positions|rules|appeal)/.test(
       name,
     )
   )
@@ -70,8 +68,8 @@ function card(emoji, index) {
   const art = parts.querySelector(".emos__art").cloneNode();
   const image = document.createElement("img");
   image.alt = "";
-  image.width = 64;
-  image.height = 64;
+  image.width = 56;
+  image.height = 56;
   image.decoding = "async";
   if (index >= 24) image.loading = "lazy";
   image.addEventListener("error", () => {
@@ -81,28 +79,27 @@ function card(emoji, index) {
   image.src = emoji.url;
   art.append(image);
   const name = document.createElement("code");
-  name.textContent = emoji.name;
+  // A long name breaks between its words.
+  name.append(
+    ...emoji.name
+      .split(/(?<=_)/)
+      .flatMap((word) => [word, document.createElement("wbr")]),
+  );
   const actions = document.createElement("div");
-  const extension = emoji.animated ? "gif" : "png";
   const download = document.createElement("a");
   download.className = "btn";
   download.href = emoji.url;
-  download.download = `${emoji.name}.${extension}`;
-  download.textContent = extension.toUpperCase();
-  download.setAttribute(
-    "aria-label",
-    `Download ${emoji.name} ${extension.toUpperCase()}`,
-  );
+  download.download = `${emoji.name}.png`;
+  download.textContent = "PNG";
+  download.setAttribute("aria-label", `Download ${emoji.name} PNG`);
   actions.append(download);
-  if (emoji.id && navigator.clipboard) {
+  if (navigator.clipboard) {
     const copy = parts.querySelector(".emos__copy").cloneNode(true);
     let done;
     copy.setAttribute("aria-label", `Copy ${emoji.name} for Discord`);
     copy.addEventListener("click", async () => {
       try {
-        await navigator.clipboard.writeText(
-          `<${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`,
-        );
+        await navigator.clipboard.writeText(emoji.mention);
         copy.classList.add("is-done");
         status.textContent = `Copied ${emoji.name}`;
         clearTimeout(done);
@@ -125,10 +122,7 @@ function render() {
   const found = emojis.filter(
     (emoji) =>
       emoji.name.toLowerCase().includes(query) &&
-      (group.value === "all" ||
-        (group.value === "animated"
-          ? emoji.animated
-          : category(emoji.name) === group.value)),
+      (group.value === "all" || category(emoji.name) === group.value),
   );
   let index = 0;
   for (const section of sections)
@@ -159,7 +153,6 @@ function empty() {
 }
 
 async function load() {
-  refresh.disabled = true;
   emojis = [];
   status.textContent = "Loading…";
   state.replaceChildren();
@@ -190,7 +183,6 @@ async function load() {
     box.setAttribute("role", "alert");
     box.querySelector("p").append(icon("circle-alert"), "Emojis did not load");
   } finally {
-    refresh.disabled = false;
     grid.removeAttribute("aria-busy");
   }
 }
@@ -205,7 +197,6 @@ clear.addEventListener("click", () => {
   filter();
   search.focus();
 });
-refresh.addEventListener("click", load);
 // Where nothing hovers, a tap on an emoji shows its two buttons and a tap elsewhere puts them away.
 document.addEventListener("click", ({ target }) =>
   open(target.closest?.(".emos li:not(.is-wait)")),

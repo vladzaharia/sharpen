@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { APP_NAMES } from "../src/core/app-names.ts";
-import {
-  DOWNLOADS_URL,
-  FDROID_URL,
-  TESTFLIGHT,
-} from "../src/core/downloads.ts";
+import { DOWNLOADS_URL, TESTFLIGHT } from "../src/core/downloads.ts";
 import { publicUrl } from "../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
 import { ICE_OWLS, player, SUB_GOALIES } from "../src/review/cast.ts";
@@ -54,13 +50,12 @@ export async function checkDownloads(page, app) {
   assert.deepEqual(
     actions,
     [
-      ["iPhone TestFlight", TESTFLIGHT[app], "platform-mark--ios"],
+      ["iPhone", TESTFLIGHT[app], "platform-mark--ios"],
       [
-        "Android APK",
+        "Android",
         `${DOWNLOADS_URL}#${name.toLowerCase()}`,
         "platform-mark--android",
       ],
-      ["Android F-Droid", FDROID_URL, "platform-mark--fdroid"],
       ["Open in browser", publicUrl(`/apps/${app}`, CANONICAL_ORIGIN), null],
     ],
     `${name} downloads`,
@@ -181,6 +176,15 @@ export async function checkPlans(page) {
 }
 
 /** The pictures of each app, side by side and as large as the window. */
+/** Another picture of an enlarged app: by its tab, or by the picture itself
+ * where the pictures stand side by side. */
+export async function pickLarge(dialog, at) {
+  const tab = dialog.locator(".slab button").nth(at);
+  if (await tab.isVisible()) return tab.click();
+  await dialog.getByRole("img").nth(at).click();
+  await dialog.getByRole("button", { name: "Zoom" }).click();
+}
+
 export async function checkGallery(page) {
   for (const name of ["Stride", "Rally", "Grind", "Front Office"]) {
     const section = page.getByRole("region", { name, exact: true });
@@ -202,12 +206,33 @@ export async function checkGallery(page) {
     await enlarge.click();
     const dialog = page.getByRole("dialog", { name, exact: true });
     await dialog.waitFor();
-    const large = dialog.getByRole("img");
-    const last = await tabs.last().textContent();
-    const choice = dialog.getByRole("button", { name: last, exact: true });
-    assert.equal(await choice.getAttribute("aria-pressed"), "true");
+    const large = dialog.locator("img[data-on]");
     const first = await large.getAttribute("src");
-    await dialog.locator(".slab button").first().click();
+    assert.equal(
+      first,
+      await section
+        .locator('.h-shot[data-at="0"] img')
+        .evaluate((image) => new URL(image.currentSrc).pathname),
+    );
+    // The pictures fill the room they have, up and down or side to side.
+    const filled = await dialog.locator(".h-view__room").evaluate((room) => {
+      const shown = [...room.children].filter((image) => image.offsetWidth);
+      const wide = shown.reduce((sum, image) => sum + image.offsetWidth, 0);
+      // The room ends above the phone's own strip at the foot.
+      const edge = getComputedStyle(room);
+      const inside = (size, ...edges) =>
+        edges.reduce(
+          (left, name) => left - Number.parseFloat(edge[name]),
+          size,
+        );
+      return Math.max(
+        shown[0].offsetHeight /
+          inside(room.clientHeight, "paddingTop", "paddingBottom"),
+        wide / inside(room.clientWidth, "paddingLeft", "paddingRight"),
+      );
+    });
+    assert.ok(filled > 0.95, `${name} fills ${filled} of the window`);
+    await pickLarge(dialog, 0);
     assert.notEqual(await large.getAttribute("src"), first);
     await large.evaluate((image) => image.decode());
     assert.equal(await tabs.first().getAttribute("aria-pressed"), "true");
