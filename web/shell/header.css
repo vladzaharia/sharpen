@@ -81,12 +81,28 @@
   .shell-header__back ~ * > .shell-header__more {
     display: none;
   }
-  /* A page with its own arrow before its name has no second one in the bar. */
-  .shell-header__back:is(:root:has(.ui-band__way) *) {
-    display: none;
+  /* A page with its own arrow before its name has no second one in the bar. On a
+     phone the bar's stays wherever the page handed it a way back, and the
+     page's own goes. */
+  @media (min-width: 48em) {
+    .shell-header__back:is(:root:has(.ui-band__way) *) {
+      display: none;
+    }
+    .shell-header__back:is(:root:has(.ui-band__way) *)
+      ~ *
+      > .shell-header__more {
+      display: block;
+    }
   }
-  .shell-header__back:is(:root:has(.ui-band__way) *) ~ * > .shell-header__more {
-    display: block;
+  @media (max-width: 47.99em) {
+    .shell-header__back:not([data-own]):is(:root:has(.ui-band__way) *) {
+      display: none;
+    }
+    .shell-header__back:not([data-own]):is(:root:has(.ui-band__way) *)
+      ~ *
+      > .shell-header__more {
+      display: block;
+    }
   }
   /* On a field the mark has one color, the ink's. */
   .shell-header__mark {

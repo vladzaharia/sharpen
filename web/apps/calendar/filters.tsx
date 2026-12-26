@@ -1,4 +1,4 @@
-import { PartyPopper } from "lucide-react";
+import { IceSkate, PartyPopper } from "lucide-react";
 import { type ReactElement, useContext, useState } from "react";
 import {
   Button,
@@ -28,7 +28,7 @@ import {
   listedRinks,
   visibleRinks,
 } from "./selection";
-import { Cone, GoalNet, Puck, Stick, Stone } from "./signs";
+import { Cone, GoalNet, Puck, Stick } from "./signs";
 import { Staff, StaffSwitch } from "./staff-switch";
 import { countWords } from "./words";
 
@@ -45,7 +45,7 @@ const WHAT: Record<What, { label: string; sign: ReactElement }> = {
     label: CALENDAR_ICE_NAMES["stick-puck"],
     sign: <Stick size={20} />,
   },
-  sharpening: { label: "Sharpening", sign: <Stone size={20} /> },
+  sharpening: { label: "Sharpening", sign: <IceSkate size={20} aria-hidden /> },
   event: { label: "Team events", sign: <PartyPopper size={20} aria-hidden /> },
 };
 

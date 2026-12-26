@@ -7,6 +7,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
+  ArrowLeft,
   BookOpen,
   ChevronDown,
   KeyRound,
@@ -242,6 +243,17 @@ export function MyApps() {
       <Styles href={accountBlock} />
       {mine && chooser.dialog}
       <Door
+        back={
+          mine && (
+            <Link
+              to="/apps"
+              search={(now) => scopedSearch(now, guild ?? "", { from: "app" })}
+              aria-label={`Back to ${MY_APPS}`}
+            >
+              <ArrowLeft aria-hidden />
+            </Link>
+          )
+        }
         switcher={
           mine
             ? {

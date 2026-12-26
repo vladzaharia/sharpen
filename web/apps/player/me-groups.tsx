@@ -17,6 +17,7 @@ import {
   ListRow,
   RowList,
 } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import { moduleOn } from "../../../src/core/module-registry";
 import { playerPaths } from "../../../src/core/player-paths";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
@@ -306,7 +307,7 @@ function Part({
           <b>{name}</b>
           {value && <small>{value}</small>}
         </span>
-        <em>{value ? "Edit" : "Add"}</em>
+        <em className={buttonClass({})}>{value ? "Edit" : "Add"}</em>
       </button>
     </section>
   );

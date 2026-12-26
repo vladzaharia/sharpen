@@ -8,6 +8,7 @@ import {
   Ellipsis,
   Info,
   LayoutList,
+  List,
   MapPin,
   Map as MapSign,
   ShieldAlert,
@@ -519,7 +520,7 @@ export function eventItem(
                 trigger={
                   <Action
                     className="calendar-related"
-                    sign={<Ellipsis aria-hidden />}
+                    sign={<List aria-hidden />}
                   >
                     More
                   </Action>

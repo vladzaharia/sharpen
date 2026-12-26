@@ -71,7 +71,7 @@ export function AuditPage() {
     queryFn: ({ signal }) => get<Read>("/api/platform/audit", { signal }),
   });
   return (
-    <Screen title="Audit" sign={<Sign of="audit" />}>
+    <Screen title="Audit" sign={<Sign of="past" />}>
       <PrivateRead query={query} what="the audit">
         {({ audit }) => <Log audit={audit} />}
       </PrivateRead>
@@ -84,7 +84,7 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
   const [kind, setKind] = useState<Kind>("all");
   const go = useGo();
   if (!audit.length)
-    return <EmptyPage sign={<Sign of="audit" />}>No actions yet</EmptyPage>;
+    return <EmptyPage sign={<Sign of="past" />}>No actions yet</EmptyPage>;
   const term = normalize(search);
   const matches = audit.filter(
     (entry) =>

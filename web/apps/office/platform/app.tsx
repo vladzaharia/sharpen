@@ -56,7 +56,7 @@ const ENTRIES: Entry[] = [
     DELETION_REQUESTS,
   ),
   entry("apps", signFor("appVersions"), "App versions", "/platform/apps"),
-  entry("audit", signFor("audit"), "Audit", "/platform/audit"),
+  entry("audit", signFor("past"), "Audit", "/platform/audit"),
   entry(
     "promotions",
     signFor("announcement"),

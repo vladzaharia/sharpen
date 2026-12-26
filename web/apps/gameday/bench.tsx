@@ -4,6 +4,7 @@ import {
   CloudOff,
   Ellipsis,
   Info,
+  List,
   MapPin,
   Pencil,
 } from "lucide-react";
@@ -147,11 +148,7 @@ const OpenDetails = createContext<(() => void) | null>(null);
 export function BenchDetails() {
   const open = useContext(OpenDetails);
   return open ? (
-    <Action
-      sign={<Ellipsis aria-hidden />}
-      aria-haspopup="dialog"
-      onClick={open}
-    >
+    <Action sign={<List aria-hidden />} aria-haspopup="dialog" onClick={open}>
       Details
     </Action>
   ) : (

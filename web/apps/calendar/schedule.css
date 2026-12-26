@@ -765,26 +765,6 @@
   .calendar-schedule__under:not(:empty) ~ .calendar-schedule__asks {
     display: none;
   }
-  .calendar-schedule__pane-lead {
-    display: grid;
-    grid-template-columns: 40px 32px;
-    align-items: center;
-    gap: 10px;
-    font-weight: 700;
-    line-height: 1.15;
-  }
-  .calendar-schedule__pane-lead small {
-    display: block;
-    white-space: nowrap;
-    font-size: var(--t-small);
-  }
-  .calendar-schedule__pane-lead > :is(svg, .crest) {
-    --crest: 32px;
-    inline-size: 32px;
-  }
-  .calendar-schedule__pane-lead > svg {
-    padding: 4px;
-  }
   .calendar-schedule__filter-list {
     display: grid;
     gap: 10px;

@@ -1,4 +1,4 @@
-import { AlarmClock, Ellipsis, SquarePen, Users } from "lucide-react";
+import { AlarmClock, List, SquarePen, Users } from "lucide-react";
 import { useState } from "react";
 import {
   Action,
@@ -238,7 +238,7 @@ export function DetailsAction() {
     <Action
       className="stride-game-before__dot"
       data-news={news > 0 || undefined}
-      sign={<Ellipsis aria-hidden />}
+      sign={<List aria-hidden />}
       aria-haspopup="dialog"
       aria-label={news ? "Details, new announcement" : undefined}
       onClick={() => detail.open("details")}

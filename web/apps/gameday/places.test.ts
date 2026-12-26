@@ -44,6 +44,7 @@ describe("the next game in Rally's places", () => {
     name: "vs Northshore",
     when: "Tonight 9:30 PM",
     opponent: true,
+    practice: false,
     lineup: true,
     openGoal: true,
     roll: { here: 6, total: 11 },

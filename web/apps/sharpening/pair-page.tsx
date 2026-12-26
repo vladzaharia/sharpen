@@ -4,12 +4,12 @@ import {
   CalendarClock,
   CircleSlash,
   Clock3,
+  DoorOpen,
   ExternalLink,
   History,
   Shirt,
   UserCheck,
   UserMinus,
-  UserPlus,
   UserRound,
 } from "lucide-react";
 import { type Ref, useState } from "react";
@@ -201,7 +201,7 @@ export function PairPage({
                   text: `Slot ${booking.slot + 1}, ${time(at.slot)}`,
                 }
               : {
-                  icon: UserPlus,
+                  icon: DoorOpen,
                   text: event ? WALK_IN : `${WALK_IN}, no session`,
                 },
             {

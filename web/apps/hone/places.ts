@@ -130,7 +130,7 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
       "On the ice",
       [
         { name: "Drills", sign: "drills", go: ["library"] },
-        { name: "Sessions", sign: "sessions", go: ["sessions"] },
+        { name: "Sessions", sign: "calendar", go: ["sessions"] },
         { name: "Basics", sign: "basics", go: ["basics"] },
         {
           name: staff ? "Group plan" : "My plan",

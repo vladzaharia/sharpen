@@ -1,8 +1,14 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { type ComponentProps, type ReactNode, useState } from "react";
-import { Button, Group, ListRow, RowList } from "../../../packages/ui/src";
+import {
+  Button,
+  DayBlock,
+  Group,
+  ListRow,
+  RowList,
+} from "../../../packages/ui/src";
 import { UPCOMING } from "../../../src/copy";
-import { monthOf } from "../../../src/core/game-clock";
+import { monthOf, weekdayOf } from "../../../src/core/game-clock";
 import { clock } from "../player/shared";
 import { calendarDay } from "./dates";
 import { JumpToDate } from "./head";
@@ -15,7 +21,7 @@ import type {
 import { CalendarMonth } from "./month";
 import { waiting } from "./selection";
 import { waitsOf } from "./waits";
-import { dayParts } from "./words";
+import { dayNumberOn } from "./words";
 
 const SHOWN = 4;
 const AHEAD = 6;
@@ -66,6 +72,7 @@ export function CalendarPane({
           look={item.look}
           startsAt={item.startsAt}
           zone={item.timeZone ?? zone}
+          on={range.day}
           open={<button type="button" onClick={() => openItem(item, day)} />}
         />
       );
@@ -141,25 +148,25 @@ export function ComingRow({
   look,
   startsAt,
   zone,
+  on,
   open,
 }: {
   item: string;
   look: DayLook;
   startsAt: number;
   zone: string;
+  /** A day of the month the page is on. */
+  on: string;
   open: ComponentProps<typeof ListRow>["open"];
 }) {
-  const { weekday, number } = dayParts(calendarDay(startsAt, zone));
+  const day = calendarDay(startsAt, zone);
   return (
     <ListRow
       item={item}
       data-bar={waitsOf(look)}
       lead={
-        <span className="calendar-schedule__pane-lead">
-          <span>
-            {number}
-            <small>{weekday}</small>
-          </span>
+        <span className="nr-day-lead">
+          <DayBlock weekday={weekdayOf(day)} date={dayNumberOn(day, on)} />
           {look.sign}
         </span>
       }

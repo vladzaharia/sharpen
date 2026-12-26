@@ -247,9 +247,17 @@
     overflow: hidden;
     color: var(--muted);
     font: 500 var(--t-small) / 1.2 var(--font-body);
-    text-align: end;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    /* One line of whole names: one that does not fit wraps out of sight. */
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    block-size: 1.2em;
+  }
+  .shell-everything__words > span {
+    white-space: pre;
+  }
+  .shell-everything__words > span + span::before {
+    content: ", ";
   }
 
   /* The page of a phone, from below, with the cut as its leading edge. */

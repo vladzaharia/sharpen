@@ -59,7 +59,7 @@ import sessions from "./sessions.css?url";
 import { cutWords, StockPlace, Unread } from "./stock-parts";
 import { StockScene } from "./stock-scene";
 
-const SIGN = <Sign of="sessions" />;
+const SIGN = <Sign of="calendar" />;
 
 /**
  * One session: who is booked, in their order, and what their skates took.

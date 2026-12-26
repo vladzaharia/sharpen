@@ -688,7 +688,9 @@ function GroupName({ group, plus }: { group: Group; plus: boolean }) {
 function Inside({ group, words }: { group: Group; words: boolean }) {
   return words ? (
     <span className="shell-everything__words" aria-hidden="true">
-      {group.entries.map(({ name }) => name).join(", ")}
+      {group.entries.map(({ id, name }) => (
+        <span key={id}>{name}</span>
+      ))}
     </span>
   ) : (
     <span className="shell-everything__signs" aria-hidden="true">

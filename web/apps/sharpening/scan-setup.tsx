@@ -10,11 +10,11 @@ import {
 import {
   CalendarPlus,
   Camera,
+  DoorOpen,
   History,
   QrCode,
   RefreshCw,
   ScanLine,
-  UserPlus,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Action, Button } from "../../../packages/ui/src";
@@ -364,7 +364,7 @@ function NoSession({
           )}
           <Glove>
             {gone && (
-              <Way to={grindPaths.walkIn} search={kept} sign={UserPlus}>
+              <Way to={grindPaths.walkIn} search={kept} sign={DoorOpen}>
                 {WALK_IN}
               </Way>
             )}
