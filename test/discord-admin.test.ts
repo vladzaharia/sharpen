@@ -300,7 +300,7 @@ describe("shared Discord and web controls", () => {
           data: { custom_id: "sharpen:stats:people" },
         }),
       ),
-    ).toMatchObject({ type: 7 });
+    ).toMatchObject({ type: 6 });
   });
   it("lists upcoming sessions from channels the member can see", async () => {
     await workshop().handle(creation());

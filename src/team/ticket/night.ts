@@ -152,7 +152,9 @@ export function nightTicket(
   const short = facts.needs.players - facts.skaters.in - facts.goalies.in;
   const goalie = state === "filled" ? goalieIn(core, game.id)?.name : undefined;
 
+  const lines = lineupFacts(core, game.id, goalie);
   let say: string;
+  let under: string | undefined;
   if (practice)
     say = [`Practice ${word.toLowerCase()}`, at, rink, roomSaid]
       .filter(Boolean)
@@ -163,10 +165,19 @@ export function nightTicket(
   else if (state === "room")
     say = `${[roomSaid, rink].filter(Boolean).join(", ")}. Dressed by ${clock(game.starts_at - DRESSED_BEFORE, game.time_zone)}`;
   else if (state === "started") say = `Started at ${where}`;
-  else
-    say = `${word}, ${where}${state === "tonight_open" && open > 0 ? `. ${open} ${open === 1 ? "spot" : "spots"} open` : ""}`;
+  else {
+    const spots =
+      state === "tonight_open" && open > 0
+        ? `${open} ${open === 1 ? "spot" : "spots"} open`
+        : "";
+    say = [`${word}, ${where}`, spots].filter(Boolean).join(". ");
+    // Over a phone's first line the spots go below; without lines the facts already count them.
+    if (spots && [...say].length > 60) {
+      say = `${word}, ${where}`;
+      if (lines) under = spots;
+    }
+  }
 
-  const lines = lineupFacts(core, game.id, goalie);
   const who = () =>
     whoFacts(
       whoIsIn(core.storage.sql, game.id, ""),
@@ -243,6 +254,7 @@ export function nightTicket(
       ),
     ),
     say,
+    ...(under && { note: under }),
     ...(state === "hole" && { note: holeNote(core, game, noGoalie) }),
     facts: lines ? (listed as Fact[]) : brief(listed.filter(Boolean) as Fact[]),
     buttons: [row] as Rows,

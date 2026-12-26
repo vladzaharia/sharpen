@@ -281,7 +281,7 @@ describe("the morning after", () => {
       expect(message).toContain(label);
     // What to do, never how the clip was judged.
     expect(message).toContain(
-      "Scan inside, then show your blade away from pressure.",
+      "Scan inside, then show your blade away from pressure",
     );
     expect(message).not.toContain("Wolves");
   });

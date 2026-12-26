@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { confirm } from "../src/core/links";
 import type { Core } from "../src/core/module";
 import { platformCredits } from "../src/credits/report";
-import { benchSheets } from "../src/mobile/bench";
 import { ownPlayerIdentity } from "../src/player/registration";
 import type { Profiles } from "../src/profiles";
 import { skatingOf } from "../src/stick-puck/times";
@@ -267,9 +266,10 @@ describe("A linked player's name", () => {
       const answers = JSON.stringify([
         sheet,
         leaders(sql, "tA", "khl:L:S"),
-        finalTicket(core, { id: "played" } as Parameters<
-          typeof finalTicket
-        >[1]),
+        finalTicket(core, {
+          id: "played",
+          time_zone: "America/Los_Angeles",
+        } as Parameters<typeof finalTicket>[1]),
         resultSummary(sql, "played"),
         penaltyView(sql, "played"),
         gamedaySnapshot(sql, "played", "America/Los_Angeles", NOW),
