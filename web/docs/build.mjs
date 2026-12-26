@@ -765,16 +765,20 @@ for (const page of pages) {
 
 /* ---------- The pages beside the guides ---------- */
 
-const gallery = readFileSync(join(DIR, "../emojis.html"), "utf8").replace(
-  /\{\{icon:([a-z-]+)\}\}/g,
-  (_, name) => lineIcon(name),
-);
+const gallery = readFileSync(join(DIR, "../emojis.html"), "utf8")
+  .replace(/\{\{icon:([a-z-]+)\}\}/g, (_, name) => lineIcon(name))
+  .replaceAll("{{cone}}", () =>
+    readFileSync(join(DIR, "../site/home/art/cone.svg"), "utf8").trim(),
+  );
 const beside = [
   { name: "terms", title: "Terms of use" },
   { name: "privacy", title: "Privacy policy" },
   { name: "bot", title: "SharpenBot" },
   { name: "emojis", title: "Emojis" },
 ];
+// The emojis that the head of their page shows.
+const GEAR = ["fire_ring", "hollow_1_2", "duty_beer", "jersey_dark"];
+const besideCss = readFileSync(join(DIR, "../beside.css"), "utf8");
 const besideScript = readFileSync(join(DIR, "../emojis.js"), "utf8");
 const besideHashes = {};
 for (const { name, title } of beside) {
@@ -794,14 +798,13 @@ for (const { name, title } of beside) {
         label: APP_NAMES.dashboard,
       },
       crumb: development,
-      look: ' data-paint="accent"',
-      kind: "top38--page",
-      cap: 15,
+      cap: 10,
+      after: `<div class="stamp38 stamp38--emos" aria-hidden="true">${GEAR.map((emoji) => `<img src="/emojis/files/${emoji}.png" width="128" height="128" alt="">`).join("")}</div>`,
       body: gallery,
     });
   else {
     const { html, toc } = blocks(page, readFileSync(file, "utf8"));
-    whole = plain({ title, body: html, toc, groups: navigation });
+    whole = plain({ title, body: html, prose: true, toc });
   }
   // A style attribute would loosen the policy: the title's own sizes go in the sheet.
   let sizes = "";
@@ -811,7 +814,7 @@ for (const { name, title } of beside) {
   });
   if (/<[^>]*\sstyle=/.test(whole)) fail(file, "a style attribute");
   const style = compact(
-    `${homeStyles(whole)}\n${prune(css, whole, { script: `${script}${besideScript}` })}\n${sizes}`,
+    `${homeStyles(whole)}\n${prune(`${css}\n${besideCss}`, whole, { script: `${script}${besideScript}` })}\n${sizes}`,
     "css",
   );
   // Only the guides' own host has the offline worker.

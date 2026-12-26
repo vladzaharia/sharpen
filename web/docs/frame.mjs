@@ -77,9 +77,9 @@ export function top({
 }
 
 /** The sections of a long page, beside it or in a sheet. */
-export const contents = (toc) =>
+export const contents = (toc, back = "Back to guide") =>
   toc.length > 1
-    ? `<nav class="here" id="contents" tabindex="-1" aria-label="On this page"><a class="btn back" href="#main">Back to guide</a><div class="here__in"><h2>On this page</h2><ul class="toc">${toc.map(([id, title]) => `<li><a href="#${id}">${title}</a></li>`).join("")}</ul></div></nav>`
+    ? `<nav class="here" id="contents" tabindex="-1" aria-label="On this page"><a class="btn back" href="#main">${back}</a><div class="here__in"><h2>On this page</h2><ul class="toc">${toc.map(([id, title]) => `<li><a href="#${id}">${title}</a></li>`).join("")}</ul></div></nav>`
     : "";
 
 /** What a phone and a tablet keep under the thumb. Without scripts these are links. */
@@ -168,18 +168,29 @@ export function start({ page, groups, every }) {
   );
 }
 
-/** A page beside the guides: the terms, the privacy notice, a missing page. */
+/** A page beside the guides: the terms, the privacy notice, SharpenBot, the emojis. The words of a
+ * long one stand beside the list of its sections, which a phone keeps under the thumb. */
 export const plain = ({
   title,
   crumb,
-  look,
   cap,
   body,
-  groups,
+  prose,
   toc = [],
   account,
-  kind = "top38--page top38--legal",
-}) =>
-  shell(
-    `${bar(false, account)}<main id="main" tabindex="-1">${top({ title, crumb, look, cap, kind })}${groups ? `<div class="cols cols--plain">${rail(groups)}<article class="prose">${body}</article>${contents(toc)}</div>` : body}</main>${foot}${groups ? `${thumb(toc)}${sheets}` : ""}`,
+  after,
+}) => {
+  const long = toc.length > 1;
+  return shell(
+    `${bar(false, account)}<main id="main" tabindex="-1">${top({
+      title,
+      crumb,
+      cap,
+      look: ' data-paint="accent"',
+      kind: `top38--page top38--beside${prose ? " top38--legal" : ""}`,
+      after:
+        after ??
+        `<div class="stamp38" aria-hidden="true">${markSvg("var(--stamp-cut)")}</div>`,
+    })}${prose ? `<div class="cols cols--plain"><article class="prose">${body}</article>${contents(toc, "Back to page")}</div>` : body}</main>${foot}${long ? `<div class="foot-bar foot-bar--one"><a href="#contents" data-sheet="foot">${icon("list")}<span>On this page</span></a></div>${sheets}` : ""}`,
   );
+};
