@@ -28,9 +28,9 @@ from .contract import JobError, require
 CLIP_BYTES = 64 * 1024**2
 # Seconds of the job's window for each second of film that must be shrunk. An estimate:
 # cutting, reading, archiving and finding skaters took 13 to 14 on the slowest machine
-# seen, less what the finder has since become quicker. 28 minutes of film, the longest
-# that may be ordered, then need 5.6 of the six hours. Film that does not fit is refused
-# as too long.
+# seen, less what the finder has since become quicker. 30 minutes of film then fill the
+# six hours. Film that does not fit is refused as too long, so 32, the longest that may
+# be ordered, is refused when it must be shrunk.
 _SHRINK_SECONDS = 12
 # A head encoded anew carries its parameter sets under this id, apart from a camera's.
 _HEAD_SETS = 7
