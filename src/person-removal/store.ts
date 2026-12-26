@@ -2,6 +2,8 @@ import { clock } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { requestOfferSweep } from "../core/offers";
 import { InputError } from "../errors";
+import { isKeptAway } from "../people/removed";
+import { isSnowflake } from "../protocol";
 import { sessionStatus } from "../session-state";
 import { afterAnswer } from "../team/answer-effects";
 import { forgetHandoversOf } from "../team/captain/handover";
@@ -67,6 +69,8 @@ function refuse(
   person: Person,
   search: StoreSearch,
   now: number,
+  /** A sharpening that waits is sent before the change, so a look does not count it. */
+  saved = true,
 ) {
   if (tables.has("roster_slots")) {
     const on = sql
@@ -95,7 +99,7 @@ function refuse(
       throw new InputError(
         "Their skates are with the sharpener. Finish or cancel that pair first.",
       );
-  if (tables.has("equipment_jobs"))
+  if (saved && tables.has("equipment_jobs"))
     for (const { hits } of search.rows("equipment_jobs"))
       if (hits.some((hit) => hit.what === "id"))
         throw new InputError(
@@ -397,6 +401,83 @@ function clearKeys(storage: Core["storage"], search: StoreSearch) {
   }
 }
 
+/** Everything of theirs that the list says goes. Their answers and places are given up before this. */
+function wipe(
+  storage: Core["storage"],
+  person: Person,
+  tables: Set<string>,
+  search: StoreSearch,
+) {
+  const { sql } = storage;
+  const ids = JSON.stringify(person.ids);
+  const places = Object.entries(PLACES).filter(([table]) => tables.has(table));
+  for (const [table, { via }] of places)
+    for (const condition of Object.values(via ?? {}))
+      sql.exec(`DELETE FROM "${table}" WHERE ${condition}`, ids);
+  // Its triggers write answers, so it goes before them.
+  if (tables.has("time_away"))
+    sql.exec(`DELETE FROM time_away WHERE person_id ${THEIRS}`, ids);
+  if (tables.has("ca_alerts")) clearAlerts(sql, search);
+  if (tables.has("pictures")) sql.exec("DELETE FROM pictures");
+  const refs = new Map<string, string>();
+  for (const [table, place] of [
+    ...places.filter(([table]) => !LAST.includes(table)),
+    ...places.filter(([table]) => LAST.includes(table)).reverse(),
+  ])
+    clear(sql, search, person, table, place, refs);
+  clearKeys(storage, search);
+}
+
+/** Why a press would be refused now, as the look says it. Nothing is written. */
+export function refusalOf(
+  storage: Core["storage"],
+  id: string,
+  now: number,
+): string | null {
+  const { sql } = storage;
+  const person = personOf(sql, id);
+  if (!person) return null;
+  try {
+    const search = searchStore(storage, person);
+    refuse(sql, tablesOf(sql), person, search, now, false);
+    return null;
+  } catch (error) {
+    if (error instanceof InputError) return error.message;
+    throw error;
+  }
+}
+
+/**
+ * The second proof: whatever found its way back is cleared again and the search runs again. Names nothing but
+ * the place that still holds something. Whoever has joined again keeps what is theirs since.
+ */
+export function clearAgain(
+  storage: Core["storage"],
+  ids: readonly string[],
+): string | undefined {
+  const { sql } = storage;
+  return storage.transactionSync(() => {
+    const gone = ids.filter((id) => !isSnowflake(id) || isKeptAway(sql, id));
+    if (!gone.length) return;
+    const person: Person = {
+      people: gone.filter((id) => !isSnowflake(id)),
+      accounts: gone.filter(isSnowflake),
+      ids: gone,
+      names: [],
+      userNames: [],
+      phones: [],
+    };
+    sql.exec("PRAGMA defer_foreign_keys=ON");
+    const search = searchStore(storage, person);
+    wipe(storage, person, tablesOf(sql), search);
+    const { left } = proofOf(storage, person, {
+      except: ["person_removals"],
+      search,
+    });
+    return left[0] && (left[0].table || "the stored keys");
+  });
+}
+
 /**
  * Takes one person out of this server's store, in one change: whatever fails, everything stands as before.
  * The steps outside of it (other objects, files, Discord) begin after it, with the ids kept in `person_removals`.
@@ -438,7 +519,6 @@ export function removePerson(
     // Rows go in the order of the list, so what hangs on them is compared at the end.
     sql.exec("PRAGMA defer_foreign_keys=ON");
     const people = JSON.stringify(person.people);
-    const ids = JSON.stringify(person.ids);
     if (tables.has("team_players")) {
       const teams = sql
         .exec<{ id: string }>(
@@ -467,24 +547,7 @@ export function removePerson(
     // The blocks against them hang on their profile.
     keepAway(sql, person.ids);
 
-    const places = Object.entries(PLACES).filter(([table]) =>
-      tables.has(table),
-    );
-    for (const [table, { via }] of places)
-      for (const condition of Object.values(via ?? {}))
-        sql.exec(`DELETE FROM "${table}" WHERE ${condition}`, ids);
-    // Its triggers write answers, so it goes before them.
-    if (tables.has("time_away"))
-      sql.exec(`DELETE FROM time_away WHERE person_id ${THEIRS}`, ids);
-    if (tables.has("ca_alerts")) clearAlerts(sql, search);
-    if (tables.has("pictures")) sql.exec("DELETE FROM pictures");
-    const refs = new Map<string, string>();
-    for (const [table, place] of [
-      ...places.filter(([table]) => !LAST.includes(table)),
-      ...places.filter(([table]) => LAST.includes(table)).reverse(),
-    ])
-      clear(sql, search, person, table, place, refs);
-    clearKeys(storage, search);
+    wipe(storage, person, tables, search);
     if (tables.has("sharpen_offers")) requestOfferSweep(storage);
     // Every message is compared with what it would say now; one that is the same is not sent.
     if (tables.has("posts"))
@@ -510,7 +573,7 @@ export function removePerson(
       operatorId,
       now,
       records,
-      ids,
+      JSON.stringify(person.ids),
     );
     return { removed: true, id: removal, records, texts };
   });
