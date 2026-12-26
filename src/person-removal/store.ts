@@ -60,6 +60,13 @@ const DISTINCT = new Set([
 ]);
 const LAST = ["profiles", "people"];
 
+/** The rows that point at a row that is not there. */
+const brokenLinks = (sql: Sql) =>
+  sql
+    .exec<{ table: string }>("PRAGMA foreign_key_check")
+    .toArray()
+    .map((row) => ({ table: row.table, link: JSON.stringify(row) }));
+
 /** Why this person cannot go now. Nothing is written. */
 function refuse(
   sql: Sql,
@@ -435,6 +442,8 @@ export function removePerson(
     const search = searchStore(storage, person);
     refuse(sql, tables, person, search, now);
 
+    // One that was broken before is not of this change.
+    const broken = new Set(brokenLinks(sql).map(({ link }) => link));
     // Rows go in the order of the list, so what hangs on them is compared at the end.
     sql.exec("PRAGMA defer_foreign_keys=ON");
     const people = JSON.stringify(person.people);
@@ -494,14 +503,11 @@ export function removePerson(
       except: ["person_removals"],
       search,
     });
-    const [loose] = sql
-      .exec<{ table: string }>("PRAGMA foreign_key_check")
-      .toArray();
-    if (left[0])
-      if (left[0] || loose)
-        throw new InputError(
-          `Nothing was removed. Something is left in ${left[0] ? left[0].table || "the stored keys" : loose?.table}.`,
-        );
+    const loose = brokenLinks(sql).find(({ link }) => !broken.has(link));
+    if (left[0] || loose)
+      throw new InputError(
+        `Nothing was removed. Something is left in ${left[0] ? left[0].table || "the stored keys" : loose?.table}.`,
+      );
     const removal = crypto.randomUUID();
     const records = look.counts.reduce((sum, { count }) => sum + count, 0);
     sql.exec(

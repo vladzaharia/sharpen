@@ -360,6 +360,29 @@ it("takes everything back when something is left, and says where", async () => {
   });
 });
 
+it("stops for a row that points at one that went, and not for one that pointed at nobody before", async () => {
+  await store((storage) => {
+    club(storage);
+    const { sql } = storage;
+    sql.exec(
+      "INSERT INTO join_requests (id,person_id,team_id,asked_at,state,version) VALUES ('j','them','blue',1,'asked',1)",
+    );
+    sql.exec("CREATE TABLE later (id INTEGER PRIMARY KEY, request TEXT)");
+    sql.exec("INSERT INTO later VALUES (1,'long gone'),(2,'j')");
+    // Rows that are there when a link is made are not looked at: the first one points at nobody.
+    sql.exec(
+      "ALTER TABLE later ADD COLUMN link TEXT AS (request) REFERENCES join_requests(id)",
+    );
+    const before = everything(storage);
+    expect(() => remove(storage)).toThrow(
+      "Nothing was removed. Something is left in later.",
+    );
+    expect(everything(storage)).toEqual(before);
+    sql.exec("DELETE FROM later WHERE id=2");
+    expect(remove(storage)).toMatchObject({ removed: true });
+  });
+});
+
 it("rewrites the receipts of others by whole names and drops their own", async () => {
   await store((storage) => {
     club(storage);
