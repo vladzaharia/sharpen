@@ -19,7 +19,7 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
-from itertools import accumulate, groupby, pairwise
+from itertools import accumulate, groupby, pairwise, product
 from typing import NamedTuple
 
 import numpy as np
@@ -59,8 +59,11 @@ _OLD = 0.6  # Six such readings are as sure as the number a path of an old repla
 _EACH = 1.0  # What a further reading in the same look counts.
 _SLIP = 0.08  # A whole look at somebody that shows another one, however sure the reader.
 _LISTED = 0.8  # So many sure readings bring a number onto the list of this film.
-_ALIKE = {frozenset(p) for p in "08 17 27 38 39 49 56 58 59 68 89 69 35 23 14 47".split()}
+_PAIRS = "08 17 27 38 39 49 56 58 59 68 89 69 35 23 14 47"  # Digits a reader confuses.
+_ALIKE = {frozenset(p) for p in _PAIRS.split()}
 _SECOND = 0.995  # A look this sure of another number is somebody else.
+# The surest one stay in view may be of a number, and the number where only one stay shows it.
+_LOOK, _ONE = 0.92, 0.89
 _BESIDE = 15.0  # Feet: who comes so near may have taken over a path unseen.
 _BREAK = 0.65  # Seconds without a look.
 _CLOSE = RATE  # Moments around a change of hands in which nobody is judged.
@@ -194,6 +197,31 @@ def _parted(look: list[Read]) -> list[Burst]:
 
 def bursts(reads: Iterable[Read]) -> list[Burst]:
     return [b for look in _looks_at(reads) for b in _parted(look)]
+
+
+def _shown(
+    reads: Iterable[Read], number: int, least: float = 0.0
+) -> list[tuple[list[Read], float]]:
+    """For each stay in view that shows this number: its readings of it, and how sure it is.
+
+    A stay shows one back turned one way, on one path or several, so its readings
+    are not separate evidence: together they never pass _LOOK.
+    """
+    out = []
+    for stay in _looks_at(reads):
+        some = [(b, said_of(b.reads, number)) for b in _parted(stay)]
+        some = [(b, v) for b, v in some if v > 0 and v >= least]
+        at = [r for b, _ in some for r in b.reads if r[1] == number]
+        if at:
+            out.append((at, min(_LOOK, max(v for _, v in some))))
+    return out
+
+
+def _most(shown: list[tuple[list[Read], float]]) -> float:
+    """The surest a number may be said, by the stays that show it. A look may be wholly
+    somebody else's, all its readings alike: one, with whatever glances, never judges."""
+    surely = sum(any(v >= 0.5 for _, _, v in at) for at, _ in shown)
+    return 1.0 if surely > 1 else _ONE
 
 
 def _taken(wrong: int, true: int) -> float:
@@ -435,8 +463,9 @@ def _changes(walks: list[Walk], meetings: list[Meeting]) -> tuple[list[Change], 
     return changes, more
 
 
-def _pieces(walks: list[Walk], meetings: Iterable[Meeting]) -> list[Piece]:
-    """Paths parted where two of them met: only there may they have traded skaters."""
+def _pieces(walks: list[Walk], meetings: Iterable[Meeting], film: Film) -> list[Piece]:
+    """Paths parted where two of them met: only there may they have traded skaters.
+    And at every break of the film: who is after one is known from what is read after it."""
     index = {w.id: k for k, w in enumerate(walks)}
     at: dict[int, list[int]] = defaultdict(list)
     for met in meetings:
@@ -445,8 +474,13 @@ def _pieces(walks: list[Walk], meetings: Iterable[Meeting]) -> list[Piece]:
                 at[index[path]].append((met.first + met.last) // 2)
     pieces = []
     for k, w in enumerate(walks):
-        for low, high in _steady(w):
-            cuts, end = [w.on + low], w.on + high
+        for (low, high), (first, last) in product(
+            _steady(w), zip(film.first, film.last, strict=True)
+        ):
+            start, end = max(w.on + low, first), min(w.on + high, last + 1)
+            if start >= end:
+                continue
+            cuts = [start]
             for m in sorted(at[k]):
                 if m - cuts[-1] >= 6 and end - m >= 6:
                     cuts.append(m)
@@ -996,16 +1030,16 @@ class _Drawn:
 
     def proof(self) -> tuple[NDArray[np.int64], Floats, float]:
         """The moments of this number's readings, how sure the look of each is, and all together."""
-        looks = [b for p in self.some for b in bursts(p.reads)]
-        said = [(b, said_of(b.reads, self.number or 0)) for b in looks]
-        at = [(r[0], v) for b, v in said for r in b.reads if r[1] == self.number and v > 0]
+        looks = _shown([r for p in self.some for r in p.reads], self.number or 0)
+        whole = min(together([v for _, v in looks]), _most(looks))
+        at = [(r[0], v) for some, v in looks for r in some]
         if any(v >= 0.5 for _, v in at):
             at = [(m, v) for m, v in at if v >= 0.5]
         at.sort()
         return (
             np.array([m for m, _ in at]),
             np.array([v for _, v in at]),
-            together([v for _, v in said]),
+            whole,
         )
 
     def sure(self) -> list[int]:
@@ -1107,8 +1141,8 @@ def _names(
             side = None  # A guess is not a side.
         if number is not None:
             on, off = pieces[chains[k][0]].on, pieces[chains[k][-1]].off
-            read = [said_of(b.reads, number) for p in chains[k] for b in bursts(pieces[p].reads)]
-            if not enough(read) or not _free(busy, (side, number), on, off):
+            read = _shown([r for p in chains[k] for r in pieces[p].reads], number)
+            if not enough(v for _, v in read) or not _free(busy, (side, number), on, off):
                 number = None
             else:
                 busy[number].append((side, on, off))
@@ -1174,7 +1208,7 @@ def solve(
     film = Film(end, breaks)
     row, doors = _roster(walks), Doors(walks, film, length, width)
     changes, unseen = _changes(walks, meetings := list(meetings))
-    pieces = _pieces(walks, [*meetings, *unseen])
+    pieces = _pieces(walks, [*meetings, *unseen], film)
     net = _Net(walks, pieces, row, doors, film, seed)
     chains, who, same = net.solve()
     chains = [part for c in chains for part in _whole(c, pieces, length, width)]
@@ -1192,7 +1226,7 @@ def solve(
             continue  # Somebody standing at the boards, or a flicker.
         some, c = _trim(some, c, doors, side)
         if number is not None and not enough(
-            [said_of(b.reads, number) for p in some for b in bursts(p.reads)]
+            v for _, v in _shown([r for p in some for r in p.reads], number)
         ):
             number = None
         chance = [float(same[k] if number is None else who[k, me]) for k in c]
@@ -1300,16 +1334,24 @@ def meetings(looks: list[Look], alive: Collection[int]) -> list[Meeting]:
 
 
 def breaks(looks: list[Look]) -> list[tuple[int, int]]:
-    """Where the film breaks off: no look for a while, or nobody in it goes on."""
+    """Where the film breaks off: no look for a while, or few of those in it go on."""
     out = []
-    some = [
-        (at, {s[0] for s in spots if s[0] is not None}) for at, spots in looks if spots is not None
-    ]
-    for (a, before), (b, after) in pairwise(some):
-        gone = min(len(before), len(after)) >= 4 and not before & after
-        if b - a > _BREAK or gone:
-            first = math.floor(b * RATE + 0.5)
-            out.append((min(first - 1, math.floor(a * RATE + 0.5)), first))
+    last: float | None = None  # The last look.
+    seen, there = 0.0, set[int]()  # The last one with anybody in it, and who.
+    for at, spots in looks:
+        if spots is None:
+            continue
+        ids = {s[0] for s in spots if s[0] is not None}
+        # Compared across empty looks: a cut may lie among them.
+        few = max(len(there), len(ids)) >= 4
+        few = few and 2 * len(there & ids) < min(len(there), len(ids))
+        if last is not None and (few or at - last > _BREAK):
+            first = math.floor(at * RATE + 0.5)
+            out.append((min(first - 1, math.floor((seen if few else last) * RATE + 0.5)), first))
+            there = set()
+        last = at
+        if ids:
+            seen, there = at, ids
     return out
 
 
@@ -1344,20 +1386,33 @@ def _rows(
     for shift, number in zip(shifts, numbers, strict=True):
         if number is None:
             continue
+        # A stay is one look, however many paths it runs over.
+        read = [
+            r
+            for path, first, last in shift["parts"]
+            for r in _moments(reads.get(path, ()))
+            if first <= r[0] <= last
+        ]
+        wears = {number} | {b.number for b in bursts(read) if b.sure >= _SECOND}
+        stays = [
+            (wear, some, sure)
+            for wear in sorted(wears)
+            for some, sure in _shown(read, wear, 0.0 if wear == number else _SECOND)
+        ]
+        heard = sorted((r[0], k) for k, (_, some, _) in enumerate(stays) for r in some)
+        most = {wear: _most(_shown(read, wear)) for wear in wears}
         for path, first, last in shift["parts"]:
-            some = [r for r in _moments(reads.get(path, ())) if first <= r[0] <= last]
             color = colors[path].most_common(1)[0][0] if colors[path] else None
             row: list[NumberRow] = []  # The stretch that is still growing.
-            for b in bursts(some):
-                other = b.number != number and b.sure >= _SECOND
-                wear = b.number if other else number
-                at = [m for m, n, _ in b.reads if n == wear]
-                sure = said_of(b.reads, wear)
-                if not at or sure <= 0:
-                    continue
+            here = (h for h in heard if first <= h[0] <= last)
+            for k, run in groupby(here, key=lambda h: h[1]):
+                at = [m for m, _ in run]
+                wear, some, sure = stays[k]
+                # A stay that lies in several rows leaves each its share of the doubt.
+                sure = min(most[wear], 1 - (1 - sure) ** (len(at) / len(some)))
                 if row and row[0].number == wear:
                     r = row[0]
-                    sure = together([r.sure / 100, sure])
+                    sure = min(most[wear], together([r.sure / 100, sure]))
                     row = [r._replace(last=at[-1], reads=r.reads + len(at), sure=_percent(sure))]
                     continue
                 start = at[0]

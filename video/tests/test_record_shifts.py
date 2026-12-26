@@ -41,8 +41,11 @@ class Drawn:
                 x, y = ([round(p[k] * 10) for p in some] for k in (0, 1))
                 places[n].append(
                     {
-                        **{"id": id, "from": a - n * MINUTE, "how": "s" * len(some)},
-                        **{"x": record_made_up.steps(x), "y": record_made_up.steps(y)},
+                        "id": id,
+                        "from": a - n * MINUTE,
+                        "how": "s" * len(some),
+                        "x": record_made_up.steps(x),
+                        "y": record_made_up.steps(y),
                         "off": [15] * len(some),
                     }
                 )
@@ -162,9 +165,9 @@ class ShiftsTest(unittest.TestCase):
         said = carry(None, made, rows)
         for at in (3, 8, 11.5, 15, 20.3, 25, 30.9):
             self.assertEqual(said.of(1, at).number, 17)
-        # Farther from the reading, over two breaks, it is less sure.
-        self.assertGreater(said.of(1, 25).sure, said.of(1, 3).sure)
-        self.assertLess(said.of(1, 25).sure, 100)
+        # Farther from the reading, over two breaks, it is no surer, and one look never judges.
+        self.assertGreaterEqual(said.of(1, 25).sure, said.of(1, 3).sure)
+        self.assertEqual(said.of(1, 25).sure, HIM - 1)
         self.assert_hard_rules(drawn, made, rows)
 
     def test_two_who_trade_their_paths_get_their_own_shift(self):
@@ -334,18 +337,103 @@ class ShiftsTest(unittest.TestCase):
                 self.assertLess(said.at(path, m / 10).sure or 0, HIM)
 
     def test_a_break_in_the_film_ends_every_shift(self):
-        """Ten skate on after two seconds without a picture, and nobody reads a number again."""
+        """Ten skate on after a cut, and nobody reads a number again."""
+        for gap, broken, kept in (
+            (20, (200, 220), False),  # Two seconds without a look.
+            (20, (0, 0), False),  # Looks with nobody in them.
+            (0, (0, 0), True),  # At once, and one path goes on over the cut.
+        ):
+            with self.subTest(gap=gap, broken=broken):
+                drawn, after = Drawn(), []
+                for k in range(10):
+                    y, side = 10 + 7 * k, "ab"[k % 2]
+                    there, on = line((40, y), (100, y), 200), line((101, y), (160, y), 200)
+                    read = [(range(50, 90, 4), 11 + k)]
+                    if kept and not k:
+                        drawn.path(1, side, 0, there + on, read)
+                        after.append(1)
+                    else:
+                        drawn.path(k + 1, side, 0, there, read)
+                        drawn.path(k + 11, side, 200 + gap, on)
+                        after.append(k + 11)
+                made, rows = drawn.solve(broken=broken)
+                said = carry(None, made, rows)
+                self.assertEqual([s for s in made if s["on"] < 200 + gap <= s["off"]], [])
+                self.assertEqual({said.at(k, 30).number for k in after}, {None})
+                self.assertEqual({said.at(k, 15).number for k in range(1, 11)}, set(range(11, 21)))
+
+    def test_a_break_is_a_while_without_a_look_or_few_who_go_on(self):
+        five = range(1, 6)
+        for looks, broken in (
+            ([(0, five), (0.6, five)], []),
+            ([(0, five), (0.7, five)], [(0, 7)]),
+            ([(0, five), (0.2, [1, 2, 3, 8, 9])], []),
+            ([(0, five), (0.2, [1, 6, 7, 8, 9])], [(0, 2)]),
+            ([(0, five), (0.2, []), (0.4, range(6, 11))], [(0, 4)]),
+            ([(0, five), (0.4, []), (0.8, five)], []),
+        ):
+            with self.subTest(looks=looks):
+                made = [(at, [[k, 0, 0, 1, 1] for k in ids]) for at, ids in looks]
+                self.assertEqual(solver.breaks(made), broken)
+
+    def test_one_look_alone_never_judges(self):
+        """All the readings of one look may be wrong alike, however many they are."""
+        way = line((60, 0), (150, 60), 250)
+        for reads in (
+            [(range(100, 101), 17, 0.99)],
+            [(range(100, 103, 2), 17, 0.99)],  # One picture.
+            [(range(100, 121, 3), 17, 0.99)],
+            # A glance later does not make a second look of one.
+            [(range(50, 57, 3), 17, 0.99), (range(150, 151), 17, 0.3)],
+            # Nor does a stray reading in a look that shows another number.
+            [
+                (range(50, 71, 3), 17, 0.99),
+                (range(150, 157, 3), 71, 0.7),
+                (range(159, 160), 17, 0.6),
+            ],
+        ):
+            with self.subTest(reads):
+                drawn = Drawn()
+                drawn.path(1, "a", 0, way, reads)
+                made, rows = drawn.solve()
+                said = carry(None, made, rows)
+                self.assertEqual(said.whole(1), 17)
+                self.assertLess(max(said.at(1, m / 10).sure for m in range(250)), HIM)
+                self.assertLess(max(r.sure for r in rows), HIM)
+        # Two looks do, and the longer one is still only one of them.
         drawn = Drawn()
-        for k in range(10):
-            y, side = 10 + 7 * k, "ab"[k % 2]
-            there, on = line((40, y), (100, y), 200), line((104, y), (160, y), 200)
-            drawn.path(k + 1, side, 0, there, [(range(50, 90, 4), 11 + k)])
-            drawn.path(k + 11, side, 220, on)
-        made, rows = drawn.solve(broken=(200, 220))
-        said = carry(None, made, rows)
-        self.assertEqual([s for s in made if s["on"] < 210 <= s["off"]], [])
-        self.assertEqual({said.at(k, 30).number for k in range(11, 21)}, {None})
-        self.assertEqual({said.at(k, 15).number for k in range(1, 11)}, set(range(11, 21)))
+        drawn.path(1, "a", 0, way, [(range(50, 71, 3), 17, 0.99), (range(150, 151), 17, 0.6)])
+        made, rows = drawn.solve()
+        self.assertIn(carry(None, made, rows).at(1, 6).sure, range(HIM, 99))
+
+    def test_a_look_split_by_a_break_of_its_path_counts_once(self):
+        way = line((60, 0), (150, 60), 200)
+        for split in (False, True):
+            with self.subTest(split=split):
+                drawn = Drawn()
+                if split:
+                    drawn.path(1, "a", 0, way[:101], [(range(100, 101), 17, 0.7)])
+                    drawn.path(2, "a", 101, way[101:], [(range(102, 103), 17, 0.7)])
+                else:
+                    drawn.path(1, "a", 0, way, [(range(100, 103, 2), 17, 0.7)])
+                # Seen well elsewhere, so the number is known on this side.
+                drawn.path(3, "a", 300, way, [(range(350, 400, 2), 17)])
+                made, rows = drawn.solve()
+                self.assertEqual(len(made), 2)
+                self.assertIsNone(carry(None, made, rows).whole(1))
+
+    def test_a_reading_beyond_a_weak_join_says_less(self):
+        def piece(on, a, b, reads):
+            x, y = np.linspace(a, b, 60), np.full(60, 20.0)
+            return solver.Piece(0, on, on + 59, x, y, "s" * 60, [(m, 17, 0.99) for m in reads])
+
+        some = [piece(0, 60, 90, [10, 55]), piece(60, 91, 120, [100])]
+        sure = []
+        for held in (0.995, 0.3):
+            one = solver._Drawn("a", 17, some, [0.6, 0.6], [1.0, held])
+            one.draw(LENGTH, WIDTH)
+            sure.append(one.sure()[57])
+        self.assertGreater(sure[0], sure[1])
 
     def test_everybody_changing_at_once_is_a_break(self):
         at = [
@@ -373,12 +461,13 @@ class ShiftsTest(unittest.TestCase):
         drawn = Drawn()
         for k in range(8):
             y = 5 + 10 * k
-            drawn.path(k + 1, "a", 0, line((60, y), (120, y), 300), [(range(50, 250, 4), 11 + k)])
+            looks = [(range(50, 90, 4), 11 + k), (range(200, 250, 4), 11 + k)]
+            drawn.path(k + 1, "a", 0, line((60, y), (120, y), 300), looks)
         made, rows = drawn.solve()
         said = carry(None, made, rows)
         for m in range(0, 300, 10):
             sure = [said.at(k, m / 10).sure or 0 for k in range(1, 9)]
-            self.assertLessEqual(sum(v >= HIM for v in sure), 6)
+            self.assertEqual(sum(v >= HIM for v in sure), 6)
 
     def test_one_poor_reading_is_not_sure(self):
         drawn = Drawn()
