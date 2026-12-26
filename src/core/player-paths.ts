@@ -63,4 +63,6 @@ export const rallySides = [
   "credits",
   "blocked",
   "rink",
+  "subs",
+  "find-sub",
 ];

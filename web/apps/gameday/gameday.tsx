@@ -19,7 +19,6 @@ import {
 } from "@tanstack/react-router";
 import {
   type ComponentType,
-  lazy,
   type ReactNode,
   useCallback,
   useEffect,
@@ -45,12 +44,10 @@ import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
 import { HoneStyles } from "../hone/styles";
-import { teamPaint } from "../player/next/words";
 import { AnywayDialog } from "./anyway";
 import { Lineup } from "./board";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, useGameRead, useToday } from "./data";
-import { GateName } from "./day/gate";
 import { isDiscipline } from "./discipline-ops";
 import type { ScreenProps } from "./frame";
 import { GameGate } from "./game/gate";
@@ -77,6 +74,7 @@ import { RallyPage } from "./page";
 import { RallyQueues, useRallyQueues } from "./queues";
 import { RollCall } from "./roll";
 import { Settings, ToSide } from "./settings";
+import { findSubSide } from "./side-paths";
 import { defaultStep, type GameStep, isGameStep, useGameTime } from "./steps";
 import { useTeam } from "./team";
 import { WrapUp } from "./wrap-up";
@@ -174,19 +172,28 @@ function LegacyTeamView({ view }: { view: "games" | "add-player" }) {
 
 const toBlocked = (search: Search): Search => ({ ...search, side: "blocked" });
 
-/** These stand over Next: a sheet on a phone, a pane beside it on a desktop. */
-const OVER = {
-  subs: {
-    title: SUBS,
-    paint: (team: ViewProps["team"]) => teamPaint(team.color),
-    View: lazy(() => import("./views/subs")),
-  },
-  "find-sub": {
-    title: VIEW_NAMES["find-sub"] ?? "",
-    paint: () => "trouble" as const,
-    View: lazy(() => import("./views/find-sub")),
-  },
-};
+/** The old addresses of the sub list and of Find sub: printed, mailed and on phone tiles. */
+const fromSubs = ({ player, person, detail, ...search }: Search): Search => ({
+  ...search,
+  side:
+    detail === "add"
+      ? person
+        ? `subs/add/${person}`
+        : "subs/add"
+      : player
+        ? `subs/${player}`
+        : "subs",
+});
+const fromFindSub = ({
+  game,
+  kind,
+  position,
+  order,
+  ...search
+}: Search): Search => ({
+  ...search,
+  side: findSubSide(game, kind, position, order === "list"),
+});
 
 export function GameDay() {
   const { guild } = useWorkspace();
@@ -209,9 +216,7 @@ export function GameDay() {
       ) : view === "blocked" ? (
         <ToSide to={toBlocked} />
       ) : view === "subs" || view === "find-sub" ? (
-        <GateName.Provider value={OVER[view].title}>
-          <Home over={OVER[view]} />
-        </GateName.Provider>
+        <ToSide to={view === "subs" ? fromSubs : fromFindSub} />
       ) : view ? (
         <TeamView key={`${guild}:${view}`} view={view} />
       ) : (

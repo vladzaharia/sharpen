@@ -5,14 +5,15 @@ import { findWho, NO_GOALIE } from "../../../src/copy";
 import { slotTitle } from "../../../src/team/lineup-slots";
 import { useChangeMotion } from "../../brand";
 import { serverNowMs } from "../../session-clock";
+import { SideLink } from "../../shell/area";
 import { Task } from "../../shell/side";
 import { Button, Pending } from "../../ui";
-import { scopedSearch } from "../../workspace";
 import type { ScreenProps } from "./frame";
 import { gameLink } from "./game-links";
 import { goalieMissing, openGoal, placementChanges } from "./jobs";
 import { moveOp } from "./lineup-model";
 import type { Game } from "./ops";
+import { findSubSide } from "./side-paths";
 import { askingNow, askWindow, useAskClock } from "./sub-parts";
 import { useSubsRead } from "./sub-queue";
 
@@ -80,7 +81,7 @@ function GoalieChange({
 }) {
   const { data, error } = useSubsRead(game.guildId, game.teamId, game.id);
   const { now, startTime } = useAskClock(game.startsAt, game.serverClock, data);
-  const search = useSearch({ strict: false });
+  const _search = useSearch({ strict: false });
   const window = askWindow(
     startTime,
     now,
@@ -127,15 +128,9 @@ function GoalieChange({
       {window.closed ? (
         <Review game={game} />
       ) : (
-        <Link
+        <SideLink
           className="button button--primary"
-          to="/apps/gameday/team/$view"
-          params={{ view: "find-sub" }}
-          search={scopedSearch(search, game.guildId, {
-            team: game.teamId,
-            game: game.id,
-            kind: "goalie",
-          })}
+          side={findSubSide(game.id, "goalie")}
           aria-haspopup="dialog"
           onClick={(event) => {
             if (
@@ -152,7 +147,7 @@ function GoalieChange({
         >
           {live ? "View ask" : findWho("goalie", null)}{" "}
           <ArrowRight size={18} aria-hidden />
-        </Link>
+        </SideLink>
       )}
     </Decision>
   );

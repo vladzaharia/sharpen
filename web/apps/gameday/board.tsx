@@ -1,4 +1,4 @@
-import { Link, useSearch } from "@tanstack/react-router";
+import { useSearch } from "@tanstack/react-router";
 import {
   CheckCheck,
   Clock3,
@@ -18,6 +18,7 @@ import { feel } from "../../../packages/ui/src/feel";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { FIND_SUB, findWho } from "../../../src/copy";
 import { Crest, clubCrest } from "../../brand";
+import { SideLink } from "../../shell/area";
 import { DetailsPlace } from "../../shell/place";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -25,7 +26,6 @@ import { clock, plural, stamp } from "../../team/format";
 import { useTourPlan } from "../../tour/context";
 import { Button, Empty, IconButton, Pending } from "../../ui";
 import { usePageChange } from "../../use-page-search";
-import { scopedSearch } from "../../workspace";
 import { BenchPage, ChangeGame, paintOf, Queue, Ways } from "./bench";
 import { LineBench, RestBench } from "./board/bench";
 import { EmptyIce, LineIce } from "./board/ice";
@@ -42,6 +42,7 @@ import styles from "./board.css?url";
 import { timeParts } from "./day/words";
 import type { ScreenProps } from "./frame";
 import { PlayerSheet } from "./player-sheet";
+import { findSubSide } from "./side-paths";
 import { useGamePlace } from "./tactics";
 import { WaitlistPanel } from "./waitlist";
 
@@ -188,20 +189,16 @@ export function Lineup(props: ScreenProps) {
       {findWho("goalie", null)}
     </Button>
   ) : next === "skater" ? (
-    <Link
+    <SideLink
       className="button button--primary"
-      to="/apps/gameday/team/$view"
-      params={{ view: "find-sub" }}
-      search={scopedSearch(search, game.guildId, {
-        team: game.teamId,
-        game: game.id,
-        kind: "skater",
-        position:
-          open.find(({ slot }) => !slot.startsWith("G"))?.position ?? "",
-      })}
+      side={findSubSide(
+        game.id,
+        "skater",
+        open.find(({ slot }) => !slot.startsWith("G"))?.position,
+      )}
     >
       {FIND_SUB}
-    </Link>
+    </SideLink>
   ) : next === "lineups" ? (
     <Button
       variant="primary"
