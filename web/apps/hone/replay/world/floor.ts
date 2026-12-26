@@ -1,4 +1,5 @@
 import {
+  type Box3,
   BufferGeometry,
   Color,
   CylinderGeometry,
@@ -32,6 +33,7 @@ import type {
 } from "../../../../../src/team/coaching/record/form";
 import type { Camera as Lens } from "../lens";
 import {
+  CORNER,
   camPlace,
   filmView,
   framed,
@@ -39,7 +41,10 @@ import {
   type Orbit,
   ofRink,
   onIce,
+  onSheet,
   orbit,
+  project,
+  shifted,
   topView,
   toRink,
   toward,
@@ -47,8 +52,16 @@ import {
   type View,
 } from "./camera";
 import { type PlayerFigure, playerFigure, TEAL } from "./player";
-import { followed, type Scene, scene as sceneOf, sureEnough } from "./seen";
+import { netOf, reached } from "./reached";
+import {
+  type Box,
+  followed,
+  type Scene,
+  scene as sceneOf,
+  sureEnough,
+} from "./seen";
 import type { ViewProps } from "./view";
+import { keep, type Safe, whole } from "./visible";
 
 export type SpaceProps = ViewProps & {
   /** The film's own picture, to start from exactly. */
@@ -98,6 +111,8 @@ export type Env = {
   observe(element: Element, changed: () => void): () => void;
   reduced(): boolean;
   ratio(): number;
+  /** How much of the box the page covers. */
+  safe(box: HTMLElement): Safe;
 };
 
 const browser = (): Env => ({
@@ -112,13 +127,18 @@ const browser = (): Env => ({
   },
   reduced: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   ratio: () => Math.min(devicePixelRatio || 1, 2),
+  safe(box) {
+    const mark = box.querySelector<HTMLElement>(".hone-space__safe");
+    return mark
+      ? { x: box.clientWidth - mark.offsetLeft, y: mark.offsetTop }
+      : { x: 0, y: 0 };
+  },
 });
 
 const RISE = 620;
 const BACK = 420;
 /** How long the aim takes to come most of the way. */
 const CALM = 600;
-const CORNER = 28;
 /** For the finger that rests on a sweater of no known team. */
 const NO_TEAM = "Team not known";
 const clamp = (n: number, lo: number, hi: number) =>
@@ -602,6 +622,38 @@ export function lanes(
 
 type Drag = { as: "turn"; x: number; y: number } | { as: "player"; id: number };
 
+/** Where a picture is looked at for the hall: under and beside the play, and
+ * over it. */
+const UNDER: XY[] = [
+  [0, 1],
+  [0.5, 1],
+  [1, 1],
+  [0, 0.7],
+  [1, 0.7],
+];
+const OVER: XY[] = [
+  [0, 0.02],
+  [0.5, 0.02],
+  [1, 0.02],
+];
+
+/** Ways to bring a view nearer and aside, the smallest change first. */
+const NEARER = Array.from({ length: 11 }, (_, z) => z / 10)
+  .flatMap((z) =>
+    Array.from({ length: 17 * 17 }, (_, i) => ({
+      k: 1 + z,
+      dx: ((i % 17) - 8) / 20,
+      dy: (Math.floor(i / 17) - 8) / 20,
+    })),
+  )
+  .sort(
+    (a, b) =>
+      a.k +
+      Math.abs(a.dx) +
+      Math.abs(a.dy) -
+      (b.k + Math.abs(b.dx) + Math.abs(b.dy)),
+  );
+
 export function open3d(
   box: HTMLElement,
   canvas: HTMLCanvasElement,
@@ -637,6 +689,7 @@ export function open3d(
   const listening = new AbortController();
   const fingers = new Map<number, { x: number; y: number }>();
   let size = { w: 1, h: 1 };
+  let safe: Safe = { x: 0, y: 0 };
   let turned: Orbit = { ...HOME };
   let lie = first.high ? 1 : 0;
   let rising: { from: number; start: number | null } | null = null;
@@ -650,35 +703,185 @@ export function open3d(
     if (!gone && !queued) queued = env.frame(draw);
   };
 
-  // The players as the record has them, never as moved: the view turns about
-  // these and aims at these, so nothing walks away under a finger.
+  // The view turns about a player as the record has him, never as moved, so
+  // nothing walks away under a finger.
   const recorded = (id: number) => placeAt(props.record, id, props.now)?.at;
-  // The top of the boards, every few feet of them.
-  const rim = edge(rink.length, rink.width).flatMap((a, i, all) => {
-    const b = all[(i + 1) % all.length] as XY;
-    const steps = Math.max(1, Math.ceil(distance(a, b) / 3));
-    return Array.from({ length: steps }, (_, step) => {
-      const t = step / steps;
-      return ofRink(
-        [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
-        rink,
-        4,
-      );
-    });
-  });
-  // Aimed at the same people as the view from above follows.
+  // The same people as the view from above holds.
   function wanted(found: Scene, aspect: number): View {
-    const spots = followed(found.skaters).map((one) =>
-      ofRink([one.x, rink.width - one.y], rink),
-    );
+    const spots = [
+      ...followed(found.skaters).map((one): XY => [one.x, one.y]),
+      ...reached(found),
+    ].map(([x, y]) => ofRink([x, rink.width - y], rink));
     if (!spots.length)
       spots.push(ofRink([rink.length / 2, rink.width / 2], rink));
-    return framed(camPlace(props.head), spots, rim, aspect);
+    const view = framed(camPlace(props.head), spots, rink, aspect);
+    const { out, held } = clear(view, aspect, spots, found);
+    if (held) return phone() ? indoors(out, aspect, spots, found) : out;
+    // Someone a line goes to cannot be brought in: the whole rink is shown.
+    const corners = [0, rink.length].flatMap((x) =>
+      [0, rink.width].map((y) => ofRink([x, y], rink)),
+    );
+    return clear(
+      framed(camPlace(props.head), corners, rink, aspect),
+      aspect,
+      [...spots, ...corners],
+      found,
+    ).out;
+  }
+
+  /** Which of these places of the picture, in what the page lets be seen,
+   * are ice or boards and not the hall. Across by down, each from 0 to 1. */
+  function surfaceAt(view: View, aspect: number, places: XY[]) {
+    const half = Math.tan((view.fov * Math.PI) / 360);
+    const low = (size.h - safe.y) / size.h;
+    return places.filter(([x, y]) => {
+      const u = (x * 2 - 1) * half * aspect;
+      const v = (1 - y * low * 2) * half;
+      const way = [0, 1, 2].map(
+        (i) =>
+          (view.right[i] ?? 0) * u +
+          (view.up[i] ?? 0) * v -
+          (view.back[i] ?? 0),
+      ) as V3;
+      return onSheet(view.pos, way, rink);
+    });
+  }
+
+  /** A view that shows the hall beside or under the play is turned and brought
+   * nearer, as little as does it, with everybody still held. If it can, it
+   * shows no more hall over the play than before. As it was if none can. */
+  function indoors(view: View, aspect: number, spots: V3[], found: Scene) {
+    const floored = (v: View) =>
+      surfaceAt(v, aspect, UNDER).length === UNDER.length;
+    if (floored(view)) return view;
+    const over = surfaceAt(view, aspect, OVER);
+    for (const top of [over, []]) {
+      let left = 24;
+      const good = (v: View) =>
+        floored(v) && surfaceAt(v, aspect, top).length === top.length;
+      for (const by of NEARER) {
+        const next = shifted(view, aspect, by);
+        if (!good(next)) continue;
+        const { out, held } = clear(next, aspect, spots, found);
+        if (held && good(out)) return out;
+        if (!--left) break;
+      }
+    }
+    return view;
+  }
+
+  /** How many pixels a foot takes at this depth. */
+  const foot = (depth: number, fov: number) =>
+    size.h / (2 * depth * Math.tan((fov * Math.PI) / 360));
+  const phone = () => size.w < 700;
+
+  /** The framed view, moved and if need be opened until every sweater, and
+   * the net a distance is to, are wholly in what the page lets be seen.
+   * Somebody else the edge would cut in half is brought in too, if that costs
+   * little. */
+  function clear(view: View, aspect: number, spots: V3[], found: Scene) {
+    const last = props.moved.at(-1);
+    const net =
+      last && found.tags.some((tag) => tag.net)
+        ? netOf(rink.goals, last.at)
+        : undefined;
+    let out = view;
+    let all = true;
+    const linked = new Set(found.lanes.map((lane) => lane.to));
+    for (let pass = 0; pass <= 4; pass++) {
+      const around = (places: V3[]): Box | undefined => {
+        const at = places.flatMap((place) => {
+          const p = project(out, aspect, place);
+          return p ? [[p[0] * size.w, p[1] * size.h] as const] : [];
+        });
+        if (!at.length) return;
+        const xs = at.map((p) => p[0]);
+        const ys = at.map((p) => p[1]);
+        const [x, y] = [Math.min(...xs), Math.min(...ys)];
+        return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+      };
+      // `wide`: a goalie, or somebody at the end of a line, is given the room
+      // the largest drawing of him takes.
+      const sweater = (p: V3, wide = false) => {
+        const depth = Math.hypot(...p.map((n, i) => n - (out.pos[i] ?? 0)));
+        const k = clamp(
+          (phone() ? 34 : 40) / (foot(depth, out.fov) * 4.8),
+          1,
+          wide && phone() ? 3 : 2,
+        );
+        const half = (wide ? 3 : 2.4) * k;
+        return around(
+          [-half, half].flatMap((side) =>
+            [wide ? 0 : 0.6, (wide ? 5.2 : 4.5) * k].map(
+              (up): V3 => [
+                p[0] + out.right[0] * side,
+                up,
+                p[2] + out.right[2] * side,
+              ],
+            ),
+          ),
+        );
+      };
+      const boxes = spots.map((spot) => sweater(spot));
+      if (net)
+        boxes.push(
+          around(
+            [-4, 4].flatMap((dx) =>
+              [-3, 3].flatMap((dy) =>
+                [0, 4].map((up) =>
+                  ofRink([net[0] + dx, net[1] + dy], rink, up),
+                ),
+              ),
+            ),
+          ),
+        );
+      const onScreen = (box: Box) =>
+        box.x < size.w - safe.x &&
+        box.x + box.w > 0 &&
+        box.y < size.h &&
+        box.y + box.h > 0;
+      const drawn = (one: Scene["skaters"][number], wide?: boolean) =>
+        sweater(ofRink([one.x, rink.width - one.y], rink), wide);
+      // A goalie in the picture at all is wholly in it, as is who a line goes
+      // to.
+      const must = found.skaters.flatMap((one) => {
+        const goalie = one.look.kind === "goalie";
+        if (!goalie && !linked.has(one.id)) return [];
+        const box = drawn(one, true);
+        return box && (!goalie || onScreen(box)) ? [box] : [];
+      });
+      const held = [...boxes.filter((box): box is Box => !!box), ...must];
+      const halved = found.skaters
+        .map((one) => drawn(one))
+        .filter(
+          (box): box is Box =>
+            !!box && !whole(box, size, safe) && onScreen(box),
+        );
+      // A pixel over is not out.
+      all = held.every((box) =>
+        whole(
+          { x: box.x + 1, y: box.y + 1, w: box.w - 2, h: box.h - 2 },
+          size,
+          safe,
+        ),
+      );
+      if (pass === 4) break;
+      let by = keep([...held, ...halved], size, safe);
+      if (by.k < 0.85) by = keep(held, size, safe);
+      if (by.k === 1 && Math.abs(by.dx) < 1 && Math.abs(by.dy) < 1) break;
+      out = shifted(out, aspect, {
+        k: by.k,
+        dx: by.dx / size.w,
+        dy: by.dy / size.h,
+      });
+    }
+    return { out, held: all };
   }
 
   let goal: View | null = null;
   let held: View | null = null;
   let aimedAt = Number.NaN;
+  let aimedFor: SpaceProps["moved"] | null = null;
   let clock: number | null = null;
   // From the film's own picture to the framed one.
   let lifting: { from: View; start: number | null } | null = null;
@@ -692,9 +895,12 @@ export function open3d(
     const due =
       props.now !== aimedAt &&
       (!calm || !props.playing || Math.abs(props.now - aimedAt) >= 1);
-    if (!goal || resized || due) {
+    // After a move it widens, once the finger has let go.
+    const widened = props.moved !== aimedFor && drag?.as !== "player";
+    if (!goal || resized || due || widened) {
       goal = wanted(found, aspect);
       aimedAt = props.now;
+      aimedFor = props.moved;
       fitted = aspect;
     }
     const dt = clock === null ? 16 : clamp(at - clock, 16, 100);
@@ -715,7 +921,12 @@ export function open3d(
           next.back[0] - goal.back[0],
           next.back[1] - goal.back[1],
           next.back[2] - goal.back[2],
-        ) < 0.002;
+        ) < 0.002 &&
+        Math.hypot(
+          next.pos[0] - goal.pos[0],
+          next.pos[1] - goal.pos[1],
+          next.pos[2] - goal.pos[2],
+        ) < 0.2;
       held = near ? goal : next;
     }
     return held;
@@ -752,19 +963,44 @@ export function open3d(
     return orbit(from, ofRink(pivot, rink, 2), turned);
   };
 
-  // Lying, a sweater grows until its number reads from the whole rink's height.
-  function grown() {
-    const view = top();
-    const perFoot =
-      size.h / (2 * view.pos[1] * Math.tan((view.fov * Math.PI) / 360));
-    // Pixels wide; a sweater is about 4.8 ft across.
-    const across = size.w < 700 ? 24 : 36;
-    return 1 + (clamp(across / (perFoot * 4.8), 1, 4) - 1) * lie;
+  // A sweater grows until its number reads: far off in the hall, and lying
+  // under the whole rink's height. It is about 4.8 ft across.
+  const grownAt = (depth: number, fov: number, across: number) =>
+    clamp(across / (foot(depth, fov) * 4.8), 1, 4);
+
+  function grow() {
+    const above = top();
+    const flat = grownAt(above.pos[1], above.fov, phone() ? 24 : 36);
+    const all = [...figures.values(), ...ghosts.values()].map((f) => {
+      const at = f.root.getWorldPosition(new Vector3());
+      const v = at.clone().project(camera);
+      return {
+        f,
+        depth: camera.position.distanceTo(at),
+        x: ((v.x + 1) / 2) * size.w,
+        y: ((1 - v.y) / 2) * size.h,
+      };
+    });
+    for (const one of all) {
+      // Standing, never so much that neighbours hide each other.
+      const want = grownAt(one.depth, camera.fov, phone() ? 34 : 40);
+      let up = Math.min(2, want);
+      // A phone far off the rink draws them larger still, where there is room.
+      if (phone() && want > up) {
+        const room = Math.min(
+          ...all
+            .filter((other) => other !== one)
+            .map((other) => Math.hypot(other.x - one.x, other.y - one.y)),
+        );
+        const across = foot(one.depth, camera.fov) * 4.8;
+        up = clamp(room / (across * 1.15), up, Math.min(3, want));
+      }
+      one.f.root.scale.setScalar(up + (flat - up) * lie);
+    }
   }
 
   function stand(found: Scene) {
     const { record, now } = props;
-    const grow = grown();
     const moving = new Map(props.moved.map((m) => [m.id, m.at]));
     places.clear();
     const figure = (map: Map<number, PlayerFigure>, id: number) => {
@@ -796,7 +1032,6 @@ export function open3d(
         moved: one.moved,
       });
       f.lie(lie);
-      f.root.scale.setScalar(grow);
     }
     const ghosted = new Set<number>();
     for (const one of found.ghosts) {
@@ -817,7 +1052,6 @@ export function open3d(
         ghost: true,
       });
       ghost.lie(lie);
-      ghost.root.scale.setScalar(grow);
     }
     for (const [map, keep] of [
       [figures, places],
@@ -861,20 +1095,31 @@ export function open3d(
   function tags(found: Scene): Tag[] {
     if (lie || rising) return [];
     const taken: [number, number, number, number][] = [];
-    const ghostPlaces = found.ghosts.map((g): XY => [g.x, rink.width - g.y]);
-    for (const p of [...places.values(), ...ghostPlaces]) {
-      const low = screen(p, 0.6);
-      const high = screen(p, 4.5);
-      if (low && high) {
-        const h = Math.max(12, low.y - high.y);
-        taken.push([low.x - h * 0.62, high.y, low.x + h * 0.62, low.y]);
-      }
+    const big = (id: number) => figures.get(id)?.root.scale.x ?? 1;
+    // Each sweater as it is drawn, so that no plate stands over one.
+    scene.updateMatrixWorld(true);
+    const corner = new Vector3();
+    for (const f of [...figures.values(), ...ghosts.values()]) {
+      f.hull.geometry.computeBoundingBox();
+      const { min, max } = f.hull.geometry.boundingBox as Box3;
+      let [l, t, r, b] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const x of [min.x, max.x])
+        for (const y of [min.y, max.y])
+          for (const z of [min.z, max.z]) {
+            corner.set(x, y, z).applyMatrix4(f.hull.matrixWorld);
+            corner.project(camera);
+            const px = ((corner.x + 1) / 2) * size.w;
+            const py = ((1 - corner.y) / 2) * size.h;
+            [l, t] = [Math.min(l, px), Math.min(t, py)];
+            [r, b] = [Math.max(r, px), Math.max(b, py)];
+          }
+      taken.push([l, t, r, b]);
     }
     // The corner of the hidden count.
-    if (found.hidden) taken.push([size.w - 110, 0, size.w, 44]);
+    if (found.hidden) taken.push([size.w - 110, 0, size.w, safe.y + 44]);
     // The corner of the button that goes back, once it is there.
     if (turned.yaw || turned.tilt || turned.zoom !== 1)
-      taken.push([0, size.h - 60, 150, size.h]);
+      taken.push([0, size.h - safe.y - 60, 150, size.h]);
     const list: Tag[] = [];
     const put = (
       key: string,
@@ -882,8 +1127,13 @@ export function open3d(
       kind: Tag["kind"],
       text: string,
       up = 2.4,
+      k = 1,
     ) => {
-      const [at, low, high] = [screen(p, up), screen(p, 0.6), screen(p, 4.5)];
+      const [at, low, high] = [
+        screen(p, up * k),
+        screen(p, 0.6),
+        screen(p, 4.5 * k),
+      ];
       if (!at || !low || !high) return;
       // Nobody outside the picture is written about at its edge.
       if (at.x < 0 || at.x > size.w || at.y < 0 || at.y > size.h) return;
@@ -894,7 +1144,7 @@ export function open3d(
       const tries: [number, number][] = [];
       // Beside the sweater first, so that a tag stands over nobody.
       const beside = c.half + w / 2 + 4;
-      for (const far of [0, 26, 52]) {
+      for (const far of [0, 26, 52, 80, 110]) {
         const [below, above] = [
           c.y + c.tall / 2 + 16 + far,
           c.y - c.tall / 2 - 16 - far,
@@ -916,6 +1166,7 @@ export function open3d(
         clamp(y, h / 2 + 2, size.h - h / 2 - 2),
       ];
       const free = ([x, y]: [number, number]) =>
+        whole({ x: x - w / 2, y: y - h / 2, w, h }, size, safe) &&
         taken.every(
           ([l, t, r, btm]) =>
             x + w / 2 <= l ||
@@ -925,11 +1176,13 @@ export function open3d(
         );
       // What a finger asks about hangs on that sweater, over whatever is there:
       // put beside it, it would read as another player's.
-      const [x, y] =
+      const spot =
         kind === "team"
           ? inside([c.x, c.y + c.tall / 2])
-          : (tries.map(inside).find(free) ??
-            inside(tries[0] as [number, number]));
+          : tries.map(inside).find(free);
+      // With no place of its own a plate is left out, never laid over anybody.
+      if (!spot) return;
+      const [x, y] = spot;
       taken.push([x - w / 2, y - h / 2, x + w / 2, y + h / 2]);
       list.push({ key, x, y, text, kind });
     };
@@ -941,10 +1194,13 @@ export function open3d(
           p,
           tag.net ? "net" : tag.mine ? "speed" : "feet",
           `${tag.text} ${tag.unit}`,
+          undefined,
+          big(tag.id),
         );
     }
     const asked = told === null ? undefined : places.get(told);
-    if (asked) put("team", asked, "team", NO_TEAM, 3.4);
+    if (asked && told !== null)
+      put("team", asked, "team", NO_TEAM, 3.4, big(told));
     return list;
   }
 
@@ -1005,6 +1261,7 @@ export function open3d(
       const low = turnedAbout(view);
       aim(camera, lie > 0 ? between(low, top(), lie) : low, aspect);
     }
+    grow();
     const eye = camera.position.clone().sub(world.position);
     for (const f of [...figures.values(), ...ghosts.values()]) f.face(eye);
     lay(found);
@@ -1024,6 +1281,9 @@ export function open3d(
       w: Math.max(1, box.clientWidth),
       h: Math.max(1, box.clientHeight),
     };
+    safe = env.safe(box);
+    // What is seen may have changed: the view is framed anew.
+    fitted = 0;
     renderer.setPixelRatio(env.ratio());
     renderer.setSize(size.w, size.h, false);
     invalidate();
@@ -1165,6 +1425,8 @@ export function open3d(
       if (id === undefined) props.toggle?.();
       else pick(id);
     }
+    // The view may widen to a player now that he is put down.
+    if (drag?.as === "player") invalidate();
     drag = null;
   };
   listen("pointerup", (e) => lift(e, false));

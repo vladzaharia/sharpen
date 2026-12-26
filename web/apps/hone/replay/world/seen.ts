@@ -257,10 +257,26 @@ export function place(
   sweater: number,
   stage: { w: number; h: number },
   taken: Box[],
-): Box {
+): Box;
+export function place(
+  at: XY,
+  size: { w: number; h: number },
+  sweater: number,
+  stage: { w: number; h: number },
+  taken: Box[],
+  hard: Box[],
+): Box | undefined;
+export function place(
+  at: XY,
+  size: { w: number; h: number },
+  sweater: number,
+  stage: { w: number; h: number },
+  taken: Box[],
+  hard: Box[] = [],
+): Box | undefined {
   const [x, y] = at;
   // Beside him first, then under and over, then a step further out.
-  const tries: XY[] = [1, 1.7, 2.5].flatMap((far): XY[] => {
+  const tries: XY[] = [1, 1.7, 2.5, 3.4].flatMap((far): XY[] => {
     const side = (sweater / 2 + 2) * far + size.w / 2;
     const down = (sweater / 2 + 2) * far + size.h / 2;
     return [
@@ -282,11 +298,12 @@ export function place(
       y: Math.min(stage.h - size.h, Math.max(0, y + dy - size.h / 2)),
       ...size,
     };
+    if (hard.some((other) => overlap(box, other) > 0)) continue;
     const cost = taken.reduce((sum, other) => sum + overlap(box, other), 0);
     if (cost < worst) [best, worst] = [box, cost];
     if (!cost) break;
   }
-  return best as Box;
+  return best;
 }
 
 /** Below this a number is drawn faint and said to be unsure. */
@@ -308,6 +325,9 @@ export function who(one: Skater, ours?: "a" | "b" | null) {
   return `${name}${whose}${doubt}`;
 }
 
+/** What the sign of the net on a distance means. */
+export const toNet = "Distance to the net";
+
 /** What the last move changed, said once for a screen reader. */
 export function said(found: Scene, ours?: "a" | "b" | null, last?: Skater) {
   if (!last) return "";
@@ -315,7 +335,9 @@ export function said(found: Scene, ours?: "a" | "b" | null, last?: Skater) {
     who(found.skaters.find((one) => one.id === id) ?? last, ours);
   return [
     ...found.tags.map((tag) =>
-      tag.net ? `Net ${tag.text} ft.` : `${name(tag.id)}: ${tag.text} ft away.`,
+      tag.net
+        ? `${toNet}: ${tag.text} ft.`
+        : `${name(tag.id)}: ${tag.text} ft away.`,
     ),
     ...found.lanes.map(
       (lane) => `Line to ${name(lane.to)}: ${lane.open ? "open" : "closed"}.`,
@@ -368,6 +390,39 @@ export function playPart(skaters: Skater[]): Part | undefined {
     w: right - left + 2 * air,
     h: bottom - top + 2 * air,
   };
+}
+
+/** `part` widened until every one of the places is inside it, with air. */
+export function widen(part: Part, places: readonly XY[]): Part {
+  const xs = places.flatMap(([x]) => [x - air, x + air]);
+  const ys = places.flatMap(([, y]) => [y - air, y + air]);
+  const left = Math.min(part.x - part.w / 2, ...xs);
+  const right = Math.max(part.x + part.w / 2, ...xs);
+  const top = Math.min(part.y - part.h / 2, ...ys);
+  const bottom = Math.max(part.y + part.h / 2, ...ys);
+  return {
+    x: (left + right) / 2,
+    y: (top + bottom) / 2,
+    w: right - left,
+    h: bottom - top,
+  };
+}
+
+/** A view's middle along one way, as near `want` as it can be while both
+ * `held` places stay in the `view` feet seen, `before` and `after` feet clear
+ * of its two edges. Between them when they are too far apart for that. */
+export function lean(
+  want: number,
+  held: readonly [number, number],
+  view: number,
+  before: number,
+  after: number,
+): number {
+  const low = Math.max(...held) + after - view / 2;
+  const high = Math.min(...held) - before + view / 2;
+  return low > high
+    ? (held[0] + held[1]) / 2
+    : Math.min(high, Math.max(low, want));
 }
 
 /** `from` on its way to `to`, `seconds` of film later: it eases, never jumps. */

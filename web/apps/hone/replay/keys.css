@@ -129,7 +129,9 @@
   }
   .hone-keys__console:is(
     .hone-room[data-full] .hone-room__view:has([data-awake]) *
-  ) {
+  ),
+  .hone-keys__console:is(.hone-room[data-full] *):has(:focus-visible),
+  .hone-keys__console:is(.hone-room[data-full]:has(.hone-room__over) *) {
     opacity: 1;
     translate: none;
     pointer-events: auto;
