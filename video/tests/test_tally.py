@@ -9,8 +9,10 @@ import time
 import unittest
 from collections.abc import Callable
 from typing import Any
+from unittest.mock import patch
 
 from record_made_up import made_up, steps
+from vision.record import tally as tallying
 from vision.record.carry import NumberRow
 from vision.record.form import (
     MINUTE,
@@ -136,6 +138,13 @@ class Game:
         return out
 
 
+def clocked(*ids: str) -> StatList:
+    """The list with the shapes needing a clock."""
+    stats = listed(*ids)
+    stats["stats"] = [{**one, "needs": [*one["needs"], "clock"]} for one in stats["stats"]]
+    return stats
+
+
 def play(*periods: tuple[int, int], stop: int = 50) -> Clock:
     """Each period starts with a wait at the middle dot."""
     return {
@@ -181,7 +190,7 @@ class TeamTests(unittest.TestCase):
 
     def test_every_number_of_a_drawn_game(self) -> None:
         expected = {(0, 1, "short"): (0, 550), (0, 1, "ready"): (1, 5)}
-        expected |= {(0, 1, "dot0"): (1, 1), (-1, 1, "dot0"): (1, 1)}
+        expected |= {(t, 1, f"dot{n}"): (int(n == 0), 1) for t in (0, -1) for n in range(9)}
         for id in range(1, 7):
             expected[id, 1, "shifts"] = (1, 1)
             expected[id, 1, "ice"] = (600, 1)
@@ -219,10 +228,12 @@ class TeamTests(unittest.TestCase):
         self.assertNotEqual(rows(first)[0, 1, "ready"], rows(first)[-1, 1, "ready"])
 
     def test_no_clock_no_live_numbers(self) -> None:
-        out = five(Game()).tally(listed(*FIRST), None)
+        out = five(Game()).tally(listed("change", "faceoffs", "ready", "shifts", "ice"), None)
         self.assertEqual({k for _, _, k in rows(out)}, {"shifts", "ice"})
-        # The shape needs no clock: every moment counts, and no period is known.
-        self.assertEqual(bins(out)[0, 0, "length"], {10: 600})
+
+    def test_a_shape_the_list_gives_a_clock_is_not_made_without_one(self) -> None:
+        out = five(Game()).tally(clocked("spread", "long_wide", "lines"), None)
+        self.assertEqual(bins(out), {})
 
     def test_a_shift_from_the_boards(self) -> None:
         game = Game().add(9, still(100, 40, 1))
@@ -261,7 +272,7 @@ class TeamTests(unittest.TestCase):
     def test_an_official_and_street_clothes_never_count(self) -> None:
         game = five(Game())
         game.add(20, still(60, 40, 9), kind="official", side=None)  # type: ignore[arg-type]
-        game.add(21, still(52, 41, 9), kind="unknown", kind_sure=40)
+        game.add(21, still(52, 41, 9), kind="other", kind_sure=95)
         out = game.tally(listed(*FIRST, *SECOND), ONE)
         clean = five(Game()).tally(listed(*FIRST, *SECOND), ONE)
         self.assertEqual(rows(out), rows(clean))
@@ -277,6 +288,77 @@ class TeamTests(unittest.TestCase):
             return game.tally(listed(*FIRST), ONE)
 
         self.assertEqual(drawn(0), drawn(190))
+
+    def test_somebody_unsure_is_on_the_ice_on_no_side(self) -> None:
+        unsure: list[dict[str, Any]] = [
+            {"side": None},
+            {"kind": "unknown", "kind_sure": 40},
+            {"kind": "skater", "kind_sure": 40},
+            {"kind": "official", "kind_sure": 60, "side": None},
+        ]
+        for more in unsure[:3]:
+            game = Game()
+            for id, x in enumerate((50, 55, 100, 150), 1):
+                game.add(id, still(x, 40, 2))
+            out = game.add(5, still(160, 70, 2), **more).tally(listed(*FIRST), ONE)
+            self.assertNotIn((0, 1, "short"), rows(out), more)
+            self.assertEqual(bins(out), {}, more)
+        # Somebody taken for an official by their shirt is not waited for.
+        out = five(Game()).add(20, still(60, 60, 2), **unsure[3]).tally(listed(*FIRST), ONE)
+        self.assertEqual(rows(out)[0, 1, "short"], (0, 550))
+
+    def test_an_unsure_one_out_for_a_while_leaves_only_those_moments_out(self) -> None:
+        out = five(Game()).add(7, still(60, 70, 2), 100, 199, side=None).tally(listed(*FIRST), ONE)  # type: ignore[arg-type]
+        self.assertEqual(rows(out)[0, 1, "short"], (0, 450))
+        self.assertEqual(bins(out)[0, 1, "spread"], {12: 450})
+
+    def test_four_skaters_are_short(self) -> None:
+        game = Game()
+        for id, x in enumerate((50, 55, 100, 150), 1):
+            game.add(id, still(x, 40, 2))
+        self.assertEqual(rows(game.tally(listed("change"), ONE))[0, 1, "short"], (550, 550))
+
+    def test_a_shape_waits_for_every_skater_on_the_ice(self) -> None:
+        game = Game()
+        for id, x in enumerate((50, 55, 100, 150), 1):
+            game.add(id, still(x, 40, 2))
+        game.add(5, still(190, 70, 2), how=lambda m: "f" if 100 <= m < 200 else "s")
+        out = game.tally(listed("spread", "long_wide", "lines"), ONE)
+        self.assertEqual({k: sum(v.values()) for (_, _, k), v in bins(out).items()},
+                         dict.fromkeys(("spread", "length", "width", "gap"), 450))  # fmt: skip
+
+    def test_ready_needs_every_one_of_the_last_moments(self) -> None:
+        # The puck drops at 49. One skater was not seen in one of the ten moments, one was fast.
+        game = Game().add(1, still(50, 40, 1))
+        game.add(2, still(70, 40, 1), how=lambda m: "f" if m == 45 else "s")
+        game.add(3, lambda m: (90, 40, 9 if m == 45 else 1))
+        self.assertEqual(rows(game.tally(listed("ready"), ONE))[0, 1, "ready"], (1, 2))
+
+    def test_the_warm_up_is_not_ice_time(self) -> None:
+        game = Game(1200).add(9, still(100, 70, 1))  # Never at a door: the film is seen.
+        game.add(1, lambda m: (50, 2 if m in (100, 399) else 40, 5), 100, 399)
+        game.add(2, lambda m: (90, 2 if m in (390, 899) else 40, 5), 390, 899)
+        out = game.tally(listed("shifts", "ice", "shift"), play((600, 1199)))
+        kept = {k: v for k, v in rows(out).items() if k[0] != 9}
+        self.assertEqual(kept, {(2, 1, "shifts"): (1, 1), (2, 1, "ice"): (300, 1)})
+        self.assertEqual(bins(out), {(2, 1, "shift"): {2: 1}})
+
+    def test_a_dot_without_a_faceoff_is_a_nought(self) -> None:
+        clock = play((0, 599))
+        clock["stops"].append({**clock["stops"][0], "from": 300, "to": 309, "dot": 4})
+        out = rows(Game().add(1, still(50, 40, 1)).tally(listed("faceoffs"), clock))
+        counted = {0: 1, 4: 1}
+        expected = {(t, 1, f"dot{n}"): (counted.get(n, 0), 2) for t in (0, -1) for n in range(9)}
+        self.assertEqual(out, expected)
+
+    def test_too_many_rows_leave_out_the_last_shifts_and_keep_the_team(self) -> None:
+        game = five(Game())
+        stats = listed("faceoffs", "shifts", "ice")
+        whole = game.tally(stats, ONE)
+        with patch.object(tallying, "MAX_ROWS", len(whole["rows"]) - 1):
+            out = game.tally(stats, ONE)
+        self.assertEqual({s for s, *_ in out["rows"]}, {-1, 0, 1, 2, 3, 4, 5})
+        self.assertEqual(rows(out), {k: v for k, v in rows(whole).items() if k[0] != 6})
 
 
 class MoreTests(unittest.TestCase):
@@ -297,8 +379,9 @@ class MoreTests(unittest.TestCase):
 
     def test_crowd_top_and_sprints(self) -> None:
         self.assertEqual(self.of("apart"), [(0, 550), (0, 550), *[(550, 550)] * 3])
-        self.assertEqual(self.of("top"), [(v, 1) for v in (15, 75, 145, 195, 115)])
-        self.assertEqual(self.of("sprints"), [(0, 550)] * 3 + [(1, 550), (0, 550)])
+        # The first two stand 5 ft apart, too near to take a speed from.
+        self.assertEqual(self.of("top"), [None, None, (145, 1), (195, 1), (115, 1)])
+        self.assertEqual(self.of("sprints"), [None, None, (0, 550), (1, 550), (0, 550)])
 
     def test_a_teammate_nobody_placed_leaves_apart_untold(self) -> None:
         game = Game().add(1, still(50, 40, 5)).add(2, still(150, 40, 5))
@@ -348,6 +431,86 @@ class MoreTests(unittest.TestCase):
         self.assertEqual(first, drawn(190, 25))
         self.assertFalse([r for r in first["rows"] if r[0] == 8])
         self.assertEqual(rows(first)[7, 1, "speed"], (450 * 50, 450))
+
+    def test_somebody_unsure_nearby_leaves_apart_untold(self) -> None:
+        def drawn(x: float, **more: Any) -> tuple[int, int] | None:
+            game = Game().add(1, still(50, 40, 5)).add(2, still(150, 40, 5))
+            game.add(3, still(x, 40, 5), **more)
+            return rows(game.tally(listed("crowd"), ONE)).get((1, 1, "apart"))
+
+        for more in ({"side": None}, {"kind": "unknown", "kind_sure": 40}):
+            self.assertIsNone(drawn(53, **more), more)
+            self.assertIsNone(drawn(53, how=lambda _: "f", **more), more)
+            self.assertEqual(drawn(90, **more), (550, 550), more)
+
+    def test_a_missed_look_does_not_split_a_sprint(self) -> None:
+        def sprints(how: str, speed: float = 20, long: int = 40) -> tuple[int, int]:
+            at = lambda m: (50, 40, speed if 100 <= m < 100 + long else 5)
+            gap = lambda m: how[m - 118] if 0 <= m - 118 < len(how) else "s"
+            game = Game().add(1, at, how=gap)
+            return rows(game.tally(listed("sprints"), None))[1, 0, "sprints"]
+
+        self.assertEqual(sprints("www"), (1, 597))
+        self.assertEqual(sprints("wwwwwwww"), (1, 592))
+        # Too long to have been worked out, or filled in.
+        self.assertEqual(sprints("wwwwwwwww"), (2, 591))
+        self.assertEqual(sprints("fff"), (2, 597))
+        # Nine moments seen and three worked out are not a second seen.
+        at = lambda m: (50, 40, 20 if 100 <= m < 112 else 5)
+        game = Game().add(1, at, how=lambda m: "w" if 105 <= m < 108 else "s")
+        self.assertEqual(rows(game.tally(listed("sprints"), None))[1, 0, "sprints"], (0, 597))
+
+    def test_a_worked_out_look_is_in_no_best_second(self) -> None:
+        at = lambda m: (50, 40, 20 if 100 <= m < 112 else 5)
+        game = Game().add(1, at, how=lambda m: "w" if 105 <= m < 108 else "s")
+        self.assertEqual(rows(game.tally(listed("top"), None))[1, 0, "top"], (45, 1))
+
+    def test_no_speed_is_taken_near_another_skater(self) -> None:
+        def drawn(apart: float, **more: Any) -> dict[tuple[int, int, str], tuple[int, int]]:
+            game = Game().add(1, still(50, 40, 20))
+            game.add(2, lambda m: (50 + (apart if 100 <= m < 500 else 40), 40, 5), **more)
+            return rows(game.tally(listed("top", "sprints"), None))
+
+        for more in ({}, {"side": "b"}, {"side": None}):
+            out = drawn(5, **more)
+            # One sprint before they meet, and the moments near them are not counted.
+            self.assertEqual(out[1, 0, "sprints"], (1, 200), more)
+            self.assertEqual(out[1, 0, "top"], (195, 1), more)
+        self.assertEqual(drawn(7)[1, 0, "sprints"], (1, 600))
+        # A goalie is nobody to swap with.
+        self.assertEqual(drawn(5, kind="goalie")[1, 0, "sprints"], (1, 600))
+
+    def test_a_shift_at_the_films_edge_is_not_whole(self) -> None:
+        def drawn(on: int, off: int) -> dict[tuple[int, int, str], dict[int, int]]:
+            game = Game().add(9, still(100, 40, 1))
+            game.add(1, lambda m: (50, 2 if m in (on, off) else 40, 5), on, off)
+            return bins(game.tally(listed("shift"), None))
+
+        self.assertTrue(drawn(100, 499))
+        self.assertEqual(drawn(0, 499), {})
+        self.assertEqual(drawn(100, 599), {})
+
+    def test_the_early_speed_is_that_of_the_shifts_that_last(self) -> None:
+        def at(m: int) -> tuple[float, float, float]:
+            return 50, 2 if m in (10, 899) else 40, 10
+
+        def short(m: int) -> tuple[float, float, float]:
+            return 150, 2 if m in (10, 359) else 40, 20
+
+        def between(m: int) -> tuple[float, float, float]:
+            return 100, 2 if m in (10, 509) else 40, 15
+
+        game = Game(1200).add(9, still(100, 70, 1)).add(1, at, 10, 899)
+        game.add(2, short, 10, 359).add(3, between, 10, 509)
+        clock = play((0, 1199), stop=10)
+
+        def early(*ids: str) -> set[int]:
+            return {s for s, _, k in rows(game.tally(listed(*ids), clock)) if k == "early"}
+
+        # After 40 s: the first and third shift. After 60 s: the first alone.
+        self.assertEqual(early("late"), {1, 3})
+        self.assertEqual(early("long"), {1})
+        self.assertEqual(early("late", "long"), {1, 3})
 
 
 class LongGameTests(unittest.TestCase):

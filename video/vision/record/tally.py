@@ -1,12 +1,17 @@
 """The sums: tops and bottoms for each shift and for the team, from which numbers are read.
 
 Nothing here divides. A moment of one player counts only where `himself` says it was
-them and the clock says play was live. Others around them may be worked out. Only
-what the list names is added up.
+them and the clock says play was live. Others around them may be worked out. Somebody
+whose kind or side is not sure is on the ice on no side. Only what the list names is
+added up.
+
+More rows than the form holds: whole shifts of players are left out, the last first,
+rows and bins alike. The team's stay.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from typing import NamedTuple
 
@@ -14,16 +19,19 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .carry import Carried, NumberRow, carry
-from .form import RATE, Clock, Head, PathRow, Shift, Side, StatList, Tally
+from .form import MAX_ROWS, RATE, Clock, Head, PathRow, Shift, Side, StatList, Tally
 from .judge import GameRecord, counts_as
+from .make import WORKED
 
 type Floats = NDArray[np.float64]
 type Ints = NDArray[np.int64]
 type Bools = NDArray[np.bool_]
 
 SECOND = RATE  # Moments without anybody that are a hole in the film.
-# The one threshold the list does not hold: how near the boards a shift begins and ends.
+# The thresholds the list does not hold: how near the boards a shift begins and ends,
 DOOR_FT = 5.0
+# and how near another skater the tracker may take one for the other: no speed is taken there.
+CLEAR_FT = 6.0
 
 type Limits = dict[str, dict[str, float]]  # By id of the list, for the ids it holds.
 
@@ -40,8 +48,10 @@ class _One(NamedTuple):
     x: Floats
     y: Floats
     speed: Floats  # Seen or worked out.
-    held: Floats  # Speed less its error, seen only.
+    held: Floats  # Speed less its error.
     him: Bools  # Really seen, and surely them.
+    worked: Bools  # Worked out between two looks.
+    loose: Bools  # On the ice, on no side: kind or side not sure.
 
 
 class _Sums:
@@ -106,14 +116,21 @@ def _grid(
     kinds = {p[0]: counts_as(p[1], p[2]) for p in paths}
     out = []
     for s in shifts:
-        if s["kind"] not in ("skater", "goalie"):
+        if s["kind"] not in ("skater", "goalie", "unknown"):
             continue
         size = s["off"] - s["on"] + 1
         x, y, speed, held = (np.full(size, np.nan) for _ in range(4))
-        counts, him = np.ones(size, bool), np.zeros(size, bool)
+        him, worked = np.zeros(size, bool), np.zeros(size, bool)
+        counts = np.full(size, s["kind"] != "unknown")
+        loose = np.full(size, s["kind"] == "unknown" or (s["kind"] == "skater" and not s["side"]))
         for path, first, last in s["parts"]:
-            if kinds.get(path) != s["kind"]:
-                counts[first - s["on"] : last - s["on"] + 1] = False
+            part = slice(first - s["on"], last - s["on"] + 1)
+            kind = kinds.get(path)
+            if s["kind"] == "unknown" or kind != s["kind"]:
+                counts[part] = False
+                # Nobody waits for an official or for somebody in street clothes.
+                loose[part] = s["kind"] != "goalie" and kind not in ("official", "other")
+            if not (counts[part] | loose[part]).any():
                 continue
             for m in range(first, last + 1):
                 i, at = m - s["on"], m / RATE
@@ -122,20 +139,21 @@ def _grid(
                     continue
                 x[i], y[i] = spot.x, spot.y
                 him[i] = said.himself(s["id"], at) is not None
+                worked[i] = record.judge(path, at, "him") is None
                 moving = record.movement(path, at)
                 if moving:
-                    speed[i] = moving.speed
-                    if moving.as_ == "seen":
-                        held[i] = moving.speed - moving.speedOff
-        goalie = s["kind"] == "goalie"
+                    speed[i], held[i] = moving.speed, moving.speed - moving.speedOff
         out.append(
-            _One(s["id"], s["side"], goalie, s["on"], s["off"], counts, x, y, speed, held, him)
+            _One(
+                *(s["id"], s["side"], s["kind"] == "goalie", s["on"], s["off"]),
+                *(counts, x, y, speed, held, him, worked, loose),
+            )
         )
     return out
 
 
 class _Side(NamedTuple):
-    """The skaters of a side, each moment a row."""
+    """Some of the skaters, each moment a row."""
 
     x: Floats  # Moments by places; not a number where nobody stands or nobody knows where.
     y: Floats
@@ -144,22 +162,35 @@ class _Side(NamedTuple):
     place: dict[int, int]  # Shift to its column.
 
 
-def _side(rows: list[_One], side: Side, moments: int) -> _Side:
-    some = sorted((r for r in rows if r.side == side and not r.goalie), key=lambda r: r.on)
+def _stack(rows: list[tuple[_One, Bools]], moments: int) -> _Side:
+    """Each shift where its flags say, goalies left out."""
+    some = sorted(
+        ((r, there) for r, there in rows if not r.goalie and there.any()), key=lambda one: one[0].on
+    )
     free: list[int] = []  # From which moment each column is free.
     place = {}
-    for r in some:
+    for r, _ in some:
         k = next((k for k, end in enumerate(free) if end <= r.on), len(free))
         free[k : k + 1] = [r.off + 1]
         place[r.id] = k
     x, y, speed = (np.full((moments, max(1, len(free))), np.nan) for _ in range(3))
     on = np.zeros(moments, np.int64)
-    for r in some:
+    for r, there in some:
         at, k = slice(r.on, r.off + 1), place[r.id]
-        on[at] += r.counts
+        on[at] += there
         for grid, value in ((x, r.x), (y, r.y), (speed, r.speed)):
-            grid[at, k] = np.where(r.counts, value, np.nan)
+            grid[at, k] = np.where(there, value, np.nan)
     return _Side(x, y, speed, on, place)
+
+
+def _away(them: _Side, r: _One) -> Floats:
+    """How far each of them is from this one, moment by moment."""
+    at = slice(r.on, r.off + 1)
+    with np.errstate(invalid="ignore"):
+        far = np.hypot(them.x[at] - r.x[:, None], them.y[at] - r.y[:, None])
+    if r.id in them.place:
+        far[:, them.place[r.id]] = np.nan
+    return far
 
 
 def _runs(flags: Bools) -> list[tuple[int, int]]:
@@ -176,12 +207,22 @@ def _door(r: _One, i: int, head: Head, some: Bools) -> bool:
     return bool(min(x, rink["length"] - x, y, rink["width"] - y) <= DOOR_FT)
 
 
-def _held(flags: Bools, seconds: float) -> Ints:
-    """One at the start of each run that lasts that long."""
-    starts = np.zeros(len(flags), np.int64)
-    for a, b in _runs(flags):
-        if b - a >= seconds * RATE:
-            starts[a] = 1
+def _sprints(fast: Bools, bridge: Bools, clear: Bools, seconds: float) -> Ints:
+    """One in each run of fast moments that holds that long, seen, with nobody near.
+
+    A run goes on over a few worked-out moments, which do not count as seen.
+    """
+    run = fast.copy()
+    for a, b in _runs(~fast):
+        if a and b < len(fast) and b - a <= round(WORKED * RATE) and bridge[a:b].all():
+            run[a:b] = True
+    starts = np.zeros(len(fast), np.int64)
+    for a, b in _runs(run):
+        for c, d in _runs(clear[a:b]):
+            seen = fast[a + c : a + d]
+            if seen.sum() >= seconds * RATE:
+                starts[a + c + int(seen.argmax())] = 1
+                break
     return starts
 
 
@@ -192,6 +233,8 @@ def _player(
     live: Bools | None,
     play: Bools | None,
     mates: _Side | None,
+    loose: _Side,
+    skaters: _Side,
     begins: bool,
     lim: Limits,
 ) -> None:
@@ -213,17 +256,22 @@ def _player(
             out.by_period(r.id, when, "goalie", speed * 10, known)
         return
 
+    clear = ~(_away(skaters, r) <= CLEAR_FT).any(1)
     if "top" in lim:
         # The best speed held, every look of it seen, its error taken off.
-        held, size = np.where(judged, r.held, np.nan), round(lim["top"]["held_s"] * RATE)
+        held, size = np.where(judged & clear, r.held, np.nan), round(lim["top"]["held_s"] * RATE)
         if len(held) >= size:
             least = np.lib.stride_tricks.sliding_window_view(held, size).min(1)
             if np.isfinite(least).any():
                 best = int(np.nanargmax(least))
                 out.add(r.id, int(when[best]), "top", max(0.0, float(least[best])) * 10, 1)
     if "sprints" in lim:
-        fast = known & (speed > lim["sprints"]["speed_ft_s"])
-        out.by_period(r.id, when, "sprints", _held(fast, lim["sprints"]["held_s"]), known)
+        over = lim["sprints"]["speed_ft_s"]
+        bridge = r.worked & r.counts & ~(r.speed <= over)
+        if play is not None:
+            bridge &= play[at]
+        starts = _sprints(known & (speed > over), bridge, clear, lim["sprints"]["held_s"])
+        out.by_period(r.id, when, "sprints", starts, known & clear)
     if play is None:
         return
 
@@ -242,32 +290,36 @@ def _player(
     ratios = [id for id in ("late", "long") if id in lim]
     if begins and ratios:
         since = np.arange(len(speed)) / RATE
-        first = known & (since < lim[ratios[0]]["first_s"])
-        out.by_period(r.id, when, "early", speed * 10, first)
+        # The early speed is that of the shifts which go on to have a late one.
+        if (known & (since > min(lim[id]["after_s"] for id in ratios))).any():
+            first = known & (since < lim[ratios[0]]["first_s"])
+            out.by_period(r.id, when, "early", speed * 10, first)
         for id in ratios:
             out.by_period(r.id, when, id, speed * 10, known & (since > lim[id]["after_s"]))
 
     if mates and "crowd" in lim:
-        x, y = mates.x[at], mates.y[at]
-        with np.errstate(invalid="ignore"):
-            far = np.hypot(x - r.x[:, None], y - r.y[:, None])
-        far[:, mates.place[r.id]] = np.nan
+        far = _away(mates, r)
         near = np.where(np.isfinite(far), far, np.inf).min(1)
         placed = np.isfinite(far).sum(1)
         # Near is near whoever else is missing; apart only when every mate has a place.
         apart = lim["crowd"]["apart_ft"]
-        told = sure & ((near <= apart) | ((placed > 0) & (placed == mates.on[at] - 1)))
+        # Somebody on no side may be a mate: each of them is placed and away, or nothing is told.
+        unsure = loose.on[at] > (_away(loose, r) > apart).sum(1)
+        alone = (placed > 0) & (placed == mates.on[at] - 1) & ~unsure
+        told = sure & ((near <= apart) | alone)
         out.by_period(r.id, when, "apart", near > apart, told)
 
 
-def _shape(out: _Sums, team: int, ours: _Side, period: Ints, live: Bools, lim: Limits) -> None:
+def _shape(
+    out: _Sums, team: int, ours: _Side, loose: _Side, period: Ints, live: Bools, lim: Limits
+) -> None:
     seen = np.isfinite(ours.x).sum(1)
     for id in ("spread", "long_wide", "lines"):
         if id not in lim:
             continue
         # A shape needs every skater on the ice placed: a missed one would shrink it.
         fewest, most = lim[id]["fewest"], lim[id]["most"]
-        shaped = live & (seen >= fewest) & (seen <= most) & (ours.on == seen)
+        shaped = live & (seen >= fewest) & (seen <= most) & (ours.on == seen) & (loose.on == 0)
         for p in np.unique(period[shaped]).tolist():
             here = shaped & (period == p)
             x, y = ours.x[here], ours.y[here]
@@ -292,19 +344,28 @@ def _faceoffs(out: _Sums, team: int, clock: Clock, period: Ints) -> None:
     every: dict[int, int] = {}
     for p, _ in dots:
         every[p] = every.get(p, 0) + 1
-    for p, dot in set(dots):
+    # A dot without a faceoff is a nought when the period is known.
+    none = {(p, int(key[3:])) for p in every if p for key in out.keys if key.startswith("dot")}
+    for p, dot in set(dots) | none:
         out.add(team, p, f"dot{dot}", dots.count((p, dot)), every[p])
 
 
 def _play(
-    out: _Sums, team: int, ours: _Side, clock: Clock, period: Ints, play: Bools, lim: Limits
+    out: _Sums,
+    team: int,
+    ours: _Side,
+    loose: _Side,
+    clock: Clock,
+    period: Ints,
+    play: Bools,
+    lim: Limits,
 ) -> None:
     """What a side's live play and faceoffs give."""
     if "faceoffs" in lim:
         _faceoffs(out, team, clock, period)
     if "change" in lim:
         short = ours.on < lim["change"]["skaters"]
-        out.by_period(team, period, "short", short, play & (ours.on > 0))
+        out.by_period(team, period, "short", short, play & (ours.on > 0) & (loose.on == 0))
     if "ready" in lim:
         # Who of ours stood in the last moments before play started at a dot. A skater
         # counts only where every one of those moments has a speed.
@@ -338,7 +399,9 @@ def tally(
     as shift -1. The reader keeps ours. Rest, double shifts and time together are read
     from the shifts themselves.
     """
-    lim: Limits = {one["id"]: one["limits"] for one in stats["stats"]}
+    lim: Limits = {
+        one["id"]: one["limits"] for one in stats["stats"] if clock or "clock" not in one["needs"]
+    }
     out = _Sums(stats)
     moments = int(head["seconds"] * RATE) + 1
     period, live = _periods(clock, moments)
@@ -351,38 +414,58 @@ def tally(
         play[max(0, stop["from"] - margin) : stop["from"]] = False
     said = carry(record, shifts, numbers)
     rows = _grid(record, said, shifts, paths)
-    sides: dict[Side, _Side] = {side: _side(rows, side, moments) for side in ("a", "b")}
+    sides: dict[Side, _Side] = {
+        side: _stack([(r, r.counts) for r in rows if r.side == side], moments)
+        for side in ("a", "b")
+    }
+    loose = _stack([(r, r.loose) for r in rows], moments)
+    skaters = _stack([(r, r.counts | r.loose) for r in rows], moments)
     seen = np.zeros(moments, bool)  # Somebody is on the ice.
     for r in rows:
         seen[r.on : r.off + 1] |= r.counts
 
     for r in rows:
-        if not r.counts.any():
+        # With a clock only time inside a period counts: the warm-up is not ice time.
+        inside = np.arange(r.off - r.on + 1)
+        if clock:
+            inside = inside[period[r.on : r.off + 1] > 0]
+        there = inside[r.counts[inside]]
+        if not len(there):
             continue
-        p = int(period[r.on])
+        p = int(period[r.on + there[0]])
         if "shifts" in lim:
             out.add(r.id, p, "shifts", 1, 1)
         if "ice" in lim:
-            out.add(r.id, p, "ice", int(r.counts.sum()), 1)
+            out.add(r.id, p, "ice", len(there), 1)
         # A whole shift: on and off at the boards, never cut by the film.
         begins = _door(r, 0, head, seen)
         if "shift" in lim and begins and _door(r, r.off - r.on, head, seen):
-            out.middle(r.id, p, "shift", np.array([(r.off - r.on) / RATE]))
+            out.middle(r.id, p, "shift", np.array([(inside[-1] - inside[0]) / RATE]))
         mates = sides.get(r.side) if r.side else None
         _player(
-            out, r, period, live if clock else None, play if clock else None, mates, begins, lim
+            *(out, r, period, live if clock else None, play if clock else None),
+            *(mates, loose, skaters, begins, lim),
         )
 
     team: tuple[tuple[int, Side], ...] = ((0, "a"), (-1, "b"))
     for shift, side in team:
-        _shape(out, shift, sides[side], period, play if clock else np.ones(moments, bool), lim)
+        shaped = play if clock else np.ones(moments, bool)
+        _shape(out, shift, sides[side], loose, period, shaped, lim)
         if clock:
-            _play(out, shift, sides[side], clock, period, play, lim)
+            _play(out, shift, sides[side], loose, clock, period, play, lim)
 
     at = {key: n for n, key in enumerate(out.keys)}
-    return Tally(
-        list=stats["version"],
-        keys=out.keys,
-        rows=[[s, p, at[k], *out.rows[s, p, k]] for s, p, k in sorted(out.rows)],
-        bins=sorted((s, p, at[k], counts) for (s, p, k), counts in out.bins.items()),
-    )
+    made = [[s, p, at[k], *out.rows[s, p, k]] for s, p, k in sorted(out.rows)]
+    bins = sorted((s, p, at[k], counts) for (s, p, k), counts in out.bins.items())
+    if len(made) > MAX_ROWS:
+        each = Counter(row[0] for row in made)
+        room = MAX_ROWS - sum(n for shift, n in each.items() if shift <= 0)
+        kept = set()
+        for shift in sorted(shift for shift in each if shift > 0):
+            room -= each[shift]
+            if room < 0:
+                break
+            kept.add(shift)
+        made = [row for row in made if row[0] <= 0 or row[0] in kept]
+        bins = [one for one in bins if one[0] <= 0 or one[0] in kept]
+    return Tally(list=stats["version"], keys=out.keys, rows=made, bins=bins)
