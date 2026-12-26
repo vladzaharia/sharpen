@@ -119,10 +119,6 @@
   .hone-practice .list-row__text {
     gap: var(--space-xs);
   }
-  .hp-drill-meta > strong {
-    white-space: nowrap;
-    color: var(--ink);
-  }
   .hone-practice .hp-history {
     gap: 0;
   }
@@ -147,16 +143,6 @@
       max-inline-size: 52rem;
     }
   }
-  /* Reserve the full width for the demonstration on a sideways phone. */
-  @media screen and (orientation: landscape) and (max-height: 30rem) {
-    .hone-away:has(.hone-board) {
-      padding-block-start: var(--space-xs);
-      gap: var(--space-xs);
-    }
-    .hone-away .hp-heading h1 {
-      font-size: var(--text-xl);
-    }
-  }
   @container practice (inline-size < 24rem) {
     .hone-practice .list-row {
       padding-inline: var(--space-sm) var(--space-xs);
@@ -170,53 +156,6 @@
   @container practice (inline-size < 21rem) {
     .hp-heading:has(> .button:not(.icon-button)) > h1 {
       font-size: var(--text-xl);
-    }
-  }
-  @container list-rows (inline-size < 28rem) {
-    .hp-rated .list-row__text,
-    .hp-rated .list-row__meta {
-      display: contents;
-    }
-    .hp-rated .list-row__open,
-    .hp-rated .hp-drill-meta {
-      grid-column: 2;
-    }
-    .hp-rated .list-row__open {
-      align-self: end;
-    }
-    .hp-rated .hp-drill-meta {
-      align-self: start;
-    }
-    .hp-rated .list-row__lead,
-    .hp-rated .list-row__last {
-      grid-row: 1 / 3;
-    }
-    .hp-rated .list-row__last {
-      grid-column: 3;
-    }
-    .hone-practice .hp-rated .hone-stats {
-      grid-column: 1 / -1;
-      margin-block-start: var(--space-sm);
-      margin-inline-end: var(--space-xs);
-    }
-    .hp-rated .hone-ratings {
-      justify-content: space-between;
-    }
-  }
-  @container list-rows (inline-size < 17.5rem) {
-    .hp-rated .list-row__lead,
-    .hp-rated .list-row__last {
-      grid-row: 1;
-    }
-    .hone-practice .hp-rated .list-row__lead {
-      inline-size: 42cqi;
-    }
-    .hp-rated .list-row__open,
-    .hp-rated .hp-drill-meta {
-      grid-column: 1 / -1;
-    }
-    .hp-rated .list-row__open {
-      margin-block-start: var(--space-sm);
     }
   }
   @container list-rows (inline-size >= 43rem) {

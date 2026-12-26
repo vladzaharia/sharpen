@@ -65,16 +65,13 @@ export const Still = memo(function Still({
   );
 });
 
+/** How far the floor climbs for each unit along it. */
+const RISE = 0.0875;
+
 /** Several poses side by side at one scale, on a floor that climbs. */
-export const StillRow = memo(function StillRow({
-  ids,
-  rise = 0.0875,
-}: {
-  ids: ExerciseId[];
-  rise?: number;
-}) {
+export const StillRow = memo(function StillRow({ ids }: { ids: ExerciseId[] }) {
   const { at, w, h } = layout(ids);
-  const up = w * rise;
+  const up = w * RISE;
   return (
     <svg
       className="hone-workouts__figure"
@@ -86,7 +83,7 @@ export const StillRow = memo(function StillRow({
       {at.map(({ id, x, left, w: own }) => (
         <g
           key={id}
-          transform={`translate(${r1(x)} ${r1(-(left + own / 2) * rise)})`}
+          transform={`translate(${r1(x)} ${r1(-(left + own / 2) * RISE)})`}
         >
           <Shapes list={still(id)} />
         </g>
@@ -166,12 +163,10 @@ export function MovingStage({
   slow,
   lit,
   other,
-  load = 0,
   move,
   press,
   opens,
   faced,
-  rep,
   ref,
 }: {
   id: ExerciseId;
@@ -183,13 +178,11 @@ export function MovingStage({
   lit?: string;
   /** From the other side, for the second arm or leg. */
   other?: boolean;
-  load?: number;
   move: (time: number) => void;
   press?: () => void;
   /** A press opens a page: one name, and nothing is held down. */
   opens?: boolean;
   faced?: (face: Face) => void;
-  rep?: () => void;
   ref?: Ref<StageHandle>;
 }) {
   const root = useRef<HTMLButtonElement>(null);
@@ -208,10 +201,7 @@ export function MovingStage({
 
   useFrames(root, playing, (passed) => {
     let t = time + (passed / (pace(id) * (slow ? 2 : 1))) * 100;
-    if (t >= 100) {
-      t -= 100;
-      rep?.();
-    }
+    if (t >= 100) t -= 100;
     move(t);
   });
   useImperativeHandle(
@@ -250,7 +240,7 @@ export function MovingStage({
     if (!W || !H) return null;
     const p = pose(id, time);
     const b = room(id, true);
-    const { list, eye } = parts(p, cam, { lit: muscles, load });
+    const { list, eye } = parts(p, cam, { lit: muscles });
     const free = rooms(root.current);
     const foot = free("--room-foot");
     const across = W - free("--room-right");
