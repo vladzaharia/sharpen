@@ -1387,30 +1387,6 @@
     padding: 0;
     margin-block-end: 0.35rem;
   }
-  .details {
-    display: grid;
-    grid-template-columns: fit-content(40%) minmax(0, 1fr);
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-    gap: 0.5rem 1rem;
-    margin: 0;
-  }
-  .details dt {
-    color: var(--muted);
-  }
-  @container (max-width: 21rem) {
-    .details {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 2px;
-    }
-    .details dt:not(:first-child) {
-      margin-block-start: var(--space-sm);
-    }
-  }
-  .details dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
   .notice:has(.button) {
     display: flex;
     align-items: center;
