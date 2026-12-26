@@ -18,8 +18,9 @@ import { useTourTeam } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppFrame, PageTells, usePageFacts } from "../frame";
 import { calendarLink } from "./calendar-search";
-import { useHome, useToday } from "./data";
+import { playersQuery, useHome, useToday } from "./data";
 import { dayWord, timeParts, titleOf } from "./day/words";
+import { useFound } from "./found";
 import { goalieMissing } from "./jobs";
 import type { Today } from "./ops";
 import {
@@ -189,6 +190,7 @@ export function RallyFrame() {
       level,
     ],
   );
+  const answers = useFound(guild, known?.id, home, link);
   // Every page reads the day, some a moment after the frame. Without a signal nothing comes.
   const reading = !list.data && !list.isError && list.fetchStatus !== "paused";
   const bar = useMemo(
@@ -204,6 +206,7 @@ export function RallyFrame() {
       sides={rallySides}
       level={level}
       entries={entries}
+      answers={answers}
       bar={bar}
       teams={crests}
       jobs={told.todo?.team === known?.id ? told.todo?.jobs : undefined}

@@ -116,7 +116,7 @@ export async function run(h, size) {
     await t.page.evaluate(() => document.fonts.ready);
     const before = await h.placed(button);
     contact.resolve();
-    await t.page.getByRole("button", { name: "Add number" }).waitFor();
+    await t.page.getByText("No number").waitFor();
     assert.deepEqual(
       await h.placed(button),
       before,

@@ -643,7 +643,7 @@ export async function run(h, size) {
       `${url("/team/find-sub")}&game=g1&kind=skater&position=D`,
     );
     const candidate = t.page.locator(".gd-ask .list-row", { hasText: "Mika" });
-    await candidate.getByText(/^D · Free until /).waitFor();
+    await candidate.getByText(/^Defense · Free until /).waitFor();
     assert.equal(await candidate.count(), 1);
     await t.context.close();
   }
@@ -975,7 +975,7 @@ export async function run(h, size) {
     await t.page.goto(
       `${url("/team/find-sub")}&game=g1&kind=skater&position=C`,
     );
-    await t.page.getByRole("heading", { name: "Find center" }).waitFor();
+    await t.page.getByRole("heading", { name: "Find sub" }).waitFor();
     await t.page.locator(".gd-ask").getByText(/^Dana/).waitFor();
     await t.page.locator(".gd-ask").getByText(/^Pia/).waitFor();
     await t.page.getByText("Clash").waitFor();
@@ -1013,8 +1013,12 @@ export async function run(h, size) {
     await t.page.route(`${h.origin}/api/gameday/home?*`, (route) => {
       held.push(route);
     });
+    const asked = t.page.waitForRequest((request) =>
+      request.url().includes("/api/gameday/home?"),
+    );
     await t.page.goto(url("/team/subs"));
-    await until(() => held.length > 0, "the game was asked for");
+    await asked;
+    await until(() => held.length > 0, "the game's read was held");
     await t.context.setOffline(true);
     for (const route of held) await route.abort("internetdisconnected");
     await t.page

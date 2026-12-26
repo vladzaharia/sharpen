@@ -25,7 +25,7 @@ import { DetailsPlace } from "../../../shell/place";
 import { calendarTime, untilWords } from "../../calendar/dates";
 import { CalendarTime } from "../../calendar/row";
 import { useRollRows } from "../attendance";
-import { Queue } from "../bench";
+import { Queue, rollCallBy } from "../bench";
 import { calendarLink } from "../calendar-search";
 import {
   ACTION,
@@ -126,7 +126,7 @@ function PlaceFacts({
       text:
         (stand === "ahead" || stand === "on") &&
         Boolean(rollCall.at) &&
-        (rollCall.by ? `Confirmed by ${rollCall.by}` : "Confirmed"),
+        rollCallBy(rollCall.by),
     },
     {
       // A lineup that exists, or anybody who is in, has a block of its own.

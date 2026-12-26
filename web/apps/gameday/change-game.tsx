@@ -27,7 +27,14 @@ import {
   timeLabel,
 } from "./entry-parts";
 import { safeDate } from "./event-form";
-import { useGameOp, useListSend, useOneGame } from "./game-actions";
+import {
+  GAME_TELLS,
+  otherRink,
+  SaveTells,
+  useGameOp,
+  useListSend,
+  useOneGame,
+} from "./game-actions";
 import type { Game } from "./ops";
 
 const draftOf = (game: Game): GameDraft => ({
@@ -79,7 +86,7 @@ function GameForm({
   const atTime = field === "time" || field === "pick";
   return (
     <EntrySheet
-      title="Change"
+      title={now.kind === "practice" ? "Edit practice" : "Edit game"}
       unsaved={JSON.stringify(now) !== JSON.stringify(before)}
       form={id}
       action="Save"
@@ -182,6 +189,11 @@ function GameForm({
             />
           )}
         </Pair>
+        <SaveTells
+          game={game}
+          moved={moved || otherRink(before.rink, now.rink)}
+          dated={now.date !== before.date}
+        />
       </Form>
     </EntrySheet>
   );
@@ -212,7 +224,7 @@ export function ChangeGame({
       />
     );
   return (
-    <Task title="Change" onClose={onClose} className="rally-entry">
+    <Task title="Edit game" onClose={onClose} className="rally-entry">
       {read.error ? (
         <Failure
           error={readFailure(
@@ -243,8 +255,9 @@ export function CancelGame({
   const op = useGameOp(useListSend(guild));
   return (
     <CancelIt
+      what={game.kind === "practice" ? "practice" : "game"}
       said={game.standing?.in}
-      told="Everyone gets a message."
+      told={`${GAME_TELLS}.`}
       busy={op.pending}
       error={op.error}
       onClose={onClose}

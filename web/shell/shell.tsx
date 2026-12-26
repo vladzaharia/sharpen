@@ -147,6 +147,7 @@ export function Shell({
   }, [count, seen, setSeen]);
 
   useKeys(!side);
+  useScenesReady();
   const strip = useStrip(signal.on);
   useStripRoom(root, strip.shown && !side);
   const wing = useWing(aside, three);
@@ -382,6 +383,49 @@ export function Shell({
 
 const FIELDS =
   "textarea, select, [contenteditable]:not([contenteditable=false]), input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=submit], [type=reset], [type=file], [type=color])";
+
+const SCENES = "/scenes.css";
+
+/** The look of an error page, read while nothing else happens: a page that is refused later
+ * is not blank until its styles are here, and they are here without a signal too. */
+function useScenesReady() {
+  useEffect(() => {
+    let here = true;
+    const inPage = () =>
+      document.querySelector(`link[rel="stylesheet"][href="${SCENES}"]`);
+    // Fetched first, so that one that fails is never put in. A plain element, which React takes
+    // over as it does a server's: its own early read turns a page left meanwhile into an error.
+    const read = () => {
+      if (inPage()) return;
+      void fetch(SCENES).then(
+        ({ ok }) => {
+          if (!ok || !here || inPage()) return;
+          const link = document.createElement("link");
+          link.rel = "stylesheet";
+          link.href = SCENES;
+          link.dataset.precedence = "default";
+          link.onerror = () => link.remove();
+          document.head.appendChild(link);
+        },
+        () => {},
+      );
+    };
+    let drop: () => void;
+    if ("requestIdleCallback" in window) {
+      const asked = requestIdleCallback(read, { timeout: 5000 });
+      drop = () => cancelIdleCallback(asked);
+    } else {
+      const asked = setTimeout(read, 1000);
+      drop = () => clearTimeout(asked);
+    }
+    addEventListener("online", read);
+    return () => {
+      here = false;
+      drop();
+      removeEventListener("online", read);
+    };
+  }, []);
+}
 
 /** `data-keys` while a field has the focus on a phone: the bar makes way for the keys, and
  * `--screen` stays the height without them, so no poster shrinks. */

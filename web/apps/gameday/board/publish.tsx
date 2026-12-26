@@ -8,7 +8,7 @@ import { plural } from "../../../team/format";
 import { Button } from "../../../ui";
 import { firstName } from "../day/words";
 import type { Game, Person } from "../ops";
-import type { Swap } from "./model";
+import type { Quiet, Swap } from "./model";
 
 /** The players who may not play as they stand, with why. */
 export const issuesOf = (people: Person[]) =>
@@ -42,12 +42,17 @@ export function PostsTo({ game }: { game: Game }) {
   ) : null;
 }
 
+/** The shape of the lines changed and nobody's place did. */
+const SHAPE = "Lines changed";
+
 /** Old number out, new number in, in the bar itself. */
 export function SwapsInBar({
   swaps,
+  quiet,
   people,
 }: {
   swaps: Swap[];
+  quiet: Quiet[];
   people: Map<string, Person>;
 }) {
   return (
@@ -60,6 +65,13 @@ export function SwapsInBar({
           <b>{swap.place}</b>
         </span>
       ))}
+      {quiet.map(({ personId, place }) => (
+        <span key={personId}>
+          <Side person={people.get(personId)} />
+          <b>{place}</b>
+        </span>
+      ))}
+      {!swaps.length && !quiet.length && <b>{SHAPE}</b>}
     </div>
   );
 }
@@ -67,8 +79,9 @@ export function SwapsInBar({
 /** What everybody will be told, before they are. */
 export function PublishSheet({
   game,
-  title = "Publish",
-  swaps,
+  title = "Update lineup",
+  swaps = [],
+  quiet = [],
   people,
   busy,
   blocked,
@@ -78,7 +91,8 @@ export function PublishSheet({
 }: {
   game: Game;
   title?: string;
-  swaps: Swap[];
+  swaps?: Swap[];
+  quiet?: Quiet[];
   people: Map<string, Person>;
   busy: boolean;
   blocked?: boolean;
@@ -88,11 +102,12 @@ export function PublishSheet({
   onClose: () => void;
 }) {
   const issues = issuesOf(game.people);
+  const changes = swaps.length + quiet.length;
   return (
     <Task
       title={title}
       paint={onPublish ? "accent" : "warning"}
-      fact={swaps.length ? plural(swaps.length, "change") : undefined}
+      fact={changes ? plural(changes, "change") : undefined}
       busy={busy}
       onClose={onClose}
       footer={
@@ -103,7 +118,7 @@ export function PublishSheet({
             onClick={onPublish}
           >
             <Send aria-hidden />
-            Publish
+            Update
           </Button>
         )
       }
@@ -130,6 +145,25 @@ export function PublishSheet({
             </div>
           );
         })}
+        {quiet.map(({ personId, place }) => {
+          const who = people.get(personId);
+          return (
+            <div className="rally-board__swap" key={personId}>
+              <div>
+                <b>{firstName(who?.name ?? "")}</b>
+                <small>{place}</small>
+              </div>
+              <Side person={who} />
+            </div>
+          );
+        })}
+        {onPublish && !changes && (
+          <div className="rally-board__swap">
+            <div>
+              <b>{SHAPE}</b>
+            </div>
+          </div>
+        )}
         {issues.length > 0 && (
           <section className="rally-board__issues">
             {onPublish && <h3>{plural(issues.length, "issue")}</h3>}

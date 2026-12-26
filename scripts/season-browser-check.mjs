@@ -154,8 +154,8 @@ export async function checkSeasonChanges({
     await filter.fill("summer");
     await page.waitForURL((url) => url.searchParams.get("q") === "summer");
     await openSeason();
-    // The header's Back returns to the list as it was searched.
-    await button("Back").click();
+    // The arrow before its name returns to the list as it was searched.
+    await button("All seasons").click();
     await page.waitForURL(
       (url) =>
         url.pathname === "/league" &&
@@ -294,20 +294,20 @@ export async function checkSeasonChanges({
     await page.reload();
     await openSeason();
     const [previous, title, trigger] = await Promise.all([
-      button("Back").boundingBox(),
+      button("All seasons").boundingBox(),
       role("heading", entry.name).boundingBox(),
       more.boundingBox(),
     ]);
     assert.ok(
       previous && title && trigger && previous.x < title.x + title.width,
-      "Back, the season title and More are all on the page",
+      "The arrow, the season title and More are all on the page",
     );
     await more.click();
     await role("menuitem", "Rename").waitFor();
     assert.deepEqual(await more.boundingBox(), trigger);
     assert.equal(await remove.count(), 0);
     await page.keyboard.press("Escape");
-    await button("Back").click();
+    await button("All seasons").click();
     await role("list", "Seasons").waitFor();
   } finally {
     hold.resolve();

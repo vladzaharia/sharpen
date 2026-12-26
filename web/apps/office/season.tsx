@@ -4,7 +4,7 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { Ellipsis } from "lucide-react";
+import { ArrowLeft, Ellipsis } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
   Button,
@@ -78,12 +78,18 @@ export function SeasonPage() {
       All seasons
     </Link>
   );
+  const way = (go: () => void) => (
+    <IconButton label="All seasons" onClick={go}>
+      <ArrowLeft size={20} aria-hidden />
+    </IconButton>
+  );
   const state = (children: ReactNode) => (
     <Place
       id="league"
       title="Season"
       paint="snow"
       low
+      way={way(() => void navigate(all))}
       sign={<Sign of="seasons" />}
     >
       <PageBack onBack={() => void navigate(all)} />
@@ -241,6 +247,11 @@ function Season({
         paint="snow"
         low
         wide
+        way={
+          <IconButton label="All seasons" onClick={onBack}>
+            <ArrowLeft size={20} aria-hidden />
+          </IconButton>
+        }
         sign={<Sign of="seasons" />}
         fact={[
           deleted ? "Deleted" : archived && "Past",

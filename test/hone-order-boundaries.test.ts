@@ -3,10 +3,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
-import { minimumRunSeconds } from "../src/team/coaching/budget-pricing";
+import {
+  minimumRunSeconds,
+  processingWindow,
+} from "../src/team/coaching/budget-pricing";
 import type { Runtime } from "../src/team/coaching/resources";
 import { reviewOrder } from "../src/team/coaching/review-order";
-import { processingWindow } from "../src/team/coaching/runner";
 import {
   type ScoutGame,
   scoutResponse,

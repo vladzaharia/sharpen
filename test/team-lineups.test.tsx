@@ -3,15 +3,17 @@ import { expect, it, vi } from "vitest";
 import type { TeamData } from "../web/apps/office/team-data";
 import { TeamLineups } from "../web/apps/office/team-lineups";
 
-/** Each select, as its label and what choosing a value does. */
-const selects = new Map<string, (value: string) => void>();
+/** Each count, as its label and what leaving it with a value does. */
+const counts = new Map<string, (value: string) => void>();
 vi.mock("../web/ui", async (original) => ({
   ...(await original<typeof import("../web/ui")>()),
-  SelectField: (props: {
+  NumberField: (props: {
     label: string;
-    onValueChange: (value: string) => void;
+    onBlur: (event: { currentTarget: { value: string } }) => void;
   }) => {
-    selects.set(props.label, props.onValueChange);
+    counts.set(props.label, (value) =>
+      props.onBlur({ currentTarget: { value } }),
+    );
     return null;
   },
   Switch: () => null,
@@ -53,11 +55,9 @@ it("saves every count of a team's lines from the Lineups tab", async () => {
     ["Goalie maximum", "1", { max_goalies: 1 }],
   ];
   for (const [label, value, patch] of chosen) {
-    const choose = [...selects].find(
-      ([name]) => name.toLowerCase() === label.toLowerCase(),
-    )?.[1];
-    expect(choose, `${label} in ${[...selects.keys()]}`).toBeDefined();
-    choose?.(value);
+    const leave = counts.get(label);
+    expect(leave, `${label} in ${[...counts.keys()]}`).toBeDefined();
+    leave?.(value);
     expect(act).toHaveBeenLastCalledWith({
       action: "settings-team",
       patch,

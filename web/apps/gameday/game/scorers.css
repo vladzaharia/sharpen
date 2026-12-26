@@ -1,0 +1,134 @@
+@layer screens {
+  /* The two halves run to the block's own edges. */
+  .rally-scorers__score {
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  .rally-scorers__score .ui-score-entry {
+    --tall: 180px;
+  }
+  .rally-scorers__score .ui-score-entry__half {
+    --crest: min(10cqi, 72px);
+    --wide: min(14cqi, 104px);
+    color: var(--white);
+  }
+  .rally-scorers {
+    container-type: inline-size;
+    min-inline-size: 0;
+  }
+  .rally-scorers > ul {
+    display: grid;
+    gap: 4px 36px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rally-scorers__goal {
+    display: grid;
+    grid-template-columns: var(--shirt) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    inline-size: 100%;
+    min-block-size: calc(var(--shirt) + 4px);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    --shirt: 76px;
+  }
+  /* Many goals: smaller sweaters, so the way on stays near. */
+  .rally-scorers[data-many] .rally-scorers__goal {
+    --shirt: 58px;
+  }
+  .rally-scorers button.rally-scorers__goal {
+    cursor: pointer;
+  }
+  .rally-scorers button.rally-scorers__goal:disabled {
+    cursor: not-allowed;
+  }
+  .rally-scorers__goal:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .rally-scorers__goal > .ui-sweater {
+    inline-size: 100%;
+    block-size: auto;
+    transition: scale var(--time-fade) var(--ease);
+  }
+  .rally-scorers__goal[data-open] > .ui-sweater {
+    opacity: 0.4;
+  }
+  .rally-scorers__who {
+    display: grid;
+    gap: 3px;
+    min-inline-size: 0;
+  }
+  .rally-scorers__who > b {
+    font: 850 var(--t-lead) / 1.05 var(--heading);
+    overflow-wrap: anywhere;
+  }
+  .rally-scorers__goal[data-mine] b {
+    text-decoration: underline 3px;
+    text-underline-offset: 4px;
+  }
+  .rally-scorers__who > small {
+    font-size: var(--t-small);
+    line-height: 1.25;
+  }
+  .rally-scorers__at {
+    font: 900 2.125rem / 1 var(--heading);
+    font-stretch: 70%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  @media (hover: hover) {
+    .rally-scorers
+      button.rally-scorers__goal:not(:disabled):hover
+      > .ui-sweater {
+      scale: 1.05;
+    }
+  }
+  @container (inline-size >= 600px) {
+    .rally-scorers__goal {
+      --shirt: 104px;
+    }
+    .rally-scorers[data-many] .rally-scorers__goal {
+      --shirt: 76px;
+    }
+    .rally-scorers[data-two] > ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .rally-scorers__at {
+      font-size: 2.75rem;
+    }
+  }
+  /* The score and who made it stand beside each other. */
+  .rally-scorers__pair {
+    display: grid;
+    gap: 14px;
+  }
+  @media (min-width: 68.75em) {
+    .rally-scorers__score .ui-score-entry {
+      --tall: clamp(300px, 100dvh - 470px, 480px);
+    }
+    .rally-scorers__score .ui-score-entry__half {
+      --crest: min(18cqi, 120px);
+      --wide: min(20cqi, 130px);
+    }
+    .rally-scorers__score {
+      margin-inline-end: 0;
+    }
+    .rally-scorers__pair {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      gap: 40px;
+      align-items: center;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rally-scorers__goal > .ui-sweater {
+      transition: none;
+    }
+  }
+}

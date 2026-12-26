@@ -141,7 +141,7 @@
   }
   /* A row that opens a list: sign, name, the value at the end, all of it pressable. */
   .office-form__row.office-form__row[data-opens] {
-    grid-template-columns: 22px minmax(0, 1fr) minmax(0, max-content);
+    grid-template-columns: 22px 176px minmax(0, 1fr);
     gap: 0 14px;
   }
   .office-form__row-sign {
@@ -157,12 +157,13 @@
     color: var(--muted);
   }
   .office-form__row[data-opens] .office-form__choose {
-    justify-content: flex-end;
+    justify-content: space-between;
+    max-inline-size: none;
     padding: 0;
     border: 0;
     background: none;
     color: inherit;
-    text-align: end;
+    text-align: start;
     overflow-wrap: anywhere;
   }
   .office-form__row[data-opens] .office-form__choose::after {
@@ -237,6 +238,19 @@
   }
 
   @container office-form (inline-size <= 560px) {
+    /* A phone sets the value beneath the name. */
+    .office-form__row.office-form__row[data-opens] {
+      grid-template-columns: 22px minmax(0, 1fr);
+    }
+    .office-form__row[data-opens] .office-form__row-control {
+      grid-column: 2;
+    }
+    /* The arrow stands at the middle of the two lines. */
+    .office-form__row[data-opens] .office-form__choose > svg {
+      position: absolute;
+      inset-block-start: calc(50% - 9px);
+      inset-inline-end: 0;
+    }
     .office-form__row {
       grid-template-columns: minmax(0, 1fr) minmax(0, 192px);
       gap: 0 12px;

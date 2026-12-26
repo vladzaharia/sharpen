@@ -58,6 +58,7 @@ import type {
   VideoJob,
   VideoOptions,
 } from "./video-api";
+import { runDetail, runDetailSql } from "./video-status";
 import { type CoachingActor, gameTitle } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -90,6 +91,7 @@ export type Dispatch = VideoDispatch & {
 export type Update =
   | { action: "begin" }
   | { action: "check"; delivery?: true }
+  | { action: "wait"; waiting: boolean }
   | { action: "meter"; usage: BudgetUsage }
   | {
       action: "failed";
@@ -187,12 +189,15 @@ export function jobs(sql: Sql, teamId: string) {
         paid: number | null;
         additional: number | null;
         camera_session: string | null;
+        waiting: number;
+        partial: number;
         clips: number;
         seen: number;
       }
     >(
       `SELECT j.*,json_extract(b.actual,'$.totalMicros') paid,
       CASE WHEN j.game_id IS NULL AND j.level='own' THEN j.request->>'$.cameraSession.id' END camera_session,
+      ${runDetailSql},
       CASE WHEN j.level='deep' AND j.state='complete' AND b.completed=1
         AND json_type(b.actual,'$.upgrade')='true'
         AND json_type(b.actual,'$.clips')='integer'
@@ -217,6 +222,7 @@ export function jobs(sql: Sql, teamId: string) {
         : r.our_side === "away"
           ? r.home_name
           : `${r.away_name} at ${r.home_name}`,
+    ...runDetail(r),
     ...(cameraJob(r) && { goalieCamera: true as const }),
     ...(r.camera_session && { cameraSessionId: r.camera_session }),
     ...(standalone(r) && { replayOnly: true as const }),
@@ -243,6 +249,8 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       gameId,
       title,
       state,
+      waiting,
+      partial,
       level,
       startsAt,
       created,
@@ -259,6 +267,8 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       gameId,
       title,
       state,
+      ...(waiting && { waiting }),
+      ...(partial && { partial }),
       level,
       startsAt,
       created,
@@ -362,6 +372,7 @@ function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
   const {
     previous: pinned,
     replayParent: _replayParent,
+    waiting: _waiting,
     ...request
   } = JSON.parse(j.request) as StoredRequest & VideoDispatch["request"];
   // A reservation can outlive the client that requested provider Auto.
@@ -427,17 +438,28 @@ const failures = new Map([
   ],
   [
     "too_long",
-    "This rink’s film is too large for a session this long. Choose 35 minutes or less.",
+    "This rink’s film is too large for a session this long. The limit is 35 minutes.",
   ],
-  ["timeout", "Analysis time ran out."],
+  // The job never started.
+  ["expired", "Analysis time ran out."],
 ]);
+/** Time ended in the search: nothing was reviewed. */
+const unfinished = (ice: boolean) =>
+  `This film was too long to finish. No credits were used. ${ice ? "Choose a shorter session." : "Upload a shorter part."}`;
 const failure = (code?: string, recording = false) =>
   // A LiveBarn recording is nobody's file to export again.
   failures.get(
     recording && code === "invalid_video" ? "invalid_media" : (code ?? ""),
   ) ?? "Couldn’t complete the review.";
 // Stored details can also include old operator messages. Only send recognized copy.
-const publicFailures = new Set([...failures.values(), failure()]);
+const publicFailures = new Set([
+  ...failures.values(),
+  failure(),
+  unfinished(true),
+  unfinished(false),
+  // As stored before.
+  "This rink’s film is too large for a session this long. Choose 35 minutes or less.",
+]);
 
 const paidWork = (usage?: BudgetUsage) =>
   !!usage &&
@@ -482,6 +504,7 @@ export function commitReceipt(
       return commit({
         action: "failed",
         uncertain: true,
+        error: update.error,
         archive: update.archive,
       });
     if (update.action !== "complete") throw error;
@@ -554,10 +577,10 @@ export function lifecycle(
       .exec("SELECT 1 FROM teams WHERE id=? AND archived_at IS NULL", j.team_id)
       .toArray().length;
   const allowed = enabled && settings.honePlusEnabled && unchanged;
-  // The one rule for credits on every ending. A review is charged when it is
-  // delivered, or when paid provider work is withheld because the team changed
-  // something during the run. Provider and server failures give credits back.
-  // A change seen once still counts after the team puts it back.
+  // The one rule for credits on every ending: a delivered review is charged, and
+  // so is paid work that the team's own change during the run made useless.
+  // A change seen once still counts after the team puts it back. Every other
+  // failure gives them back, and a search that ran out of time always does.
   const changed =
     !!j.team_changed ||
     switchedOff ||
@@ -565,13 +588,18 @@ export function lifecycle(
     (settings.honePlusGranted && !settings.honePlusEnabled);
   if (changed && !j.team_changed && j.state === "running")
     sql.exec("UPDATE hone_jobs SET team_changed=1 WHERE id=?", j.id);
-  const settle = (delivered: boolean, paid = false) =>
+  const settle = (
+    delivered: boolean,
+    paid = false,
+    part?: { done: number; of: number },
+  ) =>
     settleCredits(
       sql,
       t.teamId,
       filmReference(j.id),
       delivered || (changed && paid),
       now,
+      part,
     );
   const active =
     allowed &&
@@ -622,6 +650,13 @@ export function lifecycle(
       pinParent(sql, t.teamId, j.id, dispatch.previous, now);
     return { state: "running", allowed: true, dispatch };
   }
+  if (update.action === "wait") {
+    sql.exec(
+      `UPDATE hone_jobs SET request=${update.waiting ? "json_set(request,'$.waiting',1)" : "json_remove(request,'$.waiting')"} WHERE id=? AND state='running'`,
+      j.id,
+    );
+    return { state: j.state };
+  }
   expectVideo(j.state === "running");
   if (update.action === "meter") {
     recordBudgetUsage(sql, { ...key, actual: update.usage }, now);
@@ -635,8 +670,18 @@ export function lifecycle(
         { ...key, actual: update.usage, completed: false },
         now,
       );
+    const unfinishedSearch = update.error === "search_timeout";
+    if (unfinishedSearch && !uncertain)
+      sql.exec(
+        "UPDATE hone_budget_jobs SET unfinished=1 WHERE team_id=? AND job_id=?",
+        t.teamId,
+        j.id,
+      );
     // Without a confirmed cost, the provider work may already be paid for.
-    settle(false, uncertain || paidWork(update.usage));
+    settle(false, !unfinishedSearch && (uncertain || paidWork(update.usage)));
+    const { recording, sessionId } = JSON.parse(
+      j.request,
+    ) as Dispatch["request"];
     const state = uncertain ? "uncertain" : "failed";
     // A valid team recording survives a missing coaching pass, separately
     // from its billing receipt. There is no completed analysis to score.
@@ -647,10 +692,9 @@ export function lifecycle(
       saved ? JSON.stringify(saved) : null,
       uncertain
         ? "Cost unconfirmed. Funds held."
-        : failure(
-            update.error,
-            !!(JSON.parse(j.request) as Dispatch["request"]).recording,
-          ),
+        : unfinishedSearch
+          ? unfinished(sessionId !== undefined)
+          : failure(update.error, !!recording),
       now,
       j.id,
     );
@@ -721,6 +765,7 @@ export function lifecycle(
       now,
     );
     if (screening) coverage.screening = screening;
+    if (result.offered !== undefined) coverage.offered = result.offered;
   }
   settleBudget(
     sql,
@@ -736,7 +781,13 @@ export function lifecycle(
     },
     now,
   );
-  settle(usable, paidWork(result.usage));
+  settle(
+    usable,
+    paidWork(result.usage),
+    result.offered === undefined
+      ? undefined
+      : { done: result.reviewed, of: result.offered },
+  );
   sql.exec(
     `UPDATE hone_jobs SET state=?,active=?,updated=?,cache=?,coverage=?,error=? WHERE id=?`,
     state,

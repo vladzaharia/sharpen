@@ -1,9 +1,9 @@
 import { Bell, BellRing, ClipboardCheck } from "lucide-react";
-import { OPEN_IN_DISCORD } from "../../../src/copy";
+import { MESSAGE_CHOICE, OPEN_IN_DISCORD } from "../../../src/copy";
+import { Crest, emojiCrest } from "../../brand";
 import { stamp } from "../../team/format";
 import { toValues } from "../../team/messages";
 import type { TeamData } from "./team-data";
-import { TeamLogo } from "./team-logo";
 
 const DAYS = [7, 6, 5, 4, 3, 2, 1, 0];
 const MARKS = {
@@ -44,7 +44,7 @@ export function Lanes({
       className="office-messages__panel"
       aria-labelledby="office-messages-lanes"
     >
-      <h2 id="office-messages-lanes">Before the game</h2>
+      <h2 id="office-messages-lanes">{MESSAGE_CHOICE.timedGroup}</h2>
       <div className="office-messages__scroll">
         <table className="office-messages__lanes">
           <thead>
@@ -62,7 +62,7 @@ export function Lanes({
               <tr key={page.team.id}>
                 <th scope="row">
                   <button type="button" onClick={() => onPick(page.team.id)}>
-                    <TeamLogo id={page.team.logo_emoji_id} size={24} />
+                    <Crest team={emojiCrest(page.team)} size={24} decorative />
                     <span>{page.team.name}</span>
                   </button>
                 </th>
@@ -125,7 +125,7 @@ export function GoesOut({ pages }: { pages: TeamData[] }) {
       <ul className="office-messages__times">
         {posts.map(({ key, label, at, channelId, messageId, page }) => (
           <li key={`${page.team.id}:${key}`}>
-            <TeamLogo id={page.team.logo_emoji_id} size={28} />
+            <Crest team={emojiCrest(page.team)} size={28} decorative />
             <span className="office-messages__post">
               <strong>
                 {page.team.name}
