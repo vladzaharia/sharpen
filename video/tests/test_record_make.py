@@ -19,7 +19,7 @@ from record_made_up import map_spots
 from vision.record import form
 from vision.record.build import build
 from vision.record.carry import carry
-from vision.record.form import Look, read_head, record_file, unpack
+from vision.record.form import Look, check_head, record_file, unpack
 from vision.record.judge import open_record
 from vision.record.make import places
 from vision.record.movement import movement
@@ -330,7 +330,7 @@ class FormTests(unittest.TestCase):
             # The single readings are for the shifts and stay out of the files.
             for file in out.rglob("*.gz"):
                 self.assertNotIn(b"12.345", gzip.decompress(file.read_bytes()))
-            self.assertEqual(read_head((out / "head.json").read_bytes()), head)
+            self.assertEqual(check_head(json.loads((out / "head.json").read_bytes())), head)
             self.assertEqual(
                 (head["v"], head["seconds"], head["rate"], head["looks"]), (1, 120, 10, 5)
             )

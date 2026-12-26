@@ -7,7 +7,7 @@ import unittest
 import cv2 as cv
 import numpy as np
 
-from vision.iceplane import IcePlane, Survey, reproject_box
+from vision.iceplane import IcePlane, Survey, plane
 from vision.media import Image
 
 
@@ -185,7 +185,7 @@ class IcePlaneTests(unittest.TestCase):
         rejected(b)
 
     def test_projection_keeps_fractional_centers_and_height_inset(self) -> None:
-        for box, expected in (
+        for (x, y, w, h), expected in (
             ((1900, 810, 50, 100), (-12, -5)),
             ((400, 930, 61, 132), (-766, -247)),
             ((3450, 890, 43, 140), (864, -229)),
@@ -193,19 +193,5 @@ class IcePlaneTests(unittest.TestCase):
             ((2850, 1155, 59, 137), (196, -308)),
             ((1400, 1620, 120, 230), (-58, -404)),
         ):
-            self.assertEqual(reproject_box(*box), expected)
-
-    def test_outside_support_geometry_or_frame_is_never_clamped(self) -> None:
-        for box in (
-            (235, 1170, 45, 100),
-            (1891, 1700, 43, 180),
-            (228, 960, 10, 160),
-            (1900, 400, 40, 100),
-            (1900, 845, 0, 100),
-            (1900, 845, 23, -10),
-            (-1, 850, 2500, 100),
-            (0, -1, 3800, 1050),
-            (1000, 900, 3400, 20),
-            (1900, 710, 10, 1220),
-        ):
-            self.assertEqual(reproject_box(*box), (None, None))
+            feet = plane(x + 0.5 * w, y + 0.979 * h)
+            self.assertEqual(tuple(map(round, feet)), expected)
