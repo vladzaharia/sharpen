@@ -149,6 +149,10 @@ public class WidgetPicturesTest {
             JSONObject roll = captain(plan("1", "game", "Northshore", "Owls", 25), 8, 0, 1, 1, true);
             faces.add(new Face(WidgetKind.TEAM, TrainingMode.NEXT, sample(data(roll), 0)));
             faces.add(new Face(WidgetKind.TEAM, TrainingMode.NEXT, sample(data(roll), 5)));
+            // Days before the game: with the day's counts, and with none that are recent.
+            JSONObject ahead = captain(plan("1", "game", "Northshore", "Owls", 7270), 0, 1, 1, 0, false);
+            faces.add(new Face(WidgetKind.TEAM, TrainingMode.NEXT, sample(data(ahead), 0)));
+            faces.add(new Face(WidgetKind.TEAM, TrainingMode.NEXT, sample(data(ahead), 6)));
         }
         return faces;
     }

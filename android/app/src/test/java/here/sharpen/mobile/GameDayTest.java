@@ -210,6 +210,21 @@ public class GameDayTest {
                 .put("path", rally.root + "/34?guild=42"), at(-80)));
     }
 
+    @Test public void theNextTeamGameIsShownDaysAhead() throws Exception {
+        int days = -4 * 24 * 60;
+        Plan game = snapshot(rally, captain(true), at(-420)).plans().get(ID);
+        TeamDay fresh = TeamDay.at(game, at(days), at(days));
+        assertEquals(TeamDay.Phase.REPLIES, fresh.phase());
+        assertTrue(fresh.fresh());
+        TeamDay old = TeamDay.at(game, at(days + 60), at(days));
+        assertEquals(TeamDay.Phase.REPLIES, old.phase());
+        assertFalse(old.fresh());
+        assertFalse(GameTime.sameDay(game, TeamDay.rollOpens(game), at(days + 60)));
+        assertTrue(GameTime.sameDay(game, TeamDay.rollOpens(game), at(-90)));
+        Plan player = snapshot(rally, captain(true).put("captain", false), at(-420)).plans().get(ID);
+        assertNull(TeamDay.at(player, at(days), at(days)));
+    }
+
     @Test public void countAndShortageWindowsExpireEvenWhileTheAppIsClosed() throws Exception {
         Plan game = snapshot(rally, captain(true), at(-120)).plans().get(ID);
         TeamDay early = TeamDay.at(game, at(-120), at(-120));

@@ -11,7 +11,7 @@ from vision import times
 
 from .contract import Record, ReviewError, Scope, settings, topics
 from .evidence import batch_scope, candidates, consensus, repeated, tracks
-from .frames import eligible, frames
+from .frames import eligible, frames, strip
 from .highlights import candidate_event, highlight
 from .packet import packet
 from .providers import OPENAI_LIMIT, VERIFICATION_LIMIT, Meters, Transport, post
@@ -93,7 +93,7 @@ def review(
                 repeated(actor.kit & {frame.at for frame in sequence}) for actor in actors
             ):
                 continue
-            question = packet(scope, clip, sequence, registry, actors)
+            question = packet(scope, clip, sequence, registry, actors, strip(clip, root))
             # Reserve for two independent 30s counts and 60s generations,
             # with 15 seconds in reserve. Do not start a pair
             # that cannot fit, or retry an interrupted pair.

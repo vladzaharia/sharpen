@@ -274,6 +274,12 @@ public class WidgetIntegrationTest {
                 .put("confirmed", true).put("include", true).put("cancelled", false);
     }
 
+    private JSONObject captained(String id, int offset) throws JSONException {
+        return game(id, offset).put("captain", true)
+                .put("roll", new JSONObject().put("expected", 12).put("arrived", 0).put("goalies", 0)
+                        .put("goaliesHere", 0).put("missing", 1).put("active", false));
+    }
+
     private void checkNarrowRow(RemoteViews views, String title) {
         View card = show(views);
         float density = context.getResources().getDisplayMetrics().density;
@@ -290,14 +296,16 @@ public class WidgetIntegrationTest {
     @Test public void narrowRowsKeepEquipmentAndScheduledEndReadable() throws Exception {
         configure(DRILL, TrainingMode.FAVORITE);
         Sample selected = sample(practice(false));
-        JSONObject first = game("1", 120).put("captain", true)
-                .put("roll", new JSONObject().put("expected", 12).put("arrived", 0).put("goalies", 0)
-                        .put("goaliesHere", 0).put("missing", 1).put("active", false));
-        Sample before = stride ? null : sample(data().put("plans", new JSONArray().put(first)));
+        // Roll call opens 90 minutes before the game, so one is ahead of it and one is past it.
+        Sample ahead = stride ? null : sample(data().put("plans", new JSONArray().put(captained("1", 120))));
+        Sample opened = stride ? null : sample(data().put("plans", new JSONArray().put(captained("1", 60))));
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             checkNarrowRow(widget(DRILL, WidgetKind.TRAINING, selected, 175, 190, WIDGET_CATEGORY_HOME_SCREEN),
                     "1 empty net, 4 pucks");
-            if (!stride) checkNarrowRow(widget(PLAN, WidgetKind.TEAM, before, 175, 190, WIDGET_CATEGORY_HOME_SCREEN),
+            if (stride) return;
+            checkNarrowRow(widget(PLAN, WidgetKind.TEAM, ahead, 175, 190, WIDGET_CATEGORY_HOME_SCREEN),
+                    context.getString(R.string.widget_lock_roll));
+            checkNarrowRow(widget(PLAN, WidgetKind.TEAM, opened, 175, 190, WIDGET_CATEGORY_HOME_SCREEN),
                     context.getString(R.string.widget_end));
         });
     }
