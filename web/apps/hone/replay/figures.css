@@ -34,14 +34,6 @@
     min-width: 0;
     background: var(--surface);
   }
-  @container (max-width: 30rem) {
-    .hone-figures__six > li {
-      flex-basis: 45%;
-    }
-    .hone-figures__cell .ui-metric > strong:not([data-missing]) {
-      font-size: var(--text-lg);
-    }
-  }
   .hone-figures__cell,
   .hone-figures__row,
   .hone-figures__all,
@@ -60,6 +52,10 @@
   .hone-figures__cell .ui-metric > strong:not([data-missing]) {
     overflow-wrap: normal;
     font-size: var(--text-xl);
+  }
+  /* A number is a cell for each character: it must not break between two. */
+  .hone-figures__cell .ui-metric .ui-roll__cells {
+    flex-wrap: nowrap;
   }
   /* Words stand as tall as a number, so the labels of a row share a line. */
   .hone-figures__cell .ui-metric > strong {
@@ -188,5 +184,14 @@
     font-weight: 700;
     text-anchor: middle;
     dominant-baseline: central;
+  }
+  /* Last, or the sizes above would win. */
+  @container (max-width: 30rem) {
+    .hone-figures__six > li {
+      flex-basis: 45%;
+    }
+    .hone-figures__cell .ui-metric > strong:not([data-missing]) {
+      font-size: var(--text-lg);
+    }
   }
 }

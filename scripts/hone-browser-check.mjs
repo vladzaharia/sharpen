@@ -22,6 +22,7 @@ import {
   teamKits,
 } from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
+import { checkFigures } from "./hone-figures-check.mjs";
 import { checkGoalie } from "./hone-goalie-check.mjs";
 import { checkIce } from "./hone-ice-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
@@ -2573,6 +2574,10 @@ async function runChecks() {
       );
     return;
   }
+  for (const size of [sizes[0], sizes[2]])
+    for (const staff of [false, true])
+      await check(size, { tier: "plus", staff }, checkFigures);
+  if (process.argv.includes("--figures")) return;
   await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
   await parts.run("Hone Stride watch", () => checkWatch(false));
   await parts.run("Hone Rally watch", () => checkWatch(true));
