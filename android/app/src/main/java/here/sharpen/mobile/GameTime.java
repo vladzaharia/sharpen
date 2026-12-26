@@ -29,6 +29,11 @@ final class GameTime {
         return format(plan, millis, (day.equals(step) ? "" : "EEE ") + (use24 ? "H:mm" : "h:mm a"));
     }
 
+    static boolean sameDay(Plan plan, long a, long b) {
+        return Instant.ofEpochMilli(a).atZone(plan.zone()).toLocalDate()
+                .equals(Instant.ofEpochMilli(b).atZone(plan.zone()).toLocalDate());
+    }
+
     static String chip(Plan plan, long millis, boolean use24) {
         return format(plan, millis, use24 ? "H:mm" : "h:mm");
     }
