@@ -26,7 +26,7 @@
     gap: var(--space-sm);
     min-block-size: var(--control-height);
     font-weight: var(--label-weight);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .hone-footer-action svg {
     flex: none;

@@ -32,7 +32,7 @@
       inset 0 0 0 3px var(--chip-edge);
     font: 700 var(--t-body) / 1.1 var(--body);
     text-align: start;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     outline-offset: -2px;
     touch-action: manipulation;
     transition: background-color var(--time-fade);

@@ -167,6 +167,18 @@
     min-inline-size: 0;
     overflow-wrap: break-word;
   }
+  /* Large text: the name has a line, and the four numbers the next one. */
+  @container (max-width: 14rem) {
+    .stride-leaders__skaters tr {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .stride-leaders__skaters tr > :first-child {
+      grid-column: 1 / -1;
+    }
+    .stride-leaders__skaters tbody tr {
+      padding-block-end: 10px;
+    }
+  }
   .stride-leaders__skaters tr[data-mine] > th::before {
     background: var(--accent);
     opacity: 0.38;

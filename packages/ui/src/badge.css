@@ -10,7 +10,7 @@
     font-size: var(--t-small, var(--text-sm));
     font-weight: 700;
     line-height: 1.35;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .badge--success {
     color: var(--success, var(--completed));

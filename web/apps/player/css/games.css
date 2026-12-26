@@ -86,9 +86,11 @@
 
   /* A game to come, as the calendar writes one: the day, the crest on its color, who, when. */
   .player-game {
+    /* As wide as the name of its day, however large the text is. */
+    --day: max(46px, 2rem);
     position: relative;
     display: grid;
-    grid-template-columns: 46px 66px minmax(0, 1fr) auto;
+    grid-template-columns: var(--day) 66px minmax(0, 1fr) auto;
     align-items: center;
     gap: 10px 12px;
     padding-block: 12px;
@@ -100,13 +102,14 @@
     display: grid;
     justify-items: start;
     gap: 3px;
+    white-space: nowrap;
   }
   .player-game__day small {
     font: 750 var(--t-small) / 1 var(--heading);
     font-stretch: 84%;
   }
   .player-game__day b {
-    font: 900 2.75rem / 0.74 var(--heading);
+    font: 900 min(2.75rem, var(--day) / 1.04) / 0.74 var(--heading);
     font-stretch: 62%;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
@@ -205,7 +208,7 @@
   }
   @container player-rows (width < 20rem) {
     .player-game {
-      grid-template-columns: 46px minmax(0, 1fr) auto;
+      grid-template-columns: var(--day) minmax(0, 1fr) auto;
     }
     .player-game__tile {
       display: none;
@@ -214,7 +217,7 @@
   /* Large text: the time goes under the matchup. */
   @container player-rows (width < 14rem) {
     .player-game {
-      grid-template-columns: 46px minmax(0, 1fr);
+      grid-template-columns: var(--day) minmax(0, 1fr);
     }
     .player-game__when {
       grid-column: 2;
@@ -223,14 +226,15 @@
   }
   @container player-rows (width >= 42rem) {
     .player-game {
+      --day: max(56px, 2rem);
       grid-template-columns:
-        56px 104px minmax(0, 1fr) auto
+        var(--day) 104px minmax(0, 1fr) auto
         clamp(17rem, 30%, 22rem);
       column-gap: 20px;
       min-block-size: 92px;
     }
     .player-game__day b {
-      font-size: 3.25rem;
+      font-size: min(3.25rem, var(--day) / 1.04);
     }
     .player-game__tile {
       aspect-ratio: 1.3;
