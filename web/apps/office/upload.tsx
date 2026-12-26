@@ -5,7 +5,7 @@ import {
   Button,
   Form,
   Group,
-  Notice,
+  Refusal,
   SelectField,
   toast,
 } from "../../../packages/ui/src";
@@ -196,6 +196,7 @@ export function UploadFile({
   const spinner = busy && (
     <InFlight>{done ? "Moving games" : look ? "Adding" : "Uploading"}</InFlight>
   );
+  const refused = error && <Refusal>{error.message}</Refusal>;
   return (
     <Task
       links
@@ -215,66 +216,78 @@ export function UploadFile({
       unsaved={!done && !!file}
       footer={
         done ? (
-          <div className="office-upload__foot">
-            <Link
-              className={buttonClass({ wide: true })}
-              disabled={busy}
-              to={kind === "schedule" ? "/games" : "/people"}
-              search={scopedSearch({}, guild, { team })}
-            >
-              {kind === "schedule" ? "Open games" : "Open players"}
-            </Link>
-            {moves.length ? (
-              <Button
-                variant="primary"
-                wide
-                disabled={busy || !done.pending?.length}
-                onClick={() => void submit(file, done.pending)}
+          <>
+            {refused}
+            <div className="office-upload__foot">
+              <Link
+                className={buttonClass({ wide: true })}
+                disabled={busy}
+                to={kind === "schedule" ? "/games" : "/people"}
+                search={scopedSearch({}, guild, { team })}
               >
-                Move {plural(moves.length, "game")}
-              </Button>
-            ) : (
-              <Button wide disabled={busy} onClick={onClose}>
-                Done
-              </Button>
-            )}
-          </div>
+                {kind === "schedule" ? "Open games" : "Open players"}
+              </Link>
+              {moves.length ? (
+                <Button
+                  variant="primary"
+                  wide
+                  disabled={busy || !done.pending?.length}
+                  onClick={() => void submit(file, done.pending)}
+                >
+                  Move {plural(moves.length, "game")}
+                </Button>
+              ) : (
+                <Button wide disabled={busy} onClick={onClose}>
+                  Done
+                </Button>
+              )}
+            </div>
+          </>
         ) : look ? (
-          <div className="office-upload__foot">
-            <Button
-              wide
-              disabled={busy}
-              onClick={() => {
-                setError(null);
-                setFile(null);
-                setLook(null);
-              }}
-            >
-              Back
-            </Button>
-            {act && (
+          <>
+            {refused}
+            <div className="office-upload__foot">
               <Button
-                variant="primary"
                 wide
                 disabled={busy}
-                onClick={() =>
-                  void submit(file, added || updated ? undefined : look.pending)
-                }
+                onClick={() => {
+                  setError(null);
+                  setFile(null);
+                  setLook(null);
+                }}
               >
-                {act}
+                Back
               </Button>
-            )}
-          </div>
+              {act && (
+                <Button
+                  variant="primary"
+                  wide
+                  disabled={busy}
+                  onClick={() =>
+                    void submit(
+                      file,
+                      added || updated ? undefined : look.pending,
+                    )
+                  }
+                >
+                  {act}
+                </Button>
+              )}
+            </div>
+          </>
         ) : (
-          <Button
-            type="submit"
-            form="office-upload"
-            variant="primary"
-            wide
-            disabled={busy || !file}
-          >
-            Upload
-          </Button>
+          <>
+            {refused}
+            <Button
+              type="submit"
+              form="office-upload"
+              variant="primary"
+              wide
+              disabled={busy || !file}
+            >
+              Upload
+            </Button>
+          </>
         )
       }
     >
@@ -295,7 +308,6 @@ export function UploadFile({
             </p>
           )}
           <Rows name="Not added" lines={shown.warnings ?? []} />
-          {error && <Notice tone="error">{error.message}</Notice>}
           {spinner}
         </div>
       ) : (
@@ -381,7 +393,6 @@ export function UploadFile({
               </span>
             </label>
           </div>
-          {error && <Notice tone="error">{error.message}</Notice>}
           {spinner}
         </Form>
       )}

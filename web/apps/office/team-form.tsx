@@ -253,7 +253,9 @@ export function TeamForm({
       title={team ? `Edit ${draft.current?.name ?? team.name}` : "Add team"}
       onClose={onClose}
       busy={busy}
-      refusal={!asking && !draft.stale && write.error?.message}
+      refusal={
+        !asking && !draft.stale && (write.error?.message || draft.fileRefusal)
+      }
       footer={
         <Button
           variant="primary"

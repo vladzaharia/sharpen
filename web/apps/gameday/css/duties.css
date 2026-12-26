@@ -59,17 +59,6 @@
     color: inherit;
   }
   .gd-give__told svg,
-  .gd-give [role="alert"] svg {
-    flex: none;
-    inline-size: 18px;
-    block-size: 18px;
-    vertical-align: -4px;
-  }
-  .gd-give [role="alert"] {
-    margin: 0;
-    padding: 0 0 12px 54px;
-    font-weight: 650;
-  }
   @media (hover: hover) {
     .gd-give button:hover:not(:disabled) b {
       text-decoration: underline;

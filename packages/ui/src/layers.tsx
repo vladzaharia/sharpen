@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { CircleAlert, X } from "lucide-react";
+import { X } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
@@ -29,7 +29,7 @@ import {
 import { flip, move, volumeOf } from "./motion.js";
 import { type Paint, paintProps } from "./paint.js";
 import { useOpenLayer } from "./provider.js";
-import { Notice } from "./states.js";
+import { Refusal } from "./states.js";
 import { durations, media } from "./tokens.js";
 
 const FIELD =
@@ -655,6 +655,7 @@ export function ConfirmDialog({
       initialFocus={initialFocus ?? safe}
       footer={
         <>
+          {error && <Refusal>{error.message}</Refusal>}
           {cancel !== null && (
             <Button ref={safe} onClick={onClose} disabled={busy}>
               {cancel}
@@ -678,12 +679,6 @@ export function ConfirmDialog({
       }
     >
       {children}
-      {error && (
-        <Notice tone="error">
-          <CircleAlert size={18} aria-hidden />
-          {error.message}
-        </Notice>
-      )}
     </Layer>
   );
 }
