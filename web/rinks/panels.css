@@ -301,3 +301,9 @@
     }
   }
 }
+
+@layer screens {
+  .rinks-panels__links a {
+    min-block-size: 44px;
+  }
+}

@@ -10,6 +10,23 @@
     color: var(--snow);
     font-family: var(--body);
   }
+  .rinks-alone__skip {
+    position: fixed;
+    z-index: 13;
+    inset-block-start: var(--safe-top);
+    inset-inline-start: var(--side);
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    padding-inline: 14px;
+    border-radius: 8px;
+    background: var(--black);
+    color: var(--rink-ice);
+    translate: 0 -200%;
+  }
+  .rinks-alone__skip:focus {
+    translate: 0;
+  }
   .rinks-alone__bar {
     container: rinks-bar / inline-size;
     position: sticky;
@@ -37,6 +54,7 @@
     min-block-size: calc(var(--screen) - var(--safe-bottom));
   }
   .rinks-alone__logo {
+    min-inline-size: 44px;
     --name: 1.25rem;
     display: inline-flex;
     gap: calc(var(--name) * 0.375);

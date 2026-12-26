@@ -214,6 +214,9 @@
       color 140ms,
       opacity 160ms;
   }
+  .rinks-plan__pin:focus-visible {
+    scroll-margin-block-start: calc(56px + var(--safe-top) + 8px);
+  }
   .rinks-plan__pin::before {
     content: "";
     position: absolute;
@@ -561,6 +564,16 @@
     .rinks-plan__pin,
     .rinks-plan__lead {
       transition: none;
+    }
+  }
+}
+
+/* On the narrowest phones the names on the region's map would run off its edge. */
+@layer screens {
+  @media (max-width: 22.4em) {
+    .rinks-plan__view[data-kind="region"] .rinks-plan__pin[data-kind="town"] {
+      padding-inline: 6px;
+      font-size: 0.75rem;
     }
   }
 }

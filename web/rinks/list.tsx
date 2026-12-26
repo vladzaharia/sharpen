@@ -119,7 +119,24 @@ export function RinkList({
           placeholder="Find a rink"
           value={wanted}
           onChange={(event) => want(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || !wanted || !rinks.length) return;
+            event.preventDefault();
+            event.currentTarget
+              .closest("search")
+              ?.querySelector<HTMLAnchorElement>("li a")
+              ?.click();
+          }}
         />
+        <p className="sr-only" role="status">
+          {!wanted
+            ? ""
+            : rinks.length === 1
+              ? "1 rink"
+              : rinks.length
+                ? `${rinks.length} rinks`
+                : "No rinks found"}
+        </p>
         {rinks.length ? (
           <ul aria-label="Rinks">
             {rinks.map((guide) => (

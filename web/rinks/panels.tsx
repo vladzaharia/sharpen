@@ -3,6 +3,7 @@ import {
   type Dispatch,
   type ReactNode,
   type SetStateAction,
+  useEffect,
   useState,
 } from "react";
 import {
@@ -17,6 +18,7 @@ import {
 } from "../../packages/ui/src";
 import type { RinkGuide, RinkGuideId } from "../../src/core/rink-guides";
 import { Task } from "../shell/side";
+import { nameTabOver } from "../shell/tab";
 import { PhotoCredit, Sources } from "./credits";
 import { atRink } from "./details";
 import { facilities } from "./details/facilities";
@@ -331,7 +333,6 @@ export function Panels({
 }) {
   const { id } = guide;
   const [packed, setPacked] = useState<Packed>({});
-  if (!open) return null;
   const titles: Record<Panel, string> = {
     rink: "The rink",
     find: "Find a place",
@@ -342,6 +343,12 @@ export function Panels({
     ice: "Rink 1",
     sources: "Sources",
   };
+  const title = open && titles[open];
+  // A sheet has its own name in the tab.
+  useEffect(() => {
+    if (title) return nameTabOver(`${title} · ${guide.name} · Sharpen`);
+  }, [title, guide.name]);
+  if (!open) return null;
   return (
     <Task key={open} title={titles[open]} onClose={onClose}>
       {open === "rink" && children}

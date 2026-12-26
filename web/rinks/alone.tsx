@@ -66,10 +66,13 @@ export function Alone({
       <PaneContext value={frame}>
         <Styles href={styles} />
         <div className="rinks-alone" data-volume="loud">
+          <a className="rinks-alone__skip" href="#main">
+            Skip to content
+          </a>
           <header className="rinks-alone__bar" data-paint="black">
             {bar}
           </header>
-          <main className="rinks-alone__main" id="main">
+          <main className="rinks-alone__main" id="main" tabIndex={-1}>
             {children}
           </main>
           {wide && <div className="rinks-alone__pane" ref={keep} />}
