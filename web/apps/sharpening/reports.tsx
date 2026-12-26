@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download } from "lucide-react";
-import { Chips, Empty } from "../../../packages/ui/src";
+import { Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Plate } from "../../../packages/ui/src/plate";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -17,12 +17,14 @@ import {
   workspaceKey,
 } from "../../client";
 import { download } from "../../dashboard";
+import { SeasonPick } from "../../parts/season/top";
 import { isFire, rim } from "../../hollows/blade";
 import { Ring } from "../../hollows/ring";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Button, toast } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import results from "../calendar/results.css?url";
 import css from "./reports.css?url";
 import { StockGate } from "./rings-page";
 import rings from "./rings-page.css?url";
@@ -53,6 +55,7 @@ export function Reports() {
   return (
     <>
       <Styles href={rings} />
+      <Styles href={results} />
       <Styles href={css} />
       <StockGate
         title={TITLE}
@@ -248,16 +251,16 @@ export function ReportBody({
             })
           }
         />
-        <Chips
-          single
+        <SeasonPick
           label="Period"
-          options={[
-            { value: "month", label: month },
-            { value: "season", label: "Season" },
-            { value: "all", label: "All" },
+          all={false}
+          seasons={[
+            { id: "all", name: "All" },
+            { id: "month", name: month },
+            { id: "season", name: "Season" },
           ]}
-          value={[period ?? "all"]}
-          onChange={([next]) =>
+          season={period ?? "all"}
+          onPick={(next) =>
             void navigate({
               to: ".",
               search: (old) =>
