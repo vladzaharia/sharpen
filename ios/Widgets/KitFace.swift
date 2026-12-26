@@ -89,6 +89,8 @@
                     Fact(sign: .clock, text: state.time(state.start)), name,
                 ].compactMap { $0 }
             }
+            // A jersey known only by its name takes the whole field on the medium size.
+            if jersey != nil, glance.sweater == nil, layout.form == .medium { glance.facts = [] }
             let note = jersey == nil ? nil : duty
             glance.foot = .fact(note ?? name)
             glance.side = note.map(Glance.Foot.fact) ?? entry.extraSteps.first.map { .clock(clock($0)) }

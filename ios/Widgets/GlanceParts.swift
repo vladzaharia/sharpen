@@ -163,7 +163,7 @@ private struct Outline: Shape {
     /// Capitals and figures fill the line, as on the pages.
     static let line: CGFloat = 0.72
     static let baseline: CGFloat = 0.703
-    private static let least: CGFloat = 0.62
+    private static let least: CGFloat = 0.5
 
     let size: CGFloat
     let width: CGFloat
