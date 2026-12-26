@@ -3,7 +3,7 @@
 import type { Temporal } from "@js-temporal/polyfill";
 import { DUTY_NAMES, firstYes } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { clock, gameDateTime } from "../core/game-clock";
+import { clock, dayOfDate, gameDateTime, weekdayOf } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { gameRinkPath } from "../core/rink-guides";
@@ -136,15 +136,12 @@ const installed = (sql: SqlStorage) =>
     .toArray().length > 0;
 
 const zoned = (seconds: number, zone: string) => gameDateTime(seconds, zone);
-/** "Wed" within a week, else "Sat, Jan 2". */
+/** "Wed" within a week, else "Sat Jan 2". */
 function dayName(game: Game, now: number) {
   const date = zoned(game.starts_at, game.time_zone).toPlainDate();
-  return date.toLocaleString(
-    "en-US",
-    game.starts_at - now < 7 * DAY
-      ? { weekday: "short" }
-      : { weekday: "short", month: "short", day: "numeric" },
-  );
+  return game.starts_at - now < 7 * DAY
+    ? weekdayOf(date)
+    : dayOfDate(date, null);
 }
 
 const upcoming = (core: Core, teamId: string, now: number) =>

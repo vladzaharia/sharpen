@@ -1690,7 +1690,7 @@ describe("a changed time, rink or locker room, asked of Captains", () => {
     const text = JSON.stringify(await render());
     expect(text).toContain("That time has passed");
     expect(text).not.toContain("sched-use");
-    expect(text).toContain("Keep Thu, Jan 12");
+    expect(text).toContain("Keep Thu Jan 12");
     expect(await clean()).toEqual([]);
     const [change] = (await snapshot(skater, gameId)).leagueChanges;
     expect(change?.choices.map((choice) => choice.label)).toEqual([
