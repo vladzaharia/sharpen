@@ -14,7 +14,7 @@ from time import monotonic
 import numpy as np
 from reviewer.contract import Record
 from vision.media import _FFMPEG, Source, _run, probe
-from vision.record.build import build
+from vision.record.build import Reads, build
 from vision.record.form import check_head, record_file
 from vision.rinkmap import Rink, clear_picture, moments
 from vision.rinks import find, maps
@@ -129,6 +129,7 @@ def write(
     rinks: dict[int, Rink],
     of: dict[str, str],
     hints: Hints,
+    reads: Reads,
     until: float,
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
@@ -145,7 +146,7 @@ def write(
     try:
         rink, blind = _one_camera(index, sources, rinks)
         of = {**of, "map": f"{rink.sheet_id}.{rink.version}"}
-        head, numbers = build(index, dest, rink, of, hints, {}, blind=blind, check=check)
+        head, numbers = build(index, dest, rink, of, hints, reads, blind=blind, check=check)
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}
     except Exception as exc:  # noqa: BLE001 - the review is paid for, the replay stands
@@ -165,13 +166,14 @@ def record(
     dest: Path,
     of: dict[str, str],
     hints: Hints,
+    reads: Reads,
     until: float,
 ) -> Record:
     """Rink search and record together, stopped at until."""
     if index["seconds"] > MAX_FILM:
         return {"numbers": []}
     rinks = find_rinks(job, inputs, pano & set(sources), planes, until)
-    return write(index, sources, dest, rinks, of, hints, until)
+    return write(index, sources, dest, rinks, of, hints, reads, until)
 
 
 def record_path(status: Record, part: str, n: int) -> str | None:

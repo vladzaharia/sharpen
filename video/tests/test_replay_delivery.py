@@ -35,7 +35,12 @@ Ticks = list[list[Any]]
 
 
 def scouting_scan(
-    inputs: list[Record], root: Path, options: Record, *, observe: Observer
+    inputs: list[Record],
+    root: Path,
+    options: Record,
+    *,
+    observe: Observer,
+    ended: object = None,
 ) -> Record:
     """Prescribe detections and proposals. Keep real PTS, cuts, review and publication."""
     source = media.probe(0, inputs[0], panorama=options["panorama"])
@@ -455,8 +460,10 @@ class ReplayDeliveryTests(Offline):
     def test_failure_after_map_write_never_publishes_or_keeps_partial_media(self) -> None:
         responses = []
 
-        def fail(index: Record, rows: list[Observation], dest: Path, *, pano: bool) -> None:
-            direct_replay(index, rows, dest, pano=pano)
+        def fail(
+            index: Record, rows: list[Observation], dest: Path, *, pano: bool, **said: Any
+        ) -> None:
+            direct_replay(index, rows, dest, pano=pano, **said)
             for ext in ("mp4", "json"):
                 file = dest / f"0.{ext}"
                 responses.append((file.is_file(), api.call("GET", f"/replay/{file.name}")))

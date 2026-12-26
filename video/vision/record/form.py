@@ -26,6 +26,18 @@ type Look = tuple[float, list[list[int | None]] | None]
 # A part's files by minute, one file at 0. Objects on purpose: ask open_record.
 type Loaded = Mapping[PartName, Mapping[int, object]]
 
+
+def number_and_color(spot: list[int | None]) -> tuple[int | None, int | None]:
+    """The number read and the shirt color of a map's spot, each None where not told.
+
+    A spot is a row of the director's map, never a tracker's row: the two have
+    their columns in different places. A row of 12 tells neither.
+    """
+    if len(spot) < 15:
+        return None, None
+    return spot[14], spot[8] or None
+
+
 Made = TypedDict("Made", {"make": str, "of": dict[str, str], "from": dict[str, str], "files": int})
 
 

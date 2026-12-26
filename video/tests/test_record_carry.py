@@ -19,9 +19,10 @@ class CarryTest(unittest.TestCase):
         cls.said = carry(cls.record, cls.shifts, record_made_up.NUMBERS)
 
     def test_the_answers_of_both_languages(self):
-        committed = json.loads((record_made_up.FOLDER / "carried.json").read_text())
-        made = record_made_up.carried(self.head, self.parts)
-        self.assertEqual(json.loads(json.dumps(made)), committed)
+        made = record_made_up.files()
+        for name in ("carried.json", "disputed.json"):
+            committed = json.loads((record_made_up.FOLDER / name).read_text())
+            self.assertEqual(json.loads(json.dumps(made[name])), committed)
 
     def test_nine_becomes_seventeen(self):
         """At a known moment, on one path. The time between the readings is nobody's."""
@@ -36,15 +37,18 @@ class CarryTest(unittest.TestCase):
         self.assertEqual(self.said.of(1, 60).number, 17)
 
     def test_the_same_number_in_two_colors_is_two_people(self):
-        rows = [
-            r._replace(number=9, color=6) if (r.path, r.number) == (1, 17) else r
-            for r in record_made_up.NUMBERS
-        ]
-        said = carry(self.record, self.shifts, rows)
+        said = carry(self.record, self.shifts, record_made_up.DISPUTED)
         self.assertIsNone(said.whole(1))
-        self.assertEqual([(said.of(1, at).number, said.of(1, at).color) for at in (12, 60)], [(9, 1), (9, 6)])
-        self.assertIsNone(said.of(1, 30).number)
+        self.assertEqual([said.of(1, at)[1:3] for at in (12, 60)], [(9, 1), (9, 6)])
+        self.assertEqual(said.of(1, 30)[1:], (*NOBODY[:4], (9,)))
         self.assertIsNone(said.himself(1, 30))
+
+    def test_few_sure_readings_beat_many_unsure_ones(self):
+        said = carry(self.record, self.shifts, record_made_up.DISPUTED)
+        self.assertEqual([said.whole(n) for n in (2, 8)], [None, 10])
+        for m in range(351):
+            self.assertEqual(said.of(8, m / 10).number, 10)
+            self.assertEqual(said.of(2, m / 10)[1:], (*NOBODY[:4], (10,)))
 
     def test_a_number_is_carried_back_over_a_way_nobody_saw(self):
         for at in (0, 12, 26, 44):

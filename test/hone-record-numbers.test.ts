@@ -588,13 +588,14 @@ describe("whose figures", () => {
   });
 
   // Shift 2 is one in 9 up to 35.0. The 9 of shift 1 is on the ice with them, unless they only came on after that.
-  it.each([
-    ["in the middle of it", 100, 140, []],
-    ["after it, in the shift that began during it", 360, 440, []],
-    ["after it, and another number before in that shift", 360, 440, ["1", "2"]],
+  it.each<[string, number, number, [number: number, color: number]?]>([
+    ["in the middle of it", 100, 140],
+    ["after it, in the shift that began during it", 360, 440],
+    ["after it, and another number before in that shift", 360, 440, [17, 1]],
+    ["after it, and the other side's 9 before in that shift", 360, 440, [9, 6]],
   ])(
     "are nobody's while two are on the ice in one sweater: read %s",
-    async (_, first, last, shifts) => {
+    async (_, first, last, before) => {
       const drawn = await seed();
       await db((sql) => {
         const rows: NumberRow[] = [
@@ -602,9 +603,11 @@ describe("whose figures", () => {
           [2, 9, 1, 40, 94, 20, 300],
           seventeen,
         ];
-        if (shifts.length) rows.push([1, 17, 1, 9, 94, 60, 200]);
+        if (before) rows.push([1, ...before, 9, 94, 60, 200]);
         writeNumbers(sql, "t", "game-first", rows, drawn);
-        expect(whose(granted(sql, "t-a"), drawn)).toEqual(shifts);
+        expect(whose(granted(sql, "t-a"), drawn)).toEqual(
+          before ? ["1", "2"] : [],
+        );
       });
     },
   );

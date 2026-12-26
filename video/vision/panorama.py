@@ -30,6 +30,9 @@ class Proposals:
 
     tiles: list[_Tile] = field(default_factory=list)
     selected: dict[Box, Player] = field(default_factory=dict)
+    # Skaters the lower edge cuts off. No review player, but they hide whoever is behind.
+    clipped: list[Box] = field(default_factory=list)
+    named: bool = False  # The whole-rink finder looked, so each find says its kind.
 
 
 def project(box: Box, source: tuple[int, int], target: tuple[int, int] = PANO_SIZE) -> Box:
@@ -144,6 +147,8 @@ def players(
         return []
     h, w = image.shape[:2]
     found = detector.rink(image)
+    if proposals is not None:
+        proposals.named = found is not None
     if found is not None:
         width, y0, lefts = w, 0, (0,)
     else:
@@ -167,6 +172,8 @@ def players(
         said = {one.box: one for one in scored}
         for a, b, bw, bh in boxes[:64]:
             room = min(a, width - a - bw)
+            if proposals is not None and b + bh >= h - y0 - margin and bh >= max(16, h / 40):
+                proposals.clipped.append((left + a, y0 + b, bw, bh))
             if (
                 room <= margin
                 or b <= margin

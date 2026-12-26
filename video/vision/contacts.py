@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from . import panorama
-from .detection import Box, Detector, Player
+from .detection import KINDS, Box, Detector, Player
 from .jersey import Palette
 from .media import Image
 from .uprights import Uprights
@@ -18,6 +18,7 @@ class Contact:
     ice: bool
     primary: bool
     shared: bool = False  # It may hold two bodies. No number is read in it.
+    kind: int | None = None  # The place of the finder's word in KINDS, where it gives one.
 
 
 def _near_ice(box: Box, size: tuple[int, int], ice: Image) -> bool:
@@ -64,9 +65,10 @@ def collect(
     posts: Uprights | None,
     ms: int,
     film: panorama.Top | None = None,
+    proposals: panorama.Proposals | None = None,
 ) -> tuple[list[Player], list[Player], list[Contact]]:
     """Return the original puck mask, review players and separate replay candidates."""
-    proposals = panorama.Proposals()
+    proposals = proposals or panorama.Proposals()
     players = panorama.players(detector, native, image, colors, film, proposals=proposals)
     filtered, bare = posts.screen(native, players, ms) if posts else (players, None)
     height, width = native.shape[:2]
@@ -94,5 +96,8 @@ def collect(
             elif bare and bare(box):
                 continue
             shared = one.shared or (selected is not None and selected.shared)
-            candidates.append(Contact(box, one.score, strong, selected is not None, shared))
+            kind = KINDS.index(one.kind) if proposals.named else None
+            candidates.append(
+                Contact(box, one.score, strong, selected is not None, shared, kind)
+            )
     return players, filtered, _union(candidates)

@@ -5,8 +5,8 @@
 import { type Fill, maxId, RATE, type Shift, type Side } from "./form";
 import type { GameRecord, Known, Spot } from "./judge";
 
-/** Readings of one number in a shift before it is carried. */
-export const enough = 4;
+/** How sure the readings of a shift must be together before its number is carried. */
+export const enough = 84;
 /** From here on a seen moment is right 95 times out of 100. */
 export const him = 90;
 
@@ -73,6 +73,9 @@ const nobody = (shift: number | null, between: number[] = []): Said => ({
 });
 const moment = (at: number) => Math.floor(at * RATE + 0.5);
 const readings = (rows: NumberRow[]) => rows.reduce((sum, r) => sum + r[3], 0);
+/** How sure all looks at one number are, 0 to 1: all of them would have to be wrong. */
+const together = (rows: NumberRow[]) =>
+  1 - rows.reduce((doubt, r) => doubt * (1 - r[4] / 100), 1);
 const inside = (first: number, last: number, m: number) =>
   first <= m && m <= last;
 const above = (a: Claim, b: Claim) => {
@@ -101,7 +104,8 @@ function worn(some: NumberRow[]): Worn {
   if (some.some((r) => r[1] === null)) return NOBODY;
   const rows = [...some].sort((a, b) => a[5] - b[5] || a[0] - b[0]);
   const worn = new Set(rows.map((r) => `${r[1]}/${r[2]}`));
-  if (worn.size !== 1 || readings(rows) < enough) return { rows, one: null };
+  if (worn.size !== 1 || together(rows) < enough / 100)
+    return { rows, one: null };
   return { rows, one: rows.reduce((a, b) => (b[3] > a[3] ? b : a)) };
 }
 

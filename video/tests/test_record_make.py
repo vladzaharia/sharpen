@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import gzip
 import json
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 from collections.abc import Callable
 from math import pi
 from pathlib import Path
@@ -13,6 +15,8 @@ from typing import Any
 
 import numpy as np
 
+from record_made_up import map_spots
+from vision.record import form
 from vision.record.build import build
 from vision.record.carry import carry
 from vision.record.form import Look, read_head, record_file, unpack
@@ -79,8 +83,10 @@ def _draw(
         bottom = v + 0.021 * h + rng.normal(0, 1) * foot
         for i, at in enumerate(times):
             if not hidden(ident, float(at)):
-                spot = [ident, round(u[i]), round(bottom[i]), round(0.45 * h[i]), round(h[i])]
-                rows[i].append([*spot, None, None, 2, 0, 1, 0, 0])
+                wide, high = round(0.45 * h[i]), round(h[i])
+                corner = round(u[i]) - wide / 2, round(bottom[i]) - high
+                # Nobody's number is read on the map, and all wear color 7.
+                rows[i] += map_spots([[ident, *corner, wide, high, 0, 0, -1, 2, 7]])
     return [(float(at), spots) for at, spots in zip(times, rows)]
 
 
@@ -310,10 +316,10 @@ class FormTests(unittest.TestCase):
                     for at, spots in looks[100 * n : 100 * n + 100]
                 ]
                 (folder / f"{n}.json").write_text(json.dumps(ticks))
-            reads = {1: [(12.345 + 0.2 * n, 97) for n in range(9)]}
+            reads = {1: [(12.345 + 0.2 * n, 97, 0.96) for n in range(9)]}
             head, numbers = build(index, folder, _rink(), of, {}, reads)
             out = folder / "record"
-            self.assertEqual(numbers, [(1, 97, 1, 9, 92, 123, 139)])
+            self.assertEqual(numbers, [(1, 97, 7, 5, 89, 123, 139)])
             # The single readings are for the shifts and stay out of the files.
             for file in out.rglob("*.gz"):
                 self.assertNotIn(b"12.345", gzip.decompress(file.read_bytes()))
@@ -322,7 +328,7 @@ class FormTests(unittest.TestCase):
                 (head["v"], head["seconds"], head["rate"], head["looks"]), (1, 120, 10, 5)
             )
             self.assertIn([100, 42.5], head["rink"]["dots"])
-            self.assertEqual(set(head["parts"]), {"places", "movement", "paths", "shifts"})
+            self.assertEqual(set(head["parts"]), {"places", "movement", "paths", "shifts", "clock"})
             self.assertEqual(head["parts"]["places"]["files"], 2)
             # The form takes every file, and reads them together.
             read: dict[str, dict[int, Any]] = {}
@@ -356,6 +362,11 @@ class FormTests(unittest.TestCase):
             self.assertEqual(numbers, [])
             self.assertNotEqual(again["parts"]["shifts"], head["parts"]["shifts"])
             self.assertEqual(again["parts"]["places"], head["parts"]["places"])
+            # Over a limit of the form nothing at all is written.
+            shutil.rmtree(out)
+            with mock.patch.object(form, "MAX_STRETCHES", 3), self.assertRaises(ValueError):
+                build(index, folder, _rink(), of, {}, reads)
+            self.assertFalse(out.exists())
 
 
 if __name__ == "__main__":

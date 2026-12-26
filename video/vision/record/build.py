@@ -13,14 +13,28 @@ from typing import Any
 from ..media import Record
 from ..rinkmap import Rink
 from .carry import NumberRow
-from .form import RATE, Head, Made, RinkForm, made, pack, read_maps
+from .clock import clock
+from .form import (
+    RATE,
+    Head,
+    Made,
+    RinkForm,
+    check_parts,
+    made,
+    pack,
+    read_maps,
+    record_file,
+    unpack,
+)
+from .judge import open_record
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
 from .paths import paths
 from .shifts import shifts
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
-Reads = dict[int, list[tuple[float, int]]]  # Path to (film seconds, number read).
+# Path to (film seconds, number read, how sure the reader is, 0 to 1).
+Reads = dict[int, list[tuple[float, int, float]]]
 
 
 def _rink(rink: Rink) -> RinkForm:
@@ -57,10 +71,15 @@ def build(
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
+    of["read"] is the film second up to which numbers were read, where reading
+    ended early. Only the shifts carry it.
+
     reads are every number reading, for the shifts, and are never written. closed
     are the paths of forgotten players: no number may reach them. blind are the
     spans of film with no places. check raises when the time is used up.
     """
+    of = dict(of)
+    read = {"read": of.pop("read")} if "read" in of else {}
     seconds = ceil(index["seconds"])
     looks = [
         (at, None if any(a <= at < b for a, b in blind) else spots)
@@ -76,25 +95,23 @@ def build(
     rows, sides = paths(looks, places, hints, rink.sheet.length, rink.sheet.width)
     out = folder / "record"
     parts: dict[str, Made] = {}
+    packed: dict[str, list[bytes]] = {}
 
-    def write(name: str, files: list[Any], from_: dict[str, str], **more: str) -> None:
+    def add(name: str, files: list[Any], from_: dict[str, str], **more: str) -> None:
         parts[name] = made(of | more, from_, len(files))
-        into = out / f"{name}-{parts[name]['make']}"
-        into.mkdir(parents=True, exist_ok=True)
-        for n, rows in enumerate(files):
-            check()
-            (into / f"{n}.gz").write_bytes(pack(rows))
+        packed[name] = [pack(rows) for rows in files]
 
-    write("places", places, {})
+    add("places", places, {})
     after = {"places": parts["places"]["make"]}
-    write("movement", move_rows(moments), after)
-    write("paths", [rows], after)
+    add("movement", move_rows(moments), after)
+    add("paths", [rows], after)
     length, width = rink.sheet.length, rink.sheet.width
     whole, numbers = shifts(looks, places, rows, reads, length, width, closed)
     # Other readings, or somebody forgotten, make other shifts of the same paths.
     asked = json.dumps([sorted(reads.items()), sorted(closed)])
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]
-    write("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told)
+    add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
+    # puck: write "puck" here, after the clock.
     camera = rink.camera
     head: Head = {
         "v": 1,
@@ -116,5 +133,22 @@ def build(
         "sides": {"a": sides["a"], "b": sides["b"]},
         "parts": parts,
     }
+    # Nothing is written that a reader would refuse.
+    written = {k: {n: unpack(k, data, head) for n, data in enumerate(v)} for k, v in packed.items()}
+    check_parts(written, head)
+    try:
+        record = open_record(head, {"places": written["places"]})
+        add("clock", [clock(record, head, rows)], after | {"paths": parts["paths"]["make"]})
+        unpack("clock", packed["clock"][0], head)
+    except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+        parts.pop("clock", None)
+        packed.pop("clock", None)
+        print("record_no_clock", file=sys.stderr)
+    for name, blobs in packed.items():
+        for n, data in enumerate(blobs):
+            check()
+            file = out / record_file(name, parts[name]["make"], n, len(blobs))
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(data)
     (out / "head.json").write_text(json.dumps(head, separators=(",", ":"), allow_nan=False))
     return head, numbers

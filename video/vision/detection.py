@@ -36,6 +36,7 @@ _MODEL_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe99806
 # or says that there is none.
 _WHOLE_INPUT = 1984, 736
 _WHOLE_OUTPUT = 1, 29_946, 6
+KINDS = "person", "goalie", "official"  # The last column of it, in this order.
 
 
 class Found(NamedTuple):
@@ -214,18 +215,22 @@ def _find_whole(net: cv.dnn.Net, image: Image) -> list[Found]:
     ends = np.clip(ends.round(), (-w, -h, -w, -h), (2 * w, 2 * h, 2 * w, 2 * h)).astype(int)
     boxes = np.column_stack((ends[:, :2], ends[:, 2:] - ends[:, :2]))
     solid = (boxes[:, 2:] > 0).all(axis=1)
-    # It also tells goalies and officials, but not yet well enough on our film.
-    return _apart(boxes[solid], sure[keep][solid])
+    # It also tells goalies and officials, not yet well enough on our film to be
+    # believed by itself: `roles.hint` asks for more before it believes an official.
+    kinds = np.clip(np.rint(rows[keep, 5]), 0, len(KINDS) - 1).astype(int)
+    return _apart(boxes[solid], sure[keep][solid], kinds[solid])
 
 
-def _apart(boxes: NDArray[np.int64], scores: NDArray[np.floating]) -> list[Found]:
+def _apart(
+    boxes: NDArray[np.int64], scores: NDArray[np.floating], kinds: NDArray[np.int64]
+) -> list[Found]:
     """One box for each body, surest first. A box that drops another body says so."""
     limit = 0.45
     if not len(boxes):
         return []
     # Every kept box is held against every other: a made picture must not fill the memory.
     first = np.argsort(-scores, kind="stable")[:_MOST]
-    boxes, scores = boxes[first], scores[first]
+    boxes, scores, kinds = boxes[first], scores[first], kinds[first]
     found, sure = boxes.tolist(), scores.tolist()
     kept = np.asarray(cv.dnn.NMSBoxes(found, sure, _REPLAY_SCORE, limit), dtype=int)
     start, size = boxes[:, :2], boxes[:, 2:]
@@ -240,7 +245,7 @@ def _apart(boxes: NDArray[np.int64], scores: NDArray[np.floating]) -> list[Found
     other = (overlap > limit) & ~(overlap >= ONE_BODY).any(axis=0) & (scores >= _ANOTHER)
     shared = (other & (scores[kept, None] >= scores)).any(axis=1)
     return [
-        Found(tuple(found[i]), sure[i], "person", bool(two))
+        Found(tuple(found[i]), sure[i], KINDS[kinds[i]], bool(two))
         for i, two in zip(kept, shared, strict=True)
     ]
 

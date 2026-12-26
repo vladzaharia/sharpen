@@ -92,6 +92,23 @@ NUMBERS = [
     # The other side has a 10 of its own.
     NumberRow(11, 10, 6, 9, 92, 520, 560),
 ]
+# What NUMBERS does not ask: 9 in two colors on one shift is two people, and two sure
+# looks at 10 on shift 8 keep it from the forty unsure ones on shift 2.
+DISPUTED = [
+    NumberRow(0, None, None, 0, 0, 0, 0),
+    NumberRow(1, 9, 1, 31, 94, 60, 200),
+    NumberRow(1, 9, 6, 28, 94, 500, 680),
+    NumberRow(2, 10, 1, 40, 60, 20, 300),
+    NumberRow(9, 10, 1, 2, 92, 300, 330),
+]
+
+
+def map_spots(tracks: list[list[int]]) -> list[list[int | None]]:
+    """A tracker's rows as the director writes them on a map."""
+    from processor.director import _Frame, _Mark
+
+    marks = [_Mark(row[0], 0) for row in tracks]
+    return _Frame(0, 0.0, tracks, False, marks).spots()
 
 
 def followed(way: Way, first: int, last: int, gaps: list[tuple[int, int]]) -> list[tuple]:
@@ -275,9 +292,11 @@ def answers(head: dict[str, Any], parts: dict[str, dict[int, Any]]) -> list[dict
     return rows
 
 
-def carried(head: dict[str, Any], parts: dict[str, dict[int, Any]]) -> list[dict[str, Any]]:
+def carried(
+    head: dict[str, Any], parts: dict[str, dict[int, Any]], numbers: list[NumberRow]
+) -> list[dict[str, Any]]:
     """Every question about whole shifts, and for one shift and one path nobody has."""
-    said = carry(open_record(head, parts), parts["shifts"][0], NUMBERS)  # type: ignore[arg-type]
+    said = carry(open_record(head, parts), parts["shifts"][0], numbers)  # type: ignore[arg-type]
     rows = []
     for at in [*TIMES, 4.2, 5.9, 6, 32.9, 33, 33.1, 45.5, 48.5]:
         here = [s[0] for s in SHIFTS if said.of(s[0], at).shift]
@@ -614,7 +633,8 @@ def files() -> dict[str, Any]:
     return {
         "made-up.json": {"head": head, "files": packed, "numbers": NUMBERS, "change": CHANGE},
         "answers.json": answers(head, parts),
-        "carried.json": carried(head, parts),
+        "carried.json": carried(head, parts, NUMBERS),
+        "disputed.json": {"numbers": DISPUTED, "answers": carried(head, parts, DISPUTED)},
         "cases.json": {
             "heads": [{"name": n, "good": g, "text": t} for n, g, t in head_cases(head)],
             "files": [

@@ -326,7 +326,7 @@ class ArchiveFirstTests(Offline):
         snapshots = []
 
         def interrupt(
-            index: Record, rows: list[Observation], dest: Path, *, pano: bool
+            index: Record, rows: list[Observation], dest: Path, **_: object
         ) -> None:
             (dest / "0.json").write_bytes(b"[")
             snapshots.append(playback(api))

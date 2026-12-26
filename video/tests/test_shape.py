@@ -271,7 +271,8 @@ class ShapeTests(unittest.TestCase):
                 rows[i],
                 (
                     *(0, i / 5),
-                    [[1, *red, seen, on, -1, 2, 0], [2, *blue, seen, on, -1, 2, 0]],
+                    # The last value is newer: a plain shirt, no referee's stripes or gear.
+                    [[1, *red, seen, on, -1, 2, 0, 3], [2, *blue, seen, on, -1, 2, 0, 3]],
                     False,
                 ),
             )

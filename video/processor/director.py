@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+from vision.record.build import Reads
 
 HZ = 5
 US = 1_000_000
@@ -31,6 +32,8 @@ Array = NDArray[np.float64]
 Observation = tuple[int, float, list[list[int]], bool]
 # Path to how many of its boxes showed: nothing, a striped shirt, gear, a plain shirt.
 Hints = dict[int, list[int]]
+# (source, its own path) to {seconds of the look: (number read, how sure)}.
+Heard = dict[tuple[int, int], dict[float, tuple[int, float]]]
 
 
 def _number(value: object, low: float, high: float) -> bool:
@@ -429,6 +432,8 @@ def _measure(
     serial: int,
     camera: _Camera,
     hints: Hints,
+    heard: Heard,
+    reads: Reads,
 ) -> tuple[dict[int, _Track], list[Vec], int]:
     current: dict[int, _Track] = {}
     points: list[Vec] = []
@@ -466,6 +471,8 @@ def _measure(
             mark.local = serial
         current[key] = track
         frame.marks.append(mark)
+        if said := heard.get((frame.source, key), {}).get(frame.at):
+            reads.setdefault(mark.local, []).append((frame.at, *said))
         if len(box) == 11:
             _check(type(box[10]) is int and 0 <= box[10] <= 3)
             hints.setdefault(mark.local, [0, 0, 0, 0])[box[10]] += 1
@@ -488,11 +495,14 @@ def direct_replay(
     dest: Path,
     *,
     pano: bool,
+    heard: Heard | None = None,
+    reads: Reads | None = None,
 ) -> Hints:
     """Attach local 5 Hz maps for verified 2:1 Pano parts only.
 
     Mark flat fallback parts with plain=True. Supply only the selected master
     per part and mark the first observation at each access boundary as a cut.
+    Numbers heard at these exposures are added to reads, under the maps' ids.
     """
     _check(type(pano) is bool)
     if not pano:
@@ -506,6 +516,7 @@ def direct_replay(
     plan = np.empty((len(frames), 4), dtype=np.float64)
     previous: dict[int, _Track] = {}
     hints: Hints = {}
+    heard, reads = heard or {}, {} if reads is None else reads
     shot = serial = 0
     for i, frame in enumerate(frames):
         if frame is None or frame.cut:
@@ -519,7 +530,9 @@ def direct_replay(
         if frame is None:
             plan[i] = camera.yaw, camera.pitch, camera.wide, 0
             continue
-        previous, points, serial = _measure(frame, i, previous, serial, camera, hints)
+        previous, points, serial = _measure(
+            frame, i, previous, serial, camera, hints, heard, reads
+        )
         plan[i] = _target(camera, points)
     _smooth(plan[shot:])
     dest.mkdir(mode=0o700, parents=True, exist_ok=True)

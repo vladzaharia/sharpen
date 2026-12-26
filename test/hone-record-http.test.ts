@@ -720,6 +720,55 @@ describe("A record at its public address", () => {
     });
   });
 
+  it("tells a member from somebody on the other side in the same number by the color alone", async () => {
+    const { ask, wear, as } = await setup();
+    // Path 2 is on our side, in 7, and path 4 on theirs, in 6.
+    const sides = { a: 7, b: 6 };
+    await film().put(headKey(prefix), JSON.stringify({ ...head, sides }));
+    await wear(9);
+    const seen = async (own: 6 | 7, app = "player") => {
+      await db((sql) =>
+        sql.exec(
+          "UPDATE hone_studies SET home_color=?,away_color=?",
+          ...[own, own === 7 ? 6 : 7],
+        ),
+      );
+      const get = (name: string) => ask(`record=${name}`, full, "t", app);
+      const shifts = await unpacked<Shift[]>("shifts", get("shifts"));
+      return {
+        figures: (await json<SentHead>(get("head"))).figures,
+        movement: moving(await unpacked("movement", get("movement&minute=0"))),
+        shifts: shifts.map((s) => s.parts.map(([path]) => path)),
+        numbers: (await json<number[][]>(get("numbers&minute=0"))).map((r) =>
+          r.slice(0, 3),
+        ),
+      };
+    };
+    const only = (path: number, color: number, at: number[]) => ({
+      ...{ figures: [path], movement: { [path]: at } },
+      ...{ shifts: [[path]], numbers: [[path, 9, color]] },
+    });
+    await writeRows([
+      [2, 9, 7, 20, 94, 20, 300],
+      [4, 9, 6, 40, 94, 120, 460],
+    ]);
+    expect(await seen(7)).toEqual(only(2, 7, [27, 350]));
+    // The same film, had we worn the other color.
+    expect(await seen(6)).toEqual(only(4, 6, [100, 480]));
+    // Both on one path, the other's moments right after the member's.
+    await writeRows([
+      [1, 9, 7, 20, 94, 60, 200],
+      [1, 9, 6, 40, 94, 201, 440],
+    ]);
+    const start = {
+      ...{ figures: [], movement: { 1: [67, 193] } },
+      ...{ shifts: [], numbers: [[1, 9, 7]] },
+    };
+    expect(await seen(7)).toEqual(start);
+    as(member, alternate);
+    expect(await seen(7, "gameday")).toEqual(start);
+  });
+
   it("cuts movement, figures and today on the server, for this reader and anew at each request", async () => {
     const { ask, wear, as } = await setup();
     const top = async (app?: string) => {

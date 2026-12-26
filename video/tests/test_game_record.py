@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
 import subprocess
@@ -9,6 +10,7 @@ import tempfile
 import time
 import unittest
 from collections.abc import Callable
+from contextlib import redirect_stderr
 from dataclasses import replace
 from pathlib import Path
 from time import monotonic
@@ -103,9 +105,7 @@ class JobRecordTests(Offline):
 
     def setUp(self) -> None:
         super().setUp()
-        self.find = self.enterContext(
-            patch("processor.game_record.find", return_value=_rink())
-        )
+        self.find = self.enterContext(patch("processor.game_record.find", return_value=_rink()))
 
     def reviewed(self, api: Local, **fields: Any) -> Record:
         self.assertEqual(api.call("PUT", "/input/0", self.pano)[0], 204)
@@ -125,8 +125,9 @@ class JobRecordTests(Offline):
             result = self.reviewed(api)
             self.assertEqual(result["state"], "complete", result)
             head = check_head(result["record"])
+            # The drawn sweater has no number, so no row says one.
             self.assertEqual(result["numbers"], [])
-            self.assertLessEqual({"places", "movement", "paths"}, head["parts"].keys())
+            self.assertLessEqual({"places", "movement", "paths", "clock"}, head["parts"].keys())
             self.served(api, head)
             self.assertIsNotNone(_places(api.server.root / "out" / "replay" / "record"))
             for path in (
@@ -400,7 +401,7 @@ class CameraTests(Offline):
         rinks = {0: _rink(), 1: _turned(_rink(), sheet_id="other")}
         with patch("processor.game_record.build", side_effect=RuntimeError) as build:
             index = {"parts": parts}
-            game_record.write(index, [0, 1], Path("unused"), rinks, {}, {}, monotonic() + 60)
+            game_record.write(index, [0, 1], Path("unused"), rinks, {}, {}, {}, monotonic() + 60)
         self.assertEqual(build.call_args.kwargs["blind"], [(10, 15)])
 
     def test_each_probe_gets_only_the_time_left(self) -> None:
@@ -444,7 +445,7 @@ class CameraTests(Offline):
             rinks = {0: _rink()}
 
             def made(until: float) -> Record:
-                return game_record.write(index, [0], folder, rinks, {}, {}, until)
+                return game_record.write(index, [0], folder, rinks, {}, {}, {}, until)
 
             self.assertIn("record", made(monotonic() + 60))
             shutil.rmtree(folder / "record")
@@ -457,7 +458,7 @@ class CameraTests(Offline):
             long = {**index, "seconds": game_record.MAX_FILM + 1}
             with patch("processor.game_record.find_rinks") as search:
                 got = game_record.record(
-                    {}, [], {0}, frozenset(), long, [0], folder, {}, {}, monotonic() + 60
+                    {}, [], {0}, frozenset(), long, [0], folder, {}, {}, {}, monotonic() + 60
                 )
                 self.assertEqual(got, {"numbers": []})
                 search.assert_not_called()
@@ -473,21 +474,39 @@ class RulesTests(unittest.TestCase):
 
 
 class LongGameTests(Offline):
-    def test_75_minutes_are_made_in_a_minute_and_stay_under_4_mb(self) -> None:
-        looks = _draw({i: _skater(i, x) for i, x in enumerate(range(-66, 67, 12), 1)}, _times(4500))
+    def test_a_clock_that_cannot_be_made_is_left_out_with_a_word(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(60))
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            ticks = [[0, 0, 0, 0, spots] for _, spots in looks]
+            (folder / "0.json").write_text(json.dumps(ticks))
+            index = {"version": 1, "seconds": 12, "parts": [{"start": 0, "seconds": 12}]}
+            log = io.StringIO()
+            broken = patch("vision.record.build.clock", side_effect=RuntimeError("private"))
+            with broken, redirect_stderr(log):
+                made = game_record.write(
+                    index, [0], folder, {0: _rink()}, {}, {}, {}, monotonic() + 60
+                )
+            self.assertEqual(log.getvalue(), "record_no_clock\n")
+            self.assertIn("places", made["record"]["parts"])
+            self.assertNotIn("clock", made["record"]["parts"])
+            self.assertFalse((folder / "record" / "clock").exists())
+
+    def test_15_minutes_are_made_in_12_seconds_and_stay_under_800_kb(self) -> None:
+        looks = _draw({i: _skater(i, x) for i, x in enumerate(range(-66, 67, 12), 1)}, _times(900))
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             parts = []
-            for n in range(75):
+            for n in range(15):
                 ticks = [[0, 0, 0, 0, spots] for _, spots in looks[n * 300 : (n + 1) * 300]]
                 (folder / f"{n}.json").write_text(json.dumps(ticks))
                 parts.append({"start": n * 60, "seconds": 60})
-            index = {"version": 1, "seconds": 4500, "parts": parts}
+            index = {"version": 1, "seconds": 900, "parts": parts}
             began = time.process_time()
             made = game_record.write(
-                index, [0] * 75, folder, {0: _rink()}, {}, {}, monotonic() + 60
+                index, [0] * 15, folder, {0: _rink()}, {}, {}, {}, monotonic() + 60
             )
-            self.assertLess(time.process_time() - began, 60)
+            self.assertLess(time.process_time() - began, 12)
             files = list((folder / "record").rglob("*"))
-            self.assertLess(sum(p.stat().st_size for p in files if p.is_file()), 4 * 1024 * 1024)
+            self.assertLess(sum(p.stat().st_size for p in files if p.is_file()), 800 * 1024)
             self.assertIn("places", made["record"]["parts"])

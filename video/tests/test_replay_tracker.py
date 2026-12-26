@@ -83,7 +83,7 @@ class SegmentTests(ReplayTests):
         for i, row in enumerate(self.rows):
             self.assertEqual(
                 row,
-                [[serial, 500 + i, 820, 60, 120, int(i > 0), int(i < 35), -1, 2, 0]],
+                [[serial, 500 + i, 820, 60, 120, int(i > 0), int(i < 35), -1, 2, 0, 0]],
             )
 
     def test_every_path_ends_once_and_names_who_may_go_on(self) -> None:
@@ -328,7 +328,7 @@ class SegmentTests(ReplayTests):
         for i, row in enumerate(self.rows):
             self.assertCountEqual([p[1] for p in row], [500, 2500])
             marks = {p[1]: p for p in row}
-            self.assertEqual(marks[500][7:], [-1, 1, 0] if i == 6 else [37, 2, 0])
+            self.assertEqual(marks[500][7:], [-1, 1, 0, 0] if i == 6 else [37, 2, 0, 0])
             self.assertEqual(marks[2500][7], -1)
 
     def test_label_support_expires_on_a_long_uninterrupted_path(self) -> None:
@@ -381,7 +381,7 @@ class TrackerTests(ReplayTests):
         for row in self.rows:
             self.assertEqual(len(row), 1)
             self.assertEqual(row[0][1:5], [600, 720, 240, 480])
-            self.assertEqual(row[0][7:], [-1, 2, 0])
+            self.assertEqual(row[0][7:], [-1, 2, 0, 3])
 
     def test_failed_prediction_disables_network_but_keeps_primary_template_reads(
         self,
@@ -418,6 +418,24 @@ class TrackerTests(ReplayTests):
             tracker.finish()
         self.assertEqual([[p[7] for p in row] for row in self.rows], [[37, -1]] * 8)
 
+    def test_the_stores_reads_go_with_their_path_and_shared_boxes_are_not_asked(self) -> None:
+        shared = Contact((420, 120, 40, 80), 0.99, True, True, shared=True)
+        row = np.zeros((8, 101), np.float32)
+        row[:, 37], row[:, 100] = 0.6, 0.4
+        first, second = Mock(), Mock()
+        first.forward.return_value = second.forward.return_value = row
+        both = replay.numbers.Numbers(first, second)
+        with patch.object(replay.numbers, "reader", return_value=both):
+            tracker = ReplayTracker(self.source, self.observe)
+            for i in range(6):
+                native = self.native.copy()
+                tracker.add(native, self.gray, [self.contact, shared], [], i / 5, False)
+            # Six crops are no batch yet: the end of the stretch reads them.
+            second.forward.assert_not_called()
+            ends = tracker.finish()
+        read = sorted(([n[:2] for n in e.numbers] for e in ends), key=len)
+        self.assertEqual(read, [[], [(i / 5, 37) for i in range(6)]])
+
     def test_a_box_that_may_hold_two_bodies_is_no_evidence_anywhere(self) -> None:
         shared = Contact((420, 120, 40, 80), 0.99, True, True, shared=True)
         sure = Vote((37, True), 1.2, True, 0.99, 0.5, 0.3, 5)
@@ -451,6 +469,27 @@ class TrackerTests(ReplayTests):
                 (sample,) = tracking.scan(self.source, Mock(), None)
                 numbers = [p.number for p in sample.players.values()]
                 self.assertEqual(numbers, [None if mixed else "37"])
+
+    def test_a_review_asks_once_a_second_and_the_old_reader_only_without_the_new(self) -> None:
+        self.source.restrict(0, 60)
+        self.source.review_prints = True
+        for reading, old in ((Mock(failed=False), 0), (Mock(failed=True), 8), (None, 8)):
+            player = Player((50, 60, 20, 40), (30, 50, 60), None, None, 1.0)
+            player.native_box = self.contact.box
+            film = iter([(i * 6, self.native) for i in range(8)])
+            with (
+                self.subTest(old=old, new=reading is not None),
+                patch.object(tracking.numbers, "reader", return_value=reading),
+                patch.object(tracking, "Reader"),
+                patch.object(impressions, "inspect", return_value={}) as inspect,
+                patch.object(impressions, "attach") as attach,
+                patch.object(tracking, "decode", return_value=(frame for frame in film)),
+                patch.object(panorama, "players", return_value=[player]),
+            ):
+                list(tracking.scan(self.source, Mock(), None))
+                due = [c.args[4] for c in attach.call_args_list]
+                self.assertEqual(due, [True, False, False, False, False, True, False, False])
+                self.assertEqual(inspect.call_count, old)
 
     def test_a_scan_hands_out_the_ends_of_its_paths_when_the_film_is_over(self) -> None:
         self.source.replay_tracking = True

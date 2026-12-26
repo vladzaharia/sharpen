@@ -23,7 +23,7 @@ from .motion_cue import movement
 from .screen import Frames
 from .selection import Pick, ScreenHint, select
 from .sweater import Color
-from .tracking import Observer
+from .tracking import Ended, Observer
 
 __all__ = ["VisionError", "process"]
 
@@ -246,6 +246,7 @@ def process(
     options: Record,
     *,
     observe: Observer | None = None,
+    ended: Ended | None = None,
     screening: Screening | None = None,
     check: Callable[[], None] | None = None,
 ) -> Record:
@@ -270,6 +271,8 @@ def process(
     or veto an unsafe join. Only independent readings can establish a wearer.
     On supported skater-only panoramas a second in-memory view of the ends
     can prioritize existing windows. It does not change the coverage clock.
+    ended(index, ends) receives, once per followed source, how each of its paths
+    stopped, with the number readings of each. They are never written anywhere.
     An optional screening stage sees the deduplicated timeline before selection.
     check() runs after every sampled frame of every camera. It can only raise,
     to end the search. observe can come minutes of film later, or never.
@@ -375,6 +378,7 @@ def process(
             options.get("coverage") == "full",
             limits,
             observe,
+            **({"ended": ended} if ended is not None else {}),
             provider_start=options.get("providerStart"),
             check=check,
             **({"screen": screening.frames} if screening is not None else {}),

@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator
 from contextlib import closing
 from fractions import Fraction
 
+from . import numbers
 from .continuity import Context
 from .detection import Detector
 from .jersey import Palette
@@ -19,9 +20,10 @@ from .media import (
     VisionError,
     repeated_opening,
 )
+from .numbers import Numbers
 from .screen import Capture, Frames
 from .selection import similar
-from .tracking import Observer, Sample, scan
+from .tracking import Ended, Observer, Sample, scan
 from .windows import WINDOW_MS, Proposal, propose
 
 
@@ -33,7 +35,9 @@ def _index(
     spans: list[tuple[int, int]],
     observe: Observer | None,
     *,
+    ended: Ended | None = None,
     screen: Capture | None = None,
+    searched: Callable[[float], None] | None = None,
     check: Callable[[], None] | None = None,
 ) -> tuple[int, bytes]:
     window: list[Sample] = []
@@ -49,6 +53,8 @@ def _index(
             proposals.append(candidate)
 
     hook = {"screen": screen} if screen is not None else {}
+    if ended is not None:
+        hook["ended"] = ended
     with closing(scan(src, detector, colors, observe, **hook)) as samples:
         for sample in samples:
             if check is not None:
@@ -60,6 +66,8 @@ def _index(
                     begin = src.measured_us(src.window.pts[0])
                     duration = min(duration, src.window.end_us // 1000 - first)
             count += 1
+            if searched is not None:
+                searched((sample.ms - src.offset_ms) / 1000)
             # Compare a few evenly spaced, colour-aware images across the feed.
             # This catches shifted re-encodes even when metadata and digests differ.
             if len(marks) < 7 and sample.ms - first >= (len(marks) + 0.5) * duration / 7:
@@ -149,6 +157,7 @@ def collect(
     limits: list[str],
     observe: Observer | None = None,
     *,
+    ended: Ended | None = None,
     provider_start: int | None = None,
     screen: Frames | None = None,
     check: Callable[[], None] | None = None,
@@ -171,6 +180,9 @@ def collect(
     count = 0
     seen = set()
     sequences: list[tuple[int, bytes]] = []
+    reading = numbers.reader()
+    film = sum(s.duration_ms for s in sources) / 1000
+    looked = 0.0
     for digest, src in _scan_order(sources, provider_start):
         if len(sources) > 1:
             # Conflicting clocks are not additional footage. Keep the first
@@ -194,12 +206,21 @@ def collect(
         ranges: list[tuple[int, int]] = []
         observer = record if observe and src.check_prints and src.replay_tracking else observe
         hook = {}
+        if ended is not None:
+            hook["ended"] = ended
         if screen is not None and src.window is not None and src.angle in ("rink", "goalie"):
             provider = screen.provider_start if provider_start is None else provider_start
             hook["screen"] = Capture(screen, src, master_priority(src, provider))
+        if reading is not None:
+
+            def searched(seconds: float, before: float = looked, one: Numbers = reading) -> None:
+                one.searched(before + seconds, film)
+
+            hook["searched"] = searched
         scanned, marks = _index(
             src, detector, colors, candidates, ranges, observer, check=check, **hook
         )
+        looked += src.duration_ms / 1000
         if not scanned:
             continue
         if len(sources) > 1:
@@ -209,11 +230,11 @@ def collect(
             abs(src.duration_ms - duration) <= 200 and similar(marks, prior)
             for duration, prior in sequences
         ):
-            if hook:
+            if "screen" in hook:
                 hook["screen"].discard()
             limits.append("A duplicate source was excluded.")
             continue
-        if hook:
+        if "screen" in hook:
             hook["screen"].accept()
         sequences.append((src.duration_ms, marks))
         included.append(src)

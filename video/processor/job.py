@@ -16,6 +16,8 @@ import vision
 from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
+from vision import numbers
+from vision.joins import End
 
 from . import cache, evidence, game_record, stills, weights
 from .citations import annotate
@@ -97,6 +99,10 @@ def _record(
         of = {**evidence.versions(True), **weights.ran()}
     except Exception:  # noqa: BLE001 - the replay and review stand without them
         of = {}
+    reader = numbers.reader()
+    upto = reader.read_upto() if reader else None
+    if upto is not None:
+        of["read"] = str(int(upto))
     archive.record = game_record.record(
         job,
         inputs,
@@ -107,6 +113,7 @@ def _record(
         archive.dest,
         of,
         archive.hints,
+        archive.reads,
         until,
     )
 
@@ -159,6 +166,11 @@ def _candidates(
         if index in pano and 0 <= at < options["gameSeconds"]:
             observations.append((index, at, tracks, cut))
 
+    def ended(index: int, ends: list[End]) -> None:
+        for end in ends if index in pano else ():
+            for at, number, sure in end.numbers:
+                archive.heard.setdefault((index, end.path), {})[at] = number, sure
+
     def check() -> None:
         # End here, with the known cost, before the runner gives up on this job.
         require(deadline is None or monotonic() < deadline - _DELIVERY, "search_timeout")
@@ -172,7 +184,7 @@ def _candidates(
             end -= game_record.SECONDS
         return end
 
-    hooks: Record = {"observe": observe} if whole else {}
+    hooks: Record = {"observe": observe, "ended": ended} if whole else {}
     if deadline is not None:
         hooks["check"] = check
     receipt = None
@@ -216,6 +228,10 @@ def _run(
     inputs: list[Record] = []
     pano: set[int] = set()
     observations: list[Observation] = []
+    if deadline is not None:
+        # The search of the film comes first: reading numbers gives way to it.
+        until = _review_until(job, deadline, archive, job["maxClips"])
+        numbers.finish_by(until - game_record.SECONDS)
     report, candidates, receipt = _candidates(
         job, scope, raw, work, usage, gate, inputs, pano, observations, archive, deadline
     )
@@ -277,7 +293,15 @@ def _run(
         replay, sources = archive.index, archive.sources
     else:
         replay, sources = deliver(
-            inputs, job, clips, out / "replay", pano, observations, archive.hints
+            inputs,
+            job,
+            clips,
+            out / "replay",
+            pano,
+            observations,
+            archive.hints,
+            archive.heard,
+            archive.reads,
         )
         if replay is not None:
             _record(job, archive, replay, sources, inputs, pano, deadline)
@@ -329,6 +353,7 @@ def execute(root: Path, job: Record, gate: RecordingGate | None = None) -> Recor
     usage = Usage()
     archive = OwnArchive(root / "out" / "replay")
     weights.forget()
+    numbers.forget()
     os.environ["HONE_MODELS"] = str(root / "weights")
     try:
         return _run(root, job, usage, gate, archive)

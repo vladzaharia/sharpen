@@ -15,6 +15,7 @@ import {
 } from "../src/team/coaching/record/form";
 import { openRecord } from "../src/team/coaching/record/judge";
 import answers from "./fixtures/record/carried.json";
+import disputed from "./fixtures/record/disputed.json";
 import madeUp from "./fixtures/record/made-up.json";
 
 // Made by video/tests/record_made_up.py. The answers are Python's.
@@ -56,9 +57,16 @@ const spot = (row: unknown[] | null | undefined) =>
 const nobody = said(null);
 
 describe("whose moment it is", () => {
-  it("is what Python answers", async () => {
+  it.each([
+    ["is what Python answers", rows, answers],
+    [
+      "is what Python answers for two in one number, and for unsure readings",
+      disputed.numbers as unknown as NumberRow[],
+      disputed.answers as unknown as typeof answers,
+    ],
+  ])("%s", async (_, numbers, answers) => {
     const { record, shifts } = await opened();
-    const all = carry(record, shifts, rows);
+    const all = carry(record, shifts, numbers);
     for (const row of answers) {
       const { at } = row;
       expect(all.present(at)).toEqual(row.present);
@@ -109,10 +117,7 @@ describe("whose moment it is", () => {
     const all = carry(
       record,
       shifts,
-      rows.map(
-        (r): NumberRow =>
-          r[0] === 1 && r[1] === 17 ? [1, 9, 6, r[3], r[4], r[5], r[6]] : r,
-      ),
+      disputed.numbers as unknown as NumberRow[],
     );
     expect(all.whole(1)).toBeNull();
     for (const [at, color] of [
@@ -122,6 +127,20 @@ describe("whose moment it is", () => {
       expect(all.of(1, at)).toMatchObject({ number: 9, color });
     expect(all.of(1, 30)).toMatchObject({ number: null, sure: null });
     expect(all.himself(1, 30)).toBeNull();
+  });
+
+  it("lets few sure readings beat many unsure ones", async () => {
+    const { record, shifts } = await opened();
+    const all = carry(
+      record,
+      shifts,
+      disputed.numbers as unknown as NumberRow[],
+    );
+    expect([all.whole(2), all.whole(8)]).toEqual([null, 10]);
+    for (let m = 0; m <= 350; m++) {
+      expect(all.of(8, m / 10).number).toBe(10);
+      expect(all.of(2, m / 10)).toMatchObject({ number: null, between: [10] });
+    }
   });
 
   it("puts a number on one player of a side at a time", async () => {
