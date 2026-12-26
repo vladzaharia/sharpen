@@ -23,6 +23,7 @@
     "test/layer-stack-focus.test.ts",
     "test/office-league-words.test.ts",
     "test/brand-kit.test.tsx",
+    "test/grind-evening.test.ts",
     "test/grind-places.test.ts",
     "test/controls.test.ts",
     "test/parts-controls.test.tsx",
