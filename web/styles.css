@@ -1350,15 +1350,6 @@
   .record-label .badge {
     justify-self: start;
   }
-  .priority > summary {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    list-style: none;
-  }
-  .priority > summary::-webkit-details-marker {
-    display: none;
-  }
 }
 
 /* shared action text */
