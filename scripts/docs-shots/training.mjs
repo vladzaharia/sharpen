@@ -79,7 +79,10 @@ async function practice(page, staff, self, state = {}) {
 async function open(page, staff) {
   if (staff) {
     // A team without Hone+ has no practice of its own in the menu.
-    await visitHone(page, "Overview");
+    await page
+      .getByRole("navigation", { name: "Places" })
+      .getByRole("link", { name: "Training", exact: true })
+      .click();
     await openDoor(page, "OnIce Training");
   } else {
     // A goalie finds their own training under the same name.

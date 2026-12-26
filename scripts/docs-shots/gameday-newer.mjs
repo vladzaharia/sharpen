@@ -33,7 +33,7 @@ export async function run(kinds) {
   const phone = kinds.filter((kind) => kind === "phone");
   await scene(
     kinds,
-    ["calendar", "add-game", "sync-now", "game-map"],
+    ["calendar", "add-game", "game-map"],
     (s, g) => {
       g.home = true;
       g.rink = "Iceplex Rink 2";
@@ -73,8 +73,10 @@ export async function run(kinds) {
         await calendar({ api, server, go, page });
       }
       await button(page, "Add").click();
-      await page.getByText("Sync now").waitFor();
-      if (kind === "phone") await shot("sync-now");
+      await dialog(page, "Add to calendar")
+        .or(page.getByRole("heading", { name: "Add to calendar" }))
+        .first()
+        .waitFor();
       if (kind === "desktop") {
         await page
           .getByText("Practice", { exact: true })
@@ -103,6 +105,29 @@ export async function run(kinds) {
       await shot("add-game");
     },
   );
+  // Sync now stands with the team's games, beside Next on a day with no game.
+  await scene(
+    phone,
+    ["sync-now"],
+    (s, g) => {
+      s.leagueLinked = true;
+      s.games = [
+        {
+          ...g,
+          date: "2026-12-19",
+          startsAt: g.startsAt + 2 * 86400,
+          endsAt: g.endsAt + 2 * 86400,
+        },
+      ];
+    },
+    async ({ page, go, shot }) => {
+      await go();
+      await button(page, "Details").click();
+      await button(page, "More games actions").click();
+      await page.getByRole("menuitem", { name: "Sync now" }).waitFor();
+      await shot("sync-now");
+    },
+  );
   await scene(
     kinds,
     ["details", "event-replies"],
@@ -119,9 +144,11 @@ export async function run(kinds) {
       await shot("details");
       if (kind === "phone" && wanted("captain-event-replies-phone")) {
         await button(page, "Details").click();
-        await button(page, "Post-game drinks").click();
-        await dialog(page, "Replies").getByText("Germaine").waitFor();
-        await shot("event-replies", sheet);
+        await dialog(page, "Details")
+          .getByRole("link", { name: "Post-game drinks", exact: true })
+          .click();
+        await page.getByText("Shoresy", { exact: true }).waitFor();
+        await shot("event-replies");
       }
     },
     { timezoneId: "America/New_York" },
@@ -136,7 +163,7 @@ export async function run(kinds) {
     },
     async ({ page, go, shot }) => {
       await button(await details(page, go), "Announce").click();
-      const add = dialog(page, "Announcement");
+      const add = dialog(page, "Announce");
       await add.getByLabel("Message").fill(announcementText);
       await add.getByText("Visible to Ice Owls members").waitFor();
       await shot("announcement", sheet);

@@ -1,6 +1,6 @@
 // Lineups, timing, waitlists, players, suspensions and published rules.
 import { roster } from "./cast.mjs";
-import { guildId, pinned } from "./common.mjs";
+import { guildId, origin, pinned } from "./common.mjs";
 import { button, draft, people, scene, shared, team } from "./gameday.mjs";
 import { gameTools } from "./gameday-tools.mjs";
 import { rulebooks, topics, viewEntries } from "./rules-book.mjs";
@@ -292,9 +292,18 @@ async function contacts(kinds, phone) {
         groups: ["C", "W", "D", "G"].map((position) => ({
           kind: position === "G" ? "goalie" : "skater",
           position,
-          players: players.filter((p) => p.positions[0] === position),
+          players: players
+            .filter((p) => p.positions[0] === position)
+            .map((p) => ({
+              ...p,
+              known: { discord: p.name, league: null, missing: null },
+            })),
         })),
       });
+      // Wu was added by hand, so the league keeps no numbers for them.
+      await page.route(`${origin}/api/player/players/**`, (route) =>
+        route.fulfill({ status: 404, json: { error: "Not found" } }),
+      );
       await read("discipline", discipline);
       await read("bench/reliability", {
         personId: "p14",
