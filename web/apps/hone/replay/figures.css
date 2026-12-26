@@ -153,12 +153,16 @@
     column-gap: var(--space-md);
   }
   /* The share again, as a length. The words carry it for a screen reader. */
+  .hone-figures__bands > div::before,
   .hone-figures__bands > div::after {
     content: "";
-    grid-column: 1 / -1;
-    width: var(--share);
+    grid-area: 2 / 1 / auto / -1;
     height: 4px;
-    background: var(--accent);
+    background: var(--line);
+  }
+  .hone-figures__bands > div::after {
+    width: var(--share);
+    background: var(--muted);
   }
   .hone-figures__bands dd {
     margin: 0;
