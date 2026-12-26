@@ -19,7 +19,7 @@ import { type IceInk, printed } from "./ice-prints";
 import { iceRink } from "./ice-rinks";
 import { iceAccess, iceRequest } from "./ice-source";
 import { iceCameraSql, iceFixtureSql, iceReviewSql } from "./ice-sql";
-import { releaseIceJersey } from "./people";
+import { claimIceJersey, releaseIceJersey } from "./people";
 import { publishedReplay } from "./replay-parent";
 import { printKey, validColor } from "./replay-print";
 import { allowances } from "./resources";
@@ -357,14 +357,7 @@ function match(
       !print.mine && !links.some((x) => x.person_id === a.personId),
       "Remove your current match first.",
     );
-    sql.exec(
-      "INSERT INTO hone_numbers(job,person_id,number,goalie,color) VALUES(?,?,?,0,?)",
-      job.id,
-      a.personId,
-      number,
-      color,
-    );
-    sql.exec("UPDATE hone_jobs SET revision=revision+1 WHERE id=?", job.id);
+    claimIceJersey(sql, a.personId, job, number, color);
   } else {
     expectVideo(print.mine, changed);
     releaseIceJersey(sql, a.personId, job, number, color);

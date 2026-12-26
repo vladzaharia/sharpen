@@ -19,8 +19,11 @@ export type IceInk = {
   more?: number[];
   goalie: false;
   automatic?: true;
-  /** Somebody had it and gave it up. Whoever takes it now gets no figures made for them. */
-  released?: true;
+  /**
+   * Who gave it up: they get their figures back when they take it again. `true` once a second person had it or nobody
+   * may be named here any more: then nobody gets figures by taking it.
+   */
+  released?: string | true;
 };
 
 export function printed(n: unknown): n is number {

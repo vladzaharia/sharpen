@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Env } from "../src/env";
 import { forgetFilm } from "../src/team/coaching/forget";
-import { releaseIceJersey } from "../src/team/coaching/people";
+import { claimIceJersey, releaseIceJersey } from "../src/team/coaching/people";
 import { carry, him, type NumberRow } from "../src/team/coaching/record/carry";
 import {
   type Head,
@@ -784,21 +784,101 @@ describe("a session where the team plays itself", () => {
     },
   );
 
+  const review = (sql: SqlStorage) =>
+    sql
+      .exec<{ id: string; request: string }>("SELECT id,request FROM hone_jobs")
+      .one();
+  const gives = (sql: SqlStorage, person: string) =>
+    releaseIceJersey(sql, person, review(sql), 9, 1);
+  const takes = (sql: SqlStorage, person: string) => {
+    sql.exec("DELETE FROM hone_numbers WHERE person_id=?", person);
+    claimIceJersey(sql, person, review(sql), 9, 1);
+  };
+  const gaveUp = (sql: SqlStorage) =>
+    sql
+      .exec(
+        "SELECT value->>'$.released' who FROM hone_jobs,json_each(request,'$.assignment.numbers') WHERE value->>'$.number'=9",
+      )
+      .one().who;
   // At open ice a player says themself which sweater is theirs.
+  it("gives a player the figures back when they take the same sweater again", async () => {
+    const drawn = await skate("practice");
+    await db((sql) => {
+      const before = counted(granted(sql, "t-a"), drawn);
+      expect(Object.keys(before)).toEqual(["1"]);
+      for (const _ of [1, 2]) {
+        gives(sql, "t-a");
+        expect(gaveUp(sql)).toBe("t-a");
+        expect(whose(granted(sql, "t-a"), drawn)).toEqual([]);
+        takes(sql, "t-a");
+        expect(gaveUp(sql)).toBeNull();
+        expect(counted(granted(sql, "t-a"), drawn)).toEqual(before);
+      }
+    });
+  });
+
+  it("gives nobody the figures of a sweater that two people took, also not the first of them", async () => {
+    const drawn = await skate("practice");
+    await db((sql) => {
+      gives(sql, "t-a");
+      takes(sql, "t-d");
+      expect(gaveUp(sql)).toBe(1);
+      gives(sql, "t-d");
+      expect(gaveUp(sql)).toBe(1);
+      for (const person of ["t-a", "t-d"]) {
+        takes(sql, person);
+        expect(whose(granted(sql, person), drawn)).toEqual([]);
+        gives(sql, person);
+      }
+    });
+  });
+
+  it.each(["left out", "forgotten"])(
+    "gives somebody %s nothing when they take their sweater again",
+    async (how) => {
+      const drawn = await skate("practice");
+      await db((sql) => {
+        gives(sql, "t-a");
+        if (how === "forgotten") forgetFilm(sql, "t-a", now);
+        else
+          sql.exec(
+            "INSERT INTO lineup_excluded(person_id,at) VALUES ('t-a',1)",
+          );
+        expect(gaveUp(sql)).toBe(how === "forgotten" ? 1 : "t-a");
+        takes(sql, "t-a");
+        const grant = recordGrant(sql, viewer("t-a"), "game-first");
+        expect(grant ? whose(grant, drawn) : []).toEqual([]);
+        // Path 1 goes on as somebody else's 17.
+        const team = counted(granted(sql, null, true), drawn);
+        expect(team[1]?.[0] ?? seventeen[5]).toBeGreaterThan(nine[6]);
+      });
+    },
+  );
+
+  it.each([
+    ["withdrawn", "state='withdrawn'"],
+    ["not published", "state='failed',active=0,coverage=NULL"],
+  ])(
+    "no longer says who gave up a sweater once the film is %s",
+    async (_, set) => {
+      await skate("practice");
+      await db((sql) => {
+        gives(sql, "t-a");
+        sql.exec("UPDATE hone_jobs SET revision=revision+1");
+        expect(gaveUp(sql)).toBe("t-a");
+        sql.exec(`UPDATE hone_jobs SET ${set}`);
+        expect(gaveUp(sql)).toBe(1);
+        expect(review(sql).request).not.toContain("t-a");
+      });
+    },
+  );
+
   it("opens nothing to whoever takes a sweater that somebody gave up", async () => {
     const drawn = await skate("practice");
     await db((sql) => {
       expect(whose(granted(sql, "t-a"), drawn)).toEqual(["1"]);
-      const [row] = sql
-        .exec<{ id: string; request: string }>(
-          "SELECT id,request FROM hone_jobs",
-        )
-        .toArray();
-      if (!row) throw new Error("No review");
-      releaseIceJersey(sql, "t-a", row, 9, 1);
-      sql.exec(
-        "UPDATE hone_numbers SET number=9,color=1 WHERE person_id='t-d'",
-      );
+      gives(sql, "t-a");
+      takes(sql, "t-d");
       expect(whose(granted(sql, "t-d"), drawn)).toEqual([]);
       expect(whose(granted(sql, "t-c"), drawn)).toEqual(["8"]);
       expect(counted(granted(sql, null, true), drawn)[1]?.[0]).toBeGreaterThan(

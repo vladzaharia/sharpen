@@ -263,6 +263,20 @@ async function seed() {
         ],
         { paths: [1, 2].map(skated), shifts: [] },
       );
+    // They gave up a sweater in a film that somebody else ordered, and a teammate gave up the other.
+    sql.exec(
+      "UPDATE hone_jobs SET request=? WHERE id='second'",
+      JSON.stringify({
+        assignment: {
+          numbers: [
+            { number: 9, color: 1, at: 1, goalie: false, released: "t-a" },
+            { number: 9, color: 6, at: 2, goalie: false, released: "t-b" },
+            { number: 10, color: 6, at: 3, goalie: false, released: true },
+            { number: 22, color: 6, at: 4, goalie: false },
+          ],
+        },
+      }),
+    );
     // They said by hand who 71 is.
     sql.exec(
       "UPDATE hone_paths SET corrected_by=?,corrected_at=1 WHERE film='game-first' AND path=2",
@@ -386,6 +400,13 @@ it("takes a player out of the film and leaves the team's clips and everybody els
     { film: "game-second", path: 1, number: 85, by: null, at: null },
     { film: "game-second", path: 2, number: 71, by: null, at: null },
   ]);
+
+  // The sweater they gave up stays given up, by nobody.
+  expect(
+    await all(
+      "SELECT json_extract(value,'$.released') who FROM hone_jobs,json_each(request,'$.assignment.numbers') WHERE hone_jobs.id='second' ORDER BY value->>'$.at'",
+    ),
+  ).toEqual([{ who: 1 }, { who: "t-b" }, { who: 1 }, { who: null }]);
 
   // Every cut that shows them by themselves is gone, also where somebody else was seen. The rest stays, without them.
   expect(
@@ -617,6 +638,46 @@ it.each(ways)(
       await all("SELECT 1 yes FROM lineup_excluded WHERE person_id=?", keep),
     ).toEqual([{ yes: 1 }]);
     expect(await inTheFilm()).toEqual([]);
+  },
+);
+
+it.each(["join", "link"])(
+  "finds what a player corrected and gave up after a %s of their two records",
+  async (how) => {
+    await seed();
+    await db((sql) =>
+      sql.exec(
+        "INSERT INTO people(id,name,number) VALUES ('old','Shoresy','85')",
+      ),
+    );
+    const mine = async () => [
+      ...(await all(
+        "SELECT corrected_by who FROM hone_paths WHERE corrected_by IS NOT NULL",
+      )),
+      ...(await all(
+        "SELECT value->>'$.released' who FROM hone_jobs,json_each(request,'$.assignment.numbers') WHERE hone_jobs.id='second' AND value->>'$.at'=1",
+      )),
+    ];
+    // A join keeps the record that has the account. A link moves the account over.
+    if (how === "join") {
+      await db((sql) =>
+        sql.exec(
+          "UPDATE hone_jobs SET request=replace(request,'\"t-a\"','\"old\"') WHERE id='second'",
+        ),
+      );
+      await joining(how, "t-a", "old");
+      expect(await mine()).toEqual([{ who: userId }, { who: "t-a" }]);
+    } else {
+      await joining(how, "old", "t-a");
+      expect(await mine()).toEqual([{ who: userId }, { who: "old" }]);
+    }
+    await forget(how === "join" ? "t-a" : "old");
+    expect(await mine()).toEqual([{ who: "gone" }, { who: 1 }]);
+    expect(
+      (await mentions("t-a", "old", userId)).filter((name) =>
+        name.startsWith("hone"),
+      ),
+    ).toEqual([]);
   },
 );
 

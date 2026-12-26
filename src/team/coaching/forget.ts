@@ -8,6 +8,7 @@ import {
   withoutForgotten,
 } from "./forgotten";
 import { assignedNumbers } from "./identity";
+import { releasedBy, replaceReleased } from "./people";
 import { leaveSkates } from "./practice";
 import { closeForgotten } from "./record/numbers";
 import { printKey } from "./replay-print";
@@ -86,6 +87,7 @@ const NAMED: [table: string, where: string][] = [
   ...OWN,
   ...ACTED.map(([table, , where]): [string, string] => [table, where]),
   ...Object.entries(LINKED),
+  ["hone_jobs", releasedBy(THEIRS)],
   // Cleared by `leaveSkates`.
   ["hone_skaters", `person_id ${THEIRS}`],
   [
@@ -248,6 +250,7 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
     people,
   );
   if (film) {
+    sql.exec(replaceReleased(THEIRS), people);
     sql.exec(`DELETE FROM hone_numbers WHERE ${LINKED.hone_numbers}`, people);
     // Without their records a teammate's unclear link can look settled. It stays hidden until staff settle it.
     const still = new Set(unclearLinks(sql).map((n) => `${n.job}/${n.key}`));

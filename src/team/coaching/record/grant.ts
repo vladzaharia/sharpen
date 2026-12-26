@@ -108,8 +108,8 @@ function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
       )
       .toArray()
       .filter((s) => validColor(s.color));
-  // Two who wear the same at one session: nobody can tell them apart. A sweater somebody had and gave up is not opened
-  // for whoever takes it next, because its figures were made for another.
+  // Two who wear the same at one session: nobody can tell them apart. A sweater somebody had and gave up opens again only
+  // for them (`claimIceJersey`), because its figures were made for them.
   return sql
     .exec<{ number: number }>(
       `SELECT v.number FROM (${assignedNumbers()}) v JOIN hone_jobs j ON j.id=v.job
