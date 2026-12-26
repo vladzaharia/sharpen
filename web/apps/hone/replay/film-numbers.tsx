@@ -120,9 +120,18 @@ export function useFilmNumbers(desk: Desk, way: string, studying: unknown) {
 }
 type FilmFigures = ReturnType<typeof useFilmNumbers>;
 
-// The dots have no room in the six, so they are in the side as well.
-const inSide = (shown: FilmFigures["shown"]) =>
-  shown ? [...shown.six.filter((figure) => figure.counts), ...shown.rest] : [];
+const single = (figure: Figure) =>
+  !figure.counts && !figure.mates && !figure.bands;
+/** What the six leave out, the single figures first. The dots have no room in the six, so they are here as well. */
+export function inSide(shown: FilmFigures["shown"]) {
+  if (!shown) return [];
+  const { six, rest } = shown;
+  return [
+    ...rest.filter(single),
+    ...six.filter((figure) => figure.counts),
+    ...rest.filter((figure) => !single(figure)),
+  ];
+}
 
 export function FilmNumbers({
   figures,

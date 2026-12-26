@@ -1,7 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { pickSix } from "./figures";
-import { AllFigures, AllFiguresSide, FilmNumbers } from "./film-numbers";
+import {
+  AllFigures,
+  AllFiguresSide,
+  FilmNumbers,
+  inSide,
+} from "./film-numbers";
 
 vi.mock("../../../shell/side", () => ({
   Task: ({ title }: { title: string }) => <aside>{title}</aside>,
@@ -59,6 +64,28 @@ it("lists the rest as plain text without moments", () => {
   );
   expect(html).toContain("Set at the faceoff");
   expect(html).not.toContain("<button");
+});
+
+it("lists the single figures ahead of the groups", () => {
+  const of = (id: string, more = {}) => ({ ...row(id), name: id, ...more });
+  const { rest } = pickSix({
+    about: "player",
+    figures: [
+      ...["shift", "rest", "late", "still", "crowd", "sprints"].map((id) =>
+        of(id),
+      ),
+      of("together", { unit: "seconds", value: 600, with: 9 }),
+      ...[0.4, 0.3, 0.2, 0.1].map((value) =>
+        of("pace", { value, bounds: [5, 10, 15] }),
+      ),
+      of("top"),
+    ],
+  });
+  expect(inSide({ ...shown(), six: [], rest }).map(({ id }) => id)).toEqual([
+    "top",
+    "together",
+    "pace",
+  ]);
 });
 
 // It is drawn once for the page, so that what loads under the figures cannot close it.
