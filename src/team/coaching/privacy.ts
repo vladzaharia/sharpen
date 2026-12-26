@@ -7,7 +7,7 @@ import { hasRecording, withdrawnFilm } from "./storage";
 
 /** The Hone+ addendum to the privacy policy. Only a team with Hone+ is sent it; a new text takes a new version. */
 export const HONE_PRIVACY = {
-  version: 2,
+  version: 3,
   parts: [
     {
       title: "Game film",
@@ -31,9 +31,17 @@ export const HONE_PRIVACY = {
       ],
     },
     {
+      title: "Counted from your games",
+      lines: [
+        "From your team’s recordings we count what happens on the ice for each sweater number, in each game and over a season, such as ice time, rest, speed, distance, passes and shots. Your team can see where each of its players skated and how long in each zone. Everything else we count about you opens only to you and your Captains and Alternates.",
+        "We count the team you played too, by sweater number and without names. Everyone on your team sees the numbers on the sweaters in a replay. Only your Captains and Alternates see what we count for a number on the other team. All of it goes when the game’s film goes.",
+      ],
+    },
+    {
       title: "Who processes it",
       lines: [
         "OpenAI may process still pictures from game film. We do not send it your team’s roster or the link to your account.",
+        "Discord delivers our private messages and keeps its own copy.",
       ],
     },
     {
@@ -46,6 +54,7 @@ export const HONE_PRIVACY = {
       title: "Remove something",
       lines: [
         "Email support@sharpen.here with your team, your number and the dates you played.",
+        "This also works for a game you played against a team with Hone+.",
       ],
     },
   ],
