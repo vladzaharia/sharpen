@@ -271,6 +271,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     checkpoint: undefined as unknown,
     status: { state: "empty", protocol: 3 } as Record<string, unknown>,
     loseAck: false,
+    broken: undefined as ((update: Update) => boolean) | undefined,
     postStatus: 202,
     unavailable: false,
     runtime: { ...policy },
@@ -320,6 +321,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
   const getByName = vi.fn((guild: string) => ({
     async honeLifecycle(t: Ticket, update: Update) {
       updates.push(update);
+      if (host.broken?.(update)) throw new Error("Workshop unavailable");
       const reply = await (env as Env).WORKSHOPS.getByName(guild).honeLifecycle(
         t,
         update,
@@ -4124,6 +4126,12 @@ describe("Hone+ replay transfer", () => {
       );
     const recordKeys = async (h: Harness) =>
       (await replayKeys(ownPrefix(h))).filter((k) => k.startsWith("record/"));
+    /** The record's folder is cleared once more, and nothing is left to do. */
+    async function done(h: Harness) {
+      // One that wrote nothing has no alarm left.
+      if ((await h.snapshot()).alarm !== null) await h.step();
+      await closed(h);
+    }
     const replayOf = (h: Harness) =>
       db(
         (sql) =>
@@ -4145,7 +4153,8 @@ describe("Hone+ replay transfer", () => {
       expect(await recordKeys(h)).toHaveLength(sent.length + 1);
       expect(await kept()).toEqual([[1, 18]]);
       expect(await replayKeys(ownPrefix(h))).not.toContain("sightings.json");
-      await closed(h);
+      await done(h);
+      expect(await recordKeys(h)).toHaveLength(sent.length + 1);
     });
 
     it("is left out whole when a file is wrong, and the review stays", async () => {
@@ -4156,7 +4165,7 @@ describe("Hone+ replay transfer", () => {
       expect(await replayOf(h)).not.toHaveProperty("record");
       expect(await recordKeys(h)).toEqual([]);
       expect(await replayKeys(ownPrefix(h))).toContain("0.mp4");
-      await closed(h);
+      await done(h);
     });
 
     const unanswered = () => new Response(null, { status: 503 });
@@ -4187,7 +4196,7 @@ describe("Hone+ replay transfer", () => {
       expect(await replayOf(h)).not.toHaveProperty("record");
       expect(await recordKeys(h)).toEqual([]);
       expect(await stored(h, "numbers")).toBeUndefined();
-      await closed(h);
+      await done(h);
     };
 
     it("gives a file three tries, then lets the review go without it", async () => {
@@ -4267,7 +4276,13 @@ describe("Hone+ replay transfer", () => {
         put.mockRestore();
         expect(await stored(h, "run")).toBeUndefined();
         expect(await stored(h, "numbers")).toBeUndefined();
-        expect(await h.snapshot()).toMatchObject({ alarm: null, closed: true });
+        expect((await h.snapshot()).closed).toBe(true);
+        // A write that was under way can land after the stop has cleared.
+        if (path.startsWith("/record/"))
+          await film.put(`${ownPrefix(h)}record/late.gz`, "late");
+        if (path.startsWith("/record/")) await h.step();
+        expect(await recordKeys(h)).toEqual([]);
+        expect((await h.snapshot()).alarm).toBeNull();
       },
     );
 
@@ -4284,7 +4299,7 @@ describe("Hone+ replay transfer", () => {
       expect(await recordKeys(h)).toEqual([]);
       expect(await kept()).toEqual([]);
       expect(await stored(h, "numbers")).toBeUndefined();
-      await closed(h);
+      await done(h);
     });
 
     it("is still kept when the reply to the completion is lost", async () => {
@@ -4296,7 +4311,7 @@ describe("Hone+ replay transfer", () => {
       expect(await replayOf(h)).toMatchObject({ record: true });
       expect(await recordKeys(h)).toHaveLength(sent.length + 1);
       expect(await kept()).toEqual([[1, 18]]);
-      await closed(h);
+      await done(h);
     });
 
     const failed = async (recorded: boolean) => {
@@ -4327,7 +4342,8 @@ describe("Hone+ replay transfer", () => {
         );
         expect(await kept()).toEqual(recorded ? [[1, 18]] : []);
         expect(await stored(h, "numbers")).toBeUndefined();
-        await closed(h);
+        if (recorded) await done(h);
+        else await closed(h);
       },
     );
 
@@ -4348,7 +4364,7 @@ describe("Hone+ replay transfer", () => {
       expect((await h.job()).state).toBe("failed");
       expect(await recordKeys(h)).toEqual([]);
       expect(await kept()).toEqual([]);
-      await closed(h);
+      await done(h);
     });
 
     it("is thrown away when somebody is forgotten while it is taken", async () => {
@@ -4374,7 +4390,62 @@ describe("Hone+ replay transfer", () => {
       expect(await replayOf(h)).not.toHaveProperty("record");
       expect(await recordKeys(h)).toEqual([]);
       expect(await kept()).toEqual([]);
-      await closed(h);
+      await done(h);
+    });
+
+    it("clears once more what landed after it was left out", async () => {
+      const h = await reviewed();
+      h.host.responses.delete("/record/clock/0");
+      await h.step();
+      await film.put(`${ownPrefix(h)}record/late.gz`, "late");
+      const list = vi.spyOn(film, "list").mockRejectedValueOnce(new Error());
+      await h.step();
+      expect((await h.snapshot()).alarm).not.toBeNull();
+      list.mockRestore();
+      await done(h);
+      expect(await recordKeys(h)).toEqual([]);
+      expect((await h.snapshot()).alarm).toBeNull();
+    });
+
+    it("clears what is left of a kept one that was removed", async () => {
+      const h = await reviewed();
+      await h.step();
+      for (const key of await recordKeys(h))
+        await film.delete(ownPrefix(h) + key);
+      await film.put(`${ownPrefix(h)}record/late.gz`, "late");
+      await done(h);
+      expect(await recordKeys(h)).toEqual([]);
+    });
+
+    it.each([1, 2])(
+      "keeps a finished review when check %i for its delivery fails",
+      async (failing) => {
+        const h = await reviewed();
+        let checks = 0;
+        h.host.broken = (u) =>
+          u.action === "check" && !!u.delivery && ++checks === failing;
+        // The first is made again later; the second is left to the alarm.
+        if (failing === 1) await h.step();
+        else await expect(h.step()).rejects.toThrow("Workshop unavailable");
+        expect((await h.job()).state).toBe("running");
+        expect((await h.snapshot()).alarm).not.toBeNull();
+        await h.step();
+        expect(await h.job()).toMatchObject({ state: "complete" });
+        expect(await replayOf(h)).toMatchObject({ record: true });
+        await done(h);
+      },
+    );
+
+    it("takes no numbers over what one stored value may hold", async () => {
+      const h = await reviewed();
+      h.host.status = {
+        ...(h.host.status as object),
+        numbers: Array.from({ length: 60_000 }, () => rows[0]),
+      } as typeof h.host.status;
+      h.host.responses.set("/record/plays/0", unanswered);
+      await h.step();
+      expect(await stored(h, "record")).toBeDefined();
+      expect(await stored(h, "numbers")).toBeUndefined();
     });
   });
 

@@ -21,15 +21,14 @@ import {
   type Update,
 } from "./jobs";
 import type { NumberRow } from "./record/carry";
+import { type Head, validHead } from "./record/form";
 import {
-  type Head,
-  type PathRow,
-  recordKey,
-  type Shift,
-  unpackPart,
-  validHead,
-} from "./record/form";
-import { keysForRecord, transferRecord, within } from "./record/store";
+  clearRecord,
+  lateWait,
+  storedPaths,
+  transferRecord,
+  within,
+} from "./record/store";
 import { cachedClipCount, type ReplayManifest } from "./replay-format";
 import { type ReplayHighlight, validHighlights } from "./replay-highlights";
 import { validColor } from "./replay-print";
@@ -297,7 +296,28 @@ export class HoneRunner extends DurableObject<Env> {
       await this.coordinator().release(this.ctx.id.toString(), null, true);
     storage.kv.delete("run");
     storage.kv.delete("numbers");
+    storage.kv.delete("held");
     await storage.deleteAlarm();
+    await this.sweep();
+  }
+  /** Clears the folder a record was written to, and once more when the last
+   * write that could have been under way has landed. */
+  private async sweep(last = false) {
+    const { storage } = this.ctx;
+    const prefix = storage.kv.get<string>("record");
+    if (!prefix) return;
+    try {
+      await clearRecord(
+        this.env.HONE_FILM,
+        prefix,
+        storage.kv.get("held") === true,
+      );
+    } catch {
+      last = false;
+    }
+    if (!last) return storage.setAlarm(Date.now() + lateWait);
+    storage.kv.delete("record");
+    storage.kv.delete("held");
   }
   private stopping = new AbortController();
   private open() {
@@ -385,6 +405,7 @@ export class HoneRunner extends DurableObject<Env> {
           if (staged.has(key)) paths.push(key);
       }
     }
+    let held = false;
     if (run.job && (run.master || run.replay)) {
       const j = run.job;
       const prefix = archivePrefix(
@@ -408,8 +429,7 @@ export class HoneRunner extends DurableObject<Env> {
           kept && { ...kept, record: recorded ? kept.record : undefined },
         ),
       );
-      if (!recorded && run.record?.head)
-        paths.push(...keysForRecord(prefix, run.record.head));
+      held = recorded && !!kept?.record;
       if (reply.state !== "complete") {
         keep.delete(`${prefix}highlights.json`);
         keep.delete(`${prefix}stills.json`);
@@ -429,10 +449,14 @@ export class HoneRunner extends DurableObject<Env> {
         cachePath(run.ticket.guildId, run.ticket.teamId, run.job.previous),
       );
     if (paths.length) await clearFilm(this.env.HONE_FILM, paths);
+    const record = this.ctx.storage.kv.get<string>("record");
+    if (record && !held) await clearRecord(this.env.HONE_FILM, record);
     this.ctx.storage.kv.put("closed", true);
     this.ctx.storage.kv.delete("run");
     this.ctx.storage.kv.delete("numbers");
-    await this.ctx.storage.deleteAlarm();
+    if (!record) return this.ctx.storage.deleteAlarm();
+    this.ctx.storage.kv.put("held", held);
+    await this.ctx.storage.setAlarm(Date.now() + lateWait);
   }
   private async numbers(run: Run): Promise<FilmNumbers | undefined> {
     const rows = this.ctx.storage.kv.get<NumberRow[]>("numbers");
@@ -446,22 +470,10 @@ export class HoneRunner extends DurableObject<Env> {
       run.job.id,
       true,
     );
-    const read = async (part: "paths" | "shifts") => {
-      const made = head.parts[part];
-      if (!made) return;
-      const file = await within<R2ObjectBody | null>(
-        this.env.HONE_FILM.get(
-          recordKey(prefix, part, made.make, 0, made.files),
-        ),
-      );
-      if (!file) throw new Error("The record lost a file");
-      return unpackPart(part, await within(file.arrayBuffer()), head);
-    };
     try {
       return {
         ...found,
-        paths: (await read("paths")) as PathRow[],
-        shifts: ((await read("shifts")) ?? []) as Shift[],
+        ...(await storedPaths(this.env.HONE_FILM, prefix, head)),
       };
     } catch {
       // Without its paths the Workshop takes the numbers and drops the record.
@@ -532,11 +544,14 @@ export class HoneRunner extends DurableObject<Env> {
   ) {
     const { job, record } = run;
     if (!job || !record || record.next === "done") return true;
+    const prefix = archivePrefix(job.guildId, job.teamId, job.id, true);
+    // Noted before the first write: what is cleared later is the whole folder.
+    this.ctx.storage.kv.put("record", prefix);
     try {
       const next = await transferRecord(
         this.env.HONE_FILM,
         this.fetcher(run, container),
-        archivePrefix(job.guildId, job.teamId, job.id, true),
+        prefix,
         head,
         record.next,
         AbortSignal.any([this.stopping.signal, AbortSignal.timeout(left)]),
@@ -1008,7 +1023,12 @@ export class HoneRunner extends DurableObject<Env> {
     }
     if (run.received < keep.clips.length) return this.next(run, 1);
     if (replay && keep.replay) {
-      const check = await this.call(run, { action: "check", delivery: true });
+      const check = await this.call(run, {
+        action: "check",
+        delivery: true,
+      }).catch(() => undefined);
+      // Only an answer ends a finished review. A call that failed is made again.
+      if (!check) return this.next(run, 5000);
       if (!check.allowed)
         return this.finish(run, {
           action: "failed",
@@ -1152,7 +1172,8 @@ export class HoneRunner extends DurableObject<Env> {
   }
   async alarm(): Promise<void> {
     const run = this.ctx.storage.kv.get<Run>("run");
-    if (!run) return;
+    // A closed job has nothing left but the second clearing of its record.
+    if (!run) return this.sweep(true);
     if (run.receipt) return this.finish(run, run.receipt);
     // Past this point the container and the job's deadline no longer matter.
     if (run.review) return this.keep(run, run.review);

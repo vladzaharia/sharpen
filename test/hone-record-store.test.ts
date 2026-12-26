@@ -10,6 +10,7 @@ import {
   validHead,
 } from "../src/team/coaching/record/form";
 import {
+  clearRecord,
   keysForRecord,
   storeWait,
   transferRecord,
@@ -341,11 +342,73 @@ describe("keeping a record", () => {
         0,
         limit.signal,
       ),
-    ).rejects.toThrow();
+    ).resolves.toBe("refused");
     land();
     await gone;
     expect(await stored(prefix)).toEqual([]);
   });
+
+  it("never tries a given-up name again, though the clearing fails", async () => {
+    const prefix = folder();
+    const late = new AbortController();
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const put = bucket().put.bind(bucket());
+    const list = bucket().list.bind(bucket());
+    let failing = false;
+    vi.spyOn(bucket(), "list").mockImplementation(async (options) => {
+      if (failing) throw new Error("No list");
+      return list(options);
+    });
+    const wait = vi.spyOn(AbortSignal, "timeout").mockImplementation(timeout);
+    let land = () => {};
+    const held = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    vi.spyOn(bucket(), "put").mockImplementationOnce(async (key, data) => {
+      failing = true;
+      late.abort();
+      await held;
+      return put(key, data);
+    });
+    // The list's, the container's and then the put's own time.
+    wait
+      .mockImplementationOnce(timeout)
+      .mockImplementationOnce(timeout)
+      .mockReturnValueOnce(late.signal);
+    await expect(
+      transferRecord(bucket(), container(files()), prefix, made, 0),
+    ).resolves.toBe("refused");
+    land();
+  });
+
+  it.each([false, true])(
+    "clears the whole folder of a record, held: %s",
+    async (held) => {
+      const prefix = folder();
+      await transferRecord(bucket(), container(files()), prefix, made, 0);
+      await bucket().put(`${prefix}record/unnamed.gz`, "late");
+      short();
+      await clearRecord(bucket(), prefix, held);
+      vi.restoreAllMocks();
+      // A record that is held and whole is left alone.
+      expect(await stored(prefix)).toHaveLength(held ? 10 : 0);
+    },
+  );
+
+  it.each(["head.json", "a named file"])(
+    "clears what is left of a held record without %s",
+    async (gone) => {
+      const prefix = folder();
+      await transferRecord(bucket(), container(files()), prefix, made, 0);
+      await bucket().delete(
+        gone === "head.json"
+          ? headKey(prefix)
+          : `${prefix}record/places-${made.parts.places.make}/0.gz`,
+      );
+      await clearRecord(bucket(), prefix, true);
+      expect(await stored(prefix)).toEqual([]);
+    },
+  );
 
   it("names the files of an earlier make for removal", () => {
     const prefix = folder();
