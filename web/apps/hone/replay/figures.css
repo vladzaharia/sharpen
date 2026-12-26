@@ -20,6 +20,12 @@
   }
   /* One panel: the dividers are the gaps, and a short last row fills it. */
   .hone-figures__six {
+    /* The film's own ground and ink: on a phone the page around it is painted, with an ink for that paint. */
+    --surface: var(--film);
+    --ink: var(--film-ink);
+    --muted: var(--film-dim);
+    --rule: var(--film-rule);
+    color: var(--ink);
     display: flex;
     flex-wrap: wrap;
     gap: 1px;
