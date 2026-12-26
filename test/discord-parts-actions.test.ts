@@ -9,14 +9,14 @@ const emojiOf = (action: Action, to: string) =>
   );
 
 describe("the emoji of a button", () => {
-  it("leaves In, Maybe, Out and Change to their words", () => {
+  it("leaves In, Maybe, Out, Next and Change to their words", () => {
     for (const action of ["in", "maybe", "out"] as const)
       expect(emojiOf(action, `tm:game:g1:${action}`)).toBeUndefined();
     expect(emojiOf("card", "profile:edit")).toBeUndefined();
+    expect(emojiOf("next", "tm:dm:1:-:my-games")).toBeUndefined();
   });
 
   it("follows what the button does, wherever it leads", () => {
-    expect(emojiOf("next", "tm:dm:1:-:my-games")).toBe("next");
     expect(emojiOf("calendar", "tm:me:-:my-games")).toBe("calendar");
     expect(emojiOf("leavelist", "tm:game:g1:out")).toBe("waitlist");
     expect(emojiOf("here", "tm:game:g1:here")).toBe("roll_here");
