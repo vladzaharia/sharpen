@@ -245,11 +245,14 @@ export async function rally({
             chip.textContent.trim().replace(/\s*\d+$/, " #"),
       );
     });
-    assert.deepEqual(
-      rows,
-      ["All #", "Not marked #", "Here #", "Late #", "No-show #", "Excused #"],
-      `filters at ${page.viewportSize().width}px`,
-    );
+    // One with nobody in it is left out; the others keep their order.
+    const every = ["All", "Not marked", "Here", "Late", "No-show", "Excused"];
+    const shown = every
+      .map((name) => `${name} #`)
+      .filter((name) => rows.includes(name));
+    assert.deepEqual(rows, shown, `filters at ${page.viewportSize().width}px`);
+    assert.equal(rows[0], "All #");
+    assert(rows.length > 1, "no filter but All");
     return behind;
   };
   const closeDetails = async () => {

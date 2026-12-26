@@ -399,7 +399,10 @@ export async function checkGameRights({
     const shown = (name) => page.getByRole("radio", { name, exact: true });
     await shown("Goalie").click();
     await page.waitForURL((url) => url.searchParams.get("line") === "1");
-    await page.locator('[data-place="G"]').getByText("Vic Hart").waitFor();
+    await page
+      .locator('[data-place="G"]')
+      .getByText("Hart", { exact: true })
+      .waitFor();
     await screenshot("game-goalie");
     await page.goBack();
     await line("Lineup").waitFor();

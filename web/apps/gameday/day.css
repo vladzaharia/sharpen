@@ -3,7 +3,7 @@
   /* What is not saved and what the team was told, under the header and over
      everything it is about. Lines of the page: they lie over nothing. */
   .rally-day__save {
-    padding: calc(var(--safe-top) + var(--head) + 100vw * var(--tan))
+    padding: calc(var(--safe-top) + var(--head))
       max(var(--gutter), env(safe-area-inset-right)) 0
       max(var(--gutter), env(safe-area-inset-left));
     background: var(--ground);
@@ -16,7 +16,7 @@
     --head: 0px;
     --safe-top: 0px;
     /* The stack keeps what is left, so its controls stay in sight. */
-    --screen: calc(100svh - 102px - 100vw * var(--tan));
+    --screen: calc(100svh - 102px);
   }
   @media (min-width: 68.75em) {
     .rally-day__save {
@@ -268,9 +268,58 @@
     --list-inset: 0px;
     display: contents;
   }
-  /* The rink stands clear of the bell and the number. */
-  .rally-day__pane .ui-iced:first-child:not(.layer-fill > *) {
-    margin-block-start: 0;
+  /* A fact that is still being read keeps its room. */
+  .rally-day__later {
+    display: block;
+    visibility: hidden;
+  }
+  .rally-day__later > svg {
+    display: block;
+  }
+  /* Each number is a tile to press. While somebody is marked, the tiles are what is asked for. */
+  .rally-day__pick .ui-board__slot,
+  .rally-day__foot .ui-actions-row__item[aria-pressed="true"] {
+    position: relative;
+    isolation: isolate;
+  }
+  .rally-day__pick .ui-board__slot::before,
+  .rally-day__foot .ui-actions-row__item[aria-pressed="true"]::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: 0.12;
+    content: "";
+    pointer-events: none;
+  }
+  .rally-day__pick[data-asked] .ui-board__slot::before,
+  .rally-day__foot .ui-actions-row__item[aria-pressed="true"]::before {
+    opacity: 0.24;
+  }
+  @media (hover: hover) {
+    .rally-day__pick .ui-board__slot:hover::before {
+      opacity: 0.32;
+    }
+  }
+  /* The opponent's name has one line beside the clock. */
+  .rally-day .ui-strip[data-form="open"] .ui-strip__name {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rally-day .ui-strip[data-form="open"] .ui-strip__words {
+    flex-wrap: nowrap;
+  }
+  /* The games of the week end at the foot of the window: the open field takes the rest. */
+  .rally-day .shell-next__jobs:has(> .shell-next__under) {
+    display: flex;
+    flex-direction: column;
+    min-block-size: var(--screen, 100dvh);
+  }
+  .rally-day .shell-next__jobs:has(> .shell-next__under) > .ui-stack {
+    flex: 1 0 auto;
   }
   .rally-day__pane .list-rows[data-beside] .list-row__end {
     justify-content: flex-end;
@@ -332,41 +381,156 @@
     align-items: center;
     gap: 4px 12px;
   }
-  .rally-day__say {
-    margin: 12px 0 0;
-    font-weight: 600;
+  /* A door: a page that has no game to show. Its word on the field, one thing
+     on the ice line, and the ways on along the black floor under it. */
+  .rally-day .ui-stack__body:has(> .rally-day__floor) {
+    display: grid;
+    grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+    gap: 0;
   }
-  /* The one word of a page that cannot show a game, and what is on the ice meanwhile. */
   .rally-day__word {
+    grid-area: 1 / 1;
+    position: relative;
+    z-index: 1;
     margin-block-start: 12px;
+  }
+  /* On a phone the scene under the word needs its share of the height. */
+  @media (max-width: 47.99em) {
+    .rally-day__word .ui-poster {
+      --tall: 0.215;
+    }
+  }
+  /* A letter that hangs down stays clear of the line below. */
+  .rally-day__word .ui-poster__line + .ui-poster__line {
+    margin-block-start: 0.1em;
+  }
+  .rally-day .rally-day__word + .facts-row {
+    grid-area: 2 / 1;
+    position: relative;
+    z-index: 1;
+    margin-block-start: 16px;
+  }
+  .rally-day__call {
+    grid-area: 3 / 1;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    container: rally-call / size;
+    pointer-events: none;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .rally-day__call > svg {
+    position: absolute;
+    inset: auto 6cqi 0 auto;
+    block-size: min(100cqb - 22px, 66cqi);
+    aspect-ratio: 6 / 5;
+    overflow: visible;
+    transition:
+      translate var(--time-enter) var(--spring-settle),
+      opacity var(--time-fade) linear;
+  }
+  @starting-style {
+    .rally-day__call > svg {
+      translate: 40px 0;
+      opacity: 0;
+    }
+  }
+  @container rally-call (height < 90px) {
+    .rally-day__call > svg {
+      display: none;
+    }
+  }
+  .rally-day__floor {
+    grid-area: 4 / 1;
+    position: relative;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    padding: 18px var(--pad-r) 0 var(--pad);
+    color: var(--ink);
+  }
+  .rally-day__floor::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -100vh;
+    border-block-start: 6px solid var(--snow);
+    background: var(--ground);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .rally-day__floor > * {
+    position: relative;
+  }
+  .rally-day__ink {
+    fill: var(--paint);
+    stroke: var(--paint-ink);
+    stroke-width: 8;
+    stroke-linejoin: round;
+    paint-order: stroke;
+  }
+  .rally-day__sun {
+    fill: var(--warning);
+  }
+  .rally-day__snow,
+  .rally-day__wet,
+  .rally-day__cloth {
+    fill: var(--paint-ink);
+  }
+  .rally-day__cloth {
+    stroke: var(--paint);
+    stroke-width: 8;
+    stroke-linejoin: round;
+  }
+  .rally-day__band,
+  .rally-day__out {
+    fill: var(--paint);
+  }
+  .rally-day__mark,
+  .rally-day__key,
+  .rally-day__rim,
+  .rally-day__stick,
+  .rally-day__wheel,
+  .rally-day__cord,
+  .rally-day__hook,
+  .rally-day__open,
+  .rally-day__slot,
+  .rally-day__arm {
+    fill: none;
+    stroke: var(--paint);
+    stroke-width: 8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .rally-day__mark,
+  .rally-day__out {
+    stroke: var(--paint-ink);
+    stroke-width: 5;
+  }
+  .rally-day__rim {
+    stroke: var(--paint-ink);
+    stroke-width: 24;
+  }
+  .rally-day__stick {
+    stroke: var(--warning);
+    stroke-width: 12;
+  }
+  .rally-day__cord,
+  .rally-day__wheel {
+    stroke-width: 10;
+  }
+  .rally-day__open {
+    stroke-width: 6;
+    stroke-dasharray: 11 12;
+  }
+  .rally-day__slot {
+    stroke: var(--paint-ink);
+    stroke-width: 22;
+  }
+  .rally-day__arm {
+    stroke-width: 12;
   }
   /* Its button and its actions stand side by side only where both fit. */
   .rally-day:is(.shell-shell[data-wing="over"] *)
     .rally-day__foot:has(> .ui-actions-row:not(:only-child)) {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
     row-gap: 22px;
-  }
-  .rally-day .rally-day__word + .facts-row {
-    margin-block-start: 16px;
-  }
-  .rally-day__call {
-    flex: 1 1 0;
-    display: grid;
-    align-items: center;
-    justify-items: end;
-    min-block-size: 0;
-    container: rally-call / size;
-  }
-  .rally-day__call > svg {
-    --size: min(100cqb, 60cqi, 420px);
-    inline-size: var(--size);
-    block-size: var(--size);
-    rotate: calc(var(--cut) * 1.6);
-  }
-  @container rally-call (height < 48px) {
-    .rally-day__call > svg {
-      display: none;
-    }
   }
   @media (min-width: 68.75em) {
     /* The words of an action stand clear of its edge: the button sets the height. */
@@ -409,16 +573,25 @@
       margin-block-start: calc(var(--rise) * 0.4 - 8px);
     }
     .rally-day__word {
-      padding-inline-end: 15%;
+      padding-inline-end: 46%;
     }
+    /* With a pane open beside it the facts take the whole width. */
+    .rally-day .rally-day__word + .facts-row {
+      padding-inline-end: clamp(0px, 100% - 30rem, 46%);
+    }
+    /* Beside the word there is room for it: the whole height over the floor. */
     .rally-day__call {
-      position: absolute;
-      inset: 24% 5cqi auto auto;
-      inline-size: 44%;
-      block-size: 58%;
+      grid-row: 1 / 4;
     }
     .rally-day__call > svg {
-      --size: min(100cqb, 90cqi, 480px);
+      inset-inline-end: 3.5cqi;
+      block-size: min(84cqb, 35cqi);
+    }
+    .rally-day__floor {
+      padding-block-start: 28px;
+    }
+    .rally-day__foot:is(.rally-day__floor > *):not(:has(> .ui-actions-row)) {
+      max-inline-size: 50%;
     }
   }
   /* The net comes down on the ice and the sweater up into the poster. */
@@ -440,7 +613,8 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .rally-day__first ~ .ui-net > .ui-net__frame,
-    .rally-day__beside > .ui-sweater {
+    .rally-day__beside > .ui-sweater,
+    .rally-day__call > svg {
       transition: none;
     }
   }
@@ -454,6 +628,11 @@
   /* A sheet headed "Games" does not say it again. */
   .rally-day__own > .ui-group__head .ui-group__name:where([role="dialog"] *) {
     display: none;
+  }
+
+  /* Every game coming up has the height of its name and two lines. */
+  .rally-day__own .list-row__meta {
+    min-block-size: 3.2em;
   }
 
   /* The one action stays on the line of its heading; the name wraps. */

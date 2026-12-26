@@ -34,6 +34,7 @@ export function StockPlace({
   sign,
   fact,
   action,
+  way,
   poster,
   children,
 }: {
@@ -42,6 +43,7 @@ export function StockPlace({
   sign: ReactElement;
   fact?: ReactNode;
   action?: ReactNode;
+  way?: ReactNode;
   poster?: ReactNode;
   children: ReactNode;
 }) {
@@ -58,6 +60,7 @@ export function StockPlace({
           sign={sign}
           fact={fact}
           action={action}
+          way={way}
           poster={poster}
         >
           {stale}

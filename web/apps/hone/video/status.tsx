@@ -2,7 +2,10 @@ import type { ReactNode } from "react";
 import { Badge, InFlight } from "../../../../packages/ui/src";
 import { features } from "../../../../src/credits/catalog";
 import type { VideoJob } from "../../../../src/team/coaching/video-api";
-import { outcome as resultLabel } from "../../../../src/team/coaching/video-status";
+import {
+  type RunDetail,
+  outcome as resultLabel,
+} from "../../../../src/team/coaching/video-status";
 
 export const levels = {
   own: "Team film",
@@ -10,13 +13,16 @@ export const levels = {
   deep: features.deep.name,
   quick: features.quick.name,
 };
-export function outcome(state: VideoJob["state"], mark?: ReactNode) {
-  const label = resultLabel(state);
+export function outcome(
+  { state, waiting, partial }: RunDetail & Pick<VideoJob, "state">,
+  mark?: ReactNode,
+) {
+  const label = resultLabel(state, { waiting, partial });
   switch (state) {
     case "reserved":
       return <InFlight>{label}</InFlight>;
     case "running":
-      return mark ? (
+      return mark && !waiting ? (
         <span className="hv-running">
           {mark}
           {label}
@@ -25,7 +31,7 @@ export function outcome(state: VideoJob["state"], mark?: ReactNode) {
         <InFlight>{label}</InFlight>
       );
     case "complete":
-      return <Badge tone="success">{label}</Badge>;
+      return <Badge tone={partial ? "neutral" : "success"}>{label}</Badge>;
     case "failed":
       return <Badge tone="error">{label}</Badge>;
     case "uncertain":

@@ -38,6 +38,7 @@ export function TeamEventRow({
   went = false,
   action,
   note,
+  badgeInLine = false,
 }: {
   row: EventRow;
   zone: string;
@@ -48,7 +49,14 @@ export function TeamEventRow({
   action?: ReactNode;
   /** More of the line under the name. */
   note?: ReactNode;
+  /** The badge stands on the line under the name, not in a column of its own. */
+  badgeInLine?: boolean;
 }) {
+  const badge = pending ? (
+    <Badge>{EVENT_TO_SEND}</Badge>
+  ) : event.cancelled ? (
+    <Badge>{EVENT_CANCELLED_BADGE}</Badge>
+  ) : undefined;
   return (
     <ListRow
       item={event.id}
@@ -59,6 +67,12 @@ export function TeamEventRow({
             .filter(Boolean)
             .join(", ")}
           {note}
+          {badgeInLine && badge && (
+            <>
+              <br />
+              {badge}
+            </>
+          )}
         </>
       }
       lead={
@@ -69,13 +83,7 @@ export function TeamEventRow({
       fact={
         event.counts ? `${event.counts.in} ${went ? "went" : "in"}` : undefined
       }
-      badge={
-        pending ? (
-          <Badge>{EVENT_TO_SEND}</Badge>
-        ) : event.cancelled ? (
-          <Badge>{EVENT_CANCELLED_BADGE}</Badge>
-        ) : undefined
-      }
+      badge={badgeInLine ? undefined : badge}
       action={action}
       open={open}
     />

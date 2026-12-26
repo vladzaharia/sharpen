@@ -212,9 +212,12 @@ const SCENES = {
       lamps((i) => (t < 220 ? false : t < 1500 ? (i + beat) % 3 === 0 : (i + n) % 4 !== 1)); lamplight(t, (i) => (t > 220 && t < 900 + i * 90) || (t > 1200 && i === n % max(1, lights.length)), 2.4 * exp(-t / 1100)); s.put("wire", { r: swing(t, 60, 30) }); s.put("dangle", { o: gone ? 0 : 1 }); bulb(t - 120, x);
       if (t > 20) s.once("thump", () => s.jolt(.6));
     } }; };
+    /* Under a headline the cables are made fast just below it: none runs through the words. */
+    const under = !s.quiet && !s.low, rig = (x, from, y = 0) => `M${x} ${from}V${under ? `${+(s.T - y).toFixed(1)}M${x - 11} ${+(s.T - y).toFixed(1)}h22` : -2600}`;
+    s.part("hang").querySelector(".cable").setAttribute("d", rig(92, -230) + rig(298, -230));
     /* A wide hall has more to lose than bulbs. */
     const spots = []; s.part("lights").replaceChildren(); for (let i = 0, w = 150; w < min(-s.L + 60, 900) && s.R > 500; w += 250, i++) for (const side of [-1, 1]) spots.push(side < 0 ? 18 - w : 372 + w);
-    const lights = spots.map((x, i) => { const g = document.createElementNS(NS, "g"); g.innerHTML = '<path class="cable" d="M0 -20V-2600"/><path class="cone" d="M-34 0H34L128 400H-128z"/><path class="k" d="M-38 0 -18 -34H18L38 0z"/><path class="lens" d="M-30 -2H30L26 8H-26z"/>'; g.dataset.o = "0 -900"; s.part("lights").append(g); const y = -232 + 30 * seed(i, 4), w = +(34 - .235 * y).toFixed(1); g.querySelector(".cone").setAttribute("d", `M-34 0H34L${w} ${-y}H-${w}z`); /* the light ends at the ice */ return { g, x, y }; });
+    const lights = spots.map((x, i) => { const g = document.createElementNS(NS, "g"); g.innerHTML = '<path class="cable" d="M0 -20V-2600"/><path class="cone" d="M-34 0H34L128 400H-128z"/><path class="k" d="M-38 0 -18 -34H18L38 0z"/><path class="lens" d="M-30 -2H30L26 8H-26z"/>'; g.dataset.o = "0 -900"; s.part("lights").append(g); const y = -232 + 30 * seed(i, 4); g.querySelector(".cable").setAttribute("d", rig(0, -20, y)); const w = +(34 - .235 * y).toFixed(1); g.querySelector(".cone").setAttribute("d", `M-34 0H34L${w} ${-y}H-${w}z`); /* the light ends at the ice */ return { g, x, y }; });
     const lamplight = (t, on, amp = 0) => lights.forEach((l, i) => { const lit = on(i); s.move(l.g, { x: l.x, y: l.y, r: amp * sin(t / 300 + i) }); l.g.querySelector(".cone").setAttribute("opacity", lit ? 1 : 0); l.g.querySelector(".lens").setAttribute("class", lit ? "lens a" : "lens g"); });
     const outAt = (i) => 2250 + 330 * i;
     return { still: () => [arrive(), 3090], arrive, press: thump };
@@ -510,7 +513,7 @@ const mount = (root) => { if (root.scene) return root.scene; const s = root.scen
 const unmount = (root) => { const s = root.scene; if (s) { live.delete(s); seen.unobserve(root); sized.unobserve(s.field); s.off.abort(); root.scene = null; } };
 /* The headline is measured again once its letters are here: it may have been set in the fallback. */
 const remeasure = () => { for (const r of document.querySelectorAll(".er[data-scene]")) { const s = r.scene; if (!s) continue; const was = `${s.L} ${s.T}`; s.edges(); if (`${s.L} ${s.T}` !== was) { s.act = null; s.next = false; s.build(); } } };
-if (document.fonts) { document.fonts.addEventListener("loadingdone", remeasure); document.fonts.load('900 100px "Archivo"').then(() => document.fonts.ready).then(remeasure, () => {}); }
+if (document.fonts) { document.fonts.addEventListener("loadingdone", remeasure); document.fonts.load('900 100px "Scene Heading"').then(() => document.fonts.ready).then(remeasure, () => {}); }
 still.addEventListener("change", () => { for (const r of document.querySelectorAll(".er[data-scene]")) if (r.scene) { r.scene.next = false; r.scene.calm(); if (still.matches) r.scene.pose(); else r.scene.play(r.scene.plan.arrive()); } });
 const press = (root) => root.scene?.press();
 globalThis.ErrorPages = { mount, unmount, press };

@@ -81,6 +81,13 @@
   .shell-header__back ~ * > .shell-header__more {
     display: none;
   }
+  /* A page with its own arrow before its name has no second one in the bar. */
+  .shell-header__back:is(:root:has(.ui-band__way) *) {
+    display: none;
+  }
+  .shell-header__back:is(:root:has(.ui-band__way) *) ~ * > .shell-header__more {
+    display: block;
+  }
   /* On a field the mark has one color, the ink's. */
   .shell-header__mark {
     flex: none;
@@ -223,8 +230,10 @@
     }
   }
 
-  /* A page that puts something on the bare ground under the header says so. */
-  .shell-header:where(:root:has([data-head="ground"]) *) .shell-header__side {
+  /* A page that puts something on the bare ground under the header says so. It
+     counts only while something stands there. */
+  .shell-header:where(:root:has([data-head="ground"] > :not([hidden])) *)
+    .shell-header__side {
     --ink: var(--snow);
     --block: var(--ground);
     --focus: var(--accent);

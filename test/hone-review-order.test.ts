@@ -132,7 +132,7 @@ function harness(storage: DurableObjectStorage) {
       confirmation: expect.stringMatching(
         /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i,
       ),
-      games: requests.map(({ id, level }) => ({
+      games: requests.map(({ id, level }, i) => ({
         id,
         level,
         duplicate: expect.any(Boolean),
@@ -142,6 +142,7 @@ function harness(storage: DurableObjectStorage) {
         downloads: expect.any(Number),
         downloadMinutes: expect.any(Number),
         footageMinutes: expect.any(Number),
+        ...(order.result.games[i]?.tight && { tight: true }),
       })),
     });
     if (confirmation === undefined) expect(order.dispatch).toEqual([]);

@@ -23,7 +23,7 @@ export function ChangeEvent(props: EventFormProps) {
   const { fields, set, on, busy, disabled, submit, base } = form;
   return (
     <EntrySheet
-      title="Change"
+      title="Edit event"
       unsaved={form.dirty}
       form={id}
       action="Save"
@@ -86,6 +86,7 @@ export function ChangeEvent(props: EventFormProps) {
 
 /** Whether to cancel, on snow: how many come, and who hears of it. */
 export function CancelIt({
+  what,
   said,
   told,
   busy,
@@ -93,6 +94,7 @@ export function CancelIt({
   onConfirm,
   onClose,
 }: {
+  what: "game" | "practice" | "event";
   said?: number;
   told: string;
   busy: boolean;
@@ -102,9 +104,9 @@ export function CancelIt({
 }) {
   return (
     <ConfirmDialog
-      title="Cancel it?"
-      confirm="Cancel it"
-      cancel="Keep it"
+      title={`Cancel this ${what}?`}
+      confirm={`Cancel ${what}`}
+      cancel={`Keep ${what}`}
       tone="danger"
       busy={busy}
       error={error}
@@ -133,6 +135,7 @@ export function CancelEntry({
   const [error, setError] = useState<Error | null>(null);
   return (
     <CancelIt
+      what="event"
       said={event.counts?.in}
       told={EVENT_NO_MESSAGE}
       busy={busy}

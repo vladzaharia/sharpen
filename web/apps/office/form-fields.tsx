@@ -207,6 +207,7 @@ function Control({
         min={field.min}
         max={field.max}
         required={!field.optional}
+        placeholder={field.optional ? "None" : undefined}
         value={text(draft)}
         onChange={(event) => onChange(event.currentTarget.value)}
       />

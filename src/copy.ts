@@ -37,6 +37,8 @@ export const CHOOSE_GAME = "Choose a game.";
 export const PUCK_UNSEEN = "Puck not seen";
 export const ANALYZE = "Analyze";
 /** What a team plays for in a season. */
+/** The last moment a sub can be asked. */
+export const askBy = (until: string) => `Ask by ${until}`;
 export const SEASON_GOALS = "Season goals";
 export const SEASON_GOAL = "Season goal";
 export const SEASON_GOAL_ADD = "Add season goal";
@@ -1307,7 +1309,7 @@ export const WAITLIST_TO_WAITLIST = "To waitlist";
 export const WAITLIST_UP = "Up";
 export const WAITLIST_DOWN = "Down";
 export const WAITLIST_LATEST_IN = "Latest in";
-export const WAITLIST_EMPTY = "Nobody is waiting";
+export const WAITLIST_EMPTY = "Nobody waiting";
 /** A waitlist move that someone else changed first: the list shows what stands. */
 export const WAITLIST_CHANGED = "Already changed";
 /** Sharpening refusals Discord and the Player app share. */
@@ -1545,7 +1547,7 @@ export const ASK_STOP = "Stop asking";
 export const SAID_YES = "Said yes";
 export const SAID_NO = "Said no";
 export const ASK_MODE_LABEL = "How to ask";
-export const ASK_NOBODY = "Nobody to ask.";
+export const ASK_NOBODY = "Nobody to ask";
 export const ASK_CLOSED = "Too close to the game to ask.";
 export const ASK_AWAY = "Out";
 export const ASK_REQUESTS_OFF = "Requests off";
@@ -1641,9 +1643,11 @@ export const askedOf = (
   kind: "skater" | "goalie",
   position: string | null,
 ) => `Asked ${asked} of ${of} ${subNoun(kind, position)[of === 1 ? 0 : 1]}`;
-/** "Find goalie", "Find center", "Find skater": the seat a sub is wanted for. */
-export const findWho = (kind: "skater" | "goalie", position: string | null) =>
-  `Find ${subNoun(kind, position)[0]}`;
+/** "Find sub" or "Find goalie": asking somebody in, whatever the position. "Find player" searches. */
+export const findWho = (
+  kind: "skater" | "goalie",
+  _position?: string | null,
+) => (kind === "goalie" ? "Find goalie" : FIND_SUB);
 /** Game Day: a game's duties and a player's record. */
 export const DUTIES_HEADING = "Duties";
 export const dutyHeading = (count: number) =>

@@ -9,6 +9,7 @@ import {
   subReplyStood,
   subsNotSaved,
 } from "../../../src/copy";
+import type { GamedayHome } from "../../../src/team/gameday-home";
 import { get } from "../../client";
 import { LIVE_POLL_MS } from "../../poll";
 import { clockForRead } from "../../session-clock";
@@ -333,16 +334,14 @@ export function useSubQueue(session: QueueSession) {
 }
 
 /** The game the team's ask screens work from when none is named: today's, else the next, else one called off or played. */
+/** The game the sub list is read for: the one that comes next, else the last. */
+export const subGame = (home: GamedayHome) =>
+  home.today ?? home.upcoming[0] ?? home.calledOff[0] ?? home.played[0] ?? null;
+
 export function useSubGame(guild: string, team: string) {
   const home = useHome(guild, team);
   const data = home.data;
-  const found = data
-    ? (data.today ??
-      data.upcoming[0] ??
-      data.calledOff[0] ??
-      data.played[0] ??
-      null)
-    : undefined;
+  const found = data ? subGame(data) : undefined;
   return {
     home,
     game: found ? { id: found.id, startsAt: found.startsAt } : found,

@@ -32,6 +32,11 @@ describe("the name over the calendar", () => {
   it("is the days of another week", () => {
     expect(rangeWords(range("2026-12-10", "agenda"))).toBe("Dec 10 to Dec 16");
     expect(weekWords("2026-12-14", "2026-12-14")).toBe("Dec 14 to Dec 20");
+    expect(weekWords("2026-12-26", "2026-12-19")).toBe("Dec 26 to Jan 1");
+    expect(weekWords("2026-12-26", "2027-01-02")).toBe("Dec 26 to Jan 1");
+    expect(weekWords("2027-01-02", "2026-12-26")).toBe("Jan 2 to Jan 8");
+    expect(weekWords("2028-01-02", "2026-12-26")).toBe("Jan 2 to Jan 8, 2028");
+    expect(weekWords("2027-12-28", "2026-12-19")).toBe("Dec 28 to Jan 3, 2028");
   });
 });
 

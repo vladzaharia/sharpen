@@ -20,7 +20,12 @@ describe("the staff's switch", () => {
       types: ["team"],
       include: ["practice"],
     });
-    expect(viewFilters(all, "all").types).toEqual(["team", "drop-in"]);
+    expect(viewFilters(all, "mine").types).toEqual(["team", "drop-in"]);
+  });
+
+  it("shows public ice only when that is chosen", () => {
+    expect(viewFilters(all, "all").mode).toBe("all");
+    expect(viewFilters(viewFilters(all, "all"), "mine").mode).toBe("mine");
   });
 
   it("drops what the events view set when it is left", () => {

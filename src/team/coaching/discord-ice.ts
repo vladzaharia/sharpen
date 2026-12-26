@@ -7,6 +7,7 @@ import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
 import { filmClock } from "../film-facts";
+import { likelyRinkFilmMinutes, longFilm, tightFilm } from "./budget-pricing";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import {
   type IceCatalog,
@@ -44,7 +45,7 @@ function picker(c: Training, events: IceSession[]) {
     label: `${KIND_NAMES[s.kind]} · ${dayLabel(s.startsAt, Date.now() / 1000)} · ${clock(s.startsAt)}–${clock(s.endsAt)} PT`,
     description: [
       s.going && GOING,
-      s.status && outcome(s.status),
+      s.status && outcome(s.status, s),
       s.venue,
       s.surface,
     ]
@@ -123,7 +124,7 @@ function session(
   const links = [c.open("Open session", { ice: s.id })];
   if (s.replay)
     links.push(c.open("Watch replay", { reel: s.replay, replay: 0 }));
-  if (s.status) lines.push(outcome(s.status));
+  if (s.status) lines.push(outcome(s.status, s));
   if (s.status && s.paid) lines.push(payerName(s.paid));
   const review = [
     s.reviewed !== undefined && counted(s.reviewed, "clip"),
@@ -230,7 +231,11 @@ function session(
     actions.push(c.button("ice-back", "Back to session", s.id));
   } else {
     if (s.requestable)
-      actions.push(c.button("ice-ask", "Review request", s.id, 1));
+      actions.push({
+        ...c.button("ice-ask", "Review request", s.id, 1),
+        ...(s.long && { disabled: true }),
+      });
+    if (s.long) lines.push(longFilm);
     if (s.goalieCamera)
       links.push(
         c.open(
@@ -371,6 +376,7 @@ function preview(c: Training, s: IceSession, payer?: Payer) {
         ? creditWords(request.credits)
         : `${creditWords(request.credits)} · ${payerName(request.payer)}`,
       `${request.minutes} min of video · Up to ${counted(request.clips, "clip")}`,
+      ...(request.minutes > likelyRinkFilmMinutes ? [tightFilm] : []),
       "The whole team can watch the recording and see the shared review.",
       "Only you, Captains and Alternates can see your personal coaching.",
     ],

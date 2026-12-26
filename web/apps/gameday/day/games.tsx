@@ -17,7 +17,7 @@ import { InFlight } from "../../../ui";
 import type { Home } from "../data";
 import { useTeamEvents } from "../events";
 import { AddGameSheet, ListNudge, RestoreButton } from "../game-actions";
-import { gameOutcome, lineupWords, skatersWords } from "../game-facts";
+import { gameOutcome, lineupWords } from "../game-facts";
 import { rallyPlaceLink } from "../game-links";
 import { RowLead, TeamEventLink, TeamEventRow } from "../team-event-row";
 import { SyncNowItem, useSyncNow } from "../team-ops";
@@ -31,7 +31,6 @@ type Line = Upcoming | Home["calledOff"][number] | Home["played"][number];
 function GameRow({
   game,
   meta,
-  badge,
   action,
 }: {
   game: Pick<
@@ -45,7 +44,6 @@ function GameRow({
     | "rink"
   >;
   meta: ReactNode;
-  badge?: ReactNode;
   action?: ReactNode;
 }) {
   const { zone } = useDay();
@@ -60,7 +58,6 @@ function GameRow({
       }
       name={titleOf(game)}
       meta={meta}
-      badge={badge}
       action={action}
       open={<Link {...open("game")} />}
     />
@@ -76,16 +73,17 @@ function WrapUp({ id }: { id: string }) {
   );
 }
 
+/** A badge is said on the line under the name, so every row has one height and
+ * Restore stands at its end. */
 const CELLS = {
   lead: true,
-  badge: true,
   action: true,
   last: true,
 };
 /** The team's games: coming up, called off and played, with what a Captain does about each. */
 /** `step`: the list stands in a side of its own, so Add game is one step in it. */
 export function GamesPane({ step = false }: { step?: boolean }) {
-  const { home, guild, online, now, zone } = useDay();
+  const { home, guild, online, zone } = useDay();
   const team = home.team.id;
   const sync = useSyncNow(guild, team);
   const [adding, setAdding] = useState(false);
@@ -153,6 +151,7 @@ export function GamesPane({ step = false }: { step?: boolean }) {
                   <TeamEventRow
                     key={event.id}
                     row={item.row}
+                    badgeInLine
                     zone={zone}
                     open={<TeamEventLink guild={guild} event={event} />}
                   />
@@ -163,14 +162,20 @@ export function GamesPane({ step = false }: { step?: boolean }) {
               const standing =
                 !called && "standing" in game ? game.standing : undefined;
               // What is left to do about it, the first thing only.
-              const left = !standing
-                ? undefined
-                : standing.noReply
-                  ? noReplyCount(standing.noReply)
-                  : standing.lineupEnabled !== false &&
-                      standing.lineup !== "published"
-                    ? lineupWords(standing.lineup)
-                    : undefined;
+              const left = called ? (
+                <Badge>
+                  {"status" in game && game.status === "postponed"
+                    ? "Postponed"
+                    : "Cancelled"}
+                </Badge>
+              ) : !standing ? undefined : !standing.hasGoalie ? (
+                <Badge tone="warning">No goalie</Badge>
+              ) : standing.noReply ? (
+                noReplyCount(standing.noReply)
+              ) : standing.lineupEnabled !== false &&
+                standing.lineup !== "published" ? (
+                lineupWords(standing.lineup)
+              ) : undefined;
               return (
                 <GameRow
                   key={game.id}
@@ -185,17 +190,6 @@ export function GamesPane({ step = false }: { step?: boolean }) {
                         </>
                       )}
                     </>
-                  }
-                  badge={
-                    called ? (
-                      <Badge>
-                        {"status" in game && game.status === "postponed"
-                          ? "Postponed"
-                          : "Cancelled"}
-                      </Badge>
-                    ) : standing && !standing.hasGoalie ? (
-                      <Badge tone="warning">No goalie</Badge>
-                    ) : undefined
                   }
                   action={
                     called && "restorable" in game && game.restorable ? (

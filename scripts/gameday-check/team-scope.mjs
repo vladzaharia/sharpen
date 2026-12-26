@@ -112,7 +112,7 @@ export async function run(h, size) {
     server.teams = [teams[0]];
     reads.length = 0;
     await page.goto(home("missing"));
-    await page.getByText("Not found").first().waitFor();
+    await page.getByRole("heading", { name: "Team not found" }).waitFor();
     assert.deepEqual(reads, []);
     await page.getByRole("link", { name: "My team" }).click();
     await page.getByText("vs Wolves").first().waitFor();
@@ -172,7 +172,7 @@ export async function run(h, size) {
     });
     const { page, server } = t;
     await page.goto(url());
-    await page.getByText("No teams", { exact: true }).first().waitFor();
+    await page.getByRole("heading", { name: "No teams" }).waitFor();
     await shot(t, "scope-empty");
     server.teams = teams;
     await page.getByRole("button", { name: "Try again" }).click();
@@ -189,7 +189,7 @@ export async function run(h, size) {
     );
     await page.goto(`${url("/team/games")}&team=t1`);
     const failurePanel = page.locator(".failure");
-    await failurePanel.getByText("Couldn’t load games.").waitFor();
+    await failurePanel.getByText("Couldn’t load games").waitFor();
     await noOverflow(t, "games unavailable");
     await shot(t, "scope-games-unavailable");
     failure = "";

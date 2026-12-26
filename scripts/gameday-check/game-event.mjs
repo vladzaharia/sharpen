@@ -386,14 +386,20 @@ export async function run(h, size) {
   // The day's cancelled gathering keeps its own line, so the live one is named by its replies.
   const calendar = await openLine(page, /Team dinner.*\d+ in/);
   await calendar.getByText("Clubhouse").first().waitFor();
-  await calendar.getByRole("link", { name: /After Wolves/ }).waitFor();
+  // The way to its game stands behind More.
+  const after = page.getByRole("menuitem", { name: /After Wolves/ });
+  await button(calendar, "More").click();
+  await after.waitFor();
+  await page.keyboard.press("Escape");
+  await after.waitFor(closure);
   assert.equal(await page.getByText("Private table").count(), 0);
   await calendar.getByRole("button", { name: /1 player in/ }).click();
   await answered();
   assert.equal(await replies.getByText("Sam Ortiz").count(), 2);
   await page.keyboard.press("Escape");
   await replies.waitFor(closure);
-  await calendar.getByRole("link", { name: /After Wolves/ }).click();
+  await button(calendar, "More").click();
+  await after.click();
   await reveal();
   await dinner.waitFor();
   await editRow("Team dinner");

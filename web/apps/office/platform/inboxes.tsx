@@ -503,8 +503,22 @@ export function ReportsPage() {
 }
 
 export function DeletionsPage() {
+  const { page, query } = useInbox<"requests", PlatformDeletion>({
+    ...REQUESTS,
+    name: "requests",
+  });
+  const read = query.data;
   return (
-    <Screen title="Deletion requests" sign={<Sign of="deletions" />}>
+    <Screen
+      title="Deletion requests"
+      sign={<Sign of="deletions" />}
+      // Other pages hold more than this one can count.
+      fact={
+        page === 1 && read && !read.more && read.requests.length
+          ? read.requests.length
+          : undefined
+      }
+    >
       <Cases<"requests", PlatformDeletion>
         inbox={{ ...REQUESTS, name: "requests" }}
         sign={<Sign of="deletions" />}

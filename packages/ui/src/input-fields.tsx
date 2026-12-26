@@ -300,10 +300,14 @@ export function NumberField({
   const locked = input.disabled || input.readOnly;
   const stepper = (up: boolean) => {
     const bound = up ? input.max : input.min;
+    // An empty field that may stay empty ("None") has nothing to step down.
     const atLimit =
-      value !== "" &&
-      bound !== undefined &&
-      (up ? Number(value) >= Number(bound) : Number(value) <= Number(bound));
+      value === ""
+        ? !up && !input.required && input.placeholder !== undefined
+        : bound !== undefined &&
+          (up
+            ? Number(value) >= Number(bound)
+            : Number(value) <= Number(bound));
     return (
       <IconButton
         label={`${up ? "Increase" : "Decrease"} ${label}`}
