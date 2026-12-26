@@ -1,9 +1,8 @@
 {
   "missingGoalie": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## {{e:warning}} Goalie out · vs Northshore",
+      "### {{e:warning}} Goalie out · vs Northshore",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM"
     ],
     "rows": [
@@ -16,10 +15,9 @@
     ]
   },
   "short": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## {{e:warning}} Below 10 players · vs Northshore",
+      "### {{e:warning}} Below 10 players · vs Northshore",
       "{{e:answer_in}} In 9 · need 10 · in 3 hours",
       "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3"
     ],
@@ -41,10 +39,9 @@
     ]
   },
   "minimum": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## {{e:warning}} Below the league minimum · vs Northshore",
+      "### {{e:warning}} Below the league minimum · vs Northshore",
       "{{e:answer_in}} In 9 · need 10 · in 3 hours"
     ],
     "rows": [
@@ -65,10 +62,9 @@
     ]
   },
   "lateOut": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## {{e:warning}} Late out · vs Northshore",
+      "### {{e:warning}} Late out · vs Northshore",
       "{{e:answer_out}} {{e:number_07}} Dunlop",
       "Dropped out · 6:30 PM"
     ],
@@ -82,10 +78,9 @@
     ]
   },
   "lateIn": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## {{e:answer_in}} Late in · vs Northshore",
+      "### {{e:answer_in}} Late in · vs Northshore",
       "{{e:number_22}} Mendoza",
       "{{e:lineup_published}} Lineup out 5:30 PM",
       "{{e:answer_in}} Answered 6:30 PM"
@@ -104,10 +99,9 @@
     ]
   },
   "changed": {
-    "accent": 14388796,
     "sent": "Dec 14, 9:30 PM",
     "lines": [
-      "## {{e:game_moved}} Moved · vs Northshore",
+      "### {{e:game_moved}} Moved · vs Northshore",
       "Now Thursday, December 17, 2026 at 9:30 PM",
       "Was Dec 16, 9:30 PM",
       "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3"
@@ -122,10 +116,9 @@
     ]
   },
   "called": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## {{e:game_cancelled}} Cancelled · vs Northshore",
+      "### {{e:game_cancelled}} Cancelled · vs Northshore",
       "Was Dec 17, 9:30 PM"
     ],
     "rows": [
@@ -138,10 +131,9 @@
     ]
   },
   "sheet": {
-    "accent": 14388796,
     "sent": "Dec 17, 11:30 PM",
     "lines": [
-      "## {{e:warning}} Game sheet differs · Mendoza",
+      "### {{e:warning}} Game sheet differs · Mendoza",
       "{{e:roll_noshow}} Marked no-show · {{e:roll_here}} sheet says played"
     ],
     "rows": [
@@ -164,10 +156,9 @@
     ]
   },
   "access": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## Jonesy requests the Discord team role",
+      "### Jonesy requests the Discord team role",
       "{{e:team}} On the Ice Owls roster · {{e:number_74}} Jonesy",
       "{{e:pos_w}} Wing"
     ],
@@ -181,10 +172,9 @@
     ]
   },
   "eligible": {
-    "accent": 14388796,
     "sent": "Dec 17, 11:30 PM",
     "lines": [
-      "## {{e:warning}} Played while suspended · Mendoza",
+      "### {{e:warning}} Played while suspended · Mendoza",
       "{{e:susp_active}} Mendoza played · vs Northshore · Dec 17, 9:30 PM"
     ],
     "rows": [
@@ -207,10 +197,9 @@
     ]
   },
   "roster": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## {{e:warning}} Roster over the limit",
+      "### {{e:warning}} Roster over the limit",
       "{{e:league}} 21 skaters · limit 20"
     ],
     "rows": [
@@ -229,10 +218,9 @@
     ]
   },
   "forfeits": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## {{e:warning}} 2nd forfeit this season",
+      "### {{e:warning}} 2nd forfeit this season",
       "{{e:league}} Winter 2026",
       "{{e:rules}} A 3rd may remove the team from the playoffs"
     ],
@@ -271,10 +259,9 @@
     ]
   },
   "cantPost": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## {{e:warning}} Could not post · vs Northshore",
+      "### {{e:warning}} Could not post · vs Northshore",
       "The Who's in card could not be posted in the team channel"
     ],
     "rows": [
@@ -293,10 +280,9 @@
     ]
   },
   "fallback": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## {{e:warning}} Goalie out · vs Northshore",
+      "### {{e:warning}} Goalie out · vs Northshore",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM"
     ],
     "rows": [
@@ -315,10 +301,9 @@
     ]
   },
   "claimed": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:31 PM",
     "lines": [
-      "## {{e:warning}} Goalie out · vs Northshore",
+      "### {{e:warning}} Goalie out · vs Northshore",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM",
       "A Captain is on it · 6:31 PM"
     ],
@@ -478,10 +463,9 @@
     ]
   },
   "status": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## Ice Owls vs Northshore · Dec 17, 9:30 PM",
+      "### Ice Owls vs Northshore · Thu Dec 17, 2026, 9:30 PM",
       "{{e:answer_in}} In 9 · {{e:warning}} Need 10 to play"
     ],
     "rows": [
@@ -494,9 +478,8 @@
     ]
   },
   "thread": {
-    "accent": 7634829,
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["## Alerts moved"],
+    "lines": ["**Alerts moved**"],
     "rows": [
       [
         {
@@ -519,12 +502,11 @@
     ]
   },
   "season": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## Winter 2026",
+      "**Winter 2026**",
       "{{e:league}} New season found",
-      "{{e:calendar}} First game Dec 17"
+      "{{e:calendar}} First game Thu Dec 17, 2026"
     ],
     "rows": [
       [
@@ -536,9 +518,8 @@
     ]
   },
   "started": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["## Winter 2026", "{{e:league}} Season started"],
+    "lines": ["**Winter 2026**", "{{e:league}} Season started"],
     "rows": [
       [
         {
@@ -1002,10 +983,9 @@
     ]
   },
   "captainSuspension": {
-    "accent": 14388796,
     "sent": "Dec 11, 2:00 PM",
     "lines": [
-      "## Ice Owls: Mendoza is suspended for 3 games",
+      "### Ice Owls: Mendoza is suspended for 3 games",
       "{{e:susp_active}} **Out:** Thu Dec 17",
       "{{e:appeal}} **Appeal:** until Fri Dec 18"
     ],
@@ -1025,10 +1005,9 @@
     ]
   },
   "likelySuspension": {
-    "accent": 14388796,
     "sent": "Dec 11, 10:00 AM",
     "lines": [
-      "## Ice Owls: Mendoza may miss Thu. Has the league decided?",
+      "### Ice Owls: Mendoza may miss Thu. Has the league decided?",
       "{{e:league_decides}} The league has not posted anything"
     ],
     "rows": [
@@ -1049,10 +1028,9 @@
     ]
   },
   "penaltyCheck": {
-    "accent": 14388796,
     "sent": "Dec 11, 10:00 AM",
     "lines": [
-      "## Ice Owls: Mendoza has a penalty to check",
+      "### Ice Owls: Mendoza has a penalty to check",
       "{{e:pen_unknown}} Checking, 2nd period, 10:35, Thu vs Wolves"
     ],
     "rows": [
@@ -1065,10 +1043,9 @@
     ]
   },
   "unlinkedPenalty": {
-    "accent": 14388796,
     "sent": "Dec 11, 10:00 AM",
     "lines": [
-      "## Ice Owls: a penalty on R. Hall, and nobody here matches",
+      "### Ice Owls: a penalty on R. Hall, and nobody here matches",
       "{{e:pen_minor}} Hooking, 3rd period, 06:12, Thu vs Wolves"
     ],
     "rows": [
@@ -1081,10 +1058,10 @@
     ]
   },
   "appealDue": {
-    "accent": 14388796,
     "sent": "Dec 16, 12:00 PM",
     "lines": [
-      "## Ice Owls: Mendoza's appeal is due Fri Dec 18. Has it gone out?"
+      "### Ice Owls",
+      "Mendoza's appeal is due Fri Dec 18. Has it gone out?"
     ],
     "rows": [
       [
