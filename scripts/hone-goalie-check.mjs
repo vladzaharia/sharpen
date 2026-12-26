@@ -70,7 +70,8 @@ export function checkGoalie(capture) {
       assert.notEqual(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
-        await heading("Goalie workout");
+        await heading("TrainAway Training");
+        await page.getByText("Goalie workout", { exact: true }).waitFor();
         await skillPlan();
         await skills
           .getByRole("heading", { name: "Stance", exact: true })
@@ -119,7 +120,8 @@ export function checkGoalie(capture) {
       assert.equal(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
-        await heading("A good first one");
+        await heading("TrainAway Training");
+        await page.getByText("A good first one", { exact: true }).waitFor();
       }
       const quick = await openAccount(page);
       const goalies = quick.getByRole("switch", {

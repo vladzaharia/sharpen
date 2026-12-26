@@ -1,0 +1,179 @@
+/* The view "From above". The sheet is paint and stays light in every theme. */
+@layer screens {
+  .hone-world {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 16rem;
+    overflow: hidden;
+    isolation: isolate;
+    background: var(--black);
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    cursor: pointer;
+  }
+  .hone-world > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    font-family: var(--heading);
+    font-weight: 800;
+    font-stretch: 82%;
+  }
+  .hone-world__number {
+    font-size: 24px;
+    text-anchor: middle;
+  }
+  .hone-world__teal {
+    stroke: var(--hone);
+  }
+  .hone-world__tag rect {
+    fill: var(--black);
+  }
+  .hone-world__tag text {
+    fill: var(--white);
+    font-size: 15px;
+    text-anchor: middle;
+  }
+  .hone-world__tag tspan {
+    font-size: 12px;
+  }
+  .hone-world__tag path {
+    fill: none;
+    stroke: var(--white);
+    stroke-width: 1.3;
+  }
+  .hone-world__tag[data-mine] rect {
+    fill: var(--hone);
+    stroke: var(--black);
+    stroke-width: 1.5;
+  }
+  .hone-world__tag[data-mine] text {
+    fill: var(--black);
+  }
+  .hone-world__trail polyline {
+    fill: none;
+    stroke: var(--rink-fair-tag);
+    stroke-width: 2px;
+    vector-effect: non-scaling-stroke;
+    stroke-linejoin: round;
+  }
+  .hone-world__trail polyline[data-age="1"] {
+    opacity: 0.15;
+  }
+  .hone-world__trail polyline[data-age="2"] {
+    opacity: 0.35;
+  }
+  .hone-world__trail polyline[data-age="3"] {
+    opacity: 0.6;
+  }
+  .hone-world__lane path {
+    fill: none;
+    stroke: var(--black);
+    stroke-width: 7px;
+    vector-effect: non-scaling-stroke;
+    stroke-linejoin: round;
+  }
+  .hone-world__lane path + path {
+    stroke: var(--hone);
+    stroke-width: 4px;
+  }
+  .hone-world__lane[data-open="false"] path {
+    stroke: var(--rink-boards);
+    stroke-width: 3px;
+    stroke-dasharray: 6 5;
+  }
+  .hone-world__lane[data-open="false"] path + path {
+    stroke: var(--black);
+    stroke-width: 4px;
+    stroke-dasharray: none;
+  }
+  .hone-world__ghost[data-ghost] path:first-child {
+    stroke: var(--black);
+    stroke-width: 3.5px;
+    stroke-dasharray: 5 4;
+    vector-effect: non-scaling-stroke;
+    stroke-linejoin: round;
+  }
+  .hone-world__ghost[data-ghost] path:last-child {
+    stroke: var(--hone);
+    stroke-width: 2px;
+  }
+  .hone-world__lead path {
+    fill: none;
+    stroke: var(--black);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+  }
+  .hone-world__lead circle {
+    fill: var(--black);
+  }
+  .hone-world__all {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    height: 32px;
+    min-height: 0;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 0;
+    background: var(--black);
+    color: var(--white);
+    font: 800 0.9375rem var(--heading);
+    font-stretch: 82%;
+    box-shadow: none;
+    cursor: pointer;
+    z-index: 100;
+  }
+  .hone-world__all:focus-visible {
+    outline: 3px solid var(--hone);
+  }
+  .hone-world__hidden {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 10px;
+    background: var(--black);
+    color: var(--white);
+    font: 800 0.9375rem var(--heading);
+    font-stretch: 82%;
+    pointer-events: none;
+  }
+  .hone-world__grab {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 44px;
+    height: 44px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: none;
+    touch-action: none;
+    cursor: grab;
+  }
+  .hone-world__grab:active {
+    cursor: grabbing;
+  }
+  .hone-world__grab:focus-visible {
+    outline: 3px solid var(--black);
+    box-shadow: 0 0 0 6px var(--hone);
+  }
+  .hone-world__said {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

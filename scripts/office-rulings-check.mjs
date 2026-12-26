@@ -277,7 +277,7 @@ export async function checkRulings({
     await back(sheet);
     deny = true;
     await page.reload();
-    await page.getByText("No longer on this team.").waitFor();
+    await page.getByText("No longer on this team", { exact: true }).waitFor();
     assert.equal(await list.count(), 0);
     deny = false;
     Object.assign(data, {

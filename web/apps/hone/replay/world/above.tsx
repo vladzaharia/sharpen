@@ -1,0 +1,724 @@
+// The view "From above": every player as a numbered sweater on the rink. A
+// moment that passes changes only the places that moved; the sweaters and the
+// rink are drawn again only when they look different.
+import {
+  memo,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ICE } from "../../../../../packages/ui/src/ice.js";
+import { RinkLines } from "../../../../../packages/ui/src/rink-lines";
+import type {
+  SentHead,
+  XY,
+} from "../../../../../src/team/coaching/record/form";
+import { crease, Spots } from "./markings";
+import { fingers, step } from "./move";
+import {
+  apart,
+  type Box,
+  cloth,
+  ease,
+  inkOn,
+  nextSeen,
+  note,
+  type Part,
+  place,
+  playPart,
+  type Scene,
+  type Skater,
+  said,
+  scene,
+  sureEnough,
+  type Tag,
+  who,
+} from "./seen";
+import type { Look, ViewProps } from "./view";
+import "./world.css";
+
+const shirt =
+  "M-6-19Q0-15 6-19L16-15Q18-14 19-11L25 5 17 9 14 2 15 18H-15L-14 2-17 9-25 5-19-11Q-18-14-16-15Z";
+const trim = "M-6-18Q0-11 6-18M-22 1l6 3M22 1l-6 3M-13.6 13H13.6";
+/** Width of the shirt in the units it is drawn in. */
+const units = 50;
+
+const Rink = memo(function Rink({
+  length,
+  width,
+}: {
+  length: number;
+  width: number;
+}) {
+  return (
+    <g transform={`scale(${length / 200} ${width / 85})`} aria-hidden>
+      <rect
+        width="200"
+        height="85"
+        rx="28"
+        fill={ICE.sheet}
+        stroke="#e0a800"
+        strokeWidth="1.25"
+        vectorEffect="non-scaling-stroke"
+      />
+      {[0, 1].map((end) => (
+        <g
+          key={end}
+          transform={end ? "matrix(-1 0 0 1 200 0)" : undefined}
+          fill="none"
+          stroke={ICE.red}
+          strokeWidth=".35"
+        >
+          <path fill={ICE.crease} d={crease} />
+          {/* The net behind the goal line: netting, then its red frame. */}
+          <g data-net>
+            <path
+              fill="#ffffff"
+              stroke="none"
+              d="M11 39.5H9.2Q7.3 40 7.3 42.5T9.2 45.5H11Z"
+            />
+            <path
+              stroke="#8d9aa3"
+              strokeWidth=".18"
+              d="M7.5 41H11M7.3 42.5H11M7.5 44H11M8.5 39.8V45.2M9.8 39.5V45.5"
+            />
+            <path
+              strokeWidth=".5"
+              d="M11 39.5H9.2Q7.3 40 7.3 42.5T9.2 45.5H11"
+            />
+            <path strokeWidth=".7" d="M11 39.5V45.5" />
+          </g>
+          <Spots dot={ICE.red} />
+        </g>
+      ))}
+      <circle
+        cx="100"
+        cy="42.5"
+        r="15"
+        fill="none"
+        stroke={ICE.blue}
+        strokeWidth=".35"
+      />
+      <circle cx="100" cy="42.5" r="1" fill={ICE.blue} />
+      <RinkLines px={0.22} />
+    </g>
+  );
+});
+
+/** One sweater, around the middle of where he is. */
+const Shirt = memo(function Shirt({
+  color,
+  number,
+  sure,
+  kind,
+  hollow,
+  stripes,
+}: Pick<Look, "color" | "number" | "sure" | "kind"> & {
+  hollow: boolean;
+  stripes: string;
+}) {
+  const official = kind === "official";
+  const fill = official ? "#f3f7f8" : cloth(color);
+  const team = official || fill === "#ffffff" ? "#4a5560" : fill;
+  const ink = official ? "#0b1013" : inkOn(fill);
+  return (
+    <g strokeLinejoin="round">
+      {kind === "goalie" && !hollow && (
+        <g fill={fill} stroke="#0b1013" strokeWidth="2.4">
+          <rect x="-16" y="10" width="13" height="15" rx="4" />
+          <rect x="3" y="10" width="13" height="15" rx="4" />
+        </g>
+      )}
+      <path
+        d={shirt}
+        fill={hollow ? "#ffffff" : fill}
+        stroke={hollow ? team : "#0b1013"}
+        strokeWidth={hollow ? 3.4 : 2.4}
+        {...(hollow && { strokeDasharray: "6 4", "data-hollow": true })}
+      />
+      {official && !hollow && (
+        <>
+          <path d={shirt} fill={`url(#${stripes})`} />
+          <path d="M-22-1l8 4M22-1l-8 4" stroke="#e8792b" strokeWidth="4" />
+        </>
+      )}
+      {!hollow && !official && (
+        <path d={trim} fill="none" stroke={ink} strokeWidth="2" opacity=".55" />
+      )}
+      {number !== null && !official && (
+        <text
+          y="11"
+          className="hone-world__number"
+          fill={hollow ? "#0b1013" : ink}
+          opacity={sure >= sureEnough ? 1 : 0.65}
+        >
+          {number}
+        </text>
+      )}
+    </g>
+  );
+});
+
+const Player = memo(function Player({
+  x,
+  y,
+  k,
+  color,
+  number,
+  sure,
+  kind,
+  known,
+  chosen,
+  moved,
+  heading,
+  stripes,
+  side,
+  id,
+}: Look & {
+  id: number;
+  x: number;
+  y: number;
+  k: number;
+  known: Skater["known"];
+  chosen: boolean;
+  moved: boolean;
+  heading?: number;
+  stripes: string;
+}) {
+  const hollow = known === "hollow";
+  return (
+    <g
+      transform={`translate(${x} ${y}) scale(${k})`}
+      data-s={id}
+      data-side={side ?? undefined}
+      data-known={known}
+    >
+      {chosen && (
+        <g fill="none" data-chosen>
+          <circle r="31" stroke="#0b1013" strokeWidth="8" />
+          <circle r="31" className="hone-world__teal" strokeWidth="4" />
+        </g>
+      )}
+      {moved && (
+        <g fill="none" data-moved strokeLinejoin="round">
+          <path d={shirt} stroke="#0b1013" strokeWidth="13" />
+          <path d={shirt} className="hone-world__teal" strokeWidth="9" />
+        </g>
+      )}
+      {heading !== undefined && (
+        <path
+          d="M28-8 41 0 28 8Z"
+          transform={`rotate(${heading})`}
+          fill={hollow ? cloth(color) : "#121a1f"}
+          opacity={hollow ? 0.5 : 0.92}
+          data-wedge
+        />
+      )}
+      <g opacity={known === "worked" ? 0.7 : 1}>
+        <Shirt
+          color={color}
+          number={number}
+          sure={sure}
+          kind={kind}
+          hollow={hollow}
+          stripes={stripes}
+        />
+      </g>
+    </g>
+  );
+});
+
+/** Where a line ends: at the teammate, or short of who closes it. */
+function stop(
+  { from, end, open }: Scene["lanes"][number],
+  sweater: number,
+): XY {
+  if (open) return end;
+  const long = Math.hypot(end[0] - from[0], end[1] - from[1]) || 1;
+  const to = Math.max(Math.min(long, sweater * 0.7), long - sweater * 0.65);
+  return [
+    from[0] + ((end[0] - from[0]) * to) / long,
+    from[1] + ((end[1] - from[1]) * to) / long,
+  ];
+}
+
+const tagSize = (tag: Tag) => ({
+  w: 14 + tag.text.length * 8.5 + tag.unit.length * 7 + (tag.net ? 18 : 0),
+  h: 22,
+});
+
+function Tags({
+  tags,
+  at,
+  sweater,
+  stage,
+  taken,
+}: {
+  tags: Tag[];
+  at: Map<number, XY>;
+  sweater: number;
+  stage: { w: number; h: number };
+  taken: Box[];
+}) {
+  const used = [...taken];
+  return tags.map((tag) => {
+    const from = at.get(tag.id);
+    if (!from || from[0] < 0 || from[0] > stage.w) return null;
+    const box = place(from, tagSize(tag), sweater, stage, used);
+    used.push(box);
+    return (
+      <g
+        key={`${tag.id}${tag.net ? "n" : ""}`}
+        transform={`translate(${box.x} ${box.y})`}
+        className="hone-world__tag"
+        data-mine={tag.mine}
+        data-tag={tag.net ? "net" : tag.unit}
+      >
+        <rect width={box.w} height={box.h} />
+        {tag.net && <path d="M5 6h12v10H5zM9 6v10M13 6v10M5 11h12" />}
+        <text x={box.w / 2 + (tag.net ? 9 : 0)} y="16">
+          {tag.text}
+          <tspan dx="3">{tag.unit}</tspan>
+        </text>
+      </g>
+    );
+  });
+}
+
+export type AboveProps = ViewProps & {
+  /** The reader's own side: speed tags are kept to it. */
+  ours?: "a" | "b" | null;
+  /** The reader's own path: his speed is in teal. */
+  mine?: number;
+  /** "Hollow: not seen" or "Only film until 0:37", for the switch row.
+   * `gap`: nobody is on the record right now. */
+  say?(line: string | undefined, gap: boolean): void;
+  /** A tap on empty ice. */
+  toggle?(): void;
+  /** The stage before it is measured. */
+  size?: { w: number; h: number };
+};
+
+export function Above(props: AboveProps) {
+  const { record, head, now, playing, chosen, moved } = props;
+  const stripes = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(props.size ?? { w: 800, h: 356 });
+  const [camera, setCamera] = useState({ zoom: 1, x: 0, y: 0 });
+  const { look, figures, ours, mine } = props;
+  const found = useMemo(
+    () =>
+      scene({
+        record,
+        head,
+        now,
+        playing,
+        chosen,
+        look,
+        figures,
+        moved,
+        ours,
+        mine,
+      }),
+    [record, head, now, playing, chosen, look, figures, moved, ours, mine],
+  );
+
+  const { length, width } = head.rink;
+  const { w, h } = size;
+  const fit = Math.min(w / (length + 4), h / (width + 4));
+  // Close enough to fill the height; never so close that under 45 ft of ice
+  // stand high or 60 ft wide.
+  const least = Math.max(fit, h / (width + 4));
+  const most = Math.max(least, Math.min(h / 45, w / 60));
+  const closeness = (part: Part) =>
+    Math.min(most, Math.max(least, Math.min(w / part.w, h / part.h)));
+
+  // The view goes calmly with the play while it plays, goes there at once when
+  // the film is moved, and holds still otherwise, so nothing walks away under
+  // a finger.
+  const followed = useRef<Part & { now: number }>(undefined);
+  const had = followed.current;
+  if (!had || playing || had.now !== now) {
+    const want = playPart(found.skaters);
+    if (want) {
+      const step = had ? Math.abs(now - had.now) : 0;
+      const next = had && playing && step < 2 ? ease(had, want, step) : want;
+      // The chosen player never leaves the view.
+      const him = found.skaters.find((one) => one.chosen);
+      const by = closeness(next);
+      const hold = (at: number, his: number, half: number) =>
+        Math.min(his + half, Math.max(his - half, at));
+      followed.current = {
+        ...next,
+        now,
+        ...(him && {
+          x: hold(next.x, him.x, Math.max(0, w / by / 2 - 6)),
+          y: hold(next.y, him.y, Math.max(0, h / by / 2 - 6)),
+        }),
+      };
+    }
+  }
+  const part = followed.current ?? { x: length / 2, y: width / 2, w: 0, h: 0 };
+  const whole = camera.zoom < 1;
+  const ppf = whole
+    ? fit
+    : Math.min(most * 4, Math.max(fit, closeness(part) * camera.zoom));
+  const narrowest =
+    typeof window !== "undefined" && window.innerWidth >= 700 ? 34 : 32;
+  const sweater = Math.max(narrowest, 3.9 * ppf);
+  const centre = (want: number, view: number, long: number) =>
+    view >= long + 4
+      ? long / 2
+      : Math.min(long + 2 - view / 2, Math.max(view / 2 - 2, want));
+  const cx = centre(part.x + camera.x, w / ppf, length);
+  const cy = centre(part.y + camera.y, h / ppf, width);
+  const [ox, oy] = [w / 2 - cx * ppf, h / 2 - cy * ppf];
+  const screen = (x: number, y: number): XY => [ox + x * ppf, oy + y * ppf];
+
+  // Where the sweaters are drawn and taken: apart, so every number reads.
+  const shown = apart(found.skaters, sweater / ppf);
+  const spot = (one: Skater): XY => shown.get(one.id) ?? [one.x, one.y];
+
+  // Everything the handlers need, as it is now.
+  const live = useRef({ props, found, ppf, screen, sweater, cx, cy, spot });
+  live.current = { props, found, ppf, screen, sweater, cx, cy, spot };
+
+  const put = ({ rink }: SentHead, id: number, x: number, y: number) =>
+    live.current.props.move({
+      id,
+      at: [
+        Math.min(rink.length, Math.max(0, x)),
+        rink.width - Math.min(rink.width, Math.max(0, y)),
+      ],
+    });
+  const pick = (id: number) =>
+    live.current.props.choose(
+      id === live.current.props.chosen ? undefined : id,
+    );
+  /** Slides the ice under the view, from where it stands, so a slide past the
+   * boards is not kept. */
+  const slide = (dx: number, dy: number) => {
+    const { ppf, cx, cy } = live.current;
+    setCamera((was) => ({
+      ...was,
+      x: cx - (followed.current?.x ?? cx) - dx / ppf,
+      y: cy - (followed.current?.y ?? cy) - dy / ppf,
+    }));
+  };
+  const taken = useRef<{ id: number; x: number; y: number }>(undefined);
+  const [hand] = useState(() =>
+    fingers({
+      drag(id, dx, dy) {
+        const { found, ppf, props, spot } = live.current;
+        const him = found.skaters.find((one) => one.id === id);
+        if (!him || props.playing) return;
+        if (taken.current?.id !== id) {
+          // Taken where he is drawn, so he does not jump under the finger.
+          const [x, y] = spot(him);
+          taken.current = { id, x, y };
+        }
+        put(
+          props.head,
+          id,
+          taken.current.x + dx / ppf,
+          taken.current.y + dy / ppf,
+        );
+      },
+      pan: slide,
+      zoom(factor) {
+        setCamera((was) => ({
+          ...was,
+          zoom: Math.min(4, Math.max(0.5, was.zoom * factor)),
+        }));
+      },
+      tap(x, y, id) {
+        const { found, screen, sweater, props, spot } = live.current;
+        if (id !== undefined) return pick(id);
+        const near = found.skaters
+          .map((one) => {
+            const [px, py] = screen(...spot(one));
+            return { id: one.id, far: Math.hypot(px - x, py - y) };
+          })
+          .sort((a, b) => a.far - b.far)[0];
+        if (near && near.far <= Math.max(22, sweater / 2)) pick(near.id);
+        else props.toggle?.();
+      },
+    }),
+  );
+  const local = (event: { clientX: number; clientY: number }) => {
+    const rect = root.current?.getBoundingClientRect();
+    return [
+      event.clientX - (rect?.left ?? 0),
+      event.clientY - (rect?.top ?? 0),
+    ] as const;
+  };
+
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    const watch = new ResizeObserver(([entry]) => {
+      const box = entry?.contentRect;
+      if (box?.width && box.height) setSize({ w: box.width, h: box.height });
+    });
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, []);
+  useEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    // A pinch on a trackpad comes as a wheel with Control held.
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      const factor = Math.exp(-event.deltaY / 200);
+      setCamera((was) => ({
+        ...was,
+        zoom: Math.min(4, Math.max(0.5, was.zoom * factor)),
+      }));
+    };
+    element.addEventListener("wheel", wheel, { passive: false });
+    return () => element.removeEventListener("wheel", wheel);
+  }, []);
+
+  const gap = found.skaters.length === 0;
+  // Looked for again when the film has passed it, or has gone back.
+  const until = useRef<{ from: number; at: number }>(undefined);
+  const known = until.current;
+  if (!gap || (known && (now < known.from || now >= known.at)))
+    until.current = undefined;
+  if (gap && !until.current) {
+    const at = nextSeen(record, now);
+    if (at !== undefined) until.current = { from: now, at };
+  }
+  const line = note(found, until.current?.at);
+  const { say } = props;
+  const told = useRef<string>("");
+  useEffect(() => {
+    const next = `${gap}${line}`;
+    if (next === told.current) return;
+    told.current = next;
+    say?.(line, gap);
+  }, [say, line, gap]);
+
+  const k = sweater / ppf / units;
+  const at = new Map(
+    found.skaters.map((one) => [one.id, screen(...spot(one))]),
+  );
+  const boxes = [...at.values()].map(([x, y]) => ({
+    x: x - sweater / 2,
+    y: y - sweater * 0.4,
+    w: sweater,
+    h: sweater * 0.8,
+  }));
+  if (found.hidden) boxes.push({ x: w - 110, y: 0, w: 110, h: 44 });
+  // Tags keep off the outlines and the lines too.
+  for (const ghost of found.ghosts) {
+    const [x, y] = screen(ghost.x, ghost.y);
+    boxes.push({
+      x: x - sweater / 2,
+      y: y - sweater * 0.4,
+      w: sweater,
+      h: sweater * 0.8,
+    });
+  }
+  for (const lane of found.lanes) {
+    const from = screen(...lane.from);
+    const to = screen(...stop(lane, sweater / ppf));
+    const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 8);
+    for (let i = 0; i <= steps; i++)
+      boxes.push({
+        x: from[0] + ((to[0] - from[0]) * i) / (steps || 1) - 5,
+        y: from[1] + ((to[1] - from[1]) * i) / (steps || 1) - 5,
+        w: 10,
+        h: 10,
+      });
+  }
+  // Who is lower on the ice lies on top; the chosen over all. Drawn and taken
+  // in this order.
+  const order = [...found.skaters].sort(
+    (a, b) => +a.chosen - +b.chosen || a.y - b.y,
+  );
+  const lastMoved = found.skaters.find((one) => one.id === moved.at(-1)?.id);
+
+  return (
+    <section
+      ref={root}
+      aria-label="The rink from above"
+      className="hone-world"
+      data-paused={!playing}
+      onPointerDown={(event) => {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        const button = (event.target as Element).closest?.("button[data-id]");
+        const id = button?.getAttribute("data-id");
+        taken.current = undefined;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        hand.down(
+          event.pointerId,
+          ...local(event),
+          id ? Number(id) : undefined,
+        );
+      }}
+      onPointerMove={(event) => hand.move(event.pointerId, ...local(event))}
+      onPointerUp={(event) => hand.up(event.pointerId)}
+      onPointerCancel={(event) => hand.cancel(event.pointerId)}
+    >
+      {/* Said by the buttons and the status below, not by the drawing. */}
+      <svg aria-hidden="true">
+        <defs>
+          <pattern
+            id={stripes}
+            width="8"
+            height="8"
+            x="2"
+            patternUnits="userSpaceOnUse"
+          >
+            <rect width="4" height="8" fill="#0b1013" />
+          </pattern>
+        </defs>
+        <g transform={`translate(${ox} ${oy}) scale(${ppf})`}>
+          <Rink length={length} width={width} />
+          {found.trail.map((piece, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a player standing still gives two stretches the same points
+            <g key={i} className="hone-world__trail">
+              <polyline data-age={piece.age} points={piece.points.join(" ")} />
+            </g>
+          ))}
+          {found.lanes.map((lane) => {
+            const [from, end] = [lane.from, stop(lane, sweater / ppf)];
+            const d = `M${from}L${end}`;
+            const long = Math.hypot(end[0] - from[0], end[1] - from[1]) || 1;
+            // The bar across a closed line: 8 px to each side.
+            const bar: XY = [
+              ((from[1] - end[1]) / long) * (8 / ppf),
+              ((end[0] - from[0]) / long) * (8 / ppf),
+            ];
+            return (
+              <g
+                key={lane.to}
+                className="hone-world__lane"
+                data-open={lane.open}
+              >
+                <path d={d} />
+                <path
+                  d={
+                    lane.open
+                      ? d
+                      : `M${end[0] - bar[0]} ${end[1] - bar[1]}L${end[0] + bar[0]} ${end[1] + bar[1]}`
+                  }
+                />
+              </g>
+            );
+          })}
+          {found.ghosts.map((ghost) => (
+            <g
+              key={ghost.id}
+              transform={`translate(${ghost.x} ${ghost.y}) scale(${k})`}
+              className="hone-world__ghost"
+              data-ghost={ghost.id}
+              fill="none"
+            >
+              <path d={shirt} />
+              <path d={shirt} />
+            </g>
+          ))}
+          {order.map((one) => {
+            const [x, y] = spot(one);
+            // Far from where he is: a short line back to the place.
+            if (Math.hypot(x - one.x, y - one.y) <= sweater / ppf / 2)
+              return null;
+            return (
+              <g key={one.id} className="hone-world__lead" data-lead={one.id}>
+                <path d={`M${one.x} ${one.y}L${x} ${y}`} />
+                <circle cx={one.x} cy={one.y} r={3 / ppf} />
+              </g>
+            );
+          })}
+          {order.map((one) => (
+            <Player
+              key={one.id}
+              id={one.id}
+              x={spot(one)[0]}
+              y={spot(one)[1]}
+              k={k}
+              side={one.look.side}
+              color={one.look.color}
+              number={one.look.number}
+              sure={one.look.sure}
+              kind={one.look.kind}
+              kindSure={one.look.kindSure}
+              known={one.known}
+              chosen={one.chosen}
+              moved={one.moved}
+              heading={one.heading}
+              stripes={stripes}
+            />
+          ))}
+        </g>
+        <Tags
+          tags={found.tags}
+          at={at}
+          sweater={sweater}
+          stage={size}
+          taken={boxes}
+        />
+      </svg>
+      {!!found.hidden && (
+        <div className="hone-world__hidden">{found.hidden} hidden</div>
+      )}
+      {!playing &&
+        // Listed by player so the tab order holds; stacked as drawn.
+        found.skaters.map((one) => {
+          const [x, y] = screen(...spot(one));
+          const gone = x < -22 || x > w + 22 || y < -22 || y > h + 22;
+          if (gone) return null;
+          const speed = found.tags.find(
+            (tag) => tag.id === one.id && tag.unit === "mph",
+          );
+          return (
+            <button
+              key={one.id}
+              type="button"
+              data-id={one.id}
+              className="hone-world__grab"
+              style={{
+                transform: `translate(${x - 22}px, ${y - 22}px)`,
+                zIndex: order.indexOf(one) + 1,
+              }}
+              aria-label={`${who(one, ours)}${one.known === "hollow" ? ", not seen" : ""}${speed ? `, ${speed.text} mph` : ""}. Move`}
+              aria-pressed={one.chosen}
+              // A press of the keyboard; fingers are read above.
+              onClick={(event) => event.detail === 0 && pick(one.id)}
+              onKeyDown={(event) => {
+                const by = step(event.key, event.shiftKey);
+                if (!by) return;
+                event.preventDefault();
+                const [fx, fy] = spot(one);
+                put(head, one.id, fx + by[0], fy + by[1]);
+                // The view goes along, so he keeps his button and the focus.
+                const [nx, ny] = screen(fx + by[0], fy + by[1]);
+                const dx = Math.min(w - 22, Math.max(22, nx)) - nx;
+                const dy = Math.min(h - 22, Math.max(22, ny)) - ny;
+                if (dx || dy) slide(dx, dy);
+              }}
+            />
+          );
+        })}
+      <p className="hone-world__said" role="status">
+        {said(found, ours, lastMoved)}
+      </p>
+      <button
+        type="button"
+        className="hone-world__all"
+        // Its own press: the ice under it is not taken.
+        onPointerDown={(event) => event.stopPropagation()}
+        onPointerUp={(event) => event.stopPropagation()}
+        onClick={() => setCamera({ zoom: whole ? 1 : 0.5, x: 0, y: 0 })}
+      >
+        {whole ? "Follow play" : "Whole rink"}
+      </button>
+    </section>
+  );
+}

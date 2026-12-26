@@ -67,7 +67,7 @@ export default async function ({ browser, origin, output }) {
       .fill("three");
     await found(page).filter({ hasText: "Three penalties" }).waitFor();
     assert.equal(await found(page).count(), 1);
-    await found(page).getByText("p. 13").waitFor();
+    await found(page).getByText("Page 13").waitFor();
     await settle(page);
     await page.screenshot({
       path: `${output}/rules-search-${width}.png`,
@@ -127,7 +127,8 @@ export default async function ({ browser, origin, output }) {
         : page.getByRole("link", { name });
     if (width < 768) assert.equal(await current.count(), 0);
     else assert.match(await current.textContent(), /Rulebook/);
-    await back("Settings").waitFor();
+    if (width < 768) await back().waitFor();
+    else assert.equal(await back("Settings").count(), 0);
     // The return address stays in this visit, out of the shareable URL.
     await page.route(`${origin}/api/player/games/g1*`, (route) =>
       route.fulfill({

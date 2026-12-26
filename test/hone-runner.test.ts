@@ -69,6 +69,7 @@ import { evidencePrefix } from "../src/team/coaching/run-evidence";
 import { processingWindow } from "../src/team/coaching/runner";
 import type { Still } from "../src/team/coaching/stills";
 import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
+import { liveWeights } from "../src/team/coaching/weights";
 import { teamModule } from "../src/team/module";
 import { forget as forgetLineupRows } from "../src/team/smartmatch/store";
 import { guildId, userId, workshop } from "./helpers";
@@ -260,6 +261,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
   let beforePost: () => unknown;
   const host = {
     film,
+    weights: undefined as R2Bucket | undefined,
     coordinator: (env as Env).HONE_COORDINATOR,
     responses: new Map<string, () => Response>(),
     checkpoint: undefined as unknown,
@@ -341,6 +343,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
           ...host.runtime,
           WORKSHOPS: { getByName },
           HONE_FILM: host.film,
+          HONE_WEIGHTS: host.weights,
           HONE_COORDINATOR: host.coordinator,
         },
       });
@@ -789,6 +792,68 @@ async function launch(h: Harness) {
   await h.step();
   expect(h.posts()).toHaveLength(1);
 }
+
+// Gives every live model file as one byte of the stated size.
+function weightStore() {
+  const list = liveWeights();
+  const get = vi.fn(async (key: string) => ({
+    size: list.find((w) => w.sha256 === key)?.bytes,
+    body: new Response("x").body,
+  }));
+  return {
+    bucket: { get } as unknown as R2Bucket,
+    get,
+    paths: list.map((w) => `/weights/${w.sha256}`),
+  };
+}
+
+describe("Hone+ model files", () => {
+  const sent = (h: Harness) =>
+    h.traffic.filter((r) => r.path.startsWith("/weights/")).map((r) => r.path);
+  const stepUntilRun = async (h: Harness) => {
+    for (let i = 0; i < 12 && !h.posts().length; i++) await h.step();
+    expect(h.posts()).toHaveLength(1);
+  };
+
+  it("hands each file over once, also after a restart in the middle", async () => {
+    const h = await setup();
+    const store = weightStore();
+    h.host.weights = store.bucket;
+    await h.start();
+    for (let i = 0; i < 12 && !sent(h).length; i++) await h.step();
+    expect((await h.snapshot()).run).toMatchObject({
+      weights: { tried: ["finder"] },
+    });
+    await restartBeforeDispatch(h);
+    await stepUntilRun(h);
+    expect(sent(h)).toEqual(store.paths);
+  });
+
+  it("goes on to the review with an older container", async () => {
+    const h = await setup();
+    const store = weightStore();
+    h.host.weights = store.bucket;
+    for (const path of store.paths)
+      h.host.responses.set(path, () => new Response(null, { status: 404 }));
+    await h.start();
+    await stepUntilRun(h);
+    expect(sent(h)).toEqual(store.paths);
+  });
+
+  it("asks for no file once their time is over", async () => {
+    const h = await setup();
+    const store = weightStore();
+    h.host.weights = store.bucket;
+    await h.start();
+    await h.step();
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      const run = storage.kv.get<Record<string, unknown>>("run");
+      storage.kv.put("run", { ...run, weights: { until: 0, tried: [] } });
+    });
+    await stepUntilRun(h);
+    expect(store.get).not.toHaveBeenCalled();
+  });
+});
 
 async function cachedUpgrade(cachedClips: number) {
   const medium = await setup(request("medium"));
@@ -5714,8 +5779,12 @@ describe("What made a review", () => {
         Object.assign(instance, { env: { ...runtime, WORKSHOPS, HONE_FILM } });
         storage.kv.delete("member-sync");
       });
-      const forget = () =>
-        workshop().platformForget(skater.personId ?? "", userId);
+      const forget = async () =>
+        workshop().platformForget(
+          skater.personId ?? "",
+          userId,
+          await workshop().platformForgetLook(skater.personId ?? ""),
+        );
       const req = request();
       if (when === "before the review") {
         // Only an earlier try at the game named them.

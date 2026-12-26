@@ -175,7 +175,7 @@ async function practiceEnd({ browser, origin, output }) {
     await over.waitFor();
     pending.resolve();
     // Wait until the delayed read has actually painted.
-    await link(page, data.rink).waitFor();
+    await link(page, "Iceplex, Rink 3").waitFor();
     await settle(page);
     await over.waitFor();
     const main = page.getByRole("main");
@@ -686,7 +686,12 @@ export default async function check({ browser, origin, output }) {
     const read = Promise.withResolvers();
     held = read.promise;
     game.state = "scheduled";
-    game.guest = { state: "accepted", seat: "goalie", position: null };
+    game.guest = {
+      state: "accepted",
+      askId: "ask-1",
+      seat: "goalie",
+      position: null,
+    };
     data.whoIsIn.viewerIsSub = true;
     data.now = now;
     data.hero.stage = "day";

@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Poster } from "../../../../packages/ui/src";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { displayRoom, RoomReport } from "../../../rinks/report";
 import { calendarRoom } from "../../../rinks/room";
@@ -47,7 +48,7 @@ export function Room({ onClose }: { onClose(): void }) {
       }}
     >
       <div className="stride-game-before__room">
-        <p>{room?.label || "Not posted yet"}</p>
+        <Poster lines={[room?.label || "Not posted yet"]} />
         {where && <p>{where}</p>}
         <RoomReport context={context} />
       </div>

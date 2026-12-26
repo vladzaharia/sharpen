@@ -1,7 +1,9 @@
 import {
+  eventRinkGuide,
   gameSheet,
   type RinkGuide,
   type RinkGuideId,
+  rinkGuideFor,
 } from "../../src/core/rink-guides";
 
 /** A rink as people say it, where a row has room for a few words. */
@@ -40,3 +42,18 @@ export function shortRink(
   const sheet = at && guide.sheets[at - 1]?.split(" · ")[0];
   return [SHORT[guide.id], sheet].filter(Boolean).join(", ");
 }
+
+/** A sheet that a schedule wrote behind the name of its rink. */
+const SHEET = /[\s,]+(?=(?:rink|sheet|pad) (?:\d+|[a-d])$)/i;
+
+/** Where a game is, wherever a person reads it: "Iceplex, Rink 2". */
+export const placeWords = (rink: string, sheet?: string | null) =>
+  shortRink(
+    rinkGuideFor(rink, sheet),
+    sheet?.trim() ? rink : rink.trim().replace(SHEET, ", "),
+    sheet,
+  );
+
+/** Where people meet. A pub in Kirkland is not the rink there. */
+export const meetingWords = (place: string) =>
+  eventRinkGuide(place) ? placeWords(place) : place;

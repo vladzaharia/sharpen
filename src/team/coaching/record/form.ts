@@ -156,6 +156,7 @@ const maxInShift = 1_000;
 // Stretches of one path, and of all.
 const maxOfPath = 400;
 const maxStretches = 20_000;
+/** The largest number a path can have. */
 export const maxId = 2 ** 31 - 1;
 
 const KINDS = ["skater", "goalie", "official", "other", "unknown"] as const;

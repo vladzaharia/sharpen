@@ -49,6 +49,7 @@ import {
 import { checkedScreening } from "./screening";
 import { clipStillBytes, clipStillLimit, validStills } from "./stills";
 import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
+import { type Handover, handover, handWeights } from "./weights";
 
 type Debits = {
   openaiMicros: number;
@@ -91,6 +92,8 @@ type Run = {
   started?: number;
   launched?: boolean;
   staged: number;
+  // The model files already tried, and until when more may be.
+  weights?: Handover;
   received: number;
   stored: string[];
   // Clips whose stills were written, and whether to stop trying for them.
@@ -258,13 +261,29 @@ export class HoneRunner extends DurableObject<Env> {
     if ((await storage.getAlarm()) === null)
       await storage.setAlarm(Date.now() + 1);
   }
+  /** The server's records are being deleted: this job ends without a result, and what is still under way in it stops. */
+  async stop(): Promise<void> {
+    const { storage } = this.ctx;
+    const run = storage.kv.get<Run>("run");
+    storage.kv.put("closed", true);
+    await this.ctx.container?.destroy().catch(() => {});
+    if (run?.admitted)
+      await this.coordinator().release(this.ctx.id.toString(), null, true);
+    storage.kv.delete("run");
+    await storage.deleteAlarm();
+  }
+  private open() {
+    if (this.ctx.storage.kv.get("closed")) throw new Error("Stopped");
+  }
   private async call(run: Run, update: Update): Promise<Reply> {
+    this.open();
     return this.env.WORKSHOPS.getByName(run.ticket.guildId).honeLifecycle(
       run.ticket,
       update,
     );
   }
   private async next(run: Run, delay: number) {
+    this.open();
     this.ctx.storage.kv.put("run", run);
     await this.ctx.storage.setAlarm(Date.now() + delay);
   }
@@ -279,6 +298,7 @@ export class HoneRunner extends DurableObject<Env> {
     // A prior alarm may already have recorded a larger partial debit.
     // Never persist a final receipt until Workshop accepts the checkpoint.
     await this.checkpoint(run, usage);
+    this.open();
     run.known = usage;
     this.ctx.storage.kv.put("run", run);
   }
@@ -432,6 +452,20 @@ export class HoneRunner extends DurableObject<Env> {
         if (r.status !== 204) return this.finish(run, preflight(run, "input"));
         run.staged++;
         return this.next(run, 1);
+      }
+      if (!job.quote.upgrade) {
+        run.weights ??= handover(
+          (run.deadline ?? 0) -
+            Date.now() -
+            minimumRunSeconds(job.quote) * SECOND,
+        );
+        const more = await handWeights(
+          this.env.HONE_WEIGHTS,
+          fetch,
+          run.weights,
+          () => this.ctx.storage.kv.put("run", run),
+        );
+        if (more) return this.next(run, 1);
       }
       const check = await this.call(run, { action: "check" });
       if (!check.allowed) return this.finish(run, preflight(run, "disabled"));

@@ -46,7 +46,7 @@
     align-items: center;
     gap: 10px;
     min-block-size: 44px;
-    margin-block-start: calc(var(--rise) * 0.9);
+    margin-block-start: var(--rise);
     padding-inline: var(--pad) var(--pad-r);
     background: var(--black);
     color: var(--white);
@@ -59,6 +59,22 @@
     inline-size: 20px;
     block-size: 20px;
     color: var(--danger);
+  }
+
+  /* Under the bell and the rise of its own head, as the details of My profile. */
+  .stride-season__side {
+    padding-block-start: calc(var(--rise-side, 30px) + 14px);
+  }
+
+  /* What failed is said at the same place: right under the tabs, from edge to edge. */
+  .stride-season__hero > .failure {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline: 0;
+  }
+  .stride-season__hero > .failure > .failure__line {
+    margin-block: 0;
+    padding-inline: var(--pad) var(--pad-r);
   }
 
   /* A theme's edge runs along the cut, as under the results. */
@@ -149,8 +165,8 @@
     font-size: min(15cqi, 22cqh);
   }
   .stride-season__card-art[data-who] .stride-season__card-sweater {
-    inset-inline-end: -3cqi;
-    inline-size: min(56cqi, 104cqh);
+    inset-inline-end: 0.5cqi;
+    inline-size: min(54cqi, 104cqh);
   }
   .stride-season__card-named {
     position: absolute;
@@ -267,6 +283,15 @@
     block-size: var(--tall);
     padding-block-end: 3px;
   }
+  /* A game still to come: its place on the line, and nothing on it. */
+  .stride-season__card-run li[data-open]::before {
+    content: "";
+    inline-size: 74%;
+    block-size: 5px;
+    background: currentcolor;
+    opacity: 0.32;
+    transform: skewX(var(--slant));
+  }
   .stride-season__card-run i {
     inline-size: 92%;
     block-size: calc(var(--unit) * var(--v) - 3px);
@@ -292,8 +317,8 @@
   .stride-season__card-scrub input {
     position: absolute;
     z-index: 2;
-    inset: 0 0 -14px;
-    inline-size: 100%;
+    inset: 0 auto -14px 0;
+    inline-size: calc(var(--g, var(--n)) / var(--n) * 100%);
     block-size: auto;
     min-block-size: 0;
     margin: 0;
@@ -318,7 +343,7 @@
   }
   .stride-season__card-streak {
     position: absolute;
-    inset-inline-end: 0;
+    inset-inline-end: calc((var(--n) - var(--g)) / var(--n) * 100%);
     inset-block-start: 0;
     display: flex;
     justify-content: flex-end;
@@ -329,6 +354,10 @@
     font: 850 1rem / 1 var(--heading);
     font-stretch: 78%;
     white-space: nowrap;
+  }
+  /* Few games yet: its words run on over the places still open. */
+  .stride-season__card-streak[data-early] {
+    justify-content: flex-start;
   }
   .stride-season__card-streak b {
     font: inherit;
@@ -545,6 +574,9 @@
     flex-direction: column;
     padding: 4px 0 calc(var(--rise) + 20px);
   }
+  .stride-season__rail > .ui-poster {
+    margin-inline: var(--pad) var(--pad-r);
+  }
   .stride-season__rail-rack {
     --n: 4;
     position: relative;
@@ -596,7 +628,8 @@
   }
   .stride-season__rail-rack .ui-sweater {
     position: relative;
-    inline-size: 108%;
+    /* One size on every rack, also where one more hangs. */
+    inline-size: min(27cqi, 118cqi / var(--per, 4));
     transform-origin: 50% 0;
     transition: rotate 300ms var(--ease);
   }
@@ -623,8 +656,9 @@
   }
 
   /* ---------- the pieces beside it ---------- */
-  .stride-season__methods {
+  .stride-season__settings {
     margin-block-start: 26px;
+    margin-inline-start: -12px;
   }
   .stride-season__record {
     display: flex;
@@ -643,6 +677,34 @@
     flex: none;
     inline-size: 22px;
     block-size: 22px;
+  }
+  .stride-season__facts {
+    margin: 0;
+  }
+  .stride-season__facts > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-block-size: 76px;
+  }
+  .stride-season__facts > div + div {
+    border-block-start: 1px solid var(--rule);
+  }
+  .stride-season__facts dt {
+    min-inline-size: 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 80%;
+  }
+  .stride-season__facts dd {
+    flex: none;
+    margin: 0;
+    font: 900 4rem / 1 var(--heading);
+    font-stretch: 72%;
+    font-variant-numeric: tabular-nums;
+  }
+  .stride-season__facts small {
+    font-size: 1.75rem;
   }
   .stride-season__figures {
     display: grid;
@@ -874,17 +936,19 @@
     }
     .stride-season__rail {
       justify-content: space-evenly;
-      margin-block-start: -40px;
     }
     .stride-season__rail-rack {
-      --n: 7;
       padding-inline: 20px;
     }
     .stride-season__rail-rack a {
       font-size: 1.375rem;
     }
     .stride-season__rail-rack .ui-sweater {
-      inline-size: min(126%, 23dvh);
+      inline-size: min(
+        116cqi /
+        var(--per),
+        calc((66dvh - 10cqi) / max(var(--racks), 1.5))
+      );
     }
     .stride-season__none {
       display: grid;
@@ -931,8 +995,8 @@
       inline-size: 66cqi;
     }
     .stride-season__card-art[data-who] .stride-season__card-sweater {
-      inset-inline-end: -4cqi;
-      inline-size: 74cqi;
+      inset-inline-end: 1cqi;
+      inline-size: 62cqi;
     }
     .stride-season__trouble
       ~ .stride-season__card

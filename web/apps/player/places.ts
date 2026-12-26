@@ -42,6 +42,8 @@ export type StrideSnapshot = {
   season?: string;
   /** The team whose training opens. */
   trainingTeam?: string;
+  /** The training page is open, with or without a team. */
+  onTraining?: boolean;
   games: PlayerGameRow[];
   /** What the read of the home page says about a place. */
   facts?: { week?: string; result?: string; duty?: string };
@@ -290,7 +292,15 @@ export function stridePlaces(
       hone("away"),
       "workout gym strength",
     );
-  }
+  } else if (now.onTraining)
+    // Nobody stands on a place that the menu does not have.
+    add(
+      "training",
+      signFor("training"),
+      "Overview",
+      link(playerPaths.hone),
+      "practice drills plan",
+    );
   // With Hone+ the credits stand with it; else they are one of the settings.
   const creditsInHone =
     level === "plus" && !!trainingTeam && now.team && now.rostered;
@@ -310,7 +320,7 @@ export function stridePlaces(
     signFor("settings"),
     "All settings",
     "?side=settings",
-    "preferences theme tours updates phone trips",
+    "preferences theme tours updates phone trips account sign out delete",
   );
   if (now.messages) {
     add(
@@ -336,13 +346,6 @@ export function stridePlaces(
       "?side=credits",
       "credits rates activity",
     );
-  add(
-    "settings",
-    signFor("account"),
-    "Account",
-    "?side=account",
-    "sign out delete",
-  );
   return entries;
 }
 

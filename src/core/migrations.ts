@@ -499,6 +499,31 @@ export const CORE_MIGRATIONS: Migration[] = [
         );
       `),
   },
+  {
+    // Directory side: which servers' records are deleted, held or waiting, and what is kept of them.
+    name: "core-0096-server-deletion",
+    run: (sql) => {
+      addColumns(sql, "platform_servers", [
+        ["deleted_at", "INTEGER"],
+        ["deletion_waiting_at", "INTEGER"],
+        ["deletion_hold_at", "INTEGER"],
+        ["deletion_hold_by", "TEXT"],
+        ["deletion_hold_reason", "TEXT"],
+      ]);
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS platform_deletions (
+          guild_id TEXT NOT NULL, left_at INTEGER NOT NULL, granted_at INTEGER NOT NULL,
+          deleted_at INTEGER, tables INTEGER, rows INTEGER, files INTEGER,
+          PRIMARY KEY (guild_id, left_at)
+        );
+        CREATE TABLE IF NOT EXISTS platform_credits (
+          guild_id TEXT NOT NULL, left_at INTEGER NOT NULL, month TEXT NOT NULL,
+          granted INTEGER NOT NULL, used INTEGER NOT NULL,
+          PRIMARY KEY (guild_id, left_at, month)
+        );
+      `);
+    },
+  },
 ];
 
 /**
