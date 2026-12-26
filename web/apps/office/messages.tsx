@@ -343,9 +343,12 @@ export function TeamMessages({
   kind,
   onTouch,
   channels,
+  beside,
 }: {
   data: TeamData;
   editable: boolean;
+  /** A team's own side, which has an X. */
+  beside?: boolean;
   /** With it the post stands beside the choices; a team's own page shows none. */
   kind?: ExampleKind;
   onTouch?: (key: Key) => void;
@@ -448,7 +451,7 @@ export function TeamMessages({
       <Styles href={css} />
       <Choices
         key={teamId}
-        beside
+        beside={beside}
         settings={settings}
         flags={data}
         part="posts"
