@@ -58,7 +58,12 @@
   .gd-give button[aria-pressed="true"] small {
     color: inherit;
   }
-  .gd-give__told svg,
+  .gd-give__told svg {
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+    vertical-align: -4px;
+  }
   @media (hover: hover) {
     .gd-give button:hover:not(:disabled) b {
       text-decoration: underline;
