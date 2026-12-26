@@ -5,6 +5,7 @@ import {
   sightingsOf,
   toldRows,
 } from "./team/coaching/record/feet";
+import type { FiguresAnswer } from "./team/coaching/record/figures";
 import {
   type RecordGrant,
   todayFor,
@@ -40,6 +41,36 @@ export const missing = () =>
     { error: "Replay unavailable." },
     { status: 404, headers: privateHeaders },
   );
+
+/**
+ * A film's counted numbers: with `number` and `color` that player's where the viewer may see them, else the team's.
+ * `ask` answers nothing for a film that is not the viewer's.
+ */
+export async function figuresResponse(
+  query: URLSearchParams,
+  ask: (sweater?: {
+    number: number;
+    color: number;
+  }) => Promise<FiguresAnswer | undefined>,
+): Promise<Response> {
+  const number = query.get("number"),
+    color = query.get("color");
+  if (
+    ["id", "team", "number", "color"].some((k) => query.getAll(k).length > 1) ||
+    (number === null) !== (color === null) ||
+    (number !== null && !/^(?:0|[1-9]\d?)$/.test(number)) ||
+    (color !== null && !/^[1-9]\d?$/.test(color))
+  )
+    return missing();
+  const answer = await ask(
+    number === null
+      ? undefined
+      : { number: Number(number), color: Number(color) },
+  );
+  return answer
+    ? Response.json(answer, { headers: privateHeaders })
+    : missing();
+}
 
 const movieHeaders = {
   ...privateHeaders,

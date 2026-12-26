@@ -155,14 +155,14 @@
   "stats": [
     {
       "id": "spread",
-      "name": "Five together",
+      "name": "Spread of the five",
       "row": 189,
       "kind": "middle",
       "sums": ["spread"],
       "unit": "feet",
       "about": "team",
       "least": 300,
-      "needs": ["places"],
+      "needs": ["places", "clock"],
       "limits": {
         "fewest": 4,
         "most": 5,
@@ -180,7 +180,7 @@
       "unit": "feet",
       "about": "team",
       "least": 300,
-      "needs": ["places"],
+      "needs": ["places", "clock"],
       "limits": {
         "fewest": 4,
         "most": 5,
@@ -193,14 +193,14 @@
     },
     {
       "id": "lines",
-      "name": "Three lines",
+      "name": "Gap between lines",
       "row": 194,
       "kind": "middle",
       "sums": ["gap"],
       "unit": "feet",
       "about": "team",
       "least": 300,
-      "needs": ["places"],
+      "needs": ["places", "clock"],
       "limits": {
         "fewest": 5,
         "most": 5,
@@ -211,7 +211,7 @@
     },
     {
       "id": "change",
-      "name": "Change length",
+      "name": "Under five skaters",
       "row": 157,
       "kind": "count",
       "sums": ["short"],
@@ -250,7 +250,7 @@
     },
     {
       "id": "ready",
-      "name": "Ready in time",
+      "name": "Set at the faceoff",
       "row": 148,
       "kind": "share",
       "sums": ["ready"],
@@ -355,7 +355,7 @@
     },
     {
       "id": "crowd",
-      "name": "Out of the crowd",
+      "name": "Away from teammates",
       "row": 2,
       "kind": "share",
       "sums": ["apart"],
@@ -436,7 +436,7 @@
     },
     {
       "id": "sprints",
-      "name": "Sprints",
+      "name": "Sprints per 10 min",
       "row": 163,
       "kind": "count",
       "sums": ["sprints"],
@@ -454,7 +454,7 @@
     },
     {
       "id": "pace",
-      "name": "Fast, middle, slow",
+      "name": "Time at each speed",
       "row": 164,
       "kind": "share",
       "sums": ["still", "slow", "middle", "fast"],
@@ -472,7 +472,7 @@
     },
     {
       "id": "long",
-      "name": "One shift too many",
+      "name": "After a minute",
       "row": 168,
       "kind": "ratio",
       "sums": ["long", "early"],
@@ -491,7 +491,7 @@
     },
     {
       "id": "third",
-      "name": "Third period legs",
+      "name": "Third period",
       "row": 169,
       "kind": "ratio",
       "sums": ["speed", "speed"],

@@ -1,0 +1,58 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import { pickSix } from "./figures";
+import { AllFigures, FilmNumbers } from "./film-numbers";
+
+vi.mock("../../../shell/side", () => ({ Task: () => null }));
+
+const row = (id: string, moments?: [number, number][]) => ({
+  ...{ id, name: "Set at the faceoff", unit: "share" },
+  ...{ value: 0.5, low: null, high: null, moments },
+});
+
+const shown = (moments?: [number, number][]) => ({
+  id: "preview",
+  key: undefined,
+  stale: false,
+  answer: { about: "team" as const, figures: [] },
+  read: undefined,
+  ...pickSix({ about: "team", figures: [row("ready", moments)] }),
+});
+const draw = (moments?: [number, number][]) =>
+  renderToStaticMarkup(
+    <FilmNumbers
+      figures={{
+        shown: shown(moments),
+        narrowed: undefined,
+        select: () => {},
+      }}
+    />,
+  );
+
+it("is nothing without numbers", () => {
+  expect(
+    renderToStaticMarkup(
+      <FilmNumbers
+        figures={{
+          shown: undefined,
+          narrowed: undefined,
+          select: () => {},
+        }}
+      />,
+    ),
+  ).toBe("");
+});
+
+it("is a button only for a number with moments", () => {
+  expect(draw([[1, 2]])).toContain('data-figure="ready"');
+  expect(draw()).not.toContain("<button");
+  expect(draw()).toContain("Team");
+});
+
+it("lists the rest as plain text without moments", () => {
+  const html = renderToStaticMarkup(
+    <AllFigures figures={shown().six} select={() => {}} />,
+  );
+  expect(html).toContain("Set at the faceoff");
+  expect(html).not.toContain("<button");
+});

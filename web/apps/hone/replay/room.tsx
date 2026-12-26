@@ -28,6 +28,8 @@ import { ClipsList } from "./clips-list";
 import { marked } from "./event-filter";
 import { EventsPanel } from "./events";
 import eventsStyles from "./events.css?url";
+import figuresStyles from "./figures.css?url";
+import { FilmNumbers, useFilmNumbers } from "./film-numbers";
 import { GameLine } from "./game-line";
 import gameLineStyles from "./game-line.css?url";
 import { atEvent, controlLabels } from "./game-log";
@@ -87,6 +89,7 @@ export type Heading = {
 const sheets = [
   standStyles,
   roomStyles,
+  figuresStyles,
   glassStyles,
   keysStyles,
   gameLineStyles,
@@ -377,6 +380,7 @@ export function Room({
     desk.pick(jump, atMarker);
     if (jump.moment || jump.play || jump.highlight) setWay("question");
   };
+  const figures = useFilmNumbers(desk, way, studying);
   const charts = own && !!index.lens;
   const study = nearestStudy(log.entries, now);
   function go(next: Way) {
@@ -633,16 +637,24 @@ export function Room({
       key="panel"
       className={`hone-room__panel hone-room__panel--${panels[way]}`}
     >
-      {way === "film" && <ClipsList desk={desk} pick={pick} />}
-      {way === "film" && report && desk.report && (
+      {way === "film" && (
+        <ClipsList desk={desk} pick={pick} narrowed={figures.narrowed} />
+      )}
+      {way === "film" && (report || figures.shown) && (
         <section aria-label="Figures">
-          <Overview
-            report={desk.report}
-            grounded={desk.grounded}
-            comparing={undefined}
-            scope={desk.scope}
-            shift={desk.shift}
-            goals={session?.goals}
+          {report && desk.report && (
+            <Overview
+              report={desk.report}
+              grounded={desk.grounded}
+              comparing={undefined}
+              scope={desk.scope}
+              shift={desk.shift}
+              goals={session?.goals}
+            />
+          )}
+          <FilmNumbers
+            figures={figures}
+            report={report ? desk.report : undefined}
           />
         </section>
       )}
@@ -712,8 +724,12 @@ export function Room({
               )
             }
           >
+            {way === "line" && figures.narrowed && (
+              <ClipsList desk={desk} pick={pick} narrowed={figures.narrowed} />
+            )}
             {way === "heat" && (
               <ClipsList
+                narrowed={figures.narrowed}
                 desk={desk}
                 pick={(entry) => {
                   pick(entry);
@@ -732,6 +748,7 @@ export function Room({
                 goals={session?.goals}
               />
             )}
+            <FilmNumbers figures={figures} report={desk.report} />
             {way === "line" && <ShiftRows desk={desk} />}
           </IceMap>
         </section>

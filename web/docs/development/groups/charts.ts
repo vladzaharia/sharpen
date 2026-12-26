@@ -37,7 +37,7 @@ export const examples = [
     usage: "Switch between the week and today. The figure keeps its label.",
     api: {
       Metric:
-        "Pass label and value. The value updates in place and the whole metric fits inside a link.",
+        "Pass label and value. The value updates in place and the whole metric fits inside a link. With a null value, missing gives the words shown in its place.",
     },
   },
 ] as const satisfies readonly Example[];

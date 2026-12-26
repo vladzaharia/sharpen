@@ -6,10 +6,11 @@ import {
 } from "./auth";
 import type { Env } from "./env";
 import { InputError } from "./errors";
-import { movieResponse, replayResponse } from "./replay-route";
+import { figuresResponse, movieResponse, replayResponse } from "./replay-route";
 import { jsonObject } from "./request-body";
 import { sessionWorkshop } from "./review/access";
 import { stillsResponse } from "./stills-route";
+import type { FiguresAnswer } from "./team/coaching/record/figures";
 import type { RecordGrant } from "./team/coaching/record/grant";
 import { recordResponse } from "./team/coaching/record/serve";
 import type { HoneSurface } from "./team/coaching/service";
@@ -30,14 +31,17 @@ export async function coachingRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const match =
-    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|stills|goalie|ice|privacy))?$/.exec(
+    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|figures|stills|goalie|ice|privacy))?$/.exec(
       url.pathname,
     );
   if (!match) return null;
   const surface = match[1] as HoneSurface,
     resource = match[2];
   const playback =
-    resource === "clip" || resource === "replay" || resource === "stills";
+    resource === "clip" ||
+    resource === "replay" ||
+    resource === "figures" ||
+    resource === "stills";
   const camera = resource === "goalie";
   const upload = camera || resource === "upload";
   if (
@@ -128,6 +132,16 @@ export async function coachingRoute(
       query,
       range,
       grant?.prefix === loc?.prefix ? grant : undefined,
+    );
+  }
+  if (resource === "figures") {
+    const id = url.searchParams.get("id") ?? "";
+    return figuresResponse(
+      url.searchParams,
+      // The call's own types widen a pair to a plain list.
+      async (sweater) =>
+        (await workshop.honeFigures(actor, surface, team, id, sweater))
+          .result as FiguresAnswer | undefined,
     );
   }
   if (resource === "stills") {

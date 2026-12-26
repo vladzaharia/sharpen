@@ -570,6 +570,7 @@ import {
   filmStatus,
   reconcileFilm,
 } from "./team/coaching/reconciliation";
+import { filmFigures } from "./team/coaching/record/figures";
 import { recordGrant } from "./team/coaching/record/grant";
 import {
   drainReplayCleanup,
@@ -3500,6 +3501,35 @@ export class Workshop extends DurableObject<Env> {
       if (who.admin || who.review)
         throw new InputError("Game film is unavailable.");
       return { result: recordGrant(this.ctx.storage.sql, who, id) } as const;
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  /** One film's counted numbers for this person. Nothing: the film is not theirs to see. */
+  async honeFigures(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    id: string,
+    sweater?: { number: number; color: number },
+  ) {
+    let denied = true;
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, surface, team);
+      denied = false;
+      if (who.admin || who.review)
+        throw new InputError("Game film is unavailable.");
+      const result = await filmFigures(
+        this.ctx.storage.sql,
+        this.env.HONE_FILM,
+        who,
+        id,
+        sweater,
+      );
+      return { result } as const;
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
