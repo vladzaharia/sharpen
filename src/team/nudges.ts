@@ -4,7 +4,7 @@ import type { Core } from "../core/module";
 import { quietSpan } from "../core/quiet-hours";
 import { InputError } from "../errors";
 import { namesOf, numberOf, spellingsOf } from "../people/facts";
-import { changedPicture, yoursPicture } from "../pictures/game";
+import { changedPicture, crestPicture, yoursPicture } from "../pictures/game";
 import { orWords } from "../pictures/post";
 import { dutyPicture } from "../pictures/team";
 import type { Message } from "../protocol";
@@ -1007,6 +1007,7 @@ function movedMany(
       was: entry.was,
       to: entry.startsAt,
       thumb: opponentImage(core, game)[0],
+      crest: crestPicture(core, game),
       status: mine?.status,
       dated: entry.dated,
     });

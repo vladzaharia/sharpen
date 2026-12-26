@@ -13,7 +13,7 @@ import {
   LOG_NOTE_MAX,
   ONLY_YOU_SEE_IT,
 } from "../../copy";
-import { clock } from "../../core/game-clock";
+import { clock, gameDateTime } from "../../core/game-clock";
 import { cut, fact, pick, press, text } from "../../discord/parts";
 import { local } from "../../discord/views/private";
 import { escapeMarkdown } from "../../discord-layout";
@@ -40,6 +40,7 @@ import {
   partWords,
   plannedOption,
   some,
+  usClub,
 } from "./discord-library";
 import { picker } from "./discord-plan";
 import type {
@@ -346,6 +347,25 @@ function history(
 
 export const trainingLog = (c: Training) => history(c, false, 0);
 
+/** The used ticket of a skate: how long it took, how many drills and the day. */
+function usedTicket(c: Training, item: PracticeLog) {
+  const [big = "", word = ""] = sessionTime(item).split(" ");
+  const name = counted(item.drills.length, "drill");
+  return {
+    face: "workout",
+    alt: `On the ice ${c.day(item.at)}, ${big} ${word}, ${name}`,
+    data: {
+      us: usClub(c),
+      name,
+      big,
+      word,
+      day: c.weekday(item.at, false),
+      date: String(gameDateTime(item.at, c.zone(item.at)).day),
+      where: "On ice",
+    },
+  } as const;
+}
+
 function entry(c: Training, action: string) {
   const shared = !["entry", "forget", "forgot"].includes(action);
   const key = c.value && action !== "drill" ? c.value : c.arg.split(".").at(-1);
@@ -429,9 +449,20 @@ function entry(c: Training, action: string) {
       back: action === "copy" ? c.id("skate", key) : "",
     });
   }
+  // The ticket says the day and how long it took.
+  const alone = item.people === 1 && !("counts" in item && item.counts);
   return panel(c, {
     title,
-    lines,
+    ...(shared
+      ? { lines }
+      : {
+          picture: usedTicket(c, item as PracticeLog),
+          lines: [
+            alone ? "" : practiceGroupLabel(item),
+            ...setupLines(item).slice(1),
+            ...said(item as PracticeLog),
+          ],
+        }),
     body: [
       pick(
         // Back from the drill returns here.

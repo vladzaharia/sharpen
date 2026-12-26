@@ -30,7 +30,7 @@ import {
   withoutEmoji,
 } from "../discord-layout";
 import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
-import { PICTURE_FILE, type PictureSpec } from "../pictures/spec";
+import { described, PICTURE_FILE, type PictureSpec } from "../pictures/spec";
 import { type Message, type MessageRows, noMentions } from "../protocol";
 
 const V2 = 32768;
@@ -555,7 +555,10 @@ const factText = (given?: readonly Maybe<Fact>[]) => {
 const pic = (face: Face): Part => ({
   type: 12,
   items: [
-    { media: { url: `attachment://${PICTURE_FILE}` }, description: face.alt },
+    {
+      media: { url: `attachment://${PICTURE_FILE}` },
+      description: described(face),
+    },
   ],
 });
 const lined = (groups: readonly (readonly Part[])[]) =>
@@ -708,7 +711,10 @@ export function view({
   const thumb =
     plate && "thumb" in plate
       ? plate.thumb
-      : face && { url: `attachment://${PICTURE_FILE}`, description: face.alt };
+      : face && {
+          url: `attachment://${PICTURE_FILE}`,
+          description: described(face),
+        };
   return only(
     message(
       [

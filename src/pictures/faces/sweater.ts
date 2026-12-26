@@ -92,11 +92,32 @@ export function sweater(
 
 /** His sweater alone, the thumbnail of his profile. */
 export function sweaterBack(
-  data: { us: Club; who?: string; number?: string; letter?: string },
+  data: {
+    us: Club;
+    who?: string;
+    number?: string;
+    letter?: string;
+    open?: string;
+  },
   alt: string,
 ) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${sweater("s", data.us, { ...data, front: !!data.letter }, 0, 0, 200)}</svg>`;
+  return small(
+    data.open
+      ? emptySweater(0, 0, 200, WHITE, paint(data.us).deep, data.open)
+      : sweater("s", data.us, { ...data, front: !!data.letter }, 0, 0, 200),
+    alt,
+  );
 }
+
+const small = (drawn: string, alt: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${drawn}</svg>`;
+
+/** The letters of a club without a logo, on its colour. */
+export const crest = (them: Club, alt: string) =>
+  small(
+    `<rect width="200" height="200" rx="34" fill="${paint(them).field}"/>${sign(them, 18, 18, 164)}`,
+    alt,
+  );
 
 /** The outline of a sweater as one line round it, to part it from what is behind. */
 export const sweaterRim = (

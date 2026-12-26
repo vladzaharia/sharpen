@@ -205,6 +205,65 @@ export function pair(
   return svg(alt, done ? torn(body, stubbed) : ticket(body, stubbed));
 }
 
+/** What was sharpened, most first: a hollow or a person and their pairs. */
+export type Tally = {
+  bars: { word: string; pairs: number }[];
+  /** All the pairs, for the stub. */
+  total: number;
+  /** At the foot of the stub: "Since Sep". */
+  foot?: string;
+};
+
+/** A bar for each hollow, or for each of the people with the most; the first is the tallest and lime. */
+export function tallied({ bars, total, foot = "" }: Tally, alt: string) {
+  const most = Math.max(1, ...bars.map((one) => one.pairs));
+  const rest = Math.min(92, (HEIGHT - 158) / Math.max(1, bars.length - 1));
+  let y = 20;
+  const drawn = bars.map((one, at) => {
+    const h = at ? rest - 10 : 124;
+    const top = y;
+    y += h + 10;
+    const w = 150 + (one.pairs / most) * 292;
+    const size = at ? Math.min(40, h * 0.62) : 72;
+    const base = top + h / 2 + size / 2;
+    const level = { level: true, small: 18, wide: 88 };
+    return (
+      area(
+        at ? "#27405a" : LIME,
+        [0, top],
+        [w, top],
+        [w - h * TAN * 2, top + h],
+        [0, top + h],
+      ) +
+      words(one.word, 26, base, size, w - 56, at ? SNOW : INK, level) +
+      words(
+        String(one.pairs),
+        STUB_X - 24,
+        base,
+        size,
+        STUB_X - w - 30,
+        at ? SNOW : LIME,
+        { ...level, align: "end" },
+      )
+    );
+  });
+  return svg(
+    alt,
+    ticket(
+      field(INK) + drawn.join(""),
+      stub(
+        {
+          day: total === 1 ? "Pair" : "Pairs",
+          date: String(total),
+          rink: foot,
+        },
+        LIME,
+        INK,
+      ),
+    ),
+  );
+}
+
 /** From one hollow to another: the old one an outline, the new one full. */
 export function swap({ from, to, day, date, foot, word }: Swap, alt: string) {
   const half = (x: number, w: number, hollow: string, full: boolean) => {

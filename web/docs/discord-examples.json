@@ -1247,12 +1247,7 @@
     "sent": "Dec 14, 12:00 AM",
     "lines": [
       "### Hollander and Germaine skate today at 7:00 AM",
-      "**Today** 5:00 AM",
-      "**Today** 7:00 AM",
-      "{{e:answer_in}} **2 going:** Hollander and Germaine",
-      "**Today** 9:00 AM",
-      "{{e:rink}} Stick and Puck, Kirkland Ice",
-      "1 hour 45 minutes each"
+      "{{e:rink}} Sno-King Kirkland. 1 h 45 min each"
     ],
     "rows": [
       [
@@ -1275,13 +1270,7 @@
     "sent": "Dec 14, 12:00 AM",
     "lines": [
       "### Hollander skates today at 7:00 AM. Goalie?",
-      "**Today** 5:00 AM, Novice, 12 skater and 1 goalie spot",
-      "**Today** 7:00 AM, Lunch hockey, 12 skater and 1 goalie spot",
-      "{{e:answer_in}} **1 skater:** Hollander",
-      "**Today** 9:00 AM, Novice, 12 skater and 1 goalie spot",
-      "{{e:rink}} Drop-in, Kirkland Ice",
-      "1 hour 45 minutes each",
-      "{{e:venue}} Arena site"
+      "{{e:rink}} Lunch hockey. Sno-King Kirkland. 1 h 45 min each"
     ],
     "rows": [
       [

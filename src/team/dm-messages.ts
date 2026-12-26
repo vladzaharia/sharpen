@@ -38,7 +38,7 @@ import {
 } from "../emojis";
 import { InputError } from "../errors";
 import { pictured } from "../pictures/attach";
-import type { PictureSpec } from "../pictures/spec";
+import { PICTURE_FILE, type PictureSpec } from "../pictures/spec";
 import type { Message, MessageRows } from "../protocol";
 import { capital, dayAndTime } from "../sharpening/words";
 import type { Answer, AnswerRow } from "./availability";
@@ -629,6 +629,8 @@ export type MovedLine = {
   was: number;
   to: number;
   thumb?: Thumb;
+  /** The opponent's letters, where it has no logo. */
+  crest?: PictureSpec;
   status?: Answer;
   /** The game went to another date, so it is asked again. */
   dated?: boolean;
@@ -638,6 +640,9 @@ export type MovedLine = {
 export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
   const teams = new Set(moves.map(({ game }) => game.team_name));
   const team = teams.size === 1 ? moves[0]?.game.team_name : undefined;
+  // A message carries one drawn picture, so the letters stand only where a single club has no logo.
+  const bare = moves.slice(0, 5).filter((one) => !one.thumb);
+  const crest = bare.length === 1 ? bare[0]?.crest : undefined;
   const items = moves.slice(0, 5).map(({ game, was, thumb, status, dated }) => {
     const off = game.status !== "scheduled";
     const day = weekday(game.starts_at, game.time_zone);
@@ -651,7 +656,12 @@ export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
         : was === game.starts_at
           ? undefined
           : `Was ${sameEvening(was, game.starts_at, game.time_zone) ? clock(was, game.time_zone) : dateClock(was, game.time_zone)}`,
-      thumb,
+      thumb:
+        thumb ??
+        (crest && {
+          url: `attachment://${PICTURE_FILE}`,
+          description: crest.alt,
+        }),
       buttons: off
         ? undefined
         : [
@@ -666,7 +676,7 @@ export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
     };
   });
   const moved = moves.filter(({ game }) => game.status === "scheduled").length;
-  return stubs({
+  const said = stubs({
     say: owned(
       team,
       `${counted(moves.length, "game")} ${moved === moves.length ? "moved" : "changed"}`,
@@ -690,6 +700,7 @@ export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
       ] as unknown as Buttons,
     ],
   });
+  return crest ? { ...said, pictures: [crest] } : said;
 }
 
 /**

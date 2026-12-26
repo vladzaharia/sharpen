@@ -89,8 +89,13 @@ export function linesPicture(
       return three.map((one) => spot(one.personId));
     });
   };
-  const spot = (personId: string | null) =>
-    personId ? worn(core, game.team_id, personId) : null;
+  // Everybody's names once, not again for each of up to 21 places.
+  const team = people(core.storage.sql, game.team_id);
+  const spot = (personId: string | null) => {
+    if (!personId) return null;
+    const { name: who = "", number } = team.get(personId) ?? {};
+    return { who, ...(number && { number }) };
+  };
   const lines = rows("line");
   const pairs = rows("pair");
   if (![...lines, ...pairs].flat().some(Boolean)) return;
@@ -141,6 +146,28 @@ export function nightPicture(
       },
     }
   );
+}
+
+/** The sweater of the MVP, or the one nobody wears before there is one. */
+export function mvpPicture(
+  core: Core,
+  teamId: string,
+  personId?: string | null,
+): PictureSpec | undefined {
+  const us = teamClub(core, teamId);
+  if (!us) return;
+  if (!personId)
+    return {
+      face: "sweater",
+      alt: "No MVP yet",
+      data: { us, open: "MVP" },
+    };
+  const his = worn(core, teamId, personId);
+  return {
+    face: "sweater",
+    alt: `${his.who}'s sweater`,
+    data: { us, ...his },
+  };
 }
 
 /** The front of a sweater with the letter just sewn on. */

@@ -3,12 +3,14 @@ import { COMPONENTS_V2 } from "../discord-layout";
 import type { Message } from "../protocol";
 import type { Board, Duty, Votes } from "./faces/board";
 import type { Season } from "./faces/season";
-import type { Pair, Rack, Ring, Swap } from "./faces/sharpening";
+import type { Pair, Rack, Ring, Swap, Tally } from "./faces/sharpening";
 import type { DoneWorkout, Drill, ExerciseSet } from "./faces/training";
 
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
 const ART_VERSION = 5;
 export const PICTURE_FILE = "ticket.png";
+/** What the picture says to a reader who cannot see it, as long as Discord takes it. */
+export const described = (spec: { alt: string }) => spec.alt.slice(0, 1024);
 export const MOVING_FILE = "ticket.gif";
 
 export type PictureLogo = {
@@ -74,6 +76,8 @@ export type WeekPicture = {
   meet: { on: number; time: number; numbers: string[]; hole?: boolean }[];
   /** What the stub says. */
   next: { day: string; date: string };
+  /** The next time, "Sat 12:30 PM", which stands large under a week with more times than fit. */
+  soon?: string;
   /** Instead of the times, when there are none. */
   word?: string;
   /** The rink's times cannot be read. */
@@ -108,6 +112,7 @@ export type PictureSpec =
   | { face: "rack"; alt: string; data: Rack }
   | { face: "pair"; alt: string; data: Pair }
   | { face: "swap"; alt: string; data: Swap }
+  | { face: "tally"; alt: string; data: Tally }
   | { face: "drill"; alt: string; data: Drill & { us: PictureClub } }
   | { face: "workout"; alt: string; data: DoneWorkout & { us: PictureClub } }
   | { face: "set"; alt: string; data: ExerciseSet & { us: PictureClub } }
@@ -120,8 +125,11 @@ export type PictureSpec =
         number?: string;
         /** The front, with the letter a Captain or Alternate wears. */
         letter?: "A" | "C";
+        /** Nobody wears it yet: the word on the dashed one. */
+        open?: string;
       };
     }
+  | { face: "crest"; alt: string; data: { them: PictureClub } }
   | {
       face: "season";
       alt: string;

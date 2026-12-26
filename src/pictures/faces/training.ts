@@ -380,7 +380,7 @@ function ice(data: Drill, club: Club, way: string, width: number) {
   const size =
     CUE *
     Math.min(1, 250 / Math.max(1, ...cues.map((c) => measure(c, CUE, 92))));
-  // On a straight way the words follow one another as the steps do.
+  // On a straight way with room the words follow one another as the steps do.
   const walked = flat
     .slice(1)
     .reduce(
@@ -389,7 +389,7 @@ function ice(data: Drill, club: Club, way: string, width: number) {
         Math.hypot(b[0] - (flat[i] as Point)[0], b[1] - (flat[i] as Point)[1]),
       0,
     );
-  const straight = ghost && walked < far * 1.3;
+  const straight = ghost && walked < far * 1.3 && far > 200;
   const along: (number | undefined)[] = [];
   const edge = (x: number, side: number) =>
     HEIGHT / 2 + (side - cy) * k + (middle - x) * TAN;
@@ -443,8 +443,9 @@ function ice(data: Drill, club: Club, way: string, width: number) {
             Math.hypot(
               Math.max(0, box.x - x, x - box.x - long),
               Math.max(0, box.y - y, y - box.y - tall),
-            ) +
-            Math.hypot(box.x + long / 2 - x, box.y + tall / 2 - y) * 0.2;
+            ) *
+              2.5 +
+            Math.hypot(box.x + long / 2 - x, box.y + tall / 2 - y) * 0.4;
           if (!best || cost < best.cost) best = { box, cost, place };
         }
       if (!best) return "";
@@ -537,8 +538,10 @@ export type DoneWorkout = {
   word: string;
   day: string;
   date: string;
+  /** "On ice" for a skate; without it, off the ice. */
+  where?: string;
 };
-/** A workout that was done: its ticket used, the stub off. */
+/** A workout or a skate that was done: its ticket used, the stub off. */
 export function doneWorkout(data: DoneWorkout, club: Club, alt: string) {
   const u = paint(club);
   const wide = data.big.length > 1;
@@ -559,7 +562,7 @@ export function doneWorkout(data: DoneWorkout, club: Club, alt: string) {
         ) +
         words(data.name, 26, 382, 52, 470, INK, { wide: 92 }),
       stub(
-        { day: data.day, date: data.date, rink: "Off ice" },
+        { day: data.day, date: data.date, rink: data.where ?? "Off ice" },
         u.deep,
         u.onDeep,
       ),

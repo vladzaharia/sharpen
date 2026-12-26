@@ -4,7 +4,7 @@ import {
   setSubWindow,
 } from "../../src/team/player-prefs";
 import { type Bench, stored } from "./bench";
-import { barnOwls, club, game, lineup, season, TEAM } from "./club";
+import { answers, barnOwls, club, game, lineup, season, TEAM } from "./club";
 import type { Scene } from "./scene";
 
 const FRIDAY = "2026-12-18T10:05";
@@ -52,6 +52,14 @@ const sheet =
       );
     }
   };
+
+/** The beer of the next game is Moreau's. */
+const beerIsHis = (bench: Bench) =>
+  bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT OR REPLACE INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES ('northshore', 'beer', 'Moreau', 'Hollander', 0)",
+    );
+  });
 
 /** Moreau as somebody who registered, with his team and hollow. */
 const registered = async (bench: Bench) => {
@@ -180,12 +188,28 @@ export default [
       ["tm:me:2:ranks-pick", ["C"]],
     ),
   ),
-  scene(
-    "02",
-    "Duties",
-    club(WEDNESDAY, season, barnOwls, lineup()),
-    choose("duties", ["tm:me:ice-owls:duties-save", ["beer", "pucks"]]),
-  ),
+  {
+    page: "02",
+    title: "Duties",
+    // A question about the next games goes out in the meantime: his own page is shown.
+    ...stored(
+      club(
+        WEDNESDAY,
+        season,
+        barnOwls,
+        lineup(),
+        answers({ Moreau: "in" }),
+        beerIsHis,
+      ),
+      async (b) => {
+        await choose("duties", [
+          "tm:me:ice-owls:duties-save",
+          ["beer", "pucks"],
+        ])(b);
+        return b.out.findLast((out) => out.private);
+      },
+    ),
+  },
   scene("02", "The rulebook", club(WEDNESDAY, game()), async (b) => {
     await b.command("rules", [], "Moreau");
     await b.press("tm:rules:league-1:topic", "Moreau", ["suspensions"]);

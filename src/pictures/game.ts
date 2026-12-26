@@ -4,7 +4,7 @@ import { clock } from "../core/game-clock";
 import type { Core } from "../core/module";
 import type { CardGame } from "../team/card";
 import { clubLetters, teamClub } from "./club";
-import type { GameSpec, PictureClub } from "./spec";
+import type { GameSpec, PictureClub, PictureSpec } from "./spec";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
@@ -54,6 +54,16 @@ function opponent(core: Core, game: CardGame): PictureClub | undefined {
       ? { logo: { hash, from: "league" as const, provider } }
       : {}),
   };
+}
+
+/** The opponent's letters on its colour, for a club without a logo. */
+export function crestPicture(
+  core: Core,
+  game: CardGame,
+): PictureSpec | undefined {
+  const them = opponent(core, game);
+  if (them && !them.logo)
+    return { face: "crest", alt: them.name, data: { them } };
 }
 
 const clockOf = (game: CardGame) =>

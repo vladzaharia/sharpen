@@ -1,6 +1,9 @@
 import { expect, test } from "vitest";
+import { press, ticket } from "../src/discord/parts";
 import { besides, pictured } from "../src/pictures/attach";
 import { board, duty, votes } from "../src/pictures/faces/board";
+import { crest, sweaterBack } from "../src/pictures/faces/sweater";
+import { movedManyMessage } from "../src/team/dm-messages";
 import { quip } from "../src/team/ticket/final";
 
 const us = {
@@ -25,6 +28,22 @@ test("a picture goes over or beside the first line, and nothing else moves", () 
     9, 1,
   ]);
   expect(pictured(message, undefined)).toBe(message);
+});
+
+test("a picture's description is never longer than Discord takes", () => {
+  const message = { components: [{ type: 10, content: "**Lines**" }] } as never;
+  const long = { ...(face as object), alt: "Moreau, ".repeat(200) } as never;
+  const shown = [
+    pictured(message, long),
+    besides(message, long),
+    ticket({
+      face: long,
+      say: "Lines",
+      buttons: [press("undo", "sharpen:undo")],
+    }),
+  ].map((one) => JSON.stringify(one.components));
+  for (const parts of shown)
+    expect(/"description":"([^"]*)"/.exec(parts)?.[1]).toHaveLength(1024);
 });
 
 test("the duty, the votes and the lines are drawn with an open place", () => {
@@ -74,4 +93,39 @@ test("only the first win of a week gets its line, never a loss, a tie or a forfe
   expect(line({ goals_for: 1 })).toBeUndefined();
   expect(line({ goals_for: 2 })).toBeUndefined();
   expect(line({ status: "forfeit" })).toBeUndefined();
+});
+
+test("the sweater nobody wears yet carries its word, a club without a logo its letters", () => {
+  expect(sweaterBack({ us, open: "MVP" }, "No MVP yet")).toContain(
+    "stroke-dasharray",
+  );
+  expect(sweaterBack({ us, number: "18" }, "Sweater")).not.toContain(
+    "stroke-dasharray",
+  );
+  expect(crest(us, "Ice Owls")).toContain("<title>Ice Owls</title>");
+});
+
+test("one club without a logo stands as letters, two would need two files", () => {
+  const move = (id: string) =>
+    ({
+      game: {
+        id,
+        status: "scheduled",
+        team_name: "Ice Owls",
+        opponent: "Puddle Ducks",
+        starts_at: 1_800_000_000,
+        time_zone: "America/Los_Angeles",
+      },
+      was: 1_799_990_000,
+      to: 1_800_000_000,
+      crest: { face: "crest", alt: "Puddle Ducks", data: { them: us } },
+    }) as never;
+  const logo = {
+    ...(move("one") as object),
+    thumb: { url: "https://a.b/c.png", description: "Northshore" },
+  } as never;
+  expect(movedManyMessage("1", [logo, move("two")]).pictures).toHaveLength(1);
+  expect(movedManyMessage("1", [move("one"), move("two")]).pictures).toBe(
+    undefined,
+  );
 });

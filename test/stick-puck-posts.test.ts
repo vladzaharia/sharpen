@@ -128,6 +128,9 @@ const sent = (method: string) => calls.filter((c) => c.method === method);
 // Clocks and counts are tied with hard spaces.
 const text = (call: Call | undefined) =>
   JSON.stringify(call?.body ?? {}).replaceAll("\u00a0", " ");
+/** How many times the post's picture has open. */
+const open = (call: Call | undefined) =>
+  Number(text(call).match(/: (\d+) open times?/)?.[1] ?? 0);
 const named = (call: Call) =>
   SEATTLE.rinks.find((r) => text(call).includes(r.name))?.id;
 
@@ -338,17 +341,15 @@ describe("weekly posts", () => {
     const half = sent("POST").filter((c) => text(c).includes("Listed through"));
     expect(half.map(named)).toEqual(["kraken"]);
     expect(text(half[0])).toContain("Listed through Wed Dec 16");
-    expect(text(half[0])).toContain("Wed Dec 16");
-    expect(text(half[0])).not.toMatch(
-      /(Thu Dec 17|Fri Dec 18|Sat Dec 19|Sun Dec 20)/,
-    );
+    const some = open(half[0]);
+    expect(some).toBeGreaterThan(0);
     calls.length = 0;
     feed.weeks.set(WEEK, listed("2026-12-20"));
     now("2026-12-14T03:00:00Z");
     await pass();
     expect(sent("POST")).toHaveLength(0);
     expect(sent("PATCH").map(named)).toEqual(["kraken"]);
-    expect(text(sent("PATCH")[0])).toContain("Sun Dec 20");
+    expect(open(sent("PATCH")[0])).toBeGreaterThan(some);
     expect(text(sent("PATCH")[0])).not.toContain("Listed through");
   });
 
@@ -514,13 +515,7 @@ describe("weekly posts", () => {
     now("2026-12-14T02:00:00Z");
     await pass();
     const first = sessions.find((s) => s.rinkId === "kraken") as Session;
-    const count = (list: Call[]) =>
-      (
-        list
-          .map(text)
-          .join("")
-          .match(/ 9 spots/g) ?? []
-      ).length;
+    const count = (list: Call[]) => open(list.at(-1));
     const before = count(
       sent("POST")
         .filter((c) => named(c) === "kraken")
@@ -549,17 +544,14 @@ describe("weekly posts", () => {
     now("2026-12-14T02:00:00Z");
     await pass();
     const first = sessions.find((s) => s.rinkId === "kraken") as Session;
-    const before = text(
-      sent("POST")
-        .filter((c) => named(c) === "kraken")
-        .at(-1),
-    );
+    const before = sent("POST")
+      .filter((c) => named(c) === "kraken")
+      .at(-1);
     calls.length = 0;
     vi.setSystemTime(first.startsAt * 1000 + MINUTE_MS);
     await pass();
     const edit = sent("PATCH").find((c) => named(c) === "kraken");
-    expect(before).toContain("**Mon Dec 14** 5:00 AM");
-    expect(text(edit)).not.toContain("**Mon Dec 14** 5:00 AM");
+    expect(open(edit)).toBe(open(before) - 1);
     calls.length = 0;
     await pass();
     expect(calls).toHaveLength(0);
@@ -586,13 +578,13 @@ describe("weekly posts", () => {
     const first = sent("POST")
       .filter((c) => named(c) === "kraken")
       .at(-1);
-    expect(text(first)).toContain("**Mon Dec 14**");
+    expect(text(first)).toContain("Stick and Puck tomorrow at 5:00 AM");
     calls.length = 0;
     now("2026-12-16T08:00:01Z");
     await pass();
     const edited = sent("PATCH").find((c) => named(c) === "kraken");
-    expect(text(edited)).not.toContain("**Mon Dec 14**");
-    expect(text(edited)).toContain("**Today** 5:00 AM");
+    expect(open(edited)).toBeLessThan(open(first));
+    expect(text(edited)).toContain("Stick and Puck today at 5:00 AM");
     // With no next week listed, the post says so for a week, then goes.
     calls.length = 0;
     now("2026-12-21T08:00:01Z");
@@ -1448,8 +1440,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     expect(sent("POST")).toHaveLength(0);
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("PATCH")[0]?.url).toContain(target);
-    expect(text(sent("PATCH")[0])).toContain("2 skaters");
-    expect(text(sent("PATCH")[0])).toContain("1 skater");
+    expect(text(sent("PATCH")[0])).toMatch(/### \S+ and \S+ skate /);
     listed(0);
     now("2026-12-14T03:00:00Z");
     await pass();
@@ -1570,10 +1561,10 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     now("2026-12-10T20:00:00Z");
     await pass();
     const bodies = sent("POST").map(text);
-    expect(bodies.filter((b) => /### No Stick and Puck /.test(b))).toHaveLength(
+    expect(bodies.filter((b) => /\*\*No Stick and Puck /.test(b))).toHaveLength(
       RINKS.length,
     );
-    expect(bodies.filter((b) => /### No Drop-in /.test(b))).toHaveLength(
+    expect(bodies.filter((b) => /\*\*No Drop-in /.test(b))).toHaveLength(
       DROP_RINKS.length,
     );
     expect(sent("POST").every((c) => c.url.includes(CHANNEL))).toBe(true);
@@ -1605,14 +1596,17 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     );
     now("2026-12-14T02:00:00Z");
     await pass();
-    calls.length = 0;
     const target = await urlOf(`sp:${WEEK}:kraken`);
+    const before = open(
+      sent("POST").findLast((c) => named(c) === "kraken" && open(c) > 0),
+    );
+    calls.length = 0;
     await configure({ groups: ["stick-puck:female"] });
     await pass();
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("PATCH")[0]?.url).toContain(target);
-    // The added time is listed; its audience stands in the picker.
-    expect(text(sent("PATCH")[0])).toContain("**Mon Dec 14** 5:00 AM, 6:00 AM");
+    // The added time is drawn; its audience stands in the picker.
+    expect(open(sent("PATCH")[0])).toBe(before + 1);
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);
     await runInDurableObject(workshop(), (_instance, state) =>
@@ -1633,7 +1627,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     await configure({ groups: [] });
     await pass();
     expect(sent("PATCH")).toHaveLength(1);
-    expect(text(sent("PATCH")[0])).not.toContain("6:00 AM");
+    expect(open(sent("PATCH")[0])).toBe(before);
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);
     expect(
@@ -1665,16 +1659,19 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     serve("n", [chill, skahl]);
     now("2026-12-14T02:00:00Z");
     await publishBothWeeks();
-    calls.length = 0;
     const target = await urlOf(`di:${WEEK}:kraken`);
+    const before = open(
+      sent("POST").findLast(
+        (c) => named(c) === "kraken" && text(c).includes("Drop-in at"),
+      ),
+    );
+    calls.length = 0;
     await configure({ groups: ["drop-in:named:mh's chill"] });
     await pass();
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("PATCH")[0]?.url).toContain(target);
     // Only the chosen name's time is added; the other one, at 7:15, is not.
-    expect(text(sent("PATCH")[0])).toContain(
-      "**Mon Dec 14** 5:00 AM, 6:00 AM, 7:00 AM, 9:00 AM",
-    );
+    expect(open(sent("PATCH")[0])).toBe(before + 1);
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);
   });

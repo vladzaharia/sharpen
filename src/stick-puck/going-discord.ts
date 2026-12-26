@@ -24,8 +24,9 @@ import {
   ticket,
 } from "../discord/parts";
 import { refused, refuse as refuseFor } from "../discord/refusals";
-import { webUrl } from "../discord-layout";
+import { escapeMarkdown, webUrl } from "../discord-layout";
 import { privateMessage } from "../discord-ui";
+import { besides } from "../pictures/attach";
 import type { Interaction, Message } from "../protocol";
 import { suggestSweater } from "../team/coaching/ice-source";
 import { refusalRows } from "../team/dm";
@@ -45,7 +46,6 @@ import {
   dayLabel,
   goingButtonId,
   namesSheet,
-  roomsOf,
   siteOf,
   timeId,
 } from "./render";
@@ -57,6 +57,7 @@ import {
   few,
   type IceTime,
   kindName,
+  ownSweater,
   plural,
   type Skating,
   shut,
@@ -107,9 +108,28 @@ function guide(week: ArenaWeek, times: IceTime[]): Button[] {
     : [];
 }
 const row = (...buttons: Button[]) => buttons as unknown as Buttons;
+/** The private answer with the reader's own sweater beside its first line. */
+const own = ({ core, user }: Side, message: Message) =>
+  only(core.respond ? besides(message, ownSweater(core, user)) : message);
 
 const seen = ({ core }: Side, week: ArenaWeek) =>
-  `Everyone who can read <#${kindChannel(core, week.kind)}> sees your name`;
+  `Everyone who can read <#${kindChannel(core, week.kind)}> sees it`;
+const BOOKED = "Spots are booked at the arena";
+const booked = (side: Side, week: ArenaWeek) =>
+  `${seen(side, week)}. ${BOOKED}`;
+/** Where to walk in, "Main Rink, rooms 1 and 3", at an arena with several sheets. */
+const placeOf = (week: ArenaWeek, { session }: IceTime) => {
+  if (!namesSheet(week, timesOf(week))) return;
+  const rooms = (session.lockerRooms ?? "")
+    .split(/\s*(?:&|,| and )\s*/)
+    .filter(Boolean);
+  return [
+    session.surface && escapeMarkdown(session.surface),
+    rooms.length && `room${rooms.length > 1 ? "s" : ""} ${list(rooms)}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+};
 const goes = (time: IceTime, user: string) => club(time).includes(user);
 /** The others who go. `write` leaves a name as typed where Discord shows plain text. */
 const others = (
@@ -134,7 +154,7 @@ const jersey = ({ core, i, user }: Side, times: IceTime[]) =>
   suggestSweater(core, i.guild_id, user, i.member?.roles) &&
   ICE_JERSEY;
 
-/** What was saved: one time with its rooms and who else skates, or each time on a line. */
+/** What was saved: one time and who else skates, or each time on a line. */
 function saved(
   side: Side,
   week: ArenaWeek,
@@ -146,21 +166,24 @@ function saved(
   const [one] = times;
   if (times.length === 1 && one) {
     const goal = one.inGoal.includes(user);
-    const what = `You're ${goal ? "in goal" : "going"} ${whenAt(one, week.today)}`;
     const who = others(one, user, skating);
-    const say = who ? `${what}, with ${who}` : what;
-    const fits = say.length <= 60;
-    const { surface } = one.session;
-    const where = [surface, roomsOf(one.session)].filter(Boolean).join(", ");
-    return only(
+    const what = `${goal ? "in goal" : "going"} ${whenAt(one, week.today)}`;
+    const more = club(one).length - 1;
+    // The longest that stands as a first line.
+    const say = [
+      `You're ${what}${who && `, with ${who}`}`,
+      `${upper(what)}, with ${who}`,
+      `You're ${what}, with ${plural(more, "other")}`,
+    ].find((line) => line.replace(/<@\d+>/g, "@member").length <= 60);
+    return own(
+      side,
       sentence({
         mark: "answer_in",
-        say: fits ? say : what,
+        say: say ?? `You're ${what}`,
         note: [
-          !fits && `With ${who}`,
-          where,
+          placeOf(week, one),
           stays,
-          `${seen(side, week)}. Spots are booked at the arena`,
+          booked(side, week),
           jersey(side, times),
         ]
           .filter(Boolean)
@@ -174,7 +197,8 @@ function saved(
     );
   }
   const days = `You're going ${daysOf(times, week.today)}`;
-  return only(
+  return own(
+    side,
     sentence({
       mark: "answer_in",
       say:
@@ -187,7 +211,7 @@ function saved(
           return `${upper(whenAt(time, week.today)).replace(" at ", ", ")}${time.inGoal.includes(user) ? ", in goal" : ""}${who ? `, with ${who}` : ""}`;
         }),
         stays,
-        `${seen(side, week)}. Spots are booked at the arena`,
+        booked(side, week),
         jersey(side, times),
       ]
         .filter(Boolean)
@@ -197,19 +221,26 @@ function saved(
   );
 }
 
-const notGoing = (week: ArenaWeek, off: IceTime[]) =>
-  only(
+const notGoing = (side: Side, week: ArenaWeek, off: IceTime[]) =>
+  own(
+    side,
     sentence({
       mark: "answer_out",
       say: `You're not going ${daysOf(off, week.today)}`,
-      note: "Your name is off the post. A spot you booked is still yours at the arena",
+      note: "A spot you booked is still yours at the arena",
       buttons: row(another(week), site(week)),
     }),
   );
 
-function unchanged(week: ArenaWeek, mine: IceTime[], stays?: string) {
+function unchanged(
+  side: Side,
+  week: ArenaWeek,
+  mine: IceTime[],
+  stays?: string,
+) {
   const days = `Nothing changed. You go ${daysOf(mine, week.today)}`;
-  return only(
+  return own(
+    side,
     sentence({
       say: !mine.length
         ? "Nothing changed. You are not going this week"
@@ -313,7 +344,8 @@ function picker(
   const chosen =
     times.length > MOST && day && days.includes(day) ? day : undefined;
   if (times.length > MOST && !chosen)
-    return only(
+    return own(
+      side,
       ticket({
         say: "Which day?",
         above: [
@@ -348,7 +380,8 @@ function picker(
     );
   // Every place is taken and none of these times is the reader's.
   if (!times.length)
-    return only(
+    return own(
+      side,
       sentence({
         say: `${kindName(kind)} is full this week`,
         buttons: row(site(week), ...guide(week, timesOf(week))),
@@ -412,7 +445,8 @@ function picker(
   };
   const skate = select("skater", "-pick");
   const goal = kind === "drop-in" ? select("goalie", "-goalie") : [];
-  return only(
+  return own(
+    side,
     ticket({
       say:
         kind === "drop-in"
@@ -456,6 +490,7 @@ function pressOne(
   const off = action === "off";
   if (off && !goes(time, user))
     return unchanged(
+      side,
       week,
       timesOf(week).filter((one) => !one.started && goes(one, user)),
     );
@@ -475,7 +510,7 @@ function pressOne(
   );
   const after = again(side, week);
   const stands = timesOf(after).find((one) => one.tag === tag) as IceTime;
-  return off ? notGoing(after, [stands]) : saved(side, after, [stands]);
+  return off ? notGoing(side, after, [stands]) : saved(side, after, [stands]);
 }
 /** The same week with the picks as they stand now. */
 const again = ({ core, now }: Side, week: ArenaWeek) => {
@@ -556,10 +591,11 @@ function pressList(
   const stays = left.length
     ? `${upper(list(left.map((time) => whenAt(time, week.today))))} ${left.length > 1 ? "stay" : "stays"} on, picked after this list`
     : undefined;
-  if (!changed) return unchanged(after, mine, stays);
+  if (!changed) return unchanged(side, after, mine, stays);
   return mine.length
     ? saved(side, after, mine, stays)
     : notGoing(
+        side,
         after,
         before.filter((time) => !time.started && goes(time, user)),
       );
@@ -569,7 +605,10 @@ function pressList(
 export function routeGoing(core: Core, i: Interaction, user: string): object {
   const custom = i.data?.custom_id ?? "";
   const side: Side = { core, i, user, now: Date.now() };
-  const answer = (message: Message) => privateMessage(message, i);
+  const answer = (message: Message) =>
+    message.pictures && core.respond
+      ? core.respond(message)
+      : privateMessage(message, i);
   const one = ONE.exec(custom);
   const listed = PICKER.exec(custom);
   if (!one && !listed) return refuse(i, GOING_EXPIRED);

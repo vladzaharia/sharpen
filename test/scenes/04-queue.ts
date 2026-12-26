@@ -113,6 +113,41 @@ const next: Add = async (bench) => {
 };
 const times = (n: number): Add[] => Array.from({ length: n }, () => next);
 
+/** The season before this night: 80 pairs since September, most of them on 1/2″. */
+const season: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    let at = 0;
+    const log = (hollow: string, pairs: number, player?: Person) => {
+      for (let i = 0; i < pairs; i++) {
+        const id = `season:${at}`;
+        const when = Date.parse("2026-09-10T03:00:00Z") + at++ * 86_400_000;
+        sql.exec(
+          "INSERT INTO usage_log (id, hollow_id, uses, actor_id, created_at, cycles) VALUES (?, ?, 1, ?, ?, 8)",
+          id,
+          hollow,
+          PEOPLE.Hans.id,
+          when,
+        );
+        if (!player) continue;
+        sql.exec(
+          "INSERT INTO events (kind, session_id, user_id, hollow_id, created_at) VALUES ('completed', ?, ?, ?, ?)",
+          id,
+          PEOPLE[player].id,
+          hollow,
+          when,
+        );
+      }
+    };
+    log("radius-1_2", 10, "Hollander");
+    log("radius-5_8", 8, "Germaine");
+    log("radius-1_2", 7, "Goldberg");
+    log("radius-1_2", 5, "Moreau");
+    log("radius-1_2", 24);
+    log("radius-5_8", 12);
+    log("radius-3_8", 10);
+    log("fire-1_2", 4);
+  });
+
 const evening = (...adds: Add[]) =>
   club("2026-12-13T10:00", sharpener, rings, booked, change, ...adds);
 /** The night, the acts, and then the sharpener's own message: the session's post changes too. */
@@ -270,7 +305,21 @@ export default [
     bench.submit({ uses: "1" }, "Hans"),
   ),
   ringScene("Out of use", one("fire-5_8")),
-  full("Statistics", ...times(14), all, stats),
-  full("By hollow", ...times(14), all, stats, press("sharpen:stats:hollows")),
-  full("By member", ...times(14), all, stats, press("sharpen:stats:people")),
+  full("Statistics", ...times(14), season, all, stats),
+  full(
+    "By hollow",
+    ...times(14),
+    season,
+    all,
+    stats,
+    press("sharpen:stats:hollows"),
+  ),
+  full(
+    "By member",
+    ...times(14),
+    season,
+    all,
+    stats,
+    press("sharpen:stats:people"),
+  ),
 ] satisfies Scene[];
