@@ -228,9 +228,15 @@ export function Form({
         );
         if (faults.length) {
           event.preventDefault();
-          for (const control of faults)
-            if (control instanceof HTMLElement && focusInvalidControl(control))
+          for (const control of faults) {
+            // A select's own input is hidden: its trigger takes the focus.
+            const shown =
+              control
+                .closest(".field")
+                ?.querySelector(":scope > .select-trigger") ?? control;
+            if (shown instanceof HTMLElement && focusInvalidControl(shown))
               break;
+          }
           return;
         }
         sent(form, (event.nativeEvent as SubmitEvent).submitter);
@@ -299,8 +305,17 @@ export function SelectField({
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.value === value);
+  // A required choice that was not made says so after a save, as a Field does.
+  const [invalid, setInvalid] = useState(false);
+  const message = invalid && !value ? "Required." : null;
   return (
-    <div className={`field ${className}`}>
+    <div
+      className={`field ${className}`}
+      onInvalidCapture={(event) => {
+        event.preventDefault();
+        setInvalid(true);
+      }}
+    >
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users reach the trigger directly; the label only forwards pointer clicks. */}
       <label
         id={`${id}-label`}
@@ -317,7 +332,10 @@ export function SelectField({
       </label>
       <BaseSelect.Root
         value={value}
-        onValueChange={(next) => onValueChange(next ?? "")}
+        onValueChange={(next) => {
+          setInvalid(false);
+          onValueChange(next ?? "");
+        }}
         open={open}
         onOpenChange={setOpen}
         name={name}
@@ -330,6 +348,8 @@ export function SelectField({
           className="select-trigger"
           aria-labelledby={`${id}-label`}
           aria-required={required}
+          aria-invalid={message ? true : undefined}
+          aria-describedby={message ? `${id}-error` : undefined}
         >
           {renderValue ? (
             renderValue(value)
@@ -389,6 +409,12 @@ export function SelectField({
           </BaseSelect.Positioner>
         </BaseSelect.Portal>
       </BaseSelect.Root>
+      {message && (
+        <p className="field-error" id={`${id}-error`}>
+          <CircleAlert size={15} aria-hidden />
+          {message}
+        </p>
+      )}
     </div>
   );
 }

@@ -492,7 +492,7 @@ async function trip(t, platform) {
   await task(page, "Drive time").getByText("5:53 PM").first().waitFor();
   await snap(t, "manual");
   await page.keyboard.press("Escape");
-  await button(page, "Discard").click();
+  await button(page, "Discard changes").click();
   await task(page, "Drive time").waitFor({ state: "detached" });
   // Leaving without saving changes nothing, and another trip starts clean.
   await chooseTrip(page, /Purple Team practice/);

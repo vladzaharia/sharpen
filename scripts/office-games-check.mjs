@@ -214,7 +214,7 @@ const parts = {
     await ask.waitFor({ state: "hidden" });
     assert.equal(await words.inputValue(), "Wolves");
     await score.click();
-    await exact(ask, "button", "Discard").click();
+    await exact(ask, "button", "Discard changes").click();
     await page.waitForURL(/\/games\/[^/?]+/);
     await adding.waitFor({ state: "hidden" });
     // Nothing is typed in the game that opened, so Add game follows at once.

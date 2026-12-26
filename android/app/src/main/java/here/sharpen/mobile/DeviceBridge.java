@@ -409,7 +409,7 @@ final class DeviceBridge {
                 case "directions" -> GameTime.directions(plan);
                 case "save" -> HockeyCalendars.insert(plan);
                 case "wake" -> stride ? GameTime.wake(plan, request.time(), current.now(),
-                        activity.getString(R.string.wake_hockey, GameTime.when(plan, request.time()))) : null;
+                        activity.getString(R.string.wake_hockey, GameTime.noticeWhen(plan, plan.start()))) : null;
                 default -> null;
             };
             if (intent == null) finish("unavailable");

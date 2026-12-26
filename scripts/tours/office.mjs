@@ -537,7 +537,7 @@ export async function office({
     await page.keyboard.press("Escape");
     await button(
       page.getByRole("dialog", { name: "Discard changes?" }),
-      "Discard",
+      "Discard changes",
     ).click();
     await name.waitFor({ state: "detached" });
 

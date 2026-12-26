@@ -149,13 +149,15 @@ export function StrideFrame() {
           : undefined,
     [known, teamOn, identity.error, saved.data],
   );
-  // Read by the list of apps: it says who this is while a page loads or has failed.
+  // Once the read has failed, the list of apps says who this is. Not before: the
+  // header would name the server and then the team.
   const apps = useQuery({ ...appsQuery(), enabled: false }).data;
-  const listed = header
-    ? undefined
-    : apps?.apps
-        .find((app) => app.id === "player")
-        ?.servers.find((item) => item.guildId === guild);
+  const listed =
+    header || !identity.isError
+      ? undefined
+      : apps?.apps
+          .find((app) => app.id === "player")
+          ?.servers.find((item) => item.guildId === guild);
   const current = useSearch({ strict: false });
   // The trip has a page of its own under the address that phones and tests know.
   const phone = usePhone();
@@ -224,7 +226,7 @@ export function StrideFrame() {
         shown ??
         (memberships.length === 1 ? memberships[0] : undefined) ??
         (server && { name: server.name, logo: server.icon }));
-  // Before the team is known the server stands for it, as in the other apps.
+  // Where the team cannot be read the server stands for it, as in the other apps.
   const standing =
     named ?? (listed && { name: listed.name, logo: listed.icon });
 

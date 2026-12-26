@@ -339,7 +339,7 @@ export async function run(h, size) {
   const removing = await edit(other, second);
   await button(removing, "Remove").click();
   const remove = other.getByRole("dialog", { name: "Remove announcement?" });
-  await button(remove, "Remove").click();
+  await button(remove, "Remove announcement").click();
   await remove.waitFor({ state: "hidden" });
   await theirAway(other);
   await otherNotice.shows(draft);
@@ -398,7 +398,7 @@ export async function run(h, size) {
   await button(gone, "Keep it").click();
   assert.equal(await typed.inputValue(), "Room 6 after all.", "Home: Keep it");
   await button(composer(page), "Remove").click();
-  await button(gone, "Remove").click();
+  await button(gone, "Remove announcement").click();
   await gone.waitFor({ state: "hidden" });
   await listed(page, "Room 5 after all.").waitFor({ state: "hidden" });
   assert.ok(!game.announcements.some((n) => n.text === "Room 5 after all."));
@@ -428,7 +428,7 @@ export async function run(h, size) {
   const asked = other.getByRole("dialog", { name: "Remove announcement?" });
   await asked.waitFor();
   assert.ok(
-    await button(asked, "Remove").isEnabled(),
+    await button(asked, "Remove announcement").isEnabled(),
     "The change she answered holds Remove back",
   );
   await button(asked, "Keep it").click();

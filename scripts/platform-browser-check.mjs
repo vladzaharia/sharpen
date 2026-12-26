@@ -1717,13 +1717,13 @@ try {
       await noOverflow("account with email");
       await shot("email");
       const removal = page.getByRole("dialog", {
-        name: `Remove Email from ${skater.name}?`,
+        name: `Remove email from ${skater.name}?`,
       });
       await removeEmail.click();
       await removal.getByText("They can no longer sign in with it.").waitFor();
       assert.deepEqual(
         (await removal.getByRole("button").allTextContents()).slice(-2),
-        ["Cancel", "Remove"],
+        ["Cancel", "Remove email"],
       );
       await noOverflow("remove confirmation");
       await shot("email-confirm");
@@ -1732,7 +1732,7 @@ try {
       assert.deepEqual(removedMethods, []);
       await removeEmail.click();
       await removal
-        .getByRole("button", { name: "Remove", exact: true })
+        .getByRole("button", { name: "Remove email", exact: true })
         .click();
       await page.getByText(`Email removed from ${skater.name}.`).waitFor();
       await removal.waitFor({ state: "hidden" });
