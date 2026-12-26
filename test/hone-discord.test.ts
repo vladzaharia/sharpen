@@ -254,7 +254,7 @@ function form(page: Page, fields: Record<string, string>, member = me) {
     ),
   );
 }
-/** Sends "Log Saturday" with everything left checked. */
+/** Sends "Log it" with everything left checked. */
 const logForm = (page: Page, member = me) => {
   expect(page.type).toBe(9);
   const fields = page.data.components as unknown as {
@@ -748,7 +748,7 @@ describe("Practice sessions in Discord", () => {
     const players = await choose(plan, "More on this plan", me, "players");
     const partner = await choose(players, "Choose skater 1", me, "p0");
     const named = await choose(partner, "Choose skater 2", me, "p1");
-    const share = await click(named.id("Share"));
+    const share = await click(named.id("Share the plan"));
     expect(share.type).toBe(9);
     const detail = await choose(await sessionsFrom(named), menu, me, "9");
     const drill = await choose(detail, "View a drill", me, "7.1g");
@@ -988,7 +988,7 @@ describe("Ice plans from Discord", () => {
     const first = await choose(plan, "More on this plan", me, "players");
     const next = await choose(first, "Choose skater 1", me, "p0");
     const complete = await choose(next, "Choose skater 2", me, "p1");
-    const confirm = await click(complete.id("Share"));
+    const confirm = await click(complete.id("Share the plan"));
     const saved = await state();
     const edited = await workshop().honePanel(
       {
@@ -1015,7 +1015,7 @@ describe("Ice plans from Discord", () => {
     expect((await shareWith(confirm, [peer])).text).toContain("changed");
     expect((await state(peer)).shared).toEqual([]);
     expect((await state()).shared).toEqual([]);
-    const updated = await click(complete.id("Share"));
+    const updated = await click(complete.id("Share the plan"));
     expect(JSON.stringify(updated.data)).toContain(third.user.id);
     await teamsOff();
     expect((await shareWith(updated, [third])).text).toContain(TEAMS_OFF);
@@ -1033,7 +1033,7 @@ describe("Ice plans from Discord", () => {
     const second = await choose(skater, "Choose skater 1", me, "p0");
     const named = await choose(second, "Choose skater 2", me, "p2");
     expect(named.text).toContain("Goalie Player 2");
-    const share = await click(named.id("Share"));
+    const share = await click(named.id("Share the plan"));
     expect(share.data.title).toBe("Share the plan");
     expect((await state(peer)).shared).toHaveLength(0);
     const shared = await shareWith(share, [peer, third]);
@@ -1122,7 +1122,7 @@ describe("Ice plans from Discord", () => {
   it("asks who is in net before it shares a goalie plan with nobody named", async () => {
     await seed();
     const plan = await build("3g");
-    const net = await click(plan.id("Share"));
+    const net = await click(plan.id("Share the plan"));
     expect(net.text).toContain("Who is in net?");
     const share = await choose(net, "Who is in net?", me, "p1");
     expect(share.data.title).toBe("Share the plan");
@@ -1137,7 +1137,7 @@ describe("Ice plans from Discord", () => {
     const skater = await choose(goalie, "Choose the goalie", me, "p1");
     const second = await choose(skater, "Choose skater 1", me, "p2");
     const named = await choose(second, "Choose skater 2", me, "p0");
-    await shareWith(await click(named.id("Share")), [peer, other]);
+    await shareWith(await click(named.id("Share the plan")), [peer, other]);
     expect(await shareOrder()).toEqual(["p1", "p3", "p0"]);
   });
   it("shares a plan that keeps a teammate without an account", async () => {
@@ -1154,17 +1154,19 @@ describe("Ice plans from Discord", () => {
       );
     });
     const page = await click(`${personal}-plan`);
-    await shareWith(await click(page.id("Share")), [third]);
+    await shareWith(await click(page.id("Share the plan")), [third]);
     expect(await shareOrder()).toContain("p1");
     expect(await shareOrder()).toHaveLength(3);
   });
   it("changes the copy already shared when the same drills go out again", async () => {
     await seed();
     const plan = await build("3g");
-    const net = await click(plan.id("Share"));
+    const net = await click(plan.id("Share the plan"));
     const share = await choose(net, "Who is in net?", me, "p1");
     await shareWith(share, [peer, third]);
-    const again = await click((await click(`${personal}-plan`)).id("Share"));
+    const again = await click(
+      (await click(`${personal}-plan`)).id("Share the plan"),
+    );
     await shareWith(again, [peer, other]);
     expect((await state()).shared.map((s) => s.participants.length)).toEqual([
       3,
@@ -1191,7 +1193,7 @@ describe("Ice plans from Discord", () => {
       });
     }
     const page = await click(`${personal}-plan`);
-    const share = await click(page.id("Share"));
+    const share = await click(page.id("Share the plan"));
     expect(share.data.title).toBe("Share the plan");
     expect(whoField(share)?.default_values).toHaveLength(1);
   });
@@ -1219,7 +1221,7 @@ describe("Ice plans from Discord", () => {
     expect(next.has("Previous page")).toBe(true);
     const last = await choose(pick, "Choose skater 1", alternate, "p1");
     const ready = await choose(last, "Choose skater 2", captain, "p2");
-    const confirm = await click(ready.id("Share"), captain);
+    const confirm = await click(ready.id("Share the plan"), captain);
     expect((await shareWith(confirm, [peer, third], me)).text).toContain(
       "Training unavailable",
     );

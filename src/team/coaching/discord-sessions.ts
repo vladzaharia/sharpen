@@ -616,11 +616,11 @@ function finish(c: Training, action: string, arg = c.arg, from = "") {
   });
 }
 
-/** "Log Saturday": the plan's drills, those done checked. */
+/** "Log it": the plan's drills, those done checked. */
 function logForm(c: Training, drills: number[], ran = drills.length) {
   const plan = c.practice.plan as IcePlan;
   const modal = new ModalBuilder()
-    .setTitle(`Log ${c.weekday(c.data.now)}`)
+    .setTitle("Log it")
     .setCustomId(c.id("logged", c.stamp()));
   // A checkbox group holds ten, and a form five fields: the longest plan
   // takes three, which leaves room for the two below.

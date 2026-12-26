@@ -109,7 +109,7 @@ export function registrationModal(
     type: 9,
     data: new ModalBuilder()
       .setCustomId(`profile:register${continuation ? `:${continuation}` : ""}`)
-      .setTitle(profile.registered_at ? "My profile" : "Register")
+      .setTitle(profile.registered_at ? "Change my profile" : "Register")
       .addLabelComponents(
         input(
           "name",

@@ -324,12 +324,13 @@ export function confirmForm(
   pair: Pair,
   id: string,
   note = pair.confirmation_note ?? "",
+  title = "Confirm sharpening",
 ) {
   const booked = pair.hollow_id ?? "";
   const before = pair.last_note
     ? `\n${textEmoji("note")} Last time: ${name(pair.last_note)}`
     : "";
-  return form(id, "Confirm sharpening", [
+  return form(id, title, [
     F.say(`**${said(pair)}, ${hollowSize(booked)}**${before}`),
     F.choose("pairs", "Result", [
       { label: "Sharpened", value: "1", on: true },

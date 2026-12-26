@@ -9571,7 +9571,13 @@ export class Workshop extends DurableObject<Env> {
     const [option, player = ""] = chosen.split(":");
     if (option === "no") return show(this.notSharpened(config, actor, player));
     if (!next) return show();
-    if (chosen === "other") return this.completionForm(config, next);
+    // A form bears the name of what opened it.
+    if (chosen === "other")
+      return this.completionForm(
+        config,
+        next,
+        "Another hollow or other passes",
+      );
     if (chosen === "drop") {
       const queue = this.turnOf(config);
       if (inTurn(queue).length > 1) return dropForm(queue);
@@ -9597,12 +9603,18 @@ export class Workshop extends DurableObject<Env> {
       confirmed: true,
     });
   }
-  private completionForm(config: SessionConfig, pair: Reservation | WalkIn) {
+  private completionForm(
+    config: SessionConfig,
+    pair: Reservation | WalkIn,
+    title?: string,
+  ) {
     const epoch = this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0;
     return confirmForm(
       this.turnOf(config),
       pair,
       `sharpen:finish:${config.id}:${pair.user_id}:e${epoch}`,
+      undefined,
+      title,
     );
   }
   /** Settles one pair from Discord, reservation or Walk-in, and shows the list with what was done. */

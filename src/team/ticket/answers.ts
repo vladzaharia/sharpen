@@ -231,7 +231,7 @@ export const noteForm = (
         on: value === now,
       })),
     );
-  return form(id, "Add a note", [
+  return form(id, mine?.note ? "Change your note" : "Add a note", [
     choose(
       "answer",
       "Your answer",

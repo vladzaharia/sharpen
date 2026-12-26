@@ -221,7 +221,7 @@ const ways = (game: CardGame, early: boolean) =>
       ? [press("post", gid(game.id, "post-now"), { label: "Post it now" })]
       : []),
     press("card", gid(game.id, "change"), {
-      label: "Change",
+      label: `Change the ${game.kind}`,
       look: "plain",
     }),
     press("callsession", gid(game.id, "cancel"), {

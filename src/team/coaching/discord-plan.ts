@@ -475,7 +475,7 @@ function planPage(c: Training, editing?: number, done?: string) {
   const more = [
     ...(drills.length
       ? [{ label: "Session timer", value: "timer" }]
-      : [{ label: "Change minutes or players", value: "adjust" }]),
+      : [{ label: "Adjust plan", value: "adjust" }]),
     ...(drills.length && !c.staff
       ? [{ label: "Log the whole session", value: "finish" }]
       : []),
@@ -484,7 +484,7 @@ function planPage(c: Training, editing?: number, done?: string) {
       : []),
     ...(drills.length
       ? [
-          { label: "Change minutes or players", value: "adjust" },
+          { label: "Adjust plan", value: "adjust" },
           { label: "Ready-made plans", value: "presets" },
         ]
       : []),
