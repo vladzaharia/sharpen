@@ -65,8 +65,8 @@ const groups = {
     "setup-browser-check",
     "brand-kit-check",
   ],
-  settings: ["settings-browser-check"],
-  apps: ["apps-browser-check"],
+  ...hands("settings-browser-check", 2),
+  apps: ["apps-browser-check", "sign-in-methods-browser-check"],
   components: [
     "grind-bench-check",
     "sharpen-ui-browser-check",
@@ -76,12 +76,11 @@ const groups = {
   identity: [
     "hosts-browser-check",
     "email-sign-in-browser-check",
-    "sign-in-methods-browser-check",
     "posted-forms-browser-check",
     "scan-browser-check",
   ],
-  platform: ["grind-pair-check", "platform-browser-check"],
-  site: ["site-browser-check", "modules-browser-check"],
+  platform: ["platform-browser-check"],
+  site: ["site-browser-check"],
   tours: [
     "tours-browser-check rally",
     "tours-browser-check stride",
@@ -95,7 +94,8 @@ const groups = {
   ],
   reach: ["first-paint-check", "reach-check"],
   holidays: ["holiday-browser-check"],
-  ...hands("no-flash-check", 2, "no-flash"),
+  "no-flash-1": ["no-flash-check --shard=1/2"],
+  "no-flash-2": ["no-flash-check --shard=2/2", "modules-browser-check"],
   offline: ["offline-browser-check", "install-browser-check"],
 };
 
@@ -109,8 +109,19 @@ export const firefoxSuites = [
 const scriptOf = (suite) => suite.split(" ")[0];
 const named = new Set(Object.values(groups).flat().map(scriptOf));
 
+// GitHub starts a matrix in the order of its list and only so many jobs at once, so the longest
+// groups come first. Any group not named here follows.
+const longest = [
+  ...["player-1", "player-2", "player-3", "player-4", "player-5"],
+  ...["profile-2", "parts-1", "parts-2", "hone-1", "hone-2", "hone-3"],
+  "profile-1",
+  "profile-3",
+];
+
 /** The groups that CI runs. "rest" holds every suite that no group names. */
-export const ciGroups = [...Object.keys(groups), "firefox", "rest"];
+export const ciGroups = [
+  ...new Set([...longest, ...Object.keys(groups), "firefox", "rest"]),
+];
 
 /** The suites of a group, or of all groups whose names begin with it, whole. */
 export function suitesOf(group) {

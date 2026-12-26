@@ -22,6 +22,16 @@ export function takeShard(argv = process.argv) {
   return [hand, hands];
 }
 
+/** The same for parts that are only known as they come: says of each whether it is this hand's. */
+export function dealer([hand, hands], other) {
+  const loads = Array.from({ length: hands }, () => 0);
+  return (name) => {
+    const to = loads.indexOf(Math.min(...loads));
+    loads[to] += seconds[name] ?? other;
+    return to === hand - 1;
+  };
+}
+
 /** The names of one hand: the slowest first, each to the hand with the least to do. */
 export function deal(names, [hand, hands]) {
   const cost = (name) => seconds[name] ?? 30;
