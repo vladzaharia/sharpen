@@ -768,12 +768,20 @@ describe("game stats", () => {
         `r-${b}`,
       ),
     );
-    const press = async (id: string) =>
-      text(
-        await workshop().handle(
-          click(`tm:game:${g}:${id}`, member(discordOf(a), "A")),
-        ),
+    // An answer with a picture is queued and filled in after the press.
+    const press = async (id: string) => {
+      const i = click(`tm:game:${g}:${id}`, member(discordOf(a), "A"));
+      const answered = await workshop().handle(i);
+      const [queued] = await inServer((sql) =>
+        sql
+          .exec<{ response: string }>(
+            "SELECT response FROM replies WHERE id = ?",
+            i.id,
+          )
+          .toArray(),
       );
+      return queued?.response ?? text(answered);
+    };
     const mine = await press("my-stats");
     expect(mine).toContain("2 goals in");
     expect(mine).toContain("first period, 12:04, and third, 3:40");
