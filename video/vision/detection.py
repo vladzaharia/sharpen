@@ -5,9 +5,12 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+from collections import deque
+from collections.abc import Iterator, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, Self
 
 import cv2 as cv
 import numpy as np
@@ -37,6 +40,9 @@ _MODEL_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe99806
 _WHOLE_INPUT = 1984, 736
 _WHOLE_OUTPUT = 1, 29_946, 6
 KINDS = "person", "goalie", "official"  # The last column of it, in this order.
+# So many look at a time, each at its own picture. No machine for this has more than
+# four processors, and each finder holds its own copy of the model.
+FINDERS = min(4, os.cpu_count() or 1)
 
 
 class Found(NamedTuple):
@@ -65,7 +71,8 @@ class Player:
 
 
 class Detector:
-    _whole: cv.dnn.Net | None = None
+    ahead: Ahead | None = None  # The film that is searched now.
+    _whole: Sequence[cv.dnn.Net] = ()
     _asked = False  # for the finder of the whole rink
     _named = False
 
@@ -126,14 +133,18 @@ class Detector:
             return None
         if not self._asked:
             self._asked = True
-            self._whole = _whole_rink()
-        if self._whole is None:
+            self._whole = _whole_rink(FINDERS if self.ahead else 1)
+        if not self._whole:
             return None
         try:
-            return _find_whole(self._whole, image)
+            if self.ahead and len(self._whole) > 1:
+                return self.ahead.look(self._whole, image)
+            return _find_whole(self._whole[0], image)
         except (cv.error, VisionError):
             # A model's file never ends a review. The other finder takes over.
-            self._whole = None
+            self._whole = ()
+            if self.ahead:
+                self.ahead.stop()
             return None
 
     def boxes(
@@ -172,24 +183,98 @@ class Detector:
         return out
 
 
+class Ahead:
+    """A film's pictures in their order, with the next ones already being looked at.
+
+    What a finder says of a picture, and an error in reading one, comes out only at that
+    picture's turn. So whoever follows the film sees what one finder would have said.
+    """
+
+    def __init__(self, film: Iterator[tuple[int, Image]], detector: Detector) -> None:
+        self._film, self._detector = film, detector
+        self._waiting: deque[tuple[int, Image, Future[list[Found]]]] = deque()
+        self._look: Future[list[Found]] | None = None  # at the picture whose turn it is
+        self._late: Exception | None = None
+        self._pool: ThreadPoolExecutor | None = None
+        self._free: list[cv.dnn.Net] = []
+        self._threads = 0
+
+    def __enter__(self) -> Self:
+        self._detector.ahead = self
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._detector.ahead = None
+        self.stop()
+
+    def __iter__(self) -> Iterator[tuple[int, Image]]:
+        while True:
+            if self._waiting:
+                pts, image, self._look = self._waiting.popleft()
+            elif one := self._read():
+                (pts, image), self._look = one, None
+            else:
+                break
+            yield pts, image
+        if self._late:
+            raise self._late
+
+    def _read(self) -> tuple[int, Image] | None:
+        try:
+            return next(self._film, None)
+        except Exception as error:  # noqa: BLE001 - raised at its own turn
+            self._late = error
+            return None
+
+    def look(self, nets: Sequence[cv.dnn.Net], image: Image) -> list[Found]:
+        """At the picture whose turn it is. Only this reads ahead: no ice, no looks."""
+        if self._pool is None:
+            # One processor for each finder. This counts for the whole program.
+            self._threads = cv.getNumThreads()
+            cv.setNumThreads(1)
+            self._free = list(nets)
+            self._pool = ThreadPoolExecutor(len(nets), "finder")
+        now = self._look or self._pool.submit(self._find, image)
+        # With the one of now, two more pictures than finders are held at most.
+        while len(self._waiting) <= len(nets) and (one := self._read()):
+            self._waiting.append((*one, self._pool.submit(self._find, one[1])))
+        return now.result()
+
+    def _find(self, image: Image) -> list[Found]:
+        net = self._free.pop()
+        try:
+            return _find_whole(net, image)
+        finally:
+            self._free.append(net)
+
+    def stop(self) -> None:
+        """No helper is left when this returns: each ends the look it is at."""
+        if self._pool:
+            self._pool.shutdown(cancel_futures=True)
+            self._pool = None
+            cv.setNumThreads(self._threads)
+
+
 def strong(found: list[Found]) -> list[Box]:
     return [one.box for one in found if one.score > _REVIEW_SCORE_F32]
 
 
-def _whole_rink() -> cv.dnn.Net | None:
+def _whole_rink(count: int) -> list[cv.dnn.Net]:
     folder = os.environ.get("HONE_MODELS")
     model = weights.ready(Path(folder).parent, "finder") if folder else None
     if model is None:
-        return None
+        return []
     try:
-        net = cv.dnn.readNetFromONNX(np.frombuffer(model.data, np.uint8), cv.dnn.ENGINE_CLASSIC)
-        net.enableWinograd(True)
+        data = np.frombuffer(model.data, np.uint8)
+        nets = [cv.dnn.readNetFromONNX(data, cv.dnn.ENGINE_CLASSIC) for _ in range(count)]
+        for net in nets:
+            net.enableWinograd(True)
         # Some files open and fail only at their first look. Let that one be blank.
-        _find_whole(net, np.zeros((*_WHOLE_INPUT[::-1], 3), np.uint8))
+        _find_whole(nets[0], np.zeros((*_WHOLE_INPUT[::-1], 3), np.uint8))
     except (cv.error, VisionError):
-        return None
+        return []
     weights.opened("finder", model.sha)
-    return net
+    return nets
 
 
 def _find_whole(net: cv.dnn.Net, image: Image) -> list[Found]:

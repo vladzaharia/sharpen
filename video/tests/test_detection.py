@@ -44,7 +44,7 @@ class WholeFinderTests(unittest.TestCase):
         self.enterContext(patch("socket.socket", side_effect=AssertionError("offline")))
         self.enterContext(patch.dict(os.environ, HONE_YOLOX_PATH="", HONE_MODELS=""))
         self.net = Mock()
-        self.enterContext(patch.object(detection, "_whole_rink", return_value=self.net))
+        self.enterContext(patch.object(detection, "_whole_rink", return_value=[self.net]))
         self.detector = Detector()
         # The other finder is there and is never asked.
         self.detector.net = Mock()
