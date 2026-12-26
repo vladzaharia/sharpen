@@ -65,4 +65,6 @@ export const rallySides = [
   "rink",
   "subs",
   "find-sub",
+  "player",
+  "notices",
 ];

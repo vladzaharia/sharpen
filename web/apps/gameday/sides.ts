@@ -11,6 +11,7 @@ const subs = sidePart(async () => (await import("./team-sides")).SubsSide);
 const findSub = sidePart(
   async () => (await import("./team-sides")).FindSubSide,
 );
+const player = sidePart(async () => (await import("./team-sides")).PlayerSide);
 
 /** Settings and the panels it lists. The account keeps its page: a sign-in is linked from that
  * address alone. */
@@ -28,6 +29,12 @@ export const rallySides: Sides = {
   rink: { title: "Rink guide", paint: "accent", Side: rink },
   subs: { title: SUBS, paint: "steel", Side: subs },
   "find-sub": { title: "Find sub", paint: "trouble", Side: findSub },
+  player: {
+    title: "Player",
+    paint: "steel",
+    Side: player,
+    with: "/apps/gameday/team/players",
+  },
   ...Object.fromEntries(
     LISTED.map((name) => [
       name,

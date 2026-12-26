@@ -170,6 +170,23 @@ function LegacyTeamView({ view }: { view: "games" | "add-player" }) {
   return <Pending page />;
 }
 
+/** A card took the list's place: its old address opens it at the side of the list. */
+function ToPlayer() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    void navigate({
+      to: ".",
+      search: ({ player, detail, ...search }: Search) => ({
+        ...search,
+        side: `player/${player}`,
+      }),
+      state: true,
+      replace: true,
+    });
+  }, [navigate]);
+  return <Pending page />;
+}
+
 const toBlocked = (search: Search): Search => ({ ...search, side: "blocked" });
 
 /** The old addresses of the sub list and of Find sub: printed, mailed and on phone tiles. */
@@ -201,6 +218,7 @@ export function GameDay() {
     gameId?: string;
     view?: string;
   };
+  const carded = useSearch({ strict: false, select: (s) => !!s.player });
   return (
     <>
       {sheets.map((href) => (
@@ -217,6 +235,8 @@ export function GameDay() {
         <ToSide to={toBlocked} />
       ) : view === "subs" || view === "find-sub" ? (
         <ToSide to={view === "subs" ? fromSubs : fromFindSub} />
+      ) : view === "players" && carded ? (
+        <ToPlayer />
       ) : view ? (
         <TeamView key={`${guild}:${view}`} view={view} />
       ) : (

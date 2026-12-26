@@ -186,7 +186,10 @@ export function Suspensions({ team, guild }: ViewProps) {
   });
   const player = (personId: string) => {
     const link = view("players");
-    return { ...link, search: { ...link.search, player: personId } };
+    return {
+      ...link,
+      search: { ...link.search, side: `player/${personId}` },
+    };
   };
 
   const failed = read.error || (!read.data && read.isPaused);

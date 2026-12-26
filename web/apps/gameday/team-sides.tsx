@@ -18,6 +18,7 @@ import { useTeam } from "./team";
 
 const Subs = lazy(() => import("./views/subs"));
 const FindSub = lazy(() => import("./views/find-sub"));
+const Player = lazy(() => import("./views/player"));
 
 /** A side of one team: the team of the game it names or stands beside, else the team in hand.
  * What the page under it has read is not read again. */
@@ -135,6 +136,14 @@ export function FindSubSide({ rest, onClose }: SideProps) {
           />
         </>
       )}
+    </OfTeam>
+  );
+}
+
+export function PlayerSide({ rest, onClose }: SideProps) {
+  return (
+    <OfTeam title="Player" onClose={onClose}>
+      {(of) => <Player {...of} rest={rest} onClose={onClose} />}
     </OfTeam>
   );
 }
