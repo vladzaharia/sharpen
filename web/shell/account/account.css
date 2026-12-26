@@ -588,16 +588,6 @@
     background: currentcolor;
     opacity: 0.26;
   }
-  .shell-account__rings {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 4px;
-  }
-  .shell-account__rings img {
-    width: 24px;
-    height: 24px;
-    margin-left: -5px;
-  }
 
   .shell-account__doors {
     display: flex;

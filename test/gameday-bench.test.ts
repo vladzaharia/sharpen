@@ -2411,14 +2411,28 @@ describe("the sub list and who was asked", () => {
     it("takes a sub's no after their own yes, and counts both presses once", async () => {
       const { g1, id } = await ask();
       const same = uuid();
+      await own(id, "accept");
       await Promise.all([
-        own(id, "accept"),
         own(id, "decline", "s1", same),
         own(id, "decline", "s1", same),
       ]);
       expect(await answerIn(g1, "s1")).toBe("out");
       const at = await rows(g1);
       expect(at.log).toBe(2);
+      expect(at.people.map((one) => one.state)).toEqual([
+        "declined",
+        "asked",
+        "waiting",
+      ]);
+    });
+
+    it("lets a no stand that comes while the yes is still on its way", async () => {
+      const { g1, id } = await ask();
+      expect(
+        await Promise.all([own(id, "accept"), own(id, "decline")]),
+      ).toEqual(["passed", "passed"]);
+      const at = await rows(g1);
+      expect(at.answers).toEqual([]);
       expect(at.people.map((one) => one.state)).toEqual([
         "declined",
         "asked",
@@ -2513,11 +2527,12 @@ describe("the sub list and who was asked", () => {
       }
     });
 
-    it("gives the spot to one when their own yes meets another's", async () => {
-      for (const order of [
-        ["s1", "s2"],
-        ["s2", "s1"],
-      ]) {
+    it.for([
+      ["s1", "s2"],
+      ["s2", "s1"],
+    ])(
+      "gives the spot to one when the own yes of %s meets another's",
+      async (order) => {
         const { g1, id } = await ask("all");
         saved(await say(captain, id, "decline"));
         const said = await Promise.all(
@@ -2532,8 +2547,8 @@ describe("the sub list and who was asked", () => {
           ["s1", "s2"].map((who) => answerIn(g1, who)),
         );
         expect(inNow.filter((one) => one === "in")).toHaveLength(1);
-      }
-    });
+      },
+    );
 
     it("counts the same press once", async () => {
       const { g1, id } = await ask();

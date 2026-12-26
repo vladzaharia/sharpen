@@ -375,12 +375,6 @@
     display: grid;
     gap: 8px;
   }
-  .rally-day__names {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 12px;
-  }
   /* A door: a page that has no game to show. Its word on the field, one thing
      on the ice line, and the ways on along the black floor under it. */
   .rally-day .ui-stack__body:has(> .rally-day__floor) {

@@ -348,11 +348,12 @@ describe("I'm going for drop-ins", () => {
   it("a pick delivered twice changes nothing the second time", async () => {
     const key = sessionKey(first(dropIns()));
     const id = nextId();
-    await handled(press(PICK, MAYA, [key], id));
+    const was = await handled(press(PICK, MAYA, [key], id));
     await pass();
     calls.length = 0;
+    // Discord sends one press again: its answer is the one it had.
     const again = await handled(press(PICK, MAYA, [key], id));
-    expect(words(again)).toContain("Nothing changed");
+    expect(words(again)).toEqual(words(was));
     expect(await rows()).toEqual([{ session_key: key, user_id: MAYA }]);
     await pass();
     expect(await revs()).toEqual([

@@ -234,11 +234,6 @@
       max(1rem, env(safe-area-inset-bottom))
       max(1rem, env(safe-area-inset-left));
   }
-  /* The whole app broke: nothing else is on the screen. */
-  .app-page--crashed {
-    grid-template-columns: auto;
-    place-content: center;
-  }
   .app:has(> .app-page--flow) {
     /* Moving focus to a section must scroll the page, never the fixed frame. */
     overflow: clip;

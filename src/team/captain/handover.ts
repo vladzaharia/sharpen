@@ -94,7 +94,9 @@ const gamesIn = (core: Core, teamId: string, from: number, to: number) =>
     )
     .toArray();
 const what = (game: CardGame) =>
-  game.opponent && game.kind !== "practice" ? `vs ${game.opponent}` : game.kind;
+  game.opponent && game.kind !== "practice"
+    ? `vs ${name(game.opponent)}`
+    : game.kind;
 const titleOf = (game: CardGame) =>
   `${dayClock(game.starts_at, game.time_zone)} ${what(game)}`;
 const capitalized = (words: string) =>
