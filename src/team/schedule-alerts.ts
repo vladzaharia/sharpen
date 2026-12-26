@@ -13,6 +13,7 @@ import {
   scheduleUsed,
   timesRefused,
 } from "../copy";
+import { clockOfDay, dayOfDate } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
@@ -69,10 +70,19 @@ const titleOf = (core: Core, question: ScheduleQuestion) => {
   return `${scheduleTitle(question.field)}${opponent ? ` · vs ${escapeMarkdown(opponent)}` : ""}`;
 };
 
+/** A stored wall time ("2027-01-02 19:00") as a person says it; anything else as it is. */
+const said = (value: string) => {
+  const [, date, hour, minute, offset] =
+    value.match(/^(\d{4}-\d\d-\d\d) (\d\d):(\d\d)([+-]\d\d:\d\d)?$/) ?? [];
+  if (!date) return escapeMarkdown(value);
+  const time = clockOfDay(Number(hour) * 60 + Number(minute));
+  return `${dayOfDate(date, null)}, ${time}${offset ? ` (${offset})` : ""}`;
+};
+
 /** The facts of an open question, in words: what the game has, what the source says, and that a passed time can only be kept. */
 const openLines = (question: ScheduleQuestion) => [
-  `${textEmoji("game")} ${scheduleOurs(escapeMarkdown(question.oursText))}`,
-  `${sourceEmoji(question.source)} ${scheduleSays(question.source, escapeMarkdown(question.sourceText))}`,
+  `${textEmoji("game")} ${scheduleOurs(said(question.oursText))}`,
+  `${sourceEmoji(question.source)} ${scheduleSays(question.source, said(question.sourceText))}`,
   ...(question.past ? [`${textEmoji("warning")} ${SCHEDULE_PAST_SHORT}`] : []),
 ];
 
@@ -87,8 +97,8 @@ function doneLines(core: Core, question: ScheduleQuestion): string[] {
   const name = escapeMarkdown(
     whoWords(nameOfDiscord(core, question.decidedBy), question.answeredAs),
   );
-  const ours = escapeMarkdown(question.oursText);
-  const theirs = escapeMarkdown(question.sourceText);
+  const ours = said(question.oursText);
+  const theirs = said(question.sourceText);
   switch (question.outcome) {
     case "use":
       return [
