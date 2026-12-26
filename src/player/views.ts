@@ -606,6 +606,8 @@ export type PlayerMe = GameDayFlag & {
     subAvailableUntil?: number;
     reminders: string;
     discordMessages?: boolean;
+    /** Only for somebody who has Hone+. */
+    reviews?: boolean;
   };
   /** My own discipline; null when there is nothing to show or the Team module is off. Never anyone else's. */
   discipline?: OwnDiscipline | null;

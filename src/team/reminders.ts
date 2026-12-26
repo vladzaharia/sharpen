@@ -3,6 +3,7 @@ import {
   BENCH_NOTE,
   REMINDER_LEVEL_REFUSAL,
   REMINDER_LEVELS,
+  REVIEW_MESSAGES_SAY,
   type ReminderLevel,
   SPOT_NOTE,
 } from "../copy";
@@ -16,6 +17,7 @@ import { InputError } from "../errors";
 import type { TeamContext } from "./discord";
 import { personOf } from "./positions";
 import { quietTimes } from "./posts";
+import { hasReviews, reviewsOn, setReviews } from "./review-told";
 import { gameSettings } from "./settings";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -234,6 +236,7 @@ function remindersView(
         }),
         level,
       ),
+      ...reviewChoice(context),
       ...(quiet && quiet.quietStart !== quiet.quietEnd
         ? [
             text(
@@ -244,6 +247,44 @@ function remindersView(
     ],
     ways: under(context, "everything"),
   });
+}
+
+/** "Reviews", shown only to somebody who has Hone+. */
+function reviewChoice(context: TeamContext) {
+  const { sql } = context.core.storage;
+  const person = personOf(sql, context.actor.id);
+  if (!person || !hasReviews(sql, person)) return [];
+  return [
+    pick(
+      idOf(context, "reminders-reviews"),
+      "Reviews",
+      [
+        {
+          label: "Reviews on",
+          value: "on",
+          note: REVIEW_MESSAGES_SAY,
+        },
+        {
+          label: "Reviews off",
+          value: "off",
+          note: "No messages about your reviews",
+        },
+      ],
+      reviewsOn(sql, person) ? "on" : "off",
+    ),
+  ];
+}
+
+export function saveReviewChoice(context: TeamContext) {
+  const { sql } = context.core.storage;
+  const person = personOf(sql, context.actor.id);
+  if (!person || !hasReviews(sql, person))
+    throw new InputError("Profile not found.");
+  setReviews(sql, person, context.i.data?.values?.[0] !== "off");
+  return answerTo(
+    context,
+    remindersView(context, reminderLevel(sql, person), "Reviews"),
+  );
 }
 
 /** `reminders` shows the player's level, in a server and in a direct message. */

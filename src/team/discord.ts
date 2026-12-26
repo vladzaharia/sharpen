@@ -88,7 +88,8 @@ import {
 } from "./positions-discord";
 import { PREFS_HANDLERS } from "./prefs-discord";
 import { effectiveRank } from "./ranks";
-import { openReminders, saveReminders } from "./reminders";
+import { openReminders, saveReminders, saveReviewChoice } from "./reminders";
+import { REVIEW_HANDLERS } from "./review-told";
 import { teamRoom } from "./rink/room";
 import { privatePlaceLine } from "./rink/room-controls";
 import { ROOM_HANDLERS } from "./rink/room-discord";
@@ -397,6 +398,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "ranks-pick": pickRank,
   reminders: openReminders,
   "reminders-submit": saveReminders,
+  "reminders-reviews": saveReviewChoice,
   "ranks-submit": ranksSubmit,
   "ranks-skater": openRanks,
   "ranks-goalie": ranksGoalie,
@@ -424,6 +426,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_DAY_HANDLERS,
   ...DM_SCHEDULE_HANDLERS,
   ...PREFS_HANDLERS,
+  ...REVIEW_HANDLERS,
   ...VIEW_HANDLERS,
   "no-thanks": noThanks,
   "phone-clear": dmPhoneClear,
@@ -438,6 +441,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "not-me": dmNotMe,
   reminders: openReminders,
   "reminders-submit": saveReminders,
+  "reminders-reviews": saveReviewChoice,
   rules: dmRules,
   appeals: dmAppeals,
   "appeal-sent": dmAppealSent,

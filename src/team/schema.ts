@@ -34,6 +34,7 @@ import {
   KHL_LEGACY_LEAGUE_REF,
 } from "./league/sources/khl/refs";
 import { nightGoalsSchema } from "./night-goals";
+import { initReviewMessages } from "./review-told";
 import { checkValue, keysOf } from "./rules/values";
 import { timeAwaySchema } from "./time-away";
 
@@ -2471,6 +2472,12 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         sql.exec(
           "ALTER TABLE sub_asks ADD COLUMN places INTEGER NOT NULL DEFAULT 1",
         );
+    },
+  },
+  {
+    name: "team-0102-review-messages",
+    run(sql) {
+      initReviewMessages(sql);
     },
   },
 ];

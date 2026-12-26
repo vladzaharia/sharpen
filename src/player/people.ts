@@ -28,6 +28,7 @@ import {
 import { playerKind, readPositions, skaterPositions } from "../team/positions";
 import { reminderLevel } from "../team/reminders";
 import { scoreWords } from "../team/result";
+import { hasReviews, reviewsOn } from "../team/review-told";
 import { honeTier, lineupSettings } from "../team/smartmatch/method";
 import { lastGames, playerStats } from "../team/stats";
 import { teamMarks } from "../team/team-marks";
@@ -451,6 +452,8 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       ...playerPrefs(ctx.sql, me, ctx.teamOn === false ? undefined : ctx.now),
       reminders: reminderLevel(ctx.sql, me),
       discordMessages: messagesOn(ctx.sql, me),
+      // Left out for anybody without Hone+.
+      ...(hasReviews(ctx.sql, me) && { reviews: reviewsOn(ctx.sql, me) }),
     },
     discipline:
       ctx.teamOn === false

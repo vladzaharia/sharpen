@@ -48,7 +48,7 @@ export const RINGS = {
   "dm.bench": { who: "player", sound: "ring", night: "wait" },
   "dm.sharpened": { who: "player", sound: "silent", night: "ring" },
   "dm.hollow": { who: "player", sound: "silent", night: "ring" },
-  "dm.hone": { who: "player", sound: "silent", night: "ring" },
+  "dm.hone": { who: "player", sound: "silent", night: "wait" },
   "dm.linked": { who: "player", sound: "silent", night: "ring" },
   "dm.suspension": { who: "player", sound: "silent", night: "ring" },
   "dm.honeAsk": { who: "captain", sound: "ring", night: "wait" },

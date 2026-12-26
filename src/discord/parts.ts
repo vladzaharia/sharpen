@@ -12,7 +12,7 @@
  * Kinds: ticket, stubs, sentence, sheet, view, form, refusal, alert, jobs. A refusal is made with `refuse`
  * (`refusals.ts`), which knows the next step. A button's emoji comes from the action map, by its custom id.
  */
-import { JOIN_ACCEPT, JOIN_DECLINE, REVIEWS } from "../copy";
+import { JOIN_ACCEPT, JOIN_DECLINE, NOT_ME, REVIEWS } from "../copy";
 import {
   actionEmoji,
   built,
@@ -100,6 +100,8 @@ export const LINK: Partial<Record<Action, EmojiName | false>> = {
 export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   // A tick means saved, so the button that saves does not wear one.
   setdone: false,
+  notme: false,
+  mismatch: false,
   finishworkout: false,
   open: false,
   leave: false,
@@ -171,6 +173,8 @@ export const ACTIONS = {
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
   myreview: [REVIEWS, "plain"],
+  notme: [NOT_ME, "plain"],
+  mismatch: ["Report mismatch", "danger"],
   watch: ["Watch it", "plain"],
   all: ["Everything", "plain"],
   back: ["Back", "plain"],
