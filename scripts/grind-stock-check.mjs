@@ -241,6 +241,10 @@ export async function checkGrindStock({
   await confirm.and(page.locator(":not([aria-disabled])")).waitFor();
   await by("button", "Keep ring", replace).click();
   await replace.waitFor({ state: "hidden" });
+  // Keeping the ring goes back to its details.
+  const kept = by("dialog", cutWords(low));
+  await by("button", "Close", kept).click();
+  await kept.waitFor({ state: "hidden" });
 
   const enabled = hollows.map((ring) => ring.enabled);
   for (const ring of hollows) ring.enabled = 0;
