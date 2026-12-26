@@ -115,6 +115,19 @@
 }
 
 /* The slats at Next: four crests. */
+/* Small pictures stand in a row. A job still open is a short flat slat. */
+[data-worn="kraken"] .shell-bar__slats {
+  flex-direction: row;
+  align-items: center;
+}
+[data-worn="kraken"] .shell-bar__slats > i {
+  flex-basis: 14px;
+  block-size: 5px;
+}
+[data-worn="kraken"] .shell-bar__slats > i[data-done] {
+  block-size: 18px;
+  transform: skewX(var(--slant));
+}
 [data-worn="kraken"] .shell-bar__slats > i {
   --th-slat:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 10'%3E%3Cpath fill='%239fd8e2' d='M0 10L4.5 7.8L7.8 4.6L9.9 0L10.8 4.8L12.6 8L15 10z'/%3E%3C/svg%3E")

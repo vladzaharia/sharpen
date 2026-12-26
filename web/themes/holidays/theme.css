@@ -111,10 +111,13 @@
   --th-close: var(--thread);
 }
 /* A finished job is a stitch at Next. */
+[data-worn="holidays"] .shell-bar__slats {
+  gap: 0;
+}
 [data-worn="holidays"] .shell-bar__slats > i {
-  inline-size: 9px;
+  flex-basis: 8px;
   transform: none;
-  clip-path: polygon(0 0, 50% 32%, 100% 0, 100% 68%, 50% 100%, 0 68%);
+  clip-path: polygon(0 0, 50% 44%, 100% 0, 100% 46%, 50% 90%, 0 46%);
 }
 [data-worn="holidays"] .shell-bar__slats > i:nth-child(1) {
   --th-slat: var(--y-butter);

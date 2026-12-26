@@ -267,9 +267,11 @@
 
 /* The marks at Next: the moon from a crescent to full. */
 [data-worn="halloween"] .shell-bar__slats:not([data-volume="calm"] *) {
+  flex-direction: row;
   gap: 3px;
 }
 [data-worn="halloween"] .shell-bar__slats:not([data-volume="calm"] *) > i {
+  flex: none;
   align-self: center;
   inline-size: 12px;
   block-size: 12px;

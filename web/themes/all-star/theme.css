@@ -107,6 +107,19 @@
 }
 
 /* A finished job at Next is one hit. */
+/* Small pictures stand in a row. A job still open is a short flat slat. */
+[data-worn="all-star"] .shell-bar__slats {
+  flex-direction: row;
+  align-items: center;
+}
+[data-worn="all-star"] .shell-bar__slats > i {
+  flex-basis: 14px;
+  block-size: 5px;
+}
+[data-worn="all-star"] .shell-bar__slats > i[data-done] {
+  block-size: 18px;
+  transform: skewX(var(--slant));
+}
 [data-worn="all-star"] .shell-bar__slats > i {
   --th-slat: radial-gradient(circle, #ff8a2b 2px, #f7f8ff 0 5px, #ff8a2b 0);
 }
