@@ -2961,7 +2961,10 @@ try {
       const pickAccount = async (name) => {
         await linkPane.getByRole("button", { name: /^Account / }).click();
         await page
-          .getByRole("dialog", { name: "Account", exact: true })
+          .getByRole(device === "desktop" ? "region" : "dialog", {
+            name: "Account",
+            exact: true,
+          })
           .getByRole("button", { name, exact: true })
           .click();
         await linkPane
