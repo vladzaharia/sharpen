@@ -149,6 +149,15 @@
     font-size: var(--t-small);
     font-weight: 600;
   }
+  /* Folds between words; one word too long for the line ends in an ellipsis. */
+  .grind-requests-page__asks-player strong span[title] {
+    min-inline-size: 0;
+    /* A phone has room for about a first name beside the other columns. */
+    max-inline-size: clamp(9ch, 100vw - 285px, 22ch);
+    overflow: clip;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+  }
   .grind-requests-page__asks :is(td, th):nth-child(n + 3) {
     color: var(--muted);
   }
