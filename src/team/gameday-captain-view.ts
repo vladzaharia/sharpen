@@ -18,7 +18,7 @@ import { postDelivery } from "../core/post-state";
 import { suspensionShownTo } from "./discipline";
 import { postRetryable } from "./games";
 import { scoreWords } from "./result";
-import { choicesOf, openQuestions } from "./schedule-question";
+import { choicesOf, openQuestions, wallWords } from "./schedule-question";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -156,7 +156,7 @@ export function leagueChanges(
       kind: "schedule",
       what: scheduleTitle(question.field),
       title: scheduleTitle(question.field),
-      note: `${scheduleSays(question.source, question.sourceText)} · Ours ${question.oursText}${question.past ? ` · ${SCHEDULE_PAST_SHORT}` : ""}`,
+      note: `${scheduleSays(question.source, wallWords(question.sourceText))} · Ours ${wallWords(question.oursText)}${question.past ? ` · ${SCHEDULE_PAST_SHORT}` : ""}`,
       seenAt: question.seenAt,
       league: question.sourceText,
       ours: question.oursText,

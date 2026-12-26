@@ -45,7 +45,13 @@ import { dmId } from "./sub-messages";
 import { allowed, askable, codeFor } from "./subs-discord";
 import { redrawn } from "./ticket/answers";
 import { dayClock } from "./ticket/times";
-import { benchCount, droppedSkater, moveIn, waitingFor } from "./waitlist";
+import {
+  benchCount,
+  droppedSkater,
+  moveIn,
+  settleSeats,
+  waitingFor,
+} from "./waitlist";
 import { teamMemberIds } from "./whos-in";
 
 export const captainDayPrefix = "cap-list:";
@@ -1082,6 +1088,8 @@ function askCaptain(core: Core, now: number) {
     const ranked = currentCa(core, team.id).sort(
       (a, b) => Number(b.rank === "captain") - Number(a.rank === "captain"),
     );
+    if (!ranked.length && kind === "skater")
+      settleSeats(sql, game.id, now, true);
     // Who has the team first, then as before; never somebody first about their own dropping out.
     const order = new Set([
       ...ranked.map((one) =>

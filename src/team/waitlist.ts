@@ -329,15 +329,20 @@ export function droppedSkater(
 
 /**
  * While answers are open, each seat under its maximum (or with none) moves its first waiting
- * player up, goalies first. In the caller's transaction; a second run changes nothing.
+ * player up, goalies first. A team without a Captain or Alternate has `nobodyToAsk`. In the caller's transaction; a second run changes nothing.
  */
-export function settleSeats(sql: Sql, gameId: string, now: number): SeatMove[] {
+export function settleSeats(
+  sql: Sql,
+  gameId: string,
+  now: number,
+  nobodyToAsk = false,
+): SeatMove[] {
   const game = findGame(sql, gameId);
   if (!answersOpen(game, now)) return [];
   const max = maximums(sql, game.team_id);
   const moves: SeatMove[] = [];
   for (const seat of SEATS) {
-    if (seat === "skater" && droppedSkater(sql, game)) continue;
+    if (seat === "skater" && !nobodyToAsk && droppedSkater(sql, game)) continue;
     const limit = max[KEY[seat]];
     for (;;) {
       const rows = held(sql, game).filter((row) => row.seat === seat);

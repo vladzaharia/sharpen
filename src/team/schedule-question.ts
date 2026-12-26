@@ -16,7 +16,13 @@ import {
   USE_LEAGUE,
   USE_RINK_SCHEDULE,
 } from "../copy";
-import { clock, dayOfDate, gameDateTime, monthOf } from "../core/game-clock";
+import {
+  clock,
+  clockOfDay,
+  dayOfDate,
+  gameDateTime,
+  monthOf,
+} from "../core/game-clock";
 import type { Core } from "../core/module";
 import { gameRinkPath } from "../core/rink-guides";
 import { alert, jobs, name, press } from "../discord/parts";
@@ -255,6 +261,15 @@ function values(sql: Sql, question: ScheduleQuestion, game: GameRow) {
     `${same ? "" : `${dayName(at(seconds))}, `}${clock(seconds, game.time_zone)}`;
   return { theirs: words(row.at), ours: words(game.starts_at) };
 }
+
+/** A stored wall time ("2027-01-02 19:00") as a person says it; anything else as it is. */
+export const wallWords = (value: string) => {
+  const [, date, hour, minute, offset] =
+    value.match(/^(\d{4}-\d\d-\d\d) (\d\d):(\d\d)([+-]\d\d:\d\d)?$/) ?? [];
+  if (!date) return value;
+  const time = clockOfDay(Number(hour) * 60 + Number(minute));
+  return `${dayOfDate(date, null)}, ${time}${offset ? ` (${offset})` : ""}`;
+};
 
 /** The team's own practice that the league's new time would run into. */
 function practiceThen(sql: Sql, question: ScheduleQuestion, zone: string) {

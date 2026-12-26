@@ -146,6 +146,34 @@ describe("the Captain's list of what is open", () => {
     expect(await waits()).toBeNull();
   });
 
+  it("fills the place where the team has nobody to ask", async () => {
+    const made = new Bench();
+    bench = made;
+    await made.hold();
+    await full(made);
+    await made.inServer((_, sql) => {
+      sql.exec("UPDATE team_rank_overrides SET rank = 'player'");
+      sql.exec(
+        "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) SELECT ?, person_id, 'player', 'test', 0 FROM profiles WHERE true ON CONFLICT DO UPDATE SET rank = 'player'",
+        TEAM,
+      );
+    });
+    made.at("2026-12-17T17:20");
+    await made.press("tm:game:northshore:out", "Moreau");
+    await made.press("tm:game:northshore:drop:out", "Moreau");
+    await made.alarm();
+    expect(
+      await made.inServer(
+        (_, sql) =>
+          sql
+            .exec<{ wait_seq: number | null }>(
+              "SELECT wait_seq FROM availability WHERE person_id = 'Braden'",
+            )
+            .one().wait_seq,
+      ),
+    ).toBeNull();
+  });
+
   it("changes nothing for another person", async () => {
     const made = await listed();
     await monday(made);

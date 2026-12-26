@@ -13,7 +13,6 @@ import {
   scheduleUsed,
   timesRefused,
 } from "../copy";
-import { clockOfDay, dayOfDate } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
@@ -40,6 +39,7 @@ import {
   SCHEDULE_MANY,
   SCHEDULE_USE,
   type ScheduleQuestion,
+  wallWords,
   whoWords,
 } from "./schedule-question";
 
@@ -70,13 +70,9 @@ const titleOf = (core: Core, question: ScheduleQuestion) => {
   return `${scheduleTitle(question.field)}${opponent ? ` · vs ${escapeMarkdown(opponent)}` : ""}`;
 };
 
-/** A stored wall time ("2027-01-02 19:00") as a person says it; anything else as it is. */
 const said = (value: string) => {
-  const [, date, hour, minute, offset] =
-    value.match(/^(\d{4}-\d\d-\d\d) (\d\d):(\d\d)([+-]\d\d:\d\d)?$/) ?? [];
-  if (!date) return escapeMarkdown(value);
-  const time = clockOfDay(Number(hour) * 60 + Number(minute));
-  return `${dayOfDate(date, null)}, ${time}${offset ? ` (${offset})` : ""}`;
+  const words = wallWords(value);
+  return words === value ? escapeMarkdown(value) : words;
 };
 
 /** The facts of an open question, in words: what the game has, what the source says, and that a passed time can only be kept. */
