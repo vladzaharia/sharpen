@@ -24,6 +24,8 @@ export type IceInk = {
    * may be named here any more: then nobody gets figures by taking it.
    */
   released?: string | true;
+  /** The account of the Captain or Alternate who last said whose it is, and when. */
+  by?: { id: string; at: number };
 };
 
 export function printed(n: unknown): n is number {

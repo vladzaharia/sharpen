@@ -52,18 +52,32 @@ export function filmReceipt(sql: Sql, game: SqlStorageValue, person: string) {
     .toArray()[0]?.receipt;
 }
 
-/** A review with a sweater that `who`, a test of a person's id, gave up. */
-export const releasedBy = (who: string) =>
+const inInk = (test: string) =>
   `EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(request) THEN request END,'$.assignment.numbers')
-    WHERE value->>'$.released' ${who})`;
+    WHERE ${test})`;
+const changeInks = (test: string, to: string) =>
+  `UPDATE hone_jobs SET request=json_set(request,'$.assignment.numbers',(
+      SELECT json_group_array(json(CASE WHEN ${test} THEN ${to} ELSE value END))
+      FROM json_each(request,'$.assignment.numbers')))
+    WHERE ${inInk(test)}`;
 
+/** A review with a sweater that `who`, a test of a person's id, gave up. */
+export const releasedBy = (who: string) => inInk(`value->>'$.released' ${who}`);
 /** Puts the value `to` in the place of `who` in every sweater they gave up. */
 export const replaceReleased = (who: string, to = "json('true')") =>
-  `UPDATE hone_jobs SET request=json_set(request,'$.assignment.numbers',(
-      SELECT json_group_array(json(CASE WHEN value->>'$.released' ${who}
-        THEN json_set(value,'$.released',${to}) ELSE value END))
-      FROM json_each(request,'$.assignment.numbers')))
-    WHERE ${releasedBy(who)}`;
+  changeInks(
+    `value->>'$.released' ${who}`,
+    `json_set(value,'$.released',${to})`,
+  );
+
+/** A review with a sweater that `who`, a test of an account, gave to somebody. */
+export const assignedBy = (who: string) => inInk(`value->>'$.by.id' ${who}`);
+export const replaceAssigned = (who: string, to: string) =>
+  changeInks(`value->>'$.by.id' ${who}`, `json_set(value,'$.by.id',${to})`);
+export const dropAssigned = changeInks(
+  "value->>'$.by' IS NOT NULL",
+  "json_remove(value,'$.by')",
+);
 
 type IceJob = { id: string; request: string };
 /** Changes one sweater in the list of a session. */
@@ -126,6 +140,40 @@ export function releaseIceJersey(
     // Never auto-link a removed print again, even if the wearer later changes.
     delete ink.automatic;
     ink.released = ink.released ? true : person;
+  });
+}
+
+/**
+ * A Captain or Alternate says who wore a sweater, or that nobody did. Their word counts more than who took it before. A
+ * sweater they gave to nobody opens again only by hand.
+ */
+export function assignIceJersey(
+  sql: Sql,
+  person: string | null,
+  job: IceJob,
+  number: number,
+  color: number,
+  by: NonNullable<IceInk["by"]>,
+) {
+  sql.exec(
+    "DELETE FROM hone_numbers WHERE job=? AND number=? AND color=?",
+    job.id,
+    number,
+    color,
+  );
+  if (person !== null)
+    sql.exec(
+      "INSERT INTO hone_numbers(job,person_id,number,goalie,color) VALUES(?,?,?,0,?)",
+      job.id,
+      person,
+      number,
+      color,
+    );
+  changeInk(sql, job, number, color, (ink) => {
+    delete ink.automatic;
+    if (person === null) ink.released = true;
+    else delete ink.released;
+    ink.by = by;
   });
 }
 

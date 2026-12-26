@@ -8,7 +8,7 @@ import {
   validReplayMap,
 } from "./replay-format";
 import { continuous, type LocatedPoint, onSheet } from "./replay-motion";
-import { printColor, printKey, printNumber } from "./replay-print";
+import { printColor, printKey, printNumber, validColor } from "./replay-print";
 
 import type { PairCoverage } from "./study-shifts";
 import {
@@ -20,6 +20,8 @@ import {
 } from "./study-skating";
 
 export type StudyMotion = {
+  /** Only in a game against another team, whose rows are our own alone: every color worn, for the choice of ours. */
+  colors?: number[];
   routes?: SkatingRead[];
   jerseys: { number: number; color: number; seconds: number; at: number }[];
   pairs: { a: number; b: number; color: number; seconds: number; at: number }[];
@@ -251,6 +253,7 @@ function results(totals: Totals) {
 export function finishMotion(
   state: MotionAccumulator,
   coverage?: PairCoverage,
+  game?: { own: number | undefined },
 ): StudyMotion {
   // A snapshot between parts must not terminate a resumable run.
   if (state.live.length) {
@@ -263,21 +266,28 @@ export function finishMotion(
     );
   }
   const routes = Object.values(state.reads ?? {});
-  return {
-    ...(routes.length && { routes }),
-    jerseys: results(state.jerseys).map(({ key, ...time }) => ({
-      number: printNumber(key),
-      color: printColor(key),
+  const jerseys = results(state.jerseys).map(({ key, ...time }) => ({
+    number: printNumber(key),
+    color: printColor(key),
+    ...time,
+  }));
+  const pairs = results(state.pairs).map(({ key, ...time }) => {
+    const first = Math.floor(key / 100);
+    return {
+      a: printNumber(first),
+      b: printNumber(key),
+      color: printColor(first),
       ...time,
-    })),
-    pairs: results(state.pairs).map(({ key, ...time }) => {
-      const first = Math.floor(key / 100);
-      return {
-        a: printNumber(first),
-        b: printNumber(key),
-        color: printColor(first),
-        ...time,
-      };
-    }),
+    };
+  });
+  if (!game) return { ...(routes.length && { routes }), jerseys, pairs };
+  // Nothing is kept about one opponent, nor about anybody while our color is not known.
+  const ours = ({ color }: { color: number }) => color === game.own;
+  return {
+    colors: [...new Set(jerseys.map((j) => j.color))]
+      .filter(validColor)
+      .sort((a, b) => a - b),
+    jerseys: jerseys.filter(ours),
+    pairs: pairs.filter(ours),
   };
 }
