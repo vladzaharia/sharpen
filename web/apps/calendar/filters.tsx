@@ -1,4 +1,4 @@
-import { PartyPopper, IceSkate} from "lucide-react";
+import { IceSkate, PartyPopper } from "lucide-react";
 import { type ReactElement, useContext, useState } from "react";
 import {
   Button,

@@ -100,8 +100,7 @@ export function stridePlaces(
     entries.push({
       id: `game ${row.id}`,
       group: "games",
-      sign:
-        row.kind === "practice" ? signFor("practice") : `crest:${row.id}`,
+      sign: row.kind === "practice" ? signFor("practice") : `crest:${row.id}`,
       name:
         row.kind === "practice"
           ? "Practice"

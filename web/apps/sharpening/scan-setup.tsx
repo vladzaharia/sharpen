@@ -10,11 +10,11 @@ import {
 import {
   CalendarPlus,
   Camera,
+  DoorOpen,
   History,
   QrCode,
   RefreshCw,
   ScanLine,
-  DoorOpen,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Action, Button } from "../../../packages/ui/src";

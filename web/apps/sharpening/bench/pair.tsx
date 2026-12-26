@@ -6,12 +6,12 @@ import {
   CircleDot,
   CircleSlash,
   Disc3,
+  DoorOpen,
   Ellipsis,
   MessageSquare,
   Minus,
   Plus,
   ScanLine,
-  DoorOpen,
 } from "lucide-react";
 import {
   type ReactElement,

@@ -19,10 +19,10 @@ import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { NO_REPLY, POSITION_NAMES } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { AheadList, AheadRow } from "../../apps/player/ahead-row";
 import { calendarDay } from "../../apps/calendar/dates";
 import { ComingRow } from "../../apps/calendar/pane";
 import { Cone } from "../../apps/calendar/signs";
+import { AheadList, AheadRow } from "../../apps/player/ahead-row";
 import type { PlayerGameRow, PlayerProfile, Read } from "../../apps/player/api";
 import { isPractice, opponentOf } from "../../apps/player/next/words";
 import {
@@ -87,7 +87,12 @@ export function NextRow({
               ),
               states: [
                 {
-                  sign: answer === "out" ? <X aria-hidden /> : <Check aria-hidden />,
+                  sign:
+                    answer === "out" ? (
+                      <X aria-hidden />
+                    ) : (
+                      <Check aria-hidden />
+                    ),
                   text: answer ? ANSWER_WORDS[answer] : NO_REPLY,
                 },
               ],
