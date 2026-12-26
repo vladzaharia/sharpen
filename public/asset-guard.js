@@ -70,9 +70,18 @@
       document.head.appendChild(script);
     }
   };
+  // Without a signal the files are not gone, and a reload would leave the browser's own "no internet".
+  // A page that stands says so itself; one that never began is loaded when the signal is back.
+  const away = () => {
+    if (navigator.onLine !== false) return false;
+    if (document.readyState !== "complete")
+      addEventListener("online", () => unsaved() || location.reload());
+    return true;
+  };
   // True when a reload is on its way.
   const heal = () => {
     if (going) return true;
+    if (away()) return false;
     const had = unsaved() ? null : count();
     if (had === waits.length) {
       show("broke");

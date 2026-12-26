@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { assertTouchLink, fixtureMedia } from "../browser-media.mjs";
+import { asSaid } from "../said.mjs";
 import {
   mockPlayer,
   PINNED_NOW,
@@ -404,7 +405,10 @@ async function spent({ browser, origin }) {
     await page.goto(playerUrl(origin, "/sharpening"));
     await page.getByRole("button", { name: /^Reserve, .*Wolves/ }).click();
     await page.getByRole("button", { name: /^Reserve( \d.*)?$/ }).click();
-    await page.getByRole("alert").filter({ hasText: words }).waitFor();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: asSaid(words) })
+      .waitFor();
     const sessions = page.getByRole("list", { name: "Session" });
     const gone = sessions.getByRole("button", { name: /Wolves/ });
     // Choosing another clears the refusal, and the spent one stays shut.
@@ -629,7 +633,7 @@ export default async function ({ browser, origin, output }) {
     await confirm.click();
     await page
       .getByRole("alert")
-      .filter({ hasText: "Couldn’t save that." })
+      .filter({ hasText: "Couldn’t save that" })
       .waitFor();
     assert.equal(await confirm.isEnabled(), true);
     await confirm.click();
@@ -664,7 +668,7 @@ export default async function ({ browser, origin, output }) {
     await button("Cancel slot").click();
     state.refuse = "fail";
     await dialog.getByRole("button", { name: "Cancel slot" }).click();
-    await dialog.getByText("Couldn’t save that.").waitFor();
+    await dialog.getByText(asSaid("Couldn’t save that.")).waitFor();
     assert.equal(
       await dialog.getByRole("button", { name: "Cancel slot" }).isEnabled(),
       true,

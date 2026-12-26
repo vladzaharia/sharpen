@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "./said.mjs";
 
 export async function checkLeagueControls({
   page,
@@ -75,7 +76,7 @@ export async function checkLeagueControls({
     await update.and(page.locator(":disabled")).waitFor();
     await screenshot("league-updating");
     lock.resolve();
-    await page.getByText("Checking the league for 2 teams.").waitFor();
+    await page.getByText(asSaid("Checking the league for 2 teams.")).waitFor();
     assert.deepEqual(
       updates.map((row) => row.teamId),
       leagueBase.teams.map((team) => team.id),
@@ -95,7 +96,7 @@ export async function checkLeagueControls({
     await button("Use rink schedule", pane).click();
     await pane
       .getByRole("alert")
-      .getByText("That changed. Look again.")
+      .getByText(asSaid("That changed. Look again."))
       .waitFor();
     assert.ok(await button("Keep ours", pane).isDisabled());
     await screenshot("league-stale");
@@ -186,7 +187,7 @@ export async function checkLeagueControls({
       buffer: Buffer.from("name\nAda"),
     });
     await submit.click();
-    await form.getByText("That file isn't a roster.").waitFor();
+    await form.getByText(asSaid("That file isn't a roster.")).waitFor();
     await screenshot("league-upload-error");
     await submit.click();
     // The file is shown before anything is added.
@@ -196,7 +197,7 @@ export async function checkLeagueControls({
     await form.getByRole("button", { name: "Add 1 player" }).click();
     // The task keeps its name and says whose roster it is.
     const done = task("Add from a file");
-    await done.getByText("Row 2 needs a name.").waitFor();
+    await done.getByText(asSaid("Row 2 needs a name.")).waitFor();
     await done
       .getByText(`${data.uploadTeams[0].name} roster`, { exact: true })
       .waitFor();

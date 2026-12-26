@@ -11,6 +11,7 @@ import {
   openStaffActions,
 } from "./office-navigation.mjs";
 import { mePayload, openGroup } from "./player-checks/fixture.mjs";
+import { asSaid } from "./said.mjs";
 
 // The scanner's address outside Discord: its own host.
 const SCANNER_URL = publicUrl("/apps/sharpening", CANONICAL_ORIGIN);
@@ -517,7 +518,7 @@ window.addEventListener('message', (event) => {
     await openInGrind();
     await frame
       .getByRole("status")
-      .filter({ hasText: "Unable to open the link." })
+      .filter({ hasText: "Unable to open the link" })
       .waitFor();
     await page.evaluate(() => {
       window.failExternal = false;
@@ -570,7 +571,7 @@ window.addEventListener('message', (event) => {
     await choose();
     await pickHollow();
     const preferred = await written(() => save.click());
-    await frame.getByText("Profile saved.").waitFor();
+    await frame.getByText(asSaid("Profile saved.")).waitFor();
     assert.equal(preferred.action, "register");
     assert.equal(preferred.hollow, "radius-5_8");
     await toOffice();

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 const VIEWER = { discordId: "200000000000000001", personId: "p1" };
 const seat = (personId, name) => ({ personId, name });
@@ -226,7 +227,7 @@ export async function run(h, size) {
     const before = await place(water);
     await water.getByRole("button", { name: "Water" }).click();
     const sheet = task(t, "Water");
-    await sheet.getByText("They get a message on Discord.").waitFor();
+    await sheet.getByText(asSaid("They get a message on Discord.")).waitFor();
     assert.equal(
       await sheet.getByRole("button", { name: "Clear" }).isDisabled(),
       true,
@@ -354,7 +355,7 @@ export async function run(h, size) {
     await serve(t, { read: fresh({ eligible: [] }) });
     await openGame(t);
     await rowOf(t, "Water").getByRole("button", { name: "Water" }).click();
-    await task(t, "Water").getByText("No one is in yet.").waitFor();
+    await task(t, "Water").getByText(asSaid("No one is in yet.")).waitFor();
     await t.context.close();
   }
 

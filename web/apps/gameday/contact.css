@@ -5,22 +5,21 @@
     gap: 8px;
   }
   .rally-contact__actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.25fr);
-    grid-auto-flow: column;
-    grid-auto-columns: 44px;
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
   .rally-contact__action,
   .rally-contact__actions > .ui-actions-row__item {
+    flex: 1 1 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 0.25rem;
-    min-inline-size: 0;
+    /* As wide as its word; what has no room goes to the next line. */
+    min-inline-size: max-content;
     min-block-size: 56px;
-    overflow-wrap: anywhere;
     border: 0;
     border-radius: var(--radius);
     background: none;
@@ -31,6 +30,11 @@
     line-height: 1.2;
     text-decoration: none;
     cursor: pointer;
+  }
+  .rally-contact__actions > .ui-actions-row__item {
+    flex: none;
+    inline-size: 44px;
+    min-inline-size: 44px;
   }
   /* Three dots alone: its name is for a screen reader. */
   .rally-contact__actions > .ui-actions-row__item > span {

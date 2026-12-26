@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { Temporal } from "@js-temporal/polyfill";
+import { asSaid } from "../said.mjs";
 
 const at = (iso) => Math.floor(Date.parse(iso) / 1000);
 const seed = (id, title, start, end, place = "", version = 1) => ({
@@ -209,7 +210,9 @@ export async function run(h, size) {
   await addEvent(t);
   const dialog = task(t, "Add event");
   await dialog.getByLabel("Title").waitFor();
-  await dialog.getByText("The team sees the title and place.").waitFor();
+  await dialog
+    .getByText(asSaid("The team sees the title and place."))
+    .waitFor();
   await noOverflow(t, "event form");
   await shot(t, "event-form-empty");
   await dialog.getByLabel("Title").fill("Skills clinic");
@@ -231,7 +234,7 @@ export async function run(h, size) {
   await dialog.getByLabel("Start", { exact: true }).fill("19:00");
   await dialog.getByLabel("End", { exact: true }).fill("18:00");
   await submit.click();
-  await dialog.getByText("The end must be after the start.").waitFor();
+  await dialog.getByText(asSaid("The end must be after the start.")).waitFor();
   assert.equal(t.posts.length, 0, "a refused time was sent");
   await dialog.getByLabel("End", { exact: true }).fill("20:00");
   await dialog.getByLabel("Place").fill("Rink 2");
@@ -287,7 +290,9 @@ export async function run(h, size) {
   await editEvent(t, "Skills night");
   await edit.getByLabel("Title").fill("Mine");
   await edit.getByRole("button", { name: "Save", exact: true }).click();
-  await edit.getByText("Sam changed this. Save to keep yours.").waitFor();
+  await edit
+    .getByText(asSaid("Sam changed this. Save to keep yours."))
+    .waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Mine");
   const again = await sent(t, () =>
     edit.getByRole("button", { name: "Save", exact: true }).click(),
@@ -302,7 +307,9 @@ export async function run(h, size) {
   await edit.getByRole("button", { name: "Cancel event" }).click();
   const confirm = t.page.getByRole("dialog", { name: "Cancel Mine?" });
   await confirm.waitFor();
-  await confirm.getByText("No one is messaged.", { exact: false }).waitFor();
+  await confirm
+    .getByText(asSaid("No one is messaged."), { exact: false })
+    .waitFor();
   await shot(t, "event-cancel");
   const cancelled = await sent(t, () =>
     confirm.getByRole("button", { name: "Cancel event" }).click(),
@@ -346,7 +353,9 @@ export async function run(h, size) {
   await row(t, "Queued edit").getByText("To send").waitFor();
   state.conflict = true;
   await t.context.setOffline(false);
-  await edit.getByText("Sam changed this. Save to keep yours.").waitFor();
+  await edit
+    .getByText(asSaid("Sam changed this. Save to keep yours."))
+    .waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Queued edit");
   const resumed = await sent(t, () =>
     edit.getByRole("button", { name: "Save", exact: true }).click(),
@@ -362,7 +371,7 @@ export async function run(h, size) {
   state.conflict = true;
   state.conflictCancelled = true;
   await t.context.setOffline(false);
-  await t.page.getByText("Sam cancelled this event.").first().waitFor();
+  await t.page.getByText(asSaid("Sam cancelled this event.")).first().waitFor();
   assert.equal(
     await edit.or(t.page.getByLabel("Title")).count(),
     0,
@@ -476,7 +485,7 @@ export async function run(h, size) {
     await p.clock.runFor(1000);
     await shot(page, "event-replies-toast");
     assert.ok(
-      await receipt.getByText("Event added.").evaluate((words) => {
+      await receipt.getByText(asSaid("Event added.")).evaluate((words) => {
         const box = words.getBoundingClientRect();
         return words.contains(
           document.elementFromPoint(

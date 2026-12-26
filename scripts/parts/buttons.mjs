@@ -2,9 +2,27 @@ import assert from "node:assert/strict";
 
 /** The text of every button on every paint, against what it stands on. */
 function faint() {
+  // A mixed colour is written from 0 to 1, a plain one from 0 to 255.
   const parse = (color) => {
-    const [r, g, b, a = 1] = color.match(/[\d.]+/g).map(Number);
-    return [r, g, b, a];
+    const [r, g, b, a = 1] = color
+      .replace(/^color\([\w-]+/, "")
+      .match(/[\d.]+(?:e-\d+)?/g)
+      .map(Number);
+    const by = color.startsWith("color(") ? 255 : 1;
+    return [r * by, g * by, b * by, a];
+  };
+  // What a node stands on: every field under it, laid over the next.
+  const field = (node) => {
+    const layers = [];
+    for (let at = node; at; at = at.parentElement) {
+      layers.push(parse(getComputedStyle(at).backgroundColor));
+      if (layers.at(-1)[3] === 1) break;
+    }
+    return layers.reduceRight(
+      (under, [r, g, b, a]) =>
+        [r, g, b].map((v, i) => v * a + under[i] * (1 - a)),
+      [255, 255, 255],
+    );
   };
   const light = ([r, g, b]) => {
     const [x, y, z] = [r, g, b].map((v) =>
@@ -13,11 +31,8 @@ function faint() {
     return 0.2126 * x + 0.7152 * y + 0.0722 * z;
   };
   return [...document.querySelectorAll("main .button")].flatMap((node) => {
-    let at = node;
-    while (at.parentElement && !parse(getComputedStyle(at).backgroundColor)[3])
-      at = at.parentElement;
     const text = light(parse(getComputedStyle(node).color));
-    const ground = light(parse(getComputedStyle(at).backgroundColor));
+    const ground = light(field(node));
     const ratio =
       (Math.max(text, ground) + 0.05) / (Math.min(text, ground) + 0.05);
     // What cannot be used may be fainter, and is still read.

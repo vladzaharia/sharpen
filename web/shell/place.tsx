@@ -50,7 +50,7 @@ export function Place({
   children,
 }: PlaceProps) {
   const heading = useArrival(id, title);
-  useTop(low ? null : paint, quiet);
+  useTop(low ? null : paint, quiet, undefined, true);
   if (bare)
     return (
       <>

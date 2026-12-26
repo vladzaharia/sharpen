@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { openAccount, pickTeam } from "../account-controls.mjs";
 import { assertTouchLink, backTo, fixtureMedia } from "../browser-media.mjs";
 import { days } from "../calendar-lines.mjs";
+import { asSaid } from "../said.mjs";
 import {
   game,
   guildId,
@@ -513,7 +514,7 @@ async function replies(browser, origin, output) {
   await body.getByRole("button", { name: "Maybe", pressed: true }).waitFor();
   state.refuse = "fail";
   await button(body, "Out").click();
-  await page.getByText("Couldn’t save that.").first().waitFor();
+  await page.getByText(asSaid("Couldn’t save that.")).first().waitFor();
   await body.getByRole("button", { name: "Maybe", pressed: true }).waitFor();
   assert.ok(await button(body, "Out").isEnabled());
   await reply(page, button(body, "Out"));
@@ -720,7 +721,7 @@ async function publicIce(browser, origin, output) {
   assert.equal(await button(body, "Share room").count(), 0);
   more = await details(page);
   await more
-    .getByText("Check the screens or ask at the information window.")
+    .getByText(asSaid("Check the screens or ask at the information window."))
     .waitFor();
   await none(more, /Visible to/);
   assert.equal(await button(more, "Share room").count(), 0);

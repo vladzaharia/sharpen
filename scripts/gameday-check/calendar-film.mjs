@@ -11,6 +11,7 @@ import {
   playerUrl,
   zone,
 } from "../player-checks/fixture.mjs";
+import { asSaid } from "../said.mjs";
 
 // Put a newer game first. A dated entry must never silently select it,
 // including if the previously offered fixture disappears.
@@ -270,7 +271,7 @@ async function checkEntry(h, t, staff) {
         .locator(".hv-fixtures")
         .getByText("Game unavailable")
         .waitFor();
-    else await page.getByText("Game unavailable.", { exact: true }).waitFor();
+    else await page.getByText(asSaid("Game unavailable.", true)).waitFor();
     assert.equal(await page.locator('input[type="file"]').count(), 0);
     assert.equal(
       await page.getByRole("button", { name: UPLOAD_GOALIE_CLIP }).count(),
