@@ -255,7 +255,7 @@
   }
   .grind-bench__passes input:focus-visible {
     outline: 3px solid var(--ground);
-    outline-offset: 4px;
+    outline-offset: 0;
   }
   .grind-bench__passes input::selection {
     background: var(--ground);
@@ -278,6 +278,7 @@
     margin: 12px 0;
     font-weight: 650;
     text-align: center;
+    text-wrap: balance;
   }
   .grind-bench .grind-bench__done {
     min-block-size: 76px;
@@ -1415,7 +1416,19 @@
   .grind-bench__rows button:focus-visible {
     outline-offset: 2px;
   }
+  /* Two rows of tools are three and two, never four and one. */
+  @media (min-height: 30em) {
+    @container (min-width: 30rem) and (max-width: 45.9rem) {
+      .grind-bench__pair .grind-bench__glove > * {
+        flex: 1 0 30%;
+      }
+    }
+  }
   @media (hover: hover) {
+    /* Its frame is a shadow, so the wash is its ground. */
+    .grind-bench__passes button:hover:not(:disabled) {
+      background: var(--wash);
+    }
     .grind-bench .ui-strip[data-form="open"] button:hover .ui-strip__name {
       text-decoration: underline 3px;
       text-underline-offset: 5px;
