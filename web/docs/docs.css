@@ -238,3 +238,12 @@ html:not([data-live]) :is(.seek38, .cp, .code38__copy, .h-bar__more) { display: 
     @keyframes slide38 { from { translate: -56px 0; opacity: 0.25; } }
   }
 }
+/* While the two faces are on the way, their stand-ins take the same room. */
+@font-face { font-family: "Inter Stand-in"; src: local("Arial"); font-weight: 100 550; size-adjust: 107.5%; ascent-override: 90.2%; descent-override: 22.3%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Stand-in"; src: local("Arial Bold"); font-weight: 551 900; size-adjust: 102%; ascent-override: 95.1%; descent-override: 23.5%; line-gap-override: 0%; }
+@font-face { font-family: "Archivo Stand-in"; src: local("Arial Bold"); font-stretch: 62% 69%; size-adjust: 76%; ascent-override: 115.8%; descent-override: 27.6%; line-gap-override: 0%; }
+@font-face { font-family: "Archivo Stand-in"; src: local("Arial Bold"); font-stretch: 70% 75%; size-adjust: 79.5%; ascent-override: 110.7%; descent-override: 26.4%; line-gap-override: 0%; }
+@font-face { font-family: "Archivo Stand-in"; src: local("Arial Bold"); font-stretch: 76% 83%; size-adjust: 86.5%; ascent-override: 101.7%; descent-override: 24.3%; line-gap-override: 0%; }
+@font-face { font-family: "Archivo Stand-in"; src: local("Arial Bold"); font-stretch: 84% 91%; size-adjust: 89.5%; ascent-override: 98.3%; descent-override: 23.5%; line-gap-override: 0%; }
+@font-face { font-family: "Archivo Stand-in"; src: local("Arial Bold"); font-stretch: 92% 125%; size-adjust: 106%; ascent-override: 83.0%; descent-override: 19.8%; line-gap-override: 0%; }
+:root { --heading: Archivo, "Archivo Stand-in", system-ui, sans-serif; --body: Inter, "Inter Stand-in", system-ui, sans-serif; }
