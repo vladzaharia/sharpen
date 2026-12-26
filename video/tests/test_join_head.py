@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import io
 import tempfile
 import unittest
 from itertools import pairwise
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 from livebarn import Block
@@ -233,6 +234,18 @@ class JoinedHeadTests(unittest.TestCase):
                 # Only the interlaced film shows its mismatch after encoding.
                 if name != "interlaced":
                     self.assertEqual(estimate, 6000 - start)
+
+    def test_a_picture_stored_before_its_key_picture_and_shown_after_it(self) -> None:
+        # Shown 0 to 5. The key picture is 2, and 4 is stored before it.
+        video = media._Video([*range(6)], [0, 1, 4, 2, 3, 5], [], [], 1, 1, True)
+        self.assertEqual(video.prefix([2, 3, 4, 5], 3), 0)
+        # The cut ends earlier: only what is stored in its own order is copied.
+        self.assertEqual(video.prefix([2, 3, 4], 3), 2)
+
+    def test_a_packet_of_zeros_ends_at_its_first_unit(self) -> None:
+        film = Mock(wraps=io.BytesIO(bytes(4096)))
+        self.assertFalse(media._starts_anew(film, 0, 4096))
+        film.read.assert_called_once_with(5)
 
     def test_a_join_that_fails_its_check_is_thrown_away(self) -> None:
         film = drawn(self.root / "film.mp4", "30", 60, 2)

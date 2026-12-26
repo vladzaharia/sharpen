@@ -166,13 +166,14 @@ class _Video:
         # Unique PTS make the running maximum an exact test. The first N
         # packets contain precisely the first N pictures iff their largest
         # timestamp is that of picture N. Never copy a future reference. From a
-        # later packet, no picture after it may be shown before it.
-        if not self.clean or pts[0] != min(self.packets[first:]):
+        # later packet, no picture after it may be shown before it, nor one before it after.
+        stored = self.packets[first:]
+        if not self.clean or len(pts) > len(stored) or pts[0] != min(stored):
             return 0
         count = 0
         latest = pts[0]
-        for i, stamp in enumerate(pts):
-            latest = max(latest, self.packets[first + i])
+        for i, (stamp, packet) in enumerate(zip(pts, stored, strict=False)):
+            latest = max(latest, packet)
             if latest == stamp:
                 count = i + 1
         return count
@@ -497,7 +498,10 @@ def _starts_anew(film: BinaryIO, at: int, size: int) -> bool:
             break
         if 1 <= unit[4] & 0x1F <= 5:
             return unit[4] & 0x1F == 5
-        at += 4 + int.from_bytes(unit[:4], "big")
+        length = int.from_bytes(unit[:4], "big")
+        if not length:
+            break
+        at += 4 + length
     return False
 
 
