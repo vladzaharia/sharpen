@@ -257,7 +257,7 @@ describe("Comparing jerseys in Player view", () => {
     const map = empty(new Map([[purple, [2]]]), { hint: 19 });
     expect(map).toContain("<p>No positions for #19</p>");
     expect(buttons(map)).toBe(1);
-    expect(map).not.toMatch(/Choose jersey|Follow/);
+    expect(map).not.toMatch(/Pick a jersey, now|Follow/);
   });
 
   it("says the same on the ice for a picked jersey with none", () => {
@@ -361,15 +361,15 @@ describe("A reader who is given charts of one color alone", () => {
     server.only = 9;
     server.charted = [];
     const ours = page("heat", blue);
-    expect(ours).toContain(`Choose jersey, now ${printLabel(blue)}`);
+    expect(ours).toContain(`Pick a jersey, now ${printLabel(blue)}`);
     expect(server.charted).toContain(blue);
     server.charted = [];
     const theirs = page("heat", purple);
-    expect(theirs).not.toContain("Choose jersey, now");
+    expect(theirs).not.toContain("Pick a jersey, now");
     expect(server.charted).not.toContain(purple);
     server.only = 0;
     server.charted = [];
-    expect(page("heat", blue)).not.toContain("Choose jersey, now");
+    expect(page("heat", blue)).not.toContain("Pick a jersey, now");
     expect(server.charted).not.toContain(blue);
     server.only = undefined;
   });

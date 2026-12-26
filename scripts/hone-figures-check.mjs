@@ -114,7 +114,7 @@ export async function pickJersey(page, /** @type {boolean} */ own) {
     .getByRole("navigation", { name: "Ways to watch" })
     .getByRole("button", { name: "Skate line", exact: true })
     .click();
-  await page.getByRole("button", { name: /^(Pick a|Choose) jersey/ }).click();
+  await page.getByRole("button", { name: /^Pick a jersey/ }).click();
   const follow = task(page, "Pick a jersey");
   // Named "You" to a player; a Captain reads the number.
   const mine = follow.getByRole("button").filter({ hasText: /^19/ });
