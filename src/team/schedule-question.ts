@@ -373,7 +373,7 @@ export function scheduleMessage(
               SCHEDULE_KEEP,
               `${question.seenAt}.${question.id.slice(0, 8)}`,
             ),
-        { label: keepOursOn(ours, day) },
+        { label: keepOursOn(day) },
       ),
     };
   });

@@ -108,7 +108,6 @@ function playersView(
             ),
           ]
         : []),
-      ...(rest > 0 ? [text(captainWords.namesFit(PAGE))] : []),
       row(
         rest > 0
           ? [

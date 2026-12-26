@@ -965,7 +965,7 @@ function view(core: Core, row: Row, now: number) {
     ...(open > 1
       ? [
           press("doall", dmId(guildId, `${row.id}-all`, "list-all"), {
-            label: `Do all ${open}`,
+            label: open === 2 ? "Do both" : `Do all ${open}`,
             look: "main",
           }),
         ]
@@ -989,9 +989,22 @@ function view(core: Core, row: Row, now: number) {
     ? `${textEmoji("complete")} ${said.join(". ")}`
     : undefined;
   const lines = linesOf(items, lined ? waiting.slice(0, 8) : []);
-  const message = lines.length
-    ? jobs({ say, note, items: lines, buttons: ways })
-    : sentence({ mark: "complete", say, note, buttons: ways });
+  // The one row would say the first line again: its button moves under it.
+  const lone =
+    lines.length === 1 &&
+    items[0]?.say.toLowerCase() === items[0]?.head.toLowerCase() &&
+    row.kind !== "day"
+      ? lines[0]
+      : undefined;
+  const message = lone
+    ? sentence({
+        say,
+        note: [note, lone.note].filter(Boolean).join("\n") || undefined,
+        buttons: [lone.button, ...ways] as unknown as Buttons,
+      })
+    : lines.length
+      ? jobs({ say, note, items: lines, buttons: ways })
+      : sentence({ mark: "complete", say, note, buttons: ways });
   return { message, keys: items.map((item) => item.key), items };
 }
 

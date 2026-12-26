@@ -2325,9 +2325,8 @@ export const NOTE_OFFLINE = "No signal. Try again.";
 
 /** A Captain's game in Discord. */
 export const captainWords = {
-  namesFit: (count: number) => `${count} names fit in one list`,
-  otherNames: (count: number) => `The other ${count}`,
-  firstNames: (count: number) => `The first ${count}`,
+  otherNames: (count: number) => `The next ${count} names`,
+  firstNames: (count: number) => `The first ${count} names`,
   netsFull: (max: number) =>
     max === 1
       ? "The net is taken"
@@ -2625,8 +2624,7 @@ export const leagueMoved = (
   `the ${source === "rink" ? "rink" : "league"} ${moved ? "moved" : "changed"} ${games === 1 ? "1 game" : `${games} games`}. Take the new ${moved ? "times" : "ones"}?`;
 export const leagueWas = (theirs: string, ours: string, past: boolean) =>
   `${theirs}, was ${ours}${past ? ". That time has passed" : ""}`;
-export const keepOursOn = (value: string, day: string) =>
-  `Keep ${value}, ${day}`;
+export const keepOursOn = (day: string) => `Keep ${day}`;
 export const takeAll = (count: number) =>
   count === 1 ? "Take it" : `Take all ${count}`;
 export const LEAGUE_ANSWERED = "The league's changes";

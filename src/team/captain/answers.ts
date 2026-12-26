@@ -151,11 +151,12 @@ function answerForPick(
   const more =
     pickable.length > NAMES
       ? [
-          text(captainWords.namesFit(NAMES)),
           row([
             press("more", gid(game.id, `names:${next}`), {
               label: next
-                ? captainWords.otherNames(pickable.length - next)
+                ? captainWords.otherNames(
+                    Math.min(NAMES, pickable.length - next),
+                  )
                 : captainWords.firstNames(NAMES),
               look: "plain",
             }),

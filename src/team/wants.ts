@@ -210,7 +210,7 @@ function buttonsFor(
   if (!many || clash) return [no];
   return [
     press("doall", id(shown, "wants-all"), {
-      label: `Yes to all ${shown.length}`,
+      label: shown.length === 2 ? "Yes to both" : `Yes to all ${shown.length}`,
       look: "main",
     }),
     no,
