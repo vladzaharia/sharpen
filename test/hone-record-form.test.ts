@@ -284,3 +284,16 @@ describe("what a record answers", () => {
     expect(() => openRecord({ ...head, seconds: 0 }, {})).toThrow();
   });
 });
+
+it("takes a make of sixteen versions, and no more", () => {
+  const named = (count: number) => {
+    const copy = structuredClone(madeUp.head) as unknown as Head;
+    for (const part of Object.values(copy.parts))
+      part.of = Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [`k${i}`, "v"]),
+      );
+    return validHead(copy);
+  };
+  expect(named(16)).toBeTruthy();
+  expect(named(17)).toBeFalsy();
+});

@@ -66,16 +66,40 @@ def _scout_until(
     return deadline - _DELIVERY - 2 * context_seconds(job, [*retained, current])
 
 
-def _record(job: Record, archive: OwnArchive, replay: Record) -> None:
+def _record(
+    job: Record,
+    archive: OwnArchive,
+    replay: Record,
+    sources: list[int],
+    inputs: list[Record],
+    pano: set[int],
+    deadline: float | None,
+) -> None:
     """Make the record beside the replay's maps, for the team's own mapped replays."""
     if not own_replay(job) or "lens" not in replay:
+        return
+    # The review starts after at most this, and delivery keeps its reserve.
+    until = monotonic() + game_record.SECONDS
+    if deadline is not None:
+        until = min(until, deadline - _DELIVERY)
+    if until <= monotonic():
         return
     try:
         of = {**evidence.versions(True), **weights.ran()}
     except Exception:  # noqa: BLE001 - the replay and review stand without them
         of = {}
-    archive.record = game_record.write(
-        replay, archive.dest, archive.rink, of, archive.hints, archive.reads
+    archive.record = game_record.record(
+        job,
+        inputs,
+        pano,
+        archive.planes,
+        replay,
+        sources,
+        archive.dest,
+        of,
+        archive.hints,
+        archive.reads,
+        until,
     )
 
 
@@ -113,9 +137,6 @@ def _candidates(
         options["coverage"] = "full"
         if job["recording"]["view"] == "pano":
             options["providerStart"] = len(job["feeds"])
-    # The record of the game is for the team's own film alone.
-    if pano and own_replay(job):
-        archive.rink = game_record.find_rink(job, inputs, pano)
     if whole:
         # A mixed job can have unmarked 2:1 uploads. Only cameras known to
         # show the whole rink may use native panorama detection.
@@ -174,8 +195,9 @@ def _run(
         job, scope, raw, work, usage, gate, inputs, pano, observations, archive, deadline
     )
     archive.direct(pano, observations)
+    # Before the review, so that one that fails or runs to its limit keeps it.
     if archive.index:
-        _record(job, archive, archive.index)
+        _record(job, archive, archive.index, archive.sources, inputs, pano, deadline)
     seen = set()
     for clip in candidates:
         eligible(clip)  # validates id and clock, quality remains the reviewer's decision
@@ -232,7 +254,7 @@ def _run(
             archive.reads,
         )
         if replay is not None:
-            _record(job, archive, replay)
+            _record(job, archive, replay, sources, inputs, pano, deadline)
     moments: list[Record] = []
     paths: list[PuckPath] = []
     if replay is not None:

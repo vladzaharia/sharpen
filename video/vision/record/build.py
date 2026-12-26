@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
-from collections.abc import Collection
+from collections.abc import Callable, Collection, Sequence
 from math import ceil
 from pathlib import Path
 from typing import Any
@@ -66,18 +66,27 @@ def build(
     hints: Hints,
     reads: Reads,
     closed: Collection[int] = (),
+    blind: Sequence[tuple[float, float]] = (),
+    check: Callable[[], None] = lambda: None,
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
     reads are every number reading, for the shifts, and are never written. closed
-    are the paths of forgotten players: no number may reach them.
+    are the paths of forgotten players: no number may reach them. blind are the
+    spans of film with no places. check raises when the time is used up.
     """
     seconds = ceil(index["seconds"])
-    looks = read_maps(index, folder)
-    moments = solve(looks, rink, seconds)
+    looks = [
+        (at, None if any(a <= at < b for a, b in blind) else spots)
+        for at, spots in read_maps(index, folder)
+    ]
+    check()
+    moments = solve(looks, rink, seconds, blind)
+    check()
     if moments.dropped:
         print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)
     places = place_rows(moments, rink)
+    check()
     rows, sides = paths(looks, places, hints, rink.sheet.length, rink.sheet.width)
     out = folder / "record"
     parts: dict[str, Made] = {}
@@ -132,6 +141,7 @@ def build(
         print("record_no_clock", file=sys.stderr)
     for name, blobs in packed.items():
         for n, data in enumerate(blobs):
+            check()
             file = out / record_file(name, parts[name]["make"], n, len(blobs))
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(data)
