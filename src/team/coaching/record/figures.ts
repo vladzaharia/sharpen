@@ -88,7 +88,9 @@ type Film = {
   ours: Map<string, Sweater>;
   mine: Map<string, Sweater>;
   periods: Clock["periods"] | undefined;
-  tally: ReturnType<typeof indexed> | Kept | undefined;
+  tally: ReturnType<typeof indexed> | undefined;
+  /** What the counts and shifts gave, held instead of them. */
+  kept?: Kept;
   worn: ReturnType<typeof wearers>;
 };
 /** What one game gives for one number. `under`: the second sum of a ratio. */
@@ -102,10 +104,9 @@ type Counted = {
   x?: number;
 };
 type One = Counted & { sure: number };
-/** What a film's counts gave, held instead of them. */
 type Kept = Map<string, Counted | undefined>;
-const keptAs = (stat: Stat, i: number, who: Sweater) =>
-  `${stat.id}/${i}/${who.ids}`;
+const keptAs = (stat: Stat, i: number, who: Sweater[]) =>
+  `${stat.id}/${i}/${who.map((w) => w.ids).join("/")}`;
 
 type Sql = Parameters<typeof recordGrant>[0];
 type Viewer = Parameters<typeof recordGrant>[1];
@@ -133,27 +134,39 @@ const indexed = ({ keys, rows, bins }: Tally) => ({
   bins: bySum(bins),
 });
 
-/** Which present members of the team wear a sweater in one game. */
+/**
+ * Who wears a sweater in one game: the present members of the team, and the one person whose alone it is.
+ * Everybody noted for it counts there, also who has left or is in doubt: what they skated is nobody else's.
+ */
 function wearers(sql: Sql, a: Viewer, id: string) {
   const members = new Set(teamMemberIds(sql, a.teamId));
-  const present = sql
-    .exec<{ number: number; person_id: string }>(
+  type Row = { number: number; person_id: string };
+  const job = id.slice(5);
+  const sure = sql
+    .exec<Row>(
       `SELECT v.number,v.person_id FROM (${assignedNumbers()}) v WHERE v.job=?`,
-      id.slice(5),
+      job,
     )
-    .toArray()
-    .filter((v) => members.has(v.person_id));
-  return (number: number, color: number) => [
-    ...new Set(
-      present
+    .toArray();
+  const noted = sql
+    .exec<Row>(
+      "SELECT number+100*color AS number,person_id FROM hone_numbers WHERE job=?",
+      job,
+    )
+    .toArray();
+  return (number: number, color: number) => {
+    const of = (rows: Row[]) =>
+      rows
         .filter(
           (v) =>
             printNumber(v.number) === number &&
             [0, color].includes(printColor(v.number)),
         )
-        .map((v) => v.person_id),
-    ),
-  ];
+        .map((v) => v.person_id);
+    const present = [...new Set(of(sure))].filter((one) => members.has(one));
+    const alone = new Set([...of(sure), ...of(noted)]).size === 1;
+    return { present, alone: alone ? present[0] : undefined };
+  };
 }
 
 async function files(sql: Sql, bucket: R2Bucket, viewer: Viewer, id: string) {
@@ -170,7 +183,6 @@ async function files(sql: Sql, bucket: R2Bucket, viewer: Viewer, id: string) {
   ]);
   if (!shifts || !paths) return;
   return {
-    kept: undefined as Kept | undefined,
     id,
     prefix,
     head,
@@ -194,7 +206,6 @@ function film(
     shifts,
     paths,
     tally,
-    kept,
     clock,
   }: NonNullable<Awaited<ReturnType<typeof files>>>,
 ): Film | undefined {
@@ -235,10 +246,9 @@ function film(
       periods: clock?.periods,
       // Nor are the counts of a side that was corrected while they were read.
       tally:
-        ownColor(sql, id.slice(5)) !== own
-          ? undefined
-          : (kept ??
-            (tally?.list === list.version ? indexed(tally) : undefined)),
+        tally?.list === list.version && ownColor(sql, id.slice(5)) === own
+          ? indexed(tally)
+          : undefined,
       worn: wearers(sql, viewer, id),
     };
   } catch {
@@ -263,9 +273,8 @@ function byPerson(game: Film): Film {
     const all: Film["ours"] = new Map();
     for (const [key, { ids, sure }] of sweaters) {
       const [number, color] = key.split("/").map(Number) as [number, number];
-      const [person, more] = game.worn(number, color);
-      // Two people in one sweater are neither of them.
-      const who = person && !more ? person : `#${number}`;
+      // Two people in one sweater are neither of them, also when one has left.
+      const who = game.worn(number, color).alone ?? `#${number}`;
       const had = all.get(who) ?? { ids: [], sure: 0 };
       const n = had.ids.length + ids.length;
       all.set(who, {
@@ -343,14 +352,13 @@ function counted(
   stat: Stat,
   i: number,
 ): Counted | undefined {
+  if (game.kept) return game.kept.get(keptAs(stat, i, who));
   if (!stat.needs.every((name) => game.parts[name])) return;
   let out: Counted | undefined;
   if (!stat.sums.length) out = fromShifts(game, who, stat);
   else {
     const { tally } = game;
     if (!tally) return;
-    if (tally instanceof Map)
-      return tally.get(keptAs(stat, i, who[0] as Sweater));
     const ids = new Set(who[0]?.ids);
     const of = <R extends [number, number, number, ...unknown[]]>(
       sums: Map<number, Map<number, R[]>>,
@@ -551,26 +559,6 @@ function figure(stat: Stat, i: number, games: Film[], about: About): Figure {
   return found.own >= 0.5 ? ranged(found.value, found.high - found.value) : out;
 }
 
-async function films(
-  sql: Sql,
-  bucket: R2Bucket,
-  viewer: Viewer,
-  games: string[],
-  held?: (one: NonNullable<Awaited<ReturnType<typeof files>>>) => void,
-): Promise<Film[]> {
-  const ids = [...new Set(games)].slice(0, maxGames);
-  const read: Awaited<ReturnType<typeof files>>[] = [];
-  // A few at a time: one game's files can be megabytes.
-  for (let at = 0; at < ids.length; at += 4) {
-    const some = await Promise.all(
-      ids.slice(at, at + 4).map((id) => files(sql, bucket, viewer, id)),
-    );
-    if (held) for (const one of goodOf(some)) held(one);
-    read.push(...some);
-  }
-  return goodOf(goodOf(read).map((one) => film(sql, viewer, one)));
-}
-
 /** How many numbers a stat answers. */
 const several = (stat: Stat) =>
   stat.kind === "ratio" ? 1 : stat.sums.length || 1;
@@ -748,7 +736,8 @@ export async function filmFigures(
   sweater?: { number: number; color: number },
 ): Promise<FiguresAnswer | undefined> {
   if (!recordGrant(sql, viewer, id)) return;
-  const [game] = await films(sql, bucket, viewer, [id]);
+  const read = await files(sql, bucket, viewer, id);
+  const game = read && film(sql, viewer, read);
   // With no counts most tiles would only say that too little was seen.
   if (!game?.tally)
     return recordGrant(sql, viewer, id)
@@ -756,7 +745,7 @@ export async function filmFigures(
       : undefined;
   // Nobody is told of a sweater no member wears here.
   const worn = (number: number) =>
-    game.worn(number, sweater?.color ?? 0).length > 0;
+    game.worn(number, sweater?.color ?? 0).present.length > 0;
   const me = `${sweater?.number}/${sweater?.color}`;
   const about: About =
     sweater && worn(sweater.number) && subject(game, { who: [me] })
@@ -768,8 +757,8 @@ export async function filmFigures(
         const [number, color] = key.split("/").map(Number) as [number, number];
         if (color !== sweater?.color || !worn(number)) return [];
         // Named only where the sweater is one person's.
-        const [person, more] = game.worn(number, color);
-        return [[key, { number, person: more ? undefined : person }] as const];
+        const person = game.worn(number, color).alone;
+        return [[key, { number, person }] as const];
       }),
     );
   const his = game.mine.get(me);
@@ -781,7 +770,7 @@ export async function filmFigures(
   );
 }
 
-/** The season's films the viewer may open, newest first, one a game. */
+/** The season's games against another team that the viewer may open, newest first, one film a game. */
 function seasonFilms(sql: Sql, viewer: Viewer, season: string) {
   const [clause, args] = seasonClause(season);
   const games = new Set<string>();
@@ -794,79 +783,159 @@ function seasonFilms(sql: Sql, viewer: Viewer, season: string) {
     )
     .toArray()
     .flatMap(({ id, game_id }) => {
-      if (games.has(game_id) || !recordGrant(sql, viewer, `game-${id}`))
+      if (games.has(game_id) || !recordGrant(sql, viewer, `game-${id}`)?.game)
         return [];
       games.add(game_id);
       return [`game-${id}`];
     });
 }
 
-/** A season's films are many and large: each is counted as it is read, and its rows are let go. */
-function hold(
+/** All that one film's sums stand on and that can change while the other films are read. */
+function stood(sql: Sql, viewer: Viewer, id: string) {
+  const grant = recordGrant(sql, viewer, id);
+  if (!grant) return;
+  const job = id.slice(5);
+  const notes = sql
+    .exec<{ number: number }>(
+      "SELECT number,color,person_id,disputed FROM hone_numbers WHERE job=? ORDER BY number,color,person_id",
+      job,
+    )
+    .toArray();
+  const { prefix, numbers, marks, ours, figures } = grant;
+  return {
+    as: JSON.stringify([
+      ...[prefix, numbers, marks, ours, figures],
+      ownColor(sql, job),
+      notes,
+    ]),
+    noted: notes.map((n) => n.number),
+  };
+}
+
+type Reduced = Film & { id: string; as: string; noted: number[] };
+
+/** A film is large and a season has many: each becomes its sums by sweater, and the rest is let go. */
+function reduce(
   sql: Sql,
   viewer: Viewer,
   one: NonNullable<Awaited<ReturnType<typeof files>>>,
-  team: boolean,
-) {
+  asked: string | undefined,
+): Reduced | undefined {
   const early = film(sql, viewer, one);
-  if (!early?.tally) return;
+  const stands = stood(sql, viewer, one.id);
+  if (!early?.tally || !stands) return;
   const game = byPerson(early);
+  const me = asked && game.mine.has(asked) ? game.ours.get(asked) : undefined;
+  const all = [...game.ours];
   const kept: Kept = new Map();
   for (const stat of (list as StatList).stats) {
-    if (!stat.sums.length || (stat.about === "team") !== team) continue;
+    if ((stat.about === "team") !== !asked) continue;
+    const whos = !asked
+      ? [[theTeam]]
+      : stat.about !== "pair"
+        ? all.map(([, who]) => [who])
+        : me
+          ? all.filter(([key]) => key !== asked).map(([, who]) => [me, who])
+          : [];
     for (let i = 0; i < several(stat); i++)
-      for (const who of team ? [theTeam] : game.ours.values())
-        kept.set(keptAs(stat, i, who), counted(game, [who], stat, i));
+      for (const who of whos)
+        kept.set(keptAs(stat, i, who), counted(game, who, stat, i));
   }
-  Object.assign(one, { kept, tally: undefined });
+  return {
+    ...game,
+    ...{ shifts: new Map(), periods: undefined, tally: undefined },
+    kept,
+    id: one.id,
+    ...stands,
+  };
 }
 
-/**
- * A season's figures, from two counted films on. A player is told their own, whoever they ask for; a Captain or
- * Alternate a present member's, else the team's.
- */
-export async function figures(
+async function season(
   sql: Sql,
   bucket: R2Bucket,
-  viewer: Viewer,
-  { season, person }: { season?: string; person?: string } = {},
+  who: () => Viewer,
+  { season, person }: { season?: string; person?: string },
 ): Promise<SeasonAnswer> {
+  const viewer = who();
+  const members = () => new Set(teamMemberIds(sql, viewer.teamId));
+  // A player's own, whoever they ask for.
   const asked = !viewer.staff
     ? viewer.personId
-    : person && teamMemberIds(sql, viewer.teamId).includes(person)
+    : person && members().has(person)
       ? person
       : undefined;
+  const team = viewer.staff && !asked;
   const ids = seasonFilms(
     sql,
     viewer,
     season ?? currentSeason(sql, viewer.teamId),
-  );
-  const games = (
-    await films(sql, bucket, viewer, ids, (one) =>
-      hold(sql, viewer, one, !asked),
-    )
-  )
-    .filter((game) => game.tally)
-    .map(byPerson);
-  const about: About = asked ? { who: [asked] } : "team";
-  const count = asked
-    ? games.filter((game) => game.mine.has(asked)).length
-    : games.length;
+  ).slice(0, maxGames);
+  const read: Reduced[] = [];
+  // Four films at a time, each reduced before the next are read: the memory is the server's.
+  for (let at = 0; at < ids.length; at += 4) {
+    const some = await Promise.all(
+      ids.slice(at, at + 4).map((id) => files(sql, bucket, viewer, id)),
+    );
+    for (const one of some) {
+      const game = one && reduce(sql, viewer, one, asked);
+      if (game) read.push(game);
+    }
+  }
+  // The reader and every film are asked once more: what changed in between is left out.
+  const now = who();
+  const present = members();
+  const gone = asked !== undefined && !present.has(asked);
+  const games = gone
+    ? []
+    : read.filter((game) => stood(sql, now, game.id)?.as === game.as);
+  // A number somebody wears somewhere is no further person where nobody is noted for it.
+  const noted = new Set(read.flatMap((game) => game.noted));
+  for (const game of games)
+    for (const key of game.ours.keys())
+      if (key.startsWith("#") && noted.has(Number(key.slice(1))))
+        game.ours.delete(key);
+  const about: About = team ? "team" : { who: [asked ?? ""] };
+  const count = team
+    ? games.length
+    : games.filter((game) => game.mine.has(asked ?? "")).length;
   // Newest first, so a teammate is shown under the number they wear now.
   const mates = () => {
     const all = new Map<string, { number: number; person: string }>();
     for (const game of games)
       for (const [key, { number }] of game.ours)
-        if (!key.startsWith("#") && !all.has(key))
+        if (present.has(key) && !all.has(key))
           all.set(key, { number: number as number, person: key });
     return all;
   };
   return {
     games: count,
     ...(count < 2
-      ? { about: asked ? "player" : "team", figures: [] }
+      ? { about: team ? "team" : "player", figures: [] }
       : answer(games, about, (stat) =>
           together(sql, games, stat, asked as string, mates()),
         )),
   };
+}
+
+/** One season at a time a server: each holds films. */
+const turns = new WeakMap<Sql, Promise<unknown>>();
+
+/**
+ * A season's figures, from two counted films on. A player is told their own, whoever they ask for; a Captain or
+ * Alternate a present member's, else the team's. `who` is asked before the films are read and after.
+ */
+export function figures(
+  sql: Sql,
+  bucket: R2Bucket,
+  who: () => Viewer,
+  ask: { season?: string; person?: string } = {},
+): Promise<SeasonAnswer> {
+  const turn = (turns.get(sql) ?? Promise.resolve()).then(() =>
+    season(sql, bucket, who, ask),
+  );
+  turns.set(
+    sql,
+    turn.catch(() => undefined),
+  );
+  return turn;
 }

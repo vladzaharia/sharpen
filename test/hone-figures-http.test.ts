@@ -3,7 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Env } from "../src/env";
 import { forgetFilm } from "../src/team/coaching/forget";
 import { markForgotten } from "../src/team/coaching/forgotten";
-import type { FiguresAnswer } from "../src/team/coaching/record/figures";
+import type {
+  FiguresAnswer,
+  SeasonAnswer,
+} from "../src/team/coaching/record/figures";
 import {
   type Head,
   headKey,
@@ -39,6 +42,7 @@ const member = "100000000000000011",
 const job = "10000000-0000-4000-8000-000000000001";
 const full = `game-${job}`;
 const prefix = archivePrefix(guildId, "t", job, true);
+const job2 = "10000000-0000-4000-8000-000000000002";
 const film = () => (env as Env).HONE_FILM;
 const db = <T>(fn: (sql: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_, state) => fn(state.storage.sql));
@@ -120,9 +124,9 @@ const tally: Tally = {
   ),
 };
 
-const put = (name: PartName, data: ArrayBuffer, n = 0) => {
+const put = (name: PartName, data: ArrayBuffer, n = 0, at = prefix) => {
   const { make, files: many } = head.parts[name] ?? { make: "", files: 0 };
-  return film().put(recordKey(prefix, name, make, n, many), data, {
+  return film().put(recordKey(at, name, make, n, many), data, {
     customMetadata: name === "tally" ? { side: "a" } : undefined,
   });
 };
@@ -218,6 +222,50 @@ async function setup() {
   };
 }
 type Get = Awaited<ReturnType<typeof setup>>["get"];
+
+/** The same film once more, a day before: a season's figures start at two. */
+async function another() {
+  const at = archivePrefix(guildId, "t", job2, true);
+  const then = Math.floor(Date.now() / 1000) - 93_600;
+  await db((sql) => {
+    sql.exec(
+      `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+        VALUES ('game2','t',?1,?1+3600,'America/Los_Angeles','2029-12-31','02:00','Red','manual','final',?1,?1)`,
+      then,
+    );
+    sql.exec(
+      `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,home_ref,away_ref,home_name,away_name,our_side,request,quote,active,coverage)
+        VALUES (?1,'t','game2','f2','own','game','p','complete',?2,?2,?2,?2+3600,'t',json_array('name','red'),'Blue','Red','home','{}','{}',1,?3)`,
+      ...[job2, then],
+      JSON.stringify({ complete: false, replay: { parts: 3, mapped: true } }),
+    );
+    sql.exec(
+      "UPDATE hone_studies SET home_color=1,away_color=6 WHERE source=?",
+      `game-${job2}`,
+    );
+    sql.exec(
+      "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES (?1,22,'p',0),(?1,10,'q',0)",
+      job2,
+    );
+  });
+  await film().put(headKey(at), JSON.stringify(head));
+  for (const [name, some] of Object.entries(files))
+    for (const [n, gz] of Object.entries(some))
+      await put(name as PartName, raw(gz), Number(n), at);
+  await put("shifts", await pack(shifts), 0, at);
+  await put("clock", await pack(clock), 0, at);
+  await put("tally", await pack(tally), 0, at);
+  const paths = (await unpackPart(
+    "paths",
+    raw(files.paths[0] ?? ""),
+    head,
+  )) as PathRow[];
+  await db((sql) =>
+    expect(
+      writeNumbers(sql, "t", `game-${job2}`, rows, { paths, shifts }),
+    ).toBe(true),
+  );
+}
 
 const jersey = (number: number, color = 1) =>
   `&number=${number}&color=${color}`;
@@ -368,6 +416,24 @@ describe("The counted numbers of one film", () => {
     );
   });
 
+  it("names nobody beside a number that somebody wore who has left", async () => {
+    const { get, as } = await setup();
+    as(member, captain);
+    const mates = async () =>
+      rowsOf(await answer(get(jersey(22), { app: "gameday" })), "together");
+    expect(await mates()).toEqual([withHim(10, "Mate")]);
+    await db((sql) => {
+      sql.exec("INSERT INTO people(id,name) VALUES ('x','Gone')");
+      sql.exec(
+        "INSERT INTO hone_numbers(job,number,person_id,goalie,color) VALUES (?1,10,'x',0,1)",
+        job,
+      );
+    });
+    const [row] = await mates();
+    expect(row).toMatchObject({ with: 10 });
+    expect(row).not.toHaveProperty("mate");
+  });
+
   it("follows a corrected number and a merged person", async () => {
     const { get } = await setup();
     await db((sql) => {
@@ -512,5 +578,53 @@ describe("The counted numbers of one film", () => {
       about: "team",
       figures: [],
     });
+  });
+});
+
+describe("The counted numbers of a season", () => {
+  const path = "figures/season";
+
+  it("answers a player's own, the same bytes whoever they ask for", async () => {
+    const { get } = await setup();
+    await another();
+    const own = await text(get("", { path }));
+    const got = JSON.parse(own) as SeasonAnswer;
+    expect(Object.keys(got).sort()).toEqual(["about", "figures", "games"]);
+    expect(got).toMatchObject({ about: "player", games: 2 });
+    expect(rowsOf(got, "together")).toMatchObject([{ with: 10, mate: "Mate" }]);
+    for (const query of ["&person=q", "&person=nobody", "&person=%00"])
+      expect(await text(get(query, { path })), query).toBe(own);
+  });
+
+  it("answers a Captain a teammate's, else the very bytes of the team's", async () => {
+    const { get, as } = await setup();
+    await another();
+    as(member, captain);
+    const app = "gameday";
+    const team = await text(get("", { app, path }));
+    expect(JSON.parse(team)).toMatchObject({ about: "team", games: 2 });
+    const mate = await answer(get("&person=q", { app, path }));
+    expect(mate.about).toBe("player");
+    expect(rowsOf(mate, "together")).toMatchObject([{ with: 22 }]);
+    for (const query of ["&person=nobody", "&person=%00", "&person="])
+      expect(await text(get(query, { app, path })), query).toBe(team);
+    await db((sql) =>
+      sql.exec("UPDATE profiles SET roles='[]' WHERE person_id='q'"),
+    );
+    const left = await text(get("&person=q", { app, path }));
+    expect(left).toBe(await text(get("", { app, path })));
+  });
+
+  it("is refused where the film's figures are", async () => {
+    const { get, as } = await setup();
+    const status = async (options: Parameters<Get>[1], query = "") =>
+      (await get(query, { path, ...options })).status;
+    expect(await status({ team: "u" })).toBe(404);
+    expect(await status({ app: "gameday" })).toBe(404);
+    expect(await status({ app: "team" })).toBe(404);
+    expect(await status({ cookie: false })).toBe(401);
+    expect(await status({}, "&season=&season=")).toBe(404);
+    as(admin);
+    expect(await status({ app: "team" })).toBe(404);
   });
 });

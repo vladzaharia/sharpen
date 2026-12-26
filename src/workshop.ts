@@ -570,7 +570,7 @@ import {
   filmStatus,
   reconcileFilm,
 } from "./team/coaching/reconciliation";
-import { filmFigures } from "./team/coaching/record/figures";
+import { figures, filmFigures } from "./team/coaching/record/figures";
 import { recordGrant } from "./team/coaching/record/grant";
 import {
   drainReplayCleanup,
@@ -3530,6 +3530,37 @@ export class Workshop extends DurableObject<Env> {
         who,
         id,
         sweater,
+      );
+      return { result } as const;
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  /** A season's figures. The reader's rank is asked again after the films are read. */
+  async honeSeasonFigures(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    of: { season?: string; person?: string },
+  ) {
+    let denied = true;
+    const who = () => {
+      const who = this.honeActor(actor, surface, team);
+      denied = false;
+      if (who.admin || who.review)
+        throw new InputError("Game film is unavailable.");
+      return who;
+    };
+    try {
+      this.pauseRefusal();
+      who();
+      const result = await figures(
+        this.ctx.storage.sql,
+        this.env.HONE_FILM,
+        who,
+        of,
       );
       return { result } as const;
     } catch (error) {

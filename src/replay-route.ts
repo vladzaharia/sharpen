@@ -5,7 +5,10 @@ import {
   sightingsOf,
   toldRows,
 } from "./team/coaching/record/feet";
-import type { FiguresAnswer } from "./team/coaching/record/figures";
+import type {
+  FiguresAnswer,
+  SeasonAnswer,
+} from "./team/coaching/record/figures";
 import {
   type RecordGrant,
   todayFor,
@@ -67,6 +70,25 @@ export async function figuresResponse(
       ? undefined
       : { number: Number(number), color: Number(color) },
   );
+  return answer
+    ? Response.json(answer, { headers: privateHeaders })
+    : missing();
+}
+
+/** A season's figures. A `person` that is nobody's is for the reader's rank to answer, not an error. */
+export async function seasonResponse(
+  query: URLSearchParams,
+  ask: (of: {
+    season?: string;
+    person?: string;
+  }) => Promise<SeasonAnswer | undefined>,
+): Promise<Response> {
+  if (["team", "season"].some((k) => query.getAll(k).length > 1))
+    return missing();
+  const answer = await ask({
+    season: query.get("season") ?? undefined,
+    person: query.get("person") ?? undefined,
+  });
   return answer
     ? Response.json(answer, { headers: privateHeaders })
     : missing();

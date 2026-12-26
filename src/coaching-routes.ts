@@ -6,11 +6,19 @@ import {
 } from "./auth";
 import type { Env } from "./env";
 import { InputError } from "./errors";
-import { figuresResponse, movieResponse, replayResponse } from "./replay-route";
+import {
+  figuresResponse,
+  movieResponse,
+  replayResponse,
+  seasonResponse,
+} from "./replay-route";
 import { jsonObject } from "./request-body";
 import { sessionWorkshop } from "./review/access";
 import { stillsResponse } from "./stills-route";
-import type { FiguresAnswer } from "./team/coaching/record/figures";
+import type {
+  FiguresAnswer,
+  SeasonAnswer,
+} from "./team/coaching/record/figures";
 import type { RecordGrant } from "./team/coaching/record/grant";
 import { recordResponse } from "./team/coaching/record/serve";
 import type { HoneSurface } from "./team/coaching/service";
@@ -31,7 +39,7 @@ export async function coachingRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const match =
-    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|figures|stills|goalie|ice|privacy))?$/.exec(
+    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|figures(?:\/season)?|stills|goalie|ice|privacy))?$/.exec(
       url.pathname,
     );
   if (!match) return null;
@@ -41,6 +49,7 @@ export async function coachingRoute(
     resource === "clip" ||
     resource === "replay" ||
     resource === "figures" ||
+    resource === "figures/season" ||
     resource === "stills";
   const camera = resource === "goalie";
   const upload = camera || resource === "upload";
@@ -132,6 +141,15 @@ export async function coachingRoute(
       query,
       range,
       grant?.prefix === loc?.prefix ? grant : undefined,
+    );
+  }
+  if (resource === "figures/season") {
+    return seasonResponse(
+      url.searchParams,
+      async (of) =>
+        (await workshop.honeSeasonFigures(actor, surface, team, of)).result as
+          | SeasonAnswer
+          | undefined,
     );
   }
   if (resource === "figures") {
