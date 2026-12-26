@@ -317,15 +317,29 @@
     text-align: center;
     color: var(--hone);
   }
-  .hone-rink__bare > svg {
+  /* The ice and its fact share one cell: same place whatever it says. */
+  .hone-rink__sheet {
+    display: grid;
+    place-items: center;
     width: 100%;
     max-width: 420px;
   }
-  .hone-rink__bare > p {
+  .hone-rink__sheet > * {
+    grid-area: 1 / 1;
+  }
+  .hone-rink__sheet > svg {
+    width: 100%;
+  }
+  .hone-rink__sheet > :not(svg) {
+    position: relative;
+    max-width: calc(100% - 24px);
     margin: 0;
+    padding: 4px 10px;
+    background: var(--block);
     color: var(--ink);
-    font: 800 var(--t-lead) / 1.2 var(--heading);
+    font: 850 var(--t-title) / 1.1 var(--heading);
     font-stretch: 82%;
+    text-wrap: balance;
   }
   .hone-rink__bare > .hone-rink__skips {
     justify-content: center;

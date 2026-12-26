@@ -18,6 +18,9 @@
     flex-wrap: nowrap;
     min-height: 121px;
     padding: 6px var(--pad) 4px;
+    /* The slanted lower edge is cut a pixel inside the overlap; uncut,
+       Chromium leaves a see-through hairline along it. */
+    clip-path: inset(0 0 1px);
     background: var(--film);
   }
   .hone-angles__slot .hone-angles__cam {
@@ -28,7 +31,11 @@
     width: calc((100% - 2 * var(--between)) / 3);
     max-width: 136px;
     display: grid;
+    align-content: start;
     gap: 7px;
+    padding: 0;
+    border: 0;
+    background: none;
     text-align: left;
     font: 750 0.9375rem / 1.1 var(--heading);
     font-stretch: 84%;
@@ -80,7 +87,7 @@
     right: 0;
     bottom: calc(1.1em + 7px);
     height: 5px;
-    background: var(--accent);
+    background: var(--hone);
     transform: scaleX(0);
     transform-origin: 0 50%;
     transition: transform 200ms var(--spring-settle);
@@ -98,10 +105,10 @@
   .hone-angles[data-sheet] > .hone-angles__angle {
     width: calc((100% - var(--between)) / 2);
     max-width: none;
-    color: inherit;
+    color: var(--dim);
   }
-  .hone-angles[data-sheet] > .hone-angles__angle::after {
-    background: currentColor;
+  .hone-angles[data-sheet] > .hone-angles__angle[aria-pressed="true"] {
+    color: var(--ink);
   }
   .hone-angles[data-sheet] small {
     color: inherit;

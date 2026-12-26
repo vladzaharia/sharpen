@@ -558,11 +558,7 @@ function RoutePanel({
     return (
       <>
         {name}
-        <p className="hone-room__meta">
-          {rows.length
-            ? "No rink positions for this view."
-            : "No sightings in this window."}
-        </p>
+        <Bare say={<p>No positions for #{printNumber(shirt)}</p>} />
         {shifts}
         {into(rest, slots.rest)}
       </>
@@ -779,6 +775,21 @@ export function Missed({ what, retry }: { what: string; retry(): void }) {
   );
 }
 
+/** An empty rink with the one fact about it written on the ice. */
+function Bare({ say, children }: { say: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="hone-rink__bare">
+      <div className="hone-rink__sheet">
+        <svg viewBox="0 0 200 85" aria-hidden="true">
+          <Ice />
+        </svg>
+        {say}
+      </div>
+      {children}
+    </div>
+  );
+}
+
 export function IceMap({
   paths,
   findPuck,
@@ -878,42 +889,56 @@ export function IceMap({
       )}
     </div>
   );
-  /** Nothing to draw yet: the ice, what is so, and the way on. */
-  const bare = () => (
-    <div className="hone-rink__bare">
-      <svg viewBox="0 0 200 85" aria-hidden="true">
-        <Ice />
-      </svg>
-      {missed ? (
-        <Missed what="Jerseys" retry={missed} />
-      ) : loading ? (
-        <InFlight>Loading jerseys</InFlight>
-      ) : !options.length ? (
-        <p>No jersey colors in view</p>
-      ) : (
-        hint !== undefined && !matches.length && <p>No positions for #{hint}</p>
-      )}
-      <div className="hone-rink__skips">
-        {matches.length > 0 && matches.length <= 3 && (
-          <fieldset aria-label="Matching jerseys">
-            {matches.map((key) => (
-              <Button key={key} variant="secondary" onClick={() => choose(key)}>
-                {printLabel(key)}
-              </Button>
-            ))}
-          </fieldset>
+  /** Nothing to draw yet: the ice, what is so on it, and the way on. */
+  const bare = () => {
+    const none = !catalog.size;
+    return (
+      <Bare
+        say={
+          missed ? null : loading ? (
+            <InFlight>Loading jerseys</InFlight>
+          ) : (
+            <p>
+              {none
+                ? "No positions yet"
+                : !options.length
+                  ? "No jersey colors in view"
+                  : hint !== undefined && !matches.length
+                    ? `No positions for #${hint}`
+                    : "No jersey picked"}
+            </p>
+          )
+        }
+      >
+        {missed && <Missed what="Jerseys" retry={missed} />}
+        {(loading || missed || !none) && (
+          <div className="hone-rink__skips">
+            {matches.length > 0 && matches.length <= 3 && (
+              <fieldset aria-label="Matching jerseys">
+                {matches.map((key) => (
+                  <Button
+                    key={key}
+                    variant="secondary"
+                    onClick={() => choose(key)}
+                  >
+                    {printLabel(key)}
+                  </Button>
+                ))}
+              </fieldset>
+            )}
+            <Button
+              variant="primary"
+              aria-haspopup="dialog"
+              disabled={!options.length}
+              onClick={() => setChoosing(true)}
+            >
+              {PICK_JERSEY}
+            </Button>
+          </div>
         )}
-        <Button
-          variant="primary"
-          aria-haspopup="dialog"
-          disabled={!options.length}
-          onClick={() => setChoosing(true)}
-        >
-          {PICK_JERSEY}
-        </Button>
-      </div>
-    </div>
-  );
+      </Bare>
+    );
+  };
   return (
     <section className="hone-rink" aria-label="Player view">
       {shirt !== undefined && points ? (
