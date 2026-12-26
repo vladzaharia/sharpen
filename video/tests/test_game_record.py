@@ -12,6 +12,7 @@ import unittest
 from collections.abc import Callable
 from contextlib import redirect_stderr
 from dataclasses import replace
+from math import inf
 from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
@@ -30,6 +31,7 @@ from test_record_make import _draw, _skater, _times
 from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
 from test_screen_clock import screened
+from vision import numbers
 from vision.media import VisionError, probe
 from vision.record import form as record_form
 from vision.record import make as record_make
@@ -226,6 +228,28 @@ class JobRecordTests(Offline):
         self.assertEqual(len(started), 1)
         self.assertGreater(started[0], 100)
         self.assertLessEqual(started[0], 121)
+
+    def test_the_reader_of_numbers_hears_when_the_recording_is_made(self) -> None:
+        # One minute of film. Before it is made the recording's own time is kept back.
+        first_made: Record = {"archiveFirst": True}
+        for own, before, after in ((first_made, 270 + 120, 270 + 60), ({}, 390, 390)):
+            told: list[tuple[float, bool]] = []
+
+            def until(end: float, *, steady: bool = False, told: Any = told) -> None:
+                if end != inf:
+                    told.append((began + 10_000 - end, steady))
+
+            with (
+                self.subTest(**own),
+                patch.object(numbers, "finish_by", until),
+                self.service() as api,
+            ):
+                began = monotonic()
+                self.reviewed(api, windowSeconds=10_000, **own)
+            (first, slowed), (second, steady) = told
+            self.assertEqual((slowed, steady), (False, True))
+            self.assertAlmostEqual(first, before, delta=30)
+            self.assertAlmostEqual(second, after, delta=30)
 
     def test_near_the_limit_the_record_leaves_the_review_its_pair(self) -> None:
         # 150 s for delivery: the first window has 50 s over a pair, the second none.

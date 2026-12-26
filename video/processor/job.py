@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing, suppress
 from functools import partial
 from pathlib import Path
@@ -49,6 +49,8 @@ _DELIVERY = 150
 # What a record made before the review leaves it: one pair, and room for the
 # stage the record may still be in when its time is up.
 _AFTER_RECORD = STRONG_SECONDS + 10
+# For each minute of film, what the plays are given after the search.
+_AFTER_SEARCH = 60
 
 
 def _review_until(
@@ -116,6 +118,21 @@ def _record(
         archive.reads,
         until,
     )
+
+
+def _numbers_until(job: Record, archive: OwnArchive, deadline: float) -> float:
+    """The search of the film comes first: reading numbers gives way to it."""
+    if archive.index:
+        # The recording is made. What comes after the search still needs its time.
+        until = deadline - _DELIVERY - job["footageMinutes"] * _AFTER_SEARCH
+    else:
+        until = _review_until(job, deadline, archive, job["maxClips"])
+    return until - game_record.SECONDS
+
+
+def _recorded(job: Record, archive: OwnArchive, deadline: float, _: Future[None]) -> None:
+    # Beside the recording the search runs at a fraction of its pace. It is judged from here.
+    numbers.finish_by(_numbers_until(job, archive, deadline), steady=True)
 
 
 def _candidates(
@@ -191,6 +208,8 @@ def _candidates(
     # Leaving waits for the recording, so it also survives a failed search.
     with ThreadPoolExecutor(max_workers=1) as beside:
         master = beside.submit(archive.prepare, films, job, gate, usage.downloads, deadline)
+        if deadline is not None:
+            master.add_done_callback(partial(_recorded, job, archive, deadline))
         if "screenWindows" in job:
             screening = Screening(work, job, usage, options.get("providerStart"), until)
             with closing(screening.frames):
@@ -229,9 +248,7 @@ def _run(
     pano: set[int] = set()
     observations: list[Observation] = []
     if deadline is not None:
-        # The search of the film comes first: reading numbers gives way to it.
-        until = _review_until(job, deadline, archive, job["maxClips"])
-        numbers.finish_by(until - game_record.SECONDS)
+        numbers.finish_by(_numbers_until(job, archive, deadline))
     report, candidates, receipt = _candidates(
         job, scope, raw, work, usage, gate, inputs, pano, observations, archive, deadline
     )

@@ -48,6 +48,8 @@ CALL = 60.0
 _MEASURED = 10.0
 # When the search of this job must have ended, on the monotonic clock.
 _until = math.inf
+# Nothing else is made beside the search: its pace holds for the rest of the film.
+_steady = False
 
 Said = tuple[int, float]  # Number, and the chance that it is right.
 Tell = Callable[[Box, Said | None], None]
@@ -76,7 +78,9 @@ class Numbers:
         self.stopped = False  # Past the time for reading: no more numbers are read.
         self.at = 0.0  # Film seconds of the look that is asked about.
         self.upto = math.inf  # The first film second that was left unread.
-        self._began: tuple[float, float] | None = None
+        # Where the pace is measured from: the time, the film second, and what reading
+        # had taken by then.
+        self._began: tuple[float, float, float] | None = None
 
     def ask(self, picture: Image, boxes: Sequence[Box], others: Iterable[Box], tell: Tell) -> None:
         """Say what is in the clear boxes of one look, now or when eight crops wait.
@@ -131,18 +135,24 @@ class Numbers:
 
     def searched(self, done: float, film: float) -> None:
         """How much of the job's film is looked at. Reading never costs the search its end:
-        at the present pace past its deadline, no more is read.
+        once the rest of the film alone, without reading, takes all the time that is left,
+        no more is read.
         """
         if self.failed or self.stopped or _until == math.inf:
             return
         now = time.monotonic()
-        if self._began is None:
-            self._began = now, done
-        start, first = self._began
+        if not _steady:
+            self._began = None
+        elif self._began is None:
+            self._began = now, done, self._spent
         if now < _until:
+            if self._began is None:
+                return
+            start, first, spent = self._began
             if done - first < _MEASURED:
                 return
-            if now + (film - done) * (now - start) / (done - first) <= _until:
+            alone = now - start - (self._spent - spent)
+            if now + (film - done) * alone / (done - first) <= _until:
                 return
         self._stop()
 
@@ -356,9 +366,10 @@ def forget() -> None:
     _open.cache_clear()
 
 
-def finish_by(until: float) -> None:
-    global _until
-    _until = until
+def finish_by(until: float, *, steady: bool = False) -> None:
+    """When the search must have ended. `steady` once nothing is made beside it."""
+    global _until, _steady
+    _until, _steady = until, steady
 
 
 def reader() -> Numbers | None:

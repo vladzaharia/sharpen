@@ -267,33 +267,67 @@ class NumberTests(unittest.TestCase):
             reader.ask(PICTURE.copy(), some, some, lambda *_: None)
         self.assertEqual((reader.failed, reader.read_upto()), (True, 5.0))
 
+    def reads(
+        self, film: float, look: float, crops: float, slow: float = 0, begin: bool = True
+    ) -> numbers.Numbers:
+        """A film's search on a given clock, five looks a second. The recording is made
+        beside its first `slow` seconds, where all takes three times as long.
+        """
+        clock = [0.0]
+        beside = [slow > 0]
+
+        def spend(seconds: float) -> None:
+            clock[0] += seconds * (3 if beside[0] else 1)
+
+        def forward() -> NDArray[np.float32]:
+            spend(crops)
+            return np.tile(chance(37, 0.99), (8, 1))
+
+        second = Mock()
+        second.forward.side_effect = forward
+        first = Mock()
+        first.forward.return_value = np.tile(chance(37, 0.99), (8, 1))
+        reader = numbers.Numbers(first, second)
+        with patch.object(numbers, "time", Mock(monotonic=lambda: clock[0])):
+            for i in range(int(film * 5)):
+                if beside[0] and i / 5 >= slow and begin:
+                    beside[0] = False
+                    numbers.finish_by(1000, steady=True)
+                spend(look)
+                reader.at = i / 5
+                reader.look(PICTURE.copy(), [BOX], [BOX])
+                reader.searched(i / 5, film)
+        self.took = clock[0]
+        return reader
+
     def test_reading_never_costs_the_search_its_end(self) -> None:
-        def read(seconds: float) -> numbers.Numbers:
-            clock = [0.0]
+        self.addCleanup(numbers.finish_by, numbers.math.inf)
+        numbers.finish_by(1000, steady=True)
+        quick = self.reads(film=600, look=0.2, crops=0.1)
+        self.assertEqual((quick.stopped, quick.read_upto()), (False, None))
+        # The search alone takes 900 of 1000 seconds: numbers are read for what is left.
+        numbers.finish_by(1000, steady=True)
+        slow = self.reads(film=600, look=0.3, crops=0.1)
+        self.assertTrue(slow.stopped)
+        self.assertAlmostEqual(slow.read_upto() or 0, 200, delta=2)
+        self.assertLess(self.took, 1001)
+        # The search alone is too long already.
+        numbers.finish_by(1000, steady=True)
+        self.assertAlmostEqual(self.reads(600, 0.5, 0.1).read_upto() or 0, 10.2)
 
-            def forward() -> NDArray[np.float32]:
-                clock[0] += seconds
-                return np.tile(chance(37, 0.99), (8, 1))
-
-            second = Mock()
-            second.forward.side_effect = forward
-            first = Mock()
-            first.forward.return_value = np.tile(chance(37, 0.99), (8, 1))
-            reader = numbers.Numbers(first, second)
-            with patch.object(numbers, "time", Mock(monotonic=lambda: clock[0])):
-                for i in range(300):
-                    reader.at = i / 5
-                    reader.look(PICTURE.copy(), [BOX], [BOX])
-                    reader.searched(i / 5, 600)
-            return reader
-
+    def test_the_time_beside_the_recording_says_nothing_of_the_rest(self) -> None:
         self.addCleanup(numbers.finish_by, numbers.math.inf)
         numbers.finish_by(1000)
-        quick = read(0.01)
-        self.assertEqual((quick.stopped, quick.read_upto()), (False, None))
-        slow = read(5)
-        self.assertTrue(slow.stopped)
-        self.assertAlmostEqual(slow.read_upto() or 0, 10.2)
+        kept = self.reads(film=600, look=0.2, crops=0.05, slow=60)
+        self.assertEqual((kept.stopped, kept.read_upto()), (False, None))
+        # After it a search that is too slow still counts, from its own seconds.
+        numbers.finish_by(1000)
+        late = self.reads(film=600, look=0.5, crops=0.05, slow=60)
+        self.assertAlmostEqual(late.read_upto() or 0, 70, delta=0.5)
+        # And a recording that never ends does not hold the reader past the end.
+        numbers.finish_by(300)
+        held = self.reads(film=600, look=0.2, crops=0.05, slow=60, begin=False)
+        self.assertAlmostEqual(held.read_upto() or 0, 80, delta=0.5)
 
     def test_a_rested_skater_is_still_read_for_the_review(self) -> None:
         both = numbers.Numbers(net(chance(37, 0.999)), net(chance(37, 0.999)))
