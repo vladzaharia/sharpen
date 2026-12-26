@@ -63,3 +63,16 @@ export const calledOffKey = (status: string) =>
     : status === "cancelled"
       ? ("cancelled" as const)
       : null;
+
+/** The kinds of game that can be added, in the order every app offers them. */
+export const GAME_KINDS = [
+  { value: "game", label: "Game" },
+  { value: "scrimmage", label: "Scrimmage" },
+  { value: "practice", label: "Practice" },
+] as const;
+
+/** The day a new game or event starts on when none was picked: the coming Saturday. */
+export const comingDay = (today: string) => {
+  const from = Temporal.PlainDate.from(today);
+  return from.add({ days: (6 - from.dayOfWeek + 7) % 7 || 7 }).toString();
+};

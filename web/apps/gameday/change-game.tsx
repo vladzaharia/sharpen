@@ -13,14 +13,13 @@ import {
 } from "../../../src/team/limits";
 import { useRinkDay } from "../../session-clock";
 import { Task } from "../../shell/side";
-import { dayLabel, fieldZone } from "../../team/format";
+import { dayLabel, fieldZone, GAME_KINDS } from "../../team/format";
 import { CancelIt } from "./change-event";
 import { type CalendarRead, readFailure } from "./data";
 import { editFields, type GameDraft, twiceOf } from "./entry-model";
 import {
   EntrySheet,
   FoldSlab,
-  GAME_KINDS,
   KindSlab,
   MinutesField,
   Pair,

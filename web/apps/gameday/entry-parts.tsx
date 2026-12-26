@@ -68,12 +68,6 @@ export function EntrySheet({
   );
 }
 
-export const GAME_KINDS = [
-  { value: "game", label: "Game" },
-  { value: "scrimmage", label: "Scrimmage" },
-  { value: "practice", label: "Practice" },
-] as const;
-
 export function KindSlab<K extends string>({
   label,
   options,

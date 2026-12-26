@@ -12,7 +12,7 @@ import {
 import { SYNC_NOW } from "../../../src/copy";
 import { OPPONENT_MAX, RINK_MAX } from "../../../src/team/limits";
 import { clubCrest } from "../../brand";
-import { clock, fieldZone } from "../../team/format";
+import { clock, fieldZone, GAME_KINDS } from "../../team/format";
 import { useAddGame } from "./add-game";
 import { readFailure } from "./data";
 import { EventName, EventRest } from "./entry-event";
@@ -20,7 +20,6 @@ import { addFields, gameNear, startOf, twiceOf } from "./entry-model";
 import {
   EntrySheet,
   FoldSlab,
-  GAME_KINDS,
   KindSlab,
   MinutesField,
   Pair,

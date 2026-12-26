@@ -5,7 +5,7 @@ import { dayOfDate, today } from "../../src/core/game-clock";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../../src/team/limits";
 import { Crest, clubCrest } from "../brand";
 import { Button, Field, Form, Notice, SelectField } from "../ui";
-import { fieldZone, foldChoices, wall } from "./format";
+import { comingDay, fieldZone, foldChoices, GAME_KINDS, wall } from "./format";
 import "./game-form.css";
 
 /** The add and edit forms of a game, shared by the dashboard and Game Day; each caller owns the container, the write and the toast. */
@@ -20,12 +20,6 @@ export type GameFormTeam = {
   logo: string | null;
   color?: string;
 };
-
-const KINDS = [
-  { value: "scrimmage", label: "Scrimmage" },
-  { value: "practice", label: "Practice" },
-  { value: "game", label: "Game" },
-];
 
 function TeamName({ team }: { team: GameFormTeam }) {
   return (
@@ -47,7 +41,7 @@ function GameType({
     <Segmented
       label="Game type"
       hideLabel
-      options={KINDS}
+      options={GAME_KINDS}
       value={kind}
       onValueChange={onChange}
     />
@@ -199,7 +193,11 @@ function GameFields({
         />
       </Field>
       {dress && (
-        <Field label="Dressed before start (min)" className="field--wide">
+        <Field
+          label="Dressed before start"
+          suffix="min"
+          className="field--wide"
+        >
           <input
             type="number"
             inputMode="numeric"
@@ -255,7 +253,10 @@ export function AddGameForm({
   const [kind, setKind] = useState("game");
   const [opponentTeam, setOpponentTeam] = useState("");
   const [opponent, setOpponent] = useState("");
-  const schedule = useSchedule(error, { date: initialDate ?? "", time: "" });
+  const schedule = useSchedule(error, {
+    date: initialDate ?? comingDay(today(timeZone).toString()),
+    time: "",
+  });
   const force = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (schedule.nearby === team)
@@ -420,7 +421,7 @@ const COMPARED: [keyof Draft, string, ((value: string) => string)?][] = [
   [
     "kind",
     "Game type",
-    (value) => KINDS.find((item) => item.value === value)?.label ?? value,
+    (value) => GAME_KINDS.find((item) => item.value === value)?.label ?? value,
   ],
   ["opponent", "Opponent"],
   ["date", "Date", (value) => dayOfDate(value, today())],
