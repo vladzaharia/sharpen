@@ -473,7 +473,8 @@ const captainPanels = () =>
           data: { custom_id: customId },
         }),
       );
-      return guideMessage(response.data as Message, at, names);
+      const { data } = response as { data: Message };
+      return guideMessage(data, at, names);
     };
     const panels = {
       managePanel: await press(`tm:game:${game.id}:manage`),
