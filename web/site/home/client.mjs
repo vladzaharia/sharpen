@@ -134,7 +134,7 @@ let day = 6;
 let playing = false;
 const days = $("#days");
 /** "Thu Dec 31", as the page came with it. */
-const DAYS = $("[data-day]", days).map(
+const DAYS = $$("[data-day]", days).map(
   (button) => button.getAttribute("aria-label").split(". ")[0],
 );
 const post = $("#card");
@@ -906,6 +906,34 @@ light(
   lit,
 );
 new ResizeObserver(lit).observe(chapters);
+
+/* ---------- parts side by side, on a phone ---------- */
+for (const run of $$(".run")) {
+  const row = $(".run__row", run);
+  const tabs = $$(".run__tabs a", run);
+  const follow = () => {
+    const at = row.scrollLeft / (row.clientWidth || 1);
+    run.style.setProperty("--at", at.toFixed(3));
+    tabs.forEach((tab, i) => {
+      if (i === Math.round(at)) tab.setAttribute("aria-current", "true");
+      else tab.removeAttribute("aria-current");
+    });
+  };
+  row.addEventListener("scroll", follow, { passive: true });
+  follow();
+  // The address stays, so what stands above goes on playing.
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+      event.preventDefault();
+      feel("tick");
+      row.scrollTo({
+        left: i * row.clientWidth,
+        behavior: still() ? "instant" : "smooth",
+      });
+    });
+  });
+}
 
 /* ---------- leaving, and coming back ---------- */
 // Discord asks which server and shows the permissions; the link goes there by

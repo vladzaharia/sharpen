@@ -151,7 +151,8 @@ const eye = new IntersectionObserver(
       } else if (e.isIntersecting && s.state === "held" && s.away) s.go();
     }
   },
-  { rootMargin: "-22% 0px -22% 0px" },
+  // From the sides too: the parts of a row wait until they are swiped to.
+  { rootMargin: "-22% -20%" },
 );
 
 export const scene = (name, how) => {

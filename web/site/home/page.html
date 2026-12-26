@@ -54,6 +54,9 @@
       <div><h2>Joining a team?</h2><p>Register in Discord with <b>/profile</b>, or in Stride.</p><a class="btn" href="/apps/player">Join in Stride</a></div>
       <div><h2>Adding Sharpen?</h2><p>You need Manage Server or Administrator in Discord.</p><span class="btns"><button class="btn demo" type="button" data-send><s-icon name="share-2"/>Send to your server’s manager</button><a class="btn" href="#start">See setup</a></span></div>
     </div>
+    <div class="run">
+    <nav class="run__tabs" aria-label="Discord" style="--tabs-n:2"><i class="run__lit" aria-hidden="true"></i><a href="#week" aria-current="true"><span>Game week</span></a><a href="#phone"><span>Reminders</span></a></nav>
+    <div class="run__row">
     <section class="open week" id="week" data-chapter="week" data-scene="week" aria-labelledby="week-h">
       <div class="week__say">
         <h2 class="big" id="week-h" style="--wide:24.67;--cap:25"><span>Game week</span></h2>
@@ -103,6 +106,12 @@
         <a class="goes" href="/docs/admin/messages#quiet-hours">Set quiet hours</a>
       </section>
     </div>
+    </div>
+    </div>
+
+    <div class="run" data-app="stride">
+    <nav class="run__tabs" aria-label="Stride" style="--tabs-n:3"><i class="run__lit" aria-hidden="true"></i><a href="#stride" aria-current="true"><span>Stride</span></a><a href="#locker"><span>Which room</span></a><a href="#team-week"><span>Team week</span></a></nav>
+    <div class="run__row">
     <section class="slice h-app" id="stride" data-app="stride" data-paint="accent" data-chapter="stride" aria-labelledby="stride-h"><i class="h-old" id="mobile-apps"></i>
       <div class="h-app__say">
         <h2 class="big" id="stride-h" style="--wide:48.31;--cap:30"><span>Stride</span></h2>
@@ -142,6 +151,8 @@
       </div>
       <p class="h-goes"><a class="goes" href="/docs/player/app#find-ice">Find ice</a><a class="goes" href="/docs/player/team#duties">Choose duties</a><a class="goes" href="/docs/player/app#calendar">Open Calendar</a></p>
     </section>
+    </div>
+    </div>
 
     <section class="slice h-moved" id="board" data-paint="warning" data-chapter="stride" data-scene="board" aria-labelledby="board-h">
       <div class="h-moved__say">
@@ -155,6 +166,9 @@
         <p class="h-moved__off"><s-crest team="fog-hawks"/><b>Fog Hawks</b><span class="h-moved__stamp">Cancelled</span></p>
       </div><div class="moves" role="group" aria-label="The change"><button type="button" class="moves__hold" aria-label="Play the change" hidden><s-icon name="play"/></button><button type="button" class="moves__again" aria-label="Replay the change"><s-icon name="rotate-ccw"/></button></div></div>
     </section>
+    <div class="run" data-app="rally">
+    <nav class="run__tabs" aria-label="Rally" style="--tabs-n:4"><i class="run__lit" aria-hidden="true"></i><a href="#rally" aria-current="true"><span>Rally</span></a><a href="#positions"><span>Positions</span></a><a href="#lineup"><span>Lines</span></a><a href="#goalie"><span>Goalie</span></a></nav>
+    <div class="run__row">
     <section class="slice h-app h-app--flip" id="rally" data-app="rally" data-paint="accent" data-chapter="rally" aria-labelledby="rally-h">
       <div class="h-app__say">
         <h2 class="big has-tail" id="rally-h" style="--wide:57.6;--cap:30"><span>Rally</span></h2>
@@ -203,6 +217,8 @@
       </div>
       <div class="h-pic h-pic--net" data-moves><div class="h-out__net" id="net" role="img" aria-label="The Ice Owls’ net is empty" data-beat="0"><div class="cage"><svg aria-hidden="true"><defs><pattern id="h-mesh" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="skewY(-5)"><path d="M0 0H26M0 0V26" stroke="#8b979f" stroke-width="1.8" opacity=".55"></path></pattern></defs><path fill="url(#h-mesh)" d="M7.36 46.317 452.64 7.36V834H7.36Z"></path><path fill="none" stroke="#e5303f" stroke-linejoin="round" d="M7.36 848.72V46.317L452.64 7.36V848.72" stroke-width="14.72"></path></svg></div><span class="h-net__open">G</span><span class="h-net__dee"><s-sweater team="ice-owls" kit="dark" n="33" name="Goldberg" label="Ice Owls, dark sweater, Goldberg, number 33"/></span><span class="h-net__remy"><s-sweater team="ice-owls" kit="dark" n="6" name="Gaffney" label="Ice Owls, dark sweater, Gaffney, number 6"/><b>Gaffney</b></span></div><div class="moves" role="group" aria-label="The goalie alert"><button type="button" class="moves__hold" aria-label="Play the goalie alert" hidden><s-icon name="play"/></button><button type="button" class="moves__again" aria-label="Replay the goalie alert"><s-icon name="rotate-ccw"/></button></div></div>
     </section>
+    </div>
+    </div>
 
     <section class="slice faceoff" id="faceoff" data-paint="snow" data-chapter="rally" data-scene="faceoff" aria-labelledby="faceoff-h">
       <div class="h-pic h-pic--rink" data-moves><div class="h-rink" id="faceoff-ice" role="img" aria-label="Hollander wins the draw back to Dolo, who finds Shoresy on the right"><div class="h-rink__sheet"><s-ice view="full" tone="day" style="--s-w: 200; --s-h: 85;"/><span class="h-rink__man" data-team="northshore" style="left: 86.5%; top: 38.8235%;"><s-sweater team="northshore" kit="light" n="16" label="Northshore, light sweater, number 16"/></span><span class="h-rink__man" data-team="northshore" style="left: 72.5%; top: 55.2941%;"><s-sweater team="northshore" kit="light" n="81" label="Northshore, light sweater, number 81"/></span><span class="h-rink__man" data-team="northshore" style="left: 74%; top: 30.5882%;"><s-sweater team="northshore" kit="light" n="11" label="Northshore, light sweater, number 11"/></span><span class="h-rink__man" data-team="northshore" style="left: 69.5%; top: 70.5882%;"><s-sweater team="northshore" kit="light" n="21" label="Northshore, light sweater, number 21"/></span><span class="h-rink__man" data-team="northshore" style="left: 92.5%; top: 53.5294%;"><s-sweater team="northshore" kit="light" n="30" label="Northshore, light sweater, number 30"/></span><span class="h-rink__man" data-team="northshore" style="left: 86.5%; top: 67.0588%;"><s-sweater team="northshore" kit="light" n="5" label="Northshore, light sweater, number 5"/></span><span class="h-rink__man" data-team="ice-owls" style="left: 61%; top: 68.2353%;"><s-sweater team="ice-owls" kit="dark" n="14" label="Ice Owls, dark sweater, number 14"/></span><span class="h-rink__man" data-team="ice-owls" style="left: 59%; top: 37.6471%;"><s-sweater team="ice-owls" kit="dark" n="3" label="Ice Owls, dark sweater, number 3"/></span><span class="h-rink__man" data-team="ice-owls" style="left: 84.5%; top: 24.7059%;"><s-sweater team="ice-owls" kit="dark" n="7" label="Ice Owls, dark sweater, number 7"/></span><span class="h-rink__man" data-team="ice-owls" style="left: 78.5%; top: 74.1176%;"><s-sweater team="ice-owls" kit="dark" n="69" label="Ice Owls, dark sweater, number 69"/></span><span class="h-rink__man" data-team="ice-owls" style="left: 80%; top: 47.0588%;"><s-sweater team="ice-owls" kit="dark" n="24" label="Ice Owls, dark sweater, number 24"/></span><span class="h-rink__man" data-team="ice-owls" style="left: 16.5%; top: 50%;"><s-sweater team="ice-owls" kit="dark" n="6" label="Ice Owls, dark sweater, number 6"/></span><i class="h-rink__puck" style="left: 80.5%; top: 76.4706%; opacity: 1;"></i></div></div><div class="moves" role="group" aria-label="Puck drop"><button type="button" class="moves__hold" aria-label="Play puck drop" hidden><s-icon name="play"/></button><button type="button" class="moves__again" aria-label="Replay puck drop"><s-icon name="rotate-ccw"/></button></div></div>
@@ -213,6 +229,9 @@
       </div>
     </section>
     <div class="zam h-pic" data-scene="zam" id="zam" style="--go: 0.7;"><i class="zam__wet"></i><span class="zam__ride"><s-glyph name="resurfacer"/></span><div class="moves" role="group" aria-label="The resurfacer"><button type="button" class="moves__hold" aria-label="Play the resurfacer" hidden><s-icon name="play"/></button><button type="button" class="moves__again" aria-label="Replay the resurfacer"><s-icon name="rotate-ccw"/></button></div></div>
+    <div class="run" data-app="grind">
+    <nav class="run__tabs" aria-label="Grind" style="--tabs-n:2"><i class="run__lit" aria-hidden="true"></i><a href="#grind" aria-current="true"><span>Grind</span></a><a href="#sharpener"><span>Rings</span></a></nav>
+    <div class="run__row">
     <section class="slice h-app" id="grind" data-app="grind" data-paint="accent" data-chapter="grind" aria-labelledby="grind-h"><i class="h-old" id="sharpening"></i>
       <div class="h-app__say">
         <h2 class="big" id="grind-h" style="--wide:53.36;--cap:30"><span>Grind</span></h2>
@@ -240,6 +259,9 @@
         <a class="goes" href="/docs/sharpeners#rings-and-cycles">Check ring life</a>
       </div>
     </section>
+    </div>
+    </div>
+
     <section class="slice h-app h-app--wide" id="front-office" data-app="office" data-paint="accent" data-chapter="front-office" aria-labelledby="office-h"><i class="h-old" id="web"></i>
       <div class="h-app__say">
         <h2 class="big" id="office-h" style="--wide:24.64;--cap:25"><span>Front Office</span></h2>
@@ -259,7 +281,7 @@
       <div class="asks__list" id="asks">
         <details><summary>Is Sharpen free?</summary><div><p>Yes, for clubs and for players. Rinks and leagues still charge for theirs.</p><a class="goes" href="/terms">Terms</a></div></details>
         <details><summary>Do players have to install an app?</summary><div><p>No. In Discord they can answer games, update their profile, change reminders and reserve a sharpening. For Stride they sign in with the same Discord account.</p><a class="goes" href="/docs/player#join-a-team">Register and join a team</a></div></details>
-        <details><summary>Can I add the apps to my phone?</summary><div><p>Stride and Rally come through TestFlight, APK or F-Droid. Stride, Rally and Grind also open in the browser, where you can choose Add to Home Screen. Front Office stays in the browser.</p><a class="goes" href="/docs/start/apps">The apps</a></div></details>
+        <details><summary>Can I add the apps to my phone?</summary><div><p>Stride and Rally have an app for iPhone and one for Android. Stride, Rally and Grind also open in the browser, where you can choose Add to Home Screen. Front Office stays in the browser.</p><a class="goes" href="/docs/start/apps">The apps</a></div></details>
         <details><summary>What if I play for more than one club?</summary><div><p>Press your number to change clubs. Each one keeps its own roles, teams and jersey numbers, so your apps can differ from club to club.</p><a class="goes" href="/docs/start/roles">Who does what</a></div></details>
         <details><summary>Can a teammate play without Discord?</summary><div><p>Yes. A manager adds them to the roster, and a Captain or Alternate answers for them and puts them in the lineup. Tell them about late changes yourself.</p><a class="goes" href="/docs/captain/discord#answer-for-a-player">Answer for a teammate</a></div></details>
         <details><summary>What does a guest sub see?</summary><div><p>The game, the headcount and the result. Team news, gatherings and the roster stay with the team.</p><a class="goes" href="/docs/player/team#sub">Answer a sub request</a></div></details>

@@ -3075,6 +3075,23 @@ html:has(.site) {
 .gets {
   margin-top: 16px;
 }
+.gets .download-links {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.gets .download-links > a {
+  grid-column: auto;
+  gap: 8px;
+  padding-inline: clamp(8px, 3cqi, 14px);
+}
+@container main (max-width: 22.49rem) {
+  .gets .download-links > a {
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 4px;
+    text-align: center;
+    overflow-wrap: normal;
+  }
+}
 .shots {
   min-width: 0;
 }
@@ -5186,6 +5203,131 @@ html:has(.site) {
 @media (max-width: 389px) {
   .days {
     margin-inline: -12px;
+  }
+}
+
+/* Parts of one app: below each other on a wide window, side by side on a phone. */
+.run,
+.run__row {
+  display: contents;
+}
+.run__tabs {
+  display: none;
+}
+@media (max-width: 767px) {
+  .run {
+    --rise: calc(100cqi * var(--tan));
+    --tabs: 48px;
+    --at: 0;
+    position: relative;
+    display: block;
+    margin-top: calc(var(--gap) - var(--rise));
+    padding-top: var(--rise);
+  }
+  .ways {
+    padding-bottom: 28px;
+  }
+  .ways + .run {
+    margin-top: 0;
+  }
+  .run__tabs {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    background: var(--raised);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    overflow: clip;
+  }
+  .run__tabs a {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: var(--tabs);
+    color: var(--snow);
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 78%;
+    word-spacing: 0.06em;
+    white-space: nowrap;
+    text-decoration: none;
+    outline-offset: -5px;
+    transition: color 120ms;
+  }
+  .run__tabs a[aria-current] {
+    color: #000;
+    --focus: #000;
+  }
+  .run__lit {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: calc(100% / var(--tabs-n));
+    translate: calc(var(--at) * 100%) 0;
+  }
+  .run__lit::before {
+    content: "";
+    position: absolute;
+    inset: 0 -4px;
+    background: var(--accent);
+    transform: skewX(var(--slant));
+  }
+  .run__row {
+    display: flex;
+    margin-top: calc(var(--gap) - var(--rise));
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .run__row::-webkit-scrollbar {
+    display: none;
+  }
+  .run__row > * {
+    flex: 0 0 100%;
+    box-sizing: border-box;
+    align-content: start;
+    margin-top: 0;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  .run__row section {
+    scroll-margin-top: var(--tabs);
+  }
+  .run__row > .open {
+    padding-top: calc(var(--rise) + 20px);
+  }
+  /* The pictures leave the parts beside them little to fill. */
+  .run__row .h-shot {
+    width: 58cqi;
+  }
+  .run__row :is(.h-where__ice, .h-lines__ice) {
+    margin-inline: calc(8px - var(--side));
+  }
+  .run__row > .h-pair {
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+  }
+  .run__row .half {
+    align-content: center;
+  }
+  /* What is short lets its picture stand on the lower edge. */
+  .run__row > :is(.locker, .h-where, .h-lines) {
+    align-content: space-between;
+  }
+  .run__row > .h-ring {
+    grid-template-rows: 1fr auto;
+    align-content: stretch;
+  }
+  .run__row .h-ring__ring {
+    align-self: center;
+  }
+  .run__row > .h-out {
+    grid-template-rows: auto 1fr;
+    align-content: stretch;
+  }
+  .h-pair > :first-child {
+    margin-top: 0;
   }
 }
 
