@@ -167,6 +167,21 @@
     .ui-stack__inside {
     padding-block-start: calc(var(--rise) * 0.45);
   }
+  /* The address and the maps stand on the paint of the place, whatever its
+     colour. */
+  .rinks-guide__blocks .rinks-panels__rows small {
+    color: inherit;
+  }
+  .rinks-guide__blocks .rinks-panels__maps > a {
+    display: grid;
+    place-items: center;
+    min-block-size: 48px;
+    border-radius: var(--radius);
+    border: 2px solid currentcolor;
+    color: inherit;
+    font-weight: 700;
+    text-decoration: none;
+  }
   .rinks-guide[data-full] .rinks-guide__blocks {
     display: none;
   }
