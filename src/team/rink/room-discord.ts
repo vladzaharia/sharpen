@@ -11,7 +11,6 @@ import { runMutation } from "../../core/ledger";
 import { rowsOfFour, ticket } from "../../discord/parts";
 import { escapeMarkdown } from "../../discord-layout";
 import { privateMessage, privateReply } from "../../discord-ui";
-import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
 import { isSnowflake } from "../../protocol";
 import { sha256Hex } from "../../sha256";
@@ -72,9 +71,8 @@ function panel(s: View, outcome?: string) {
   const button = (id: string, label: string) =>
     new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(2).toJSON();
   const reply = ticket({
-    say: gameName(game),
+    say: `${gameName(game)}, ${dayAndTime(game.starts_at, s.now, game.time_zone)}`,
     facts: [
-      `${textEmoji("game")} Game ${dayAndTime(game.starts_at, s.now, game.time_zone)}`,
       privatePlaceLine(game, room),
       gameKitLine(game),
       outcome ? escapeMarkdown(outcome) : "",
@@ -86,8 +84,8 @@ function panel(s: View, outcome?: string) {
           ...roomButtons(game, room, guild, dm),
           button(s.control("room-refresh"), "Refresh"),
           dm
-            ? button(`tm:dm:${guild}:-:my-games`, "My games")
-            : button(`tm:me:${game.team_id}:team`, "Back to team"),
+            ? button(`tm:dm:${guild}:-:my-games`, "Next")
+            : button("tm:me:-:next", "Next"),
         ],
       },
     ]),
@@ -119,7 +117,7 @@ function compose(s: View) {
       .addLabelComponents(
         new LabelBuilder()
           .setLabel("Room number or name")
-          .setDescription("Everyone who can read the team's channel sees it")
+          .setDescription("Everyone who can read the team channel sees it")
           .setTextInputComponent(input),
       )
       .toJSON(),

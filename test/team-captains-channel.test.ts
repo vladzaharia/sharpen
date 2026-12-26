@@ -445,7 +445,7 @@ describe("moving the thread", () => {
     // The old thread is told, with a link to the new one, and is not archived.
     const moved = sent(thread1);
     expect(moved).toHaveLength(1);
-    expect(moved[0]).toContain("Alerts moved");
+    expect(moved[0]).toContain("Captains' messages are in");
     expect(moved[0]).toContain(
       `https://discord.com/channels/${guildId}/${thread2}`,
     );
@@ -471,7 +471,7 @@ describe("moving the thread", () => {
     expect(world.threads.get(thread3)?.parent).toBe(captainsB);
     expect(await members()).toEqual([kim, raj]);
     expect(
-      sent(thread2).filter((m) => m.includes("Alerts moved")),
+      sent(thread2).filter((m) => m.includes("Captains' messages are in")),
     ).toHaveLength(1);
     expect(sent(thread3).filter((m) => m.includes("Late out"))).toHaveLength(1);
   });
@@ -487,7 +487,7 @@ describe("moving the thread", () => {
     expect(await threadRows()).toEqual([thread3]);
     expect(world.threads.get(thread3)?.parent).toBe(teamChannel);
     expect(
-      sent(thread2).filter((m) => m.includes("Alerts moved")),
+      sent(thread2).filter((m) => m.includes("Captains' messages are in")),
     ).toHaveLength(1);
     expect(await members()).toEqual([kim, raj]);
   });
@@ -546,7 +546,7 @@ describe("moving the thread", () => {
     await alarm();
     expect(path(`/channels/${captainsA}/threads`, "POST")).toHaveLength(1);
     expect(
-      sent(thread1).filter((m) => m.includes("Alerts moved")),
+      sent(thread1).filter((m) => m.includes("Captains' messages are in")),
     ).toHaveLength(1);
   });
 
@@ -618,7 +618,7 @@ describe("a move that was cut short", () => {
         1,
       );
       expect(
-        sent(thread1).filter((m) => m.includes("Alerts moved")),
+        sent(thread1).filter((m) => m.includes("Captains' messages are in")),
       ).toHaveLength(1);
       if (step === "notice")
         expect((await postsOf("ca-alert"))[0]?.generation).toBe(
@@ -980,7 +980,7 @@ describe("when something goes wrong", () => {
     expect(path(`/channels/${spare}/thread-members/`, "PUT")).toEqual([]);
     expect(sent(spare)).toEqual([]);
     expect(
-      sent(thread1).filter((m) => m.includes("Alerts moved")),
+      sent(thread1).filter((m) => m.includes("Captains' messages are in")),
     ).toHaveLength(1);
     expect(await kv("ca-spare:t1")).toMatchObject({ thread: spare });
   });

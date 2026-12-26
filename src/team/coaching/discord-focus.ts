@@ -122,7 +122,7 @@ function choices(
       default: item === card,
     };
   });
-  const rows = [c.select("focus-pick", "Choose a focus", options)];
+  const rows = [c.select("focus-pick", "Pick a focus", options)];
   const prior = cards[start - 25],
     next = cards[start + 25];
   if (prior || next)
@@ -490,11 +490,7 @@ function panel(
       lines.push(
         team ? "Shared with your team." : "Your team will see this focus.",
       );
-    else
-      lines.push(
-        team ? "Shared with your team." : "",
-        "Only you see your personal focus.",
-      );
+    else lines.push(team ? "Shared with your team." : "", "Only you see it");
     if (!team || c.staff || current?.id !== team.id) {
       const clear = current?.id === card.id;
       const label = c.staff ? "game focus" : "my focus";

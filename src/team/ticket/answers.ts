@@ -7,6 +7,7 @@ import {
   type Fact,
   fact,
   form,
+  line,
   list,
   name,
   only,
@@ -68,7 +69,7 @@ export const clashView = (
         : []),
       row([
         press("in", first.id, { label: first.label, look: "main" }),
-        press("in", second.id, { label: second.label, look: "main" }),
+        press("in", second.id, { label: second.label, look: "plain" }),
         press("out", neither, { label: "Neither" }),
       ]),
     ],
@@ -108,18 +109,24 @@ const SAID: Record<string, string> = {
   maybe: "You are a maybe",
   out: "You are out",
 };
+const SIGN: Record<string, EmojiName> = {
+  in: "answer_in",
+  maybe: "answer_maybe",
+  out: "answer_out",
+};
 /** The answer and the kit above an offer, whose two buttons are the only ones. */
 export const answered = (
   game: TicketGame,
   status: string,
-  place?: number | null,
+  place: number | null | undefined,
+  ways: Buttons,
 ): Message => {
   const kit = kitFact(game);
-  const said = `${textEmoji("complete")} **${place ? `You are ${nth(place)} on the waitlist` : SAID[status]}: ${gameWords(game)}**`;
-  // Not a builder's message: the offer brings the controls before it is sent.
+  const said = `${textEmoji(place ? "waitlist" : (SIGN[status] ?? "answer_in"))} **${place ? `You are ${nth(place)} on the waitlist` : SAID[status]}: ${gameWords(game)}**`;
+  // Not a builder's message: the offer is put between the words and the ways to the other pages.
   return {
     flags: 1 << 15,
-    components: [text(kit ? `${said}\n${kit[2]}` : said)],
+    components: [text(kit ? `${said}\n${kit[2]}` : said), line, row(ways)],
     allowed_mentions: { parse: [] },
   };
 };
@@ -231,7 +238,7 @@ export const noteForm = (
         on: value === now,
       })),
     );
-  return form(id, "Add a note", [
+  return form(id, mine?.note ? "Change your note" : "Add a note", [
     choose(
       "answer",
       "Your answer",
@@ -245,7 +252,7 @@ export const noteForm = (
     choose("timing", "Timing", NOTE_TIMING_CHOICES, mine?.timing ?? "on_time"),
     {
       ...F.write("note", "Note", { max: 60, value: mine?.note ?? "" }),
-      description: "Everyone who can read the team's channel sees it",
+      description: "Everyone who can read the team channel sees it",
     },
   ]);
 };

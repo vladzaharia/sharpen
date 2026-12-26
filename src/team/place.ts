@@ -37,9 +37,9 @@ export function gameKitLine(game: {
         ? `${textEmoji("game_away")} Away`
         : "",
     game.jersey === "dark"
-      ? `${textEmoji("jersey_dark")} Dark jerseys`
+      ? `${textEmoji("jersey_dark")} Dark jersey`
       : game.jersey === "light"
-        ? `${textEmoji("jersey_light")} Light jerseys`
+        ? `${textEmoji("jersey_light")} Light jersey`
         : "",
   ].filter(Boolean);
   return parts.join(" · ");

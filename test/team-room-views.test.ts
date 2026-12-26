@@ -1,8 +1,6 @@
 import { evictDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { enqueueNotice } from "../src/core/delivery";
-import { gameRinkPath } from "../src/core/rink-guides";
-import { webUrl } from "../src/discord-layout";
 import { type CardGame, GAME_SQL } from "../src/team/card";
 import { type GameRow, onChanged } from "../src/team/games";
 import { runGameMerged } from "../src/team/league/game-merged";
@@ -20,7 +18,7 @@ import { reportRoom, teamRoom } from "../src/team/rink/room";
 import { ticketFacts } from "../src/team/ticket/state";
 import { movedUpNoticeId } from "../src/team/waitlist";
 import { inServer, now, people, setupGameExtras } from "./game-extras-fixture";
-import { guildId, interaction, workshop } from "./helpers";
+import { interaction, workshop } from "./helpers";
 
 setupGameExtras();
 const { player, both } = people;
@@ -280,9 +278,8 @@ describe("Discord room sources", () => {
         messageId: "100000000000000045",
       };
       queued(storage, first, player.id);
-      expect(ready(storage, first)).toContain(
-        webUrl(gameRinkPath("g1"), guildId),
-      );
+      // The rink guide waits behind More, so the game More opens is what moves.
+      expect(ready(storage, first)).toContain(":gd:g1:more");
       sql.exec("DELETE FROM notices WHERE id=?", first);
       recordGameDayDm({ storage }, first, player.id, target);
       const before = sql
@@ -294,7 +291,7 @@ describe("Discord room sources", () => {
       const update = `game:g3:gdedit:${player.id}`;
       const message = ready(storage, update);
       expect(gameDayEditTarget({ storage }, update)).toEqual(target);
-      expect(message).toContain(webUrl(gameRinkPath("g3"), guildId));
+      expect(message).toContain(":gd:g3:more");
       expect(message).toContain(":gd:g3:late");
       expect(message).not.toMatch(/:g1:|\/games\/g1/);
       sql.exec("DELETE FROM notices WHERE id=?", update);

@@ -141,7 +141,7 @@ describe("Duties in Discord", () => {
     expect(json).toContain("Blue Team");
     expect(json).not.toContain("Purple Team");
     expect(json).toContain("tm:me:t1:duties-save");
-    expect(json).toContain("### Captains can give you beer and water");
+    expect(json).toContain("### Your turns: beer and water");
     const select = selected(open)["tm:me:t1:duties-save"];
     expect(select?.values).toEqual([
       "beer",
@@ -152,6 +152,39 @@ describe("Duties in Discord", () => {
       "scorekeeper",
     ]);
     expect(select?.defaults).toEqual(["beer", "water"]);
+  });
+
+  it("says the next turn in words, and none for a game put away", async () => {
+    await seed();
+    const soon = Math.floor(Date.now() / 1000) + 3 * 86400;
+    await inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at) VALUES ('g1', 't1', ?, ?, 'America/Los_Angeles', '2027-01-01', '21:30', 'Wolves', 'manual', 'scheduled', 0, 0)",
+        soon,
+        soon + 3600,
+      );
+      sql.exec(
+        "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES ('g1', 'beer', 'me', 'someone', 0)",
+      );
+    });
+    // A turn has a picture, so the answer is queued to follow the press.
+    const open = async () => {
+      await workshop().handle(press("tm:me:-:duties"));
+      return inServer((_, sql) =>
+        sql
+          .exec<{ response: string }>("SELECT response FROM replies")
+          .toArray()
+          .map((row) => row.response)
+          .join(),
+      );
+    };
+    expect(await open()).toContain("**Your turn:**");
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET archived_at = 1 WHERE id = 'g1'"),
+    );
+    expect(
+      text(await workshop().handle(press("tm:me:-:duties"))),
+    ).not.toContain("**Your turn:**");
   });
 
   it("saves the choice in place and the web reads it back; a duty kept keeps its date", async () => {

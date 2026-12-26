@@ -732,7 +732,7 @@ describe("claim", () => {
       const first = await answer(handler, action, { interactionId: action });
       expect(first).toContain(words);
       expect(first).toContain(manage);
-      expect(first).toContain('"label":"Manage game"');
+      expect(first).toContain('"label":"Who\'s in"');
       expect(await answer(handler, action, { interactionId: action })).toBe(
         first,
       );
@@ -847,7 +847,7 @@ describe("the Captains thread", () => {
       ).allowed_mentions?.users.sort(),
     ).toEqual([kim, raj]);
     expect(text(alertSend?.body)).toContain(`<@${kim}>`);
-    expect(text(alertSend?.body)).toContain("Manage game");
+    expect(text(alertSend?.body)).toContain("Who's in");
   });
 
   it("links every post the loop publishes into its own server", async () => {
@@ -1550,7 +1550,7 @@ describe("the status card", () => {
       [`${id}:${kim}`, `${id}:${raj}`].sort(),
     );
   });
-  it("is posted with the card, edited in place as answers change, and has Manage game", async () => {
+  it("is posted with the card, edited in place as answers change, and leads to the game", async () => {
     await seed();
     const g = await game(nowSeconds() + 30 * HOUR);
     discord();
@@ -1569,12 +1569,12 @@ describe("the status card", () => {
         };
       });
     const before = await render();
-    expect(text(before.message)).toContain("No reply 3");
+    expect(text(before.message)).toContain("and 3 have not answered");
     expect(text(before.message)).toContain(`tm:game:${g}:manage`);
     await answer(g, "pat", "in");
     const after = await render();
     expect(after.phase).not.toBe(before.phase);
-    expect(text(after.message)).toContain("No reply 2");
+    expect(text(after.message)).toContain("and 2 have not answered");
     // Same state, same phase.
     expect((await render()).phase).toBe(after.phase);
     expect(await caPosts()).toHaveLength(1);
@@ -1723,7 +1723,7 @@ describe("the message of a request to join", () => {
     ]);
     await alarm();
     const sent = text(path(`/channels/${thread}/messages`, "POST"));
-    expect(sent).toContain("asks to join");
+    expect(sent).toContain("join?");
     expect(sent).toContain("tm:join:j1:accept");
     expect(sent).not.toContain("<@1> *Ann*");
     const reply = await inServer((core) =>
@@ -1754,7 +1754,7 @@ describe("the message of a request to join", () => {
     await dispatch();
     await alarm();
     expect(await joins()).toEqual([]);
-    expect(text(calls)).not.toContain("asks to join");
+    expect(text(calls)).not.toContain("join?");
   });
 });
 

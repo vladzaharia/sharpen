@@ -1,5 +1,4 @@
-import { GAME_DAY } from "../copy";
-import { press } from "../discord/parts";
+import { ACTIONS, press } from "../discord/parts";
 import { webUrl } from "../discord-layout";
 import type { MessageRows } from "../protocol";
 
@@ -22,7 +21,7 @@ export function disciplineRows(
   const gameDay = {
     type: 2,
     style: 5,
-    label: GAME_DAY,
+    label: ACTIONS.rally[0],
     url: webUrl("/apps/gameday"),
   } as const;
   if (dm) return [gameDay];

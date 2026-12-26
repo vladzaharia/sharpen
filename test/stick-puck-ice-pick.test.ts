@@ -324,8 +324,7 @@ describe("icePick", () => {
     expect(await selected(BUTTON, MAYA)).toEqual([]);
     expect(await rows()).toEqual([{ session_key: key, user_id: MAYA }]);
     const post = patches().findLast((call) => call.url.includes(DI_CHANNEL));
-    expect(JSON.stringify(post?.body)).toContain("**Mon 14**");
-    expect(JSON.stringify(post?.body)).not.toContain("**Sun 20**");
+    expect(JSON.stringify(post?.body)).toContain("Listed through Mon Dec 14");
     expect(await pick(MAYA, later, true, request)).toEqual(first);
 
     await evictDurableObject(workshop());

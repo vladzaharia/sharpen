@@ -11,7 +11,7 @@ const scenes: Scene[] = [
     ...stored(
       club(
         "2026-12-10T09:00",
-        game({ rink: "Iceplex 2" }),
+        game({ rink: "Iceplex, Rink 2" }),
         crests,
         async (bench) => {
           await bench.alarm();

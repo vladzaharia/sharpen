@@ -1041,7 +1041,9 @@ describe("the listing horizon of a PerfectMind site", () => {
       visit(part.accessory);
     };
     arenaMessage(week).components?.forEach(visit);
-    expect(shown.join("\n")).toContain("Stick and Puck is not listed yet");
+    expect(shown.join("\n")).toContain(
+      "Stick and Puck is not listed for Dec 21 to 27 yet",
+    );
     expect(shown.join("\n")).not.toContain("No Stick and Puck");
   });
 });

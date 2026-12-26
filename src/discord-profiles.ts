@@ -109,7 +109,7 @@ export function registrationModal(
     type: 9,
     data: new ModalBuilder()
       .setCustomId(`profile:register${continuation ? `:${continuation}` : ""}`)
-      .setTitle(profile.registered_at ? "My profile" : "Register")
+      .setTitle(profile.registered_at ? "Change my profile" : "Register")
       .addLabelComponents(
         input(
           "name",
@@ -353,15 +353,11 @@ export function historyMessage(
     ticket({
       say: `Sharpened ${history.length === 1 ? "once" : `${history.length} times`} since ${month}${yearOf(oldest) === thisYear ? "" : ` ${yearOf(oldest)}`}`,
       facts: history.slice(at * 10, at * 10 + 10).map((one) => {
-        const [week, ...date] = dayLabel(
-          one.created_at / 1000,
-          Date.now() / 1000,
-          zone,
-        ).split(" ");
+        const day = dayLabel(one.created_at / 1000, Date.now() / 1000, zone);
         const passes = one.passes_per_blade
           ? `, ${passesPerBlade(Math.round(one.passes_per_blade))}`
           : "";
-        return `${hollowMark(one.hollow_id)} **${week}, ${date.join(" ")}** ${hollowSize(one.hollow_id)}${passes}, ${escapeText(one.description)}`;
+        return `${hollowMark(one.hollow_id)} **${day}** ${hollowSize(one.hollow_id)}${passes}, ${escapeText(one.description)}`;
       }),
       buttons: [
         ...(at > 0 ? [press("newer", turn(at - 1))] : []),

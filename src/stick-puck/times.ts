@@ -1,12 +1,13 @@
 // An arena's week as a player reads it: its times, who from the club goes, and the words both share.
 
+import { sweaterName } from "../../packages/ui/src/sweater-name";
 import { GROUP_NAMES, iceRestriction, KIND_NAMES } from "../copy";
 import { clockParts } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { list } from "../discord/parts";
 import { accountNames, accountNumbers } from "../people/facts";
 import { teamClub } from "../pictures/club";
-import type { PictureClub } from "../pictures/spec";
+import type { PictureClub, PictureSpec } from "../pictures/spec";
 import { teamOn } from "../team/discord-controls";
 import { type ArenaWeek, listedSessions } from "./arena-week";
 import { iceAudience } from "./labels";
@@ -184,8 +185,24 @@ export const few = (people: readonly string[]) =>
     ? `${people.slice(0, 2).join(", ")} and ${people.length - 2} more`
     : list(people);
 
-/** Who goes at all this week, and the club they skate for: the team of most of them, else the first. */
-export function skatingOf(core: Core, week: ArenaWeek): Skating {
+/** Who goes at all this week, and the club they skate for. */
+export const skatingOf = (core: Core, week: ArenaWeek): Skating =>
+  skatersOf(core, [...new Set([...week.going.values()].flat())]);
+
+/** The back of a member's own sweater; nothing without a club and a number. */
+export function ownSweater(core: Core, user: string): PictureSpec | undefined {
+  const { us, people } = skatersOf(core, [user]);
+  const me = people.get(user);
+  if (!us || !me?.number) return;
+  return {
+    face: "sweater",
+    alt: `Your sweater, number ${me.number}`,
+    data: { us, who: sweaterName(me.name), number: me.number },
+  };
+}
+
+/** These people, and the team of most of them, else the first. */
+function skatersOf(core: Core, ids: string[]): Skating {
   const sql = core.storage.sql;
   const people: Skating["people"] = new Map();
   const teams = sql
@@ -195,7 +212,6 @@ export function skatingOf(core: Core, week: ArenaWeek): Skating {
     .toArray()
     .map(({ id }) => id);
   const votes = new Map<string, number>();
-  const ids = [...new Set([...week.going.values()].flat())];
   const withTeam = teamOn({ storage: core.storage });
   const worn = accountNumbers(sql, ids, { teamOn: withTeam });
   const called = accountNames(sql, ids, { teamOn: withTeam });

@@ -21,6 +21,8 @@ import type { NoticeRing } from "../../discord/rings";
 import { forServer } from "../../discord-layout";
 import { InputError } from "../../errors";
 import { nameOf } from "../../people/facts";
+import { besides } from "../../pictures/attach";
+import { mvpPicture } from "../../pictures/team";
 import { currentCa } from "../alerts";
 import { allowedWriter } from "../captain/part";
 import {
@@ -69,30 +71,33 @@ const askScore = (game: CardGame, guildId: string) =>
   });
 
 const askMvp = (core: Core, game: CardGame, guildId: string, score: string) =>
-  alert({
-    say: `${name(game.team_name)}: ${score}. Who was the MVP?`,
-    select: {
-      type: 1,
-      components: [
-        {
-          type: 3,
-          custom_id: `tm:dm:${guildId}:${game.id}:mvp-pick`,
-          placeholder: "Pick a player",
-          min_values: 1,
-          max_values: 1,
-          options: mvpOptions(core, game),
-        },
+  besides(
+    alert({
+      say: `${name(game.team_name)}: ${score}. Who was the MVP?`,
+      select: {
+        type: 1,
+        components: [
+          {
+            type: 3,
+            custom_id: `tm:dm:${guildId}:${game.id}:mvp-pick`,
+            placeholder: "Pick a player",
+            min_values: 1,
+            max_values: 1,
+            options: mvpOptions(core, game),
+          },
+        ],
+      },
+      buttons: [
+        [
+          press("score", `tm:dm:${guildId}:${game.id}:score`, {
+            label: "Change the score",
+            look: "plain",
+          }),
+        ],
       ],
-    },
-    buttons: [
-      [
-        press("score", `tm:dm:${guildId}:${game.id}:score`, {
-          label: "Change the score",
-          look: "plain",
-        }),
-      ],
-    ],
-  });
+    }),
+    mvpPicture(core, game.team_id),
+  );
 
 const scoreOfGame = (ours: number, theirs: number) =>
   `${ours === theirs ? "tied" : ours > theirs ? "won" : "lost"} ${ours}–${theirs}`;

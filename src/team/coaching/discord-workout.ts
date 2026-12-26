@@ -234,10 +234,15 @@ export function editWorkout(c: Training, action: string) {
       return;
     case "away-remove-x":
       return panel(c, {
-        title: `Take out ${x.title.toLowerCase()}?`,
+        title: `Remove ${x.title.toLowerCase()}?`,
         lines: [counted(line.sets.length, "set")],
-        body: [some(press("removeexercise", c.id("away-clear", c.arg)))],
-        back: c.id("away-xmore", c.arg),
+        body: [
+          some(
+            press("removeexercise", c.id("away-clear", c.arg)),
+            press("keepit", c.id("away-xmore", c.arg)),
+          ),
+        ],
+        back: "",
       });
     case "away-clear":
       apply({ move: "remove", exercise: id });

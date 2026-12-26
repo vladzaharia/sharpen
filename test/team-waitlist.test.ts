@@ -54,6 +54,7 @@ import {
   guildId,
   namespace,
   nextId,
+  sentText,
   teamsOff,
   workshop,
 } from "./helpers";
@@ -722,7 +723,7 @@ describe("moved-up DM", () => {
     });
     calls.length = 0;
     outbound.mockImplementation(async (url, init) => {
-      calls.push({ url: String(url), body: String(init?.body ?? "") });
+      calls.push({ url: String(url), body: sentText(init?.body) });
       return Response.json({ id: nextId() });
     });
     await schedule();
@@ -758,7 +759,7 @@ describe("moved-up DM", () => {
     });
     calls.length = 0;
     outbound.mockImplementation(async (url, init) => {
-      calls.push({ url: String(url), body: String(init?.body ?? "") });
+      calls.push({ url: String(url), body: sentText(init?.body) });
       return Response.json({ id: nextId() });
     });
     await schedule();

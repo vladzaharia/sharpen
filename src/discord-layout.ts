@@ -59,16 +59,16 @@ export function webUrl(path: string, guildId = web.guildId) {
 /** Open Sharpen on one Player app page, for the person who pressed. It names the server and nothing personal; none outside a server. */
 function playerLink(path: string, guildId = web.guildId) {
   if (!isSnowflake(guildId)) return undefined;
-  return new ButtonBuilder()
+  const button = new ButtonBuilder()
     .setStyle(5)
     .setLabel(OPEN_SHARPEN)
     .setURL(webUrl(path, guildId))
     .toJSON();
+  const emoji = componentEmoji("sharpen");
+  return chosenEmoji({ ...button, ...(emoji && { emoji }) }, "sharpen");
 }
 // Read when a link is built: the registry and this file import each other.
 const playerRoute = () => APPS.find((app) => app.id === "player")?.route ?? "";
-export const playerSharpeningLink = (guildId?: string) =>
-  playerLink(`${playerRoute()}/sharpening`, guildId);
 export const playerGameLink = (gameId: string, guildId?: string) =>
   playerLink(`${playerRoute()}/games/${encodeURIComponent(gameId)}`, guildId);
 declare global {
@@ -114,15 +114,14 @@ const applyEmoji = (slot: string[]) => {
   const arg = (slot[0] ?? "").split(".")[0] ?? "";
   const [, kind, number] = /^(line|pair)-(\d)$/.exec(arg) ?? [];
   if (kind) return (kind === "line" ? lineEmoji : pairEmoji)(Number(number));
-  if (arg === "goalie") return "goalie_start";
+  if (arg === "goalie") return "pos_g";
   return /^(?:[cwdgs]|any)$/.test(arg) ? positionEmoji(arg) : undefined;
 };
 const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
-  ...anyOf("pos_g", ["know"]),
+  ...anyOf("pos_g", ["know", "find-goalie"]),
   ...anyOf("pos_s", ["bring"]),
   ...anyOf("answer_in", [
     "inlate",
-    "ontime",
     "in",
     "in-other",
     "still-in",
@@ -134,13 +133,12 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("answer_out", [
     "out",
     "event-out",
-    "sub-decline",
     "drop",
     "drop-confirm",
     "drop-maybe",
     "games",
     "out-other",
-    "cant-do-it",
+    "next-out",
   ]),
   ...anyOf("answer_late", ["late"]),
   ...anyOf("cancel", [
@@ -152,26 +150,31 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "train-ice-cancel",
     "group-ice-cancel",
   ]),
-  ...anyOf("calendar", ["train-ice", "group-ice", "calendar"]),
   ...anyOf("request", ["train-ice-run", "group-ice-run"]),
   ...anyOf("next", ["train-ice-ask", "group-ice-ask"]),
   ...anyOf("back", ["train-ice-back", "group-ice-back"]),
-  ...anyOf("undo", ["all-undo", "sub-undo", "handover-undo", "handover-back"]),
+  ...anyOf("undo", [
+    "all-undo",
+    "away-undo",
+    "cap-undo",
+    "handover-back",
+    "handover-undo",
+    "sub-undo",
+    "takeback",
+    "train-away-undo",
+  ]),
   ...anyOf("note", ["note"]),
-  ...anyOf("positions", ["ranks"]),
-  ...anyOf("pos_s", ["ranks-skater"]),
-  ...anyOf("pos_g", ["ranks-goalie"]),
   ...anyOf("reminder", ["reminders", "nudge"]),
-  ...anyOf("game_manage", ["manage", "game"]),
+  ...anyOf("game_manage", ["game"]),
   ...anyOf("people", ["answers"]),
   ...anyOf("game_day", ["gameday"]),
   ...anyOf("locker", ["rink-room", "share-room"]),
-  ...anyOf("game", ["card", "my-games"]),
+  ...anyOf("game", ["card"]),
+  ...anyOf("positions", ["ranks"]),
   ...anyOf("lineup_rebuild", ["rebuild", "rebuild-confirm"]),
   ...anyOf("roster_spare", ["add-spare"]),
   ...anyOf("roster_sub", [
     "find-sub",
-    "find-goalie",
     "add-sub",
     "ask-selected",
     "ask-more",
@@ -210,14 +213,6 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "group-focus-recap",
   ]),
   ...anyOf("people", ["train-players", "group-players"]),
-  ...anyOf("complete", [
-    "train-complete",
-    "group-complete",
-    "train-away-finish",
-    "group-away-finish",
-    "train-away-set",
-    "group-away-set",
-  ]),
   ...anyOf("game_day", [
     "train-prep",
     "group-prep",
@@ -235,7 +230,6 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "group-coaching",
     "group-why-lines",
   ]),
-  ...anyOf("next", ["next"]),
   ...anyOf("back", ["back"]),
   ...anyOf("activity", ["profile"]),
   ...anyOf("rules", ["rules", "appeals"]),
@@ -261,34 +255,27 @@ const LINK_DESTINATION: [RegExp, EmojiName][] = [
   [/^\/league/, "league"],
   [/^\/games\//, "game"],
   [/^\/apps\/gameday/, "game_day"],
-  [/^\/apps\/player/, "sharpen"],
+  [/^\/apps\/player\/?$/, "sharpen"],
   [/^\/rules/, "rules"],
-  [/^\/dashboard/, "dashboard"],
   [/^\/(?:go)?$/, "sharpen"],
 ];
-export const linkEmoji = (url: string): EmojiName => {
+export const linkEmoji = (url: string): EmojiName | undefined => {
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    return "league";
+    return undefined;
   }
-  if (
-    /^\/apps\/player\/games\/[^/]+$/.test(internalPath(parsed)) &&
-    parsed.searchParams.get("tab") === "rink"
-  )
-    return "rink";
-  if (parsed.hostname === "discord.com") return "servers";
-  if (
-    parsed.origin === "https://www.youtube.com" &&
-    parsed.pathname === "/watch"
-  )
-    return "rink";
+  // A link to one message is a link to a game's ticket, not to a server.
+  if (parsed.hostname === "discord.com")
+    return /^\/channels\/\d+\/\d+\/\d+$/.test(parsed.pathname)
+      ? undefined
+      : "servers";
   if (parsed.origin === "https://skyblue-hockey.pages.dev") return "stats";
   return (
     LINK_DESTINATION.find(([pattern]) =>
       pattern.test(internalPath(parsed)),
-    )?.[1] ?? "league"
+    )?.[1] ?? undefined
   );
 };
 /**
@@ -329,7 +316,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sharpen:close": "cancel",
   "sharpen:finish-cancel": "cancel",
   "sharpen:confirm-close": "cancel",
-  "hollows:withdraw": "cancel",
+  "hollows:withdraw": "undo",
   "sharpen:confirm-hollow": "reserved",
   "sharpen:revise-hollow": "back",
   "sharpen:change": "hollow_change",
@@ -395,7 +382,7 @@ const navigation =
   /^(?:View |Browse |Manage |My |History$|Previous$|Next$|Go back$|Back$|Common$|Other |Overview$|By |Access$|Ranks$|Booking$|Announcements$|Ring defaults$|Teams$|Statistics$|Hollow requests$)/i;
 const paging = /^(?:Previous|Next)$/;
 const destructive =
-  /^(?:Cancel session|Cancel reservation|Cancel Walk-in|Confirm cancellation|Confirm new ring)$/i;
+  /^(?:Cancel reservation|Cancel Walk-in|Confirm cancellation|Confirm new ring)$/i;
 
 export function messageRows(rows: MessageRows): MessageRows {
   const keep = KEEP_ORDER.has(rows);
@@ -417,7 +404,7 @@ export function messageRows(rows: MessageRows): MessageRows {
         button = {
           type: 2,
           style: 5,
-          label: "Open dashboard",
+          label: "Open the dashboard",
           url: webUrl("/dashboard"),
           emoji: componentEmoji("dashboard"),
         };
@@ -439,11 +426,17 @@ export function messageRows(rows: MessageRows): MessageRows {
         button = emoji ? { ...plain, emoji } : plain;
       } else if (button.style === 5) {
         const emoji = componentEmoji(
-          CHOSEN.get(component) ?? linkEmoji(button.url ?? ""),
+          NO_EMOJI.has(component)
+            ? undefined
+            : (CHOSEN.get(component) ?? linkEmoji(button.url ?? "")),
         );
         const { emoji: _, ...plain } = button;
         button = emoji ? { ...plain, emoji } : plain;
       }
+      // Rows may be put together twice: what the builder chose goes with the button.
+      const chosen = CHOSEN.get(component);
+      if (chosen) chosenEmoji(button, chosen);
+      if (NO_EMOJI.has(component)) withoutEmoji(button);
       if (button.style === 5 || id === "profile:activity") links.push(button);
       else buttons.push(button);
     }

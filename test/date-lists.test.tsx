@@ -82,7 +82,7 @@ describe("a list of dates further than a week away", () => {
     expect(headings(html)).toEqual(MONTHS);
   });
 
-  it("names the month and year of the one session", () => {
+  it("names the month of the one session", () => {
     const html = renderToStaticMarkup(
       createElement(SessionBody, {
         session: sessions[1] as OtherSession,
@@ -90,6 +90,6 @@ describe("a list of dates further than a week away", () => {
         onChoose: () => {},
       }),
     );
-    expect(html).toContain("Sat Jan 2, 2027, 7:00");
+    expect(html).toContain("Sat Jan 2, 7:00");
   });
 });

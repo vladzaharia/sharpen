@@ -151,11 +151,12 @@ function answerForPick(
   const more =
     pickable.length > NAMES
       ? [
-          text(captainWords.namesFit(NAMES)),
           row([
             press("more", gid(game.id, `names:${next}`), {
               label: next
-                ? captainWords.otherNames(pickable.length - next)
+                ? captainWords.otherNames(
+                    Math.min(NAMES, pickable.length - next),
+                  )
                 : captainWords.firstNames(NAMES),
               look: "plain",
             }),
@@ -306,6 +307,7 @@ export function playerView(
             row([
               press("removeit", gid(game.id, `player-remove:${personId}`), {
                 label: PLAYER_REMOVE,
+                look: "plain",
               }),
             ]),
           ]
@@ -470,7 +472,7 @@ export const remindAll =
               ? captainWords.already
               : captainWords.nobody
             : result.at > now
-              ? captainWords.held(result.at)
+              ? captainWords.held(clock(result.at, game.time_zone, "context"))
               : captainWords.reminded(ready.map(roll.who));
       const mark =
         result.season || result.quiet || !result.queued ? "denied" : undefined;

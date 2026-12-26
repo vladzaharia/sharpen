@@ -1,11 +1,11 @@
 import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import {
+  ALL_DRILLS,
   counted,
   LEADERS,
   LEADERS_EMPTY,
   LEADERS_SHOWN,
   MY_STATS,
-  OPEN_SHARPEN,
   PLAYER_STATS,
 } from "../copy";
 import { dayLabel, monthDay } from "../core/game-clock";
@@ -34,11 +34,14 @@ import {
 } from "../discord/views/private";
 import { escapeMarkdown, playerGameLink } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import { textEmoji } from "../emojis";
-import { numberOf } from "../people/facts";
+import { componentEmoji, textEmoji } from "../emojis";
+import { namesOf, numberOf } from "../people/facts";
+import { besides, pictured } from "../pictures/attach";
 import { teamClub } from "../pictures/club";
+import { mvpPicture, nightPicture } from "../pictures/team";
 import type { Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
+import { mvpRow } from "./captain/score";
 import {
   type CardGame,
   GAME_SQL,
@@ -74,6 +77,7 @@ import {
   type StatLine,
   savePct,
 } from "./stats";
+import { headline } from "./ticket/final";
 
 const statsButton = (label: string, customId: string) =>
   new ButtonBuilder()
@@ -81,7 +85,11 @@ const statsButton = (label: string, customId: string) =>
     .setLabel(label)
     .setCustomId(customId)
     .toJSON();
-export const myStatsButton = () => statsButton(MY_STATS, "tm:me:-:stats");
+export const myStatsButton = () => {
+  const button = statsButton(MY_STATS, "tm:me:-:stats");
+  const emoji = componentEmoji("stats");
+  return { ...button, ...(emoji && { emoji }) };
+};
 export const leadersButton = () => statsButton(LEADERS, "tm:me:-:leaders");
 /** Another player's stats from their profile, private to whoever presses it. */
 export const playerStatsButton = (personId: string) =>
@@ -583,7 +591,7 @@ export function filmHandler(context: TeamContext) {
           "Reviews",
           `tm:me:${team.id}:train-review${review ? `:${keyOf(review.gameId)}` : ""}`,
         ),
-        statsButton("Drill library", `tm:me:${team.id}:train-library`),
+        statsButton(ALL_DRILLS, `tm:me:${team.id}:train-library`),
       ],
     },
   );
@@ -791,8 +799,8 @@ export function myGameStatsHandler(context: TeamContext) {
   ].filter((word): word is string => !!word);
   const result = outcome(game);
   const inGame = result
-    ? `the ${result.score} ${result.noun}`
-    : `the game ${versus(game)}`;
+    ? `the ${result.score} ${result.noun} ${escapeMarkdown(versus(game))}`
+    : `the game ${escapeMarkdown(versus(game))}`;
   const scored = sheet?.goals.filter((g) => g.scorer && refs.has(g.scorer));
   const helpers = (scored ?? []).map((g) =>
     andList(g.assists.map(called).filter(Boolean)),
@@ -828,8 +836,25 @@ export function myGameStatsHandler(context: TeamContext) {
       })
     : null;
   const played = season && season.games + season.goalieGames;
-  return privateMessage(
-    only(
+  const points = goals + assists;
+  const saves = keeper?.[1].saves;
+  const face =
+    me && mine.length
+      ? nightPicture(context.core, game, me, {
+          big: String(saves ?? points),
+          word:
+            saves === undefined || saves === null
+              ? points === 1
+                ? "point"
+                : "points"
+              : saves === 1
+                ? "save"
+                : "saves",
+          ...(result && { ended: `${result.word} ${result.score}` }),
+        })
+      : undefined;
+  const shown = only(
+    pictured(
       sheetMessage({
         say: did.length
           ? `${andList(did)} in ${inGame}`
@@ -855,8 +880,12 @@ export function myGameStatsHandler(context: TeamContext) {
         ],
         buttons: [press("next", "tm:me:-:next")] as unknown as Buttons,
       }),
+      face,
     ),
   );
+  return face && context.core.respond
+    ? context.core.respond(shown)
+    : privateMessage(shown);
 }
 
 /** `tm:game:<gameId>:game-stats`: the box score of a finished game, private to the reader. */
@@ -869,9 +898,7 @@ export function gameStatsHandler(context: TeamContext) {
   const buttons = [
     press("mine", `tm:game:${game.id}:my-stats`),
     ...myGamesRow().components,
-    ...(open && "url" in open
-      ? [press("open", open.url, { label: OPEN_SHARPEN })]
-      : []),
+    ...(open && "url" in open ? [press("opensharpen", open.url)] : []),
   ] as unknown as Buttons;
   const sheet = storedSheet(sql, game);
   const all = [...(sheet?.players.values() ?? [])];
@@ -904,7 +931,7 @@ export function gameStatsHandler(context: TeamContext) {
   };
   const [taken, given] = [faced(false), faced(true)];
   const say = [
-    result ? `${result.word} ${result.score}` : gameName(game),
+    result ? headline(game) : gameName(game),
     taken !== null && given !== null && `${taken} shots to ${given}`,
   ]
     .filter(Boolean)
@@ -947,6 +974,8 @@ export function gameStatsHandler(context: TeamContext) {
         (me !== null && p.personId === me)),
   );
   const minutes = boxed.reduce((sum, p) => sum + (p.pim ?? 0), 0);
+  const mvp = mvpRow(context.core, game.id)?.person_id;
+  const best = mvp ? namesOf(sql, [mvp]).get(mvp) : undefined;
   const groups = [
     ...(lines.length ? [{ say: "Goals", facts: lines as Fact[] }] : []),
     ...(totals.length ? [{ facts: totals }] : []),
@@ -989,5 +1018,19 @@ export function gameStatsHandler(context: TeamContext) {
         ),
       ]
     : [];
-  return privateMessage(only(sheetMessage({ say, groups, picks, buttons })));
+  const face = best ? mvpPicture(context.core, game.team_id, mvp) : undefined;
+  const shown = only(
+    besides(
+      sheetMessage({
+        say: best ? `${say}\n${fact("mvp", "MVP", escapeMarkdown(best))}` : say,
+        groups,
+        picks,
+        buttons,
+      }),
+      face,
+    ),
+  );
+  return face && context.core.respond
+    ? context.core.respond(shown)
+    : privateMessage(shown);
 }

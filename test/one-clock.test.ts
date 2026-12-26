@@ -45,17 +45,26 @@ describe("the one form of dates and times", () => {
       "Sun Dec 27",
     );
   });
-  it("adds the year only when it is another one", () => {
-    const now = at("2027-01-02T12:00:00-08:00");
+  it("leaves the year out on both sides of New Year", () => {
+    expect(dayLabel(game, at("2027-01-02T12:00:00-08:00"), LA)).toBe(
+      "Sat Dec 26",
+    );
+    expect(dayOfDate("2027-01-02", "2026-12-26")).toBe("Sat Jan 2");
+    expect(dateLabel("2027-10-21", "2026-12-26")).toBe("Oct 21");
+    expect(dateLabel("2027-10-22", "2026-12-26")).toBe("Oct 22, 2027");
+    expect(dateLabel("2026-03-01", "2026-12-26")).toBe("Mar 1, 2026");
+  });
+  it("adds the year only when the date is far off", () => {
+    const now = at("2027-11-02T12:00:00-08:00");
     expect(dayLabel(game, now, LA)).toBe("Sat Dec 26, 2026");
     expect(plain(dayAndTime(game, game, LA))).toBe("Sat Dec 26, 7:15 PM");
     expect(plain(dayAndTime(game, now, LA))).toBe("Sat Dec 26, 2026, 7:15 PM");
     expect(dateLabel("2026-12-26", null)).toBe("Dec 26");
-    expect(dayOfDate("2026-12-26", "2026-01-01")).toBe("Sat Dec 26");
+    expect(dayOfDate("2026-12-26", "2027-01-01")).toBe("Sat Dec 26");
     // It is already 2027 in New York.
     const eve = at("2026-12-31T22:00:00-08:00");
     expect(dayLabel(eve, eve, LA)).toBe("Thu Dec 31");
-    expect(dayLabel(game, eve, NY)).toBe("Sat Dec 26, 2026");
+    expect(dayLabel(game, eve, NY)).toBe("Sat Dec 26");
   });
   it("writes nothing for a broken date", () => {
     for (const broken of ["", "2026-13-40", "soon"]) {
@@ -70,7 +79,10 @@ describe("the one form of dates and times", () => {
       "Dec 14 to Dec 20",
     );
     expect(dateRange("2026-12-14", "2027-01-03", "2026-12-01")).toBe(
-      "Dec 14, 2026 to Jan 3, 2027",
+      "Dec 14 to Jan 3",
+    );
+    expect(dateRange("2026-12-14", "2028-01-03", "2026-12-01")).toBe(
+      "Dec 14, 2026 to Jan 3, 2028",
     );
     expect(dateRange("2026-12-14", "2026-12-14", "2027-12-01")).toBe(
       "Dec 14, 2026",
@@ -112,8 +124,8 @@ describe("the one form of dates and times", () => {
     expect([6, 7, 26, 40].map(away)).toEqual([
       "Tue",
       "Dec 30",
-      "Jan 18, 2027",
-      "Feb 1, 2027",
+      "Jan 18",
+      "Feb 1",
     ]);
     expect([-6, -7, -40].map(away)).toEqual(["Thu 17", "Dec 16", "Nov 13"]);
     const early = at("2027-03-02T12:00:00-08:00");
@@ -127,7 +139,7 @@ describe("the one form of dates and times", () => {
     expect(plain(until(game, game - 60, LA))).toBe("Until 7:15 PM");
     expect(plain(until(game + 6 * 3600, game, LA))).toBe("Until Sun 1:15 AM");
     expect(plain(until(game + 7 * 86_400, game, LA))).toBe(
-      "Until Jan 2, 2027, 7:15 PM",
+      "Until Jan 2, 7:15 PM",
     );
     expect(plain(range(game, game + 86_400, LA))).toBe("7:15 PM–7:15 PM");
   });
@@ -139,7 +151,7 @@ describe("the one form of dates and times", () => {
     expect(plain(moment(game, game + 6 * 86_400, LA))).toBe("Sat 7:15 PM");
     expect(
       plain(moment(game, at("2026-12-30T19:15:00-08:00") + 3 * 86_400, LA)),
-    ).toBe("Dec 26, 2026, 7:15 PM");
+    ).toBe("Dec 26, 7:15 PM");
   });
   it("says that a planned time is tomorrow", () => {
     expect(plain(moment(game, game - 86_400, LA))).toBe("Tomorrow 7:15 PM");

@@ -33,7 +33,7 @@ const SKATERS = [
 
 /** Thursday's card up a week before, who is in, and what the scene adds before noon of the day. */
 /** A rink the server has a guide for, so that "Rink guide" stands where it is drawn. */
-const RINK = "Iceplex 2";
+const RINK = "Iceplex, Rink 2";
 const week = (...adds: Add[]) =>
   [
     "2026-12-10T09:00",

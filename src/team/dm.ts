@@ -21,7 +21,7 @@ export const dmRows = (): MessageRows => [
   },
 ];
 
-/** The control of a refusal: My games in a server, the web app in a direct message. */
+/** The control of a refusal: Next in a server, the web app in a direct message. */
 export const refusalRows = (dm: boolean): MessageRows =>
   dm
     ? dmRows()
@@ -32,7 +32,7 @@ export const refusalRows = (dm: boolean): MessageRows =>
             {
               type: 2,
               style: 2,
-              label: "My games",
+              label: "Next",
               custom_id: "tm:me:-:my-games",
             },
           ],

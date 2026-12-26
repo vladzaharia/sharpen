@@ -70,7 +70,7 @@ describe("a form that was refused", () => {
   it("says what was typed and opens again with everything in it", async () => {
     const refused = await handle(send(FORM));
     expect(JSON.stringify(refused)).toContain(
-      '\\"half nine\\" is not a time. Nothing was saved',
+      "“half nine” is not a time. Nothing was saved",
     );
     const form = await handle(press(again(refused)));
     expect(form.type).toBe(9);
