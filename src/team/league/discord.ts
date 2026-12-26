@@ -1,9 +1,8 @@
 import { GAME_DAY, SYNC_CHECKING } from "../../copy";
-import { richMessage, webUrl } from "../../discord-layout";
+import { name, rowsOfFour, sentence } from "../../discord/parts";
+import { webUrl } from "../../discord-layout";
 import { privateMessage } from "../../discord-ui";
-import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
-import { escapeMarkdown } from "../../markdown";
 import type { MessageRows } from "../../protocol";
 import { rankRoles, teamLogo } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
@@ -64,10 +63,11 @@ function syncReply(context: TeamContext, teamId: string): object {
     },
   ];
   return privateMessage(
-    richMessage(
-      `${textEmoji("sync")} ${teamLogo(team)} ${escapeMarkdown(team.name)}`,
-      [SYNC_CHECKING],
-      rows,
-    ),
+    sentence({
+      mark: "sync",
+      say: `${teamLogo(team)} ${name(team.name)}`,
+      note: SYNC_CHECKING,
+      more: rowsOfFour(rows),
+    }),
   );
 }

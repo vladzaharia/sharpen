@@ -33,7 +33,6 @@ export const RINGS = {
   "change.unreached": { who: "players", sound: "ring", night: "ring" },
   "dm.toAnswer": { who: "player", sound: "ring", night: "wait" },
   "dm.offWaitlist": { who: "player", sound: "ring", night: "wait" },
-  "dm.askTeam": { who: "player", sound: "ring", night: "wait" },
   "dm.night": { who: "player", sound: "ring", night: "ring" },
   "dm.practiceNight": { who: "player", sound: "silent", night: "ring" },
   "dm.moved": { who: "player", sound: "ring", night: "wait" },

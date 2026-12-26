@@ -11,11 +11,10 @@ import {
 import type { Core, Post } from "../src/core/module";
 import { ALERT_POSTS, detectAlerts } from "../src/team/alerts";
 import { answer } from "../src/team/availability";
-import { cardMessage } from "../src/team/card";
 import { teamModule } from "../src/team/module";
 import { noticeReady, planNotices } from "../src/team/nudges";
 import { savePositions } from "../src/team/positions";
-import { cardPostId } from "../src/team/posts";
+import { cardPostId, gameTicket } from "../src/team/posts";
 import { readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
 import {
@@ -692,7 +691,7 @@ async function lifeUnder(start: Method, until: Stage) {
         {
           label: `${label}: card`,
           kind: "player" as Kind,
-          value: cardMessage(
+          value: gameTicket(
             core,
             sql
               .exec(
@@ -730,7 +729,7 @@ async function lifeUnder(start: Method, until: Stage) {
   await inServer((_sql, core) => detectAlerts(core, nowSeconds()));
   await take("late out");
   if (until === "late out") return finish();
-  await press("update", `tm:game:${g}:update:${await revision()}`);
+  await press("update", `tm:game:${g}:publish:${await revision()}`);
   await take("updated");
   if (until === "updated") return finish();
 
@@ -738,7 +737,10 @@ async function lifeUnder(start: Method, until: Stage) {
   await setMethod(alternate, other);
   await take("switched");
   if (until === "switched") return finish();
-  await press("update after switch", `tm:game:${g}:update:${await revision()}`);
+  await press(
+    "update after switch",
+    `tm:game:${g}:publish:${await revision()}`,
+  );
   await take("updated after switch");
   if (until === "updated after switch") return finish();
   await op(manager, {
@@ -828,9 +830,7 @@ async function lifeUnder(start: Method, until: Stage) {
     );
     for (const id of [
       `tm:game:${g}:publish:${stale}`,
-      `tm:game:${g}:update:${stale}`,
       `tm:game:${g}:rebuild-confirm:${stale}`,
-      `tm:game:${g}:move:${stale}`,
     ])
       await refuse(`${who.name} ${id}`, who, async () => {
         const answer = await workshop().handle(click(id, who));

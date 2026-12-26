@@ -11,14 +11,14 @@ import {
 import type { Core } from "../src/core/module";
 import { autoPublish, autoPublishWakes } from "../src/team/auto-publish";
 import { answer } from "../src/team/availability";
-import { cardMessage, GAME_SQL } from "../src/team/card";
+import { GAME_SQL } from "../src/team/card";
 import { type DmGame, spotLine } from "../src/team/dm-messages";
 import { isSkaterSlot, slotLine } from "../src/team/lineup-slots";
 import { teamModule } from "../src/team/module";
 import { nightMessage } from "../src/team/night-dm";
 import { draftLineups, draftWakes } from "../src/team/nudges";
 import { savePositions } from "../src/team/positions";
-import { cardPostId } from "../src/team/posts";
+import { cardPostId, gameTicket } from "../src/team/posts";
 import {
   ensureRoster,
   fillCandidates,
@@ -557,7 +557,7 @@ describe("choosing a method", () => {
     const card = () =>
       inServer((sql, core) =>
         JSON.stringify(
-          cardMessage(
+          gameTicket(
             core,
             sql
               .exec(
@@ -1206,7 +1206,7 @@ describe("team lineup choices", () => {
       expect(draftLineups(core, now)).toBe(0);
       expect(autoPublish(core, now)).toBe(0);
       const row = sql.exec<DmGame>(`${GAME_SQL} WHERE games.id = ?`, g).one();
-      const card = JSON.stringify(cardMessage(core, row, now));
+      const card = JSON.stringify(gameTicket(core, row, now));
       expect(card).not.toMatch(
         /No positions set|Defense|Wings|Centers|Full lineup|open spot/i,
       );

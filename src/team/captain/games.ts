@@ -663,9 +663,6 @@ const confirmCancel: TeamHandler = (context) => {
 /** `tm:game:<teamId or gameId>:<action>`, the old ids of messages already sent among them. */
 export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   add: openAdd,
-  "add-kind": openAdd,
-  "add-opponent": openAdd,
-  "add-next": openAdd,
   "add-submit": (context) => add(context, false),
   "add-anyway": (context) => add(context, true),
   made,
@@ -674,8 +671,6 @@ export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   edit: openChange,
   dress: openChange,
   "change-submit": submitChange,
-  "edit-submit": submitChange,
-  "dress-submit": submitChange,
   cancel: askCancel,
   "cancel-confirm": confirmCancel,
 };

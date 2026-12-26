@@ -7,7 +7,7 @@ import {
   TEST_DM_SENT,
   yesWords,
 } from "../copy";
-import { dayLabel } from "../core/game-clock";
+import { dayAndTime, dayLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
@@ -17,6 +17,7 @@ import {
   press,
   refusal,
   row,
+  rowsOfFour,
   sentence,
   text,
 } from "../discord/parts";
@@ -24,7 +25,7 @@ import { refused, says } from "../discord/refusals";
 import { calendarView } from "../discord/views/calendar";
 import { nextView } from "../discord/views/next";
 import { answerTo, four } from "../discord/views/private";
-import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
+import { escapeMarkdown, webUrl } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -136,7 +137,7 @@ const TITLES: Record<Answer, [EmojiName, string]> = {
   out: ["answer_out", "You're out"],
 };
 const WHEN = (game: CardGame) =>
-  `<t:${game.starts_at}:f> · <t:${game.starts_at}:R>`;
+  dayAndTime(game.starts_at, Math.floor(Date.now() / 1000), game.time_zone);
 
 const button = (customId: string, label: string) =>
   ({ type: 2, style: 2, label, custom_id: customId }) as const;
@@ -1455,7 +1456,10 @@ function openSkip(context: TeamContext) {
       ids(context).skip,
       nowSeconds(),
       seat.personId,
-    ) ?? privateMessage(richMessage("No games yet", [], [positionsRow()]))
+    ) ??
+    privateMessage(
+      sentence({ say: "No games yet", more: rowsOfFour([positionsRow()]) }),
+    )
   );
 }
 
@@ -1522,24 +1526,28 @@ function testDm(context: TeamContext) {
     const guildId = i.guild_id ?? guildOf(context);
     queueTestDm(core.storage, actor.id, guildId);
     return privateMessage(
-      richMessage(
-        TEST_DM_SENT,
-        [],
-        [
-          {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                style: 2,
-                label: "My games",
-                custom_id: myGamesId({ dm: context.dm, guildId }),
-              },
-            ],
-          },
-          ...refusalRows(context.dm),
-        ],
-      ),
+      sentence({
+        say: TEST_DM_SENT,
+        more: rowsOfFour(
+          // Outside a direct message the standing rows hold My games already.
+          context.dm
+            ? [
+                {
+                  type: 1,
+                  components: [
+                    {
+                      type: 2,
+                      style: 2,
+                      label: "My games",
+                      custom_id: myGamesId({ dm: true, guildId }),
+                    },
+                  ],
+                },
+                ...refusalRows(true),
+              ]
+            : refusalRows(false),
+        ),
+      }),
     );
   });
 }
@@ -1567,17 +1575,22 @@ function cantDoIt(context: TeamContext) {
     const { game, seat } = checked;
     const arg = context.target.arg ?? "";
     // The card edits to what became of the duty, so no live button is left; a repeat shows the current state.
-    const edit = (title: string) => ({
+    const edit = (title: string, mark?: "denied") => ({
       type: 7,
       data: privateMessage(
-        richMessage(title, [`${gameName(game)} · ${WHEN(game)}`], dmRows()),
+        sentence({
+          mark,
+          say: title,
+          note: `${textEmoji("game")} ${gameName(game)} · ${WHEN(game)}`,
+          more: rowsOfFour(dmRows()),
+        }),
       ).data,
     });
     try {
       passDuty(sql, game.id, seat.personId, arg, now);
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      return edit(error.message.replace(/\.$/, ""));
+      return edit(error.message.replace(/\.$/, ""), "denied");
     }
     return edit(
       `${DUTY_NAMES[arg.split(".")[0] as keyof typeof DUTY_NAMES]} duty handed on`,
