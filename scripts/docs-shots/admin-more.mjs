@@ -499,42 +499,40 @@ const screens = [
   },
   {
     name: "game-retry",
-    path: "/games/g-last?part=posts",
+    path: "/games/g-held?part=posts",
     only: "phone",
     role: "manager",
     setup: (p) =>
       p.route(`${origin}/api/team/game?*`, (r) => {
-        const final = gameDetail("g-last");
+        const game = gameDetail("g-held");
+        const [whosIn, gameDayPost] = game.posts;
         return r.fulfill({
           json: {
-            ...final,
+            ...game,
             guildId,
             csrf: "fixture-csrf",
             timeZone: "America/Los_Angeles",
             posts: [
               {
-                ...final.posts[0],
+                ...whosIn,
                 key: "card",
+                at: game.starts_at - 7 * 86400,
                 state: "failed",
                 error: "The channel is missing.",
                 messageId: null,
-                retryable: false,
-              },
-              {
-                key: "result",
-                label: "Result",
-                state: "failed",
-                at: final.starts_at + 7200,
-                error: "The channel is missing.",
                 retryable: true,
               },
+              gameDayPost,
             ],
           },
         });
       }),
-    ready: (p) => p.getByText("Post failed").first().waitFor(),
+    ready: (p) => p.getByRole("button", { name: /^Retry/ }).waitFor(),
     // The sheet opens on its first link; the picture shows no focus ring.
-    act: (p) => p.evaluate(() => document.activeElement?.blur()),
+    act: async (p) => {
+      await p.waitForFunction(() => document.activeElement !== document.body);
+      await p.evaluate(() => document.activeElement.blur());
+    },
     photo: { fit: true },
   },
   {

@@ -572,15 +572,6 @@ export const gameDetail = (id) => {
         messageId: null,
         error: null,
       },
-      {
-        key: "result",
-        label: "Result",
-        at: row.status === "final" ? at + 10.5 * 3600 : null,
-        state: row.status === "final" ? "posted" : "planned",
-        channelId: row.status === "final" ? "100000000000000601" : null,
-        messageId: row.status === "final" ? "100000000000000702" : null,
-        error: null,
-      },
     ].filter((post) => post.key !== "game-day" || row.status === "scheduled"),
   };
 };
@@ -671,7 +662,7 @@ const messagesFixture = {
     id: nextGame.id,
     opponent: nextGame.opponent,
     starts_at: nextGame.starts_at,
-    times: nextGame.posts.filter((post) => post.key !== "result"),
+    times: nextGame.posts,
   },
 };
 

@@ -1148,15 +1148,6 @@ export const gameDetail = (id) => {
         messageId: null,
         error: row.problem === "failed" ? "The channel is missing." : null,
       },
-      {
-        key: "result",
-        label: "Result",
-        at: null,
-        state: "planned",
-        channelId: null,
-        messageId: null,
-        error: null,
-      },
     ],
   };
 };
