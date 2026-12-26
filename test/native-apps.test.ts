@@ -34,7 +34,7 @@ describe("verified app domains", () => {
     },
   );
 
-  it("carries a side only when there is one of that name, on a page of Stride or Rally", () => {
+  it("carries a side only when there is one of that name, on a page of its app", () => {
     const of = (path: string) =>
       devicePage(new URL(publicUrl(path, CANONICAL_ORIGIN)))?.next;
     for (const side of [
@@ -46,6 +46,8 @@ describe("verified app domains", () => {
       "reminders",
       "duties%2Ft1",
       "trips%2Ftimes",
+      "kit%2Fbag%2Fgame-g1",
+      "kit%2Frink",
     ])
       expect(of(`/apps/player/schedule?side=${side}`)).toBe(
         `/apps/player/schedule?side=${side}`,
@@ -89,6 +91,10 @@ describe("verified app domains", () => {
         "/apps/gameday/team/players",
       );
     expect(of("/players?side=settings")).toBe("/players");
+    expect(of("/players?side=person%2Fp1")).toBe("/players?side=person%2Fp1");
+    expect(of("/teams?side=record%2Ft1%2Fp1")).toBe(
+      "/teams?side=record%2Ft1%2Fp1",
+    );
   });
 
   it("opens an app at the panel that is open beside the page", () => {

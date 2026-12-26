@@ -30,6 +30,7 @@ export const playerSides = [
   "account",
   "blocked",
   "messages",
+  "kit",
   "rink",
 ];
 
@@ -64,3 +65,5 @@ export const rallySides = [
   "blocked",
   "rink",
 ];
+/** The same beside a page of Front Office. */
+export const officeSides = ["person", "record"];

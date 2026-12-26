@@ -1,6 +1,7 @@
 import { hostMode, internalPath, ownerOf, publicUrl } from "../hosts.ts";
 import {
   movedProfile,
+  officeSides,
   playerPaths,
   playerSides,
   rallySides,
@@ -99,7 +100,9 @@ const isSide = (app: string, value: string) =>
     ? playerSides
     : app === "gameday"
       ? rallySides
-      : []
+      : app === "dashboard"
+        ? officeSides
+        : []
   ).includes(value.split("/")[0] ?? "");
 
 /** The public Rally game URL is a bare UUID, while sign-in and the router
