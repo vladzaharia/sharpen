@@ -4,6 +4,8 @@ import {
   CHANNEL_FOLLOWS,
   FIND_CHANNEL,
   FIND_ROLE,
+  FORUM_KIND,
+  FORUM_POSTS,
   MODULE_NAMES,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
@@ -101,19 +103,24 @@ const chosen = (draft: unknown): string[] =>
 function choices({ field, env }: PickerProps) {
   const channel = field.kind === "channel";
   const slot = channel ? undefined : ROLE_REGISTRY[field.slot as RoleSlotId];
-  const items = channel ? env.channels : env.roles;
+  // Game posts may also go to a forum, which is named with its kind.
+  const forums = field.slot === "team.games" ? (env.forums ?? []) : [];
+  const items = channel ? [...env.channels, ...forums] : env.roles;
+  const isForum = (id: string) => forums.some((item) => item.id === id);
   const blank = slot
     ? ROLE_UNSET[slot.unset]
     : (channel && CHANNEL_FOLLOWS[field.id]) || "None";
   const name = (id: string) => {
     const item = items.find((item) => item.id === id);
     return item
-      ? (channel ? "#" : "@") + item.name
+      ? (channel ? "#" : "@") +
+          item.name +
+          (isForum(id) ? ` · ${FORUM_KIND}` : "")
       : channel
         ? UNKNOWN_CHANNEL
         : UNKNOWN_ROLE;
   };
-  return { channel, slot, items, blank, name };
+  return { channel, slot, items, blank, name, isForum };
 }
 
 export function discordValue(props: PickerProps) {
@@ -142,13 +149,15 @@ export function DiscordPicker(
     busy = false,
     error,
   } = props;
-  const { channel, slot, items, blank, name } = choices(props);
+  const { channel, slot, items, blank, name, isForum } = choices(props);
   const multi = field.kind === "roles";
   const limit = slot?.many ?? 1;
-  const tip = channel
-    ? SLOT_COPY[field.slot as SlotId]?.receives
-    : ROLE_SLOT_COPY[field.slot as RoleSlotId]?.grants;
   const [selected, setSelected] = useState(() => chosen(draft));
+  const tip = channel
+    ? selected.some(isForum)
+      ? FORUM_POSTS
+      : SLOT_COPY[field.slot as SlotId]?.receives
+    : ROLE_SLOT_COPY[field.slot as RoleSlotId]?.grants;
   const [search, filter] = useState("");
   const id = useId();
   const ids = [

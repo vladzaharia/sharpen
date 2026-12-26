@@ -2552,3 +2552,7 @@ export const keepOursOn = (day: string) => `Keep ours ${day}`;
 export const takeAll = (count: number) =>
   count === 1 ? "Take it" : `Take all ${count}`;
 export const LEAGUE_ANSWERED = "The league's changes";
+
+/** A forum channel, where it is picked. */
+export const FORUM_KIND = "Forum";
+export const FORUM_POSTS = "Each game gets its own post";

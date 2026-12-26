@@ -15,6 +15,7 @@ import { SETUP_POLL_MS } from "../../../poll";
 export type SetupData = SetupView & {
   csrf: string;
   channels: Choice[];
+  forums?: Choice[];
   roles: Choice[];
 };
 

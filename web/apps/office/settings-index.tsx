@@ -79,7 +79,10 @@ export function settingsDetail(data: ManagerSettings) {
   return ({ section, part }: Pick<Entry, "section" | "part">) => {
     if (section === "roles") return roleNames(set.roles, data.roles ?? []);
     if (section === "channels")
-      return channelNames(set.channels, data.channels);
+      return channelNames(set.channels, [
+        ...data.channels,
+        ...(data.forums ?? []),
+      ]);
     if (section === "time") return zoneLabel(settings.timeZone);
     if (section === "teams") {
       if (part === "defaults") return defaultWords(ownOf(data).teams);

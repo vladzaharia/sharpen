@@ -41,6 +41,8 @@ export type Post = {
   /** The drawing on the message and Discord's id of its file; empty without one. */
   picture_key?: string | null;
   attachment_id?: string | null;
+  /** What the post is about: a game's id for what is said about that game. */
+  subject?: string | null;
   /** How often its message was deleted by somebody, when it was last written, and a hash of what was sent. */
   lost?: number;
   edited_at?: number | null;
@@ -94,6 +96,11 @@ export interface PostKind {
   ring: PostRing | ((core: Core, post: Post) => PostRing);
   /** The game the post is about, in epoch seconds: one that starts soon does not wait for the morning. */
   startsAt?(core: Core, post: Post): number | undefined;
+  /** What the game's post in a forum is called and tagged now; a null name keeps the one it has. */
+  face?: (
+    core: Pick<Core, "storage">,
+    post: Post,
+  ) => import("../team/ticket/room").Face | null;
   /** Who the first publish may mention; reposts and edits never ping. */
   mentions?(core: Core, post: Post): AllowedMentions;
   /** True to delete the message and post again at this phase change. */

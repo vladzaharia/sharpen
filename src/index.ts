@@ -1150,13 +1150,13 @@ async function route(
         manager,
       );
       if (!choices) return accessUnavailable("lists");
-      const { channels, roles } = choices;
+      const { channels, forums, roles } = choices;
       // Only a manager can edit the role fields.
       return Response.json({
         ...view,
         csrf: auth.csrf,
         channels,
-        ...(manager && { roles }),
+        ...(manager && { forums, roles }),
       });
     }
     if (request.method !== "POST")

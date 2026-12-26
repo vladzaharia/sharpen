@@ -262,6 +262,7 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
   });
   const env: FieldEnv = {
     channels: data.channels,
+    forums: data.forums,
     roles: data.roles,
     messages: null,
   };

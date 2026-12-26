@@ -1,7 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { SearchField } from "../../../packages/ui/src";
-import { couldntLoad, FIND_CHANNEL, FIND_ROLE } from "../../../src/copy";
+import {
+  couldntLoad,
+  FIND_CHANNEL,
+  FIND_ROLE,
+  FORUM_KIND,
+  FORUM_POSTS,
+} from "../../../src/copy";
 import type { Team } from "../../../src/profiles";
 import { type ChannelChoice, type Teams, workspaceKey } from "../../client";
 import { useRosterDenial } from "../../office-roster";
@@ -533,6 +539,8 @@ export function TeamChannel({
               const meta = [
                 link.channelId === channel.id && "Current",
                 holderTeam(channel.id)?.name,
+                channel.forum &&
+                  (chosen === channel.id ? FORUM_POSTS : FORUM_KIND),
                 why.length ? reasons(why) : "",
               ]
                 .filter(Boolean)
