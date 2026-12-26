@@ -13,6 +13,7 @@ import { guildId, mockPlayer } from "./player-checks/fixture.mjs";
 import { payload } from "./player-checks/game.mjs";
 import { sample } from "./player-checks/mobile-trip.mjs";
 import { kept, keptReads } from "./player-checks/offline.mjs";
+import { asSaid } from "./said.mjs";
 
 // The offline workers in a real browser, against one build of the app served by `vite preview`.
 // A small proxy stands between them, so the check can hold an answer, take the network away and serve a changed or retiring worker without building again. API answers are stubbed there: a signed-out app would otherwise leave for the sign-in host.
@@ -913,7 +914,7 @@ async function covered(browser) {
   await signIn("g");
   await back();
   await cover.waitFor();
-  await cover.getByText("You are offline.").waitFor();
+  await cover.getByText(asSaid("You are offline.")).waitFor();
   assert.equal(await draft.isVisible(), false);
   assert.equal(await shown(page, "Ice Hogs").count(), 0);
   const folder = process.env.SCREENSHOTS;

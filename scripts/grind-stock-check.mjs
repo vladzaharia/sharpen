@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "./said.mjs";
 
 /** The hollow as the pages say it. */
 const cutWords = (ring) => ring.label.replace(/["″](?=$| )/, "″");
@@ -11,7 +12,7 @@ export async function checkUnreadRefresh(page, said, kept) {
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
   );
-  const notice = page.getByText(said, { exact: true });
+  const notice = page.getByText(asSaid(said, true), { exact: true });
   await notice.waitFor();
   assert.ok(await kept.isVisible());
   // Across a desk the notice still reads as one line, not as two ends of a slope.
@@ -181,7 +182,7 @@ export async function checkGrindStock({
   });
   await record.click();
   const said = usage.getByRole("alert");
-  await said.getByText("This ring was replaced.").waitFor();
+  await said.getByText(asSaid("This ring was replaced.")).waitFor();
   assert.equal(await record.count(), 0);
   assert.equal(writes.length, before + 1);
   assert.equal(writes.at(-1).generation, old);
@@ -198,7 +199,7 @@ export async function checkGrindStock({
   );
   await record.press("Enter");
   // Read out: the refusal takes the focus, and the button to press again is next.
-  await said.getByText("Still saving.").waitFor();
+  await said.getByText(asSaid("Still saving.")).waitFor();
   await said.and(page.locator(":focus")).waitFor();
   const again = by("button", "Try again", usage);
   await page.keyboard.press("Tab");
@@ -234,7 +235,7 @@ export async function checkGrindStock({
   // Not the mouse: in WebKit its press takes the focus off any button.
   await confirm.dispatchEvent("click");
   held.resolve();
-  await replace.getByRole("alert").getByText("Still saving.").waitFor();
+  await replace.getByRole("alert").getByText(asSaid("Still saving.")).waitFor();
   assert.equal(writes.length, sent + 1);
   // The refusal takes the focus, and the question's button can be pressed again.
   await replace.getByRole("alert").and(page.locator(":focus")).waitFor();
@@ -314,7 +315,7 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   const confirm = by("dialog", `Mark ${first.name}’s request done?`);
   await confirm.getByText(first.note).waitFor();
   await confirm
-    .getByText(`${cutWords(selected)} stays unavailable for booking.`)
+    .getByText(asSaid(`${cutWords(selected)} stays unavailable for booking.`))
     .waitFor();
   await page.goBack();
   await confirm.waitFor({ state: "hidden" });
@@ -336,7 +337,7 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   await by("button", "Mark done", confirm).click();
   await confirm
     .getByRole("alert")
-    .getByText("This request was updated or closed.")
+    .getByText(asSaid("This request was updated or closed."))
     .waitFor();
   assert.equal(await by("button", "Mark done", confirm).count(), 0);
   assert.equal(writes.at(-1).expectedCreatedAt, previous);
@@ -362,7 +363,7 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   const dismiss = by("dialog", `Dismiss ${first.name}’s request?`);
   await dismiss.getByText(first.note).waitFor();
   await dismiss
-    .getByText(`${first.name} gets a message that it is dismissed.`)
+    .getByText(asSaid(`${first.name} gets a message that it is dismissed.`))
     .waitFor();
   action((route) => {
     dashboard.requests = dashboard.requests.filter(
@@ -389,7 +390,9 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   await page.reload();
   await by("button", "Tell 2 players").click();
   const all = by("dialog", "Tell 2 players?");
-  await all.getByText("2 players get a message that it is done.").waitFor();
+  await all
+    .getByText(asSaid("2 players get a message that it is done."))
+    .waitFor();
   action((route) => {
     dashboard.requests = [];
     return route.fulfill({ json: { saved: true, applied: 2 } });

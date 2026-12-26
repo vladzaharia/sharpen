@@ -5,6 +5,7 @@ import {
   openAccount,
 } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
+import { asSaid } from "../said.mjs";
 import {
   actionDone,
   guildId,
@@ -242,7 +243,7 @@ async function answers(browser, origin) {
   // Out of a published lineup is asked first, and staying in sends nothing.
   const ask = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   await press("Maybe");
-  await ask.getByText("Your spot on Line 2 opens up.").waitFor();
+  await ask.getByText(asSaid("Your spot on Line 2 opens up.")).waitFor();
   await ask.getByRole("button", { name: "Keep spot" }).click();
   await ask.waitFor({ state: "detached" });
   assert.equal(state.actions.length, 0, "nothing is sent before the yes");
@@ -262,7 +263,7 @@ async function answers(browser, origin) {
   // A refusal is said, and the last answer stands.
   state.refuse = "changed";
   await press("Out");
-  await page.getByText("Answers changed.").first().waitFor();
+  await page.getByText(asSaid("Answers changed.")).first().waitFor();
   await main.getByRole("button", { name: "Maybe", pressed: true }).waitFor();
 
   // With the keyboard: back in, then late, then on time.
@@ -321,12 +322,17 @@ async function heldAnswer(browser, origin) {
   );
   await main.getByText("Running late", { exact: true }).first().click();
   await main.getByText("10", { exact: true }).first().click();
-  await page.getByRole("alert").getByText("Not on this team.").waitFor();
+  await page
+    .getByRole("alert")
+    .getByText(asSaid("Not on this team."))
+    .waitFor();
   refuses = false;
   const done = actionDone(page, (action) => action.action === "running-late");
   await page.getByRole("button", { name: "Try again" }).click();
   await done;
-  await page.getByText("Not on this team.").waitFor({ state: "detached" });
+  await page
+    .getByText(asSaid("Not on this team."))
+    .waitFor({ state: "detached" });
   assert.equal(state.actions.at(-1).minutes, 10);
   await context.close();
 }
@@ -508,7 +514,7 @@ async function otherJobs(browser, origin) {
   done = actionDone(page, (action) => action.action === "offer-decline");
   await main.getByRole("button", { name: "No thanks", exact: true }).click();
   await done;
-  await page.getByText("Skipped this one.", { exact: true }).first().waitFor();
+  await page.getByText(asSaid("Skipped this one.", true)).first().waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 }
@@ -683,7 +689,7 @@ async function nobody(browser, origin) {
     mock: { meFail: true },
   });
   const failure = main.getByRole("alert");
-  await failure.getByText("Couldn’t load that.").waitFor();
+  await failure.getByText(asSaid("Couldn’t load that.")).waitFor();
   await main.getByText("Running late", { exact: true }).waitFor();
   await assertFits(page, "person unread");
   state.meFail = false;

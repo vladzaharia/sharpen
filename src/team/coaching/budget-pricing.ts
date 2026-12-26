@@ -1,18 +1,11 @@
 import { InputError } from "../../errors";
-import type {
-  BudgetConfig,
-  BudgetQuote,
-  BudgetRequest,
-  BudgetUsage,
-  RecordingUse,
-} from "./budget";
+import type { BudgetQuote, BudgetRequest, BudgetUsage } from "./budget";
 import { filmLimits as ceilings, type FilmProfile } from "./film-limits";
 
 const refusals = {
   configuration: "Video analysis is unavailable.",
   invalid: "Check the recording details.",
   evidence: "No new clips qualify for review.",
-  allowance: "Not enough recording time or downloads remain.",
   conflict: "This analysis has already changed.",
   pending: "Wait for the current analysis to finish.",
   missing: "This analysis has no reservation.",
@@ -46,63 +39,6 @@ export function checkNumber(value: number, max: number) {
   if (!whole(value, max)) throw new BudgetError("invalid");
 }
 
-// No optional rate card means provider receipts only. Do not invent a
-// subscription price, recording quota or an estimate of the OpenAI balance.
-export function providerRates(teamId: string, month: string): BudgetConfig {
-  return {
-    teamId,
-    month,
-    verified: false,
-    source: "provider",
-    fixedMicros: 0,
-    subscriptionMicros: 0,
-    perGameMicros: 0,
-    perDownloadMicros: 0,
-    perFeedHourMicros: 0,
-    perIngestMicros: 0,
-    perAttemptMicros: 0,
-  };
-}
-
-// Copy only metering rates and physical recording limits. Old rows may
-// contain monthly dollar limits or provider balances. Neither is spendable.
-export function checkedConfig(
-  c: BudgetConfig | undefined,
-  teamId: string,
-  month: string,
-): BudgetConfig {
-  if (!c || c.month !== month || c.teamId !== teamId)
-    throw new BudgetError("configuration");
-  if (c.verified !== true) {
-    if (c.verified === false && c.source === "provider")
-      return providerRates(teamId, month);
-    throw new BudgetError("configuration");
-  }
-  const rates = {
-    fixedMicros: c.fixedMicros,
-    subscriptionMicros: c.subscriptionMicros,
-    perGameMicros: c.perGameMicros,
-    perDownloadMicros: c.perDownloadMicros,
-    perFeedHourMicros: c.perFeedHourMicros,
-    perIngestMicros: c.perIngestMicros,
-    perAttemptMicros: c.perAttemptMicros,
-    footageMinutes: c.footageMinutes,
-    downloads: c.downloads,
-    downloadMinutes: c.downloadMinutes,
-  };
-  if (
-    Object.values(rates).some(
-      (value) => !whole(value, Number.MAX_SAFE_INTEGER),
-    ) ||
-    !Number.isSafeInteger(rates.fixedMicros + rates.subscriptionMicros) ||
-    !rates.perFeedHourMicros ||
-    !rates.perIngestMicros ||
-    !rates.perAttemptMicros
-  )
-    throw new BudgetError("configuration");
-  return { teamId, month, verified: true, ...rates };
-}
-
 const blockMinutes = 30;
 // Protocol 3. Both passes use the same provider. Include reasoning
 // in the output limits and reserve a blind check for every selected cut.
@@ -119,7 +55,8 @@ export const shutdownSeconds = 60;
 
 /** How long a job may work, in milliseconds. */
 export function processingWindow(q: BudgetQuote) {
-  // A missing compute tariff must not turn into a zero-second deadline.
+  // A job holds nothing for compute, so it gets the maximum. A stored hold
+  // that paid for compute keeps the window it paid for.
   const maximum = 6 * 3600;
   if (q.providerMetered) return maximum * 1000;
   const seconds = Math.floor(
@@ -269,15 +206,10 @@ export function totalCost(usage: BudgetUsage) {
   );
 }
 
-function recordingCost(c: BudgetConfig, downloads: number) {
-  return downloads ? c.perGameMicros + c.perDownloadMicros * downloads : 0;
-}
-
 /** Every service needs its own final meter before a refund. */
 export function checkedUsage(
   actual: BudgetUsage,
   hold: BudgetQuote,
-  config: BudgetConfig,
   minimum?: BudgetUsage,
 ) {
   const usage = emptyUsage();
@@ -287,27 +219,18 @@ export function checkedUsage(
       throw new BudgetError("conflict");
     usage[key] = actual[key];
   }
-  const sourceFee =
-    hold.recordingMicros - hold.downloads * config.perDownloadMicros;
-  if (
-    usage.downloadMinutes !== usage.downloads * blockMinutes ||
-    (usage.downloads > 0 &&
-      usage.recordingMicros <
-        sourceFee + usage.downloads * config.perDownloadMicros)
-  )
+  if (usage.downloadMinutes !== usage.downloads * blockMinutes)
     throw new BudgetError("invalid");
   return usage;
 }
 
 /** HP6. One authorization covers one attempt. A fresh attempt needs a new hold.
- * Verified feed-hour rates cover every detector, line checks, tracking, jerseys,
- * retention and transfer. Ingest includes staging. Attempt includes dispatch,
- * orchestration and delivery. Reserve 1.5x variable costs, exact recording fees.
+ * The hold is the most OpenAI can charge for it. Compute, recordings and
+ * attempts add nothing.
  */
 export function priceBudget(
   request: BudgetRequest,
-  left: RecordingUse | null,
-  config: BudgetConfig,
+  month: string,
   reuse?: BudgetQuote,
 ): BudgetQuote {
   const { teamId, jobId, fixtureId, level } = request;
@@ -315,34 +238,9 @@ export function priceBudget(
   if (!upgrade && (!request.feeds || !request.minutes))
     throw new BudgetError("invalid");
   const downloads = upgrade ? 0 : request.downloads;
-  const downloadMinutes = downloads * blockMinutes;
-  const footageMinutes = upgrade ? 0 : request.feeds * request.minutes;
-  if (
-    left &&
-    (footageMinutes > left.footageMinutes ||
-      downloads > left.downloads ||
-      downloadMinutes > left.downloadMinutes)
-  )
-    throw new BudgetError("allowance");
-  const analysis = Math.ceil((footageMinutes * config.perFeedHourMicros) / 60);
-  const ingest = downloads * config.perIngestMicros;
-  const processingMicros = Math.ceil(((analysis + ingest) * 3) / 2);
-  const recordingMicros = recordingCost(config, downloads);
   // Both views cover the full recording, independent of the clip count.
   const screenWindows = upgrade ? undefined : request.screenWindows;
   const profile = upgrade ? undefined : request.profile;
-  // A low feed rate must not authorize a job that would time out before
-  // the first review. Allow a minute for startup and staging.
-  const minimum = minimumRunSeconds({ level, screenWindows, upgrade });
-  const attemptMicros = config.verified
-    ? Math.max(
-        Math.ceil((config.perAttemptMicros * 3) / 2),
-        upgrade || screenWindows !== undefined
-          ? (minimum + shutdownSeconds + 60) * computeMicrosPerSecond -
-              processingMicros
-          : 0,
-      )
-    : 0;
   const rates = screenRates(profile);
   const screening =
     screenWindows === undefined
@@ -359,30 +257,25 @@ export function priceBudget(
   );
   if ((upgrade || screening) && !clips) throw new BudgetError("evidence");
   const usage = {
-    processingMicros,
-    recordingMicros,
-    attemptMicros,
+    ...emptyUsage(),
     openaiMicros: screening + clips * (openaiPacket + verificationPacket),
-    anthropicMicros: 0,
-    footageMinutes,
+    footageMinutes: upgrade ? 0 : request.feeds * request.minutes,
     downloads,
-    downloadMinutes,
+    downloadMinutes: downloads * blockMinutes,
   };
-  if (!Number.isSafeInteger(totalCost(usage)))
-    throw new BudgetError("configuration");
   return {
     teamId,
     jobId,
     fixtureId,
     level,
-    month: config.month,
+    month,
     ...usage,
     totalMicros: totalCost(usage),
     clips,
     ...(screenWindows !== undefined && { screenWindows }),
     ...(profile !== undefined && { profile }),
     protocol: filmProtocol,
-    ...(!config.verified && { providerMetered: true as const }),
+    providerMetered: true,
     summary: false,
     upgrade,
     duplicate: false,

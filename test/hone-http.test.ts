@@ -148,7 +148,7 @@ describe("Open ice on the authenticated team routes", () => {
     await runInDurableObject(workshop(), (instance, { storage }) => {
       if (processing)
         Object.assign(instance, {
-          env: { ...env, ...icePolicy(guildId, "t"), HONE_VIDEO_POLICY: "" },
+          env: { ...env, ...icePolicy() },
         });
       const { kv } = storage;
       kv.put("settings", {
@@ -407,7 +407,6 @@ describe("Coaching on the authenticated team routes", () => {
         ...target.env,
         HONE_PROCESSING: "on",
         HONE_OPENAI_API_KEY: "test-only",
-        HONE_VIDEO_POLICY: "",
       };
       const end = Date.now() / 1000 - 3600;
       sql.exec(
@@ -461,15 +460,20 @@ describe("Coaching on the authenticated team routes", () => {
       ])
         expect(sql.exec(`SELECT 1 FROM ${table}`).toArray()).toEqual([]);
       sql.exec("INSERT INTO film_notes VALUES('here','Switch sides')");
-      sql.exec("INSERT INTO hone_budget_months VALUES('t','2030-01','{}')");
     });
+    const processing = (value: string) =>
+      runInDurableObject(workshop(), (instance) => {
+        const target = instance as unknown as { env: Env };
+        target.env = { ...target.env, HONE_PROCESSING: value };
+      });
+    await processing("off");
     const unavailable = await read(rally);
     expect(unavailable).not.toHaveProperty("eventAction");
     expect(unavailable).toMatchObject({
       notes: [{ game: "here", note: "Switch sides" }],
     });
+    await processing("on");
     await db((sql) => {
-      sql.exec("DELETE FROM hone_budget_months WHERE team_id='t'");
       sql.exec("UPDATE team_hone SET plus_granted=0");
     });
     expect(await read(rally)).not.toHaveProperty("eventAction");
@@ -1665,7 +1669,6 @@ describe("Coaching on the authenticated team routes", () => {
         enabled: false,
         upload: false,
         livebarn: false,
-        remaining: null,
       },
     });
     expect(

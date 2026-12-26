@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { todayHead } from "../gameday-fixture.mjs";
+import { asSaid } from "../said.mjs";
 
 /** Game actions from the list and from a game. */
 export async function run(h, size) {
@@ -61,7 +62,9 @@ export async function run(h, size) {
       dialog.getByRole("button", { name: "Add game" }).click(),
     );
     assert.equal(refused.time, "02:30");
-    await dialog.getByText("2:30 AM does not exist on that day.").waitFor();
+    await dialog
+      .getByText(asSaid("2:30 AM does not exist on that day."))
+      .waitFor();
     await shot(t, "add-game-error");
     t.server.action = null;
     await dialog.getByLabel("Time").fill("19:00");
@@ -89,7 +92,7 @@ export async function run(h, size) {
       },
     );
     assert.ok(added.opId, "an add carries its op id");
-    await t.page.getByText("Game added.").waitFor();
+    await t.page.getByText(asSaid("Game added.")).waitFor();
     await t.context.close();
   }
 
@@ -255,7 +258,7 @@ export async function run(h, size) {
       t.page.getByRole("button", { name: "Restore", exact: true }).click(),
     );
     assert.deepEqual([back.action, back.gameId], ["game-restore", "g1"]);
-    await t.page.getByText("Game restored.").waitFor();
+    await t.page.getByText(asSaid("Game restored.")).waitFor();
     await t.page
       .getByRole("button", { name: "Restore", exact: true })
       .waitFor({ state: "detached" });

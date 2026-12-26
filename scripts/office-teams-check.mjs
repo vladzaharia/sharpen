@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { assertLayerFits, assertStyleOrder } from "./browser-media.mjs";
 import { checkOfficeHone } from "./office-hone-check.mjs";
+import { asSaid } from "./said.mjs";
 
 /** Team management and administrator settings. No writes reach the preview worker. */
 export async function checkTeamEditors({
@@ -329,7 +330,7 @@ export async function checkTeamEditors({
     await button(role, "Move role").click();
     const move = dialog("Move @Fog Hawks to Ice Owls?");
     await move
-      .getByText("Fog Hawks loses @Fog Hawks and keeps no role.")
+      .getByText(asSaid("Fog Hawks loses @Fog Hawks and keeps no role."))
       .waitFor();
     await screenshot("team-role-move");
     await button(move, "Back").click();
@@ -383,7 +384,7 @@ export async function checkTeamEditors({
     const single = await clickSave(one, "Link");
     assert.equal(single.items[0].kind, "team-channel");
     assert.equal(single.strongOnly, false);
-    await page.getByText("Saved #owls-news.").waitFor();
+    await page.getByText(asSaid("Saved #owls-news.")).waitFor();
     await button(offers, "Link all 2").click();
     const all = dialog("Link 2 suggestions?");
     await assertLayerFits(all, "Link strong suggestions");
@@ -391,7 +392,9 @@ export async function checkTeamEditors({
     const applied = await clickSave(all, "Link 2");
     assert.equal(applied.items.length, 2);
     assert.equal(applied.strongOnly, undefined);
-    await page.getByText("Linked 1 of 2. Other links changed.").waitFor();
+    await page
+      .getByText(asSaid("Linked 1 of 2. Other links changed."))
+      .waitFor();
     // A dismissed row hands the focus to the row that takes its place, the last one to Close.
     const left = [...data.suggestions];
     await button(offers, "Dismiss @Owls subs").click();
@@ -471,7 +474,7 @@ export async function checkTeamEditors({
     data.teams = [];
     refusal = "This team was deleted.";
     await button(edit, "Save").click();
-    await edit.getByText("This team was deleted.").waitFor();
+    await edit.getByText(asSaid("This team was deleted.")).waitFor();
     assert.ok(await button(edit, "Save").isDisabled());
     assert.equal(await draft.inputValue(), "Orphaned draft");
     await close(edit);

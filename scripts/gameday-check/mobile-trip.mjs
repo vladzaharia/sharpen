@@ -14,6 +14,7 @@ import {
   watchTripRendering,
 } from "../mobile-browser-fixture.mjs";
 import { mockAccount } from "../my-sign-in-check.mjs";
+import { asSaid } from "../said.mjs";
 
 const now = Date.parse("2026-12-11T01:15:00Z") / 1000;
 const startsAt = now + 2 * 3600;
@@ -411,7 +412,7 @@ export async function run(h, size) {
         { times: 1 },
       );
       await page.reload();
-      const failure = page.getByText("Couldn’t refresh schedule.");
+      const failure = page.getByText(asSaid("Couldn’t refresh schedule."));
       await failure.waitFor();
       await button(page, "Try again").click();
       await button(page, "Calendar sync").waitFor();

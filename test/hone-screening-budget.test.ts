@@ -2,8 +2,7 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import {
-  type BudgetConfig,
-  BudgetError,
+  type BudgetError,
   type BudgetQuote,
   type BudgetRequest,
   getBudget,
@@ -14,7 +13,6 @@ import {
   settleBudget,
 } from "../src/team/coaching/budget";
 import {
-  computeMicrosPerSecond,
   emptyUsage,
   openaiPacket,
   screeningBatch,
@@ -36,21 +34,6 @@ const run = <T>(fn: (sql: SqlStorage) => T) =>
 
 const now = Date.parse("2030-07-01T07:00:00Z") / 1000;
 const teamId = "team";
-const config: BudgetConfig = {
-  teamId,
-  month: "2030-07",
-  verified: true,
-  fixedMicros: 0,
-  subscriptionMicros: 0,
-  perGameMicros: 10_000,
-  perDownloadMicros: 2_000,
-  perFeedHourMicros: 120_000,
-  perIngestMicros: 4_000,
-  perAttemptMicros: 2_000,
-  footageMinutes: 240,
-  downloads: 8,
-  downloadMinutes: 240,
-};
 const job: BudgetRequest = {
   teamId,
   jobId: "job",
@@ -67,12 +50,7 @@ const pair = openaiPacket + verificationPacket;
 // One hour spans 113 batches. Reserve both screeners and one detailed pair.
 const screening = 113 * batch;
 const minimum = { openaiMicros: screening + pair, anthropicMicros: 0 };
-// An hour of film at the rates above, a third on top, and one attempt.
-const hour = 183_000;
-const perGame = hour + minimum.openaiMicros;
-// For these low fixture rates the processor floor covers one detailed
-// review, delivery, startup and shutdown. Issued attempts keep their rate.
-const cachedAttempt = (195 + 150 + 60 + 60) * computeMicrosPerSecond;
+const perGame = minimum.openaiMicros;
 const deep: BudgetRequest = {
   ...job,
   jobId: "upgrade",
@@ -95,8 +73,8 @@ function issuedHold(
 ) {
   const month = "2030-06";
   const rates = {
-    ...config,
     month,
+    verified: true,
     openaiMicros: 40_000_000,
     anthropicMicros: 40_000_000,
   };
@@ -155,7 +133,7 @@ function issuedHold(
     JSON.stringify({ ...request, jobId: "alias" }),
     source.jobId,
   );
-  return { held, input: { ...source, ...windows }, rates };
+  return { held, input: { ...source, ...windows } };
 }
 
 describe("Issued two-provider reservations", () => {
@@ -179,7 +157,7 @@ describe("Issued two-provider reservations", () => {
       await run((sql) => {
         expect(held.totalMicros).toBe(totalMicros);
         for (const request of [input, alias]) {
-          expect(holdBudget(sql, request, now, config)).toEqual({
+          expect(holdBudget(sql, request, now, true)).toEqual({
             ...held,
             duplicate: true,
           });
@@ -242,7 +220,7 @@ describe("Issued two-provider reservations", () => {
             sql,
             { ...deep, rankedClips: 42 },
             now,
-            config,
+            true,
           );
           expect(upgrade).toMatchObject({
             protocol: 3,
@@ -251,7 +229,7 @@ describe("Issued two-provider reservations", () => {
             clips: 2,
             openaiMicros: 2 * pair,
             anthropicMicros: 0,
-            totalMicros: cachedAttempt + 2 * pair,
+            totalMicros: 2 * pair,
           });
           expect(upgrade).not.toHaveProperty("screenWindows");
         }
@@ -259,52 +237,35 @@ describe("Issued two-provider reservations", () => {
     },
   );
 
-  it.each([
-    ["omitted", {}],
-    ["zero", { anthropicMicros: 0 }],
-  ] as const)(
-    "allows the retired provider limit to be %s while retaining the original receipt",
-    (_, change) =>
-      run((sql) => {
-        const { held, rates } = issuedHold(sql, "medium", "screening", 1_800);
-        const current = { ...config, ...change, month: rates.month };
-        const before = getBudget(sql, teamId, now - 1, rates);
-        const fresh = holdBudget(sql, other, now - 1, current);
-        expect(fresh).toMatchObject({
-          protocol: 3,
-          anthropicMicros: 0,
-          summary: false,
-        });
-        const after = getBudget(sql, teamId, now - 1, current);
-        expect(after.heldMicros).toBe(held.totalMicros + fresh.totalMicros);
-        expect(after.held.openaiMicros).toBe(
-          before.held.openaiMicros + fresh.openaiMicros,
-        );
-        expect(after.held.anthropicMicros).toBe(before.held.anthropicMicros);
-        settleBudget(sql, { ...job, actual: held, completed: true }, now - 1);
-        expect(getBudget(sql, teamId, now - 1, current)).toMatchObject({
-          spentMicros: held.totalMicros,
-          heldMicros: fresh.totalMicros,
-          remaining: after.remaining,
-        });
-        const edits = {
-          ...current,
-          openaiMicros: 0,
-          downloads: 22,
-          perDownloadMicros: 4_000,
-        };
-        expect(getBudget(sql, teamId, now - 1, edits)).toEqual(
-          getBudget(sql, teamId, now - 1, current),
-        );
-      }),
-  );
+  it("keeps the original receipt beside a new hold", () =>
+    run((sql) => {
+      const { held } = issuedHold(sql, "medium", "screening", 1_800);
+      const before = getBudget(sql, teamId, now - 1);
+      const fresh = holdBudget(sql, other, now - 1, true);
+      expect(fresh).toMatchObject({
+        protocol: 3,
+        anthropicMicros: 0,
+        summary: false,
+      });
+      const after = getBudget(sql, teamId, now - 1);
+      expect(after.heldMicros).toBe(held.totalMicros + fresh.totalMicros);
+      expect(after.held.openaiMicros).toBe(
+        before.held.openaiMicros + fresh.openaiMicros,
+      );
+      expect(after.held.anthropicMicros).toBe(before.held.anthropicMicros);
+      settleBudget(sql, { ...job, actual: held, completed: true }, now - 1);
+      expect(getBudget(sql, teamId, now - 1)).toMatchObject({
+        spentMicros: held.totalMicros,
+        heldMicros: fresh.totalMicros,
+      });
+    }));
 });
 
 describe("Full timeline reservations", () => {
   it("binds paid checks to the receipt even when the same totals fit several counts", async () => {
     const settle = { ...screened, completed: true, clips: 3, crossChecks: 1 };
     const actual = await run((sql) => {
-      const held = holdBudget(sql, screened, now, config);
+      const held = holdBudget(sql, screened, now, true);
       const usage = { ...held, openaiMicros: 185_000 };
       for (const crossChecks of [-1, 1.5, 4])
         refuses(
@@ -322,7 +283,7 @@ describe("Full timeline reservations", () => {
         summary: false,
         openaiMicros: usage.openaiMicros,
         anthropicMicros: 0,
-        totalMicros: hour + usage.openaiMicros,
+        totalMicros: usage.openaiMicros,
       });
       return usage;
     });
@@ -354,7 +315,7 @@ describe("Full timeline reservations", () => {
           sql,
           { ...job, screenWindows, feeds: 2, downloads: 2, rankedClips: 3 },
           now,
-          config,
+          true,
         );
         expect(q).toMatchObject({
           state: "quoted",
@@ -364,10 +325,10 @@ describe("Full timeline reservations", () => {
           summary: false,
           openaiMicros: cost,
           anthropicMicros: 0,
-          processingMicros: 372_000,
-          recordingMicros: 14_000,
-          attemptMicros: 3_000,
-          totalMicros: 389_000 + cost,
+          processingMicros: 0,
+          recordingMicros: 0,
+          attemptMicros: 0,
+          totalMicros: cost,
         });
       }
       expect(getBudget(sql, teamId, now).heldMicros).toBe(0);
@@ -381,52 +342,37 @@ describe("Full timeline reservations", () => {
         ["own", 384],
       ] as const) {
         const request = { ...screened, level, rankedClips: 500 };
-        const rates = { ...config, openaiMicros: screening + pair * clips };
-        const q = quoteBudget(sql, request, now, rates);
+        const openaiMicros = screening + pair * clips;
+        const q = quoteBudget(sql, request, now, true);
         expect(q).toMatchObject({
           protocol: 3,
           clips,
           summary: false,
-          openaiMicros: rates.openaiMicros,
+          openaiMicros,
           anthropicMicros: 0,
-          totalMicros: hour + rates.openaiMicros,
+          totalMicros: openaiMicros,
         });
-        const lower = {
+        expect(
+          quoteBudget(sql, { ...request, rankedClips: clips - 1 }, now, true),
+        ).toEqual({
           ...q,
           clips: clips - 1,
-          openaiMicros: q.openaiMicros - pair,
-          totalMicros: q.totalMicros - pair,
-        };
-        const previous = {
-          ...rates,
-          openaiMicros: 0,
-          anthropicMicros: 40_000_000,
-        };
-        expect(quoteBudget(sql, request, now, previous)).toEqual(q);
-        expect(
-          quoteBudget(sql, { ...request, rankedClips: clips - 1 }, now, rates),
-        ).toEqual(lower);
-        const exact = { ...rates, fixedMicros: 80_000_000 - q.totalMicros };
-        expect(quoteBudget(sql, request, now, exact)).toEqual(q);
-        expect(
-          quoteBudget(sql, request, now, {
-            ...exact,
-            subscriptionMicros: 1,
-          }),
-        ).toEqual(q);
+          openaiMicros: openaiMicros - pair,
+          totalMicros: openaiMicros - pair,
+        });
       }
     }));
 
   it("omits synthesis even when a new direct quote has no screening windows", () =>
     run((sql) => {
-      const held = holdBudget(sql, job, now, config);
+      const held = holdBudget(sql, job, now, true);
       expect(held).not.toHaveProperty("screenWindows");
       expect(held).toMatchObject({
         protocol: 3,
         clips: 80,
         openaiMicros: 80 * pair,
         anthropicMicros: 0,
-        totalMicros: hour + 80 * pair,
+        totalMicros: 80 * pair,
         summary: false,
       });
       expect(
@@ -438,20 +384,20 @@ describe("Full timeline reservations", () => {
         ...held,
         duplicate: true,
       });
-      refuses(() => holdBudget(sql, screened, now, config), "conflict");
+      refuses(() => holdBudget(sql, screened, now, true), "conflict");
       settleBudget(
         sql,
         { ...job, completed: true, clips: 0, actual: emptyUsage() },
         now,
       );
       expect(
-        quoteBudget(sql, { ...deep, rankedClips: 1 }, now, config),
+        quoteBudget(sql, { ...deep, rankedClips: 1 }, now, true),
       ).toMatchObject({
         protocol: 3,
         summary: false,
         openaiMicros: pair,
         anthropicMicros: 0,
-        totalMicros: cachedAttempt + pair,
+        totalMicros: pair,
       });
     }));
 
@@ -464,10 +410,10 @@ describe("Full timeline reservations", () => {
           jobId: profile,
           fixtureId: profile,
         };
-        const quote = quoteBudget(sql, request, now, config);
+        const quote = quoteBudget(sql, request, now, true);
         expect(quote.clips).toBe(80);
         const old = { ...request, gamesRemaining: 17 };
-        const held = holdBudget(sql, old, now, config);
+        const held = holdBudget(sql, old, now, true);
         expect(held).toEqual({ ...quote, state: "held" });
         expect(holdBudget(sql, old, now)).toEqual({ ...held, duplicate: true });
         refuses(
@@ -480,30 +426,24 @@ describe("Full timeline reservations", () => {
   it("requires evidence and prices both screeners and each detailed pair regardless of historic spending", () =>
     run((sql) => {
       const request = { ...screened, gamesRemaining: 3, rankedClips: 1 };
-      const rates = { ...config, fixedMicros: 150_000_000, openaiMicros: 0 };
       refuses(
-        () => holdBudget(sql, { ...request, rankedClips: 0 }, now, rates),
+        () => holdBudget(sql, { ...request, rankedClips: 0 }, now, true),
         "evidence",
       );
       expect(getBudget(sql, teamId, now).heldMicros).toBe(0);
-      const held = holdBudget(sql, request, now, rates);
+      const held = holdBudget(sql, request, now, true);
       expect(held).toMatchObject({
         ...minimum,
         clips: 1,
         totalMicros: perGame,
       });
-      const budget = getBudget(sql, teamId, now, rates);
-      expect(budget.spentMicros).toBe(rates.fixedMicros);
+      const budget = getBudget(sql, teamId, now);
+      expect(budget.spentMicros).toBe(0);
       expect(budget.scout).toStrictEqual({
         spentMicros: 0,
         heldMicros: perGame,
       });
       expect(budget.own).toStrictEqual({ spentMicros: 0, heldMicros: 0 });
-      expect(budget.remaining).toEqual({
-        downloads: 8,
-        downloadMinutes: 240,
-        footageMinutes: 180,
-      });
     }));
 
   it("validates the full four-hour range and never bills Quick", () =>
@@ -515,7 +455,7 @@ describe("Full timeline reservations", () => {
               sql,
               { ...job, screenWindows: value as number },
               now,
-              config,
+              true,
             ),
           "invalid",
         );
@@ -544,14 +484,9 @@ describe("Screening ledger", () => {
           rankedClips: 1,
         };
         const firstCost = perGame + 6 * pair;
-        const rates = {
-          ...config,
-          fixedMicros: 60_000_000,
-          subscriptionMicros: 20_000_000 - firstCost - perGame + 1,
-        };
-        const held = holdBudget(sql, first, now, rates);
+        const held = holdBudget(sql, first, now, true);
         expect(held).toMatchObject({ clips: 7, totalMicros: firstCost });
-        expect(holdBudget(sql, second, now, rates)).toMatchObject({
+        expect(holdBudget(sql, second, now, true)).toMatchObject({
           clips: 1,
           totalMicros: perGame,
         });
@@ -568,9 +503,9 @@ describe("Screening ledger", () => {
           now,
         );
         expect(bill.totalMicros).toBe(firstCost - 1);
-        const after = getBudget(sql, teamId, now, rates);
+        const after = getBudget(sql, teamId, now);
         expect(after).toMatchObject({
-          spentMicros: 80_000_000 - perGame,
+          spentMicros: firstCost - 1,
           heldMicros: perGame,
         });
         const spent = { spentMicros: firstCost - 1, heldMicros: 0 };
@@ -582,7 +517,7 @@ describe("Screening ledger", () => {
 
   it("never reserves more than 40 cached extras when Medium returned fewer reviews", () =>
     run((sql) => {
-      const held = holdBudget(sql, screened, now, config);
+      const held = holdBudget(sql, screened, now, true);
       settleBudget(
         sql,
         {
@@ -594,7 +529,7 @@ describe("Screening ledger", () => {
         now,
       );
       for (const rankedClips of [42, 43, 120, undefined]) {
-        const q = quoteBudget(sql, { ...deep, rankedClips }, now, config);
+        const q = quoteBudget(sql, { ...deep, rankedClips }, now, true);
         expect(q).toMatchObject({
           protocol: 3,
           clips: 40,
@@ -602,57 +537,24 @@ describe("Screening ledger", () => {
           summary: false,
           openaiMicros: 40 * pair,
           anthropicMicros: 0,
-          totalMicros: cachedAttempt + 40 * pair,
+          totalMicros: 40 * pair,
         });
         expect(q).not.toHaveProperty("screenWindows");
       }
     }));
 
-  it("admits one concurrent game when only one recording fits", async () => {
-    const rates = { ...config, footageMinutes: 60 };
-    const requests = [
-      { ...screened, rankedClips: 1 },
-      { ...other, level: "own" as const, rankedClips: 1 },
-    ];
-    await run((sql) => {
-      for (const request of requests)
-        expect(quoteBudget(sql, request, now, rates).clips).toBe(1);
-    });
-    const results = await Promise.all(
-      requests.map((request) =>
-        run((sql) => {
-          try {
-            return holdBudget(sql, request, now, rates).state;
-          } catch (error) {
-            if (error instanceof BudgetError) return error.code;
-            throw error;
-          }
-        }),
-      ),
-    );
-    expect(results.sort()).toEqual(["allowance", "held"]);
-    await run((sql) => {
-      expect(getBudget(sql, teamId, now)).toMatchObject({
-        held: minimum,
-        heldMicros: perGame,
-        remaining: { footageMinutes: 0 },
-      });
-    });
-  });
-
-  it("rolls back earlier holds, aliases and frozen rates if a later game cannot fit", () =>
+  it("rolls back earlier holds, aliases and frozen rates if a later game has no evidence", () =>
     runInDurableObject(workshop(), (_, { storage }) => {
       const { sql } = storage;
       initBudget(sql);
-      const rates = { ...config, footageMinutes: 119 };
       refuses(
         () =>
           storage.transactionSync(() => {
-            holdBudget(sql, screened, now, rates);
-            holdBudget(sql, { ...screened, jobId: "reverse" }, now, rates);
-            holdBudget(sql, other, now, rates);
+            holdBudget(sql, screened, now, true);
+            holdBudget(sql, { ...screened, jobId: "reverse" }, now, true);
+            holdBudget(sql, { ...other, rankedClips: 0 }, now, true);
           }),
-        "allowance",
+        "evidence",
       );
       for (const table of [
         "hone_budget_months",
@@ -660,14 +562,14 @@ describe("Screening ledger", () => {
         "hone_budget_aliases",
       ])
         expect(sql.exec(`SELECT count(*) AS n FROM ${table}`).one().n).toBe(0);
-      expect(getBudget(sql, teamId, now, config).heldMicros).toBe(0);
+      expect(getBudget(sql, teamId, now).heldMicros).toBe(0);
     }));
 
   it("binds exact window counts and duplicate attempts through failure and eviction", async () => {
     const reverse = { ...screened, jobId: "reverse" };
     const holds = await Promise.all(
       [screened, reverse, screened].map((request) =>
-        run((sql) => holdBudget(sql, request, now, config)),
+        run((sql) => holdBudget(sql, request, now, true)),
       ),
     );
     expect(holds.filter((q) => !q.duplicate)).toHaveLength(1);
@@ -681,7 +583,7 @@ describe("Screening ledger", () => {
         // 449 and 450 cost exactly the same but commit different timelines.
         for (const screenWindows of [449, 453, undefined])
           refuses(
-            () => holdBudget(sql, { ...request, screenWindows }, now, config),
+            () => holdBudget(sql, { ...request, screenWindows }, now, true),
             "conflict",
           );
       }
@@ -700,7 +602,7 @@ describe("Screening ledger", () => {
         sql,
         { ...screened, jobId: "retry" },
         now,
-        config,
+        true,
       );
       expect(replacement.duplicate).toBe(false);
       for (const request of [screened, reverse])
@@ -716,29 +618,27 @@ describe("Screening ledger", () => {
   });
 
   it("keeps the hold until exact cumulative meters settle in the frozen Pacific month", async () => {
-    const june = { ...config, ...minimum, month: "2030-06" };
     const first = {
       ...emptyUsage(),
       openaiMicros: 73_222,
     };
     const held = await run((sql) => {
-      const q = holdBudget(sql, { ...screened, rankedClips: 1 }, now - 1, june);
+      const q = holdBudget(sql, { ...screened, rankedClips: 1 }, now - 1, true);
       recordBudgetUsage(sql, { ...job, actual: first }, now - 1);
       return q;
     });
     await evictDurableObject(workshop());
     await run((sql) => {
-      const changed = { ...june, openaiMicros: 999_999 };
-      expect(getBudget(sql, teamId, now - 1, changed)).toMatchObject({
+      expect(getBudget(sql, teamId, now - 1)).toMatchObject({
         heldMicros: held.totalMicros,
       });
       expect(
-        holdBudget(sql, { ...screened, rankedClips: 1 }, now, config),
+        holdBudget(sql, { ...screened, rankedClips: 1 }, now, true),
       ).toEqual({
         ...held,
         duplicate: true,
       });
-      const july = holdBudget(sql, other, now, config);
+      const july = holdBudget(sql, other, now, true);
       refuses(() => settleBudget(sql, job, now), "pending");
       refuses(
         () =>
@@ -766,7 +666,6 @@ describe("Screening ledger", () => {
       expect(getBudget(sql, teamId, now - 1)).toMatchObject({
         heldMicros: perGame,
         held: minimum,
-        remaining: { footageMinutes: 180 },
       });
       const actual = {
         ...held,
@@ -776,10 +675,10 @@ describe("Screening ledger", () => {
       const receipt = settleBudget(sql, report, now);
       expect(receipt).toMatchObject({
         protocol: 3,
-        month: june.month,
+        month: "2030-06",
         screenWindows: 450,
         summary: false,
-        totalMicros: hour + 283_121,
+        totalMicros: 283_121,
       });
       expect(settleBudget(sql, report, now)).toEqual({
         ...receipt,
@@ -787,9 +686,8 @@ describe("Screening ledger", () => {
       });
       expect(getBudget(sql, teamId, now - 1)).toMatchObject({
         heldMicros: 0,
-        spentMicros: hour + 283_121,
+        spentMicros: 283_121,
         spent: { openaiMicros: 283_121, anthropicMicros: 0 },
-        remaining: { footageMinutes: 180 },
       });
       expect(getBudget(sql, teamId, now)).toMatchObject({
         heldMicros: july.totalMicros,
@@ -803,11 +701,8 @@ describe("Screening ledger", () => {
     "charges only the new pair and attempt after a screened Medium with %i reviews",
     async (clips) => {
       await run((sql) => {
-        const held = holdBudget(sql, screened, now - 1, {
-          ...config,
-          month: "2030-06",
-        });
-        refuses(() => holdBudget(sql, deep, now, config), "pending");
+        const held = holdBudget(sql, screened, now - 1, true);
+        refuses(() => holdBudget(sql, deep, now, true), "pending");
         settleBudget(
           sql,
           {
@@ -821,29 +716,16 @@ describe("Screening ledger", () => {
       });
       await evictDurableObject(workshop());
       await run((sql) => {
-        const rates = {
-          ...config,
-          openaiMicros: pair,
-          footageMinutes: 0,
-        };
         const extra = { ...deep, rankedClips: clips + 1 };
         refuses(
-          () => quoteBudget(sql, { ...deep, rankedClips: clips }, now, rates),
+          () => quoteBudget(sql, { ...deep, rankedClips: clips }, now, true),
           "evidence",
         );
-        const legacy = {
-          ...rates,
-          openaiMicros: pair - 1,
-          anthropicMicros: 40_000_000,
-        };
-        expect(quoteBudget(sql, extra, now, legacy)).toEqual(
-          quoteBudget(sql, extra, now, rates),
-        );
-        const q = quoteBudget(sql, extra, now, rates);
+        const q = quoteBudget(sql, extra, now, true);
         expect(
-          quoteBudget(sql, { ...extra, screenWindows: 450 }, now, rates),
+          quoteBudget(sql, { ...extra, screenWindows: 450 }, now, true),
         ).toEqual(q);
-        const held = holdBudget(sql, extra, now, rates);
+        const held = holdBudget(sql, extra, now, true);
         expect(held).not.toHaveProperty("screenWindows");
         expect(held).toMatchObject({
           ...emptyUsage(),
@@ -851,14 +733,12 @@ describe("Screening ledger", () => {
           upgrade: true,
           summary: false,
           clips: 1,
-          attemptMicros: cachedAttempt,
+          attemptMicros: 0,
           openaiMicros: pair,
           anthropicMicros: 0,
-          totalMicros: cachedAttempt + pair,
+          totalMicros: pair,
         });
-        expect(getBudget(sql, teamId, now).heldMicros).toBe(
-          cachedAttempt + pair,
-        );
+        expect(getBudget(sql, teamId, now).heldMicros).toBe(pair);
         const actual = { ...held, openaiMicros: openaiPacket };
         const report = { ...deep, completed: true, actual, crossChecks: 0 };
         refuses(
@@ -879,7 +759,7 @@ describe("Screening ledger", () => {
         expect(settleBudget(sql, report, now)).toMatchObject({
           clips: 1,
           crossChecks: 0,
-          totalMicros: cachedAttempt + openaiPacket,
+          totalMicros: openaiPacket,
           summary: false,
         });
         expect(getBudget(sql, teamId, now)).toMatchObject({

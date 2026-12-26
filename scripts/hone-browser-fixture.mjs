@@ -1268,7 +1268,6 @@ export async function mockHone(
             teams: [],
             jobs: [],
             used: meters,
-            remaining: { ...meters, footageMinutes: 60 },
           },
         });
       }

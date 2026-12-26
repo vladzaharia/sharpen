@@ -20,16 +20,16 @@ import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
 import { admit } from "../src/team/coaching/admission";
 import {
-  type BudgetConfig,
   type BudgetQuote,
   getBudget,
   holdBudget,
-  monthConfig,
   settleBudget,
 } from "../src/team/coaching/budget";
 import {
   emptyUsage,
   likelyRinkFilmMinutes,
+  openaiPacket,
+  verificationPacket,
 } from "../src/team/coaching/budget-pricing";
 import { evidence } from "../src/team/coaching/evidence";
 import { iceCatalog, iceChange } from "../src/team/coaching/ice-service";
@@ -76,21 +76,6 @@ const actor = {
   admin: false,
   review: false,
 };
-const rates: BudgetConfig = {
-  teamId,
-  month: "2030-01",
-  verified: true,
-  fixedMicros: 0,
-  subscriptionMicros: 0,
-  perGameMicros: 0,
-  perDownloadMicros: 0,
-  perFeedHourMicros: 400000,
-  perIngestMicros: 5000,
-  perAttemptMicros: 75000,
-  footageMinutes: 240,
-  downloads: 3,
-  downloadMinutes: 90,
-};
 const bytes = 4096;
 const start = (level = "own", size = bytes) => ({
   action: "start",
@@ -109,11 +94,10 @@ const abort = (id: string) => ({ action: "abort", id });
 const key = (id: string) => uploadPath(guildId, teamId, id);
 const local = env.HONE_FILM;
 
-function runtime(bucket = local, policy = rates) {
+function runtime(bucket = local) {
   return {
     HONE_PROCESSING: "on",
     HONE_OPENAI_API_KEY: "test-only",
-    HONE_VIDEO_POLICY: JSON.stringify([{ ...policy, guildId }]),
     HONE_FILM: bucket,
   } as Env;
 }
@@ -203,18 +187,16 @@ describe("Prepaid video staging", () => {
       await expect(submit(body)).resolves.toStrictEqual(reply);
       expect(mock.createMultipartUpload).toHaveBeenCalledTimes(1);
       expect(getBudget(storage.sql, teamId, now)).toMatchObject({
-        spentMicros: 7500,
-        scout: { spentMicros: 7500 },
+        spentMicros: 752,
+        scout: { spentMicros: 752 },
       });
     }));
   it("covers the verified file rate or a larger storage, transfer and request envelope", () => {
-    expect(stagingMicros(bytes, 4901)).toBe(7352);
-    expect(stagingMicros(PART_SIZE, 1)).toBe(1430);
-    expect(stagingMicros(PART_SIZE + 1, 1)).toBe(1580);
+    expect(stagingMicros(bytes)).toBe(752);
+    expect(stagingMicros(PART_SIZE)).toBe(1430);
+    expect(stagingMicros(PART_SIZE + 1)).toBe(1580);
     expect(SOURCE_LIMIT / PART_SIZE).toBe(512);
-    expect(stagingMicros(SOURCE_LIMIT, 5000)).toBe(
-      Math.ceil(1.5 * (231929 + 51600)),
-    );
+    expect(stagingMicros(SOURCE_LIMIT)).toBe(Math.ceil(1.5 * (231929 + 51600)));
   });
 
   it("rejects invalid uploads, inaccessible teams and exhausted recording time before R2", () =>
@@ -237,32 +219,21 @@ describe("Prepaid video staging", () => {
         await expect(
           send(storage, start(), service, { ...actor, ...patch }),
         ).rejects.toThrow(InputError);
-      for (const patch of [
-        { perIngestMicros: 0 },
-        { perIngestMicros: Number.MAX_SAFE_INTEGER },
-        { footageMinutes: 0 },
-      ])
-        await expect(
-          send(storage, start(), runtime(mock.bucket, { ...rates, ...patch })),
-        ).rejects.toThrow(InputError);
       expect(mock.createMultipartUpload).not.toHaveBeenCalled();
       expect(mock.delete).not.toHaveBeenCalled();
-      expect(monthConfig(sql, teamId, rates.month)).toBeUndefined();
+      expect(sql.exec("SELECT * FROM hone_budget_months").toArray()).toEqual(
+        [],
+      );
       expect(sql.exec("SELECT * FROM hone_uploads").toArray()).toEqual([]);
     }));
 
   it.each(["own", "medium"] as const)(
-    "meters parallel uploads even with outstanding %s charges above the former dollar ceiling",
+    "meters parallel uploads even with outstanding %s charges",
     (level) =>
       run(async (storage) => {
         const { sql } = storage;
         const mock = mockBucket();
-        const config = {
-          ...rates,
-          fixedMicros: 150_000_000,
-          openaiMicros: 0,
-        };
-        const service = runtime(mock.bucket, config);
+        const service = runtime(mock.bucket);
         const job = {
           teamId,
           jobId: level,
@@ -271,56 +242,48 @@ describe("Prepaid video staging", () => {
           feeds: 1,
           level,
           downloads: 0,
-          rankedClips: 0,
+          rankedClips: 1,
         };
         const hold = storage.transactionSync(() =>
-          holdBudget(sql, job, now, config),
+          holdBudget(sql, job, now, true),
         );
-        expect(hold.totalMicros).toBe(122_501);
+        expect(hold.totalMicros).toBe(openaiPacket + verificationPacket);
         const calls = [start("own"), start("medium")];
         await Promise.all(calls.map((body) => send(storage, body, service)));
         expect(mock.createMultipartUpload).toHaveBeenCalledTimes(2);
         expect(getBudget(sql, teamId, now)).toMatchObject({
           heldMicros: hold.totalMicros,
-          spentMicros: 150_015_000,
+          spentMicros: 1_504,
         });
         storage.transactionSync(() =>
           settleBudget(
             sql,
             {
               ...job,
-              actual: {
-                ...emptyUsage(),
-                attemptMicros: 112500,
-                processingMicros: 10000,
-              },
+              actual: { ...emptyUsage(), openaiMicros: 10_000 },
             },
             now,
           ),
         );
-        const ownSpent = (level === "own" ? 122_500 : 0) + 7_500;
-        expect(getBudget(sql, teamId, now, config)).toMatchObject({
-          spentMicros: 150_137_500,
+        const ownSpent = (level === "own" ? 10_000 : 0) + 752;
+        expect(getBudget(sql, teamId, now)).toMatchObject({
+          spentMicros: 11_504,
           heldMicros: 0,
           own: { heldMicros: 0, spentMicros: ownSpent },
-          scout: { heldMicros: 0, spentMicros: 137_500 - ownSpent },
-          spent: { processingMicros: 25_000 },
+          scout: { heldMicros: 0, spentMicros: 11_504 - ownSpent },
+          spent: { processingMicros: 1_504, openaiMicros: 10_000 },
         });
-        expect(
-          getBudget(sql, "u", now, { ...rates, teamId: "u" }).spentMicros,
-        ).toBe(0);
+        expect(getBudget(sql, "u", now).spentMicros).toBe(0);
       }),
   );
 
-  it("freezes the rates and commits once before create, even on duplicate delivery and eviction", async () => {
+  it("commits once before create, even on duplicate delivery and eviction", async () => {
     const request = start();
     const mock = mockBucket();
     const service = runtime(mock.bucket);
     const original = await run(async (storage) => {
       mock.createMultipartUpload.mockImplementationOnce(async () => {
-        expect(getBudget(storage.sql, teamId, now, rates).spentMicros).toBe(
-          7500,
-        );
+        expect(getBudget(storage.sql, teamId, now).spentMicros).toBe(752);
         return mock;
       });
       const first = create(storage, request, service);
@@ -329,7 +292,7 @@ describe("Prepaid video staging", () => {
       });
       return first;
     });
-    expect(original).toMatchObject({ chunk: PART_SIZE, stagingMicros: 7500 });
+    expect(original).toMatchObject({ chunk: PART_SIZE, stagingMicros: 752 });
     await evictDurableObject(workshop());
     await run(async (storage) => {
       expect(await send(storage, request, service)).toEqual(original);
@@ -341,20 +304,11 @@ describe("Prepaid video staging", () => {
         send(storage, request, service, { ...actor, userId: "other" }),
       ).rejects.toThrow(InputError);
       await expect(
-        send(
-          storage,
-          start(),
-          runtime(mock.bucket, { ...rates, perIngestMicros: 4901 }),
-        ),
-      ).resolves.toMatchObject({ stagingMicros: 7500 });
-      expect(getBudget(storage.sql, teamId, now, rates)).toMatchObject({
-        spentMicros: 15000,
+        send(storage, start(), runtime(mock.bucket)),
+      ).resolves.toMatchObject({ stagingMicros: 752 });
+      expect(getBudget(storage.sql, teamId, now)).toMatchObject({
+        spentMicros: 1504,
         heldMicros: 0,
-        remaining: {
-          downloads: 3,
-          downloadMinutes: 90,
-          footageMinutes: 240,
-        },
       });
       expect(mock.createMultipartUpload).toHaveBeenCalledTimes(2);
     });
@@ -417,26 +371,28 @@ describe("Upload lifecycle", () => {
         -1,
         NaN,
         Infinity,
-        7500.5,
-        "7500",
+        752.5,
+        "752",
         null,
         Number.MAX_SAFE_INTEGER + 1,
       ])
         await expect(
           send(storage, { ...body, ceiling }, service),
         ).rejects.toThrow(InputError);
-      for (const ceiling of [0, 7499])
+      for (const ceiling of [0, 751])
         await expect(
           send(storage, { ...body, ceiling }, service),
         ).rejects.toMatchObject({ code: "exceeded" });
       expect(mock.createMultipartUpload).not.toHaveBeenCalled();
-      expect(monthConfig(sql, teamId, rates.month)).toBeUndefined();
+      expect(sql.exec("SELECT * FROM hone_budget_months").toArray()).toEqual(
+        [],
+      );
       expect(sql.exec("SELECT * FROM hone_budget_staging").toArray()).toEqual(
         [],
       );
-      const approved = await send(storage, { ...body, ceiling: 7500 }, service);
+      const approved = await send(storage, { ...body, ceiling: 752 }, service);
       expect(
-        await send(storage, { ...body, level: "deep", ceiling: 7500 }, service),
+        await send(storage, { ...body, level: "deep", ceiling: 752 }, service),
       ).toEqual(approved);
       await expect(
         send(storage, { ...body, ceiling: 0 }, service),
@@ -445,7 +401,7 @@ describe("Upload lifecycle", () => {
         send(storage, { ...body, level: "own" }, service),
       ).rejects.toMatchObject({ code: "conflict" });
       expect(mock.createMultipartUpload).toHaveBeenCalledOnce();
-      expect(getBudget(sql, teamId, now, rates).scout.spentMicros).toBe(7500);
+      expect(getBudget(sql, teamId, now).scout.spentMicros).toBe(752);
     }));
 
   it("keeps failed creation and completion debits without repeating either storage operation", () =>
@@ -473,9 +429,7 @@ describe("Upload lifecycle", () => {
       expect(mock.createMultipartUpload).toHaveBeenCalledTimes(2);
       expect(mock.complete).toHaveBeenCalledOnce();
       expect(mock.abort).toHaveBeenCalledOnce();
-      expect(getBudget(storage.sql, teamId, now, rates).spentMicros).toBe(
-        15_000,
-      );
+      expect(getBudget(storage.sql, teamId, now).spentMicros).toBe(1_504);
     }));
 
   it("cannot reissue an unconfirmed part after eviction, abort or loss of access", async () => {
@@ -504,8 +458,8 @@ describe("Upload lifecycle", () => {
       for (const body of [request, part(id), finish(id)])
         await expect(send(storage, body, service)).rejects.toThrow(InputError);
       expect(mock.abort).toHaveBeenCalledOnce();
-      expect(getBudget(sql, teamId, now, rates)).toMatchObject({
-        spentMicros: 7500,
+      expect(getBudget(sql, teamId, now)).toMatchObject({
+        spentMicros: 752,
         heldMicros: 0,
       });
     });
@@ -549,24 +503,24 @@ describe("Upload lifecycle", () => {
           ),
         );
       const { quote } = order();
-      expect(quote).toMatchObject({ downloads: 0, processingMicros: 600_000 });
-      expect(getBudget(sql, teamId, now, rates)).toMatchObject({
-        spentMicros: 7500,
+      expect(quote).toMatchObject({ downloads: 0, processingMicros: 0 });
+      expect(getBudget(sql, teamId, now)).toMatchObject({
+        spentMicros: 752,
         heldMicros: 0,
       });
       expect(order(quote.totalMicros).dispatch).toBeDefined();
       expect(order(quote.totalMicros).quote.duplicate).toBe(true);
-      expect(getBudget(sql, teamId, now, rates)).toMatchObject({
-        spentMicros: 7500,
+      expect(getBudget(sql, teamId, now)).toMatchObject({
+        spentMicros: 752,
         heldMicros: quote.totalMicros,
       });
       storage.transactionSync(() =>
         settleBudget(sql, { ...quote, completed: true }, now),
       );
-      expect(getBudget(sql, teamId, now, rates)).toMatchObject({
-        spentMicros: quote.totalMicros + 7500,
+      expect(getBudget(sql, teamId, now)).toMatchObject({
+        spentMicros: quote.totalMicros + 752,
         heldMicros: 0,
-        spent: { processingMicros: 607500, footageMinutes: 60, downloads: 0 },
+        spent: { processingMicros: 752, footageMinutes: 60, downloads: 0 },
       });
     }));
 
@@ -599,7 +553,7 @@ describe("Upload lifecycle", () => {
       await expect(send(storage, body, runtime(), later)).rejects.toThrow(
         InputError,
       );
-      expect(getBudget(sql, teamId, later.now, rates).spentMicros).toBe(30_000);
+      expect(getBudget(sql, teamId, later.now).spentMicros).toBe(3_008);
       expect(sql.exec("SELECT id FROM hone_uploads").toArray()).toHaveLength(1);
     }));
 
@@ -613,22 +567,16 @@ describe("Upload lifecycle", () => {
       const next = { ...actor, now: rollover };
       const body = start("deep", SOURCE_LIMIT);
       const result = await create(storage, body, service, old);
-      const fresh = { ...rates, month: "2030-02", perIngestMicros: 9000 };
       expect(
-        await create(
-          storage,
-          { ...body, level: "medium" },
-          runtime(mock.bucket, fresh),
-          next,
-        ),
+        await create(storage, { ...body, level: "medium" }, service, next),
       ).toEqual(result);
-      await send(storage, abort(result.id), runtime(mock.bucket, fresh), next);
-      expect(getBudget(sql, teamId, old.now, rates)).toMatchObject({
-        spentMicros: stagingMicros(SOURCE_LIMIT, 5000),
+      await send(storage, abort(result.id), service, next);
+      expect(getBudget(sql, teamId, old.now)).toMatchObject({
+        spentMicros: stagingMicros(SOURCE_LIMIT),
         scout: { spentMicros: result.stagingMicros },
         own: { spentMicros: 0 },
       });
-      expect(getBudget(sql, teamId, next.now, fresh).spentMicros).toBe(0);
+      expect(getBudget(sql, teamId, next.now).spentMicros).toBe(0);
       expect(mock.createMultipartUpload).toHaveBeenCalledOnce();
     }));
 });
@@ -788,9 +736,6 @@ describe("Behind-net reviews", () => {
     const me = { ...goalie, now: iceNow };
     const staff = { ...actor, now: iceNow, userId: "captain" };
     const other = { ...user, now: iceNow };
-    service.HONE_VIDEO_POLICY = JSON.stringify([
-      { ...rates, guildId, month: "2026-12" },
-    ]);
     const core = { storage, env: service };
     sql.exec(
       "INSERT INTO profiles(discord_id,person_id) VALUES (?,'t-a')",
@@ -1065,7 +1010,7 @@ describe("Behind-net reviews", () => {
           begin,
           core,
         } = iceSetup(storage);
-        Object.assign(service, icePolicy(guildId, teamId));
+        Object.assign(service, icePolicy());
         const sessionId = list(me)[0]?.id ?? "";
         const rink = crypto.randomUUID();
         const reserveRink = () => {
@@ -1255,8 +1200,7 @@ describe("Behind-net reviews", () => {
   it("prices a full 75-minute upload against the team even from Stride", () =>
     run(async (storage) => {
       const { sql } = storage;
-      const { staged, submit, service } = setup(storage);
-      service.HONE_VIDEO_POLICY = "";
+      const { staged, submit } = setup(storage);
       sql.exec("UPDATE games SET ends_at=starts_at+4500 WHERE id='game'");
       const id = await staged(goalie, { ...camera, offset: 0, seconds: 4500 });
       expect(creditBalance(sql, { teamId, userId: null }, now).reserved).toBe(
@@ -1281,7 +1225,6 @@ describe("Behind-net reviews", () => {
       run(async (storage) => {
         const { sql } = storage;
         const { staged, submit, service, mock } = setup(storage);
-        service.HONE_VIDEO_POLICY = "";
         const long = {
           ...camera,
           offset: 0,
@@ -1363,8 +1306,7 @@ describe("Behind-net reviews", () => {
 
   it("declines a team camera with no credits before staging without exposing the balance", () =>
     run(async (storage) => {
-      const { submit, mock, service } = setup(storage);
-      service.HONE_VIDEO_POLICY = "";
+      const { submit, mock } = setup(storage);
       const { sql } = storage;
       reserveCredits(
         sql,
@@ -1382,7 +1324,9 @@ describe("Behind-net reviews", () => {
       );
       expect(mock.createMultipartUpload).not.toHaveBeenCalled();
       expect(sql.exec("SELECT id FROM hone_uploads").toArray()).toEqual([]);
-      expect(monthConfig(sql, teamId, rates.month)).toBeUndefined();
+      expect(sql.exec("SELECT * FROM hone_budget_months").toArray()).toEqual(
+        [],
+      );
     }));
   it("limits calendar shortcuts to eligible finished games and the viewer’s current access", () =>
     run(async (storage) => {

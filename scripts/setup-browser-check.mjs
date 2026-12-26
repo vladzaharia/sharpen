@@ -16,6 +16,7 @@ import {
   officeLink,
   openOfficeGroup,
 } from "./office-navigation.mjs";
+import { asSaid } from "./said.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
@@ -703,9 +704,7 @@ try {
       await next("Set up").click();
       if (!lone) {
         // The reason once, on the step that did not work.
-        await page
-          .getByText("Discord did not answer.", { exact: true })
-          .waitFor();
+        await page.getByText(asSaid("Discord did not answer.", true)).waitFor();
         assert.equal(
           await page.getByText("Failed", { exact: true }).count(),
           0,
@@ -752,7 +751,7 @@ try {
         "@Ice Owls can’t be rung yet",
         "#team-games, @Ice Owls, a week before, at 9:00 AM",
       ])
-        await page.getByText(line, { exact: true }).waitFor();
+        await page.getByText(asSaid(line, true), { exact: true }).waitFor();
       if (!lone)
         assert.ok(
           await checks.getByRole("link", { name: "Allow in Discord" }).count(),

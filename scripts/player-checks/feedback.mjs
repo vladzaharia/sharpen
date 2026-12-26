@@ -107,7 +107,7 @@ export default async function feedback({ browser, origin }) {
     await reserve.tap();
     await page
       .getByRole("alert")
-      .filter({ hasText: "Couldn’t save that." })
+      .filter({ hasText: "Couldn’t save that" })
       .waitFor();
     await reserve.tap();
     await page

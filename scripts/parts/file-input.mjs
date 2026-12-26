@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { fileChooser } from "../file-chooser.mjs";
+import { asSaid } from "../said.mjs";
 
 const file = (name) => ({
   name,
@@ -25,6 +26,6 @@ export async function check({ page }) {
 
   // What it cannot take is refused in words, on the field.
   await roster.setInputFiles({ ...file("team.png"), mimeType: "image/png" });
-  await row.getByText("team.png is the wrong file type.").waitFor();
+  await row.getByText(asSaid("team.png is the wrong file type.")).waitFor();
   assert(await focused(roster));
 }

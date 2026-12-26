@@ -5,6 +5,7 @@ import {
   openClubs,
 } from "../account-controls.mjs";
 import { days } from "../calendar-lines.mjs";
+import { asSaid } from "../said.mjs";
 
 /** Home says who is here and leads to roll call; the board there and the lineup are interactive,
  * with the same game, player and server. */
@@ -346,7 +347,7 @@ export async function run(h, size) {
       if (state === "offline") {
         await t.context.setOffline(true);
         // The shell says it, once: the roll call adds a line only for what is not saved.
-        await p.getByText("No signal.").first().waitFor();
+        await p.getByText(asSaid("No signal.")).first().waitFor();
         assert.equal(await p.locator(".rally-roll__meanwhile").count(), 0);
         holds(await geometry(), "offline");
         await header.getByText("0 of 6 here").waitFor();

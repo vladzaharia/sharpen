@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { asSaid } from "../said.mjs";
 
 export async function check({ page }) {
   const copy = page.getByRole("button", { name: "Copy code" });
@@ -8,9 +9,7 @@ export async function check({ page }) {
     };
   });
   await copy.press("Enter");
-  await page
-    .getByText("Copied.", { exact: true })
-    .waitFor({ state: "attached" });
+  await page.getByText(asSaid("Copied.", true)).waitFor({ state: "attached" });
   assert.equal(await page.evaluate(() => window.copied), "4481-2297");
   assert(await copy.evaluate((node) => node === document.activeElement));
 
