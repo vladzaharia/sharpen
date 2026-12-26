@@ -2,6 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { spellingsOf } from "../src/people/facts";
+import { peopleList } from "../src/people/read";
 import { Profiles } from "../src/profiles";
 import { teamNumbers } from "../src/team/coaching/team-numbers";
 import {
@@ -162,6 +163,85 @@ describe("a league record left out", () => {
         expect(
           hiddenText(sql)(["zelda quimby 1 G", "Zelda Quimbyson"]),
         ).toEqual(["Player 1 G", "Zelda Quimbyson"]);
+      },
+    ));
+
+  it("gives its number and team only to the lists where a Captain or a manager picks", () =>
+    runInDurableObject(
+      namespace().getByName("league-hidden-pick"),
+      async (_, state) => {
+        runMigrations(state.storage, CORE_MIGRATIONS);
+        runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+        const sql = state.storage.sql;
+        const blue = new Profiles(sql).saveTeam({ name: "Blue Team" });
+        sql.exec(
+          "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', 'L1', 'S1', 'ours', 't', 1)",
+          blue,
+        );
+        sql.exec(
+          "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, seen_at) VALUES ('khl', 'L1', 'S1', 'ours', 'Ice Owls', 0)",
+        );
+        sql.exec(
+          "INSERT INTO league_players (provider, league_ref, player_ref, name, seen_at) VALUES ('khl', 'L1', '9', ?, 0)",
+          NAME,
+        );
+        sql.exec(
+          "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, roster_number, first_seen, last_seen) VALUES ('khl', 'L1', 'S1', 'ours', '9', '19', 0, 0)",
+        );
+        hideLeaguePlayer(sql, {
+          provider: "khl",
+          leagueRef: "L1",
+          playerRef: "9",
+        });
+        const view = (manager: boolean, rank?: "captain" | "alternate") =>
+          playersView(sql, {
+            userId: "u",
+            access: { manager },
+            rank: () => rank,
+          } as unknown as Parameters<typeof playersView>[1]);
+        const people = (manager: boolean) =>
+          peopleList(
+            {
+              sql,
+              viewer: { manager, sharpener: !manager },
+              settings: {} as Parameters<typeof peopleList>[0]["settings"],
+              now: 2000,
+              today: "2030-01-01",
+            },
+            {},
+          );
+
+        for (const picks of [
+          view(true),
+          view(false, "captain"),
+          view(false, "alternate"),
+        ]) {
+          expect(picks?.players).toMatchObject([
+            {
+              name: "Player",
+              number: "19",
+              team: "Ice Owls",
+              leagueTeams: [blue],
+              links: [{ name: "Player", number: "19", leagueTeam: "Ice Owls" }],
+            },
+          ]);
+          expect(JSON.stringify(picks)).not.toContain("Zelda");
+        }
+        const office = people(true);
+        expect(office.people).toMatchObject([{ name: "Player", number: "19" }]);
+        expect(office.teams).toMatchObject([{ name: "Blue Team", count: 1 }]);
+        expect(JSON.stringify(office)).not.toContain("Zelda");
+
+        // A player opens no such list, and every other reader has no number.
+        expect(view(false)).toBeNull();
+        expect(people(false).people).toEqual([]);
+        const roster = currentRoster(sql);
+        expect(roster).toMatchObject([
+          { name: "Player", roster_number: "", league_team: "Ice Owls" },
+        ]);
+        expect(
+          JSON.stringify(roster.map((row) => playerLines(sql, row))),
+        ).not.toMatch(/Zelda|19/);
       },
     ));
 });

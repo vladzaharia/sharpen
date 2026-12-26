@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
-import { Disc3, Ellipsis, History, ListChecks, Plus } from "lucide-react";
+import { Ellipsis, History, ListChecks, Plus, Printer } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Button,
@@ -249,6 +249,16 @@ function Stock({ data }: { data: Dashboard }) {
               "grind-rings-page__past",
             )}
           {grind && <RequestsDoor count={data.requests.length} />}
+          {grind && (
+            <a
+              className={buttonClass({ variant: "secondary" })}
+              href={publicUrl("/brand/hollow-chart.pdf", location.origin)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Printer size={18} aria-hidden /> Hollow chart
+            </a>
+          )}
         </div>
         <div className="grind-rings-page__twins">
           {data.ringHistory.length > 0 && (
