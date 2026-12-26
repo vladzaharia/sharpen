@@ -1,0 +1,31 @@
+@layer features {
+  /* One footer under every scan result: resolving action, Find player, Options. */
+  .scan-footer {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-sm);
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+  .scan-primary {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+  .scan-primary:empty {
+    display: none;
+  }
+  .layer-footer:has(> .scan-footer) {
+    justify-content: stretch;
+  }
+  .layer-footer:has(> .scan-footer > .scan-primary:empty:only-child) {
+    display: none;
+  }
+  .app-dock .scan-footer {
+    flex: 1 1 100%;
+  }
+  .app > .sheet-viewport .scan-footer {
+    margin-inline: auto;
+  }
+}
