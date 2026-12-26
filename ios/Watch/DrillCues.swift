@@ -3,56 +3,43 @@ import SwiftUI
 /// The crown can move between snapshots without touching the workout timer.
 struct DrillCues: View {
     let map: WatchOffer.Card.Map
-    let setup: String
     @State private var open = false
 
     var body: some View {
+        DrillMap(map: map)
         if let beats = map.beats, beats.count == RinkMoment.allCases.count {
-            Button { open = true } label: {
-                VStack(spacing: 4) {
-                    DrillMap(map: map)
-                    HStack {
-                        Text("View 3 cues")
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                    }
-                    .foregroundStyle(Color.team)
-                    .font(.footnote.weight(.semibold))
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("View setup, read and finish")
-            .sheet(isPresented: $open) {
-                DrillSteps(map: map, setup: setup, beats: beats)
-            }
-        } else {
-            DrillMap(map: map)
+            Button("View 3 cues") { open = true }
+                .buttonStyle(WristButton(kind: .second))
+                .sheet(isPresented: $open) { DrillSteps(map: map, beats: beats).presentationBackground(.black) }
         }
     }
 }
 
 struct DrillSteps: View {
     let map: WatchOffer.Card.Map
-    let setup: String
     let beats: [String]
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 12 * Wrist.unit) {
                 ForEach(RinkMoment.allCases, id: \.rawValue) { moment in
-                    if moment != .setup { Divider() }
-                    Text(moment.label)
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(setup).font(.caption.weight(.semibold)).foregroundStyle(Color.team)
-                    DrillMap(map: map, moment: moment)
-                    Text(beats[moment.rawValue])
-                        .font(.footnote)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 7 * Wrist.unit) {
+                        DrillMap(map: map, moment: moment).padding(.bottom, 5 * Wrist.unit)
+                        Lettering(moment.label, size: 25 * Wrist.unit, width: 66)
+                            .foregroundStyle(Color.team)
+                            .padding(.horizontal, 8 * Wrist.unit)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(beats[moment.rawValue])
+                            .wrist(15, .medium)
+                            .foregroundStyle(FaceStyle.words)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 8 * Wrist.unit)
+                    }
                 }
             }
-            .padding(.horizontal, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 13 * Wrist.unit)
+            .padding(.bottom, 20 * Wrist.unit)
         }
     }
 }
