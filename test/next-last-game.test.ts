@@ -76,6 +76,31 @@ describe.skipIf(brokenMode)("Your last game on Next", () => {
   });
 });
 
+describe.skipIf(brokenMode)("Closed messages on Next", () => {
+  it("stand above the game with Try again, until one gets through", async () => {
+    const seen: string[] = [];
+    await stored(club("2026-12-10T09:00", game()), async (b) => {
+      const next = async () => {
+        await b.command("next", [], "Moreau");
+        seen.push(JSON.stringify(b.out.at(-1)?.message));
+      };
+      await next();
+      await b.inServer((_, sql) => {
+        sql.exec(
+          "INSERT OR REPLACE INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, NULL, 1, 1)",
+          PEOPLE.Moreau.id,
+        );
+      });
+      await next();
+      return b.out.at(-1) as (typeof b.out)[number];
+    }).build();
+    expect(seen[0]).not.toContain("direct messages are closed");
+    expect(seen[1]).toContain("direct messages are closed");
+    expect(seen[1]).toContain("tm:me:-:testdm");
+    expect(seen[1]).toContain("In or out?");
+  });
+});
+
 /** A press on the final's button in the team's channel, without posting the card first. */
 const onCard = (b: Bench, button: string, who: Person) => {
   const custom_id = `tm:game:northshore:${button}`;

@@ -19,6 +19,7 @@ import {
   teamMembership,
 } from "../src/team/league/matching";
 import { teamModule } from "../src/team/module";
+import { forgetKeptFor, prunePicks } from "../src/team/nudges";
 import {
   applyPlayerAction,
   claimPlayer,
@@ -2417,6 +2418,15 @@ describe("Which one are you?", () => {
     );
     await inAgain();
     expect((await looked())?.at).toBeGreaterThanOrEqual(first?.at ?? 0);
+    await runInDurableObject(workshop(), (_, state) => {
+      const core = { storage: state.storage } as Core;
+      state.storage.kv.put("which-asked:joined", { asked: true, at: 0 });
+      prunePicks(core, Date.now());
+      expect(state.storage.kv.get("which-asked:joined")).toBeUndefined();
+      expect(state.storage.kv.get(marker)).toBeDefined();
+      forgetKeptFor(core, "pa");
+      expect(state.storage.kv.get(marker)).toBeUndefined();
+    });
   });
 
   it("saves the In when the question fails", async () => {

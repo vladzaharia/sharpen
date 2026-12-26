@@ -108,9 +108,17 @@ describe("install link permissions", () => {
   });
 
   it("never carries Administrator or a right outside the list", () => {
-    expect(asked((1n << 3n) | (1n << 17n) | (1n << 28n) | PIN)).toBe(
+    expect(asked((1n << 3n) | (1n << 28n) | PIN)).toBe(
       INSTALL_PERMISSIONS | PIN,
     );
+  });
+
+  it("carries the right to ring everyone only where the role holds it", () => {
+    const EVERYONE = 1n << 17n;
+    expect(asked(EVERYONE)).toBe(INSTALL_PERMISSIONS | EVERYONE);
+    expect(
+      asked(0n, { panel: true, captains: true, forum: true }) & EVERYONE,
+    ).toBe(0n);
   });
 
   it("gives no address while the role cannot be read", () => {

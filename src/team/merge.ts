@@ -9,6 +9,7 @@ import {
 import { InputError } from "../errors";
 import { namesOf, numbersOf } from "../people/facts";
 import { repointProfile } from "../profiles";
+import { moveSeats } from "./captain/first-evening";
 import { dropSelfHandovers } from "./captain/handover-store";
 import { inFilm } from "./coaching/forget";
 import {
@@ -1069,6 +1070,7 @@ function mergePeople(
     if (!s.external && exists(sql, s.table))
       moveRows(sql, s, from, personId, moved, dropped, fromWins);
   dropSelfHandovers(sql);
+  moveSeats(sql, from, personId);
   if (exists(sql, "game_duties")) rewriteDutyPasses(sql, from, personId, moved);
   moveGameday(sql, from, personId, moved, dropped);
   rewriteAlerts(sql, from, personId);

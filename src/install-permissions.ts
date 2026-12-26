@@ -19,7 +19,10 @@ export const INSTALL_PERMISSIONS =
   ATTACH_FILES |
   READ_MESSAGE_HISTORY;
 
-/** Every right an address may ever carry. Never Administrator. */
+/**
+ * Every right an address may ask for. Never Administrator. The right to ring everyone is carried only
+ * where the role already holds it.
+ */
 export const KNOWN_PERMISSIONS =
   INSTALL_PERMISSIONS | PIN_MESSAGES | CREATE_PRIVATE_THREADS | SEND_IN_THREADS;
 

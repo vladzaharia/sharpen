@@ -58,7 +58,8 @@ const ownRole = (roles: GuildLists["roles"], applicationId: string) =>
 /**
  * The address that asks Discord for what this server needs, for a manager of it. Adding again
  * replaces the role's rights, so it carries the install set, what is on and what the role holds
- * now. Null while the role cannot be read.
+ * now, also a right to ring everyone that the server gave by hand: its roles ring because of it.
+ * Null while the role cannot be read.
  */
 export function allowUrl(
   applicationId: string,
@@ -73,7 +74,7 @@ export function allowUrl(
     guildId,
     INSTALL_PERMISSIONS |
       rightsFor(on) |
-      (BigInt(own.permissions) & KNOWN_PERMISSIONS),
+      (BigInt(own.permissions) & (KNOWN_PERMISSIONS | MENTION_EVERYONE)),
   );
 }
 

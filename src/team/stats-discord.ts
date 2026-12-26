@@ -122,7 +122,7 @@ function lineFacts(line: Omit<StatLine, "pim"> & { pim?: number }): string[] {
 const refuse = (title: string, context?: TeamContext) =>
   privateReply(title, context?.dm ? dmRows() : [myGamesRow()]);
 
-/** His own stats without a team: asking to join stands here. */
+/** Their own stats without a team: asking to join stands here. */
 const noTeam = (context: TeamContext) => {
   const { say = "Not on a team", button } = joinUnder(context);
   return privateReply(say, [

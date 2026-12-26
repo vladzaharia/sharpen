@@ -345,6 +345,7 @@ export const ACTIONS = {
   teammates: ["Ask to join", "main"],
   takeback: ["Take back", "plain"],
   opensharpen: ["Open Sharpen", "plain"],
+  findgoalie: ["Ask for a goalie", "main"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

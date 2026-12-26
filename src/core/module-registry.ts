@@ -643,6 +643,7 @@ const POSTS: Record<string, Owner> = {
     "join-ask",
     "word",
     "question",
+    "ca-seat",
   ]),
 };
 

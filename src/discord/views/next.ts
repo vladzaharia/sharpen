@@ -26,6 +26,7 @@ import {
   movedPicture,
   yoursPicture,
 } from "../../pictures/game";
+import { currentCa } from "../../team/alerts";
 import {
   type Answer,
   isLate,
@@ -52,6 +53,8 @@ import { clashWith } from "../../team/my-games";
 import { leagueOnly } from "../../team/night-goals";
 import { withSharpening } from "../../team/offer-discord";
 import { answerWithOffer, type ShownOffer } from "../../team/offer-store";
+import { personOf } from "../../team/positions";
+import { dmBlocked } from "../../team/profile";
 import { resultGame, scoreWords } from "../../team/result";
 import { teamRooms } from "../../team/rink/room";
 import { privatePlaceLine, roomEntry } from "../../team/rink/room-controls";
@@ -67,6 +70,7 @@ import {
   type Buttons,
   cut,
   fact,
+  line,
   type Part,
   press,
   row,
@@ -632,8 +636,42 @@ function underIt(
   return withSharpening(message, context, games, shown.offer ?? null, now);
 }
 
+/** While direct messages are closed, Next says so above the game until one gets through. */
+function sayClosed(context: TeamContext, message: ReturnType<typeof view>) {
+  const { sql } = context.core.storage;
+  const mine = seat(context);
+  const person = personOf(sql, context.actor.id);
+  if (!person || !dmBlocked(sql, person)) return message;
+  const teamId = mine?.games[0]?.team_id;
+  const captain = teamId
+    ? currentCa(context.core, teamId).find((one) => one.rank === "captain")
+    : undefined;
+  const who =
+    captain && captain.personId !== person
+      ? escapeMarkdown(cut(captain.name.split(" ")[0] ?? ""))
+      : "Your team";
+  const shut = [
+    text(
+      `${textEmoji("dm_blocked")} **Your direct messages are closed to Sharpen**`,
+    ),
+    text(
+      `${who} cannot reach you when a game moves. Open the server's name, Privacy Settings, and allow direct messages`,
+    ),
+    row([press("again", idOf(context, "testdm"))]),
+    line,
+  ];
+  return {
+    ...message,
+    components: [...shut, ...(message.components as object[])],
+  } as typeof message;
+}
+
 /** Next, for the button, the command and after an answer. `about`: the game an older message was about. */
 export function nextView(context: TeamContext, shown: Shown = {}) {
+  return sayClosed(context, nextAt(context, shown));
+}
+
+function nextAt(context: TeamContext, shown: Shown) {
   const { done, about } = shown;
   const mine = seat(context);
   const ways = four(context, "next");

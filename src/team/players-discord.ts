@@ -45,6 +45,7 @@ import {
   playerTarget,
   refreshPlayerSuggestions,
 } from "./league/matching";
+import { WHICH_ASKED } from "./nudges";
 import {
   type ClaimOutcome,
   claimPlayer,
@@ -554,7 +555,7 @@ export function whichAfterIn(
   return storage.transactionSync(() => {
     const personId = personOf(sql, actor.id);
     if (!personId) return null;
-    const marker = `which-asked:${personId}`;
+    const marker = WHICH_ASKED + personId;
     const looked = storage.kv.get<{ asked: boolean; at: number }>(marker);
     if (looked && (looked.asked || Date.now() - looked.at < LOOK_AGAIN_MS))
       return null;
