@@ -1,4 +1,4 @@
-import { Icon, type LucideIconNode } from "lucide-react";
+import { Globe, Icon, type LucideIconNode } from "lucide-react";
 import { type AnchorHTMLAttributes, createElement as h } from "react";
 import { APP_NAMES } from "../src/core/app-names.ts";
 import {
@@ -91,22 +91,62 @@ export function downloadLink(
   );
 }
 
-export function downloadLinks(app: keyof typeof TESTFLIGHT) {
+type App = keyof typeof TESTFLIGHT;
+/** Each way onto a phone: what the reader has in hand, then the store. */
+const ways = [
+  ["ios", "iPhone", "TestFlight", (app: App) => TESTFLIGHT[app]],
+  [
+    "android",
+    "Android",
+    "APK",
+    (app: App) => `${DOWNLOADS_URL}#${APP_NAMES[app].toLowerCase()}`,
+  ],
+  ["fdroid", "Android", "F-Droid", () => FDROID_URL],
+] as const;
+
+/**
+ * The ways to get an app, the same on the home page and in the guides.
+ * `button` is the class of a button there, `outside` what a link to a store
+ * carries besides.
+ */
+export function downloadLinks(
+  app: App,
+  {
+    button = "button",
+    outside = () => ({}),
+  }: {
+    button?: string;
+    outside?: (store: string) => Record<`data-${string}`, string>;
+  } = {},
+) {
   const name = APP_NAMES[app];
   return h(
     "nav",
-    { className: "download-links", "aria-label": `${name} downloads` },
-    downloadLink("ios", "TestFlight", {
-      href: TESTFLIGHT[app],
-      "aria-label": `TestFlight for ${name}`,
-    }),
-    downloadLink("android", "APK", {
-      href: `${DOWNLOADS_URL}#${name.toLowerCase()}`,
-      "aria-label": `APK for ${name}`,
-    }),
-    downloadLink("fdroid", "F-Droid", {
-      href: FDROID_URL,
-      "aria-label": `F-Droid for ${name}`,
-    }),
+    { className: "download-links", "aria-label": `Get ${name}` },
+    ways.map(([platform, device, store, href]) =>
+      h(
+        "a",
+        {
+          key: store,
+          className: button,
+          href: href(app),
+          "data-platform": platform,
+          "aria-label": `${device} ${store}, ${name}`,
+          ...outside(store),
+        },
+        platformMark(platform),
+        h("span", null, device, " ", h("small", null, store)),
+      ),
+    ),
+    h(
+      "a",
+      {
+        className: button,
+        href: `/${app}`,
+        "aria-label": `Open in browser, ${name}`,
+      },
+      h(Globe, { size: "1.4em", "aria-hidden": true, focusable: false }),
+      h("span", null, "Open in browser"),
+    ),
   );
 }

@@ -81,6 +81,8 @@ const SITE_ROUTES = new Set([
   DELETE_ACCOUNT,
   "/bot",
   "/emojis",
+  "/player",
+  "/gameday",
   "/icon.svg",
 ]);
 const fail = (file, message) => {

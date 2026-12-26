@@ -384,14 +384,25 @@ scene("faceoff", {
   end: () => faceoff.draw(faceoff.long),
   tick: faceoff.draw,
 });
-const goal = rink($("#finale-ice"), "rink");
-scene("rink", {
-  long: goal.long,
-  reset: () => goal.draw(0),
-  end: () => goal.draw(goal.long),
-  tick: goal.draw,
-  at: [[goal.goal, () => celly(goal.puck, { kind: "win", colors: OWLS })]],
-});
+/* ---------- the way to a server's manager ---------- */
+const setup = $("#setup-link").href;
+for (const button of $$("[data-send]"))
+  button.addEventListener("click", async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Set up Sharpen", url: setup });
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(setup);
+      tell("Link copied");
+    } catch {
+      location.assign(setup);
+    }
+  });
 
 /* ---------- the way to the locker room ---------- */
 const chip = $(".floor-chip", plan);
@@ -481,7 +492,10 @@ const PLANS = [
   {
     day: "Sat Dec 19, 12:30\u00a0PM",
     what: "Stick and Puck",
-    facts: [at("Iceplex Rink 3"), [icon("ice-skate"), "Skates at 11:40\u00a0AM"]],
+    facts: [
+      at("Iceplex Rink 3"),
+      [icon("ice-skate"), "Skates at 11:40\u00a0AM"],
+    ],
     open: true,
   },
   undefined,

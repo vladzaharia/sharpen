@@ -24,8 +24,10 @@
       <div class="hero__in">
         <div class="hero__say">
           <h1 class="big has-tail" id="hero-h" style="--wide:20.86;--cap:16.88;--lh:0.9"><span>Who’s skating</span><span>Thursday?</span></h1>
-          <p class="h-lead">Sharpen posts hockey games in Discord. Players reply. Captains find subs and set lines. Clubs can offer public ice and skate sharpening.</p>
-          <a class="btn btn--main btn--big hero__add" href="{{install}}" data-out="Discord" data-needs="signal" data-why="Discord needs a signal">Add to Discord</a>
+          <div class="hero__go">
+            <p class="h-lead">Sharpen posts hockey games in Discord. Players reply. Captains find subs and set lines. Clubs can offer public ice and skate sharpening.</p>
+            <p class="adds"><a class="btn btn--main btn--big" href="{{install}}" data-out="Discord" data-needs="signal" data-why="Discord needs a signal">Add to Discord</a><b>Free</b></p>
+          </div>
         </div>
         <div class="hero__game">
           <p class="versus"><s-crest team="ice-owls"/><s-crest team="northshore"/><b>vs Northshore</b><s-clock value="9:30" suffix="PM" role="img" aria-label="9:30 PM"/></p>
@@ -50,7 +52,7 @@
 
     <div class="ways">
       <div><h2>Joining a team?</h2><p>Register in Discord with <b>/profile</b>, or in Stride.</p><a class="btn" href="/player">Join in Stride</a></div>
-      <div><h2>Adding Sharpen?</h2><p>You need Manage Server or Administrator in Discord.</p><span class="btns"><a class="btn btn--main" href="{{install}}" data-out="Discord" data-needs="signal" data-why="Discord needs a signal">Add to Discord</a><a class="btn" href="#start">See setup</a></span></div>
+      <div><h2>Adding Sharpen?</h2><p>You need Manage Server or Administrator in Discord.</p><span class="btns"><button class="btn demo" type="button" data-send><s-icon name="share-2"/>Send to your server’s manager</button><a class="btn" href="#start">See setup</a></span></div>
     </div>
     <section class="open week" id="week" data-chapter="week" data-scene="week" aria-labelledby="week-h">
       <div class="week__say">
@@ -105,7 +107,7 @@
       <div class="h-app__say">
         <h2 class="big" id="stride-h" style="--wide:48.31;--cap:30"><span>Stride</span></h2>
         <p class="h-lead">For players. The rink, the room, the jersey and your line, before you leave the car.</p>
-        <div class="gets" data-gets="Stride"><s-store app="stride" platform="testflight"/><s-store app="stride" platform="apk"/><s-store app="stride" platform="f-droid"/></div>
+        <div class="gets" data-gets="Stride"><s-downloads app="player"/></div>
       </div>
       <div class="shots" data-shots="stride"><div class="shots__stage"><button type="button" class="h-shot" data-i="0" aria-label="Enlarge Next game" data-at="0" tabindex="0" aria-hidden="false"><picture><img src="/home/stride-next.webp" alt="Tonight in Stride: leave at 8:30 PM, Iceplex Rink 2, locker room 3, dark jersey. Below, two more games wait for an answer." width="390" height="844" loading="lazy" decoding="async"></picture><span class="h-shot__lost"><s-icon name="image"/>Next game</span></button><button type="button" class="h-shot" data-i="1" aria-label="Enlarge Calendar" data-at="1" tabindex="-1" aria-hidden="true"><picture><img src="/home/stride-calendar.webp" alt="December in Stride, with games, public ice, a practice and a team event." width="390" height="844" loading="lazy" decoding="async"></picture><span class="h-shot__lost"><s-icon name="image"/>Calendar</span></button><button type="button" class="h-shot" data-i="2" aria-label="Enlarge Profile" data-at="-1" tabindex="-1" aria-hidden="true"><picture><img src="/home/stride-profile.webp" alt="Hollander’s season in Stride: 18 points in 12 games, one by one." width="390" height="844" loading="lazy" decoding="async"></picture><span class="h-shot__lost"><s-icon name="image"/>Profile</span></button></div><div class="shots__bar"><div class="slab" role="group" aria-label="Stride screens" style="--n: 3; --i: 0;" data-i="0" data-value="0"><span class="slab__thumb" aria-hidden="true"><i></i></span><button type="button" data-value="0" aria-pressed="true">Next game</button><button type="button" data-value="1" aria-pressed="false">Calendar</button><button type="button" data-value="2" aria-pressed="false">Profile</button></div><button class="btn btn--icon" type="button" data-large aria-haspopup="dialog" aria-label="Enlarge Stride"><s-icon name="maximize"/></button></div></div>
       <div class="points">
@@ -149,7 +151,7 @@
       </div>
       <div class="h-pic" data-moves><div class="h-moved__board">
         <p class="h-moved__team"><s-crest team="wolves"/><b>Wolves</b></p>
-        <p class="h-moved__times"><span class="h-moved__was">Mon 9:00 PM</span><span class="big h-moved__now" style="--wide:31.41;--cap:30"><span>Tue 10:15 PM</span></span></p>
+        <p class="h-moved__times"><span class="h-moved__was">Mon 9:00 PM</span><span class="big h-moved__now" style="--wide:22;--cap:21"><span>Tue 10:15 PM</span></span></p>
         <p class="h-moved__off"><s-crest team="fog-hawks"/><b>Fog Hawks</b><span class="h-moved__stamp">Cancelled</span></p>
       </div><div class="moves" role="group" aria-label="The change"><button type="button" class="moves__hold" aria-label="Play the change" hidden><s-icon name="play"/></button><button type="button" class="moves__again" aria-label="Replay the change"><s-icon name="rotate-ccw"/></button></div></div>
     </section>
@@ -157,7 +159,7 @@
       <div class="h-app__say">
         <h2 class="big has-tail" id="rally-h" style="--wide:57.6;--cap:30"><span>Rally</span></h2>
         <p class="h-lead">For Captains and Alternates. Who’s in, who’s missing, and the lineup, from the parking lot to the final score.</p>
-        <div class="gets" data-gets="Rally"><s-store app="rally" platform="testflight"/><s-store app="rally" platform="apk"/><s-store app="rally" platform="f-droid"/></div>
+        <div class="gets" data-gets="Rally"><s-downloads app="gameday"/></div>
       </div>
       <div class="shots" data-shots="rally"><div class="shots__stage"><button type="button" class="h-shot" data-i="0" aria-label="Enlarge Lineup" data-at="0" tabindex="0" aria-hidden="false"><picture><img src="/home/rally-lineup.webp" alt="Line 1 on the ice in Rally. The goal is still open, with a button to find a goalie." width="390" height="844" loading="lazy" decoding="async"></picture><span class="h-shot__lost"><s-icon name="image"/>Lineup</span></button><button type="button" class="h-shot" data-i="1" aria-label="Enlarge Roll call" data-at="1" tabindex="-1" aria-hidden="true"><picture><img src="/home/rally-roll.webp" alt="Roll call in Rally: 6 of 12 are here and Shoresy is late." width="390" height="844" loading="lazy" decoding="async"></picture><span class="h-shot__lost"><s-icon name="image"/>Roll call</span></button><button type="button" class="h-shot" data-i="2" aria-label="Enlarge Wrap-up" data-at="-1" tabindex="-1" aria-hidden="true"><picture><img src="/home/rally-wrap.webp" alt="The final score in Rally: Ice Owls 5, Northshore 3, goal by goal, with Shoresy as MVP." width="390" height="844" loading="lazy" decoding="async"></picture><span class="h-shot__lost"><s-icon name="image"/>Wrap-up</span></button></div><div class="shots__bar"><div class="slab" role="group" aria-label="Rally screens" style="--n: 3; --i: 0;" data-i="0" data-value="0"><span class="slab__thumb" aria-hidden="true"><i></i></span><button type="button" data-value="0" aria-pressed="true">Lineup</button><button type="button" data-value="1" aria-pressed="false">Roll call</button><button type="button" data-value="2" aria-pressed="false">Wrap-up</button></div><button class="btn btn--icon" type="button" data-large aria-haspopup="dialog" aria-label="Enlarge Rally"><s-icon name="maximize"/></button></div></div>
       <div class="points">
@@ -252,19 +254,6 @@
       </div>
       <p class="h-goes"><a class="goes" href="/docs/admin">Run your server</a><a class="goes" href="/docs/admin/games#add-a-game">Add a game</a><a class="goes" href="/docs/admin/ice-times">Ice times</a></p>
     </section>
-    <section class="open h-start" id="start" data-chapter="start" data-scene="setup" aria-labelledby="start-h">
-      <h2 class="big has-tail" id="start-h" style="--wide:19.16;--cap:10.62;--lh:0.84"><span>Start with</span><span>your next game</span></h2>
-      <div class="h-start__say"><p class="h-lead">You need Manage Server or Administrator in your club’s Discord. Joining a club that has it? Go straight to registering.</p>
-        <div class="btns"><a class="btn btn--main btn--big" href="{{install}}" data-out="Discord" data-needs="signal" data-why="Discord needs a signal">Add to Discord</a></div>
-        <p class="h-goes"><a class="goes" href="/docs/start">Set up your server</a><a class="goes" href="/docs/player">Register and join a team</a></p></div>
-      <div class="h-pic h-pic--four" data-moves><ol class="four" id="four">
-        <li data-paint="snow"><div class="four__art"><span class="four__server"><b>L</b><s-icon name="plus"/></span></div><h3>Add Sharpen to Discord</h3><p>Choose your club’s server and look over the permissions.</p></li>
-        <li data-paint="accent"><div class="four__art"><s-mark name="front-office"/></div><h3>Open Front Office</h3><p>Come back here, sign in with the same Discord account and choose your club.</p></li>
-        <li data-paint="ice-owls"><div class="four__art four__switches"><span>Teams<i></i></span><span>Sharpening<i></i></span><span>Ice times<i></i></span></div><h3>Choose what to run</h3><p>Keep what your club uses. Set the time zone, the roles and the channels.</p></li>
-        <li data-paint="ice-owls-dark"><div class="four__art four__post"><b>9:30</b><s-crest team="ice-owls"/><s-crest team="northshore"/></div><h3>Check the first post</h3><p>Connect a league or add a game. Replies usually open seven days ahead.</p></li>
-      </ol><div class="moves" role="group" aria-label="The setup"><button type="button" class="moves__hold" aria-label="Play the setup" hidden><s-icon name="play"/></button><button type="button" class="moves__again" aria-label="Replay the setup"><s-icon name="rotate-ccw"/></button></div></div>
-    </section>
-
     <section class="open asks" id="questions" data-chapter="start" aria-labelledby="questions-h">
       <h2 class="title" id="questions-h">Questions</h2>
       <div class="asks__list" id="asks">
@@ -281,11 +270,18 @@
       </div>
     </section>
 
-    <section class="slice finale" id="ice" data-paint="snow" data-chapter="start" data-scene="rink" aria-label="The goal">
-      <div class="h-pic h-pic--rink" data-moves><div class="h-rink" id="finale-ice" role="img" aria-label="Shoresy finds Hollander in front, and Hollander scores"><div class="h-rink__sheet" data-goal><s-ice view="full" tone="day" style="--s-w: 200; --s-h: 85;"/><span class="h-rink__man" data-team="northshore" style="left: 93%; top: 38.8235%;"><s-sweater team="northshore" kit="light" n="16" label="Northshore, light sweater, number 16"/></span><span class="h-rink__man" data-team="northshore" style="left: 80%; top: 58.8235%;"><s-sweater team="northshore" kit="light" n="81" label="Northshore, light sweater, number 81"/></span><span class="h-rink__man" data-team="northshore" style="left: 76%; top: 31.7647%;"><s-sweater team="northshore" kit="light" n="11" label="Northshore, light sweater, number 11"/></span><span class="h-rink__man" data-team="northshore" style="left: 77%; top: 77.6471%;"><s-sweater team="northshore" kit="light" n="21" label="Northshore, light sweater, number 21"/></span><span class="h-rink__man" data-team="northshore" style="left: 93%; top: 55.2941%;"><s-sweater team="northshore" kit="light" n="30" label="Northshore, light sweater, number 30"/></span><span class="h-rink__man" data-team="northshore" style="left: 88%; top: 68.2353%;"><s-sweater team="northshore" kit="light" n="5" label="Northshore, light sweater, number 5"/></span><span class="h-rink__man" data-team="ice-owls" style="left: 69%; top: 64.7059%;"><s-sweater team="ice-owls" kit="dark" n="14" label="Ice Owls, dark sweater, number 14"/></span><span class="h-rink__man" data-team="ice-owls" style="left: 69%; top: 42.3529%;"><s-sweater team="ice-owls" kit="dark" n="3" label="Ice Owls, dark sweater, number 3"/></span><span class="h-rink__man" data-team="ice-owls" style="left: 85%; top: 21.1765%;"><s-sweater team="ice-owls" kit="dark" n="7" label="Ice Owls, dark sweater, number 7"/></span><span class="h-rink__man" data-team="ice-owls" style="left: 86%; top: 37.6471%;"><s-sweater team="ice-owls" kit="dark" n="69" label="Ice Owls, dark sweater, number 69"/></span><span class="h-rink__man" data-team="ice-owls" style="left: 90%; top: 29.4118%;"><s-sweater team="ice-owls" kit="dark" n="24" label="Ice Owls, dark sweater, number 24"/></span><i class="h-rink__puck" style="left: 95.25%; top: 47.6471%; opacity: 1;"></i></div></div><div class="moves" role="group" aria-label="The goal"><button type="button" class="moves__hold" aria-label="Play the goal" hidden><s-icon name="play"/></button><button type="button" class="moves__again" aria-label="Replay the goal"><s-icon name="rotate-ccw"/></button></div></div>
-      <div class="finale__go"><a class="btn btn--main btn--big" href="{{install}}" data-out="Discord" data-needs="signal" data-why="Discord needs a signal">Add to Discord</a><a class="btn btn--big" href="/player">Join in Stride</a></div>
+    <section class="slice h-start" id="start" data-paint="accent" data-chapter="start" data-scene="setup" aria-labelledby="start-h"><i class="h-old" id="ice"></i>
+      <h2 class="big has-tail" id="start-h" style="--wide:19.16;--cap:10.62;--lh:0.84"><span>Start with</span><span>your next game</span></h2>
+      <div class="h-start__say"><p class="h-lead">You need Manage Server or Administrator in your club’s Discord. Joining a club that has it? Go straight to registering.</p>
+        <div class="adds"><a class="btn btn--main btn--big" href="{{install}}" data-out="Discord" data-needs="signal" data-why="Discord needs a signal">Add to Discord</a><b>Free</b><button class="btn btn--big demo" type="button" data-send><s-icon name="share-2"/>Send to your server’s manager</button></div>
+        <p class="h-goes"><a class="goes" id="setup-link" href="/docs/start">Set up your server</a><a class="goes" href="/docs/player">Register and join a team</a></p></div>
+      <div class="h-pic h-pic--four" data-moves><ol class="four" id="four">
+        <li data-paint="snow"><div class="four__art"><span class="four__server"><b>L</b><s-icon name="plus"/></span></div><h3>Add Sharpen to Discord</h3><p>Choose your club’s server and look over the permissions.</p></li>
+        <li data-paint="northshore"><div class="four__art"><s-mark name="front-office"/></div><h3>Open Front Office</h3><p>Come back here, sign in with the same Discord account and choose your club.</p></li>
+        <li data-paint="ice-owls"><div class="four__art four__switches"><span>Teams<i></i></span><span>Sharpening<i></i></span><span>Ice times<i></i></span></div><h3>Choose what to run</h3><p>Keep what your club uses. Set the time zone, the roles and the channels.</p></li>
+        <li data-paint="ice-owls-dark"><div class="four__art four__post"><b>9:30</b><s-crest team="ice-owls"/><s-crest team="northshore"/></div><h3>Check the first post</h3><p>Connect a league or add a game. Replies usually open seven days ahead.</p></li>
+      </ol><div class="moves" role="group" aria-label="The setup"><button type="button" class="moves__hold" aria-label="Play the setup" hidden><s-icon name="play"/></button><button type="button" class="moves__again" aria-label="Replay the setup"><s-icon name="rotate-ccw"/></button></div></div>
     </section>
-    
   </main>
 
   <s-foot/>

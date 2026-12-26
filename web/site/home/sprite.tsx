@@ -26,6 +26,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Share2,
   Shirt,
   StairsArrowUpRight,
   Users,
@@ -36,12 +37,7 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { sweaterKit } from "../../../packages/ui/src/ice.ts";
 import { Cloth, Sweater } from "../../../packages/ui/src/sweater.tsx";
-import {
-  DOWNLOADS_URL,
-  FDROID_URL,
-  TESTFLIGHT,
-} from "../../../src/core/downloads.ts";
-import { platformMark } from "../../download-links.ts";
+import { downloadLinks } from "../../download-links.ts";
 
 export const icons: Record<string, LucideIcon> = {
   "arrow-up": ArrowUp,
@@ -70,6 +66,7 @@ export const icons: Record<string, LucideIcon> = {
   play: Play,
   plus: Plus,
   "rotate-ccw": RotateCcw,
+  "share-2": Share2,
   shirt: Shirt,
   "stairs-arrow-up-right": StairsArrowUpRight,
   users: Users,
@@ -159,35 +156,14 @@ export function sweater(kit: Kit, number: string, name = "", whole = false) {
     .replaceAll(`fill="${from.number}"`, `fill="${to.number}"`);
 }
 
-const stores = {
-  testflight: {
-    label: "TestFlight",
-    mark: "ios",
-    href: (app: "player" | "gameday") => TESTFLIGHT[app],
-  },
-  apk: {
-    label: "APK",
-    mark: "android",
-    href: (app: "player" | "gameday") =>
-      `${DOWNLOADS_URL}#${app === "player" ? "stride" : "rally"}`,
-  },
-  "f-droid": { label: "F-Droid", mark: "fdroid", href: () => FDROID_URL },
-} as const;
-
-export function store(app: "stride" | "rally", platform: keyof typeof stores) {
-  const { label, mark, href } = stores[platform];
-  const name = app === "stride" ? "Stride" : "Rally";
-  return renderToStaticMarkup(
-    <a
-      className="btn"
-      href={href(app === "stride" ? "player" : "gameday")}
-      data-out={label}
-      data-needs="signal"
-      data-why={`${label} needs a signal`}
-      aria-label={`${name} on ${label}`}
-    >
-      {platformMark(mark)}
-      {label}
-    </a>,
+export const downloads = (app: "player" | "gameday") =>
+  renderToStaticMarkup(
+    downloadLinks(app, {
+      button: "btn",
+      outside: (place) => ({
+        "data-out": place,
+        "data-needs": "signal",
+        "data-why": `${place} needs a signal`,
+      }),
+    }),
   );
-}
