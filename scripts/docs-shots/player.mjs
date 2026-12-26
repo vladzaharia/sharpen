@@ -141,11 +141,12 @@ export async function run(browser, kinds) {
         await page.getByText("Post-game drinks").first().waitFor();
         await shot("calendar");
         if (kind !== "phone") return;
+        await page
+          .getByRole("radiogroup", { name: "Show" })
+          .getByRole("radio", { name: "All events" })
+          .check({ force: true });
         await page.getByRole("button", { name: /^Filter/ }).click();
         const filter = dialog(page);
-        await filter
-          .getByRole("radio", { name: /^All events/ })
-          .check({ force: true });
         // Every kind starts chosen: leave team events and drop-in.
         const what = filter.getByRole("group", { name: "What" }).first();
         const others = what

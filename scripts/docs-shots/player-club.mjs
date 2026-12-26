@@ -1,5 +1,4 @@
 import { Temporal } from "@js-temporal/polyfill";
-import sharp from "sharp";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   digest,
@@ -510,13 +509,6 @@ const remy = {
     hollows,
   },
 };
-const media = sharp(
-  Buffer.from(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="20" fill="#0f766e"/><path fill="#fff" d="M23 73V23H36L60 54V23H73V73H60L36 42V73Z"/></svg>',
-  ),
-)
-  .png()
-  .toBuffer();
 const start = at("2026-12-17", "23:58");
 function sharpening() {
   const base = sharpeningPayload(pinned);
@@ -613,10 +605,6 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
     await context.clock.setFixedTime(now * 1000);
     const page = await context.newPage();
     await fixtureMedia(page);
-    const crest = await media;
-    await page.route(`${origin}/team-logos/northshore.png`, (route) =>
-      route.fulfill({ body: crest, contentType: "image/png" }),
-    );
     const identity = { ...(sub ? remy : kim), ...me };
     const club = {
       guildId,
