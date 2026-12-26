@@ -162,7 +162,7 @@
       "unit": "feet",
       "about": "team",
       "least": 300,
-      "needs": ["places"],
+      "needs": ["places", "clock"],
       "limits": {
         "fewest": 4,
         "most": 5,
@@ -180,7 +180,7 @@
       "unit": "feet",
       "about": "team",
       "least": 300,
-      "needs": ["places"],
+      "needs": ["places", "clock"],
       "limits": {
         "fewest": 4,
         "most": 5,
@@ -200,7 +200,7 @@
       "unit": "feet",
       "about": "team",
       "least": 300,
-      "needs": ["places"],
+      "needs": ["places", "clock"],
       "limits": {
         "fewest": 5,
         "most": 5,
