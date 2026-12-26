@@ -439,6 +439,9 @@ describe("Who gets nothing of a record", () => {
       "minute=0",
       "record=",
       "record=toString",
+      // Kept for the figures only, for a Captain as well.
+      "record=tally",
+      "record=tally&minute=0",
       "record=__proto__",
       "record=../head",
       "record=head&minute=0",

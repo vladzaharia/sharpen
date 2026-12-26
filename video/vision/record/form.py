@@ -146,7 +146,9 @@ class Shift(TypedDict):
 
 
 class Tally(TypedDict):
-    """What was counted for each of our shifts and, as shift 0, for our team.
+    """What was counted for each shift and for the team: shift 0 is side a, shift -1 side b.
+
+    The Workshop knows which is ours. It stores that one as shift 0 and nothing of the other.
 
     Period 0: not known. A key is a place in `keys`. No share and no average.
     """
@@ -644,7 +646,7 @@ def _plays(v: object, head: Head) -> bool:
 def _counted(v: list[Any], keys: int) -> bool:
     """Shift, period and key of a row, each together once: twice would count double."""
     return all(
-        _int(row[0], 0, MAX_ID) and _int(row[1], 0, MAX_PERIODS) and _int(row[2], 0, keys - 1)
+        _int(row[0], -1, MAX_ID) and _int(row[1], 0, MAX_PERIODS) and _int(row[2], 0, keys - 1)
         for row in v
     ) and len({(row[0], row[1], row[2]) for row in v}) == len(v)
 
@@ -660,8 +662,7 @@ def _tally(v: object, head: Head) -> bool:
         and _rows(v["bins"], MAX_BINS)
         and all(_line(row, 5, -MAX_SUM, MAX_ID) and max(row[3:]) <= MAX_SUM for row in v["rows"])
         and all(
-            _rows(row, 4) and len(row) == 4 and _line(row[3], BINS, 0, MAX_SUM)
-            for row in v["bins"]
+            _rows(row, 4) and len(row) == 4 and _line(row[3], BINS, 0, MAX_SUM) for row in v["bins"]
         )
         and _counted(v["rows"], len(v["keys"]))
         and _counted(v["bins"], len(v["keys"]))
@@ -787,8 +788,10 @@ def made(of: dict[str, str], from_: dict[str, str], files: int) -> Made:
 
 
 def read_stats() -> StatList:
-    """The one list of statistics: what is not in it is not counted. The film image holds only `video`, so this is a
-    copy of src/team/coaching/record/stats.json; hone-tally-form.test.ts compares them.
+    """The one list of statistics: what is not in it is not counted.
+
+    The film image holds only `video`, so this is a copy of
+    src/team/coaching/record/stats.json; hone-tally-form.test.ts compares them.
     """
     return json.loads(Path(__file__).with_name("stats.json").read_text())
 

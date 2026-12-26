@@ -220,8 +220,14 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
             fill.append({"from": last + 1, "x": steps(x), "y": steps(y)})
         shifts.append(
             {
-                **{"id": id, "side": side, "kind": kind, "on": on, "off": off},
-                **{"parts": parts, "sure": sure, "fill": fill},
+                "id": id,
+                "side": side,
+                "kind": kind,
+                "on": on,
+                "off": off,
+                "parts": parts,
+                "sure": sure,
+                "fill": fill,
             }
         )
     of = {"code": "made-up-1"}
@@ -236,6 +242,7 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
     after("shifts", "places", "paths")
     after("clock", "places", "paths")
     after("plays", "places", "movement", "paths", "clock")
+    after("tally", "places", "movement", "paths", "shifts", "clock")
     head = {
         "v": 1,
         "seconds": SECONDS,
@@ -258,7 +265,24 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
         "sides": {"a": 1, "b": 6},
         "parts": sets,
     }
+    # Of both sides, as the job sends it: what is not ours goes when it is stored.
+    tally = {
+        "list": 1,
+        "keys": ["spread", "short", "shift", "shifts", "ice"],
+        "rows": [
+            [0, 1, 1, 39, 700],
+            [-1, 1, 1, 12, 700],
+            *([s[0], 1, 3, 1, 1] for s in SHIFTS),
+            *([s[0], 1, 4, s[4] - s[3] + 1, 1] for s in SHIFTS),
+        ],
+        "bins": [
+            [0, 1, 0, [0, 0, 1, 4, 9, 12, 8, 3, 1, *[0] * 7]],
+            [-1, 1, 0, [0, 0, 0, 2, 7, 14, 9, 5, 1, *[0] * 7]],
+            *([s[0], 1, 2, [int(n == (s[4] - s[3]) // 100) for n in range(16)]] for s in SHIFTS),
+        ],
+    }
     rest = {"paths": {0: paths}, "shifts": {0: shifts}, "clock": {0: clock}, "plays": {0: plays}}
+    rest["tally"] = {0: tally}
     return head, {"places": places, "movement": movement, **rest}
 
 
@@ -390,12 +414,12 @@ def head_cases(head: dict[str, Any]) -> list[tuple[str, bool, str]]:
     for name, good, where, new in rows:
         value = changed(head, where, new)
         if name == "no clock":
-            del value["parts"]["clock"], value["parts"]["plays"]
+            del value["parts"]["clock"], value["parts"]["plays"], value["parts"]["tally"]
         out.append((name, good, json.dumps(value)))
-    for name, more in (("16 parts", 10), ("17 parts", 11)):
+    for name, more in (("16 parts", 9), ("17 parts", 10)):
         value = copy.deepcopy(head)
         value["parts"] |= {f"later{chr(97 + n)}": one for n in range(more)}
-        out.append((name, more == 10, json.dumps(value)))
+        out.append((name, more == 9, json.dumps(value)))
     text = json.dumps(head)
     out += [
         ("whole numbers written as 1.0", True, text.replace('"v": 1', '"v": 1.0')),
@@ -418,6 +442,11 @@ def file_cases(parts: dict[str, dict[int, Any]]) -> list[tuple[str, str, bool, b
     short = {**bare, "parts": [[1, 0, 1]], "sure": [[50, 2]], "fill": []}
     stop, period = clock["stops"][0], clock["periods"][0]
     back = [plays[1]]
+    tally = parts["tally"][0]
+    keys = [f"k{n}" for n in range(201)]
+    # Each shift, period and key once.
+    many = [[1 + n // 1800, n // 200 % 9, n % 200] for n in range(40_001)]
+    none = [0] * 16
     long = [500] + [1] * 2000
 
     def way(**new: Any) -> list[dict[str, Any]]:
@@ -582,6 +611,72 @@ def file_cases(parts: dict[str, dict[int, Any]]) -> list[tuple[str, str, bool, b
         ("about somebody else", "plays", False, changed(back, (0, "about"), 4)),
         ("a team's play about one", "plays", False, changed(plays[:1], (0, "about"), 3)),
         ("101 seen", "plays", False, changed(back, (0, "seen"), 101)),
+        ("200 keys", "tally", True, {**tally, "keys": tally["keys"] + keys[:195]}),
+        ("201 keys", "tally", False, {**tally, "keys": tally["keys"] + keys[:196]}),
+        *(
+            (
+                f"{size:,} rows",
+                "tally",
+                size == 40_000,
+                {**tally, "keys": keys[:200], "rows": [[*row, 1, 1] for row in many[:size]]},
+            )
+            for size in (40_000, 40_001)
+        ),
+        *(
+            (
+                f"{size:,} bins",
+                "tally",
+                size == 6_000,
+                {**tally, "keys": keys[:200], "bins": [[*row, none] for row in many[:size]]},
+            )
+            for size in (6_000, 6_001)
+        ),
+        *(
+            (
+                f"{value:,} as {word}",
+                "tally",
+                abs(value) == 10_000_000,
+                changed(tally, ("rows", 0, place), value),
+            )
+            for place, word in ((3, "a top"), (4, "a bottom"))
+            for value in (-10_000_001, -10_000_000, 10_000_000, 10_000_001)
+        ),
+        *(
+            (f"{len(new)} counts", "tally", len(new) == 16, changed(tally, ("bins", 0, 3), new))
+            for new in ([0] * 15, none, [0] * 17)
+        ),
+        ("10,000,000 in a step", "tally", True, changed(tally, ("bins", 0, 3, 0), 10_000_000)),
+        ("10,000,001 in a step", "tally", False, changed(tally, ("bins", 0, 3, 0), 10_000_001)),
+        ("fewer than none in a step", "tally", False, changed(tally, ("bins", 0, 3, 0), -1)),
+        ("nothing counted", "tally", True, {**tally, "keys": [], "rows": [], "bins": []}),
+        ("a period not known", "tally", True, changed(tally, ("rows", 0, 1), 0)),
+        ("the 8th period", "tally", True, changed(tally, ("rows", 0, 1), 8)),
+        ("a 9th period", "tally", False, changed(tally, ("rows", 0, 1), 9)),
+        ("a period before all", "tally", False, changed(tally, ("bins", 0, 1), -1)),
+        ("the last key", "tally", True, changed(tally, ("rows", 0, 2), 4)),
+        ("a key after the last", "tally", False, changed(tally, ("rows", 0, 2), 5)),
+        ("a key before the first", "tally", False, changed(tally, ("bins", 0, 2), -1)),
+        ("a team after side b's", "tally", False, changed(tally, ("rows", 0, 0), -2)),
+        ("bins of one", "tally", False, changed(tally, ("bins", 0, 0), -2)),
+        ("the highest shift", "tally", True, changed(tally, ("rows", 0, 0), 2**31 - 1)),
+        ("a shift too high", "tally", False, changed(tally, ("rows", 0, 0), 2**31)),
+        ("a row twice", "tally", False, {**tally, "rows": tally["rows"][:1] * 2}),
+        ("bins twice", "tally", False, {**tally, "bins": tally["bins"][:1] * 2}),
+        ("a key twice", "tally", False, changed(tally, ("keys", 1), "spread")),
+        ("a key in capitals", "tally", False, changed(tally, ("keys", 1), "Short")),
+        ("a key of 32", "tally", True, changed(tally, ("keys", 1), "a" * 32)),
+        ("a key of 33", "tally", False, changed(tally, ("keys", 1), "a" * 33)),
+        ("a key with a line's end", "tally", False, changed(tally, ("keys", 1), "short\n")),
+        ("half a top", "tally", False, changed(tally, ("rows", 0, 3), 0.5)),
+        ("a top of yes", "tally", False, changed(tally, ("rows", 0, 3), True)),
+        ("a row of four", "tally", False, {**tally, "rows": [[0, 1, 0, 1]]}),
+        ("a row of six", "tally", False, {**tally, "rows": [[0, 1, 0, 1, 1, 1]]}),
+        ("a row that is none", "tally", False, {**tally, "rows": [None]}),
+        ("bins of five", "tally", False, {**tally, "bins": [[0, 1, 0, none, 1]]}),
+        ("list 0", "tally", False, {**tally, "list": 0}),
+        ("another field in the tally", "tally", False, {**tally, "strength": []}),
+        ("a tally without bins", "tally", False, changed(tally, ("bins",), ...)),
+        ("a tally as a list", "tally", False, []),
     ]
     whole = pack(parts["places"][0])
     room = 512 * 1024
@@ -602,6 +697,8 @@ def file_cases(parts: dict[str, dict[int, Any]]) -> list[tuple[str, str, bool, b
         ("unpacked over the limit", "places", False, raw("[]".ljust(room + 1))),
         ("one file to the limit", "plays", True, raw("[]".ljust(4 * room))),
         ("one file over the limit", "plays", False, raw("[]".ljust(4 * room + 1))),
+        ("a tally to the limit", "tally", True, raw(json.dumps(tally).ljust(4 * room))),
+        ("a tally over the limit", "tally", False, raw(json.dumps(tally).ljust(4 * room + 1))),
         ("a bomb", "places", False, raw("[]".ljust(32 * room))),
         ("lists in lists", "places", False, raw("[" * 100_000)),
         ("a cut file", "places", False, whole[: len(whole) // 2]),
