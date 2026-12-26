@@ -100,10 +100,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 14px;
   }
-  /* Room for two lines, so "10 minutes late" moves nothing. */
-  .stride-game-before__tonight [data-tour="player-late"] {
-    min-block-size: calc(37px + 2.2em);
-  }
   .stride-game-before__fact {
     min-height: 44px;
     padding: 0;
@@ -301,14 +297,9 @@
       }
     }
   }
-  /* Five words need the whole width, under the answer. */
-  .stride-game-before__foot[data-late] {
+  /* The signs stand under the answer on every night, however many there are. */
+  .stride-game-before__foot {
     grid-template-columns: minmax(0, 1fr);
-  }
-  /* How late takes two lines at most, and they are kept: the row stays as high as it is. */
-  .stride-game-before__foot[data-late] > .ui-actions-row > :first-child {
-    flex: 0 0 max(7.1em, calc(20% - 4px));
-    min-block-size: calc(37px + 2.2em);
   }
   /* The page's own width: an open side takes some of the window. */
   @container shell-main (min-width: 50em) {

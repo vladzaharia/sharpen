@@ -11,7 +11,7 @@ import {
   Notice,
   WasNow,
 } from "../../../../packages/ui/src";
-import { RUNNING_LATE, runningLateWords } from "../../../../src/copy";
+import { RUNNING_LATE } from "../../../../src/copy";
 import { dutySign } from "../../../duty-sign";
 import { sideOfRink } from "../../../rinks/browse";
 import { placeWords } from "../../../rinks/short";
@@ -22,7 +22,7 @@ import { TripClash } from "../../device/phone";
 import { AlertReply, useAlerted } from "../../device/reply";
 import { useDropOut } from "../drop-out";
 import { GameAnswer } from "../game-answer";
-import { Late, lateNow, useReturnFocus } from "../late";
+import { Late, lateSign, useReturnFocus } from "../late";
 import { Away, DirectionsAction, gameFacts } from "../next/parts";
 import { isPractice, leaveWords } from "../next/words";
 import {
@@ -41,8 +41,15 @@ import { roomOf } from "./room";
 import { useView } from "./view";
 import { benchWords, goalieWords } from "./who-words";
 
-/** The rink, the room and what to bring. What opens something is underlined. */
-export function PlaceFacts({ who = true }: { who?: boolean }) {
+/** The rink, the room and what to bring. What opens something is underlined. Of a night
+ * that is off only the rink is left. */
+export function PlaceFacts({
+  who = true,
+  rinkOnly = false,
+}: {
+  who?: boolean;
+  rinkOnly?: boolean;
+}) {
   const view = useView();
   const { data, trip, now } = view;
   const { game } = data;
@@ -66,17 +73,19 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
   const guide = sideOfRink(raw);
   // How long the ice is ours says nothing of a night that is over, or off.
   const past = !["scheduled", "started"].includes(view.state);
+  const where =
+    rink &&
+    (guide ? (
+      <SideLink side={guide} className="stride-game-before__fact">
+        {rink}
+      </SideLink>
+    ) : (
+      rink
+    ));
+  if (rinkOnly) return <Facts items={gameFacts({ rink: where })} />;
   const items: Fact[] = [
     ...gameFacts({
-      rink:
-        rink &&
-        (guide ? (
-          <SideLink side={guide} className="stride-game-before__fact">
-            {rink}
-          </SideLink>
-        ) : (
-          rink
-        )),
+      rink: where,
       until: past
         ? undefined
         : untilWords(game.startsAt, game.endsAt, game.timeZone),
@@ -163,6 +172,7 @@ export function TonightBody() {
       </div>
       {late ? (
         <Late
+          className="stride-game-before__foot"
           answerer={answerer}
           close={() => {
             back.want();
@@ -197,9 +207,7 @@ export function TonightBody() {
                 sign={<AlarmClock aria-hidden />}
                 onClick={() => setLate(true)}
               >
-                {answer === "in" && lateNow(row)
-                  ? runningLateWords(row.mine?.runningLate?.minutes)
-                  : RUNNING_LATE}
+                {answer === "in" ? lateSign(row) : RUNNING_LATE}
               </Action>
             )}
             <DirectionsAction rink={data.rink} />
