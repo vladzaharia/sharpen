@@ -11,13 +11,7 @@ import type { AllowedMentions, Message } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { currentCa } from "./alerts";
 import { standIn } from "./captain/handover-store";
-import {
-  type CardGame,
-  lineupLines,
-  markPerson,
-  publishedShown,
-  rankRoles,
-} from "./card";
+import { type CardGame, lineupLines, markPerson, publishedShown } from "./card";
 import { cardPostId } from "./card-post";
 import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
@@ -519,7 +513,6 @@ export const gameCard: PostKind = {
     const guildId = core.storage.kv.get<string>("guild-id");
     if (!game || !guildId) return;
     const { sql } = core.storage;
-    const _roles = rankRoles(core);
     const at = Date.now();
     const counted = sql
       .exec<{ status: string; n: number }>(

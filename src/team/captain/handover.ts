@@ -398,7 +398,7 @@ function handForm(
   const names = namesIn(core.storage.sql, teamId);
   const who = to.length === 1 ? names.plain(to[0]?.personId ?? null) : "";
   const fields = [
-    F.say(`Only you and ${who || "they"} see these days`),
+    F.say(`Only you ${who ? `and ${who}` : "two"} see these days`),
     ...(who
       ? []
       : [
