@@ -3,7 +3,6 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeftRight,
   ChevronDown,
-  CircleDot,
   CircleSlash,
   Disc3,
   DoorOpen,
@@ -37,11 +36,11 @@ import {
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { feel } from "../../../../packages/ui/src/feel";
 import { prefersReducedMotion } from "../../../../packages/ui/src/motion";
+import { media } from "../../../../packages/ui/src/tokens";
 import {
   cycles,
   HOLLOW_CHANGE_NEEDS,
   NOT_ON_OFFER,
-  PASSES,
   PASSES_PER_BLADE,
   WALK_IN,
 } from "../../../../src/copy";
@@ -56,9 +55,10 @@ import {
   type ProfileContext,
   workspaceKey,
 } from "../../../client";
-import { grindPaths, routePaths } from "../../../routes";
+import { routePaths } from "../../../routes";
 import { WorkStyles } from "../../../sharpening";
 import { Task } from "../../../shell/side";
+import { useMedia } from "../../../shell/standing";
 import { useWrite } from "../../../use-write";
 import { scopedSearch, signInUrl, useWorkspace } from "../../../workspace";
 import { recent, Trio } from "../holes";
@@ -83,6 +83,7 @@ import { useWorkProfile } from "../player-query";
 import { life, shelf } from "../stock";
 import { Blade, inches, isFire, sharpenedAt } from "./art";
 import { clockParts, useBenchState, useNeedsSignal } from "./context";
+import { Evening } from "./evening";
 import { Jot } from "./jot";
 import { Ring } from "./ring";
 import { ShortRing } from "./short-ring";
@@ -188,7 +189,7 @@ export function PairBody({
   const context =
     (sent && pressed) || (work.authorized ? work.profile.data : undefined);
   const [seen, setSeen] = useState<Snapshot>();
-  const [layer, setLayer] = useState<"hollow" | "leave" | "remove">();
+  const [layer, setLayer] = useState<"hollow" | "leave" | "more" | "remove">();
   const [opened] = useState(() => {
     const found = draftFor(bench.drafts.get(player), pair.hollow_id);
     // A stale draft stays until Try again, so coming back still says it changed.
@@ -501,6 +502,9 @@ export function PairBody({
     </Button>
   );
   const rings = context?.hollows ?? [];
+  const phone = !useMedia(media.side);
+  // A phone on its side has no room for a fifth tool.
+  const low = useMedia("(max-height: 30em)") && !phone;
   return (
     <div className="grind-bench__pair" data-tour-pane="" ref={body}>
       <div
@@ -566,7 +570,7 @@ export function PairBody({
                   value={draft.passes ?? String(passes)}
                   disabled={locked}
                   aria-invalid={!valid || undefined}
-                  onFocus={({ target }) => target.select()}
+                  onClick={({ currentTarget }) => currentTarget.select()}
                   onChange={({ target }) =>
                     keep({ ...draft, passes: target.value.replace(/\D/g, "") })
                   }
@@ -578,7 +582,11 @@ export function PairBody({
                     })
                   }
                 />
-                <span aria-hidden="true">{passes === 1 ? "pass" : PASSES}</span>
+                <span aria-hidden="true">
+                  {passes === 1
+                    ? "pass per blade"
+                    : PASSES_PER_BLADE.toLowerCase()}
+                </span>
               </label>
               <IconButton
                 label="One pass more"
@@ -682,23 +690,12 @@ export function PairBody({
               aria-haspopup="dialog"
               onClick={() => setLayer("hollow")}
             >
-              Hollow
+              Change hollow
             </Action>
             <Action sign={<DoorOpen aria-hidden />} onClick={bench.add}>
-              {WALK_IN}
+              <span className="grind-bench__whole">{WALK_IN}</span>
             </Action>
-            <Action
-              sign={<CircleDot aria-hidden />}
-              onClick={() =>
-                void navigate({
-                  to: grindPaths.hollows,
-                  search: scopedSearch({}, guild),
-                })
-              }
-            >
-              Hollows
-            </Action>
-            {pair.booked && (
+            {pair.booked && !low && (
               <Action
                 sign={<CircleSlash aria-hidden />}
                 disabled={locked || !context || !!noSignal}
@@ -708,32 +705,74 @@ export function PairBody({
                 Not sharpened
               </Action>
             )}
-            <Menu
-              label="More"
-              side="top"
-              trigger={
-                <Action
-                  data-tour="grind-more"
-                  sign={<Ellipsis aria-hidden />}
-                  disabled={gone}
-                >
-                  More
-                </Action>
-              }
-            >
-              <MenuItem onClick={() => bench.details(player)}>
-                {`${pair.name}’s pair`}
-              </MenuItem>
-              <MenuItem
-                disabled={locked || !csrf || !!noSignal}
-                onClick={() => setLayer("remove")}
+            {phone ? (
+              <Action
+                data-tour="grind-more"
+                sign={<Ellipsis aria-hidden />}
+                disabled={gone}
+                aria-haspopup="dialog"
+                onClick={() => setLayer("more")}
               >
-                Take off the bench
-              </MenuItem>
-            </Menu>
+                More
+              </Action>
+            ) : (
+              <Menu
+                label="More"
+                trigger={
+                  <Action
+                    data-tour="grind-more"
+                    sign={<Ellipsis aria-hidden />}
+                    disabled={gone}
+                  >
+                    More
+                  </Action>
+                }
+              >
+                <MenuItem onClick={() => bench.details(player)}>
+                  {`${pair.name}’s pair`}
+                </MenuItem>
+                {pair.booked && low && (
+                  <MenuItem
+                    disabled={locked || !context || !!noSignal}
+                    onClick={() => setLayer("leave")}
+                  >
+                    Not sharpened
+                  </MenuItem>
+                )}
+                <MenuItem
+                  disabled={locked || !csrf || !!noSignal}
+                  onClick={() => setLayer("remove")}
+                >
+                  Take off the bench
+                </MenuItem>
+              </Menu>
+            )}
           </Glove>
         </div>
+        <Evening event={event} told={short ? hollow : undefined} />
       </Blade>
+      {layer === "more" && (
+        <Task title={pair.name} onClose={() => setLayer(undefined)}>
+          <div className="grind-bench__more">
+            <Button
+              wide
+              onClick={() => {
+                setLayer(undefined);
+                bench.details(player);
+              }}
+            >
+              {`${pair.name}’s pair`}
+            </Button>
+            <Button
+              wide
+              disabled={locked || !csrf || !!noSignal}
+              onClick={() => setLayer("remove")}
+            >
+              Take off the bench
+            </Button>
+          </div>
+        </Task>
+      )}
       {layer === "hollow" && (
         <Task
           title={`${pair.name}’s hollow`}

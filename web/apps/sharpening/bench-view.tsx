@@ -303,11 +303,6 @@ export function BenchView({
                   event && {
                     sign: <CheckCheck aria-hidden />,
                     name: gameDay(event.startsAt, now, event.timeZone),
-                    fact: (
-                      <span data-tour="grind-done">
-                        <Sharpened event={event} />
-                      </span>
-                    ),
                   }
                 }
               >

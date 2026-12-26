@@ -110,8 +110,8 @@
     grid-column: span 3;
   }
   .grind-pair__rings button[aria-pressed="true"] {
-    background: var(--snow);
-    color: var(--ground);
+    background: var(--accent);
+    color: var(--on-accent);
   }
   .grind-pair__rings:disabled button {
     opacity: 0.45;
@@ -240,6 +240,7 @@
   }
   .grind-pair__short p {
     margin: 0;
+    padding-block: 5px;
   }
   .grind-pair__short button {
     min-block-size: 40px;

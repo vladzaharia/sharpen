@@ -107,7 +107,7 @@ export function DoneBody({ event }: { event: EventRoster }) {
   return (
     <div className="grind-bench__finished">
       {bench.fault}
-      <div className="grind-bench__say">
+      <div className="grind-bench__say" data-tour="grind-done">
         <Poster
           as="p"
           lines={
