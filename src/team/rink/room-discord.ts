@@ -84,7 +84,7 @@ function panel(s: View, outcome?: string) {
           ...roomButtons(game, room, guild, dm),
           button(s.control("room-refresh"), "Refresh"),
           dm
-            ? button(`tm:dm:${guild}:-:my-games`, "My games")
+            ? button(`tm:dm:${guild}:-:my-games`, "Next")
             : button("tm:me:-:next", "Next"),
         ],
       },

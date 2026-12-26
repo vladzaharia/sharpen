@@ -330,7 +330,7 @@ export function calledOff(
                 label: "Restore game",
               }),
               press("keepit", gid(game.id, "manage"), {
-                label: "Keep it cancelled",
+                label: "Keep it",
               }),
             ]
           : [

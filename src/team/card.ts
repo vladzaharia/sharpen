@@ -330,7 +330,7 @@ export const positionsRow = (): MessageRows[number] => ({
 export const myGamesRow = (): MessageRows[number] => ({
   type: 1,
   components: [
-    { type: 2, style: 2, label: "My games", custom_id: "tm:me:-:my-games" },
+    { type: 2, style: 2, label: "Next", custom_id: "tm:me:-:my-games" },
   ],
 });
 

@@ -1522,7 +1522,7 @@ function testDm(context: TeamContext) {
       sentence({
         say: "A test message is on its way to you",
         more: rowsOfFour(
-          // Outside a direct message the standing rows hold My games already.
+          // Outside a direct message the standing rows hold Next already.
           context.dm
             ? [
                 {
@@ -1531,7 +1531,7 @@ function testDm(context: TeamContext) {
                     {
                       type: 2,
                       style: 2,
-                      label: "My games",
+                      label: "Next",
                       custom_id: myGamesId({ dm: true, guildId }),
                     },
                   ],

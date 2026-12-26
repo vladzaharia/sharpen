@@ -61,7 +61,7 @@ function placeOf(core: Core, gameId: string, personId: string) {
         slotLine(one.slot) === line,
     )
     .map((one) => name(nameOf(sql, one.personId)));
-  const word = kind === "line" ? `Line ${line}` : "Defense";
+  const word = kind === "line" ? `Line ${line}` : `D pair ${line}`;
   return {
     word,
     fact: [

@@ -1385,7 +1385,7 @@ export const PHONE_SAVED_BY = {
 export const PHONE_CHANGE_LABEL = "Change";
 /** League claims and access, as the Discord profile card and the Player app's Profile say them. */
 export const THATS_ME = "That’s me";
-export const NOT_ME = "Not me";
+export const NOT_ME = "That’s not me";
 export const ASK_FOR_ACCESS = "Request Discord role";
 /** The answer to a request for a team's Discord role. */
 export const accessAsked = (team: string) =>
@@ -1855,7 +1855,6 @@ export const gamesOfMinimum = (games: number, minimum: number) =>
 export const DISC_ADD = "Add suspension";
 export const DISC_DISMISS = "Dismiss";
 export const DISC_RULE = "The rule";
-export const DISC_MY_GAMES = "My games";
 export const DISC_ALERT_GONE = "Alert not found";
 export const DISC_SUSP_GONE = "Suspension not found";
 export const DISC_DECIDED = "Already decided";

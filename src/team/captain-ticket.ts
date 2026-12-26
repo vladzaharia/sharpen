@@ -133,7 +133,7 @@ function goalie(core: Core, game: Game) {
     (one) => one.state === "asking" && one.asked === "asked",
   );
   const [one] = waiting;
-  if (!one) return { say: "open", open: true };
+  if (!one) return { say: "nobody yet", open: true };
   const until = one.until
     ? `, until ${dayClock(one.until, game.time_zone)}`
     : "";
@@ -156,7 +156,7 @@ function answers(core: Core, game: Game) {
     )
     .toArray()[0]?.by;
   const reminded = by ? `. ${first(core, by)} reminded them` : "";
-  return `${count}, and ${waiting} to answer${reminded}`;
+  return `${count}, and ${waiting} ${waiting === 1 ? "has" : "have"} not answered${reminded}`;
 }
 
 export function benchMessage(
@@ -185,7 +185,7 @@ export function benchMessage(
           [
             `duty_${duty}`,
             DUTY_NAMES[duty],
-            personId ? first(core, personId) : "open",
+            personId ? first(core, personId) : "nobody yet",
           ] as const,
       ),
       sent
@@ -199,7 +199,7 @@ export function benchMessage(
             "Lines",
             roster?.slots.some((slot) => slot.personId)
               ? "draft, not sent"
-              : "open",
+              : "not set",
           ] as const),
       ["answer_in", "In", answers(core, game)],
       ...[issuesLine(sql, game.id)].filter(Boolean),

@@ -228,14 +228,14 @@ export function askView(
       .toArray()[0]?.person_id;
     return sentence({
       say: who
-        ? `${name(team)}: the spot is taken. ${first(core, who)} is ${goalie ? "in goal" : "playing"} ${night}`
-        : `${name(team)}: the spot is taken, ${night}`,
+        ? `${name(team)}: never mind, ${first(core, who)} ${goalie ? "is in goal" : "plays"} ${night}`
+        : `${name(team)}: never mind, the spot is filled`,
       buttons: [subs],
     });
   }
   if (ask.state !== "asking")
     return sentence({
-      say: `${name(team)}: never mind, ${captain} has it`,
+      say: `${name(team)}: never mind, nobody is needed`,
       note: listed,
       buttons: [subs],
     });

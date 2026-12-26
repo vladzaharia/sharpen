@@ -252,12 +252,12 @@ export const remindersButton = (guildId: string): MessageRows[number] => ({
   ],
 });
 
-/** My Games, for the DMs that lead the player to their games. */
+/** Next, for the DMs that lead the player to their games. */
 const myGamesButton = (guildId: string) =>
   ({
     type: 2,
     style: 2,
-    label: "My games",
+    label: "Next",
     custom_id: myGamesId({ dm: true, guildId }),
   }) as const;
 
@@ -676,7 +676,7 @@ export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
         ...(moves.length > items.length
           ? [
               press("next", myGamesId({ dm: true, guildId }), {
-                label: "My games",
+                label: "Next",
               }),
             ]
           : []),

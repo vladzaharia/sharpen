@@ -119,7 +119,7 @@ function hub(c: Training, picker: MessageRows) {
   if (plus) game.push(c.button("scout", "Scouting"));
   if (plus && c.data.replays?.length)
     game.push(c.open("Game replays", "replays"));
-  if (next) game.push(button(`tm:game:${next.id}:manage`, "Manage game"));
+  if (next) game.push(button(`tm:game:${next.id}:manage`, "Who's in"));
   if (game.length) rows.push(row(...game));
   if (c.captain)
     rows.push(
