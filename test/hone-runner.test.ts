@@ -4272,6 +4272,33 @@ describe("Replay delivery failures", () => {
     },
   );
 
+  it("counts the tries of a recording's parts one by one while the review runs", async () => {
+    const h = await setup();
+    await launch(h);
+    const master = manifest(false, 3);
+    h.host.status = { state: "running", downloads: h.quote.downloads, master };
+    for (let i = 0; i < 3; i++) {
+      const path = `/replay/${i}.mp4`;
+      h.host.responses.set(path, () => {
+        h.host.responses.delete(path);
+        return new Response(null, { status: 503 });
+      });
+    }
+    for (let i = 0; i < 3; i++) {
+      await h.step();
+      expect((await h.snapshot()).run).toMatchObject({
+        deliveryRetries: 1,
+        master: { next: i },
+      });
+      expect((await h.job())?.state).toBe("running");
+      await evictDurableObject(h.stub);
+    }
+    await h.step();
+    expect((await h.snapshot()).run).toMatchObject({
+      master: { next: 3, published: true },
+    });
+  });
+
   it("keeps trying a finished review's file until the time to hand it in is over", async () => {
     const h = await setup();
     await launch(h);

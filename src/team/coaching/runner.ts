@@ -144,7 +144,9 @@ type Run = {
     fails: number;
     until: number;
   };
+  /** Tries in a row for one file, and how many files were through at the last. */
   deliveryRetries?: number;
+  triedAt?: number;
   /** The call that failed last, and how often in a row. */
   unanswered?: { call: string; times: number };
   resultVersion?: string;
@@ -163,6 +165,9 @@ type Run = {
 // The coordinator may hold a place, or a turn in line, for this run. A deadline
 // means it was asked for one, whether or not its answer arrived.
 const placed = (run: Run) => !!(run.admitted || run.waiting || run.deadline);
+/** The files sent or taken so far. */
+const passed = (run: Run) =>
+  run.staged + run.received + (run.master?.next ?? 0) + (run.replay?.next ?? 0);
 const SECOND = 1000;
 // The longest wait between tries and one unanswered call < this < the 60 seconds
 // budget-pricing.ts keeps for the end of a job.
@@ -1146,7 +1151,7 @@ export class HoneRunner extends DurableObject<Env> {
         try {
           if (
             (await copyStills(
-              this.env.HONE_FILM,
+              timed(this.env.HONE_FILM),
               fetch,
               `/stills/${c.id}`,
               key,
@@ -1406,7 +1411,8 @@ export class HoneRunner extends DurableObject<Env> {
       if (run.receipt || run.review) throw error;
       // A film that cannot be sent is given three tries. A finished one has
       // been made: the container or the store may answer later.
-      const n = run.deliveryRetries ?? 0;
+      const through = passed(run);
+      const n = run.triedAt === through ? (run.deliveryRetries ?? 0) : 0;
       if (error instanceof DeliveryError && (run.done || n < 2)) {
         // With the result in, what the try took counts against the wait, so
         // that the container is asked again before it shuts down.
@@ -1416,6 +1422,7 @@ export class HoneRunner extends DurableObject<Env> {
         const delay = Math.max(SECOND, Math.min(1000 * 2 ** n, longest));
         if ((run.deadline ?? 0) > Date.now() + delay) {
           run.deliveryRetries = n + 1;
+          run.triedAt = through;
           return this.next(run, delay);
         }
       }
