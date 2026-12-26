@@ -1474,7 +1474,7 @@ try {
       .getByRole("combobox", { name: "Group", exact: true })
       .selectOption("hollows");
     assert.equal(await page.locator("#emoji-grid li").count(), 17);
-    await page.getByLabel("Search emojis", { exact: true }).fill("hollow_1_2");
+    await page.getByLabel("Find an emoji", { exact: true }).fill("hollow_1_2");
     assert.equal(await page.locator("#emoji-grid li").count(), 1);
     const downloadPromise = page.waitForEvent("download");
     await page
@@ -1498,7 +1498,7 @@ try {
     await refresh.click();
     const failure = page.getByRole("alert");
     await failure.waitFor();
-    await page.getByLabel("Search emojis", { exact: true }).fill("hollow");
+    await page.getByLabel("Find an emoji", { exact: true }).fill("hollow");
     assert.match(await failure.textContent(), /^Emojis did not load/);
     assert.equal(await page.locator("#emoji-grid li").count(), 0);
     await refresh.click();
