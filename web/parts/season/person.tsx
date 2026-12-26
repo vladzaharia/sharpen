@@ -16,7 +16,7 @@ import {
 import { move } from "../../../packages/ui/src/motion";
 import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../packages/ui/src/wear";
-import { NO_REPLY, POSITION_NAMES } from "../../../src/copy";
+import { NO_REPLY, positionsSaid } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { AheadList, AheadRow } from "../../apps/player/ahead-row";
 import type { PlayerGameRow, PlayerProfile, Read } from "../../apps/player/api";
@@ -40,11 +40,7 @@ export function positionWords({
   positions,
 }: Pick<PlayerProfile, "kind" | "positions">) {
   if (kind === "goalie") return "Goalie";
-  const words = positions
-    .map((position) => POSITION_NAMES[position])
-    .join(", ")
-    .toLowerCase();
-  return words && words[0]?.toUpperCase() + words.slice(1);
+  return positionsSaid(positions);
 }
 
 /** The next game with my answer, or with theirs when it is one we share. */
