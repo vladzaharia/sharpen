@@ -102,7 +102,7 @@
     order: 1;
   }
   /* Above a layer's button it stands straight, clear of the fields. */
-  .layer-footer > .stride-register__refused {
+  .stride-register__refused:is(.layer-footer > *) {
     transform: none;
   }
   .stride-register__refused > svg {
