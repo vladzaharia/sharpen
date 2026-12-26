@@ -174,6 +174,10 @@ function stored(sql: Sql, team: string, film: string): Stored | undefined {
   );
 }
 
+/** A film's numbers as they are stored: to tell whether they changed, without working them out. */
+export const numbersAsStored = (sql: Sql, team: string, film: string) =>
+  JSON.stringify(stored(sql, team, film));
+
 function insert(sql: Sql, team: string, film: string, rows: NumberRow[]) {
   sql.exec(
     `INSERT INTO hone_paths(team_id,film,path,number,color,reads,sure,first,last)

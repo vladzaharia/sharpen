@@ -579,6 +579,7 @@ import {
 } from "./team/coaching/reconciliation";
 import { figures, filmFigures } from "./team/coaching/record/figures";
 import { recordGrant } from "./team/coaching/record/grant";
+import { Busy, Places } from "./team/coaching/record/places";
 import {
   drainReplayCleanup,
   replayCleanupWake,
@@ -1122,6 +1123,8 @@ export class Workshop extends DurableObject<Env> {
   }
   protected async afterMigrations(): Promise<void> {}
   private flushing: Promise<void> | undefined;
+  /** What film figures hold at once: this server's own. */
+  private readonly figurePlaces = new Places();
   private equipmentReplyId: string | null = null;
   private readonly modules: Module[];
   private readonly kinds: Map<string, PostKind>;
@@ -3561,21 +3564,27 @@ export class Workshop extends DurableObject<Env> {
     sweater?: { number: number; color: number },
   ) {
     let denied = true;
-    try {
-      this.pauseRefusal();
+    const who = () => {
       const who = this.honeActor(actor, surface, team);
       denied = false;
       if (who.admin || who.review)
         throw new InputError("Game film is unavailable.");
+      return who;
+    };
+    try {
+      this.pauseRefusal();
+      who();
       const result = await filmFigures(
         this.ctx.storage.sql,
         this.env.HONE_FILM,
+        this.figurePlaces,
         who,
         id,
         sweater,
       );
       return { result } as const;
     } catch (error) {
+      if (error instanceof Busy) return { result: "busy" } as const;
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
       throw error;
@@ -3602,11 +3611,13 @@ export class Workshop extends DurableObject<Env> {
       const result = await figures(
         this.ctx.storage.sql,
         this.env.HONE_FILM,
+        this.figurePlaces,
         who,
         of,
       );
       return { result } as const;
     } catch (error) {
+      if (error instanceof Busy) return { result: "busy" } as const;
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
       throw error;

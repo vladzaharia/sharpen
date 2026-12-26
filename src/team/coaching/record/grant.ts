@@ -9,7 +9,7 @@ import { type Carried, carry, him, type NumberRow } from "./carry";
 import type { Told } from "./feet";
 import { type Head, type PathRow, RATE, type Shift } from "./form";
 import type { GameRecord, Spot } from "./judge";
-import { filmOf, numbersOf } from "./numbers";
+import { filmOf, numbersAsStored, numbersOf } from "./numbers";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Viewer = Pick<
@@ -157,14 +157,38 @@ function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
     });
 }
 
-/** The grant of the full replay and nothing else: no window, no clip, no goalie camera alone. */
+/** The full replay and nothing else: no window, no clip, no goalie camera alone. The one rule for who gets a film. */
+export function granted(sql: Sql, viewer: Viewer, id: string) {
+  const loc = replayLocation(sql, viewer, id, () => undefined);
+  if (!loc || !(loc.fullGame || loc.history) || loc.master) return;
+  return loc;
+}
+
+/**
+ * All that a grant is made of, as stored, to tell later whether it is still the same: working every grant of a season
+ * out again would hold the server. Nothing: this film would not be granted now.
+ */
+export function grantStands(sql: Sql, viewer: Viewer, id: string) {
+  const loc = granted(sql, viewer, id);
+  if (!loc) return;
+  const film = filmOf(loc.prefix);
+  return JSON.stringify([
+    loc.prefix,
+    numbersAsStored(sql, viewer.teamId, film),
+    hiddenIn(sql, viewer.teamId, film),
+    isGame(sql, id),
+    figures(sql, { ...viewer, staff: true }, id),
+    viewer.staff || figures(sql, viewer, id),
+  ]);
+}
+
 export function recordGrant(
   sql: Sql,
   viewer: Viewer,
   id: string,
 ): RecordGrant | undefined {
-  const loc = replayLocation(sql, viewer, id, () => undefined);
-  if (!loc || !(loc.fullGame || loc.history) || loc.master) return;
+  const loc = granted(sql, viewer, id);
+  if (!loc) return;
   const film = filmOf(loc.prefix);
   const numbers = numbersOf(sql, viewer.teamId, film);
   const game = isGame(sql, id);
@@ -176,7 +200,7 @@ export function recordGrant(
     marks: hiddenIn(sql, viewer.teamId, film),
     game,
     ours,
-    figures: seal(figures(sql, viewer, id)),
+    figures: viewer.staff ? ours : seal(figures(sql, viewer, id)),
     // Without a record a chart follows the map's own digits: nothing else keeps a player from one opponent.
     today: game && !numbers && !viewer.staff ? ours : "all",
   };
@@ -369,16 +393,19 @@ export function figuresOf(
   const all = wearersOf(said, shifts, rows);
   const out = twoAtOnce(all);
   const parts = new Map(shifts.map((s) => [s.id, s.parts]));
+  const byPath = new Map<number, NumberRow[]>();
+  for (const row of rows)
+    byPath.set(row[0], [...(byPath.get(row[0]) ?? []), row]);
   // A whole shift is somebody's in this color if none of its paths is the other side's and one it was read on is theirs.
   const possible = ({ shift, path }: Wearer, color: number) => {
     if (path !== null) return fits(path, color);
     const some = parts.get(shift ?? 0) ?? [];
     return (
       !some.some(([id]) => against(id, color)) &&
-      rows.some(
-        (r) =>
-          fits(r[0], color) &&
-          some.some(([id, a, b]) => id === r[0] && a <= r[6] && r[5] <= b),
+      some.some(
+        ([id, a, b]) =>
+          fits(id, color) &&
+          byPath.get(id)?.some((r) => a <= r[6] && r[5] <= b),
       )
     );
   };
@@ -406,14 +433,12 @@ export function figuresOf(
 
   /** Every number on such a path and on the shifts it is in is theirs, and none of them is worn by two at once. */
   function paths(some: Figures) {
-    const on = new Map<number, NumberRow[]>();
-    for (const row of rows) on.set(row[0], [...(on.get(row[0]) ?? []), row]);
     const found = new Map(
-      [...on].map(([path, r]) => [path, { rows: [...r], known: true }]),
+      [...byPath].map(([path, r]) => [path, { rows: [...r], known: true }]),
     );
     const lost = new Set([...out].flatMap((w) => w.path ?? []));
     for (const { id, parts } of shifts) {
-      const near = parts.flatMap(([path]) => on.get(path) ?? []);
+      const near = parts.flatMap(([path]) => byPath.get(path) ?? []);
       const whole = said.whole(id) !== null;
       for (const [path] of parts) {
         const one = found.get(path) ?? { rows: [], known: false };

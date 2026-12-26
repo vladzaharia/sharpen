@@ -149,6 +149,7 @@ export async function coachingRoute(
       async (of) =>
         (await workshop.honeSeasonFigures(actor, surface, team, of)).result as
           | SeasonAnswer
+          | "busy"
           | undefined,
     );
   }
@@ -159,7 +160,7 @@ export async function coachingRoute(
       // The call's own types widen a pair to a plain list.
       async (sweater) =>
         (await workshop.honeFigures(actor, surface, team, id, sweater))
-          .result as FiguresAnswer | undefined,
+          .result as FiguresAnswer | "busy" | undefined,
     );
   }
   if (resource === "stills") {

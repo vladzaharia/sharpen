@@ -15,6 +15,7 @@ import {
   unpackPart,
 } from "../src/team/coaching/record/form";
 import { writeNumbers } from "../src/team/coaching/record/numbers";
+import { Busy, Places } from "../src/team/coaching/record/places";
 import list from "../src/team/coaching/record/stats.json";
 import * as store from "../src/team/coaching/record/store";
 import { storeTally } from "../src/team/coaching/record/store";
@@ -181,7 +182,7 @@ async function setup(game: Parameters<typeof addGame>[1] = {}) {
   return addGame(1, game);
 }
 
-type Of = Parameters<typeof figures>[3];
+type Of = Parameters<typeof figures>[4];
 const viewer = (staff: boolean) => ({
   ...{ teamId: "t", guildId, now: Math.floor(Date.now() / 1000) },
   ...{ admin: false, review: false, staff, personId: "p" },
@@ -189,10 +190,22 @@ const viewer = (staff: boolean) => ({
 /** p's own page, or with `staff` a Captain's. */
 const season = (of: Of = {}, { staff = false, from = bucket() } = {}) =>
   runInDurableObject(workshop(), (_, state) =>
-    figures(state.storage.sql, from, () => viewer(staff), of),
+    figures(state.storage.sql, from, new Places(), () => viewer(staff), of),
   );
 const captain = (person?: string, of: Of = {}) =>
   season({ person, ...of }, { staff: true });
+/** p's own page of one film. */
+const oneFilm = (i: number, sweater?: { number: number; color: number }) =>
+  runInDurableObject(workshop(), (_, state) =>
+    filmFigures(
+      state.storage.sql,
+      bucket(),
+      new Places(),
+      () => viewer(false),
+      gameOf(i),
+      sweater,
+    ),
+  );
 type Answer = Awaited<ReturnType<typeof season>>;
 const row = (got: Answer, id: string) => got.figures.find((f) => f.id === id);
 /** Two films of p as 22 and q as 10. */
@@ -291,6 +304,36 @@ describe("Who is told a season's figures", () => {
     expect(await captain("p")).toMatchObject(none);
     await db((sql) => leave(sql, "r"));
     expect(await captain("p")).toMatchObject(none);
+  });
+
+  it("gives a player no number another is noted for, only the team's", async () => {
+    await twice();
+    await db((sql) => {
+      third(sql);
+      // p is noted for 22 without a color.
+      sql.exec(
+        "INSERT INTO hone_numbers(job,number,color,person_id,goalie) VALUES (?,22,1,'r',0)",
+        jobOf(2),
+      );
+    });
+    expect(JSON.stringify(await oneFilm(2, { number: 22, color: 1 }))).toBe(
+      JSON.stringify(await oneFilm(2)),
+    );
+    expect((await oneFilm(1, { number: 22, color: 1 }))?.about).toBe("player");
+    expect(await season()).toEqual({ about: "player", games: 1, figures: [] });
+  });
+
+  it("counts the older film of a game whose newest has no counts", async () => {
+    await twice();
+    await addGame(3, { sums: null });
+    await db((sql) =>
+      sql.exec(
+        `UPDATE hone_jobs SET game_id='g2',created=created+90000,
+          starts_at=g.starts_at,ends_at=g.ends_at FROM games g WHERE g.id='g2' AND hone_jobs.id=?`,
+        jobOf(3),
+      ),
+    );
+    expect((await captain()).games).toBe(2);
   });
 
   it.each([
@@ -410,6 +453,47 @@ describe("Who is told a season's figures", () => {
   });
 });
 
+/** A Captain's season of six films, with what happens at every turn others get. */
+async function turns(
+  at: (turn: number, sql: SqlStorage) => void,
+  ask: Of = {},
+) {
+  await twice();
+  for (const i of [3, 4, 5, 6]) await addGame(i);
+  // `null`: a break begins. A number: the one that ends. A text: the film asked about.
+  const log: (string | number | null)[] = [];
+  let turn = 0;
+  const wait = scheduler.wait.bind(scheduler);
+  return runInDurableObject(workshop(), async (_, state) => {
+    const spy = vi.spyOn(scheduler, "wait").mockImplementation(async (ms) => {
+      log.push(null);
+      await wait(ms);
+      log.push(++turn);
+      at(turn, state.storage.sql);
+    });
+    const sql = {
+      exec: (query: string, ...args: string[]) => {
+        // Asked of one film at a time.
+        if (query.startsWith("SELECT number+100*color"))
+          log.push(String(args[0]));
+        return state.storage.sql.exec(query, ...args);
+      },
+    } as unknown as SqlStorage;
+    try {
+      const got = await figures(
+        sql,
+        bucket(),
+        new Places(),
+        () => viewer(true),
+        ask,
+      );
+      return { got, log };
+    } finally {
+      spy.mockRestore();
+    }
+  });
+}
+
 describe("A season that changes while it is read", () => {
   it("has nothing counted of a side that is corrected while it is read", async () => {
     await twice();
@@ -424,7 +508,7 @@ describe("A season that changes while it is read", () => {
     });
   });
 
-  // The fifth film is read after the first four are reduced.
+  // Six turns while the films are read: at the seventh all are reduced and none is checked.
   it.each([
     [
       "its numbers noted",
@@ -450,23 +534,27 @@ describe("A season that changes while it is read", () => {
       "somebody left out",
       (sql: SqlStorage) =>
         sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('q',1)"),
-      2,
+      0,
+    ],
+    [
+      "who was there",
+      (sql: SqlStorage) =>
+        sql.exec(
+          "INSERT INTO attendance(game_id,person_id,status,source,recorded_by,recorded_at) VALUES ('g1','p','no_show','roll-call','test',0)",
+        ),
+      5,
     ],
     ["the person gone", (sql: SqlStorage) => leave(sql, "p"), 0],
   ])(
     "asks again at the end and drops a film for %s",
     async (_, change, games) => {
-      await twice();
-      for (const i of [3, 4, 5, 6]) await addGame(i);
-      let done = false;
-      const from = watched(async (key) => {
-        if (done || !key.includes(jobOf(5))) return;
-        done = true;
-        await db(change);
-      });
-      expect((await season({ person: "p" }, { staff: true, from })).games).toBe(
-        games,
+      const { got } = await turns(
+        (turn, sql) => {
+          if (turn === 7) change(sql);
+        },
+        { person: "p" },
       );
+      expect(got.games).toBe(games);
     },
   );
 
@@ -474,7 +562,7 @@ describe("A season that changes while it is read", () => {
     await twice();
     let asked = 0;
     const got = runInDurableObject(workshop(), (_, state) =>
-      figures(state.storage.sql, bucket(), () => {
+      figures(state.storage.sql, bucket(), new Places(), () => {
         if (asked++) throw new Error("no longer a Captain");
         return viewer(true);
       }),
@@ -498,16 +586,255 @@ describe("A season that changes while it is read", () => {
         }
       },
     } as unknown as R2Bucket;
+    const places = new Places();
     const got = await runInDurableObject(workshop(), (_, state) =>
       Promise.all(
         [true, false, true].map((staff) =>
-          figures(state.storage.sql, from, () => viewer(staff)),
+          figures(state.storage.sql, from, places, () => viewer(staff)),
         ),
       ),
     );
     expect(got.map((one) => one.games)).toEqual([6, 6, 6]);
     expect(most).toBeGreaterThan(0);
     expect(most).toBeLessThanOrEqual(4);
+  });
+});
+
+/** Six of the team, each in a sweater of their own on a stretch of a path. */
+const worn = [
+  ...[
+    ["p", 22, 9, 270, 460],
+    ["q", 10, 1, 50, 400],
+  ],
+  ...[
+    ["r", 41, 1, 410, 690],
+    ["s", 42, 2, 0, 170],
+  ],
+  ...[
+    ["t", 43, 2, 180, 350],
+    ["u", 44, 8, 0, 250],
+  ],
+] as [string, number, number, number, number][];
+/** Three shifts each. `longest`: where q's last shift of the first game begins. */
+const shiftsOfSix = (game: number, longest: number) =>
+  worn
+    .flatMap(([who, , path, from]) => {
+      // p rests 5 s, the others 1 s, q once for longer.
+      const gap = who === "p" ? 60 : 20;
+      const last = who === "q" && game === 1 ? longest : from + 2 * gap;
+      return [from, from + gap, last].map((on) => [path, on] as const);
+    })
+    .map(([path, on], n) => shiftOf(n + 1, path, on, on + 10));
+async function six() {
+  const rows = worn.map(([, number, path, first, last]) => [
+    ...[path, number, 1, 30, 95],
+    ...[first, last],
+  ]) as unknown as Rows;
+  for (let i = 1; i <= 3; i++) {
+    await (i === 1 ? setup({ rows }) : addGame(i, { rows }));
+    await db((sql) => {
+      for (const [n, [id, number]] of worn.slice(2).entries()) {
+        if (i === 1) third(sql, id, `${n + 3}`);
+        sql.exec(
+          "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES (?,?,?,0)",
+          jobOf(i),
+          number,
+          id,
+        );
+      }
+    });
+    await writeShifts(i, shiftsOfSix(i, 380));
+  }
+}
+
+describe("What a season tells of a teammate", () => {
+  it("has the same usual rest whatever a teammate's rest is within its step", async () => {
+    await six();
+    const first = row(await season(), "rest");
+    expect(first?.low).not.toBeNull();
+    // 30 s and 25 s, both between 20 and 40.
+    await writeShifts(1, shiftsOfSix(1, 330));
+    expect(row(await season(), "rest")).toEqual(first);
+  });
+
+  it("counts nobody toward the five who leaves while the films are read", async () => {
+    await six();
+    expect(row(await season(), "rest")?.low).not.toBeNull();
+    let done = false;
+    const from = watched(async (key) => {
+      if (done || !key.includes(jobOf(2))) return;
+      done = true;
+      await db((sql) => {
+        leave(sql, "r");
+        leave(sql, "s");
+      });
+    });
+    const own = await season({}, { from });
+    expect(own.games).toBe(3);
+    expect(row(own, "rest")?.value).not.toBeNull();
+    expect(row(own, "rest")?.low).toBeNull();
+  });
+});
+
+describe("Others during a season's figures", () => {
+  it("has a turn for others between any two films", async () => {
+    const { got, log } = await turns(() => {});
+    expect(got.games).toBe(6);
+    const films = log.filter((x) => typeof x === "string");
+    expect(new Set(films).size).toBe(6);
+    // Before another film is worked on, a break has begun since the last one, and ended.
+    let last: string | undefined;
+    let begun = false;
+    for (const x of log)
+      if (x === null) begun = true;
+      else if (typeof x === "number") {
+        if (begun) last = undefined;
+      } else {
+        expect(last ?? x).toBe(x);
+        [last, begun] = [x, false];
+      }
+  });
+
+  it("asks all films again when something was written during the last check", async () => {
+    // Six turns while the films are read, then one before each film of the check: the first is checked by the eighth.
+    const { got } = await turns((turn, sql) => {
+      if (turn === 8)
+        sql.exec(
+          "UPDATE hone_studies SET home_color=6,away_color=1 WHERE source=?",
+          gameOf(1),
+        );
+    });
+    expect(got.games).toBe(5);
+  });
+
+  it("answers also when there is writing at every turn", async () => {
+    const { got } = await turns((turn, sql) => {
+      sql.exec("UPDATE people SET name=? WHERE id='q'", `Other ${turn}`);
+    });
+    expect(got.games).toBe(6);
+  });
+});
+
+describe("Places for films", () => {
+  /** Work that lasts until `end`. */
+  function held() {
+    const open: (() => void)[] = [];
+    let now = 0;
+    let most = 0;
+    return {
+      work: () =>
+        new Promise<void>((done) => {
+          most = Math.max(most, ++now);
+          open.push(() => {
+            now--;
+            done();
+          });
+        }),
+      running: () => now,
+      most: () => most,
+      end: async () => {
+        while (open.length) {
+          open.shift()?.();
+          await vi.advanceTimersByTimeAsync(0);
+        }
+      },
+    };
+  }
+
+  it("are four, and the 25th in line is told there is none", async () => {
+    const places = new Places();
+    const some = held();
+    const all = Array.from({ length: 28 }, () => places.film(some.work));
+    await expect(places.film(some.work)).rejects.toBeInstanceOf(Busy);
+    await expect(places.season(() => places.film(some.work))).rejects.toThrow(
+      Busy,
+    );
+    expect(some.running()).toBe(4);
+    await some.end();
+    await Promise.all(all);
+    expect(some.most()).toBe(4);
+  });
+
+  it("are not waited for longer than 20 s", async () => {
+    const places = new Places();
+    const some = held();
+    const all = Array.from({ length: 4 }, () => places.film(some.work));
+    const late = expect(places.film(some.work)).rejects.toBeInstanceOf(Busy);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await late;
+    await some.end();
+    await Promise.all(all);
+    const after = places.film(some.work);
+    expect(some.running()).toBe(1);
+    await some.end();
+    await after;
+  });
+
+  it("are freed by one who fails", async () => {
+    const places = new Places();
+    const fail = () => Promise.reject(new Error("no film"));
+    const all = Array.from({ length: 5 }, () => places.film(fail));
+    for (const one of all) await expect(one).rejects.toThrow("no film");
+    const some = held();
+    const after = Array.from({ length: 4 }, () => places.film(some.work));
+    expect(some.running()).toBe(4);
+    await some.end();
+    await Promise.all(after);
+  });
+
+  it("hold five readers of one film to four films at a time", async () => {
+    await setup();
+    const places = new Places();
+    let now = 0;
+    let most = 0;
+    const from = {
+      get: async (key: string) => {
+        const head = key.endsWith("/head.json");
+        if (head) most = Math.max(most, ++now);
+        try {
+          return await bucket().get(key);
+        } finally {
+          if (head) now--;
+        }
+      },
+    } as unknown as R2Bucket;
+    const got = await runInDurableObject(workshop(), (_, state) =>
+      Promise.all(
+        Array.from({ length: 5 }, () =>
+          filmFigures(
+            state.storage.sql,
+            from,
+            places,
+            () => viewer(true),
+            gameOf(1),
+          ),
+        ),
+      ),
+    );
+    expect(got.map((one) => one?.about)).toEqual(Array(5).fill("team"));
+    expect(most).toBe(4);
+  });
+
+  it("let one film's reader in before a season is done", async () => {
+    await twice();
+    for (const i of [3, 4, 5, 6, 7, 8]) await addGame(i);
+    const places = new Places();
+    const done: string[] = [];
+    await runInDurableObject(workshop(), (_, state) =>
+      Promise.all([
+        figures(state.storage.sql, bucket(), places, () => viewer(true)).then(
+          () => done.push("season"),
+        ),
+        filmFigures(
+          state.storage.sql,
+          bucket(),
+          places,
+          () => viewer(true),
+          gameOf(1),
+        ).then(() => done.push("film")),
+      ]),
+    );
+    expect(done).toEqual(["film", "season"]);
   });
 });
 
@@ -598,18 +925,7 @@ describe("What a season's figure is made of", () => {
         );
       });
     onTestFinished(() => watched.mockRestore());
-    const got = await runInDurableObject(workshop(), (_, state) =>
-      filmFigures(
-        state.storage.sql,
-        bucket(),
-        {
-          ...{ teamId: "t", guildId, now: Math.floor(Date.now() / 1000) },
-          ...{ admin: false, review: false, staff: false, personId: "p" },
-        },
-        gameOf(1),
-        { number: 22, color: 1 },
-      ),
-    );
+    const got = await oneFilm(1, { number: 22, color: 1 });
     expect(got?.about).toBe("player");
     expect(got?.figures.length).toBeGreaterThan(10);
     expect(rows).toBeGreaterThan(0);

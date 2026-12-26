@@ -1,5 +1,5 @@
 import { env, runInDurableObject, SELF } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { forgetFilm } from "../src/team/coaching/forget";
 import { markForgotten } from "../src/team/coaching/forgotten";
@@ -18,6 +18,7 @@ import {
   unpackPart,
 } from "../src/team/coaching/record/form";
 import { writeNumbers } from "../src/team/coaching/record/numbers";
+import { Busy, Places } from "../src/team/coaching/record/places";
 import list from "../src/team/coaching/record/stats.json";
 import { archivePrefix } from "../src/team/coaching/replays";
 import { teamModule } from "../src/team/module";
@@ -626,5 +627,18 @@ describe("The counted numbers of a season", () => {
     expect(await status({}, "&season=&season=")).toBe(404);
     as(admin);
     expect(await status({ app: "team" })).toBe(404);
+  });
+
+  it("answers a film's and a season's with busy when no place is free", async () => {
+    const { get } = await setup();
+    const full = () => Promise.reject(new Busy());
+    vi.spyOn(Places.prototype, "film").mockImplementation(full);
+    vi.spyOn(Places.prototype, "season").mockImplementation(full);
+    for (const of of ["figures", path]) {
+      const answer = await get("", { path: of });
+      expect(answer.status, of).toBe(503);
+      expect(answer.headers.get("retry-after"), of).toBe("10");
+      expect(answer.headers.get("cache-control"), of).toContain("no-store");
+    }
   });
 });

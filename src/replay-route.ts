@@ -46,6 +46,13 @@ export const missing = () =>
     { status: 404, headers: privateHeaders },
   );
 
+/** No room to work figures out just now: the page then shows none. */
+const busy = () =>
+  Response.json(
+    { error: "Replay unavailable." },
+    { status: 503, headers: { ...privateHeaders, "Retry-After": "10" } },
+  );
+
 /**
  * A film's counted numbers: with `number` and `color` that player's where the viewer may see them, else the team's.
  * `ask` answers nothing for a film that is not the viewer's.
@@ -55,7 +62,7 @@ export async function figuresResponse(
   ask: (sweater?: {
     number: number;
     color: number;
-  }) => Promise<FiguresAnswer | undefined>,
+  }) => Promise<FiguresAnswer | "busy" | undefined>,
 ): Promise<Response> {
   const number = query.get("number"),
     color = query.get("color");
@@ -71,6 +78,7 @@ export async function figuresResponse(
       ? undefined
       : { number: Number(number), color: Number(color) },
   );
+  if (answer === "busy") return busy();
   return answer
     ? Response.json(answer, { headers: privateHeaders })
     : missing();
@@ -82,7 +90,7 @@ export async function seasonResponse(
   ask: (of: {
     season?: string;
     person?: string;
-  }) => Promise<SeasonAnswer | undefined>,
+  }) => Promise<SeasonAnswer | "busy" | undefined>,
 ): Promise<Response> {
   if (["team", "season"].some((k) => query.getAll(k).length > 1))
     return missing();
@@ -90,6 +98,7 @@ export async function seasonResponse(
     season: query.get("season") ?? undefined,
     person: query.get("person") ?? undefined,
   });
+  if (answer === "busy") return busy();
   return answer
     ? Response.json(answer, { headers: privateHeaders })
     : missing();
