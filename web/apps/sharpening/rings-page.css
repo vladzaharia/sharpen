@@ -1,10 +1,4 @@
 @layer screens {
-  .grind-rings-page__bare {
-    flex: none;
-    inline-size: 28px;
-    block-size: 28px;
-    box-shadow: inset 0 0 0 2px var(--line-strong);
-  }
   /* A page with nothing on it, set as the bench sets its own: words, one picture, one way on. */
   .grind-rings-page__scene {
     display: flex;

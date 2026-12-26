@@ -448,7 +448,12 @@ function Held({
             </span>
             {next && (
               <span>
-                Next <Plate number={next.number} letter={next.letter} />{" "}
+                Next{" "}
+                <Plate
+                  number={next.number}
+                  name={next.name}
+                  letter={next.letter}
+                />{" "}
                 {next.name}
               </span>
             )}

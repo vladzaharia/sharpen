@@ -113,7 +113,11 @@ export function PaneRows({
           <>
             {row.sign}
             {row.number !== undefined && (
-              <Plate number={row.number} size={36} />
+              <Plate
+                number={row.number}
+                name={typeof row.name === "string" ? row.name : undefined}
+                size={36}
+              />
             )}
             <span className="office-pane__who">
               <b>{row.name}</b>
