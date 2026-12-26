@@ -696,11 +696,7 @@ export function GameAnswer({
       className="player-answer"
       data-waiting={waits}
       data-tour-control={
-        guide === "open"
-          ? "label:has(input[value=maybe])"
-          : guide === "full"
-            ? "label:has(input[value=in])"
-            : undefined
+        guide === "full" ? "label:has(input[value=in])" : undefined
       }
       data-tour={
         guide === "open"
