@@ -8,10 +8,13 @@ import tempfile
 import unittest
 from fractions import Fraction
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from vision import index, media
-from vision.pace import Pace, last
+from processor import screening
+from reviewer.screen_providers import PAIR_SECONDS
+from vision import index, media, screen
+from vision import pace as rules
+from vision.pace import Pace, last, ranking
 
 TICK = 1 / 30_000  # A 29.97 picture film: 1001 ticks a picture.
 
@@ -87,12 +90,12 @@ class Rates(unittest.TestCase):
         self.assertEqual(p.rates(23), (5,))
 
     def test_the_ranking_keeps_its_time(self) -> None:
-        # 960 s of the game are ranked: 600 s at the slowest, 300 s for half of it.
+        # 960 s of the game are ranked: ten waves, five for half of it.
         clock = Clock()
         p = Pace(10_000, 10, 960, clock, ranked=960)
         p.start(None)
         p.searched(480)
-        clock.now = 9_611
+        clock.now = 9_626
         looks = p.looks(iter(film(1)), TICK, (5, 3.75))
         next(looks)
         self.assertIsNone(next(looks, None))
@@ -101,9 +104,57 @@ class Rates(unittest.TestCase):
         # It slows the search too: without the ranking the film would fit at 5.
         for ranked, rate in ((0, 5), (960, 3.75)):
             with self.subTest(ranked=ranked):
-                slow = Pace(1_500, 10, 960, Clock(), ranked=ranked)
+                slow = Pace(1_390, 10, 960, Clock(), ranked=ranked)
                 slow.start(0.1)
                 self.assertEqual(slow.rate, rate)
+
+    def test_the_ranking_is_its_waves_and_the_room_a_pair_needs(self) -> None:
+        wave = screening._PARALLEL * 4 * screen._SECONDS
+        self.assertEqual((rules._WAVE_FILM, rules._PAIR), (wave, PAIR_SECONDS))
+        # 28, 45 and 75 minutes: 18, 29 and 47 waves.
+        for minutes, seconds in ((28, 675), (45, 1005), (75, 1545)):
+            with self.subTest(minutes=minutes):
+                self.assertEqual(ranking(minutes * 60), seconds)
+        # Ten waves leave room for five looks a second; 600 s for them would not.
+        p = Pace(1_500, 10, 960, Clock(), ranked=960)
+        p.start(0.1)
+        self.assertEqual(p.rate, 5)
+
+    def test_the_recording_beside_takes_its_share_from_the_start(self) -> None:
+        for look, finders, rate in (
+            (0.9, 0, 5),
+            (0.9, 2, 3.75),
+            (0.9, 4, 5),
+            (0.95, 0, 5),
+            (0.95, 4, 3.75),
+        ):
+            with self.subTest(look=look, finders=finders):
+                p, _ = pace()
+                p.start(look, beside=finders)
+                self.assertEqual(p.rate, rate)
+
+    def test_no_look_beside_the_recording_is_judged(self) -> None:
+        p, clock = pace(film=600)
+        p.start(None, beside=2)
+        clock.now = 600  # Far too slow, with the recording beside it.
+        p.searched(120)
+        self.assertEqual(p.rate, 5)
+        p.recorded()
+        clock.now = 610  # Fast from the film second reached on.
+        p.searched(180)
+        self.assertEqual(p.rate, 5)
+        clock.now = 850  # Slow with nothing beside it.
+        p.searched(240)
+        self.assertEqual(p.rate, 3.75)
+
+    def test_the_end_holds_while_the_recording_is_made(self) -> None:
+        p, clock = pace()
+        p.start(None, beside=2)
+        clock.now = 2_000
+        looks = p.looks(iter(film(1)), TICK, (5, 3.75))
+        next(looks)
+        self.assertIsNone(next(looks, None))
+        self.assertTrue(p.cut)
 
 
 class Looks(unittest.TestCase):
@@ -209,6 +260,31 @@ class Cameras(unittest.TestCase):
                 report, _ = index.collect(sources, None, True, [], pace=pace()[0])
         self.assertEqual(report["intervals"], [{"start": 0, "end": 10}])
         self.assertEqual(report["cut"], 4)
+
+    def test_the_blank_looks_are_timed_before_the_recording_starts(self) -> None:
+        order: list[str] = []
+        search, _ = pace()
+        detector = Mock()
+        detector.return_value.look_seconds.side_effect = lambda *_: order.append("timed")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "rink"
+            path.write_text("rink")
+            fields = (0, path, "rink", 0, 10_000, 3840, 1080, Fraction(1, 1000), 30, 0)
+            source = media.Source(*fields, panorama=Mock())
+            with (
+                patch("vision.index._index", return_value=(0, b"")),
+                patch("vision.index.Detector", detector),
+            ):
+                index.collect(
+                    [source],
+                    None,
+                    True,
+                    [],
+                    pace=search,
+                    recording=lambda made: order.append("recording"),
+                )
+        self.assertEqual(order, ["timed", "recording"])
+        self.assertTrue(search.beside)
 
 
 if __name__ == "__main__":

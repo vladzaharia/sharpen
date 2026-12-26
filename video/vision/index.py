@@ -9,7 +9,7 @@ from fractions import Fraction
 
 from . import numbers
 from .continuity import Context
-from .detection import Detector
+from .detection import FINDERS, Detector
 from .jersey import Palette
 from .media import (
     MAX_FEED_MS,
@@ -26,6 +26,9 @@ from .screen import Capture, Frames
 from .selection import similar
 from .tracking import Ended, Observer, Sample, scan
 from .windows import WINDOW_MS, Proposal, propose
+
+# Starts the recording beside the search, and calls what it is given once it is made.
+Recording = Callable[[Callable[[], None]], object]
 
 
 def _index(
@@ -161,6 +164,7 @@ def collect(
     provider_start: int | None = None,
     screen: Frames | None = None,
     pace: Pace | None = None,
+    recording: Recording | None = None,
 ) -> tuple[Record, list[Proposal]]:
     if sum(s.duration_ms for s in sources) > MAX_FEED_MS:
         raise VisionError("input_limit")
@@ -187,9 +191,11 @@ def collect(
     unseen: list[tuple[bool, int]] = []
     if pace is not None:
         rink = next((s for s in sources if s.angle == "rink" and s.panorama), None)
-        pace.start(
-            detector.look_seconds(rink.width, rink.height, pace.clock) if rink else None
-        )
+        # Timed first: the recording then takes a share of the processors.
+        look = detector.look_seconds(rink.width, rink.height, pace.clock) if rink else None
+        pace.start(look, beside=FINDERS if recording else 0)
+        if recording is not None:
+            recording(pace.recorded)
     for digest, src in _scan_order(sources, provider_start):
         src.pace = pace
         if len(sources) > 1:
