@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { recordVerified, storedChannels } from "../src/core/slots";
-import { richMessage } from "../src/discord-layout";
+import { sentence } from "../src/discord/parts";
 import { outgoing } from "../src/pictures/spec";
 import type { Interaction, Message } from "../src/protocol";
 import type { Actor } from "../src/settings";
@@ -20,18 +20,13 @@ export const nextId = () =>
   ).toString();
 /** A valid message for tests concerned with delivery rather than rendering. */
 export const deliveryMessage = (text: string) =>
-  richMessage(
-    "Notice",
-    [text],
-    [
-      {
-        type: 1,
-        components: [
-          { type: 2, style: 2, label: "View notice", custom_id: "notice:view" },
-        ],
-      },
+  sentence({
+    say: "Notice",
+    note: text,
+    buttons: [
+      { type: 2, style: 2, label: "View notice", custom_id: "notice:view" },
     ],
-  );
+  });
 export function interaction(overrides: Partial<Interaction> = {}): Interaction {
   return {
     id: nextId(),

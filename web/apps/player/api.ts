@@ -324,6 +324,7 @@ export type Actions = {
       subPositions?: string[];
       subWindow?: SubWindow;
       reminders?: string;
+      reviews?: boolean;
     };
     result: { saved: true };
   };

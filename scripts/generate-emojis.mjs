@@ -1,7 +1,7 @@
 // The emoji set, in one command:
 //   npm run generate:emojis
 // The SVG files in assets/emojis/ are the drawings. This script redraws the jersey numbers number_00 ... number_99, the
-// hollow fractions and the two skates, and renders every SVG to the 128 x 128 PNG that scripts/register-emojis.ts uploads.
+// hollow fractions, and renders every SVG to the 128 x 128 PNG that scripts/register-emojis.ts uploads.
 // Jersey numbers are Anton (SIL OFL 1.1) outlined to paths in anton.json: no font ships or is read.
 import fs from "node:fs/promises";
 import { Resvg } from "@resvg/resvg-js";
@@ -45,7 +45,7 @@ for (let n = 0; n < 100; n++) {
   );
 }
 
-// Hollow fractions and the two skates share the digits' outlines. At 22 px a numeral needs every unit of the
+// Hollow fractions share the digits' outlines. At 22 px a numeral needs every unit of the
 // tile, so these carry no rings, frames or small marks; a whole inch alone keeps its inch mark, which tells it
 // from the jersey of the same number.
 function tile(title, body) {
@@ -99,16 +99,6 @@ for (const size of "1 1_1_2 1_1_4 1_1_8 1_2 1_3_4 1_4 11_16 13_16 15_16 3_4 3_8 
   await fs.writeFile(
     new URL(`hollow_${size}.svg`, directory),
     `${hollow(size)}\n`,
-  );
-
-// The letter is the message, so the skate is cut to its blade.
-for (const [side, letter] of [
-  ["left", "L"],
-  ["right", "R"],
-])
-  await fs.writeFile(
-    new URL(`sharpen_${side}_skate.svg`, directory),
-    `${tile(`${side}_skate`, `${lettering(letter, 32, 44, 41, 34)}<path d="M19 46v10M45 46v10" stroke="#fff" stroke-width="6"/><path d="M7 56q25 7 50 0" fill="none" stroke="#c9fa3d" stroke-width="6" stroke-linecap="round"/>`)}\n`,
   );
 
 let rendered = 0;

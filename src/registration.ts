@@ -108,6 +108,10 @@ export async function registerEvents(
       request,
       pause,
     );
+  const install = {
+    scopes: ["bot", "applications.commands"],
+    permissions: permissions.toString(),
+  };
   const current = await call({ method: "GET" });
   const changed = await call({
     method: "PATCH",
@@ -118,13 +122,10 @@ export async function registerEvents(
       // The other install context, where one is set, stays as it is.
       integration_types_config: {
         ...current?.integration_types_config,
-        "0": {
-          oauth2_install_params: {
-            scopes: ["bot", "applications.commands"],
-            permissions: permissions.toString(),
-          },
-        },
+        "0": { oauth2_install_params: install },
       },
+      // The default link in Discord asks for the same.
+      install_params: install,
     }),
   });
   return changed?.event_webhooks_status;

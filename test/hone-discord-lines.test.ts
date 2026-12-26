@@ -715,6 +715,31 @@ describe("Private Discord lineup decisions", () => {
     expect(urls.join("\n")).toContain(companion);
   });
 
+  it("leaves out whole reasons of a very long lineup, never the end of the page", async () => {
+    await db(together);
+    const data = await snapshot();
+    const { draft, draftRoster } = data;
+    expect.assert(draft && draftRoster);
+    for (let n = 3; n < 40; n++) {
+      const slots: [string, string] = [`P${n}L`, `P${n}R`];
+      for (const slot of slots) draftRoster.labels.push([slot, "_".repeat(30)]);
+      draft.lines?.push({
+        slot: slots[0],
+        filled: 2,
+        locked: 0,
+        vacancies: [],
+        rotation: [1, 2],
+        mixed: true,
+        outlet: true,
+        connected: { slots, days: 2, seconds: 90, source: "game-g1", at: 0 },
+      });
+    }
+    // `projected` fails on a page that ends in "… more".
+    expect(projected(data).controls.map((c) => c.label)).toContain(
+      "Manage game",
+    );
+  });
+
   it("offers only the opponent's published scouting marker, never the unpublished pressure key", async () => {
     const first = await db((sql) => {
       let first = "";

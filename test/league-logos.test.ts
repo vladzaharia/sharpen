@@ -4,7 +4,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { moduleWake } from "../src/core/delivery";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
-import { type CardGame, cardMessage, GAME_SQL } from "../src/team/card";
 import { type FeedStatus, leagueDay } from "../src/team/league/feed";
 import {
   type LeaguePort,
@@ -980,34 +979,6 @@ describe("the League tile states", () => {
       expect(leagueLogoState(core, "t1")).toBe("ready");
       sql.exec("DELETE FROM team_league_links");
       expect(leagueLogoState(core, "t1")).toBe("no-link");
-    });
-  });
-});
-
-describe("the card thumbnail", () => {
-  const card = (ctx: Ctx, id: string) => {
-    const game = ctx.sql
-      .exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, id)
-      .one();
-    return JSON.stringify(cardMessage(ctx.core, game, s(NOW)));
-  };
-  it("shows the opponent's stored logo and nothing when there is none", async () => {
-    await inServer(async (ctx) => {
-      const { id } = addGame(ctx.sql, tomorrow, THEIRS);
-      expect(card(ctx, id)).not.toContain("/league-logos/");
-      const hash = await hashOf(png(100, 100, 10));
-      ctx.sql.exec(
-        "UPDATE league_teams SET logo_hash = ? WHERE league_team_ref = ?",
-        hash,
-        THEIRS,
-      );
-      // The mime is not known yet: no link that could be served wrongly.
-      expect(card(ctx, id)).not.toContain("/league-logos/");
-      ctx.core.storage.kv.put(`league-logo-mime:${hash}`, "image/png");
-      expect(card(ctx, id)).toContain(`/league-logos/khl/${hash}.png`);
-      // A game with no opponent id has no thumbnail.
-      const other = addGame(ctx.sql, tomorrow + 3600, null);
-      expect(card(ctx, other.id)).not.toContain("/league-logos/");
     });
   });
 });

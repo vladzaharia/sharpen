@@ -43,6 +43,7 @@ const FILM_SUBJECTS =
 const OWN: [table: string, where: string][] = [
   ["hone_film_sides", `person_id ${THEIRS}`],
   ["game_film", `person_id ${THEIRS}`],
+  ["review_told", `person_id ${THEIRS}`],
   ["hone_practice", `owner ${ACCOUNTS}`],
   ["hone_focus", `owner ${ACCOUNTS}`],
   ["hone_skates", `owner ${ACCOUNTS}`],

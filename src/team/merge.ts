@@ -109,6 +109,7 @@ const ROWS: Spec[] = [
   { table: "availability_log", column: "person_id", key: ["id"] },
   { table: "time_away", column: "person_id", key: ["id"] },
   { table: "captain_lists", column: "person_id", key: ["id"] },
+  { table: "review_told", column: "person_id", key: ["game_id"] },
   { table: "clip_sends", column: "person_id", key: ["team_id", "clip_id"] },
   {
     table: "clip_sends",
@@ -346,6 +347,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   playoff_exemptions: "exemptions",
   ca_alerts: "alerts",
   game_film: "film",
+  review_told: "film",
   hone_numbers: "film",
   attendance: "attendance",
   game_awards: "awards",
