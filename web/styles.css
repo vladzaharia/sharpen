@@ -1585,21 +1585,6 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
-  .game-line > h3 {
-    font-size: var(--text-md);
-    padding-block: var(--space-sm);
-    border-block-end: 1px solid var(--line);
-  }
-  .game-line ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .game-line ul {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-    gap: 0 var(--space-sm);
-  }
 }
 
 /* team page: message groups (DB13) */
