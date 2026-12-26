@@ -14,27 +14,30 @@ export type GalleryEmoji = {
 };
 /** Emojis of messages that only some people get stay out of the public gallery. */
 const UNLISTED = /^(sharpen_)?hone_plus(?![a-z])/;
-const files = new Map(
-  Object.entries(images)
-    .map(
-      ([path, data]) => [path.slice(path.lastIndexOf("/") + 1), data] as const,
-    )
-    .filter(([name]) => !UNLISTED.test(name)),
-);
+/** A team logo belongs to one server: `team_…` once, `t<hex>_…` since. */
+const TEAM_LOGO = /^(team_|t[a-f\d]{10}_)/;
+const listed = Object.entries(registered.emojis)
+  .filter(
+    ([key, { name }]) =>
+      ![key, name].some((word) => UNLISTED.test(word) || TEAM_LOGO.test(word)),
+  )
+  .map(([name, { id, name: uploaded }]) => {
+    const own = `../assets/emojis/${name}.png`;
+    const path = own in images ? own : `../assets/emojis/sharpen_${name}.png`;
+    const file = path.slice(path.lastIndexOf("/") + 1);
+    return { name, file, data: images[path], mention: `<:${uploaded}:${id}>` };
+  })
+  .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+/** Only the pictures of the listed emojis have an address. */
+const files = new Map(listed.map(({ file, data }) => [file, data]));
 
 /** The set in use: one emoji for one name, whatever older artwork Discord still holds. */
 export const emojiCatalogue = (): GalleryEmoji[] =>
-  Object.entries(registered.emojis)
-    .filter(([name]) => !UNLISTED.test(name))
-    .map(([name, { id, name: uploaded }]) => {
-      const file = files.has(`${name}.png`) ? name : `sharpen_${name}`;
-      return {
-        name,
-        url: `/emojis/files/${file}.png`,
-        mention: `<:${uploaded}:${id}>`,
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+  listed.map(({ name, file, mention }) => ({
+    name,
+    url: `/emojis/files/${file}`,
+    mention,
+  }));
 
 export function emojiFile(pathname: string): Response {
   const file = pathname.match(/^\/emojis\/files\/([a-zA-Z0-9_]+\.png)$/)?.[1];

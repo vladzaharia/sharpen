@@ -42,14 +42,33 @@ describe("public emoji gallery", () => {
         137, 80, 78, 71, 13, 10, 26, 10,
       ]);
     }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+  it("answers only for a listed emoji", async () => {
+    const hidden = registered.emojis.hone_plus;
     for (const path of [
+      // Hone+, by its file, its name at Discord and its id there.
       "/emojis/files/sharpen_hone_plus.png",
-      "/emojis/files/nothing.png",
+      "/emojis/files/hone_plus.png",
+      `/emojis/files/${hidden.name}.png`,
+      `/emojis/discord/${hidden.id}.png`,
+      // The logo of a team.
+      "/emojis/files/team_ice_owls.png",
+      "/emojis/files/t0123456789_ice_owls.png",
+      // An id nobody knows, and one of the set: the picture is ours, not Discord's.
       "/emojis/discord/100000000000000702.png",
+      `/emojis/discord/${registered.emojis.clock.id}.png`,
+      // Crooked names.
+      "/emojis/files/nothing.png",
+      "/emojis/files/sharpen_clock.svg",
+      "/emojis/files/sharpen_clock.png.png",
+      "/emojis/files/..%2Fsharpen_clock.png",
+      "/emojis/files/",
     ])
-      expect((await SELF.fetch(`https://sharpen.example${path}`)).status).toBe(
-        404,
-      );
+      expect(
+        (await SELF.fetch(`https://sharpen.example${path}`)).status,
+        path,
+      ).toBe(404);
     expect(outbound).not.toHaveBeenCalled();
   });
   it("serves the icon and team policies without authentication", async () => {
