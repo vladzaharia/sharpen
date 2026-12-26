@@ -121,6 +121,17 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   byoverview: false,
   byhollow: false,
   bymember: false,
+  tell: false,
+  askteam: false,
+  mend: false,
+  take: false,
+  vote: false,
+  closeask: false,
+  pull: false,
+  addsusp: "susp_active",
+  notsusp: false,
+  appealsent: "appeal",
+  ownappeal: "appeal",
 };
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
@@ -311,6 +322,22 @@ export const ACTIONS = {
   askno: ["Dismiss", "plain"],
   accept: [JOIN_ACCEPT, "yes"],
   decline: [JOIN_DECLINE, "plain"],
+  tell: ["Write to the team", "plain"],
+  askteam: ["Ask the team", "plain"],
+  mend: ["Change", "plain"],
+  take: ["Take down", "danger"],
+  vote: ["Vote", "plain"],
+  addplayer: ["Add player", "plain"],
+  closeask: ["Close it", "main"],
+  allthere: ["All were there", "main"],
+  missing: ["Somebody was missing", "plain"],
+  fixmvp: ["Change the MVP", "plain"],
+  manage: ["Manage game", "plain"],
+  pull: ["Take out of the lines", "main"],
+  addsusp: ["Add suspension", "main"],
+  notsusp: ["Not suspended", "plain"],
+  appealsent: ["Appeal sent", "main"],
+  ownappeal: ["I sent an appeal", "main"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
@@ -765,20 +792,36 @@ export const F = {
     options: readonly Option[],
     must = true,
     hint = "",
+    /** A line above the list. */
+    about?: string,
   ) =>
-    field(label, {
-      type: 3,
-      custom_id: id,
-      required: must,
-      ...(hint && { placeholder: hint }),
-      options: options.slice(0, 25).map(option),
-    }),
+    field(
+      label,
+      {
+        type: 3,
+        custom_id: id,
+        required: must,
+        ...(hint && { placeholder: hint }),
+        options: options.slice(0, 25).map(option),
+      },
+      about,
+    ),
   person: (id: string, label: string, must = false) =>
     field(label, {
       type: 5,
       custom_id: id,
       required: must,
       placeholder: "Pick a person",
+    }),
+  /** A list that takes any number of its options, none included. */
+  many: (id: string, label: string, options: readonly Option[]) =>
+    field(label, {
+      type: 3,
+      custom_id: id,
+      required: false,
+      min_values: 0,
+      max_values: options.length,
+      options: options.map(option),
     }),
 };
 /** A form opens on a press and never by itself. Discord takes five fields. */

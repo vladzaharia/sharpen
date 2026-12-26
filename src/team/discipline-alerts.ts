@@ -1,62 +1,83 @@
-import {
-  LabelBuilder,
-  ModalBuilder,
-  StringSelectMenuBuilder,
-  TextInputBuilder,
-} from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
 import {
   CA_ONLY,
   CHOOSE_REASON,
   DISC_ADD,
   DISC_ADDED,
-  DISC_ADDED_BY,
-  DISC_ADDED_ON,
   DISC_ALERT_GONE,
   DISC_APPEAL_DONE,
   DISC_APPEAL_LATE,
   DISC_APPEAL_RECORDED,
-  DISC_APPEAL_SENT,
-  DISC_CHECK,
-  DISC_DATE,
-  DISC_DISMISS,
   DISC_DISMISSED,
   DISC_EXPIRED,
   DISC_GAME,
   DISC_GAMES,
-  DISC_LEAGUE_DECIDES,
-  DISC_LEAGUE_POSTED,
-  DISC_LENGTH,
-  DISC_LIFTED,
-  DISC_LIFTED_LINE,
-  DISC_LIKELY,
   DISC_MY_GAMES,
   DISC_OVERTIME,
   DISC_PENALTY,
-  DISC_PLAYER,
-  DISC_REASON,
   DISC_REASONS,
-  DISC_RULE,
-  DISC_SERVED,
-  DISC_SITS_OUT,
   DISC_SUSP_GONE,
-  DISC_TODAY,
-  DISC_UNLINKED,
-  DISC_UNTIL_LEAGUE,
-  DISC_UNTIL_LEAGUE_UP,
   DISC_WARNING_CHANGED_HERE,
-  DISC_YESTERDAY,
-  discAppealBy,
-  discAppealDue,
-  discBackFor,
-  discLikelyGames,
-  discSuspended,
-  discSuspendedShort,
+  SUSP_APPEAL,
+  SUSP_APPEAL_BY,
+  SUSP_AWAY,
+  SUSP_BACK_ON,
+  SUSP_BY_GAMES,
+  SUSP_BY_LEAGUE,
+  SUSP_DECIDED_ON,
+  SUSP_FOR,
+  SUSP_LINES_UNSENT,
+  SUSP_NOT_ON_LINES,
+  SUSP_NOTHING_POSTED,
+  SUSP_OUT,
+  SUSP_OUT_OF_LINES,
+  SUSP_STILL_YOURS,
+  SUSP_YOU_SIT,
+  SUSP_YOURS_OVER,
+  suspAppealDue,
+  suspAppealNoted,
+  suspCaptainAdded,
+  suspComing,
+  suspInOrOut,
+  suspIs,
+  suspIsOut,
+  suspLeaguePosted,
+  suspMayMiss,
+  suspNoMatch,
+  suspPenaltyAt,
+  suspPractice,
+  suspPutAway,
+  suspStands,
+  suspTeamLead,
+  suspToCheck,
+  suspUntil,
+  suspWhyPlays,
+  suspYouAre,
+  suspYoursLifted,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { today as clubToday, dateLabel } from "../core/game-clock";
+import {
+  clock,
+  today as clubToday,
+  dayLabel,
+  dayOfDate,
+  gameDateTime,
+  weekdayOf,
+} from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
+import {
+  alert,
+  cut,
+  F,
+  fact,
+  form,
+  list,
+  name,
+  press,
+  sentence,
+  stubs,
+} from "../discord/parts";
 import { says } from "../discord/refusals";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
@@ -64,7 +85,15 @@ import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { nameOf } from "../people/facts";
 import type { Message } from "../protocol";
-import { alertRef, claimAlert, raiseAlert, resolveAlert } from "./alerts";
+import {
+  alertRef,
+  claimAlert,
+  currentCa,
+  raiseAlert,
+  resolveAlert,
+} from "./alerts";
+import { shownAnswers } from "./availability";
+import { publishLineup } from "./captain/lineup";
 import {
   appealOf,
   applyDisciplineAction,
@@ -76,10 +105,13 @@ import { disciplineRows } from "./discipline-rows";
 import { decideWarning, type Warning, warningById } from "./discipline-warning";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
+import { PublishIssuesError, suspendedAmong } from "./eligibility";
 import { captainSeat, type Standing, standing as seatOf } from "./game-discord";
+import { onIce } from "./lineup-slots";
 import { myGamesId } from "./my-games";
 import { quietTimes } from "./posts";
 import { dmBlocked } from "./profile";
+import { readRoster, scratchSlots } from "./roster";
 import { ruleReply } from "./rules/discord";
 import { seedRules } from "./rules/store";
 import { servedCount, standing } from "./standing";
@@ -93,46 +125,107 @@ const DAY = 86400;
 const APPEAL_LEAD_DAYS = 2;
 const RECENT = 7 * DAY;
 const GREY = 0x747f8d;
-const AMBER = 0xdb8e3c;
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const lengthWords = (row: Pick<SuspensionRow, "games" | "open_ended">) =>
-  row.open_ended === 1 || row.games === null
-    ? DISC_UNTIL_LEAGUE
-    : plural(row.games, "game");
-
-/** A calendar date as one instant, at noon in the server's zone, so every reader sees the same day. */
+/** A calendar date as one instant, at noon in the server's zone. */
 const noon = (date: string, zone: string) =>
   Temporal.PlainDate.from(date).toZonedDateTime({
     timeZone: zone,
     plainTime: "12:00",
   }).epochMilliseconds / 1000;
 
-const titleName = (sql: Sql, personId: string) =>
-  escapeMarkdown(nameOf(sql, personId));
+type Game = {
+  id: string;
+  kind: string;
+  opponent: string | null;
+  rink: string | null;
+  starts_at: number;
+};
+const GAME_COLUMNS = "id, kind, opponent, rink, starts_at";
 
-const versus = (sql: Sql, gameId: string) => {
-  const game = sql
-    .exec<{ opponent: string | null; starts_at: number }>(
-      "SELECT opponent, starts_at FROM games WHERE id = ?",
-      gameId,
+const gameAt = (sql: Sql, gameId: string) =>
+  sql
+    .exec<Game>(`SELECT ${GAME_COLUMNS} FROM games WHERE id = ?`, gameId)
+    .toArray()[0];
+
+/** The team's next game after an instant; a practice only when asked for. */
+const nextOf = (
+  sql: Sql,
+  teamId: string | null,
+  after: number,
+  kinds = "'game','playoff'",
+) =>
+  sql
+    .exec<Game>(
+      `SELECT ${GAME_COLUMNS} FROM games WHERE team_id = ? AND kind IN (${kinds}) AND status = 'scheduled' AND archived_at IS NULL AND starts_at > ? ORDER BY starts_at, id LIMIT 1`,
+      teamId,
+      after,
     )
     .toArray()[0];
-  return game
-    ? {
-        at: game.starts_at,
-        name: game.opponent ? `vs ${escapeMarkdown(game.opponent)}` : DISC_GAME,
-      }
-    : undefined;
+
+const vs = (game: Game) =>
+  game.opponent ? `vs ${escapeMarkdown(game.opponent)}` : DISC_GAME;
+const dateOf = (game: Game, zone: string) =>
+  dayLabel(game.starts_at, null, zone);
+const weekday = (game: Game, zone: string) =>
+  weekdayOf(gameDateTime(game.starts_at, zone));
+const calendarDay = (date: Parameters<typeof dayOfDate>[0]) =>
+  dayOfDate(date, clubToday());
+
+const teamName = (sql: Sql, teamId: string | null) => {
+  const row = sql
+    .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", teamId)
+    .toArray()[0];
+  return row && name(row.name);
+};
+const who = (sql: Sql, personId: string) => name(nameOf(sql, personId));
+
+/** The games a suspension still covers, with those already gone from the schedule left out. */
+const gamesOf = (sql: Sql, ids: readonly string[]) =>
+  ids.flatMap((id) => gameAt(sql, id) ?? []);
+
+/** The first covered game that has the player on its lines. */
+const onLines = (
+  sql: Sql,
+  covered: readonly Game[],
+  personId: string,
+  now: number,
+) => {
+  for (const game of covered) {
+    if (game.starts_at <= now) continue;
+    const roster = readRoster(sql, game.id);
+    const slot = roster?.slots.find(
+      (s) => s.personId === personId && onIce(s.slot),
+    );
+    if (roster && slot) return { game, roster, slot: slot.slot };
+  }
+  return undefined;
 };
 
-/** `vs Pucks <t:D> · vs Owls <t:D>` for the games a suspension covers. */
-const sitsOut = (sql: Sql, covered: string[]) =>
-  covered
-    .slice(0, 3)
-    .flatMap((id) => versus(sql, id) ?? [])
-    .map((g) => `${g.name} <t:${g.at}:D>`)
-    .join(" · ");
+/** The infractions of the penalties behind a warning or a suspension. */
+const infractions = (sql: Sql, basis: string) =>
+  list(
+    penaltiesOf(sql, basis).flatMap((p) =>
+      p.infraction ? [escapeMarkdown(p.infraction)] : [],
+    ),
+  );
+
+/** "Match penalty, Thu vs Northshore": what a suspension is for, where a game's penalties led to it. */
+function behind(sql: Sql, suspensionId: string, zone: string) {
+  const event = sql
+    .exec<{ basis: string; game_id: string }>(
+      "SELECT basis, game_id FROM discipline_events WHERE suspension_id = ? ORDER BY local_date DESC LIMIT 1",
+      suspensionId,
+    )
+    .toArray()[0];
+  const what = event && infractions(sql, event.basis);
+  if (!what) return undefined;
+  const game = gameAt(sql, event.game_id);
+  return game ? `${what}, ${weekday(game, zone)} ${vs(game)}` : what;
+}
+
+/** An open-ended suspension has no count of games. */
+const gamesCount = (row: Pick<SuspensionRow, "games" | "open_ended">) =>
+  row.open_ended === 1 ? null : row.games;
 
 const noticeOnce = (
   core: Core,
@@ -163,114 +256,145 @@ const dmId = (guildId: string, subject: string, action: string) =>
 
 // ---- The player's messages ----
 
+/** The next practice, unless the suspension bars the player from it. */
+const practiceOf = (sql: Sql, row: SuspensionRow, now: number) => {
+  const practice = nextOf(sql, row.team_id, now, "'practice'");
+  return practice &&
+    !suspendedAmong(sql, practice.id, [row.person_id]).has(row.person_id)
+    ? practice
+    : undefined;
+};
+
+/** The first game after the last one sat out, once every game owed is on the schedule. */
+const backOn = (sql: Sql, row: SuspensionRow, covered: readonly Game[]) => {
+  const owed = gamesCount(row);
+  const last = covered.at(-1);
+  return owed !== null &&
+    last &&
+    covered.length >= owed - servedCount(sql, row.id)
+    ? nextOf(sql, row.team_id, last.starts_at)
+    : undefined;
+};
+
 function suspensionDm(
   sql: Sql,
   guildId: string,
   row: SuspensionRow,
   zone: string,
-  covered: string[],
+  covered: readonly Game[],
 ): Message {
-  const lines = [
-    row.source === "league"
-      ? `${textEmoji("league")} ${DISC_LEAGUE_POSTED} <t:${noon(row.on_date, zone)}:D>`
-      : `${textEmoji("rank_c")} ${DISC_ADDED_BY} · <t:${noon(row.on_date, zone)}:D>`,
-  ];
-  const out = sitsOut(sql, covered);
-  if (out) lines.push(`${textEmoji("calendar")} ${DISC_SITS_OUT} ${out}`);
-  const deadline = appealOf(sql, row).deadline;
-  if (deadline)
-    lines.push(
-      `${textEmoji("appeal")} ${discAppealBy(`<t:${noon(deadline, zone)}:D>`)}`,
-    );
-  return richMessage(
-    `${textEmoji("susp_active")} ${discSuspended(lengthWords(row))}`,
-    lines,
-    [
+  const now = Math.floor(Date.now() / 1000);
+  const { deadline } = appealOf(sql, row);
+  const practice = practiceOf(sql, row, now);
+  const back = backOn(sql, row, covered);
+  const posted = calendarDay(row.on_date);
+  const rule = press("therule", dmId(guildId, row.id, "rules"));
+  return alert({
+    say: `${textEmoji("susp_active")} ${suspTeamLead(teamName(sql, row.team_id), suspYouAre(gamesCount(row)))}`,
+    note:
+      row.source === "league"
+        ? suspLeaguePosted(posted)
+        : suspCaptainAdded(posted),
+    facts: [
+      covered.length > 0 &&
+        fact(
+          "calendar",
+          SUSP_YOU_SIT,
+          list(covered.slice(0, 3).map((g) => `${dateOf(g, zone)} ${vs(g)}`)),
+        ),
+      !!deadline && fact("appeal", SUSP_APPEAL_BY, calendarDay(deadline)),
+      !!practice &&
+        fact(
+          "answer_in",
+          SUSP_STILL_YOURS,
+          suspPractice(dateOf(practice, zone)),
+        ),
+      !!back && fact("game", SUSP_BACK_ON, `${dateOf(back, zone)} ${vs(back)}`),
+    ],
+    buttons:
+      deadline && !row.appeal_sent_on
+        ? [press("ownappeal", dmId(guildId, row.id, "appeal-sent")), rule]
+        : [rule],
+  });
+}
+
+/** The next game to answer, under a message that says the player can play again. */
+function playAgain(
+  sql: Sql,
+  guildId: string,
+  zone: string,
+  say: string,
+  next: Game | undefined,
+): Message {
+  if (!next)
+    return sentence({
+      say,
+      buttons: [
+        {
+          type: 2,
+          style: 2,
+          label: DISC_MY_GAMES,
+          custom_id: myGamesId({ dm: true, guildId }),
+        },
+      ],
+    });
+  const coming = shownAnswers(sql, next.id).filter(
+    (a) => a.status === "in",
+  ).length;
+  const answer = (action: "in" | "maybe" | "out") =>
+    press(action, dmId(guildId, next.id, action));
+  return stubs({
+    say,
+    items: [
       {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 2,
-            label: DISC_RULE,
-            custom_id: dmId(guildId, row.id, "rules"),
-          },
-          {
-            type: 2,
-            style: 2,
-            label: DISC_MY_GAMES,
-            custom_id: myGamesId({ dm: true, guildId }),
-          },
-        ],
+        say: suspInOrOut(
+          `${weekday(next, zone)} ${clock(next.starts_at, zone)} ${vs(next)}`,
+        ),
+        note: [
+          calendarDay(gameDateTime(next.starts_at, zone)),
+          next.rink && name(next.rink),
+          suspComing(coming),
+        ]
+          .filter(Boolean)
+          .join(", "),
+        buttons: [answer("in"), answer("maybe"), answer("out")],
       },
     ],
-    [],
-    AMBER,
+  });
+}
+
+function liftedDm(
+  sql: Sql,
+  guildId: string,
+  row: SuspensionRow,
+  zone: string,
+): Message {
+  const next = nextOf(
+    sql,
+    row.team_id,
+    Math.max(row.lifted_at ?? 0, Math.floor(Date.now() / 1000)),
+  );
+  return playAgain(
+    sql,
+    guildId,
+    zone,
+    `${textEmoji("complete")} ${suspTeamLead(teamName(sql, row.team_id), suspYoursLifted(next && weekday(next, zone)))}`,
+    next,
   );
 }
 
-function liftedDm(sql: Sql, guildId: string, row: SuspensionRow): Message {
-  const next = sql
-    .exec<{ id: string }>(
-      "SELECT id FROM games WHERE team_id = ? AND kind IN ('game','playoff') AND status = 'scheduled' AND archived_at IS NULL AND starts_at > ? ORDER BY starts_at, id LIMIT 1",
-      row.team_id,
-      row.lifted_at ?? 0,
-    )
-    .toArray()[0];
-  const game = next && versus(sql, next.id);
-  return richMessage(
-    DISC_LIFTED,
-    [
-      ...(game ? [`${textEmoji("game")} ${game.name} · <t:${game.at}:D>`] : []),
-      DISC_LIFTED_LINE,
-    ],
-    [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 2,
-            label: DISC_MY_GAMES,
-            custom_id: myGamesId({ dm: true, guildId }),
-          },
-        ],
-      },
-    ],
-    [],
-    GREY,
-  );
-}
-
-function servedDm(sql: Sql, guildId: string, row: SuspensionRow): Message {
-  const next = sql
-    .exec<{ id: string }>(
-      "SELECT id FROM games WHERE team_id = ? AND kind IN ('game','playoff') AND status = 'scheduled' AND archived_at IS NULL AND starts_at > ? ORDER BY starts_at, id LIMIT 1",
-      row.team_id,
-      Math.floor(Date.now() / 1000),
-    )
-    .toArray()[0];
-  const game = next && versus(sql, next.id);
-  return richMessage(
-    `${textEmoji("susp_served")} ${DISC_SERVED}`,
-    game
-      ? [`${textEmoji("game")} ${discBackFor(game.name)} · <t:${game.at}:f>`]
-      : [],
-    [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 2,
-            label: DISC_MY_GAMES,
-            custom_id: myGamesId({ dm: true, guildId }),
-          },
-        ],
-      },
-    ],
-    [],
-    GREY,
+function servedDm(
+  sql: Sql,
+  guildId: string,
+  row: SuspensionRow,
+  zone: string,
+): Message {
+  return playAgain(
+    sql,
+    guildId,
+    zone,
+    `${textEmoji("susp_served")} ${suspTeamLead(teamName(sql, row.team_id), SUSP_YOURS_OVER)}`,
+    nextOf(sql, row.team_id, Math.floor(Date.now() / 1000)),
   );
 }
 
@@ -280,36 +404,21 @@ function appealDm(
   row: SuspensionRow,
   deadline: string,
   zone: string,
-  covered: string[],
+  covered: readonly Game[],
 ): Message {
-  const game = covered[0] ? versus(sql, covered[0]) : undefined;
-  return richMessage(
-    `${textEmoji("appeal")} ${discAppealBy(`<t:${noon(deadline, zone)}:D>`)}`,
-    [
-      `${textEmoji("susp_active")} ${discSuspended(lengthWords(row))}${game ? ` · ${textEmoji("game")} ${game.name}` : ""}`,
+  const game = covered[0];
+  return alert({
+    say: `${textEmoji("appeal")} ${suspTeamLead(teamName(sql, row.team_id), suspYouAre(gamesCount(row)))}`,
+    facts: [
+      fact("appeal", SUSP_APPEAL_BY, calendarDay(deadline)),
+      !!game &&
+        fact("calendar", SUSP_YOU_SIT, `${dateOf(game, zone)} ${vs(game)}`),
     ],
-    [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 2,
-            label: DISC_APPEAL_SENT,
-            custom_id: dmId(guildId, row.id, "appeal-sent"),
-          },
-          {
-            type: 2,
-            style: 2,
-            label: DISC_RULE,
-            custom_id: dmId(guildId, row.id, "appeals"),
-          },
-        ],
-      },
+    buttons: [
+      press("ownappeal", dmId(guildId, row.id, "appeal-sent")),
+      press("therule", dmId(guildId, row.id, "appeals")),
     ],
-    [],
-    AMBER,
-  );
+  });
 }
 
 // ---- Detection ----
@@ -391,28 +500,47 @@ export function detectDiscipline(core: Core, now: number) {
   for (const row of rowsOf(sql, "state = 'active'")) {
     const personId = row.person_id;
     const item = standing(sql, personId).items.find((i) => i.id === row.id);
-    const covered = item?.covered ?? [];
-    const first = covered[0] ? versus(sql, covered[0]) : undefined;
-    const name = titleName(sql, personId);
+    const covered = gamesOf(sql, item?.covered ?? []);
+    const first = covered[0];
     const teamId = row.team_id;
-    if (teamId) want("suspension", `susp:${row.id}`);
-    const lines = [
-      row.source === "league"
-        ? `${textEmoji("league")} ${DISC_LEAGUE_POSTED} <t:${noon(row.on_date, zone)}:D>`
-        : `${textEmoji("rank_c")} ${DISC_ADDED_ON} <t:${noon(row.on_date, zone)}:D>`,
-    ];
-    const out = sitsOut(sql, covered);
-    if (out) lines.push(`${textEmoji("calendar")} ${DISC_SITS_OUT} ${out}`);
-    if (teamId)
+    if (teamId) {
+      want("suspension", `susp:${row.id}`);
+      const lines = onLines(sql, covered, personId, now);
+      const forWhat = behind(sql, row.id, zone);
+      const { deadline } = appealOf(sql, row);
       raiseAlert(core, {
         kind: "suspension",
         teamId,
         key: `susp:${row.id}`,
-        title: `${textEmoji("susp_active")} ${name} · ${discSuspendedShort(lengthWords(row))}`,
-        lines,
-        mention: !!first && first.at - now <= 72 * HOUR,
+        title: suspTeamLead(
+          teamName(sql, teamId),
+          suspIs(
+            who(sql, personId),
+            gamesCount(row),
+            lines && weekday(lines.game, zone),
+          ),
+        ),
+        lines: [
+          ...(first
+            ? [
+                fact(
+                  "susp_active",
+                  SUSP_OUT,
+                  list(covered.slice(0, 3).map((g) => dateOf(g, zone))),
+                ),
+              ]
+            : []),
+          ...(forWhat ? [fact("pen_match", SUSP_FOR, forWhat)] : []),
+          ...(deadline && !row.appeal_sent_on && today <= deadline
+            ? [fact("appeal", SUSP_APPEAL, suspUntil(calendarDay(deadline)))]
+            : []),
+        ],
+        // Its "Take out of the lines" stands only while there is somebody to take out.
+        seen: lines ? 1 : 0,
+        mention: !!first && first.starts_at - now <= 72 * HOUR,
         now,
       });
+    }
     if (guildId) {
       const shape = `${row.games ?? "u"}|${row.on_date}`;
       send(`disc:${row.id}:${shape}`, personId, () =>
@@ -429,7 +557,9 @@ export function detectDiscipline(core: Core, now: number) {
           )
           .toArray().length
       )
-        send(`served:${row.id}`, personId, () => servedDm(sql, guildId, row));
+        send(`served:${row.id}`, personId, () =>
+          servedDm(sql, guildId, row, zone),
+        );
     }
     const appeal = appealOf(sql, row);
     if (appeal.deadline && !row.appeal_sent_on) {
@@ -440,15 +570,17 @@ export function detectDiscipline(core: Core, now: number) {
         zone,
       );
       if (now >= remindAt && today <= appeal.deadline) {
-        const due = noon(appeal.deadline, zone);
         if (teamId) {
           want("appeal-due", `appeal:${row.id}`);
           raiseAlert(core, {
             kind: "appeal-due",
             teamId,
             key: `appeal:${row.id}`,
-            title: `${textEmoji("appeal")} ${discAppealDue(name)}`,
-            lines: [`${discAppealBy(`<t:${due}:D>`)} · <t:${due}:R>`],
+            title: suspTeamLead(
+              teamName(sql, teamId),
+              suspAppealDue(who(sql, personId), calendarDay(appeal.deadline)),
+            ),
+            lines: [],
             mention: false,
             now,
           });
@@ -479,7 +611,7 @@ export function detectDiscipline(core: Core, now: number) {
       now - 3 * DAY,
     ))
       send(`lift:${row.id}:${row.lifted_at}`, row.person_id, () =>
-        liftedDm(sql, guildId, row),
+        liftedDm(sql, guildId, row, zone),
       );
 
   // An early warning is the product's guess: the Captains see it, the player does not.
@@ -489,28 +621,29 @@ export function detectDiscipline(core: Core, now: number) {
       person_id: string;
       team_id: string;
       game_id: string;
-      minimum: number | null;
-      open_ended: number;
+      basis: string;
       version: number;
     }>(
-      "SELECT id, person_id, team_id, game_id, minimum, open_ended, version FROM discipline_events WHERE warning = 'open'",
+      "SELECT id, person_id, team_id, game_id, basis, version FROM discipline_events WHERE warning = 'open'",
     )
     .toArray()) {
     want("suspension", `warn:${event.id}`);
-    const game = versus(sql, event.game_id);
+    const next = nextOf(sql, event.team_id, now);
+    const what = infractions(sql, event.basis);
     raiseAlert(core, {
       kind: "suspension",
       teamId: event.team_id,
       gameId: event.game_id,
       key: `warn:${event.id}`,
-      title: `${textEmoji("susp_likely")} ${DISC_LIKELY} · ${titleName(sql, event.person_id)}`,
+      title: suspTeamLead(
+        teamName(sql, event.team_id),
+        suspMayMiss(who(sql, event.person_id), next && weekday(next, zone)),
+      ),
       lines: [
-        ...(game
-          ? [`${textEmoji("game")} ${game.name} · <t:${game.at}:D>`]
-          : []),
-        `${textEmoji("league_decides")} ${DISC_LEAGUE_DECIDES}${event.minimum ? ` · ${discLikelyGames(event.minimum, event.open_ended === 1)}` : ""}`,
+        ...(what ? [fact("susp_likely", "", what)] : []),
+        fact("league_decides", "", SUSP_NOTHING_POSTED),
       ],
-      // Its Dismiss answers the warning as the message shows it.
+      // Its "Not suspended" answers the warning as the message shows it.
       seen: event.version,
       mention: false,
       now,
@@ -529,8 +662,9 @@ export function detectDiscipline(core: Core, now: number) {
       clock: string;
       infraction: string;
       class: string;
+      seconds: number | null;
     }>(
-      `SELECT p.id, p.team_id, p.game_id, p.person_id, p.sheet_name, p.period, p.clock, p.infraction, p.class
+      `SELECT p.id, p.team_id, p.game_id, p.person_id, p.sheet_name, p.period, p.clock, p.infraction, p.class, p.seconds
          FROM penalties p JOIN games g ON g.id = p.game_id
         WHERE p.superseded_at IS NULL AND (p.class = 'unknown' OR p.person_id IS NULL)
           AND g.archived_at IS NULL AND p.created_at > ?`,
@@ -544,26 +678,37 @@ export function detectDiscipline(core: Core, now: number) {
         : pen.period
           ? `${["", "1st", "2nd", "3rd"][Number(pen.period)] ?? pen.period} period`
           : "";
-    const unlinked = pen.person_id === null;
     const what = escapeMarkdown(pen.infraction || DISC_PENALTY);
+    const game = gameAt(sql, pen.game_id);
+    const emoji =
+      pen.class === "unknown"
+        ? "pen_unknown"
+        : (`pen_${pen.class}` as Parameters<typeof textEmoji>[0]);
     raiseAlert(core, {
       kind: "penalty-check",
       teamId: pen.team_id,
       gameId: pen.game_id,
       key: `pen:${pen.id}`,
-      title: unlinked
-        ? `${textEmoji("link_suggested")} ${DISC_UNLINKED} · ${escapeMarkdown(pen.sheet_name || DISC_PLAYER)}`
-        : `${textEmoji("pen_unknown")} ${DISC_CHECK} · ${titleName(sql, pen.person_id as string)}`,
+      title: suspTeamLead(
+        teamName(sql, pen.team_id),
+        pen.person_id === null
+          ? suspNoMatch(
+              pen.seconds && Math.round(pen.seconds / 60),
+              pen.sheet_name ? name(pen.sheet_name) : null,
+            )
+          : suspToCheck(who(sql, pen.person_id)),
+      ),
       lines: [
-        [
-          unlinked && pen.class !== "unknown"
-            ? `${textEmoji(`pen_${pen.class}` as Parameters<typeof textEmoji>[0])} ${what}`
-            : what,
-          pen.clock,
-          period,
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        fact(
+          emoji,
+          "",
+          suspPenaltyAt(
+            what,
+            period,
+            pen.clock,
+            game ? `${weekday(game, zone)} ${vs(game)}` : "",
+          ),
+        ),
       ],
       mention: false,
       now,
@@ -676,67 +821,47 @@ function leadOf(
 
 const MARKS = DISC_REASONS;
 
-const modal = (id: string, title: string, ...labels: LabelBuilder[]) => ({
-  type: 9,
-  data: new ModalBuilder()
-    .setCustomId(id)
-    .setTitle(title)
-    .addLabelComponents(...labels)
-    .toJSON(),
-});
-const select = (
-  label: string,
-  id: string,
-  options: { label: string; value: string; default?: boolean }[],
-) =>
-  new LabelBuilder()
-    .setLabel(label)
-    .setStringSelectMenuComponent(
-      new StringSelectMenuBuilder()
-        .setCustomId(id)
-        .setRequired(true)
-        .addOptions(options),
-    );
-
 function addModal(
   ref: string,
+  player: string,
   minimum: number | null,
   today: Temporal.PlainDate,
 ) {
-  const days = Array.from({ length: 15 }, (_, back) =>
-    today.subtract({ days: back }),
-  );
-  return modal(
-    `tm:alert:${ref}:add-susp-submit`,
-    DISC_ADD,
-    select(DISC_LENGTH, "length", [
-      { label: DISC_GAMES, value: "games", default: true },
-      { label: DISC_UNTIL_LEAGUE_UP, value: "open" },
+  const games = Array.from(
+    { length: Math.max(10, minimum ?? 0) },
+    (_, i) => i + 1,
+  ).slice(0, 25);
+  return form(`tm:alert:${ref}:add-susp-submit`, DISC_ADD, [
+    F.choose("length", suspIsOut(player), [
+      { label: SUSP_BY_GAMES, value: "games", on: true },
+      { label: SUSP_BY_LEAGUE, value: "open" },
     ]),
-    new LabelBuilder().setLabel(DISC_GAMES).setTextInputComponent(
-      new TextInputBuilder()
-        .setCustomId("games")
-        .setStyle(1)
-        .setRequired(false)
-        .setMaxLength(2)
-        .setValue(minimum ? String(minimum) : ""),
-    ),
-    select(
-      DISC_DATE,
-      "date",
-      days.map((date, back) => ({
-        label:
-          back === 0
-            ? DISC_TODAY
-            : back === 1
-              ? DISC_YESTERDAY
-              : dateLabel(date, clubToday()),
-        value: date.toString(),
-        default: back === 0,
+    F.select(
+      "games",
+      DISC_GAMES,
+      games.map((n) => ({
+        label: `${n} ${n === 1 ? "game" : "games"}`,
+        value: String(n),
+        on: n === (minimum ?? 1),
       })),
+      false,
     ),
-  );
+    F.select(
+      "date",
+      SUSP_DECIDED_ON,
+      Array.from({ length: 15 }, (_, back) => {
+        const date = today.subtract({ days: back }).toString();
+        return { label: calendarDay(date), value: date, on: back === 0 };
+      }),
+    ),
+  ]);
 }
+
+/** A choice or a typed value, whichever form the field was sent from. */
+const sent = (i: TeamContext["i"], id: string) => {
+  const field = modalValue(i, id);
+  return field?.values?.[0] ?? field?.value;
+};
 
 const warningOf = (core: Core, alert: { detail: string }) => {
   const id = keyOf(alert.detail);
@@ -821,23 +946,26 @@ export const disciplineAlert: TeamHandler = (context) => {
   if (action === "add-susp" || action === "dismiss") {
     if (warning?.warning !== "open")
       return privateReply(closed(), refusalRows(context.dm));
+    const player = nameOf(sql, warning.person_id);
     return action === "dismiss"
       ? (moved() ??
-          modal(
+          form(
             `tm:alert:${target.subject}:dismiss-submit:${warning.version}`,
-            DISC_DISMISS,
-            select(
-              DISC_REASON,
-              "reason",
-              MARKS.map(([value, label]) => ({ label, value })),
-            ),
+            suspPutAway(player),
+            [
+              F.choose(
+                "reason",
+                cut(suspWhyPlays(player), 45),
+                SUSP_AWAY.map(([value, label]) => ({ label, value })),
+              ),
+            ],
           ))
-      : addModal(target.subject, warning.minimum, todayIn(now, zone));
+      : addModal(target.subject, player, warning.minimum, todayIn(now, zone));
   }
   return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
     try {
       if (action === "dismiss-submit") {
-        const reason = modalValue(i, "reason")?.values?.[0] ?? "";
+        const reason = sent(i, "reason") ?? "";
         if (!MARKS.some(([value]) => value === reason))
           throw new InputError(`${CHOOSE_REASON}.`);
         if (warning?.warning !== "open")
@@ -855,7 +983,7 @@ export const disciplineAlert: TeamHandler = (context) => {
       if (action === "add-susp-submit") {
         if (warning?.warning !== "open")
           return privateReply(closed(), refusalRows(context.dm));
-        const open = modalValue(i, "length")?.values?.[0] === "open";
+        const open = sent(i, "length") === "open";
         decideWarning(
           core,
           { sql, who: seat.who, personId: seat.personId, now, zone },
@@ -863,11 +991,18 @@ export const disciplineAlert: TeamHandler = (context) => {
           {
             decision: "apply",
             openEnded: open,
-            games: open ? undefined : modalValue(i, "games")?.value,
-            date: modalValue(i, "date")?.values?.[0],
+            games: open ? undefined : sent(i, "games"),
+            date: sent(i, "date"),
           },
         );
         return confirmed(DISC_ADDED, context.dm);
+      }
+      if (action === "pull") {
+        const key = keyOf(alert.detail);
+        if (!key.startsWith("susp:"))
+          return privateReply(DISC_EXPIRED, refusalRows(context.dm));
+        const row = rowsOf(sql, "id = ?", key.slice("susp:".length))[0];
+        return takeOut(context, seat, row, now);
       }
       if (action === "appeal-sent") {
         const key = keyOf(alert.detail);
@@ -888,6 +1023,49 @@ export const disciplineAlert: TeamHandler = (context) => {
   });
 };
 
+/** Takes a suspended player off the next lines that still have them, and sends the new lines where lines are out. */
+function takeOut(
+  context: TeamContext,
+  seat: Seat,
+  row: SuspensionRow | undefined,
+  now: number,
+) {
+  const { core } = context;
+  const sql = core.storage.sql;
+  if (row?.state !== "active")
+    return privateReply(DISC_SUSP_GONE, refusalRows(context.dm));
+  const covered = gamesOf(
+    sql,
+    standing(sql, row.person_id).items.find((i) => i.id === row.id)?.covered ??
+      [],
+  );
+  const lines = onLines(sql, covered, row.person_id, now);
+  if (!lines) return privateReply(SUSP_NOT_ON_LINES, refusalRows(context.dm));
+  const { roster, game, slot } = lines;
+  const next = scratchSlots(
+    sql,
+    game.id,
+    seat.personId,
+    roster.revision,
+    [slot],
+    now,
+  );
+  let unsent = false;
+  if (next.state === "published")
+    try {
+      publishLineup(core, game.id, seat.personId, next.revision, now);
+    } catch (error) {
+      if (!(error instanceof PublishIssuesError)) throw error;
+      unsent = true;
+    }
+  detectDiscipline(core, now);
+  return confirmed(
+    SUSP_OUT_OF_LINES,
+    context.dm,
+    unsent ? [SUSP_LINES_UNSENT] : [],
+  );
+}
+
 /** Records the appeal as sent today, for the player or a Captain or Alternate of the team; a deadline already past is said, not refused. */
 function recordAppeal(
   context: TeamContext,
@@ -896,6 +1074,8 @@ function recordAppeal(
   now: number,
   zone: string,
   alertId?: string,
+  /** What the player's own message turns into. */
+  noted?: (row: SuspensionRow) => object,
 ) {
   const { core } = context;
   const sql = core.storage.sql;
@@ -913,11 +1093,36 @@ function recordAppeal(
     resolveAlert(core, alertId, now, undefined, "person");
   }
   const late = deadline !== null && todayIn(now, zone).toString() > deadline;
+  if (noted && !late) return noted(row);
   return confirmed(
     DISC_APPEAL_RECORDED,
     context.dm,
     late ? [DISC_APPEAL_LATE] : [],
   );
+}
+
+/** The player's message once their appeal is recorded: who on the team sees that they sent one. */
+function appealNoted(context: TeamContext, row: SuspensionRow) {
+  const sql = context.core.storage.sql;
+  const leads = row.team_id
+    ? currentCa(context.core, row.team_id)
+        .filter((c) => c.personId !== row.person_id)
+        .map((c) => who(sql, c.personId))
+    : [];
+  return sentence({
+    say: suspTeamLead(teamName(sql, row.team_id), suspAppealNoted),
+    note: suspStands(list(leads), leads.length > 1),
+    buttons: [
+      press(
+        "therule",
+        dmId(
+          context.core.storage.kv.get<string>("guild-id") ?? "",
+          row.id,
+          "rules",
+        ),
+      ),
+    ],
+  });
 }
 
 /** `tm:dm:<guildId>:<suspensionId>:appeal-sent`: the player records their own appeal. */
@@ -943,6 +1148,8 @@ export const dmAppealSent: TeamHandler = (context) => {
         row.id,
         Math.floor(Date.now() / 1000),
         quietTimes(core)?.timeZone ?? "America/Los_Angeles",
+        undefined,
+        (mine) => ({ type: 7, data: appealNoted(context, mine) }),
       );
     } catch (error) {
       if (error instanceof InputError)

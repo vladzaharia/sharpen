@@ -639,6 +639,8 @@ const POSTS: Record<string, Owner> = {
     "ca-status",
     "ca-bench",
     "join-ask",
+    "word",
+    "question",
   ]),
 };
 

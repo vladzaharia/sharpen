@@ -583,6 +583,10 @@ import { levelSends } from "./team/reminders";
 import { lineupSettings } from "./team/smartmatch/method";
 import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
+import {
+  forgetOldQuestions,
+  oldQuestionsWake,
+} from "./team/captain/question-store";
 import { honePrivacy, privacyReader } from "./team/coaching/privacy";
 import { saveDefault, serverDefault } from "./team/defaults";
 import {
@@ -12203,8 +12207,10 @@ export class Workshop extends DurableObject<Env> {
       "DELETE FROM held_forms WHERE until<=?",
       Date.now(),
     );
-    if (!teamBroken({ storage: this.ctx.storage }))
+    if (!teamBroken({ storage: this.ctx.storage })) {
       forgetOldTrips(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+      forgetOldQuestions(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+    }
     forgetOldMarks(this.ctx.storage.kv, Date.now());
     if (!teamBroken({ storage: this.ctx.storage }))
       forgetOldMessages(this.ctx.storage.sql, Date.now());
@@ -13660,8 +13666,11 @@ export class Workshop extends DurableObject<Env> {
   }
   private oldTripsDue(now: number): number[] {
     if (teamBroken({ storage: this.ctx.storage })) return [];
-    const next = oldTripsWake(this.ctx.storage.sql);
-    return next === null ? [] : [Math.max(now + 100, next * 1000)];
+    const trips = oldTripsWake(this.ctx.storage.sql);
+    return [
+      trips === null ? undefined : trips * 1000,
+      oldQuestionsWake(this.ctx.storage.sql),
+    ].flatMap((at) => (at === undefined ? [] : [Math.max(now + 100, at)]));
   }
   private oldMarksDue(now: number): number[] {
     const next = oldMarksWake(this.ctx.storage.kv);
