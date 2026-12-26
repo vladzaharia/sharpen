@@ -87,26 +87,6 @@
   .player-row:has(.player-row__buttons) .player-row__body {
     grid-column: 2 / -1;
   }
-  .player-teams {
-    color: inherit;
-    text-decoration: none;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-inline-size: 0;
-    max-inline-size: 100%;
-    font-size: var(--text-md);
-    min-block-size: 44px;
-  }
-  .player-teams > .crest {
-    flex: none;
-  }
-  .player-teams b {
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-    font-weight: var(--weight-strong);
-  }
   .player-facts {
     display: flex;
     flex-wrap: wrap;
@@ -429,7 +409,7 @@
     }
   }
   @media (hover: hover) {
-    :is(.player-ask__game, .player-teams):hover b {
+    .player-ask__game:hover b {
       text-decoration: underline;
     }
   }

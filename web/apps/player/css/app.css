@@ -15,19 +15,4 @@
   .player-page > * {
     min-inline-size: 0;
   }
-  .player-columns {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    gap: clamp(16px, 2.2dvw, 24px);
-  }
-  .player-columns > * {
-    min-inline-size: 0;
-  }
-  @container player (min-width: 46rem) {
-    .player-columns:has(> :nth-child(2)) {
-      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-      column-gap: clamp(26px, 3.2dvw, 48px);
-    }
-  }
 }
