@@ -37,23 +37,6 @@
         color: var(--muted);
       }
     }
-    & .office-pane__refusal {
-      display: flex;
-      grid-column: 1 / -1;
-      gap: 12px;
-      align-items: center;
-      margin: 0;
-      padding-inline-start: 12px;
-      & > svg {
-        flex: none;
-      }
-      & > span {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px 12px;
-      }
-    }
   }
   .office-changes__more {
     margin-block: 12px 0;

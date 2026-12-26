@@ -6,6 +6,7 @@ import {
   Button,
   MenuLink,
   Notice,
+  Refusal,
   TextArea,
   toast,
 } from "../../../../packages/ui/src";
@@ -170,7 +171,7 @@ function Sheet({
       unsaved={false}
       footer={
         <>
-          {failed && <Notice tone="error">{failed}</Notice>}
+          {failed && <Refusal>{failed}</Refusal>}
           <p className="hone-clip-send__sees">{name} sees it</p>
           <Button
             variant="primary"

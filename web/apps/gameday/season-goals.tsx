@@ -13,7 +13,12 @@ import {
   Zap,
 } from "lucide-react";
 import { type CSSProperties, useState } from "react";
-import { ListRow, NumberField, RowList } from "../../../packages/ui/src";
+import {
+  ListRow,
+  NumberField,
+  Refusal,
+  RowList,
+} from "../../../packages/ui/src";
 import {
   SEASON_GOAL,
   SEASON_GOAL_NAMES,
@@ -310,12 +315,7 @@ export function GoalTask({
       onClose={onClose}
       footer={
         <>
-          {elsewhere && (
-            <p className="rally-roster__add-refused" role="alert">
-              <CircleAlert size={20} strokeWidth={2.6} aria-hidden />
-              <span>{failure.message}</span>
-            </p>
-          )}
+          {elsewhere && <Refusal>{failure.message}</Refusal>}
           <Button
             type="submit"
             form="gd-season-goal"

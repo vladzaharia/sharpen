@@ -127,17 +127,4 @@
   .office-rule-editor__foot > button {
     flex: 1 1 8rem;
   }
-  .office-rule-editor__trouble {
-    display: flex;
-    flex: 1 0 100%;
-    align-items: center;
-    gap: 10px;
-    margin: 0;
-    padding-block-start: 10px;
-    border-block-start: 2px solid var(--danger);
-  }
-  .office-rule-editor__trouble > svg {
-    flex: none;
-    color: var(--danger);
-  }
 }

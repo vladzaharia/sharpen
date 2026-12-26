@@ -6,6 +6,7 @@ import {
   ConfirmDialog,
   Field,
   Form,
+  Refusal,
   TextField,
   toast,
 } from "../../../packages/ui/src";
@@ -187,12 +188,7 @@ export function RuleEditor({
         className="office-rule-editor"
         footer={
           <div className="office-rule-editor__foot">
-            {trouble && (
-              <p className="office-rule-editor__trouble" role="alert">
-                <CircleAlert size={18} aria-hidden />
-                {trouble}
-              </p>
-            )}
+            {trouble && <Refusal>{trouble}</Refusal>}
             <Button
               disabled={busy}
               onClick={() => {

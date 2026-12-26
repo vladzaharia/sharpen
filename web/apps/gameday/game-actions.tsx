@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, Users } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { Menu, MenuItem } from "../../../packages/ui/src";
+import { Menu, MenuItem, Refusal } from "../../../packages/ui/src";
 import { SAVE } from "../../../src/copy";
 import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
@@ -125,7 +125,7 @@ export function AddGameSheet({
       busy={write.isPending}
       footer={
         <>
-          {refusal && <Notice tone="error">{refusal}</Notice>}
+          {refusal && <Refusal>{refusal}</Refusal>}
           <Button
             type="submit"
             form="add-game"
@@ -241,7 +241,7 @@ export function EditGameSheet({
       busy={op.pending}
       footer={
         <>
-          {refusal && <Notice tone="error">{refusal}</Notice>}
+          {refusal && <Refusal>{refusal}</Refusal>}
           <Button
             type="submit"
             form="edit-game"
