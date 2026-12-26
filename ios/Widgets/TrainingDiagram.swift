@@ -12,6 +12,8 @@ struct TrainingDiagram {
         let gear: String
         let image: String
         let setups: [String: String]
+
+        var people: String { players.replacingOccurrences(of: " + ", with: ", ") }
     }
 
     static let catalog: [Lesson] = {
@@ -21,18 +23,10 @@ struct TrainingDiagram {
         return (try? JSONDecoder().decode([Lesson].self, from: data)) ?? []
     }()
 
-    /// A plan may still be empty. Count drills by the setups a player can
-    /// actually run, including alternate setups for a single drill.
-    static let groups: [(name: String, count: Int)] = [
-        ("Solo skater", catalog.filter { $0.setups["1s"] != nil }.count),
-        ("2 skaters", catalog.filter { $0.setups["2s"] != nil }.count),
-        ("With a goalie", catalog.filter { $0.setups.keys.contains { $0.hasSuffix("g") } }.count),
-    ].filter { $0.1 > 0 }
-
     let lesson: Lesson
     let resource: String
 
-    init?(_ board: TrainingBoard, target: WidgetTarget) {
+    init?(_ board: TrainingBoard, target: WidgetTarget, date: Date) {
         switch target {
         case .plan:
             guard let ice = board.ice,
@@ -48,7 +42,12 @@ struct TrainingDiagram {
             lesson = saved
             resource = saved.image
         case .onIce:
-            guard let example = Self.catalog.first else { return nil }
+            // One drill a day, and the next one tomorrow.
+            guard !Self.catalog.isEmpty else { return nil }
+            let calendar = Calendar.current
+            let days = calendar.dateComponents(
+                [.day], from: Date(timeIntervalSinceReferenceDate: 0), to: calendar.startOfDay(for: date)).day ?? 0
+            let example = Self.catalog[abs(days) % Self.catalog.count]
             lesson = example
             resource = example.image
         default: return nil
@@ -67,11 +66,12 @@ struct DrillPicture: View {
     let tinted: Bool
 
     var body: some View {
-        // The picture fills its place without giving it a size.
+        // The picture takes the width of its place and hangs from the top, so
+        // the ice below it gives the cut its room.
         ground
-            .overlay {
+            .overlay(alignment: .top) {
                 if let image = drill.image {
-                    picture(image).scaledToFill()
+                    picture(image).scaledToFit().frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .clipped()
@@ -82,7 +82,7 @@ struct DrillPicture: View {
 
     /// The sheet of ice keeps its color on a tinted Home Screen, and so do the lines on it.
     @ViewBuilder private var ground: some View {
-        let ice = UIColor(red: 233 / 255, green: 240 / 255, blue: 242 / 255, alpha: 1)
+        let ice = UIColor(red: 231 / 255, green: 241 / 255, blue: 247 / 255, alpha: 1)
         if tinted { KeptColor(ice) } else { Color(uiColor: ice) }
     }
 
@@ -95,29 +95,23 @@ struct DrillPicture: View {
     }
 }
 
-/// The drill's name on a black strap across the foot of its picture.
-struct DrillStrap: View {
-    let drill: TrainingDiagram
-    let layout: FaceLayout
-    var size: CGFloat = 16
+/// A sheet of ice with the cut at its foot, and in the widest size a leaning edge.
+private struct Sheet: Shape {
+    let lean: CGFloat
 
-    var body: some View {
-        let scale = layout.scale
-        HStack(alignment: .firstTextBaseline, spacing: 9 * scale.unit) {
-            Lettering(drill.lesson.title, size: size * scale.text, weight: 850, width: 76)
-            Lettering("\(drill.lesson.minutes) min", size: size * scale.text, weight: 850, width: 76)
-                .foregroundStyle(layout.mode == .tinted ? .white : FaceStyle.accent)
-                .layoutPriority(1)
+    func path(in rect: CGRect) -> Path {
+        let rise = rect.width * FaceStyle.slope
+        return Path {
+            $0.move(to: rect.origin)
+            $0.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            $0.addLine(to: CGPoint(x: rect.maxX - lean, y: rect.maxY - rise))
+            $0.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            $0.closeSubpath()
         }
-        .foregroundStyle(FaceStyle.words)
-        .padding(.leading, layout.inset * 0.8).padding(.trailing, 13 * scale.unit)
-        .padding(.vertical, 9 * scale.unit)
-        .background { if layout.mode == .tinted { KeptColor(.black) } else { Color.black } }
-        .accessibilityElement(children: .combine)
     }
 }
 
-/// A drill's picture in the place of the paint.
+/// A drill's picture in the place of the paint, and its name under the cut.
 struct DrillFace<Low: View>: View {
     let drill: TrainingDiagram
     let glance: Glance
@@ -125,53 +119,97 @@ struct DrillFace<Low: View>: View {
     @ViewBuilder let low: () -> Low
 
     private var unit: CGFloat { layout.unit }
+    private var wide: Bool { layout.form == .wide }
+    private var minutes: String { "\(drill.lesson.minutes) min" }
 
-    private var field: CGFloat {
+    /// The cut takes no sweater and halves no word: the small size leaves the
+    /// picture's lowest words out, the others show them whole.
+    private var place: CGSize {
         switch layout.form {
-        case .small: 108 * unit
-        case .medium: 98 * unit
-        case .wide: layout.size.height
-        default: 196 * unit
+        case .small: CGSize(width: layout.size.width, height: 89 * unit)
+        case .medium: CGSize(width: 166 * unit, height: 100 * unit)
+        case .wide: CGSize(width: layout.pane, height: 254 * unit)
+        case .tall: CGSize(width: layout.size.width, height: 232 * unit)
+        default: CGSize(width: layout.size.width, height: 228 * unit)
         }
     }
 
     var body: some View {
-        let wide = layout.form == .wide
         ZStack(alignment: .topLeading) {
             DrillPicture(drill: drill, tinted: layout.mode == .tinted)
-                .frame(width: wide ? layout.pane : layout.size.width, height: field)
-                .clipShape(wide ? AnyShape(Pane(lean: layout.lean)) : AnyShape(Cut()))
-            if layout.form == .small {
-                Text(drill.lesson.title).font(layout.scale.body(15, .bold))
-                    .frame(maxWidth: layout.size.width - 2 * layout.inset, alignment: .leading)
-                    .frame(height: 28 * unit)
-                    .padding(.leading, layout.inset).padding(.top, field + 7 * unit)
-                    .frame(width: layout.size.width, alignment: .topLeading)
-                    .sloped()
-            } else {
-                DrillStrap(drill: drill, layout: layout, size: wide ? 21 : layout.form == .medium ? 15 : 18)
-                    .frame(maxWidth: (wide ? layout.pane : layout.size.width) * 0.86, alignment: .leading)
-                    .frame(
-                        width: layout.size.width, height: field - (wide ? 14 : 0) * unit, alignment: .bottomLeading)
-                    .sloped()
-                    .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
-            }
+                .frame(width: place.width, height: place.height)
+                .clipShape(
+                    layout.form == .medium
+                        ? AnyShape(Pane(lean: 12 * unit)) : AnyShape(Sheet(lean: wide ? layout.lean : 0)))
             switch layout.form {
-            case .small: EmptyView()
+            case .small:
+                // A long name gives up the larger text before it loses a word.
+                ViewThatFits(in: .vertical) {
+                    caption(layout.scale)
+                    if layout.scale.text > unit * 1.12 { caption(FaceScale(unit: unit, type: .xxLarge)) }
+                    caption(FaceScale(unit: unit, type: .large))
+                }
+                .accessibilityElement(children: .combine)
+                .frame(maxWidth: layout.size.width - 2 * layout.inset, alignment: .leading)
+                .padding(.leading, layout.inset).padding(.top, place.height + 5 * unit)
+                .frame(width: layout.size.width, height: layout.size.height - 12 * unit, alignment: .topLeading)
+                .sloped()
             case .medium:
+                VStack(alignment: .leading, spacing: 6 * unit) {
+                    Text(drill.lesson.title).font(layout.scale.body(16, .bold)).lineLimit(2).minimumScaleFactor(0.75)
+                        .fixedSize(horizontal: false, vertical: true)
+                    FactView(fact: Fact(sign: .people, text: drill.lesson.people), scale: layout.scale)
+                    FactView(fact: Fact(sign: .clock, text: minutes), scale: layout.scale)
+                }
+                .padding(.leading, place.width + 10 * unit).padding(.trailing, 14 * unit)
+                .frame(width: layout.size.width, height: place.height, alignment: .leading)
                 DoorRow(doors: Array(glance.doors.prefix(2)), layout: layout)
-                    .padding(.horizontal, 12 * unit).padding(.bottom, 10 * unit)
+                    .padding(.horizontal, 16 * unit).padding(.bottom, 10 * unit)
                     .frame(width: layout.size.width, height: layout.size.height, alignment: .bottom)
             case .wide:
+                VStack(alignment: .leading, spacing: 8 * unit) {
+                    title(27)
+                    HStack(spacing: 18 * unit) {
+                        FactView(fact: Fact(sign: .people, text: drill.lesson.people), scale: layout.scale)
+                        FactView(fact: Fact(sign: .clock, text: minutes), scale: layout.scale)
+                    }
+                }
+                .padding(.leading, layout.inset).padding(.top, place.height + 12 * unit)
+                .frame(width: layout.pane - layout.lean, alignment: .leading)
+                .sloped()
                 LowPart(doors: glance.doors, layout: layout, content: low)
                     .padding(.leading, 392 / 715 * layout.size.width).padding(.trailing, 22 * unit)
                     .padding(.top, 22 * unit).padding(.bottom, 20 * unit)
             default:
+                HStack(alignment: .firstTextBaseline, spacing: 12 * unit) {
+                    title(20)
+                    Spacer(minLength: 0)
+                    Lettering(minutes, size: 20 * layout.scale.text, weight: 850, width: 76)
+                        .foregroundStyle(layout.mode == .tinted ? .white : FaceStyle.accent).widgetAccentable()
+                        .layoutPriority(1)
+                }
+                .padding(.horizontal, 16 * unit).padding(.top, place.height + 12 * unit)
+                .frame(width: layout.size.width)
+                .sloped()
                 LowPart(doors: Array(glance.doors.prefix(2)), layout: layout, content: low)
-                    .padding(.horizontal, 16 * unit).padding(.bottom, 14 * unit).padding(.top, field + 14 * unit)
+                    .padding(.horizontal, 16 * unit).padding(.bottom, 14 * unit)
+                    .padding(.top, place.height + 36 * unit)
             }
         }
         .foregroundStyle(FaceStyle.words)
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+    }
+
+    private func caption(_ scale: FaceScale) -> some View {
+        VStack(alignment: .leading, spacing: 2 * unit) {
+            Text(drill.lesson.title).font(scale.body(14, .bold)).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(drill.lesson.people), \(minutes)").font(scale.body(12.5, .medium)).opacity(0.85)
+                .minimumScaleFactor(0.7)
+        }
+    }
+
+    private func title(_ size: CGFloat) -> some View {
+        Lettering(drill.lesson.title, size: size * layout.scale.text, weight: 850, width: 76)
     }
 }
