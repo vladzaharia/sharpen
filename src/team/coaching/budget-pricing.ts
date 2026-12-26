@@ -112,9 +112,9 @@ export const screeningBatch = 1_500;
 export const wideBatch = 1_500;
 export const filmProtocol = 3;
 
-// The standard-3 estimate includes two cores, allocated memory and disk.
+// The standard-4 estimate includes four cores, allocated memory and disk.
 // Reserve one third for Workers and transfer, plus a shutdown margin.
-export const computeMicrosPerSecond = (3 * 62) / 2;
+export const computeMicrosPerSecond = (3 * 112) / 2;
 export const shutdownSeconds = 60;
 
 /** How long a job may work, in milliseconds. */
@@ -128,13 +128,13 @@ export function processingWindow(q: BudgetQuote) {
   return Math.max(0, Math.min(maximum, seconds - shutdownSeconds)) * 1000;
 }
 
-/** The most film of the whole rink a person may order, in minutes. On `standard-3`,
- * whole first block encoded anew, 32 end early in at most 2 of 100. */
-export const rinkFilmMinutes = 32;
+/** The most film of the whole rink a person may order, in minutes. On `standard-4`,
+ * whole first block encoded anew, 60 end early in at most 2 of 100. */
+export const rinkFilmMinutes = 60;
 
 /** Above this nothing is ordered automatically, and a person is told. In the same
- * case 28 end early in about 1 of 1,000. */
-export const likelyRinkFilmMinutes = 28;
+ * case 55 end early in about 1 of 1,000. */
+export const likelyRinkFilmMinutes = 55;
 
 /** After this many searches of a team ran out of time in a calendar month, a
  * person can order no more than `likelyRinkFilmMinutes` until the next. Each
