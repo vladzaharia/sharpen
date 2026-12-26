@@ -106,13 +106,18 @@
   }
   .stride-game-before__tonight .facts-row {
     display: grid;
-    /* The left column holds the longer facts, so they stay on one line. */
-    grid-template-columns: minmax(0, 1fr) fit-content(48%);
+    grid-template-columns: minmax(0, 1fr);
     gap: 0 14px;
+    /* Large text has one fact a line; the left column holds the longer facts. */
+    @container (min-width: 18rem) {
+      grid-template-columns: minmax(0, 1fr) fit-content(48%);
+    }
   }
   /* An ask counts both sides, which is the longest of its facts. */
   .stride-game-before__sub .stride-game-before__tonight-in .facts-row {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    @container (min-width: 18rem) {
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    }
   }
   .stride-game-before__fact {
     min-height: 44px;
@@ -347,8 +352,8 @@
       font-size: 2.25rem;
     }
     .stride-game-before__tonight:has(> .stride-game-before__foot) {
-      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
-      gap: 0 20px;
+      grid-template-columns: minmax(0, 11.25rem) minmax(0, 1fr);
+      gap: 0 16px;
     }
     .stride-game-before__tonight > :not(.stride-game-before__foot) {
       grid-column: 1;
@@ -359,6 +364,20 @@
     }
     .stride-game-before__tonight-in .facts-row {
       grid-template-columns: minmax(0, 1fr);
+    }
+    /* Five signs share one row, so a long one takes two lines. */
+    .stride-game-before__foot .ui-actions-row {
+      flex-wrap: nowrap;
+      gap: 0;
+    }
+    .stride-game-before__foot .ui-actions-row__item {
+      min-inline-size: 0;
+      padding-inline: 1px;
+      font-family: var(--heading);
+      font-stretch: 78%;
+    }
+    .stride-game-before__foot .ui-actions-row__item > span {
+      white-space: normal;
     }
   }
   /* The page's own width: an open side takes some of the window. */

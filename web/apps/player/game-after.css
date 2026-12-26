@@ -60,7 +60,8 @@
     left: var(--gutter, 16px);
     margin: 0;
     color: var(--ink);
-    font: 850 var(--t-lead) / 1.1 var(--heading);
+    /* It never grows past my half of the field. */
+    font: 850 min(var(--t-lead), 6.6cqi) / 1.1 var(--heading);
     font-stretch: 78%;
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
@@ -70,14 +71,14 @@
     --snow: var(--ink);
     --lean: 18px;
     margin-top: calc(var(--rise) * -1);
-    padding-top: calc(var(--over) + var(--rise) + 44px);
+    padding-top: calc(var(--over) + var(--rise) + max(44px, 2.75rem));
     padding-bottom: calc(var(--rise) + 10px);
     grid-template-rows: repeat(3, auto);
   }
   .stride-game-after__score
     .stride-game-after__board:has(> .stride-game-after__line)
     .ui-score-entry__board {
-    padding-bottom: calc(var(--rise) + 50px);
+    padding-bottom: calc(var(--rise) + max(50px, 3.125rem));
   }
   .stride-game-after__score .ui-score-entry__half {
     --crest: min(25cqi, 110px);

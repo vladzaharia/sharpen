@@ -120,7 +120,7 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
       {!ended && ask.turnEnded && (
         <Climb>Your turn ended. The spot is still open.</Climb>
       )}
-      <div data-tour="player-position">
+      <div className="stride-next__asked" data-tour="player-position">
         <Facts
           items={[
             { icon: Shield, text: subSeat(ask) },

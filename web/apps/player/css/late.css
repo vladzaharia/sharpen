@@ -19,4 +19,10 @@
       padding-inline: 1px;
     }
   }
+  @media (orientation: landscape) and (max-height: 30em) {
+    .ui-foot[data-late] .ui-slab__option {
+      font-size: 0.8125rem;
+      font-stretch: 68%;
+    }
+  }
 }

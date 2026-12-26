@@ -1,10 +1,10 @@
 /* Another player: the crew under the card, and the one thing to do about them. */
 @layer screens {
-  /* The hem of the sweater ends above the big name under it. */
-  .stride-season__card-art[data-who]
-    .stride-season__card-figure
-    .stride-season__card-sweater {
-    inset-block-end: 12px;
+  /* The hem of the sweater ends clear of the big name, whose tall letters climb to it. */
+  @media (width < 68.75em) {
+    .stride-season__none > .ui-sweater:has(+ .ui-poster) {
+      margin-block-end: calc(12px + 3cqi);
+    }
   }
   .stride-person__crew {
     position: relative;
