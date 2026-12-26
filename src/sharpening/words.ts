@@ -162,6 +162,25 @@ export function rackPicture(
   };
 }
 
+/** What was sharpened, by hollow or by member: at most five bars. */
+export function tallyPicture(
+  bars: readonly { word: string; pairs: number }[],
+  total: number,
+  since?: string,
+): PictureSpec {
+  const shown = bars.length > 5 ? bars.slice(0, 5) : bars;
+  const pairs = (n: number) => `${n} ${n === 1 ? "pair" : "pairs"}`;
+  return {
+    face: "tally",
+    alt: `${pairs(total)}${since ? ` since ${since}` : ""}. ${shown.map((one) => `${one.word}: ${pairs(one.pairs)}`).join(", ")}`,
+    data: {
+      bars: [...shown],
+      total,
+      ...(since && { foot: `Since ${since.slice(0, 3)}` }),
+    },
+  };
+}
+
 /** One pair and its hollow. */
 export function pairPicture(
   hollow: string,

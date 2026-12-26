@@ -3,7 +3,7 @@ import { COMPONENTS_V2 } from "../discord-layout";
 import type { Message } from "../protocol";
 import type { Board, Duty, Votes } from "./faces/board";
 import type { Season } from "./faces/season";
-import type { Pair, Rack, Ring, Swap } from "./faces/sharpening";
+import type { Pair, Rack, Ring, Swap, Tally } from "./faces/sharpening";
 import type { DoneWorkout, Drill, ExerciseSet } from "./faces/training";
 
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
@@ -110,6 +110,7 @@ export type PictureSpec =
   | { face: "rack"; alt: string; data: Rack }
   | { face: "pair"; alt: string; data: Pair }
   | { face: "swap"; alt: string; data: Swap }
+  | { face: "tally"; alt: string; data: Tally }
   | { face: "drill"; alt: string; data: Drill & { us: PictureClub } }
   | { face: "workout"; alt: string; data: DoneWorkout & { us: PictureClub } }
   | { face: "set"; alt: string; data: ExerciseSet & { us: PictureClub } }

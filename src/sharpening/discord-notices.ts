@@ -121,14 +121,14 @@ export const hollowHere = (
     buttons: [slotIn(guildId, session), browse(guildId)] as Buttons,
   });
 
-/** `reason`: the sharpener's own words on a dismissed request. */
+/** A dismissed request says who to ask: whose reason it is, or their name alone. */
 export const requestAnswered = (
   hollow: string,
   outcome: "resolved" | "dismissed",
   club: string | undefined,
   guildId: string,
   session?: { id: string },
-  reason?: string,
+  { by, reason }: { by?: string; reason?: string } = {},
 ): Message =>
   sentence({
     ...(outcome === "resolved" && { mark: "complete" as const }),
@@ -136,7 +136,12 @@ export const requestAnswered = (
       club,
       `your request for ${hollowSize(hollow)} ${outcome === "resolved" ? "is done" : "was dismissed"}`,
     ),
-    ...(reason && { note: escapeText(reason) }),
+    ...(outcome === "dismissed" &&
+      (by || reason) && {
+        note: escapeText(
+          reason ? `${by ? `${by}: ` : ""}${reason}` : `Ask ${by}`,
+        ),
+      }),
     buttons:
       outcome === "resolved"
         ? [slotIn(guildId, session), browse(guildId)]

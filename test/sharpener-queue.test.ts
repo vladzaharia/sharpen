@@ -379,20 +379,8 @@ describe("the sharpener's queue", () => {
 
   it("counts the statistics from the work on record", async () => {
     const { session, players } = await club("radius-1_2", "radius-1_2");
-    const see = async (custom_id: string, values?: string[]) =>
-      JSON.stringify(
-        await registeredHandle(
-          interaction({
-            type: 3,
-            member: {
-              user: { id: operator.id, username: "Sharpener" },
-              roles: operator.roles,
-              permissions: "0",
-            },
-            data: { custom_id, values },
-          }),
-        ),
-      );
+    const see = (custom_id: string, values?: string[]) =>
+      press(custom_id, { values });
     expect(await see("sharpen:stats:overview")).toContain("No sharpenings yet");
     for (const [slot, profileId] of players.entries())
       await workshop().mutate(admin, guildId, {
@@ -407,7 +395,7 @@ describe("the sharpener's queue", () => {
       });
     const overview = await see("sharpen:stats:overview");
     expect(overview).toContain("2 pairs sharpened");
-    expect(overview).toContain("Since January");
+    expect(overview).toContain("2 pairs since January. 1/2: 2 pairs");
     expect(overview).toContain("**Cycles:** 16");
     expect(overview).toContain("**Skaters:** 2");
     expect(await see("sharpen:stats:hollows")).toContain(

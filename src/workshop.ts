@@ -8677,7 +8677,8 @@ export class Workshop extends DurableObject<Env> {
     );
     if (i.type === 3 && stats) {
       this.operator(actor);
-      return privateMessage(
+      return this.respond(
+        i,
         statistics(
           this.statistics(),
           (stats[1] === "member" ? "people" : stats[1]) as
@@ -8686,7 +8687,6 @@ export class Workshop extends DurableObject<Env> {
             | "people",
           stats[1] === "member" ? i.data?.values?.[0] : undefined,
         ),
-        i,
       );
     }
     // Old settings and module controls on posted messages: settings are on the dashboard.
@@ -8763,7 +8763,7 @@ export class Workshop extends DurableObject<Env> {
           act === "done" ? "resolved" : "dismissed",
           Number(at),
           false,
-          dismissReason(i),
+          { by: actor.id, reason: dismissReason(i) },
         ),
       );
       return this.queue(i, requestsMessage(this.requestRows()));
@@ -9918,8 +9918,8 @@ export class Workshop extends DurableObject<Env> {
     outcome: "resolved" | "dismissed",
     createdAt?: number,
     silent = false,
-    /** Said with a dismissal, in the sharpener's own words. */
-    reason?: string,
+    /** Said with a dismissal: whose it was, and why in their own words. */
+    { by, reason }: { by?: string; reason?: string } = {},
   ): boolean {
     if (reason) {
       if (reason.length > 200)
@@ -9954,14 +9954,10 @@ export class Workshop extends DurableObject<Env> {
             this.serverId(),
             session && { at: session.startsAt, id: session.id },
           )
-        : requestAnswered(
-            hollow,
-            outcome,
-            club,
-            this.serverId(),
-            session,
+        : requestAnswered(hollow, outcome, club, this.serverId(), session, {
+            by: by && this.plainName(by),
             reason,
-          ),
+          }),
       "dm.hollow",
       { startsAt: null },
     );
@@ -12402,6 +12398,8 @@ export class Workshop extends DurableObject<Env> {
           hollow,
           payload.outcome === "dismissed" ? "dismissed" : "resolved",
           expected as number | undefined,
+          false,
+          { by: actor.id },
         )
       )
         throw expected === undefined

@@ -13,7 +13,7 @@ import { moved } from "./faces/moved";
 import { filled, hole, room, started, time } from "./faces/night";
 import { cancelled, postponed } from "./faces/off";
 import { season } from "./faces/season";
-import { pair, rack, ring, swap } from "./faces/sharpening";
+import { pair, rack, ring, swap, tallied } from "./faces/sharpening";
 import { sweaterBack } from "./faces/sweater";
 import { doneWorkout, drill, exerciseSet, play } from "./faces/training";
 import { week } from "./faces/week";
@@ -144,6 +144,8 @@ function drawn(
       return pair(spec.data, spec.alt);
     case "swap":
       return swap(spec.data, spec.alt);
+    case "tally":
+      return tallied(spec.data, spec.alt);
     case "drill":
       return drill(spec.data, club(spec.data.us, logos), spec.alt);
     case "workout":

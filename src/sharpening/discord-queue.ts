@@ -24,7 +24,14 @@ import { bookable, HOLLOW_CATALOG, type HollowStock } from "../hollows";
 import type { Reservation, SessionConfig, WalkIn } from "../model";
 import type { Message } from "../protocol";
 import { ringStatus } from "../ring-status";
-import { drawn, hollowMark, sessionDay, slotAt } from "./words";
+import {
+  drawn,
+  hollowMark,
+  rackPicture,
+  sessionDay,
+  slotAt,
+  tallyPicture,
+} from "./words";
 import { bookingOutcome, waitingOrder } from "./work";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -278,7 +285,7 @@ export const dropForm = (queue: Queue) =>
 
 /** Nobody waits: what was done, or that nobody has come yet. */
 function ended(
-  { config, bookings, walkIns }: Queue,
+  { config, bookings, walkIns, zone }: Queue,
   undo?: string,
   stale?: string,
 ): Message {
@@ -298,12 +305,20 @@ function ended(
     press("rings", "hollows:rings:all"),
     press("dashboard", webUrl("/dashboard")),
   ] as const;
+  // Every pair of the night in one rack, the walk-ins after the slots.
+  const face = rackPicture(
+    { ...config, capacity: all.length },
+    all.map((pair, slot) => ({ ...pair, slot }) as Reservation),
+    { zone },
+    `${sharpened} of ${all.length} done`,
+    sharpened ? "done" : "off",
+  );
   return only(
-    sentence({
-      mark: "complete",
+    ticket({
+      face,
       say: `That was the last pair. ${sharpened} sharpened${not ? `, ${not} not` : ""}`,
       note: stale,
-      buttons: undo ? [press("undo", undo), ...ways] : [...ways],
+      buttons: [undo ? [press("undo", undo), ...ways] : [...ways]],
     }),
   );
 }
@@ -824,34 +839,42 @@ export function statistics(
     : !stats.pairs
       ? ["No sharpenings yet", []]
       : tab === "hollows" && busiest
-        ? [
-            `${hollowSize(busiest.id)} does most of the work`,
-            stats.hollows.map(
-              (h) =>
-                `${hollowMark(h.id)} **${hollowSize(h.id)}:** ${counted(h.pairs)}`,
-            ),
-          ]
+        ? [`${hollowSize(busiest.id)} does most of the work`, []]
         : tab === "people" && top
-          ? [
-              `${name(top.name)} had the most, ${counted(top.pairs)}`,
-              stats.members
-                .filter((m) => m.pairs)
-                .slice(0, 20)
-                .map((m) => `**${name(m.name)}** ${counted(m.pairs)}`),
-            ]
+          ? [`${name(top.name)} had the most, ${counted(top.pairs)}`, []]
           : [
-              `${counted(stats.pairs)} sharpened`,
+              `${counted(stats.pairs)} sharpened${stats.skipped ? `, ${stats.skipped} not` : ""}`,
               [
                 ["cycles", "Cycles", String(stats.cycles)],
-                ["hollow_change", "Hollow changes", String(stats.changes)],
+                ...(stats.changes
+                  ? [
+                      [
+                        "hollow_change",
+                        "Hollow changes",
+                        String(stats.changes),
+                      ] as Fact,
+                    ]
+                  : []),
                 ["pos_s", "Skaters", String(stats.skaters)],
-                ["skipped", "Not sharpened", String(stats.skipped)],
               ],
             ];
+  const bars =
+    member || !stats.pairs
+      ? []
+      : tab === "people"
+        ? stats.members
+            .filter((m) => m.pairs)
+            .map((m) => ({ word: m.name, pairs: m.pairs }))
+        : stats.hollows.map((h) => ({
+            word: hollowSize(h.id).replace("″", ""),
+            pairs: h.pairs,
+          }));
   return only(
     ticket({
       say,
-      ...(stats.since && { note: `Since ${stats.since}` }),
+      ...(bars.length
+        ? { face: tallyPicture(bars, stats.pairs, stats.since) }
+        : stats.since && { note: `Since ${stats.since}` }),
       facts,
       // Anybody's own facts, by Discord's member picker.
       ...((member || tab === "people") && { above: [memberPicker(member)] }),

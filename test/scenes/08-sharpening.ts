@@ -9,6 +9,7 @@ import {
   CLUB,
   club,
   game,
+  lineup,
   PEOPLE,
   type Person,
   sharpening,
@@ -338,13 +339,17 @@ const scenes: Scene[] = [
     await inFor(b);
     return b.press("No thanks");
   }),
-  at("On the day it is the first line", async (b) => {
-    await inFor(b);
-    await reserve(b);
-    b.at("2026-12-17T16:31");
-    await b.alarm();
-    return b.out.findLast((one) => one.reader === "Moreau" && one.message);
-  }),
+  at(
+    "On the day it is the first line",
+    async (b) => {
+      await inFor(b);
+      await reserve(b);
+      b.at("2026-12-17T20:00");
+      await b.alarm();
+      return b.out.findLast((one) => one.reader === "Moreau" && one.message);
+    },
+    club(night, game(), lineup(), sharpening(), skates("Moreau")),
+  ),
   at("Not sharpened", async (b) => {
     await reserve(b);
     b.at("2026-12-17T20:15");

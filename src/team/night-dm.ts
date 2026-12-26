@@ -7,15 +7,19 @@ import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import { type Fact, name, press, type Rows, ticket } from "../discord/parts";
 import { webUrl } from "../discord-layout";
 import { lineEmoji } from "../emojis";
+import type { SessionConfig } from "../model";
 import { nameOf, numberOf } from "../people/facts";
 import { yoursPicture } from "../pictures/game";
 import { orWords } from "../pictures/post";
 import type { Message } from "../protocol";
+import { reservationArrival } from "../session-state";
+import { hollowFact, slotAt } from "../sharpening/words";
 import { summaries } from "../training/summary";
 import { type AnswerRow, isLate, leavesEarly } from "./availability";
 import { type DmGame, DUTY_YOURS, dmId, remindersButton } from "./dm-messages";
 import { gameDuties } from "./duties";
 import { slotKind, slotLine } from "./lineup-slots";
+import { targetSession } from "./offer-store";
 import type { TeamRoom } from "./rink/room";
 import { publishedSpot, readRoster } from "./roster";
 import { DRESSED_BEFORE, faceOf } from "./ticket/night";
@@ -72,6 +76,9 @@ function placeOf(core: Core, gameId: string, personId: string) {
   };
 }
 
+/** A session on the day of the game, not the one of last week. */
+const DAY = 24 * 60 * 60;
+
 const roomWords = (label: string) =>
   name(lockerRoomName(label).replace(/^Locker room/, "room"));
 
@@ -81,6 +88,47 @@ const guideButton = (core: Core, game: DmGame) => {
     ? press("guide", webUrl(gameRinkPath(game.id), guildId))
     : undefined;
 };
+
+/** The slot he holds in the session before this game, while his skates are still to come in. */
+function slotBefore(core: Core, game: DmGame, personId: string, now?: number) {
+  const { sql } = core.storage;
+  const held = sql
+    .exec<{
+      slot: number;
+      hollow_id: string;
+      hollow_change: number;
+      config: string;
+    }>(
+      `SELECT r.slot, r.hollow_id, r.hollow_change, s.config FROM reservations r
+       JOIN profiles p ON p.discord_id = r.user_id JOIN sessions s ON s.id = r.session_id
+       WHERE p.person_id = ? AND r.completed_at IS NULL AND s.config->>'startsAt' BETWEEN ? AND ?`,
+      personId,
+      game.starts_at - DAY,
+      game.starts_at,
+    )
+    .toArray()
+    .map((row) => ({ ...row, config: JSON.parse(row.config) as SessionConfig }))
+    .filter((one) => !one.config.cancelled);
+  const before = targetSession(
+    held.map((one) => one.config),
+    game,
+  );
+  const mine = held.find((one) => one.config === before);
+  if (!mine) return undefined;
+  const at = reservationArrival(
+    mine.config.startsAt,
+    mine,
+    mine.config.slotMinutes,
+  );
+  if (now !== undefined && now > at) return undefined;
+  const back = mine.hollow_change
+    ? "back after the last pair"
+    : `back at ${clock(slotAt(mine.config, mine.slot + 1), game.time_zone)}`;
+  return {
+    in: `skates in at ${clock(at, game.time_zone)}`,
+    fact: hollowFact(mine.hollow_id, `, slot ${mine.slot + 1}, ${back}`),
+  };
+}
 
 /** The plan a Captain or an Alternate saved for this practice, with him in it. */
 function practicePlan(core: Core, game: DmGame, personId: string) {
@@ -119,12 +167,13 @@ const planButton = (core: Core, game: DmGame, title: string) => {
 };
 
 /** The game and its rink in one line, which the picture does not say. */
-const gameFact = (game: DmGame): Fact => [
+const gameFact = (game: DmGame, room = ""): Fact => [
   "rink",
   "",
   [
     `${clock(game.starts_at, game.time_zone)}${game.opponent ? ` vs ${name(game.opponent)}` : ""}`,
     game.rink.trim() && name(game.rink.trim()),
+    room,
   ]
     .filter(Boolean)
     .join(", "),
@@ -151,9 +200,15 @@ export function nightMessage(
   const when = practice
     ? `on the ice ${clock(game.starts_at, game.time_zone)}`
     : `dressed by ${clock(game.starts_at - DRESSED_BEFORE, game.time_zone)}`;
+  // His skates come first; the room then stands beside the rink.
+  const skates = out ? undefined : slotBefore(core, game, personId, given.now);
   // A practice names its room beside the rink.
   const say = `${name(game.team_name)}: ${
-    out ? "you are out" : [when, !practice && room].filter(Boolean).join(", ")
+    out
+      ? "you are out"
+      : [skates?.in, when, !skates && !practice && room]
+          .filter(Boolean)
+          .join(", ")
   }`;
   const duties = gameDuties(sql, game.id)
     .filter((duty) => duty.personId === personId)
@@ -166,6 +221,7 @@ export function nightMessage(
   const facts: (Fact | false | undefined)[] = out
     ? [gameFact(game)]
     : [
+        skates?.fact,
         practice && !!where && ["rink", "", where],
         practice && kitFact(game, false),
         place.fact,
@@ -186,8 +242,8 @@ export function nightMessage(
           ],
         !!mine &&
           leavesEarly(mine.timing) && ["answer_early", "", "Leaves early"],
-        !practice && kitFact(game, false),
-        !practice && gameFact(game),
+        !practice && !skates && kitFact(game, false),
+        !practice && gameFact(game, skates && room),
       ];
   const guildId = core.storage.kv.get<string>("guild-id") ?? "";
   const id = (action: string) => dmId(guildId, `gd:${game.id}`, action);
