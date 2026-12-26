@@ -14,6 +14,7 @@ import {
 } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
+import { sheetChanges } from "../src/team/captain/sheet";
 import type { GamedayCaller } from "../src/team/gameday";
 import { applyGamedayOp } from "../src/team/gameday";
 import { applySheet } from "../src/team/league/sheet";
@@ -972,5 +973,26 @@ describe("what a final asks of the Captain", () => {
     expect(inChannel("POST")).toHaveLength(1);
     expect(inChannel("PATCH").at(-1)?.body).toContain(`Won ${score}`);
     expect(inChannel("PATCH")).toHaveLength(1);
+  });
+});
+
+describe("what a changed sheet asks of the Captain", () => {
+  it("names each line the league changes, with what we had", () => {
+    const changes = sheetChanges({
+      league: ["1 4:12 germaine hollander", "jonesy 0 G 1 A 6 PIM"],
+      yours: ["1 4:12 jonesy", "jonesy 0 G 1 A 8 PIM"],
+      sheet: {
+        players: [
+          { name: "Germaine" },
+          { name: "Jonesy" },
+          { name: "Hollander" },
+        ],
+        goalies: [],
+      } as never,
+    });
+    expect(changes.map((one) => `${one.label}: ${one.value}`)).toEqual([
+      "Goal, period 1 4:12: Germaine from Hollander, was Jonesy",
+      "Jonesy: 6 penalty minutes, was 8 penalty minutes",
+    ]);
   });
 });
