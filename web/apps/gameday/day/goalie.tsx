@@ -39,16 +39,17 @@ import {
   SOMEONE_ELSE,
   SUB_ASK_GONE,
 } from "../../../../src/copy";
+import { SideLink } from "../../../shell/area";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
 import { ConfirmDialog } from "../../../ui";
-import { scopedSearch } from "../../../workspace";
 import { gameKey } from "../data";
 import { skatersWords } from "../game-facts";
 import { goneGoalie, skatersIn } from "../jobs";
 import { useContact } from "../phone";
 import { useRallyQueues } from "../queues";
+import { findSubSide } from "../side-paths";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
 import {
   CallAction,
@@ -127,7 +128,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
   const { ask, findGoalie } = useNight();
   const { game, trouble } = job;
   const open = useGameLink(game);
-  const search = useSearch({ strict: false });
+  const _search = useSearch({ strict: false });
   const skaters = skatersIn(game);
   const people = new Map(game.people.map((person) => [person.id, person]));
   const gone = goneGoalie(game);
@@ -182,19 +183,13 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
     </Link>
   );
   const finder = (
-    <Link
+    <SideLink
       className={buttonClass({
         variant: "primary",
         size: "big",
         wide: true,
       })}
-      to="/apps/gameday/team/$view"
-      params={{ view: "find-sub" }}
-      search={scopedSearch(search, guild, {
-        team: game.teamId,
-        game: game.id,
-        kind: "goalie",
-      })}
+      side={findSubSide(game.id, "goalie")}
       aria-haspopup="dialog"
       aria-disabled={!online || undefined}
       onClick={(event) => {
@@ -212,7 +207,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
       }}
     >
       {ask.asking ? "View ask" : findWho("goalie", null)}
-    </Link>
+    </SideLink>
   );
   return (
     <>

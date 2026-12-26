@@ -64,6 +64,10 @@ export const rallySides = [
   "credits",
   "blocked",
   "rink",
+  "subs",
+  "find-sub",
+  "player",
+  "notices",
 ];
 /** The same beside a page of Front Office. */
 export const officeSides = ["person", "record"];

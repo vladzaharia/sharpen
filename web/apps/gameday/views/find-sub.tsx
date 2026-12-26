@@ -12,7 +12,7 @@ import { scopedSearch } from "../../../workspace";
 import { readFailure, useGameRead } from "../data";
 import { PutIn } from "../day/put-in";
 import { useOnline, type ViewProps } from "../gameday";
-import { ListFailure, ToHome, useToNext } from "../home";
+import { ListFailure, ToHome } from "../home";
 import { openGoal, placementChanges } from "../jobs";
 import {
   lineupBlocked,
@@ -60,9 +60,14 @@ export function FindSubPanel({
   placement,
   lineupEnabled = true,
   goalieVacancy,
+  order,
+  onOrder,
   onClose,
   lead,
 }: {
+  /** The side keeps the view in its path; on a page it is a search field. */
+  order?: boolean;
+  onOrder?: (order: boolean) => void;
   guild: string;
   team: string;
   gameId: string;
@@ -81,7 +86,7 @@ export function FindSubPanel({
   const online = useOnline();
   const read = useSubsRead(guild, team, gameId);
   const { subs: queue } = useRallyQueues();
-  const mode: AskMode = scope.order === "list" ? "order" : "all";
+  const mode: AskMode = (order ?? scope.order === "list") ? "order" : "all";
   const update = usePageChange();
   const [busy, setBusy] = useState(false);
   const { now, sample, startTime } = useAskClock(
@@ -280,7 +285,10 @@ export function FindSubPanel({
           })}
           to="/apps/gameday/$gameId"
           params={{ gameId }}
-          search={scopedSearch(scope, guild, { team, tab: "lineup" })}
+          search={{
+            ...scopedSearch(scope, guild, { team, tab: "lineup" }),
+            side: undefined,
+          }}
         >
           {lineupEnabled ? "Review lineup" : "Replies"}
         </Link>
@@ -301,7 +309,9 @@ export function FindSubPanel({
         closed={closed}
         mode={mode}
         setMode={(to) =>
-          update({ order: to === "order" ? "list" : undefined }, true)
+          onOrder
+            ? onOrder(to === "order")
+            : update({ order: to === "order" ? "list" : undefined }, true)
         }
         guild={guild}
         team={team}
@@ -422,15 +432,27 @@ function PutInAct({
 }
 
 /** At its own address the task stands over Next. */
-export default function FindSub({ team, guild }: ViewProps) {
-  const search = useSearch({ strict: false }) as {
-    game?: string;
-    kind?: string;
-    position?: string;
-  };
+export default function FindSub({
+  team,
+  guild,
+  game: named,
+  kind,
+  position: seat,
+  order,
+  onOrder,
+  onClose: close,
+}: Pick<ViewProps, "team" | "guild"> & {
+  /** The game asked for. Without one, the team's next. */
+  game?: string;
+  kind: "skater" | "goalie";
+  position: string | null;
+  order: boolean;
+  onOrder: (order: boolean) => void;
+  onClose: () => void;
+}) {
   const online = useOnline();
   const near = useSubGame(guild, team.id);
-  const gameId = search.game ?? near.game?.id ?? null;
+  const gameId = named ?? near.game?.id ?? null;
   const listed = [
     near.home.data?.today,
     ...(near.home.data?.upcoming ?? []),
@@ -438,21 +460,16 @@ export default function FindSub({ team, guild }: ViewProps) {
     ...(near.home.data?.played ?? []),
   ].find((game) => game?.id === gameId);
   const outside = Boolean(
-    search.game && near.home.data && !listed && !near.home.error,
+    named && near.home.data && !listed && !near.home.error,
   );
-  const detail = useGameRead(guild, outside ? search.game : undefined);
+  const detail = useGameRead(guild, outside ? named : undefined, false, true);
   const startsAt =
     listed?.startsAt ??
     (outside && detail.data?.teamId === team.id
       ? detail.data.startsAt
       : undefined);
-  const kind = search.kind === "goalie" ? "goalie" : "skater";
-  const position =
-    kind === "skater" && search.position && search.position !== "S"
-      ? search.position
-      : null;
+  const position = kind === "skater" ? seat : null;
   const read = outside ? detail : near.home;
-  const close = useToNext(team.id);
   const alone = (children: ReactNode) => (
     <Task
       title={findWho(kind, position)}
@@ -475,7 +492,7 @@ export default function FindSub({ team, guild }: ViewProps) {
   if (!gameId || startsAt === undefined)
     return alone(
       <Empty action={<ToHome team={team.id} />}>
-        {search.game ? "Game not found." : NO_SUB_GAME}
+        {named ? "Game not found." : NO_SUB_GAME}
       </Empty>,
     );
   return (
@@ -494,6 +511,8 @@ export default function FindSub({ team, guild }: ViewProps) {
       serverClock={read.data.serverClock}
       kind={kind}
       position={position}
+      order={order}
+      onOrder={onOrder}
     />
   );
 }

@@ -1,20 +1,13 @@
-import {
-  Link,
-  useNavigate,
-  useParams,
-  useSearch,
-} from "@tanstack/react-router";
-import { type ComponentProps, type ComponentType, lazy, Suspense } from "react";
-import type { Paint } from "../../../packages/ui/src/paint";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { type ComponentProps, lazy, Suspense } from "react";
 import { CA_ONLY } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
 import { Crest, clubCrest } from "../../brand";
-import { ApiError, isRefusal } from "../../client";
+import { ApiError } from "../../client";
 import { mayPass } from "../../refusals";
 import { Failed } from "../../shell/failed";
 import { Missing } from "../../shell/missing";
-import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { News } from "../../tour/news";
 import { Empty, Failure, Pending } from "../../ui";
@@ -32,7 +25,7 @@ import {
   OffGate,
 } from "./day/gate";
 import styles from "./day.css?url";
-import { useOnline, type ViewProps } from "./gameday";
+import { useOnline } from "./gameday";
 import { HomeGame } from "./home-game";
 import type { Today } from "./ops";
 import { RallyQueues } from "./queues";
@@ -51,18 +44,6 @@ export function ToHome({ team, big }: { team?: string; big?: boolean }) {
       {big ? "Next" : "Back to Next"}
     </Link>
   );
-}
-
-/** Closing what stands over Next leaves Next. */
-export function useToNext(team: string) {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
-  return () =>
-    void navigate({
-      to: "/apps/gameday",
-      search: scopedSearch(search, guild, { team }),
-    });
 }
 
 /** A game, a team or a view that is not there, under the team it was looked for in. */
@@ -128,20 +109,8 @@ export function ListFailure({
   );
 }
 
-/** While its view loads, the head already has the title and colour it will keep. */
-export type Over = {
-  title: string;
-  paint: (team: ViewProps["team"]) => Paint;
-  View: ComponentType<ViewProps>;
-};
-
 /** Rally's first page: the game of today, else the next one, and the one thing to do now. */
-export function Home({
-  over,
-}: {
-  /** What stands over it, at an address of its own. */
-  over?: Over;
-}) {
+export function Home() {
   const scope = useWorkspace();
   const { guild } = scope;
   const on = moduleOn(scope, "team");
@@ -154,7 +123,6 @@ export function Home({
     team: team && { ...team, guildId: guild },
     teamLoading: list.isLoading,
   });
-  const toNext = useToNext(team?.id ?? "");
   const page = () => {
     if (!on) return <OffGate />;
     if (list.error || (!list.data && list.isPaused))
@@ -206,34 +174,12 @@ export function Home({
             online={online}
           />
         )}
-        {!over && (
-          <News
-            app="rally"
-            guild={guild}
-            team={team.id}
-            plus={levelOf(team) === "plus"}
-          />
-        )}
-        {over && (
-          <Suspense
-            fallback={
-              <Task
-                title={over.title}
-                paint={over.paint(team)}
-                onClose={toNext}
-              >
-                <Pending />
-              </Task>
-            }
-          >
-            <over.View
-              key={team.id}
-              team={team}
-              guild={guild}
-              today={list.data}
-            />
-          </Suspense>
-        )}
+        <News
+          app="rally"
+          guild={guild}
+          team={team.id}
+          plus={levelOf(team) === "plus"}
+        />
       </RallyQueues>
     );
   };
