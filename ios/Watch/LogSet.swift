@@ -112,7 +112,15 @@ private struct SetEditor: View {
             VStack(spacing: 5 * Wrist.unit) {
                 Lettering(text, size: 40 * Wrist.unit, width: 64)
                     .foregroundStyle(selected == field ? FacePaint.workout.color : FaceStyle.words)
-                Text(label).wrist(13).foregroundStyle(Wrist.quiet).lineLimit(1).minimumScaleFactor(0.5)
+                // Large text takes the side to a line of its own.
+                ViewThatFits(in: .horizontal) {
+                    Text(label).padding(.horizontal, -4 * Wrist.unit)
+                    Text(label.replacing("/", with: "\n/"))
+                }
+                .wrist(13)
+                .lineSpacing(-2)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Wrist.quiet)
             }
             .frame(maxWidth: .infinity, minHeight: 44 * Wrist.unit)
             .contentShape(Rectangle())

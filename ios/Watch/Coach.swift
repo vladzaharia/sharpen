@@ -8,7 +8,7 @@ import WatchKit
 final class Coach: NSObject, ObservableObject, WCSessionDelegate {
     private let file = TrainingFile("training-watch.json")
     @Published private(set) var state: WristSession
-    @Published var problem: String?
+    @Published var problem: WristProblem?
     private var feedback: Task<Void, Never>?
     private var reminder: Task<Void, Never>?
     private var expiry: Task<Void, Never>?
@@ -55,7 +55,7 @@ final class Coach: NSObject, ObservableObject, WCSessionDelegate {
             hapticAtEnd()
             publish()
         } catch {
-            problem = "Unlock your watch and try again."
+            problem = .locked
         }
     }
 
@@ -67,7 +67,7 @@ final class Coach: NSObject, ObservableObject, WCSessionDelegate {
                 let prior = try? JSONDecoder().decode(WristReport.self, from: sent), prior == report { return }
             try WCSession.default.updateApplicationContext(["training": try JSONEncoder().encode(report)])
         } catch {
-            problem = "Open the app on iPhone to sync."
+            problem = .unsent
         }
     }
 
@@ -84,7 +84,7 @@ final class Coach: NSObject, ObservableObject, WCSessionDelegate {
             if finished { WKInterfaceDevice.current().play(.success) }
             publish()
         } catch {
-            problem = "Couldn’t save. Try again."
+            problem = .unsaved
         }
     }
 
@@ -119,7 +119,7 @@ final class Coach: NSObject, ObservableObject, WCSessionDelegate {
         } else {
             let center = UNUserNotificationCenter.current()
             guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else {
-                problem = "Allow notifications to get timer alerts."
+                problem = .silent
                 return
             }
             alerts = true
