@@ -22,7 +22,13 @@ import {
   suspTeamLead,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { dayAndTime, gameDateTime, weekdayOf } from "../core/game-clock";
+import {
+  dayAndTime,
+  daysAway,
+  gameDateTime,
+  clock as timeOfDay,
+  weekdayOf,
+} from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
 import { candidates, teamChannel } from "../core/slots";
@@ -1138,6 +1144,18 @@ const upcoming = (core: Core, now: number) =>
 
 const clock = (seconds: number) => `<t:${seconds}:R>`;
 
+/** The new time and the old one, the old day only when it was another. */
+function movedLines(game: CardGame, now: number) {
+  const { starts_at, previous_starts_at: was, time_zone: zone } = game;
+  const full = (at: number) => dayAndTime(at, now, zone, "context");
+  if (!was) return [`Now ${full(starts_at)}`];
+  const sameDay = daysAway(was, starts_at, zone) === 0;
+  return [
+    `Now ${full(starts_at)}`,
+    `Was ${sameDay ? timeOfDay(was, zone, "context") : full(was)}`,
+  ];
+}
+
 /**
  * Raises and clears the alerts whose triggers exist: a goalie out, too few In, a moved or
  * cancelled game, a card that cannot post. Each is judged from the stored state, so a repeat
@@ -1211,13 +1229,7 @@ export function detectAlerts(core: Core, now: number) {
         key: String(game.moved_at),
         mention: true,
         title: `${textEmoji("game_moved")} Moved · ${vs}`,
-        lines: [
-          `Now <t:${game.starts_at}:F>`,
-          ...(game.previous_starts_at
-            ? [`Was <t:${game.previous_starts_at}:f>`]
-            : []),
-          ...placeLines(sql, game),
-        ],
+        lines: [...movedLines(game, now), ...placeLines(sql, game)],
       }).id;
     }
     // A move that was superseded, or a game called off, leaves no open Moved alert with a stale time.
@@ -1237,7 +1249,9 @@ export function detectAlerts(core: Core, now: number) {
         kind: "cancelled",
         mention: true,
         title: `${calledOffStatus(game)} · ${vs}`,
-        lines: [`Was <t:${game.starts_at}:f>`],
+        lines: [
+          `Was ${dayAndTime(game.starts_at, now, game.time_zone, "context")}`,
+        ],
       });
     }
     if (live) lineupEligibilityAlerts(core, game, base, now);

@@ -494,6 +494,26 @@ describe("detection", () => {
     ).not.toBeNull();
   });
 
+  it("says a moved game's old time, with its day only when that changed", async () => {
+    await seed();
+    const g = await game(Date.parse("2030-01-02T20:00:00-08:00") / 1000, {
+      moved: nowSeconds() - 60,
+    });
+    vi.setSystemTime(new Date("2030-01-01T12:00:00-08:00"));
+    await inServer((core) => detectAlerts(core, nowSeconds()));
+    expect(text(await alerts())).toContain("Now Wed Jan 2, 8:00 PM");
+    expect(text(await alerts())).toContain("Was 6:00 PM");
+    await inServer((core, sql) => {
+      sql.exec(
+        "UPDATE games SET previous_starts_at = starts_at - 86400, moved_at = ? WHERE id = ?",
+        nowSeconds(),
+        g,
+      );
+      detectAlerts(core, nowSeconds());
+    });
+    expect(text(await alerts())).toContain("Was Tue Jan 1, 8:00 PM");
+  });
+
   it("raises moved and cancelled for a game with a card, and cant-post when the card was refused", async () => {
     await seed();
     const moved = await game(nowSeconds() + 30 * HOUR, {

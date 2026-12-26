@@ -14,7 +14,7 @@ import {
   GAME_DAY,
   REQUEST_OUT_OF_DATE,
 } from "../copy";
-import { clock, dayLabel, gameDateTime, zoneExact } from "../core/game-clock";
+import { clock, dayAndTime, gameDateTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { eventRinkGuide, gameSheet, publicRinkPath } from "../core/rink-guides";
 import { rowsOfFour, ticket } from "../discord/parts";
@@ -126,10 +126,8 @@ function read(context: TeamContext, id = context.target.subject) {
 }
 type View = NonNullable<ReturnType<typeof read>>;
 
-const stamp = (at: number, zone: string, withDay = true) => {
-  const time = `${clock(at, zone, "context")} ${zoneExact(at, zone)}`;
-  return withDay ? `${dayLabel(at, Date.now() / 1000, zone)} · ${time}` : time;
-};
+const when = (at: number, zone: string) =>
+  dayAndTime(at, Date.now() / 1000, zone, "context");
 const gameLine = (game: CardGame) => {
   const status =
     game.status === "cancelled" || game.status === "postponed"
@@ -141,7 +139,7 @@ const gameLine = (game: CardGame) => {
           : "";
   return [
     `${textEmoji("game")} ${gameName(game)}`,
-    stamp(game.starts_at, game.time_zone),
+    when(game.starts_at, game.time_zone),
     status,
   ]
     .filter(Boolean)
@@ -191,12 +189,12 @@ function eventGuide(place: string) {
 }
 const position = (at: number, count: number) =>
   count > 1 ? ` ${at + 1} of ${count}` : "";
-const noteText = (note: GameAnnouncement) =>
+const noteText = (note: GameAnnouncement, zone: string) =>
   [
     escapeText(note.text),
     [
       note.by && escapeMarkdown(note.by),
-      `${note.version > 1 ? "Edited" : "Posted"} <t:${note.updatedAt}:f>`,
+      `${note.version > 1 ? "Edited" : "Posted"} ${when(note.updatedAt, zone)}`,
     ]
       .filter(Boolean)
       .join(" · "),
@@ -208,13 +206,13 @@ function eventText(s: View, event: TeamEvent, at: number) {
     .equals(gameDateTime(event.endsAt, s.zone).toPlainDate());
   const lines = [
     `**Team event${position(at, s.events.length)}** · ${escapeMarkdown(event.title)}`,
-    `${stamp(event.startsAt, s.zone)} to ${stamp(event.endsAt, s.zone, overnight)}`,
+    `${when(event.startsAt, s.zone)} to ${overnight ? when(event.endsAt, s.zone) : clock(event.endsAt, s.zone, "context")}`,
     event.place && escapeMarkdown(event.place),
     event.note && escapeText(event.note),
   ];
   if (event.game && event.game.linkedStartsAt !== event.game.startsAt) {
     lines.push(
-      `${textEmoji("game_moved")} Game moved from ${stamp(event.game.linkedStartsAt, event.game.timeZone)}`,
+      `${textEmoji("game_moved")} Game moved from ${when(event.game.linkedStartsAt, event.game.timeZone)}`,
     );
   }
   if (event.cancelled) lines.push(`${textEmoji("cancel")} ${EVENT_CANCELLED}`);
@@ -257,7 +255,7 @@ function panel(s: View, page: Page = {}) {
   if (!note && !event) text("No announcements or events yet");
   if (note)
     text(
-      `**Announcement${position(a, announcements.length)}**\n${noteText(note)}`,
+      `**Announcement${position(a, announcements.length)}**\n${noteText(note, s.zone)}`,
     );
   if (writer) {
     const edit = (action: string, label: string, selected?: GameAnnouncement) =>
@@ -342,7 +340,7 @@ function confirmRemoval(s: View, note: GameAnnouncement) {
     s.context,
     ticket({
       say: "Remove announcement?",
-      facts: [gameLine(s.game), noteText(note)],
+      facts: [gameLine(s.game), noteText(note, s.zone)],
       above: rowsOfFour([
         row(
           button(s.control(action, noticeRef(s, action, note)), "Remove", 4),
@@ -384,7 +382,7 @@ function otherGames(s: View) {
     .setPlaceholder("Choose a game")
     .addOptions(
       visible.map((other) => ({
-        label: stamp(other.starts_at, other.time_zone),
+        label: when(other.starts_at, other.time_zone),
         description: versus(other).slice(0, 100),
         value: other.id,
       })),

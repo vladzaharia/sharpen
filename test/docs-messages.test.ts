@@ -1,6 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { accessAskTitle, BELOW_MINIMUM } from "../src/copy";
+import { dayAndTime } from "../src/core/game-clock";
 import type { Core, Post } from "../src/core/module";
 import { jerseyEmoji, textEmoji } from "../src/emojis";
 import { HOLLOW_CATALOG, INITIAL_HOLLOWS } from "../src/hollows";
@@ -72,6 +73,8 @@ const inGame = {
 const card = `https://discord.com/channels/${guildId}/${channelId}/${userId}`;
 const wing = { slot: "L1W1", personId: "sam", rankUsed: 1 };
 const moving = { ...game, previous_starts_at: starts - day };
+const when = (seconds: number) =>
+  dayAndTime(seconds, starts, game.time_zone, "context");
 
 // The alert renderer supplies the actions, tone, current game, team and claim
 // status. Like the rest of the Guide, the decision and names are examples.
@@ -112,11 +115,11 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
     },
     moved: {
       title: `${textEmoji("game_moved")} Moved · ${vs}`,
-      lines: [`Now <t:${starts}:F>`, `Was <t:${starts - day}:f>`, place],
+      lines: [`Now ${when(starts)}`, `Was ${when(starts - day)}`, place],
     },
     cancelled: {
       title: `${calledOffStatus({ ...game, status: "cancelled" })} · ${vs}`,
-      lines: [`Was <t:${starts}:f>`],
+      lines: [`Was ${when(starts)}`],
     },
     "cant-post": {
       title: `Could not post · ${vs}`,
@@ -135,7 +138,7 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
     eligibility: {
       title: "Played while suspended · Mendoza",
       lines: [
-        `${textEmoji("susp_active")} Mendoza played · ${vs} · <t:${starts}:f>`,
+        `${textEmoji("susp_active")} Mendoza played · ${vs} · ${when(starts)}`,
       ],
     },
     "roster-size": {
