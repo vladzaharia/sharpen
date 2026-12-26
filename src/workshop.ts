@@ -5837,6 +5837,10 @@ export class Workshop extends DurableObject<Env> {
     note: unknown,
   ) {
     this.openSession(config);
+    if (isKeptAway(this.ctx.storage.sql, userId))
+      throw new InputError(
+        "They were removed. They can come back with /sharpen.",
+      );
     this.profiles.read(userId);
     if (!HOLLOW_CATALOG.some((entry) => entry.id === hollow))
       throw new InputError("Choose a hollow.");
