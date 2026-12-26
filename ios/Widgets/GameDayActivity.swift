@@ -197,6 +197,9 @@ extension ActivityViewContext where Attributes == GameActivity {
             case .team: [trip.spokenSchedule, moment.heading, moment.headline.spoken]
             case .oldRoll, .stale: [moment.heading, moment.headline.spoken]
             }
+        if let rink = moment.newRink, let old = moment.spokenFacts.first, old.hasPrefix("was ") {
+            return ([moment.lede, "\(rink), \(old)"] + moment.spokenFacts.dropFirst() + lead).joined(separator: ". ")
+        }
         return (lead + moment.spokenFacts).joined(separator: ". ")
     }
 }

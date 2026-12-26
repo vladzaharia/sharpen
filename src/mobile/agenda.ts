@@ -67,6 +67,8 @@ export type ActivityGame = {
 };
 
 export type ActivityFacts = {
+  /** Added to the push alone, once the rink differs from the start. */
+  rink?: string;
   opponent?: string;
   jersey?: string;
   room?: string;

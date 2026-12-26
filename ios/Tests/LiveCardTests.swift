@@ -82,6 +82,41 @@ final class LiveCardTests: XCTestCase {
         try picture(moment, name: "rink-dark")
     }
 
+    func testAMovedRinkIsTheLargeWordWithTheOldOneStruck() throws {
+        var state = night(at: time(20, 20))
+        state.rinkChanged = true
+        state.facts?.newRink = "Rink 1"
+        let moment = LiveMoment(state: state, day: try XCTUnwrap(state.gameDay))
+        XCTAssertEqual(moment.lede, "Rink changed")
+        XCTAssertEqual(moment.headline.spoken, "Rink 1")
+        XCTAssertEqual(moment.facts.map(\.spoken), ["was Rink 2", "Locker room 3"])
+        XCTAssertEqual(moment.next.map(\.label), ["Leave", "Arrive"])
+        XCTAssertEqual(moment.signs, [.rink, .game])
+        let hidden = moment.redacted(.privacy)
+        XCTAssertEqual(hidden.headline.spoken, "Leave 8:30")
+        XCTAssertEqual(hidden.spokenFacts, [])
+        try picture(moment, name: "moved-light", scheme: .light)
+        try picture(moment, name: "moved-dark")
+        try picture(moment, name: "moved-hidden", redaction: .privacy)
+        try small(moment, name: "moved")
+        state.facts?.newRink = "Sno-King Snoqualmie, Rink B"
+        let far = LiveMoment(state: state, day: try XCTUnwrap(state.gameDay))
+        XCTAssertEqual(far.facts.first, .formerRink("Iceplex Rink 2"))
+        try picture(far, name: "moved-far-dark")
+        try picture(far, name: "moved-far-text", type: .accessibility3)
+        try small(far, name: "moved-far")
+
+        let captain = try captain(at: time(21, 5), roll: roll(arrived: 9, here: 1), changed: true)
+        var told = captain.state
+        told.facts = .init(rink: "Iceplex Rink 2", newRink: "Rink 1")
+        let team = LiveMoment(state: told, team: try XCTUnwrap(told.teamDay))
+        XCTAssertEqual(team.headline.spoken, "Rink 1")
+        XCTAssertEqual(team.facts.map(\.spoken), ["was Rink 2", "9 of 11 here", "Goalie here"])
+        XCTAssertEqual(team.redacted(.privacy).spokenFacts, [])
+        try picture(team, name: "captain-moved-light", scheme: .light)
+        try picture(team, name: "captain-moved-dark")
+    }
+
     func testTheRoomIsTheLargeWordAndTheDrawnButtonsFollow() throws {
         let room = try moment(at: time(21, 5))
         XCTAssertEqual(room.headline.spoken, "Room 3")
@@ -267,6 +302,17 @@ final class LiveCardTests: XCTestCase {
         XCTAssertNil(pushed?.opponent)
         XCTAssertNil(pushed?.beer)
         XCTAssertEqual(pushed?.rink, "Iceplex Rink 2")
+        // A new rink never writes over where the night began.
+        let moved = try JSONDecoder().decode(
+            GameActivity.ContentState.self,
+            from: Data(
+                """
+                {"change":{"checked":\(Int(original.checked.timeIntervalSince1970)),\
+                "start":\(Int(original.start.timeIntervalSince1970)),"end":\(Int(original.end.timeIntervalSince1970)),\
+                "zone":"\(Self.zone)","practice":false,"final":false,"rinkChanged":true,"facts":{"rink":"Rink 1"}}}
+                """.utf8))
+        XCTAssertEqual(attributes.resolve(moved).facts?.rink, "Iceplex Rink 2")
+        XCTAssertEqual(attributes.resolve(moved).facts?.newRink, "Rink 1")
         XCTAssertEqual(pushed?.skates, 5)
         // A room known by name isn't pushed, and stays.
         var named = original

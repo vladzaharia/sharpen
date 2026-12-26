@@ -529,3 +529,34 @@ it("checks game access, limits the lifetime and never sends Rally counts to Stri
     expect(packet(0).event).toBe("end");
     expect(nextActivity(storage)).toBeNull();
   }));
+
+it("names a new rink only when Sharpen knows it, from its own list", () => {
+  const start = "Kraken Community Iceplex, Rink 2";
+  const before = sha256Hex(new TextEncoder().encode(start));
+  const from = "Iceplex, Rink 2";
+  const push = (place: string, facts?: ActivityGame["facts"]) =>
+    activityChange({ ...game(), place, facts }, before, from);
+  expect(push("Iceplex Rink 1").facts).toEqual({ rink: "Rink 1" });
+  expect(push("Sno-King Kirkland, Rink 2").facts).toEqual({
+    rink: "Sno-King Kirkland",
+  });
+  expect(push("Sno-King Snoqualmie, Rink B", { beer: true }).facts).toEqual({
+    beer: true,
+    rink: "Sno-King Snoqualmie, Rink B",
+  });
+  // Not one character of the game's own text goes out, however it is put.
+  expect(push("kraken iceplex RINK 1 (ask for Sam, door 4411)").facts).toEqual({
+    rink: "Rink 1",
+  });
+  expect(
+    push("Olympicview Arena, 22202 70th Ave W, Mountlake Terrace").facts,
+  ).toEqual({ rink: "Olympicview" });
+  // A place we don't know stays on the server, and the card only says it moved.
+  const typed = push("42 Elm Street, Seattle, WA 98101");
+  expect(typed.rinkChanged).toBe(true);
+  expect(typed).not.toHaveProperty("facts");
+  expect(JSON.stringify(typed)).not.toContain("Elm");
+  // The same rink written another way, and no change, name nothing.
+  expect(push("KCI Rink 2")).not.toHaveProperty("facts");
+  expect(push(start)).not.toHaveProperty("facts");
+});

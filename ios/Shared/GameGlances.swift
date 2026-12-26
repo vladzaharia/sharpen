@@ -63,7 +63,10 @@ extension PhoneSchedule {
             state?.facts = facts(plan)
             return state
         #else
-            return plan.follow(checked: at, now: now, expires: expires)
+            var state = plan.follow(checked: at, now: now, expires: expires)
+            // A Captain's card keeps only where the night began, to strike it if the rink moves.
+            state?.facts = .init(rink: String(plan.place.prefix(64)))
+            return state
         #endif
     }
 

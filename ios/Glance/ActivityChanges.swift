@@ -61,6 +61,8 @@ extension GameActivity {
             }
             // Only the presence of a published lineup reaches the Lock Screen.
             trip.rinkChanged = change.rinkChanged
+            trip.facts = original.facts
+            if change.rinkChanged { trip.facts?.newRink = change.facts?.rink }
             return trip
         }
         // The club's facts are the whole truth when it sends them. The rink, the
@@ -77,8 +79,8 @@ extension GameActivity {
             facts?.result = pushed.result
         }
         if change.rinkChanged {
-            facts?.rink = nil
             if change.facts == nil { facts?.room = nil }
+            facts?.newRink = change.facts?.rink
         }
         trip.facts = facts
         // A drive to a different rink requires a new estimate from the player.

@@ -42,14 +42,29 @@ struct LiveMoment {
 
     private var changed: Bool { state.rinkChanged == true }
 
+    /// Where the game moved to, when the club knows the rink. A locked phone keeps it.
+    var newRink: String? { changed && !hidden ? state.facts?.newRink : nil }
+
+    /// The rink the night began at, said as shortly as the new one.
+    private var formerRink: LiveFact? {
+        guard let new = newRink, let old = state.facts?.rink, !old.isEmpty else { return nil }
+        let sheet = /(?:Rink [0-9A-D]|Large Ice|Small Ice)/
+        if new.wholeMatch(of: sheet) != nil, let match = old.firstMatch(of: sheet) {
+            return .formerRink(String(match.0))
+        }
+        return .formerRink(LiveFact.short(old))
+    }
+
     /// The card's large word. A locked phone never gets a count in it.
     var headline: Phrase {
         switch source {
         case .night(let day):
+            if let newRink { return Phrase(newRink) }
             if let room { return Phrase("Room \(room)") }
             // "Rink changed" takes the lede's place, so the word carries what the time is.
             return changed ? Phrase("\(Self.lede(day, state)) \(clock(day.next.time))") : word
         case .team(let team):
+            if let newRink, team.phase != .after { return Phrase(newRink) }
             return Phrase(hidden ? Self.name(team.phase) : captainWord(team))
         case .oldRoll(let roll):
             return Phrase(hidden ? "Roll call" : "\(roll.arrived) of \(roll.expected)")
@@ -163,12 +178,19 @@ struct LiveMoment {
 
     private func captainFacts(_ team: TeamDay) -> [LiveFact] {
         let stamp: LiveFact? = team.stamp == nil ? nil : .asOf(state.time(state.checked))
-        guard let roll = team.counts else { return [stamp].compactMap { $0 } }
+        let former = team.phase == .after ? nil : formerRink
+        guard let roll = team.counts else { return [former, stamp].compactMap { $0 } }
         let coverage = roll.coverage(practice: state.practice, atRink: team.phase == .roll)
-        let goalie: LiveFact? =
+        var goalie: LiveFact? =
             coverage.isEmpty || roll.goalies == 0
             ? nil : .goalie(coverage == "1 goalie here" ? "Goalie here" : coverage)
         let expected = LiveFact.expected(roll.expected)
+        if newRink != nil && team.phase != .after {
+            // The rink is the large word, so the counts all move to the facts.
+            goalie = short(team).map(LiveFact.goalie) ?? goalie
+            let count: LiveFact = team.phase == .roll ? .arrivals(roll.arrived, roll.expected) : expected
+            return Array([formerRink, count, goalie, stamp].compactMap { $0 }.prefix(3))
+        }
         if short(team) != nil {
             // The large word names the shortage, so the facts say who is coming.
             let coming: LiveFact =
@@ -186,6 +208,7 @@ struct LiveMoment {
         let jersey = HockeyJersey(known?.jersey).map { LiveFact.jersey($0.label) }
         let beer = known?.beer == true ? LiveFact.beer : nil
         let drive = state.driveMinutes.map(LiveFact.drive)
+        if newRink != nil { return [formerRink, known?.room.map(LiveFact.room)] }
         // A moved game leads with where to be once there.
         let moved = changed ? known?.room.map(LiveFact.room) : nil
         return switch target {
@@ -261,6 +284,14 @@ struct LiveMoment {
             }
             .prefix(2).map { $0 }
         case .night(let day):
+            // The new rink took the large word, so the time it stood for leads the foot.
+            if newRink != nil {
+                let times = [day.next] + GameDay.remaining(state, at: day.counter.lowerBound)
+                    .filter { $0.target != day.next.target && $0.time >= day.next.time }.prefix(1)
+                return times.map {
+                    (Self.name($0.target, practice: state.practice), Phrase(state, $0.time, period: false))
+                }
+            }
             // Home has no later time of its own, so it names the next game's day.
             if day.next.target == .home, let opponent = state.facts?.nextOpponent, let date = state.facts?.next {
                 var style = Date.FormatStyle.dateTime.weekday(.abbreviated).day()
@@ -313,7 +344,7 @@ struct LiveMoment {
     }
 
     /// The facts read out with the card.
-    var spokenFacts: [String] { hidden ? [] : facts.map(\.text) }
+    var spokenFacts: [String] { hidden ? [] : facts.map(\.spoken) }
 }
 
 enum LiveFact: Equatable {
@@ -324,6 +355,7 @@ enum LiveFact: Equatable {
     case unchecked
     case opponent(String)
     case rink(String)
+    case formerRink(String)
     case jersey(String)
     case room(String)
     case beer
@@ -332,6 +364,10 @@ enum LiveFact: Equatable {
     case result(String)
     case skates(Int)
 
+    var spoken: String {
+        if case .formerRink(let name) = self { "was \(name)" } else { text }
+    }
+
     var text: String {
         switch self {
         case .expected(let count): "\(count) expected"
@@ -339,7 +375,7 @@ enum LiveFact: Equatable {
         case .goalie(let text): text
         case .asOf(let time): "As of \(time)"
         case .unchecked: "Not checked since"
-        case .opponent(let text), .rink(let text), .jersey(let text), .room(let text), .result(let text): text
+        case .opponent(let text), .rink(let text), .formerRink(let text), .jersey(let text), .room(let text), .result(let text): text
         case .beer: "Beer is on you"
         case .warmup(let minutes): "\(minutes) min warmup"
         case .drive(let minutes): "\(minutes) min drive"
@@ -350,7 +386,7 @@ enum LiveFact: Equatable {
     /// The few letters a small face has room for.
     var brief: String {
         switch self {
-        case .rink(let name): name.split(separator: ",").last.map { $0.trimmingCharacters(in: .whitespaces) } ?? name
+        case .rink(let name), .formerRink(let name): name.split(separator: ",").last.map { $0.trimmingCharacters(in: .whitespaces) } ?? name
         case .room(let name): name.replacingOccurrences(of: "Locker room", with: "Room")
         case .jersey(let name): name.replacingOccurrences(of: " jersey", with: "")
         case .drive(let minutes): "\(minutes) min"
@@ -376,7 +412,7 @@ private struct LiveFactIcon: View {
     var body: some View {
         Group {
             switch fact {
-            case .rink: SignView(sign: .place, side: 17)
+            case .rink, .formerRink: SignView(sign: .place, side: 17)
             case .expected, .arrivals: picture("person.2")
             case .goalie:
                 GoalieMask().stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
@@ -530,6 +566,7 @@ struct LiveCard: View {
                 HStack(spacing: 7) {
                     LiveFactIcon(fact: fact).frame(width: 20)
                     Text(fact.text).font(scale.body(15))
+                        .strikethrough(fact.spoken != fact.text)
                         .truncationMode(.middle).minimumScaleFactor(0.85)
                 }
             }
@@ -558,7 +595,7 @@ struct LiveCard: View {
                 VStack(alignment: .leading, spacing: 9) {
                     Lettering(shown.heading, size: 17 * scale.text, weight: 800, width: 82).unredacted()
                     // A word is wider than a clock, so it stands a little smaller.
-                    Lettering(shown.headline, size: headlineSize).unredacted()
+                    LiveWord(moment: shown, size: headlineSize)
                 }
                 .padding(.leading, Self.inset)
                 // A letter that hangs below the line stays clear of trouble's edge.
@@ -657,12 +694,12 @@ struct LiveSmall: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Lettering(shown.heading, size: 15, weight: 800, width: 82).unredacted()
-            Lettering(shown.headline, size: 40).unredacted()
+            LiveWord(moment: shown, size: 40)
             if let fact = shown.one {
                 HStack(spacing: 5) {
                     Spacer(minLength: 0)
                     LiveFactIcon(fact: fact)
-                    Text(fact.brief).font(.system(size: 15, weight: .semibold))
+                    Text(fact.brief).strikethrough(fact.spoken != fact.text).font(.system(size: 15, weight: .semibold))
                 }
                 .privacySensitive()
             }
@@ -678,6 +715,23 @@ struct LiveSmall: View {
     }
 }
 
+/// The large word. A new rink in another building stands on two lines, so neither name is cut.
+private struct LiveWord: View {
+    let moment: LiveMoment
+    let size: CGFloat
+
+    var body: some View {
+        if let rink = moment.newRink, moment.headline.spoken == rink, let comma = rink.range(of: ", ") {
+            VStack(alignment: .leading, spacing: 6) {
+                Lettering(String(rink[..<comma.lowerBound]), size: size * 0.45).unredacted()
+                Lettering(String(rink[comma.upperBound...]), size: size * 0.75).unredacted()
+            }
+        } else {
+            Lettering(moment.headline, size: size).unredacted()
+        }
+    }
+}
+
 /// The head of the open Island: the lede over the word.
 struct LiveHead: View {
     let moment: LiveMoment
@@ -689,7 +743,7 @@ struct LiveHead: View {
                 .frame(width: 30, height: 30).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(moment.redacted(redaction).heading).font(.caption.weight(.semibold)).opacity(0.85)
-                Lettering(moment.redacted(redaction).headline, size: 28).unredacted()
+                LiveWord(moment: moment.redacted(redaction), size: 28)
             }
         }
         .lineLimit(1).minimumScaleFactor(0.7)

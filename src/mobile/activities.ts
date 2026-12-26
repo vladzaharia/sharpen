@@ -1,4 +1,6 @@
 import { base64url } from "../bytes";
+import { rinkGuideFor } from "../core/rink-guides";
+import { movedRink, placeWords } from "../core/rink-words";
 import type { Env } from "../env";
 import type { Actor } from "../settings";
 import { sha256Hex } from "../sha256";
@@ -77,6 +79,8 @@ type Registration = {
   address: string;
   version: string;
   venue: string;
+  /** The rink at the start, from our own list. */
+  from?: string;
   next: number;
   verify: number;
   expires: number;
@@ -189,24 +193,32 @@ async function openAddress(secret: string, key: string, sealed: string) {
 }
 
 // No app route, person's name, address, membership or team ID in the push. A
-// player's facts carry the other team's name, their jersey color and numbered
+// new rink is named only when Sharpen knows it, from its own list. A player's
+// facts carry the other team's name, their jersey color and numbered
 // locker room, whether the beer is on them and the result.
-export function activityChange(game: ActivityGame, venue: string) {
+export function activityChange(
+  game: ActivityGame,
+  venue: string,
+  from?: string,
+) {
   const { start, end, zone, practice, final, dressMinutes, roll, teamTask } =
     game;
-  // An older app ignores `facts`. When it is here it is the whole truth.
+  const rinkChanged = sha256Hex(encoder.encode(game.place)) !== venue;
+  const rink = rinkChanged ? movedRink(game.place, from) : undefined;
+  const facts = rink ? { ...game.facts, rink } : game.facts;
+  // An older app ignores `facts`. A player's are the whole truth when here.
   return {
     start,
     end,
     zone,
     practice,
     final,
-    rinkChanged: sha256Hex(encoder.encode(game.place)) !== venue,
+    rinkChanged,
     ...(dressMinutes !== undefined && { dressMinutes }),
     ...(roll?.active && !final && !teamTask && { roll }),
     ...(teamTask && { teamTask }),
     ...(!final && game.hasLineup && { hasLineup: true }),
-    ...(game.facts && { facts: game.facts }),
+    ...(facts && { facts }),
   };
 }
 function deadline(
@@ -312,7 +324,14 @@ export async function setActivity(
   )
     return false;
   const expires = Math.min(now + bound, Math.floor(expiresAt / 1000));
-  const change = activityChange(input, command.venue);
+  // The rink the phone started with, in words, while the server can still see it.
+  const from =
+    sha256Hex(encoder.encode(input.place)) === command.venue
+      ? rinkGuideFor(input.place) && placeWords(input.place)
+      : previous?.venue === command.venue
+        ? previous.from
+        : undefined;
+  const change = activityChange(input, command.venue, from);
   const basis = {
     expires,
     until: command.until,
@@ -332,6 +351,7 @@ export async function setActivity(
     ...basis,
     deadline: end,
     venue: command.venue,
+    ...(from && { from }),
     revision: revision(storage, game, app),
     // A card can change between the phone's last read and APNs assigning
     // its token. Matching start/end times don't confirm the score or counts.
@@ -391,6 +411,7 @@ export async function deliverActivities(
               ? { ...game, roll: undefined }
               : game,
             item.venue,
+            item.from,
           );
           end = deadline(item, game, change.rinkChanged);
         }

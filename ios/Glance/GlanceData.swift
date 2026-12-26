@@ -20,6 +20,8 @@ struct GameActivity: ActivityAttributes, Sendable {
     struct Facts: Codable, Hashable, Sendable {
         var opponent: String?
         var rink: String?
+        /// Filled from a push once the rink has moved; `rink` then stays where the night began.
+        var newRink: String?
         var jersey: String?
         var room: String?
         var beer: Bool?
