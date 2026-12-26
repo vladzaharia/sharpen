@@ -1,17 +1,11 @@
 @layer screens {
-  /* What a person says late, and who sees it. */
+  /* Who sees how late somebody is. It takes the height of the signs it stands in for. */
   .stride-late {
     display: flex;
     align-items: center;
-    gap: 12px;
-  }
-  .stride-late > p {
-    flex: 1;
+    min-height: 52px;
     margin: 0;
     font-size: var(--t-small);
     font-weight: 650;
-  }
-  .stride-late > .button {
-    flex: 0 0 44%;
   }
 }
