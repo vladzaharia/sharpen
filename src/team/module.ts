@@ -70,6 +70,7 @@ import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { scheduleWakes, syncScheduleAlerts } from "./schedule-alerts";
 import { countEvenings, eveningWake } from "./season-goal-evenings";
 import { keepReachedGames } from "./season-goals-store";
+import { seasonNewsPrefix, sweepSeasonNews } from "./season-news";
 import { captainEdit, captainReady, captainSent } from "./sub-captain";
 import { askEdit, askEditReady } from "./sub-messages";
 import {
@@ -79,6 +80,7 @@ import {
   finalReady,
   finalSent,
 } from "./ticket/captain";
+import { sweepWants, wantsPrefix, wantsReady, wantsWake } from "./wants";
 import "./merge-owners";
 import { matchTick } from "./players-discord";
 import { gameCard, gameWeek, nextPlanning, planGamePosts } from "./posts";
@@ -174,6 +176,7 @@ export const teamModule: Module = {
       },
       () => questionWake(core.storage.sql),
       () => handoverWake(core),
+      () => wantsWake(core, Math.floor(Date.now() / 1000)),
     ]) {
       try {
         times.push(...source());
@@ -194,6 +197,7 @@ export const teamModule: Module = {
     // Before planning: an archived season plans nothing, a started one plans its cards.
     await runModuleStep(core.storage, "team", "tick:season", async () => {
       seasonTick(core, Math.floor(Date.now() / 1000));
+      sweepSeasonNews(core, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:rules", async () => {
       seedRules(core.storage);
@@ -268,6 +272,7 @@ export const teamModule: Module = {
     );
     await runModuleStep(core.storage, "team", "tick:captain-day", async () => {
       sweepCaptainDay(core, Math.floor(Date.now() / 1000));
+      sweepWants(core, Math.floor(Date.now() / 1000));
       planBench(core, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:offer-edits", () =>
@@ -287,25 +292,29 @@ export const teamModule: Module = {
     });
   },
   noticeReady: (core, noticeId) =>
-    noticeId.startsWith(handoverPrefix)
-      ? handoverReady(core, noticeId)
-      : noticeId.startsWith(captainDayPrefix)
-        ? captainDayReady(core, noticeId)
-        : noticeId.startsWith("final:")
-          ? finalReady(core, noticeId)
-          : noticeId.startsWith("clip:")
-            ? clipNoticeReady(core.storage.sql, noticeId)
-            : noticeId.startsWith("ca:")
-              ? alertNoticeReady(core, noticeId)
-              : noticeId.startsWith("sub:")
-                ? subNoticeReady(core, noticeId)
-                : noticeId.startsWith(askEditPrefix)
-                  ? askEditReady(core, noticeId)
-                  : noticeId.startsWith(captainPrefix)
-                    ? captainReady(core, noticeId)
-                    : isDisciplineNotice(noticeId)
-                      ? disciplineNoticeReady(core, noticeId)
-                      : noticeReady(core, noticeId),
+    noticeId.startsWith(seasonNewsPrefix)
+      ? "send"
+      : noticeId.startsWith(wantsPrefix)
+        ? wantsReady(core, noticeId)
+        : noticeId.startsWith(handoverPrefix)
+          ? handoverReady(core, noticeId)
+          : noticeId.startsWith(captainDayPrefix)
+            ? captainDayReady(core, noticeId)
+            : noticeId.startsWith("final:")
+              ? finalReady(core, noticeId)
+              : noticeId.startsWith("clip:")
+                ? clipNoticeReady(core.storage.sql, noticeId)
+                : noticeId.startsWith("ca:")
+                  ? alertNoticeReady(core, noticeId)
+                  : noticeId.startsWith("sub:")
+                    ? subNoticeReady(core, noticeId)
+                    : noticeId.startsWith(askEditPrefix)
+                      ? askEditReady(core, noticeId)
+                      : noticeId.startsWith(captainPrefix)
+                        ? captainReady(core, noticeId)
+                        : isDisciplineNotice(noticeId)
+                          ? disciplineNoticeReady(core, noticeId)
+                          : noticeReady(core, noticeId),
   noticeDone: (core, noticeId) => {
     movedManyDone(core, noticeId);
     answeredForDone(core, noticeId);

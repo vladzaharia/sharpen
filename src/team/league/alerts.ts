@@ -2,11 +2,18 @@ import {
   CAL_UNREADABLE,
   GAME_DAY,
   LEAGUE_UNREADABLE,
-  SYNC_NOW,
   SYNC_STOPPED,
 } from "../../copy";
+import {
+  clock,
+  gameDateTime,
+  shortDay,
+  weekdayOf,
+} from "../../core/game-clock";
 import type { Core, Post, PostKind } from "../../core/module";
+import { gameRinkPath } from "../../core/rink-guides";
 import { resolveChannel } from "../../core/slots";
+import { alert, name, press, sentence } from "../../discord/parts";
 import { richMessage, webUrl } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import { escapeMarkdown } from "../../markdown";
@@ -16,12 +23,14 @@ import { seasonAlertMessage, seasonAlertPhase } from "../season";
 import { quietAdjust } from "../timing";
 import { activeLinks } from "./active";
 import type { FeedStatus } from "./feed";
-import { dashboardLink, leagueFeatures } from "./offer";
+import { dashboardLink, teamOffers } from "./offer";
 import { LINK_FAILURE_FINAL, type LinkFailure } from "./provider";
 import { sourceOf } from "./sources";
 
 const KIND = "league-alert";
 const WEEK = 7 * 24 * 60 * 60 * 1000;
+/** A source is silent after a day without an answer. */
+const SILENT = 24 * 60 * 60;
 const OPEN_KEY = "league-alerts-open";
 const RED = 0xd9534f;
 
@@ -88,20 +97,22 @@ export function raiseSyncFailed(
   now: number,
 ) {
   if (!teamId) return;
-  // The first failed page of a team: an alert left from an earlier failure is over.
-  const failed = core.storage.sql
-    .exec<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM league_jobs WHERE team_id = ? AND state = 'failed' AND kind NOT IN ('logo', 'preview', 'season-probe')",
-      teamId,
-    )
-    .one().n;
-  if (failed <= 1)
-    core.storage.sql.exec(
-      "UPDATE posts SET active = 0 WHERE kind = ? AND subject = ?",
-      KIND,
-      `failed:${teamId}`,
-    );
-  createAlert(core, `league:failed:${teamId}:${now}`, `failed:${teamId}`, now);
+  // An alert from a silence the source has since ended is over.
+  core.storage.sql.exec(
+    `UPDATE posts SET active = 0 WHERE kind = ?1 AND subject = ?2 AND EXISTS (SELECT 1 FROM league_sync_log
+       WHERE team_id = ?3 AND outcome = 'applied' AND at >= CAST(substr(posts.id, length(?4) + 1) AS INTEGER))`,
+    KIND,
+    `failed:${teamId}`,
+    teamId,
+    `league:failed:${teamId}:`,
+  );
+  // A calendar that needs a new link is told at once; silence after a day.
+  createAlert(
+    core,
+    `league:failed:${teamId}:${now}`,
+    `failed:${teamId}`,
+    calendarFailure(core, teamId) ? now : now + SILENT,
+  );
 }
 
 /** Raises an alert when fetching newly stops and clears the memory when it resumes, so a stop is told once. */
@@ -220,7 +231,90 @@ function calendarFailure(core: Core, teamId: string): LinkFailure | null {
   return failure && LINK_FAILURE_FINAL.includes(failure) ? failure : null;
 }
 
-function failedMessage(core: Core, teamId: string): Message | null {
+/** Since when the source has not answered this team, and whether anything did after. */
+function silentSince(core: Core, teamId: string, raised: number) {
+  return (
+    core.storage.sql
+      .exec<{ at: number | null }>(
+        `SELECT MIN(at) AS at FROM league_sync_log WHERE team_id = ?1 AND outcome = 'failed' AND kind NOT IN ('logo', 'preview', 'season-probe')
+           AND at > COALESCE((SELECT MAX(at) FROM league_sync_log WHERE team_id = ?1 AND outcome = 'applied' AND kind NOT IN ('logo', 'preview', 'season-probe') AND at < ?2), 0)`,
+        teamId,
+        raised,
+      )
+      .one().at ?? raised
+  );
+}
+
+/** "Harbor League has not answered since Tue 6:00 AM", edited in place once it answers. */
+function silentMessage(core: Core, team: string, teamId: string, post: Post) {
+  const sql = core.storage.sql;
+  const raised = Number(post.id.split(":")[3]);
+  const since = silentSince(core, teamId, raised);
+  const zone =
+    core.storage.kv.get<Settings>("settings")?.timeZone ?? DEFAULT_TIMEZONE;
+  const source = teamOffers(core, teamId).get(teamId)?.name ?? "The league";
+  // With one team there is nobody to tell it from.
+  const many =
+    sql
+      .exec<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM teams WHERE archived_at IS NULL",
+      )
+      .one().n > 1;
+  const titled = (words: string) => (many ? `${name(team)}: ${words}` : words);
+  if (stillFailed(core, teamId))
+    return alert({
+      say: titled(
+        `${source} has not answered since ${weekdayOf(gameDateTime(since, zone))} ${clock(since, zone)}`,
+      ),
+      facts: [
+        [
+          "sync_failed",
+          `From ${weekdayOf(gameDateTime(since, zone))}`,
+          "standings and next week's times",
+        ],
+        ["answer_in", "Not touched", "answers, lines and subs"],
+      ],
+      buttons: [press("dashboard", dashboardLink(core, teamId).url)],
+    });
+  // Back before anybody was told: there is nothing to take back.
+  if (!post.message_id) return null;
+  const moved = sql
+    .exec<{ id: string; starts_at: number }>(
+      "SELECT id, starts_at FROM games WHERE team_id = ? AND moved_at >= ? AND archived_at IS NULL AND status = 'scheduled' ORDER BY starts_at",
+      teamId,
+      since,
+    )
+    .toArray();
+  const [game] = moved;
+  const day = game && shortDay(game.starts_at, zone);
+  return sentence({
+    mark: "complete",
+    say: titled(
+      `${source} is back${
+        game && moved.length === 1
+          ? `. ${day} now starts at ${clock(game.starts_at, zone)}`
+          : game
+            ? `. ${moved.length} games have a new time`
+            : ""
+      }`,
+    ),
+    note:
+      moved.length === 1
+        ? "Nothing else changed while it was away"
+        : game
+          ? undefined
+          : "Nothing changed while it was away",
+    buttons: [
+      game
+        ? press("open", webUrl(gameRinkPath(game.id)), {
+            label: `Open ${day}`,
+          })
+        : press("dashboard", dashboardLink(core, teamId).url),
+    ],
+  });
+}
+
+function failedMessage(core: Core, teamId: string, post: Post): Message | null {
   const sql = core.storage.sql;
   const team = sql
     .exec<TeamRow>(
@@ -235,15 +329,8 @@ function failedMessage(core: Core, teamId: string): Message | null {
       [SYNC_STOPPED],
       [{ type: 1, components: [gameDay()] }],
     );
-  const failed = sql
-    .exec<{ at: number }>(
-      "SELECT MAX(at) AS at FROM league_sync_log WHERE team_id = ? AND outcome = 'failed' AND kind NOT IN ('logo', 'preview', 'season-probe')",
-      teamId,
-    )
-    .one().at;
-  const still = stillFailed(core, teamId);
   // A calendar that has to be replaced: Captains cannot cure it, so the control leads to the dashboard.
-  if (still && calendarFailure(core, teamId))
+  if (stillFailed(core, teamId) && calendarFailure(core, teamId))
     return richMessage(
       `${textEmoji("sync_failed")} ${escapeMarkdown(team.name)} sync failed`,
       [CAL_UNREADABLE],
@@ -251,39 +338,7 @@ function failedMessage(core: Core, teamId: string): Message | null {
       [],
       RED,
     );
-  const title = still
-    ? `${textEmoji("sync_failed")} ${escapeMarkdown(team.name)} sync failed`
-    : escapeMarkdown(team.name);
-  if (!still)
-    return richMessage(
-      title,
-      [`${textEmoji("sync")} League sync is back`],
-      [{ type: 1, components: [gameDay()] }],
-    );
-  return richMessage(
-    title,
-    [failed ? `League sync failed <t:${failed}:R>` : "League sync failed"],
-    [
-      {
-        type: 1,
-        components: [
-          ...(leagueFeatures(core, teamId).sync
-            ? [
-                {
-                  type: 2 as const,
-                  style: 2 as const,
-                  label: SYNC_NOW,
-                  custom_id: `tm:alert:${teamId}:sync`,
-                },
-              ]
-            : []),
-          gameDay(),
-        ],
-      },
-    ],
-    [],
-    RED,
-  );
+  return silentMessage(core, team.name, teamId, post);
 }
 
 function stoppedMessage(core: Core, post: Post): Message {
@@ -315,7 +370,7 @@ export const leagueAlert: PostKind = {
   render(core, post) {
     const subject = subjectOf(core, post);
     if (subject.startsWith("failed:"))
-      return failedMessage(core, subject.slice(7));
+      return failedMessage(core, subject.slice(7), post);
     if (subject.startsWith("season:")) return seasonAlertMessage(core, subject);
     return stoppedMessage(core, post);
   },

@@ -110,6 +110,7 @@ import {
 import { DM_CAPTAIN_HANDLERS } from "./sub-captain";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
 import { DM_FINAL_HANDLERS } from "./ticket/captain";
+import { DM_WANTS_HANDLERS } from "./wants";
 import { people } from "./whos-in";
 
 export {
@@ -414,6 +415,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_SUB_HANDLERS,
   ...DM_CAPTAIN_HANDLERS,
   ...HANDOVER_HANDLERS,
+  ...DM_WANTS_HANDLERS,
   "handover-lines": (context) =>
     (SCOPE_HANDLERS.game as TeamHandler)({
       ...context,

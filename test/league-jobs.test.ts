@@ -1517,11 +1517,10 @@ describe("league alerts", () => {
         .exec<Post>("SELECT * FROM posts WHERE kind = 'league-alert'")
         .one();
       const message = JSON.stringify(leagueAlert.render(ctx.core, post));
-      expect(message).toContain(`tm:alert:${ctx.team}:sync`);
-      expect(message).toContain("Ice Owls");
-      expect(message).toContain("League sync failed <t:");
-      expect(message).toContain("Rally");
-      expect(message).not.toContain("Open league");
+      expect(message).toContain("has not answered since");
+      expect(message).toContain("Not touched");
+      // Silence is told a day on, never at once.
+      expect(post.publish_at).toBeGreaterThan(Date.now() + 23 * 3600_000);
       expect(leagueAlert.phase(ctx.core, post)).toBe("failed");
       // Sync now revives the page: the same message turns into a recovery, never a second post.
       syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, NOW + DAY);
@@ -1533,6 +1532,13 @@ describe("league alerts", () => {
       ctx.answer(retried, exportOf(SEASON_ROWS), NOW + DAY);
       expect(leagueAlert.phase(ctx.core, post)).toBe("recovered");
       expect(alerts(ctx)).toHaveLength(1);
+      // Back before it was ever sent: nothing is said; once sent, it is edited in place.
+      expect(leagueAlert.render(ctx.core, post)).toBeNull();
+      expect(
+        JSON.stringify(
+          leagueAlert.render(ctx.core, { ...post, message_id: "m1" }),
+        ),
+      ).toContain("is back");
     });
   });
 
@@ -1552,12 +1558,12 @@ describe("league alerts", () => {
         );
       sealedWith("unreachable");
       expect(JSON.stringify(leagueAlert.render(ctx.core, post()))).toContain(
-        "League sync failed <t:",
+        "has not answered since",
       );
       sealedWith("robots");
       const message = JSON.stringify(leagueAlert.render(ctx.core, post()));
       expect(message).toContain(CAL_UNREADABLE);
-      expect(message).not.toContain("League sync failed");
+      expect(message).not.toContain("has not answered");
       expect(message).not.toContain("tm:alert");
       expect(alerts(ctx)).toHaveLength(1);
     });
