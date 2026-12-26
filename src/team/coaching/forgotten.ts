@@ -1,6 +1,8 @@
 import { InputError } from "../../errors";
 import { localDate } from "../../local-time";
 import { DEFAULT_TIMEZONE } from "../../zones";
+import { ownColor } from "./record/grant";
+import { closeForgotten } from "./record/numbers";
 import { historyPrefix } from "./replays";
 import { sameSession } from "./scrimmage-conflicts";
 import type { ScrimmageReport } from "./scrimmage-types";
@@ -12,6 +14,9 @@ import {
 } from "./study-motion";
 
 type Sql = Pick<SqlStorage, "exec">;
+/** The stored color of a mark for somebody of the other team. */
+const OTHER_SIDE = -1;
+/** As answered for a film, a color below 0 stands for every color but that one. */
 export type Mark = { number: number; color: number };
 
 /**
@@ -19,7 +24,9 @@ export type Mark = { number: number; color: number };
  * review shows the same people, so they stay as long as the game does. A recording's marks are its day's, under
  * `day-<date>`: a day can be imported again with another recording, and they were there all the same. That can hide
  * somebody else with that number on that day. A review without a game has both, its own id and its day. No person. Color
- * 0 stands for every sweater with that number, and every new mark has it: what was noted and what is read can differ.
+ * 0 stands for every sweater with that number, and every mark of a player of ours has it: what was noted and what is read
+ * can differ. `OTHER_SIDE` marks somebody of the other team (`forgetOtherSide`): no color is stored for them, because the
+ * colors of a game can be corrected afterwards.
  */
 export function initForgotten(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_forgotten (
@@ -117,8 +124,17 @@ export function markNames(
   return [...names];
 }
 
-/** The sweaters nobody may be told from in this film. */
-export function forgottenIn(sql: Sql, team: string, film: string): Mark[] {
+/**
+ * The sweaters nobody may be told from in this film. A mark for the other team covers every color but the one this film
+ * says is ours, and every color while it says none. It only hides: with `lasting`, for what is closed or deleted in
+ * storage, it is not answered, since any color may yet turn out to be ours.
+ */
+export function forgottenIn(
+  sql: Sql,
+  team: string,
+  film: string,
+  lasting = false,
+): Mark[] {
   if (
     !installed(sql) ||
     !sql
@@ -126,7 +142,7 @@ export function forgottenIn(sql: Sql, team: string, film: string): Mark[] {
       .toArray().length
   )
     return [];
-  return sql
+  const marks = sql
     .exec<Mark>(
       `SELECT DISTINCT number,color FROM hone_forgotten
         WHERE team_id=? AND film IN (SELECT value FROM json_each(?)) ORDER BY number,color`,
@@ -134,6 +150,13 @@ export function forgottenIn(sql: Sql, team: string, film: string): Mark[] {
       JSON.stringify(markNames(sql, team, film)),
     )
     .toArray();
+  if (!marks.some((m) => m.color === OTHER_SIDE)) return marks;
+  if (lasting) return marks.filter((m) => m.color !== OTHER_SIDE);
+  const own = ownColor(sql, film.slice("game-".length));
+  return marks.map(({ number, color }) => ({
+    number,
+    color: color === OTHER_SIDE ? (own ? -own : 0) : color,
+  }));
 }
 
 /** Marks a sweater in a film, and in every other film of the same people. */
@@ -170,7 +193,12 @@ export function sweatersOf(sql: Sql, people: string): Sweater[] {
 }
 
 /** The marks of a film, and the sweaters of everybody who is left out of film by now, under any id they were joined to. */
-export function hiddenIn(sql: Sql, team: string, film: string): Mark[] {
+export function hiddenIn(
+  sql: Sql,
+  team: string,
+  film: string,
+  lasting = false,
+): Mark[] {
   const [out] = sql
     .exec<{ people: string }>(
       `WITH RECURSIVE up(id) AS (
@@ -191,7 +219,7 @@ export function hiddenIn(sql: Sql, team: string, film: string): Mark[] {
   const theirs = some.filter((s) =>
     markNames(sql, team, s.film, recordings).some((name) => names.has(name)),
   );
-  const all = [...forgottenIn(sql, team, film), ...theirs].map(
+  const all = [...forgottenIn(sql, team, film, lasting), ...theirs].map(
     ({ number, color }) => ({ number, color }),
   );
   return all
@@ -247,7 +275,11 @@ export function marksOfGames(sql: Sql) {
 /** Whether a sweater is one of these. A color nobody knows, on either side, is every color. */
 export const marked = (marks: Mark[], number: number, color: number | null) =>
   marks.some(
-    (m) => m.number === number && (!m.color || !color || m.color === color),
+    (m) =>
+      m.number === number &&
+      (!m.color ||
+        !color ||
+        (m.color < 0 ? color !== -m.color : color === m.color)),
   );
 
 type Study = {
@@ -285,4 +317,65 @@ export function withoutForgotten(marks: Mark[], study: Study): Study {
       keepSweaters(m, stays),
     ),
   };
+}
+
+/**
+ * Takes what a team's marks cover out of what is stored: its studies, which the season is told from, and its record's
+ * numbers. Maps, jumps and later readings ask the marks themselves.
+ */
+export function clearMarked(sql: Sql, team: string) {
+  for (const { id, film } of sql
+    .exec<{ id: number; film: string }>(
+      "SELECT id,source film FROM hone_studies WHERE team_id=? AND source LIKE 'game-%'",
+      team,
+    )
+    .toArray())
+    clearStudy(sql, id, forgottenIn(sql, team, film, true));
+  for (const { id, report } of sql
+    .exec<{ id: number; report: string }>(
+      `SELECT d.id,${recording("s")} report FROM hone_studies d JOIN hone_scrimmages s
+        ON s.team_id=d.team_id AND d.source='scrimmage-'||s.local_date WHERE d.team_id=? AND ${hasRecording("s")}`,
+      team,
+    )
+    .toArray())
+    clearStudy(
+      sql,
+      id,
+      forgottenIn(sql, team, recordingFolder(team, report), true),
+    );
+  closeForgotten(sql, team);
+}
+
+function clearStudy(sql: Sql, id: number, marks: Mark[]) {
+  if (!marks.length) return;
+  const kept = withoutForgotten(
+    marks,
+    sql
+      .exec<{
+        motion: string | null;
+        lessons: string | null;
+        progress: string | null;
+      }>("SELECT motion,lessons,progress FROM hone_studies WHERE id=?", id)
+      .one(),
+  );
+  sql.exec(
+    "UPDATE hone_studies SET motion=?,lessons=?,progress=? WHERE id=?",
+    kept.motion,
+    kept.lessons,
+    kept.progress,
+    id,
+  );
+}
+
+/**
+ * Somebody of the other team, who asked with a number and a game: that number in every color but ours, so a reading
+ * that names their color differently is covered too. Nothing is deleted: ours with the same number is told again as
+ * soon as the film's colors say it is ours.
+ */
+export function forgetOtherSide(
+  sql: Sql,
+  film: { team_id: string; film: string; number: number },
+  now: number,
+) {
+  markForgotten(sql, { ...film, color: OTHER_SIDE }, now);
 }

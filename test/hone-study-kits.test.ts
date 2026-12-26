@@ -280,6 +280,19 @@ describe("Recording-specific sweater choices", () => {
   );
 });
 
+describe("The other team's number taken out of a game", () => {
+  it("leaves our season pair whole when the colors are corrected afterwards", async () => {
+    await panel(change(await current(), 4, 9));
+    expect(
+      await workshop().platformForgetOther("t", "own", 8, "100000000000000900"),
+    ).toEqual({ done: true });
+    await panel(change(await current(), 9, 4));
+    expect(await overlaps()).toMatchObject([
+      { game: "own", a: "t-a", b: "t-b", seconds: 60 },
+    ]);
+  });
+});
+
 describe("What a study holds", () => {
   const study = () =>
     db((sql) =>

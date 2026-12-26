@@ -74,7 +74,8 @@ export function initNumbers(sql: Sql) {
 }
 
 /** The key of a film in every table here: its folder, never its date. */
-export const filmOf = filmFolder;
+// Not `= filmFolder`: forgotten.ts and this module import each other.
+export const filmOf = (prefix: string) => filmFolder(prefix);
 
 type Film = { job: string | null; recording: string | null; state: string };
 /** Nothing when the film is gone, withdrawn or another recording now. An opponent's scouting film is never one. */
@@ -261,14 +262,14 @@ export function writeNumbers(
   // What was closed for somebody who asked to be forgotten stays closed, also when this set was read from the film before.
   // Somebody who was only left out can be let back in, and then their paths open again here. Not if anybody else in
   // the film was forgotten: a closed path does not say whose it was, so all of them stay closed, to be safe.
-  const before = forgottenIn(sql, team, film).length
+  const before = forgottenIn(sql, team, film, true).length
     ? (stored(sql, team, film)?.rows ?? []).filter((row) => row[1] === null)
     : [];
   const shut = new Set(before.map((row) => row[0]));
   const kept = close(
     [...read.filter((row) => !shut.has(row[0])), ...before],
     parts,
-    hiddenIn(sql, team, film),
+    hiddenIn(sql, team, film, true),
   );
   sql.exec(
     "DELETE FROM hone_path_films WHERE team_id=? AND film=?",
@@ -287,28 +288,36 @@ export function writeNumbers(
   return true;
 }
 
-/** For the making of a record alone: the closed paths are in it, as rows without a number. Never sent to a page. */
+/**
+ * For the making of a record alone: the closed paths are in it, as rows without a number. Never sent to a page. A mark
+ * for the other team closes nothing here: it is asked at reading, and moves with the colors.
+ */
 export function numbersForMaking(
   sql: Sql,
   team: string,
   film: string,
 ): NumberRow[] | undefined {
   const found = stored(sql, team, film);
-  return found && close(found.rows, found.parts, hiddenIn(sql, team, film));
+  return (
+    found && close(found.rows, found.parts, hiddenIn(sql, team, film, true))
+  );
 }
 
 /**
  * The numbers every reader gets. Nothing: not done yet. Whoever is left out by now is closed here as well. No row says
  * that a path is closed, and none lies on a shift that touches one: a number there would be carried onto it.
+ * `lasting` is for numbers that are counted into something stored (`forgottenIn`).
  */
 export function numbersOf(
   sql: Sql,
   team: string,
   film: string,
+  lasting = false,
 ): NumberRow[] | undefined {
   const found = stored(sql, team, film);
   if (!found) return;
-  const rows = close(found.rows, found.parts, hiddenIn(sql, team, film));
+  const marks = hiddenIn(sql, team, film, lasting);
+  const rows = close(found.rows, found.parts, marks);
   const shut = new Set(rows.filter((row) => row[1] === null).map((r) => r[0]));
   const shifts = new Set(
     found.parts.filter((part) => shut.has(part[1])).map((part) => part[0]),
@@ -341,7 +350,7 @@ export function filmRevision(
     new TextEncoder().encode(
       JSON.stringify([
         found.state,
-        hiddenIn(sql, team, film).map((m) => [m.number, m.color]),
+        hiddenIn(sql, team, film, true).map((m) => [m.number, m.color]),
         closed ?? [],
       ]),
     ),
@@ -364,7 +373,7 @@ export function closeForgotten(sql: Sql, team: string) {
       team,
     )
     .toArray()) {
-    const marks = forgottenIn(sql, team, film);
+    const marks = forgottenIn(sql, team, film, true);
     const found = marks.length ? stored(sql, team, film) : undefined;
     if (!found) continue;
     const shut = close(found.rows, found.parts, marks).filter(

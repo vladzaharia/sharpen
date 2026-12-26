@@ -680,7 +680,7 @@ export function Room({
             viewer={desk.viewer}
             hint={desk.skater?.number ?? desk.report?.number}
             choose={desk.chooseMapJersey}
-            catalog={desk.catalog}
+            catalog={desk.chartCatalog}
             loading={desk.loadingJerseys}
             missed={
               desk.shirt !== undefined ? desk.retryPositions : desk.retryJerseys
