@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import { type AlertRow, alertMessage } from "../src/team/alerts";
 import { runGameMerged } from "../src/team/league/game-merged";
-import { Bench } from "./scenes/bench";
 import { listed, movedGame } from "./scenes/01-moved";
+import { Bench } from "./scenes/bench";
 import { answers, club, crests, game, positions, TEAM } from "./scenes/club";
 
 let bench: Bench | undefined;
