@@ -11,8 +11,9 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest.mock import patch
 
-from vision import times
+from vision import detection, times
 
 VIDEO = Path(__file__).parents[1]
 MARKER = "MARKER_rink7_sweater_42"
@@ -167,6 +168,11 @@ class Log(unittest.TestCase):
         ):
             done = self.run_program(**env)
             self.assertEqual((done.returncode, done.stderr), (1, word + "\n"))
+
+    def test_the_model_runtime_prints_nothing_of_a_failed_look(self) -> None:
+        with patch("onnxruntime.InferenceSession") as session:
+            detection._open(b"")
+        self.assertEqual(session.call_args.args[1].log_severity_level, 4)
 
     def test_nothing_else_in_the_sources_writes_to_the_log(self) -> None:
         found = Counter(
