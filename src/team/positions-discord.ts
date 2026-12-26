@@ -165,10 +165,3 @@ function changeRank(context: TeamContext) {
         `${WORDS[at]} choice: ${order[at] ? POSITION_NAMES[order[at]].toLowerCase() : "none"}`,
   );
 }
-
-/** `ranks-goalie`, from a message sent before: saved at once; the skating ranking is kept. */
-export function ranksGoalie(context: TeamContext) {
-  const person = gate(context);
-  save(context, person, ["G"]);
-  return show(context, person, "Positions saved");
-}

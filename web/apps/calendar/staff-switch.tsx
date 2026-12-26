@@ -1,5 +1,6 @@
 import { createContext } from "react";
 import { Slab, type SlabOption } from "../../../packages/ui/src/slab";
+import { NO_REPLY } from "../../../src/copy";
 import { filterCount } from "./kinds";
 import type { CalendarFilters } from "./model";
 
@@ -11,7 +12,7 @@ export const Staff = createContext(false);
 const OPTIONS: Record<View, SlabOption<View>> = {
   mine: { value: "mine", label: "My plans" },
   all: { value: "all", label: "All events" },
-  asks: { value: "asks", label: "No reply" },
+  asks: { value: "asks", label: NO_REPLY },
   events: { value: "events", label: "Team events" },
 };
 

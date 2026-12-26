@@ -1,12 +1,12 @@
 <!--
-title: Manage game in Discord
+title: A game in Discord
 description: Follow up on replies, send the lines, find a sub and enter the result from a private view.
-aliases: post announcements, team events, captain alerts, Manage game, Dressed by, send a reminder, goalie out, appeal sent
+aliases: post announcements, team events, team news, captain alerts, Manage game, Dressed by, send a reminder, goalie out, appeal sent
 group: captain
 order: 4
 -->
 <h2 id="parts">Parts of a game</h2>
-<p>Choose <strong>Manage game</strong> in the private reply to the team’s <strong>Who’s in</strong> card, or on an alert in the <a href="/docs/discord/captains">Captains thread</a>. Only that team’s Captain and Alternates can use it. Pick a part from the list at the bottom.</p>
+<p>On the game’s card, choose <strong>More</strong>, then <strong>Who’s in</strong>. An alert in the <a href="/docs/discord/captains">Captains thread</a> has it too. Only that team’s Captain and Alternates can use it. Pick a part from the list at the bottom.</p>
 {{post:managePanel:ice-owls}}
 <dl class="defs">
 <div id="part-replies"><dt>Who’s in</dt><dd>Send a reminder, answer for a teammate and handle the waitlist.</dd></div>
@@ -14,14 +14,15 @@ order: 4
 <div id="part-subs"><dt>Subs</dt><dd><a href="#find-sub-in-discord">Find a sub or a goalie</a>.</dd></div>
 <div id="part-duties"><dt>Duties</dt><dd>Shows when the team has duties.</dd></div>
 <div id="part-after"><dt>After the game</dt><dd><a href="#enter-the-result">Score</a>, attendance and MVP.</dd></div>
-<div id="part-game"><dt>Game</dt><dd><strong>Edit game</strong>, <a href="#dressed-by">Dressed by</a>, <strong>Cancel game</strong>, <strong>Add game</strong>, <strong>Add player</strong> and, for a linked league, <strong>Sync now</strong>.</dd></div>
+<div id="part-game"><dt>Game</dt><dd><strong>Change the game</strong>, <strong>Cancel it</strong>, <strong>Add player</strong> and, for a linked league, <strong>Sync now</strong>. <strong>Add a game or practice</strong> is under <strong>/everything</strong>.</dd></div>
 </dl>
 
-<h2 id="announcements-and-events">Announcements and events</h2>
-<p>Choose <strong>Announcements &amp; events</strong> on the <strong>Who’s in</strong> card, under <strong>/team</strong>, or in the <strong>Game</strong> or <strong>After the game</strong> part. Only team members see the messages and gatherings; invited subs see <strong>Game unavailable</strong>.</p>
+<h2 id="announcements-and-events">Write to the team</h2>
+<p>In <strong>Game</strong> or <strong>After the game</strong>, choose <strong>Write to the team</strong>. Under <strong>Ring</strong>, pick who gets a message. Members read it later under <strong>Team news</strong>; invited subs see <strong>Game unavailable</strong>.</p>
 {{post:announcements:ice-owls}}
 <ul>
-<li><strong>Post announcement</strong> takes up to 300 characters. Either leader can <strong>Edit</strong> or <strong>Remove</strong> a message.</li>
+<li>A message takes up to 300 characters. Either leader can choose <strong>Change</strong> or <strong>Take down</strong>.</li>
+<li><strong>Ask the team</strong> puts a question with answers to press.</li>
 <li><a href="/docs/captain/game-day#team-events">Create and change gatherings in Rally</a>.</li>
 <li>Answer <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> for yourself until the gathering ends. It doesn’t change your game reply.</li>
 </ul>
@@ -30,7 +31,7 @@ order: 4
 <p><a href="/docs/captain/practice#discord">Plan group ice from Discord</a>.</p>
 
 <h2 id="dressed-by">Set a dressed-by time</h2>
-<p>In <strong>Game</strong>, choose <strong>Dressed by</strong> and enter 0 to 180 minutes before the start. For a 9:30 PM game, 10 means dressed by 9:20 PM. Submit it blank to clear it.</p>
+<p>In <strong>Game</strong>, choose <strong>Change the game</strong> or <strong>Change the practice</strong>, then pick <strong>Dressed by</strong>, in minutes before the start. Clear the pick to remove it.</p>
 
 <h2 id="nudge">Remind players</h2>
 <p>In <strong>Who’s in</strong>, choose <strong>Send a reminder</strong> or <strong>Remind all</strong>. The button is off before the season starts.</p>
@@ -50,8 +51,8 @@ order: 4
 
 <h2 id="find-sub-in-discord">Find sub in Discord</h2>
 <p>In <strong>Subs</strong>, choose <strong>Find sub</strong> or <strong>Find goalie</strong>. Check the names, then choose <strong>Ask all</strong> or <strong>Ask in order</strong>. A button such as <strong>Ask 1 available sub</strong> invites only players who shared availability for that time.</p>
-<p>Requests close 30 minutes before the start; compare the <a href="/docs/captain/subs#who-gets-asked">wait per turn</a>. <strong>Cancel ask</strong> stops one. <strong>Subs</strong> sets the team’s order. When someone accepts, <a href="/docs/captain/subs#place-the-sub">place them in the lines</a>.</p>
+<p>Requests close 30 minutes before the start; compare the <a href="/docs/captain/subs#who-gets-asked">wait per turn</a>. <strong>Stop asking</strong> ends one. <strong>Sub list</strong> sets the team’s order. When someone accepts, <a href="/docs/captain/subs#place-the-sub">place them in the lines</a>.</p>
 
 <h2 id="enter-the-result">Enter the result</h2>
 <p>See <a href="/docs/captain/game-day#enter-the-result">entering the result</a>.</p>
-<p>Under the score, <strong>Confirm attendance</strong> or <strong>Somebody was missing</strong>, then <strong>Pick the MVP</strong>.</p>
+<p>Under the score, choose <strong>Confirm attendance</strong> (with lines out, <strong>All … were there</strong>) or <strong>Somebody was missing</strong>, then <strong>Pick the MVP</strong>.</p>

@@ -373,9 +373,7 @@ describe("what is queued for the Captain while the team is handed over", () => {
           startsAt: null,
           message: sentence({
             say: "Deleted twice",
-            buttons: [
-              press("open", "https://sharpen.here/", { label: "Open Sharpen" }),
-            ],
+            buttons: [press("opensharpen", "https://sharpen.here/")],
           }),
         });
       }

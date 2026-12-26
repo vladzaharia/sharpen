@@ -227,7 +227,7 @@ async function asked({ open, shot, noOverflow, url, origin }, size, serve) {
   await shot(t, "players-asked");
   for (const [name, press, says] of [
     ["Ann Ray", "Accept", "Accepted"],
-    ["Ben Ode", "Not now", "Not accepted"],
+    ["Ben Ode", "Say no", "Not accepted"],
     ["Cy Holt", "Accept", "Not accepted"],
     ["Di Moss", "Accept", "Already on the team"],
   ]) {

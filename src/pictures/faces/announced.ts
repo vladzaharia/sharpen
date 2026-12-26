@@ -3,9 +3,9 @@ import {
   band,
   beside,
   type Club,
+  edge,
   escapeXml,
   field,
-  figures,
   fill,
   HEIGHT,
   INK,
@@ -35,10 +35,11 @@ export type Announced = When & {
 export function announced(game: Announced, alt: string) {
   const u = paint(game.us);
   const mine = shows(game.us, [u.deep, u.field, SNOW]);
+  const other = game.them && beside(game.them, game.us, mine);
   const body = game.them
     ? area(mine, [0, 0], [316, 0], [264, HEIGHT], [0, HEIGHT]) +
       area(
-        beside(game.them, game.us, mine),
+        other as string,
         [316, 0],
         [STUB_X, 0],
         [STUB_X, HEIGHT],
@@ -62,7 +63,10 @@ export function announced(game: Announced, alt: string) {
   const drawn = ticket(
     body +
       band(302, 500, WHITE) +
-      fill(figures(game.time), 26, 406, 82, 496, INK),
+      fill(game.time, 26, 406, 82, 496, INK) +
+      edge(mine, [316, 0], [0, 0], [0, 302]) +
+      edge(other ?? mine, [316, 0], [STUB_X, 0]) +
+      edge(WHITE, [0, 302], [0, HEIGHT], [STUB_X, HEIGHT]),
     stub(game, u.deep, u.onDeep),
   );
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${drawn}</svg>`;

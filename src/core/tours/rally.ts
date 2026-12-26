@@ -1,3 +1,4 @@
+import { NO_REPLY } from "../../copy";
 import type { TourDescriptor, TourStep } from "../tours";
 
 export const RALLY_PAGES = {
@@ -91,7 +92,7 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
         route: home,
         anchor: "gd-no-reply",
         kind: "point",
-        title: "No reply",
+        title: NO_REPLY,
         body: "Sends a reminder.",
       },
     ],

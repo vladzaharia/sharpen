@@ -115,7 +115,7 @@ export function observationAction(c: Training, action: string) {
     rows.push(
       c.select(
         "scrim-note",
-        "Choose an observation",
+        "Pick an observation",
         notes.slice(from, from + 25).map((n) => ({
           label: `${spacingCues[n.kind].title} · ${clock(n.at)}`,
           description:

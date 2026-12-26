@@ -12,6 +12,11 @@ export function expectRich(message: Message) {
   if (first?.type === 10 && first.content.startsWith("### ")) {
     // A view of the private place is headed and ends in its row of ways on.
     expect(rest.at(-1)?.type).toBe(1);
+  } else if (first?.type === 10 && rest[0]?.type === 14) {
+    // The result of a press stands above the page it belongs to.
+    const page = rest[1];
+    expect(page?.type === 10 && page.content.startsWith("### ")).toBe(true);
+    expect(rest.at(-1)?.type).toBe(1);
   } else if (first?.type === 10) {
     // A refusal is one line under the denied mark, then only its ways on.
     expect(first.content).toMatch(/^<:sharpen_denied_\w+:\d+> \*\*/);

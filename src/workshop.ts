@@ -36,7 +36,6 @@ import {
   counted,
   EDITOR_REFUSED,
   EQUIPMENT_ON_DASHBOARD,
-  GAME_DAY,
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
   JOIN_ASK_REFUSAL,
@@ -77,6 +76,7 @@ import {
   TEAMS_ON_DASHBOARD,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
+  TIME_LIKE,
   teamOffRefusal,
   USE_LEAGUE,
   WALK_IN,
@@ -283,6 +283,7 @@ import {
 } from "./discord/held";
 import { todaysInteraction } from "./discord/old-ids";
 import {
+  ACTIONS,
   type Buttons,
   name,
   only,
@@ -313,7 +314,11 @@ import {
   registrationModal,
   takenNumberMessage,
 } from "./discord-profiles";
-import { requestsMessage } from "./discord-requests";
+import {
+  dismissForm,
+  dismissReason,
+  requestsMessage,
+} from "./discord-requests";
 import {
   equipmentTarget,
   hollowModal,
@@ -987,9 +992,9 @@ export function errorControls(
     /^sharpen:(?:view|reserve|change|book|cancel|manage|close|confirm-close|complete|finish|walkin|drop|confirm-drop|undo|done|ringon|skip|unskip|unadd|unring|bench-pair|bench-more):([a-zA-Z0-9-]{1,40})/.exec(
       customId,
     )?.[1];
-  // A refusal from Manage Game's own controls leads back to Manage Game.
+  // A refused press on a game leads to the reader's own next game.
   const game =
-    /^tm:game:([0-9a-z._-]{1,40}):(?:sync|manage|answers|game|back|for|nudge|nudge-send|(?:in|maybe|out):[0-9a-z._-]+)$/.exec(
+    /^tm:game:([0-9a-z._-]{1,40}):(?:sync|manage|answers|game|back|for|nudge|nudge-send|(?:in|maybe|out|cant-do-it):[0-9a-z._-]+)$/.exec(
       customId,
     )?.[1];
   const components = session
@@ -999,14 +1004,16 @@ export function errorControls(
           {
             type: 2 as const,
             style: 5 as const,
-            label: manager ? (leagueLink?.label ?? OPEN_LEAGUE) : GAME_DAY,
+            label: manager
+              ? (leagueLink?.label ?? OPEN_LEAGUE)
+              : ACTIONS.rally[0],
             url: manager
               ? (leagueLink?.url ?? webUrl("/league"))
               : webUrl("/apps/gameday"),
           },
         ]
       : game
-        ? [button("Manage game", `tm:game:${game}:manage`)]
+        ? [button("Next", "tm:me:-:next")]
         : /^(?:profile|teams|tm):/.test(customId)
           ? [button("My profile", "profile:view")]
           : /^hollows:/.test(customId)
@@ -8087,7 +8094,7 @@ export class Workshop extends DurableObject<Env> {
       );
     // What lists or books a session is checked against the channels this member can see.
     const viewable =
-      /:(sessions|slot|slot-submit|reserve|reserve-submit|reserve-confirm|revise-hollow)$/.test(
+      /:(sessions|slot|slot-submit|reserve|reserve-submit|reserve-confirm|revise-hollow|request)$/.test(
         String(interaction.data?.custom_id),
       )
         ? await this.visibleChannelsIn(guildId, actor)
@@ -8689,7 +8696,8 @@ export class Workshop extends DurableObject<Env> {
     );
     if (i.type === 3 && stats) {
       this.operator(actor);
-      return privateMessage(
+      return this.respond(
+        i,
         statistics(
           this.statistics(),
           (stats[1] === "member" ? "people" : stats[1]) as
@@ -8698,7 +8706,6 @@ export class Workshop extends DurableObject<Env> {
             | "people",
           stats[1] === "member" ? i.data?.values?.[0] : undefined,
         ),
-        i,
       );
     }
     // Old settings and module controls on posted messages: settings are on the dashboard.
@@ -8758,9 +8765,15 @@ export class Workshop extends DurableObject<Env> {
       /^hollows:(done|dismiss):(\d{17,20}):([a-z0-9_-]+):(\d{1,16})$/.exec(
         custom,
       );
-    if (i.type === 3 && asked) {
+    if ((i.type === 3 || i.type === 5) && asked) {
       this.operator(actor);
       const [, act, player = "", hollow = "", at] = asked;
+      // Dismiss asks why first; a request that is gone needs no reason.
+      const waiting = this.requestRows(player).find(
+        (r) => r.hollow_id === hollow && r.created_at === Number(at),
+      );
+      if (i.type === 3 && act === "dismiss" && waiting)
+        return dismissForm(custom, hollow, waiting.name);
       // Someone else may have answered it, or the player asked again: the list as it stands says so.
       this.ctx.storage.transactionSync(() =>
         this.answerRequest(
@@ -8768,6 +8781,8 @@ export class Workshop extends DurableObject<Env> {
           hollow,
           act === "done" ? "resolved" : "dismissed",
           Number(at),
+          false,
+          { by: actor.id, reason: dismissReason(i) },
         ),
       );
       return this.queue(i, requestsMessage(this.requestRows()));
@@ -8945,9 +8960,15 @@ export class Workshop extends DurableObject<Env> {
                       press("slots", `sharpen:manage:${config.id}`, {
                         label: "Open the list",
                       }),
-                      press("callsession", `sharpen:close:${config.id}`),
+                      press("callsession", `sharpen:close:${config.id}`, {
+                        look: "plain",
+                      }),
                     ]
-                  : [press("callsession", `sharpen:close:${config.id}`)]
+                  : [
+                      press("callsession", `sharpen:close:${config.id}`, {
+                        look: "plain",
+                      }),
+                    ]
                 : [
                     press(
                       "channel",
@@ -9045,7 +9066,7 @@ export class Workshop extends DurableObject<Env> {
     if (i.type === 3 && action === "walkin") {
       this.operator(actor);
       this.openSession(config);
-      return walkInForm(config.id);
+      return walkInForm(config.id, this.stock());
     }
     if (i.type === 5 && action === "walkin") {
       this.operator(actor);
@@ -9574,7 +9595,13 @@ export class Workshop extends DurableObject<Env> {
     const [option, player = ""] = chosen.split(":");
     if (option === "no") return show(this.notSharpened(config, actor, player));
     if (!next) return show();
-    if (chosen === "other") return this.completionForm(config, next);
+    // A form bears the name of what opened it.
+    if (chosen === "other")
+      return this.completionForm(
+        config,
+        next,
+        "Another hollow or other passes",
+      );
     if (chosen === "drop") {
       const queue = this.turnOf(config);
       if (inTurn(queue).length > 1) return dropForm(queue);
@@ -9600,12 +9627,18 @@ export class Workshop extends DurableObject<Env> {
       confirmed: true,
     });
   }
-  private completionForm(config: SessionConfig, pair: Reservation | WalkIn) {
+  private completionForm(
+    config: SessionConfig,
+    pair: Reservation | WalkIn,
+    title?: string,
+  ) {
     const epoch = this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0;
     return confirmForm(
       this.turnOf(config),
       pair,
       `sharpen:finish:${config.id}:${pair.user_id}:e${epoch}`,
+      undefined,
+      title,
     );
   }
   /** Settles one pair from Discord, reservation or Walk-in, and shows the list with what was done. */
@@ -9922,7 +9955,14 @@ export class Workshop extends DurableObject<Env> {
     outcome: "resolved" | "dismissed",
     createdAt?: number,
     silent = false,
+    /** Said with a dismissal: whose it was, and why in their own words. */
+    { by, reason }: { by?: string; reason?: string } = {},
   ): boolean {
+    if (reason) {
+      if (reason.length > 200)
+        throw new InputError("Keep the reason under 200 characters.", "reason");
+      checkTeamText(reason, "reason");
+    }
     const request = this.ctx.storage.sql
       .exec<{ created_at: number }>(
         "DELETE FROM requests WHERE user_id = ? AND hollow_id = ? AND (? IS NULL OR created_at = ?) RETURNING created_at",
@@ -9934,16 +9974,27 @@ export class Workshop extends DurableObject<Env> {
       .toArray()[0];
     if (!request) return false;
     if (silent) return true;
+    const session = this.nextOpenSession(Math.floor(Date.now() / 1000));
+    const club = this.serverBrand()?.name;
+    // Done and on a ring is the news itself. It has the id `fulfilRequests` gives it, so a player hears it once.
+    const here =
+      outcome === "resolved" &&
+      this.stock().some((ring) => ring.id === hollow && bookable(ring));
     this.notify(
-      `request-${outcome}:${hollow}:${userId}:${request.created_at}`,
+      `request${here ? "" : `-${outcome}`}:${hollow}:${userId}:${request.created_at}`,
       userId,
-      requestAnswered(
-        hollow,
-        outcome,
-        this.serverBrand()?.name,
-        this.serverId(),
-        this.nextOpenSession(Math.floor(Date.now() / 1000)),
-      ),
+      here
+        ? hollowHere(
+            hollow,
+            this.settings().timeZone,
+            club,
+            this.serverId(),
+            session && { at: session.startsAt, id: session.id },
+          )
+        : requestAnswered(hollow, outcome, club, this.serverId(), session, {
+            by: by && this.plainName(by),
+            reason,
+          }),
       "dm.hollow",
       { startsAt: null },
     );
@@ -12384,6 +12435,8 @@ export class Workshop extends DurableObject<Env> {
           hollow,
           payload.outcome === "dismissed" ? "dismissed" : "resolved",
           expected as number | undefined,
+          false,
+          { by: actor.id },
         )
       )
         throw expected === undefined
@@ -12918,7 +12971,7 @@ export class Workshop extends DurableObject<Env> {
       return refuse(
         "unread",
         error.field === "time"
-          ? { typed, kind: "time", like: "18:30" }
+          ? { typed, kind: "time", like: TIME_LIKE }
           : { typed, kind: "day", like: "2026-12-29" },
         { reopen },
       );

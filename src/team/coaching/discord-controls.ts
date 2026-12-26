@@ -325,13 +325,16 @@ export class Training {
     return link(label, url.href);
   }
 
-  page(title: string, lines: string[], rows: MessageRows) {
+  /** A page about the team. Its name is the first fact, unless the title has it. */
+  page(title: string, lines: string[], rows: MessageRows, named = false) {
     // A public component or a modal without a private source must never edit the original.
     return privateMessage(
       ticket({
         say: title,
         facts: fitted(
-          [escapeMarkdown(this.data.name), ...lines].filter(Boolean),
+          [named ? "" : escapeMarkdown(this.data.name), ...lines].filter(
+            Boolean,
+          ),
         ),
         above: rowsOfFour(keepOrder(rows)),
       }),

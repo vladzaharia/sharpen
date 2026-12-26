@@ -105,6 +105,7 @@ export function swapOffer(
   userId: string,
   outcome: string,
   dm: boolean,
+  guildId?: string,
 ): Component[] {
   const config = sessionConfig(sql, sessionId);
   const zone = offerZone(sql, sessionId);
@@ -132,7 +133,15 @@ export function swapOffer(
   // The answer stood over the offer's two buttons alone: without them it still leads on.
   return /"type":2\b/.test(JSON.stringify(kept))
     ? kept
-    : [...kept, row([press("next", "tm:me:-:next")])];
+    : [
+        ...kept,
+        row([
+          press(
+            "next",
+            dm && guildId ? `tm:dm:${guildId}:-:next` : "tm:me:-:next",
+          ),
+        ]),
+      ];
 }
 
 /** The reply to a press on an offer that is over: the slot he has, or that he has none. */
@@ -201,6 +210,7 @@ export function noThanks(context: TeamContext) {
           actor.id,
           "declined",
           dm,
+          core.storage.kv.get<string>("guild-id"),
         ),
       },
     };
@@ -246,6 +256,7 @@ export async function editEndedOffers(core: Core) {
               row.user_id,
               row.outcome,
               true,
+              core.storage.kv.get<string>("guild-id"),
             ),
           },
           token,

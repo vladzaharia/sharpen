@@ -46,6 +46,7 @@ export default [
       ),
       async (b) => {
         await b.pressDirect(id("duty"), "Hollander");
+        return b.out.findLast((one) => one.private);
       },
     ),
   },

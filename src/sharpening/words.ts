@@ -138,7 +138,8 @@ export function rackPicture(
   bookings: readonly Reservation[],
   { zone, arena }: SessionPlace,
   word: string,
-  over: boolean,
+  /** "done" once pairs were sharpened, "off" when the night came to nothing. */
+  tone?: "done" | "off",
 ): PictureSpec {
   const stub = stubOf(config.startsAt, zone);
   const slots = Array.from({ length: config.capacity }, (_, slot) => {
@@ -150,13 +151,32 @@ export function rackPicture(
   const free = slots.filter((slot) => !slot).length;
   return {
     face: "rack",
-    alt: `Sharpening, ${stub.day} ${stub.date}, ${plain(word)}${over ? "" : free ? `. ${free} of ${slots.length} slots free` : ". Every slot is taken"}`,
+    alt: `Sharpening, ${stub.day} ${stub.date}, ${plain(word)}${tone ? "" : free ? `. ${free} of ${slots.length} slots free` : ". Every slot is taken"}`,
     data: {
       ...stub,
       ...(arena && { arena }),
       slots,
       word: plain(word),
-      ...(over && { over }),
+      ...(tone && { tone }),
+    },
+  };
+}
+
+/** What was sharpened, by hollow or by member: at most five bars. */
+export function tallyPicture(
+  bars: readonly { word: string; pairs: number }[],
+  total: number,
+  since?: string,
+): PictureSpec {
+  const shown = bars.length > 5 ? bars.slice(0, 5) : bars;
+  const pairs = (n: number) => `${n} ${n === 1 ? "pair" : "pairs"}`;
+  return {
+    face: "tally",
+    alt: `${pairs(total)}${since ? ` since ${since}` : ""}. ${shown.map((one) => `${one.word}: ${pairs(one.pairs)}`).join(", ")}`,
+    data: {
+      bars: [...shown],
+      total,
+      ...(since && { foot: `Since ${since.slice(0, 3)}` }),
     },
   };
 }

@@ -1,7 +1,6 @@
 import {
   counted,
   DONE_TODAY,
-  NEXT_STEP,
   PICK_STEP,
   SUGGESTED_STEP,
   TRAINING_TITLES,
@@ -42,7 +41,7 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
   check(!c.staff && c.data.hone && c.data.plus);
   const card = stepCard({ ...c.data, practice: c.practice }, role);
   check(card);
-  const { step, x, drill, detail, line, suggested, groups } = card;
+  const { step, x, drill, detail, suggested, groups } = card;
   const move = exercise(card.exercise.id);
   const all = relatedSkill(drill.i, role === "goalie");
   const done = (on: boolean) => (on ? `, ${DONE_TODAY.toLowerCase()}` : "");
@@ -54,11 +53,9 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
           ? "No goalie footage reviewed"
           : "No observations yet"
         : "",
-      `**${NEXT_STEP}** ${line}`,
-      step.cue,
-      step.question,
-      `**${x.title}**, ${counted(x.minutes, "minute")}, ${x.players}${done(drill.done)}`,
-      move ? `**${move.title}**${done(card.exercise.done)}` : "",
+      `**Next:** ${step.cue} ${step.question}`,
+      `**On ice:** ${x.title}, ${counted(x.minutes, "minute")}, ${x.players}${done(drill.done)}`,
+      move ? `**Off the ice:** ${move.title}${done(card.exercise.done)}` : "",
     ],
     body: [
       pick(
@@ -76,16 +73,17 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
         ],
         card.why ? step.id : SUGGESTED,
       ),
+      // The skill's page has its drills and its off-ice exercise.
       some(
-        press(
-          "opendrill",
-          c.id(
-            "drill",
-            `${drill.i}.${detail}_${role === "goalie" ? "n" : "k"}`,
-          ),
-        ),
-        all && press("alldrills", c.id("skill", all.id)),
-        press("trainaway", c.id("away-show", card.exercise.id)),
+        all
+          ? press("alldrills", c.id("skill", all.id))
+          : press(
+              "opendrill",
+              c.id(
+                "drill",
+                `${drill.i}.${detail}_${role === "goalie" ? "n" : "k"}`,
+              ),
+            ),
       ),
       some(...(empty && role === c.practice.position ? c.switchReviews() : [])),
     ],
@@ -101,7 +99,7 @@ function skillMenu(c: Training, goalie: boolean) {
     groups.push(
       pick(
         c.id("skill", i || ""),
-        i === 0 ? "Choose a skill" : `Skills ${i + 1} to ${i + group.length}`,
+        i === 0 ? "Pick a skill" : `Skills ${i + 1} to ${i + group.length}`,
         group.map((p) => ({
           label: p.title,
           value: p.id,
@@ -150,7 +148,7 @@ function path(c: Training, drill: boolean) {
     lines: [
       p.cue,
       ...moves.map((x, i) => `${i + 1}. ${x.label}, ${x.description}`),
-      offIce ? `**Off ice** ${offIce.title}` : "",
+      offIce ? `**Off the ice:** ${offIce.title}` : "",
     ],
     body: [
       c.select("skill-drill", "Practice a drill", moves, p.id),
@@ -175,7 +173,7 @@ function reportMenu(
       c.select(
         "coach-person",
         all.length <= 25
-          ? "Choose a report"
+          ? "Pick a report"
           : `Reports ${i + 1} to ${i + part.length}`,
         part.map((p) => ({
           label: p.label,

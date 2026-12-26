@@ -4,6 +4,8 @@ import { DUTY_NAMES, DUTY_SKIPPED, dutyWords } from "../../copy";
 import { runMutation } from "../../core/ledger";
 import { fact, pick, text } from "../../discord/parts";
 import { InputError } from "../../errors";
+import { pictured } from "../../pictures/attach";
+import { dutyPicture } from "../../pictures/team";
 import type { Message } from "../../protocol";
 import type { CardGame } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
@@ -106,21 +108,27 @@ export function dutiesView(
     live && open
       ? dutyWords.nobody(DUTY_NAMES[open].toLowerCase(), when(game))
       : dutyWords.head(when(game));
-  return partView(context, game, "duties", {
-    done,
-    mark,
-    body: [
-      text(`### ${head}`),
-      text(
-        on
-          .map((duty) =>
-            fact(`duty_${duty}`, DUTY_NAMES[duty], holder(duty, written)),
-          )
-          .join("\n"),
-      ),
-      ...picks,
-    ],
-  });
+  const told = live && open ? open : focus && held.get(focus) ? focus : on[0];
+  return pictured(
+    partView(context, game, "duties", {
+      done,
+      mark,
+      body: [
+        text(`### ${head}`),
+        text(
+          on
+            .map((duty) =>
+              fact(`duty_${duty}`, DUTY_NAMES[duty], holder(duty, written)),
+            )
+            .join("\n"),
+        ),
+        ...picks,
+      ],
+    }),
+    live && told
+      ? dutyPicture(context.core, game, told, held.get(told))
+      : undefined,
+  );
 }
 
 export const openDuties =

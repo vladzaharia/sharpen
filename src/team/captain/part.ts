@@ -128,8 +128,10 @@ export const partView = (
   });
 
 /** A press on a shared message opens a private reply; on a private one it changes it. */
-export const show = ({ i }: TeamContext, message: Message) =>
-  privateMessage(message, i);
+export const show = ({ core, i }: TeamContext, message: Message) =>
+  message.pictures && core.respond
+    ? core.respond(message)
+    : privateMessage(message, i);
 
 export const picked = (context: TeamContext) =>
   (context.i.data as { values?: string[] } | undefined)?.values?.[0] ?? "";

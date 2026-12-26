@@ -116,6 +116,40 @@ describe("rink and locker room on Discord surfaces", () => {
       expect(shown).toContain("room 5");
       expect(text(nightMessage(core, game, "cap"))).not.toContain("room");
     }));
+
+  it("opens the player's night with the skates still to come in", () =>
+    inServer(({ core, sql, game }) => {
+      const at = game.starts_at - 5400;
+      const account = "100000000000000042";
+      sql.exec(
+        "INSERT OR IGNORE INTO people (id, name) VALUES ('cap', 'Player')",
+      );
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id) VALUES (?, 'cap')",
+        account,
+      );
+      sql.exec(
+        "INSERT INTO sessions (id, config) VALUES ('before', ?)",
+        JSON.stringify({
+          id: "before",
+          startsAt: at,
+          capacity: 5,
+          slotMinutes: 5,
+        }),
+      );
+      sql.exec(
+        "INSERT INTO reservations (session_id, slot, user_id, hollow_id) VALUES ('before', 2, ?, 'radius-1_2')",
+        account,
+      );
+      const room = { label: "5" } as TeamRoom;
+      const night = (now: number) =>
+        text(nightMessage(core, game, "cap", { room, now }));
+      expect(night(at)).toContain("skates in at");
+      expect(night(at)).toContain("1/2″, slot 3, back at");
+      // The room moves beside the rink, and the line is his again once the slot has passed.
+      expect(night(at)).toContain("Kraken Iceplex, room 5");
+      expect(night(at + 660)).not.toContain("skates in at");
+    }));
 });
 
 describe("a locker room set after the card was posted", () => {

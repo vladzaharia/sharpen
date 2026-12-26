@@ -382,7 +382,7 @@ describe("the private Going message", () => {
     expect(messageViolations(open.data as never)).toEqual([]);
     expect(words(open)).toContain("### Which times are you going to?");
     expect(words(open)).toContain(
-      `Everyone who can read <#${CHANNEL}> sees your name`,
+      `Everyone who can read <#${CHANNEL}> sees it`,
     );
     const [menu, ...others] = selects(open);
     expect(others).toEqual([]);
@@ -399,7 +399,7 @@ describe("the private Going message", () => {
     expect(done.type).toBe(7);
     expect(messageViolations(done.data as never)).toEqual([]);
     expect(words(done)).toContain("**You're going tomorrow**");
-    expect(words(done)).toContain("Tomorrow at 5:00 AM\nTomorrow at 7:00 AM");
+    expect(words(done)).toContain("Tomorrow, 5:00 AM\nTomorrow, 7:00 AM");
     expect(selects(done)).toEqual([]);
     expect(await rows()).toHaveLength(2);
     const one = await handled(press(PICK("kraken"), MAYA, [b]));
@@ -855,10 +855,10 @@ describe("going end to end", () => {
         .one();
       return JSON.stringify(spWeek.render(core, row));
     });
-    expect(post).toContain("5 going");
     // A post names people without telling them.
     expect(post).toContain('"parse":[]');
     expect(post).toContain("Kim, Rae and 3 more");
+    expect(post).toContain("Also ");
   });
 
   it("keeps a long arena's week in one message however many go", async () => {

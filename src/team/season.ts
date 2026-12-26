@@ -3,7 +3,7 @@ import type { Access } from "../core/access";
 import { dayLabel } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { teamLogoPath } from "../core/team-logos";
-import { cut, rowsOfFour, sentence } from "../discord/parts";
+import { cut, press, rowsOfFour, sentence } from "../discord/parts";
 import { webUrl } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -795,29 +795,21 @@ export function seasonAlertMessage(
   const lines =
     row.started_at === null
       ? [
-          `${textEmoji("league")} New season found`,
           ...(row.first_game_at
             ? [
                 `${textEmoji("calendar")} First game ${dayLabel(row.first_game_at, Math.floor(Date.now() / 1000), quietTimes(core)?.timeZone)}`,
               ]
             : []),
         ]
-      : [
-          `${textEmoji("league")} ${row.started_by === AUTO ? "Started automatically" : "Season started"}`,
-        ];
+      : [...(row.started_by === AUTO ? ["It started by itself"] : [])];
   return sentence({
-    say: escapeMarkdown(cut(seasonName(row), 60)),
+    say: `${escapeMarkdown(cut(seasonName(row), 45))} ${row.started_at === null ? "can be set up" : "has started"}`,
     note: lines.join("\n"),
     more: rowsOfFour([
       {
         type: 1,
         components: [
-          {
-            type: 2,
-            style: 5,
-            label: row.started_at === null ? "Set up season" : "Open season",
-            url,
-          },
+          press(row.started_at === null ? "setupseason" : "openseason", url),
         ],
       },
     ]),

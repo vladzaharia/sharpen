@@ -1,10 +1,13 @@
 /** The first evening with a letter: what is open for the next game, once, in the Captains' thread. */
 
+import { NO_REPLY } from "../../copy";
 import { clock, gameDateTime, weekdayOf } from "../../core/game-clock";
 import type { Core, PostKind } from "../../core/module";
 import { alert, type Buttons, cut, list, press } from "../../discord/parts";
 import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { nameOf } from "../../people/facts";
+import { besides } from "../../pictures/attach";
+import { letterPicture } from "../../pictures/team";
 import type { Message } from "../../protocol";
 import { currentCa } from "../alerts";
 import { nudgeable, nudgeDueAt } from "../nudges";
@@ -206,7 +209,7 @@ function firstEvening(core: Core, id: string, now: number): Message | null {
       ],
       waiting.length > 0 && [
         "answer_none",
-        "Not answered",
+        NO_REPLY,
         `${list(named, "and")}${asked}`,
       ],
       noLines && ["lineup_draft", "Lines", lines],
@@ -217,11 +220,7 @@ function firstEvening(core: Core, id: string, now: number): Message | null {
           label: "Ask for a goalie",
         }),
       press("lines", `tm:game:${game.id}:lineup`),
-      press(
-        "rally",
-        webUrl("/apps/gameday", kv.get<string>("guild-id") ?? ""),
-        { label: "Open Rally" },
-      ),
+      press("rally", webUrl("/apps/gameday", kv.get<string>("guild-id") ?? "")),
     ].filter((one) => !!one) as unknown as Buttons,
   });
   const parts = message.components as { type: number }[];
@@ -230,7 +229,15 @@ function firstEvening(core: Core, id: string, now: number): Message | null {
     type: 10,
     content: `<@${ca.discordId}>`,
   } as { type: number });
-  return message;
+  return besides(
+    message,
+    letterPicture(
+      core,
+      game.team_id,
+      personId,
+      ca.rank === "captain" ? "C" : "A",
+    ),
+  );
 }
 
 export const seatPost: PostKind = {

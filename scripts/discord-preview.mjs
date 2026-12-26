@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { CRESTS } from "../test/scenes/crests.ts";
 import { chromium } from "./browsers.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -226,11 +227,11 @@ function builtScenes() {
 }
 
 const scenes = values.list ? [] : builtScenes();
-// The built side shows the repository's artwork, under the plain name and under an uploaded one.
+// The built side shows the pictures that are uploaded, which carry the outline, under the plain name and under an uploaded one.
 const folder = join(root, "assets/emojis");
 const art = Object.fromEntries(
   readdirSync(folder)
-    .sort((a, b) => a.endsWith(".svg") - b.endsWith(".svg"))
+    .sort((a, b) => a.endsWith(".png") - b.endsWith(".png"))
     .map((name) => [name.replace(/\.\w+$/, ""), url(join(folder, name))]),
 );
 const browser =
@@ -250,6 +251,17 @@ try {
     // A page's last scripts may look for what Page.draw left out here; that costs no scene.
     const faults = [];
     tab.on("pageerror", (error) => faults.push(String(error)));
+    // An opponent's logo has a web address; its crest answers for it here.
+    await tab.route(/\/team-logos\/\d+\.png$/, (route) => {
+      const at = Number(/(\d\d)\.png$/.exec(route.request().url())?.[1]);
+      const png = Object.values(CRESTS)[at];
+      return png
+        ? route.fulfill({
+            contentType: "image/png",
+            body: Buffer.from(png, "base64"),
+          })
+        : route.abort();
+    });
     await tab.goto(url(path));
     if (values.list) {
       const sections = await tab.evaluate(() =>

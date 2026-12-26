@@ -1,7 +1,12 @@
 /** A game's lines to its Captain: send them, swap two, rebuild. Once they are out, a change goes out as it is made. */
 
 import { lineWords } from "../../copy";
-import { gameDateTime, monthDay, weekdayOf } from "../../core/game-clock";
+import {
+  clock,
+  dayLabel,
+  gameDateTime,
+  weekdayOf,
+} from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
 import type { Core } from "../../core/module";
 import {
@@ -25,6 +30,8 @@ import {
   textEmoji,
 } from "../../emojis";
 import { InputError } from "../../errors";
+import { pictured } from "../../pictures/attach";
+import { linesPicture } from "../../pictures/team";
 import type { Message } from "../../protocol";
 import { answersFor } from "../availability";
 import { type CardGame, lineupState } from "../card";
@@ -302,6 +309,8 @@ export function linesView(
       (one) => one.status === "in" && one.wait_seq === null,
     ),
   );
+  const channel = channelOf(sql, game.team_id);
+  const receives = out ? lineWords.tells : channel && lineWords.posts(channel);
   const facts = [
     ...(placed ? lineFacts(roster.slots, who) : []),
     out ? "" : secondChoices(roster.slots, who),
@@ -311,6 +320,7 @@ export function linesView(
       (note) => `${textEmoji("warning")} ${escapeMarkdown(note)}`,
     ),
     issuesLine(sql, game.id),
+    open && placed && (!out || unsent) ? receives : "",
   ].filter(Boolean);
   const rev = roster.revision;
   const send = !out || unsent;
@@ -357,15 +367,18 @@ export function linesView(
         .filter((set) => set.length)
         .map((set) => row(set as unknown as Parameters<typeof row>[0]))
     : [];
-  return partView(context, game, "lines", {
-    done: refused ? undefined : done,
-    body: [
-      text(`### ${head}${refused && done ? `\n${done}` : ""}`),
-      ...(facts.length ? [text(facts.join("\n"))] : []),
-      ...sitting,
-      ...buttons,
-    ],
-  });
+  return pictured(
+    partView(context, game, "lines", {
+      done: refused ? undefined : done,
+      body: [
+        text(`### ${head}${refused && done ? `\n${done}` : ""}`),
+        ...(facts.length ? [text(facts.join("\n"))] : []),
+        ...sitting,
+        ...buttons,
+      ],
+    }),
+    linesPicture(core, game, roster.slots),
+  );
 }
 
 /** What still stands against sending: each thing, the approval that would clear it, and the send over it. */
@@ -508,7 +521,7 @@ const write =
       try {
         if (!isOpen(game, now))
           throw new InputError(
-            says("underway", { time: `<t:${game.starts_at}:t>` }),
+            says("underway", { time: clock(game.starts_at, game.time_zone) }),
           );
         result = act(context, game, seat, now);
       } catch (error) {
@@ -762,7 +775,7 @@ const openApprove =
       )
       .toArray()[0];
     const only = ids.length === 1 ? ids[0] : undefined;
-    const day = `${weekdayOf(gameDateTime(game.starts_at, game.time_zone))}, ${monthDay(game.starts_at, nowSeconds(), game.time_zone)}`;
+    const day = dayLabel(game.starts_at, nowSeconds(), game.time_zone);
     // Discord takes no list of one: without a season the approval is for this game.
     const scope = found?.season_ref
       ? [

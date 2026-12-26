@@ -20,12 +20,13 @@ describe("a local start", () => {
     });
   });
   it("names both readings of a repeated time", () => {
-    expect(startOf("2027-11-07", "01:30", LA, TODAY)).toEqual({
+    const near = "2027-09-01";
+    expect(startOf("2027-11-07", "01:30", LA, near)).toEqual({
       kind: "twice",
       day: "Nov 7",
       names: ["PDT", "PST"],
     });
-    expect(twiceOf("2027-11-07", "01:30", LA, TODAY)).toEqual({
+    expect(twiceOf("2027-11-07", "01:30", LA, near)).toEqual({
       label: "1:30 happens twice on Nov 7",
       choices: [
         { value: "PDT", label: "PDT, first" },

@@ -2,6 +2,7 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { jerseyEmoji, scoreEmoji, textEmoji } from "../src/emojis";
+import { linesPicture } from "../src/pictures/team";
 import {
   answer,
   answerCounts,
@@ -201,8 +202,20 @@ const click = (
       ...(extra.values ? { values: extra.values } : {}),
     },
   });
-const send = async (request: ReturnType<typeof interaction>) =>
-  text(await workshop().handle(request));
+/** What the presser reads: the answer itself, or the one that waits for its picture. */
+const send = async (request: ReturnType<typeof interaction>) => {
+  const answer = text(await workshop().handle(request));
+  const later = await inServer(
+    (sql) =>
+      sql
+        .exec<{ response: string }>(
+          "SELECT response FROM replies WHERE id = ?",
+          request.id,
+        )
+        .toArray()[0]?.response,
+  );
+  return later ?? answer;
+};
 const roster = (gameId: string) => inServer((sql) => readRoster(sql, gameId));
 const slotOf = async (gameId: string, personId: string) =>
   (await roster(gameId))?.slots.find((s) => s.personId === personId)?.slot;
@@ -297,9 +310,9 @@ describe("lineup draft", () => {
     expect(draft).toContain("Line 2");
     expect(draft).not.toMatch(/D pair|pos_[cwd]|[0-9](?:st|nd|rd) choice/);
     const gameTab = () => send(click(`tm:game:${g}:game`));
-    expect(await gameTab()).toContain("3 lines");
+    expect(await gameTab()).toContain("is posted");
     const subs = await send(click(`tm:game:${g}:find-sub`));
-    expect(subs).toContain("Find sub");
+    expect(subs).toContain("A sub for");
     expect(subs).not.toContain("Any position");
     const before = await roster(g);
     const moved = await move(g, "L1S1", "L2S1", before?.revision ?? 0);
@@ -367,7 +380,7 @@ describe("lineup draft", () => {
     expect(await card(g)).not.toContain("lineup_published");
   });
 
-  it("shows each jersey as the two-digit emoji and never a score digit", async () => {
+  it("names the whole line in one row of the game's post, without numbers", async () => {
     await seed();
     const g = await game();
     const ids = await players(g, ...full);
@@ -375,7 +388,11 @@ describe("lineup draft", () => {
     await publish(g);
     const published = await card(g, 3);
     const number = String(ids[0]).replace("p", "");
-    expect(published).toContain(jerseyEmoji(number));
+    expect(published).toMatch(
+      /\*\*Line 1:\*\* Player \d+, Player \d+, Player \d+/,
+    );
+    expect(published).toContain(`Player ${number}`);
+    expect(published).not.toContain(jerseyEmoji(number));
     expect(published).not.toContain(scoreEmoji(Number(number)));
   });
 
@@ -603,6 +620,44 @@ describe("lineup draft", () => {
     expect(body).not.toContain(`Line ${lines + 1}`);
   });
 
+  it("reads everybody's names once for the picture of the lines", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, C, W, W, C, W, W, D, D, G);
+    const reads = (count: number) =>
+      inServer((sql, core) => {
+        const row = sql
+          .exec<CardGame>("SELECT * FROM games WHERE id = ?", g)
+          .one();
+        const asked: string[] = [];
+        const counting = new Proxy(sql, {
+          get: (target, key) =>
+            key === "exec"
+              ? (query: string, ...values: unknown[]) => {
+                  asked.push(query);
+                  return target.exec(query, ...values);
+                }
+              : Reflect.get(target, key),
+        });
+        const storage = new Proxy(core.storage, {
+          get: (target, key) =>
+            key === "sql" ? counting : Reflect.get(target, key),
+        });
+        const places = ["L1C", "L1W1", "L1W2", "L2C", "L2W1", "L2W2"];
+        const picture = linesPicture(
+          { ...core, storage },
+          row,
+          places.slice(0, count).map((slot, n) => ({
+            slot,
+            personId: ids[n] ?? null,
+          })),
+        );
+        expect(picture?.alt).toContain("Player");
+        return asked.length;
+      });
+    expect(await reads(6)).toBe(await reads(1));
+  });
+
   it("leaves slots open when too few are In, and still publishes", async () => {
     await seed();
     const g = await game();
@@ -615,9 +670,9 @@ describe("lineup draft", () => {
     await publish(g);
     expect((await roster(g))?.state).toBe("published");
     const published = await card(g, 3);
-    expect(published).toContain("D pair 1");
-    // The open spots go out with the lineup, a row each.
-    expect(published).toContain("Open");
+    expect(published).toMatch(/\*\*Defense:\*\* Player \d+/);
+    // The post names who plays; the open spots stay with the lineup.
+    expect(published).not.toContain("Open");
     expect((await roster(g))?.publishedOpen.length).toBeGreaterThan(0);
   });
 
@@ -636,7 +691,7 @@ describe("lineup draft", () => {
     );
     expect((await roster(g))?.publishedOpen).toEqual([]);
     const body = await card(g, 3);
-    expect(body).toContain("D pair 1");
+    expect(body).toMatch(/\*\*Defense:\*\* Player \d+/);
     expect(body).not.toMatch(/open spots?/);
   });
 
@@ -669,7 +724,8 @@ describe("lineup draft", () => {
     expect(await slotOf(g, g1 as string)).toBe("G1");
     expect(await slotOf(g, g2 as string)).toBe("G2");
     await publish(g);
-    expect(await card(g, 3)).toContain("Backup goalie");
+    // Who starts comes first, and the other goalie is named beside him.
+    expect(await card(g, 3)).toMatch(/\*\*Goalie:\*\* Player \d+, Player \d+/);
     await inServer((sql) => saveGameSettings(sql, "t1", { goalies: 1 }));
     const h = await game();
     const [h1, h2] = await players(h, G, G);
