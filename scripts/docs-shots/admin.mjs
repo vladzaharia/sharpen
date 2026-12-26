@@ -123,7 +123,7 @@ const benchPhone = (p) => p.setViewportSize({ width: 390, height: 910 });
 const reportsPhone = (p, kind) =>
   kind === "phone" && p.setViewportSize({ width: 390, height: 1000 });
 async function changeHollow(page) {
-  await button(page, "Hollow").click();
+  await button(page, "Change hollow").click();
   await page
     .getByRole("dialog", { name: /’s hollow$/ })
     .getByRole("button", { name: "5/8″", exact: true })
