@@ -12,7 +12,7 @@ import {
   UserMinus,
   UserRound,
 } from "lucide-react";
-import { type Ref, useState } from "react";
+import { type Ref, useEffect, useState } from "react";
 import {
   Action,
   Actions,
@@ -63,6 +63,10 @@ export type Ways = {
 
 export const saidOf = (outcome: "sharpened" | "skipped") =>
   outcome === "skipped" ? "not sharpened" : "sharpened";
+
+/** Whose history is open, for a reload to bring it back. The pair's own layer
+ * would be closed by an address for the history. */
+const HISTORY = "grind-history";
 
 /** A pair to be sharpened: its hollow, its passes, and what else can be done with it. */
 export function PairPage({
@@ -132,6 +136,31 @@ export function PairPage({
   });
   const noSignal = useNeedsSignal("Recording a pair needs a signal");
   const [layer, setLayer] = useState<"history" | "skip" | "remove">();
+  // Opened once the pair is a layer of its own, so Back closes the history first.
+  useEffect(() => {
+    if (sessionStorage.getItem(HISTORY) === player) setLayer("history");
+  }, [player]);
+  useEffect(() => {
+    if (layer !== "history") return;
+    sessionStorage.setItem(HISTORY, player);
+    // Ahead of the pair and the history, which would both take the key.
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (
+        document.querySelector(
+          "[role=dialog],[role=alertdialog],[role=menu],[role=listbox][data-open]",
+        )
+      )
+        return;
+      event.preventDefault();
+      setLayer(undefined);
+    };
+    window.addEventListener("keydown", close, true);
+    return () => {
+      window.removeEventListener("keydown", close, true);
+      sessionStorage.removeItem(HISTORY);
+    };
+  }, [layer, player]);
   const [removing, setRemoving] = useState(false);
   const { profile, hollows } = context;
   const { trouble, busy, locked, booking, pair, at, known } = work;
