@@ -31,6 +31,22 @@ const downloads = {
 };
 
 describe("the marketing page at /", () => {
+  it("links only to pages that open", async () => {
+    const html = await (await SELF.fetch(`${origin}/`)).text();
+    const paths = new Set(
+      [...html.matchAll(/<a\b[^>]*\shref="(\/[^"#?]*)/g)].map(
+        ([, path]) => path ?? "",
+      ),
+    );
+    expect(paths).toContain("/apps/player");
+    for (const path of paths) {
+      const { status } = await SELF.fetch(`${origin}${path}`, {
+        redirect: "manual",
+      });
+      expect(status, path).toBeLessThan(400);
+    }
+  });
+
   it("offers signed-out visitors the install links without loading third-party content", async () => {
     const response = await SELF.fetch(`${origin}/`);
     expect(response.status).toBe(200);
@@ -214,6 +230,7 @@ describe("the marketing page at /", () => {
         "guides.sharpen.here",
         "rinks.sharpen.here",
         "sharpen.here",
+        "stride.sharpen.here",
         "testflight.apple.com",
         "vladzaharia.github.io",
       ].sort(),
