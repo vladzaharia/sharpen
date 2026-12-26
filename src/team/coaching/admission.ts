@@ -890,7 +890,11 @@ function consider(
   const limited = duration > likely && filmLimited(sql, a);
   if (long || limited)
     throw new LongFilmError(
-      ice ? "none" : recording && !game.id && !game.key ? "choose" : "upload",
+      ice
+        ? "session"
+        : recording && !game.id && !game.key
+          ? "choose"
+          : "upload",
       limited,
     );
   const charge = filmCharge(a, quote, {
