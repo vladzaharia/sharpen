@@ -30,11 +30,11 @@ describe("the film's numbers", () => {
   it("rounds a time first and then takes its unit, by one rule", () => {
     const text = (id: string, value: number, more?: Partial<Shown>) =>
       readFigures([row(id, value, more)])[0]?.text;
-    // A shift or a rest: seconds under three minutes.
-    expect([text("shift", 120), text("rest", 60)]).toEqual(["120 s", "60 s"]);
-    expect([text("shift", 179.4), text("rest", 179.6)]).toEqual([
-      "179 s",
-      "3 min",
+    // A shift or a rest: seconds up to a minute and a half.
+    expect([text("shift", 90), text("rest", 60)]).toEqual(["90 s", "60 s"]);
+    expect([text("shift", 90.6), text("rest", 128)]).toEqual([
+      "2 min",
+      "2 min",
     ]);
     // Time added up: minutes from the first one.
     expect([text("ice", 594), text("ice", 596), text("change", 900)]).toEqual([
@@ -47,8 +47,10 @@ describe("the film's numbers", () => {
     // The range is in the unit of the value.
     const range = (value: number, low: number, high: number) =>
       readFigures([row("shift", value, { low, high })])[0]?.range;
-    expect(range(170, 150, 200)).toBe("150 to 200 s");
+    expect(range(80, 70, 100)).toBe("70 to 100 s");
     expect(range(200, 150, 250)).toBe("3 to 4 min");
+    // Both ends the same in that unit: no range.
+    expect(range(128, 110, 140)).toBeUndefined();
   });
 
   it("writes the name, the unit and the speeds that the answer carries", () => {

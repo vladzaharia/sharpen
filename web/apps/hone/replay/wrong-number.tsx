@@ -1,7 +1,8 @@
-import { useContext, useEffect, useId, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import {
   Button,
   Checkbox,
+  clearToasts,
   Form,
   ListRow,
   Refusal,
@@ -39,6 +40,8 @@ export const typedNumber = (text: string) =>
   /^(0|[1-9]\d?)$/.test(text) ? Number(text) : undefined;
 
 const refused = "That number can't be changed here.";
+/** The notices of a change, apart from others so the list can put them away. */
+const said = "hone-number";
 
 export function refusal(error: unknown) {
   if (!(error instanceof ApiError) || error.status >= 500)
@@ -100,7 +103,11 @@ export function useWrongNumber(desk: Desk) {
     number,
     target,
     listing,
-    list,
+    // The list has its own way back, and a notice would lie on its sheet.
+    list: (open: boolean) => {
+      if (open) clearToasts(said);
+      list(open);
+    },
     close: () => open(undefined),
     press: () => {
       if (number === undefined || !desk.followed) return;
@@ -121,7 +128,7 @@ export function useWrongNumber(desk: Desk) {
           ? `${next} is on two skaters here. Neither counts.`
           : `Now ${next ?? "no number"}`,
         answer?.twice ? "neutral" : "success",
-        { undo: () => void undo(path, at) },
+        { scope: said, undo: () => void undo(path, at) },
       );
     },
     undo,
@@ -130,25 +137,83 @@ export function useWrongNumber(desk: Desk) {
 }
 export type WrongNumber = ReturnType<typeof useWrongNumber>;
 
-/** Last under the film, while one of ours with a number is followed. */
-export function WrongNumberRow({
+/** Where the focus goes when the row it came from is gone, first one first. */
+const next = [
+  ".hone-wrong-number__rows button:not(:disabled)",
+  ".hone-figures__all",
+  '.hone-room__modes [aria-pressed="true"]',
+];
+
+/** Last under the film: what was changed, and the followed skater's own number. */
+export function WrongNumberRows({
   desk,
   numbers,
+  figures,
 }: {
   desk: Desk;
   numbers: WrongNumber;
+  /** The film's figures stand above, where changes are listed with nobody followed. */
+  figures: boolean;
 }) {
   const online = useSignal().on;
-  const follows = desk.following && !desk.net?.netOnly && desk.view === "auto";
-  if (!follows || numbers.number === undefined) return null;
+  const wrong =
+    !!desk.following &&
+    !desk.net?.netOnly &&
+    desk.view === "auto" &&
+    numbers.number !== undefined;
+  const changed = !!numbers.changes.length && (figures || wrong);
+  // Only after a row was used: the film's keys must not land on a button by themselves.
+  const used = useRef(false);
+  const had = useRef({ wrong, changed });
+  useEffect(() => {
+    const lost =
+      (had.current.wrong && !wrong) || (had.current.changed && !changed);
+    had.current = { wrong, changed };
+    if (!lost || !used.current) return;
+    setTimeout(() => {
+      if (document.activeElement !== document.body) return;
+      next
+        .map((selector) => document.querySelector<HTMLElement>(selector))
+        .find(Boolean)
+        ?.focus({ preventScroll: true });
+    });
+  }, [wrong, changed]);
+  if (!wrong && !changed) return null;
   return (
-    <RowList label="Skater" className="hone-wrong-number__row">
-      <ListRow
-        name="Wrong number"
-        open={
-          <button type="button" disabled={!online} onClick={numbers.press} />
-        }
-      />
+    <RowList
+      label="Numbers"
+      cells={{ last: true }}
+      className="hone-wrong-number__rows"
+    >
+      {changed && (
+        <ListRow
+          name="Changed numbers"
+          open={
+            <button
+              type="button"
+              onClick={() => {
+                used.current = true;
+                numbers.list(true);
+              }}
+            />
+          }
+        />
+      )}
+      {wrong && (
+        <ListRow
+          name="Wrong number"
+          open={
+            <button
+              type="button"
+              disabled={!online}
+              onClick={() => {
+                used.current = true;
+                numbers.press();
+              }}
+            />
+          }
+        />
+      )}
     </RowList>
   );
 }
@@ -215,20 +280,6 @@ function NumberForm({ numbers }: { numbers: WrongNumber }) {
         {error && <Refusal>{error}</Refusal>}
       </Form>
     </Task>
-  );
-}
-
-/** The text button beside the film's figures, only once something changed. */
-export function ChangedNumbersButton({ numbers }: { numbers: WrongNumber }) {
-  if (!numbers.changes.length) return null;
-  return (
-    <button
-      type="button"
-      className="hone-wrong-number__all"
-      onClick={() => numbers.list(true)}
-    >
-      Changed numbers
-    </button>
   );
 }
 

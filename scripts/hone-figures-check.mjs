@@ -485,6 +485,13 @@ export async function checkNumbers(t, _traffic, { staff = false }) {
   assert.ok(kept.sent[0].at >= 5 && kept.sent[0].at < 7);
   // The same path is followed with its new number, and the focus is where it was.
   await exactly(page, "Changed numbers").waitFor();
+  // One list, the changes directly above.
+  assert.deepEqual(
+    await page
+      .locator(".hone-wrong-number__rows .list-row__name")
+      .allTextContents(),
+    ["Changed numbers", "Wrong number"],
+  );
   await exactly(page, "Stop following").waitFor();
   await wrong.waitFor();
   await focused(wrong);
@@ -494,9 +501,15 @@ export async function checkNumbers(t, _traffic, { staff = false }) {
   await exactly(page, "Changed numbers").click();
   const list = task(page, "Changed numbers");
   await list.getByText("7 to 17").waitFor();
+  // No notice lies on the list.
+  await page
+    .getByText("Now 17", { exact: true })
+    .waitFor({ state: "detached" });
   await picture("list");
   await list.getByRole("button", { name: "Change back" }).click();
   await list.waitFor({ state: "detached" });
+  // Its row is gone, so the focus goes to the one that stays.
+  await focused(wrong);
   assert.equal(kept.sent[1].undo, true);
   assert.equal(kept.sent[1].path, kept.sent[0].path);
 
@@ -504,7 +517,7 @@ export async function checkNumbers(t, _traffic, { staff = false }) {
   await wrong.click();
   await side.getByRole("textbox", { name: "Number" }).fill("17");
   await save.click();
-  await page.getByText("17 is on two skaters here. Neither counts.").waitFor();
+  await page.getByText("17 is on two skaters here. Neither counts").waitFor();
   // The list closed when it emptied, and stays closed.
   assert.equal(await list.count(), 0);
   await picture("twice");

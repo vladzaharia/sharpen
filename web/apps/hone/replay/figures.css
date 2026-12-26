@@ -10,7 +10,9 @@
   }
   .hone-figures h3 {
     margin: 0;
-    font-size: var(--t-title);
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: -0.015em;
   }
   .hone-figures__six,
   .hone-figures__list {

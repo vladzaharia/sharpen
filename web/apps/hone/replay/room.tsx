@@ -78,9 +78,8 @@ import { putBack, usePictures } from "./world/pictures";
 import spaceStyles from "./world/space.css?url";
 import worldStyles from "./world/world.css?url";
 import {
-  ChangedNumbersButton,
   useWrongNumber,
-  WrongNumberRow,
+  WrongNumberRows,
   WrongNumberSides,
 } from "./wrong-number";
 import wrongNumberStyles from "./wrong-number.css?url";
@@ -686,26 +685,24 @@ export function Room({
       {way === "film" && (
         <ClipsList desk={desk} pick={pick} narrowed={figures.narrowed} />
       )}
-      {way === "film" &&
-        (report || figures.shown || !!numbers.changes.length) && (
-          <section aria-label="Figures">
-            {report && desk.report && (
-              <Overview
-                report={desk.report}
-                grounded={desk.grounded}
-                comparing={undefined}
-                scope={desk.scope}
-                shift={desk.shift}
-                goals={session?.goals}
-              />
-            )}
-            <FilmNumbers
-              figures={figures}
-              report={report ? desk.report : undefined}
+      {way === "film" && (report || figures.shown) && (
+        <section aria-label="Figures">
+          {report && desk.report && (
+            <Overview
+              report={desk.report}
+              grounded={desk.grounded}
+              comparing={undefined}
+              scope={desk.scope}
+              shift={desk.shift}
+              goals={session?.goals}
             />
-            <ChangedNumbersButton numbers={numbers} />
-          </section>
-        )}
+          )}
+          <FilmNumbers
+            figures={figures}
+            report={report ? desk.report : undefined}
+          />
+        </section>
+      )}
       {way === "question" && stop && (
         <Question
           desk={desk}
@@ -833,7 +830,7 @@ export function Room({
           )}
         </div>
       )}
-      <WrongNumberRow desk={desk} numbers={numbers} />
+      <WrongNumberRows desk={desk} numbers={numbers} figures={way === "film"} />
     </div>
   );
   return (
