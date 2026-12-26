@@ -57,6 +57,12 @@
     font-weight: 800;
     font-size: var(--t-lead, 1.25rem);
   }
+  /* Where the bar of a phone holds the way back, the page's own arrow goes. */
+  @media (max-width: 47.99em) {
+    .ui-band__way:is(:root:has(.shell-header__back[data-own]) *) {
+      display: none;
+    }
+  }
   .ui-band__way {
     display: flex;
     flex: none;

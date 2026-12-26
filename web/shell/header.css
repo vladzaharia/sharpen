@@ -103,9 +103,6 @@
       > .shell-header__more {
       display: block;
     }
-    .ui-band__way:is(:root:has(.shell-header__back[data-own]) *) {
-      display: none;
-    }
   }
   /* On a field the mark has one color, the ink's. */
   .shell-header__mark {
