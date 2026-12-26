@@ -16,30 +16,35 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-import numpy as np
-import onnx
-from onnx import TensorProto, helper, numpy_helper
 from processor import job, weights
 from processor.server import Server
+from tiny_onnx import (
+    FLOAT,
+    external_floats,
+    field,
+    function,
+    graph,
+    info,
+    node,
+    opset,
+    raw_floats,
+    subgraph,
+)
+from tiny_onnx import model as onnx_model
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "lab" / "weights"))
 import upload
 
 
 def model(domain: str = "", external: bool = False, nested: bool = False) -> bytes:
-    value = numpy_helper.from_array(np.ones(2, np.float32), "w")
-    if external:
-        value.data_location = TensorProto.EXTERNAL
-        entry = value.external_data.add()
-        entry.key, entry.value = "location", "beside.bin"
-        value.ClearField("raw_data")
-    inside = helper.make_node("Add", ["x", "w"], ["y"], domain=domain)
-    x, y = (helper.make_tensor_value_info(n, TensorProto.FLOAT, [2]) for n in "xy")
-    graph = helper.make_graph([inside], "g", [x], [y], [value])
+    held = external_floats("w", 2, "beside.bin") if external else raw_floats("w", [1.0, 1.0])
+    inside = node("Add", ["x", "w"], ["y"], domain=domain)
+    x, y = (info(n, FLOAT, [2]) for n in "xy")
+    body = graph("g", [inside], [x], [y], [held])
     if nested:
-        inner = helper.make_node("If", ["x"], ["y"], then_branch=graph, else_branch=graph)
-        graph = helper.make_graph([inner], "o", [x], [y])
-    return helper.make_model(graph).SerializeToString()
+        branches = subgraph("else_branch", body), subgraph("then_branch", body)
+        body = graph("o", [node("If", ["x"], ["y"], *branches)], [x], [y])
+    return onnx_model(body, 14, 29)
 
 
 GOOD = model()
@@ -51,26 +56,13 @@ def digest(data: bytes) -> str:
 
 class CheckTests(unittest.TestCase):
     def test_a_plain_model_passes_also_with_sets_it_never_uses(self) -> None:
-        onnx.load_from_string(GOOD)
         weights.check(GOOD, len(GOOD), digest(GOOD))
-        listed = onnx.load_from_string(GOOD)
-        listed.opset_import.add(domain="com.microsoft", version=1)
-        weights.check_onnx(listed.SerializeToString())
-        listed.opset_import.add(domain="com.example", version=1)
+        listed = GOOD + opset("com.microsoft", 1)
+        weights.check_onnx(listed)
         with self.assertRaisesRegex(weights.Refused, "custom_operator"):
-            weights.check_onnx(listed.SerializeToString())
+            weights.check_onnx(listed + opset("com.example", 1))
 
     def test_a_field_number_the_runtime_would_read_differently_is_refused(self) -> None:
-        def number(value: int) -> bytes:
-            out = bytearray()
-            while value > 0x7F:
-                out.append(value & 0x7F | 0x80)
-                value >>= 7
-            return bytes([*out, value])
-
-        def field(key: int, data: bytes) -> bytes:
-            return number(key << 3 | 2) + number(len(data)) + data
-
         # A function of the file's own, then a tensor kept beside it, both under a long key.
         long = 1 << 29
         hidden = GOOD + field(25 + long, field(1, b"F"))
@@ -92,13 +84,11 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(tuple(manifest), weights.PARTS)
 
     def test_only_a_whole_plain_onnx_file_of_the_known_hash_and_size_passes(self) -> None:
-        function = onnx.load_from_string(GOOD)
-        function.functions.add(name="F", domain="")
         cases = {
             "custom_operator": [
                 model("com.example"),
                 model("com.example", nested=True),
-                function.SerializeToString(),
+                GOOD + function("F", ""),
             ],
             "external_data": [model(external=True), model(external=True, nested=True)],
             "not_onnx": [b"", b"\x80\x02}q\x00.", b"PK\x03\x04" + bytes(40), bytes(64)],
