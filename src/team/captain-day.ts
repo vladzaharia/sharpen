@@ -43,6 +43,7 @@ import { allowed, askable, codeFor } from "./subs-discord";
 import { redrawn } from "./ticket/answers";
 import { dayClock } from "./ticket/times";
 import { benchCount } from "./waitlist";
+import { teamMemberIds } from "./whos-in";
 
 export const captainDayPrefix = "cap-list:";
 const DAY = 86_400;
@@ -525,6 +526,23 @@ const cannot = (core: Core, game: Game) =>
     .map((row) => row.person_id)
     .filter((id) => !goaliePerson(core, game, id));
 
+/** The team's own skaters: not its goalies and not its subs. */
+function skaterCount(core: Core, game: Game) {
+  const { sql } = core.storage;
+  const subs = new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM team_subs WHERE team_id = ?",
+        game.team_id,
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
+  return teamMemberIds(sql, game.team_id).filter(
+    (id) => !subs.has(id) && !goaliePerson(core, game, id),
+  ).length;
+}
+
 /** The team in front of the first line, unless that runs past a phone's title. */
 const titled = (team: string, line: string) => {
   const full = `${name(team)}: ${line}`;
@@ -667,7 +685,7 @@ function question(
         message: alert({
           say: titled(
             teamName,
-            `${out.length} of ${teamPlayerKinds(sql, row.team_id).size} can't make ${start}. ${asked.length ? subs : "Nobody is free"}`,
+            `${out.length} of ${skaterCount(core, game)} can't make ${start}. ${asked.length ? subs : "Nobody is free"}`,
           ),
           note: asked.length > 1 ? "The first yes plays" : undefined,
           facts: [

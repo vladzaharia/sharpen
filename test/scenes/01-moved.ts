@@ -25,7 +25,7 @@ const listed = async (bench: Bench) => {
 
 /** The league moved the game an hour and a half ago, and two can't come. */
 const movedGame = async (bench: Bench) => {
-  await answers({ Goldberg: "out", Jonesy: "out" })(bench);
+  await answers({ Shoresy: "out", Jonesy: "out" })(bench);
   await bench.inServer((core, sql) => {
     const now = Math.floor(Date.now() / 1000);
     sql.exec(
@@ -39,7 +39,7 @@ const movedGame = async (bench: Bench) => {
 export default [
   {
     page: "01",
-    title: "What Hollander gets",
+    title: "Moved: What Hollander gets",
     ...stored(listed, async (bench) => {
       bench.at("2026-12-10T18:00");
       await movedGame(bench);
