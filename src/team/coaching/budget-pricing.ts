@@ -128,15 +128,13 @@ export function processingWindow(q: BudgetQuote) {
   return Math.max(0, Math.min(maximum, seconds - shutdownSeconds)) * 1000;
 }
 
-/** The most film of the whole rink that can finish in six hours, in minutes. A
- * minute of film took about 626 seconds on the slowest machine seen (Cloudflare,
- * December 25, 2026): 28 fit there with 80 clips and 15 minutes encoded anew. */
-export const rinkFilmMinutes = 28;
+/** The most film of the whole rink a person may order, in minutes. On `standard-3`,
+ * whole first block encoded anew, 32 end early in at most 2 of 100. */
+export const rinkFilmMinutes = 32;
 
-/** Above this it may not finish: with 11 clips a minute and up to 30 minutes
- * encoded anew, 24 fit on that machine, and 21 leaves room for more work on each
- * minute. Nothing longer is ordered automatically, and a person is told. */
-export const likelyRinkFilmMinutes = 21;
+/** Above this nothing is ordered automatically, and a person is told. In the same
+ * case 28 end early in about 1 of 1,000. */
+export const likelyRinkFilmMinutes = 28;
 
 /** After this many searches of a team ran out of time in a calendar month, a
  * person can order no more than `likelyRinkFilmMinutes` until the next. Each
@@ -179,9 +177,10 @@ export function minimumRunSeconds(
 ) {
   if (q.upgrade) return 195 + 150;
   if (q.screenWindows === undefined) return 1;
-  const context =
-    q.level === "own" ? 0 : 2 * Math.min(180, q.screenWindows * 8);
-  return 135 + 195 + 150 + context;
+  // The team's own film also gets the record of its game; others get context.
+  const extra =
+    q.level === "own" ? 120 : 2 * Math.min(180, q.screenWindows * 8);
+  return 135 + 195 + 150 + extra;
 }
 
 export function screenRates(profile?: FilmProfile) {

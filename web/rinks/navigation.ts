@@ -48,6 +48,10 @@ export type GuideSection = "map" | "getting-here" | "hockey" | "services";
 export type GuideNavigation = {
   section?: string;
   topic?: string;
+  /** The place that is chosen in the building, as `Survey.places` names it. */
+  place?: string;
+  /** Another place, or none: the plan as it opens. */
+  choose: (place?: string) => void;
   show: (page: GuideSection, topic?: string) => void;
   /** Leaves a sheet as Back does, so Back doesn't open it again. */
   close: () => void;
@@ -58,6 +62,30 @@ export function publicSheet(guide: RinkGuide, value: string | null) {
   return value && /^[1-9]$/.test(value) && guide.sheets[Number(value) - 1]
     ? Number(value)
     : undefined;
+}
+
+/** The place an address asks for. A room has its number, which is on its door. */
+export function placeAsked(params: URLSearchParams) {
+  const room = params.get("room");
+  return room && /^\d{1,2}$/.test(room)
+    ? `l${Number(room)}`
+    : (params.get("place") ?? undefined);
+}
+
+/** Only a place this rink has. */
+export const placeIn = ({ places }: Survey, place?: string) =>
+  place !== undefined && Object.hasOwn(places, place) ? place : undefined;
+
+/** One place of a rink, to send to somebody. */
+export function placePath(
+  id: RinkGuideId,
+  sheet: number | undefined,
+  place: string,
+) {
+  const path = publicRinkPath(id, sheet);
+  const room = /^l(\d+)$/.exec(place)?.[1];
+  const asked = new URLSearchParams(room ? { room } : { place });
+  return `${path}${path.includes("?") ? "&" : "?"}${asked}`;
 }
 
 /** A shared way here, with the sheet that is open. */

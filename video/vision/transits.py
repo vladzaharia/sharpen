@@ -13,6 +13,7 @@ import numpy as np
 
 from .detection import Box
 from .media import MAX_FEED_MS, Image
+from .pace import STEPS_US
 from .transit_pixels import Pixels, Spot
 
 # The rink diagonal is shorter than 2,180 tenths of a foot. A path with
@@ -27,10 +28,16 @@ class Transit:
     score: float  # Ordering only.
 
 
+def _reach(p: Spot, q: Spot) -> float:
+    """How much further a puck goes between these looks than in a fifth of a second."""
+    return 4 / 3 if q.at_us - p.at_us > 230_000 else 1
+
+
 def _step(p: Spot, q: Spot) -> bool:
-    return 8 <= abs(p.position - q.position) <= 180 and math.dist(p.xy, q.xy) >= max(
-        4, 0.88 * (p.width + q.width)
-    )
+    reach = _reach(p, q)
+    return 8 * reach <= abs(p.position - q.position) <= 180 * reach and math.dist(
+        p.xy, q.xy
+    ) >= max(4, 0.88 * (p.width + q.width))
 
 
 def _change(p: Spot, q: Spot, r: Spot) -> tuple[complex, float] | None:
@@ -38,7 +45,7 @@ def _change(p: Spot, q: Spot, r: Spot) -> tuple[complex, float] | None:
     before, after = q.position - p.position, r.position - q.position
     mean = (before + after) * 0.5
     speed = abs(mean)
-    if speed < 8:
+    if speed < 8 * _reach(p, q):
         return None
     change = (after - before) * mean.conjugate() / speed
     sigma = min(2.75, (p.sigma + 2 * q.sigma + r.sigma) / 4)
@@ -59,12 +66,13 @@ def _score(path: list[Spot]) -> float | None:
     span = abs(net)
     pixels = math.dist(path[0].xy, path[-1].xy)
     speed = span / (n - 1)
-    if span < 80 or pixels < 65 or speed < 13:
+    reach = _reach(path[0], path[1])
+    if span < 80 or pixels < 65 or speed < 13 * reach:
         return None
 
     steps = [q.position - p.position for p, q in pairwise(path)]
     if (
-        max(map(abs, steps)) < 17
+        max(map(abs, steps)) < 17 * reach
         or sum(map(abs, steps)) > span * 1.011
         or any(abs((s * net.conjugate()).imag) / (abs(s) * span) > 0.24 for s in steps)
     ):
@@ -139,6 +147,11 @@ class _Paths:
         if not competing and (score := _score(path)) is not None:
             self.selected.append(Transit(tuple((s.at_us, *s.xy) for s in path), score))
 
+    def split(self) -> None:
+        """End the open runs, keeping what they showed. No run reaches past this."""
+        self.add([])
+        self.add([])
+
     def add(self, row: list[Spot]) -> None:
         # A pair belongs to exactly one pair of adjacent samples. Count every
         # possible third point before accepting either direction of a link.
@@ -178,12 +191,16 @@ def _valid(boxes: list[Box]) -> bool:
 
 
 class TransitScan:
-    """One continuous 5 Hz native panorama. Publish only after its final survey."""
+    """One continuous native panorama. Publish only after its final survey.
+
+    A run keeps to one step between looks. Any other step ends it.
+    """
 
     def __init__(self) -> None:
         self._pixels: Pixels | None = Pixels()
         self._paths = _Paths()
         self._last: int | None = None
+        self._step: int | None = None  # Of the open runs.
         self._samples = 0
 
     def _stop(self) -> None:
@@ -197,7 +214,7 @@ class TransitScan:
             cut is not False
             or type(at_us) is not int
             or not 0 <= at_us < MAX_FEED_MS * 1000
-            or (self._last is not None and abs(at_us - self._last - 200_000) > 2_000)
+            or (self._last is not None and at_us <= self._last)
             or self._samples >= _MAX_SAMPLES
             or not isinstance(native, np.ndarray)
             or native.shape != (1920, 3840, 3)
@@ -206,6 +223,12 @@ class TransitScan:
         ):
             self._stop()
             return
+        if self._last is not None:
+            gap = at_us - self._last
+            step = next((s for s in STEPS_US if abs(gap - s) <= 2_000), None)
+            if step is None or step != (self._step or step):
+                self._paths.split()
+            self._step = step
         self._last = at_us
         self._samples += 1
         try:

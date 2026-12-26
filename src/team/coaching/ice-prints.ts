@@ -19,6 +19,13 @@ export type IceInk = {
   more?: number[];
   goalie: false;
   automatic?: true;
+  /**
+   * Who gave it up: they get their figures back when they take it again. `true` once a second person had it or nobody
+   * may be named here any more: then nobody gets figures by taking it.
+   */
+  released?: string | true;
+  /** The account of the Captain or Alternate who last said whose it is, and when. */
+  by?: { id: string; at: number };
 };
 
 export function printed(n: unknown): n is number {

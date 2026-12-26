@@ -22,7 +22,17 @@ from reviewer import review
 from reviewer.contract import Record, Scope
 from reviewer.providers import OPENAI, Transport
 from test_panorama import _movie
-from test_processor import COUNT, FEED, SOL, START, TERRA, Local, Offline, answer, request
+from test_processor import (
+    COUNT,
+    FEED,
+    SOL,
+    START,
+    TERRA,
+    Local,
+    Offline,
+    answer,
+    request,
+)
 from test_processor_charges import authorize, pending, quoted, recording
 from test_replay_encoder import decode, inspect, synthetic
 from vision.index import coverage
@@ -293,9 +303,11 @@ class ArchiveFirstTests(Offline):
                 transport = self.use_transport(partial(failure, lost=uncertain))
                 job = recording(archiveFirst=True, startsAt=START, endsAt=START + 4)
                 result = self.authorize_recording(api, job, self.pano)
+                # A film with no surveyed rink leaves only the record's numbers.
+                self.assertEqual(result["numbers"], [])
                 self.assert_failed(
                     api,
-                    result,
+                    {k: v for k, v in result.items() if k != "numbers"},
                     "unknown_debit" if uncertain else "invalid_response",
                     downloads=1,
                     total=3800 if uncertain else 5700,
@@ -314,7 +326,7 @@ class ArchiveFirstTests(Offline):
         snapshots = []
 
         def interrupt(
-            index: Record, rows: list[Observation], dest: Path, *, pano: bool
+            index: Record, rows: list[Observation], dest: Path, **_: object
         ) -> None:
             (dest / "0.json").write_bytes(b"[")
             snapshots.append(playback(api))
@@ -380,22 +392,26 @@ class ArchiveFirstTests(Offline):
             ("unmarked", FEED, self.film, True),
             ("goalie", goalie, self.film, False),
         ):
-            # The second picture comes after the last moment to stop, 1000 + 400 - 150.
-            now = Mock(side_effect=[1000, 1249, 1250])
             job = request(feeds=[feed], windowSeconds=400)
             if archived:
                 job["archiveFirst"] = True
+            # By the search's clock the window is over before the first picture.
+            late = Mock(monotonic=Mock(side_effect=[0.0] + [1e9] * 1000))
             with (
                 self.subTest(name),
                 self.service() as api,
-                patch("processor.job.monotonic", now),
+                patch("vision.time", Mock(monotonic=Mock(return_value=0.0))),
+                patch("processor.job.monotonic", return_value=1000),
                 patch("processor.replay.time", Mock(monotonic=Mock(return_value=1000))),
+                patch("reviewer.monotonic", return_value=1000),
+                patch("vision.pace.Pace.__init__.__defaults__", (late.monotonic,)),
             ):
+                self.use_transport()
                 result = self.upload(api, job, film)
-                # Known, so nothing is held, and the recording is kept.
-                self.assert_failed(api, result, "search_timeout", archived=archived)
-                self.assertEqual(now.call_count, 3)
-                self.review.assert_not_called()
+                # The review goes ahead with what was seen, and says so.
+                self.assertEqual(result["state"], "complete", result)
+                seen_to = result["coverage"]["intervals"][-1]["end"]
+                self.assertEqual(result["coverage"]["cut"], seen_to)
 
     def test_exactly_one_pair_fits_then_retains_both_recorded_intervals(self) -> None:
         job = request(

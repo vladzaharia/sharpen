@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { CircleAlert, X } from "lucide-react";
+import { X } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
@@ -29,7 +29,7 @@ import {
 import { flip, move, volumeOf } from "./motion.js";
 import { type Paint, paintProps } from "./paint.js";
 import { useOpenLayer } from "./provider.js";
-import { Notice } from "./states.js";
+import { Refusal } from "./states.js";
 import { durations, media } from "./tokens.js";
 
 const FIELD =
@@ -415,8 +415,17 @@ function holdHeight(footer: HTMLElement) {
   const sizes = new ResizeObserver(() => {
     if (!refused()) height = layer.offsetHeight;
   });
+  // A question has no body to give up room: it grows, upwards only.
+  const question = layer.classList.contains("modal--confirm");
   const said = new MutationObserver(() => {
-    layer.style.blockSize = refused() ? `${height}px` : "";
+    if (!question) {
+      layer.style.blockSize = refused() ? `${height}px` : "";
+      return;
+    }
+    layer.style.top = "";
+    if (!refused()) return;
+    const half = (layer.offsetHeight - height) / 2;
+    layer.style.top = `${-Math.min(half, layer.offsetTop)}px`;
   });
   sizes.observe(layer);
   said.observe(footer, { childList: true, subtree: true });
@@ -424,6 +433,7 @@ function holdHeight(footer: HTMLElement) {
     sizes.disconnect();
     said.disconnect();
     layer.style.blockSize = "";
+    layer.style.top = "";
   };
 }
 
@@ -655,6 +665,7 @@ export function ConfirmDialog({
       initialFocus={initialFocus ?? safe}
       footer={
         <>
+          {error && <Refusal>{error.message}</Refusal>}
           {cancel !== null && (
             <Button ref={safe} onClick={onClose} disabled={busy}>
               {cancel}
@@ -678,12 +689,6 @@ export function ConfirmDialog({
       }
     >
       {children}
-      {error && (
-        <Notice tone="error">
-          <CircleAlert size={18} aria-hidden />
-          {error.message}
-        </Notice>
-      )}
     </Layer>
   );
 }

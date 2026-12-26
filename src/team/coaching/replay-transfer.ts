@@ -1,12 +1,14 @@
 import { sha256Hex } from "../../sha256";
 import { expectVideo, scoutVideos } from "./evidence";
 import type { Dispatch } from "./jobs";
+import { keysForRecord } from "./record/store";
 import {
   contextSeconds,
   manifestBytes,
   mapBytes,
   movieBytes,
   type ReplayManifest,
+  type ReplayTick,
   replayPartLimit,
   validReplayManifest,
   validReplayMap,
@@ -23,7 +25,13 @@ import {
 import { archivePrefix } from "./replays";
 import { replayStillBytes, validStills } from "./stills";
 import type { ReviewedClip } from "./video-api";
-export type ReplayStored = { parts: number; mapped: boolean; master?: true };
+export type ReplayStored = {
+  parts: number;
+  mapped: boolean;
+  master?: true;
+  // The game's record lies beside it.
+  record?: true;
+};
 export type Transfer = ReplayStored & {
   version: string;
   next: number;
@@ -45,8 +53,13 @@ export async function delivery<T>(send: () => Promise<T>) {
 }
 export function ready(transfer?: Transfer): ReplayStored | undefined {
   if (!transfer?.published) return;
-  const { parts, mapped, master } = transfer;
-  return { parts, mapped, ...(master && { master }) };
+  const { parts, mapped, master, record } = transfer;
+  return {
+    parts,
+    mapped,
+    ...(master && { master }),
+    ...(record && { record }),
+  };
 }
 export function masterIndex(replay: ReplayManifest): ReplayManifest {
   return {
@@ -83,11 +96,44 @@ export function keysForReplay(prefix: string, entry?: ReplayStored): string[] {
   // A retained raw master must never keep a discarded map's sightings.
   if (entry.mapped && !entry.master && prefix.startsWith("replays/"))
     keys.push(`${prefix}sightings.json`, `${prefix}puck.json`);
+  // Without its head only the head can be named. The rest goes by the folder.
+  if (entry.record) keys.push(...keysForRecord(prefix));
   for (let i = 0; i < entry.parts; i++) {
     keys.push(`${prefix + i}.mp4`);
     if (entry.mapped) keys.push(`${prefix + i}.json`);
   }
   return keys;
+}
+/** Takes the sweater numbers out of the files of a film whose record is kept: the Workshop's table has them. A file
+ * that was removed meanwhile is not written again, and a second run changes nothing. */
+export async function stripNumbers(
+  bucket: R2Bucket,
+  prefix: string,
+  parts: number,
+) {
+  await bucket.delete(`${prefix}sightings.json`);
+  for (let start = 0; start < parts; start += 6)
+    await Promise.all(
+      Array.from({ length: Math.min(6, parts - start) }, async (_, i) => {
+        const key = `${prefix}${start + i}.json`;
+        // A part without a map has no file. The others were checked when stored.
+        const file = await bucket.get(key);
+        if (!file) return;
+        const ticks = await file.json<ReplayTick[]>();
+        let found = false;
+        for (const tick of ticks)
+          for (const spot of tick[4] ?? [])
+            if (spot.length === 15 && spot[14] !== null) {
+              spot[14] = null;
+              found = true;
+            }
+        if (found)
+          await bucket.put(key, JSON.stringify(ticks), {
+            ...privateOptions("application/json"),
+            onlyIf: { etagMatches: file.etag },
+          });
+      }),
+    );
 }
 export const stillsWait = 15_000;
 // Throws only when the film could not be read or written in time.

@@ -42,10 +42,12 @@ export function closestSample(
   const b = next && next[0] >= lo && next[0] < hi ? next : undefined;
   return a && (!b || now - a[0] <= b[0] - now) ? a : b;
 }
+// A measurement stands until the next look, 267 ms at the slower pace.
+const HOLD_US = 300000;
 export function positionAt(rows: MotionPoint[], t: number) {
   const us = Math.round(t * 1e6);
   const p = rows[beforeAt(rows, us)];
-  if (p && located(p) && us - p[0] < 250000) return p;
+  if (p && located(p) && us - p[0] < HOLD_US) return p;
 }
 // Review links require a direct measurement. Only use an older point
 // after 100 ms when the next frame also sees the same continuous track.
@@ -54,7 +56,7 @@ export function observed(rows: MotionPoint[], t: number) {
   const i = beforeAt(rows, us);
   const dot = rows[i],
     next = rows[i + 1];
-  if (!dot || us - dot[0] >= 250000) return;
+  if (!dot || us - dot[0] >= HOLD_US) return;
   if (us - dot[0] >= 100000 && (!next || !continuous(dot, next))) return;
   return dot;
 }
@@ -140,7 +142,7 @@ export function skatePath(rows: MotionPoint[], t: number) {
   const now = Math.round(t * 1e6);
   const end = beforeAt(rows, now);
   const tail = rows[end];
-  if (!tail || !located(tail) || now - tail[0] >= 250000) return [];
+  if (!tail || !located(tail) || now - tail[0] >= HOLD_US) return [];
   const out: LocatedPoint[] = [tail];
   let b = tail;
   for (let i = end - 1; i >= 0; i--) {

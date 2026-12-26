@@ -53,12 +53,18 @@ export function RinkSide({
   /** The same guide in the main area. */
   onLarge: (
     id: string,
-    at: { pad?: string; section?: string; topic?: string },
+    at: { pad?: string; section?: string; topic?: string; place?: string },
   ) => void;
 }) {
-  const { rink, pad, section, topic } = readRinkSide(rest);
+  const { rink, pad, ...open } = readRinkSide(rest);
+  const placed = open.section === "place" ? open.topic : undefined;
+  const { section, topic } = placed ? {} : open;
   const side = useSide();
-  const { back } = usePageDetail("side");
+  const { open: step, back } = usePageDetail("side");
+  // The place a sheet was opened over. Closing the sheet leaves it chosen.
+  const [under, setUnder] = useState<string>();
+  const over = section === "hockey" || section === "services";
+  const place = placed ?? (over ? under : undefined);
   const browser = useRinkBrowser();
   const [sharing, setSharing] = useState(false);
   const id = guideId(rink);
@@ -92,18 +98,30 @@ export function RinkSide({
           guide={guide}
           initialSheet={sheet}
           browse={browser.show}
-          onLarge={() => onLarge(id, { pad, section, topic })}
+          onLarge={() => onLarge(id, { pad, section, topic, place })}
           own={reader?.own(id)}
           navigation={{
             section,
             topic,
+            place,
             show: (next, about) => {
+              setUnder(place);
               const to = rinkSide(id, sheet, next, about);
               // What opens over the guide is a step; the way here is another look at it.
               if (next === "hockey" || next === "services") side.open(to);
               else side.replace(to);
             },
-            close: () => back(rinkSide(id, sheet)),
+            close: () => back(rinkSide(id, sheet, place && "place", place)),
+            choose: (next) => {
+              if (!next) {
+                if (placed) back(rinkSide(id, pad));
+                return;
+              }
+              const to = rinkSide(id, pad, "place", next);
+              // From place to place is one step, so Back closes it at once.
+              if (placed) side.replace(to, (entry) => entry);
+              else step(to);
+            },
           }}
           game={
             here

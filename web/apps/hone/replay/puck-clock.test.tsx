@@ -91,8 +91,14 @@ describe("Puck observations", () => {
     ]) {
       expect(validPuckPaths(rows, span)).toBe(false);
     }
-    for (const step of [198000, 202000])
+    for (const step of [198000, 202000, 264667, 266933, 268667])
       expect(validPuckPaths([run(0, 5, step)], span)).toBe(true);
+    for (const step of [233567, 264666, 268668])
+      expect(validPuckPaths([run(0, 5, step)], span)).toBe(false);
+    // One film can have been looked at both ways.
+    expect(validPuckPaths([run(0, 5), run(2_000_000, 5, 266933)], span)).toBe(
+      true,
+    );
   });
   it("cuts a path at each missing observation when the timeline is narrowed to one jersey", () => {
     const footage = [run()];

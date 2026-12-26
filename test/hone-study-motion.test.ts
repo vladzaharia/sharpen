@@ -287,6 +287,31 @@ describe("Connected sweater observations", () => {
     expect(one(copy)).toEqual(expected);
   });
 
+  it("keeps every color of a game, and the rows of ours alone", () => {
+    const index = replay([{ start: 0, seconds: 2 }]);
+    const state = newMotion();
+    const input = series(10, () => [
+      ...pair(),
+      mark(0, 1, 3),
+      mark(99, 1, 4),
+      mark(77, 0, 5),
+    ]);
+    for (const p of index.parts) addMotion(state, index, p, input);
+    const both = finishMotion(state);
+    expect(both.jerseys.map((j) => j.color)).toContain(1);
+    expect(both).not.toHaveProperty("colors");
+    const colors = [1, 14];
+    expect(finishMotion(state, undefined, { own: 14 })).toEqual({
+      colors,
+      ...together(1.8, 0.9),
+    });
+    for (const own of [undefined, 5])
+      expect(finishMotion(state, undefined, { own })).toEqual({
+        colors,
+        ...empty,
+      });
+  });
+
   it("intersects actual runs, including an earlier start on the jersey that ends first", () => {
     const input = series(18, (i) => [
       mark(i <= 12 ? 0 : null),

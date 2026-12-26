@@ -105,18 +105,6 @@
   .hone-cost-sheet__note {
     margin: 0;
   }
-  .hone-cost-sheet__refusal {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-    font-weight: 700;
-  }
-  .hone-cost-sheet__refusal > svg {
-    flex: none;
-    inline-size: 20px;
-    block-size: 20px;
-  }
 
   /* Several games: they scroll in their own part and the buttons stay in view. */
   .hone-cost-sheet .list-rows {

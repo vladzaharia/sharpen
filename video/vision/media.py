@@ -29,6 +29,7 @@ from . import closeups
 from .confine import CODECS, confined
 from .end_motion import CROP_SHAPE, EndScan
 from .goal_frame import END_CROPS
+from .pace import Pace
 from .shape import MAX_ORDERED_PIXELS, MAX_PIXELS, Shape, whole_rink
 
 if TYPE_CHECKING:
@@ -119,6 +120,7 @@ class Source:
     keyframes: list[int] = field(default_factory=list)
     gaps: dict[int, int] = field(default_factory=dict)
     end_pts: int | None = None
+    pace: Pace | None = None  # The job's, when the search has an end.
     skip_opening_frame: bool = False
     # Whole-rink film only. Review media and tracking retain width/height.
     panorama: Shape | None = None
@@ -230,7 +232,12 @@ def _local_file(index: int, path: str) -> Path:
 
 
 def probe(
-    index: int, raw: Record, *, panorama: bool = False, ordered: bool = False
+    index: int,
+    raw: Record,
+    *,
+    panorama: bool = False,
+    ordered: bool = False,
+    timeout: int = 20,
 ) -> Source:
     """Read a film's size and clock. Only the provider's own panorama is `ordered`."""
     path, angle, offset = raw.get("path"), raw.get("angle"), raw.get("offset")
@@ -266,7 +273,7 @@ def probe(
         ],
         index,
         "invalid_video",
-        20,
+        timeout,
     )
     try:
         metadata = json.loads(data)
@@ -379,6 +386,8 @@ class _Clock:
         self.native = 0
         self.scans = 0
         self.crops = 0
+        # At most this many pictures a second are asked for.
+        self.rate = sum(source.pace.rates(source.fps)) if source.pace else SCAN_HZ
         self.last: int | None = None
         self.size = source.panorama.native if source.panorama else None
         self.step = source.frame_ticks
@@ -391,7 +400,7 @@ class _Clock:
         if (
             len(self.log) > 1024**2
             or len(self.pending) > 256
-            or self.scans > self.src.duration_ms * SCAN_HZ // 1000 + 4
+            or self.scans > self.src.duration_ms * self.rate // 1000 + 4
         ):
             raise VisionError("decode_limit", self.src.index)
 
@@ -594,8 +603,10 @@ def _frames(
 def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
     # Select the first actual frame in each 200 ms bin, even on a variable-rate
     # recording. An fps conversion would duplicate frames and manufacture evidence.
-    bucket = f"floor((t-start_t)*{SCAN_HZ}+0.00001)"
-    prior = bucket.replace("(t-", "(prev_selected_t-")
+    # A search that may slow down takes the first frame of each rate's bins.
+    rates = src.pace.rates(src.fps) if src.pace else (SCAN_HZ,)
+    buckets = [f"floor((t-start_t)*{rate}+0.00001)" for rate in rates]
+    chosen = "+".join(f"gt({b},{b.replace('(t-', '(prev_selected_t-')})" for b in buckets)
     opening = "select='gt(n,0)'," if src.skip_opening_frame else ""
     # Decode from the first displayed video PTS, never from a seek rounded
     # to time or a keyframe. Select the scan cadence *after* the native cut.
@@ -626,7 +637,7 @@ def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
     filters = (
         f"[0:v:0]settb={src.time_base},showinfo@clock=checksum=0,"
         f"{trim}{opening}{ends}"
-        f"select='isnan(prev_selected_t)+gt({bucket},{prior})',"
+        f"select='isnan(prev_selected_t)+{chosen}',"
         f"{output},showinfo@scan=checksum=0[raw]"
     )
     args = [

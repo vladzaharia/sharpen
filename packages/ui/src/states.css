@@ -351,10 +351,7 @@
     color: var(--danger);
   }
   .refusal > span {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
+    min-inline-size: 0;
     overflow-wrap: anywhere;
   }
   .notice--neutral {

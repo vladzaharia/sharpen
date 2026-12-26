@@ -11,13 +11,14 @@ from dataclasses import dataclass
 from fractions import Fraction
 from math import ceil, floor
 from pathlib import Path
-from typing import Protocol
+from typing import BinaryIO, Protocol
 
 from livebarn import Block, LiveBarn, LiveBarnError, Quote, Recording, plan_blocks
 from livebarn.client import MAX_SHORTFALL_MS
 from livebarn.signin import sign_in
 from livebarn.transport import Session, Transport
 from reviewer.contract import Record, integer
+from vision import times
 from vision.confine import CODECS, confined
 from vision.media import MAX_BYTES, Source, VisionError, media_env, probe
 from vision.shape import MAX_PIXELS
@@ -25,11 +26,15 @@ from vision.shape import MAX_PIXELS
 from .contract import JobError, require
 
 CLIP_BYTES = 64 * 1024**2
-# Seconds of the job's window for each second of film that must be shrunk: 2.9 to
-# cut, read and archive it and up to 4.2 to find skaters, both measured on two
-# processors, and room to spare. The window is what is left of six hours once the
-# job has started. The longest film that is ordered, 28 minutes, needs 4 1/5 of them.
-_SHRINK_SECONDS = 9
+# Seconds of the job's window for each second of film that must be shrunk. An estimate for
+# the slowest machine seen: 3 to encode it, 6.5 to search it at the slower pace beside the
+# recording, and what 25 minutes of start, delivery and review add. 32 minutes, the longest
+# that may be ordered, just fit six hours. Film that does not is refused as too long.
+_SHRINK_SECONDS = 11
+# A head encoded anew carries its parameter sets under this id, apart from a camera's.
+_HEAD_SETS = 7
+# The profiles of a film a newly encoded head can be written in.
+_PROFILES = {"Constrained Baseline": "baseline", "Main": "main", "High": "high"}
 _LOCAL = [
     "-protocol_whitelist",
     "file",
@@ -152,20 +157,23 @@ class _Video:
     pts: list[int]  # presentation order, including the original nonzero video epoch
     packets: list[int]  # presentation stamps in decoder input order
     dts: list[int]  # decode timestamps for a possible B-frame boundary
+    places: list[tuple[int, int, bool]]  # byte position, size and key flag, as packets
     duration: int  # native ticks
     pixels: int
     clean: bool
 
-    def prefix(self, pts: list[int]) -> int:
+    def prefix(self, pts: list[int], first: int = 0) -> int:
         # Unique PTS make the running maximum an exact test. The first N
         # packets contain precisely the first N pictures iff their largest
-        # timestamp is that of picture N. Never copy a future reference.
-        if not self.clean or pts[0] != self.pts[0]:
+        # timestamp is that of picture N. Never copy a future reference. From a
+        # later packet, no picture after it may be shown before it, nor one before it after.
+        stored = self.packets[first:]
+        if not self.clean or len(pts) > len(stored) or pts[0] != min(stored):
             return 0
         count = 0
         latest = pts[0]
-        for i, stamp in enumerate(pts):
-            latest = max(latest, self.packets[i])
+        for i, (stamp, packet) in enumerate(zip(pts, stored, strict=False)):
+            latest = max(latest, packet)
             if latest == stamp:
                 count = i + 1
         return count
@@ -188,7 +196,7 @@ def _video(source: Source) -> _Video:
             f"%+#{limit + 1}",
             "-show_entries",
             (
-                "packet=pts,dts,duration,flags:packet_side_data=:"
+                "packet=pts,dts,duration,size,pos,flags:packet_side_data=:"
                 "stream=index,codec_name,width,height,pix_fmt,duration_ts,nb_frames:stream_side_data="
             ),
             "-of",
@@ -199,6 +207,7 @@ def _video(source: Source) -> _Video:
     )
     pts: list[int] = []
     dts: list[int] = []
+    places: list[tuple[int, int, bool]] = []
     count = duration = pixels = 0
     clean = True
     last = None
@@ -208,14 +217,15 @@ def _video(source: Source) -> _Video:
             if row[0] == b"packet":
                 count += 1
                 require(count <= limit, "input_limit")
-                require(b"C" not in row[4], "invalid_video")
-                if b"D" in row[4]:  # edit-list preroll is not a displayed frame
+                require(b"C" not in row[6], "invalid_video")
+                if b"D" in row[6]:  # edit-list preroll is not a displayed frame
                     clean = False
                     continue
                 p = int(row[1])
                 if not pts:
-                    clean &= b"K" in row[4]
+                    clean &= b"K" in row[6]
                 pts.append(p)
+                places.append((int(row[5]), int(row[4]), b"K" in row[6]))
                 if row[2] != b"N/A":
                     dts.append(int(row[2]))
                 if last is None or p > last[0]:
@@ -247,7 +257,7 @@ def _video(source: Source) -> _Video:
     clean &= tail == duration
     if last[1] > 0:
         duration = min(duration, tail)
-    return _Video(pts, packets, dts, duration, pixels, clean)
+    return _Video(pts, packets, dts, places, duration, pixels, clean)
 
 
 def _shrinks(source: Source) -> bool:
@@ -262,6 +272,7 @@ def _encode_cut(
     available: int,
     *,
     edge: bool = False,
+    lead: int | None = None,
 ) -> list[str]:
     # Shrink a panorama above the common limit once, here, so that the scan, the
     # archive and the clips never read it at full size. Measured on two
@@ -275,25 +286,23 @@ def _encode_cut(
         scale, preset = f",scale={w}:{h}:flags=area", "ultrafast"
     # A short cut can fit even as lossless H.264. For long Pano cuts constrain
     # CRF by this block's byte budget, including a VBV burst and mux space.
+    # A piece joined to copied pictures has their `lead`: how many frames their
+    # decode clock runs ahead of the presentation clock.
+    if lead is not None:
+        quality = ["-bf", "0", "-x264-params", f"repeat-headers=1:sps-id={_HEAD_SETS}"]
     if edge:
         # QP 0 switches x264 to High 4:4:4 Predictive. Switching to that
         # lossless profile midway through a 4:2:0 stream breaks some decoders.
         quality = ["-qp", "1", "-bf", "0", "-x264-params", "repeat-headers=1"]
-    elif len(pts) * pixels * 3 + 65536 <= available:
+    elif lead is None and len(pts) * pixels * 3 + 65536 <= available:
         quality = ["-qp", "0"]
     else:
         seconds = float((stop - pts[0]) * source.time_base)
         burst = min(1, max(1 / source.fps, seconds / 16))
         rate = min(100_000_000, int(available * 0.95 * 8 / (seconds + burst)))
         require(rate >= 1000, "input_limit")
-        quality = [
-            "-crf",
-            "14",
-            "-maxrate",
-            str(rate),
-            "-bufsize",
-            str(int(rate * burst)),
-        ]
+        capped = ["-crf", "14", "-maxrate", str(rate), "-bufsize", str(int(rate * burst))]
+        quality = capped if lead is None else [*capped, *quality]
     # Use a frame-sized encoder tick for steady cuts. With a much finer
     # container tick, FFmpeg 5 can report N/A durations on reordered packets,
     # including a newly encoded tail. The muxer still uses the original clock.
@@ -301,7 +310,11 @@ def _encode_cut(
     encoder_tick = source.time_base * (source.frame_ticks if steady else 1)
     # setpts clears frame durations in FFmpeg 7, so give the last packet one.
     step = source.time_base * source.frame_ticks
-    timing = ["-bsf:v", f"setts=pts=PTS:dts=DTS:duration='if(DURATION,DURATION,{step}/TB)'"]
+    dts = f"DTS-{lead}" if lead else "DTS"
+    timing = [
+        "-bsf:v",
+        f"setts=pts=PTS:dts={dts}:duration='if(DURATION,DURATION,{step}/TB)'",
+    ]
     # Keep variable timestamps in presentation order so the last packet
     # can retain its exact duration.
     if not steady:
@@ -443,6 +456,233 @@ def _edge_pixels(source: Source, offset: int, count: int) -> list[bytes]:
     return hashes
 
 
+def _concat(
+    source: Source,
+    manifest: Path,
+    path: Path,
+    pts: list[int],
+    stop: int,
+    available: int,
+    *,
+    annexb: bool = False,
+) -> Source:
+    # `annexb` puts each file's own parameter sets before its key pictures.
+    inputs = [
+        *_limits(source),
+        "-protocol_whitelist",
+        "file",
+        "-format_whitelist",
+        "concat,mov,mp4,m4a,3gp,3g2,mj2",
+        "-codec_whitelist",
+        CODECS,
+        "-f",
+        "concat",
+        "-safe",
+        "1",
+        "-auto_convert",
+        "1" if annexb else "0",
+        "-i",
+        str(manifest),
+    ]
+    codec = ["-c:v", "copy", "-bsf:v", "setts=pts=PTS-STARTPTS:dts=DTS-STARTPTS"]
+    return _mux(source, path, pts, stop, available, inputs, codec)
+
+
+def _starts_anew(film: BinaryIO, at: int, size: int) -> bool:
+    """Whether the packet here is a picture that needs none before it (IDR, type 5)."""
+    end = at + size
+    while at + 5 <= end:
+        film.seek(at)
+        unit = film.read(5)
+        if len(unit) < 5:
+            break
+        if 1 <= unit[4] & 0x1F <= 5:
+            return unit[4] & 0x1F == 5
+        length = int.from_bytes(unit[:4], "big")
+        if not length:
+            break
+        at += 4 + length
+    return False
+
+
+def _key_after(source: Source, video: _Video, first: int, last: int) -> int | None:
+    """The packet of the first key picture shown from `first` to `last`, if a copy can start.
+
+    It and every later one there must need no earlier picture, so that a reader
+    may also start at any of them.
+    """
+    found = None
+    with source.path.open("rb") as film:
+        for i, (stamp, (at, size, key)) in enumerate(
+            zip(video.packets, video.places, strict=True)
+        ):
+            if key and first <= stamp <= last:
+                if not _starts_anew(film, at, size):
+                    return None
+                if found is None:
+                    found = i
+    return found
+
+
+def _coding(source: Source, path: Path) -> Record:
+    """What two parts of one H.264 track must share."""
+    data = _local(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            *_LOCAL,
+            *_limits(source),
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            (
+                "stream=codec_name,profile,level,width,height,pix_fmt,sample_aspect_ratio,"
+                "field_order,color_range,color_space,color_transfer,color_primaries,"
+                "chroma_location:stream_side_data="
+            ),
+            "-of",
+            "json",
+            str(path),
+        ],
+        20,
+    )
+    streams = json.loads(data).get("streams")
+    require(isinstance(streams, list) and len(streams) == 1, "invalid_video")
+    # H.264 film that names no chroma position has it on the left.
+    return {k: v for k, v in streams[0].items() if (k, v) != ("chroma_location", "left")}
+
+
+def _join_plan(
+    source: Source, video: _Video, pts: list[int], stop: int
+) -> tuple[int, int, int, int, Record] | None:
+    """How a cut that starts inside the film can copy most of it, or None.
+
+    The packet of its first key picture, how many pictures come before that one, how
+    many are copied from it, how many ticks their decode clock runs ahead, and the
+    film's coding. None too where more than half would be encoded anew: a join that
+    then failed its check would cost that work twice. Steps must be exactly alike:
+    where a clock rounds them, FFmpeg 7.1 can end the joined film a tick short.
+    """
+    frame = source.frame_ticks
+    if (
+        _shrinks(source)
+        or not video.clean
+        or not video.dts
+        or source.time_base.denominator > 1_000_000
+        or not pts
+        or not _steady(pts, stop, frame)
+    ):
+        return None
+    try:
+        key = _key_after(source, video, pts[0], pts[-1])
+        if key is None:
+            return None
+        head = bisect_left(pts, video.packets[key])
+        copied = video.prefix(pts[head:], key)
+        rest = len(pts) - head - copied
+        ahead = video.packets[key] - video.dts[key]
+        if not copied or rest > 16 or 2 * (head + rest) > len(pts):
+            return None
+        if ahead < 0 or ahead % frame:
+            return None
+        coding = _coding(source, source.path)
+    except (OSError, ValueError, JobError, VisionError):
+        return None
+    if (
+        coding.get("codec_name") != "h264"
+        or coding.get("profile") not in _PROFILES
+        or not isinstance(coding.get("level"), int)
+    ):
+        return None
+    return key, head, copied, ahead, coding
+
+
+def _join_head(
+    source: Source,
+    video: _Video,
+    path: Path,
+    pts: list[int],
+    stop: int,
+    available: int,
+) -> bool:
+    """A cut that starts inside the film: encode up to its next key picture, copy the rest.
+
+    The pieces are those new pictures, the copied ones, and, where the cut ends inside
+    a run of B frames, its last few pictures encoded anew. False leaves no output, and
+    the whole cut is then encoded.
+    """
+    plan = _join_plan(source, video, pts, stop)
+    if plan is None:
+        return False
+    key, head, copied, ahead, coding = plan
+    tick = source.time_base
+    tail = pts[head:]
+    rest = tail[copied:]
+    try:
+        # What the copied pictures take is not there for the new ones.
+        spare = available - sum(size for _, size, _ in video.places[key : key + copied])
+        with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+            folder = Path(tmp)
+            (folder / "original.mp4").hardlink_to(source.path)
+
+            def encode(name: str, piece: list[int], end: int, budget: int) -> Source:
+                codec = _encode_cut(
+                    source, piece, end, video.pixels, budget, lead=ahead // source.frame_ticks
+                )
+                codec += ["-profile:v", _PROFILES[coding["profile"]]]
+                codec += ["-level", str(coding["level"] / 10)]
+                made = _mux(
+                    source,
+                    folder / name,
+                    piece,
+                    end,
+                    budget,
+                    _input(source, piece[0]),
+                    codec,
+                )
+                require(_coding(source, made.path) == coding, "incomplete")
+                return made
+
+            lines = ["ffconcat version 1.0"]
+            new = end = None
+            if head:
+                new = encode("head.mp4", pts[:head], tail[0], spare)
+                spare -= new.path.stat().st_size
+                lines += ["file head.mp4", f"duration {float((tail[0] - pts[0]) * tick):.6f}"]
+            # Up, so that the seek finds this key picture and not the one before.
+            lines += ["file original.mp4", f"inpoint {ceil(tail[0] * tick * 1_000_000)}us"]
+            if key + copied < len(video.dts):
+                lines.append(f"outpoint {floor(video.dts[key + copied] * tick * 1_000_000)}us")
+            if rest:
+                end = encode("end.mp4", rest, stop, spare)
+                lines += [f"duration {float((rest[0] - tail[0]) * tick):.6f}", "file end.mp4"]
+            manifest = folder / "join.ffconcat"
+            manifest.write_text("\n".join(lines) + "\n", encoding="ascii")
+            joined = folder / "joined.mp4"
+            output = _concat(source, manifest, joined, pts, stop, available, annexb=True)
+            # The last new pictures and the first copied ones decode as their own.
+            # A decoder that orders them wrongly does so just after the splice.
+            near = max(0, head - 4)
+            copies = min(copied, 32)
+            expected = _edge_pixels(new, pts[near] - pts[0], head - near) if new else []
+            expected += _edge_pixels(source, tail[0], copies)
+            require(
+                _edge_pixels(output, pts[near] - pts[0], head - near + copies) == expected,
+                "incomplete",
+            )
+            if end:
+                require(
+                    _edge_pixels(end, 0, len(rest))
+                    == _edge_pixels(output, rest[0] - pts[0], len(rest)),
+                    "incomplete",
+                )
+            joined.rename(path)
+            return True
+    except (OSError, ValueError, JobError, VisionError):
+        return False
+
+
 def _join_edge(
     source: Source,
     video: _Video,
@@ -491,26 +731,8 @@ def _join_edge(
                 f"outpoint {cut}us\nduration {elapsed:.6f}\nfile edge.mp4\n",
                 encoding="ascii",
             )
-            inputs = [
-                *_limits(source),
-                "-protocol_whitelist",
-                "file",
-                "-format_whitelist",
-                "concat,mov,mp4,m4a,3gp,3g2,mj2",
-                "-codec_whitelist",
-                CODECS,
-                "-f",
-                "concat",
-                "-safe",
-                "1",
-                "-auto_convert",
-                "0",
-                "-i",
-                str(manifest),
-            ]
-            codec = ["-c:v", "copy", "-bsf:v", "setts=pts=PTS-STARTPTS:dts=DTS-STARTPTS"]
             joined = folder / "joined.mp4"
-            output = _mux(source, joined, pts, stop, available, inputs, codec)
+            output = _concat(source, manifest, joined, pts, stop, available)
             require(
                 _edge_pixels(edge, 0, len(tail))
                 == _edge_pixels(output, tail[0] - pts[0], len(tail)),
@@ -522,6 +744,24 @@ def _join_edge(
         # Unusual interleaving or an incompatible muxer must never leave
         # an unchecked splice. The original is still available locally.
         return False
+
+
+def _cut_pictures(source: Source, video: _Video, block: Block) -> tuple[list[int], int, Fraction]:
+    """The pictures of a block's cut, the stamp at which they end, and the end asked for."""
+    # The quote is relative to the first video exposure. Audio may precede
+    # that exposure. Neither the container epoch nor average FPS defines a cut.
+    origin = video.pts[0]
+    tick = source.time_base * 1000
+    requested_end = min(video.duration * tick, Fraction(block.trim_end_ms))
+    first = bisect_left(video.pts, origin + ceil(block.trim_start_ms / tick))
+    end = origin + floor(requested_end / tick)
+    # Keep only complete exposure intervals. Never round an NTSC tail up.
+    stop = (
+        origin + video.duration
+        if end == origin + video.duration
+        else video.pts[bisect_right(video.pts, end) - 1]
+    )
+    return video.pts[first : bisect_left(video.pts, stop)], stop, requested_end
 
 
 def _trim(
@@ -539,25 +779,14 @@ def _trim(
     # The directory can be wrong about a rink. Stop before hours of work and the review.
     require(shrink or not _shrinks(source), "too_long")
     video = _video(source)
-    # The quote is relative to the first video exposure. Audio may precede
-    # that exposure. Neither the container epoch nor average FPS defines a cut.
     origin = video.pts[0]
     tick = source.time_base * 1000
-    requested_end = min(video.duration * tick, Fraction(block.trim_end_ms))
+    pts, stop, requested_end = _cut_pictures(source, video, block)
     require(
         requested_end > block.trim_start_ms
         and requested_end + MAX_SHORTFALL_MS >= block.trim_end_ms,
         "incomplete",
     )
-    first = bisect_left(video.pts, origin + ceil(block.trim_start_ms / tick))
-    end = origin + floor(requested_end / tick)
-    # Keep only complete exposure intervals. Never round an NTSC tail up.
-    stop = (
-        origin + video.duration
-        if end == origin + video.duration
-        else video.pts[bisect_right(video.pts, end) - 1]
-    )
-    pts = video.pts[first : bisect_left(video.pts, stop)]
     covered = requested_end - block.trim_start_ms
     # Use the replay clock's pause threshold. A long held final picture
     # can make a truncated recording advertise the full requested duration.
@@ -576,9 +805,16 @@ def _trim(
     prefix = video.prefix(pts) if copied else 0
     if prefix == len(pts):
         _mux(source, path, pts, stop, available, _input(source), ["-c:v", "copy"])
-    elif not prefix or not _join_edge(source, video, path, pts, stop, available, prefix):
+    elif not (
+        _join_edge(source, video, path, pts, stop, available, prefix)
+        if prefix
+        else _join_head(source, video, path, pts, stop, available)
+    ):
+        times.low("joined", 0)
         codec = _encode_cut(source, pts, stop, video.pixels, available)
         _mux(source, path, pts, stop, available, _input(source, pts[0]), codec)
+    else:
+        times.low("joined", 1)
     item.path.unlink()
     return {"path": str(path), "angle": "rink", "offset": float(offset)}
 
@@ -599,13 +835,25 @@ def _validate_blocks(blocks: tuple[Block, ...], start: int, end: int) -> None:
 
 
 def _encoded_ms(item: Recording, pano: bool) -> int:
-    """How much of this recording may be encoded. A whole one is copied unless it shrinks."""
+    """How much of this recording may be encoded. A whole one is copied unless it shrinks.
+
+    One that starts later is encoded only up to its next key picture, where it can be.
+    """
     block = item.block
     length = block.trim_end_ms - block.trim_start_ms
-    if length < block.end_ms - block.start_ms:
-        return length
-    raw = {"path": str(item.path), "angle": "rink", "offset": 0}
-    return length if pano and _shrinks(probe(0, raw, ordered=True)) else 0
+    if pano or block.trim_start_ms:
+        raw = {"path": str(item.path), "angle": "rink", "offset": 0}
+        source = probe(0, raw, ordered=pano)
+        if pano and _shrinks(source):
+            return length
+        if block.trim_start_ms:
+            video = _video(source)
+            pts, stop, _ = _cut_pictures(source, video, block)
+            plan = _join_plan(source, video, pts, stop)
+            if plan:
+                head = plan[1]
+                return min(length, ceil((pts[head] - pts[0]) * source.time_base * 1000))
+    return length if length < block.end_ms - block.start_ms else 0
 
 
 def _time_to_shrink(job: Record) -> bool:
@@ -674,7 +922,8 @@ def _download(
         raise JobError("recording_conflict")
     usage.uncertain = True
     try:
-        files = client.download(quote, raw, max_minutes=limit * 30, max_bytes=available)
+        with times.span("download"):
+            files = client.download(quote, raw, max_minutes=limit * 30, max_bytes=available)
     except LiveBarnError as error:
         usage.debited(error.charged_minutes, limit, error.uncertain)
         raise
@@ -722,11 +971,11 @@ def acquire(job: Record, raw: Path, usage: Usage, gate: RecordingGate | None) ->
             if length:
                 spare = spare * length // encoded
                 encoded -= length
-            inputs.append(
-                _trim(
-                    item, target, job["startsAt"] * 1000, size + spare, pano=pano, shrink=shrink
+            with times.span("cut"):
+                start = job["startsAt"] * 1000
+                inputs.append(
+                    _trim(item, target, start, size + spare, pano=pano, shrink=shrink)
                 )
-            )
             pending -= size
             available -= target.stat().st_size
     usage.committed = True

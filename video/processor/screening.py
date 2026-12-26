@@ -11,6 +11,7 @@ from time import monotonic
 from reviewer.contract import Record, ReviewError, integer
 from reviewer.routing import route
 from reviewer.screen_providers import PAIR_SECONDS, ScreenGate, limits
+from vision import times
 from vision.media import US
 from vision.screen import Frames, Window
 from vision.selection import ScreenHint
@@ -21,8 +22,8 @@ from .report import coverage
 
 # Preflight both views together, then generate together. Keep enough time
 # for a strong review after screening, even at the end of a long recording.
-_STRONG_SECONDS = 195
-MINIMUM_SECONDS = PAIR_SECONDS + _STRONG_SECONDS
+STRONG_SECONDS = 195
+MINIMUM_SECONDS = PAIR_SECONDS + STRONG_SECONDS
 _PARALLEL = 3
 
 
@@ -115,8 +116,8 @@ class Screening:
         require(not self.started)
         self.started = True
         self.until = self.ready()
-        times = self.frames.times()
-        schedule = _schedule(times, coverage(report, self.job))
+        stamps = self.frames.times()
+        schedule = _schedule(stamps, coverage(report, self.job))
         require(len(schedule) <= self.job["screenWindows"], "invalid_coverage")
         hints: dict[int, ScreenHint] = {}
         batches = batched(self.frames.windows(), 4)
@@ -130,12 +131,13 @@ class Screening:
                         )
                 if self.until is not None and monotonic() + MINIMUM_SECONDS > self.until:
                     raise ReviewError("search_timeout")
-                for chunk in self._run(pool, group):
-                    hints.update(chunk)
+                with times.span("wave"):
+                    for chunk in self._run(pool, group):
+                        hints.update(chunk)
         require(not schedule, "invalid_coverage")
         self.receipt = {
             "windows": len(hints),
-            "frames": len(times),
+            "frames": len(stamps),
             "openaiMicros": self.usage.openai,
             "wideMicros": self.wide,
         }
@@ -154,7 +156,7 @@ class Screening:
             "profile": profile,
             "openaiMicros": action_limit + wide_limit,
         }
-        gate = ScreenGate(None if self.until is None else self.until - _STRONG_SECONDS)
+        gate = ScreenGate(None if self.until is None else self.until - STRONG_SECONDS)
 
         def send(batch: tuple[Window, ...]) -> tuple[dict[int, ScreenHint], int, int]:
             try:

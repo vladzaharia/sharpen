@@ -5,24 +5,59 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+from collections import deque
+from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple, Self
 
 import cv2 as cv
 import numpy as np
+from numpy.typing import NDArray
+from processor import weights
 
 from .jersey import Colour, Palette, appearance, read_number
 from .media import Image, VisionError
 
+if TYPE_CHECKING:
+    from onnxruntime import InferenceSession
+
 Box = tuple[int, int, int, int]
 Point = tuple[float, float]
-Scored = tuple[Box, float]
 _REVIEW_SCORE = 0.30
+_REPLAY_SCORE = 0.032
+# Two boxes that overlap this far, of all they cover, are one body.
+ONE_BODY = 0.75
+# From here on a dropped box counts as another body.
+_ANOTHER = 0.10
+_MOST = 1000
 # OpenCV compares scores strictly above its single-precision threshold.
 _REVIEW_SCORE_F32 = float(np.float32(_REVIEW_SCORE))
 # OpenCV Zoo object_detection_yolox, 640px COCO, class 0 only. Never request
 # a model from the network or use a network specified by an upload.
 _MODEL_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
+# HockeyMON small, a finder for hockey that takes the whole rink in one look, and
+# was measured on nothing else. Its file is private: `ready` hands it over checked,
+# or says that there is none. It runs on ONNX Runtime; everything else on OpenCV.
+# It is one finder at two declared sizes, each with its number of rows. The first is
+# as wide as the home film's shape needs, so a 2:1 rink has no sides. A wider picture
+# would be shrunk to fit it, and goes to the part `finder-wide`.
+_WHOLE_HEIGHT = 736
+_WHOLE_ROWS = {1472: 22_218, 1984: 29_946}
+# Width over height: 2:1, and a little for rounding.
+_WIDE = 2.02
+KINDS = "person", "goalie", "official"  # The last column of it, in this order.
+# So many look at a time, each at its own picture, all with the one open file.
+# At most four: the memory for more is not measured.
+FINDERS = min(4, getattr(os, "process_cpu_count", os.cpu_count)() or 1)
+
+
+class Found(NamedTuple):
+    box: Box
+    score: float
+    kind: str
+    shared: bool = False  # It dropped a box that may be another body.
 
 
 @dataclass(slots=True)
@@ -39,11 +74,19 @@ class Player:
     native_box: Box | None = None
     stamp: int | None = None
     ink: bool | None = None
+    # The box may hold two bodies, so no number read in it is anybody's.
+    shared: bool = False
 
 
 class Detector:
+    ahead: Ahead | None = None  # The film that is searched now.
+    # The finders of the whole rink, each part asked for once. None: not to be had.
+    # Only ever replaced, never changed in place.
+    _wholes: Mapping[str, InferenceSession | None] = {}
+    _named = False
+
     def __init__(self) -> None:
-        self.net = None
+        self.net: cv.dnn.Net | None = None
         model = os.environ.get("HONE_YOLOX_PATH")
         if not model:
             return
@@ -68,7 +111,8 @@ class Detector:
         self.grid = np.concatenate(grids)
         self.strides = np.concatenate(strides)
 
-    def _people(self, image: Image, proposals: list[Scored] | None = None) -> list[Box]:
+    def find(self, image: Image, floor: float) -> list[Found]:
+        """Everybody in one picture, surest first."""
         assert self.net is not None
         h, w = image.shape[:2]
         scale = 640 / max(h, w)
@@ -77,30 +121,66 @@ class Detector:
         padded[:dh, :dw] = cv.resize(image, (dw, dh))
         self.net.setInput(cv.dnn.blobFromImage(padded, swapRB=True))
         raw = self.net.forward()[0]
+        if not self._named:
+            self._named = True
+            weights.opened("finder", None)
         confidence = raw[:, 4] * raw[:, 5]
-        threshold = _REVIEW_SCORE if proposals is None else 0.032
-        keep = confidence >= threshold
+        keep = confidence >= floor
         if not keep.any():
             return []
         size = np.exp(raw[keep, 2:4]) * self.strides[keep] / scale
         corner = (raw[keep, :2] + self.grid[keep]) * self.strides[keep] / scale - size / 2
         boxes = np.column_stack((corner, size)).round().astype(int).tolist()
         scores = confidence[keep].tolist()
-        indices = cv.dnn.NMSBoxes(boxes, scores, threshold, 0.50)
-        if proposals is not None:
-            # NMS visits high scores first. Later, weaker boxes cannot suppress
-            # them. Bound only the replay proposals, never the review result.
-            proposals.extend((tuple(boxes[i]), scores[i]) for i in indices[:96])
-            return [tuple(boxes[i]) for i in indices if scores[i] > _REVIEW_SCORE_F32]
-        return [tuple(boxes[i]) for i in indices]
+        indices = cv.dnn.NMSBoxes(boxes, scores, floor, 0.50)
+        # This model knows a person, not a goalie or an official.
+        return [Found(tuple(boxes[i]), scores[i], "person") for i in indices]
+
+    def rink(self, image: Image) -> list[Found] | None:
+        """Everybody on a whole rink in one look. None: `boxes` finds them in closer views."""
+        if self.net is None:
+            return None
+        h, w = image.shape[:2]
+        # A wide picture has a finder of its own, and the usual one behind it.
+        for part in ("finder-wide", "finder") if w > _WIDE * h else ("finder",):
+            if part not in self._wholes:
+                self._wholes = {**self._wholes, part: _whole_rink(part)}
+            if self._wholes[part] is None:
+                continue
+            try:
+                if self.ahead and FINDERS > 1:
+                    return self.ahead.look(self._wholes[part], image)
+                return _find_whole(self._wholes[part], image)
+            except Exception:  # noqa: BLE001 - the runtime's errors share no narrower class
+                # A model's file never ends a review. The next finder takes over.
+                self._wholes = {**self._wholes, part: None}
+                if self.ahead:
+                    self.ahead.stop()
+        return None
+
+    def look_seconds(self, w: int, h: int, clock: Callable[[], float]) -> float | None:
+        """Seconds a look takes with every finder busy, from a few blank ones.
+        None: there is no finder of the whole rink to time.
+        """
+        blank = np.zeros((_WHOLE_HEIGHT, round(_WHOLE_HEIGHT * w / h), 3), np.uint8)
+        if self.rink(blank) is None:  # Opens the finder, which is not timed.
+            return None
+        with ThreadPoolExecutor(FINDERS) as pool:
+            began = clock()
+            list(pool.map(self.rink, [blank] * (3 * FINDERS)))
+        return (clock() - began) / (3 * FINDERS)
 
     def boxes(
-        self, image: Image, gray: Image | None = None, *, proposals: list[Scored] | None = None
+        self, image: Image, gray: Image | None = None, *, proposals: list[Found] | None = None
     ) -> list[Box]:
         if self.net is not None:
-            return (
-                self._people(image, proposals) if proposals is not None else self._people(image)
-            )
+            if proposals is None:
+                return [one.box for one in self.find(image, _REVIEW_SCORE)]
+            found = self.find(image, _REPLAY_SCORE)
+            # NMS visits high scores first. Later, weaker boxes cannot suppress
+            # them. Bound only the replay proposals, never the review result.
+            proposals.extend(found[:96])
+            return strong(found)
         if gray is None:
             gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), dtype=np.uint8)
         return _silhouettes(image, gray)
@@ -124,6 +204,169 @@ class Detector:
             if len(out) >= 24:
                 break
         return out
+
+
+class Ahead:
+    """A film's pictures in their order, with the next ones already being looked at.
+
+    What a finder says of a picture, and an error in reading one, comes out only at that
+    picture's turn. So whoever follows the film sees what one finder would have said.
+    """
+
+    def __init__(self, film: Iterator[tuple[int, Image]], detector: Detector) -> None:
+        self._film, self._detector = film, detector
+        self._waiting: deque[tuple[int, Image, Future[list[Found]] | None]] = deque()
+        self._look: Future[list[Found]] | None = None  # at the picture whose turn it is
+        self._late: Exception | None = None
+        self._pool: ThreadPoolExecutor | None = None
+        self._threads = 0
+
+    def __enter__(self) -> Self:
+        self._detector.ahead = self
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._detector.ahead = None
+        self.stop()
+
+    def __iter__(self) -> Iterator[tuple[int, Image]]:
+        while True:
+            if self._waiting:
+                pts, image, self._look = self._waiting.popleft()
+            elif one := self._read():
+                (pts, image), self._look = one, None
+            else:
+                break
+            yield pts, image
+        if self._late:
+            raise self._late
+
+    def _read(self) -> tuple[int, Image] | None:
+        try:
+            return next(self._film, None)
+        except Exception as error:  # noqa: BLE001 - raised at its own turn
+            self._late = error
+            return None
+
+    def look(self, session: InferenceSession, image: Image) -> list[Found]:
+        """At the picture whose turn it is. Only this reads ahead: no ice, no looks."""
+        if self._pool is None:
+            # One processor for each finder. This counts for the whole program.
+            self._threads = cv.getNumThreads()
+            cv.setNumThreads(1)
+            self._pool = ThreadPoolExecutor(FINDERS, "finder")
+        now = self._look or self._pool.submit(_find_whole, session, image)
+        # With the one of now, two more pictures than finders are held at most.
+        while len(self._waiting) <= FINDERS and (one := self._read()):
+            self._waiting.append((*one, self._pool.submit(_find_whole, session, one[1])))
+        return now.result()
+
+    def stop(self) -> None:
+        """No helper is left when this returns: each ends the look it is at."""
+        if self._pool:
+            self._pool.shutdown(cancel_futures=True)
+            self._pool = None
+            cv.setNumThreads(self._threads)
+            # What it said of the next pictures goes too. Another finder may look at them.
+            self._look = None
+            self._waiting = deque((pts, image, None) for pts, image, _ in self._waiting)
+
+
+def strong(found: list[Found]) -> list[Box]:
+    return [one.box for one in found if one.score > _REVIEW_SCORE_F32]
+
+
+def _whole_rink(part: str) -> InferenceSession | None:
+    folder = os.environ.get("HONE_MODELS")
+    model = weights.ready(Path(folder).parent, part) if folder else None
+    if model is None:
+        return None
+    try:
+        session = _open(model.data)
+        # Some files open and fail only at their first look. Let that one be blank.
+        _find_whole(session, np.zeros((_WHOLE_HEIGHT, 2 * _WHOLE_HEIGHT, 3), np.uint8))
+    except Exception:  # noqa: BLE001 - as above, and a runtime that does not load
+        return None
+    weights.opened(part, model.sha)
+    # A review's `finder` is the file that looked, not the image's, which did not. Where
+    # the usual one looked too, each keeps its own name.
+    if part != "finder" and "finder" not in weights.ran():
+        weights.opened("finder", model.sha)
+    return session
+
+
+def _open(data: bytes) -> InferenceSession:
+    """The checked bytes, never a path, on the processor alone. Nothing is written."""
+    # The image sets it too. It has to stand before the runtime is first loaded.
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+    import onnxruntime as ort
+
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1  # There is a finder for each processor.
+    options.inter_op_num_threads = 1
+    options.log_severity_level = 3  # errors
+    return ort.InferenceSession(data, options, providers=["CPUExecutionProvider"])
+
+
+def _find_whole(session: InferenceSession, image: Image) -> list[Found]:
+    h, w = image.shape[:2]
+    # The wide file names its number of pictures and does not count it: that one is left out.
+    shape = session.get_inputs()[0].shape[1:]
+    width, height = shape[-1], _WHOLE_HEIGHT
+    if width not in _WHOLE_ROWS or shape != [3, height, width]:
+        raise VisionError("invalid_model")
+    scale = min(width / w, height / h)
+    dw, dh = round(w * scale), round(h * scale)
+    left, top = (width - dw) // 2, (height - dh) // 2
+    padded = np.zeros((height, width, 3), np.uint8)
+    padded[top : top + dh, left : left + dw] = cv.resize(image, (dw, dh))
+    (raw,) = session.run(["output"], {"input": cv.dnn.blobFromImage(padded, 1 / 255, swapRB=True)})
+    if raw.shape != (1, _WHOLE_ROWS[width], 6) or not np.isfinite(raw).all():
+        raise VisionError("invalid_model")
+    rows = raw[0]
+    # Its sureties run higher than the other finder's. On public pictures this
+    # line gives as many extra boxes at 0.30 and 0.032 as that one does there.
+    sure = np.exp(0.8817 * np.log(np.clip(rows[:, 4], 1e-9, 1)) - 0.7237)
+    keep = sure >= _REPLAY_SCORE
+    # Corners in its own picture. A box may reach past the edge, and must still say
+    # so: whoever is cut by the edge is left out. The limit only bounds the numbers.
+    ends = (rows[keep, :4] - (left, top, left, top)) * (w / dw, h / dh, w / dw, h / dh)
+    ends = np.clip(ends.round(), (-w, -h, -w, -h), (2 * w, 2 * h, 2 * w, 2 * h)).astype(int)
+    boxes = np.column_stack((ends[:, :2], ends[:, 2:] - ends[:, :2]))
+    solid = (boxes[:, 2:] > 0).all(axis=1)
+    # It also tells goalies and officials, not yet well enough on our film to be
+    # believed by itself: `roles.hint` asks for more before it believes an official.
+    kinds = np.clip(np.rint(rows[keep, 5]), 0, len(KINDS) - 1).astype(int)
+    return _apart(boxes[solid], sure[keep][solid], kinds[solid])
+
+
+def _apart(
+    boxes: NDArray[np.int64], scores: NDArray[np.floating], kinds: NDArray[np.int64]
+) -> list[Found]:
+    """One box for each body, surest first. A box that drops another body says so."""
+    limit = 0.45
+    if not len(boxes):
+        return []
+    # Every kept box is held against every other: a made picture must not fill the memory.
+    first = np.argsort(-scores, kind="stable")[:_MOST]
+    boxes, scores, kinds = boxes[first], scores[first], kinds[first]
+    found, sure = boxes.tolist(), scores.tolist()
+    kept = np.asarray(cv.dnn.NMSBoxes(found, sure, _REPLAY_SCORE, limit), dtype=int)
+    start, size = boxes[:, :2], boxes[:, 2:]
+    area = size.prod(axis=1)
+    side = np.minimum((start + size)[kept, None], start + size) - np.maximum(
+        start[kept, None], start
+    )
+    both = side.clip(0).prod(axis=2)
+    overlap = both / (area[kept, None] + area - both)
+    # A dropped box that is nearly some kept one is that body again, not another.
+    # A very weak one is mostly nobody, and would hide numbers for nothing.
+    other = (overlap > limit) & ~(overlap >= ONE_BODY).any(axis=0) & (scores >= _ANOTHER)
+    shared = (other & (scores[kept, None] >= scores)).any(axis=1)
+    return [
+        Found(tuple(found[i]), sure[i], KINDS[kinds[i]], bool(two))
+        for i, two in zip(kept, shared, strict=True)
+    ]
 
 
 def describe(image: Image, box: Box, colors: Palette | None) -> Player:

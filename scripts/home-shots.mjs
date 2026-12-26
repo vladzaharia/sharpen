@@ -60,8 +60,54 @@ const logos = (page) =>
       : route.fallback();
   });
 
+/** A picture lasts longer than its day: it keeps the weekday and loses the date. */
+const undated = (page) =>
+  page.evaluate(() => {
+    const days = "Sun|Mon|Tue|Wed|Thu|Fri|Sat";
+    const months = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
+    const names = days.split("|");
+    const year = new Date().getFullYear();
+    const texts = document.createTreeWalker(
+      document.body,
+      NodeFilter.SHOW_TEXT,
+    );
+    const found = [];
+    while (texts.nextNode()) found.push(texts.currentNode);
+    for (const text of found) {
+      const said = text.data
+        .replace(new RegExp(`\\b(${days}) (${months}) \\d+\\b`, "g"), "$1")
+        .replace(
+          new RegExp(`\\b(${months}) \\d+\\b`, "g"),
+          (date) => names[new Date(`${date}, ${year}`).getDay()],
+        )
+        .replace(new RegExp(`\\b(${days}) \\d{1,2}(?![\\d:])`, "g"), "$1")
+        .replace(/^(Winter|Spring|Summer|Fall) \d{4}$/, "$1")
+        .replace(
+          /^(January|February|March|April|May|June|July|August|September|October|November|December)$/,
+          "Calendar",
+        );
+      if (said !== text.data) text.data = said;
+      // A day of its own: the weekday takes the place of the number.
+      if (!/^\d{1,2}$/.test(text.data.trim())) continue;
+      const number = text.parentElement;
+      const weekday = [
+        ...number.childNodes,
+        ...(number.parentElement?.childNodes ?? []),
+      ].find(
+        (other) => other !== number && names.includes(other.textContent.trim()),
+      );
+      if (!weekday) continue;
+      text.data = weekday.textContent.trim();
+      weekday.textContent = "";
+      // Three letters where two digits stood.
+      const size = Number.parseFloat(getComputedStyle(number).fontSize);
+      if (size > 28) number.style.fontSize = `${size * 0.62}px`;
+    }
+  });
+
 async function save(page, name) {
   await settle(page);
+  await undated(page);
   if (
     (await page.getByText("This page broke").count()) ||
     (await page.locator(".failure, .notice--error").count())

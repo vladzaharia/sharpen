@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import tempfile
 from pathlib import Path
+from typing import Any
 from unittest.mock import Mock, patch
 
 from processor.director import DEFAULT_LENS, Observation, direct_replay
@@ -68,8 +69,10 @@ class MixedDeliveryTests(Offline):
     def test_map_failure_leaves_only_the_unchanged_game_master(self) -> None:
         staged = []
 
-        def interrupt(index: Record, rows: list[Observation], dest: Path, *, pano: bool) -> None:
-            direct_replay(index, rows, dest, pano=pano)
+        def interrupt(
+            index: Record, rows: list[Observation], dest: Path, *, pano: bool, **said: Any
+        ) -> None:
+            direct_replay(index, rows, dest, pano=pano, **said)
             staged.extend(sorted(p.name for p in dest.glob("*.json")))
             raise OSError("interrupted")
 

@@ -103,6 +103,17 @@ describe("Rally analysis history", () => {
     expect(html).toContain("3 of 12 clips reviewed (18.5 s)");
   });
 
+  it("says how far the film was seen when time ran out", () => {
+    // Another camera was seen whole: the text is about the one cut short.
+    const intervals = [{ start: 0, end: 600 }];
+    const html = history({
+      ...job,
+      coverage: { ...coverage, intervals, cut: 125 },
+    });
+    expect(html).toContain("Film seen up to 2:05");
+    expect(history({ ...job, coverage })).not.toContain("Film seen");
+  });
+
   it("uses singulars and keeps a short review distinct from zero", () => {
     const html = history({
       ...job,

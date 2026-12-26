@@ -17,6 +17,7 @@ import { playerPaths } from "../src/core/player-paths";
 import { TOURS } from "../src/core/tours";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
 import messages from "../web/docs/discord-examples.json" with { type: "json" };
+import { normalize, ranked } from "../web/docs/find.mjs";
 import docs from "../web/generated/docs.json";
 import { outbound } from "./setup";
 
@@ -860,5 +861,67 @@ describe("the guides under /docs", () => {
     const { response } = await fetchPage("/docs/kit/");
     expect(response.status).toBe(301);
     expect(response.headers.get("Location")).toBe(`${origin}/docs/kit`);
+  });
+});
+
+describe("the guides' search", () => {
+  const attr = (tag: string, name: string) =>
+    new RegExp(`data-${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
+  let current: string;
+  // As docs.js reads them: every listed guide once, under its group.
+  const guides = [
+    ...(pages["/docs"] ?? "").matchAll(
+      /data-group="([^"]*)"|<a href="(\/[^"]*)"([^>]*)>([^<]*)<\/a>/g,
+    ),
+  ].reduce<
+    {
+      href: string;
+      group: string;
+      name: string;
+      words: string[];
+      text: string;
+    }[]
+  >((all, [, group, href, rest = "", title = ""]) => {
+    if (group !== undefined) current = group;
+    else if (href && current && !all.some((guide) => guide.href === href)) {
+      const words = attr(rest, "words");
+      all.push({
+        href,
+        group: current,
+        name: normalize(title),
+        words: words.split(",").map(normalize),
+        text: normalize(
+          `${current} ${title}, ${attr(rest, "aliases")}, ${words}`,
+        ),
+      });
+    }
+    return all;
+  }, []);
+  it.each([
+    ["add bot", "/docs/start"],
+    ["add to discord", "/docs/start"],
+    ["remove", "/docs/start/requirements"],
+    ["delete", "/docs/start/account"],
+    ["price", "/docs/start"],
+    ["cost", "/docs/start"],
+    ["free", "/docs/start"],
+    ["locker", "/docs/player/games"],
+    ["parking", "/docs/player/app"],
+    ["late", "/docs/player/games"],
+    ["sub", "/docs/player/team"],
+    ["beer", "/docs/player/team"],
+  ])("finds %s first", (word, first) => {
+    expect(ranked(guides, normalize(word))[0]?.href).toBe(first);
+  });
+
+  it("never puts a developer page above a guide", () => {
+    for (const query of ["a", "e", "sharpen", "guide", "discord"]) {
+      const groups = ranked(guides, query).map(({ group }) => group);
+      const developer = groups.indexOf("Development");
+      if (developer >= 0)
+        expect(groups.slice(developer)).toEqual(
+          groups.slice(developer).map(() => "Development"),
+        );
+    }
   });
 });
