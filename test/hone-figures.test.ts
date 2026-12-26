@@ -3,7 +3,11 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Env } from "../src/env";
 import { forgetFilm } from "../src/team/coaching/forget";
 import { markForgotten } from "../src/team/coaching/forgotten";
-import { figures, filmFigures } from "../src/team/coaching/record/figures";
+import {
+  figures,
+  filmFigures,
+  gamesOnFilm,
+} from "../src/team/coaching/record/figures";
 import {
   type Head,
   headKey,
@@ -20,6 +24,7 @@ import list from "../src/team/coaching/record/stats.json";
 import * as store from "../src/team/coaching/record/store";
 import { storeTally } from "../src/team/coaching/record/store";
 import { archivePrefix } from "../src/team/coaching/replays";
+import { currentSeason } from "../src/team/stats";
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, workshop } from "./helpers";
 
@@ -1013,6 +1018,70 @@ describe("What a season's figure is made of", () => {
     const own = await season();
     expect(row(own, "shifts")?.value).toBe(2);
     expect(row(own, "ice")?.value).toBeGreaterThan(0);
+  });
+});
+
+describe("How many games are on film", () => {
+  /** p's own, or with `staff` a Captain's for the team or one person. */
+  const onFilm = (staff = false, person?: string) =>
+    runInDurableObject(workshop(), (_, state) => {
+      const { sql } = state.storage;
+      const season = currentSeason(sql, "t");
+      return gamesOnFilm(sql, viewer(staff), season, person);
+    });
+
+  it("leaves out a film the reader may not open", async () => {
+    await twice();
+    expect([await onFilm(), await onFilm(true)]).toEqual([2, 2]);
+    await db((sql) =>
+      sql.exec("UPDATE hone_jobs SET state='withdrawn' WHERE id=?", jobOf(2)),
+    );
+    expect([await onFilm(), await onFilm(true)]).toEqual([1, 1]);
+  });
+
+  it("gives a player only the films that note them, and nothing when left out", async () => {
+    await twice();
+    await db((sql) =>
+      sql.exec(
+        "DELETE FROM hone_numbers WHERE job=? AND person_id='q'",
+        jobOf(2),
+      ),
+    );
+    expect(await onFilm(true)).toBe(2);
+    expect(await onFilm(true, "q")).toBe(1);
+    expect(await onFilm()).toBe(2);
+    // A player's own, whoever they ask for; nobody outside the team has any.
+    expect(await onFilm(false, "q")).toBe(2);
+    expect(await onFilm(true, "nobody")).toBe(0);
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('q',1)"),
+    );
+    expect(await onFilm(true, "q")).toBe(0);
+    expect(await onFilm(true)).toBe(2);
+  });
+
+  it("counts a game with two films once, by the newest of them", async () => {
+    await twice();
+    await addGame(3);
+    await db((sql) => {
+      sql.exec(
+        `UPDATE hone_jobs SET game_id='g2',created=created+90000,
+          starts_at=g.starts_at,ends_at=g.ends_at FROM games g WHERE g.id='g2' AND hone_jobs.id=?`,
+        jobOf(3),
+      );
+      // A film moved to another game loses its colors.
+      sql.exec(
+        "UPDATE hone_studies SET home_color=1,away_color=6 WHERE source=?",
+        gameOf(3),
+      );
+      sql.exec(
+        "DELETE FROM hone_numbers WHERE job=? AND person_id='q'",
+        jobOf(3),
+      );
+    });
+    expect(await onFilm(true)).toBe(2);
+    // As the figures do it: the older film of that game is not looked into for them.
+    expect(await onFilm(true, "q")).toBe(1);
   });
 });
 

@@ -157,6 +157,25 @@ function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
     });
 }
 
+/** Rows alone: a film with a record and a sweater of ours, or of one person, that may be spoken of. */
+export function onRows(sql: Sql, viewer: Viewer, id: string, person?: string) {
+  const record = sql.exec(
+    "SELECT 1 FROM hone_path_films WHERE team_id=? AND film=? AND parts<>'[]'",
+    viewer.teamId,
+    id,
+  );
+  if (!record.toArray().length) return false;
+  const who =
+    person === undefined
+      ? { ...viewer, staff: true }
+      : { ...viewer, staff: false, personId: person };
+  return figures(sql, who, id).some(
+    ({ number, color }) =>
+      number === null ||
+      !marked(hiddenIn(sql, viewer.teamId, id), number, color),
+  );
+}
+
 /** The full replay and nothing else: no window, no clip, no goalie camera alone. The one rule for who gets a film. */
 export function granted(sql: Sql, viewer: Viewer, id: string) {
   const loc = replayLocation(sql, viewer, id, () => undefined);

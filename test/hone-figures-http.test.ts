@@ -215,8 +215,17 @@ async function setup() {
       `https://sharpen.example/api/${app}/hone/${path}?guild=${guildId}&team=${team}&id=${full}${query}`,
       { headers: cookie ? { Cookie: session.cookie } : {} },
     );
+  const read = async <T>(path: string) => {
+    const at = `https://sharpen.example/api/${path}&guild=${guildId}`;
+    const reply = await SELF.fetch(at, {
+      headers: { Cookie: session.cookie },
+    });
+    expect(reply.status, path).toBe(200);
+    return (await reply.json()) as T;
+  };
   return {
     get,
+    read,
     as: (...next: string[]) => {
       roles = next;
     },
@@ -640,5 +649,51 @@ describe("The counted numbers of a season", () => {
       expect(answer.headers.get("retry-after"), of).toBe("10");
       expect(answer.headers.get("cache-control"), of).toContain("no-store");
     }
+  });
+});
+
+describe("The games on film a page holds a place for", () => {
+  it("are told with Results and with a player's side in Rally, and to nobody without figures", async () => {
+    const { read, as } = await setup();
+    await another();
+    const results = async (more = "") =>
+      (await read<{ onFilm?: number }>(`player/games?segment=results${more}`))
+        .onFilm;
+    const rally = "&team=t&surface=gameday";
+    const side = async (person: string) =>
+      (
+        await read<{ onFilm?: number }>(
+          `gameday/bench/reliability?team=t&person=${person}`,
+        )
+      ).onFilm;
+    expect(await results()).toBe(2);
+    // A player reads no figures for the team.
+    expect(await results(rally)).toBeUndefined();
+    await db((sql) =>
+      sql.exec("DELETE FROM hone_numbers WHERE job=? AND person_id='q'", job2),
+    );
+    as(member, captain);
+    expect(await results(rally)).toBe(2);
+    expect(await side("q")).toBe(1);
+    expect(await side("p")).toBe(2);
+    // With seasons to choose from, naming none shows them all.
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, started_at) VALUES ('khl','L1','S1',0,1)",
+      );
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t','khl','L1','S1','ours','test',1)",
+      );
+      sql.exec(
+        "UPDATE games SET provider='khl',league_ref='L1',season_ref='S1'",
+      );
+    });
+    expect(await results(rally)).toBeUndefined();
+    const season = `${rally}&season=khl:L1:S1`;
+    expect(await results(season)).toBe(2);
+    await db((sql) => sql.exec("UPDATE team_hone SET plus_enabled=0"));
+    expect(await results(season)).toBeUndefined();
+    expect(await results()).toBeUndefined();
+    expect(await side("p")).toBeUndefined();
   });
 });

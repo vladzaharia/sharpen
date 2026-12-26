@@ -21,6 +21,7 @@ import {
   granted,
   grantStands,
   isGame,
+  onRows,
   ownColor,
   type RecordGrant,
   recordGrant,
@@ -822,6 +823,30 @@ function seasonFilms(sql: Sql, viewer: Viewer, season: string) {
     films.push(film);
   }
   return [...games.values()];
+}
+
+/**
+ * How many games are on film, for one person or the team, only for the place a page holds: the figures' own answer stays
+ * the truth. A film's counts are in its files, so rows alone can tell one game too many.
+ */
+export function gamesOnFilm(
+  sql: Sql,
+  viewer: Viewer,
+  season: string,
+  person?: string,
+) {
+  const who = viewer.staff ? person : (viewer.personId ?? "");
+  if (who !== undefined && !teamMemberIds(sql, viewer.teamId).includes(who))
+    return 0;
+  return seasonFilms(sql, viewer, season)
+    .slice(0, maxGames)
+    .filter((films) => {
+      const newest = films.find((id) => onRows(sql, viewer, id));
+      return (
+        newest !== undefined &&
+        (who === undefined || onRows(sql, viewer, newest, who))
+      );
+    }).length;
 }
 
 /** All that one film's sums stand on and that can change while the other films are read. */

@@ -405,7 +405,7 @@ import {
   registrationTeams,
   savedRegistration,
 } from "./player/registration";
-import type { PlayerReply, PlayerView } from "./player/views";
+import type { PlayerGames, PlayerReply, PlayerView } from "./player/views";
 import { type ExampleTyped, postExample } from "./post-example";
 import {
   type GuildMember,
@@ -577,7 +577,11 @@ import {
   filmStatus,
   reconcileFilm,
 } from "./team/coaching/reconciliation";
-import { figures, filmFigures } from "./team/coaching/record/figures";
+import {
+  figures,
+  filmFigures,
+  gamesOnFilm,
+} from "./team/coaching/record/figures";
 import { recordGrant } from "./team/coaching/record/grant";
 import { Busy, Places } from "./team/coaching/record/places";
 import {
@@ -622,6 +626,7 @@ import { ianaZone } from "./team/league/zone";
 import { refusedPresses } from "./team/refused-presses";
 import { levelSends } from "./team/reminders";
 import { lineupSettings } from "./team/smartmatch/method";
+import { currentSeason } from "./team/stats";
 import { passOver } from "./team/sub-asks";
 import { tellClash } from "./team/sub-messages";
 import { teamMemberIds } from "./team/whos-in";
@@ -3590,6 +3595,26 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
+  /** The games on film behind "From film". Nothing: this reader gets no season's figures. */
+  private onFilm(
+    actor: Actor,
+    surface: "player" | "gameday",
+    team: unknown,
+    season?: string,
+    person?: string,
+  ) {
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, surface, team);
+      const { sql } = this.ctx.storage;
+      if (who.review || !lineupSettings(sql, who.teamId).honePlusEnabled)
+        return;
+      const of = season || currentSeason(sql, who.teamId);
+      return gamesOnFilm(sql, who, of, person);
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+    }
+  }
   /** A season's figures. The reader's rank is asked again after the films are read. */
   async honeSeasonFigures(
     actor: Actor,
@@ -3870,7 +3895,7 @@ export class Workshop extends DurableObject<Env> {
       view === "sharpening" && guildId
         ? await this.visibleChannelsIn(guildId, actor)
         : undefined;
-    return playerRead(
+    const reply = playerRead(
       {
         core: this.leagueCore(),
         sql,
@@ -3893,6 +3918,19 @@ export class Workshop extends DurableObject<Env> {
       view,
       params,
     );
+    if (view !== "games" || params.segment !== "results") return reply;
+    // Rally says so: it reads the team's figures. Where it has seasons to choose from and names none, it shows them all,
+    // and all seasons have no figures.
+    const rally = params.surface === "gameday";
+    const { teams, seasons } = reply as PlayerGames;
+    if (rally && !params.season && seasons?.length) return reply;
+    const onFilm = this.onFilm(
+      actor,
+      rally ? "gameday" : "player",
+      params.team ?? (teams.length === 1 ? teams[0]?.id : undefined),
+      params.season,
+    );
+    return onFilm === undefined ? reply : { ...(reply as PlayerGames), onFilm };
   }
   private gamedayCaller(actor: Actor) {
     const who = this.teamGamesWho(actor);
@@ -4740,9 +4778,17 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     input: { team: unknown; person: unknown },
   ) {
-    return this.benchRead(actor, (caller) =>
-      bench.playerReliability(this.ctx.storage.sql, caller, input),
-    );
+    return this.benchRead(actor, (caller) => {
+      const read = bench.playerReliability(this.ctx.storage.sql, caller, input);
+      const onFilm = this.onFilm(
+        actor,
+        "gameday",
+        input.team,
+        undefined,
+        read.personId,
+      );
+      return { ...read, ...(onFilm !== undefined && { onFilm }) };
+    });
   }
   /** The team's events overlapping [from, to), in epoch seconds. */
   async gamedayEvents(
