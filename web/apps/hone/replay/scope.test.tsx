@@ -79,6 +79,10 @@ const team = cue("Outlet support", 4, {
   control: [{ start: 3, end: 4, control: "ours" }],
 });
 
+// The one color the server gives this reader charts for. Nothing: every one.
+const server = vi.hoisted((): { only?: number; charted: unknown[] } => ({
+  charted: [],
+}));
 // Only the two already-authorized sets of observations are simulated.
 vi.mock("./sightings", async (original) => ({
   ...(await original<typeof import("./sightings")>()),
@@ -89,6 +93,7 @@ vi.mock("./sightings", async (original) => ({
       [otherKit, [2]],
     ]),
     loading: false,
+    only: server.only,
   }),
 }));
 vi.mock("./motion-chart.css?url", () => ({ default: "/chart.css" }));
@@ -103,9 +108,10 @@ vi.mock("./way", async (original) => ({
   firstWay: () => opens.way,
 }));
 vi.mock("./route-load", () => ({
-  useMotion: (): { rows: MotionPoint[] } => ({
-    rows: [[2_000_000, 1, 40, 15, 0, 0]],
-  }),
+  useMotion: (...[, , , key]: unknown[]): { rows: MotionPoint[] } => {
+    server.charted.push(key);
+    return { rows: [[2_000_000, 1, 40, 15, 0, 0]] };
+  },
 }));
 vi.mock("../../../../packages/ui/src/slab", async (original) => {
   const slab =
@@ -295,6 +301,25 @@ describe("Comparing jerseys in Player view", () => {
     expect(activeControl(scoped.controls, 2.5)).toBeUndefined();
     expect(activeControl(log.controls, 2.5)?.control).toBe("player");
     expect(mapReview(log, [], 0, false).log.controls).toEqual([]);
+  });
+});
+
+describe("A reader who is given charts of one color alone", () => {
+  it("is not offered one of another sweater, and it is not asked for", () => {
+    server.only = 9;
+    server.charted = [];
+    const ours = page("heat", blue);
+    expect(ours).toContain(`Choose jersey, now ${printLabel(blue)}`);
+    expect(server.charted).toContain(blue);
+    server.charted = [];
+    const theirs = page("heat", purple);
+    expect(theirs).not.toContain("Choose jersey, now");
+    expect(server.charted).not.toContain(purple);
+    server.only = 0;
+    server.charted = [];
+    expect(page("heat", blue)).not.toContain("Choose jersey, now");
+    expect(server.charted).not.toContain(blue);
+    server.only = undefined;
   });
 });
 

@@ -1073,18 +1073,19 @@ describe("Feet and digits of today's replay", () => {
       [7, 30, 1, 40, 94, 20, 300],
     ];
     /** All three of the older answers: the jumps, the digits on the map and who a sweater's chart follows. */
-    const answers = async (ask: Ask, app: string) => {
+    const charted = [
+      [9, 1],
+      [30, 1],
+      [10, 6],
+    ];
+    const answers = async (ask: Ask, app: string, sweaters = charted) => {
       const get = <T>(query: string) => json<T>(ask(query, full, "t", app));
       const digits = [];
       for (const n of [0, 2])
         for (const tick of await get<ReplayTick[]>(`part=${n}&map=1&tracks=1`))
           for (const s of tick[4] ?? []) if (s[14]) digits.push([s[0], s[14]]);
       const charts: Record<string, number[]> = {};
-      for (const [jersey, color] of [
-        [9, 1],
-        [30, 1],
-        [10, 6],
-      ]) {
+      for (const [jersey, color] of sweaters) {
         const { rows } = await get<MotionPage>(
           `motion=1&part=0&jersey=${jersey}&color=${color}`,
         );
@@ -1130,25 +1131,64 @@ describe("Feet and digits of today's replay", () => {
       expect(await both(made)).toEqual(none);
       await storeRecord();
       await db((sql) => sql.exec("DELETE FROM hone_path_films"));
-      expect(await both(made)).toEqual(none);
+      // Without rows nothing says whose a path is: a player is refused the other color's chart.
+      const { ask, as } = made;
+      await missing(
+        ask("motion=1&part=0&jersey=10&color=6", full, "t", "player"),
+      );
+      expect(await answers(ask, "player", charted.slice(0, 2))).toEqual({
+        ...none,
+        charts: { "9/1": [], "30/1": [] },
+      });
+      as(member, alternate);
+      expect(await answers(ask, "gameday")).toEqual(none);
     });
 
-    it("stays as it was in a film without a record, without a marked sweater", async () => {
-      const made = await setup({ record: false, rows: false });
+    it("keeps a player to our color's charts in a film without a record", async () => {
+      const { ask, as } = await setup({ record: false, rows: false });
       await storeMaps({ 2: 9, 11: 10 });
       const jumps = [
         [1000, 9, 1],
         [1000, 10, 6],
       ];
       await film().put(`${prefix}sightings.json`, JSON.stringify(jumps));
-      expect(await both(made)).toEqual({
+      const chart = (jersey: number, color: number, app = "player") =>
+        ask(`motion=1&part=0&jersey=${jersey}&color=${color}`, full, "t", app);
+      const follows = async (reply: Promise<Response>) => [
+        ...new Set((await json<MotionPage>(reply)).rows.map((r) => r[1])),
+      ];
+      const told = async (app: string) => {
+        const reply = await good(ask("sightings=1", full, "t", app));
+        const digits = [];
+        for (const tick of await json<ReplayTick[]>(
+          ask("part=0&map=1&tracks=1", full, "t", app),
+        ))
+          for (const s of tick[4] ?? []) if (s[14]) digits.push(s[14]);
+        return {
+          // The one color a chart is given for. Nothing: every color.
+          only: reply.headers.get("X-Replay-Chart-Color"),
+          jumps: ((await reply.json()) as number[][]).map((s) => s.slice(1)),
+          digits: [...new Set(digits)].sort((a, b) => a - b),
+        };
+      };
+      const seen = {
         jumps: [
           [9, 1],
           [10, 6],
         ],
-        digits: ["11,10", "2,9"],
-        charts: { "9/1": [2], "30/1": [], "10/6": [11] },
-      });
+        digits: [9, 10],
+      };
+
+      // A player: our color 1 and no other.
+      expect(await told("player")).toEqual({ only: "1", ...seen });
+      expect(await follows(chart(9, 1))).toEqual([2]);
+      expect(await follows(chart(30, 1))).toEqual([]);
+      await missing(chart(10, 6));
+      // A Captain or Alternate: every sweater.
+      as(member, alternate);
+      expect(await told("gameday")).toEqual({ only: null, ...seen });
+      expect(await follows(chart(9, 1, "gameday"))).toEqual([2]);
+      expect(await follows(chart(10, 6, "gameday"))).toEqual([11]);
       await db((sql) =>
         markForgotten(
           sql,
@@ -1156,10 +1196,19 @@ describe("Feet and digits of today's replay", () => {
           0,
         ),
       );
-      expect(await both(made)).toEqual({
-        ...{ jumps: [[9, 1]], digits: ["2,9"] },
-        charts: { "9/1": [2], "30/1": [], "10/6": [] },
+      expect(await follows(chart(10, 6, "gameday"))).toEqual([]);
+
+      // Nobody knows which color was ours: only they.
+      await db((sql) => {
+        sql.exec("DELETE FROM hone_forgotten");
+        sql.exec("UPDATE hone_studies SET home_color=NULL,away_color=NULL");
       });
+      expect(await follows(chart(9, 1, "gameday"))).toEqual([2]);
+      expect(await follows(chart(10, 6, "gameday"))).toEqual([11]);
+      as(member);
+      expect(await told("player")).toEqual({ only: "0", ...seen });
+      await missing(chart(9, 1));
+      await missing(chart(10, 6));
     });
 
     it("tells both sides where the team plays itself", async () => {

@@ -36,7 +36,7 @@ export type RecordGrant = {
   /** The sweaters of our own, the same for every viewer. */
   ours: Figures;
   figures: Figures;
-  /** The heat map, the skate line and the time by zone, as they are open to everybody today. */
+  /** The heat map, the skate line and the time by zone. */
   today: "all" | Figures;
 };
 
@@ -155,17 +155,25 @@ export function recordGrant(
   const loc = replayLocation(sql, viewer, id, () => undefined);
   if (!loc || !(loc.fullGame || loc.history) || loc.master) return;
   const film = filmOf(loc.prefix);
+  const numbers = numbersOf(sql, viewer.teamId, film);
+  const game = isGame(sql, id);
+  const ours = seal(figures(sql, { ...viewer, staff: true }, id));
   return {
     prefix: loc.prefix,
     seconds: loc.seconds,
-    numbers: numbersOf(sql, viewer.teamId, film),
+    numbers,
     marks: hiddenIn(sql, viewer.teamId, film),
-    game: isGame(sql, id),
-    ours: seal(figures(sql, { ...viewer, staff: true }, id)),
+    game,
+    ours,
     figures: seal(figures(sql, viewer, id)),
-    today: "all",
+    // Without a record a chart follows the map's own digits: nothing else keeps a player from one opponent.
+    today: game && !numbers && !viewer.staff ? ours : "all",
   };
 }
+
+/** The one color whose charts the grant opens: undefined where it opens every one, 0 where none. */
+export const chartColor = ({ today }: Pick<RecordGrant, "today">) =>
+  today === "all" ? undefined : (open(today)[0]?.color ?? 0);
 
 const among = (some: Figures, number: number | null, color: number | null) =>
   number !== null &&
