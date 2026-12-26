@@ -43,7 +43,7 @@ export async function run(h, size) {
   const minute = 60;
   // Same Workshop deadlines on a fast phone, an accurate tablet and a slow desktop.
   const skew = { phone: 3600, tablet: 0, desktop: -3600 }[size[0]];
-  const { open, now, url, lineupGame, shot, goPlace } = h;
+  const { open, now, url, lineupGame, shot } = h;
   // The goalie action is available as soon as Home loads, before the sub list.
   if (size[0] === "phone") {
     const game = lineupGame();

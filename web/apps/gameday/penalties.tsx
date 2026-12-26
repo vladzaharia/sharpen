@@ -8,9 +8,9 @@ import { Badge, Button, ConfirmDialog } from "../../ui";
 import { markLetter } from "./day/words";
 import type { ScreenProps } from "./frame";
 import type { Game, Payload, PenaltyPayload } from "./ops";
+import styles from "./penalties.css?url";
 import { AddPenalty, CLASSES } from "./penalty-form";
 import { type Called, callOf, penaltyWords, restOf } from "./penalty-words";
-import styles from "./penalties.css?url";
 
 const isFinal = (status: string) => status === "final" || status === "forfeit";
 

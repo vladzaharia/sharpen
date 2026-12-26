@@ -154,9 +154,9 @@
     /* Two hands on a plain disc. */
     background:
       linear-gradient(var(--block, var(--ground)) 0 0) 50% 33% / 12% 40%
-        no-repeat,
+      no-repeat,
       linear-gradient(var(--block, var(--ground)) 0 0) 66% 53% / 30% 12%
-        no-repeat,
+      no-repeat,
       var(--ink, currentColor);
     box-shadow: 0 0 0 2px var(--block, var(--ground));
     content: "";
