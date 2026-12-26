@@ -61,6 +61,12 @@ export async function run(h, size) {
     await sheet.waitFor();
     await shot(empty, "penalties-when");
     await press("2nd period");
+    // Half a time keeps its field, also when another step is pressed.
+    await sheet.getByLabel("Time").fill("5");
+    await sheet.getByRole("button", { name: "Who", exact: true }).click();
+    await sheet.locator(".field-error").waitFor();
+    await shot(empty, "penalties-half-time");
+    await sheet.getByLabel("Time").fill("518");
     await press("Next");
     await sheet.getByRole("button", { name: /^Park, 12/ }).waitFor();
     await press("Next");
@@ -73,8 +79,14 @@ export async function run(h, size) {
     await shot(empty, "penalties-long");
     const added = await empty.written(() => press("Add penalty"));
     assert.deepEqual(
-      [added.action, added.personId, added.infraction, added.minutes],
-      ["penalty-add", "p3", "Tripping", 2],
+      [
+        added.action,
+        added.personId,
+        added.infraction,
+        added.minutes,
+        added.clock,
+      ],
+      ["penalty-add", "p3", "Tripping", 2, "5:18"],
     );
     await empty.context.close();
 
