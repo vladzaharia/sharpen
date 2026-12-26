@@ -41,7 +41,11 @@ describe("handing model files to the container", () => {
           expect(Object.keys(versions), part).toContain(named);
     }
     // Only what something opens is fetched.
-    expect(liveWeights().map((w) => w.part)).toEqual(["finder"]);
+    expect(liveWeights().map((w) => w.part)).toEqual([
+      "finder",
+      "numbers-first",
+      "numbers",
+    ]);
     for (const { sha256, bytes, file } of liveWeights()) {
       expect(sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(file).toMatch(/^[a-z0-9-]+\.onnx$/);
