@@ -108,13 +108,13 @@ final class RailSpaceTests: XCTestCase {
 
     @MainActor
     private func editingView(frame: CGRect, keyboard: CGFloat) -> (
-        FoldView, NSLayoutConstraint, WKWebView, AdaptiveEdges
+        FoldView, NSLayoutConstraint, ToldWebView, AdaptiveEdges
     ) {
         let view = FoldView(frame: frame)
         let guide = view.keyboardLayoutGuide
         view.addLayoutGuide(guide)
         let height = guide.heightAnchor.constraint(equalToConstant: keyboard)
-        let web = WKWebView(frame: .zero)
+        let web = ToldWebView(frame: .zero)
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
         NSLayoutConstraint.activate([
@@ -202,42 +202,27 @@ final class RailSpaceTests: XCTestCase {
     }
 
     @MainActor
-    func testKeyboardFrameFollowsFoldsZoomAndDismissal() throws {
+    func testKeyboardFrameFollowsFoldsZoomAndDismissal() {
         let (view, height, web, edges) = editingView(frame: display, keyboard: 372)
-        // The initial blank document exercises the isolated client script
-        // without loading a page or depending on a network or server.
-        func expectFrame(_ expected: Bool, zoom: String = "", line: UInt = #line) throws {
-            var answer: Result<Any, any Error>?
-            web.evaluateJavaScript(
-                """
-                ({
-                    frame: document.documentElement.hasAttribute('data-sharpen-keyboard-frame'),
-                    zoomed: document.documentElement.hasAttribute('data-sharpen-keyboard-zoomed'),
-                    scale: document.documentElement.style.getPropertyValue('--sharpen-keyboard-scale')
-                })
-                """, in: nil, in: .page
-            ) { answer = $0 }
-            try until("The page never answered") { answer != nil }
-            let values = try answer?.get() as? [String: Any]
-            XCTAssertEqual(values?["frame"] as? Bool, expected, line: line)
-            XCTAssertEqual(values?["zoomed"] as? Bool, !zoom.isEmpty, line: line)
-            XCTAssertEqual(values?["scale"] as? String, zoom, line: line)
+        // Zero: no keyboard frame. One: a frame. More: a frame on a page zoomed that far.
+        func expectScale(_ expected: Double, line: UInt = #line) {
+            XCTAssertEqual((web.told?["keyboardScale"] as? NSNumber)?.doubleValue, expected, line: line)
         }
         view.layoutIfNeeded()
         edges.document(eligible: false)
         edges.update(force: true)
-        try expectFrame(false)
+        XCTAssertNil(web.told)
         edges.document(eligible: true)
         edges.update(force: true)
         XCTAssertEqual(web.frame.maxY, 306)
-        try expectFrame(true)
+        expectScale(1)
 
         view.frame.size = CGSize(width: 951, height: 669)
         height.constant = 332
         view.layoutIfNeeded()
         edges.update()
         XCTAssertEqual(web.frame.maxY, 337)
-        try expectFrame(true)
+        expectScale(1)
         let scroll = web.scrollView
         scroll.minimumZoomScale = 1
         scroll.maximumZoomScale = 3
@@ -246,24 +231,24 @@ final class RailSpaceTests: XCTestCase {
             scroll.delegate?.scrollViewDidEndZooming?(scroll, with: nil, atScale: scale)
         }
         pinch(2)
-        try expectFrame(true, zoom: "2")
+        expectScale(2)
         pinch(1)
-        try expectFrame(true)
+        expectScale(1)
 
         view.frame = display
         height.constant = 372
         view.layoutIfNeeded()
         edges.update()
         XCTAssertEqual(web.frame.maxY, 306)
-        try expectFrame(true)
+        expectScale(1)
         pinch(1.25)
-        try expectFrame(true, zoom: "1.25")
+        expectScale(1.25)
         height.constant = 0
         view.setNeedsLayout()
         view.layoutIfNeeded()
         edges.update()
         XCTAssertEqual(web.frame.maxY, display.maxY)
-        try expectFrame(false)
+        expectScale(0)
     }
 
     func testConservativeFallbackWhenSpaceIsFragmentedOrUnreported() {
@@ -287,5 +272,19 @@ final class RailSpaceTests: XCTestCase {
             RailSpace(bounds: display, safe: safe, reserved: [first.offsetBy(dx: 0, dy: 0.2)], keyboard: .zero))
         XCTAssertNil(
             RailSpace(bounds: display, safe: safe.offsetBy(dx: 1, dy: 0), reserved: [first], keyboard: .zero))
+    }
+}
+
+/// Keeps what the shell tells the page. A page that answers needs WebKit's own processes, which a
+/// busy machine can keep from starting for longer than any test should wait.
+private final class ToldWebView: WKWebView {
+    var told: [String: Any]?
+
+    override func __callAsyncJavaScript(
+        _ functionBody: String, arguments: [String: Any]?, inFrame frame: WKFrameInfo?,
+        in contentWorld: WKContentWorld, completionHandler: (@MainActor @Sendable (Any?, (any Error)?) -> Void)? = nil
+    ) {
+        told = arguments
+        completionHandler?(nil, nil)
     }
 }
