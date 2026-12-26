@@ -5,7 +5,9 @@ import {
   sightingsOf,
   toldRows,
 } from "./team/coaching/record/feet";
+import type { FiguresAnswer } from "./team/coaching/record/figures";
 import {
+  chartColor,
   type RecordGrant,
   todayFor,
   toldBy,
@@ -40,6 +42,36 @@ export const missing = () =>
     { error: "Replay unavailable." },
     { status: 404, headers: privateHeaders },
   );
+
+/**
+ * A film's counted numbers: with `number` and `color` that player's where the viewer may see them, else the team's.
+ * `ask` answers nothing for a film that is not the viewer's.
+ */
+export async function figuresResponse(
+  query: URLSearchParams,
+  ask: (sweater?: {
+    number: number;
+    color: number;
+  }) => Promise<FiguresAnswer | undefined>,
+): Promise<Response> {
+  const number = query.get("number"),
+    color = query.get("color");
+  if (
+    ["id", "team", "number", "color"].some((k) => query.getAll(k).length > 1) ||
+    (number === null) !== (color === null) ||
+    (number !== null && !/^(?:0|[1-9]\d?)$/.test(number)) ||
+    (color !== null && !/^[1-9]\d?$/.test(color))
+  )
+    return missing();
+  const answer = await ask(
+    number === null
+      ? undefined
+      : { number: Number(number), color: Number(color) },
+  );
+  return answer
+    ? Response.json(answer, { headers: privateHeaders })
+    : missing();
+}
 
 const movieHeaders = {
   ...privateHeaders,
@@ -270,12 +302,16 @@ export async function replayResponse(
   }
   if (sightings) {
     if (!index.lens || !grant) return missing();
+    // The page offers no chart that would be refused.
+    const color = chartColor(grant);
+    const headers =
+      color === undefined
+        ? privateHeaders
+        : { ...privateHeaders, "X-Replay-Chart-Color": String(color) };
     const head = await recordHead(bucket, prefix);
     const rows = await toldRows(bucket, prefix, told, head);
     if (rows)
-      return Response.json(sightingsOf(rows, manifest.parts), {
-        headers: privateHeaders,
-      });
+      return Response.json(sightingsOf(rows, manifest.parts), { headers });
     const list = await metadata(
       bucket,
       `${prefix}sightings.json`,
@@ -287,7 +323,7 @@ export async function replayResponse(
             ([, jersey, color]) => !marked(told.marks, jersey, color ?? 0),
           )
         : [],
-      { headers: privateHeaders },
+      { headers },
     );
   }
   if (plays) {

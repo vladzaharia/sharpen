@@ -203,7 +203,7 @@ describe("the Hone+ privacy addendum", () => {
 
   it("takes no version that does not exist", async () => {
     const { call, rows } = await setup({ plus: true });
-    for (const version of [0, 3, 1.5, "1", null, undefined]) {
+    for (const version of [0, 4, 1.5, "1", null, undefined]) {
       const reply = await call(player, { version });
       expect(reply.status).toBe(400);
     }
@@ -223,16 +223,20 @@ describe("the Hone+ privacy addendum", () => {
     expect(await rows()).toEqual([{ person_id: "p", version: 2 }]);
   });
 
-  it("names no person and no company but OpenAI, and says no more than the text agreed", () => {
+  it("names no person and no company but OpenAI and Discord, and says no more than the text agreed", () => {
     const text = HONE_PRIVACY.parts
       .flatMap((part) => [part.title, ...part.lines])
       .join(" ");
     expect(text).not.toMatch(
-      /LiveBarn|Anthropic|Claude|Google|Gemini|Cloudflare|Modal|Discord|Apple|Amazon|Microsoft|Kraken/i,
+      /LiveBarn|Anthropic|Claude|Google|Gemini|Cloudflare|Modal|Apple|Amazon|Microsoft|Kraken/i,
     );
     expect(text).not.toMatch(
       /model|train|detector|neural|algorithm|\bAI\b|GPT/i,
     );
+    // Discord carries our messages. It is named for that and nothing else.
+    expect(text.match(/[^.]*Discord[^.]*\./g)?.map((s) => s.trim())).toEqual([
+      "Discord delivers our private messages and keeps its own copy.",
+    ]);
     // Only the part on teaching speaks of it, and it names no day.
     const teaching = HONE_PRIVACY.parts.filter((part) =>
       /teach|league/i.test(part.lines.join(" ")),

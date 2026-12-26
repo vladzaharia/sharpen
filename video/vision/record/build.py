@@ -23,6 +23,7 @@ from .form import (
     made,
     pack,
     read_maps,
+    read_stats,
     record_file,
     unpack,
 )
@@ -31,6 +32,7 @@ from .make import LOOK, place_rows, solve
 from .movement import move_rows
 from .paths import paths
 from .shifts import shifts
+from .tally import tally
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
 # Path to (film seconds, number read, how sure the reader is, 0 to 1).
@@ -144,6 +146,17 @@ def build(
         parts.pop("clock", None)
         packed.pop("clock", None)
         print("record_no_clock", file=sys.stderr)
+    try:
+        record = open_record(head, {k: written[k] for k in ("places", "movement")})
+        times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
+        counted = tally(record, head, whole, times, read_stats(), numbers=numbers, paths=rows)
+        made_from = {k: parts[k]["make"] for k in ("shifts", "movement", "clock") if k in parts}
+        add("tally", [counted], after | made_from)
+        unpack("tally", packed["tally"][0], head)
+    except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+        parts.pop("tally", None)
+        packed.pop("tally", None)
+        print("record_no_tally", file=sys.stderr)
     for name, blobs in packed.items():
         for n, data in enumerate(blobs):
             check()
