@@ -23,6 +23,8 @@ import {
   alertManage,
   alertNoticeReady,
   alertRef,
+  alertRetry,
+  alertSheet,
   alertTitle,
   caThreadNote,
   checkThreadAgain,
@@ -651,6 +653,67 @@ describe("claim", () => {
     expect(text(await press(raj, [role, alternateRole], ref, "i-2"))).toBe(
       text(replay),
     );
+  });
+
+  it("leaves a way on under an answered sheet alert and a retried card", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 10 * HOUR);
+    const { id } = await inServer((core, sql) => {
+      sql.exec(
+        "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at, disagreement) VALUES (?, 'pat', 'here', 'confirm', 'x', 0, 'sheet-absent')",
+        g,
+      );
+      sql.exec(
+        "INSERT OR REPLACE INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject, active, attempts, last_error) VALUES (?, 'game-card', ?, 4102444800000, 0, 0, 'team', ?, 0, 5, 'Discord 403')",
+        `game:${g}:card`,
+        channel,
+        g,
+      );
+      return raiseAlert(core, {
+        kind: "sheet-differs",
+        teamId: "t1",
+        gameId: g,
+        key: "pat:sheet-absent",
+        mention: false,
+        title: "Game sheet differs",
+        lines: [],
+        now: nowSeconds(),
+      });
+    });
+    const answer = (
+      handler: typeof alertSheet,
+      action: string,
+      { who = kim, roles = [role, captainRole], interactionId = nextId() } = {},
+    ) =>
+      inServer((core) =>
+        text(
+          handler({
+            core,
+            i: interaction({ id: interactionId }),
+            actor: { id: who, name: who, roles, permissions: "0" },
+            access: {} as never,
+            dm: false,
+            target: { scope: "alert", subject: alertRef(id), action },
+          } as TeamContext),
+        ),
+      );
+    const manage = `"custom_id":"tm:game:${g}:manage"`;
+    const player = { who: pat, roles: [role] };
+    for (const [handler, action, words] of [
+      [alertSheet, "keep-mine", "Mark kept"],
+      [alertRetry, "retry", "card again"],
+    ] as const) {
+      expect(await answer(handler, action, player)).toContain(
+        "Captains and Alternates only",
+      );
+      const first = await answer(handler, action, { interactionId: action });
+      expect(first).toContain(words);
+      expect(first).toContain(manage);
+      expect(first).toContain('"label":"Manage game"');
+      expect(await answer(handler, action, { interactionId: action })).toBe(
+        first,
+      );
+    }
   });
 });
 

@@ -271,7 +271,7 @@ export default function TourEngine({
   /** The light opens on the first step, and moves with the card to each step after it. */
   const [moves, setMoves] = useState<"open" | "on" | null>("open");
   const [place, setPlace] = useState<
-    (Placement & { across: boolean; low: boolean }) | null
+    (Placement & { across: boolean; level: boolean }) | null
   >(null);
   const [host, setHost] = useState<Element | null>(null);
   const [reading, setReading] = useState<{
@@ -537,6 +537,8 @@ export default function TourEngine({
     }
     let lost = 0;
     let watched: Element | null = null;
+    // The width at which this step found too little room: from then on its card stands level.
+    let tight = 0;
     let previous: {
       spot: Box;
       layer: Box;
@@ -701,12 +703,8 @@ export default function TourEngine({
         return;
       }
       const flat = across && placed.width >= ACROSS_MIN;
-      // A short phone with text at half again its size or more has no room for the cut.
-      const low =
-        innerHeight <= 640 &&
-        Number.parseFloat(
-          getComputedStyle(document.documentElement).fontSize,
-        ) >= 24;
+      if (placed.maxHeight) tight = frame.width;
+      const level = !flat && tight === frame.width;
       // The light's own edge stays on the screen.
       const edge = calm ? 6 : 5;
       const lit = {
@@ -732,7 +730,7 @@ export default function TourEngine({
           {
             ...placed,
             height: placed.maxHeight ?? next.height,
-            rise: flat || low ? 0 : placed.width * tan,
+            rise: flat || level ? 0 : placed.width * tan,
           },
           placed.side,
         ),
@@ -740,7 +738,7 @@ export default function TourEngine({
       setPlace({
         ...placed,
         across: flat,
-        low,
+        level,
         left: placed.left - left,
         top: placed.top - top,
       });
@@ -879,7 +877,7 @@ export default function TourEngine({
         aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
         data-anchor={view.step.anchor}
         data-across={place?.across ? "" : undefined}
-        data-low={place?.low ? "" : undefined}
+        data-level={place?.level ? "" : undefined}
         // From this height the title and the buttons both fit with text at twice
         // its size, and only the words between them scroll.
         data-limited={

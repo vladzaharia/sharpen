@@ -29,8 +29,8 @@
       0 100%
     );
   }
-  /* A short screen keeps its height for the words. */
-  .tour-card[data-across] {
+  /* Where there is little room the words get the height of the slope. */
+  .tour-card:is([data-across], [data-level]) {
     --rise: 0px;
   }
   .tour-card[data-moves] {
@@ -60,8 +60,8 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
-  .tour-card[data-across] .tour-card__head,
-  .tour-card[data-across] .tour-card__close {
+  .tour-card:is([data-across], [data-level]) .tour-card__head,
+  .tour-card:is([data-across], [data-level]) .tour-card__close {
     transform: none;
   }
   .tour-card__name {
@@ -204,25 +204,25 @@
       padding-block: 8px;
     }
   }
-  /* Large text on a short phone: the cut and the air go, the words stay. */
-  .tour-card[data-low] {
-    --rise: 0px;
-  }
-  .tour-card[data-low] .tour-card__head,
-  .tour-card[data-low] .tour-card__close {
-    transform: none;
-  }
-  .tour-card[data-low] .tour-card__head {
-    padding-block-start: 0;
-  }
-  .tour-card[data-low] .tour-card__close {
-    margin-block: -4px;
-  }
-  .tour-card[data-low] .tour-card__say {
-    line-height: 1.25;
-  }
-  .tour-card[data-low] .tour-card__foot {
-    padding-block: 4px 6px;
+  /* The smallest phone with text at twice its size. */
+  @container tour-card (width < 11rem) {
+    .tour-card__head {
+      padding: 2px 6px 0 14px;
+    }
+    .tour-card__name {
+      font-size: 9.5cqi;
+    }
+    .tour-card__close {
+      margin-block: -4px;
+    }
+    .tour-card__say {
+      padding: 0 14px;
+      font-size: 0.875rem;
+      line-height: 1.15;
+    }
+    .tour-card__foot {
+      padding: 4px 8px 6px 14px;
+    }
   }
   .tour-card[data-across] {
     display: grid;

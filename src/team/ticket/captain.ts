@@ -4,7 +4,7 @@
  */
 
 import { Temporal } from "@js-temporal/polyfill";
-import { counted } from "../../copy";
+import { SHEET_WORDS } from "../../copy";
 import { enqueueNotice } from "../../core/delivery";
 import { runMutation } from "../../core/ledger";
 import type { Core } from "../../core/module";
@@ -19,20 +19,26 @@ import {
 } from "../../discord/parts";
 import type { NoticeRing } from "../../discord/rings";
 import { forServer } from "../../discord-layout";
-import { modalValue } from "../../discord-ui";
-import { componentEmoji, jerseyChoiceEmoji } from "../../emojis";
 import { InputError } from "../../errors";
-import { nameOf, numberOf } from "../../people/facts";
+import { nameOf } from "../../people/facts";
 import { currentCa } from "../alerts";
+import { allowedWriter } from "../captain/part";
+import {
+  mvpOptions,
+  mvpRow,
+  openScoreForm,
+  own,
+  saveScore,
+} from "../captain/score";
+import { sheetChanges, sheetQuestion } from "../captain/sheet";
 import type { CardGame } from "../card";
 import { GAME_SQL } from "../card";
 import type { TeamHandler } from "../discord";
-import { captainSeat, standing } from "../game-discord";
+import { standing } from "../game-discord";
 import { applyGamedayOp, GamedayRefusal, mvpCandidates } from "../gameday";
 import { decideReview } from "../league/sync";
-import { scoreModal } from "../manage-discord";
 import { personOf } from "../positions";
-import { enterResult, resultGame, type Sheet, storedSheet } from "../result";
+import { resultGame, storedSheet } from "../result";
 import { wayDown } from "./know";
 
 /** The score is asked for this long after the game ends (seconds), and nothing is asked two days after it. */
@@ -61,57 +67,6 @@ const askScore = (game: CardGame, guildId: string) =>
     buttons: [[press("score", `tm:dm:${guildId}:${game.id}:score`)]],
   });
 
-type Line = Sheet["players"] extends Map<string, infer Player> ? Player : never;
-
-/** What the sheet says beside a name in the MVP list; nothing where it says nothing. */
-const tallyOf = (line: Line | undefined) => {
-  if (!line) return "";
-  if (line.goalie && line.saves !== null && line.goalsAgainst !== null)
-    return `${line.saves} of ${line.saves + line.goalsAgainst} saved`;
-  return [
-    line.goals ? counted(line.goals, "goal") : "",
-    line.assists ? counted(line.assists, "assist") : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
-};
-
-/** Who can be MVP: the goalie first, then by goals and assists, each with his sweater. */
-function mvpOptions(core: Core, game: CardGame) {
-  const { sql } = core.storage;
-  const stored = resultGame(sql, game.id);
-  const lines = new Map(
-    [...((stored && storedSheet(sql, stored))?.players.values() ?? [])].flatMap(
-      (line) =>
-        line.ours && line.personId ? [[line.personId, line] as const] : [],
-    ),
-  );
-  const chosen = mvpRow(core, game.id)?.person_id;
-  const weight = (id: string) => {
-    const line = lines.get(id);
-    if (!line) return 0;
-    if (line.goalie && line.saves !== null) return 1000;
-    return (line.goals ?? 0) * 10 + (line.assists ?? 0);
-  };
-  return mvpCandidates(sql, game.id)
-    .sort((a, b) => weight(b) - weight(a))
-    .slice(0, 25)
-    .map((id) => {
-      const line = lines.get(id);
-      const note = tallyOf(line);
-      const emoji = line?.goalie
-        ? componentEmoji("pos_g")
-        : jerseyChoiceEmoji(numberOf(sql, id, game.team_id));
-      return {
-        label: nameOf(sql, id).slice(0, 100),
-        value: id,
-        ...(note && { description: note }),
-        ...(emoji && { emoji }),
-        default: id === chosen,
-      };
-    });
-}
-
 const askMvp = (core: Core, game: CardGame, guildId: string, score: string) =>
   alert({
     say: `${name(game.team_name)}: ${score}. Who was the MVP?`,
@@ -137,14 +92,6 @@ const askMvp = (core: Core, game: CardGame, guildId: string, score: string) =>
       ],
     ],
   });
-
-const mvpRow = (core: Core, gameId: string) =>
-  core.storage.sql
-    .exec<{ person_id: string | null; version: number }>(
-      "SELECT person_id, version FROM game_awards WHERE game_id = ? AND award = 'mvp'",
-      gameId,
-    )
-    .toArray()[0];
 
 const scoreOfGame = (ours: number, theirs: number) =>
   `${ours === theirs ? "tied" : ours > theirs ? "won" : "lost"} ${ours}–${theirs}`;
@@ -293,6 +240,29 @@ function asks(core: Core, now: number): Ask[] {
         }),
     });
   }
+  for (const row of sql
+    .exec<{ id: string; game_id: string; detail: string; updated_at: number }>(
+      "SELECT id, game_id, detail, updated_at FROM league_review WHERE kind = 'sheet' AND decision IS NULL AND json_extract(detail, '$.superseded') IS NULL",
+    )
+    .toArray()) {
+    const game = gameOf(core, row.game_id);
+    if (!game || game.ends_at <= now - OVER) continue;
+    const detail = JSON.parse(row.detail);
+    if (!sheetChanges(detail).length) continue;
+    out.push({
+      id: `final:review:${row.id}:${row.updated_at}`,
+      at: now,
+      ring: "captain.question",
+      game,
+      message: (guildId) =>
+        sheetQuestion(
+          game,
+          (action) => `tm:dm:${guildId}:${row.id}:${action}`,
+          detail,
+          row.updated_at,
+        ),
+    });
+  }
   return out;
 }
 
@@ -334,11 +304,13 @@ const reviewRow = (core: Core, id: string) =>
   core.storage.sql
     .exec<{
       game_id: string;
+      kind: string;
       detail: string;
+      updated_at: number;
       decision: string | null;
       decided_by: string | null;
     }>(
-      "SELECT game_id, detail, decision, decided_by FROM league_review WHERE id = ?",
+      "SELECT game_id, kind, detail, updated_at, decision, decided_by FROM league_review WHERE id = ?",
       id,
     )
     .toArray()[0];
@@ -378,6 +350,11 @@ function answer(core: Core, kind: string, subject: string) {
       score.goals_for === null || score.goals_against === null
         ? undefined
         : `${score.goals_for}–${score.goals_against}`;
+    if (row?.kind === "sheet" && row.decision)
+      return SHEET_WORDS.answered(
+        who(row.decided_by),
+        row.decision === "apply",
+      );
     if (row?.decision === "apply" || row?.decision === "keep")
       return `${who(row.decided_by)} ${row.decision === "apply" ? "took" : "kept"} ${now}`;
     if (kind === "mvp") {
@@ -545,6 +522,12 @@ const said = (context: Parameters<TeamHandler>[0], say: string) => ({
   ),
 });
 
+/** The message answered on says so itself: it is not edited again. */
+function answered({ core, i }: Parameters<TeamHandler>[0]) {
+  for (const one of sentQuestions(core))
+    if (one.sent.messageId === i.message?.id) core.storage.kv.delete(one.key);
+}
+
 /** One write by whoever pressed, once per interaction. Their rank is read by the write, in the same step. */
 const write =
   (
@@ -564,10 +547,7 @@ const write =
         try {
           if (!seat) throw new InputError("Only a Captain or Alternate can.");
           const done = change(context, seat, Math.floor(Date.now() / 1000));
-          // The message he answered on says so itself: it is not edited again.
-          for (const one of sentQuestions(context.core))
-            if (one.sent.messageId === context.i.message?.id)
-              context.core.storage.kv.delete(one.key);
+          answered(context);
           return said(context, done);
         } catch (error) {
           if (!(error instanceof InputError || error instanceof GamedayRefusal))
@@ -583,26 +563,40 @@ const gamedayCaller = (
 ) => ({ discordId: context.actor.id, rank: seat.who.rank });
 
 const openScore: TeamHandler = (context) => {
-  const game = gameOf(context.core, context.target.subject);
-  if (!game) return said(context, "That game is gone.");
   // The letter may be gone since the message was sent: no form for somebody who could not send it.
-  if (!captainSeat(context, game.team_id))
-    return refused(context, "Only a Captain or Alternate can.");
-  const guildId = context.i.data?.custom_id?.split(":")[2];
-  return scoreModal(`tm:dm:${guildId}:${game.id}:score-submit`, game);
+  const checked = own(context, context.target.subject);
+  if ("error" in checked) return noScore(context, checked.error);
+  return openScoreForm(context, checked.game, scoreId(context, "score-submit"));
 };
 
-const submitScore = write((context, seat, now) => {
-  const { i } = context;
-  const field = (id: string) => modalValue(i, id);
-  enterResult(context.core.storage.sql, gamedayCaller(context, seat), now, {
-    gameId: context.target.subject,
-    goalsFor: field("goalsFor")?.value ?? "",
-    goalsAgainst: field("goalsAgainst")?.value ?? "",
-    decidedIn: field("decidedIn")?.values?.[0] || "REG",
-  });
-  return `${field("goalsFor")?.value}–${field("goalsAgainst")?.value} is in`;
-});
+/** Somebody who is not a manager either is told whose this is. */
+const noScore = (context: Parameters<TeamHandler>[0], error: object) =>
+  "error" in allowedWriter(context, context.target.subject)
+    ? refused(context, "Only a Captain or Alternate can.")
+    : error;
+
+const scoreId = (context: Parameters<TeamHandler>[0], action: string) =>
+  `tm:dm:${context.i.data?.custom_id?.split(":")[2]}:${context.target.subject}:${action}`;
+
+const submitScore: TeamHandler = (context) =>
+  runMutation(
+    context.core.storage,
+    "mutations",
+    `tm-int:${context.i.id}`,
+    () => {
+      const checked = own(context, context.target.subject);
+      if ("error" in checked) return noScore(context, checked.error);
+      const saved = saveScore(
+        context,
+        checked.game,
+        checked.caller,
+        scoreId(context, "score"),
+      );
+      if ("refusal" in saved) return { type: 4, data: saved.refusal };
+      answered(context);
+      return said(context, saved.done);
+    },
+  );
 
 const pickMvp = write((context, seat, now) => {
   const gameId = context.target.subject;
@@ -640,10 +634,35 @@ const decide = (decision: "apply" | "keep") =>
       : "Our score stays";
   });
 
+/** The sheet's own buttons: the one shown is the one decided, or nothing is. */
+const decideSheet = (decision: "apply" | "keep") =>
+  write((context, seat, now) => {
+    const id = context.target.subject;
+    const row = reviewRow(context.core, id);
+    if (row && String(row.updated_at) !== context.target.arg)
+      throw new InputError("That changed. Look again.");
+    decideReview(
+      context.core.storage.sql,
+      {
+        actorId: context.actor.id,
+        access: context.access,
+        rank: seat.who.rank,
+      },
+      now,
+      id,
+      decision,
+      undefined,
+      context.core,
+    );
+    return decision === "apply" ? SHEET_WORDS.taken : SHEET_WORDS.stays;
+  });
+
 export const DM_FINAL_HANDLERS: Partial<Record<string, TeamHandler>> = {
   score: openScore,
   "score-submit": submitScore,
   "mvp-pick": pickMvp,
   "result-use": decide("apply"),
   "result-keep": decide("keep"),
+  "sheet-use": decideSheet("apply"),
+  "sheet-keep": decideSheet("keep"),
 };

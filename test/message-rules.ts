@@ -43,6 +43,10 @@ const PROPER = new Set([
   // The rink of the seed that has a guide.
   "Marta",
   "Iceplex",
+  // What the drawing's question asks about and the places it offers.
+  "Wed's",
+  "Grill",
+  "Dunlop's",
   "Discord",
   "Stick",
   "Puck",
@@ -141,6 +145,8 @@ const DATA = [
     "g",
   ),
   /\b(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day(?:'s)?/g,
+  // And the short form a heading uses, "on Wed's lines".
+  /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)'s/g,
 ];
 /** The product's own exceptions to the maps, by the words on the button. */
 const byWords = (table: typeof LINK) =>

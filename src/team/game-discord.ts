@@ -724,11 +724,25 @@ const tellHere: TeamHandler = (context) =>
     },
   );
 
+/** Whoever asks still plays for the team. */
+export function playingSeat(
+  context: TeamContext,
+  teamId: string,
+  team: string,
+):
+  | { seat: Standing; error?: undefined }
+  | { error: ReturnType<typeof refuse>; seat?: undefined } {
+  const seat = standing(context, context.actor);
+  if (!seat?.who.rank(teamId))
+    return { error: refuse(says("not_on", { team })) };
+  return { seat };
+}
+
 /** Whoever asks still plays for the team, and the game is still on. */
 function onTeam(context: TeamContext, game: CardGame, now: number) {
-  const seat = standing(context, context.actor);
-  if (!seat?.who.rank(game.team_id))
-    return { error: refuse(says("not_on", { team: game.team_name })) };
+  const at = playingSeat(context, game.team_id, game.team_name);
+  if (at.error) return { error: at.error };
+  const { seat } = at;
   if (game.status === "final" || game.status === "forfeit")
     return { error: played(context, game, now) };
   if (game.status === "cancelled" || game.status === "postponed")

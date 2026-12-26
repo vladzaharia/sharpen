@@ -125,7 +125,7 @@ export default function Offer({
         const key = `${innerWidth} ${innerHeight} ${Math.round(floor)}`;
         if (level?.key !== key) {
           const rise =
-            innerWidth *
+            panel.offsetWidth *
             (Number.parseFloat(
               getComputedStyle(panel).getPropertyValue("--tan"),
             ) || 0);
