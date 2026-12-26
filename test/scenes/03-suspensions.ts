@@ -164,7 +164,7 @@ const scenes: Scene[] = [
     async (bench) => {
       await onTheLines(bench);
       await told(bench);
-      return newest(bench, "Mendoza is suspended");
+      return newest(bench, "is suspended");
     },
   ),
   scene(

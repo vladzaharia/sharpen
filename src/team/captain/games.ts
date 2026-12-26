@@ -10,6 +10,7 @@ import { F, form, press, row, text, view } from "../../discord/parts";
 import { refused } from "../../discord/refusals";
 import { readDay } from "../../discord/views/calendar";
 import { answerTo, under } from "../../discord/views/private";
+import { escapeMarkdown } from "../../discord-layout";
 import { modalValue, privateReply } from "../../discord-ui";
 import { InputError, SkippedHour } from "../../errors";
 import { gamePicture } from "../../pictures/game";
@@ -70,8 +71,9 @@ const clockLabel = (time: string) => {
   return clockOfDay(hour * 60 + minute, "context");
 };
 /** "practice", "game vs Fog Hawks". */
+/** For a heading, where Discord reads markdown. */
 const named = (game: CardGame) =>
-  `${game.kind}${game.opponent && game.kind !== "practice" ? ` vs ${game.opponent}` : ""}`;
+  `${game.kind}${game.opponent && game.kind !== "practice" ? ` vs ${escapeMarkdown(game.opponent)}` : ""}`;
 const capital = (words: string) =>
   words.slice(0, 1).toUpperCase() + words.slice(1);
 

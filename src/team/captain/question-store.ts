@@ -1,5 +1,7 @@
 /** The Captain's questions to the team and the answers: one answer a person, closed once, gone after 90 days. */
 
+import { onGameMerged } from "../league/game-merged";
+
 type Sql = Pick<SqlStorage, "exec">;
 
 export type Question = {
@@ -163,6 +165,7 @@ export function takeDownQuestion(sql: Sql, id: string, now: number) {
 }
 
 export function closeDueQuestions(sql: Sql, now: number) {
+  if (!installed(sql)) return;
   for (const question of sql
     .exec<Question>(`${READ} WHERE q.closed_at IS NULL`)
     .toArray())
@@ -171,6 +174,7 @@ export function closeDueQuestions(sql: Sql, now: number) {
 
 /** When the next one is over, in epoch milliseconds. */
 export function questionWake(sql: Sql): number[] {
+  if (!installed(sql)) return [];
   const times = sql
     .exec<Question>(`${READ} WHERE q.closed_at IS NULL`)
     .toArray()
@@ -224,3 +228,18 @@ export function oldQuestionsWake(sql: Sql): number | undefined {
     .one().at;
   return oldest === null ? undefined : (oldest + KEPT) * 1000;
 }
+
+onGameMerged(
+  "team_questions",
+  (sql, from, to) => {
+    const moved = sql
+      .exec<{ id: string }>(
+        "UPDATE team_questions SET game_id = ? WHERE game_id = ? RETURNING id",
+        to,
+        from,
+      )
+      .toArray();
+    for (const { id } of moved) redraw(sql, id);
+  },
+  { tables: ["team_questions"] },
+);
