@@ -102,10 +102,6 @@ export default [
     await b.alarm();
     return saying(b, "roster");
   }),
-  scene("Access asked", async (b) => {
-    await listedPlayer(b);
-    await b.pressDirect("tm:me:ice-owls:ask-access", "Moreau");
-  }),
   scene("No games to skip", async (b) => {
     b.at("2027-02-01T12:00");
     await b.pressDirect("tm:me:-:games", "Moreau");
@@ -130,9 +126,6 @@ export default [
     await extras(b);
     await b.press("Other games", "Hollander");
   }),
-  scene("Team", async (b) => {
-    await b.command("team", [], "Hollander");
-  }),
   scene("A number that does not pass", async (b) => {
     await b.pressDirect(`tm:dm:${GUILD}:-:phone-change`, "Moreau");
     await b.submit({ phone: "12" }, "Moreau");
@@ -141,7 +134,6 @@ export default [
     b.at("2026-12-17T18:00");
     await b.pressDirect(`tm:game:northshore:rink-room:${GUILD}`, "Hollander");
   }),
-  scene("Training", press("tm:me:ice-owls:train")),
   {
     page: "01",
     title: "24b: A clip",

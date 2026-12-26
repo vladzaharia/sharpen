@@ -567,6 +567,7 @@ function teamCommand(
   if (!shown)
     return privateMessage(
       sentence({
+        mark: picked ? "denied" : undefined,
         say: picked ? "Team unavailable" : "No team access yet",
         more: rowsOfFour([teamsLinkRow(manager)]),
       }),
