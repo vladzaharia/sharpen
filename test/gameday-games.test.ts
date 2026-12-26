@@ -205,6 +205,11 @@ describe("Live Activity game reads", () => {
     final: false,
     dressMinutes: 0,
   };
+  // A player's card also gets what their own game page shows.
+  const playing = {
+    ...trip,
+    facts: { jersey: "dark", room: "Locker room 5" },
+  };
   const setup = async () => {
     await seed();
     const id = await made();
@@ -253,7 +258,7 @@ describe("Live Activity game reads", () => {
 
   it("reads only one game in seconds and stops when a player loses access, their seat or attendance", async () => {
     const id = await setup();
-    expect(await read(id, "player", start)).toEqual(trip);
+    expect(await read(id, "player", start)).toEqual(playing);
     expect(await read(`game-${id}`, "player", start)).toBeNull();
     expect(await read(crypto.randomUUID(), "player", start)).toBeNull();
     expect(await read(id, "player", start, null)).toBeNull();
@@ -281,7 +286,7 @@ describe("Live Activity game reads", () => {
         );
       });
       expect(await read(id, "player", start)).toEqual(
-        status === "in" && !waiting && !reconfirm ? trip : null,
+        status === "in" && !waiting && !reconfirm ? playing : null,
       );
     }
     for (const mark of ["no_show", "excused", "late", "here"]) {
@@ -295,7 +300,7 @@ describe("Live Activity game reads", () => {
         );
       });
       expect(await read(id, "player", start)).toEqual(
-        mark === "late" || mark === "here" ? trip : null,
+        mark === "late" || mark === "here" ? playing : null,
       );
     }
   });
@@ -311,7 +316,7 @@ describe("Live Activity game reads", () => {
         JSON.stringify([{ slot: "L1C", personId: "mem" }]),
       );
     });
-    expect(await read(id, "player", start)).toEqual(trip);
+    expect(await read(id, "player", start)).toEqual(playing);
     expect(await read(id, "gameday", start - 1)).not.toHaveProperty(
       "hasLineup",
     );
@@ -378,7 +383,7 @@ describe("Live Activity game reads", () => {
       ...trip,
       teamTask: "complete",
     });
-    expect(await read(id, "player", end)).toEqual(trip);
+    expect(await read(id, "player", end)).toEqual(playing);
     await inServer((sql) => {
       sql.exec(
         "UPDATE games SET status = 'final', roll_call_confirmed_at = NULL WHERE id = ?",
@@ -390,7 +395,9 @@ describe("Live Activity game reads", () => {
       const finished = {
         ...trip,
         final: true,
-        ...(app === "gameday" && { teamTask: "attendance" }),
+        ...(app === "gameday"
+          ? { teamTask: "attendance" }
+          : { facts: { jersey: "dark" } }),
       };
       expect(await read(id, app, end - 60)).toEqual(finished);
       expect(await read(id, app, end + 20 * 60)).toEqual(finished);

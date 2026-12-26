@@ -530,6 +530,8 @@ it("follows only a seated substitute and excludes a guest from final-game update
     place: "Rink 4",
     final: false,
     practice: false,
+    // A sub from outside is told neither the locker room nor a duty.
+    facts: { opponent: expect.any(String) },
   });
   await db((sql) => {
     sql.exec("UPDATE games SET status='final' WHERE id=?", gameId);

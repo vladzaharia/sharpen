@@ -1,6 +1,7 @@
-import { DUTY_NAMES, matchupName } from "../copy";
+import { DUTY_NAMES, lockerRoomName, matchupName } from "../copy";
 import { scheduleRange } from "../core/calendar-range";
 import { gameDateTime } from "../core/game-clock";
+import { resultWords } from "../core/results";
 import { localDate } from "../local-time";
 import {
   gameRow,
@@ -11,11 +12,13 @@ import {
 } from "../player/games";
 import { iceView } from "../player/ice";
 import { sharpeningView } from "../player/sharpening";
+import { dutiesHeldBy } from "../team/duties";
 import { eventsFor } from "../team/game-extras";
 import { gamedayAccess, gamedayTeams } from "../team/gameday";
 import { publishedLineup, publishedLineups } from "../team/gameday-home";
 import { sessionConfig } from "../team/offer-store";
 import { playerPrefs } from "../team/player-prefs";
+import { teamRoom } from "../team/rink/room";
 import { boundSets, listRules, rulesReady } from "../team/rules/store";
 import { acceptedSpot } from "../team/sub-seat";
 import { seated, seatIn } from "../team/waitlist";
@@ -59,6 +62,16 @@ export type ActivityGame = {
   roll?: Roll;
   teamTask?: TeamTask;
   hasLineup?: true;
+  /** A player's own facts for the card. Never a person's name. */
+  facts?: ActivityFacts;
+};
+
+export type ActivityFacts = {
+  opponent?: string;
+  jersey?: string;
+  room?: string;
+  beer?: true;
+  result?: string;
 };
 
 /** Recheck the current member and game on each update. Never resolve a
@@ -87,9 +100,16 @@ export function activityGame(
       rink: string;
       dress_minutes: number | null;
       roll_call_confirmed_at: number | null;
+      opponent: string;
+      jersey: string | null;
+      goals_for: number | null;
+      goals_against: number | null;
+      result: string | null;
+      decided_in: string | null;
     }>(
       `SELECT g.team_id, g.starts_at, g.ends_at, g.time_zone, g.kind, g.status,
-       g.rink, g.dress_minutes, g.roll_call_confirmed_at
+       g.rink, g.dress_minutes, g.roll_call_confirmed_at, g.opponent, g.jersey,
+       g.goals_for, g.goals_against, g.result, g.decided_in
      FROM games g JOIN teams t ON t.id = g.team_id
      WHERE g.id = ? AND g.archived_at IS NULL AND t.archived_at IS NULL
        AND g.time_issue IS NULL AND g.ends_at > ?
@@ -174,6 +194,52 @@ export function activityGame(
     ...(roll && { roll }),
     ...(teamTask && { teamTask }),
     ...(hasLineup && { hasLineup: true as const }),
+    ...(app === "player" && {
+      facts: activityFacts(ctx, gameId, teamId, personId, game, final),
+    }),
+  };
+}
+
+// The same rows the reader's game page shows them: the locker room and their
+// duty go to members of the team only, never to a sub from outside.
+function activityFacts(
+  ctx: PlayerCtx,
+  gameId: string,
+  teamId: string,
+  personId: string,
+  game: {
+    kind: string;
+    opponent: string;
+    jersey: string | null;
+    goals_for: number | null;
+    goals_against: number | null;
+    result: string | null;
+    decided_in: string | null;
+  },
+  final: boolean,
+): ActivityFacts {
+  const { sql, now } = ctx;
+  const member = Boolean(ctx.rank(teamId));
+  const room = member && !final && teamRoom(sql, gameId, now)?.label;
+  const beer =
+    member &&
+    dutiesHeldBy(sql, [{ id: gameId, team_id: teamId }], personId)
+      .get(gameId)
+      ?.some(({ duty }) => duty === "beer");
+  return {
+    ...(game.kind !== "practice" &&
+      game.opponent.trim() && { opponent: shortText(game.opponent, 64) }),
+    ...(game.jersey && { jersey: shortText(game.jersey, 64) }),
+    ...(room && { room: shortText(lockerRoomName(room), 64) }),
+    ...(beer && { beer: true as const }),
+    ...(final &&
+      game.goals_for !== null &&
+      game.goals_against !== null && {
+        result: resultWords(game.goals_for, game.goals_against, {
+          result: game.result,
+          decidedIn: game.decided_in,
+        }),
+      }),
   };
 }
 

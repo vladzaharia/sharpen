@@ -118,6 +118,24 @@ it("accepts only one scoped game, bounded deadlines and a token on a follow", ()
   expect(data).not.toHaveProperty("place");
 });
 
+it("carries a player's facts as one optional object, well under Apple's limit", () => {
+  // Without facts the push is what an older server sent, and the app keeps its own.
+  expect(activityChange(game(), venue)).not.toHaveProperty("facts");
+  const facts = {
+    opponent: "\u{1F3D2}".repeat(32),
+    jersey: "x".repeat(64),
+    room: "x".repeat(64),
+    beer: true as const,
+    result: "Lost 12\u201313 in a shootout",
+  };
+  const change = activityChange({ ...game(), roll: undefined, facts }, venue);
+  expect(change.facts).toEqual(facts);
+  const push = JSON.stringify({
+    aps: { "content-state": { change: { ...change, checked: seconds() } } },
+  });
+  expect(new TextEncoder().encode(push).length).toBeLessThan(1024);
+});
+
 it("coalesces duplicate follows, survives a restart and sends only anonymous counts and changed times", () =>
   fixture(async (storage, bindings) => {
     let data = game();

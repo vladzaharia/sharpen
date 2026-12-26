@@ -192,6 +192,7 @@ async function openAddress(secret: string, key: string, sealed: string) {
 export function activityChange(game: ActivityGame, venue: string) {
   const { start, end, zone, practice, final, dressMinutes, roll, teamTask } =
     game;
+  // An older app ignores `facts`. When it is here it is the whole truth.
   return {
     start,
     end,
@@ -203,6 +204,7 @@ export function activityChange(game: ActivityGame, venue: string) {
     ...(roll?.active && !final && !teamTask && { roll }),
     ...(teamTask && { teamTask }),
     ...(!final && game.hasLineup && { hasLineup: true }),
+    ...(game.facts && { facts: game.facts }),
   };
 }
 function deadline(
@@ -228,6 +230,10 @@ function revision(storage: DurableObjectStorage, game: string, app: DeviceApp) {
   const data = storage.sql
     .exec(
       "SELECT starts_at,ends_at,kind,status,time_zone,time_issue,archived_at,rink,dress_minutes,roll_call_confirmed_at," +
+        // What a player's card says beside the time.
+        " opponent,jersey,locker_room,goals_for,goals_against," +
+        " (SELECT version FROM game_room_reports WHERE game_id=games.id) AS room_version," +
+        " (SELECT group_concat(person_id) FROM game_duties WHERE game_id=games.id) AS duty_holders," +
         // Replies, publications and the MVP can change without a new arrival.
         // Crossing a stage also prompts a read even if nobody edits the game.
         " CASE WHEN ?1 THEN gameday_revision END AS team_revision," +
