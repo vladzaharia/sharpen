@@ -11,7 +11,7 @@ export function grindPlaces(
   link: (path: string, values?: Search) => string,
   event?: string,
   /** What the reader has: the server's session posts, and an account beside Home. */
-  who: { posts?: boolean; account?: boolean } = {},
+  who: { posts?: boolean; account?: boolean; atBench?: boolean } = {},
 ): { entries: Entry[]; bar: Bar } {
   const entry = (sign: Entry["sign"], name: string, to: string): Entry => ({
     id: `sharpening ${name}`,
@@ -52,7 +52,10 @@ export function grindPlaces(
         ...entry(
           signFor("search"),
           "Find player",
-          link(routePaths.scan, { event, scan: "find" }),
+          // On the bench it opens beside the page that is there.
+          who.atBench
+            ? "?side=find"
+            : link(routePaths.scan, { event, side: "find" }),
         ),
         words: "name search",
       },

@@ -1,4 +1,3 @@
-import { useSearch } from "@tanstack/react-router";
 import { ChevronDown, ChevronUp, Phone } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -48,7 +47,6 @@ import { SHARED } from "../../page-actions";
 import { readFailure } from "../data";
 import { firstName, teamPaint } from "../day/words";
 import { useOnline, type ViewProps } from "../gameday";
-import { useToNext } from "../home";
 import { useContact } from "../phone";
 import { PickMate } from "../pick-mate";
 import { useRallyQueues } from "../queues";
@@ -72,9 +70,17 @@ const groupName = (position: string) =>
   position;
 
 /** The team's ordered subs by position. A change is saved at once through the offline queue. */
-export default function Subs({ team, guild }: ViewProps) {
+export default function Subs({
+  team,
+  guild,
+  rest,
+  onClose: close,
+}: Pick<ViewProps, "team" | "guild"> & {
+  /** Below the list: "add", "add/<person>" or a sub. */
+  rest: string;
+  onClose: () => void;
+}) {
   const online = useOnline();
-  const close = useToNext(team.id);
   // What the list knows of a person today is known for the game that comes next.
   const { game, home } = useSubGame(guild, team.id);
   // Read once, for that game: without one known yet, the list waits for it.
@@ -84,12 +90,16 @@ export default function Subs({ team, guild }: ViewProps) {
     game?.id ?? null,
     game !== undefined || !!home.error,
   );
+  // The list never asks while the game it waits for has no signal to come by.
+  const stopped = !home.data && home.isPaused;
   const { subs: queue } = useRallyQueues();
   const [moved, setMoved] = useState<string | null>(null);
-  const selected = usePageDetail("player");
   const [heard, setHeard] = useState("");
-  const form = usePageDetail("detail", ["person"]);
-  const { person } = useSearch({ strict: false });
+  /** A step inside the side is depth in its path. */
+  const side = usePageDetail("side");
+  const [step = "", person] = rest.split("/");
+  const adding = step === "add";
+  const toList = () => side.back("subs");
   const mine = useMemo(
     () => queue.ops.filter((op) => isListPayload(op.payload)),
     [queue.ops],
@@ -139,7 +149,7 @@ export default function Subs({ team, guild }: ViewProps) {
     });
   };
   const remove = (sub: ListedSub) => {
-    selected.close();
+    toList();
     void queue.run({
       action: "remove",
       personId: sub.personId,
@@ -183,7 +193,8 @@ export default function Subs({ team, guild }: ViewProps) {
       {...SHARED}
       title={SUBS}
       paint={teamPaint(team.color)}
-      onClose={close}
+      // Beside the page both hear Escape: with something over the list it goes back to it.
+      onClose={over ? toList : close}
       footer={footer}
       over={over}
     >
@@ -191,16 +202,16 @@ export default function Subs({ team, guild }: ViewProps) {
       <div className="rally-subs">{children}</div>
     </Task>
   );
-  if (!read.data && (read.error || read.isPaused))
+  if (!read.data && (read.error || read.isPaused || stopped))
     return page(
       <Failure
         error={readFailure(read.error, online, "Couldn’t load subs")}
-        retry={() => void read.refetch()}
+        retry={() => void (stopped ? home : read).refetch()}
       />,
     );
   if (!read.data) return page(<Pending />);
 
-  const open = list.find((sub) => sub.personId === selected.value);
+  const open = list.find((sub) => sub.personId === step);
   return page(
     <>
       {mine.length > 0 &&
@@ -228,7 +239,7 @@ export default function Subs({ team, guild }: ViewProps) {
           subs={group.subs}
           moved={moved}
           facts={facts}
-          onOpen={selected.open}
+          onOpen={(id) => side.open(`subs/${id}`)}
           onMove={(...args) => void move(...args)}
         />
       ))}
@@ -238,22 +249,22 @@ export default function Subs({ team, guild }: ViewProps) {
         variant="primary"
         size="big"
         wide
-        onClick={() =>
-          form.open("add", { player: undefined, person: undefined })
-        }
+        onClick={() => side.open("subs/add")}
         aria-haspopup="dialog"
       >
         {SUB_ADD}
       </AddButton>
     </Foot>,
-    form.value === "add" ? (
+    adding ? (
       <AddSub
         people={read.data.addable}
         picked={read.data.addable.find((item) => item.personId === person)}
-        onPick={(person) => form.open("add", { person })}
-        onClose={form.close}
+        onPick={(person) =>
+          side.open(person ? `subs/add/${person}` : "subs/add")
+        }
+        onClose={toList}
         onAdd={(who, position) => {
-          form.close();
+          toList();
           setMoved(who.personId);
           void queue.run({
             action: "add",
@@ -271,7 +282,7 @@ export default function Subs({ team, guild }: ViewProps) {
           guild={guild}
           team={team.id}
           look={lookOf(team, true)}
-          onClose={selected.close}
+          onClose={toList}
           onRemove={() => remove(open)}
         />
       )

@@ -5,6 +5,7 @@ import type { CheckRange } from "../../../src/mobile/planner";
 import type { HealthWorkout } from "../../../src/training/timing";
 import { forgetClipWords } from "../hone/clip-keep";
 import { forgetRemarks } from "../hone/remark-keep";
+import { forgetHistory } from "../sharpening/history-keep";
 import {
   forgetCalendarChecks,
   forgetStrideTeams,
@@ -394,6 +395,7 @@ export async function clearDevice(options: ClearOptions = {}) {
       if (options.signedOut) {
         forgetRemarks(sessionStorage);
         forgetClipWords(sessionStorage);
+        forgetHistory(sessionStorage);
       }
     } catch {
       // As above.

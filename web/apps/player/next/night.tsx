@@ -22,6 +22,7 @@ import type { WhosIn } from "../../../../src/team/whos-in";
 import { rinkPositionForSlot } from "../../../brand";
 import type { Search } from "../../../router";
 import { playerPaths } from "../../../routes";
+import { SideLink } from "../../../shell/area";
 import { useLayer } from "../../../shell/layers";
 import { Task, Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
@@ -229,12 +230,7 @@ function Ways() {
         <ListRow
           lead={<Package aria-hidden />}
           name="Pack my bag"
-          open={
-            <Link
-              to={playerPaths.schedule}
-              search={(now) => ({ ...search(now), kit: "bag" })}
-            />
-          }
+          open={<SideLink side="kit/bag" />}
         />
       )}
       {moduleOn(scope, "sharpening") && (

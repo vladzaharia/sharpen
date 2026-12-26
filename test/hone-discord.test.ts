@@ -396,7 +396,7 @@ describe("Private training in Discord", () => {
     const playerButton = (await drillsOf(await click(personal))).id("Credits");
     const self = await click(playerButton, me, undefined, 0);
     expect(self.type).toBe(4);
-    expect(self.text).toContain("My credits");
+    expect(self.text).toContain("Your credits");
     expect(self.text).toContain("33 credits available");
     expect(self.text).not.toMatch(/17 credits|25 credits|Team credits|USD|\$/);
     expect(self.url("Credits").searchParams.get("side")).toMatch(/^credits/);
@@ -409,7 +409,7 @@ describe("Private training in Discord", () => {
     const group = await click(teamButton, alternate);
     expect(group.text).toContain("Team credits");
     expect(group.text).toContain("325 credits available");
-    expect(group.text).not.toMatch(/My credits|17 credits|USD|\$/);
+    expect(group.text).not.toMatch(/Your credits|17 credits|USD|\$/);
     expect(group.url("Credits").searchParams.get("side")).toBe(
       `credits/${team}`,
     );

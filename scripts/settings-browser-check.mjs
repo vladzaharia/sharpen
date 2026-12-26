@@ -2260,7 +2260,9 @@ try {
               );
             }
             await page.screenshot({ path: `${output}/zoom-${width}.png` });
-            await dialog.getByRole("button", { name: "Cancel" }).click();
+            await dialog.getByRole("button", { name: "Close" }).click();
+            await page.getByRole("button", { name: "Discard changes" }).click();
+            await dialog.waitFor({ state: "hidden" });
           }
           assert.equal(writes.length, 0);
         },

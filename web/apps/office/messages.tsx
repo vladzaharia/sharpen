@@ -160,10 +160,13 @@ function Choices({
   saved = "Messages saved.",
   held,
   underWeek,
+  beside,
 }: {
   settings: GameSettings;
   /** The week over the choices bears their heading for both. */
   underWeek?: boolean;
+  /** At the side, where the X already puts a refused pick away. */
+  beside?: boolean;
   /** What is sent stands on Messages; who plays on Team defaults and a team's Lineups. */
   part?: "posts" | "lineup";
   saved?: string;
@@ -247,15 +250,17 @@ function Choices({
             <Button disabled={busy} onClick={() => draft && void put(draft)}>
               Try again
             </Button>
-            <Button
-              variant="quiet"
-              onClick={() => {
-                setDraft(undefined);
-                setRefusal(undefined);
-              }}
-            >
-              Cancel
-            </Button>
+            {!beside && (
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  setDraft(undefined);
+                  setRefusal(undefined);
+                }}
+              >
+                Cancel
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -338,9 +343,12 @@ export function TeamMessages({
   kind,
   onTouch,
   channels,
+  beside,
 }: {
   data: TeamData;
   editable: boolean;
+  /** A team's own side, which has an X. */
+  beside?: boolean;
   /** With it the post stands beside the choices; a team's own page shows none. */
   kind?: ExampleKind;
   onTouch?: (key: Key) => void;
@@ -443,6 +451,7 @@ export function TeamMessages({
       <Styles href={css} />
       <Choices
         key={teamId}
+        beside={beside}
         settings={settings}
         flags={data}
         part="posts"

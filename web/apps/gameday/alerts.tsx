@@ -9,6 +9,7 @@ import {
   OPEN_LINEUP,
   POST_RETRYING,
 } from "../../../src/copy";
+import { SideArea, useSide } from "../../shell/area";
 import { Button, toast } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { lineupAlertWords } from "./alert-words";
@@ -22,7 +23,7 @@ import {
   receipt,
   type Snapshot,
 } from "./alerts-model";
-import { AlertRow, AlertsSheet } from "./alerts-sheet";
+import { AlertRow, Notices, noticesSide } from "./alerts-sheet";
 import type { ScreenProps } from "./frame";
 import { useListSend } from "./game-actions";
 import { bannerAlerts, slotTitle } from "./lineup-model";
@@ -97,7 +98,12 @@ export function useGameAlerts({
 }) {
   inPlace(game, "");
   const needs = useNeeds(game);
-  const [open, setOpen] = useState(false);
+  const side = useSide();
+  // The bell outlives the draw it was handed over in.
+  const bell = useRef(side.open);
+  useLayoutEffect(() => {
+    bell.current = side.open;
+  });
   const [ask, setAsk] = useState<{
     need: Need;
     decision: "apply" | "keep";
@@ -121,90 +127,91 @@ export function useGameAlerts({
   const tell = useContext(RallyTells);
   useLayoutEffect(() => {
     tell({
-      alerts: listed ? { count, open: () => setOpen(true) } : undefined,
+      alerts: listed
+        ? { count, open: () => bell.current("notices") }
+        : undefined,
     });
     return () => tell({ alerts: undefined });
   }, [count, listed, tell]);
+  // A step is a page under the notices: on a phone going there leaves them, beside it they stay.
   const goTo = (to: GameStep) => {
-    setOpen(false);
-    onStep(to);
+    if (to === step) side.close();
+    else onStep(to);
   };
-  const sheet = open && (
-    <AlertsSheet onClose={() => setOpen(false)}>
-      {needs.shown.map(({ need, done }) => {
-        const pending = waiting.has(need.key);
-        return (
-          <li key={need.key} data-wear={wearOf(need.key)}>
-            <AlertRow
-              sign={need.sign}
-              title={need.title}
-              note={
-                done ??
-                (pending
-                  ? !online
-                    ? ALERT_NOT_SAVED
-                    : need.error
-                      ? POST_RETRYING
-                      : LEAGUE_DECIDING
-                  : need.note)
-              }
-              dealt={done !== null}
-              onDismiss={done !== null ? () => needs.dismiss(need) : undefined}
-            >
-              {need.review && (
-                <ReviewButtons
-                  disabled={pending}
-                  onAsk={(decision) => {
-                    setOpen(false);
-                    setAsk({ need, decision });
-                  }}
-                />
-              )}
-              {need.go && (
-                <Button onClick={() => goTo("lineup")}>{need.go.label}</Button>
-              )}
-              {need.answers.map((answer) => (
-                <Button
-                  key={answer.label}
-                  disabled={pending}
-                  onClick={() => {
-                    needs.acted(need, receipt(need, answer.payload, false));
-                    void send(answer.payload);
-                  }}
-                >
-                  {answer.label}
-                </Button>
-              ))}
-            </AlertRow>
-          </li>
-        );
-      })}
-      {later.map((alert) => (
-        <li key={alert.id} data-wear={wearOf(alert.id)}>
-          <LineupAlert
-            alert={alert}
-            game={game}
-            canAct={online && time.lineupOpen}
-            dealt={!game.alerts.some((item) => item.id === alert.id)}
-            send={send}
-            onStep={goTo}
-            onLineup={step === "lineup" ? undefined : () => goTo("lineup")}
-            onFindGoalie={
-              findGoalie &&
-              (() => {
-                setOpen(false);
-                findGoalie();
-              })
+  const rows = side.name === "notices" && [
+    needs.shown.map(({ need, done }) => {
+      const pending = waiting.has(need.key);
+      return (
+        <li key={need.key} data-wear={wearOf(need.key)}>
+          <AlertRow
+            sign={need.sign}
+            title={need.title}
+            note={
+              done ??
+              (pending
+                ? !online
+                  ? ALERT_NOT_SAVED
+                  : need.error
+                    ? POST_RETRYING
+                    : LEAGUE_DECIDING
+                : need.note)
             }
-            onDismiss={() => {
-              settled.forget(alert.id);
-              setDismissed((before) => new Set(before).add(alert.id));
-            }}
-          />
+            dealt={done !== null}
+            onDismiss={done !== null ? () => needs.dismiss(need) : undefined}
+          >
+            {need.review && (
+              <ReviewButtons
+                disabled={pending}
+                onAsk={(decision) => {
+                  side.close();
+                  setAsk({ need, decision });
+                }}
+              />
+            )}
+            {need.go && (
+              <Button onClick={() => goTo("lineup")}>{need.go.label}</Button>
+            )}
+            {need.answers.map((answer) => (
+              <Button
+                key={answer.label}
+                disabled={pending}
+                onClick={() => {
+                  needs.acted(need, receipt(need, answer.payload, false));
+                  void send(answer.payload);
+                }}
+              >
+                {answer.label}
+              </Button>
+            ))}
+          </AlertRow>
         </li>
-      ))}
-    </AlertsSheet>
-  );
+      );
+    }),
+    later.map((alert) => (
+      <li key={alert.id} data-wear={wearOf(alert.id)}>
+        <LineupAlert
+          alert={alert}
+          game={game}
+          canAct={online && time.lineupOpen}
+          dealt={!game.alerts.some((item) => item.id === alert.id)}
+          send={send}
+          onStep={goTo}
+          onLineup={step === "lineup" ? undefined : () => goTo("lineup")}
+          onFindGoalie={
+            findGoalie &&
+            (() => {
+              side.close();
+              findGoalie();
+            })
+          }
+          onDismiss={() => {
+            settled.forget(alert.id);
+            setDismissed((before) => new Set(before).add(alert.id));
+          }}
+        />
+      </li>
+    )),
+  ];
   const form = ask && (
     <ReviewSheet
       game={game}
@@ -218,15 +225,14 @@ export function useGameAlerts({
     />
   );
   return {
-    sheet:
-      sheet || form ? (
-        <>
-          {sheet}
-          {form}
-        </>
-      ) : (
-        sheet
-      ),
+    sheet: (
+      <>
+        <Notices value={rows}>
+          <SideArea sides={noticesSide("game")} place="game" />
+        </Notices>
+        {form}
+      </>
+    ),
   };
 }
 

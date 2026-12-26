@@ -12,6 +12,7 @@ import { type Frame, FrameContext } from "../../shell/frame";
 import { type Stage, StageContext } from "../../shell/stage";
 import { usePageDetail } from "../../use-page-search";
 import type { Today } from "../gameday/ops";
+import Player from "../gameday/views/player";
 import Players from "../gameday/views/players";
 import { type HubData, honeEntry } from "./data";
 
@@ -22,6 +23,16 @@ const { query, queues, linked, online } = vi.hoisted(() => {
 vi.mock("../../ui", async (load) => ({
   ...(await load<typeof import("../../ui")>()),
   Sheet: ({ children }: { children: ReactNode }) => <aside>{children}</aside>,
+}));
+vi.mock("../../shell/side", async (load) => ({
+  ...(await load<typeof import("../../shell/side")>()),
+  Task: ({ children }: { children: ReactNode }) => <aside>{children}</aside>,
+}));
+vi.mock("../../shell/area", async (load) => ({
+  ...(await load<typeof import("../../shell/area")>()),
+  useSide: () => ({ name: "", rest: "", open: vi.fn(), close: vi.fn() }),
+  SideArea: () => null,
+  SideLink: ({ children }: { children: ReactNode }) => children,
 }));
 // A test build has no stylesheet addresses.
 vi.mock("../../shell/styles", () => ({ Styles: () => null }));
@@ -227,7 +238,7 @@ function fixture(rank: "captain" | "alternate" = "captain") {
       ],
     },
   };
-  const list = { data: roster, isFetchedAfterMount: true, isPaused: false };
+  const list = { data: roster, isFetching: false, isPaused: false };
   const film = { data, isFetchedAfterMount: true, error: null as Error | null };
   const access = vi.fn();
   query.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
@@ -236,15 +247,15 @@ function fixture(rank: "captain" | "alternate" = "captain") {
       access(queryKey);
       return film;
     }
+    if (queryKey.at(-1) === "gameday-today") return { data: today };
     return {};
   });
   function render(id: string | null = target.id, adding = false) {
     access.mockClear();
     linked.mockClear();
-    // Seed just the roster selection. Render the real sheet body and staff query.
-    vi.mocked(usePageDetail).mockImplementation((field) => ({
-      value:
-        field === "player" ? (id ?? undefined) : adding ? "add" : undefined,
+    // A player's card stands beside the list and reads for itself.
+    vi.mocked(usePageDetail).mockImplementation(() => ({
+      value: adding ? "add" : undefined,
       open: vi.fn(),
       close: vi.fn(),
       back: vi.fn(),
@@ -253,7 +264,11 @@ function fixture(rank: "captain" | "alternate" = "captain") {
     return renderToStaticMarkup(
       <FrameContext.Provider value={{ pane: null } as Frame}>
         <StageContext.Provider value={{ setTop: vi.fn() } as unknown as Stage}>
-          <Players guild="server" team={team} today={today} />
+          {id ? (
+            <Player guild="server" team={team} rest={id} onClose={vi.fn()} />
+          ) : (
+            <Players guild="server" team={team} today={today} />
+          )}
         </StageContext.Provider>
       </FrameContext.Provider>,
     );
@@ -316,10 +331,10 @@ describe("Rally player sheet", () => {
     expect(access).not.toHaveBeenCalled();
     expect(render(null, true)).toContain("Adding");
     expect(access).not.toHaveBeenCalled();
-    list.isFetchedAfterMount = false;
+    list.isFetching = true;
     expect(render()).toContain("Contact");
     expect(access).not.toHaveBeenCalled();
-    list.isFetchedAfterMount = true;
+    list.isFetching = false;
     list.isPaused = true;
     render();
     expect(access).not.toHaveBeenCalled();

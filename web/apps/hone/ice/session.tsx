@@ -30,7 +30,11 @@ import {
   RowList,
   Sweater,
 } from "../../../../packages/ui/src";
-import { ANALYZE, UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
+import {
+  ANALYZE,
+  UPLOAD_GOALIE_CLIP,
+  YOUR_CREDITS,
+} from "../../../../src/copy";
 import { dayAndTime, length, shortDay } from "../../../../src/core/game-clock";
 import { gameSheet } from "../../../../src/core/rink-guides";
 import { features } from "../../../../src/credits/catalog";
@@ -270,7 +274,7 @@ function Figures({ event, staff }: Pick<Details, "event" | "staff">) {
 }
 
 const paidBy = ({ paid }: IceSession) =>
-  paid === "team" ? "Team credits" : "Your credits";
+  paid === "team" ? "Team credits" : YOUR_CREDITS;
 
 export function Session(props: Details) {
   const { event, busy, checking, staff, club, left, payers, already, news } =
@@ -462,7 +466,7 @@ export function Session(props: Details) {
               name="No credits used"
               meta={
                 payers &&
-                (payers.value === "team" ? "Team credits" : "My credits")
+                (payers.value === "team" ? "Team credits" : YOUR_CREDITS)
               }
               fact={left !== undefined && <b>{left} left</b>}
             />

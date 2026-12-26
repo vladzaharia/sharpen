@@ -12,7 +12,7 @@ import {
   UserMinus,
   UserRound,
 } from "lucide-react";
-import { type Ref, useState } from "react";
+import { type Ref, useEffect, useState } from "react";
 import {
   Action,
   Actions,
@@ -34,6 +34,7 @@ import { inches, sharpenedAt } from "./bench/art";
 import { useNeedsSignal } from "./bench/context";
 import { Jot } from "./bench/jot";
 import { Way } from "./bench/sessions";
+import { keepHistory, keptHistory } from "./history-keep";
 import { dayOf, Holes, recent } from "./holes";
 import type { Attempt, PairSet } from "./jobs";
 import { HollowTiles, MainButton, NoteField, PassStep } from "./pair-parts";
@@ -132,6 +133,31 @@ export function PairPage({
   });
   const noSignal = useNeedsSignal("Recording a pair needs a signal");
   const [layer, setLayer] = useState<"history" | "skip" | "remove">();
+  // Opened once the pair is a layer of its own, so Back closes the history first.
+  useEffect(() => {
+    if (keptHistory() === player) setLayer("history");
+  }, [player]);
+  useEffect(() => {
+    if (layer !== "history") return;
+    keepHistory(player);
+    // Ahead of the pair and the history, which would both take the key.
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (
+        document.querySelector(
+          "[role=dialog],[role=alertdialog],[role=menu],[role=listbox][data-open]",
+        )
+      )
+        return;
+      event.preventDefault();
+      setLayer(undefined);
+    };
+    window.addEventListener("keydown", close, true);
+    return () => {
+      window.removeEventListener("keydown", close, true);
+      keepHistory();
+    };
+  }, [layer, player]);
   const [removing, setRemoving] = useState(false);
   const { profile, hollows } = context;
   const { trouble, busy, locked, booking, pair, at, known } = work;

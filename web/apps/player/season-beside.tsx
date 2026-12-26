@@ -66,7 +66,7 @@ function Record({ person, onOpen }: { person: PlayerMe; onOpen: () => void }) {
 function Teams({ person }: { person: PlayerMe }) {
   const { guild } = useWorkspace();
   const { isBusy, write } = useProfileWrite();
-  const blocked = useNeedsSignal("Asking for a role needs a signal.");
+  const blocked = useNeedsSignal("Asking for a role needs a signal");
   const teams = profileTeams(person);
   const custom = person.registration.customTeam;
   const extra =

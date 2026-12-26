@@ -49,7 +49,7 @@ const GEAR = {
   development: "sticks",
   none: "puck",
 };
-const gear = (group) =>
+export const gear = (group) =>
   GEAR[group]
     ? `<div class="gear38 gear38--${GEAR[group]}" aria-hidden="true">${readFileSync(new URL(`./gear/${GEAR[group]}.svg`, import.meta.url), "utf8").trim()}</div>`
     : "";
@@ -59,6 +59,10 @@ export const paint = (group, path = "") =>
     : ROLES[group]
       ? ` data-app="${ROLES[group][0]}" data-paint="accent"`
       : ` data-paint="${PAINT[group] ?? "steel"}"`;
+
+/** The picture of a pasted link to a guide, made by scripts/guide-cards.mjs. */
+export const guideCard = (path) =>
+  `/guide-cards/${path.slice("/docs/".length).replaceAll("/", "-")}.png`;
 
 const link = (page, current) =>
   `<a href="${page.path}"${page.path === current ? ' aria-current="page"' : ""}${page.aliases ? ` data-aliases="${esc(page.aliases)}"` : ""}${page.members ? ` data-members="${esc(page.members)}"` : ""}${page.words ? ` data-words="${esc(page.words)}"` : ""}>${esc(page.title)}</a>`;

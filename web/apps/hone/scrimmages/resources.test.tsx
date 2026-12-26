@@ -122,7 +122,8 @@ describe("Team film in the scrimmage report", () => {
 
   it("does not silently switch a stale selection to a different example or lose counts for an older date", () => {
     const changed = markup(examples(), "", "previous-edition");
-    expect(changed).toContain("Example unavailable.");
+    expect(changed).toContain("unavailable");
+    expect(changed).toContain("First lesson");
     expect(changed).toContain("Choose an example");
     expect(changed).not.toMatch(
       /Practice from film|Related training|During your shift/,

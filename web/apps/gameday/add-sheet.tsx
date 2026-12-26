@@ -208,11 +208,7 @@ export function AddSheet({
         />
         {failed ? (
           <Failure
-            error={readFailure(
-              failed,
-              navigator.onLine,
-              "Couldn’t load players",
-            )}
+            error={readFailure(failed, navigator.onLine, "Couldn’t load teams")}
             retry={() => void list.refetch()}
           />
         ) : own && !list.data ? (

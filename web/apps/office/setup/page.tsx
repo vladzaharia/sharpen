@@ -677,7 +677,7 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
                       </Button>
                     }
                   >
-                    No {empty} available.
+                    No {empty}
                   </Empty>
                 ) : asks.length ? (
                   <RowList

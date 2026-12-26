@@ -30,6 +30,7 @@ export const playerSides = [
   "account",
   "blocked",
   "messages",
+  "kit",
   "rink",
 ];
 
@@ -63,4 +64,12 @@ export const rallySides = [
   "credits",
   "blocked",
   "rink",
+  "subs",
+  "find-sub",
+  "player",
+  "notices",
 ];
+/** The same beside a page of Front Office. */
+export const officeSides = ["person", "record", "league"];
+/** The same beside a page of Grind. */
+export const grindSides = ["find", "ring"];

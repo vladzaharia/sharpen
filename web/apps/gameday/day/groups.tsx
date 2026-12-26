@@ -21,6 +21,7 @@ import {
 } from "../../../../src/copy";
 import { ApiError } from "../../../client";
 import { dutySign } from "../../../duty-sign";
+import { SideLink } from "../../../shell/area";
 import { clock, plural } from "../../../team/format";
 import { Button, InFlight } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
@@ -163,13 +164,7 @@ export function Who() {
           lead={<UserPlus aria-hidden />}
           name={SUBS}
           action={<ChevronRight aria-hidden />}
-          open={
-            <Link
-              to="/apps/gameday/team/$view"
-              params={{ view: "subs" }}
-              search={toList}
-            />
-          }
+          open={<SideLink side="subs" />}
         />
       </RowList>
       {mayNudge &&

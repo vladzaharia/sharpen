@@ -97,6 +97,15 @@ const MARKS = [
 const snow = paintProps("snow");
 const isServed = (row: Suspension) => row.remaining === 0;
 
+/** The next one may have less to say. The page keeps the height it takes to stay where it is. */
+function holdPlace(seat: HTMLElement) {
+  const page = seat.closest<HTMLElement>(".rally-suspensions");
+  if (!page) return;
+  // Measured with the last hold on: without it the page is short for a moment, and moves.
+  const { top, height } = page.getBoundingClientRect();
+  page.style.minBlockSize = `${Math.min(height, window.innerHeight - top)}px`;
+}
+
 /** What a suspended player asks about, by its place in any league's book. */
 const RULES = [
   { key: "major", topic: "suspensions", sign: <BookOpen aria-hidden /> },
@@ -186,7 +195,10 @@ export function Suspensions({ team, guild }: ViewProps) {
   });
   const player = (personId: string) => {
     const link = view("players");
-    return { ...link, search: { ...link.search, player: personId } };
+    return {
+      ...link,
+      search: { ...link.search, side: `player/${personId}` },
+    };
   };
 
   const failed = read.error || (!read.data && read.isPaused);
@@ -545,7 +557,8 @@ export function Suspensions({ team, guild }: ViewProps) {
                 : gamesLeft(row.remaining)
             }`}
             style={{ "--i": at } as CSSProperties}
-            onClick={() => {
+            onClick={(event) => {
+              holdPlace(event.currentTarget);
               if (row.id !== freed?.row.id) setFreed(null);
               setChanged(null);
               seat.open(row.id);

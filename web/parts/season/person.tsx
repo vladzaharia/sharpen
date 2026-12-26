@@ -193,10 +193,17 @@ export function Crew({
   // Only the row moves, never the page.
   // biome-ignore lint/correctness/useExhaustiveDependencies: another player or a longer row moves the middle.
   useLayoutEffect(() => {
-    const on = row.current?.querySelector<HTMLElement>("[aria-current]");
-    if (row.current && on)
-      row.current.scrollLeft =
-        on.offsetLeft - (row.current.clientWidth - on.offsetWidth) / 2;
+    const list = row.current;
+    const on = list?.querySelector<HTMLElement>("[aria-current]");
+    if (!list || !on) return;
+    const centre = () => {
+      list.scrollLeft = on.offsetLeft - (list.clientWidth - on.offsetWidth) / 2;
+    };
+    centre();
+    // At the side the row has no width until what holds it is shown.
+    const sized = new ResizeObserver(centre);
+    sized.observe(list);
+    return () => sized.disconnect();
   }, [current, mates.length]);
   if (mates.length < 2) return null;
   return (

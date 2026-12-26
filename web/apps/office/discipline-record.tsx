@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   Calendar,
   Mail,
@@ -23,13 +23,15 @@ import {
   penaltyPeriod,
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
-import { today as clubToday } from "../../../src/core/game-clock";
+import {
+  today as clubToday,
+  dayOfDate as day,
+} from "../../../src/core/game-clock";
 import { AppealDeadline } from "../../appeal-deadline";
 import { Crest } from "../../brand";
 import { RosterStyles } from "../../office-roster";
+import { useSide } from "../../shell/area";
 import { Styles } from "../../shell/styles";
-import { dateLabel as day } from "../../team/format";
-import { scopedSearch, useWorkspace } from "../../workspace";
 import { SHARED } from "../page-actions";
 import css from "./discipline.css?url";
 import { LeagueChanges } from "./discipline-changes";
@@ -131,9 +133,7 @@ export function RecordPane({
   onClose: () => void;
 }) {
   const { busy, run, reset } = action;
-  const { guild } = useWorkspace();
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false });
+  const side = useSide();
   const [asked, setAsked] = useState<Ask>();
   const [shown, setShown] = useState<readonly string[]>([]);
   const own = data.suspensions.filter(
@@ -535,12 +535,8 @@ export function RecordPane({
           <Row
             sign={<User aria-hidden size={20} />}
             name={`${name}${member.number ? ` ${member.number}` : ""}, ${teamName}`}
-            onPress={() =>
-              void navigate({
-                to: "/people",
-                search: scopedSearch(search, guild, { player: personId }),
-              })
-            }
+            // As the name over the record does: the person takes its place at the side.
+            onPress={() => side.open(`person/${personId}`)}
           />
         </ul>
       )}

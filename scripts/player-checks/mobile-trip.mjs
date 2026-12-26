@@ -731,7 +731,10 @@ async function bagAndRink(t) {
   await snap(t, "rink");
   await button(page, "Directions").click();
   assert.equal((await command(page, "directions")).plan, base.id);
-  await button(page.getByRole("main"), "Pack my bag").click();
+  // The bag and the rink stand beside the page.
+  const beside = page.locator(".shell-side__slot");
+  const side = () => new URL(page.url()).searchParams.get("side");
+  await button(beside, "Pack my bag").click();
   const item = (name) =>
     page
       .getByRole("group", { name: "In the bag" })
@@ -769,16 +772,16 @@ async function bagAndRink(t) {
   assert.ok(!(await on("Light jersey")));
 
   // A pinned second game should survive the change between bag and rink.
-  await page.waitForURL((url) => url.searchParams.get("trip") === base.id);
+  await page.waitForURL(
+    (url) => url.searchParams.get("side") === `kit/bag/${base.id}`,
+  );
   const first = page.url();
   await button(page, "Trips").click();
-  await sheet(page)
-    .getByRole("button", { name: /Purple Team practice/ })
-    .click();
+  await beside.getByRole("button", { name: /Purple Team practice/ }).click();
   const goalie = item("Mask, throat guard");
   await goalie.waitFor();
   const second = page.url();
-  assert.equal(new URL(second).searchParams.get("trip"), "game-g2");
+  assert.equal(side(), "kit/bag/game-g2");
   await page.goBack();
   await item("Light jersey").waitFor();
   assert.equal(page.url(), first);
@@ -787,15 +790,12 @@ async function bagAndRink(t) {
   assert.equal(page.url(), second);
   await page.reload();
   await goalie.waitFor();
-  await button(page.getByRole("main"), "At the rink").click();
-  await button(page.getByRole("main"), "Pack my bag").waitFor();
-  assert.equal(new URL(page.url()).searchParams.get("trip"), "game-g2");
+  await button(beside, "At the rink").click();
+  await button(beside, "Pack my bag").waitFor();
+  assert.equal(side(), "kit/rink/game-g2");
   assert.ok(
     (
-      await page
-        .getByRole("main")
-        .getByRole("link", { name: "Open game" })
-        .getAttribute("href")
+      await beside.getByRole("link", { name: "Open game" }).getAttribute("href")
     ).includes("/games/g2"),
   );
   await page.goto(`${url("/schedule")}&kit=bag&trip=game-removed`);

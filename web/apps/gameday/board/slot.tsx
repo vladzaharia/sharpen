@@ -1,13 +1,13 @@
-import { Link, useSearch } from "@tanstack/react-router";
 import { UserPlus } from "lucide-react";
 import { ListRow, Plate, RowList } from "../../../../packages/ui/src";
 import { FIND_SUB, findWho } from "../../../../src/copy";
 import { onIce, sameSpot } from "../../../../src/team/lineup-slots";
+import { SideLink } from "../../../shell/area";
 import { Task } from "../../../shell/side";
 import { Empty } from "../../../ui";
-import { scopedSearch } from "../../../workspace";
 import { type LineupGroup, slotTitle } from "../lineup-model";
 import type { Game, Person } from "../ops";
+import { findSubSide } from "../side-paths";
 import { boardOf, placeWords } from "./model";
 
 /** Who may stand in an open place: a press puts him there. */
@@ -26,7 +26,6 @@ export function FillSlot({
   move?: (from: string, to: string) => void;
   onClose: () => void;
 }) {
-  const scope = useSearch({ strict: false });
   const board = boardOf(lineup);
   const spot = [
     ...board.goalies,
@@ -44,20 +43,17 @@ export function FillSlot({
       onClose={onClose}
       footer={
         spot && (
-          <Link
+          <SideLink
             className="button button--primary"
-            to="/apps/gameday/team/$view"
-            params={{ view: "find-sub" }}
-            search={scopedSearch(scope, game.guildId, {
-              team: game.teamId,
-              game: game.id,
-              kind: goalie ? "goalie" : "skater",
-              position: spot.position ?? "",
-            })}
+            side={findSubSide(
+              game.id,
+              goalie ? "goalie" : "skater",
+              spot.position,
+            )}
           >
             <UserPlus aria-hidden />
             {goalie ? findWho("goalie", null) : FIND_SUB}
-          </Link>
+          </SideLink>
         )
       }
     >

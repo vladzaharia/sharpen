@@ -217,7 +217,7 @@ export function HomeDeck() {
             ? `More slots ${dateShort(later.opensAt, zone)}, ${clock(later.opensAt, zone)}`
             : skates.available.length
               ? "No sessions open"
-              : "No hollows available"}
+              : "No hollows"}
         </Climb>
       )}
       {noPair && (

@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import { Car, DoorOpen, Goal, House, Package, Shirt } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import {
@@ -11,8 +10,8 @@ import {
   Stack,
 } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
-import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
+import { useSide } from "../../shell/area";
 import { DetailsPlace } from "../../shell/place";
 import { useWorkspace } from "../../workspace";
 import { usePlayerIdentity } from "../player/app";
@@ -84,7 +83,7 @@ const SIGNS = {
 export function TripStage(props: TripProps) {
   const { plan, options, agenda, snapshot, phone, command, blocked } = props;
   const { serverClock } = useWorkspace();
-  const navigate = useNavigate();
+  const side = useSide();
   const me = usePlayerIdentity().data;
   const { parking } = phone.settings.trip;
   const { gameId, row, hero } = useTripGame(plan, agenda);
@@ -209,15 +208,7 @@ export function TripStage(props: TripProps) {
           open="trip"
           onOpen={(id) => {
             if (id === "bag")
-              void navigate({
-                to: playerPaths.schedule,
-                search: (current) => ({
-                  ...current,
-                  preference: undefined,
-                  trip: bagOf(plan),
-                  kit: "bag",
-                }),
-              });
+              side.open(["kit/bag", bagOf(plan)].filter(Boolean).join("/"));
             else if (id && id !== "trip") look(id as Part);
           }}
         >
