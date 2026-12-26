@@ -125,7 +125,7 @@ export function ServerList({
             ) : undefined
           }
         >
-          {query ? `No matching ${what}s` : `No ${what}s available.`}
+          {query ? `No matching ${what}s` : `No ${what}s`}
         </Empty>
       )}
     </div>
