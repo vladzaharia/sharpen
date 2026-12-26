@@ -114,7 +114,11 @@ import {
   slotWords,
 } from "./roster";
 import { rulesCommand } from "./rules/discord";
-import { SCHEDULE_KIND, scheduleRows } from "./schedule-question";
+import {
+  SCHEDULE_KIND,
+  scheduleMessage,
+  scheduleRows,
+} from "./schedule-question";
 import { gameSettings } from "./settings";
 import { servedCount } from "./standing";
 import { SUB_HANDLERS } from "./subs-discord";
@@ -757,6 +761,19 @@ export function alertMessage(
   const detail = detailOf(alert);
   const game = gameOf(core, alert.game_id);
   const resolved = alert.resolved_at !== null;
+  if (alert.kind === SCHEDULE_KIND && !resolved) {
+    const open = scheduleMessage(
+      core,
+      {
+        teamId: alert.team_id,
+        key: detail.key ?? "",
+        ref: alertRef(alert.id),
+      },
+      dm,
+      now,
+    );
+    if (open) return open;
+  }
   const done = resolved ? detail.done : undefined;
   const lines = [...(done?.lines ?? detail.lines)];
   const claimant = alert.claimed_by
@@ -2536,7 +2553,8 @@ function sendAlertDms(
   at: number,
 ) {
   // Asked as a question by `captain-day.ts`; one cause rings a Captain once.
-  if (alert.kind === "goalie-out") return;
+  // These reach the Captain as a question with its buttons (captain-day.ts).
+  if (alert.kind === "goalie-out" || alert.kind === "below-start") return;
   sendDms(
     core,
     alert.id,

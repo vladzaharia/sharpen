@@ -3,7 +3,7 @@
 import type { Temporal } from "@js-temporal/polyfill";
 import { DUTY_NAMES } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { gameDateTime } from "../core/game-clock";
+import { clock, gameDateTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { gameRinkPath } from "../core/rink-guides";
@@ -29,6 +29,7 @@ import { currentCa } from "./alerts";
 import { lastGoalieOut } from "./availability";
 import type { TeamHandler } from "./discord";
 import { type Duty, gameDuties, nextUp, setDuty } from "./duties";
+import { openEligibility } from "./eligibility-open";
 import { onGameMerged } from "./league/game-merged";
 import { lastNudges, nudgeable, queueNudge } from "./nudges";
 import { personOf, teamPlayerKinds } from "./positions";
@@ -42,6 +43,7 @@ import { allowed, askable, codeFor } from "./subs-discord";
 import { redrawn } from "./ticket/answers";
 import { dayClock } from "./ticket/times";
 import { benchCount } from "./waitlist";
+import { teamMemberIds } from "./whos-in";
 
 export const captainDayPrefix = "cap-list:";
 const DAY = 86_400;
@@ -49,10 +51,19 @@ const DAY = 86_400;
 const LATE = 3 * 3600;
 const HOURS = { week: "18:00", new: "12:00", day: "12:00" } as const;
 type Kind = keyof typeof HOURS;
-/** A question about one game: somebody dropped out of it. It goes out at once, not at an hour. */
-type Trouble = "goalie" | "skater";
+/**
+ * A question about one game: somebody dropped out of it, the league moved it and not all can come,
+ * or it is short of the league's minimum. It goes out when that happens, not at a set hour.
+ */
+type Trouble = "goalie" | "skater" | "moved" | "short";
 const troubled = (kind: string): kind is Trouble =>
-  kind === "goalie" || kind === "skater";
+  kind === "goalie" ||
+  kind === "skater" ||
+  kind === "moved" ||
+  kind === "short";
+const askKind = (kind: Trouble) => (kind === "goalie" ? "goalie" : "skater");
+/** After a move the players get this long to answer before the Captain is asked. */
+const MOVED_WAIT = 3600;
 /** The other Captain is asked after this long without an answer. */
 const SECOND = 600;
 /** A Captain is not rung about the same game again within this long. */
@@ -468,9 +479,26 @@ const goaliePerson = (core: Core, game: Game, personId: string) =>
   teamPlayerKinds(core.storage.sql, game.team_id).get(personId) === "goalie";
 
 /** Who dropped out and left a place nobody has taken: the reason for a question. */
-function trouble(core: Core, game: Game, kind: Trouble) {
+function trouble(core: Core, game: Game, kind: Trouble, now: number) {
   const { sql } = core.storage;
   const count = benchCount(sql, game.id);
+  if (kind === "moved") {
+    const at = sql
+      .exec<{ moved_at: number | null }>(
+        "SELECT moved_at FROM games WHERE id = ?",
+        game.id,
+      )
+      .toArray()[0]?.moved_at;
+    if (!at || now - at >= DAY || !cannot(core, game).length) return;
+    // At once when nobody can.
+    if (now < at + MOVED_WAIT && count.skaters.in) return;
+    return { person_id: `moved:${at}` };
+  }
+  if (kind === "short")
+    return openEligibility(sql, { ...game, status: "scheduled" }, now)
+      .belowStart
+      ? { person_id: "short" }
+      : undefined;
   if (kind === "goalie") {
     // The same moment the thread is told: the card is out and the game is near.
     const told = sql
@@ -487,6 +515,39 @@ function trouble(core: Core, game: Game, kind: Trouble) {
   if (max !== null && count.skaters.in >= max) return;
   return droppedSkater(core, game);
 }
+
+const cannot = (core: Core, game: Game) =>
+  core.storage.sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM availability WHERE game_id = ? AND status = 'out' ORDER BY set_at, person_id",
+      game.id,
+    )
+    .toArray()
+    .map((row) => row.person_id)
+    .filter((id) => !goaliePerson(core, game, id));
+
+/** The team's own skaters: not its goalies and not its subs. */
+function skaterCount(core: Core, game: Game) {
+  const { sql } = core.storage;
+  const subs = new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM team_subs WHERE team_id = ?",
+        game.team_id,
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
+  return teamMemberIds(sql, game.team_id).filter(
+    (id) => !subs.has(id) && !goaliePerson(core, game, id),
+  ).length;
+}
+
+/** The team in front of the first line, unless that runs past a phone's title. */
+const titled = (team: string, line: string) => {
+  const full = `${name(team)}: ${line}`;
+  return full.length <= 60 ? full : line;
+};
 
 /** "Goldberg is out tonight. Gaffney is free. Ask Gaffney?", and what became of it. */
 function question(
@@ -507,8 +568,10 @@ function question(
     .toPlainDate()
     .equals(zoned(game.starts_at, game.time_zone).toPlainDate());
   const day = today ? "tonight" : dayName(game, now);
-  const dropped = trouble(core, game, kind);
-  const asks = asking(core, game.id).filter((one) => one.kind === kind);
+  const dropped = trouble(core, game, kind, now);
+  const asks = asking(core, game.id).filter(
+    (one) => one.kind === askKind(kind),
+  );
   const to = (action: string, ref: string) =>
     dmId(guildId, `${row.id}-${ref}`, action);
   const link = webUrl(gameRinkPath(game.id), guildId);
@@ -532,7 +595,7 @@ function question(
     );
   }
   const already = new Set(asks.map((one) => one.person_id));
-  const people = free(core, game, kind, discordId, now).filter(
+  const people = free(core, game, askKind(kind), discordId, now).filter(
     (id) => !already.has(id) && id !== dropped.person_id,
   );
   const [next, ...others] = people;
@@ -557,7 +620,6 @@ function question(
     items.push(made);
     return to(`list-${action}`, mark(made));
   };
-  const out = first(core, dropped.person_id);
   if (asks.length) {
     const names = asks.map((one) => first(core, one.person_id));
     const until = asks[0]?.until;
@@ -574,9 +636,13 @@ function question(
         buttons: next
           ? [
               stop,
-              press("askmore", item("ask", `${kind}-more|${next}`, next), {
-                label: "Ask more",
-              }),
+              press(
+                "askmore",
+                item("ask", `${askKind(kind)}-more|${next}`, next),
+                {
+                  label: "Ask more",
+                },
+              ),
             ]
           : [stop],
       }),
@@ -585,6 +651,107 @@ function question(
     };
   }
   const someone = press("open", link, { label: "Someone else" });
+  if (kind === "moved" || kind === "short") {
+    const asked = people.slice(0, 3);
+    const names = (ids: string[]) =>
+      list(ids.slice(0, 3).map((id) => first(core, id)));
+    let ask: ReturnType<typeof press> | undefined;
+    if (asked.length) {
+      const made: Item = {
+        key: `skater|${kind}`,
+        game,
+        head: "",
+        say: "",
+        action: "ask",
+        people: asked,
+      };
+      items.push(made);
+      ask = press("ask", to("list-ask", mark(made)), {
+        label:
+          asked.length === 1
+            ? `Ask ${firstOnButton(core, asked[0] as string)}`
+            : `Ask all ${asked.length}`,
+        look: "main",
+      });
+    }
+    const subs =
+      asked.length === 1
+        ? `Ask ${first(core, asked[0] as string)}?`
+        : "Ask subs?";
+    if (kind === "moved") {
+      const out = cannot(core, game);
+      const start = clock(game.starts_at, game.time_zone);
+      return {
+        message: alert({
+          say: titled(
+            teamName,
+            `${out.length} of ${skaterCount(core, game)} can't make ${start}. ${asked.length ? subs : "Nobody is free"}`,
+          ),
+          note: asked.length > 1 ? "The first yes plays" : undefined,
+          facts: [
+            ["answer_out", "Can't", names(out)],
+            asked.length
+              ? (["roster_sub", "Free", names(asked)] as const)
+              : undefined,
+          ],
+          buttons: (ask ? [ask, someone] : [someone]) as unknown as Parameters<
+            typeof alert
+          >[0]["buttons"],
+        }),
+        keys: [],
+        items,
+      };
+    }
+    const short = openEligibility(
+      sql,
+      { ...game, status: "scheduled" },
+      now,
+    ).belowStart;
+    if (!short) return done("nothing left to settle");
+    const silent = unanswered(core, game, row.made_at);
+    let remind: ReturnType<typeof press> | undefined;
+    if (silent.length) {
+      const made: Item = {
+        key: "remind|short",
+        game,
+        head: "",
+        say: "",
+        action: "remind",
+        people: silent,
+      };
+      items.push(made);
+      remind = press("remind", to("list-remind", mark(made)), {
+        label:
+          silent.length <= 2
+            ? `Remind ${list(silent.map((id) => firstOnButton(core, id)))}`
+            : `Remind ${silent.length}`,
+      });
+    }
+    return {
+      message: alert({
+        say: titled(
+          teamName,
+          `${short.count} ${short.count === 1 ? "skater" : "skaters"} for ${today ? "tonight" : dayName(game, now)}, and ${short.minimum} are needed${asked.length > 1 ? `. Ask ${asked.length} subs?` : asked.length ? `. ${subs}` : ""}`,
+        ),
+        facts: [
+          asked.length
+            ? (["roster_sub", "Free", names(asked)] as const)
+            : undefined,
+          silent.length
+            ? (["answer_none", "Not answered", names(silent)] as const)
+            : undefined,
+          ["game_forfeit", "", "Without them it counts as a loss"],
+        ],
+        buttons: [
+          ask ?? someone,
+          ...(remind ? [remind] : []),
+        ] as unknown as Parameters<typeof alert>[0]["buttons"],
+      }),
+      keys: [],
+      items,
+    };
+  }
+  const out = first(core, dropped.person_id);
   return {
     message: alert({
       say: `${name(teamName)}: ${out} is out ${day}`,
@@ -789,9 +956,10 @@ function* troubles(core: Core, now: number) {
     .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
     .toArray())
     for (const game of upcoming(core, team.id, now)) {
-      if (game.starts_at > now + 3 * DAY) break;
-      for (const kind of ["goalie", "skater"] as const) {
-        const dropped = trouble(core, game, kind);
+      for (const kind of ["goalie", "skater", "moved", "short"] as const) {
+        // A move is asked about however far off the game is.
+        if (kind !== "moved" && game.starts_at > now + 3 * DAY) continue;
+        const dropped = trouble(core, game, kind, now);
         if (dropped) yield { team, game, kind, dropped };
       }
     }
@@ -804,7 +972,8 @@ function* troubles(core: Core, now: number) {
 function askCaptain(core: Core, now: number) {
   const { sql } = core.storage;
   for (const { team, game, kind, dropped } of troubles(core, now)) {
-    if (asking(core, game.id).some((one) => one.kind === kind)) continue;
+    if (asking(core, game.id).some((one) => one.kind === askKind(kind)))
+      continue;
     const ranked = currentCa(core, team.id).sort(
       (a, b) => Number(b.rank === "captain") - Number(a.rank === "captain"),
     );
@@ -856,11 +1025,21 @@ function askCaptain(core: Core, now: number) {
   }
 }
 
+/** When the next game that was moved is due to be asked about. */
+const movedDue = (core: Core, now: number) =>
+  core.storage.sql
+    .exec<{ at: number | null }>(
+      "SELECT MIN(moved_at) + ?1 AS at FROM games WHERE moved_at + ?1 > ?2 AND starts_at > ?2",
+      MOVED_WAIT,
+      now,
+    )
+    .one().at;
+
 /** When the second Captain is due, in epoch seconds. */
 const seconds = (core: Core, now: number) =>
   core.storage.sql
     .exec<{ at: number | null }>(
-      "SELECT MIN(made_at) + ?1 AS at FROM captain_lists WHERE kind IN ('goalie', 'skater') AND made_at + ?1 > ?2",
+      "SELECT MIN(made_at) + ?1 AS at FROM captain_lists WHERE kind IN ('goalie', 'skater', 'moved', 'short') AND made_at + ?1 > ?2",
       SECOND,
       now,
     )
@@ -943,6 +1122,8 @@ export function captainDayWakes(core: Core, now: number): number[] {
       }
   const second = seconds(core, now);
   if (second) times.push(second * 1000);
+  const moved = movedDue(core, now);
+  if (moved) times.push(moved * 1000);
   return times.length ? [Math.min(...times)] : [];
 }
 
