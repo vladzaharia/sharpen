@@ -540,68 +540,55 @@
           "style": 2
         },
         {
-          "label": "{{e:next}} Next",
+          "label": "Next",
           "style": 2
         }
       ]
     ]
   },
   "announcements": {
-    "accent": 7634829,
     "sent": "Dec 16, 9:30 PM",
     "lines": [
-      "## Announcements & events",
-      "{{e:game}} Ice Owls vs Northshore · Thu Dec 17, 9:30 PM",
-      "**Announcement**",
-      "Use the west entrance. The lobby doors are locked.",
-      "Dolo · Posted Wed Dec 16, 8:30 PM",
-      "**Team event** · Post-game drinks",
-      "Thu Dec 17, 11:00 PM to Fri Dec 18, 12:00 AM",
+      "### Team news for Thu Dec 17, 9:30 PM",
+      "**Use the west entrance. The lobby doors are locked.**",
+      "Dolo, Wed Dec 16, 8:30 PM",
+      "**Post-game drinks**",
+      "Thu Dec 17, 11:00 PM to Fri Dec 18, 12:00 AM",
       "Kirkland Taproom"
     ],
     "rows": [
       [
         {
-          "label": "Post announcement",
+          "label": "In",
+          "style": 3
+        },
+        {
+          "label": "Maybe",
           "style": 2
         },
         {
-          "label": "Edit",
-          "style": 2
-        },
-        {
-          "label": "Remove",
+          "label": "Out",
           "style": 2
         }
       ],
       [
         {
-          "label": "{{e:answer_in}} In",
+          "label": "Write to the team",
           "style": 2
         },
         {
-          "label": "{{e:answer_maybe}} Maybe",
-          "style": 2
-        },
-        {
-          "label": "{{e:answer_out}} Out",
-          "style": 2
-        }
-      ],
-      [
-        {
-          "label": "Refresh",
-          "style": 2
-        },
-        {
-          "label": "Back to team",
-          "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:game_day}} Rally events",
+          "label": "{{e:game_day}} Open in Rally",
           "style": 5
+        }
+      ],
+      [
+        {
+          "label": "{{e:back}} Back",
+          "style": 2
+        },
+        {
+          "label": "Next",
+          "style": 2
         }
       ]
     ]
@@ -1185,11 +1172,11 @@
     "rows": [
       [
         {
-          "label": "{{e:request}} Request a hollow",
+          "label": "{{e:radius_ring}} Browse hollows",
           "style": 2
         },
         {
-          "label": "{{e:radius_ring}} Browse hollows",
+          "label": "{{e:request}} Request a hollow",
           "style": 2
         }
       ]
