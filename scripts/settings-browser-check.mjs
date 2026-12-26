@@ -43,7 +43,6 @@ const { SEATTLE } = await import("../src/stick-puck/packs/index.ts");
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
   process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-settings-review";
-await fs.mkdir(output, { recursive: true });
 const fixture = JSON.parse(
   await fs.readFile(
     new URL("../test/fixtures/dashboard.json", import.meta.url),
@@ -2306,6 +2305,7 @@ try {
     for (const pair of hand) console.log(pair.name);
     process.exit();
   }
+  await fs.mkdir(output, { recursive: true });
   browser = await (process.env.SHARPEN_BROWSER === "webkit"
     ? webkit
     : chromium
