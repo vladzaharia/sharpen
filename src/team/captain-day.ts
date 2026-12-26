@@ -651,7 +651,7 @@ function question(
       items,
     };
   }
-  const someone = press("open", link, { label: "Someone else" });
+  const someone = press("else", link);
   if (kind === "moved" || kind === "short") {
     const asked = people.slice(0, 3);
     const names = (ids: string[]) =>
@@ -836,7 +836,15 @@ function view(core: Core, row: Row, now: number) {
           label: item.label,
           look: "plain",
         })
-      : press("open", link(item.game), { label: item.label });
+      : press(
+          item.label === "Lineup"
+            ? "lines"
+            : item.label === "Someone else"
+              ? "else"
+              : "open",
+          link(item.game),
+          { label: item.label },
+        );
   const stop = (one: Waiting) =>
     press("stop", dmId(guildId, `${one.askId}.${row.id}`, "list-stop"), {
       label: `Stop asking ${one.who}`.slice(0, 80),
@@ -858,7 +866,7 @@ function view(core: Core, row: Row, now: number) {
     // Not twice: a line may be the way to the lineup itself.
     items.some((item) => item.label === "Lineup")
       ? press("open", webUrl("/", guildId), { label: "Open Sharpen" })
-      : press("open", link(game), { label: "Lineup" }),
+      : press("lines", link(game)),
   ] as unknown as Buttons;
   const said = [
     ...notes,

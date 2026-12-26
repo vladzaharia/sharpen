@@ -369,7 +369,8 @@ export function press(
 ): Button {
   const words = cut(label ?? ACTIONS[action][0], 80);
   if (to.startsWith("https://")) {
-    const name = LINK[action] ?? linkEmoji(to);
+    const chosen = LINK[action] ?? (PRESS[action] || undefined);
+    const name = chosen ?? linkEmoji(to);
     const emoji = name && componentEmoji(name);
     const link: Button = {
       type: 2,
@@ -378,7 +379,7 @@ export function press(
       url: to,
       ...(emoji && { emoji }),
     };
-    return LINK[action] ? chosenEmoji(link, LINK[action]) : link;
+    return chosen ? chosenEmoji(link, chosen) : link;
   }
   const icon = PLAIN.has(action)
     ? undefined
