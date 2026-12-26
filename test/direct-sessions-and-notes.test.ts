@@ -155,6 +155,8 @@ it("asks for a hollow from a direct message with the server's own form", async (
   };
   const form = await send(`sharpen:dm:${guildId}:-:request`);
   expect(form).toContain('"type":9');
+  // The coming days are read from the channels this person can see.
+  expect(form).toContain("For a session");
   expect(form).toContain(`sharpen:dm:${guildId}:-:request-submit`);
   const kept = await send(
     `sharpen:dm:${guildId}:-:request-submit`,

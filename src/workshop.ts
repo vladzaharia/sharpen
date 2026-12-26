@@ -8076,7 +8076,7 @@ export class Workshop extends DurableObject<Env> {
       );
     // What lists or books a session is checked against the channels this member can see.
     const viewable =
-      /:(sessions|slot|slot-submit|reserve|reserve-submit|reserve-confirm|revise-hollow)$/.test(
+      /:(sessions|slot|slot-submit|reserve|reserve-submit|reserve-confirm|revise-hollow|request)$/.test(
         String(interaction.data?.custom_id),
       )
         ? await this.visibleChannelsIn(guildId, actor)
