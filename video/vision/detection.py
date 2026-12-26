@@ -275,8 +275,9 @@ def _whole_rink(part: str) -> InferenceSession | None:
     except Exception:  # noqa: BLE001 - as above, and a runtime that does not load
         return None
     weights.opened(part, model.sha)
-    # A review's `finder` is the file that looked, not the image's, which did not.
-    if part != "finder":
+    # A review's `finder` is the file that looked, not the image's, which did not. Where
+    # the usual one looked too, each keeps its own name.
+    if part != "finder" and "finder" not in weights.ran():
         weights.opened("finder", model.sha)
     return session
 

@@ -317,7 +317,9 @@ class WidePictureTests(unittest.TestCase):
         self.ready = self.enterContext(
             patch.object(weights, "ready", side_effect=lambda _, part: self.stored.get(part))
         )
-        self.opened = self.enterContext(patch.object(weights, "opened"))
+        weights.forget()
+        self.addCleanup(weights.forget)
+        self.opened = self.enterContext(patch.object(weights, "opened", wraps=weights.opened))
         self.usual, self.wide = _session(), _session(1984)
         files = {b"usual": self.usual, b"wide": self.wide}
         self.load = self.enterContext(
@@ -360,6 +362,14 @@ class WidePictureTests(unittest.TestCase):
             self.opened.call_args_list,
             [call("finder-wide", "cd" * 32), call("finder", "cd" * 32)],
         )
+
+    def test_a_review_of_both_shapes_names_both_files(self) -> None:
+        for heights in ((1920, 1280), (1280, 1920)):
+            with self.subTest(heights):
+                self.setUp()
+                for h in heights:
+                    self.assertEqual(self.look(h=h), [])
+                self.assertEqual(weights.ran(), {"finder": "ab" * 32, "finder-wide": "cd" * 32})
 
     def test_a_wide_file_that_is_missing_or_does_not_open_leaves_the_usual_one(self) -> None:
         for name in ("missing", "does not open", "fails its blank look"):
