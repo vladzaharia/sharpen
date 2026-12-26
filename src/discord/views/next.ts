@@ -195,7 +195,8 @@ const answersRow = (context: TeamContext, game: CardGame) =>
 export function nightRow(context: TeamContext, game: CardGame) {
   const guild = guildId(context);
   const more = [
-    ...(!context.dm && hasNews(context.core.storage.sql, game.team_id, game.id)
+    ...(!context.dm &&
+    hasNews(context.core.storage.sql, game.team_id, game.id, context.actor.id)
       ? [press("news", `tm:game:${game.id}:gameday:${guild}`)]
       : []),
     // The room is for the ice to come: a game that is over offers no way in.

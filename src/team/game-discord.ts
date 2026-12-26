@@ -360,7 +360,7 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
     ...own,
     ...(isSnowflake(guildId) &&
     !context.dm &&
-    hasNews(sql, game.team_id, game.id)
+    hasNews(sql, game.team_id, game.id, context.actor.id)
       ? [press("news", `tm:game:${game.id}:gameday:${guildId}`)]
       : []),
   ] as MessageRows[number]["components"];
