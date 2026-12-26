@@ -13,6 +13,7 @@ import {
   sourceWhere,
   teamZone,
 } from "./league/active";
+import { leaguePrint } from "./league/hidden";
 import type { LeagueSuspensionRecord } from "./league/provider";
 import {
   type ApplyResult,
@@ -2138,6 +2139,13 @@ function heldLeagueLabel(sql: Sql, field: string, detail: ReviewDetail) {
       ? leagueTeamLabel(sql, league)?.trim()
       : undefined;
   if (league.player_ref !== detail.league) return;
+  const shown = leaguePrint(sql)(
+    league.provider,
+    league.league_ref,
+    league.player_ref,
+    "",
+  ).name;
+  if (shown) return shown;
   return sql
     .exec<{ name: string }>(
       `SELECT name FROM league_players

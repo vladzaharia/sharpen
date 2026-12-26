@@ -18,6 +18,7 @@ import {
   touchGame,
 } from "./gameday";
 import { type GameRow, onChanged } from "./games";
+import { leaguePrint } from "./league/hidden";
 import { sheetKeyOf } from "./league/sheet-key";
 import { withNightGoals } from "./night-goals";
 import {
@@ -87,6 +88,7 @@ export function storedSheet(sql: Sql, game: ResultGame): Sheet | null {
         .toArray()[0]?.ref
     : game.team_id;
   const players = new Map<string, Player>();
+  const print = leaguePrint(sql);
   for (const row of sql
     .exec<{
       player_ref: string;
@@ -113,8 +115,13 @@ export function storedSheet(sql: Sql, game: ResultGame): Sheet | null {
     .toArray())
     players.set(row.player_ref, {
       personId: row.linked_id,
-      name: row.sheet_name,
-      number: row.sheet_number,
+      ...print(
+        provider,
+        leagueRef,
+        row.player_ref,
+        row.sheet_name,
+        row.sheet_number,
+      ),
       goalie: row.goalie === 1,
       goals: row.goals,
       assists: row.assists,

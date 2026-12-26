@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
 import { namesOf, numbersOf, spellingsOf } from "../people/facts";
+import { leaguePrint } from "./league/hidden";
 import type { PersonFacts } from "./list-people";
 
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
@@ -197,6 +198,7 @@ export function playersView(
     const target = playerTarget(row.provider, row.league_ref, row.player_ref);
     onRoster.set(target, [...(onRoster.get(target) ?? []), row]);
   }
+  const print = leaguePrint(sql);
   const leaguePlayer = (target: string): LeaguePlayer => {
     // A player on two rosters carries the caller's own team.
     const rows = onRoster.get(target) ?? [];
@@ -236,8 +238,13 @@ export function playersView(
       .toArray()[0];
     return {
       ref: target,
-      name: last?.name ?? "",
-      number: last?.roster_number ?? "",
+      ...print(
+        ref.provider,
+        ref.league,
+        ref.player,
+        last?.name ?? "",
+        last?.roster_number ?? "",
+      ),
       teamId: null,
       leagueTeam: last?.league_team ?? null,
       url:

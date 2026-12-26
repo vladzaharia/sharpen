@@ -6,6 +6,7 @@ import { leagueSeasons, seasonName } from "../season";
 import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
 import { providerHost } from "./alerts";
 import type { FeedStatus } from "./feed";
+import { HIDDEN_PLAYER, hiddenSql, hiddenText } from "./hidden";
 import { effectiveScope, syncOpensAt } from "./jobs";
 import { featuresOf, offers, sourceCapabilities, teamOffers } from "./offer";
 
@@ -41,7 +42,8 @@ function decidedRows(sql: Pick<SqlStorage, "exec">) {
       player: string | null;
     }>(
       `SELECT r.id, r.kind, r.field, r.detail, r.decision, r.decided_by, r.decided_at, t.name AS team, g.opponent, g.starts_at,
-         (SELECT name FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
+         (SELECT CASE WHEN ${hiddenSql("p.provider", "p.league_ref", "p.player_ref")} THEN '${HIDDEN_PLAYER}' ELSE p.name END
+            FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
        FROM league_review r LEFT JOIN games g ON g.id = r.game_id LEFT JOIN teams t ON t.id = r.team_id
        WHERE r.decision IN ('apply','keep') AND r.decided_by IS NOT NULL AND r.kind IN (${HELD_KINDS.map(() => "?").join(",")})
        ORDER BY r.decided_at DESC, r.rowid DESC LIMIT ${DECIDED}`,
@@ -52,6 +54,7 @@ function decidedRows(sql: Pick<SqlStorage, "exec">) {
     sql as SqlStorage,
     rows.map((row) => row.decided_by),
   );
+  const scrub = hiddenText(sql);
   return rows.map((row) => {
     const detail = JSON.parse(row.detail) as {
       league?: unknown;
@@ -60,7 +63,9 @@ function decidedRows(sql: Pick<SqlStorage, "exec">) {
       source?: string;
       answeredAs?: string;
     };
-    const chosen = row.decision === "apply" ? detail.league : detail.yours;
+    const chosen = scrub(
+      row.decision === "apply" ? detail.league : detail.yours,
+    );
     const score = chosen as { for?: unknown; against?: unknown } | null;
     const offered = Number(detail.key);
     return {
@@ -192,6 +197,7 @@ export function leagueView(
           : null,
   }));
   const names = new Map(rows.map((row) => [row.id, row.name]));
+  const scrub = hiddenText(sql);
   const held = sql
     .exec<{
       id: string;
@@ -207,7 +213,8 @@ export function leagueView(
       game_id: string | null;
     }>(
       `SELECT r.id, r.kind, r.team_id, r.field, r.detail, r.created_at, g.id AS game_id, g.opponent, g.starts_at, g.provider,
-         (SELECT name FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
+         (SELECT CASE WHEN ${hiddenSql("p.provider", "p.league_ref", "p.player_ref")} THEN '${HIDDEN_PLAYER}' ELSE p.name END
+            FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
        FROM league_review r LEFT JOIN games g ON g.id = r.game_id
        WHERE ${heldWhere}
        ORDER BY r.created_at, r.id LIMIT ${REVIEWS}`,
@@ -272,8 +279,8 @@ export function leagueView(
             ? teamZone(sql, row.team_id, row.provider ?? "")
             : null,
         player: row.player,
-        league: detail.league,
-        yours: detail.yours,
+        league: scrub(detail.league),
+        yours: scrub(detail.yours),
         /** Which source the difference came from; a held change of an older kind has none. */
         source: detail.source ?? null,
         seenAt: detail.seenAt ?? null,

@@ -4,8 +4,10 @@
  * reader of goals asks here (`goalsOf`, `countedLines`), so the precedence is
  * decided once.
  */
+
 import { spellingsOf } from "../people/facts";
 import { onGameMerged } from "./league/game-merged";
+import { hiddenSql } from "./league/hidden";
 import { sheetRowOf } from "./league/sheet-key";
 import type { Sheet } from "./result";
 
@@ -224,7 +226,8 @@ export function withNightGoals(
           .exec<{ number: string }>(
             `SELECT s.sheet_number AS number FROM game_player_stats s LEFT JOIN player_league_links k
                ON k.provider = s.provider AND k.league_ref = s.league_ref AND k.player_ref = s.player_ref AND k.conflict IS NULL
-             WHERE COALESCE(k.person_id, s.person_id) = ? AND s.sheet_number <> '' ORDER BY s.fetched_at DESC LIMIT 1`,
+             WHERE COALESCE(k.person_id, s.person_id) = ? AND s.sheet_number <> ''
+               AND NOT ${hiddenSql("s.provider", "s.league_ref", "s.player_ref")} ORDER BY s.fetched_at DESC LIMIT 1`,
             personId,
           )
           .toArray()[0]?.number ?? "",
