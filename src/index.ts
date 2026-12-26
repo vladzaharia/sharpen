@@ -1105,7 +1105,14 @@ async function route(
         manager,
       );
       if (!choices) return accessUnavailable("lists");
-      return Response.json({ ...dashboard, csrf: auth.csrf, ...choices });
+      const { channels, forums, roles } = choices;
+      return Response.json({
+        ...dashboard,
+        csrf: auth.csrf,
+        channels,
+        roles,
+        ...(manager && { forums }),
+      });
     }
     if (request.method === "GET" && setupRoute) {
       const view = await workshop.setupRead(auth.actor);
