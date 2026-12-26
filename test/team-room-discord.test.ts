@@ -114,7 +114,7 @@ function form(reply: unknown) {
   expect(type).toBe(9);
   expect(parseTeamId(data.custom_id)).not.toBeNull();
   expect(data.components[1].description).toContain(
-    "Everyone who can read the team's channel sees it",
+    "Everyone who can read the team channel sees it",
   );
   expect(data.components[1].component.custom_id.length).toBeLessThanOrEqual(
     100,
@@ -171,7 +171,7 @@ describe("Locker room access in Discord", () => {
     await workshop().handle(press(both, "tm:me:g3:next-out"));
     const view = await show();
     expect(view.text).toContain("Check the screens outside Rinks 2 and 3.");
-    expect(view.text).toContain("Light jerseys");
+    expect(view.text).toContain("Light jersey");
     const url = webUrl(gameRinkPath("g1"), guildId);
     expect(new URL(url).searchParams.get("tab")).toBe("rink");
     expect(new URL(url).searchParams.get("guild")).toBe(guildId);

@@ -280,7 +280,7 @@ describe("the morning after", () => {
     for (const label of [
       "Practice it",
       "Watch it",
-      "My review",
+      "Reviews",
       "That's not me",
     ])
       expect(message).toContain(label);
@@ -478,7 +478,7 @@ describe("a review is waiting", () => {
     expect(verdict).toBe("send");
     expect(message).toContain("clip");
     // The same order as the first message's buttons.
-    expect(message.indexOf("Watch")).toBeLessThan(message.indexOf("My review"));
+    expect(message.indexOf("Watch")).toBeLessThan(message.indexOf("Reviews"));
     await sent();
     await look(secondEvening + 3600);
     expect(await noticed()).toEqual([]);

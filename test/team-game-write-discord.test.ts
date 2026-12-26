@@ -251,13 +251,13 @@ describe("Add game from Discord", () => {
     await seed();
     const player_ = text(await send(click("tm:game:t1:add", player)));
     expect(player_).toContain(said(WRITE_REFUSAL));
-    expect(player_).toContain("My games");
+    expect(player_).toContain("Next");
     const boss = text(await send(click("tm:game:t1:add", manager)));
     expect(boss).toContain(CA_ONLY);
-    expect(boss).toContain("My games");
+    expect(boss).toContain("Next");
     for (const who of [player, manager]) {
       const reply = text(await added({}, who));
-      expect(reply).toContain("My games");
+      expect(reply).toContain("Next");
     }
     expect(await count()).toBe(0);
     expect(text(await send(click("tm:game:nope:add")))).toContain(
@@ -391,7 +391,7 @@ describe("Edit game from Discord", () => {
         text(await send(click(`tm:game:${id}:edit`, who))),
         text(await edit(id, { ...same, rink: "Elsewhere" }, who)),
       ]) {
-        expect(reply).toContain("My games");
+        expect(reply).toContain("Next");
         expect(reply).toMatch(new RegExp(`${said(WRITE_REFUSAL)}|${CA_ONLY}`));
       }
     }
@@ -453,7 +453,7 @@ describe("Cancel game from Discord", () => {
     for (const who of [player, manager])
       for (const action of ["cancel", "cancel-confirm"]) {
         const reply = text(await send(click(`tm:game:${id}:${action}`, who)));
-        expect(reply).toContain("My games");
+        expect(reply).toContain("Next");
       }
     expect((await row(id)).status).toBe("scheduled");
     const request = click(`tm:game:${id}:cancel-confirm`);
@@ -624,7 +624,7 @@ describe("fixes from review", () => {
       "tm:game:t1:add",
     ]) {
       const reply = text(await send(click(customId, other, ["game"])));
-      expect(reply).toContain("My games");
+      expect(reply).toContain("Next");
     }
     expect(
       text(
@@ -632,8 +632,8 @@ describe("fixes from review", () => {
           submit(`tm:game:${id}:change-submit`, { rinkname: "Mine" }, other),
         ),
       ),
-    ).toContain("My games");
-    expect(text(await added({}, other))).toContain("My games");
+    ).toContain("Next");
+    expect(text(await added({}, other))).toContain("Next");
     expect(await row(id)).toEqual(before);
     expect(await count()).toBe(1);
   });

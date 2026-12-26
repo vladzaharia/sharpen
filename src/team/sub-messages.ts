@@ -242,7 +242,8 @@ export function askView(
   const elsewhere = subbingThen(sql, personId, game.id);
   if (elsewhere)
     return sentence({
-      say: `${name(team)}, ${when}: you are ${elsewhere.kind === "goalie" ? "in goal" : "playing"} for the ${name(elsewhere.team)} then`,
+      say: `${name(team)}, ${when}`,
+      note: `You are ${elsewhere.kind === "goalie" ? "in goal" : "playing"} for the ${name(elsewhere.team)} then`,
       buttons: [press("cant", dmId(guildId, ask.id, "sub-decline"))],
     });
   if (warned) return clash();

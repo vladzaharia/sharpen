@@ -1569,12 +1569,12 @@ describe("the status card", () => {
         };
       });
     const before = await render();
-    expect(text(before.message)).toContain("and 3 to answer");
+    expect(text(before.message)).toContain("and 3 have not answered");
     expect(text(before.message)).toContain(`tm:game:${g}:manage`);
     await answer(g, "pat", "in");
     const after = await render();
     expect(after.phase).not.toBe(before.phase);
-    expect(text(after.message)).toContain("and 2 to answer");
+    expect(text(after.message)).toContain("and 2 have not answered");
     // Same state, same phase.
     expect((await render()).phase).toBe(after.phase);
     expect(await caPosts()).toHaveLength(1);

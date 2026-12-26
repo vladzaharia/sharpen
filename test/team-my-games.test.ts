@@ -145,7 +145,7 @@ describe("a player's games, from a My games button", () => {
     const reply = await shown(click("tm:me:-:calendar"));
     expect(reply).toContain(g);
     expect(reply).not.toContain("Seals");
-    expect(reply).toContain("No reply");
+    expect(reply).toContain("Not answered");
     expect(reply).toContain("tm:me:-:away");
     expect(reply).toContain("tm:me:-:several");
     expect(await shown(click("tm:me:-:my-games"))).toContain("In or out?");
@@ -351,7 +351,7 @@ describe("Skip games", () => {
     const press = modalSubmit("tm:me:-:away-submit", [a], "100000000000000077");
     const one = text(await workshop().handle(press));
     await workshop().handle(click(`tm:me:${a}:in`));
-    expect(one).toContain("Calendar");
+    expect(one).toContain("1 night before");
     await workshop().handle(press);
     expect(await answers()).toEqual([
       { game_id: a, person_id: "me", status: "in", source: "card" },

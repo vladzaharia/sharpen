@@ -194,8 +194,20 @@ const click = (
       ...(extra.values ? { values: extra.values } : {}),
     },
   });
-const send = async (request: ReturnType<typeof interaction>) =>
-  text(await workshop().handle(request));
+/** A message with a picture goes out after the press, so it is read where it waits. */
+const send = async (request: ReturnType<typeof interaction>) => {
+  const out = await workshop().handle(request);
+  if ((out as { type?: number }).type !== 6) return text(out);
+  return inServer(
+    (sql) =>
+      sql
+        .exec<{ response: string }>(
+          "SELECT response FROM replies WHERE id = ?",
+          request.id,
+        )
+        .one().response,
+  );
+};
 const roster = (gameId: string) => inServer((sql) => readRoster(sql, gameId));
 const slotOf = async (gameId: string, personId: string) =>
   (await roster(gameId))?.slots.find((s) => s.personId === personId)?.slot;
