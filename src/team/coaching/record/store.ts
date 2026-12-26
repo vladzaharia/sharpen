@@ -7,6 +7,7 @@ import {
   headKey,
   isPart,
   isStoredTally,
+  type Kind,
   type Loaded,
   PARTS,
   type PartName,
@@ -20,6 +21,7 @@ import {
   unpackPart,
   validHead,
 } from "./form";
+import { countsAs } from "./judge";
 import list from "./stats.json";
 
 const step = 24;
@@ -90,18 +92,22 @@ async function listRecord(
 }
 
 /** Removes the record's folder, whatever is in it. A `held` record stays while
- * it is whole: once some of it is gone, the rest is what landed after. */
+ * it is whole: once some of it is gone, the rest is what landed after. A tally
+ * does not make it whole, and one the head does not name goes. */
 export async function clearRecord(
   bucket: R2Bucket,
   prefix: string,
   held = false,
 ) {
-  const keys = (await listRecord(bucket, prefix)).map((o) => o.key);
+  let keys = (await listRecord(bucket, prefix)).map((o) => o.key);
   if (held) {
     const file = await within<R2ObjectBody | null>(bucket.get(headKey(prefix)));
     if (file) {
       const head = await within(file.json<Head>());
-      if (keysForRecord(prefix, head).every((k) => keys.includes(k))) return;
+      const named = keysForRecord(prefix, head);
+      const tally = (k: string) => k.includes("/record/tally-");
+      if (named.every((k) => tally(k) || keys.includes(k)))
+        keys = keys.filter((k) => tally(k) && !named.includes(k));
     }
   }
   if (keys.length) await within(bucket.delete(keys));
@@ -134,38 +140,69 @@ function ourSide({ sides }: Head, own: number | undefined) {
   return sides.a === own ? "a" : sides.b === own ? "b" : undefined;
 }
 
+const named = new Set((list as StatList).stats.flatMap((one) => one.sums));
+
+/** What was counted, by the sums today's list asks for. */
+function listed({ list: version, keys, rows, bins }: Tally): Tally {
+  const kept = keys.filter((key) => named.has(key));
+  const at = keys.map((key) => kept.indexOf(key));
+  const moved = <T extends [number, number, number, ...unknown[]]>(some: T[]) =>
+    some.flatMap((row) => {
+      const key = at[row[2]] as number;
+      return key >= 0
+        ? [Object.assign([...row], { 2: key }) as unknown as T]
+        : [];
+    });
+  return { list: version, keys: kept, rows: moved(rows), bins: moved(bins) };
+}
+
+const pack = (tally: Tally) =>
+  new Response(
+    new Blob([JSON.stringify(tally)])
+      .stream()
+      .pipeThrough(new CompressionStream("gzip")),
+  ).arrayBuffer();
+
 /**
- * What was counted for our side, its team as shift 0: only shifts that are ours by their own side and by every path
- * they stand on, only sums the list names. What the job says about sides is not asked.
+ * What was counted for our side, its team as shift 0: only shifts of a skater or goalie that are ours by their own side
+ * and by every path they stand on, only sums the list names. What the job says about sides is not asked.
  */
 function ownTally(
-  { list: version, keys, rows, bins }: Tally,
+  tally: Tally,
   { paths, shifts }: { paths: PathRow[]; shifts: Shift[] },
   side: "a" | "b",
 ): Tally {
+  const playing = (kind?: Kind) => kind === "skater" || kind === "goalie";
+  const kinds = new Map(paths.map((p) => [p[0], countsAs(p[1], p[2])]));
   const others = new Set(
-    paths.filter((p) => p[3] !== null && p[3] !== side).map((p) => p[0]),
+    paths
+      .filter(
+        (p) =>
+          (p[3] !== null && p[3] !== side) ||
+          (!playing(kinds.get(p[0])) && kinds.get(p[0]) !== "unknown"),
+      )
+      .map((p) => p[0]),
   );
   const ours = new Map([
     [side === "a" ? 0 : -1, 0],
     ...shifts
       .filter(
-        (s) => s.side === side && !s.parts.some(([path]) => others.has(path)),
+        (s) =>
+          s.side === side &&
+          playing(s.kind) &&
+          s.parts.some(([path]) => playing(kinds.get(path))) &&
+          !s.parts.some(([path]) => others.has(path)),
       )
       .map((s) => [s.id, s.id] as const),
   ]);
-  const named = new Set((list as StatList).stats.flatMap((one) => one.sums));
-  const kept = keys.filter((key) => named.has(key));
-  const at = keys.map((key) => kept.indexOf(key));
-  const own = <T extends [number, number, number, ...unknown[]]>(some: T[]) =>
+  const own = <T extends [number, ...unknown[]]>(some: T[]) =>
     some.flatMap((row) => {
       const shift = ours.get(row[0]);
-      const key = at[row[2]] as number;
-      return shift !== undefined && key >= 0
-        ? [Object.assign([...row], { 0: shift, 2: key }) as unknown as T]
+      return shift !== undefined
+        ? [Object.assign([...row], { 0: shift }) as unknown as T]
         : [];
     });
-  return { list: version, keys: kept, rows: own(rows), bins: own(bins) };
+  return listed({ ...tally, rows: own(tally.rows), bins: own(tally.bins) });
 }
 
 /**
@@ -194,7 +231,7 @@ export async function storedTally(
   }
   const data = await within(file.arrayBuffer());
   return unpackPart("tally", data, head).then(
-    (value) => (isStoredTally(value) ? value : undefined),
+    (value) => (isStoredTally(value) ? listed(value) : undefined),
     () => undefined,
   );
 }
@@ -220,11 +257,7 @@ export async function storeTally(
   // Counted by another list: its names may mean something else by now.
   if (all.list !== list.version) return;
   const tally = ownTally(all, await storedPaths(bucket, prefix, head), side);
-  const packed = await new Response(
-    new Blob([JSON.stringify(tally)])
-      .stream()
-      .pipeThrough(new CompressionStream("gzip")),
-  ).arrayBuffer();
+  const packed = await pack(tally);
   if (!isStoredTally(tally) || packed.byteLength > partBytes("tally").packed)
     return;
   const named = {
@@ -233,6 +266,13 @@ export async function storeTally(
   };
   if (!validHead(named)) return;
   const key = recordKey(prefix, "tally", made.make, 0, made.files);
+  // Another try writes the same name: what its head names stays.
+  const drop = async () => {
+    const now = await within<R2ObjectBody | null>(bucket.get(headKey(prefix)));
+    const there = now && (await within(now.json<Head>()));
+    if (!there || !keysForRecord(prefix, there).includes(key))
+      await within(bucket.delete(key));
+  };
   const work = bucket.put(key, packed, {
     ...options,
     customMetadata: { side },
@@ -241,7 +281,7 @@ export async function storeTally(
     await within(work);
   } catch (error) {
     // One that lands after all is named by nothing.
-    work.then(() => bucket.delete(key)).catch(() => {});
+    work.then(drop).catch(() => {});
     throw error;
   }
   const put = await within(
@@ -250,7 +290,7 @@ export async function storeTally(
       onlyIf: { etagMatches: file.etag },
     }),
   );
-  if (!put) await within(bucket.delete(key));
+  if (!put) await drop();
 }
 
 /** The part each of these must fit, at the same number. */
@@ -337,8 +377,14 @@ export async function transferRecord(
       const data = await readUpTo(answer, most, signal);
       const all = (await stored()).reduce((sum, o) => sum + o.size, 0);
       if (data && all + data.byteLength <= recordBytes) {
-        await unpackPart("tally", data, head);
-        counted(data);
+        const sent = (await unpackPart("tally", data, head)) as Tally;
+        // Both sides wait: nothing the list does not ask for goes along.
+        if (sent.list === list.version)
+          counted(
+            sent.keys.every((key) => named.has(key))
+              ? data
+              : await pack(listed(sent)),
+          );
       }
     } catch {
       // No answer, or not in form.

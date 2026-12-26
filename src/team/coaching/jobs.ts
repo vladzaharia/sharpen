@@ -137,13 +137,21 @@ export type Reply = {
   own?: number;
 };
 
+/** What we wear in a game, for its tally. What cannot be read costs the tally, never the review. */
+function worn(sql: Sql, j: Pick<Job, "id" | "team_id">) {
+  try {
+    return lineupSettings(sql, j.team_id).honePlusEnabled &&
+      isGame(sql, `game-${j.id}`)
+      ? { own: ownColor(sql, j.id) }
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 const recorded = (sql: Sql, j: Pick<Job, "id" | "team_id" | "coverage">) =>
   j.coverage && JSON.parse(j.coverage)?.replay?.record
-    ? {
-        record: true as const,
-        ...(lineupSettings(sql, j.team_id).honePlusEnabled &&
-          isGame(sql, `game-${j.id}`) && { own: ownColor(sql, j.id) }),
-      }
+    ? { record: true as const, ...worn(sql, j) }
     : {};
 
 /** The numbers go into the table with their record, and the record stays only if

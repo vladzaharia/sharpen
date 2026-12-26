@@ -21,7 +21,7 @@ import {
   type Update,
 } from "./jobs";
 import type { NumberRow } from "./record/carry";
-import { type Head, validHead } from "./record/form";
+import { type Head, jobHead } from "./record/form";
 import {
   clearRecord,
   lateWait,
@@ -582,7 +582,7 @@ export class HoneRunner extends DurableObject<Env> {
       if (Array.isArray(numbers) && JSON.stringify(numbers).length <= 1024 ** 2)
         this.ctx.storage.kv.put("numbers", numbers);
       run.record = {
-        ...(validHead(result.record) && { head: result.record }),
+        head: jobHead(result.record),
         next: 0,
         fails: 0,
         until: Math.min(

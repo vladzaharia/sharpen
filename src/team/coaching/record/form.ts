@@ -282,6 +282,15 @@ const KEY = /^[a-z][a-z0-9_]{0,31}$/;
 type AnyHead = Head | SentHead;
 const moments = (head: AnyHead) => head.parts.places.files * MINUTE;
 
+/** The head a job sends. A tally entry out of form costs what was counted, never the record. */
+export function jobHead(v: unknown): Head | undefined {
+  if (validHead(v)) return v;
+  if (!row(v) || !row(v.parts)) return;
+  const { tally: _, ...parts } = v.parts;
+  const without = { ...v, parts };
+  return validHead(without) ? without : undefined;
+}
+
 function made(v: unknown) {
   return (
     fields(v, "make", "of", "from", "files") &&
