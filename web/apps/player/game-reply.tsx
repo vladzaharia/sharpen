@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type LateMinutes, LatePick } from "../../../packages/ui/src";
+import { type LateMinutes, LatePick, Refusal } from "../../../packages/ui/src";
 import {
   LEAVES_EARLY,
   RUNNING_LATE,
@@ -69,10 +69,13 @@ export function NoteModal({
   const late = !!row.mine?.runningLate;
   const early = timing === "early";
   const removing = !!row.mine?.note && !note.trim();
+  // The answer shows before the server has it: the head stays as it opened.
+  const [title] = useState(row.mine?.note ? "Edit note" : "Add note");
+  const [failed, setFailed] = useState<string | null>(null);
   return (
     <Task
       {...(addressed && SHARED)}
-      title={row.mine?.note ? "Edit note" : "Add note"}
+      title={title}
       onClose={onClose}
       busy={busy !== null}
       unsaved={note !== (row.mine?.note ?? "") || timing !== first}
@@ -82,15 +85,18 @@ export function NoteModal({
             Done
           </Button>
         ) : (
-          <Button
-            type="submit"
-            form="pgame-note"
-            variant="primary"
-            wide
-            working={busy !== null}
-          >
-            {removing ? "Remove note" : "Save"}
-          </Button>
+          <>
+            {failed && <Refusal>{failed}</Refusal>}
+            <Button
+              type="submit"
+              form="pgame-note"
+              variant="primary"
+              wide
+              working={busy !== null}
+            >
+              {removing ? "Remove note" : "Save"}
+            </Button>
+          </>
         )
       }
     >
@@ -104,18 +110,25 @@ export function NoteModal({
           event.preventDefault();
           if (note.trim() !== row.mine?.note && !(await sharing.allow(note)))
             return;
-          const outcome = await write("note", "note", {
-            ...seen,
-            ...(picked && { expectedVersion: row.mine?.version ?? null }),
-            note: note.trim(),
-            ...(timed && timing !== first
-              ? { timing: tonight ? timingOf(late, early) : timing }
-              : {}),
-          });
+          setFailed(null);
+          const outcome = await write(
+            "note",
+            "note",
+            {
+              ...seen,
+              ...(picked && { expectedVersion: row.mine?.version ?? null }),
+              note: note.trim(),
+              ...(timed && timing !== first
+                ? { timing: tonight ? timingOf(late, early) : timing }
+                : {}),
+            },
+            { inlineFailure: true },
+          );
           if (outcome.ok) {
             onClose();
             outcome.notify(removing ? "Note removed." : "Note saved.");
-          } else if (outcome.kind === "changed" || outcome.kind === "waits")
+          } else if (outcome.kind === "failed") setFailed(outcome.message);
+          else if (outcome.kind === "changed" || outcome.kind === "waits")
             onClose();
         }}
       >
