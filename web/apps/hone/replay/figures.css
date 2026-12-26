@@ -115,7 +115,7 @@
   }
   .hone-figures__head {
     margin: 0;
-    padding: var(--space-lg) var(--space-sm) var(--space-xs);
+    padding: calc(var(--space-md) + var(--space-xs)) var(--space-sm) 0;
     font-size: var(--t-body);
     font-weight: var(--weight-strong);
   }
