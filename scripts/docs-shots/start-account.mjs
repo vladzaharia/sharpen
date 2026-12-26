@@ -145,7 +145,13 @@ export async function accountShots(browser, fresh) {
       const account = page.locator(".account-settings");
       await account.scrollIntoViewIfNeeded();
       await shot("account-actions", { selector: ".account-settings" });
-      await page.getByRole("link", { name: "Blocked people" }).first().click();
+      await page
+        .getByRole("dialog", { name: "Account" })
+        .getByRole("button", { name: "Close" })
+        .click();
+      await accountTrigger(page).click();
+      await card.getByRole("link", { name: "Settings", exact: true }).click();
+      await page.getByRole("link", { name: /^Blocked people/ }).click();
       await button(page, "Unblock Dunlop").waitFor();
       await shot("blocked", { selector: ".shell-block" });
     },
