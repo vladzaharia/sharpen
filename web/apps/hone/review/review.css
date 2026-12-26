@@ -102,8 +102,7 @@
   }
   .hone-review .hr-title .hr-count {
     font:
-      var(--display-weight) var(--text-xl) / var(--leading-tight)
-      var(--heading);
+      var(--display-weight) var(--text-xl) / var(--leading-tight) var(--heading);
     font-stretch: var(--display-width);
     letter-spacing: var(--display-tracking);
     text-wrap: balance;
@@ -143,8 +142,7 @@
   }
   .hone-review .game-figures strong {
     font:
-      var(--display-weight) var(--text-xl) / var(--leading-tight)
-      var(--heading);
+      var(--display-weight) var(--text-xl) / var(--leading-tight) var(--heading);
     font-stretch: var(--display-width);
     letter-spacing: var(--display-tracking);
   }

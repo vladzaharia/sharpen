@@ -151,8 +151,7 @@
     font-size: min(var(--reading), 10.5cqi);
   }
   .sport-reading strong {
-    font:
-      var(--display-weight) calc(0.7 * var(--reading)) / 1 var(--heading);
+    font: var(--display-weight) calc(0.7 * var(--reading)) / 1 var(--heading);
     font-stretch: var(--display-width);
   }
   .sport-reading > s {
