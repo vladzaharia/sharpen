@@ -98,7 +98,7 @@ const page: Declarations = {
   "--off-ink": "var(--snow)",
   "--held": "var(--accent-tint)",
   "--edge": "var(--accent)",
-  "--focus": "var(--accent)",
+  "--focus": "var(--ink)",
   "--solid": "var(--raised)",
   "--solid-ink": "var(--snow)",
   "--solid-muted": "var(--muted)",
@@ -286,7 +286,7 @@ const nightRule = () =>
       ),
     ),
     "--accent": themed("paint", paints.accent.paint),
-    "--focus": "var(--accent)",
+    "--focus": "var(--ink)",
   });
 /** In a calm app the menu lies on the page's own dark ground. */
 const calmNightRule = () =>

@@ -198,7 +198,7 @@
       scrollbar-width: none;
     }
     .shell-shell__main:focus-visible {
-      outline: 3px solid var(--accent);
+      outline: 3px solid var(--focus);
       outline-offset: -3px;
     }
     /* A page that narrows for a side, or widens after it, keeps its scroll

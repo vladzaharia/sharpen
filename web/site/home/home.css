@@ -928,7 +928,7 @@ h3 {
   word-spacing: 0.1em;
 }
 :focus-visible {
-  outline: 3px solid var(--focus, var(--accent));
+  outline: 3px solid var(--focus, var(--ink));
   outline-offset: 2px;
 }
 [data-pointer] :is(.strip, h1, h2):focus-visible {
@@ -1235,7 +1235,7 @@ hr {
 }
 :not(.stand) > .slab--answer {
   background: var(--raised);
-  --focus: var(--accent);
+  --focus: var(--snow);
 }
 .slab--answer button {
   font-size: var(--t-lead);

@@ -99,7 +99,7 @@
     background: transparent;
     color: var(--snow, inherit);
     clip-path: none;
-    --focus: var(--snow, var(--accent));
+    --focus: var(--snow, var(--ink));
   }
   .ui-band--low
     > .ui-band__field

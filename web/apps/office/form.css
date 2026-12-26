@@ -175,7 +175,7 @@
     outline: none;
   }
   .office-form__row[data-opens] .office-form__choose:focus-visible::after {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
   .office-form__row[data-opens]:not([data-off]):hover {
