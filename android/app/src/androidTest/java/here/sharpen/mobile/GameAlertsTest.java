@@ -126,24 +126,25 @@ public class GameAlertsTest {
         Notification change = notification(GameNotifications.GAME);
         assertNotNull(change);
         String body = change.extras.getCharSequence(Notification.EXTRA_TEXT).toString();
-        assertTrue(body.startsWith("West") && !body.contains("East"));
+        Plan now = store.read().snapshot().plans().get(GAME);
+        assertEquals(GameTime.noticeWhen(now, now.start()) + ", West", body);
         String title = change.extras.getCharSequence(Notification.EXTRA_TITLE).toString();
-        assertTrue(title.startsWith("Moved · "));
+        assertEquals("Game moved", title);
         String expanded = change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
-        assertTrue(expanded.startsWith("Now ") && expanded.contains("West"));
-        assertTrue(expanded.contains("East") && expanded.indexOf("West") < expanded.indexOf("East"));
+        assertTrue(expanded.startsWith(body + "\nWas "));
+        assertTrue(expanded.split("\n")[1].endsWith(", East"));
+        assertFalse(expanded.contains("·"));
         assertEquals(stride, expanded.contains("\nLeave "));
-        assertTrue(expanded.contains("\nWas "));
         assertEquals(Notification.VISIBILITY_PRIVATE, change.visibility);
         save(moved.put("cancelled", true), NOW + 2, null);
         assertNull(save(game(), NOW, null));
         Notification cancellation = notification(GameNotifications.GAME);
         assertNotNull(cancellation);
-        assertTrue(cancellation.extras.getCharSequence(Notification.EXTRA_TITLE).toString().startsWith("Cancelled"));
+        assertTrue(cancellation.extras.getCharSequence(Notification.EXTRA_TITLE).toString().equals("Game cancelled"));
         assertTrue(cancellation.actions == null || cancellation.actions.length == 0);
         save(moved.put("cancelled", false), NOW + 3, null);
         Notification restored = notification(GameNotifications.GAME);
-        assertTrue(restored.extras.getCharSequence(Notification.EXTRA_TITLE).toString().startsWith("Back on"));
+        assertTrue(restored.extras.getCharSequence(Notification.EXTRA_TITLE).toString().equals("Game back on"));
         assertFalse(restored.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Was "));
     }
 
@@ -153,7 +154,9 @@ public class GameAlertsTest {
         Sample update = save(game.put("end", START + 120 * DeviceMessage.MINUTE), NOW + 1, null);
         Plan plan = update.snapshot().plans().get(GAME);
         Notification change = notification(GameNotifications.GAME);
-        assertEquals("Ends " + GameTime.changeTime(plan, plan.end()), change.extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertEquals("Game end changed", change.extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertTrue(change.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+                .contains("ends " + GameTime.noticeStep(plan, plan.end())));
         assertTrue(change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().contains("\nWas "));
     }
 
@@ -168,10 +171,10 @@ public class GameAlertsTest {
         Sample update = save(game, NOW + 2, null);
         Plan plan = update.snapshot().plans().get(GAME);
         Notification change = notification(GameNotifications.GAME);
-        assertEquals(stride ? "Leave " + GameTime.timeline(plan, plan.leave())
-                : "Dressed by " + GameTime.timeline(plan, plan.dress()), change.extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertEquals(stride ? "Trip changed" : "Dressed-by time changed",
+                change.extras.getCharSequence(Notification.EXTRA_TITLE));
         String text = change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
-        assertTrue(text.contains("Dressed by") && text.contains("(was "));
+        assertTrue(text.contains("Dressed by") && text.contains("\nWas " + GameTime.noticeStep(plan, START - 10 * DeviceMessage.MINUTE)));
         assertEquals(stride, text.contains("Leave "));
         save(game, NOW + 3, null);
         assertSame(change, notification(GameNotifications.GAME));
@@ -198,7 +201,7 @@ public class GameAlertsTest {
             save(current.put("roll", counts(12, false)), NOW + 2, null);
         } else {
             assertFalse(ongoing.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
-            assertTrue(ongoing.extras.getCharSequence(Notification.EXTRA_TITLE).toString().startsWith("Leave by "));
+            assertTrue(ongoing.extras.getCharSequence(Notification.EXTRA_TITLE).toString().startsWith("Leave "));
             save(current.put("cancelled", true), NOW + 1, null);
         }
         assertNull(notification(GameNotifications.FOLLOW));
@@ -216,9 +219,8 @@ public class GameAlertsTest {
         assertTrue(n.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains(body));
         for (String field : new String[]{Notification.EXTRA_TITLE, Notification.EXTRA_TEXT}) {
             String text = n.extras.getCharSequence(field).toString();
-            assertEquals(text, n.publicVersion.extras.getCharSequence(field).toString());
-            assertFalse(text.contains("East") || text.contains("Owls") || text.contains("Spare pair")
-                    || text.contains("Private") || text.contains("Room 4"));
+            assertFalse(text.contains("Owls") || text.contains("Spare pair") || text.contains("Private"));
+            quiet(n.publicVersion.extras.getCharSequence(field).toString());
         }
         Set<Object> intents = new HashSet<>();
         intents.add(n.contentIntent);
@@ -233,15 +235,23 @@ public class GameAlertsTest {
         assertTrue(n.deleteIntent.isImmutable());
         if (routes.product.equals("rally")) {
             assertNotEquals(n.actions[actions.length - 1].actionIntent, n.deleteIntent);
-            String expanded = n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
-            assertEquals(expanded, n.publicVersion.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString());
-            assertFalse(expanded.contains("East") || expanded.contains("Owls") || expanded.contains("Private")
-                    || expanded.contains("Room 4") || expanded.contains("Dressed") || expanded.contains("drive"));
-            assertEquals(Notification.BigTextStyle.class.getName(), n.extras.getString(Notification.EXTRA_TEMPLATE));
+            quiet(n.publicVersion.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString());
+            // A Captain is never told a locker room.
+            assertFalse(n.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Room"));
+            assertEquals(Build.VERSION.SDK_INT >= 36 ? Notification.ProgressStyle.class.getName()
+                    : Notification.BigTextStyle.class.getName(), n.extras.getString(Notification.EXTRA_TEMPLATE));
             assertFalse(n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
         } else assertEquals(n.actions[actions.length - 1].actionIntent, n.deleteIntent);
         assertTrue(NotificationCompat.getShortCriticalText(n).length() < 7);
         return n;
+    }
+
+    /** What anyone may read from a locked phone. */
+    private void quiet(String text) {
+        for (String secret : new String[]{"East", "Owls", "Blue", "Spare pair", "Private", "Room", "jersey", "Beer",
+                "Kent Valley"}) {
+            assertFalse(text, text.contains(secret));
+        }
     }
 
     @androidx.annotation.RequiresApi(36)
@@ -260,14 +270,19 @@ public class GameAlertsTest {
         if (allowed) assertTrue(NotificationCompat.hasPromotableCharacteristics(notification));
     }
 
-    // Exercise the three-action template independently of the emulator's screen and text settings.
-    private Notification packCard(Sample sample, int widthDp, float scale, String task, String map) {
+    // Action names are shorter on a narrow screen, so a test that reads them says how wide it is.
+    private void display(int widthDp, float scale) {
         Configuration display = new Configuration();
         display.screenWidthDp = widthDp;
         display.fontScale = scale;
         alerts = observe(context.createConfigurationContext(display));
+    }
+
+    // Exercise the three-action template independently of the emulator's screen and text settings.
+    private Notification packCard(Sample sample, int widthDp, float scale, String task, String map) {
+        display(widthDp, scale);
         alerts.refresh(sample, null, null);
-        return followed("Pack at ", "Puck drop ", task, map, "Unpin");
+        return followed("Pack ", "Blue, dark jersey, beer is on you", task, map, "Unpin");
     }
 
     private JSONObject captain() throws JSONException {
@@ -281,7 +296,11 @@ public class GameAlertsTest {
     }
 
     private String expanded(Notification card) {
-        return card.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
+        return card.publicVersion.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
+    }
+
+    private String line(Notification card) {
+        return card.extras.getCharSequence(Notification.EXTRA_TEXT).toString();
     }
 
     @Test public void rallyFollowsTeamDecisionsEvenWithoutAPublishedLineupOrReturnTrip() throws Exception {
@@ -292,14 +311,14 @@ public class GameAlertsTest {
         assertTrue(alerts.follow(early, GAME, true));
         alerts.refresh(early, null, null);
         assertEquals(GAME, new GameAlerts(context).followedTrip());
-        Notification replies = followed("1 to reply", "As of ", "Team", "Unpin");
-        assertTrue(expanded(replies).contains("12 expected · 1 goalie\n"));
+        Notification replies = followed("To reply 1", "as of ", "Team", "Unpin");
+        assertTrue(line(replies).startsWith("12 expected, 1 goalie expected, as of "));
         assertFalse(NotificationCompat.isRequestPromotedOngoing(replies));
 
         save(current, START - 60 * minute, null);
-        Notification roll = followed("8 of 12 here", "As of ", "Roll call", "Unpin");
-        assertTrue(expanded(roll).contains("1 goalie here"));
-        assertFalse(expanded(roll).contains("short"));
+        Notification roll = followed("Here 8 of 12", "Goalie here, as of ", "Roll call", "Unpin");
+        assertTrue(line(roll).contains("Goalie here"));
+        assertFalse(line(roll).contains("short"));
         assertEquals("8/12", NotificationCompat.getShortCriticalText(roll).toString());
         assertTrue(roll.getTimeoutAfter() <= 5 * minute);
         boolean allowed = NotificationManagerCompat.from(context).canPostPromotedNotifications();
@@ -308,32 +327,28 @@ public class GameAlertsTest {
 
         current.getJSONObject("roll").put("goaliesHere", 0);
         save(current, START - 10 * minute, null);
-        Notification shortfall = followed("4 short to start", "As of ", "Roll call", "Unpin");
-        assertTrue(expanded(shortfall).contains("8 of 12 here · Goalie unmarked"));
+        followed("Short to start", "4 short, 8 of 12 here, as of ", "Roll call", "Unpin");
         save(current.put("roll", counts(12, false)).put("teamTask", "bench"), START - 8 * minute, null);
-        Notification confirmed = followed("Roll call confirmed", "As of ", "Team", "Unpin");
-        assertTrue(expanded(confirmed).contains("Review lineup"));
+        Notification confirmed = followed("Roll call confirmed", "Check team, as of ", "Team", "Unpin");
         assertFalse(NotificationCompat.isRequestPromotedOngoing(confirmed));
         save(current, START, null);
-        Notification bench = followed("Review lineup", "As of ", "Team", "Unpin");
-        assertFalse(expanded(bench).contains("Roll call confirmed"));
+        Notification bench = followed("Lineup posted", "Review lineup, as of ", "Team", "Unpin");
+        assertFalse(line(bench).contains("Roll call confirmed"));
         current.remove("bench");
         current.remove("published");
         save(current, START + minute, null);
-        Notification playing = followed("Check team", "Scheduled end ", "Team", "Unpin");
-        assertTrue(expanded(playing).contains("Scheduled end "));
-        assertFalse(expanded(playing).contains("Roll call confirmed"));
-        assertFalse(expanded(playing).contains("here"));
+        Notification playing = followed("Scheduled end ", "Check team", "Team", "Unpin");
+        assertFalse(line(playing).contains("here"));
         assertEquals("Team", NotificationCompat.getShortCriticalText(playing).toString());
         current.remove("roll");
         current.remove("back");
         save(current.put("final", true).put("teamTask", "attendance"), START + 80 * minute, null);
-        Notification after = followed("Confirm attendance", "As of ", "Wrap-up", "Unpin");
+        Notification after = followed("Final", "Confirm attendance, as of ", "Wrap-up", "Unpin");
         assertFalse(NotificationCompat.isRequestPromotedOngoing(after));
         Sample mvp = save(current.put("teamTask", "mvp"), START + 85 * minute, null);
-        followed("Choose MVP", "As of ", "Wrap-up", "Unpin");
+        followed("Final", "Choose MVP, as of ", "Wrap-up", "Unpin");
         alerts.refresh(new Sample(mvp.snapshot(), mvp.elapsed() - 5 * minute, mvp.wall(), mvp.boot()), null, null);
-        followed("Review wrap-up", "Game at ", "Wrap-up", "Unpin");
+        followed("Final", "Review wrap-up", "Wrap-up", "Unpin");
         save(current.put("teamTask", "complete"), START + 91 * minute, null);
         assertNull(notification(GameNotifications.FOLLOW));
         assertEquals("", alerts.following());
@@ -346,28 +361,26 @@ public class GameAlertsTest {
         Sample early = save(current, NOW, null);
         assertTrue(alerts.follow(early, GAME, true));
         alerts.refresh(early, null, null);
-        followed("No goalie confirmed", "As of ", "Team", "Unpin");
+        followed("Short to start", "1 goalie, 12 expected, as of ", "Team", "Unpin");
         save(current, START - 60 * DeviceMessage.MINUTE, null);
-        assertTrue(expanded(followed("8 of 12 here", "As of ", "Roll call", "Unpin")).contains("No goalie confirmed"));
+        followed("Short to start", "1 goalie, 8 of 12 here, as of ", "Roll call", "Unpin");
         roll.put("goalies", 1).remove("goaliesHere");
         save(current, START - 30 * DeviceMessage.MINUTE, null);
-        assertTrue(expanded(followed("8 of 12 here", "As of ", "Roll call", "Unpin")).contains("1 goalie expected"));
+        followed("Here 8 of 12", "1 goalie expected, as of ", "Roll call", "Unpin");
         roll.put("goalies", 0).put("goaliesHere", 0);
         save(current, START - 15 * DeviceMessage.MINUTE, null);
-        Notification shortfall = followed("4 short to start", "As of ", "Roll call", "Unpin");
-        assertTrue(expanded(shortfall).contains("8 of 12 here · No goalie confirmed"));
+        followed("Short to start", "1 goalie, 8 of 12 here, as of ", "Roll call", "Unpin");
         save(current.put("kind", "practice"), START - 10 * DeviceMessage.MINUTE, null);
-        Notification practice = followed("8 of 12 here", "As of ", "Roll call", "Unpin");
-        assertFalse(expanded(practice).contains("goalie"));
+        Notification practice = followed("Here 8 of 12", "As of ", "Roll call", "Unpin");
+        assertFalse(line(practice).contains("oalie"));
         current.remove("roll");
         save(current, START - 9 * DeviceMessage.MINUTE, null);
-        Notification unknown = followed("Check arrivals", "Practice ", "Roll call", "Unpin");
+        Notification unknown = followed("Practice ", "Check arrivals", "Roll call", "Unpin");
         assertFalse(NotificationCompat.isRequestPromotedOngoing(unknown));
         current.remove("bench");
         current.remove("published");
         save(current.put("teamTask", "bench"), START - 5 * DeviceMessage.MINUTE, null);
-        Notification confirmed = followed("Roll call confirmed", "As of ", "Team", "Unpin");
-        assertFalse(expanded(confirmed).contains("Review lineup"));
+        followed("Roll call confirmed", "Check team, as of ", "Team", "Unpin");
     }
 
     @Test public void movingRinksReplacesTheOldScheduleAndReopensReplies() throws Exception {
@@ -378,11 +391,11 @@ public class GameAlertsTest {
         Sample sample = save(current, at, null);
         assertTrue(alerts.follow(sample, GAME, true));
         alerts.refresh(sample, null, null);
-        String first = expanded(followed("8 of 12 here", "As of ", "Roll call", "Unpin"));
+        String first = expanded(followed("Here 8 of 12", "as of ", "Roll call", "Unpin"));
         String oldTime = first.substring(first.lastIndexOf("Puck drop "));
         current.put("start", START + 60 * minute).put("end", START + 150 * minute).put("place", "New rink");
         save(current, at + minute, null);
-        Notification moved = followed("1 to reply", "As of ", "Team", "Unpin");
+        Notification moved = followed("Rink changed", "1 to reply, 12 expected", "Team", "Unpin");
         assertFalse(NotificationCompat.isRequestPromotedOngoing(moved));
         assertTrue(expanded(moved).contains("Puck drop "));
         assertFalse(expanded(moved).contains(oldTime));
@@ -402,10 +415,12 @@ public class GameAlertsTest {
             display.fontScale = width == 320 ? 1f : 1.3f;
             alerts = observe(context.createConfigurationContext(display));
             alerts.refresh(sample, null, null);
-            Notification card = followed("8 of 12 here", "As of ", "Roll call", "Unpin");
+            Notification card = followed("Here 8 of 12", "Goalie here, as of ", "Roll call", "Unpin");
             assertNull(card.extras.getCharSequence(Notification.EXTRA_SUB_TEXT));
-            String line = card.extras.getCharSequence(Notification.EXTRA_TEXT).toString();
-            assertTrue(expanded(card).startsWith(line + "\n1 goalie here\nPuck drop "));
+            if (Build.VERSION.SDK_INT < 36) {
+                assertTrue(card.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+                        .startsWith(line(card) + "\nPuck drop "));
+            }
         }
     }
 
@@ -428,18 +443,18 @@ public class GameAlertsTest {
         Sample first = save(captain(), rink, null);
         assertTrue(alerts.follow(first, GAME, true));
         alerts.refresh(first, null, null);
-        followed("8 of 12 here", "As of ", "Roll call", "Unpin");
+        followed("Here 8 of 12", "as of ", "Roll call", "Unpin");
         Intent dismiss = new Intent(ReminderReceiver.UNPIN)
                 .putExtra("key", HockeyLink.hash(SCOPE + ":" + GAME))
                 .putExtra("ticket", Long.toString(rink + 5 * minute));
         Sample stale = new Sample(first.snapshot(), first.elapsed() - 5 * minute, first.wall(), first.boot());
         alerts.receive(stale, dismiss);
-        Notification retained = followed("Check arrivals", "Puck drop ", "Roll call", "Unpin");
+        Notification retained = followed("Puck drop ", "Check arrivals", "Roll call", "Unpin");
         assertFalse(NotificationCompat.isRequestPromotedOngoing(retained));
         assertFalse(retained.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("8/12"));
         assertEquals(GAME, alerts.followedTrip());
         Sample refreshed = save(captain(), rink + 6 * minute, null);
-        followed("8 of 12 here", "As of ", "Roll call", "Unpin");
+        followed("Here 8 of 12", "as of ", "Roll call", "Unpin");
         alerts.receive(refreshed, dismiss.putExtra("ticket", Long.toString(rink + 11 * minute)));
         assertEquals("", alerts.following());
         assertNull(notification(GameNotifications.FOLLOW));
@@ -452,7 +467,8 @@ public class GameAlertsTest {
                 .put("count", 2).put("interval", 5));
         JSONObject current = game().put("pack", NOW + 25 * minute).put("leave", NOW + 40 * minute)
                 .put("dress", START - 10 * minute).put("headHome", START + 115 * minute)
-                .put("back", START + 140 * minute);
+                .put("back", START + 140 * minute).put("opponent", "Blue").put("jersey", "dark")
+                .put("duties", new JSONArray().put("Beer")).put("room", "4");
         Sample first = save(current, NOW, null);
         assertTrue(alerts.follow(first, GAME, true));
         packCard(first, 320, 1f, "My bag", "Map");
@@ -460,39 +476,57 @@ public class GameAlertsTest {
         Notification before = packCard(first, 412, 1f, "Pack my bag", "Directions");
         assertFalse(NotificationCompat.isRequestPromotedOngoing(before));
         save(current, NOW + 25 * minute, null);
-        followed("Leave by ", "Arrive ", "Pack my bag", "Directions", "Unpin");
+        followed("Leave ", "Blue, East, 25 min drive", "Pack my bag", "Directions", "Unpin");
         save(current, NOW + 40 * minute, null);
-        Notification travel = followed("Arrive by ", "Dressed by ", "Directions", "Unpin");
+        Notification travel = followed("Arrive ", "East, Locker room 4", "Rink details", "Directions", "Unpin");
         if (Build.VERSION.SDK_INT >= 36) {
             tripPromotion(travel);
         } else {
             assertEquals(Notification.BigTextStyle.class.getName(), travel.extras.getString(Notification.EXTRA_TEMPLATE));
-            assertEquals(travel.extras.getCharSequence(Notification.EXTRA_TEXT),
-                    travel.extras.getCharSequence(Notification.EXTRA_BIG_TEXT));
+            assertTrue(travel.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+                    .startsWith(line(travel) + "\nDressed by "));
             assertEquals(0, travel.extras.getInt(Notification.EXTRA_PROGRESS_MAX));
         }
         save(current, NOW + 60 * minute, null);
-        followed("Dressed by ", "10 min warmup", "Rink details", "Unpin");
+        assertTrue(followed("Dressed by ", "Dark jersey, 10 min warmup", "Rink details", "Open game", "Unpin")
+                .extras.getCharSequence(Notification.EXTRA_TITLE).toString().endsWith(", Room 4"));
         save(current, START - 10 * minute, null);
-        followed("Puck drop ", "Home around ", "Rink details", "Unpin");
+        followed("Puck drop ", "Locker room 4, dark jersey, 10 min warmup", "Rink details", "Open game", "Unpin");
         save(current, START, null);
-        followed("Scheduled end ", "Head home ", "Rink details", "Unpin");
+        followed("Ends ", "Blue, East", "Rink details", "Open game", "Unpin");
         save(current, START + 90 * minute, null);
-        Notification after = followed("Head home ", "25 min drive", "Skate log", "Unpin");
+        Notification after = followed("Head home ", "25 min drive, beer is on you", "Skate log", "Unpin");
         assertFalse(NotificationCompat.isRequestPromotedOngoing(after));
         save(current, START + 115 * minute, null);
-        followed("Home around ", "Planned drive · 25 min", "Skate log", "Unpin");
+        followed("Home around ", "2 skates", "Skate log", "Unpin");
         save(current, START + 140 * minute, null);
         assertNull(notification(GameNotifications.FOLLOW));
         assertEquals("", alerts.following());
     }
 
+    @Test public void aMovedRinkIsNamedOnlyFromOurListAndStaysOffTheLockScreen() throws Exception {
+        if (!routes.product.equals("stride")) return;
+        display(412, 1f);
+        Sample first = save(game(), NOW + 10 * DeviceMessage.MINUTE, null);
+        assertTrue(alerts.follow(first, GAME, true));
+        alerts.refresh(first, null, null);
+        save(game().put("place", "Kent Valley Ice Centre"), NOW + 11 * DeviceMessage.MINUTE, null);
+        followed("Rink changed, Kent Valley", "was East", "Rink details", "Open game", "Unpin");
+        save(game().put("place", "Somewhere else"), NOW + 12 * DeviceMessage.MINUTE, null);
+        Notification unknown = followed("Rink changed, Arrive ", "Puck drop ", "Rink details", "Open game", "Unpin");
+        assertFalse(unknown.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("Somewhere"));
+        alerts.clear();
+        assertNull(notification(GameNotifications.FOLLOW));
+        assertFalse(context.getSharedPreferences("alert-state", Context.MODE_PRIVATE).contains("rink"));
+    }
+
     @Test public void unpinSurvivesRestartAndAnOldAccountCannotStopTheNewFollow() throws Exception {
         if (!routes.product.equals("stride")) return;
+        display(412, 1f);
         Sample first = save(game().put("kind", "practice"), START, null);
         assertTrue(alerts.follow(first, GAME, true));
         alerts.refresh(first, null, null);
-        followed("Scheduled end ", "Practice at ", "Rink details", "Unpin");
+        followed("Ends ", "East", "Rink details", "Open game", "Unpin");
         Intent unpin = new Intent(ReminderReceiver.UNPIN).putExtra("ticket", "");
         alerts.receive(first, unpin.putExtra("key", HockeyLink.hash("other:" + GAME)));
         assertEquals(GAME, alerts.following());

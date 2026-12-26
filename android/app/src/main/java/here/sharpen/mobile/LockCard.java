@@ -115,7 +115,7 @@ record LockCard(Context context, PendingIntent tap, Figure figure, Summary summa
         int task = switch (day.phase()) {
             case REPLIES -> R.string.check_replies;
             case ROLL -> R.string.check_arrivals;
-            case BENCH -> R.string.check_team;
+            case BENCH -> day.fresh() && !game.bench().isEmpty() ? R.string.review_lineup : R.string.check_team;
             case AFTER -> R.string.review_wrap_up;
         };
         if (!day.fresh() || day.phase() != TeamDay.Phase.REPLIES && day.phase() != TeamDay.Phase.ROLL) {

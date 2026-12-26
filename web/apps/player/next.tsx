@@ -65,6 +65,8 @@ function TeamHome() {
           what="your games"
           error={home.error}
           retry={() => void home.refetch()}
+          // A read that waits for the network was never asked.
+          online={home.isPaused ? false : undefined}
         />
       ) : (
         <Next jobs={undefined} render={{}} />

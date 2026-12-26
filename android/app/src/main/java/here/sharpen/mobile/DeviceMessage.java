@@ -63,7 +63,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
                 String team, String teamId,
                 long leave, long arrive, long dress, long headHome, long back, long pack,
                 String jersey, String spot, String room, List<String> duties, List<String> dutyIds, String reply,
-                List<String> bench, long published, Roll roll, TeamTask teamTask) {
+                List<String> bench, long published, Roll roll, TeamTask teamTask, String opponent) {
         boolean busy() { return kind.equals("busy"); }
 
         boolean active(long now) {
@@ -465,7 +465,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         }
         keep(object, "id", "kind", "title", "place", "start", "end", "zone", "path", "confirmed", "captain", "final",
                 "include", "cancelled", "team", "teamId", "leave", "arrive", "dress", "headHome", "back", "pack", "jersey",
-                "spot", "room", "duties", "dutyIds", "reply", "bench", "published", "roll", "teamTask");
+                "spot", "room", "duties", "dutyIds", "reply", "bench", "published", "roll", "teamTask", "opponent");
         return new Plan(key, kind, text(object.get("title"), 300), text(object.get("place"), 500),
                 start, end, zone, path, flag(object, "confirmed"), flag(object, "include"),
                 flag(object, "cancelled"), captain, object.has("final") && flag(object, "final"), optionalText(object, "team"),
@@ -473,7 +473,8 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
                 optionalTime(object, "arrive"), optionalTime(object, "dress"),
                 optionalTime(object, "headHome"), optionalTime(object, "back"),
                 optionalTime(object, "pack"), optionalText(object, "jersey"), optionalText(object, "spot"),
-                optionalText(object, "room"), duties, dutyIds, reply, bench, published, roll, teamTask);
+                optionalText(object, "room"), duties, dutyIds, reply, bench, published, roll, teamTask,
+                optionalText(object, "opponent"));
     }
 
     private static List<Range> ranges(JSONArray list) throws JSONException {

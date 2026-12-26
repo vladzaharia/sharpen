@@ -149,6 +149,7 @@ public class GameDayTest {
         assertEquals(calendar + "bag&trip=" + ID, trip(current, Task.BAG, -80).path());
         assertEquals(calendar + "rink&trip=" + ID, trip(current, Task.RINK, -14).path());
         assertEquals(routes.root + "/sharpening?guild=42&skates=log", trip(current, Task.SKATES, 100).path());
+        assertEquals(calendar + "rink&trip=" + ID, trip(current, Task.RINK, -31).path());
         assertEquals("West", trip(current, Task.MAP, -31).place());
         assertEquals("East", trip(snapshot(plan().put("place", "East")), Task.MAP, -31).place());
         assertEquals("", trip(current, Task.MAP, -30).place());
