@@ -146,7 +146,6 @@ export function Register({
             {form.hollow}
             <p className="field-hint">{form.seen}</p>
           </div>
-          {form.failure}
           <div className="stride-register__foot">
             <RegistrationFoot form={form} label="Register" />
           </div>
@@ -208,7 +207,6 @@ function Identity({
           </div>
         )}
         {form.discordMessages}
-        {form.failure}
       </Form>
     </Task>
   );

@@ -4,7 +4,6 @@ import {
   Button,
   Crest,
   Form,
-  Notice,
   SelectField,
   Switch,
   TextField,
@@ -273,7 +272,7 @@ export function useRegistration(
       : teamOn
         ? "Teammates see your name and number. Sharpeners see your hollow."
         : "Sharpeners see your name, number and hollow.",
-    failure: failure && <Notice tone="error">{failure}</Notice>,
+    failure,
     unsaved:
       name !== saved.name ||
       number !== saved.number ||
@@ -328,18 +327,26 @@ export function RegistrationFoot({
       </Button>
     </>
   ) : (
-    <Button
-      key="save"
-      type="submit"
-      form={FORM}
-      variant="primary"
-      size="big"
-      wide
-      blocked={form.noSignal}
-      disabled={form.working || busy}
-    >
-      {label}
-    </Button>
+    <>
+      {form.failure && (
+        <p className="stride-register__refused" role="alert">
+          <CircleAlert aria-hidden />
+          <span>{form.failure}</span>
+        </p>
+      )}
+      <Button
+        key="save"
+        type="submit"
+        form={FORM}
+        variant="primary"
+        size="big"
+        wide
+        blocked={form.noSignal}
+        disabled={form.working || busy}
+      >
+        {label}
+      </Button>
+    </>
   );
 }
 
@@ -380,7 +387,6 @@ export function RegisterTask({
           {form.hollow}
           <p className="field-hint">{form.seen}</p>
         </div>
-        {form.failure}
       </Form>
     </Task>
   );

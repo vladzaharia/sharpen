@@ -12,9 +12,17 @@ import { clock, dayLabel, plural } from "../../team/format";
 import {
   AddGameForm,
   EditGameForm,
+  refusalOf,
   type ScheduleError,
 } from "../../team/game-form";
-import { Button, ConfirmDialog, Failure, Pending, toast } from "../../ui";
+import {
+  Button,
+  ConfirmDialog,
+  Failure,
+  Notice,
+  Pending,
+  toast,
+} from "../../ui";
 import { useAddGame } from "./add-game";
 import { gameKey, readFailure, retryRead, todayKey } from "./data";
 import { gameTitle } from "./gameday";
@@ -108,6 +116,7 @@ export function AddGameSheet({
 }) {
   const { list, write } = useAddGame({ guild, stay, onSaved, onClose });
   const teams = list.data?.teams ?? [];
+  const refusal = refusalOf(write.error as ScheduleError, true);
   return (
     <Task
       title="Add game"
@@ -115,14 +124,17 @@ export function AddGameSheet({
       onClose={onClose}
       busy={write.isPending}
       footer={
-        <Button
-          type="submit"
-          form="add-game"
-          variant="primary"
-          disabled={write.isPending || !list.data || !!list.error}
-        >
-          Add game
-        </Button>
+        <>
+          {refusal && <Notice tone="error">{refusal}</Notice>}
+          <Button
+            type="submit"
+            form="add-game"
+            variant="primary"
+            disabled={write.isPending || !list.data || !!list.error}
+          >
+            Add game
+          </Button>
+        </>
       }
     >
       {list.data && !list.error ? (

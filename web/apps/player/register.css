@@ -97,6 +97,10 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
+  /* In a page the button keeps its place: the refusal comes under it. */
+  .stride-register__foot > .stride-register__refused {
+    order: 1;
+  }
   .stride-register__refused > svg {
     flex: none;
     inline-size: 20px;

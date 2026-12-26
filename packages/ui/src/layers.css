@@ -187,6 +187,9 @@
     padding: 10px var(--layer-end) 16px var(--layer-start);
     background: var(--surface);
   }
+  .layer-footer > [role="alert"] {
+    flex: 1 0 100%;
+  }
   .layer-footer > .button,
   :where(.layer-body > form) > .actions:last-child > .button {
     flex: 1 1 0;

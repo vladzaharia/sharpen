@@ -13,6 +13,7 @@ import {
   AddGameForm,
   type EditableGame,
   EditGameForm,
+  refusalOf,
   type ScheduleError,
 } from "../../team/game-form";
 import { ENDED, resultProblem } from "../../team/result-form";
@@ -43,6 +44,7 @@ export function AddGame({
       unsaved={touched}
       onClose={onClose}
       className="office-game office-games__form"
+      refusal={refusalOf(write.error as ScheduleError, true)}
       footer={
         <Button
           type="submit"
@@ -147,6 +149,8 @@ export function EditGame({
       unsaved={touched}
       onClose={onClose}
       className="office-game office-games__form"
+      // A closed game says why once, over Save.
+      refusal={closed ? undefined : refusalOf(write.error as ScheduleError)}
       footer={
         <>
           {closed ? (
