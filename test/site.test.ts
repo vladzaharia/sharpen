@@ -45,6 +45,23 @@ describe("the marketing page at /", () => {
     }
   });
 
+  it("opens each guide at the part a link names", async () => {
+    const html = await (await SELF.fetch(`${origin}/`)).text();
+    const parts = new Set(
+      [...html.matchAll(/\shref="(\/docs\/[^"#]*#[^"]+)"/g)].map(
+        ([, link]) => link ?? "",
+      ),
+    );
+    expect(parts).toContain("/docs/player/games#locker-room");
+    const missing: string[] = [];
+    for (const link of parts) {
+      const [path, id] = link.split("#");
+      const guide = await (await SELF.fetch(`${origin}${path}`)).text();
+      if (!guide.includes(` id="${id}"`)) missing.push(link);
+    }
+    expect(missing).toEqual([]);
+  });
+
   it("offers signed-out visitors the install links without loading third-party content", async () => {
     const response = await SELF.fetch(`${origin}/`);
     expect(response.status).toBe(200);
