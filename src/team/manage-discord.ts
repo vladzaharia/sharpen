@@ -284,6 +284,9 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
         : counted(settings.max_lines, "line"),
     );
   const syncRow = [
+    ...(captainSeat(context, game.team_id) && game.status === "scheduled"
+      ? [button(game.team_id, "add", "Add game")]
+      : []),
     ...(syncable(context.core, game.team_id)
       ? [button(game.id, "sync", SYNC_NOW)]
       : []),
@@ -317,7 +320,6 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
                   button(game.id, "edit", "Edit game"),
                   button(game.id, "dress", "Dressed by"),
                   button(game.id, "cancel", "Cancel game"),
-                  button(game.team_id, "add", "Add game"),
                 ],
               },
             ]
