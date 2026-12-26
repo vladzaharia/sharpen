@@ -1075,7 +1075,10 @@ try {
     await form.getByLabel("How many", { exact: true }).fill("3");
     await form.getByText("Priority booking", { exact: true }).click();
     await form.locator('[name="priorityRoleId"]').click();
-    const books = page.getByRole("dialog", { name: "Books first" });
+    // Beside the page on a wide screen it is a region, not a dialog.
+    const books = page
+      .getByRole("dialog", { name: "Books first" })
+      .or(page.getByRole("region", { name: "Books first" }));
     await books
       .getByRole("radio", { name: `@${fixture.roles[0].name}` })
       .check();
