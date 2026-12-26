@@ -28,7 +28,7 @@ import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
 import { Crest, clubCrest } from "../../brand";
-import { profileQuery } from "../../client";
+import { appsQuery, profileQuery } from "../../client";
 import { appWindow } from "../../hosts";
 import { useFill } from "../../offline/fill";
 import { figureOf, inGoal, lineOf } from "../../parts/season/log";
@@ -148,6 +148,13 @@ export function StrideFrame() {
           : undefined,
     [known, teamOn, identity.error, saved.data],
   );
+  // Read by the list of apps: it says who this is while a page loads or has failed.
+  const apps = useQuery({ ...appsQuery(), enabled: false }).data;
+  const listed = header
+    ? undefined
+    : apps?.apps
+        .find((app) => app.id === "player")
+        ?.servers.find((item) => item.guildId === guild)?.identity;
   const current = useSearch({ strict: false });
   // The trip has a page of its own under the address that phones and tests know.
   const phone = usePhone();
@@ -325,7 +332,10 @@ export function StrideFrame() {
       jobs={jobs}
       bar={bar}
       teams={crests}
-      viewer={{ name: header?.name, number }}
+      viewer={{
+        name: header?.name ?? listed?.name,
+        number: number ?? listed?.number,
+      }}
       where={
         named && {
           name: named.name,
@@ -336,7 +346,7 @@ export function StrideFrame() {
         teamOn && me?.gameDay && !appWindow()
           ? [
               {
-                name: APP_NAMES.gameday,
+                name: `Open in ${APP_NAMES.gameday}`,
                 word: APP_NAMES.gameday,
                 sign: <AppMark app="gameday" />,
                 to: link("/apps/gameday"),

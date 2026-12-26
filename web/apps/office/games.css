@@ -85,6 +85,10 @@
     .office-games__when {
       flex-wrap: wrap;
     }
+    /* The switch fills the width of a phone. */
+    .office-games__when > [data-tour] {
+      flex: 1 1 100%;
+    }
     .office-games__when > :not([data-tour]) {
       flex: 1 1 8em;
     }
