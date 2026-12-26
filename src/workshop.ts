@@ -8942,9 +8942,15 @@ export class Workshop extends DurableObject<Env> {
                       press("slots", `sharpen:manage:${config.id}`, {
                         label: "Open the list",
                       }),
-                      press("callsession", `sharpen:close:${config.id}`),
+                      press("callsession", `sharpen:close:${config.id}`, {
+                        look: "plain",
+                      }),
                     ]
-                  : [press("callsession", `sharpen:close:${config.id}`)]
+                  : [
+                      press("callsession", `sharpen:close:${config.id}`, {
+                        look: "plain",
+                      }),
+                    ]
                 : [
                     press(
                       "channel",

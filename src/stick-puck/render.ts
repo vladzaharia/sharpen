@@ -333,13 +333,13 @@ function lines(week: ArenaWeek, live: IceTime[], skating: Skating): string {
     const when = whenOf(time, week.today);
     return time.date === week.today && time.date === live[0]?.date
       ? upper(when)
-      : `${weekday(time.date)} ${dayNumber(time.date)}`;
+      : dayOfDate(time.date, null);
   };
   if (live.length > SINGLE)
     return byDay(live)
       .map(
         ([date, times]) =>
-          `**${weekday(date)} ${dayNumber(date)}** ${times.map(({ clock }) => tied(clock)).join(", ")}`,
+          `**${dayOfDate(date, null)}** ${times.map(({ clock }) => tied(clock)).join(", ")}`,
       )
       .join("\n");
   const even = same(live.map(({ minutes }) => minutes)) !== undefined;

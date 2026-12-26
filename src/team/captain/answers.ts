@@ -306,6 +306,7 @@ export function playerView(
             row([
               press("removeit", gid(game.id, `player-remove:${personId}`), {
                 label: PLAYER_REMOVE,
+                look: "plain",
               }),
             ]),
           ]

@@ -5,7 +5,7 @@ import {
   ICE_JERSEY,
   SCHEDULE_NOT_AVAILABLE,
 } from "../copy";
-import { today as clubToday, dateLabel } from "../core/game-clock";
+import { today as clubToday, dateLabel, dayOfDate } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { publicRinkPath } from "../core/rink-guides";
@@ -54,7 +54,6 @@ import { localDate, mondayOf } from "./time";
 import {
   called,
   club,
-  dayNumber,
   few,
   type IceTime,
   kindName,
@@ -65,7 +64,6 @@ import {
   spotsOf,
   timesOf,
   upper,
-  weekday,
   whenAt,
   whenOf,
 } from "./times";
@@ -392,7 +390,7 @@ function picker(
                   return {
                     label: cut(
                       [
-                        `${weekday(time.date)} ${dayNumber(time.date)}`,
+                        dayOfDate(time.date, null),
                         time.clock,
                         sheets && time.session.surface,
                         time.name,

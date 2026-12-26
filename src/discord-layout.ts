@@ -375,7 +375,7 @@ const navigation =
   /^(?:View |Browse |Manage |My |History$|Previous$|Next$|Go back$|Back$|Common$|Other |Overview$|By |Access$|Ranks$|Booking$|Announcements$|Ring defaults$|Teams$|Statistics$|Hollow requests$)/i;
 const paging = /^(?:Previous|Next)$/;
 const destructive =
-  /^(?:Cancel session|Cancel reservation|Cancel Walk-in|Confirm cancellation|Confirm new ring)$/i;
+  /^(?:Cancel reservation|Cancel Walk-in|Confirm cancellation|Confirm new ring)$/i;
 
 export function messageRows(rows: MessageRows): MessageRows {
   const keep = KEEP_ORDER.has(rows);

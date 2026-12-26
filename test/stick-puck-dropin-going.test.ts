@@ -239,7 +239,7 @@ describe("I'm going for drop-ins", () => {
     const option = selects(again)[0]?.options?.find(
       (o) => o.value === sessionKey(planned),
     );
-    expect(option?.label).toBe("Thu 17, 6:00 AM, Rink 2, Novice");
+    expect(option?.label).toBe("Thu Dec 17, 6:00 AM, Rink 2, Novice");
     expect(option?.description?.replaceAll("\u00a0", " ")).toBe(
       "12 skater and 1 goalie spot",
     );

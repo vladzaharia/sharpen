@@ -268,7 +268,7 @@ function findPanel(
             open.length === 1 ? "Stop asking" : `Stop asking: ${ask.word}`,
           ),
         ),
-      button(gameId(game.id, "sub-list"), SUBS),
+      button(gameId(game.id, "sub-list"), "Sub list"),
     ],
   });
   return partView(context, game, "subs", {
@@ -308,7 +308,7 @@ const subsRow = (id: string) => ({
   components: [
     button(gameId(id, "find-sub"), "Find sub"),
     button(gameId(id, "find-goalie"), "Find goalie"),
-    button(gameId(id, "sub-list"), SUBS),
+    button(gameId(id, "sub-list"), "Sub list"),
   ],
 });
 

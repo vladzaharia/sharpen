@@ -79,8 +79,8 @@ describe("asking to join from Discord", () => {
     // The second answer is the only new thing: the Captains are rung once.
     expect(made.out.length).toBe(rings + 1);
     await made.command("next", [], "Reed");
-    expect(last(made)).toContain("Take back");
-    await made.press("Take back", "Reed");
+    expect(last(made)).toContain("Take it back");
+    await made.press("Take it back", "Reed");
     expect(last(made)).toContain("Your request is taken back");
     expect((await requests(made)).map((row) => row.state)).toEqual([
       "taken-back",

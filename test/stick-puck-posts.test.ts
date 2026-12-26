@@ -338,15 +338,17 @@ describe("weekly posts", () => {
     const half = sent("POST").filter((c) => text(c).includes("Listed through"));
     expect(half.map(named)).toEqual(["kraken"]);
     expect(text(half[0])).toContain("Listed through Wed Dec 16");
-    expect(text(half[0])).toContain("Wed 16");
-    expect(text(half[0])).not.toMatch(/(Thu 17|Fri 18|Sat 19|Sun 20)/);
+    expect(text(half[0])).toContain("Wed Dec 16");
+    expect(text(half[0])).not.toMatch(
+      /(Thu Dec 17|Fri Dec 18|Sat Dec 19|Sun Dec 20)/,
+    );
     calls.length = 0;
     feed.weeks.set(WEEK, listed("2026-12-20"));
     now("2026-12-14T03:00:00Z");
     await pass();
     expect(sent("POST")).toHaveLength(0);
     expect(sent("PATCH").map(named)).toEqual(["kraken"]);
-    expect(text(sent("PATCH")[0])).toContain("Sun 20");
+    expect(text(sent("PATCH")[0])).toContain("Sun Dec 20");
     expect(text(sent("PATCH")[0])).not.toContain("Listed through");
   });
 
@@ -556,8 +558,8 @@ describe("weekly posts", () => {
     vi.setSystemTime(first.startsAt * 1000 + MINUTE_MS);
     await pass();
     const edit = sent("PATCH").find((c) => named(c) === "kraken");
-    expect(before).toContain("**Mon 14** 5:00 AM");
-    expect(text(edit)).not.toContain("**Mon 14** 5:00 AM");
+    expect(before).toContain("**Mon Dec 14** 5:00 AM");
+    expect(text(edit)).not.toContain("**Mon Dec 14** 5:00 AM");
     calls.length = 0;
     await pass();
     expect(calls).toHaveLength(0);
@@ -584,12 +586,12 @@ describe("weekly posts", () => {
     const first = sent("POST")
       .filter((c) => named(c) === "kraken")
       .at(-1);
-    expect(text(first)).toContain("**Mon 14**");
+    expect(text(first)).toContain("**Mon Dec 14**");
     calls.length = 0;
     now("2026-12-16T08:00:01Z");
     await pass();
     const edited = sent("PATCH").find((c) => named(c) === "kraken");
-    expect(text(edited)).not.toContain("**Mon 14**");
+    expect(text(edited)).not.toContain("**Mon Dec 14**");
     expect(text(edited)).toContain("**Today** 5:00 AM");
     // With no next week listed, the post says so for a week, then goes.
     calls.length = 0;
@@ -1610,7 +1612,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("PATCH")[0]?.url).toContain(target);
     // The added time is listed; its audience stands in the picker.
-    expect(text(sent("PATCH")[0])).toContain("**Mon 14** 5:00 AM, 6:00 AM");
+    expect(text(sent("PATCH")[0])).toContain("**Mon Dec 14** 5:00 AM, 6:00 AM");
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);
     await runInDurableObject(workshop(), (_instance, state) =>
@@ -1671,7 +1673,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     expect(sent("PATCH")[0]?.url).toContain(target);
     // Only the chosen name's time is added; the other one, at 7:15, is not.
     expect(text(sent("PATCH")[0])).toContain(
-      "**Mon 14** 5:00 AM, 6:00 AM, 7:00 AM, 9:00 AM",
+      "**Mon Dec 14** 5:00 AM, 6:00 AM, 7:00 AM, 9:00 AM",
     );
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);

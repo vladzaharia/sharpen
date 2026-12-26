@@ -747,7 +747,7 @@ function onTeam(context: TeamContext, game: CardGame, now: number) {
     return {
       error: refuse(
         says("cancelled", {
-          day: dayDate(game.starts_at, game.time_zone),
+          day: dayLabel(game.starts_at, nowSeconds(), game.time_zone),
           postponed: game.status === "postponed",
         }),
         [

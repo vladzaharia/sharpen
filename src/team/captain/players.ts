@@ -155,6 +155,7 @@ function oneView(
           ? [
               press("removeit", gid(gameId, `player-remove:${personId}`), {
                 label: words.takeOff,
+                look: "plain",
               }),
               everyone(teamId, gameId),
             ]
