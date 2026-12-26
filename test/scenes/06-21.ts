@@ -1,7 +1,8 @@
 import { joinMessage } from "../../src/team/join-post";
 import { answerJoin } from "../../src/team/join-requests";
 import { type Bench, clock, stored } from "./bench";
-import { CHANNELS, club, PEOPLE } from "./club";
+import { CHANNELS, club, game, PEOPLE } from "./club";
+import { noTeam } from "./no-team";
 import type { Scene } from "./scene";
 
 /** Reed has asked to join, a moment ago. */
@@ -58,6 +59,40 @@ export default [
         ),
       );
       return shown(bench);
+    }),
+  },
+  {
+    page: "06",
+    title: "Reed presses In. Nobody knows him yet",
+    ...stored(club("2026-12-16T12:10", game(), noTeam), async (bench) => {
+      await bench.pressDirect("tm:game:northshore:in", "Reed");
+    }),
+  },
+  {
+    page: "06",
+    title: "Until they answer",
+    ...stored(club("2026-12-16T12:14", game(), noTeam), async (bench) => {
+      await bench.pressDirect("tm:join:-:ask", "Reed");
+    }),
+  },
+  {
+    page: "06",
+    title: "Hollander says yes",
+    ...stored(club("2026-12-16T12:14", game(), noTeam), async (bench) => {
+      await bench.pressDirect("tm:join:-:ask", "Reed");
+      await bench.alarm();
+      const id = await bench.inServer(
+        (_, sql) =>
+          sql.exec<{ id: string }>("SELECT id FROM join_requests").one().id,
+      );
+      bench.at("2026-12-16T12:31");
+      await bench.pressDirect(`tm:join:${id}:accept`, "Hollander");
+      await bench.alarm(3);
+      return bench.out.findLast(
+        (one) =>
+          one.reader === "Reed" &&
+          JSON.stringify(one.message).includes("welcome"),
+      );
     }),
   },
 ] satisfies Scene[];

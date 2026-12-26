@@ -4,6 +4,7 @@ import type { Env } from "../src/env";
 import { workshop } from "./helpers";
 import { Bench, clock } from "./scenes/bench";
 import { club, game, PEOPLE, TEAM } from "./scenes/club";
+import { noTeam } from "./scenes/no-team";
 
 let bench: Bench | undefined;
 afterEach(() => {
@@ -16,21 +17,8 @@ afterEach(() => {
 async function teamless() {
   const made = new Bench();
   bench = made;
-  const held = PEOPLE.Reed.roles;
-  PEOPLE.Reed.roles = [];
-  made.undo.push(() => {
-    PEOPLE.Reed.roles = held;
-  });
   await made.hold();
-  await club("2026-12-10T09:00", game())(made);
-  await made.inServer((_, sql) => {
-    sql.exec(
-      "INSERT OR IGNORE INTO members (id, name) VALUES (?, 'Reed')",
-      PEOPLE.Reed.id,
-    );
-    sql.exec("DELETE FROM team_players WHERE person_id = 'Reed'");
-    sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = 'Reed'");
-  });
+  await club("2026-12-10T09:00", game(), noTeam)(made);
   await made.alarm();
   return made;
 }

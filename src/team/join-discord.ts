@@ -168,7 +168,10 @@ function answerMessage(
       word: "Welcome",
     }),
     say,
-    facts: whenAndWear(game),
+    facts: [
+      game.kind !== "practice" && `vs ${name(game.opponent)}`,
+      ...whenAndWear(game),
+    ],
     buttons: [
       press("in", dmId(guildId, game.id, "in")),
       press("maybe", dmId(guildId, game.id, "maybe")),
