@@ -6,6 +6,7 @@ import hashlib
 from dataclasses import dataclass, field
 from statistics import median
 
+from . import strip
 from .continuity import Hint, conflicts, independent, sustained
 from .media import Record, Source
 from .tracking import Sample
@@ -25,6 +26,7 @@ class Proposal:
     token: str
     refused: set[int] = field(default_factory=set)
     hints: dict[int, Hint] = field(default_factory=dict)
+    strip: strip.Strip | None = None
 
     def lane(self, key: int) -> int:
         if not self.source.review_sweaters:
@@ -245,4 +247,34 @@ def propose(src: Source, samples: list[Sample], end_pts: int) -> Proposal | None
     digest = hashlib.sha256(signature).hexdigest()[:16]
     token = f"{src.angle}-{src.index + 1}-{anchor.ms}-{digest}"
     keys = sorted(active, key=lambda k: (k != key, -active[k], k))[:16]
-    return Proposal(src, end_pts, anchor, frames, keys, quality, signature, token, refused)
+    return Proposal(
+        src,
+        end_pts,
+        anchor,
+        frames,
+        keys,
+        quality,
+        signature,
+        token,
+        refused,
+        strip=_strip(src, samples, anchor, frames[0].pts, end_pts),
+    )
+
+
+def _strip(
+    src: Source, samples: list[Sample], anchor: Sample, start_pts: int, end_pts: int
+) -> strip.Strip | None:
+    if not (src.panorama and src.window):
+        return None
+    try:
+        return strip.plan(
+            [(s.pts, s.ms, s.goalies) for s in samples],
+            src.window.pts,
+            float(src.time_base) * 1_000_000,
+            src.panorama.size,
+            anchor.pts,
+            start_pts,
+            end_pts,
+        )
+    except Exception:  # noqa: BLE001 - an extra picture never ends the film job
+        return None

@@ -5,8 +5,8 @@
       "id": "keep-spacing",
       "name": "Stay out of the crowd",
       "order": {
-        "forward": 1,
-        "defense": 3
+        "forward": 2,
+        "defense": 12
       },
       "group": "Getting out",
       "seen": "positions",
@@ -54,8 +54,8 @@
       "id": "short-shifts",
       "name": "Change before you are tired",
       "order": {
-        "forward": 2,
-        "defense": 4
+        "forward": 1,
+        "defense": 2
       },
       "group": "Changing",
       "seen": "positions",
@@ -89,8 +89,8 @@
       "id": "back-inside",
       "name": "Get back through the middle",
       "order": {
-        "forward": 3,
-        "defense": 6
+        "forward": 4,
+        "defense": 11
       },
       "group": "Defending",
       "seen": "positions",
@@ -131,8 +131,8 @@
       "id": "short-outlet",
       "name": "Give a short pass option",
       "order": {
-        "forward": 4,
-        "defense": 9
+        "forward": 6,
+        "defense": 14
       },
       "group": "Getting out",
       "seen": "stand-in",
@@ -181,7 +181,7 @@
       "name": "Change with cover",
       "order": {
         "forward": 5,
-        "defense": 5
+        "defense": 6
       },
       "group": "Changing",
       "seen": "positions",
@@ -215,8 +215,8 @@
       "id": "quick-turn-up",
       "name": "Turn up ice at once",
       "order": {
-        "forward": 6,
-        "defense": 10
+        "forward": 9,
+        "defense": 17
       },
       "group": "Changing",
       "seen": "positions",
@@ -258,8 +258,8 @@
       "id": "hold-a-gap",
       "name": "Hold a gap at the blue line",
       "order": {
-        "forward": 7,
-        "defense": 1
+        "forward": 23,
+        "defense": 10
       },
       "group": "Defending",
       "seen": "stand-in",
@@ -308,8 +308,8 @@
       "id": "inside-lane",
       "name": "Steer them wide",
       "order": {
-        "forward": 8,
-        "defense": 2
+        "forward": 20,
+        "defense": 1
       },
       "group": "Defending",
       "seen": "stand-in",
@@ -350,7 +350,7 @@
       "id": "far-side-check",
       "name": "Find the far-side attacker",
       "order": {
-        "forward": 9,
+        "forward": 17,
         "defense": 7
       },
       "group": "Defending",
@@ -385,7 +385,7 @@
       "id": "high-forward",
       "name": "Third forward stays high",
       "order": {
-        "forward": 10
+        "forward": 15
       },
       "group": "Defending",
       "seen": "stand-in",
@@ -426,8 +426,8 @@
       "id": "join-the-rush",
       "name": "Fill a lane late",
       "order": {
-        "forward": 11,
-        "defense": 11
+        "forward": 19,
+        "defense": 21
       },
       "group": "Entering",
       "seen": "positions",
@@ -475,8 +475,8 @@
       "id": "tight-gap",
       "name": "Hold it at the red line",
       "order": {
-        "forward": 12,
-        "defense": 8
+        "forward": 24,
+        "defense": 20
       },
       "group": "Defending",
       "seen": "stand-in",
@@ -518,7 +518,7 @@
       "name": "Make a clean first pass",
       "order": {
         "forward": 13,
-        "defense": 12
+        "defense": 9
       },
       "group": "Getting out",
       "seen": "puck",
@@ -560,8 +560,8 @@
       "id": "carried-entry",
       "name": "Carry it over the line",
       "order": {
-        "forward": 14,
-        "defense": 14
+        "forward": 18,
+        "defense": 22
       },
       "group": "Entering",
       "seen": "puck",
@@ -603,7 +603,7 @@
       "id": "first-touch",
       "name": "Settle it on the first touch",
       "order": {
-        "forward": 15,
+        "forward": 11,
         "defense": 13
       },
       "group": "Puck skills",
@@ -645,8 +645,8 @@
       "id": "shot-on-net",
       "name": "Get your shot on net",
       "order": {
-        "forward": 16,
-        "defense": 15
+        "forward": 14,
+        "defense": 19
       },
       "group": "Scoring",
       "seen": "puck",
@@ -680,8 +680,8 @@
       "id": "stop-both-ways",
       "name": "Stop on both sides",
       "order": {
-        "forward": 17,
-        "defense": 17
+        "forward": 3,
+        "defense": 4
       },
       "group": "Skating",
       "seen": "never",
@@ -722,8 +722,8 @@
       "id": "edges-and-turns",
       "name": "Edges and turns",
       "order": {
-        "forward": 18,
-        "defense": 18
+        "forward": 10,
+        "defense": 15
       },
       "group": "Skating",
       "seen": "never",
@@ -772,8 +772,8 @@
       "id": "eyes-up-handling",
       "name": "Handle it with your eyes up",
       "order": {
-        "forward": 19,
-        "defense": 19
+        "forward": 12,
+        "defense": 18
       },
       "group": "Puck skills",
       "seen": "never",
@@ -822,8 +822,8 @@
       "id": "pass-and-catch",
       "name": "Pass and catch",
       "order": {
-        "forward": 20,
-        "defense": 20
+        "forward": 7,
+        "defense": 8
       },
       "group": "Puck skills",
       "seen": "never",
@@ -872,8 +872,8 @@
       "id": "scan-first",
       "name": "Look before you get the puck",
       "order": {
-        "forward": 21,
-        "defense": 21
+        "forward": 8,
+        "defense": 3
       },
       "group": "Puck skills",
       "seen": "never",
@@ -915,7 +915,7 @@
       "name": "Pivot front to back",
       "order": {
         "forward": 22,
-        "defense": 16
+        "defense": 5
       },
       "group": "Skating",
       "seen": "never",
@@ -956,8 +956,8 @@
       "id": "shoot-in-stride",
       "name": "Shoot in stride",
       "order": {
-        "forward": 23,
-        "defense": 22
+        "forward": 21,
+        "defense": 23
       },
       "group": "Scoring",
       "seen": "never",
@@ -999,8 +999,8 @@
       "id": "protect-the-puck",
       "name": "Protect the puck",
       "order": {
-        "forward": 24,
-        "defense": 23
+        "forward": 16,
+        "defense": 16
       },
       "group": "Puck skills",
       "seen": "never",
@@ -1082,7 +1082,7 @@
       "id": "g-shuffle",
       "name": "Small shuffles",
       "order": {
-        "goalie": 2
+        "goalie": 3
       },
       "group": "Stance",
       "seen": "never",
@@ -1123,7 +1123,7 @@
       "id": "g-push",
       "name": "T-push footwork",
       "order": {
-        "goalie": 3
+        "goalie": 4
       },
       "group": "Stance",
       "seen": "never",
@@ -1157,7 +1157,7 @@
       "id": "g-depth",
       "name": "Changing depth",
       "order": {
-        "goalie": 4
+        "goalie": 6
       },
       "group": "Angles",
       "seen": "never",
@@ -1198,7 +1198,7 @@
       "id": "g-compass",
       "name": "Finding center",
       "order": {
-        "goalie": 5
+        "goalie": 2
       },
       "group": "Angles",
       "seen": "never",
@@ -1239,7 +1239,7 @@
       "id": "posts",
       "name": "Post play",
       "order": {
-        "goalie": 6
+        "goalie": 10
       },
       "group": "Posts",
       "seen": "never",
@@ -1287,7 +1287,7 @@
       "id": "g-cover",
       "name": "Recognizing a loose puck",
       "order": {
-        "goalie": 7
+        "goalie": 5
       },
       "group": "Rebounds",
       "seen": "never",
@@ -1328,7 +1328,7 @@
       "id": "g-reverse",
       "name": "Reversals and fakes",
       "order": {
-        "goalie": 8
+        "goalie": 13
       },
       "group": "Angles",
       "seen": "never",
@@ -1369,7 +1369,7 @@
       "id": "g-short-side",
       "name": "Short-side seal",
       "order": {
-        "goalie": 9
+        "goalie": 7
       },
       "group": "Posts",
       "seen": "never",
@@ -1410,7 +1410,7 @@
       "id": "g-sightline",
       "name": "Finding a sightline",
       "order": {
-        "goalie": 10
+        "goalie": 11
       },
       "group": "Angles",
       "seen": "never",
@@ -1451,7 +1451,7 @@
       "id": "g-patience",
       "name": "Waiting out a fake",
       "order": {
-        "goalie": 11
+        "goalie": 8
       },
       "group": "Angles",
       "seen": "never",
@@ -1492,7 +1492,7 @@
       "id": "g-recover-both",
       "name": "Recovering to either side",
       "order": {
-        "goalie": 12
+        "goalie": 9
       },
       "group": "Rebounds",
       "seen": "never",
@@ -1533,7 +1533,7 @@
       "id": "g-give",
       "name": "Reading a return pass",
       "order": {
-        "goalie": 13
+        "goalie": 12
       },
       "group": "Angles",
       "seen": "never",
