@@ -44,7 +44,7 @@ import {
 import { namesIn, nowSeconds, show } from "./part";
 
 export const handoverPrefix = "handover:";
-type Notice = "to" | "no" | "home";
+type Notice = "to" | "no" | "still" | "home";
 const OTHER = "other";
 /** Days in a list, before "Another day". */
 const LISTED = 24;
@@ -175,6 +175,23 @@ function noMessage(
   });
 }
 
+const takeBack = (core: Core, row: Handover) =>
+  press("undo", at(core, row.id, "handover-back"), { label: "Take it back" });
+
+/** To the one who handed over: the no was taken back. */
+function stillMessage(
+  core: Core,
+  row: Handover,
+  now: number,
+): Message | undefined {
+  const team = teamOf(core, row.team_id);
+  if (!team || row.ended !== null || row.ends_at <= now) return;
+  return sentence({
+    say: `${team.name}: ${nameIn(core, row.team_id, row.to_person)} has the team ${span(row)}`,
+    buttons: [[takeBack(core, row)]],
+  });
+}
+
 /** To the one who handed over, on the last day. */
 function homeMessage(
   core: Core,
@@ -215,7 +232,12 @@ function homeMessage(
   });
 }
 
-const RENDER = { to: toMessage, no: noMessage, home: homeMessage } as const;
+const RENDER = {
+  to: toMessage,
+  no: noMessage,
+  still: stillMessage,
+  home: homeMessage,
+} as const;
 
 /* ---- notices */
 
@@ -275,9 +297,11 @@ export function handoverSent(
   sent?: { channelId: string; messageId: string },
 ) {
   const { row, kind } = noticeOf(core, id);
-  if (!sent || !row || kind !== "to") return;
+  if (!sent || !row || (kind !== "to" && kind !== "no")) return;
   core.storage.sql.exec(
-    "UPDATE captain_handovers SET channel_id = ?, message_id = ? WHERE id = ?",
+    kind === "to"
+      ? "UPDATE captain_handovers SET channel_id = ?, message_id = ? WHERE id = ?"
+      : "UPDATE captain_handovers SET no_channel_id = ?, no_message_id = ? WHERE id = ?",
     sent.channelId,
     sent.messageId,
     row.id,
@@ -287,9 +311,14 @@ export function handoverSent(
 export function handoverEdit(core: Core, id: string) {
   if (!id.startsWith(handoverPrefix)) return undefined;
   const { row, kind } = noticeOf(core, id);
-  return kind === "to" && row?.channel_id && row.message_id
-    ? { channelId: row.channel_id, messageId: row.message_id }
-    : undefined;
+  // The news that a no was taken back goes where the no was read.
+  const [channelId, messageId] =
+    kind === "to"
+      ? [row?.channel_id, row?.message_id]
+      : kind === "still"
+        ? [row?.no_channel_id, row?.no_message_id]
+        : [];
+  return channelId && messageId ? { channelId, messageId } : undefined;
 }
 
 /* ---- the end */
@@ -329,7 +358,8 @@ export function forgetHandoversOf(core: Core, personId: string) {
     const team = teamOf(core, row.team_id);
     if (!seat || !team) continue;
     enqueueNotice(core.storage, {
-      id: `${handoverPrefix}${row.id}:first`,
+      // Its own prefix: the row is gone, and a `handover:` notice is read from its row.
+      id: `handover-first:${row.id}`,
       userId: seat.discordId,
       ring: "captain.week",
       startsAt: null,
@@ -428,13 +458,7 @@ const whileAway = (context: TeamContext, row: Handover) =>
       sentence({
         say: `${nameIn(context.core, row.team_id, row.to_person)} has the team ${span(row)}`,
         note: "Your own games still ring",
-        buttons: [
-          [
-            press("undo", at(context.core, row.id, "handover-back"), {
-              label: "Take it back",
-            }),
-          ],
-        ],
+        buttons: [[takeBack(context.core, row)]],
       }),
     ].flatMap((one) => one.components ?? []),
     ways: under(context, "everything"),
@@ -526,6 +550,8 @@ function save(context: TeamContext, teamId: string, me: string) {
   const delivered = open_?.to_person === to.personId && !!open_.message_id;
   const ring =
     (!delivered || open_?.rang_what !== key) && rangToday < RINGS_A_DAY;
+  // Nobody would be told, so nothing is handed over.
+  if (!ring && !delivered) return said(context, "Try again tomorrow");
   const id = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
   saveHandover(sql, {
     id,
@@ -580,8 +606,10 @@ export const HANDOVER_HANDLERS: Partial<Record<string, TeamHandler>> = {
       const row = own(context, "to_person");
       if (!row) return said(context, GONE);
       const now = nowSeconds();
-      if (isOpen(row, now) && endHandover(sql, row.id, "no", now))
+      if (isOpen(row, now) && endHandover(sql, row.id, "no", now)) {
+        sql.exec("DELETE FROM notices WHERE id = ?", noticeId(row, "still"));
         send(context.core, findHandover(sql, row.id) as Handover, "no");
+      }
       const after = findHandover(sql, row.id) as Handover;
       const message = toMessage(context.core, after, now);
       return message ? { type: 7, data: message } : said(context, GONE);
@@ -601,7 +629,15 @@ export const HANDOVER_HANDLERS: Partial<Record<string, TeamHandler>> = {
         "UPDATE captain_handovers SET ended_at = NULL, ended = NULL WHERE id = ?",
         row.id,
       );
-      sql.exec("DELETE FROM notices WHERE id = ?", noticeId(row, "no"));
+      // A no that was not yet read is simply dropped; one that was is put right.
+      const unread = sql
+        .exec(
+          "DELETE FROM notices WHERE id = ? RETURNING id",
+          noticeId(row, "no"),
+        )
+        .toArray().length;
+      if (!unread)
+        send(context.core, findHandover(sql, row.id) as Handover, "still");
       const message = toMessage(
         context.core,
         findHandover(sql, row.id) as Handover,

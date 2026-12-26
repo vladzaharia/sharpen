@@ -512,6 +512,7 @@ export function detectDiscipline(core: Core, now: number) {
         kind: "suspension",
         teamId,
         key: `susp:${row.id}`,
+        about: [personId],
         title: suspTeamLead(
           teamName(sql, teamId),
           suspIs(
@@ -576,6 +577,7 @@ export function detectDiscipline(core: Core, now: number) {
             kind: "appeal-due",
             teamId,
             key: `appeal:${row.id}`,
+            about: [personId],
             title: suspTeamLead(
               teamName(sql, teamId),
               suspAppealDue(who(sql, personId), calendarDay(appeal.deadline)),
@@ -635,6 +637,7 @@ export function detectDiscipline(core: Core, now: number) {
       teamId: event.team_id,
       gameId: event.game_id,
       key: `warn:${event.id}`,
+      about: [event.person_id],
       title: suspTeamLead(
         teamName(sql, event.team_id),
         suspMayMiss(who(sql, event.person_id), next && weekday(next, zone)),
@@ -689,6 +692,8 @@ export function detectDiscipline(core: Core, now: number) {
       teamId: pen.team_id,
       gameId: pen.game_id,
       key: `pen:${pen.id}`,
+      // A name the league gave that matches nobody could be anybody's.
+      ...(pen.person_id === null ? {} : { about: [pen.person_id] }),
       title: suspTeamLead(
         teamName(sql, pen.team_id),
         pen.person_id === null

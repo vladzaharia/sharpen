@@ -1,8 +1,9 @@
 /** Handing over: who hears, who may, and every way it ends. */
 
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import { forgetHandoversOf } from "../src/team/captain/handover";
 import {
   forgetOldHandovers,
   forgetPersonHandovers,
@@ -21,6 +22,46 @@ const seeded = async () => {
   await club("2026-12-21T18:20", fogHawks)(bench);
   return bench;
 };
+
+/** Handed over, with the Captains' alerts going as direct messages. */
+const handedOver = async (when: string) => {
+  const b = await seeded();
+  await b.inServer((core, sql) => {
+    // As with real people, an id is no part of a name.
+    sql.exec("UPDATE people SET name = 'Zed Kappa' WHERE id = 'Dolo'");
+    sql.exec("UPDATE people SET name = 'Bo Lind' WHERE id = 'Mendoza'");
+    core.storage.kv.put(`ca-thread-state:${TEAM}`, {
+      note: "permission",
+      at: Math.floor(Date.now() / 1000) + 90 * 86_400,
+    });
+  });
+  await hand(b);
+  await b.alarm(4);
+  b.at(when);
+  return b;
+};
+const suspend = (b: Bench, person: Person) =>
+  b.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, note, entered_by, created_at) VALUES ('x1', ?, ?, 'entered', 'active', '2026-12-01', 2, '', 'Moreau', 0)",
+      person,
+      TEAM,
+    );
+  });
+/** Which of the two read this after `from`. */
+const readers = (b: Bench, from: number, what: string) =>
+  (["Hollander", "Dolo"] as const).filter((who) =>
+    b.out
+      .slice(from)
+      .some(
+        (x) => x.reader === who && JSON.stringify(x.message).includes(what),
+      ),
+  );
+const waiting = (b: Bench) =>
+  b.inServer(
+    (_, sql) =>
+      sql.exec("SELECT id FROM notices WHERE id LIKE 'ca%:%'").toArray().length,
+  );
 
 /** Which of the two a team message goes to. */
 const hears = (b: Bench, when: string, about: Person[] = []) =>
@@ -182,15 +223,109 @@ describe("handing over", () => {
     runInDurableObject(
       namespace().getByName(`${guildId}-steps`),
       (_, { storage }) => {
-        expect(TEAM_SCHEMA_MIGRATIONS.at(-1)?.name).toBe(
-          "team-0098-captain-handover",
+        const step = TEAM_SCHEMA_MIGRATIONS.findIndex(
+          (one) => one.name === "team-0098-captain-handover",
         );
+        expect(step).toBeGreaterThan(0);
         runMigrations(storage, CORE_MIGRATIONS, "core");
-        runMigrations(storage, TEAM_SCHEMA_MIGRATIONS.slice(0, -1), "team");
+        runMigrations(storage, TEAM_SCHEMA_MIGRATIONS.slice(0, step), "team");
         runMigrations(storage, TEAM_SCHEMA_MIGRATIONS, "team");
         expect(
           storage.sql.exec("SELECT COUNT(*) AS n FROM captain_handovers").one(),
         ).toEqual({ n: 0 });
       },
     ));
+});
+
+describe("who hears while the team is handed over", () => {
+  // The renamed people read as title case to the message rules.
+  beforeEach(({ task }) => {
+    Object.assign(task.meta, { typedNames: true });
+  });
+
+  it("tells the Captain of the other one's own suspension", async () => {
+    const b = await handedOver("2026-12-22T12:00");
+    const from = b.out.length;
+    await suspend(b, "Dolo");
+    await b.alarm(4);
+    expect(readers(b, from, "Zed Kappa is suspended")).toContain("Hollander");
+  });
+
+  it.each([
+    ["at once", "2026-12-22T12:00", "2026-12-22T12:05"],
+    ["in the morning", "2026-12-22T23:30", "2026-12-23T12:00"],
+  ])(
+    "tells only the other one of anyone else's, %s",
+    async (_, raised, sent) => {
+      const b = await handedOver(raised);
+      const from = b.out.length;
+      await suspend(b, "Mendoza");
+      await b.alarm(4);
+      b.at(sent);
+      await b.alarm(4);
+      expect(readers(b, from, "Bo Lind is suspended")).toEqual(["Dolo"]);
+      expect(await waiting(b)).toBe(0);
+    },
+  );
+
+  it.each([
+    [
+      "lost the seat",
+      "UPDATE profiles SET roles = '[]' WHERE person_id = 'Dolo'",
+    ],
+    [
+      "closed direct messages",
+      `INSERT INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES ('${PEOPLE.Dolo.id}', NULL, 1, 1) ON CONFLICT(user_id) DO UPDATE SET blocked_at = 1`,
+    ],
+  ])(
+    "tells the Captain in the morning when the other one has %s",
+    async (_, gone) => {
+      const b = await handedOver("2026-12-22T23:30");
+      const from = b.out.length;
+      await suspend(b, "Mendoza");
+      await b.alarm(2);
+      await b.inServer((_, sql) => {
+        sql.exec(gone);
+      });
+      b.at("2026-12-23T12:00");
+      await b.alarm(4);
+      expect(readers(b, from, "Bo Lind is suspended")).toEqual(["Hollander"]);
+    },
+  );
+
+  it("tells the Captain that a no was taken back", async () => {
+    const b = await handedOver("2026-12-22T12:00");
+    const [row] = await rows(b);
+    await b.pressDirect(hid(row?.id ?? "", "handover-cant"), "Dolo");
+    await b.alarm(4);
+    const from = b.out.length;
+    await b.pressDirect(hid(row?.id ?? "", "handover-undo"), "Dolo");
+    await b.alarm(4);
+    expect(readers(b, from, "has the team from")).toContain("Hollander");
+  });
+
+  it("saves nothing when nobody would be told", async () => {
+    const b = await handedOver("2026-12-21T19:00");
+    const [row] = await rows(b);
+    await b.pressDirect(hid(row?.id ?? "", "handover-back"), "Hollander");
+    await b.inServer((_, sql) => {
+      sql.exec(
+        "UPDATE captain_handovers SET rang = 3, rang_day = '2026-12-21', message_id = NULL",
+      );
+    });
+    const before = await rows(b);
+    await hand(b, { ...DAYS, back: "2026-12-30" });
+    expect(last(b, "Hollander")).toContain("Try again tomorrow");
+    expect(await rows(b)).toEqual(before);
+  });
+
+  it("tells the Captain that they hear first again when the other one is forgotten", async () => {
+    const b = await handedOver("2026-12-22T12:00");
+    const from = b.out.length;
+    await b.inServer((core) => {
+      forgetHandoversOf(core, "Dolo");
+    });
+    await b.alarm(4);
+    expect(readers(b, from, "hear first again")).toEqual(["Hollander"]);
+  });
 });

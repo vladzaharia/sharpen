@@ -27,6 +27,9 @@ export type Handover = {
   back_told: number;
   channel_id: string | null;
   message_id: string | null;
+  /** Where the other one's no was read, to put it right there. */
+  no_channel_id: string | null;
+  no_message_id: string | null;
 };
 
 export const HANDOVER_DAYS = 60;
@@ -42,6 +45,7 @@ export function handoverSchema(sql: Sql) {
       made_at INTEGER NOT NULL, ended_at INTEGER, ended TEXT,
       rang_what TEXT NOT NULL DEFAULT '', rang_day TEXT NOT NULL DEFAULT '', rang INTEGER NOT NULL DEFAULT 0,
       back_told INTEGER NOT NULL DEFAULT 0, channel_id TEXT, message_id TEXT,
+      no_channel_id TEXT, no_message_id TEXT,
       PRIMARY KEY (team_id, from_person)
     )
   `);

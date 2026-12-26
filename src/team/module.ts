@@ -4,6 +4,7 @@ import type { Core, Module } from "../core/module";
 import {
   ALERT_POSTS,
   alertNoticeReady,
+  alertNoticeSent,
   alertWakes,
   dispatchAlerts,
 } from "./alerts";
@@ -295,7 +296,7 @@ export const teamModule: Module = {
           ? finalReady(core, noticeId)
           : noticeId.startsWith("clip:")
             ? clipNoticeReady(core.storage.sql, noticeId)
-            : noticeId.startsWith("ca:")
+            : noticeId.startsWith("ca:") || noticeId.startsWith("ca-kept:")
               ? alertNoticeReady(core, noticeId)
               : noticeId.startsWith("sub:")
                 ? subNoticeReady(core, noticeId)
@@ -317,11 +318,13 @@ export const teamModule: Module = {
         ? captainDaySent(core, noticeId, sent)
         : noticeId.startsWith("final:")
           ? finalSent(core, noticeId, sent)
-          : noticeId.startsWith("sub:")
-            ? subAskSent(core, noticeId, userId, sent)
-            : noticeId.startsWith(captainPrefix)
-              ? captainSent(core, noticeId, sent)
-              : recordGameDayDm(core, noticeId, userId, sent),
+          : noticeId.startsWith("ca:") || noticeId.startsWith("ca-kept:")
+            ? alertNoticeSent(core, noticeId)
+            : noticeId.startsWith("sub:")
+              ? subAskSent(core, noticeId, userId, sent)
+              : noticeId.startsWith(captainPrefix)
+                ? captainSent(core, noticeId, sent)
+                : recordGameDayDm(core, noticeId, userId, sent),
   noticeEdit: (core, noticeId) =>
     finalEdit(core, noticeId) ??
     askEdit(core, noticeId) ??

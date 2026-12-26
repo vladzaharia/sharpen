@@ -789,10 +789,15 @@ function rewriteAlerts(sql: Sql, from: string, to: string) {
     const detail = JSON.parse(row.detail) as {
       key?: string;
       suggest?: { personId?: string };
+      about?: string[];
     };
     let changed = false;
     if (detail.key?.startsWith(`${from}:`)) {
       detail.key = `${to}${detail.key.slice(from.length)}`;
+      changed = true;
+    }
+    if (detail.about?.includes(from)) {
+      detail.about = detail.about.map((one) => (one === from ? to : one));
       changed = true;
     }
     if (detail.suggest?.personId === from) {

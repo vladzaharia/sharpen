@@ -7292,15 +7292,15 @@ export class Workshop extends DurableObject<Env> {
         };
         // A queued DM is re-checked by its module from stored state first; a throw retries it with its backoff.
         if (!offer) {
-          if (
-            notice.module.noticeReady?.(
-              { storage: this.ctx.storage },
-              notice.id,
-            ) === "drop"
-          ) {
+          const ready = notice.module.noticeReady?.(
+            { storage: this.ctx.storage },
+            notice.id,
+          );
+          if (ready === "drop") {
             drop();
             continue;
           }
+          if (ready === "wait") continue;
           // The check may have rebuilt the message from the stored game.
           notice.message =
             sql
@@ -7426,6 +7426,7 @@ export class Workshop extends DurableObject<Env> {
           notice.team &&
           (drawnLate ||
             notice.id.startsWith("sub:") ||
+            notice.id.startsWith("ca-kept:") ||
             notice.id.startsWith("ca:") ||
             notice.id.startsWith("clip:") ||
             notice.id.includes(":answered:") ||
@@ -7435,15 +7436,15 @@ export class Workshop extends DurableObject<Env> {
             notice.id.includes(":gameday:"))
         ) {
           if (!notice.module.enabled({ storage: this.ctx.storage })) continue;
-          if (
-            notice.module.noticeReady?.(
-              { storage: this.ctx.storage },
-              notice.id,
-            ) === "drop"
-          ) {
+          const ready = notice.module.noticeReady?.(
+            { storage: this.ctx.storage },
+            notice.id,
+          );
+          if (ready === "drop") {
             drop();
             continue;
           }
+          if (ready === "wait") continue;
           const pending = sql
             .exec<{ message: string }>(
               "SELECT message FROM notices WHERE id=? AND user_id=?",
