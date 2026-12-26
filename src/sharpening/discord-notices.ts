@@ -146,8 +146,8 @@ export const requestAnswered = (
       outcome === "resolved"
         ? [slotIn(guildId, session), browse(guildId)]
         : [
-            press("askhollow", `sharpen:dm:${guildId}:-:request`),
             browse(guildId),
+            press("askhollow", `sharpen:dm:${guildId}:-:request`),
           ],
   });
 
