@@ -799,8 +799,12 @@ import {
   isForum,
   isForumPost,
   keepPost,
+  keptPost,
   noteForums,
+  opened,
+  opening,
   openPost,
+  reopened,
   retitle,
 } from "./team/ticket/room";
 import { forgetOldTrips, oldTripsWake } from "./team/time-away";
@@ -13363,16 +13367,27 @@ export class Workshop extends DurableObject<Env> {
               payload,
               file,
             ) as Promise<Sent>;
-          return file
-            ? discordUpload<Sent>(method, path, payload, [file], token, onRate)
-            : discordRequest<Sent>(
-                method,
-                path,
-                payload,
-                token,
-                undefined,
-                onRate,
-              );
+          const request = () =>
+            file
+              ? discordUpload<Sent>(
+                  method,
+                  path,
+                  payload,
+                  [file],
+                  token,
+                  onRate,
+                )
+              : discordRequest<Sent>(
+                  method,
+                  path,
+                  payload,
+                  token,
+                  undefined,
+                  onRate,
+                );
+          return isForumPost(post)
+            ? reopened(this.env.DISCORD_BOT_TOKEN, post.channel_id, request)
+            : request();
         };
         let sentHash: string | null = sha256Hex(
           new TextEncoder().encode(
@@ -13651,19 +13666,40 @@ export class Workshop extends DurableObject<Env> {
   ) {
     const face = forumFace({ storage: this.ctx.storage }, kind, post);
     const token = this.env.DISCORD_BOT_TOKEN;
-    const found = tried
-      ? await findPost(
-          token,
-          this.serverId(),
-          this.env.DISCORD_APPLICATION_ID,
-          post.channel_id,
-          face.name,
-        )
-      : null;
-    return (
+    const row = `${post.id}:${post.generation}`;
+    const since = opening(this.ctx.storage, row);
+    const found =
+      tried && since !== undefined
+        ? await findPost(
+            token,
+            this.serverId(),
+            this.env.DISCORD_APPLICATION_ID,
+            post.channel_id,
+            face.name,
+            since,
+            (thread) =>
+              !!keptPost(this.ctx.storage, thread) ||
+              this.ctx.storage.sql
+                .exec(
+                  "SELECT 1 FROM posts WHERE message_id = ? AND id != ?",
+                  thread,
+                  post.id,
+                )
+                .toArray().length > 0,
+          )
+        : null;
+    const made =
       found ??
-      openPost(this.ctx.storage, token, post.channel_id, face, message, file)
-    );
+      (await openPost(
+        this.ctx.storage,
+        token,
+        post.channel_id,
+        face,
+        message,
+        file,
+      ));
+    opened(this.ctx.storage, row);
+    return made;
   }
   /** Brings a forum post's name and tags up to its game, after its ticket is. */
   private async retitleGame(post: Post, kind: PostKind) {

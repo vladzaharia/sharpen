@@ -519,7 +519,7 @@ export const gameCard: PostKind = {
           : `${dayClock(game.starts_at, game.time_zone)} ${them}`;
       if (facts.needs.goalies > 0 && !facts.goalies.in) tags.push("goalie");
     }
-    return { name: name?.slice(0, 100) ?? null, tags };
+    return { name: name ? cutName(name) : null, tags };
   },
   render(core, post) {
     const game = gameOf(core, post);
@@ -706,4 +706,14 @@ export function forumMove(core: Core, post: Post): boolean {
     );
   else return false;
   return true;
+}
+
+/** A post's name is at most 100 long; a sign made of several code units goes whole or not at all. */
+function cutName(name: string) {
+  let cut = "";
+  for (const { segment } of new Intl.Segmenter().segment(name)) {
+    if (cut.length + segment.length > 100) break;
+    cut += segment;
+  }
+  return cut.trimEnd();
 }
