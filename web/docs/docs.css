@@ -176,6 +176,7 @@ html:not([data-live]) :is(.seek38, .cp, .code38__copy, .h-bar__more) { display: 
 .part + .field38 { margin-top: calc(24px - var(--r38) * 0.5); }
 .prose .field38 + .part > h2 { padding-top: 0; }
 .field38 .btns .btn:not(.dc *), .field38 .code38__copy { background: none; box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); }
+.prose .field38 .download-links .button { --button: var(--ink); --button-hover: var(--ink); background: var(--ink); color: var(--block); }
 .field38 .zoom { background: var(--ink); }
 .prose .field38 .dc { font-weight: 400; }
 

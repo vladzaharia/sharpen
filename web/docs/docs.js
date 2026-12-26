@@ -242,8 +242,9 @@
       // A short way is no way: it would only push the first heading under the search box.
       const way = here.offsetTop - Math.max(seen / 2, 140);
       rail.scrollTop = way < 64 ? 0 : way;
-      // The last guides cannot scroll that far up: give the list room below.
-      const under = here.getBoundingClientRect().bottom + 8 - innerHeight;
+      // The last guides cannot scroll that far up: give the list room below,
+      // with a line to spare for the step back at the end.
+      const under = here.getBoundingClientRect().bottom + 48 - innerHeight;
       if (under > 0) {
         $(".rail38__in", rail).style.paddingBottom = `${under}px`;
         rail.scrollTop += under;
