@@ -10,6 +10,7 @@ import { nameOf } from "../people/facts";
 import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import { gameDuties } from "./duties";
+import { issuesLine } from "./issues-view";
 import { nudgeable } from "./nudges";
 import { teamPlayerKinds } from "./positions";
 import { readRoster } from "./roster";
@@ -158,7 +159,11 @@ function answers(core: Core, game: Game) {
   return `${count}, and ${waiting} to answer${reminded}`;
 }
 
-export function benchMessage(core: Core, game: Game): Message {
+export function benchMessage(
+  core: Core,
+  game: Game,
+  { club, rally }: { club?: string; rally?: ReturnType<typeof press> } = {},
+): Message {
   const { sql } = core.storage;
   const inGoal = goalie(core, game);
   const duties = gameDuties(sql, game.id);
@@ -172,7 +177,7 @@ export function benchMessage(core: Core, game: Game): Message {
     ? `${open} ${open === 1 ? "thing" : "things"} open`
     : "nothing open";
   return ticket({
-    say: `${dayClock(game.starts_at, game.time_zone)} vs ${name(game.opponent)}: ${things}`,
+    say: `${club ? `${name(club)}: ` : ""}${dayClock(game.starts_at, game.time_zone)} vs ${name(game.opponent)}: ${things}`,
     facts: [
       ["pos_g", "Goalie", inGoal.say],
       ...duties.map(
@@ -197,19 +202,22 @@ export function benchMessage(core: Core, game: Game): Message {
               : "open",
           ] as const),
       ["answer_in", "In", answers(core, game)],
+      ...[issuesLine(sql, game.id)].filter(Boolean),
     ],
     buttons: [
-      open
-        ? [
-            withoutEmoji({
-              type: 2,
-              style: 1,
-              label: ACTIONS.list[0],
-              custom_id: `tm:game:${game.id}:manage`,
-            }),
-            press("lines", `tm:game:${game.id}:lineup`),
-          ]
-        : [press("lines", `tm:game:${game.id}:lineup`)],
+      rally
+        ? [rally]
+        : open
+          ? [
+              withoutEmoji({
+                type: 2,
+                style: 1,
+                label: ACTIONS.list[0],
+                custom_id: `tm:game:${game.id}:manage`,
+              }),
+              press("lines", `tm:game:${game.id}:lineup`),
+            ]
+          : [press("lines", `tm:game:${game.id}:lineup`)],
     ],
   });
 }

@@ -284,7 +284,10 @@ const team = () =>
       ["Mendoza", "C", "maybe"],
       ["Jonesy", "W", "out"],
     ] as const;
-    const names: Record<string, string> = { [role]: game.team_name };
+    const names: Record<string, string> = {
+      [role]: game.team_name,
+      [channelId]: "captains",
+    };
     const slots = [];
     for (const [name, pos, slot] of players) {
       const { number } = player(ICE_OWLS, name);

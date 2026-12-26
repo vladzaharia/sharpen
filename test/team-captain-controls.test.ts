@@ -175,7 +175,7 @@ describe("captain controls", () => {
     const panel = text(await open("p16"));
     expect(panel).toContain("Move in");
     const asked = text(await click(await seatButton("move-in", "p16")));
-    expect(asked).toContain("Skaters 16 of 15");
+    expect(asked).toContain("That makes 16 skaters of 15");
     expect(asked).toContain("Move in anyway");
     expect(await card()).toContain("15 in");
     await click(await seatButton("move-in-yes", "p16"));
@@ -287,7 +287,7 @@ describe("captain controls", () => {
       `tm:game:g1:cant-do-it:pucks.${v}`,
       memberOf(2),
     );
-    expect(text(refused)).toContain("That duty is not yours");
+    expect(text(refused)).toContain("You don't have pucks duty");
     await inServer((sql) => expect(duties(sql)).toEqual(["pucks:p1"]));
   });
 

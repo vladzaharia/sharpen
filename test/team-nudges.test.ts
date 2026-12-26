@@ -21,7 +21,6 @@ import {
   type DmGame,
   movedMessage,
 } from "../src/team/dm-messages";
-import { nextGame } from "../src/team/game-discord";
 import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
@@ -1077,14 +1076,6 @@ describe("DM answer buttons", () => {
       expect(reply, subject).toContain("1st on the waitlist");
       expect(reply, subject).not.toContain("You're in");
     }
-    const next = await inServer((_, sql) =>
-      nextGame(sql, "t1", {
-        id: pa.discord,
-        roles: [role],
-      } as Parameters<typeof nextGame>[2]),
-    );
-    expect(text(next?.lines)).toContain("1st on the waitlist");
-    expect(text(next?.lines)).not.toContain("You're in");
     for (const message of [
       movedMessage(dmGame, "1", true, {
         status: "in",

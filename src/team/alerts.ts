@@ -8,7 +8,6 @@ import {
   CA_MOVED,
   CA_ONLY,
   DISC_RULE,
-  GAME_DAY,
   INELIGIBLE_IN_LINEUP,
   isOnIt,
   issueWords,
@@ -34,6 +33,7 @@ import type { Core, Post, PostKind } from "../core/module";
 import { candidates, teamChannel } from "../core/slots";
 import { DiscordError, discordRequest } from "../discord";
 import {
+  ACTIONS,
   fact,
   headline,
   press,
@@ -75,7 +75,7 @@ import {
 } from "./captain/first-evening";
 import { standIn, told } from "./captain/handover-store";
 import { publishFillLineup } from "./captain/lineup";
-import { benchChannel } from "./captain-ticket";
+import { benchChannel, benchMessage } from "./captain-ticket";
 import {
   type CardGame,
   calledOffStatus,
@@ -112,7 +112,7 @@ import { JOIN_DAYS, joinHeld, joinPostId, joinsToPost } from "./join-requests";
 import { onGameMerged } from "./league/game-merged";
 import { chooseSheet } from "./league/sheet";
 import { onIce } from "./lineup-slots";
-import { header, issuesPanel, MANAGE_HANDLERS } from "./manage-discord";
+import { issuesPanel, MANAGE_HANDLERS } from "./manage-discord";
 import { noAccessTeams } from "./players-card";
 import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
@@ -141,6 +141,7 @@ import {
 import { gameSettings } from "./settings";
 import { servedCount } from "./standing";
 import { SUB_HANDLERS } from "./subs-discord";
+import { dayClock } from "./ticket/times";
 import { quietAdjust } from "./timing";
 import { playerName } from "./whos-in";
 
@@ -191,7 +192,7 @@ const URGENT: AlertKind[] = [
   "cancelled",
   "moved",
 ];
-/** Alerts about too few In: Find sub and Nudge come before Manage game. */
+/** Alerts about too few In: Find sub and Nudge come before Who's in. */
 const SHORT_KINDS: AlertKind[] = ["below-min", "below-start"];
 const plain = (label: string, custom_id: string) =>
   ({ type: 2, style: 2, label, custom_id }) as const;
@@ -708,7 +709,7 @@ export function lateOf(core: Core, alert: AlertRow) {
     : undefined;
 }
 
-/** Late out: Move <name> in for the player it names, Manage game. Late in: Move <name> in back to the place they left, Add as spare, Keep off. In a direct message only the link works. */
+/** Late out: Move <name> in for the player it names, Who's in. Late in: Move <name> in back to the place they left, Add as spare, Keep off. In a direct message only the link works. */
 function lateButtons(
   core: Core,
   alert: AlertRow,
@@ -728,7 +729,7 @@ function lateButtons(
       {
         type: 2,
         style: 5,
-        label: GAME_DAY,
+        label: ACTIONS.rally[0],
         url: webUrl(`/apps/gameday/${gameId}`),
       },
     ];
@@ -753,7 +754,7 @@ function lateButtons(
       button("Add as spare", "add-spare"),
       button("Keep off", "keep-off"),
     ];
-  return [...move, button("Manage game", "manage")];
+  return [...move, button(ACTIONS.manage[0], "manage")];
 }
 
 /**
@@ -815,11 +816,18 @@ export function alertMessage(
   }
   if (resolved && !done)
     lines.push(
-      `${claimant ? `Resolved by ${escapeMarkdown(claimant)}` : "Resolved"} · <t:${alert.resolved_at}:R>`,
+      `${claimant ? `${escapeMarkdown(claimant)} took care of it` : "Settled"} <t:${alert.resolved_at}:R>`,
     );
+  const plainly = (title: string) =>
+    title.replace(" · vs ", " vs ").replace(" · ", ": ");
   const title = done
-    ? alertTitle(alert.kind, done.title, true, alert.kind !== SCHEDULE_KIND)
-    : alertTitle(alert.kind, detail.title, resolved);
+    ? alertTitle(
+        alert.kind,
+        plainly(done.title),
+        true,
+        alert.kind !== SCHEDULE_KIND,
+      )
+    : alertTitle(alert.kind, plainly(detail.title), resolved);
   const ref = alertRef(alert.id);
   const asker =
     alert.kind === "access-request" ? askerDiscordId(core, detail) : null;
@@ -860,7 +868,7 @@ export function alertMessage(
                 {
                   type: 2,
                   style: 5,
-                  label: GAME_DAY,
+                  label: ACTIONS.rally[0],
                   url: webUrl(`/apps/gameday/${game.id}`),
                 },
               ]
@@ -885,7 +893,7 @@ export function alertMessage(
                   {
                     type: 2,
                     style: 5,
-                    label: GAME_DAY,
+                    label: ACTIONS.rally[0],
                     url: webUrl(`/apps/gameday/${game.id}`),
                   },
                 ]
@@ -899,13 +907,13 @@ export function alertMessage(
                             plain("Nudge", `tm:alert:${ref}:nudge`),
                           ]
                         : []),
-                      plain("Manage game", `tm:alert:${ref}:manage`),
+                      plain(ACTIONS.manage[0], `tm:alert:${ref}:manage`),
                       ...(alert.kind === "eligibility" && !resolved
                         ? [
                             {
                               type: 2 as const,
                               style: 5 as const,
-                              label: GAME_DAY,
+                              label: ACTIONS.rally[0],
                               url: webUrl(`/apps/gameday/${game.id}`),
                             },
                             plain(DISC_RULE, `tm:alert:${ref}:rules`),
@@ -923,7 +931,7 @@ export function alertMessage(
                         {
                           type: 2,
                           style: 5,
-                          label: GAME_DAY,
+                          label: ACTIONS.rally[0],
                           url: webUrl(`/apps/gameday/${game.id}`),
                         },
                       ]
@@ -931,7 +939,7 @@ export function alertMessage(
                         {
                           type: 2,
                           style: 5,
-                          label: GAME_DAY,
+                          label: ACTIONS.rally[0],
                           url: webUrl(
                             game ? `/apps/gameday/${game.id}` : "/apps/gameday",
                           ),
@@ -950,7 +958,7 @@ export function alertMessage(
                 {
                   type: 2,
                   style: 5,
-                  label: GAME_DAY,
+                  label: ACTIONS.rally[0],
                   url: webUrl("/apps/gameday"),
                 },
                 ...(dm || resolved
@@ -1022,48 +1030,26 @@ const alertPost: PostKind = {
   },
 };
 
-/** The status card of a game: the Manage Game header, edited in place as answers and the lineup change. */
-const movedLine = (game: CardGame) => {
-  const { previous_starts_at: was, moved_at: at } = game as CardGame & {
-    previous_starts_at?: number | null;
-    moved_at?: number | null;
-  };
-  return game.status === "scheduled" && was && at
-    ? `${textEmoji("game_moved")} Moved from ${dayAndTime(was, Math.floor(Date.now() / 1000), game.time_zone)}`
-    : "";
-};
+/** The game's ticket for the thread; as a direct message it names the club and leads to Rally. */
 function statusMessage(core: Core, gameId: string, dm = false): Message | null {
   const game = gameOf(core, gameId);
   if (!game) return null;
-  const { title, status } = header(core, game, game.status === "scheduled");
-  const lines = [
-    game.status !== "scheduled" ? calledOffStatus(game) : status,
-    movedLine(game),
-  ].filter(Boolean);
-  const manage = `tm:game:${game.id}:manage`;
-  return sheet({
-    say: headline(title, " · ").say,
-    groups: [{ facts: [...headline(title, " · ").under, ...lines] }],
-    picks: rowsOfFour([
-      {
-        type: 1,
-        components: [
-          dm || parseTeamId(manage)?.subject !== game.id
-            ? {
-                type: 2,
-                style: 5,
-                label: GAME_DAY,
-                url: webUrl(`/apps/gameday/${encodeURIComponent(game.id)}`),
-              }
-            : {
-                type: 2,
-                style: 2,
-                label: "Manage game",
-                custom_id: manage,
-              },
-        ],
-      },
-    ]),
+  const rally = press(
+    "rally",
+    webUrl(`/apps/gameday/${encodeURIComponent(game.id)}`),
+  );
+  if (game.status !== "scheduled")
+    return sentence({
+      mark: "game_cancelled",
+      say: `${escapeMarkdown(game.team_name)}: ${dayClock(game.starts_at, game.time_zone)} vs ${escapeMarkdown(game.opponent)} is ${game.status === "postponed" ? "postponed" : "called off"}`,
+      buttons: [rally],
+    });
+  return benchMessage(core, game, {
+    club: dm ? game.team_name : undefined,
+    rally:
+      dm || parseTeamId(`tm:game:${game.id}:manage`)?.subject !== game.id
+        ? rally
+        : undefined,
   });
 }
 
@@ -1076,8 +1062,7 @@ const statusPost: PostKind = {
   phase(core, post) {
     const game = gameOf(core, statusGame(post.id));
     if (!game) return "gone";
-    const { title, status } = header(core, game, game.status === "scheduled");
-    return fnv(`${title}|${status}|${game.status}|${movedLine(game)}`);
+    return fnv(JSON.stringify(statusMessage(core, game.id)));
   },
   edges(core, post) {
     const game = gameOf(core, statusGame(post.id));
@@ -1094,8 +1079,14 @@ const movedPost: PostKind = {
     const guild = core.storage.kv.get<string>("guild-id");
     if (!guild) return null;
     const thread = post.id.slice(post.id.lastIndexOf(":") + 1);
+    const team = core.storage.sql
+      .exec<{ name: string }>(
+        "SELECT name FROM teams WHERE id = ?",
+        post.id.split(":")[1] ?? "",
+      )
+      .toArray()[0]?.name;
     return sentence({
-      say: CA_MOVED,
+      say: `${team ? `${escapeMarkdown(team)}: ` : ""}${CA_MOVED} <#${thread}> now`,
       more: rowsOfFour([
         {
           type: 1,
@@ -3303,7 +3294,7 @@ export const alertLate: TeamHandler = (context) => {
             {
               type: 2 as const,
               style: 2 as const,
-              label: "Manage game",
+              label: ACTIONS.manage[0],
               custom_id: `tm:game:${alert.game_id}:manage`,
             },
           ],

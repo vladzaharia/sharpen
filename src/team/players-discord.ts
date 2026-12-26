@@ -1,6 +1,6 @@
 import { sweaterName } from "../../packages/ui/src/sweater-name";
 import {
-  ACCESS_ASKED,
+  accessAsked,
   accessAskTitle,
   CLAIM_CONTESTED,
   NOT_ME,
@@ -16,7 +16,6 @@ import {
   pick,
   press,
   row,
-  rowsOfFour,
   line as rule,
   sentence,
   text,
@@ -280,7 +279,7 @@ function welcome(context: TeamContext, target: string) {
   const sql = context.core.storage.sql;
   const row = rosterRow(sql, target);
   const team = row ? teamOf(sql, row.team_id) : undefined;
-  const next = team ? nextGame(sql, team.id, context.actor) : undefined;
+  const next = team ? nextGame(sql, team.id) : undefined;
   const guildId = context.i.data?.custom_id?.split(":")[2] ?? "";
   return sentence({
     mark: "link_linked",
@@ -290,8 +289,8 @@ function welcome(context: TeamContext, target: string) {
       ...(next
         ? [
             rule,
-            text(`### ${weekday(next.game)} ${what(next.game)}. In or out?`),
-            answerButtons(guildId, next.game.id, undefined),
+            text(`### ${weekday(next)} ${what(next)}. In or out?`),
+            answerButtons(guildId, next.id, undefined),
           ]
         : []),
       {
@@ -536,7 +535,6 @@ function whichOne(
         { label: "I’m not on this list", value: NONE },
       ]),
     ],
-    ways: four(context, "next"),
   });
 }
 
@@ -593,18 +591,19 @@ export function meLink(context: TeamContext): Reply {
     return {
       type: 7,
       data: sentence({
-        say: "No league players to choose",
-        more: rowsOfFour(refusalRows(false)),
+        say: "The league lists nobody who could be you",
+        buttons: [press("next", "tm:me:-:next")],
       }),
     };
   return { type: 7, data: whichOne(context, targets) };
 }
 
-const OUTCOMES = {
-  linked: { emoji: "link_linked", title: "Linked" },
-  declined: { emoji: "link_unlinked", title: "Not linked" },
-  passed: { emoji: "link_conflict", title: "Linked to someone else" },
-} as const;
+/** What was decided, about "Moreau, number 8" on the league's roster. */
+const OUTCOMES: Record<ClaimOutcome["outcome"], (who: string) => string> = {
+  linked: (who) => `you are ${who}`,
+  declined: (who) => `you are not ${who}`,
+  passed: (who) => `${who} is somebody else`,
+};
 
 /** Tells each claimant what a Captain, an Alternate or a manager decided about their That's Me (6.2). */
 export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
@@ -620,7 +619,6 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
       .toArray()[0]?.discord_id;
     const row = rosterRow(sql, target);
     if (!discordId || !row) continue;
-    const { emoji, title } = OUTCOMES[outcome];
     const team = teamOf(sql, row.team_id);
     enqueueNotice(storage, {
       id: `claim-outcome:${target}:${discordId}:${outcome}:${at}`,
@@ -630,13 +628,12 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
       module: "team",
       at: dmAt(core),
       message: sentence({
-        mark: emoji,
-        say: title,
-        note: [
-          `${logo(team)} On the ${escapeMarkdown(team?.name ?? row.league_team ?? "")} roster`,
-          jersey(row.roster_number, row.name),
-        ].join("\n"),
-        more: rowsOfFour(refusalRows(false)),
+        say: `${escapeMarkdown(team?.name ?? row.league_team ?? "")}: ${OUTCOMES[
+          outcome
+        ](
+          `${escapeMarkdown(row.name)}${row.roster_number ? `, number ${escapeMarkdown(`${row.roster_number}`)}` : ""}`,
+        )}`,
+        buttons: [press("next", "tm:me:-:next")],
       }),
     });
   }
@@ -694,10 +691,8 @@ export function meAskAccess(context: TeamContext): Reply {
   return {
     type: 7,
     data: sentence({
-      mark: "link_suggested",
-      say: ACCESS_ASKED,
-      note: `${logo(team)} ${escapeMarkdown(team.name)}`,
-      more: rowsOfFour(refusalRows(false)),
+      say: accessAsked(escapeMarkdown(team.name)),
+      buttons: [press("next", "tm:me:-:next")],
     }),
   };
 }

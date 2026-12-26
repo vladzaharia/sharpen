@@ -302,6 +302,8 @@ export function linesView(
       (one) => one.status === "in" && one.wait_seq === null,
     ),
   );
+  const channel = channelOf(sql, game.team_id);
+  const receives = out ? lineWords.tells : channel && lineWords.posts(channel);
   const facts = [
     ...(placed ? lineFacts(roster.slots, who) : []),
     out ? "" : secondChoices(roster.slots, who),
@@ -311,6 +313,7 @@ export function linesView(
       (note) => `${textEmoji("warning")} ${escapeMarkdown(note)}`,
     ),
     issuesLine(sql, game.id),
+    open && placed && (!out || unsent) ? receives : "",
   ].filter(Boolean);
   const rev = roster.revision;
   const send = !out || unsent;

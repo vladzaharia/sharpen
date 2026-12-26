@@ -2321,7 +2321,7 @@ describe("the claim outcome reaches the member", () => {
       (n) => n.user_id === USER_B && n.id.startsWith("claim-outcome:"),
     );
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.message).toContain("Linked");
+    expect(sent[0]?.message).toContain("you are Theo Brandt");
   });
 });
 

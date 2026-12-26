@@ -986,9 +986,9 @@ export function errorControls(
     /^sharpen:(?:view|reserve|change|book|cancel|manage|close|confirm-close|complete|finish|walkin|drop|confirm-drop|undo|done|ringon|skip|unskip|unadd|unring|bench-pair|bench-more):([a-zA-Z0-9-]{1,40})/.exec(
       customId,
     )?.[1];
-  // A refusal from Manage Game's own controls leads back to Manage Game.
+  // A refused press on a game leads to the reader's own next game.
   const game =
-    /^tm:game:([0-9a-z._-]{1,40}):(?:sync|manage|answers|game|back|for|nudge|nudge-send|(?:in|maybe|out):[0-9a-z._-]+)$/.exec(
+    /^tm:game:([0-9a-z._-]{1,40}):(?:sync|manage|answers|game|back|for|nudge|nudge-send|(?:in|maybe|out|cant-do-it):[0-9a-z._-]+)$/.exec(
       customId,
     )?.[1];
   const components = session
@@ -1005,7 +1005,7 @@ export function errorControls(
           },
         ]
       : game
-        ? [button("Manage game", `tm:game:${game}:manage`)]
+        ? [button("Next", "tm:me:-:next")]
         : /^(?:profile|teams|tm):/.test(customId)
           ? [button("My profile", "profile:view")]
           : /^hollows:/.test(customId)

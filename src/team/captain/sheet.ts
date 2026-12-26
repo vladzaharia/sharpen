@@ -141,7 +141,9 @@ export function sheetQuestion(
         press("use", id(`sheet-use:${shown}`), {
           label: SHEET_WORDS.take(changes.length),
         }),
-        press("keep", id(`sheet-keep:${shown}`)),
+        press("keep", id(`sheet-keep:${shown}`), {
+          label: SHEET_WORDS.keep,
+        }),
         press("open", webUrl(`/apps/gameday/${game.id}`), {
           label: SHEET_WORDS.open,
         }),

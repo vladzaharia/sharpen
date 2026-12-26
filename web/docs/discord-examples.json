@@ -2,13 +2,13 @@
   "missingGoalie": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### {{e:warning}} Goalie out · vs Northshore",
+      "### {{e:warning}} Goalie out vs Northshore",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM"
     ],
     "rows": [
       [
         {
-          "label": "{{e:game_manage}} Manage game",
+          "label": "Who's in",
           "style": 2
         }
       ]
@@ -17,7 +17,7 @@
   "short": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### {{e:warning}} Below 10 players · vs Northshore",
+      "### {{e:warning}} Below 10 players vs Northshore",
       "{{e:answer_in}} In 9 · need 10 · in 3 hours",
       "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3"
     ],
@@ -32,7 +32,7 @@
           "style": 2
         },
         {
-          "label": "{{e:game_manage}} Manage game",
+          "label": "Who's in",
           "style": 2
         }
       ]
@@ -41,7 +41,7 @@
   "minimum": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### {{e:warning}} Below the league minimum · vs Northshore",
+      "### {{e:warning}} Below the league minimum vs Northshore",
       "{{e:answer_in}} In 9 · need 10 · in 3 hours"
     ],
     "rows": [
@@ -55,7 +55,7 @@
           "style": 2
         },
         {
-          "label": "{{e:game_manage}} Manage game",
+          "label": "Who's in",
           "style": 2
         }
       ]
@@ -64,14 +64,14 @@
   "lateOut": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### {{e:warning}} Late out · vs Northshore",
+      "### {{e:warning}} Late out vs Northshore",
       "{{e:answer_out}} {{e:number_07}} Dunlop",
       "Dropped out · 6:30 PM"
     ],
     "rows": [
       [
         {
-          "label": "{{e:game_manage}} Manage game",
+          "label": "Who's in",
           "style": 2
         }
       ]
@@ -80,7 +80,7 @@
   "lateIn": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### {{e:answer_in}} Late in · vs Northshore",
+      "### {{e:answer_in}} Late in vs Northshore",
       "{{e:number_22}} Mendoza",
       "{{e:lineup_published}} Lineup out 5:30 PM",
       "{{e:answer_in}} Answered 6:30 PM"
@@ -101,7 +101,7 @@
   "changed": {
     "sent": "Dec 14, 9:30 PM",
     "lines": [
-      "### {{e:game_moved}} Moved · vs Northshore",
+      "### {{e:game_moved}} Moved vs Northshore",
       "Now Thu Dec 17, 9:30 PM",
       "Was Wed Dec 16, 9:30 PM",
       "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3"
@@ -109,7 +109,7 @@
     "rows": [
       [
         {
-          "label": "{{e:game_manage}} Manage game",
+          "label": "Who's in",
           "style": 2
         }
       ]
@@ -118,13 +118,13 @@
   "called": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### {{e:game_cancelled}} Cancelled · vs Northshore",
+      "### {{e:game_cancelled}} Cancelled vs Northshore",
       "Was Thu Dec 17, 9:30 PM"
     ],
     "rows": [
       [
         {
-          "label": "{{e:game_manage}} Manage game",
+          "label": "Who's in",
           "style": 2
         }
       ]
@@ -133,7 +133,7 @@
   "sheet": {
     "sent": "Dec 17, 11:30 PM",
     "lines": [
-      "### {{e:warning}} Game sheet differs · Mendoza",
+      "### {{e:warning}} Game sheet differs: Mendoza",
       "{{e:roll_noshow}} Marked no-show · {{e:roll_here}} sheet says played"
     ],
     "rows": [
@@ -149,7 +149,7 @@
       ],
       [
         {
-          "label": "{{e:game_day}} Rally",
+          "label": "{{e:game_day}} Open in Rally",
           "style": 5
         }
       ]
@@ -158,7 +158,7 @@
   "access": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### Jonesy requests the Discord team role",
+      "### Jonesy needs the team's role in Discord",
       "{{e:team}} On the Ice Owls roster",
       "{{e:number_74}} Jonesy",
       "{{e:pos_w}} Wing"
@@ -166,7 +166,7 @@
     "rows": [
       [
         {
-          "label": "{{e:game_day}} Rally",
+          "label": "{{e:game_day}} Open in Rally",
           "style": 5
         }
       ]
@@ -175,13 +175,13 @@
   "eligible": {
     "sent": "Dec 17, 11:30 PM",
     "lines": [
-      "### {{e:warning}} Played while suspended · Mendoza",
+      "### {{e:warning}} Played while suspended: Mendoza",
       "{{e:susp_active}} Mendoza played · vs Northshore · Thu Dec 17, 9:30 PM"
     ],
     "rows": [
       [
         {
-          "label": "{{e:game_manage}} Manage game",
+          "label": "Who's in",
           "style": 2
         },
         {
@@ -191,7 +191,7 @@
       ],
       [
         {
-          "label": "{{e:game_day}} Rally",
+          "label": "{{e:game_day}} Open in Rally",
           "style": 5
         }
       ]
@@ -212,7 +212,7 @@
       ],
       [
         {
-          "label": "{{e:game_day}} Rally",
+          "label": "{{e:game_day}} Open in Rally",
           "style": 5
         }
       ]
@@ -234,7 +234,7 @@
       ],
       [
         {
-          "label": "{{e:game_day}} Rally",
+          "label": "{{e:game_day}} Open in Rally",
           "style": 5
         }
       ]
@@ -262,7 +262,7 @@
   "cantPost": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### {{e:warning}} Could not post · vs Northshore",
+      "### {{e:warning}} Could not post vs Northshore",
       "The Who's in card could not be posted in the team channel"
     ],
     "rows": [
@@ -274,7 +274,7 @@
       ],
       [
         {
-          "label": "{{e:game_day}} Rally",
+          "label": "{{e:game_day}} Open in Rally",
           "style": 5
         }
       ]
@@ -283,7 +283,7 @@
   "fallback": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### {{e:warning}} Goalie out · vs Northshore",
+      "### {{e:warning}} Goalie out vs Northshore",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM"
     ],
     "rows": [
@@ -295,7 +295,7 @@
       ],
       [
         {
-          "label": "{{e:game_day}} Rally",
+          "label": "{{e:game_day}} Open in Rally",
           "style": 5
         }
       ]
@@ -304,7 +304,7 @@
   "claimed": {
     "sent": "Dec 17, 6:31 PM",
     "lines": [
-      "### {{e:warning}} Goalie out · vs Northshore",
+      "### {{e:warning}} Goalie out vs Northshore",
       "{{e:goalie_start}} {{e:number_33}} Goldberg dropped out · 6:30 PM",
       "A Captain is on it · 6:31 PM"
     ],
@@ -317,7 +317,7 @@
       ],
       [
         {
-          "label": "{{e:game_day}} Rally",
+          "label": "{{e:game_day}} Open in Rally",
           "style": 5
         }
       ]
@@ -420,25 +420,25 @@
           "label": "{{e:calendar}} Calendar",
           "style": 2
         }
-      ],
-      [
-        {
-          "label": "Announcements & events",
-          "style": 2
-        }
       ]
     ]
   },
   "status": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### Ice Owls vs Northshore · Thu Dec 17, 2026, 9:30 PM",
-      "{{e:answer_in}} In 9 · {{e:warning}} Need 10 to play"
+      "### Thu 9:30 PM vs Northshore: 1 thing open",
+      "{{e:pos_g}} **Goalie:** Goldberg",
+      "{{e:lineup_draft}} **Lines:** open",
+      "{{e:answer_in}} **In:** 8, and 1 to answer"
     ],
     "rows": [
       [
         {
-          "label": "{{e:game_manage}} Manage game",
+          "label": "Show me",
+          "style": 1
+        },
+        {
+          "label": "{{e:lineup_draft}} Lineup",
           "style": 2
         }
       ]
@@ -446,7 +446,7 @@
   },
   "thread": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["**Alerts moved**"],
+    "lines": ["**Ice Owls: Captains' messages are in #captains now**"],
     "rows": [
       [
         {
@@ -471,8 +471,7 @@
   "season": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "**Winter 2026**",
-      "{{e:league}} New season found",
+      "**Winter 2026 can be set up**",
       "{{e:calendar}} First game Thu Dec 17, 2026"
     ],
     "rows": [
@@ -486,7 +485,7 @@
   },
   "started": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["**Winter 2026**", "{{e:league}} Season started"],
+    "lines": ["**Winter 2026 has started**"],
     "rows": [
       [
         {
@@ -523,7 +522,7 @@
   },
   "testDm": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["**Test DM**", "DMs from your teams reach you here"],
+    "lines": ["**Messages from your teams reach you here**"],
     "rows": [
       [
         {
@@ -666,8 +665,7 @@
   "lineup": {
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "### {{e:lineup_published}} Lineup changed",
-      "{{e:game_day}} Ice Owls vs Northshore · Today, 9:30 PM",
+      "### Ice Owls: the lines changed for today, 9:30 PM",
       "{{e:line_1}} You're now on Line 1 · {{e:pos_w}} Wing"
     ],
     "rows": [
@@ -811,15 +809,11 @@
   },
   "claimLinked": {
     "sent": "Dec 9, 4:00 PM",
-    "lines": [
-      "{{e:link_linked}} **Linked**",
-      "{{e:team}} On the Ice Owls roster",
-      "{{e:number_07}} Dunlop"
-    ],
+    "lines": ["**Ice Owls: you are Dunlop, number 7**"],
     "rows": [
       [
         {
-          "label": "{{e:game}} My games",
+          "label": "{{e:next}} Next",
           "style": 2
         }
       ]
@@ -827,15 +821,11 @@
   },
   "claimDeclined": {
     "sent": "Dec 9, 4:00 PM",
-    "lines": [
-      "{{e:link_unlinked}} **Not linked**",
-      "{{e:team}} On the Ice Owls roster",
-      "{{e:number_07}} Dunlop"
-    ],
+    "lines": ["**Ice Owls: you are not Dunlop, number 7**"],
     "rows": [
       [
         {
-          "label": "{{e:game}} My games",
+          "label": "{{e:next}} Next",
           "style": 2
         }
       ]
@@ -843,15 +833,11 @@
   },
   "claimPassed": {
     "sent": "Dec 9, 4:00 PM",
-    "lines": [
-      "{{e:link_conflict}} **Linked to someone else**",
-      "{{e:team}} On the Ice Owls roster",
-      "{{e:number_07}} Dunlop"
-    ],
+    "lines": ["**Ice Owls: Dunlop, number 7 is somebody else**"],
     "rows": [
       [
         {
-          "label": "{{e:game}} My games",
+          "label": "{{e:next}} Next",
           "style": 2
         }
       ]

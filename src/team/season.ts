@@ -795,18 +795,15 @@ export function seasonAlertMessage(
   const lines =
     row.started_at === null
       ? [
-          `${textEmoji("league")} New season found`,
           ...(row.first_game_at
             ? [
                 `${textEmoji("calendar")} First game ${dayLabel(row.first_game_at, Math.floor(Date.now() / 1000), quietTimes(core)?.timeZone)}`,
               ]
             : []),
         ]
-      : [
-          `${textEmoji("league")} ${row.started_by === AUTO ? "Started automatically" : "Season started"}`,
-        ];
+      : [...(row.started_by === AUTO ? ["It started by itself"] : [])];
   return sentence({
-    say: escapeMarkdown(cut(seasonName(row), 60)),
+    say: `${escapeMarkdown(cut(seasonName(row), 45))} ${row.started_at === null ? "can be set up" : "has started"}`,
     note: lines.join("\n"),
     more: rowsOfFour([
       {

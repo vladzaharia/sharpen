@@ -18,10 +18,10 @@ import {
   WAITLIST,
   WRITE_REFUSAL,
 } from "../copy";
-import { clock, dayAndTime } from "../core/game-clock";
+import { clock } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
-import { fitted, rowsOfFour, sentence, text, ticket } from "../discord/parts";
+import { fitted, rowsOfFour, sentence, text } from "../discord/parts";
 import { says } from "../discord/refusals";
 import { escapeMarkdown } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
@@ -30,7 +30,7 @@ import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import { changeBlock } from "./blocks";
 import { partView, when } from "./captain/part";
-import { type CardGame, GAME_SQL, gameName, people, rankRoles } from "./card";
+import { type CardGame, GAME_SQL, people, rankRoles } from "./card";
 import { clipSender } from "./coaching/clip-sends";
 import { contactLimits } from "./contact";
 import type { TeamContext, TeamHandler } from "./discord";
@@ -98,7 +98,7 @@ export const show = (context: TeamContext, message: Message) =>
     : privateMessage(message);
 const denied = (error: unknown) => {
   if (!(error instanceof InputError)) throw error;
-  return `${textEmoji("denied")} ${error.message}`;
+  return error.message;
 };
 export const values = (context: TeamContext) =>
   (context.i.data as { values?: string[] } | undefined)?.values ?? [];
@@ -157,14 +157,8 @@ const noDirect = (sql: Sql, personId: string) =>
     ? ` ${textEmoji("dm_blocked")} no DMs`
     : "";
 
-const button = (customId: string, label: string, disabled = false) =>
-  ({
-    type: 2,
-    style: 2,
-    label,
-    custom_id: customId,
-    ...(disabled ? { disabled: true } : {}),
-  }) as const;
+const button = (customId: string, label: string, style: 1 | 2 = 2) =>
+  ({ type: 2, style, label, custom_id: customId }) as const;
 const gameId = (id: string, action: string, arg?: string) =>
   `tm:game:${id}:${action}${arg ? `:${arg}` : ""}`;
 
@@ -189,20 +183,17 @@ function findPanel(
   const matched = usesPositions(sql, game.team_id);
   if (!matched && code !== "g") code = "s";
   const kind = code === "g" ? "goalie" : "skater";
-  const lines = [
-    `${textEmoji("game")} ${gameName(game)} · ${dayAndTime(game.starts_at, now, game.time_zone)}`,
-  ];
-  if (notice) lines.push(notice);
+  const lines: string[] = [];
   const open: { askId: string; word: string }[] = [];
   for (const ask of askStatus(sql, game.id).filter((a) => a.kind === kind)) {
     const word = seatWord(ask.kind, ask.position);
     if (ask.state === "asking") {
       open.push({ askId: ask.askId, word });
       lines.push(
-        `${textEmoji("roster_sub")} ${word} · Asking ${ask.asked} of ${ask.of}${ask.current ? ` · ${name(ask.current.personId)}${noDirect(sql, ask.current.personId)} until ${clock(ask.current.until, game.time_zone)}` : ""}`,
+        `${textEmoji("roster_sub")} ${ask.current ? `${name(ask.current.personId)} is asked until ${clock(ask.current.until, game.time_zone)}${noDirect(sql, ask.current.personId)}, ` : `${word}: `}${ask.asked} of ${ask.of} asked`,
       );
     } else
-      lines.push(`${textEmoji("roster_sub")} ${word} · ${ENDED[ask.state]}`);
+      lines.push(`${textEmoji("roster_sub")} ${word}: ${ENDED[ask.state]}`);
   }
   const candidates = askable(sql, game, code, now, context.actor.id);
   const reachable = candidates.filter(
@@ -224,8 +215,8 @@ function findPanel(
         .filter(Boolean)
         .join(" · "),
     );
-  if (candidates.length > 12) lines.push(`… ${candidates.length - 12} more`);
-  if (!candidates.length) lines.push("Nobody to ask");
+  if (candidates.length > 12) lines.push(`And ${candidates.length - 12} more`);
+  if (!candidates.length) lines.push("Nobody on the list is free");
   const rows: MessageRows = [];
   if (matched && code !== "g")
     rows.push({
@@ -255,7 +246,9 @@ function findPanel(
   rows.push({
     type: 1,
     components: [
-      button(gameId(game.id, "ask-all", code), "Ask all", !reachable.length),
+      ...(reachable.length
+        ? [button(gameId(game.id, "ask-all", code), "Ask all", 1)]
+        : []),
       ...(available && open.length < 2
         ? [
             button(
@@ -264,26 +257,27 @@ function findPanel(
             ),
           ]
         : []),
-      button(
-        gameId(game.id, "ask-order", code),
-        "Ask in order",
-        !reachable.length,
-      ),
+      ...(reachable.length > 1
+        ? [button(gameId(game.id, "ask-order", code), "Ask in order")]
+        : []),
       ...open
         .slice(0, 2)
         .map((ask) =>
           button(
             gameId(game.id, "stop-asking", ask.askId),
-            open.length === 1 ? "Cancel ask" : `Cancel ${ask.word} ask`,
+            open.length === 1 ? "Stop asking" : `Stop asking: ${ask.word}`,
           ),
         ),
       button(gameId(game.id, "sub-list"), SUBS),
     ],
   });
-  return ticket({
-    say: code === "g" ? "Find goalie" : "Find sub",
-    facts: fitted(lines),
-    above: rowsOfFour(rows),
+  return partView(context, game, "subs", {
+    ...(notice ? { done: notice, mark: "denied" as const } : {}),
+    body: [
+      text(`### ${code === "g" ? "A goalie" : "A sub"} for ${when(game)}`),
+      text(fitted(lines).join("\n")),
+      ...rowsOfFour(rows),
+    ],
   });
 }
 
@@ -414,12 +408,7 @@ function listPanel(
   const picked = subs.find((sub) => sub.personId === state.picked);
   const label = (sub: (typeof subs)[number]) =>
     `${name(sub.personId)} · ${POSITION_NAMES[sub.position as keyof typeof POSITION_NAMES] ?? sub.position} ${sub.place}`;
-  const lines = [
-    ...(state.notice ? [state.notice] : []),
-    ...(subs.length
-      ? subs.map((sub) => `${seatMark(sub.position)} ${label(sub)}`)
-      : ["No subs yet"]),
-  ];
+  const lines = subs.map((sub) => `${seatMark(sub.position)} ${label(sub)}`);
   const rows: MessageRows = [
     {
       type: 1,
@@ -482,10 +471,13 @@ function listPanel(
       button(gameId(game.id, "find-sub"), "Find sub"),
     ],
   });
-  return ticket({
-    say: SUBS,
-    facts: fitted(lines),
-    above: rowsOfFour(rows),
+  return partView(context, game, "subs", {
+    ...(state.notice ? { done: state.notice, mark: "denied" as const } : {}),
+    body: [
+      text(`### ${lines.length ? "The sub list" : "No subs on the list yet"}`),
+      ...(lines.length ? [text(fitted(lines).join("\n"))] : []),
+      ...rowsOfFour(rows),
+    ],
   });
 }
 
@@ -694,14 +686,16 @@ const senderChoice: TeamHandler = (context) => {
       return {
         type: 7,
         data: sentence({
-          say: undo ? "Sender unblocked" : "Sender blocked",
+          say: undo
+            ? "They can ask you again"
+            : "Blocked. They can't ask you any more",
           more: rowsOfFour(
             id
               ? [
                   {
                     type: 1,
                     components: [
-                      button(dmId(guild, id, "sub-unblock"), "Unblock sender"),
+                      button(dmId(guild, id, "sub-unblock"), "Unblock"),
                     ],
                   },
                 ]

@@ -69,6 +69,11 @@ export function eventsFor(
   );
 }
 
+/** Whether a game has something written or planned for its team. For private pages of its own members only. */
+export const hasNews = (sql: Sql, teamId: string, gameId: string) =>
+  gameAnnouncements(sql, teamId, gameId).length > 0 ||
+  gameEvents(sql, teamId, gameId).length > 0;
+
 /** For private player reads. A game invitation by itself grants no team information. */
 export function playerGameExtras(
   sql: Sql,

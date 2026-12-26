@@ -128,6 +128,8 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   byhollow: false,
   bymember: false,
   tell: false,
+  manage: false,
+  news: false,
   askteam: false,
   mend: false,
   take: false,
@@ -325,7 +327,6 @@ export const ACTIONS = {
   rebuild: ["Rebuild", "main"],
   keepmine: ["Keep mine", "plain"],
   approvesub: ["Approve", "main"],
-  giveto: ["Give it", "main"],
   rally: ["Open in Rally", "plain"],
   therule: ["The rule", "plain"],
   moveplayers: ["Move players in Rally", "plain"],
@@ -343,7 +344,8 @@ export const ACTIONS = {
   allthere: ["All were there", "main"],
   missing: ["Somebody was missing", "plain"],
   fixmvp: ["Change the MVP", "plain"],
-  manage: ["Manage game", "plain"],
+  manage: ["Who's in", "plain"],
+  news: ["Team news", "plain"],
   pull: ["Take out of the lines", "main"],
   addsusp: ["Add suspension", "main"],
   notsusp: ["Not suspended", "plain"],
@@ -669,7 +671,8 @@ type Shown = {
   /** The done line's emoji, when it says more than "done". */
   mark?: EmojiName;
   body: readonly Part[];
-  ways: Buttons;
+  /** Left out where the picker is all there is to do. */
+  ways?: Buttons;
 };
 /**
  * The private place. `done`: what the last press did. `picture`: on top. `plate`: the first words with a player
@@ -704,8 +707,8 @@ export function view({
         picture && pic(picture),
         plate && thumb && beside(headed(plate), thumb),
         ...body,
-        line,
-        row(ways),
+        !!ways && line,
+        !!ways && row(ways),
       ],
       picture ?? face,
     ),

@@ -308,9 +308,7 @@ export function captainView(core: Core, askId: string): Message | undefined {
     }`,
     note: [
       ...(under ? [under] : []),
-      `${list(offered)} ${offered.length === 1 ? "is" : "are"} free. Ask ${
-        goalie ? "him" : "them"
-      }?`,
+      `${list(offered)} ${offered.length === 1 ? "is" : "are"} free. Ask them?`,
       ...(offered.length > 1 ? ["The first yes plays"] : []),
     ].join("\n"),
     buttons: [

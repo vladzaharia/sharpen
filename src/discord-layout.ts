@@ -159,10 +159,8 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("undo", ["all-undo", "sub-undo", "handover-undo", "handover-back"]),
   ...anyOf("note", ["note"]),
   ...anyOf("positions", ["ranks"]),
-  ...anyOf("pos_s", ["ranks-skater"]),
-  ...anyOf("pos_g", ["ranks-goalie"]),
   ...anyOf("reminder", ["reminders", "nudge"]),
-  ...anyOf("game_manage", ["manage", "game"]),
+  ...anyOf("game_manage", ["game"]),
   ...anyOf("people", ["answers"]),
   ...anyOf("game_day", ["gameday"]),
   ...anyOf("locker", ["rink-room", "share-room"]),
@@ -263,7 +261,6 @@ const LINK_DESTINATION: [RegExp, EmojiName][] = [
   [/^\/apps\/gameday/, "game_day"],
   [/^\/apps\/player/, "sharpen"],
   [/^\/rules/, "rules"],
-  [/^\/dashboard/, "dashboard"],
   [/^\/(?:go)?$/, "sharpen"],
 ];
 export const linkEmoji = (url: string): EmojiName => {

@@ -324,8 +324,7 @@ function failedMessage(core: Core, teamId: string, post: Post): Message | null {
   if (!team) return null;
   if (!activeLinks(core, teamId).length)
     return sentence({
-      say: name(team.name),
-      note: SYNC_STOPPED,
+      say: `${name(team.name)}: ${SYNC_STOPPED}`,
       more: rowsOfFour([{ type: 1, components: [gameDay()] }]),
     });
   // A calendar that has to be replaced: Captains cannot cure it, so the control leads to the dashboard.
@@ -343,10 +342,10 @@ function stoppedMessage(core: Core, post: Post): Message {
   const [, , provider = "", reason = "refused", at = ""] = post.id.split(":");
   return sentence({
     mark: "sync_failed",
-    say: providerHost(provider),
+    say: `No new games from ${providerHost(provider)}`,
     note: [
       STOP_COPY[reason as StopReason] ?? STOP_COPY.refused,
-      `Stopped ${dayAndTime(Number(at), Math.floor(Date.now() / 1000), quietTimes(core)?.timeZone)}`,
+      `Since ${dayAndTime(Number(at), Math.floor(Date.now() / 1000), quietTimes(core)?.timeZone)}`,
     ].join("\n"),
     // One post for the whole server: the links name no team.
     more: rowsOfFour([{ type: 1, components: [dashboard(core), gameDay()] }]),

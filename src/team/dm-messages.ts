@@ -11,12 +11,10 @@ import {
   PHONE_SAVED_YOURS,
   PHONE_SET_TITLE,
   PHONE_WHO,
-  TEST_DM,
   testDmWait,
   yesWords,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { dayAndTime as gameDayAndTime } from "../core/game-clock";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
   type Buttons,
@@ -66,9 +64,6 @@ const STATES: Record<Answer, [EmojiName, string]> = {
   maybe: ["answer_maybe", "You said Maybe"],
   out: ["answer_out", "You're out"],
 };
-
-const _GREY = 0x747f8d;
-const _AMBER = 0xdb8e3c;
 
 export const dmId = (guildId: string, subject: string, action: string) =>
   `tm:dm:${guildId}:${subject}:${action}`;
@@ -309,8 +304,7 @@ function stateOf(
 /** The Test DM (design 8.8): what a player gets after asking whether DMs reach them. */
 export function testDmMessage(guildId: string): Message {
   return sentence({
-    say: TEST_DM,
-    note: "DMs from your teams reach you here",
+    say: "Messages from your teams reach you here",
     more: rowsOfFour(
       keepOrder([
         {
@@ -701,10 +695,8 @@ export function lineupChangedMessage(
   const out = mine?.status === "out";
   const id = (action: string) => dmId(guildId, withKind("lc", game.id), action);
   return ticket({
-    say: `${textEmoji("lineup_published")} Lineup changed`,
+    say: `${escapeMarkdown(game.team_name)}: the lines changed for ${today ? `today, ${clock(game.starts_at, game.time_zone)}` : dayClock(game.starts_at, game.time_zone)}`,
     facts: [
-      // One line names the game and its day and time.
-      `${textEmoji(today ? "game_day" : "game")} ${gameName(game)} · ${today ? `Today, ${clock(game.starts_at, game.time_zone)}` : gameDayAndTime(game.starts_at, null, game.time_zone)}`,
       spotLine(spot, true),
       // The row's heading repeats the spot line; keep the partners under it.
       ...(row?.includes("\n") ? [row.slice(row.indexOf("\n") + 1)] : []),

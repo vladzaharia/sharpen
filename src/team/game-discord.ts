@@ -4,8 +4,6 @@ import {
   lateMinutesWords,
   RUNNING_LATE,
   RUNNING_LATE_GAME_DAY,
-  TEST_DM_SENT,
-  yesWords,
 } from "../copy";
 import { dayAndTime, dayLabel } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
@@ -31,10 +29,9 @@ import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { accountNames } from "../people/facts";
 import { runningLateOpen } from "../player/games";
-import type { Message, MessageRows } from "../protocol";
+import { isSnowflake, type Message, type MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { type Ca, currentCa } from "./alerts";
-import { gameAnnouncements } from "./announcements";
 import {
   ANSWERS,
   type Answer,
@@ -47,14 +44,11 @@ import {
   type Timing,
 } from "./availability";
 import {
-  answerRow,
   type CardGame,
   GAME_SQL,
-  gameExtrasRows,
   gameName,
   lineupRowFor,
   people,
-  positionsRow,
   rankRoles,
   versus,
 } from "./card";
@@ -81,7 +75,7 @@ import {
 } from "./duties";
 import { dutyVersion, passDuty } from "./duties-discord";
 import { SuspendedError } from "./eligibility";
-import { gameEvents } from "./events";
+import { hasNews } from "./game-extras";
 import { gameWho } from "./games";
 import { joinUnder } from "./join-discord";
 import { gameSync } from "./league/discord";
@@ -131,11 +125,6 @@ type Sql = SqlStorage;
 const find = (sql: Sql, gameId: string) =>
   sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, gameId).toArray()[0];
 
-const TITLES: Record<Answer, [EmojiName, string]> = {
-  in: ["answer_in", "You're in"],
-  maybe: ["answer_maybe", "You're a maybe"],
-  out: ["answer_out", "You're out"],
-};
 const WHEN = (game: CardGame) =>
   dayAndTime(game.starts_at, Math.floor(Date.now() / 1000), game.time_zone);
 
@@ -143,10 +132,6 @@ const button = (customId: string, label: string) =>
   ({ type: 2, style: 2, label, custom_id: customId }) as const;
 const gameButton = (gameId: string, action: string, label: string) =>
   button(`tm:game:${gameId}:${action}`, label);
-
-/** Add game: a Captain or Alternate adds a game for the team; the id carries the team, not a game. */
-export const addGameButton = (teamId: string) =>
-  gameButton(teamId, "add", "Add game");
 
 /** In, but the published lines have no spot for them. */
 function scratched(sql: Sql, gameId: string, personId: string) {
@@ -362,28 +347,21 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
       gameButton(
         game.id,
         `cant-do-it:${duty}.${dutyVersion(sql, game.id, duty)}`,
-        held.length > 1
-          ? `Can't do ${DUTY_NAMES[duty].toLowerCase()}`
-          : "Can't do it",
+        `Can't do ${DUTY_NAMES[duty].toLowerCase()}`,
       ),
     ),
     ...(rank === "captain" || rank === "alternate"
-      ? [gameButton(game.id, "manage", "Manage game")]
+      ? [press("manage", `tm:game:${game.id}:manage`)]
       : []),
   ];
-  // The page of announcements and events is offered when it holds something, or he may write there.
-  const extras =
-    rank === "captain" ||
-    rank === "alternate" ||
-    gameAnnouncements(sql, game.team_id, game.id).length > 0 ||
-    gameEvents(sql, game.team_id, game.id).length > 0;
-  // By the id alone: the room has its own control beside the game, and More keeps to the matter.
   const rest = [
     ...own,
-    ...(extras
-      ? gameExtrasRows(core, game.id).flatMap((one) => one.components)
+    ...(isSnowflake(guildId) &&
+    !context.dm &&
+    hasNews(sql, game.team_id, game.id)
+      ? [press("news", `tm:game:${game.id}:gameday:${guildId}`)]
       : []),
-  ];
+  ] as MessageRows[number]["components"];
   // A ticket with no goalie has no In and Out of its own: whoever has not answered finds them here.
   // In a row of its own: a row of four loses its emoji.
   const rows: MessageRows = first
@@ -394,13 +372,19 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
           }),
         ]),
       ]
-    : mine || dropped
+    : dropped
       ? []
       : [
           row([
-            press("in", `tm:game:${game.id}:in`),
-            press("out", `tm:game:${game.id}:out`),
-          ]),
+            ...(mine?.status === "in"
+              ? [press("drop", `tm:game:${game.id}:out`)]
+              : [
+                  press("in", `tm:game:${game.id}:in`),
+                  ...(mine?.status === "out"
+                    ? []
+                    : [press("out", `tm:game:${game.id}:out`)]),
+                ]),
+          ] as unknown as Parameters<typeof row>[0]),
         ];
   for (let at = 0; at < rest.length; at += 4)
     rows.push({ type: 1, components: rest.slice(at, at + 4) });
@@ -1458,7 +1442,10 @@ function openSkip(context: TeamContext) {
       seat.personId,
     ) ??
     privateMessage(
-      sentence({ say: "No games yet", more: rowsOfFour([positionsRow()]) }),
+      sentence({
+        say: "No games to skip yet",
+        buttons: [press("calendar", "tm:me:-:calendar")],
+      }),
     )
   );
 }
@@ -1527,7 +1514,7 @@ function testDm(context: TeamContext) {
     queueTestDm(core.storage, actor.id, guildId);
     return privateMessage(
       sentence({
-        say: TEST_DM_SENT,
+        say: "A test message is on its way to you",
         more: rowsOfFour(
           // Outside a direct message the standing rows hold My games already.
           context.dm
@@ -1692,49 +1679,12 @@ export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   testdm: testDm,
 };
 
-/** The member's next game on a team and where they stand on it, for `/team`. */
-export function nextGame(
-  sql: Sql,
-  teamId: string,
-  actor: Actor,
-  manage = false,
-) {
-  const game = sql
+/** A team's next game. */
+export const nextGame = (sql: Sql, teamId: string) =>
+  sql
     .exec<CardGame>(
       `${GAME_SQL} WHERE games.team_id = ? AND games.status IN ('scheduled', 'postponed') AND games.archived_at IS NULL AND games.starts_at > ? ORDER BY games.starts_at, games.id LIMIT 1`,
       teamId,
       Math.floor(Date.now() / 1000),
     )
     .toArray()[0];
-  if (!game) return undefined;
-  const personId = personOf(sql, actor.id);
-  const mine = personId ? answerAndPlace(sql, game.id, personId) : null;
-  const [emoji, title] = mine
-    ? [
-        TITLES[mine.status][0],
-        mine.status === "in" ? yesWords(mine.place) : TITLES[mine.status][1],
-      ]
-    : (["answer_none", "You haven't answered"] as const);
-  return {
-    game,
-    lines: [
-      `${textEmoji("game")} Next · ${escapeMarkdown(versus(game))} ${WHEN(game)}`,
-      `${textEmoji(emoji)} ${title}`,
-    ],
-    rows: [
-      answerRow(game.id),
-      positionsRow(),
-      ...(manage
-        ? [
-            {
-              type: 1,
-              components: [
-                gameButton(game.id, "manage", "Manage game"),
-                addGameButton(teamId),
-              ],
-            },
-          ]
-        : []),
-    ] as MessageRows,
-  };
-}

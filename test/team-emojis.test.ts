@@ -139,7 +139,7 @@ describe("team action emoji", () => {
     note: ["note"],
     positions: ["ranks"],
     reminder: ["reminders"],
-    game_manage: ["manage", "game"],
+    game_manage: ["game"],
     people: ["answers"],
     game_day: ["gameday"],
     game: ["card", "my-games"],

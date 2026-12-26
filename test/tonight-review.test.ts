@@ -64,7 +64,7 @@ describe.skipIf(brokenMode)("a message said twice", () => {
         );
         await later(bench);
       }
-      const sent = nonces(bench, "Moreau", "DMs from your teams");
+      const sent = nonces(bench, "Moreau", "Messages from your teams");
       expect(sent).toHaveLength(2);
       expect(new Set(sent).size).toBe(2);
     }).build();

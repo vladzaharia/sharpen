@@ -331,7 +331,9 @@ describe("delivery of a sent clip", () => {
       storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } }),
     );
     expect(JSON.stringify(await press("t-b"))).toContain("Clip changed");
-    expect(JSON.stringify(await press("t-a"))).toContain("Sender blocked");
+    expect(JSON.stringify(await press("t-a"))).toContain(
+      "Blocked. They can't ask you any more",
+    );
     expect(await read("t-a")).not.toHaveProperty("cues");
   });
 });

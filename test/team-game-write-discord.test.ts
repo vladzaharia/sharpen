@@ -479,7 +479,7 @@ describe("Cancel game from Discord", () => {
     );
     const reply = text(await send(click(`tm:game:${id}:cancel-confirm`)));
     expect(reply).toContain("This game is over");
-    expect(reply).toContain("Manage game");
+    expect(reply).toContain("Open the game");
   });
 });
 
@@ -487,35 +487,31 @@ const customIds = (value: unknown): string[] =>
   [...text(value).matchAll(/"custom_id":"(tm:[^"]+)"/g)].map((m) => m[1] ?? "");
 
 describe("where the controls are", () => {
-  it("the Game tab offers Edit, Cancel and Add to a Captain, and nothing of the kind to a manager with no rank", async () => {
+  it("the Game page offers Change, Cancel and Add player to a Captain, and nothing of the kind to a manager with no rank", async () => {
     await seed();
     const id = await game();
     const tab = await send(click(`tm:game:${id}:game`));
-    for (const action of ["edit", "cancel", "add"])
-      expect(customIds(tab)).toContain(
-        `tm:game:${action === "add" ? "t1" : id}:${action}`,
-      );
+    for (const to of [`${id}:change`, `${id}:cancel`, `t1:player-add:${id}`])
+      expect(customIds(tab)).toContain(`tm:game:${to}`);
     const boss = customIds(await send(click(`tm:game:${id}:game`, manager)));
-    expect(boss.filter((id_) => /:(edit|cancel|add)$/.test(id_))).toEqual([]);
+    expect(
+      boss.filter((id_) => /:(change|cancel|player-add)(:|$)/.test(id_)),
+    ).toEqual([]);
   });
 
-  it("Manage offers Add game with no game, beside Manage game with one, and never to a player", async () => {
+  it("Everything offers a game and Manage to a Captain, and never to a player", async () => {
     await seed();
-    const command = (who: Actor) =>
-      send(
-        interaction({
-          member: member(who),
-          type: 3,
-          data: { custom_id: "tm:me:-:team" },
-        }),
-      );
-    expect(customIds(await command(captain))).toContain("tm:game:t1:add");
-    expect(customIds(await command(player))).not.toContain("tm:game:t1:add");
+    const everything = async (who: Actor) =>
+      text(await send(click("tm:me:-:everything", who)));
+    expect(await everything(captain)).toContain('"own-game"');
+    expect(await everything(player)).not.toContain('"own-game"');
     const id = await game();
-    const ids = customIds(await command(captain));
-    expect(ids).toContain(`tm:game:${id}:manage`);
-    expect(ids).toContain("tm:game:t1:add");
-    expect(customIds(await command(player))).not.toContain("tm:game:t1:add");
+    expect(await everything(captain)).toContain('"manage"');
+    expect(await everything(player)).not.toContain('"manage"');
+    // The team panel of an old message is the next game now.
+    expect(customIds(await send(click("tm:me:-:team", captain)))).not.toContain(
+      `tm:game:${id}:manage`,
+    );
   });
 
   it("every control fits Discord's limit and routes after a restart", async () => {

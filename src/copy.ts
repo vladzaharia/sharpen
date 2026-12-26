@@ -13,7 +13,7 @@ export const MOBILE_TEST_GROUP = "KHL LTP";
 export const REPORT_LABEL = "Report a person or content";
 /** A player's ask for access to a team, as the Captain DM and the Captains alert read. */
 export const accessAskTitle = (name: string) =>
-  `${name} requests the Discord team role`;
+  `${name} needs the team's role in Discord`;
 export const ACCESS_ERRORS = {
   setup: "Only managers and server admins can set up this server.",
   settings: "Only sharpeners, managers and server admins can open settings.",
@@ -267,7 +267,6 @@ export const OPEN_SETTINGS = "Open settings";
 export const EQUIPMENT_ON_DASHBOARD = "Equipment sharing is on the dashboard";
 export const OPEN_EQUIPMENT = "Open equipment";
 export const TEAMS_ON_DASHBOARD = "Teams are on the dashboard";
-export const TEAM_SETTINGS_ON_DASHBOARD = "Team settings are on the dashboard";
 export const OPEN_TEAMS = "Open teams";
 export const OPEN_TEAM = "Open team";
 export const OPEN_LEAGUE = "Open league";
@@ -442,7 +441,7 @@ export const NO_THREAD = "No thread";
 /** A Captain or Alternate the Captains thread could not add: a badge on the Teams page, followed by their names. */
 export const CANT_ADD = "Can't add";
 /** The last post in a Captains thread that moved. */
-export const CA_MOVED = "Alerts moved";
+export const CA_MOVED = "Captains' messages are in";
 export const BLOCKED_PEOPLE = "Blocked people";
 export const PRIVACY = "Privacy";
 export const HONE_PRIVACY = "Hone+ privacy";
@@ -883,7 +882,7 @@ export const LEAGUE_UNREADABLE =
 export const NO_LEAGUE_TO_LINK = "Choose a league first.";
 
 /** A team's league sync was stopped: the outcome on its sync alert. */
-export const SYNC_STOPPED = "Sync stopped";
+export const SYNC_STOPPED = "the league no longer sends its games";
 
 /** One user-facing name per league source. */
 export const LEAGUE_SOURCE_NAMES = {
@@ -1204,7 +1203,7 @@ export const SUB_ASK_ENDED = {
   ended: "Ask expired",
 } as const;
 /** A tap on an ask that is gone or was never the person's. */
-export const SUB_ASK_GONE = "Ask closed";
+export const SUB_ASK_GONE = "Never mind, nobody is needed any more";
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
 export const PHONE_WHO = "Your Captains, Alternates and managers see it";
@@ -1386,7 +1385,9 @@ export const PHONE_CHANGE_LABEL = "Change";
 export const THATS_ME = "That’s me";
 export const NOT_ME = "Not me";
 export const ASK_FOR_ACCESS = "Request Discord role";
-export const ACCESS_ASKED = "Access asked";
+/** The answer to a request for a team's Discord role. */
+export const accessAsked = (team: string) =>
+  `The Captains of the ${team} are asked`;
 export const CLAIM_WAITING = "Waiting for a Captain";
 export const CLAIM_CONTESTED = "A Captain or manager will sort it out";
 export const CLAIM_LINKED = "Linked";
@@ -1400,8 +1401,6 @@ export const NO_THANKS = "No thanks";
 export const RULEBOOK = "Rulebook";
 /** A team, a season or the server that plays by none. */
 export const NO_RULEBOOK = "No rulebook";
-/** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
-export const TEST_DM = "Test DM";
 /** The button that sends it, on Discord and on the web. */
 export const TEST_DM_SEND = "Send me a test DM";
 export const TEST_DM_SENT = "Test DM sent";
@@ -2157,7 +2156,6 @@ export const JOIN_ASK_REFUSAL = "You can’t ask this team.";
 export const JOIN_LIMIT_REFUSAL = "Try again tomorrow.";
 export const JOIN_ANSWER_REFUSAL = "You can’t answer this.";
 export const JOIN_ROSTER_REFUSAL = "That roster name is taken.";
-export const joinAsks = (name: string) => `${name} asks to join`;
 export const JOIN_ACCEPT = "Accept";
 export const JOIN_DECLINE = "Not now";
 export const JOIN_HEADING = "Asked to join";
@@ -2392,6 +2390,8 @@ export const lineWords = {
     `Rebuild the lines?${swaps ? ` Your ${swaps === 1 ? "swap is" : `${swaps} swaps are`} lost` : ""}`,
   send: "Send the lines",
   sendChanges: "Send the changes",
+  posts: (where: string) => `Posts in ${where}`,
+  tells: "Players who moved get a message",
   defense: "Defense",
   goalie: "Goalie",
   backup: "Backup goalie",
@@ -2508,6 +2508,7 @@ export const SHEET_WORDS = {
     `${team}: the league changed ${n === 1 ? "1 line" : `${n} lines`} of the sheet for ${day}`,
   take: (n: number) => (n === 1 ? "Take it" : `Take all ${n}`),
   open: "Open the sheet",
+  keep: "Keep our numbers",
   goal: (period: string, clock: string) =>
     `Goal, ${period === "OT" ? "overtime" : `period ${period}`} ${clock}`,
   tally: (goals: number, assists: number, minutes: number) => [
@@ -2582,7 +2583,7 @@ export const suspIsOut = (who: string) => `${who} is out`;
 export const SUSP_BY_GAMES = "For a number of games";
 export const SUSP_BY_LEAGUE = "Until the league decides";
 export const SUSP_DECIDED_ON = "Decided on";
-export const suspPutAway = (who: string) => `Put it away: ${who}'s suspension`;
+export const suspPutAway = (who: string) => `${who} is not suspended`;
 export const suspWhyPlays = (who: string) => `Why does ${who} play?`;
 /** The dashboard's reasons (DISC_REASONS), as the Discord form asks them. */
 export const SUSP_AWAY = [
@@ -2611,7 +2612,8 @@ export const leagueMoved = (
   `the ${source === "rink" ? "rink" : "league"} ${moved ? "moved" : "changed"} ${games === 1 ? "1 game" : `${games} games`}. Take the new ${moved ? "times" : "ones"}?`;
 export const leagueWas = (theirs: string, ours: string, past: boolean) =>
   `${theirs}, was ${ours}${past ? ". That time has passed" : ""}`;
-export const keepOursOn = (day: string) => `Keep ours ${day}`;
+export const keepOursOn = (value: string, day: string) =>
+  `Keep ${value}, ${day}`;
 export const takeAll = (count: number) =>
   count === 1 ? "Take it" : `Take all ${count}`;
 export const LEAGUE_ANSWERED = "The league's changes";

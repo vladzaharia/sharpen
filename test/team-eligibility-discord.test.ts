@@ -373,7 +373,7 @@ describe("eligibility in Discord", () => {
     const body = await inServer((_, core) =>
       text(ALERT_POSTS["ca-alert"].render(core, { id: `ca:${id}` } as Post)),
     );
-    for (const want of ["Manage game", "Rally", "Rule", ":rules"])
+    for (const want of ["Who's in", "Rally", "Rule", ":rules"])
       expect(body).toContain(want);
     expect(body).not.toContain("Find sub");
     expect(body).not.toContain("/dashboard");
@@ -455,7 +455,7 @@ describe("eligibility in Discord", () => {
         ALERT_POSTS["ca-alert"].render(core, { id: `ca:${id}` } as Post),
       );
     });
-    for (const want of ["Find sub", "Nudge", "Manage game"])
+    for (const want of ["Find sub", "Nudge", "Who's in"])
       expect(shown).toContain(want);
     await inServer((sql, core) => {
       for (const n of [5, 6])

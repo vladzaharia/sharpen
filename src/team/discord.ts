@@ -1,18 +1,8 @@
 import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { HONE_PLUS, TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
-import { dayAndTime } from "../core/game-clock";
 import type { Core } from "../core/module";
-import {
-  fitted,
-  press,
-  row,
-  rowsOfFour,
-  sentence,
-  text,
-  ticket,
-  view,
-} from "../discord/parts";
+import { cut, press, row, text, view } from "../discord/parts";
 import { refuse } from "../discord/refusals";
 import { CALENDAR_HANDLERS, calendarView } from "../discord/views/calendar";
 import {
@@ -25,6 +15,7 @@ import {
   four,
   guildOf,
   plusTeams,
+  subjectOf,
   under,
 } from "../discord/views/private";
 import { CHANGE_HANDLERS } from "../discord/views/what-changed";
@@ -41,16 +32,8 @@ import { playersOf } from "./captain/players";
 import { QUESTION_HANDLERS } from "./captain/question";
 import { teamWords, WORD_HANDLERS } from "./captain/words";
 import { DM_DAY_HANDLERS } from "./captain-day";
-import {
-  type CardGame,
-  GAME_SQL,
-  gameExtrasRows,
-  myGamesRow,
-  rankRoles,
-  versus,
-} from "./card";
+import { rankRoles } from "./card";
 import { training } from "./coaching/discord";
-import { trainingButton } from "./coaching/discord-controls";
 import {
   disciplineAlert,
   dmAppealSent,
@@ -68,7 +51,6 @@ import {
 } from "./discord-controls";
 import { DM_ID, dmRows, refusalRows } from "./dm";
 import {
-  addGameButton,
   DM_GAME_HANDLERS,
   GAME_HANDLERS,
   ME_GAME_HANDLERS,
@@ -90,13 +72,11 @@ import {
   meNotMe,
 } from "./players-discord";
 import { personOf } from "./positions";
-import { openRanks, pickRank, ranksGoalie } from "./positions-discord";
+import { openRanks, pickRank } from "./positions-discord";
 import { PREFS_HANDLERS } from "./prefs-discord";
 import { effectiveRank } from "./ranks";
 import { openReminders, saveReminders, saveReviewChoice } from "./reminders";
 import { REVIEW_HANDLERS } from "./review-told";
-import { teamRoom } from "./rink/room";
-import { privatePlaceLine } from "./rink/room-controls";
 import { ROOM_HANDLERS } from "./rink/room-discord";
 import {
   rulebooks,
@@ -105,7 +85,6 @@ import {
   rulesComponent,
 } from "./rules/discord";
 import { DM_SCHEDULE_HANDLERS, scheduleAlert } from "./schedule-alerts";
-import { lineupSettings } from "./smartmatch/method";
 import {
   filmHandler,
   leadersFigure,
@@ -223,7 +202,7 @@ function openTraining(context: TeamContext) {
   return training(
     context,
     team?.id ?? "-",
-    team ? teamPicker(teams, team, arg, "train") : [],
+    team ? teamPicker(teams, team, arg) : [],
   );
 }
 
@@ -238,17 +217,6 @@ function written(core: Core, actor: Actor) {
     return rank === "captain" || rank === "alternate";
   });
 }
-
-/** Manage: the Captain's view of a team they write for. */
-const manage: TeamHandler = ({ core, i, actor, access }) => {
-  const reply = teamCommand(
-    core,
-    actor,
-    access.manager,
-    written(core, actor)[0]?.id,
-  );
-  return (i.message?.flags ?? 0) & 64 ? { type: 7, data: reply.data } : reply;
-};
 
 /** Who writes for the member's first team, by first name, for a refusal's line. */
 function writers(core: Core, actor: Actor) {
@@ -305,6 +273,73 @@ const HELD_ENTRIES: Partial<Record<string, TeamHandler>> = {
       forOthers(context)
     );
   },
+};
+/** The game a team is at, else its next one, else its last. */
+const gameNow = (sql: SqlStorage, teamId: string) =>
+  sql
+    .exec<{ id: string }>(
+      `SELECT id FROM games WHERE team_id = ? AND archived_at IS NULL AND status = 'scheduled' AND starts_at <= ?2 AND ends_at > ?2
+       ORDER BY starts_at DESC, id LIMIT 1`,
+      teamId,
+      Math.floor(Date.now() / 1000),
+    )
+    .toArray()[0] ??
+  nextGame(sql, teamId) ??
+  sql
+    .exec<{ id: string }>(
+      "SELECT id FROM games WHERE team_id = ? AND archived_at IS NULL ORDER BY starts_at DESC, id LIMIT 1",
+      teamId,
+    )
+    .toArray()[0];
+
+/** Manage: the pages of the game a team they write for is at; the teams first for more than one. */
+const manage: TeamHandler = (context) => {
+  const { core, actor, target } = context;
+  const teams = written(core, actor);
+  const team =
+    teams.length === 1
+      ? teams[0]
+      : teams.find((one) => one.id === subjectOf(context));
+  if (!team)
+    return privateMessage(
+      view({
+        body: [
+          text("### Which team?"),
+          row(
+            teams.slice(0, 4).map((one) =>
+              press("open", `tm:me:${one.id}:manage`, {
+                label: one.name,
+                look: "plain",
+              }),
+            ) as unknown as Parameters<typeof row>[0],
+          ),
+        ],
+        ways: under(context, "everything"),
+      }),
+      context.i,
+    );
+  const game = gameNow(core.storage.sql, team.id);
+  const open = MANAGE_HANDLERS.manage;
+  if (game && open)
+    return open({
+      ...context,
+      target: { ...target, scope: "game", subject: game.id, action: "manage" },
+    });
+  return privateMessage(
+    view({
+      body: [
+        text(`### ${escapeMarkdown(cut(team.name))} has no games yet`),
+        row([
+          press("open", `tm:me:${team.id}:own-game`, {
+            label: "Add a game or practice",
+            look: "main",
+          }),
+        ]),
+      ],
+      ways: under(context, "everything"),
+    }),
+    context.i,
+  );
 };
 function forOthers(context: TeamContext) {
   if (written(context.core, context.actor).length) return manage(context);
@@ -368,8 +403,10 @@ const ownViews = (
       if (!own.core.profileCard) throw unknownControl();
       return answerTo(own, own.core.profileCard());
     },
+    // Only a Captain or an Alternate is offered it; an old button still answers.
+    manage: undefined,
     ...(written(context.core, context.actor).length && {
-      manage,
+      manage: forOthers,
       "own-game": ownGame,
       "team-words": (own: TeamContext) =>
         teamWords(
@@ -404,9 +441,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   reminders: openReminders,
   "reminders-submit": saveReminders,
   "reminders-reviews": saveReviewChoice,
-  "ranks-skater": openRanks,
-  "ranks-goalie": ranksGoalie,
-  team: pickTeam,
+  manage: forOthers,
   claim: meClaim,
   "not-me": meNotMe,
   link: meLink,
@@ -438,8 +473,6 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "phone-submit": dmPhoneSubmit,
   ranks: openRanks,
   "ranks-pick": pickRank,
-  "ranks-skater": openRanks,
-  "ranks-goalie": ranksGoalie,
   claim: dmClaim,
   "not-me": dmNotMe,
   reminders: openReminders,
@@ -498,24 +531,11 @@ function memberTeams(core: Core, actor: Actor): MemberTeam[] {
             .some((row) => actor.roles.includes(row.role_id)),
     );
 }
-const teamTitle = (team: MemberTeam) => escapeMarkdown(team.name);
-
-/** Only a manager has the Teams page; everyone else is offered their profile. */
-const teamsLinkRow = (manager: boolean): MessageRows[number] => ({
-  type: 1,
-  components: [
-    manager
-      ? { type: 2, style: 5, label: "Teams", url: webUrl("/teams") }
-      : { type: 2, style: 2, label: "My profile", custom_id: "profile:view" },
-  ],
-});
-
 const TEAM_PAGE = 25;
 function teamPicker(
   teams: MemberTeam[],
   shown: MemberTeam,
   requested?: string,
-  action: "team" | "train" = "team",
 ): MessageRows {
   if (teams.length < 2) return [];
   const pages = Math.ceil(teams.length / TEAM_PAGE);
@@ -525,7 +545,7 @@ function teamPicker(
       : Math.floor(teams.indexOf(shown) / TEAM_PAGE);
   const offset = page * TEAM_PAGE;
   const select = new StringSelectMenuBuilder()
-    .setCustomId(`tm:me:-:${action}`)
+    .setCustomId("tm:me:-:train")
     .setPlaceholder("Choose a team")
     .addOptions(
       teams.slice(offset, offset + TEAM_PAGE).map((team) => ({
@@ -539,7 +559,7 @@ function teamPicker(
     new ButtonBuilder()
       .setStyle(2)
       .setLabel(label)
-      .setCustomId(`tm:me:${shown.id}:${action}:${n}`)
+      .setCustomId(`tm:me:${shown.id}:train:${n}`)
       .toJSON();
   if (pages > 1)
     rows.push({
@@ -550,102 +570,6 @@ function teamPicker(
       ],
     });
   return rows;
-}
-
-/** A team's next game with a Captain's controls (Everything, Manage). */
-function teamCommand(
-  core: Core,
-  actor: Actor,
-  manager: boolean,
-  picked?: string,
-  page?: string,
-) {
-  const teams = memberTeams(core, actor);
-  const shown = picked ? teams.find((team) => team.id === picked) : teams[0];
-  if (!shown)
-    return privateMessage(
-      sentence({
-        mark: picked ? "denied" : undefined,
-        say: picked ? "Team unavailable" : "No team access yet",
-        more: rowsOfFour([teamsLinkRow(manager)]),
-      }),
-    );
-  const sql = core.storage.sql;
-  const personId = personOf(sql, actor.id);
-  const rank = personId
-    ? effectiveRank(sql, rankRoles(core), personId, shown.id, actor.roles)
-    : null;
-  const writes = rank === "captain" || rank === "alternate";
-  const now = Math.floor(Date.now() / 1000);
-  // Late arrivals need the current room even if next week's card is already up.
-  const current = sql
-    .exec<CardGame>(
-      `${GAME_SQL} WHERE games.team_id=? AND games.archived_at IS NULL AND games.status='scheduled'
-      AND games.starts_at<=? AND games.ends_at>? AND games.rink<>''
-      ORDER BY games.starts_at DESC, games.id LIMIT 1`,
-      shown.id,
-      now,
-      now,
-    )
-    .toArray()[0];
-  const next = current ? undefined : nextGame(sql, shown.id, actor, writes);
-  // Keep the team’s latest game reachable after puck drop even without a posted card.
-  const recent =
-    current ??
-    (next
-      ? undefined
-      : sql
-          .exec<CardGame>(
-            `${GAME_SQL} WHERE games.team_id = ? AND games.archived_at IS NULL ORDER BY games.starts_at DESC, games.id LIMIT 1`,
-            shown.id,
-          )
-          .toArray()[0]);
-  const game = next?.game ?? recent;
-  const rows = teamPicker(teams, shown, page);
-  if (current) rows.push(myGamesRow());
-  if (next) rows.push(...next.rows);
-  else if (writes)
-    rows.push({ type: 1, components: [addGameButton(shown.id)] });
-  if (game)
-    rows.push(...gameExtrasRows(core, now < game.ends_at ? game : game.id));
-  if (rank)
-    rows.push({
-      type: 1,
-      components: [
-        trainingButton(shown.id, lineupSettings(sql, shown.id).honePlusEnabled),
-      ],
-    });
-  if (!rows.length) rows.push(teamsLinkRow(manager));
-  const lines =
-    next?.lines ??
-    (recent
-      ? [
-          `${escapeMarkdown(versus(recent))} · ${dayAndTime(recent.starts_at, now, recent.time_zone, "context")}`,
-        ]
-      : ["No games yet"]);
-  if (
-    rank &&
-    game?.status === "scheduled" &&
-    game.ends_at > now &&
-    game.rink.trim()
-  ) {
-    const room = teamRoom(sql, game.id, now);
-    if (room) lines.push(privatePlaceLine(game, room));
-  }
-  return privateMessage(
-    ticket({
-      say: teamTitle(shown),
-      facts: fitted(lines),
-      above: rowsOfFour(rows),
-    }),
-  );
-}
-
-/** The team select of `/team`: the same message for the team picked, in place. */
-function pickTeam({ core, i, actor, access, target }: TeamContext) {
-  const picked = target.subject === "-" ? i.data?.values?.[0] : target.subject;
-  const reply = teamCommand(core, actor, access.manager, picked, target.arg);
-  return (i.message?.flags ?? 0) & 64 ? { type: 7, data: reply.data } : reply;
 }
 
 const SLASH_VIEWS: Partial<Record<string, (context: TeamContext) => Message>> =

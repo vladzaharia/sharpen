@@ -242,7 +242,7 @@ describe("Locker room access in Discord", () => {
       expect(official.text).not.toContain("Shared by");
       expect(official.controls.map((c) => c.label)).toEqual([
         "Refresh",
-        "Back to team",
+        "Next",
         "Rink guide",
       ]);
     }

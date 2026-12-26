@@ -101,6 +101,8 @@ const unanswered = (mine: Seat) =>
   mine.games.filter((game) => !mine.answers.has(game.id));
 
 /** `mark`: the answer a press saved, said by its own emoji. */
+import { hasNews } from "../../team/game-extras";
+
 type Shown = {
   done?: string;
   about?: string;
@@ -189,17 +191,13 @@ const answersRow = (context: TeamContext, game: CardGame) =>
     press("out", idOf(context, "next-out", game.id)),
   ]);
 
-/** What a night has beside its answers: announcements and the room. */
+/** What a night has beside its answers: what the team wrote about it, and the room. */
 export function nightRow(context: TeamContext, game: CardGame) {
   const guild = guildId(context);
   const more = [
-    ...(context.dm
-      ? []
-      : [
-          press("open", `tm:game:${game.id}:gameday:${guild}`, {
-            label: "Announcements & events",
-          }),
-        ]),
+    ...(!context.dm && hasNews(context.core.storage.sql, game.team_id, game.id)
+      ? [press("news", `tm:game:${game.id}:gameday:${guild}`)]
+      : []),
     // The room is for the ice to come: a game that is over offers no way in.
     ...(game.ends_at > Date.now() / 1000
       ? (roomEntry(game, guild, context.dm) as Button[])
@@ -276,7 +274,7 @@ export function ownPicture(
   });
 }
 
-/** A game already answered: his own ticket. The answer is changed from Calendar. */
+/** A game already answered: their own ticket, with the way to take the answer back. */
 function settled(
   context: TeamContext,
   mine: Seat,
@@ -322,6 +320,14 @@ function settled(
       ]),
       ...lastGame(context, mine),
       row([
+        ...(status === "in"
+          ? [press("drop", idOf(context, "next-out", game.id))]
+          : [
+              press("in", idOf(context, "next-in", game.id)),
+              ...(out
+                ? []
+                : [press("out", idOf(context, "next-out", game.id))]),
+            ]),
         press("note", idOf(context, "note", game.id)),
         ...guide(context, game),
       ] as unknown as Buttons),

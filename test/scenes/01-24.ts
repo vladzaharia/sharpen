@@ -118,7 +118,7 @@ export default [
       ]),
     );
     await b.alarm();
-    return saying(b, "roster");
+    return saying(b, "you are");
   }),
   scene("No games to skip", async (b) => {
     b.at("2027-02-01T12:00");
@@ -135,9 +135,9 @@ export default [
       dispatchAlerts(core, Math.floor(Date.now() / 1000)),
     );
     await b.alarm();
-    return saying(b, "Ice Owls roster");
+    return saying(b, "role in Discord");
   }),
-  scene("The team panel", press("tm:me:ice-owls:team")),
+  scene("An old team button", press("tm:me:ice-owls:team")),
   scene("A coaching page", async (b) => {
     await b.inServer((_, sql) =>
       sql.exec(
@@ -150,21 +150,22 @@ export default [
   scene("Test DM", async (b) => {
     await b.pressDirect("tm:me:-:testdm", "Moreau");
     await b.alarm();
-    return saying(b, "DMs from your teams");
+    return saying(b, "Messages from your teams");
   }),
   scene(
     "A duty that is not theirs",
     press("tm:game:northshore:cant-do-it:beer.0", "Moreau"),
   ),
-  scene("Remove announcement", async (b) => {
-    await extras(b);
-    await b.press("Post announcement", "Hollander");
+  scene("Take a message down", async (b) => {
+    await b.pressDirect("tm:game:northshore:word", "Hollander");
     await b.submit({ text: typing.text("Bring both jerseys") }, "Hollander");
-    await b.press("Remove", "Hollander");
+    await b.pressDirect("tm:game:northshore:words", "Hollander");
+    await b.press("Change", "Hollander");
+    await b.submit({ keep: "down" }, "Hollander");
+    await b.press("Take down", "Hollander");
   }),
-  scene("Other games", async (b) => {
+  scene("Team news", async (b) => {
     await extras(b);
-    await b.press("Other games", "Hollander");
   }),
   scene("A number that does not pass", async (b) => {
     await b.pressDirect(`tm:dm:${GUILD}:-:phone-change`, "Moreau");

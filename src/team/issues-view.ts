@@ -30,7 +30,7 @@ export function issuesLine(sql: SqlStorage, gameId: string): string {
     return words ? [emoji ? `${textEmoji(emoji)} ${words}` : words] : [];
   });
   return parts.length
-    ? `${textEmoji("warning")} Issues · ${parts.join(" · ")}`
+    ? `${textEmoji("warning")} **To check:** ${parts.join(", ")}`
     : "";
 }
 

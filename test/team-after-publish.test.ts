@@ -693,7 +693,7 @@ describe("late alerts", () => {
     expect(now[1]?.resolved_at).toBeNull();
     const done = rowsOf(await rendered(first?.id as string));
     expect(done[0]).toContain("roster_full");
-    expect(done[0]).toContain("Late out filled · vs Wolves");
+    expect(done[0]).toContain("Late out filled vs Wolves");
     expect(done.some((row) => row.includes("Moved Player in"))).toBe(true);
     for (const row of done) expect(shown(row), row).toBeLessThan(40);
 

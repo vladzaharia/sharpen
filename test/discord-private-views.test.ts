@@ -140,7 +140,7 @@ describe("private views", () => {
     );
     expect(await press("everything")).toContain('"manage"');
     expect(await press("open-view", "-", ["manage"])).toContain(
-      "tm:game:t1:add",
+      "tm:me:t1:own-game",
     );
   });
 

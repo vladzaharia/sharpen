@@ -297,9 +297,9 @@ describe("lineup draft", () => {
     expect(draft).toContain("Line 2");
     expect(draft).not.toMatch(/D pair|pos_[cwd]|[0-9](?:st|nd|rd) choice/);
     const gameTab = () => send(click(`tm:game:${g}:game`));
-    expect(await gameTab()).toContain("3 lines");
+    expect(await gameTab()).toContain("is posted");
     const subs = await send(click(`tm:game:${g}:find-sub`));
-    expect(subs).toContain("Find sub");
+    expect(subs).toContain("A sub for");
     expect(subs).not.toContain("Any position");
     const before = await roster(g);
     const moved = await move(g, "L1S1", "L2S1", before?.revision ?? 0);

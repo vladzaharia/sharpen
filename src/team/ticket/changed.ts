@@ -5,7 +5,7 @@ import { name, press, sentence, ticket } from "../../discord/parts";
 import { offPicture } from "../../pictures/game";
 import { orWords } from "../../pictures/post";
 import type { Message } from "../../protocol";
-import { type CardGame, gameExtrasRows, versus } from "../card";
+import { type CardGame, versus } from "../card";
 import { meId } from "../my-games";
 import { clock, eveningWord, sameDate, sameEvening, weekday } from "./times";
 import { gameDay, gameWords } from "./week";
@@ -91,10 +91,7 @@ export function calledOffTicket(
       [press("calendar", meId({ dm: false, guildId: "" }, "-", "calendar"))],
     ],
   });
-  return {
-    ...shown,
-    components: [...(shown.components ?? []), ...gameExtrasRows(core, game.id)],
-  };
+  return shown;
 }
 
 /** The one line under the ticket for those whose direct messages are closed. */
