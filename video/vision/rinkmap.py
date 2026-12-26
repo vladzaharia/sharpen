@@ -26,7 +26,6 @@ LIMITS = {"middle": 0.5, "ends": 1.0}
 WORST = 3
 _CLICK_PX = 6.0  # More than this is a bad click, not an unsteady hand.
 # Where two centers line up, against the dot.
-FACEOFF_LIMITS = {"middle": 1.5, "ends": 3.0}
 MIDDLE_FT = 30.0
 MIN_MARKS, MAX_MARKS = 16, 40
 _FOLDS = 4
@@ -547,19 +546,6 @@ def survey(
     return Rink(
         sheet_id, version, picture, camera, sheet, tuple(marks), errors, refused, bench, freed
     )
-
-
-def check_faceoffs(rink: Rink, offsets: Iterable[tuple[float, float]]) -> Rink:
-    """The same sheet, refused if centers do not line up at its dots.
-
-    An offset is a dot's distance from center ice and the pair's miss, both in feet.
-    """
-    found = list(offsets)
-    for part, limit in FACEOFF_LIMITS.items():
-        miss = [m for x, m in found if (abs(x) < MIDDLE_FT) == (part == "middle")]
-        if len(miss) >= 5 and np.median(miss) > limit and rink.go:
-            return replace(rink, refused=f"faceoffs {part} off")
-    return rink
 
 
 # ---- Is this the sheet, and has its camera moved? ------------------------------

@@ -2,7 +2,6 @@ import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton } from "../../../../packages/ui/src";
 import { PageBack } from "../../../shell/back";
-import styles from "./drill.css?url";
 
 export function Heading({
   title,
@@ -26,10 +25,4 @@ export function Heading({
       {children}
     </header>
   );
-}
-
-export function DrillStyles() {
-  return styles ? (
-    <link rel="stylesheet" href={styles} precedence="hone-drill" />
-  ) : null;
 }

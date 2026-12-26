@@ -3,8 +3,8 @@ import type { GameRecord } from "../src/team/coaching/record/judge";
 import { around } from "../web/apps/hone/replay/world/move";
 import moments from "./fixtures/record/room-lanes.json";
 
-// The 20 moments `video/tests/test_room.py` reads too. `open` is what `room`
-// says; where it does not know (null), `page` is what the picture still draws.
+// 20 moments. `open` is what the record can say; where it does not know (null),
+// `page` is what the picture still draws.
 type Player = {
   id: number;
   kind: "skater" | "goalie" | "official" | "other" | "unknown";
