@@ -160,12 +160,11 @@ async function publicPages({ browser, origin, output }) {
       if (slug === "snoqualmie" || slug === "kirkland")
         assert.equal(await rooms.count(), slug === "snoqualmie" ? 12 : 4);
       else if (slug !== "iceplex") assert.equal(await rooms.count(), 0);
-      await click(page, "Getting here");
+      await click(page, "Directions");
       await page.getByRole("radio", { name: "Transit" }).check();
       await blocks.locator("li").first().waitFor();
-      await click(page, "Directions");
       const out = new URL(
-        await dialog
+        await page
           .getByRole("link", { name: "Google Maps" })
           .getAttribute("href"),
       );
@@ -175,21 +174,24 @@ async function publicPages({ browser, origin, output }) {
           out.searchParams.get("destination"),
           slug === "angel" ? /Oakes/ : /Broadway/,
         );
-      await close();
       await click(page, "Hockey");
       await dialog.getByRole("group", { name: "Bring" }).waitFor();
       if (slug === "iceplex") {
-        const choice = dialog.getByRole("radio", { name: "Stick & Puck" });
+        const choice = dialog.getByRole("button", { name: "Stick and Puck" });
         const item = dialog.getByRole("checkbox").first();
-        await choice.check();
+        await choice.click();
         await item.check();
         await close();
         await click(page, "Hockey");
-        await choice.check();
+        await choice.click();
         assert.ok(await item.isChecked(), "the bag stays packed");
         await page.reload();
         await choice.waitFor();
-        assert.ok(await choice.isChecked(), "the address keeps the activity");
+        assert.equal(
+          await choice.getAttribute("aria-pressed"),
+          "true",
+          "the address keeps the activity",
+        );
         assert.ok(!(await item.isChecked()));
       }
       await close();
@@ -328,13 +330,13 @@ async function gamePage({ browser, origin, output }) {
     );
     assert.ok(posted.every((p) => p.requestId));
     await capture(page, output, "official", 1366);
-    await click(page, "Getting here");
+    await click(page, "Directions");
     await page.getByRole("radio", { name: "Transit" }).check();
     await marked(page, "@rail");
     const url = new URL(page.url());
     assert.equal(
       url.searchParams.get("side"),
-      "rink/iceplex/2/arrival/transit.rail",
+      "rink/iceplex/2/getting-here/transit.rail",
     );
     assert.equal(url.searchParams.get("guild"), guildId);
     assert.doesNotMatch(url.search, /LR11|Kim|room|revision/i);
@@ -527,16 +529,15 @@ async function sharedLink({ browser, origin }) {
   try {
     const page = await mine.newPage();
     await page.goto(`${origin}/rinks/snoqualmie`);
-    await click(page, "Getting here");
-    await page.getByRole("radio", { name: "Transit" }).check();
     await click(page, "Directions");
+    await page.getByRole("radio", { name: "Transit" }).check();
     await click(page, "Share");
     await page.getByText("Link copied").waitFor();
     const link = new URL(
       await page.evaluate(() => navigator.clipboard.readText()),
     );
     assert.equal(link.pathname, "/rinks/snoqualmie");
-    assert.equal(link.searchParams.get("section"), "arrival");
+    assert.equal(link.searchParams.get("section"), "getting-here");
     const other = await theirs.newPage();
     await other.goto(link.href);
     await other

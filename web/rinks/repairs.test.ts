@@ -19,14 +19,14 @@ describe("a posted room without a numbered door", () => {
     ["showare", "corridor", "2", "Room 2"],
     ["everett", "desk", "Visitor A", "Visitor A"],
     ["iceplex", "desk", "LR17", "Room 17"],
-  ] as const)("says the room at %s first", (id, first, label, said) => {
-    expect(gamePoster(id, first, "Guest Services", label).join(" ")).toBe(said);
+  ] as const)("says the room at %s first", (_rink, first, label, said) => {
+    expect(gamePoster(first, "Guest Services", label).join(" ")).toBe(said);
   });
   it("keeps the place where no room is posted or its door is drawn", () => {
-    expect(gamePoster("renton", "roomArea", "Room assignments", null)).toEqual([
+    expect(gamePoster("roomArea", "Room assignments", null)).toEqual([
       "Screens",
     ]);
-    expect(gamePoster("snoqualmie", "l5", "Locker room 5", "5")).toEqual([
+    expect(gamePoster("l5", "Locker room 5", "5")).toEqual([
       "Room 5",
     ]);
   });
@@ -36,7 +36,7 @@ describe("the desk", () => {
   it("has the name the survey gives it at every rink", () => {
     for (const { id } of RINK_GUIDES) {
       const name = surveys[id].places.desk?.name;
-      if (name) expect(placePoster(id, "desk", name).join(" "), id).toBe(name);
+      if (name) expect(placePoster("desk", name).join(" "), id).toBe(name);
     }
   });
 });
@@ -66,10 +66,10 @@ describe("the printed address", () => {
 describe("a shared guide", () => {
   it("keeps the sheet that is open", () => {
     expect(sharePath("iceplex", 2, "drive", "3")).toBe(
-      "/rinks/iceplex?sheet=2&section=arrival&topic=drive.3",
+      "/rinks/iceplex?sheet=2&section=getting-here&topic=drive.3",
     );
     expect(sharePath("renton", undefined, "walk", "foot")).toBe(
-      "/rinks/renton?section=arrival&topic=walk.foot",
+      "/rinks/renton?section=getting-here&topic=walk.foot",
     );
   });
   it("reads only a sheet the rink has", () => {

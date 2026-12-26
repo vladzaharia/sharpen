@@ -450,7 +450,7 @@ const everettIce: Facilities = {
 
 const leagueHours: Detail = [
   "League games",
-  "Use the start time on your schedule. Ask your captain when the player entrance opens.",
+  "Use the start time on your schedule. Ask your Captain when the player entrance opens.",
   link("League schedule", scheduleLink),
 ];
 const angel: Facilities = {

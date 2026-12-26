@@ -298,6 +298,14 @@
     font-size: 0.875rem;
     line-height: 1.35;
   }
+  /* The door they walked to, read from an arm's length. */
+  .rinks-guide__steps > [data-arrived]::before {
+    inset-block-start: 12px;
+  }
+  .rinks-guide__steps > [data-arrived] b {
+    font: 850 2.25rem / 1 var(--heading);
+    font-stretch: 80%;
+  }
   .rinks-guide__steps [data-state="now"] small {
     display: block;
   }
@@ -406,6 +414,7 @@
       }
       .rinks-guide__goto > .button {
         max-inline-size: 300px;
+        margin-inline-start: auto;
       }
       .rinks-guide__facts {
         grid-template-columns: 1fr 1fr;
@@ -423,7 +432,7 @@
         --clear: 44px;
         min-block-size: var(--screen);
       }
-      &[data-block="game"] {
+      &:is([data-block="game"], [data-block="car"], [data-block="place"]) {
         --plan: min(500px, 54dvh);
       }
       .rinks-guide__plan {
@@ -435,6 +444,9 @@
       }
       .rinks-guide__rail > .ui-slab {
         flex-basis: 200px;
+      }
+      .rinks-guide__level + .ui-slab {
+        flex-basis: 140px;
       }
       .rinks-guide__way {
         display: grid;
@@ -459,6 +471,9 @@
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
         gap: 14px;
         align-items: center;
+      }
+      .rinks-guide__by > .rinks-panels {
+        grid-column: 1 / -1;
       }
     }
   }

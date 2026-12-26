@@ -11,6 +11,8 @@ export type Row = {
   sign: SignName;
   short?: string;
   end?: string;
+  /** Whoever does not read it stands there for nothing. */
+  warning?: boolean;
 };
 
 /** One sign per meaning, and the same one as on the plan. */
@@ -75,7 +77,7 @@ const eaten = new Set([
 ]);
 const sold = new Set(["Kraken Team Store"]);
 
-type Said = { short?: string; end?: string };
+type Said = { short?: string; end?: string; warning?: boolean };
 
 /** A few words from the rink's own sentence, and the price it states. */
 const said: Partial<Record<RinkGuideId, Record<string, Said>>> = {
@@ -98,7 +100,10 @@ const said: Partial<Record<RinkGuideId, Record<string, Said>>> = {
     "Sensory support": { short: "Sensory bags at the desk" },
     "Viewing and sled hockey": { short: "Wheelchair spots at Rink 1" },
   },
-  lynnwood: { "Skate rentals": { end: "$5" } },
+  lynnwood: {
+    "Skate rentals": { end: "$5" },
+    "Session payment": { warning: true },
+  },
   kirkland: { "Public skate rentals": { end: "$6" } },
   renton: { "Public skate rentals": { end: "$6" } },
   snoqualmie: { "Public skate rentals": { end: "$6" } },
@@ -118,6 +123,8 @@ export const seattleDay = (now: Date) =>
     }).format(now),
   ) + 1;
 
+/** An early session or a season's box office is no closing time. */
+const early = /^(?!12)\d+:\d\d\u00a0AM$/;
 const span = /[\d:]+(?:\u00a0[AP]M)?\u2013([\d:]+\u00a0[AP]M|Midnight|Noon)/;
 const days = new RegExp(`\\b(${named})(?:\u2013(${named}))?\\b`, "g");
 
@@ -125,7 +132,7 @@ const days = new RegExp(`\\b(${named})(?:\u2013(${named}))?\\b`, "g");
 export function closes(hours: string | undefined, day: number) {
   for (const sentence of hours?.split(". ") ?? []) {
     const end = span.exec(sentence)?.[1];
-    if (!end) continue;
+    if (!end || /^During\b/.test(sentence) || early.test(end)) continue;
     if (/^Weekdays\b/.test(sentence) && day > 5) continue;
     const spans = [...sentence.matchAll(days)];
     const today = spans.some(
@@ -140,7 +147,7 @@ export function closes(hours: string | undefined, day: number) {
 export function shelves(id: RinkGuideId, now: Date) {
   const day = seattleDay(now);
   const row = ([title, text, ...links]: Detail): Row => {
-    const { short, end } = said[id]?.[title] ?? {};
+    const { short, end, warning } = said[id]?.[title] ?? {};
     const until = closes(hours.find(([name]) => name === title)?.[1], day);
     return {
       title,
@@ -149,6 +156,7 @@ export function shelves(id: RinkGuideId, now: Date) {
       sign: signs[title] ?? "route",
       short,
       end: end ?? (until && `to ${until}`),
+      warning,
     };
   };
   const { gear, visit, help, access, hours } = facilities[id];

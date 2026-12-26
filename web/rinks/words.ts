@@ -132,7 +132,7 @@ export function halves(name: string): string[] {
 export const roomNumber = (place: string) => /^l(\d+)$/.exec(place)?.[1];
 
 /** What stands in poster letters over the way to a place. */
-export function placePoster(rink: RinkGuideId, place: string, name: string) {
+export function placePoster(place: string, name: string) {
   const room = roomNumber(place);
   if (room) return [`Room ${room}`];
   if (place === "roomArea") return ["Screens"];
@@ -141,13 +141,12 @@ export function placePoster(rink: RinkGuideId, place: string, name: string) {
 
 /** The room of a game, said first where the plan has no numbered door for it. */
 export function gamePoster(
-  rink: RinkGuideId,
   place: string,
   name: string,
   label: string | null | undefined,
 ) {
   const posted = label?.trim();
-  if (!posted || roomNumber(place)) return placePoster(rink, place, name);
+  if (!posted || roomNumber(place)) return placePoster(place, name);
   const number = /^(?:(?:lr|locker\s*room|room)\s*)?[-#:.]?\s*(\d{1,2})$/i.exec(
     posted,
   );

@@ -1,4 +1,4 @@
-import { ArrowUpRight, Copy } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Copy } from "lucide-react";
 import {
   type Dispatch,
   type ReactNode,
@@ -9,11 +9,11 @@ import {
   ActionLink,
   Button,
   CheckboxGroup,
+  Chips,
   Climb,
   Group,
   IconButton,
   SearchField,
-  Segmented,
 } from "../../packages/ui/src";
 import type { RinkGuide, RinkGuideId } from "../../src/core/rink-guides";
 import { Task } from "../shell/side";
@@ -23,13 +23,13 @@ import { facilities } from "./details/facilities";
 import type { TravelMode } from "./details/guide";
 import { activities } from "./details/hockey";
 import { travel } from "./details/travel";
-import { copyAddress, Directions } from "./directions";
+import { copyAddress } from "./directions";
 import { media, type Survey } from "./maps/model";
 import { travelMode } from "./navigation";
 import { placeSign, RinkSign } from "./plan/signs";
-import { away, Facts, Links, Shelf, Way } from "./rows";
+import { away, Facts, Links, Shelf, Warning, Way } from "./rows";
 import { found } from "./search";
-import { shelves } from "./shelf";
+import { seattleDay, shelves } from "./shelf";
 import {
   addressLines,
   factSign,
@@ -45,7 +45,6 @@ export type Panel =
   | "find"
   | "hours"
   | "hockey"
-  | "directions"
   | "details"
   | "photo"
   | "ice"
@@ -109,8 +108,8 @@ export function RinkFacts({
           aria-pressed={arrival}
           onClick={onArrive}
         >
-          <RinkSign name="car" />
-          Getting here
+          <RinkSign name="directions" />
+          Directions
         </Button>
         <ActionLink variant="secondary" href={`tel:${guide.phone}`}>
           <RinkSign name="phone" />
@@ -162,11 +161,11 @@ function Hockey({
   return (
     <div className="rinks-panels">
       {all.length > 1 && (
-        <Segmented
+        <Chips<string>
           label="Activity"
-          hideLabel
-          value={play.kind}
-          onValueChange={select}
+          single
+          value={[play.kind]}
+          onChange={([kind]) => kind && select(kind)}
           options={all.map(({ kind, title }) => ({
             value: kind,
             label: title,
@@ -207,10 +206,12 @@ function Hockey({
 function Find({
   guide,
   survey,
+  ownGame,
   onPick,
 }: {
   guide: RinkGuide;
   survey: Survey;
+  ownGame?: string;
   onPick: (id: string) => void;
 }) {
   const [wanted, want] = useState("");
@@ -234,6 +235,16 @@ function Find({
         onChange={(event) => want(event.target.value)}
       />
       {!wanted.trim() && <p className="rinks-panels__told">{survey.rooms}</p>}
+      {ownGame && !wanted.trim() && (
+        <ul className="rinks-panels__rows">
+          <Way
+            sign="people"
+            name="My team’s room"
+            end={<ArrowRight aria-hidden="true" />}
+            href={ownGame}
+          />
+        </ul>
+      )}
       {rooms.length > 0 && (
         <section
           className="rinks-panels__rooms"
@@ -252,9 +263,7 @@ function Find({
           ))}
         </section>
       )}
-      {lost && (
-        <p className="rinks-panels__told">Confirm the door with rink staff.</p>
-      )}
+      {lost && <Warning>Confirm the door with rink staff.</Warning>}
       {(places.length > 0 || trips.length > 0) && (
         <div className="rinks-panels__signs">
           {places.map(([key, place]) => (
@@ -279,7 +288,7 @@ function Find({
       )}
       {!first && (
         <div className="rinks-panels__none">
-          <p>No mapped location.</p>
+          <p>No places found</p>
           <Button onClick={() => onPick(staff)}>Find staff</Button>
         </div>
       )}
@@ -301,6 +310,7 @@ export function Panels({
   survey,
   mode,
   topic,
+  ownGame,
   onTopic,
   onPick,
   onClose,
@@ -311,6 +321,8 @@ export function Panels({
   survey: Survey;
   mode: TravelMode;
   topic?: string;
+  /** Where a guest's own game, and with it the room, is. */
+  ownGame?: string;
   onTopic: (topic: string) => void;
   onPick: (id: string) => void;
   onClose: () => void;
@@ -325,7 +337,6 @@ export function Panels({
     find: "Find a place",
     hours: hoursWord(id),
     hockey: "Hockey",
-    directions: "Directions",
     details: TITLES[mode],
     photo: "Entrance",
     ice: "Rink 1",
@@ -335,11 +346,11 @@ export function Panels({
     <Task key={open} title={titles[open]} onClose={onClose}>
       {open === "rink" && children}
       {open === "find" && (
-        <Find guide={guide} survey={survey} onPick={onPick} />
+        <Find guide={guide} survey={survey} ownGame={ownGame} onPick={onPick} />
       )}
       {open === "hours" && (
         <div className="rinks-panels">
-          <Facts items={facilities[id].hours} />
+          <Facts items={facilities[id].hours} day={seattleDay(new Date())} />
           <p className="rinks-panels__told">Pacific time, December 2026</p>
         </div>
       )}
@@ -352,7 +363,6 @@ export function Panels({
           setPacked={setPacked}
         />
       )}
-      {open === "directions" && <Directions guide={guide} mode={mode} />}
       {open === "details" && (
         <div className="rinks-panels">
           <ul className="rinks-panels__rows">

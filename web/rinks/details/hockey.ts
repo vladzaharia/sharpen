@@ -70,18 +70,18 @@ const leagueArrival = {
   everett:
     "Use the Community Ice Rink entrance on Broadway. Check your team’s room with the skate counter.",
   angel:
-    "Confirm the player door with your captain before unloading. The Oakes lobby is the public arena entrance.",
+    "Confirm the player door with your Captain before unloading. The Oakes lobby is the public arena entrance.",
   "kent-valley":
     "Look for your team on the lobby TV. Ask staff which hallway leads to your room.",
   showare:
-    "Confirm the player door and entry time with your captain. Ask your organizer for your room before heading to the visitor corridor.",
+    "Confirm the player door and entry time with your Captain. Ask your organizer for your room before heading to the visitor corridor.",
 };
 
 function league(id: keyof typeof leagueArrival): Activity {
   const details: Detail[] = [
     [
       "Before you play",
-      "Confirm your roster spot with your captain. Keep your USA Hockey membership and annual Player Pass current. Bring photo ID.",
+      "Confirm your roster spot with your Captain. Keep your USA Hockey membership and annual Player Pass current. Bring photo ID.",
       link("Player registration", ice.league),
     ],
     [
