@@ -244,7 +244,7 @@ export function TeamRoles({
           )}
           <Button
             variant="primary"
-            aria-busy={busy}
+            working={busy}
             disabled={blocked || !changed || !valid}
             onClick={() => {
               if (!chosen.length) setReview("clear");
@@ -543,7 +543,7 @@ export function TeamChannel({
           )}
           <Button
             variant="primary"
-            aria-busy={busy}
+            working={busy}
             disabled={busy || stale || !valid}
             onClick={save}
           >

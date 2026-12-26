@@ -101,6 +101,10 @@
   .stride-register__foot > .stride-register__refused {
     order: 1;
   }
+  /* Above a layer's button it stands straight, clear of the fields. */
+  .layer-footer > .stride-register__refused {
+    transform: none;
+  }
   .stride-register__refused > svg {
     flex: none;
     inline-size: 20px;

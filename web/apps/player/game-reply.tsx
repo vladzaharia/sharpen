@@ -98,6 +98,7 @@ export function NoteModal({
       <Form
         hidden={picking}
         id="pgame-note"
+        inert={busy !== null}
         className="form-grid form-grid--top pgame-note"
         onSubmit={async (event) => {
           event.preventDefault();

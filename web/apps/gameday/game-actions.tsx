@@ -130,7 +130,8 @@ export function AddGameSheet({
             type="submit"
             form="add-game"
             variant="primary"
-            disabled={write.isPending || !list.data || !!list.error}
+            working={write.isPending}
+            disabled={!list.data || !!list.error}
           >
             Add game
           </Button>
@@ -232,6 +233,7 @@ export function EditGameSheet({
   const [moved, setMoved] = useState(false);
   const [date, setDate] = useState(game.date);
   const [rink, setRink] = useState(game.rink ?? "");
+  const refusal = refusalOf(op.error as ScheduleError);
   return (
     <Task
       title="Edit game"
@@ -239,11 +241,12 @@ export function EditGameSheet({
       busy={op.pending}
       footer={
         <>
+          {refusal && <Notice tone="error">{refusal}</Notice>}
           <Button
             type="submit"
             form="edit-game"
             variant="primary"
-            disabled={op.pending}
+            working={op.pending}
           >
             {SAVE}
           </Button>

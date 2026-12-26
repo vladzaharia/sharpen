@@ -242,7 +242,7 @@ function RoleChoice({
           </Button>
           <Button
             variant="primary"
-            aria-busy={busy}
+            working={busy}
             disabled={busy || stale || removed || !changed}
             onClick={() => void save()}
           >
