@@ -24,8 +24,6 @@ import {
 
 vi.mock("./practice.css?url", () => ({ default: "/practice.css" }));
 vi.mock("../plan.css?url", () => ({ default: "/plan.css" }));
-vi.mock("./drill.css?url", () => ({ default: "/drill.css" }));
-vi.mock("./library.css?url", () => ({ default: "/library.css" }));
 vi.mock("../runner.css?url", () => ({ default: "/runner.css" }));
 vi.mock("../library.css?url", () => ({ default: "/hone-library.css" }));
 vi.mock("../drill-page.css?url", () => ({ default: "/drill-page.css" }));
