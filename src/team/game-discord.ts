@@ -82,6 +82,7 @@ import { dutyVersion, passDuty } from "./duties-discord";
 import { SuspendedError } from "./eligibility";
 import { gameEvents } from "./events";
 import { gameWho } from "./games";
+import { joinUnder } from "./join-discord";
 import { gameSync } from "./league/discord";
 import {
   clashWith,
@@ -733,8 +734,13 @@ export function playingSeat(
   | { seat: Standing; error?: undefined }
   | { error: ReturnType<typeof refuse>; seat?: undefined } {
   const seat = standing(context, context.actor);
-  if (!seat?.who.rank(teamId))
-    return { error: refuse(says("not_on", { team })) };
+  if (!seat?.who.rank(teamId)) {
+    const join = joinUnder(context, teamId);
+    const rows: MessageRows = join.button
+      ? [{ type: 1, components: [join.button] }, ...dmRows()]
+      : dmRows();
+    return { error: privateReply(says("not_on", { team }), rows, join.say) };
+  }
   return { seat };
 }
 

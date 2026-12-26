@@ -47,8 +47,14 @@ import {
   pruneInteractionReplies,
 } from "./gameday";
 import { onGameChanged } from "./games";
+import { joinAnswerReady } from "./join-discord";
 import { JOIN_POST, joinPost } from "./join-post";
-import { endDeletedJoins, joinWakes, settleJoins } from "./join-requests";
+import {
+  endDeletedJoins,
+  joinAnswerPrefix,
+  joinWakes,
+  settleJoins,
+} from "./join-requests";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
@@ -144,6 +150,7 @@ const NOTICE_READY: [string, NoticeReady][] = [
   [seasonNewsPrefix, () => "send"],
   [wantsPrefix, wantsReady],
   [handoverPrefix, handoverReady],
+  [joinAnswerPrefix, joinAnswerReady],
   [captainDayPrefix, captainDayReady],
   ["final:", finalReady],
   ["clip:", (core, id) => clipNoticeReady(core.storage.sql, id)],

@@ -12654,10 +12654,12 @@ export class Workshop extends DurableObject<Env> {
           this.ctx.storage.transactionSync(() => this.fulfilRequests()),
       );
     // Before delivery, so a sub ask's DM queued now goes out in this pass.
-    if (enabled.has("team"))
+    if (enabled.has("team")) {
       await runModuleStep(this.ctx.storage, "team", "sweeps", async () =>
         runTeamSweeps(this.leagueCore(), Math.floor(Date.now() / 1000)),
       );
+      await joins.readUnsentAnswers(this.leagueCore());
+    }
     await this.deliverNotices();
     // Module ticks come after every sharpening step; a throwing one is isolated and backed off.
     for (const module of this.modules)

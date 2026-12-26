@@ -1,14 +1,17 @@
 /** Ask to join a team: somebody on no team asks one team, and its Captain, Alternate or a manager answers. */
+
 import {
   JOIN_ANSWER_REFUSAL,
   JOIN_ASK_REFUSAL,
   JOIN_LIMIT_REFUSAL,
   JOIN_ROSTER_REFUSAL,
 } from "../copy";
+import { enqueueNotice } from "../core/delivery";
 import { confirm } from "../core/links";
 import type { Core } from "../core/module";
 import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
+import type { Message } from "../protocol";
 import { currentCa } from "./alerts";
 import { currentRoster, teamMembership } from "./league/matching";
 import { personOf } from "./positions";
@@ -69,6 +72,8 @@ export const joinsToPost = (sql: Sql) =>
         .toArray()
     : [];
 
+export const joinAnswerPrefix = "join-answer:";
+
 const accountOf = (sql: Sql, personId: string) =>
   sql
     .exec<{ discord_id: string }>(
@@ -88,6 +93,39 @@ const blocked = (sql: Sql, one: string, other: string) =>
       one,
     )
     .toArray().length > 0;
+
+/**
+ * What an answered request still says to its asker, or nothing: an account that left or is
+ * gone, a block since, a team that is over, or a yes to a team they are no longer on.
+ */
+export function joinedSince(core: Core, id: string) {
+  const sql = core.storage.sql;
+  const row = installed(sql) ? findJoin(sql, id) : undefined;
+  if (row?.state !== "accepted" && row?.state !== "not-accepted") return;
+  const account = accountOf(sql, row.person_id);
+  const answerer = sql
+    .exec<{ by: string | null }>(
+      "SELECT answered_by AS by FROM join_requests WHERE id = ?",
+      id,
+    )
+    .toArray()[0]?.by;
+  const by = answerer ? (accountOf(sql, answerer) ?? answerer) : undefined;
+  const team = liveTeam(sql, row.team_id);
+  const yes = row.state === "accepted";
+  if (
+    !team ||
+    !account ||
+    gone(sql, account) ||
+    joinHeld(core, row) ||
+    (by && blocked(sql, account, by)) ||
+    (yes &&
+      !teamMembership(sql, row.team_id).some(
+        (m) => m.personId === row.person_id,
+      ))
+  )
+    return;
+  return { team, personId: row.person_id, yes };
+}
 
 /** A request with a block between its asker and a Captain or Alternate of the team reaches nobody. */
 export function joinHeld(core: Core, row: JoinRow): boolean {
@@ -176,7 +214,26 @@ export function endAllJoins(sql: Sql, now: number) {
   for (const row of openJoins(sql)) end(sql, row.id, "run-out", now);
 }
 
+type Asker = { id: string; account: string };
+type Accounts = NonNullable<NonNullable<Core["env"]>["ACCOUNTS"]>;
+
 /** An account asked to be deleted is kept in the accounts database, which the server only reads. */
+async function askedToGo(accounts: Accounts, askers: readonly Asker[]) {
+  const found: Asker[] = [];
+  for (let i = 0; i < askers.length; i += 50) {
+    const part = askers.slice(i, i + 50);
+    const { results } = await accounts
+      .prepare(
+        `SELECT discord_id FROM account_deletions WHERE discord_id IN (${part.map(() => "?").join(",")})`,
+      )
+      .bind(...part.map((r) => r.account))
+      .all<{ discord_id: string }>();
+    const deleted = new Set(results.map((r) => r.discord_id));
+    found.push(...part.filter((asker) => deleted.has(asker.account)));
+  }
+  return found;
+}
+
 export async function endDeletedJoins(core: Core, now: number) {
   const sql = core.storage.sql;
   const accounts = core.env?.ACCOUNTS;
@@ -185,18 +242,46 @@ export async function endDeletedJoins(core: Core, now: number) {
     const account = accountOf(sql, row.person_id);
     return account ? [{ id: row.id, account }] : [];
   });
-  for (let i = 0; i < open.length; i += 50) {
-    const part = open.slice(i, i + 50);
-    const { results } = await accounts
-      .prepare(
-        `SELECT discord_id FROM account_deletions WHERE discord_id IN (${part.map(() => "?").join(",")})`,
+  for (const { id } of await askedToGo(accounts, open))
+    end(sql, id, "run-out", now);
+}
+
+const ANSWER_WAIT_MS = 5 * 60_000;
+
+/**
+ * Before delivery: an answer to an account that asked to be deleted is dropped. One nobody could look up
+ * waits five minutes, so none goes out unread. It never fails: the team's own work comes after it.
+ */
+export async function readUnsentAnswers(core: Core) {
+  const sql = core.storage.sql;
+  const accounts = core.env?.ACCOUNTS;
+  if (!accounts) return;
+  const unsent = () =>
+    sql
+      .exec<Asker>(
+        "SELECT id, user_id AS account FROM notices WHERE id LIKE ? AND next_attempt <= ?",
+        `${joinAnswerPrefix}%`,
+        Date.now(),
       )
-      .bind(...part.map((r) => r.account))
-      .all<{ discord_id: string }>();
-    const deleted = new Set(results.map((r) => r.discord_id));
-    for (const request of part)
-      if (deleted.has(request.account)) end(sql, request.id, "run-out", now);
+      .toArray();
+  const read = new Set<string>();
+  const waiting = unsent();
+  if (!waiting.length) return;
+  try {
+    for (const { id } of await askedToGo(accounts, waiting))
+      sql.exec("DELETE FROM notices WHERE id = ?", id);
+    for (const { id } of waiting) read.add(id);
+  } catch {
+    console.error(JSON.stringify({ event: "join_answers_unread" }));
   }
+  // Also one that was queued while the accounts were being read.
+  for (const { id } of unsent())
+    if (!read.has(id))
+      sql.exec(
+        "UPDATE notices SET next_attempt = ? WHERE id = ?",
+        Date.now() + ANSWER_WAIT_MS,
+        id,
+      );
 }
 
 /** The asker's view: the teams by name and logo, and their own request. Nothing about who answered or why. */
@@ -463,6 +548,17 @@ export function answerJoin(
       who.actorId,
       now,
     );
+  // The asker hears it from here, whoever answered and where. Built when it is sent.
+  const asker = accountOf(sql, row.person_id);
+  if (asker)
+    enqueueNotice(core.storage, {
+      id: `${joinAnswerPrefix}${row.id}`,
+      userId: asker,
+      message: {} as Message,
+      ring: input.accept ? "dm.joined" : "dm.linked",
+      startsAt: null,
+      module: "team",
+    });
   return {
     state: input.accept ? "accepted" : "not-accepted",
     team: row.team_id,
