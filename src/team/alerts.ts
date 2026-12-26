@@ -55,6 +55,7 @@ import type {
 } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { answerCounts, lastGoalieOut } from "./availability";
+import { told } from "./captain/handover-store";
 import { publishFillLineup } from "./captain/lineup";
 import { benchChannel } from "./captain-ticket";
 import {
@@ -740,7 +741,12 @@ function lateButtons(
  * so only a Captain whose direct messages are closed is named for it.
  */
 const mentionedCa = (core: Core, alert: AlertRow) =>
-  currentCa(core, alert.team_id).filter(
+  heard(
+    core,
+    alert.team_id,
+    currentCa(core, alert.team_id),
+    alert.detail,
+  ).filter(
     (ca) =>
       alert.kind !== "goalie-out" ||
       core.storage.sql
@@ -2546,6 +2552,27 @@ function sendDms(
   core.storage.kv.put(dmKey(subject), [...sent].sort());
 }
 
+/**
+ * Of these, those a message about `detail` goes to: not one who has handed over, unless the one who has the
+ * team is named in it, or somebody they blocked is.
+ */
+function heard(core: Core, teamId: string, cas: Ca[], detail: string) {
+  const about = core.storage.sql
+    .exec<{ id: string }>("SELECT id FROM people")
+    .toArray()
+    .flatMap(({ id }) => (detail.includes(id) ? [id] : []));
+  const now = new Set(
+    told(
+      core.storage.sql,
+      teamId,
+      currentCa(core, teamId),
+      Math.floor(Date.now() / 1000),
+      about,
+    ).map((one) => one.personId),
+  );
+  return cas.filter((one) => now.has(one.personId));
+}
+
 function sendAlertDms(
   core: Core,
   alert: AlertRow,
@@ -2559,7 +2586,7 @@ function sendAlertDms(
     core,
     alert.id,
     forServer(core.storage, () => alertMessage(core, alert, true)),
-    recipients,
+    heard(core, alert.team_id, recipients, alert.detail),
     at,
     {
       ring: alertRing(alert.kind),
@@ -2577,11 +2604,14 @@ function sendStatusDms(
   const message = forServer(core.storage, () =>
     statusMessage(core, gameId, true),
   );
-  if (message)
-    sendDms(core, `${gameId}:status`, message, recipients, at, {
+  const teamId = gameOf(core, gameId)?.team_id;
+  if (message && teamId) {
+    const to = heard(core, teamId, recipients, "");
+    sendDms(core, `${gameId}:status`, message, to, at, {
       ring: "captain.today",
       startsAt: gameOf(core, gameId)?.starts_at ?? null,
     });
+  }
 }
 
 /** A quiet-hours hold can exist on the thread, on DMs, or both. A failed delivery keeps its retry deadline. */

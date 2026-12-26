@@ -27,6 +27,7 @@ import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import { currentCa } from "./alerts";
 import { lastGoalieOut } from "./availability";
+import { standIn } from "./captain/handover-store";
 import type { TeamHandler } from "./discord";
 import { type Duty, gameDuties, nextUp, setDuty } from "./duties";
 import { openEligibility } from "./eligibility-open";
@@ -921,7 +922,13 @@ function* captains(core: Core) {
     .toArray()) {
     const ranked = currentCa(core, team.id);
     const captain = ranked.filter((one) => one.rank === "captain");
-    for (const one of captain.length ? captain : ranked) yield { team, one };
+    // Whoever has the team for these days gets the Captain's lists.
+    const heard = new Set(
+      (captain.length ? captain : ranked).map((one) =>
+        standIn(core.storage.sql, team.id, one, ranked, nowSeconds()),
+      ),
+    );
+    for (const one of heard) yield { team, one };
   }
 }
 
@@ -977,7 +984,14 @@ function askCaptain(core: Core, now: number) {
     const ranked = currentCa(core, team.id).sort(
       (a, b) => Number(b.rank === "captain") - Number(a.rank === "captain"),
     );
-    for (const one of ranked.slice(0, 2)) {
+    // Who has the team first, then as before; never somebody first about their own dropping out.
+    const order = new Set([
+      ...ranked.map((one) =>
+        standIn(sql, team.id, one, ranked, now, [dropped.person_id]),
+      ),
+      ...ranked,
+    ]);
+    for (const one of [...order].slice(0, 2)) {
       const before = sql
         .exec<Row>(
           "SELECT * FROM captain_lists WHERE game_id = ? AND person_id = ? AND kind = ? ORDER BY made_at DESC LIMIT 1",

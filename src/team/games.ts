@@ -5,6 +5,7 @@ import { postDelivery } from "../core/post-state";
 import { teamPostChannel } from "../core/slots";
 import { InputError } from "../errors";
 import { requestReconfirm } from "./availability";
+import { forgetTeamHandovers } from "./captain/handover-store";
 import { forgetTeamQuestions } from "./captain/question-store";
 import { lineDue, lineTakenBack, newDate } from "./change-notices";
 import { holdForReview } from "./coaching/review-hold";
@@ -948,6 +949,7 @@ export function removeTeamGames(sql: Sql, teamId: string) {
   forgetTeam(sql, teamId);
   if (tableExists(sql, "team_events")) forgetTeamEvents(sql, teamId);
   if (tableExists(sql, "team_questions")) forgetTeamQuestions(sql, teamId);
+  forgetTeamHandovers(sql, teamId);
   // A team made again under this id starts from the default duties, with nobody opted in.
   for (const table of [
     "team_duties",
