@@ -260,13 +260,19 @@ export function home(
   offset = /^\d{1,4}$/.test(c.arg) ? Number(c.arg) : 0,
   drillsView = false,
 ) {
-  const one = suggested(c, offset);
   const { next, practice } = c.data;
   const plan = practice.plan;
   const goalie = practice.position === "goalie";
   const hasPlus = !!c.data.plus && !c.staff;
   // The first screen of a player with Hone+.
   const plusHome = hasPlus && !drillsView;
+  // The focus is the first line until another drill is asked for, and the picture is its own play.
+  const focused = plusHome && !offset && currentFocus(c.data, false)?.card;
+  const setup = focused ? focused.lesson.ice : undefined;
+  const x = setup && previewDrill(setup.i, setup);
+  const taught = setup && x ? { i: setup.i, x } : undefined;
+  // A drill that is planned stays the one beside its day.
+  const one = (!plan?.drills.length && taught) || suggested(c, offset);
   // The newest game; the games taken together are under its "More".
   const review =
     plusHome && reviewButton(c)
@@ -354,7 +360,7 @@ export function home(
   const ways: Buttons = drillsView
     ? [press("back", c.id()), press("next", idOf(c.context, "next"))]
     : tabs(tab, (to) => (to === tab ? c.id() : idOf(c.context, to)), hasPlus);
-  const focus = plusHome ? currentFocus(c.data, false)?.card.title : undefined;
+  const focus = focused ? focused.title : undefined;
   const link =
     one &&
     (c.open("Open it", {
@@ -373,7 +379,9 @@ export function home(
     return answerTo(
       c.context,
       view({
-        ...(film?.picture && { picture: film.picture }),
+        ...(taught
+          ? { picture: drawn(c, taught.x, taught.i) }
+          : film?.picture && { picture: film.picture }),
         body: [
           ...choose,
           ...whose,
@@ -413,6 +421,7 @@ export function home(
       );
   }
   const set = done?.startsWith("Set for");
+  const shown = (!set && taught) || one;
   const words = !one
     ? "### No drill yet"
     : set
@@ -426,7 +435,7 @@ export function home(
   return answerTo(
     c.context,
     view({
-      ...(one && { picture: drawn(c, one.x, one.i) }),
+      ...(shown && { picture: drawn(c, shown.x, shown.i) }),
       body: [
         ...choose,
         ...whose,
