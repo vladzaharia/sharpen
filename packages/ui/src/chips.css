@@ -11,7 +11,9 @@
   .ui-chips__run {
     --fade: 28px;
     --run-gap: 6px;
+    --run-pad: 0px;
     gap: var(--run-gap);
+    padding-inline: var(--run-pad);
     overflow-x: auto;
     scroll-padding-inline: var(--fade);
     scrollbar-width: none;
@@ -24,7 +26,11 @@
       z-index: 1;
       flex: none;
       inline-size: var(--fade);
-      background: linear-gradient(to var(--fade-to), var(--ground), transparent);
+      background: linear-gradient(
+        to var(--fade-to),
+        var(--ground),
+        transparent
+      );
       opacity: 0;
       pointer-events: none;
       animation: ui-chips-fade linear both;
@@ -32,13 +38,13 @@
     }
     .ui-chips__run::before {
       --fade-to: right;
-      inset-inline-start: 0;
+      inset-inline-start: calc(-1 * var(--run-pad));
       margin-inline-end: calc(-1 * (var(--fade) + var(--run-gap)));
       animation-range: 0 var(--fade);
     }
     .ui-chips__run::after {
       --fade-to: left;
-      inset-inline-end: 0;
+      inset-inline-end: calc(-1 * var(--run-pad));
       margin-inline-start: calc(-1 * (var(--fade) + var(--run-gap)));
       animation-direction: reverse;
       animation-range: calc(100% - var(--fade)) 100%;

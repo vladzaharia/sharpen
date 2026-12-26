@@ -49,6 +49,7 @@
     min-inline-size: 0;
     overflow-x: auto;
     /* Room for the focus ring inside the part that scrolls. */
+    --run-pad: 4px;
     margin: -4px;
     padding: 4px;
     border: 0;
@@ -243,6 +244,7 @@
   .office-games__score {
     font-weight: 700;
     white-space: nowrap;
+    overflow-wrap: normal;
   }
   .office-games__off
     :is(.office-day-cell > span, .office-games__team > span, a) {

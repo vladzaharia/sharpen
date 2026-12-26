@@ -155,7 +155,9 @@
     outline-offset: -3px;
   }
   @media (hover: hover) {
-    .ui-data-table[data-walks] tbody tr[data-row]:hover {
+    .ui-data-table[data-walks]
+      tbody
+      tr[data-row]:not([data-ticked], [aria-current]):hover {
       background: var(--surface);
     }
   }

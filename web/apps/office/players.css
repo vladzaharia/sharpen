@@ -75,6 +75,7 @@
     .office-players__filters > fieldset {
       flex-wrap: nowrap;
       /* Room for the ring of the first and the last. */
+      --run-pad: 4px;
       margin-inline: -4px;
       padding: 4px;
     }
@@ -158,6 +159,13 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .office-players__table .office-person__word {
+      display: block;
+      max-inline-size: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
   /* A phone has the team as its crest. */
   @container office-players (inline-size <= 460px) {
@@ -187,12 +195,12 @@
 
   /* With large text a row is the person and the state. The person's side has the rest. */
   @container office-players (inline-size <= 20em) {
-    /* The number, the name and the menu stand on the first line. */
+    /* The box, the number, the name and the menu stand on the first line. */
     .office-players .office-players__table tbody tr[data-row] {
       align-items: flex-start;
     }
     .office-players .office-players__table tbody td:first-child {
-      align-self: center;
+      margin-block-start: max(0px, (2.25rem - 44px) / 2);
     }
     .office-players
       .office-players__table
@@ -210,7 +218,8 @@
       max-inline-size: none;
       overflow-wrap: break-word;
     }
-    .office-players .office-players__table .office-person__name > em {
+    .office-players .office-players__table .office-person__name > em,
+    .office-players .office-players__table .office-person__word {
       white-space: normal;
     }
   }

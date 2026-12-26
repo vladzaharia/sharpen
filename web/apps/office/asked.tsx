@@ -47,7 +47,9 @@ export function AskedToJoin({
                   empty={JOIN_NO_NAME}
                   none={JOIN_NO_NAME}
                   value={names[ask.id] ?? ""}
-                  error={asks.refused(ask.id, names[ask.id])}
+                  error={asks
+                    .refused(ask.id, names[ask.id])
+                    ?.replace(/\.$/, "")}
                   onChange={(value) =>
                     setNames((before) => ({ ...before, [ask.id]: value }))
                   }
