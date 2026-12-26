@@ -147,8 +147,8 @@ function receipt(d: Dispatch): AnalysisResult {
       reviewedFrames: 10,
       reviewedSeconds: 22,
       audited: 0,
-      openaiMicros: 113000,
-      wideMicros: 67800,
+      openaiMicros: 94000,
+      wideMicros: 56400,
     },
     reviewed: 2,
     verificationMicros: 2400,
@@ -251,6 +251,34 @@ it("never borrows team credits for a player or requires a balance to join an exi
       { job_id: other },
     ]);
   }));
+
+it.each([
+  ["everyone", "a Captain's", staff],
+  ["only players", "a player's", player],
+] as const)(
+  "limits %s for the month after three of %s searches ran out of time",
+  (_, __, who) =>
+    inside(({ begin, preview, update }) => {
+      for (let i = 0; i < 3; i++) {
+        const key = crypto.randomUUID();
+        begin(who, 0, key);
+        update(
+          {
+            action: "failed",
+            uncertain: false,
+            usage: emptyUsage(),
+            error: "search_timeout",
+          },
+          key,
+        );
+      }
+      const refused =
+        "Film ran out of time 3 times this month. The limit is 40 minutes until next month.";
+      expect(() => preview(player)).toThrow(refused);
+      if (who.staff) expect(() => preview(staff)).toThrow(refused);
+      else expect(preview(staff)).toMatchObject({ payer: "team" });
+    }),
+);
 
 it("lets a Captain or Alternate pay with the team's or their own credits, once", () =>
   inside(({ preview, run, sql }) => {
@@ -407,7 +435,7 @@ it("keeps a listed sheet without a recording match unavailable even on a direct 
           ref: "ubc",
           rinkId,
           surface: "Father Bauer Arena",
-          startsAt: iceNow - 6300,
+          startsAt: iceNow - 5700,
           endsAt: iceNow - 2700,
         },
       ],
@@ -454,7 +482,7 @@ it("offers a single shared review to any member with no RSVP or staff approval",
       clips: 144,
       credits: 6,
       payer: "player",
-      minutes: 60,
+      minutes: 50,
       duplicate: false,
     });
     expect(b).toMatchObject({ payer: "team", credits: 6 });

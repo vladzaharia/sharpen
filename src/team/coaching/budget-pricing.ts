@@ -128,16 +128,14 @@ export function processingWindow(q: BudgetQuote) {
   return Math.max(0, Math.min(maximum, seconds - shutdownSeconds)) * 1000;
 }
 
-/** The most film of the whole rink that can finish in six hours, in minutes.
- * Each minute takes at least 325 seconds, one review and delivery 345:
- * (21,600 - 345) / 325 = 65. Source: the estimate of December 25, 2026
- * (job-times.md), 406 to 475 minutes for 75 minutes of film with four
- * processors. The two of the container are not faster. */
-export const rinkFilmMinutes = 65;
+/** The most film of the whole rink that can finish in six hours, in minutes:
+ * (21,600 - 345) / 365 = 58, less a little for startup and download. Each minute
+ * took at least 365 seconds, measured on Cloudflare, December 25, 2026. */
+export const rinkFilmMinutes = 55;
 
-/** Above this it may not finish. From the same estimate: two processors take
- * 406 to 811 minutes for 75, in the middle 608, so about 44 minutes fit, less
- * a margin. Nothing longer is ordered automatically, and a person is told. */
+/** Above this it may not finish: at the slow end, 430 seconds a minute, 49
+ * minutes fit, less a margin. Measured on Cloudflare, December 25, 2026.
+ * Nothing longer is ordered automatically, and a person is told. */
 export const likelyRinkFilmMinutes = 40;
 
 /** After this many searches of a team ran out of time in a calendar month, a
@@ -149,13 +147,14 @@ export const unfinishedFilms = 3;
 export const tightFilm =
   "Film this long may not finish. If time runs out before the review, no credits are used.";
 
-/** Said where nothing shorter can be chosen. */
-export const longFilm = `This film is too long to review. The limit is ${rinkFilmMinutes} minutes.`;
+const longFilm = `This film is too long to review. The limit is ${rinkFilmMinutes} minutes.`;
+/** Said where the film is a session at the rink. */
+export const longSession = `${longFilm} Choose a shorter session.`;
 
 export class LongFilmError extends InputError {
   // `next` is what this person can do about it. `limited` is for a team whose
   // film ran out of time too often this month.
-  constructor(next: "choose" | "upload" | "none", limited = false) {
+  constructor(next: "choose" | "upload" | "session", limited = false) {
     const limit = limited
       ? `Film ran out of time ${unfinishedFilms} times this month. The limit is ${likelyRinkFilmMinutes} minutes until next month.`
       : longFilm;
@@ -166,7 +165,7 @@ export class LongFilmError extends InputError {
           : `This film is too long to review. Choose ${rinkFilmMinutes} minutes or less.`
         : next === "upload"
           ? `${limit} Upload a shorter part.`
-          : limit,
+          : `${limit} Choose a shorter session.`,
     );
     this.name = "LongFilmError";
   }
