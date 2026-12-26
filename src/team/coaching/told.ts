@@ -96,13 +96,14 @@ export const happened = (key: Metric, matched: boolean) =>
 export const happenedAlone = (key: Metric, matched: boolean) =>
   firstUp(happened(key, matched));
 
+/** The first sentence, as a line of its own under a heading: without its full stop. */
 export const firstSentence = (words: string) =>
-  words.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? words;
+  (words.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? words).replace(/\.$/, "");
 
 const small = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
 /** The mistake a drill is there for and what to do instead, from its two scenes. */
 export const mistake = ({ pair }: { pair: Pair }) =>
-  `**The mistake:** ${small(pair.avoid.title)}. **Better:** ${small(pair.show.title)}.`;
+  `**The mistake:** ${small(pair.avoid.title)}\n**Better:** ${small(pair.show.title)}`;
 
 const clubOf = (core: Core, teamId: string) => {
   const club = teamClub(core, teamId);

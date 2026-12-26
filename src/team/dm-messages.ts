@@ -49,6 +49,7 @@ import { reminderIds } from "./reminders";
 import type { TeamRoom } from "./rink/room";
 import { roomEntry } from "./rink/room-controls";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
+import { wordsAlone } from "./ticket/buttons";
 import { movedTo, movedWords, offWords } from "./ticket/changed";
 import {
   clock,
@@ -433,7 +434,7 @@ export function movedUpMessage(
       ? undefined
       : `${name(game.team_name)} ${game.opponent ? `vs ${name(game.opponent)}` : versus(game)}`,
     facts: [kitFact(game, !face), spot !== undefined && spotLine(spot)],
-    buttons: place ? [out, place] : [out],
+    buttons: wordsAlone(place ? [out, place] : [out]),
   });
 }
 

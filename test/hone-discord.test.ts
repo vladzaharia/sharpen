@@ -528,9 +528,9 @@ describe("Private training in Discord", () => {
         const part = (name: string) =>
           choose(lesson, "More on this drill", me, name);
         expect((await part("need")).text).toContain("**Setup:**");
-        const watch = (await part("watch")).text;
-        expect(watch).toContain("[Technique video](https:");
-        expect(watch).toContain("[Guide](https:");
+        const watch = await part("watch");
+        expect(watch.url("Technique video").protocol).toBe("https:");
+        expect(watch.url("Guide").protocol).toBe("https:");
       }
     }
     expect(seen).toEqual(new Set(summaries.keys()));
@@ -615,7 +615,7 @@ describe("Private training in Discord", () => {
       "plan changed",
     );
     const library = await click(`${personal}-saved`);
-    expect(library.text).toContain("1 drill");
+    expect(library.text).toContain("### 1 saved drill");
     const unsaved = await click(saved.id("Unsave"));
     expect((await state()).favorites).toEqual([]);
     const added = await click(unsaved.id("Add to my plan"));
@@ -728,7 +728,7 @@ describe("Practice sessions in Discord", () => {
           expect(drill.text).toContain(x.title);
           expect(drill.url("Open it").searchParams.get("detail")).toBe(group);
           const watch = await choose(drill, "More on this drill", me, "watch");
-          expect(watch.text).toMatch(/\[Technique video\]\(\S+[?&]t=\d+s/);
+          expect(watch.url("Technique video").search).toMatch(/[?&]t=\d+s/);
           expect(drill.has("Back")).toBe(true);
         }
         page = await click(detail.id("Use this plan"));
@@ -965,7 +965,7 @@ describe("Ice plans from Discord", () => {
     let now = await click(plan.id("Start"));
     expect(now.text).toContain("Now:");
     const watch = await choose(now, "More on this drill", me, "watch");
-    expect(watch.text).toMatch(/\[Animated lesson\]\(https:[^)]*detail=3g/);
+    expect(watch.url("Animated lesson").searchParams.get("detail")).toBe("3g");
     expect(now.text).toContain("Drill 1 of");
     expect((await state()).log).toEqual([]);
     const session = await state();
@@ -2331,8 +2331,8 @@ describe("Review and game prep", () => {
         );
     });
     const ordinary = await click(`${personal}-prep`);
-    expect(ordinary.text).toContain("Our record · 0 wins · 1 loss");
-    expect(ordinary.text).toContain("Opponent record · 1 win · 0 losses");
+    expect(ordinary.text).toContain("**Our record:** 0 wins, 1 loss");
+    expect(ordinary.text).toContain("**Opponent record:** 1 win, 0 losses");
     await db((sql) => {
       sql.exec("UPDATE team_league_links SET conflict='moved'");
     });
@@ -3175,11 +3175,11 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       me,
       "develop",
     );
-    expect(plan.text).toContain("Next step");
-    expect(plan.text).toContain("A good next step for goalies.");
+    for (const line of ["**Next:** ", "**On ice:** ", "**Off the ice:** "])
+      expect(plan.text).toContain(line);
     expect(plan.has("Upload goalie clip")).toBe(false);
     const next = await choose(plan, "Pick a step", me, "g-short-side");
-    expect(next.text).toContain("Your pick");
+    expect(next.text).toContain("**Next:** ");
     const drills = await click(next.id("All drills"));
     expect(
       drills.control("Practice a drill").options?.map((o) => o.label),
@@ -3374,9 +3374,8 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     "keeps the %s movement demo and cue together on page %i",
     async (role, at, total) => {
       let page = await menu(await trainingPage(role), `All ${role} exercises`);
-      expect(page.text).toContain(`${total} exercises`);
-      for (let n = 0; n < at; n++)
-        page = await click(page.id("More exercises"));
+      expect(page.text).toContain(`${total} exercises for ${role}s`);
+      for (let n = 0; n < at; n++) page = await click(page.id("Next page"));
       const options = (page.control("Open an exercise").options ?? []).filter(
         (o) => !o.value.startsWith("away-search:"),
       );
@@ -3425,10 +3424,10 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect(unsave()).toBe("Unsave");
     expect((await state(peer)).strength).toBeUndefined();
     expect((await menu(skater, "Saved exercises")).text).toContain(
-      "1 exercise",
+      "1 saved exercise",
     );
     expect((await menu(keeper, "Saved exercises")).text).toContain(
-      "1 exercise",
+      "1 saved exercise",
     );
     const gone = await opened(saved, "More on this exercise", "Unsave");
     expect(

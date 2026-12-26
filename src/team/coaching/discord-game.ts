@@ -71,7 +71,7 @@ function staffCue(
   const counter = t.kind === "scout" && goalieCounters[f.key];
   if (counter) {
     if (!shown?.has(counter.action))
-      lines.push(`**Goalie** · ${counter.action}`);
+      lines.push(`**Goalie:** ${counter.action}`);
     setups.push(teachingSetup(f.key, true));
   }
 }
@@ -107,7 +107,7 @@ function standings(c: Training) {
     }
     if (wins + losses + ties)
       lines.push(
-        `${textEmoji("league")} ${label} · ${counted(wins, "win")} · ${counted(losses, "loss", "losses")} · ${counted(ties, "tie")}`,
+        `${textEmoji("league")} **${label}:** ${counted(wins, "win")}, ${counted(losses, "loss", "losses")}, ${counted(ties, "tie")}`,
       );
   }
   return lines;
@@ -138,7 +138,7 @@ export function prep(c: Training) {
     );
   const saved = gameCues(c, next.id);
   const lines = [
-    `${textEmoji("game")} ${escapeMarkdown(next.title)} · ${c.when(next.startsAt)}`,
+    `${textEmoji("game")} ${escapeMarkdown(next.title)}`,
     ...saved.lines,
     ...standings(c),
   ];
@@ -169,7 +169,8 @@ export function prep(c: Training) {
         ...next.unit
           .filter((p) => !p.self)
           .map(
-            (p) => `${escapeMarkdown(p.position)} · ${escapeMarkdown(p.name)}`,
+            (p) =>
+              `**${escapeMarkdown(p.position)}:** ${escapeMarkdown(p.name)}`,
           ),
       );
     const brief = briefing(
@@ -209,7 +210,12 @@ export function prep(c: Training) {
       ...(plus ? [c.open("Full game prep", "prep")] : []),
     ),
   );
-  return c.page(c.staff && plus ? "Bench cues" : "Game prep", lines, rows);
+  return c.page(
+    `${escapeMarkdown(c.data.name)}: ${c.staff && plus ? "bench cues" : "plan"} for ${c.weekday(next.startsAt, false)} ${c.time(next.startsAt)}`,
+    lines,
+    rows,
+    true,
+  );
 }
 
 function clips(games: EvidenceGame[]) {

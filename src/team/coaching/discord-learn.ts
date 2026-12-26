@@ -1,7 +1,6 @@
 import {
   counted,
   DONE_TODAY,
-  NEXT_STEP,
   PICK_STEP,
   SUGGESTED_STEP,
   TRAINING_TITLES,
@@ -42,7 +41,7 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
   check(!c.staff && c.data.hone && c.data.plus);
   const card = stepCard({ ...c.data, practice: c.practice }, role);
   check(card);
-  const { step, x, drill, detail, line, suggested, groups } = card;
+  const { step, x, drill, detail, suggested, groups } = card;
   const move = exercise(card.exercise.id);
   const all = relatedSkill(drill.i, role === "goalie");
   const done = (on: boolean) => (on ? `, ${DONE_TODAY.toLowerCase()}` : "");
@@ -54,11 +53,9 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
           ? "No goalie footage reviewed"
           : "No observations yet"
         : "",
-      line ? `**${NEXT_STEP}** ${line}` : "",
-      step.cue,
-      step.question,
-      `**${x.title}**, ${counted(x.minutes, "minute")}, ${x.players}${done(drill.done)}`,
-      move ? `**${move.title}**${done(card.exercise.done)}` : "",
+      `**Next:** ${step.cue} ${step.question}`,
+      `**On ice:** ${x.title}, ${counted(x.minutes, "minute")}, ${x.players}${done(drill.done)}`,
+      move ? `**Off the ice:** ${move.title}${done(card.exercise.done)}` : "",
     ],
     body: [
       pick(
@@ -151,7 +148,7 @@ function path(c: Training, drill: boolean) {
     lines: [
       p.cue,
       ...moves.map((x, i) => `${i + 1}. ${x.label}, ${x.description}`),
-      offIce ? `**Off ice** ${offIce.title}` : "",
+      offIce ? `**Off the ice:** ${offIce.title}` : "",
     ],
     body: [
       c.select("skill-drill", "Practice a drill", moves, p.id),

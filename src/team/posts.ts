@@ -12,20 +12,14 @@ import type { AllowedMentions, Message } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { currentCa } from "./alerts";
 import { standIn } from "./captain/handover-store";
-import {
-  type CardGame,
-  lineupLines,
-  markPerson,
-  publishedShown,
-  versus,
-} from "./card";
+import { type CardGame, versus } from "./card";
 import { cardPostId } from "./card-post";
 import { resultGame } from "./result";
-import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
 import { deletedTwice } from "./ticket/answers";
 import { calledOffTicket } from "./ticket/changed";
 import { finalTicket } from "./ticket/final";
+import { lineupFacts } from "./ticket/lines";
 import {
   mergeUnsent,
   NIGHT_STATES,
@@ -433,7 +427,6 @@ export function gameTicket(
   if (state === "final" || state === "sheet") return finalTicket(core, game);
   if (isNight(facts, now) && NIGHT_STATES.has(state))
     return nightTicket(core, game, facts, state, now);
-  const roster = readRoster(sql, game.id);
   return weekTicket({
     game,
     state,
@@ -441,10 +434,7 @@ export function gameTicket(
     was: facts.moved?.from,
     rinkWas: facts.rinkWas === game.rink ? undefined : facts.rinkWas,
     who: whoIsIn(sql, game.id, ""),
-    lines:
-      roster?.state === "published"
-        ? lineupLines(publishedShown(roster), markPerson(core, game.team_id))
-        : undefined,
+    lines: lineupFacts(core, game.id),
     face: orWords(() =>
       state === "moved_time" &&
       sameEvening(

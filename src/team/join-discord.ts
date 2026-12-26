@@ -171,16 +171,17 @@ function answerMessage(
   // Somebody who already said yes, as a sub for this game, is told so and not asked.
   const mine = answerAndPlace(sql, game.id, personId);
   const yours = mine?.status === "in" && !mine.place;
+  const face = yoursPicture(core, game, {
+    who: nameOf(sql, personId),
+    number: numberOf(sql, personId, team.id) || undefined,
+    word: "Welcome",
+  });
   return ticket({
-    face: yoursPicture(core, game, {
-      who: nameOf(sql, personId),
-      number: numberOf(sql, personId, team.id) || undefined,
-      word: "Welcome",
-    }),
+    face,
     say: yours ? `${say}. You are in for ${gameDay(game)}` : say,
     facts: [
       game.kind !== "practice" && `vs ${name(game.opponent)}`,
-      ...whenAndWear(game),
+      ...whenAndWear(game, !!face),
     ],
     buttons: yours
       ? [press("drop", dmId(guildId, game.id, "out"))]

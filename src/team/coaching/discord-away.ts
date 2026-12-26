@@ -39,7 +39,7 @@ import {
 } from "../../training/away/workout";
 import { ratingText } from "../../training/platform";
 import { awayLibrary, browse } from "./discord-away-library";
-import { check, keyOf, type Training } from "./discord-controls";
+import { check, keyOf, link, type Training } from "./discord-controls";
 import { five, panel, some, usClub } from "./discord-library";
 import { gearWords, routines } from "./discord-routines";
 import { trainingLog } from "./discord-sessions";
@@ -66,11 +66,7 @@ function partLines(x: Exercise, part: keyof typeof parts) {
     ];
   if (part === "easier")
     return [`**Easier:** ${x.easier}`, `**Harder:** ${x.harder}`];
-  return [
-    `**Form check:** ${x.fix}`,
-    `**Target:** ${x.target}`,
-    `[Exercise guide](${x.source})`,
-  ];
+  return [`**Form check:** ${x.fix}`, `**Target:** ${x.target}`];
 }
 const address = (button: object) => (button as { url: string }).url;
 
@@ -128,6 +124,7 @@ function detail(c: Training, key: string, from?: string, part?: string) {
     return panel(c, {
       title: `${x.title}: ${parts[part as keyof typeof parts].toLowerCase()}`,
       lines: partLines(x, part as keyof typeof parts),
+      body: [part === "watch" && some(link("Exercise guide", x.source))],
       back: c.id("away-show", from ? `${x.id}_${from}` : x.id),
     });
   const ids = c.practice.strength?.plan ?? [];
@@ -739,7 +736,6 @@ export function awayAction(c: Training, action: string) {
             const x = movementFor(line.id);
             return `**${x.title}:** ${line.sets.map((s) => doseText(x, s, unit)).join(", ")}`;
           }),
-          `[Workout details](${address(c.open("Workout details", { away: "log" }))})`,
         ],
         body: [
           some(
@@ -748,6 +744,7 @@ export function awayAction(c: Training, action: string) {
               : press("repeat", c.id("away-repeat", id)),
             press("routine", c.id("away-keep", id)),
             press("removelog", c.id("away-delete", id)),
+            c.open("Workout details", { away: "log" }),
           ),
         ],
         back: c.id("away-log"),

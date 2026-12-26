@@ -356,19 +356,10 @@
     "lines": [
       "### Thu 9:30 PM vs Northshore. In or out?",
       "{{e:jersey_dark}} Dark jersey",
-      "{{e:line_1}} Line 1",
-      "{{e:pos_w}} {{e:number_07}} Dunlop",
-      "{{e:pos_c}} {{e:number_24}} Hollander {{e:rank_c}}",
-      "{{e:pos_w}} {{e:number_69}} Shoresy",
-      "{{e:line_2}} Line 2",
-      "{{e:pos_w}} {{e:number_96}} Conway",
-      "{{e:pos_c}} {{e:number_00}} Germaine",
-      "{{e:pos_w}} {{e:number_10}} Braden",
-      "{{e:pair_1}} D pair 1",
-      "{{e:pos_d}} {{e:number_03}} Dolo {{e:rank_a}}",
-      "{{e:pos_d}} {{e:number_14}} Hitch",
-      "{{e:goalie_start}} Goalie",
-      "{{e:pos_g}} {{e:number_33}} Goldberg",
+      "{{e:line_1}} **Line 1:** Dunlop, Hollander, Shoresy",
+      "{{e:line_2}} **Line 2:** Conway, Germaine, Braden",
+      "{{e:pos_d}} **Defense:** Dolo, Hitch",
+      "{{e:goalie_start}} **Goalie:** Goldberg",
       "{{e:answer_maybe}} **1 maybe:** Mendoza",
       "{{e:answer_out}} **1 out:** Jonesy"
     ],
@@ -491,16 +482,16 @@
     "rows": [
       [
         {
-          "label": "{{e:answer_late}} Running late",
+          "label": "I'm late",
           "style": 2
         },
         {
-          "label": "{{e:answer_out}} Can't make it",
+          "label": "Can't make it",
           "style": 2
         },
         {
-          "label": "{{e:rink}} Rink guide",
-          "style": 5
+          "label": "More",
+          "style": 2
         }
       ]
     ]
@@ -712,11 +703,11 @@
     "rows": [
       [
         {
-          "label": "{{e:answer_out}} Can't make it",
+          "label": "Can't make it",
           "style": 2
         },
         {
-          "label": "{{e:rink}} Rink guide",
+          "label": "Rink guide",
           "style": 5
         }
       ]

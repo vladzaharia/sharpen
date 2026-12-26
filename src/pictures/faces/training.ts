@@ -65,6 +65,27 @@ const around = ([x, y]: Point, w: number, h = w): Box => ({
   w,
   h,
 });
+/** How far somebody may step aside, in parts of their own size: nearest first. */
+const STEPS_ASIDE: Point[] = [
+  [0, 0],
+  ...[0.1, 0.2, 0.3, 0.45, 0.6].flatMap((far) =>
+    Array.from({ length: 16 }, (_, i): Point => {
+      const turn = (Math.PI * i) / 8;
+      return [Math.cos(turn) * far, Math.sin(turn) * far];
+    }),
+  ),
+];
+/** A way as small boxes, for what must not lie on it. */
+const dotted = (way: Point[]): Box[] =>
+  way.slice(1).flatMap((b, i) => {
+    const a = way[i] as Point;
+    return Array.from({ length: 9 }, (_, n) =>
+      around(
+        [a[0] + ((b[0] - a[0]) * n) / 8, a[1] + ((b[1] - a[1]) * n) / 8],
+        16,
+      ),
+    );
+  });
 const shared = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
@@ -258,54 +279,152 @@ function ice(data: Drill, club: Club, way: string, width: number) {
     return String(next);
   };
   const steps = [0, data.decision ?? 50, 100];
-  const taken: Box[] = [];
-  const mine = end && at(end);
-  if (mine) taken.push(around(mine, SIZE.me));
   const from = start && at(start);
-  const far =
-    mine && from ? Math.hypot(mine[0] - from[0], mine[1] - from[1]) : 0;
-  const ghost = from && far > SIZE.me * 0.7;
-  if (ghost) taken.push(around(from, SIZE.ghost));
-  // Everyone else stands where they are least in the way at one of the three steps.
-  const others = Object.entries(data.tracks)
-    .filter(([id]) => id !== "p" && id !== focus)
-    .map(([id, track]) => {
-      const best = steps
-        .flatMap((t) => {
-          const place = moment(track, t);
-          return place ? [place] : [];
-        })
-        .map((place) => at(place))
-        .map((point: Point) => ({
-          point,
-          under: taken.reduce(
-            (sum, box) => sum + shared(box, around(point, SIZE.other)),
+  const flat = skated.map(at);
+  const passes = passed.map(at);
+  const edge = (x: number, side: number) =>
+    HEIGHT / 2 + (side - cy) * k + (middle - x) * TAN;
+  const cone = cones.map((c) => around(at(c), 38, 46));
+  const trail = dotted(flat);
+  const elsewhere = Object.entries(data.tracks).filter(
+    ([id]) => id !== "p" && id !== focus,
+  );
+  /** Everybody at one size, and what that costs: each as near to their place as they stand clear of the rest. */
+  const stood = (scale: number) => {
+    const size = {
+      me: SIZE.me * scale,
+      other: SIZE.other * scale,
+      ghost: SIZE.ghost * scale,
+    };
+    const taken: Box[] = [];
+    let total = (1 - scale) * 220;
+    const place = (
+      points: Point[],
+      wide: number,
+      far = 0.6,
+      beside: Box[] = [],
+    ) => {
+      let best: { point: Point; cost: number; hides: number } | undefined;
+      for (const [x, y] of points)
+        for (const [dx, dy] of STEPS_ASIDE) {
+          if (Math.hypot(dx, dy) > far) continue;
+          const point: Point = [x + dx * wide, y + dy * wide];
+          const box = around(point, wide * 0.88);
+          const hides = [...taken, ...cone].reduce(
+            (sum, other) => sum + shared(box, other),
             0,
-          ),
-        }))
-        .sort((a, b) => a.under - b.under)[0];
-      if (!best) return "";
-      taken.push(around(best.point, SIZE.other));
-      return man(
-        best.point,
-        SIZE.other,
-        other(),
-        id.startsWith("-") ? theirs : club,
+          );
+          const off =
+            Math.max(0, 8 - box.x) +
+            Math.max(0, box.x + box.w - width + 8) +
+            Math.max(0, 8 - box.y, edge(point[0], 0) - box.y) +
+            Math.max(
+              0,
+              box.y + box.h - Math.min(HEIGHT - 8, edge(point[0], RINK.wide)),
+            );
+          const cost =
+            hides * 0.4 +
+            beside.reduce((sum, other) => sum + shared(box, other), 0) * 0.03 +
+            (dx || dy ? off * 12 : 0) +
+            Math.hypot(dx, dy) * wide * 0.8;
+          if (!best || cost < best.cost) best = { point, cost, hides };
+        }
+      return best;
+    };
+    const stop = end && place([at(end)], size.me, 0.32);
+    const mine = stop?.point;
+    if (stop && mine) {
+      total += stop.cost;
+      taken.push(around(mine, size.me * 0.88));
+    }
+    const far =
+      mine && from ? Math.hypot(mine[0] - from[0], mine[1] - from[1]) : 0;
+    const began =
+      from && far > size.me * 0.7 ? place([from], size.ghost) : undefined;
+    // Where the way begins beneath the reader, only the way says so.
+    const ghost = began && began.hides < 200 ? began.point : undefined;
+    if (ghost) taken.push(around(ghost, size.ghost * 0.88));
+    if (began) total += Math.min(30, began.cost);
+    const others = elsewhere.map(([, track]) => {
+      const found = place(
+        steps.flatMap((t) => {
+          const spot = moment(track, t);
+          return spot ? [at(spot)] : [];
+        }),
+        size.other,
+        0.6,
+        trail,
       );
+      if (!found) return undefined;
+      total += found.cost;
+      taken.push(around(found.point, size.other * 0.88));
+      return found.point;
+    });
+    return { size, mine, ghost, far, others, taken, total };
+  };
+  // As large as they can be without one lying on another.
+  const stand = [1, 0.88, 0.78, 0.68]
+    .map(stood)
+    .reduce((a, b) => (b.total < a.total ? b : a));
+  const { size: worn, mine, ghost, far, taken } = stand;
+  const others = elsewhere
+    .map(([id], i) => {
+      const point = stand.others[i];
+      return point
+        ? man(point, worn.other, other(), id.startsWith("-") ? theirs : club)
+        : "";
     })
     .join("");
-  const rest = passed.at(-1);
-  const puck = rest && at(rest);
-  const under = puck && mine && shared(around(puck, 20), around(mine, 96)) > 0;
-  const lies: Point | undefined =
-    puck && (under && mine ? [mine[0] + 52, mine[1] + 52] : puck);
+  // The puck lies at the feet of whoever has it, never on a sweater.
+  const rest = passes.at(-1);
+  const holder = rest
+    ? [
+        ...(mine ? [{ point: mine, wide: worn.me }] : []),
+        ...stand.others.flatMap((point) =>
+          point ? [{ point, wide: worn.other }] : [],
+        ),
+      ].find(
+        ({ point, wide }) =>
+          shared(around(rest, 20), around(point, wide * 0.8)) > 0,
+      )
+    : undefined;
+  const lies: Point | undefined = holder
+    ? [
+        holder.point[0] + holder.wide * 0.41,
+        holder.point[1] + holder.wide * 0.41,
+      ]
+    : rest;
+  // Who stepped aside takes the end of their way with them.
+  const bent = flat.map(([x, y], i): Point => {
+    const last = flat.length - 1;
+    if (!mine || !last) return [x, y];
+    const [ends, begins] = [(i / last) ** 2, (1 - i / last) ** 2];
+    const [first, final] = [flat[0] as Point, flat[last] as Point];
+    const start = ghost ?? first;
+    return [
+      x + (mine[0] - final[0]) * ends + (start[0] - first[0]) * begins,
+      y + (mine[1] - final[1]) * ends + (start[1] - first[1]) * begins,
+    ];
+  });
   // The arrow ends at the sweater's edge, not beneath it.
-  const flat = skated.map(at);
   const tip = (() => {
     if (!mine) return;
-    const reach = SIZE.me * 0.52;
-    for (let i = flat.length - 1; i > 0; i--) {
-      const [a, b] = [flat[i - 1] as Point, flat[i] as Point];
+    const reach = worn.me * 0.52;
+    // A way that only brushes past the sweater turns towards it at the end.
+    const aim = (way: Point[], turn: number, point: Point) => {
+      const to = Math.atan2(mine[1] - point[1], mine[0] - point[0]);
+      const past = Math.abs(
+        Math.atan2(Math.sin(turn - to), Math.cos(turn - to)),
+      );
+      if (past < Math.PI / 4) return { way: [...way, point], turn, point };
+      const nearer: Point = [
+        point[0] + Math.cos(to) * 14,
+        point[1] + Math.sin(to) * 14,
+      ];
+      return { way: [...way, point, nearer], turn: to, point: nearer };
+    };
+    for (let i = bent.length - 1; i > 0; i--) {
+      const [a, b] = [bent[i - 1] as Point, bent[i] as Point];
       const long = Math.hypot(a[0] - mine[0], a[1] - mine[1]);
       if (long < reach) continue;
       let [low, high] = [0, 1];
@@ -322,22 +441,18 @@ function ice(data: Drill, club: Club, way: string, width: number) {
         a[0] + (b[0] - a[0]) * low,
         a[1] + (b[1] - a[1]) * low,
       ];
-      return {
-        way: [...flat.slice(0, i), point],
-        turn: Math.atan2(b[1] - a[1], b[0] - a[0]),
-        point,
-      };
+      return aim(bent.slice(0, i), Math.atan2(b[1] - a[1], b[0] - a[0]), point);
     }
   })();
   // Who stands still and shoots has the shot for an arrow.
-  const [leaves, lands] = passed.slice(-2).map(at);
+  const [leaves, lands] = passes.slice(-2);
   const shoots =
     !tip &&
     mine &&
     leaves &&
     lands &&
-    Math.hypot(leaves[0] - mine[0], leaves[1] - mine[1]) < SIZE.me * 0.6 &&
-    Math.hypot(lands[0] - mine[0], lands[1] - mine[1]) > SIZE.me;
+    Math.hypot(leaves[0] - mine[0], leaves[1] - mine[1]) < worn.me * 0.6 &&
+    Math.hypot(lands[0] - mine[0], lands[1] - mine[1]) > worn.me;
   const flown = (() => {
     if (!shoots) return;
     const turn = Math.atan2(lands[1] - mine[1], lands[0] - mine[0]);
@@ -347,7 +462,7 @@ function ice(data: Drill, club: Club, way: string, width: number) {
       mine[1] + Math.sin(turn) * far,
     ];
     const point = on(long - 34);
-    return { way: [on(SIZE.me * 0.5), point], turn, point };
+    return { way: [on(worn.me * 0.5), point], turn, point };
   })();
   const main = tip ?? flown;
   const fed = flown ? passed.slice(0, -1) : passed;
@@ -355,17 +470,21 @@ function ice(data: Drill, club: Club, way: string, width: number) {
     ? `<path fill="none" stroke="${way}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" d="M${main.way.map((p) => p.map(f1).join(" ")).join("L")}"/><path fill="${way}" stroke="${way}" stroke-width="6" stroke-linejoin="round" transform="translate(${main.point.map(f1).join(" ")}) rotate(${f1((main.turn * 180) / Math.PI)})" d="M14 0L-14 -20V20Z"/>`
     : "";
   // Each word beside its own step: the free place nearest to it.
-  const line2 = [...(tip?.way ?? []), ...passed.map(at)];
-  const soft = line2.slice(1).flatMap((b, i) => {
-    const a = line2[i] as Point;
-    return Array.from({ length: 9 }, (_, n) =>
-      around(
-        [a[0] + ((b[0] - a[0]) * n) / 8, a[1] + ((b[1] - a[1]) * n) / 8],
-        16,
-      ),
-    );
-  });
-  const blocked = [...taken, ...cones.map((c) => around(at(c), 40, 48))];
+  const lined = [NET.goal, 75, 100, 125, RINK.long - NET.goal].map(
+    (x): Box => ({ x: at([x, 0])[0] - 12, y: 0, w: 24, h: HEIGHT }),
+  );
+  const soft = [...dotted([...(tip?.way ?? []), ...passes]), ...lined];
+  if (shot)
+    soft.push(around(at([(side + back) / 2, NET.middle]), 4 * k, 6 * k));
+  const blocked = [
+    ...taken.map(({ x, y, w, h }) => ({
+      x: x - 4,
+      y: y - 4,
+      w: w + 8,
+      h: h + 8,
+    })),
+    ...cone,
+  ];
   if (lies) blocked.push(around(lies, 34, 26));
   // No word on the boards or beside the rink.
   const [ends, begins] = [RINK.long, 0].map(
@@ -391,8 +510,6 @@ function ice(data: Drill, club: Club, way: string, width: number) {
     );
   const straight = ghost && walked < far * 1.3 && far > 200;
   const along: (number | undefined)[] = [];
-  const edge = (x: number, side: number) =>
-    HEIGHT / 2 + (side - cy) * k + (middle - x) * TAN;
   // The first and the last word have one place each; the middle one takes what is between.
   const said = (straight ? [0, 2, 1] : [0, 1, 2])
     .map((i) => {
@@ -473,8 +590,8 @@ function ice(data: Drill, club: Club, way: string, width: number) {
     fed.length > 1
       ? `<path fill="none" stroke="${u.deep}" stroke-width="6" stroke-dasharray="4 14" stroke-linecap="round" d="${route(fed)}"/>`
       : ""
-  }${arrow}${ghost ? `<g opacity=".32">${man(from, SIZE.ghost, me, club)}</g>` : ""}${others}${
-    mine ? man(mine, SIZE.me, me, club) : ""
+  }${arrow}${ghost ? `<g opacity=".32">${man(ghost, worn.ghost, me, club)}</g>` : ""}${others}${
+    mine ? man(mine, worn.me, me, club) : ""
   }${
     lies
       ? `<ellipse cx="${f1(lies[0])}" cy="${f1(lies[1])}" rx="14" ry="10" fill="#0b0d0f" stroke="${WHITE}" stroke-width="3"/>`

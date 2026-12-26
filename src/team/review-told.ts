@@ -337,7 +337,7 @@ function draw(
     return view({
       body: [
         text(
-          `### ${name(game.team)}: ${counted(count, "clip")} from ${weekdayOf(day, true)}\n${said.join(", and ").replace(/^./, (c) => c.toUpperCase())}.`,
+          `### ${name(game.team)}: ${counted(count, "clip")} from ${weekdayOf(day, true)}\n${said.join(", and ").replace(/^./, (c) => c.toUpperCase())}`,
         ),
       ],
       ways: [
@@ -438,7 +438,7 @@ function notMe(step: "ask" | "report" | "back"): TeamHandler {
         view({
           body: [
             text(
-              "### Remove this review from you?\nYour goals and assists stay.",
+              "### Remove this review from you?\nYour goals and assists stay",
             ),
           ],
           ways: [

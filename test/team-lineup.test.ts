@@ -380,7 +380,7 @@ describe("lineup draft", () => {
     expect(await card(g)).not.toContain("lineup_published");
   });
 
-  it("shows each jersey as the two-digit emoji and never a score digit", async () => {
+  it("names the whole line in one row of the game's post, without numbers", async () => {
     await seed();
     const g = await game();
     const ids = await players(g, ...full);
@@ -388,7 +388,11 @@ describe("lineup draft", () => {
     await publish(g);
     const published = await card(g, 3);
     const number = String(ids[0]).replace("p", "");
-    expect(published).toContain(jerseyEmoji(number));
+    expect(published).toMatch(
+      /\*\*Line 1:\*\* Player \d+, Player \d+, Player \d+/,
+    );
+    expect(published).toContain(`Player ${number}`);
+    expect(published).not.toContain(jerseyEmoji(number));
     expect(published).not.toContain(scoreEmoji(Number(number)));
   });
 
@@ -666,9 +670,9 @@ describe("lineup draft", () => {
     await publish(g);
     expect((await roster(g))?.state).toBe("published");
     const published = await card(g, 3);
-    expect(published).toContain("D pair 1");
-    // The open spots go out with the lineup, a row each.
-    expect(published).toContain("Open");
+    expect(published).toMatch(/\*\*Defense:\*\* Player \d+/);
+    // The post names who plays; the open spots stay with the lineup.
+    expect(published).not.toContain("Open");
     expect((await roster(g))?.publishedOpen.length).toBeGreaterThan(0);
   });
 
@@ -687,7 +691,7 @@ describe("lineup draft", () => {
     );
     expect((await roster(g))?.publishedOpen).toEqual([]);
     const body = await card(g, 3);
-    expect(body).toContain("D pair 1");
+    expect(body).toMatch(/\*\*Defense:\*\* Player \d+/);
     expect(body).not.toMatch(/open spots?/);
   });
 
@@ -720,7 +724,8 @@ describe("lineup draft", () => {
     expect(await slotOf(g, g1 as string)).toBe("G1");
     expect(await slotOf(g, g2 as string)).toBe("G2");
     await publish(g);
-    expect(await card(g, 3)).toContain("Backup goalie");
+    // Who starts comes first, and the other goalie is named beside him.
+    expect(await card(g, 3)).toMatch(/\*\*Goalie:\*\* Player \d+, Player \d+/);
     await inServer((sql) => saveGameSettings(sql, "t1", { goalies: 1 }));
     const h = await game();
     const [h1, h2] = await players(h, G, G);

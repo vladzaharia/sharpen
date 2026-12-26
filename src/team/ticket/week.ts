@@ -38,21 +38,27 @@ export const kitFact = (
   ];
 };
 
+/** An empty net: it keeps a row of its own, whatever the others share. */
+const emptyNet = (one: Fact) => typeof one !== "string" && one[0] === "pos_g";
+
 /** At most so many lines: what is over goes into the last of them, so nothing said is lost. */
-export function brief(facts: readonly Fact[], most = 3): Fact[] {
+export function brief(all: readonly Fact[], most = 3): Fact[] {
+  const nets = all.filter(emptyNet);
+  const facts = all.filter((one) => !emptyNet(one));
   const kept = facts.slice(0, most);
   const last = kept.at(-1);
-  if (facts.length <= most || !last) return kept;
+  if (facts.length <= most || !last) return [...kept, ...nets];
   const rest = facts
     .slice(most)
     .map((one) =>
       typeof one === "string" ? one : one.slice(1).filter(Boolean).join(": "),
     );
   if (typeof last === "string")
-    return [...kept.slice(0, -1), [last, ...rest].join("; ")];
+    return [...kept.slice(0, -1), [last, ...rest].join("; "), ...nets];
   return [
     ...kept.slice(0, -1),
     [last[0], last[1], [last[2], ...rest].join("; ")],
+    ...nets,
   ];
 }
 
@@ -71,7 +77,7 @@ export function weekTicket({
   state: TicketState;
   who: WhosIn;
   /** The lines, once they are out: they stand in place of who is in. */
-  lines?: readonly string[];
+  lines?: readonly Fact[];
   face?: PictureSpec;
   /** The roles the first message rings; an edit names none. */
   roles?: readonly string[];

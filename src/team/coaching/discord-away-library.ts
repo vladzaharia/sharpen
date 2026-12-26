@@ -148,15 +148,20 @@ export function browse(
   const at = Math.min(page, Math.max(0, pages - 1));
   const shown = options.slice(at * PAGE, (at + 1) * PAGE);
   const total = counted(options.length, noun);
-  const count = !options.length
+  // The first line says how many there are, or that there are none.
+  const title = !options.length
     ? saved
       ? "No saved exercises"
-      : `No ${noun}s match`
-    : action === "away-find" && options.length > PAGE
-      ? `${PAGE} of ${total} shown`
-      : home
-        ? ""
-        : total;
+      : plans
+        ? "No workouts match"
+        : `No ${role} exercises match`
+    : saved
+      ? counted(options.length, "saved exercise")
+      : action === "away-find" && options.length > PAGE
+        ? `${PAGE} of ${total} shown`
+        : plans && !home
+          ? total
+          : `${total} for ${role}s`;
   const named = home
     ? shown.slice(0, 5).map((w) => `**${w.label}:** ${w.note}`)
     : [];
@@ -175,15 +180,8 @@ export function browse(
     c.id(saved ? "away-saved" : "away-moves", `${role}.${to}`);
   return panel(c, {
     done,
-    title: home
-      ? `${total} for ${role}s`
-      : saved
-        ? "Saved exercises"
-        : plans
-          ? "Workouts"
-          : `${positionName(role)} exercises`,
+    title,
     lines: [
-      count,
       active
         ? `**${active.paused === undefined ? "In progress" : "Paused"}:** ${escapeMarkdown(activeSheet(active)?.name ?? "Workout")}, ${active.done ? `${counted(active.done, "set")} done` : "no sets done"}`
         : "",
@@ -198,9 +196,8 @@ export function browse(
       listsSkills ? skillPick(c, role) : undefined,
       some(
         active && press("goon", c.id("away-resume")),
-        at > 0 && press("newer", turn(at - 1), { label: "Earlier exercises" }),
-        at < pages - 1 &&
-          press("older", turn(at + 1), { label: "More exercises" }),
+        at > 0 && press("newer", turn(at - 1)),
+        at < pages - 1 && press("older", turn(at + 1)),
         home && press("workoutlog", c.id("away-log")),
         press("more", c.id("away-menu", role)),
       ),

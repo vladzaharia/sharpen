@@ -21,6 +21,9 @@ export function whoFacts(
     who.groups.flatMap((group) => (keys.includes(group.key) ? group.rows : []));
   const said = (list: readonly WhosInRow[]) => names(list.map((r) => r.name));
   const seated = rows("C", "W", "D", "any", "goalies");
+  const waiting = rows("waitlist", "goalieWaitlist");
+  const queue = `${waiting.length} waiting`;
+  const queued = brief && playing && seated.length > 0 && waiting.length > 0;
   const facts: Fact[] = [];
   if (seated.length && playing) {
     const by = new Map<string, WhosInRow[]>();
@@ -36,7 +39,7 @@ export function whoFacts(
     facts.push([
       "answer_in",
       `${seated.length} in`,
-      brief && seated.length > MANY
+      (brief && seated.length > MANY
         ? `${seated
             .slice(0, 3)
             .map((row) => name(row.name))
@@ -45,7 +48,9 @@ export function whoFacts(
             .map(([spot, there]) =>
               [said(there), spot].filter(Boolean).join(" "),
             )
-            .join(by.size > 1 && seated.length > MANY ? "; " : ", "),
+            .join(by.size > 1 && seated.length > MANY ? "; " : ", ")) +
+        // Whoever waits said In: on a ticket they stand with those who are.
+        (queued ? `; ${queue}: ${said(waiting)}` : ""),
     ]);
   }
   const maybe = rows("maybe");
@@ -68,9 +73,7 @@ export function whoFacts(
   const early = seated.filter((row) => row.leavesEarly);
   if (early.length)
     facts.push(["answer_early", `${early.length} leaving early`, said(early)]);
-  const waiting = rows("waitlist", "goalieWaitlist");
-  if (waiting.length)
-    facts.push(["waitlist", `${waiting.length} waiting`, said(waiting)]);
+  if (waiting.length && !queued) facts.push(["waitlist", queue, said(waiting)]);
   if (open > 0)
     facts.push([
       "roster_short",

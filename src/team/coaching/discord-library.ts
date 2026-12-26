@@ -42,7 +42,7 @@ import {
   validSetup,
 } from "../../training/summary";
 import { playerKind } from "../positions";
-import { check, select, type Training } from "./discord-controls";
+import { check, link, select, type Training } from "./discord-controls";
 import { home } from "./discord-home";
 import { logDrill } from "./discord-sessions";
 import { mistake } from "./told";
@@ -269,14 +269,14 @@ function library(c: Training, action: string) {
             Math.abs(b.g.people - selected.people),
       );
     return found
-      ? `\nWith ${found.g.label} there ${found.n === 1 ? "is 1" : `are ${found.n}`}.`
+      ? `\nWith ${found.g.label} there ${found.n === 1 ? "is 1" : `are ${found.n}`}`
       : "";
   };
   const body = [
     text(
       choices.length
         ? saved
-          ? `### Saved drills\n${count}`
+          ? `### ${counted(choices.length, "saved drill")}`
           : `### ${count}`
         : saved
           ? "### No saved drills"
@@ -432,11 +432,9 @@ export function partWords(
   i: number,
   x: Activity,
   part: Chosen,
-  lesson?: string,
   opens?: Chosen,
 ) {
   const rating = ratingFor(x);
-  const { video, guide } = technique(i, x.idKey);
   const lines = {
     how: [
       ...x.steps.map((step, n) => `${n + 1}. ${step}`),
@@ -453,18 +451,19 @@ export function partWords(
       `**How tired:** ${effortLabels[rating.intensity]}`,
       x.selectedGoalie ? (goaliePace(i) ?? "") : "",
     ],
-    watch: [
-      mistake(x),
-      x.fix,
-      [lesson, `[Technique video](${video})`, `[Guide](${guide})`]
-        .filter(Boolean)
-        .join(" | "),
-    ],
+    // How to put it right goes on in the row of what is better.
+    watch: [x.fix ? `${mistake(x)}. ${x.fix}` : mistake(x)],
     harder: [x.progression ?? ""],
   }[part];
   // The drill's own page needs no heading for what it opens on.
   const heading = part === opens ? "" : `**${PARTS[part]}**\n`;
   return `${heading}${lines.filter(Boolean).join("\n")}`;
+}
+
+/** Where the technique of a drill is shown: a video, and a guide to read. */
+export function techniqueLinks(i: number, x: Activity) {
+  const { video, guide } = technique(i, x.idKey);
+  return [link("Technique video", video), link("Guide", guide)] as const;
 }
 
 /** The team as a picture draws it. */
@@ -574,7 +573,7 @@ export function lesson(
       picture: drawn(c, x, i),
       body: [
         text(`### ${escapeMarkdown(x.title)}\n${brief(x)}`),
-        text(partWords(i, x, part, undefined, "watch")),
+        text(partWords(i, x, part, "watch")),
         pick(c.id("part", value), "More on this drill", choices, part),
         ...(why ? [text(why.join("\n"))] : []),
         row([
@@ -598,6 +597,9 @@ export function lesson(
             ).url,
           ),
         ]),
+        ...(part === "watch"
+          ? [row(techniqueLinks(i, x) as unknown as Buttons)]
+          : []),
       ],
       ways: ways(c, own ? from : cameFrom(c, from), !!plan?.drills.length),
       done,
