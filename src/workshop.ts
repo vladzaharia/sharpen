@@ -313,7 +313,11 @@ import {
   registrationModal,
   takenNumberMessage,
 } from "./discord-profiles";
-import { requestsMessage } from "./discord-requests";
+import {
+  dismissForm,
+  dismissReason,
+  requestsMessage,
+} from "./discord-requests";
 import {
   equipmentTarget,
   hollowModal,
@@ -8742,9 +8746,15 @@ export class Workshop extends DurableObject<Env> {
       /^hollows:(done|dismiss):(\d{17,20}):([a-z0-9_-]+):(\d{1,16})$/.exec(
         custom,
       );
-    if (i.type === 3 && asked) {
+    if ((i.type === 3 || i.type === 5) && asked) {
       this.operator(actor);
       const [, act, player = "", hollow = "", at] = asked;
+      // Dismiss asks why first; a request that is gone needs no reason.
+      const waiting = this.requestRows(player).find(
+        (r) => r.hollow_id === hollow && r.created_at === Number(at),
+      );
+      if (i.type === 3 && act === "dismiss" && waiting)
+        return dismissForm(custom, hollow, waiting.name);
       // Someone else may have answered it, or the player asked again: the list as it stands says so.
       this.ctx.storage.transactionSync(() =>
         this.answerRequest(
@@ -8752,6 +8762,8 @@ export class Workshop extends DurableObject<Env> {
           hollow,
           act === "done" ? "resolved" : "dismissed",
           Number(at),
+          false,
+          dismissReason(i),
         ),
       );
       return this.queue(i, requestsMessage(this.requestRows()));
@@ -9029,7 +9041,7 @@ export class Workshop extends DurableObject<Env> {
     if (i.type === 3 && action === "walkin") {
       this.operator(actor);
       this.openSession(config);
-      return walkInForm(config.id);
+      return walkInForm(config.id, this.stock());
     }
     if (i.type === 5 && action === "walkin") {
       this.operator(actor);
@@ -9906,7 +9918,14 @@ export class Workshop extends DurableObject<Env> {
     outcome: "resolved" | "dismissed",
     createdAt?: number,
     silent = false,
+    /** Said with a dismissal, in the sharpener's own words. */
+    reason?: string,
   ): boolean {
+    if (reason) {
+      if (reason.length > 200)
+        throw new InputError("Keep the reason under 200 characters.", "reason");
+      checkTeamText(reason, "reason");
+    }
     const request = this.ctx.storage.sql
       .exec<{ created_at: number }>(
         "DELETE FROM requests WHERE user_id = ? AND hollow_id = ? AND (? IS NULL OR created_at = ?) RETURNING created_at",
@@ -9918,16 +9937,31 @@ export class Workshop extends DurableObject<Env> {
       .toArray()[0];
     if (!request) return false;
     if (silent) return true;
+    const session = this.nextOpenSession(Math.floor(Date.now() / 1000));
+    const club = this.serverBrand()?.name;
+    // Done and on a ring is the news itself. It has the id `fulfilRequests` gives it, so a player hears it once.
+    const here =
+      outcome === "resolved" &&
+      this.stock().some((ring) => ring.id === hollow && bookable(ring));
     this.notify(
-      `request-${outcome}:${hollow}:${userId}:${request.created_at}`,
+      `request${here ? "" : `-${outcome}`}:${hollow}:${userId}:${request.created_at}`,
       userId,
-      requestAnswered(
-        hollow,
-        outcome,
-        this.serverBrand()?.name,
-        this.serverId(),
-        this.nextOpenSession(Math.floor(Date.now() / 1000)),
-      ),
+      here
+        ? hollowHere(
+            hollow,
+            this.settings().timeZone,
+            club,
+            this.serverId(),
+            session && { at: session.startsAt, id: session.id },
+          )
+        : requestAnswered(
+            hollow,
+            outcome,
+            club,
+            this.serverId(),
+            session,
+            reason,
+          ),
       "dm.hollow",
       { startsAt: null },
     );

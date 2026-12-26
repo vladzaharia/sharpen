@@ -190,6 +190,26 @@ export const answered = async (b: Bench, outcome: string) => {
   return b.out.findLast((one) => one.reader === "Moreau" && one.message);
 };
 
+/** The sharpener says why in Discord. */
+const dismissed = async (b: Bench) => {
+  await named(b);
+  await b.inServer(({ storage }) => {
+    const settings = storage.kv.get<Record<string, unknown>>("settings") ?? {};
+    storage.kv.put("settings", {
+      ...settings,
+      operatorRoleId: PEOPLE.Hans.roles[0],
+    });
+  });
+  await b.press("hollows:requests", "Hans");
+  await b.press("hollows:dismiss", "Hans");
+  await b.submit(
+    { reason: "That ring is worn out, a new one comes in January" },
+    "Hans",
+  );
+  await b.alarm();
+  return b.out.findLast((one) => one.reader === "Moreau" && one.message);
+};
+
 const scenes: Scene[] = [
   at(
     "The last slot went first",
@@ -258,7 +278,7 @@ const scenes: Scene[] = [
     page: "06",
   },
   posted("A night with free slots"),
-  posted("One role books first", {
+  posted("One role reserves first", {
     reserved: {},
     config: {
       priorityRoleId: teamRole,
@@ -429,11 +449,21 @@ const scenes: Scene[] = [
   }),
   at("Request done", async (b) => {
     await request(b);
+    await b.inServer((_, sql) =>
+      sql.exec(
+        "INSERT OR REPLACE INTO hollows (id, enabled) VALUES ('radius-5_16', 1)",
+      ),
+    );
     return answered(b, "resolved");
   }),
   at("Request dismissed", async (b) => {
     await request(b);
-    return answered(b, "dismissed");
+    return dismissed(b);
+  }),
+  at("Request again from the message", async (b) => {
+    await request(b);
+    await dismissed(b);
+    return b.press("Request a hollow");
   }),
   at(
     "Nothing planned",

@@ -20,7 +20,7 @@ import {
 import { webUrl } from "../discord-layout";
 import { equipmentTarget, ringTarget } from "../discord-ui";
 import { hollowSize, textEmoji } from "../emojis";
-import { HOLLOW_CATALOG, type HollowStock } from "../hollows";
+import { bookable, HOLLOW_CATALOG, type HollowStock } from "../hollows";
 import type { Reservation, SessionConfig, WalkIn } from "../model";
 import type { Message } from "../protocol";
 import { ringStatus } from "../ring-status";
@@ -363,16 +363,28 @@ export function confirmForm(
   ]);
 }
 
-export const walkInForm = (sessionId: string) =>
-  form(`sharpen:walkin:${sessionId}`, "Add Walk-in", [
+/** The hollows on rings first: most Walk-ins take one of them. */
+export const walkInForm = (
+  sessionId: string,
+  stock: readonly HollowStock[],
+) => {
+  const ready = new Set(stock.filter(bookable).map((ring) => ring.id));
+  return form(`sharpen:walkin:${sessionId}`, "Add Walk-in", [
     F.person("player", "Player", true),
     F.select(
       "hollow",
       "Hollow",
-      HOLLOW_CATALOG.map((h) => ({ label: hollowSize(h.id), value: h.id })),
+      [...HOLLOW_CATALOG]
+        .sort((a, b) => Number(ready.has(b.id)) - Number(ready.has(a.id)))
+        .map((h) => ({
+          label: hollowSize(h.id),
+          value: h.id,
+          ...(ready.has(h.id) && { note: "On a ring" }),
+        })),
     ),
     F.write("note", "Note", { max: 200, about: "Only sharpeners see it" }),
   ]);
+};
 
 export const changedHollow = (
   player: string,
