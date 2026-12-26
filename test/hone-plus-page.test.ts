@@ -64,9 +64,9 @@ describe("the Hone+ page", () => {
     expect(html).not.toContain("docs.sharpen.here");
   });
 
-  it("opens the guide from both of its guide links", async () => {
+  it("opens the guide from each of its guide links", async () => {
     const links = [...page.matchAll(/href="([^"]*\/docs\/hone\+[^"]*)"/g)];
-    expect(links).toHaveLength(2);
+    expect(links).toHaveLength(3);
     for (const [, link] of links)
       expect(
         (await SELF.fetch(publicUrl(link ?? "", CANONICAL_ORIGIN))).status,
