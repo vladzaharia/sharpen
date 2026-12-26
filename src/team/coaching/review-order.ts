@@ -3,11 +3,10 @@ import { sha256Hex } from "../../sha256";
 import type { IceEvent } from "../../stick-puck/film-calendar";
 import { admit } from "./admission";
 import { type BudgetQuote, budgetMonth } from "./budget";
-import { BudgetError } from "./budget-pricing";
 import { expectVideo } from "./evidence";
 import { gameJerseys } from "./game-jerseys";
 import { iceAccess } from "./ice-source";
-import { allowances, mediaPermission, type Runtime } from "./resources";
+import { mediaPermission, type Runtime } from "./resources";
 import type { ScoutGame, ScoutTeam } from "./scout";
 import { chartAssignments } from "./scrimmage-conflicts";
 import type {
@@ -88,23 +87,6 @@ function check(request: RunRequest, q: BudgetQuote, credits = 0): VideoCheck {
     downloadMinutes,
     footageMinutes,
   };
-}
-
-function capacity(
-  quotes: BudgetQuote[],
-  budget: ReturnType<typeof allowances>["budget"],
-) {
-  const remaining = budget.remaining;
-  if (!remaining) return;
-  const active = quotes.filter((q) => !q.duplicate);
-  const sum = (key: keyof typeof remaining) =>
-    active.reduce((n, q) => n + q[key], 0);
-  if (
-    sum("downloads") > remaining.downloads ||
-    sum("downloadMinutes") > remaining.downloadMinutes ||
-    sum("footageMinutes") > remaining.footageMinutes
-  )
-    throw new BudgetError("allowance");
 }
 
 /** Run inside the Workshop transaction. Only a random confirmation and the
@@ -214,7 +196,6 @@ export function reviewOrder(
     new Set(quotes.map((q) => q.fixtureId)).size === quotes.length,
     "Choose each game once.",
   );
-  capacity(quotes, allowances(sql, who, env).budget);
   // One approval covers one account. Preflight the entire order again at
   // confirmation, before any of its games can reserve credits or start.
   const charges = decisions.flatMap(({ charge }) => (charge ? [charge] : []));

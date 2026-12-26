@@ -23,7 +23,6 @@ import { Styles } from "../../../shell/styles";
 import type { HubData } from "../data";
 import { PlusMark } from "../mark";
 import { useWide } from "../replay/use-wide";
-import { Allowances } from "./allowances";
 import { failure, readOptions, videoKey } from "./api";
 import css from "./desk.css?url";
 import { Fixtures } from "./fixtures";
@@ -121,7 +120,6 @@ function Workspace({
   const fact = open ? `${open} to answer` : count ? String(count) : undefined;
   const rest = desk && (
     <div className="hone-desk hv-side" data-beside={wide || undefined}>
-      <Allowances usage={desk.options} />
       <div className="hv-stack hv-history">
         <ReplayColors data={data} save={save} busy={busy} fallback={heading} />
         <History desk={desk} />
