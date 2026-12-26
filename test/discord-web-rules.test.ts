@@ -307,11 +307,8 @@ describe("a manager without a rank, through Manage game", () => {
     outbound.mockClear();
     for (const action of [
       "lineup",
-      "move:1",
-      "update",
       "rebuild",
       "rebuild-confirm",
-      "scratch",
       "for",
       "names:0",
       "nudge-send",
@@ -403,19 +400,13 @@ describe("a Captain of another team", () => {
 
 const ranking = { C: 1, W: 2, D: 3 };
 const ranks = (person: string) => inServer((sql) => readPositions(sql, person));
-const positionsModal = (n: Name) =>
+const pickPosition = (n: Name) =>
   workshop().handle(
     interaction({
       member: member(n),
-      type: 5,
+      type: 3,
       message: { flags: 64 } as never,
-      data: {
-        custom_id: "tm:me:-:ranks-submit",
-        components: Object.entries(ranking).map(([p, v]) => ({
-          type: 18,
-          component: { type: 3, custom_id: p, values: [String(v)] },
-        })),
-      },
+      data: { custom_id: "tm:me:1:ranks-pick", values: ["C"] },
     }),
   );
 const profileSave = async (who: Actor, profileId?: string) => {
@@ -468,7 +459,7 @@ describe("positions: one gate on every surface", () => {
     await seed();
     await teamsOff();
     const off = `${MODULE_OFF.team}.`;
-    expect(text(await positionsModal("captain"))).toContain(MODULE_OFF.team);
+    expect(text(await pickPosition("captain"))).toContain(MODULE_OFF.team);
     expect(
       await web("captain", {
         action: "positions",

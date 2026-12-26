@@ -937,7 +937,7 @@ describe("lineup publish", () => {
       ].sort(),
     );
     // Update with nothing staged changes nothing.
-    await publish(g, "update");
+    await publish(g);
     expect((await roster(g))?.publishes).toBe(2);
     // A notice for a game that was cancelled before it went is dropped.
     await inServer((sql) =>
@@ -1039,7 +1039,7 @@ describe("positions import and lineups", () => {
       ),
     );
     const staged = (await roster(g))?.revision;
-    await publish(g, "update");
+    await publish(g);
     const after = await roster(g);
     expect(after?.publishedRevision).toBe(staged);
     expect(after?.needsReview).toEqual(["Someone: Out"]);
@@ -1073,7 +1073,7 @@ describe("positions import and lineups", () => {
         g,
       ),
     );
-    await publish(g, "update");
+    await publish(g);
     const cleared = await roster(g);
     expect(cleared?.needsReview).toEqual(["Someone: Out"]);
     expect(cleared?.revision).toBe(published?.revision);

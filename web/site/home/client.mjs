@@ -162,7 +162,7 @@ function replies() {
       "is-in",
     ],
     ...(day >= 1 ? group("pos_g", "Goalie", [GOLDBERG]) : []),
-    ...group("radius", "Centers", names(CENTERS, day)),
+    ...group("pos_c", "Centers", names(CENTERS, day)),
     ...group("hockey-stick", "Wings", names(WINGS, day)),
     ...group("pos_d", "Defense", [
       ...names(DEFENSE, day),

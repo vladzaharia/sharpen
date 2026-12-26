@@ -89,12 +89,7 @@ import {
   meNotMe,
 } from "./players-discord";
 import { personOf } from "./positions";
-import {
-  openRanks,
-  pickRank,
-  ranksGoalie,
-  ranksSubmit,
-} from "./positions-discord";
+import { openRanks, pickRank, ranksGoalie } from "./positions-discord";
 import { PREFS_HANDLERS } from "./prefs-discord";
 import { effectiveRank } from "./ranks";
 import { openReminders, saveReminders } from "./reminders";
@@ -406,7 +401,6 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "ranks-pick": pickRank,
   reminders: openReminders,
   "reminders-submit": saveReminders,
-  "ranks-submit": ranksSubmit,
   "ranks-skater": openRanks,
   "ranks-goalie": ranksGoalie,
   team: pickTeam,
@@ -440,7 +434,6 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "phone-submit": dmPhoneSubmit,
   ranks: openRanks,
   "ranks-pick": pickRank,
-  "ranks-submit": ranksSubmit,
   "ranks-skater": openRanks,
   "ranks-goalie": ranksGoalie,
   claim: dmClaim,
