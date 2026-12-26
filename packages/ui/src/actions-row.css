@@ -6,6 +6,8 @@
     margin-inline: -8px;
   }
   .ui-actions-row__item {
+    position: relative;
+    isolation: isolate;
     display: grid;
     flex: 1 1 0;
     /* The signs stand on one line, however long their words are. */
@@ -52,8 +54,16 @@
     scale: 0.94;
   }
   @media (hover: hover) {
-    .ui-actions-row__item:not(:disabled, [aria-disabled="true"]):hover {
-      background: var(--off);
+    /* A wash of the ink on whatever ground the row stands on: a painted
+     * block's own off colour is as pale as its words. */
+    .ui-actions-row__item:not(:disabled, [aria-disabled="true"]):hover::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: var(--ink);
+      opacity: 0.12;
     }
   }
   @media (prefers-reduced-motion: reduce) {

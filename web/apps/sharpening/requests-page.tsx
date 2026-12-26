@@ -290,7 +290,7 @@ function List({
               <span key="player" className="grind-requests-page__asks-player">
                 <strong>
                   <Worn request={request} />
-                  {request.name}
+                  <span title={request.name}>{request.name}</span>
                 </strong>
                 {request.note && <small>{request.note}</small>}
               </span>,

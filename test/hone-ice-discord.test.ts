@@ -474,7 +474,7 @@ it("lets a Captain or Alternate choose whose credits pay and names them after", 
   const choices = first.options("Credits from");
   expect(choices).toMatchObject([
     { label: "Team credits", default: true },
-    { label: "My credits", default: false },
+    { label: "Your credits", default: false },
   ]);
   for (const o of choices) expect(o.description).toMatch(/^\d+ (left|short)$/);
   const own = await click(first.id("Credits from"), captain, "player");

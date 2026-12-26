@@ -11,7 +11,7 @@ const status = (date: string, now: number, zone = DEFAULT_TIMEZONE) =>
 describe("an appeal deadline against today", () => {
   it("is not past on its own day", () => {
     expect(status("2026-12-09", noon)).toMatchObject({
-      label: "Appeal by Dec 9",
+      label: "Appeal by Wed Dec 9",
       passed: false,
     });
   });
@@ -20,7 +20,7 @@ describe("an appeal deadline against today", () => {
   });
   it("is past the day after it", () => {
     expect(status("2026-12-08", noon)).toMatchObject({
-      label: "Appeal deadline passed Dec 8",
+      label: "Appeal deadline passed Tue Dec 8",
       passed: true,
     });
   });

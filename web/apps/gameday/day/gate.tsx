@@ -23,6 +23,7 @@ import { SCENES, SUBS } from "../../../../src/copy";
 import type { Job } from "../../../../src/shell/jobs";
 import { ApiError, appHref } from "../../../client";
 import { mayPass } from "../../../refusals";
+import { SideLink } from "../../../shell/area";
 import { Failed } from "../../../shell/failed";
 import { Next } from "../../../shell/next";
 import { Scene } from "../../../shell/scene";
@@ -162,9 +163,9 @@ export function ByeWeek() {
           >
             {inAction(<History aria-hidden />, "Games")}
           </button>
-          <Link className={ACTION} {...toTeam("subs")}>
+          <SideLink className={ACTION} side="subs">
             {inAction(<UserPlus aria-hidden />, SUBS)}
-          </Link>
+          </SideLink>
           <Link className={ACTION} {...toTeam("players")}>
             {inAction(<Users aria-hidden />, "Players")}
           </Link>

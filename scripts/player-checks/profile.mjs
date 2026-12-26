@@ -20,11 +20,14 @@ const base = { csrf: "csrf", guildId };
 const DAY = 86400;
 const isoDay = (seconds) => new Date(seconds * 1000).toISOString().slice(0, 10);
 const dayLabel = (iso) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+  new Date(`${iso}T12:00:00Z`)
+    .toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    })
+    .replace(",", "");
 
 const line = (o = {}) => ({
   games: 12,
@@ -395,7 +398,7 @@ export default async function ({ browser, origin, output }) {
         await page.keyboard.press("Escape");
         await kept.waitFor({ state: "hidden" });
       } else if (kind === "late") {
-        await page.getByText("Appeal deadline passed Jan 10").waitFor();
+        await page.getByText("Appeal deadline passed Fri Jan 10").waitFor();
         assert.equal(await page.getByText(/^Appeal by/).count(), 0);
         assert.ok(await appealButton(page).isEnabled());
       } else if (kind === "counts") {
@@ -812,13 +815,13 @@ async function appealMidnight(browser, origin) {
     await page.goto(playerUrl(origin, "/profile"), {
       waitUntil: "domcontentloaded",
     });
-    await page.getByText("Appeal by Dec 14").waitFor();
+    await page.getByText("Appeal by Mon Dec 14").waitFor();
     await page.evaluate(() => document.fonts.ready);
     const record = appealButton(page);
     const position = await record.boundingBox();
     const before = reads;
     await page.clock.fastForward(60_000);
-    await page.getByText("Appeal deadline passed Dec 14").waitFor();
+    await page.getByText("Appeal deadline passed Mon Dec 14").waitFor();
     assert.equal(reads, before);
     assert.equal(state.actions.length, 0);
     assert.ok(await record.isEnabled());

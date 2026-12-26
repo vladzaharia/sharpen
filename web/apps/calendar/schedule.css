@@ -135,7 +135,7 @@
     }
   }
   /* Too narrow for three words beside two tools: the switch has the row. */
-  @container calendar-head (inline-size < 20rem) {
+  @container calendar-head (inline-size < 22rem) {
     .calendar-schedule__head-tools:has(> :nth-child(3)) {
       flex-wrap: wrap;
     }

@@ -1029,11 +1029,10 @@ function lostWays(origin = "", rink = false, guide = false) {
   const at = (path: string) => (origin ? publicUrl(path, origin) : path);
   const home = { href: at("/"), label: "Home" };
   const apps = { href: at("/apps"), label: SCENES.missing.action };
-  if (guide) return [{ href: at("/docs"), label: "All guides" }, home] as const;
+  if (guide || role === "docs")
+    return [{ href: at("/docs"), label: "All guides" }, home] as const;
   if (rink || role === "rinks")
     return [{ href: at("/rinks"), label: "All rinks" }, home] as const;
-  if (role === "docs")
-    return [{ href: at("/docs"), label: "Guides" }, home] as const;
   if (role === "apex") return [home, apps] as const;
   const app = role === "admin" ? "dashboard" : role;
   if (app && Object.hasOwn(APP_NAMES, app))

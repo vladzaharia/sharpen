@@ -16,6 +16,7 @@ import { DOWNLOADS_URL, FDROID_URL, TESTFLIGHT } from "../src/core/downloads";
 import { playerPaths } from "../src/core/player-paths";
 import { TOURS } from "../src/core/tours";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import messages from "../web/docs/discord-examples.json" with { type: "json" };
 import { normalize, ranked } from "../web/docs/find.mjs";
 import docs from "../web/generated/docs.json";
@@ -39,6 +40,15 @@ const images = new Set(
     }),
   ).map((file) => file.replace("../public", "")),
 );
+
+/** Made by scripts/guide-cards.mjs. */
+const cards = Object.keys(
+  import.meta.glob("../public/guide-cards/*", {
+    eager: true,
+    query: "?url",
+    import: "default",
+  }),
+).map((file) => file.replace("../public", ""));
 
 const sha = async (body: string) => {
   const digest = await crypto.subtle.digest(
@@ -97,6 +107,18 @@ describe("the guides under /docs", () => {
       if (!unlisted(path)) expect(page, path).not.toMatch(privateText);
     }
     expect(JSON.stringify(docs.index)).not.toMatch(privateText);
+  });
+
+  it("gives a pasted link to each guide a picture of its own", () => {
+    const shown = paths
+      .filter((path) => path !== "/docs" && !unlisted(path))
+      .map(
+        (path) =>
+          /property="og:image" content="([^"]+)"/.exec(pages[path] ?? "")?.[1],
+      );
+    expect(shown.toSorted()).toEqual(
+      cards.map((file) => publicUrl(file, CANONICAL_ORIGIN)).toSorted(),
+    );
   });
 
   it("leads players and captains from the app guides to the right practice flow", () => {

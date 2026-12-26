@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../client";
 import { remarkKey } from "../hone/remark-keep";
+import { keepHistory, keptHistory } from "../sharpening/history-keep";
 import { clearDevice, clearForOther, repeatClear, siteClear } from "./bridge";
 import { clearFor } from "./clear-for";
 
@@ -202,6 +203,46 @@ describe("notes about a session that were not saved", () => {
     expect(remarkKey(undefined, "s1")).toBeUndefined();
     expect(remarkKey("p1", "")).toBeUndefined();
     expect(remarkKey("p1", "s1")).toBe("hone-remark:p1:s1");
+  });
+});
+
+describe("the open history of a pair", () => {
+  it("leaves the tab with a sign-out, and nothing else does", async () => {
+    const tab = new Map([["sharpen-calendar", "{}"]]);
+    vi.stubGlobal("sessionStorage", {
+      get length() {
+        return tab.size;
+      },
+      key: (at: number) => [...tab.keys()][at] ?? null,
+      getItem: (name: string) => tab.get(name) ?? null,
+      setItem: (name: string, value: string) => void tab.set(name, value),
+      removeItem: (name: string) => void tab.delete(name),
+    });
+    keepHistory("p1");
+    expect(keptHistory()).toBe("p1");
+    await clearDevice({ revoked: true, scope: "s" });
+    expect(keptHistory()).toBe("p1");
+    await clearDevice({ signedOut: true });
+    expect(keptHistory()).toBeUndefined();
+    expect([...tab.keys()]).toEqual(["sharpen-calendar"]);
+    keepHistory("p1");
+    keepHistory();
+    expect(tab.size).toBe(1);
+  });
+  it("is not kept by a browser that refuses, and breaks nothing", async () => {
+    const refuse = () => {
+      throw new Error("Refused.");
+    };
+    for (const storage of [
+      { getItem: refuse, setItem: refuse, removeItem: refuse, key: refuse },
+      undefined,
+    ]) {
+      vi.stubGlobal("sessionStorage", storage);
+      keepHistory("p1");
+      expect(keptHistory()).toBeUndefined();
+      keepHistory();
+      await clearDevice({ signedOut: true });
+    }
   });
 });
 

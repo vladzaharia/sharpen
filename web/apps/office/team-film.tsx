@@ -299,7 +299,7 @@ function Used({ usage }: { usage: VideoUsage }) {
         !sources && (
           <Notice tone="warning">
             <TriangleAlert size={18} aria-hidden />
-            No video sources available
+            No video sources
           </Notice>
         )
       )}

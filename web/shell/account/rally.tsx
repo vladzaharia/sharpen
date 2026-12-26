@@ -309,7 +309,7 @@ function TeamPreview({ target, today }: { target: Server; today?: Today }) {
       </p>
     );
   if (!roster?.teams.length)
-    return <p className="shell-account__fail">No teams available.</p>;
+    return <p className="shell-account__fail">No teams</p>;
   return (
     <TeamStripes
       choices={roster.teams}

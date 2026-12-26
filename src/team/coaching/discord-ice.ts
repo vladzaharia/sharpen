@@ -1,4 +1,10 @@
-import { counted, GOING, KIND_NAMES, UPLOAD_GOALIE_CLIP } from "../../copy";
+import {
+  counted,
+  GOING,
+  KIND_NAMES,
+  UPLOAD_GOALIE_CLIP,
+  YOUR_CREDITS,
+} from "../../copy";
 import { clock, dayLabel } from "../../core/game-clock";
 import { creditWords } from "../../credits/catalog";
 import type { Payer } from "../../credits/film";
@@ -33,8 +39,7 @@ const expired = "Request expired. Check the session again.";
 const moved = "Jerseys changed. Choose again.";
 const pageSize = 25;
 const nobody = "nobody";
-const payerName = (p: Payer) =>
-  p === "team" ? "Team credits" : "Your credits";
+const payerName = (p: Payer) => (p === "team" ? "Team credits" : YOUR_CREDITS);
 
 function details(c: Training, s: IceSession) {
   return [
@@ -381,7 +386,7 @@ function payerSelect(c: Training, request: IcePreview, arg: string) {
   };
   const choices = [
     option("team", "Team credits"),
-    option("player", "My credits"),
+    option("player", YOUR_CREDITS),
   ];
   return {
     short: choices.some((x) => x.short && x.option.default),

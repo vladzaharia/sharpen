@@ -257,6 +257,17 @@ export async function checkRulings({
     assert.equal(mark.state, "not-served");
     assert.equal(mark.expectedVersion, 1);
     await back(sheet);
+    // The player's row puts the person where the record was; the page behind stays.
+    await person("Grace Liu").click();
+    await sheet.locator("ul[aria-label=Player] button").click();
+    await page.waitForURL(/side=person%2Fp4/);
+    assert.equal((await page.locator("main table").count()) > 0, true);
+    // A record also opens beside any page, from its own address.
+    await page.goto(
+      `${route}&side=${encodeURIComponent(`record/${team.id}/p4`)}`,
+    );
+    await sheet.waitFor();
+    await back(sheet);
     await person("Nadia Okafor").click();
     await nadia.getByRole("button", { name: /^Restore/ }).click();
     const restore = dialog("Restore Nadia Okafor’s suspension?");

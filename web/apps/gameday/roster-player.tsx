@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Shirt } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { Failure, Group } from "../../../packages/ui/src";
+import { paintProps } from "../../../packages/ui/src/paint";
 import { SUSPENDED } from "../../../src/copy";
 import type { GamedayPlayer } from "../../../src/team/gameday-home";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
@@ -17,20 +17,22 @@ import {
   togetherWords,
   useArrival,
 } from "../../parts/season/person";
+import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { gamesQuery, personQuery } from "../player/api";
 import person from "../player/person.css?url";
+import seasonCss from "../player/season.css?url";
 import { AlternateSwitch } from "./alternate";
 import { disciplineQuery, retryRead, todayKey } from "./data";
 import { ReliabilityRows } from "./duties";
 import { PhoneRow } from "./phone";
-import { RosterFrame, usePlayerLink } from "./roster";
+import { usePlayerLink } from "./roster";
 import { positionWords, rankWord, stripName } from "./roster-words";
 import { SuspensionRows } from "./suspension-row";
 import { RemovePlayer } from "./team-ops";
 
-/** One player: how to reach them first, and what a Captain keeps about them beside it. */
-export function PlayerPage({
+/** One player at the side: how to reach them first, then what a Captain keeps about them. */
+export function PlayerCard({
   player,
   players,
   me,
@@ -38,7 +40,6 @@ export function PlayerPage({
   guild,
   csrf,
   team,
-  open,
   onClose,
   children,
 }: {
@@ -49,20 +50,14 @@ export function PlayerPage({
   guild: string;
   csrf: string;
   team: string;
-  open: (id: string) => void;
   onClose: () => void;
   /** The newest report, for a team that has them. */
   children?: ReactNode;
 }) {
   const id = player.personId;
   const card = useRef<HTMLDivElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    title.current?.focus({ preventScroll: true });
-  }, []);
   useArrival(card, id);
-  const to = usePlayerLink(open);
+  const to = usePlayerLink();
   const read = useQuery({ ...personQuery(guild, id), retry: retryRead });
   const profile = read.data;
   const line = profile ? lineOf(profile.stats, team) : null;
@@ -137,30 +132,85 @@ export function PlayerPage({
     hasRole ||
     player.removable;
   return (
-    <>
+    <Task title={player.name} fact={beside} paint="steel" onClose={onClose}>
       <Styles href={person} />
-      <RosterFrame
-        title={player.name}
-        of={id}
-        paint={look.hero}
-        line={
-          <>
-            {line && season && <p>{season}</p>}
+      <Styles href={seasonCss} />
+      <div className="stride-season rally-roster rally-player">
+        {(player.suspended || (line && season)) && (
+          <p className="rally-roster__season">
+            {line && season}
             {player.suspended && (
               <strong className="rally-roster__tag" data-paint="warning">
                 {SUSPENDED}
               </strong>
             )}
-          </>
-        }
-        action={
-          <button type="button" className="rally-roster__all" onClick={onClose}>
-            <Shirt aria-hidden />
-            All {players.length}
-          </button>
-        }
-        beside={
-          kept && (
+          </p>
+        )}
+        <div className="stride-season__hero" {...paintProps(look.hero)}>
+          {failed && (
+            <Failure
+              error="Couldn’t load the season"
+              retry={() => void read.refetch()}
+            />
+          )}
+          <div
+            className="stride-season__card"
+            aria-busy={waits || undefined}
+            ref={card}
+          >
+            <div className="stride-season__card-side" data-side>
+              <Art
+                key={id}
+                figure={
+                  line
+                    ? figureOf(line, goalie)
+                    : waits
+                      ? undefined
+                      : { number: player.number, of: first }
+                }
+                person={{ name: player.name, numeral: player.number }}
+                colors={look.light}
+              />
+              <Foot look={look}>
+                {line && <Sums line={line} goalie={goalie} />}
+                {line && games.length > 0 ? (
+                  <Scrub
+                    key={`${id}/${team}`}
+                    games={games}
+                    goalie={goalie}
+                    played={line.games}
+                  />
+                ) : (
+                  (line || waits) && <ScrubWaits sums={waits} />
+                )}
+                <div className="rally-roster__reach">
+                  <PhoneRow
+                    key={id}
+                    guild={guild}
+                    csrf={csrf}
+                    team={team}
+                    personId={id}
+                    mine={mine}
+                  />
+                </div>
+                <Crew
+                  mates={players.map((mate) => ({
+                    personId: mate.personId,
+                    name:
+                      mate.personId === me ? "You" : stripName(mate, players),
+                    numeral: mate.number,
+                  }))}
+                  current={id}
+                  link={(personId, rest) => (
+                    <Link {...rest} {...to(personId)} resetScroll={false} />
+                  )}
+                />
+              </Foot>
+            </div>
+          </div>
+        </div>
+        {kept && (
+          <div className="stride-season__rest">
             <div className="rally-roster__beside">
               {profile && together && (
                 <NextRow
@@ -222,85 +272,9 @@ export function PlayerPage({
                 />
               )}
             </div>
-          )
-        }
-      >
-        {failed && (
-          <Failure
-            error="Couldn’t load the season"
-            retry={() => void read.refetch()}
-          />
-        )}
-        <div
-          className="stride-season__card"
-          aria-busy={waits || undefined}
-          ref={card}
-        >
-          <div className="stride-season__card-side" data-side>
-            <Art
-              key={id}
-              figure={
-                line
-                  ? figureOf(line, goalie)
-                  : waits
-                    ? undefined
-                    : { number: player.number, of: first }
-              }
-              person={{ name: player.name, numeral: player.number }}
-              colors={look.light}
-              named={
-                <h2
-                  className="stride-season__card-named"
-                  style={
-                    {
-                      "--long":
-                        player.name.length + (beside?.length ?? 0) * 0.6,
-                    } as CSSProperties
-                  }
-                  ref={title}
-                  tabIndex={-1}
-                >
-                  {player.name} {beside && <small>{beside}</small>}
-                </h2>
-              }
-            />
-            <Foot look={look}>
-              {line && <Sums line={line} goalie={goalie} />}
-              {line && games.length > 0 ? (
-                <Scrub
-                  key={`${id}/${team}`}
-                  games={games}
-                  goalie={goalie}
-                  played={line.games}
-                />
-              ) : (
-                (line || waits) && <ScrubWaits sums={waits} />
-              )}
-              <div className="rally-roster__reach">
-                <PhoneRow
-                  key={id}
-                  guild={guild}
-                  csrf={csrf}
-                  team={team}
-                  personId={id}
-                  mine={mine}
-                />
-              </div>
-              <Crew
-                mates={players.map((mate) => ({
-                  personId: mate.personId,
-                  name: mate.personId === me ? "You" : stripName(mate, players),
-                  numeral: mate.number,
-                }))}
-                current={id}
-                link={(personId, rest) => (
-                  <Link {...rest} {...to(personId)} resetScroll={false} />
-                )}
-              />
-            </Foot>
           </div>
-        </div>
-      </RosterFrame>
-    </>
+        )}
+      </div>
+    </Task>
   );
 }

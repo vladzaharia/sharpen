@@ -15,7 +15,7 @@ import {
   cancelReservationTitle,
   reservationCancelled,
 } from "../../../../src/copy";
-import { monthDay, shortDay } from "../../../../src/core/game-clock";
+import { dayLabel, shortDay } from "../../../../src/core/game-clock";
 import { moduleOn } from "../../../../src/core/module-registry";
 import { officeAccess } from "../../../../src/core/office";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
@@ -104,7 +104,7 @@ export function hollowFacts({ data, sharpening }: Person) {
   const current = profile.current_hollow;
   const preferred = profile.preferred_hollow;
   const day = (seconds: number) =>
-    monthDay(seconds, Date.now() / 1000, timeZone ?? DEFAULT_TIMEZONE);
+    dayLabel(seconds, Date.now() / 1000, timeZone ?? DEFAULT_TIMEZONE);
   const last = profile.history[0];
   const next = profile.reservations
     .filter(

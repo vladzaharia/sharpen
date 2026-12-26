@@ -157,7 +157,7 @@ export function Hero({ asking }: { asking: string }) {
         ? "No pair in the log"
         : available.length
           ? "No sessions open"
-          : "No hollows available",
+          : "No hollows",
     };
   } else if (pair && used !== null)
     ice = {

@@ -185,6 +185,53 @@ async function trips(browser, origin, width) {
   }
 }
 
+/** The bag and the rink kit open beside a page and leave it as it is. */
+async function kit(browser, origin, width) {
+  const page = await browser.newPage({
+    viewport: { width, height: 900 },
+    reducedMotion: "reduce",
+  });
+  try {
+    await fixtureMedia(page);
+    await mockPlayer(page, origin, { player: true });
+    await page.route(`${origin}/api/player/device**`, (route) =>
+      route.fulfill({ json: sample(PINNED_NOW) }),
+    );
+    await page.goto(`${playerUrl(origin, "/schedule")}&preference=trips`);
+    await page.getByRole("region", { name: "Trip", exact: true }).waitFor();
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => {
+      window.__page = document.querySelector("main section");
+    });
+    const at = new URL(page.url()).pathname;
+    const stands = async (side) => {
+      await page.waitForFunction(
+        (side) => new URLSearchParams(location.search).get("side") === side,
+        side,
+        { timeout: 8000 },
+      );
+      assert.deepEqual(
+        await page.evaluate(() => [
+          location.pathname,
+          !!window.__page?.isConnected,
+        ]),
+        [at, true],
+        `${width} the trip beside ${side}`,
+      );
+    };
+    const beside = page.locator(".shell-side__slot");
+    await page.locator('a[href*="side=kit"]').first().click();
+    await beside.getByRole("group", { name: "In the bag" }).waitFor();
+    await stands("kit/bag/game-g1");
+    await beside.getByRole("button", { name: "At the rink" }).click();
+    await stands("kit/rink/game-g1");
+    await page.getByRole("button", { name: "Close" }).last().click();
+    await stands(null);
+  } finally {
+    await page.close();
+  }
+}
+
 /** On a phone a side has one height, and its title one place, while it reads, when it is read and
  * when the read failed. Laid out, so the way in is not counted. */
 async function heights(browser, origin) {
@@ -372,7 +419,10 @@ const placed = ({ x, width }) => ({ left: x, right: x + width });
 
 export default async function ({ browser, origin, output }) {
   await links(browser, origin, output);
-  for (const width of [390, 1440]) await trips(browser, origin, width);
+  for (const width of [390, 1440]) {
+    await trips(browser, origin, width);
+    await kit(browser, origin, width);
+  }
   await wideViews(browser, origin);
   await heights(browser, origin);
   await lost(browser, origin);

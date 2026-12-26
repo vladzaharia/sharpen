@@ -1,14 +1,19 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import { moment } from "../../../src/core/game-clock";
 import type { SyncSource } from "../../../src/sync-history";
 import { Crest, emojiCrest } from "../../brand";
+import { type SideProps, useSide } from "../../shell/area";
+import { Styles } from "../../shell/styles";
 import { clock } from "../../team/format";
-import { AttemptsPane } from "./attempts";
+import { useWorkspace } from "../../workspace";
+import { AttemptsPane, useSyncHistory } from "./attempts";
+import css from "./league.css?url";
 import type { LeagueTeam } from "./league-changes";
-import type { Upload } from "./league-place";
-import type { LeagueRead, LeagueSync } from "./league-sync";
+import { useLeague, useUpload } from "./league-place";
+import { type LeagueRead, type LeagueSync, useLeagueSync } from "./league-sync";
 import { OfficePane } from "./parts/office-pane";
 import { Trace } from "./parts/trace";
+import { FailedRead, LoadingRows } from "./states";
 import {
   FEEDS,
   type FeedState,
@@ -18,38 +23,52 @@ import {
   worst,
 } from "./sync-words";
 
+// The league page itself only tells of the schedule: the rest is history.
+const feedsOf = (data: LeagueRead, sources?: readonly SyncSource[]) =>
+  FEEDS.filter(
+    ({ kind }) =>
+      kind === "schedule-check" ||
+      data.teams.some((team) => feedOf(sources, team.id, kind)),
+  );
+
+const cellsOf = (
+  team: LeagueTeam,
+  data: LeagueRead,
+  sources: readonly SyncSource[] | undefined,
+  time: (seconds: number) => string,
+) =>
+  feedsOf(data, sources).map((feed) => {
+    const source = feedOf(sources, team.id, feed.kind);
+    return {
+      ...feed,
+      source,
+      state: feedState(team, feed.kind, source, time),
+    };
+  });
+
 /** Every team and what its league last sent, one column for each kind. */
 export function FeedTable({
   data,
   sources,
   sync,
   action,
-  upload,
 }: {
   data: LeagueRead;
   sources?: readonly SyncSource[];
   sync: LeagueSync;
   action: (team: LeagueTeam, failed: boolean) => ReactNode;
-  upload: Upload;
 }) {
-  const [open, setOpen] = useState<{ team: string; source?: string }>();
+  const side = useSide();
+  // `side=league/<team>/<source>`
+  const chosenSource =
+    side.name === "league" ? side.rest.split("/")[1] : undefined;
+  const open = (team: string, source?: string) =>
+    side.open(`league/${team}${source ? `/${source}` : ""}`);
   const zone = data.timeZone;
   const time = (seconds: number) => moment(seconds, sync.now, zone);
-  // The league page itself only tells of the schedule: the rest is history.
-  const feeds = FEEDS.filter(
-    ({ kind }) =>
-      kind === "schedule-check" ||
-      data.teams.some((team) => feedOf(sources, team.id, kind)),
-  );
+  const feeds = feedsOf(data, sources);
   const rows = data.teams.map((team) => {
-    const cells = feeds.map((feed) => {
-      const source = feedOf(sources, team.id, feed.kind);
-      return {
-        ...feed,
-        source,
-        state: feedState(team, feed.kind, source, time),
-      };
-    });
+    const cells = cellsOf(team, data, sources, time);
     const first = worst(cells);
     return {
       team,
@@ -69,10 +88,6 @@ export function FeedTable({
           : "",
     };
   });
-  const chosen = rows.find((row) => row.team.id === open?.team);
-  const source = chosen?.cells.find(
-    (cell) => cell.source?.id === open?.source,
-  )?.source;
   return (
     <>
       {/* biome-ignore-start lint/a11y/noRedundantRoles: laid out as blocks on a phone, which drops the roles */}
@@ -107,7 +122,7 @@ export function FeedTable({
                         type="button"
                         className="office-league__feeds-open"
                         aria-haspopup="dialog"
-                        onClick={() => setOpen({ team: team.id })}
+                        onClick={() => open(team.id)}
                       >
                         {team.name}
                       </button>
@@ -141,7 +156,7 @@ export function FeedTable({
                     data-kind={cell.kind}
                     data-source={cell.source ? "" : undefined}
                     data-chosen={
-                      cell.source && open?.source === cell.source.id
+                      cell.source && chosenSource === cell.source.id
                         ? ""
                         : undefined
                     }
@@ -153,10 +168,10 @@ export function FeedTable({
                       running={running}
                       chosen={
                         cell.source !== undefined &&
-                        open?.source === cell.source.id
+                        chosenSource === cell.source.id
                       }
                       time={time}
-                      open={(id) => setOpen({ team: team.id, source: id })}
+                      open={(id) => open(team.id, id)}
                     />
                   </td>
                 ))}
@@ -169,46 +184,85 @@ export function FeedTable({
         </tbody>
       </table>
       {/* biome-ignore-end lint/a11y/noRedundantRoles: end of the table */}
-      {chosen && source ? (
+    </>
+  );
+}
+
+/** One team of the league, or one of its sources, beside whatever page is read:
+ * `side=league/<team>/<source>`. It reads by itself. */
+export function LeagueSide({ rest, onClose }: SideProps) {
+  const [teamId = "", sourceId] = rest.split("/");
+  const { guild, manager } = useWorkspace();
+  const { overview, query } = useLeague();
+  const data = query.data?.guildId === guild ? query.data : undefined;
+  const sync = useLeagueSync(data);
+  const upload = useUpload(data);
+  const sources = useSyncHistory().data;
+  const side = useSide();
+  const team = data?.teams.find((item) => item.id === teamId);
+  // Nothing of that name for this person: the address drops it without a word.
+  const stray =
+    !manager || overview.data?.league === false || (!!data && !team);
+  const { replace } = side;
+  useEffect(() => {
+    if (stray) replace(undefined);
+  }, [stray, replace]);
+  if (!data || !team)
+    return (
+      !stray && (
+        <OfficePane title="Team" onClose={onClose}>
+          {overview.isError || query.isError ? (
+            <FailedRead
+              what="the league"
+              error={overview.error ?? query.error}
+              retry={() => void query.refetch()}
+            />
+          ) : (
+            <LoadingRows what="the league" />
+          )}
+        </OfficePane>
+      )
+    );
+  const time = (seconds: number) => moment(seconds, sync.now, data.timeZone);
+  const source = sources?.find((item) => item.id === sourceId);
+  return (
+    <>
+      <Styles href={css} />
+      {source ? (
         <AttemptsPane
           key={source.id}
           source={source}
-          zone={zone}
+          zone={data.timeZone}
           now={sync.now}
-          team={chosen.team}
+          team={team}
           sync={sync}
           upload={
-            data.uploadTeams.some((item) => item.id === chosen.team.id)
+            data.uploadTeams.some((item) => item.id === team.id)
               ? upload
               : undefined
           }
-          onClose={() => setOpen(undefined)}
+          onClose={onClose}
         />
       ) : (
-        chosen && (
-          <OfficePane
-            title={chosen.team.name}
-            fact={chosen.team.season}
-            onClose={() => setOpen(undefined)}
-          >
-            <ul className="office-league__feeds-list">
-              {chosen.cells.map((cell) => (
-                <li key={cell.kind}>
-                  <b>{cell.word}</b>
-                  <Feed
-                    name={`${chosen.team.name}, ${cell.word}`}
-                    source={cell.source}
-                    state={cell.state}
-                    running={chosen.running}
-                    time={time}
-                    open={(id) => setOpen({ team: chosen.team.id, source: id })}
-                  />
-                </li>
-              ))}
-            </ul>
-          </OfficePane>
-        )
+        <OfficePane title={team.name} fact={team.season} onClose={onClose}>
+          <ul className="office-league__feeds-list">
+            {cellsOf(team, data, sources, time).map((cell) => (
+              <li key={cell.kind}>
+                <b>{cell.word}</b>
+                <Feed
+                  name={`${team.name}, ${cell.word}`}
+                  source={cell.source}
+                  state={cell.state}
+                  running={sync.asked === team.id}
+                  time={time}
+                  open={(id) => side.open(`league/${team.id}/${id}`)}
+                />
+              </li>
+            ))}
+          </ul>
+        </OfficePane>
       )}
+      {upload.dialog}
     </>
   );
 }

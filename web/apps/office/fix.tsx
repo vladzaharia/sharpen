@@ -27,6 +27,7 @@ import {
 } from "../../../src/copy";
 import { clock, dayLabel } from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
+import { SideLink } from "../../shell/area";
 import { stamp } from "../../team/format";
 import { useScheduleWrite } from "../../team/schedule";
 import { Button, toast, when } from "../../ui";
@@ -377,14 +378,7 @@ export function Fixes({
           sign: crest(team(warning.teamId), <TriangleAlert />),
           action: go(
             "Review",
-            <Link
-              to="/suspensions"
-              search={{
-                ...link,
-                team: warning.teamId,
-                player: warning.personId,
-              }}
-            />,
+            <SideLink side={`record/${warning.teamId}/${warning.personId}`} />,
             first,
           ),
         };

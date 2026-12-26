@@ -72,9 +72,7 @@ export function RulebooksPage({
                 refresh={async () => (await query.refetch()).data?.rulebooks}
               />
             ) : (
-              <EmptyPage sign={<Sign of="rulebooks" />}>
-                No rulebooks available
-              </EmptyPage>
+              <EmptyPage sign={<Sign of="rulebooks" />}>No rulebooks</EmptyPage>
             )
           }
         </Read>

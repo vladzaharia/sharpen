@@ -9,8 +9,16 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { Children, type ReactNode, useRef, useState } from "react";
+import {
+  Children,
+  createContext,
+  type ReactNode,
+  useContext,
+  useRef,
+  useState,
+} from "react";
 import { IconButton, Plate } from "../../../packages/ui/src";
+import type { SideProps, Sides } from "../../shell/area";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import type { NeedSign } from "./alerts-model";
@@ -94,21 +102,18 @@ export function AlertRow({
   );
 }
 
+/** One `li` for each alert of the game, made by the page the bell is on. */
+export const Notices = createContext<ReactNode>(null);
+
 /** What the bell opens: every alert of the game, each with its answers. */
-export function AlertsSheet({
-  onClose,
-  children,
-}: {
-  onClose: () => void;
-  /** One `li` for each alert. */
-  children: ReactNode;
-}) {
+function NoticesSide({ onClose }: SideProps) {
+  const rows = useContext(Notices);
   return (
     <Task title="Notices" paint="snow" onClose={onClose}>
       <Styles href={styles} />
       <div className="rally-alerts-sheet" tabIndex={-1}>
-        {Children.toArray(children).length > 0 ? (
-          <ul>{children}</ul>
+        {Children.toArray(rows).length > 0 ? (
+          <ul>{rows}</ul>
         ) : (
           <p>All quiet.</p>
         )}
@@ -116,3 +121,8 @@ export function AlertsSheet({
     </Task>
   );
 }
+
+/** The notices as a side of the place that has the bell, so that the address keeps them. */
+export const noticesSide = (place: string): Sides => ({
+  notices: { title: "Notices", paint: "snow", Side: NoticesSide, with: place },
+});

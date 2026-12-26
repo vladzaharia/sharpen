@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import {
+  createContext,
   type KeyboardEvent,
   type ReactNode,
+  useContext,
   useDeferredValue,
   useEffect,
   useId,
@@ -23,6 +25,7 @@ import {
   profileQuery,
 } from "../../client";
 import type { WorkTarget } from "../../sharpening";
+import type { SideProps } from "../../shell/area";
 import { Task } from "../../shell/side";
 import { Failure, Field, Form, formData, Pending, toast } from "../../ui";
 import { useWrite } from "../../use-write";
@@ -183,6 +186,29 @@ function profileRow(person: Profile, list: Profile[], roster?: EventRoster) {
   };
 }
 
+/** What "Find player" at the side needs from the scanner of the bench that draws it. */
+export const Finding = createContext<{
+  guild: string;
+  roster?: EventRoster;
+  pick: (player: string) => void;
+} | null>(null);
+
+export function FindBeside({ onClose }: SideProps) {
+  const finding = useContext(Finding);
+  if (!finding) return null;
+  return (
+    <FindTask
+      title="Find player"
+      guild={finding.guild}
+      roster={finding.roster}
+      // Search words are nothing to discard.
+      unsaved={false}
+      onPick={finding.pick}
+      onClose={onClose}
+    />
+  );
+}
+
 /** The directory, asked while somebody types. A row is one press. */
 export function FindTask({
   title,
@@ -192,6 +218,7 @@ export function FindTask({
   refused,
   busy = false,
   locked = busy,
+  unsaved,
   onPick,
   onClose,
 }: {
@@ -204,6 +231,7 @@ export function FindTask({
   busy?: boolean;
   /** Nobody can be picked, and the task can still be closed. */
   locked?: boolean;
+  unsaved?: boolean;
   onPick: (player: string) => void;
   onClose: () => void;
 }) {
@@ -244,6 +272,7 @@ export function FindTask({
   }
   return (
     <Task
+      unsaved={unsaved}
       title={title}
       onClose={onClose}
       busy={busy}
@@ -286,8 +315,8 @@ export function FindTask({
             maxLength={100}
           />
         </form>
-        {q && found.isPending && <Pending />}
-        {found.error && (
+        {q && found.isPending && !found.isPaused && <Pending />}
+        {(found.error || (!found.data && found.isPaused)) && (
           <Failure
             error={new Error("Couldn’t load players")}
             retry={() => void found.refetch()}

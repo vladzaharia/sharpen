@@ -75,8 +75,11 @@ function StrideNotices({
       <link rel="stylesheet" href={styles} precedence="player" />
       <div className="stride-notices" ref={box} tabIndex={-1}>
         {enabled && !read ? (
-          home.isError ? (
-            <Failure error={home.error} retry={() => void home.refetch()} />
+          home.isError || home.isPaused ? (
+            <Failure
+              error={home.error ?? undefined}
+              retry={() => void home.refetch()}
+            />
           ) : (
             <Pending />
           )

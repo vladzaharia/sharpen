@@ -243,7 +243,7 @@ export async function run(h, size) {
       }),
     );
     await t.page.goto(url("/team/players"));
-    // A player has a page of their own; the way back is "All" with the count.
+    // A player's card opens beside the list, and Close leads back to it.
     const named = (name) => t.page.getByRole("heading", { level: 2, name });
     await t.page.getByRole("link", { name: /Kim/ }).click();
     await named("Kim Lee").waitFor();
@@ -252,7 +252,8 @@ export async function run(h, size) {
       await t.page.getByRole("heading", { name: "Suspensions" }).count(),
       0,
     );
-    await t.page.getByRole("button", { name: "All 2" }).click();
+    await t.page.getByRole("button", { name: "Close", exact: true }).click();
+    await named("Kim Lee").waitFor({ state: "detached" });
     await t.page.getByRole("link", { name: /Sam/ }).click();
     await named("Sam Ortiz").waitFor();
     const sheet = t.page.locator(".rally-roster__beside");

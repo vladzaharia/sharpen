@@ -181,6 +181,33 @@ export async function run(h, size) {
     await noOverflow(t, "discipline");
     await shot(t, "discipline-list");
 
+    // Another seat leaves the page where it is read, and a reload keeps the choice.
+    await seat(/^Jo Park/).click();
+    await words.getByText("2 games left").waitFor();
+    // The press is sent to the seat itself: a pointer press scrolls a seat out of sight into view.
+    const held = await t.page.evaluate(() => {
+      window.scrollTo(0, 120);
+      return window.scrollY;
+    });
+    if (size[0] < 600) assert.ok(held > 0, "the phone page scrolls");
+    await seat(/^Riley Fox/).evaluate((el) => el.click());
+    await words.getByText(/Riley sits out/).waitFor();
+    assert.equal(
+      await t.page.evaluate(() => window.scrollY),
+      held,
+      "a seat leaves the scroll",
+    );
+    // And from the short one to the next.
+    await seat(/^Alex Wu/).evaluate((el) => el.click());
+    await words.getByText("Until the league decides").waitFor();
+    assert.equal(
+      await t.page.evaluate(() => window.scrollY),
+      held,
+      "the next seat leaves the scroll",
+    );
+    await t.page.reload();
+    await words.getByText("Until the league decides").waitFor();
+
     await seat(/^Jo Park/).click();
     assert.equal(await marks.count(), 3);
     const hawks = marks.filter({ hasText: "Hawks" });

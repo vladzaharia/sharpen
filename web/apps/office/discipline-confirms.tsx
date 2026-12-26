@@ -7,9 +7,11 @@ import {
   Segmented,
 } from "../../../packages/ui/src";
 import { DISC_REASONS } from "../../../src/copy";
-import { today as clubToday } from "../../../src/core/game-clock";
+import {
+  today as clubToday,
+  dayOfDate as day,
+} from "../../../src/core/game-clock";
 import { AppealDeadline } from "../../appeal-deadline";
-import { dateLabel as day } from "../../team/format";
 import {
   type Action,
   lengthOf,

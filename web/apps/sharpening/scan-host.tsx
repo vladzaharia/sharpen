@@ -21,8 +21,9 @@ import {
   type Server,
 } from "../../client";
 import { useSignal } from "../../offline/signal";
-import { grindPaths } from "../../routes";
+import { grindPaths, routePaths } from "../../routes";
 import type { WorkTarget } from "../../sharpening";
+import { SideArea, useSide } from "../../shell/area";
 import { toast } from "../../ui";
 import { useCurrentPage } from "../../use-current-page";
 import { scopedSearch } from "../../workspace";
@@ -37,7 +38,14 @@ import {
   OPERATOR_ERROR,
   parseCode,
 } from "./scan-code";
-import { AssignTask, CodeTask, FindTask, ScanReview } from "./scan-tasks";
+import {
+  AssignTask,
+  CodeTask,
+  Finding,
+  FindTask,
+  ScanReview,
+} from "./scan-tasks";
+import { grindSides } from "./sides";
 
 /** A picture chosen where there is no scanner yet, for the one `?scan=image` opens. */
 let handed: File | undefined;
@@ -113,9 +121,13 @@ export function ScanHost({
   const attempt = useRef<AbortController | undefined>(undefined);
   const image = useRef<HTMLInputElement>(null);
   const on = cam.kind !== "off" || !!layer;
+  // A session's bench draws "Find player" at its side. Elsewhere it lies over the scanner.
+  const sided = target.kind === "event" && !directCode;
+  const side = useSide();
+  const finding = sided && side.name === "find";
   const camera = useCamera(
     armed && present && signal,
-    armed && !error && !layer && cam.kind === "idle",
+    armed && !error && !layer && !finding && cam.kind === "idle",
     (value) => void lookup(value),
   );
   useEffect(() => () => attempt.current?.abort(), []);
@@ -134,10 +146,12 @@ export function ScanHost({
   }, [scanning, shut]);
 
   function startEntry() {
+    // The camera or a code closes what was being looked for.
+    if (finding && scanning) side.close();
     if (!directCode && !scanning)
       void navigate({
         to: ".",
-        search: true,
+        search: finding ? (current) => ({ ...current, side: undefined }) : true,
         hash: true,
         state: (current) => ({ ...current, grindScan: scanKey }),
         resetScroll: false,
@@ -305,7 +319,26 @@ export function ScanHost({
     setCodeError("");
     setLayer({ kind });
   };
+  /** Somebody was picked at the side. The entry Find made becomes the open scanner. */
+  function found(player: string) {
+    attempt.current?.abort();
+    if (scanning) side.close();
+    else {
+      void navigate({
+        to: ".",
+        search: (current) => ({ ...current, side: undefined }),
+        hash: true,
+        replace: true,
+        state: (current) => ({ ...current, grindScan: scanKey }),
+        resetScroll: false,
+        hashScrollIntoView: false,
+      });
+      onStart();
+    }
+    review(player);
+  }
   function enter(entry: EntryMode) {
+    if (entry === "people" && sided && !on) return side.open("find");
     if (document.activeElement instanceof HTMLElement)
       opener.current = document.activeElement;
     if (entry === "image") {
@@ -322,15 +355,22 @@ export function ScanHost({
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each press of the link
   useEffect(() => {
     if (!asked) return;
+    // Old links to "Find" lead to its side, which is no scanner of its own.
+    const toSide = asked === "find" && sided;
     void navigate({
       to: ".",
-      search: (current) => ({ ...current, scan: undefined }),
+      search: (current) => ({
+        ...current,
+        scan: undefined,
+        side: toSide ? "find" : finding ? undefined : current.side,
+      }),
       hash: true,
       replace: true,
-      state: (current) => ({ ...current, grindScan: scanKey }),
+      state: toSide ? true : (current) => ({ ...current, grindScan: scanKey }),
       resetScroll: false,
       hashScrollIntoView: false,
     });
+    if (toSide) return;
     onStart();
     if (asked === "find") overlay("people");
     else if (asked === "code") overlay("code");
@@ -342,7 +382,8 @@ export function ScanHost({
   }, [asked]);
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || layer) return;
+      if (event.defaultPrevented || event.isComposing || layer || finding)
+        return;
       if (
         // The passive tour invitation dismisses on focus elsewhere. Keep
         // the keys available until a tour or a real task takes focus.
@@ -455,7 +496,12 @@ export function ScanHost({
   ) : undefined;
   return (
     <>
-      {children(enter, pick, { body, on, reviewing })}
+      {children(enter, pick, { body, on: on || finding, reviewing })}
+      {sided && (
+        <Finding.Provider value={{ guild, roster, pick: found }}>
+          <SideArea sides={grindSides} place={routePaths.scan} />
+        </Finding.Provider>
+      )}
       <input
         ref={image}
         type="file"

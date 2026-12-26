@@ -8,10 +8,12 @@ import type {
   GamedayPlayer,
   GamedayPlayers,
 } from "../../../src/team/gameday-home";
+import { useSide } from "../../shell/area";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
+import { usePageDetail } from "../../use-page-search";
 import season from "../player/season.css?url";
 import { plural } from "../player/shared";
 import {
@@ -86,19 +88,31 @@ export function RosterFrame({
   );
 }
 
-/** A tap opens the player here; the address also works in a new tab. */
-export function usePlayerLink(open: (id: string) => void) {
+/** A tap opens the player at the side of the list; the address also works in a new tab. */
+export function usePlayerLink() {
   const search = useSearch({ strict: false });
-  return (id: string) => ({
-    to: "." as const,
-    search: { ...search, player: id, detail: undefined },
-    onClick: (event: MouseEvent) => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-        return;
-      event.preventDefault();
-      open(id);
-    },
-  });
+  const side = useSide();
+  // A form or list over the page closes with the link itself: one thing at a time.
+  const tool = !!usePageDetail("detail").value;
+  return (id: string) => {
+    const named = `player/${id}`;
+    return {
+      to: "." as const,
+      search: { ...search, detail: undefined, side: named },
+      resetScroll: false,
+      "aria-current": side.value === named || undefined,
+      onClick: (event: MouseEvent<HTMLElement>) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+          return;
+        if (tool) return;
+        event.preventDefault();
+        event.currentTarget.focus({ preventScroll: true });
+        // Another player takes the place of the one open, so closing ends at the list.
+        if (side.name === "player") side.replace(named);
+        else side.open(named);
+      },
+    };
+  };
 }
 
 export function AddFirst({ onAdd }: { onAdd: () => void }) {
@@ -113,16 +127,14 @@ export function Rail({
   groups,
   me,
   colors,
-  open,
 }: {
   groups: GamedayPlayers["groups"];
   me?: string | null;
   colors?: { primary: string; secondary: string };
-  open: (id: string) => void;
 }) {
   const wide = !!useFrame().pane;
   const many = wide ? 7 : 4;
-  const to = usePlayerLink(open);
+  const to = usePlayerLink();
   return (
     <div className="stride-season__rail">
       {racksOf(

@@ -355,7 +355,7 @@ function Team({
       />
     ),
     messages: () =>
-      messages && <TeamMessages data={data} editable={editable} />,
+      messages && <TeamMessages data={data} editable={editable} beside />,
     history: () => (
       <PaneRows
         label="History"

@@ -265,7 +265,7 @@ export async function skateLog({ browser, origin, output }) {
     // Removal asks first; keeping changes nothing.
     await rows().first().getByRole("button").click();
     await button("Remove skate", edit).click();
-    const confirm = page.getByRole("dialog", { name: "Remove this skate?" });
+    const confirm = page.getByRole("dialog", { name: /^Remove .+, .+\?$/ });
     await button("Keep skate", confirm).click();
     await confirm.waitFor({ state: "hidden" });
     assert.equal((await pageLog()).entries.length, 3);

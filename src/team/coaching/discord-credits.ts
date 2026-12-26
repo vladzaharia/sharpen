@@ -1,3 +1,4 @@
+import { YOUR_CREDITS } from "../../copy";
 import { playerPaths } from "../../core/player-paths";
 import {
   creditMonthName,
@@ -35,7 +36,7 @@ export function usagePage(c: Training, monthPicker: boolean) {
     before,
   });
   const lines = [
-    `${textEmoji("stats")} **${c.staff ? "Team credits" : "My credits"}** · ${plans[b.plan].name} · ${creditMonthName(b.month)}`,
+    `${textEmoji("stats")} **${c.staff ? "Team credits" : YOUR_CREDITS}** · ${plans[b.plan].name} · ${creditMonthName(b.month)}`,
     `**${creditWords(b.available)} available** · ${b.included} monthly · ${b.grantBalance} from grants`,
     `${b.used} used · ${b.reserved} reserved`,
     `${textEmoji("history")} **${creditMonthName(month)} activity**`,
