@@ -119,11 +119,41 @@ function usePressed() {
   };
 }
 
-/** The strip stays until it has said that the signal is back. */
-export function useStrip(on: boolean) {
+/** Whole pages that say themselves that there is no signal. */
+let lost = 0;
+const told = new Set<() => void>();
+const heard = (tell: () => void) => {
+  told.add(tell);
+  return () => told.delete(tell);
+};
+export function useSaysNoSignal(says: boolean) {
+  useLayoutEffect(() => {
+    if (!says) return;
+    const count = (by: number) => {
+      lost += by;
+      for (const tell of told) tell();
+    };
+    count(1);
+    return () => count(-1);
+  }, [says]);
+}
+
+/** The strip stays until it has said that the signal is back. Under a page that says "No signal"
+ * itself it stands only for changes that wait. */
+export function useStrip(on: boolean, waiting: number) {
   const [shown, setShown] = useState(!on);
+  const said = useSyncExternalStore(
+    heard,
+    () => lost > 0,
+    () => false,
+  );
+  const twice = said && !waiting;
   if (!on && !shown) setShown(true);
-  return { shown, left: useCallback(() => setShown(false), []) };
+  if (on && shown && twice) setShown(false);
+  return {
+    shown: shown && !twice,
+    left: useCallback(() => setShown(false), []),
+  };
 }
 
 /** On a phone the header and the strip are one: `--head` grows by it. */
