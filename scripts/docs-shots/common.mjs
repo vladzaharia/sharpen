@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { chromium } from "../browsers.mjs";
+import { crestFile } from "./cast.mjs";
 
 export const origin =
   process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -31,6 +32,19 @@ export const sizes = {
   desktop: { width: 1440, height: 900 },
   phone: { width: 390, height: 844 },
 };
+const crests = new Map();
+/** The crest of a team as a picture, or nothing when the cast has no such team. */
+export function crest(logo) {
+  if (!crests.has(logo))
+    crests.set(
+      logo,
+      fs.readFile(crestFile(logo)).then(
+        (art) => sharp(art, { density: 144 }).png().toBuffer(),
+        () => null,
+      ),
+    );
+  return crests.get(logo);
+}
 // Every context aborts a request that leaves the preview origin; a shot's own routes answer first.
 const launch = chromium.launch.bind(chromium);
 chromium.launch = async (...args) => {
@@ -47,6 +61,24 @@ chromium.launch = async (...args) => {
         ? route.fallback()
         : route.abort(),
     );
+    await context.route("**/team-logos/**", async (route) => {
+      const name = new URL(route.request().url()).pathname.split("/").pop();
+      const body = await crest(name.replace(/\.png$/, ""));
+      return body
+        ? route.fulfill({ body, contentType: "image/png" })
+        : route.fallback();
+    });
+    const open = context.newPage.bind(context);
+    context.newPage = async () => {
+      const page = await open();
+      const route = page.route.bind(page);
+      // A logo route of a scene or of the fixtures gives way to the one above.
+      page.route = (url, ...rest) =>
+        String(url).includes("team-logos")
+          ? Promise.resolve()
+          : route(url, ...rest);
+      return page;
+    };
     return context;
   };
   return browser;
