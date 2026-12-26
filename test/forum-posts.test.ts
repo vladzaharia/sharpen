@@ -99,7 +99,10 @@ beforeEach(() => {
           ...tag,
           id: nextId(),
         }));
-      return Response.json({ available_tags: tags });
+      return Response.json({
+        available_tags: tags,
+        flags: requireTag ? 16 : 0,
+      });
     }
     return Response.json({
       id: path.match(/messages\/(\d+)/)?.[1] ?? nextId(),
@@ -245,14 +248,18 @@ it("opens a new post when the old one cannot be taken out again", async () => {
   expect(posts).toHaveLength(2);
 });
 
-it("puts one of its tags on a post where the forum wants one", async () => {
+it("puts a plain tag on a post where the forum takes none without one", async () => {
   requireTag = true;
   await posted();
   expect(posts).toHaveLength(1);
   expect(
     sent.filter((one) => one.path.endsWith("/threads")).at(-1)?.body
       .applied_tags,
-  ).toEqual([tags[0]?.id]);
+  ).toEqual(
+    ["Needs a goalie", "Game"].map(
+      (name) => tags.find((tag) => tag.name === name)?.id,
+    ),
+  );
 });
 
 it("posts the ticket in the text channel at its next change after a switch back", async () => {

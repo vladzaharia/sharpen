@@ -24,6 +24,9 @@ const TAG_NAMES = {
   lost: "Lost",
 } as const;
 export type Tag = keyof typeof TAG_NAMES;
+/** What every post carries where the forum takes none without a tag. */
+const PLAIN = "Game";
+const REQUIRE_TAG = 16;
 /** What a post is called and tagged; a null name keeps the one it has. */
 export type Face = { name: string | null; tags: Tag[] };
 
@@ -97,9 +100,10 @@ type Kept = {
 export const keptPost = (storage: Kv, thread: string) =>
   storage.kv.get<Kept>(`${POST}${thread}`);
 
+type TagIds = Partial<Record<Tag | "plain", string>>;
 const tagIds = (storage: Kv, forum: string, tags: Tag[]) => {
-  const ids = storage.kv.get<Partial<Record<Tag, string>>>(`${TAGS}${forum}`);
-  return tags.flatMap((tag) => ids?.[tag] ?? []);
+  const ids = storage.kv.get<TagIds>(`${TAGS}${forum}`);
+  return [...tags, "plain" as const].flatMap((tag) => ids?.[tag] ?? []);
 };
 
 type ForumTag = { id?: string; name: string; moderated?: boolean };
@@ -107,18 +111,20 @@ type ForumTag = { id?: string; name: string; moderated?: boolean };
 /** The forum's tags by name. Those it lacks are made where the bot may manage the channel; elsewhere the post has none. */
 async function readTags(storage: Kv, forum: string, token: string) {
   const path = `/channels/${forum}`;
-  let tags =
-    (
-      await discordRequest<{ available_tags?: ForumTag[] }>(
-        "GET",
-        path,
-        undefined,
-        token,
-      )
-    )?.available_tags ?? [];
+  const channel = await discordRequest<{
+    available_tags?: ForumTag[];
+    flags?: number;
+  }>("GET", path, undefined, token);
+  let tags = channel?.available_tags ?? [];
+  const names: [Tag | "plain", string][] = [
+    ...(Object.entries(TAG_NAMES) as [Tag, string][]),
+    ...((channel?.flags ?? 0) & REQUIRE_TAG
+      ? ([["plain", PLAIN]] as ["plain", string][])
+      : []),
+  ];
   const named = (name: string) =>
     tags.find((tag) => tag.name.toLowerCase() === name.toLowerCase());
-  const missing = Object.values(TAG_NAMES).filter((name) => !named(name));
+  const missing = names.flatMap(([, name]) => (named(name) ? [] : name));
   if (missing.length && tags.length + missing.length <= 20)
     try {
       const made = await discordRequest<{ available_tags?: ForumTag[] }>(
@@ -131,11 +137,11 @@ async function readTags(storage: Kv, forum: string, token: string) {
     } catch (error) {
       if (!(error instanceof DiscordError) || error.status === 429) throw error;
     }
-  const ids: Partial<Record<Tag, string>> = {};
-  for (const [tag, name] of Object.entries(TAG_NAMES)) {
+  const ids: TagIds = {};
+  for (const [tag, name] of names) {
     const found = named(name);
     // A moderated tag needs Manage Threads to set.
-    if (found?.id && !found.moderated) ids[tag as Tag] = found.id;
+    if (found?.id && !found.moderated) ids[tag] = found.id;
   }
   storage.kv.put(`${TAGS}${forum}`, ids);
 }
@@ -210,18 +216,9 @@ export async function openPost(
   };
   const path = `/channels/${forum}/threads`;
   type Made = { id: string; message?: { attachments?: { id: string }[] } };
-  const post = () =>
-    file
-      ? discordUpload<Made>("POST", path, payload, [file], token)
-      : discordRequest<Made>("POST", path, payload, token, 10_000);
-  const made = await post().catch((error) => {
-    // The forum wants a tag and the game has none: one of ours goes on.
-    const ours = tagIds(storage, forum, Object.keys(TAG_NAMES) as Tag[]);
-    if (!(error instanceof DiscordError && error.code === 40067 && ours[0]))
-      throw error;
-    payload.applied_tags = [ours[0]];
-    return post();
-  });
+  const made = await (file
+    ? discordUpload<Made>("POST", path, payload, [file], token)
+    : discordRequest<Made>("POST", path, payload, token, 10_000));
   if (!made?.id) throw new Error("Missing Discord post ID");
   return { id: made.id, attachments: made.message?.attachments };
 }
