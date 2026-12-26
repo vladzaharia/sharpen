@@ -125,9 +125,10 @@ export function minimumRunSeconds(
 ) {
   if (q.upgrade) return 195 + 150;
   if (q.screenWindows === undefined) return 1;
-  const context =
-    q.level === "own" ? 0 : 2 * Math.min(180, q.screenWindows * 8);
-  return 135 + 195 + 150 + context;
+  // The team's own film also gets the record of its game; others get context.
+  const extra =
+    q.level === "own" ? 120 : 2 * Math.min(180, q.screenWindows * 8);
+  return 135 + 195 + 150 + extra;
 }
 
 export function screenRates(profile?: FilmProfile) {

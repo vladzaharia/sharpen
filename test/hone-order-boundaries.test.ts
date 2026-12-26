@@ -179,6 +179,10 @@ it.each([
         downloads: 1,
         clips: 48,
       });
+      // The team's own film has the time of its record instead of context.
+      expect(minimumRunSeconds({ ...job.quote, level: "own" })).toBe(
+        135 + 195 + 150 + 120,
+      );
       // Match processor/job.py, then allow a minute for startup and staging.
       const required = 135 + 195 + 150 + 2 * 180;
       expect(minimumRunSeconds(job.quote)).toBe(required);

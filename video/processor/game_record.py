@@ -74,8 +74,17 @@ def find_rinks(
     """The rink of each camera that has one, by its source."""
     found: dict[int, Rink] = {}
     for i in sorted(wanted):
+        left = until - monotonic()
+        if left <= 0:
+            break
         try:
-            source = probe(i, inputs[i], panorama=True, ordered=i >= len(job["feeds"]))
+            source = probe(
+                i,
+                inputs[i],
+                panorama=True,
+                ordered=i >= len(job["feeds"]),
+                timeout=min(20, ceil(left)),
+            )
             rink = rink_of(source, until)
             # The fixed ice plane passes only for the camera r1 was surveyed
             # from (their paint columns agree within 3 pixels at 3840).
