@@ -98,6 +98,12 @@
       display: none;
     }
   }
+  /* On a phone the way back takes that room. */
+  @media (max-width: 47.99em) {
+    .home-cloth:is(:root:has(.shell-door__back) *) .cloth-collar {
+      display: none;
+    }
+  }
   /* While the page waits, light runs along the piping: a window slides over a second piping that
      stays where it is. */
   .home-cloth__light {
