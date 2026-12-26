@@ -270,12 +270,17 @@ public class GameAlertsTest {
         if (allowed) assertTrue(NotificationCompat.hasPromotableCharacteristics(notification));
     }
 
-    // Exercise the three-action template independently of the emulator's screen and text settings.
-    private Notification packCard(Sample sample, int widthDp, float scale, String task, String map) {
+    // Action names are shorter on a narrow screen, so a test that reads them says how wide it is.
+    private void display(int widthDp, float scale) {
         Configuration display = new Configuration();
         display.screenWidthDp = widthDp;
         display.fontScale = scale;
         alerts = observe(context.createConfigurationContext(display));
+    }
+
+    // Exercise the three-action template independently of the emulator's screen and text settings.
+    private Notification packCard(Sample sample, int widthDp, float scale, String task, String map) {
+        display(widthDp, scale);
         alerts.refresh(sample, null, null);
         return followed("Pack ", "Blue, dark jersey, beer is on you", task, map, "Unpin");
     }
@@ -501,6 +506,7 @@ public class GameAlertsTest {
 
     @Test public void aMovedRinkIsNamedOnlyFromOurListAndStaysOffTheLockScreen() throws Exception {
         if (!routes.product.equals("stride")) return;
+        display(412, 1f);
         Sample first = save(game(), NOW + 10 * DeviceMessage.MINUTE, null);
         assertTrue(alerts.follow(first, GAME, true));
         alerts.refresh(first, null, null);
@@ -516,6 +522,7 @@ public class GameAlertsTest {
 
     @Test public void unpinSurvivesRestartAndAnOldAccountCannotStopTheNewFollow() throws Exception {
         if (!routes.product.equals("stride")) return;
+        display(412, 1f);
         Sample first = save(game().put("kind", "practice"), START, null);
         assertTrue(alerts.follow(first, GAME, true));
         alerts.refresh(first, null, null);
