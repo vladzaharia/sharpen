@@ -96,6 +96,12 @@ targetTemplates:
       - path: Watch
         excludes: [Info.plist]
       - path: ${application}/Icons/AppIcon.icon
+      # The watch draws the skate, the heading and the cut of the widgets.
+      - path: ${application}/Assets.xcassets
+      - path: Widgets/GlanceType.swift
+      - path: Widgets/HoneGlyph.swift
+      - path: ../assets/native/archivo.ttf
+        buildPhase: resources
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "4"
