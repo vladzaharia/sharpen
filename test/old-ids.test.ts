@@ -90,7 +90,17 @@ async function pressed(who: Actor, ids: string[], server: string) {
 }
 
 /** Ids whose button is out of date for good. A new name here needs a reason. */
-const OUT_OF_DATE: string[] = [];
+/** The first two lines of ids: steps and forms that only a private reply or an open form ever carried. */
+const OUT_OF_DATE: string[] = [
+  "tm:game:g24:move-to:1",
+  "tm:game:g2:move:14",
+  "tm:game:g2:update:14",
+  "tm:game:g7:scratch-pick:1",
+  "tm:game:g7:scratch:1",
+  "tm:game:t1:add-kind",
+  "tm:game:t1:add-next",
+  "tm:game:t1:add-opponent",
+];
 
 /** A hundred presses a test, so that none comes near the time limit on a loaded machine. */
 const PARTS = Array.from({ length: Math.ceil(OLD.length / 100) }, (_, at) => ({
@@ -110,7 +120,7 @@ describe("old messages", () => {
         const server = `${servers}${String(part).padStart(2, "0")}`;
         const { broke, outdated } = await pressed(who, ids, server);
         expect(broke).toEqual([]);
-        expect(outdated).toEqual(OUT_OF_DATE);
+        expect(outdated).toEqual(ids.filter((id) => OUT_OF_DATE.includes(id)));
       },
     );
   });
@@ -118,6 +128,7 @@ describe("old messages", () => {
     const server = "100000000000000103";
     const dropped = [
       "tm:game:g1:dropped",
+      "tm:game:t1:add-next",
       "tm:me:-:dropped",
       `tm:dm:${server}:g1:dropped`,
       "sharpen:dropped",

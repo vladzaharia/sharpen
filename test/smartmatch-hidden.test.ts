@@ -730,7 +730,7 @@ async function lifeUnder(start: Method, until: Stage) {
   await inServer((_sql, core) => detectAlerts(core, nowSeconds()));
   await take("late out");
   if (until === "late out") return finish();
-  await press("update", `tm:game:${g}:update:${await revision()}`);
+  await press("update", `tm:game:${g}:publish:${await revision()}`);
   await take("updated");
   if (until === "updated") return finish();
 
@@ -738,7 +738,10 @@ async function lifeUnder(start: Method, until: Stage) {
   await setMethod(alternate, other);
   await take("switched");
   if (until === "switched") return finish();
-  await press("update after switch", `tm:game:${g}:update:${await revision()}`);
+  await press(
+    "update after switch",
+    `tm:game:${g}:publish:${await revision()}`,
+  );
   await take("updated after switch");
   if (until === "updated after switch") return finish();
   await op(manager, {
@@ -828,9 +831,7 @@ async function lifeUnder(start: Method, until: Stage) {
     );
     for (const id of [
       `tm:game:${g}:publish:${stale}`,
-      `tm:game:${g}:update:${stale}`,
       `tm:game:${g}:rebuild-confirm:${stale}`,
-      `tm:game:${g}:move:${stale}`,
     ])
       await refuse(`${who.name} ${id}`, who, async () => {
         const answer = await workshop().handle(click(id, who));
