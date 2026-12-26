@@ -215,11 +215,19 @@ export function getBudget(
 }
 
 // The month a team's first debit fell in, which its holds and uploads belong to.
+// Nothing here reads `config`. The release before this one does, after a rollback.
 function openMonth(sql: Sql, teamId: string, month: string) {
   sql.exec(
-    "INSERT OR IGNORE INTO hone_budget_months(team_id,month,config) VALUES(?,?,'{}')",
+    "INSERT OR IGNORE INTO hone_budget_months(team_id,month,config) VALUES(?,?,?)",
     teamId,
     month,
+    JSON.stringify({
+      teamId,
+      month,
+      verified: false,
+      source: "provider",
+      perDownloadMicros: 0,
+    }),
   );
 }
 

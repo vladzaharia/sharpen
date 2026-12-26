@@ -87,7 +87,10 @@ type Job = {
   team_changed?: number;
 };
 export type Ticket = { guildId: string; teamId: string; id: string };
-export type Dispatch = VideoDispatch & {};
+export type Dispatch = VideoDispatch & {
+  /** Read only by the release before this one, after a rollback. */
+  perDownloadMicros?: 0;
+};
 export type Update =
   | { action: "begin" }
   | { action: "check"; delivery?: true }
@@ -464,6 +467,7 @@ function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
       : j.starts_at + 60 * (request.fixture?.minutes ?? 0);
   return {
     ...t,
+    perDownloadMicros: 0,
     level: j.level,
     startsAt: j.starts_at,
     endsAt,
