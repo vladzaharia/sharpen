@@ -2559,3 +2559,9 @@ export const FORUM_POSTS = "Each game gets its own post";
 
 /** Another server's game at the same hour. Never which. */
 export const YES_ELSEWHERE = "You said yes to another game then";
+
+/** After "The" or "the": who gets the spots when several are asked at once. */
+export const firstYes = (places: number) =>
+  places > 1
+    ? `first ${["two", "three"][places - 2] ?? places} yeses play`
+    : "first yes plays";

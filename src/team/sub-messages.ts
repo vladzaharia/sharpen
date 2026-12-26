@@ -1,6 +1,6 @@
 /** What one person asked to sub reads: the request, and what became of it. The same message throughout. */
 
-import { YES_ELSEWHERE } from "../copy";
+import { firstYes, YES_ELSEWHERE } from "../copy";
 import { gameDateTime } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
@@ -22,7 +22,7 @@ import { tableExists } from "./games";
 import { teamMembership } from "./league/matching";
 import { meId } from "./my-games";
 import { effectiveRank, type RankRoles } from "./ranks";
-import { askEditPrefix, canUndo, subbingThen } from "./sub-asks";
+import { askEditPrefix, canUndo, placesOf, subbingThen } from "./sub-asks";
 import { clock, dayClock } from "./ticket/times";
 import { benchCount } from "./waitlist";
 
@@ -249,6 +249,7 @@ export function askView(
     when,
     captain: lettered(core, captain, ask.started_by, game.team_id),
     asked: others,
+    places: placesOf(sql, ask.id),
     until: ask.mode === "order" ? ask.until : null,
     face: wanted(),
     facts: facts.filter((fact) => fact !== false),
@@ -266,6 +267,8 @@ export function askMessage(
     when: string;
     captain: string;
     asked: number;
+    /** How many yeses the ask takes; one where it is not said. */
+    places?: number;
     until: number | null;
     face?: GameSpec;
     facts?: readonly Fact[];
@@ -279,7 +282,7 @@ export function askMessage(
     say: `${name(ask.team)}: ${ask.goalie ? "goal" : "skate"} ${ask.when}?`,
     note: `${ask.captain} is asking. ${
       ask.asked > 1
-        ? `${ask.asked} are asked, the first yes plays`
+        ? `${ask.asked} are asked, the ${firstYes(ask.places ?? 1)}`
         : ask.until
           ? `Only you are asked, until <t:${ask.until}:t>`
           : "The first yes plays"

@@ -1,7 +1,7 @@
 /** What is open for a team, to its Captain: Monday's week, Tuesday's news, the noon of a game. */
 
 import type { Temporal } from "@js-temporal/polyfill";
-import { DUTY_NAMES } from "../copy";
+import { DUTY_NAMES, firstYes } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { clock, gameDateTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
@@ -38,7 +38,7 @@ import { quietTimes } from "./posts";
 import { effectiveRank, type RankRoles } from "./ranks";
 import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
-import { startAsk, stopAsk } from "./sub-asks";
+import { placesOf, startAsk, stopAsk } from "./sub-asks";
 import { dmId } from "./sub-messages";
 import { allowed, askable, codeFor } from "./subs-discord";
 import { redrawn } from "./ticket/answers";
@@ -102,6 +102,8 @@ type Item = {
   action?: "ask" | "remind" | "give" | "open";
   label?: string;
   people?: string[];
+  /** An ask: how many yeses it takes. */
+  places?: number;
   duty?: Duty;
   game: Game;
 };
@@ -273,6 +275,7 @@ function skaterItem(
     action: "ask",
     label: names.length === 1 ? `Ask ${names[0]}` : "Ask both",
     people,
+    places: missing,
   };
 }
 
@@ -632,7 +635,10 @@ function question(
     return {
       message: alert({
         say: `${name(teamName)}: ${list(names)} ${names.length === 1 ? "is" : "are"} asked${until ? ` until ${dayClock(until, game.time_zone)}` : ""}`,
-        note: names.length > 1 ? "The first yes plays" : undefined,
+        note:
+          names.length > 1
+            ? `The ${firstYes(placesOf(core.storage.sql, asks[0]?.id ?? ""))}`
+            : undefined,
         facts: [also(people)],
         buttons: next
           ? [
@@ -682,13 +688,18 @@ function question(
     if (kind === "moved") {
       const out = cannot(core, game);
       const start = clock(game.starts_at, game.time_zone);
+      const made = items.find((item) => item.key === "skater|moved");
+      if (made) made.places = out.length;
       return {
         message: alert({
           say: titled(
             teamName,
             `${out.length} of ${skaterCount(core, game)} can't make ${start}. ${asked.length ? subs : "Nobody is free"}`,
           ),
-          note: asked.length > 1 ? "The first yes plays" : undefined,
+          note:
+            asked.length > 1
+              ? `The ${firstYes(Math.min(out.length, asked.length))}`
+              : undefined,
           facts: [
             ["answer_out", "Can't", names(out)],
             asked.length
@@ -709,6 +720,8 @@ function question(
       now,
     ).belowStart;
     if (!short) return done("nothing left to settle");
+    const sought = items.find((item) => item.key === "skater|short");
+    if (sought) sought.places = short.minimum - short.count;
     const silent = unanswered(core, game, row.made_at);
     let remind: ReturnType<typeof press> | undefined;
     if (silent.length) {
@@ -1236,6 +1249,7 @@ function run(core: Core, me: Who, item: Item, now: number) {
         kind: item.key.startsWith("goalie") ? "goalie" : "skater",
         mode: (item.people?.length ?? 0) > 1 ? "all" : "order",
         personIds: item.people ?? [],
+        places: item.places,
       },
       now,
       quiet,
