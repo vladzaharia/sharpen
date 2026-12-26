@@ -74,6 +74,8 @@ export type WeekPicture = {
   meet: { on: number; time: number; numbers: string[]; hole?: boolean }[];
   /** What the stub says. */
   next: { day: string; date: string };
+  /** The next time, "Sat 12:30 PM", which stands large under a week with more times than fit. */
+  soon?: string;
   /** Instead of the times, when there are none. */
   word?: string;
   /** The rink's times cannot be read. */

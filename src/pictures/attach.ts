@@ -3,7 +3,7 @@ import { PICTURE_FILE, type PictureSpec } from "./spec";
 
 type Part = NonNullable<Message["components"]>[number];
 const isHead = (part: Part) =>
-  part.type === 10 && /^(### |\*\*)/.test(part.content);
+  part.type === 10 && /^(<a?:\w+:\d+> )?(### |\*\*)/.test(part.content);
 
 /** The message with its picture over the first line; as it was without one. */
 export function pictured(message: Message, spec?: PictureSpec): Message {

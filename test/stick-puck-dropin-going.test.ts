@@ -395,7 +395,7 @@ describe("I'm going for drop-ins", () => {
   it("says who sees the name after several times are saved", async () => {
     const keys = [...new Set(dropIns().map(sessionKey))].slice(0, 2);
     const reply = await handled(press(PICK, MAYA, keys));
-    expect(words(reply)).toContain("sees your name");
+    expect(words(reply)).toContain("sees it");
   });
 
   it("a restart between opening the picker and picking still works", async () => {
