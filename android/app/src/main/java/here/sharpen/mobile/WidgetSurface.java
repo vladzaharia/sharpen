@@ -396,7 +396,7 @@ final class WidgetSurface {
         int count = catalog.length();
         JSONObject sample = catalog.optJSONObject(0);
         if (sample != null) drawing = sample.optString("image");
-        String hint = sample == null ? word(R.string.widget_library) : word(R.string.widget_example, sample.optString("title"));
+        String hint = sample == null ? word(R.string.widget_library) : sample.optString("title");
         Figure librarySize = count > 0 ? new Figure("", word(R.string.widget_ice), plural(R.plurals.widget_drills, count))
                 : new Figure("", word(R.string.widget_ice), "");
         Action drills = trainingAction(R.string.widget_drill_list, WidgetLink.ON_ICE);

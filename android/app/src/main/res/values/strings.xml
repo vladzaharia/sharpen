@@ -153,7 +153,6 @@
     <string name="widget_plan">On ice plan</string>
     <string name="widget_drill_list">Browse drills</string>
     <string name="widget_equipment">Equipment</string>
-    <string name="widget_example">Example · %1$s</string>
     <string name="widget_open_plan">Open plan</string>
     <string name="widget_favorite">Favorite drill</string>
     <string name="widget_open_drill">Open drill</string>
