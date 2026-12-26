@@ -153,7 +153,7 @@ export async function open(
     if (path === "/api/apps")
       return route.fulfill({
         json: {
-          apps: (server.apps ?? ["gameday"]).map((id) => ({
+          apps: (server.apps ?? ["gameday", "player"]).map((id) => ({
             id,
             servers: [
               { guildId, name: "Ice Owls", icon: serverIcon, context: "" },

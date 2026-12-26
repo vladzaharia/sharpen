@@ -50,11 +50,6 @@
     block-size: 40px;
     border-radius: 6px;
   }
-  .grind-labels-page__who > i,
-  .grind-labels-page__owner > i,
-  .grind-labels-page__rows i {
-    box-shadow: inset 0 0 0 2px var(--steel);
-  }
 
   /* One player's labels. */
   .grind-labels-page__for {

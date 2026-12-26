@@ -341,17 +341,18 @@ function List({
   );
 }
 
-/** The number the player wears, beside their name. A guest has an empty box, so names keep one edge. */
+/** The number the player wears, beside their name, or their initials. */
 function Worn({ request }: { request: HollowRequest }) {
-  return request.number ? (
+  return (
     <Plate
       number={request.number}
+      name={request.name}
       letter={request.letter}
       size={28}
-      label={wornWords(request.number, request.letter)}
+      label={
+        request.number ? wornWords(request.number, request.letter) : undefined
+      }
     />
-  ) : (
-    <i className="grind-requests-page__bare" aria-hidden="true" />
   );
 }
 

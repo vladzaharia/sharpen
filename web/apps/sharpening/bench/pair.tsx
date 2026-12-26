@@ -99,7 +99,9 @@ const notes = (pair: Waiting) =>
 const LONG_NAME = 12;
 
 export function pairLook(event: EventRoster, pair: Waiting) {
-  const sign = <Plate number={pair.number} letter={pair.letter} />;
+  const sign = (
+    <Plate number={pair.number} name={pair.name} letter={pair.letter} />
+  );
   const at =
     pair.booked && reservationArrival(event.startsAt, pair, event.slotMinutes);
   const face = at ? clockParts(at, event.timeZone) : undefined;

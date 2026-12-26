@@ -1634,6 +1634,15 @@ async function checkChooser(size, viewport) {
     await trigger.waitFor();
     assert.equal(page.url(), task);
     assert.equal(await dialog.count(), 0);
+    // Whoever has one app gets no menu once that is known.
+    await page.route(`${origin}/api/apps**`, (route) =>
+      route.fulfill({ json: { apps: apps.slice(0, 1) } }),
+    );
+    await trigger.click();
+    await dialog.locator(".app-row").waitFor();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await dialog.waitFor({ state: "detached" });
+    await trigger.waitFor({ state: "detached" });
   }
   await context.close();
 }
@@ -1714,7 +1723,7 @@ async function checkLoadingGeometry(page, trigger, dialog, apps, size) {
   const theme = pickerTrigger(page);
   const geometry = () =>
     Promise.all([dialog, close, home, theme].map((node) => node.boundingBox()));
-  for (const count of size === "phone" ? [1, 2, 4] : [4]) {
+  for (const count of size === "phone" ? [2, 4] : [4]) {
     // Prime only the previous row count. No caller uses a cached destination.
     grants = apps.slice(0, count);
     await trigger.click();

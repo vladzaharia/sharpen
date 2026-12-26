@@ -1645,6 +1645,13 @@ export async function mockPlayer(page, origin, initial = {}) {
                 { guildId, name: "Ice Owls", icon: serverIcon, context: "" },
               ],
             },
+            {
+              id: "gameday",
+              route: "/apps/gameday",
+              servers: [
+                { guildId, name: "Ice Owls", icon: serverIcon, context: "" },
+              ],
+            },
           ],
         },
       });

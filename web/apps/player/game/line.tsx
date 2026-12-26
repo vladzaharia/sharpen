@@ -137,7 +137,7 @@ function Unit({
               search={clubSearch(guild)}
               aria-current={mine || undefined}
             >
-              <Plate number={numeral} me={mine} size={40} />
+              <Plate number={numeral} name={name} me={mine} size={40} />
               <Named
                 name={name}
                 code={

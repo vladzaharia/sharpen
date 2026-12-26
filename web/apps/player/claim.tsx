@@ -109,7 +109,11 @@ export function ClaimRows({ person }: { person: PlayerMe }) {
       <ul>
         {claims.map(({ row, said }) => (
           <li key={row.target} data-wear={wearOf(row.target)}>
-            <Plate number={row.numeral} label={row.numeral || undefined} />
+            <Plate
+              number={row.numeral}
+              name={row.name}
+              label={row.numeral || undefined}
+            />
             <b>
               {row.name}
               <small>{row.teamName}</small>

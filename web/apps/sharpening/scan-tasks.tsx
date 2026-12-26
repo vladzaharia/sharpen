@@ -336,7 +336,7 @@ export function FindTask({
                 disabled={locked}
                 onClick={() => onPick(id)}
               >
-                <Plate number={number} letter={letter} />
+                <Plate number={number} name={name} letter={letter} />
                 <span>
                   <strong>{name}</strong>
                   <small>{line}</small>

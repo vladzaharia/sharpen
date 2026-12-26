@@ -125,10 +125,5 @@
       width: 30px;
       height: 30px;
     }
-    @media (hover: hover) {
-      .stride-story__turn:not(:disabled):hover {
-        background: var(--steel);
-      }
-    }
   }
 }

@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import { ChevronLeft, Share2 } from "lucide-react";
 import {
@@ -15,7 +16,7 @@ import { Portal } from "../../packages/ui/src";
 import type { Paint } from "../../packages/ui/src/paint";
 import type { TeamColor } from "../../src/core/theme";
 import type { Job } from "../../src/shell/jobs";
-import { embedded } from "../client";
+import { appsQuery, embedded } from "../client";
 import { useSignal } from "../offline/signal";
 import type { TeamPicker } from "../shell/account/choices";
 import {
@@ -118,6 +119,9 @@ export function AppFrame({
   const [slot, attach] = useState<HTMLFieldSetElement | null>(null);
   const page = useSharePage();
   const stays = staysInApp(app);
+  // The list as it was read for the menu: a menu of one app is none. Until it is known the menu stands.
+  const known = useQuery({ ...appsQuery(), enabled: false }).data?.apps;
+  const alone = !stays && known?.length === 1 && known[0]?.id === app;
   const installed = !embedded && stays && granted;
   const share: Tool[] =
     page && installed
@@ -125,14 +129,14 @@ export function AppFrame({
       : [];
   return (
     <SettingsTarget.Provider value={{ slot, attach }}>
-      <AccountDoor.Provider value={{ anchor: button, menu }}>
+      <AccountDoor.Provider value={{ anchor: button, menu, alone }}>
         <Shell
           {...shell}
           jobs={jobs}
           signal={signal}
           tools={[...tools, ...share]}
           switcher={
-            stays
+            stays || alone
               ? undefined
               : {
                   ref: chooser.button as RefObject<HTMLButtonElement | null>,
