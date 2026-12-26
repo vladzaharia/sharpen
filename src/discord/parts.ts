@@ -12,18 +12,19 @@
  * Kinds: ticket, stubs, sentence, sheet, view, form, refusal, alert, jobs. A refusal is made with `refuse`
  * (`refusals.ts`), which knows the next step. A button's emoji comes from the action map, by its custom id.
  */
-import { JOIN_ACCEPT, JOIN_DECLINE, REVIEWS } from "../copy";
+import { JOIN_ACCEPT, JOIN_DECLINE, NOT_ME, REVIEWS } from "../copy";
 import {
   actionEmoji,
   built,
   chosenEmoji,
   escapeMarkdown,
   linkEmoji,
+  messageRows,
   withoutEmoji,
 } from "../discord-layout";
 import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
 import { PICTURE_FILE, type PictureSpec } from "../pictures/spec";
-import { type Message, noMentions } from "../protocol";
+import { type Message, type MessageRows, noMentions } from "../protocol";
 
 const V2 = 32768;
 const PRIVATE = 64;
@@ -100,6 +101,8 @@ export const LINK: Partial<Record<Action, EmojiName | false>> = {
 export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   // A tick means saved, so the button that saves does not wear one.
   setdone: false,
+  notme: false,
+  mismatch: false,
   finishworkout: false,
   open: false,
   leave: false,
@@ -171,6 +174,8 @@ export const ACTIONS = {
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
   myreview: [REVIEWS, "plain"],
+  notme: [NOT_ME, "plain"],
+  mismatch: ["Report mismatch", "danger"],
   watch: ["Watch it", "plain"],
   all: ["Everything", "plain"],
   back: ["Back", "plain"],
@@ -418,10 +423,52 @@ export const row = (buttons: Buttons): Row => ({
         })
       : [...buttons],
 });
+/** Rows put together elsewhere: their emoji and order as the action map has them, four buttons a row, three beside a link, which keeps its emoji. */
+export const rowsOfFour = (given: MessageRows): Row[] =>
+  messageRows(given).flatMap((one) => {
+    if (!one.components.every((part) => part.type === 2)) return [one as Row];
+    const all = one.components as unknown as Button[];
+    const kept: Row[] = [];
+    for (let at = 0, size = 4; at < all.length; at += size) {
+      size = all.slice(at, at + 4).some((part) => part.style === 5) ? 3 : 4;
+      kept.push(row(all.slice(at, at + size) as unknown as Buttons));
+    }
+    return kept;
+  });
+/** The text of lines that one message takes, each with its break. */
+export const PAGE_TEXT = 3600;
+/** The lines that fit in one message, and how many did not. */
+export const fitted = (lines: readonly string[], most = PAGE_TEXT) => {
+  let length = 0;
+  const kept = lines.filter((line) => {
+    length += line.length + 1;
+    return length <= most;
+  });
+  return kept.length < lines.length
+    ? [...kept, `… ${lines.length - kept.length} more`]
+    : kept;
+};
 const isRows = (rows: Rows): rows is readonly Buttons[] =>
   Array.isArray(rows[0]);
 const rows = (buttons?: Rows): Row[] =>
   !buttons?.length ? [] : isRows(buttons) ? buttons.map(row) : [row(buttons)];
+/**
+ * A title longer than a phone's first line puts one end of it below the heading: after the last " · "
+ * the game and day, and before the first ": " the team's name, so that the heading keeps the news.
+ */
+export const headline = (title: string, at: " · " | ": ") => {
+  const seen = [...title.replace(/<a?:\w+:\d+>\s*/g, "")].length;
+  const team = at === ": ";
+  const cut =
+    seen > 60 ? (team ? title.indexOf(at) : title.lastIndexOf(at)) : -1;
+  if (cut <= 0) return { say: title, under: [] };
+  const head = title.slice(0, cut);
+  const tail = title.slice(cut + at.length);
+  if (!team) return { say: head, under: [tail] };
+  const [, mark = "", name = head] =
+    /^((?:<a?:\w+:\d+>\s*)*)(.*)$/.exec(head) ?? [];
+  return { say: `${mark}${tail}`, under: [name] };
+};
 /** In, Maybe, Out, More. `day` where two games stand in one message, so that a screen reader hears which. */
 export const answers = (
   to: (answer: "in" | "maybe" | "out" | "more") => string,
@@ -602,7 +649,11 @@ export const sheet = (
     [
       given.face && pic(given.face),
       head(given),
-      ...lined(given.groups.map((group) => [grouped(group)])),
+      ...lined(
+        given.groups
+          .filter((group) => group.say || facts(group.facts))
+          .map((group) => [grouped(group)]),
+      ),
       ...(given.picks ?? []),
       ...rows(given.buttons),
     ],

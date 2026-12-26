@@ -12,7 +12,14 @@ await buildTokens();
 const server = await createServer({
   configFile: path.join(root, "web/parts/vite.config.ts"),
   logLevel: "error",
-  server: { host: "127.0.0.1", port: 0, open: false },
+  // Nothing is edited while a check runs, and a page must not change under a press.
+  server: {
+    host: "127.0.0.1",
+    port: 0,
+    open: false,
+    hmr: false,
+    watch: null,
+  },
 });
 await server.listen();
 const url = new URL(
@@ -49,19 +56,34 @@ const speedUp = (page) =>
     for (const animation of document.getAnimations())
       animation.playbackRate = 1;
   });
-/** A real press where the control is seen now, held for a moment. */
+/**
+ * A real press where the control is seen now, held for a moment. A slow machine
+ * can press where a moving control has just been: that press is made again.
+ */
 async function press(page, target) {
-  await target.evaluate((el) =>
-    el.scrollIntoView({ block: "center", behavior: "instant" }),
-  );
-  const box = await target.boundingBox();
-  assert.ok(box, "The control is seen while it moves");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => done())),
-  );
-  await page.mouse.up();
+  for (let miss = 0; ; miss++) {
+    await target.evaluate((el) => {
+      el.scrollIntoView({ block: "center", behavior: "instant" });
+      window.pressed = undefined;
+      addEventListener(
+        "pointerdown",
+        (event) => {
+          window.pressed = el.contains(event.target);
+        },
+        { capture: true, once: true },
+      );
+    });
+    const box = await target.boundingBox();
+    assert.ok(box, "The control is seen while it moves");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => done())),
+    );
+    await page.mouse.up();
+    if (await page.evaluate(() => window.pressed)) return;
+    assert.ok(miss < 5, "The press lands on the control");
+  }
 }
 
 async function open(browser, options = {}) {

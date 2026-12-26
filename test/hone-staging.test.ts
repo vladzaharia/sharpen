@@ -27,7 +27,10 @@ import {
   monthConfig,
   settleBudget,
 } from "../src/team/coaching/budget";
-import { emptyUsage } from "../src/team/coaching/budget-pricing";
+import {
+  emptyUsage,
+  likelyRinkFilmMinutes,
+} from "../src/team/coaching/budget-pricing";
 import { evidence } from "../src/team/coaching/evidence";
 import { iceCatalog, iceChange } from "../src/team/coaching/ice-service";
 import { lifecycle, type Update, videoJobs } from "../src/team/coaching/jobs";
@@ -1110,8 +1113,8 @@ describe("Behind-net reviews", () => {
             reviewedFrames: 0,
             reviewedSeconds: 0,
             audited: 0,
-            openaiMicros: 113000,
-            wideMicros: 67800,
+            openaiMicros: 38000,
+            wideMicros: 22800,
           },
           clips: [],
           reviewed: 0,
@@ -1124,7 +1127,7 @@ describe("Behind-net reviews", () => {
             downloads: q.downloads,
             downloadMinutes: q.downloadMinutes,
             footageMinutes: q.footageMinutes,
-            openaiMicros: 113000,
+            openaiMicros: 38000,
             anthropicMicros: 0,
           },
         };
@@ -1133,7 +1136,7 @@ describe("Behind-net reviews", () => {
             id: rink,
             result,
             replay: { parts: 1, mapped: true },
-            ice: [[3000, 9, 4] as [number, number, number]],
+            ice: [[seconds, 9, 4] as [number, number, number]],
           },
           { id, result: goalieResult(camera.quote, 4) },
         ]) {
@@ -1279,7 +1282,11 @@ describe("Behind-net reviews", () => {
         const { sql } = storage;
         const { staged, submit, service, mock } = setup(storage);
         service.HONE_VIDEO_POLICY = "";
-        const long = { ...camera, offset: 0, seconds: 41 * 60 };
+        const long = {
+          ...camera,
+          offset: 0,
+          seconds: (likelyRinkFilmMinutes + 1) * 60,
+        };
         const act = (id: string, update: Update) =>
           storage.transactionSync(() =>
             lifecycle(sql, { id, guildId, teamId }, service, now, true, update),
@@ -1321,8 +1328,7 @@ describe("Behind-net reviews", () => {
         const players = await staged(goalie, long);
         await timeout();
 
-        const refused =
-          "Film ran out of time 3 times this month. The limit is 40 minutes until next month. Upload a shorter part.";
+        const refused = `Film ran out of time 3 times this month. The limit is ${likelyRinkFilmMinutes} minutes until next month. Upload a shorter part.`;
         // Neither a clip already uploaded nor a new one is ordered.
         const uploads = mock.createMultipartUpload.mock.calls.length;
         const again = { ...start(), camera: long };
@@ -1334,13 +1340,16 @@ describe("Behind-net reviews", () => {
           );
           await expect(submit(actor, again)).rejects.toThrow(refused);
           expect(mock.createMultipartUpload).toHaveBeenCalledTimes(uploads);
-          await order({ ...long, seconds: 40 * 60 });
+          await order({ ...long, seconds: likelyRinkFilmMinutes * 60 });
         } else {
           expect(await submit(actor, again)).toMatchObject({
             chunk: PART_SIZE,
           });
           expect(mock.createMultipartUpload).toHaveBeenCalledTimes(uploads + 1);
-          const short = { ...start(), camera: { ...long, seconds: 40 * 60 } };
+          const short = {
+            ...start(),
+            camera: { ...long, seconds: likelyRinkFilmMinutes * 60 },
+          };
           expect(await submit(goalie, short)).toMatchObject({
             chunk: PART_SIZE,
           });

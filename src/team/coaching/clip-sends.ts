@@ -1,8 +1,9 @@
 import { REPORT_ABUSE } from "../../core/app-head";
 import { enqueueNotice } from "../../core/delivery";
 import { playerPaths } from "../../core/player-paths";
-import { name, press } from "../../discord/parts";
-import { escapeMarkdown, richMessage, webUrl } from "../../discord-layout";
+import { name, press, rowsOfFour, ticket } from "../../discord/parts";
+import { escapeMarkdown, webUrl } from "../../discord-layout";
+import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
 import { nameOf } from "../../people/facts";
 import { cannotContact, contactLimits } from "../contact";
@@ -192,6 +193,34 @@ export function sendClip(
   if (!refused) queue(storage, id);
 }
 
+/** A clip and the words sent with it. */
+export function clipMessage(
+  row: Pick<Row, "id" | "habit" | "words">,
+  sender: string,
+  guildId: string,
+  url: string,
+) {
+  return ticket({
+    say: topics[row.habit as keyof typeof topics].name,
+    facts: [
+      // Line by line: no markup, mention or address in the words acts.
+      // Each is quoted, so that only the line that says who sent it stands outside.
+      ...row.words.split("\n").map((line) => `> ${escapeMarkdown(line)}`),
+      `${textEmoji("people")} From ${name(sender)}`,
+    ],
+    above: rowsOfFour([
+      {
+        type: 1,
+        components: [
+          press("openclip", url),
+          press("block", dmId(guildId, row.id, "clip-block")),
+          press("report", webUrl(REPORT_ABUSE, "")),
+        ],
+      },
+    ]),
+  });
+}
+
 function queue(storage: DurableObjectStorage, id: string) {
   const { sql } = storage;
   const row = sql.exec<Row>("SELECT * FROM clip_sends WHERE id=?", id).one();
@@ -213,24 +242,11 @@ function queue(storage: DurableObjectStorage, id: string) {
   enqueueNotice(storage, {
     id: `clip:${row.id}`,
     userId,
-    message: richMessage(
-      topics[row.habit as keyof typeof topics].name,
-      [
-        // Line by line: no markup, mention or address in the words acts.
-        // Each is quoted, so that only the line that says who sent it stands outside.
-        ...row.words.split("\n").map((line) => `> ${escapeMarkdown(line)}`),
-        `From ${name(nameOf(sql, row.sender_person))}`,
-      ],
-      [
-        {
-          type: 1,
-          components: [
-            press("openclip", url.href),
-            press("block", dmId(guildId, row.id, "clip-block")),
-            press("report", webUrl(REPORT_ABUSE, "")),
-          ],
-        },
-      ],
+    message: clipMessage(
+      row,
+      nameOf(sql, row.sender_person),
+      guildId,
+      url.href,
     ),
     ring: "dm.hone",
     startsAt: null,

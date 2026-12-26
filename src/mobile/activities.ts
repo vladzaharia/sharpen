@@ -1,4 +1,6 @@
 import { base64url } from "../bytes";
+import { rinkGuideFor } from "../core/rink-guides";
+import { movedRink, placeWords } from "../core/rink-words";
 import type { Env } from "../env";
 import type { Actor } from "../settings";
 import { sha256Hex } from "../sha256";
@@ -77,6 +79,8 @@ type Registration = {
   address: string;
   version: string;
   venue: string;
+  /** The rink at the start, from our own list. */
+  from?: string;
   next: number;
   verify: number;
   expires: number;
@@ -188,21 +192,33 @@ async function openAddress(secret: string, key: string, sealed: string) {
   );
 }
 
-// No app route, names, address, membership or team ID in the push.
-export function activityChange(game: ActivityGame, venue: string) {
+// No app route, person's name, address, membership or team ID in the push. A
+// new rink is named only when Sharpen knows it, from its own list. A player's
+// facts carry the other team's name, their jersey color and numbered
+// locker room, whether the beer is on them and the result.
+export function activityChange(
+  game: ActivityGame,
+  venue: string,
+  from?: string,
+) {
   const { start, end, zone, practice, final, dressMinutes, roll, teamTask } =
     game;
+  const rinkChanged = sha256Hex(encoder.encode(game.place)) !== venue;
+  const rink = rinkChanged ? movedRink(game.place, from) : undefined;
+  const facts = rink ? { ...game.facts, rink } : game.facts;
+  // An older app ignores `facts`. A player's are the whole truth when here.
   return {
     start,
     end,
     zone,
     practice,
     final,
-    rinkChanged: sha256Hex(encoder.encode(game.place)) !== venue,
+    rinkChanged,
     ...(dressMinutes !== undefined && { dressMinutes }),
     ...(roll?.active && !final && !teamTask && { roll }),
     ...(teamTask && { teamTask }),
     ...(!final && game.hasLineup && { hasLineup: true }),
+    ...(facts && { facts }),
   };
 }
 function deadline(
@@ -228,6 +244,10 @@ function revision(storage: DurableObjectStorage, game: string, app: DeviceApp) {
   const data = storage.sql
     .exec(
       "SELECT starts_at,ends_at,kind,status,time_zone,time_issue,archived_at,rink,dress_minutes,roll_call_confirmed_at," +
+        // What a player's card says beside the time.
+        " opponent,jersey,locker_room,goals_for,goals_against," +
+        " (SELECT version FROM game_room_reports WHERE game_id=games.id) AS room_version," +
+        " (SELECT group_concat(person_id) FROM game_duties WHERE game_id=games.id) AS duty_holders," +
         // Replies, publications and the MVP can change without a new arrival.
         // Crossing a stage also prompts a read even if nobody edits the game.
         " CASE WHEN ?1 THEN gameday_revision END AS team_revision," +
@@ -304,7 +324,14 @@ export async function setActivity(
   )
     return false;
   const expires = Math.min(now + bound, Math.floor(expiresAt / 1000));
-  const change = activityChange(input, command.venue);
+  // The rink the phone started with, in words, while the server can still see it.
+  const from =
+    sha256Hex(encoder.encode(input.place)) === command.venue
+      ? rinkGuideFor(input.place) && placeWords(input.place)
+      : previous?.venue === command.venue
+        ? previous.from
+        : undefined;
+  const change = activityChange(input, command.venue, from);
   const basis = {
     expires,
     until: command.until,
@@ -324,6 +351,7 @@ export async function setActivity(
     ...basis,
     deadline: end,
     venue: command.venue,
+    ...(from && { from }),
     revision: revision(storage, game, app),
     // A card can change between the phone's last read and APNs assigning
     // its token. Matching start/end times don't confirm the score or counts.
@@ -383,6 +411,7 @@ export async function deliverActivities(
               ? { ...game, roll: undefined }
               : game,
             item.venue,
+            item.from,
           );
           end = deadline(item, game, change.rinkChanged);
         }

@@ -33,7 +33,7 @@ export async function run(kinds) {
   const phone = kinds.filter((kind) => kind === "phone");
   await scene(
     kinds,
-    ["calendar", "add-game", "sync-now", "game-map"],
+    ["calendar", "add-game", "game-map"],
     (s, g) => {
       g.home = true;
       g.rink = "Iceplex Rink 2";
@@ -73,8 +73,10 @@ export async function run(kinds) {
         await calendar({ api, server, go, page });
       }
       await button(page, "Add").click();
-      await page.getByText("Sync now").waitFor();
-      if (kind === "phone") await shot("sync-now");
+      await dialog(page, "Add to calendar")
+        .or(page.getByRole("heading", { name: "Add to calendar" }))
+        .first()
+        .waitFor();
       if (kind === "desktop") {
         await page
           .getByText("Practice", { exact: true })
@@ -103,6 +105,21 @@ export async function run(kinds) {
       await shot("add-game");
     },
   );
+  // Sync now ends the sheet "Add to calendar", on every day.
+  await scene(
+    phone,
+    ["sync-now"],
+    (s) => {
+      s.leagueLinked = true;
+    },
+    async ({ page, go, shot }) => {
+      await go("/team/calendar");
+      await button(page, "Add").click();
+      const sync = button(dialog(page, "Add to calendar"), "Sync now");
+      await sync.scrollIntoViewIfNeeded();
+      await shot("sync-now", sheet);
+    },
+  );
   await scene(
     kinds,
     ["details", "event-replies"],
@@ -119,9 +136,11 @@ export async function run(kinds) {
       await shot("details");
       if (kind === "phone" && wanted("captain-event-replies-phone")) {
         await button(page, "Details").click();
-        await button(page, "Post-game drinks").click();
-        await dialog(page, "Replies").getByText("Germaine").waitFor();
-        await shot("event-replies", sheet);
+        await dialog(page, "Details")
+          .getByRole("link", { name: "Post-game drinks", exact: true })
+          .click();
+        await page.getByText("Shoresy", { exact: true }).waitFor();
+        await shot("event-replies");
       }
     },
     { timezoneId: "America/New_York" },
@@ -136,7 +155,7 @@ export async function run(kinds) {
     },
     async ({ page, go, shot }) => {
       await button(await details(page, go), "Announce").click();
-      const add = dialog(page, "Announcement");
+      const add = dialog(page, "Announce");
       await add.getByLabel("Message").fill(announcementText);
       await add.getByText("Visible to Ice Owls members").waitFor();
       await shot("announcement", sheet);

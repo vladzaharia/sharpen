@@ -1,0 +1,26 @@
+@layer features {
+  .print-sheet {
+    display: none;
+  }
+}
+@layer print {
+  @media print {
+    body:has(> .print-sheet:not(:empty)) > :not(.print-sheet) {
+      display: none;
+    }
+    .print-sheet {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2mm;
+      align-content: flex-start;
+    }
+    .print-sheet:empty {
+      display: none;
+    }
+    .print-sheet img {
+      object-fit: contain;
+      break-inside: avoid;
+      print-color-adjust: exact;
+    }
+  }
+}

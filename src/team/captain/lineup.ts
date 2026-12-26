@@ -678,29 +678,6 @@ const swapped = (noLines: NoLines) =>
     );
   });
 
-const scratched = (noLines: NoLines) =>
-  write(noLines, (context, game, seat, now) => {
-    const sql = context.core.storage.sql;
-    const roster = asShown(context, game, argOf(context));
-    const who = namesIn(sql, game.team_id).written;
-    const over = overMaximum(sql, roster);
-    if (!over) return {};
-    const people = over.suggested
-      .map((slot) =>
-        who(roster.slots.find((s) => s.slot === slot)?.personId ?? ""),
-      )
-      .join(", ");
-    scratchSlots(
-      sql,
-      game.id,
-      seat.personId,
-      roster.revision,
-      over.suggested,
-      now,
-    );
-    return sendOn(context, game, seat, now, lineWords.takenOut(people));
-  });
-
 const sat = (noLines: NoLines) =>
   write(noLines, (context, game, seat, now) => {
     const sql = context.core.storage.sql;
@@ -863,16 +840,12 @@ export const openLines =
     });
   };
 
-/** Ids an older message still carries (lineup, move, scratch-pick, update) open the lines or send them. */
+/** `lineup` is the id an older message still carries: it opens the lines. */
 export const lineHandlers = (
   noLines: NoLines,
 ): Record<string, TeamHandler> => ({
   lineup: openLines(noLines),
-  move: openLines(noLines),
-  "move-to": openLines(noLines),
-  "scratch-pick": openLines(noLines),
   publish: send(false)(noLines),
-  update: send(false)(noLines),
   "publish-anyway": send(true)(noLines),
   swap: (context) => {
     const checked = allowed(context, context.target.subject);
@@ -888,7 +861,6 @@ export const lineHandlers = (
     return swapForm(context, game, roster);
   },
   "swap-submit": swapped(noLines),
-  scratch: scratched(noLines),
   sit: sat(noLines),
   rebuild: askRebuild(noLines),
   "rebuild-confirm": rebuilt(noLines),

@@ -22,6 +22,11 @@ struct TeamDay: Equatable, Sendable {
         }
     }
 
+    /// The live card's round buttons, left to right.
+    var signs: [GameDay.Shortcut] {
+        phase == .roll ? [.roll, .team] : [phase.shortcut]
+    }
+
     /// The widget can magnify the number without parsing a sentence or
     /// reconstructing the decision about which observation is still valid.
     enum Tally: Equatable, Sendable {
@@ -198,6 +203,12 @@ extension GameActivity.Trip {
     var teamDay: TeamDay? { TeamDay(self, at: presented ?? checked) }
     var shortcut: GameDay.Shortcut? { teamDay?.phase.shortcut ?? gameDay?.shortcut }
     var nextChange: Date? { teamDay?.until ?? gameDay?.next.time }
+
+    /// What the live card's buttons offer at this moment.
+    var liveSigns: [GameDay.Shortcut] {
+        if isLegacyRoll { return [.roll] }
+        return teamDay?.signs ?? gameDay?.signs ?? []
+    }
 
     /// Render all known transitions once so the OS can advance a suspended card.
     var teamStages: [TeamDay] {

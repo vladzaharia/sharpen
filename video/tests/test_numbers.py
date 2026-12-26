@@ -14,8 +14,8 @@ from unittest.mock import Mock, patch
 import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
-from onnx import TensorProto, helper
 from processor import weights
+from tiny_onnx import FLOAT, INT64, graph, info, model, node, tensor, whole, wholes
 
 from vision import impressions, numbers, panorama
 from vision.detection import Box, Player
@@ -39,27 +39,26 @@ def net(*looks: NDArray[np.float32]) -> Mock:
 
 def tiny(row: NDArray[np.float32], size: int = 101) -> bytes:
     """A file of the reader's form that says `row` of every cut."""
+    mean = wholes("axes", [1, 2, 3]), whole("keepdims", 0)
     nodes = [
-        helper.make_node("ReduceMean", ["input"], ["mean"], axes=[1, 2, 3], keepdims=0),
-        helper.make_node("Unsqueeze", ["mean", "one"], ["column"]),
-        helper.make_node("Mul", ["column", "zero"], ["none"]),
-        helper.make_node("Add", ["none", "row"], ["chance"]),
+        node("ReduceMean", ["input"], ["mean"], *mean),
+        node("Unsqueeze", ["mean", "one"], ["column"]),
+        node("Mul", ["column", "zero"], ["none"]),
+        node("Add", ["none", "row"], ["chance"]),
     ]
     constants = [
-        helper.make_tensor("one", TensorProto.INT64, [1], [1]),
-        helper.make_tensor("zero", TensorProto.FLOAT, [1, size], [0.0] * size),
-        helper.make_tensor("row", TensorProto.FLOAT, [1, size], row[:size].tolist()),
+        tensor("one", INT64, [1], [1]),
+        tensor("zero", FLOAT, [1, size], [0.0] * size),
+        tensor("row", FLOAT, [1, size], row[:size].tolist()),
     ]
-    graph = helper.make_graph(
-        nodes,
+    body = graph(
         "tiny",
-        [helper.make_tensor_value_info("input", TensorProto.FLOAT, [8, 3, 112, 128])],
-        [helper.make_tensor_value_info("chance", TensorProto.FLOAT, [8, size])],
+        nodes,
+        [info("input", FLOAT, [8, 3, 112, 128])],
+        [info("chance", FLOAT, [8, size])],
         constants,
     )
-    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)])
-    model.ir_version = 8
-    return bytes(model.SerializeToString())
+    return model(body, 8, 17, domain="")
 
 
 PICTURE: Image = np.full((400, 600, 3), 200, np.uint8)

@@ -9,6 +9,7 @@ import {
   DUTY_ON_WORDS,
   POSITION_NAMES,
   REMINDER_LEVELS,
+  REVIEW_MESSAGES_SAY,
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
   subAt,
@@ -175,6 +176,15 @@ export function Reminders({ data }: { data: Mine }) {
       if (outcome.ok) say(`Reminders: ${levelName(reminders)?.toLowerCase()}.`);
     },
   );
+  const [reviews, setReviews] = useKept(data.prefs?.reviews, async (on) => {
+    const outcome = await write(
+      "reviews",
+      "settings-save",
+      { reviews: on },
+      { waitForRead: true },
+    );
+    if (outcome.ok) say(`Reviews ${on ? "on" : "off"}.`);
+  });
   return (
     <>
       <span className="sr-only" role="status">
@@ -200,6 +210,17 @@ export function Reminders({ data }: { data: Mine }) {
       <p className="stride-settings__says">
         {REMINDER_LEVELS.find((row) => row.value === level)?.description}
       </p>
+      {reviews !== undefined && (
+        <>
+          <Switch
+            label="Reviews"
+            checked={reviews}
+            disabled={isBusy("reviews")}
+            onCheckedChange={(on) => void setReviews(on)}
+          />
+          <p className="stride-settings__says">{REVIEW_MESSAGES_SAY}</p>
+        </>
+      )}
       <Button
         className="stride-settings__wide stride-settings__test"
         data-tour="player-messages"

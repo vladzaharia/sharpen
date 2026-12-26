@@ -24,9 +24,9 @@ registerHooks({
     }
   },
 });
-const { DEMO_TOUR, KNOWN_TOURS, tourProblems } = await import(
-  "../src/core/tours.ts"
-);
+const { BODY_WORDS, DEMO_TOUR, KNOWN_TOURS, TITLE_WORDS, tourProblems } =
+  await import("../src/core/tours.ts");
+const { NEWS } = await import("../src/core/news.ts");
 
 const root = resolve(process.argv[2] ?? join(import.meta.dirname, "../web"));
 const ATTRIBUTE = /"data-tour":\s*((?:[^,}"]|"[^"]*")*)/g;
@@ -134,6 +134,25 @@ if (!planted.some((problem) => problem.includes("planted-anchor"))) {
 }
 
 const problems = tourProblems(KNOWN_TOURS, anchors, pages);
+
+// "What's new" keeps to the tours' word limits and names only tours and pages that exist.
+const over = (text, limit) => text.trim().split(/\s+/).length > limit;
+for (const [app, { items }] of Object.entries(NEWS)) {
+  if (items.length > 3) problems.push(`news ${app}: more than three rows`);
+  for (const { name, say, tour, page, open } of items) {
+    const where = `news ${app} "${name}"`;
+    if (over(name, TITLE_WORDS)) problems.push(`${where}: name too long`);
+    if (over(say, BODY_WORDS)) problems.push(`${where}: line too long`);
+    if (tour && !KNOWN_TOURS.some(({ id }) => id === tour))
+      problems.push(`${where}: unknown tour "${tour}"`);
+    if (
+      page &&
+      !(pages.has(page) || pages.has(page.replace(/[^/]+$/, "$view")))
+    )
+      problems.push(`${where}: unknown page "${page}"`);
+    if (page && !open) problems.push(`${where}: a page without a button word`);
+  }
+}
 if (problems.length) {
   for (const problem of problems) console.error(`check-tours: ${problem}`);
   process.exit(1);

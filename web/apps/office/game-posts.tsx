@@ -1,27 +1,11 @@
-import {
-  Bell,
-  ClipboardCheck,
-  type LucideIcon,
-  Rows3,
-  Send,
-  Trophy,
-} from "lucide-react";
+import { Bell, Send } from "lucide-react";
 import { Button, Group } from "../../../packages/ui/src";
 import { OPEN_IN_DISCORD, POST_FAILED_LABEL } from "../../../src/copy";
 import { calledOffKey, stamp } from "../../team/format";
 import { GameLine } from "./game-row";
 import type { OpenGame } from "./games-list";
 
-const ICONS: Record<string, LucideIcon> = {
-  checkin: ClipboardCheck,
-  reminder: Bell,
-  lineup: Rows3,
-  result: Trophy,
-};
-const iconOf = (key: string) =>
-  ICONS[key] ??
-  Object.entries(ICONS).find(([part]) => key.includes(part))?.[1] ??
-  Send;
+const iconOf = (key: string) => (key === "game-day" ? Bell : Send);
 
 type Post = OpenGame["posts"][number];
 
@@ -69,7 +53,7 @@ export function GamePosts({
       );
     if (post.state === "posted") return at ? `Sent ${at}` : "Sent";
     if (data.status === "final" || now > data.ends_at) return "Not posted";
-    return at ?? "After final";
+    return at;
   };
   return (
     <Group

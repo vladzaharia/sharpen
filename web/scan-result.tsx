@@ -2,6 +2,7 @@ import { Search, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { SCENES } from "../src/copy";
 import { Button } from "./ui";
+import "./scan-result.css";
 
 /**
  * The one footer under every scan result: the resolving action is primary,

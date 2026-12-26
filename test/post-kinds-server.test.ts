@@ -2,7 +2,8 @@ import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { PostKind } from "../src/core/module";
-import { richMessage, webUrl } from "../src/discord-layout";
+import { sentence } from "../src/discord/parts";
+import { webUrl } from "../src/discord-layout";
 import { signServer } from "../src/server-link";
 import { guildId, namespace, verifyPosted } from "./helpers";
 import { outbound } from "./setup";
@@ -28,23 +29,18 @@ const linksOf = async (name: string, known = false) => {
           ring: "ice.session",
           render: () => {
             seen.set(kind, webUrl("/probe"));
-            return richMessage(
-              "Probe",
-              ["line"],
-              [
+            return sentence({
+              say: "Probe",
+              note: "line",
+              buttons: [
                 {
-                  type: 1,
-                  components: [
-                    {
-                      type: 2,
-                      style: 2,
-                      label: "Probe",
-                      custom_id: "sharpen:upcoming",
-                    },
-                  ],
+                  type: 2,
+                  style: 2,
+                  label: "Probe",
+                  custom_id: "sharpen:upcoming",
                 },
               ],
-            );
+            });
           },
           phase: () => "p",
           edges: () => [],

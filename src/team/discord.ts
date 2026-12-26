@@ -2,7 +2,16 @@ import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { HONE_PLUS, TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
-import { press, row, text, view } from "../discord/parts";
+import {
+  fitted,
+  press,
+  row,
+  rowsOfFour,
+  sentence,
+  text,
+  ticket,
+  view,
+} from "../discord/parts";
 import { refuse } from "../discord/refusals";
 import { CALENDAR_HANDLERS, calendarView } from "../discord/views/calendar";
 import {
@@ -18,7 +27,7 @@ import {
   under,
 } from "../discord/views/private";
 import { CHANGE_HANDLERS } from "../discord/views/what-changed";
-import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
+import { escapeMarkdown, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import type { Interaction, Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
@@ -80,15 +89,11 @@ import {
   meNotMe,
 } from "./players-discord";
 import { personOf } from "./positions";
-import {
-  openRanks,
-  pickRank,
-  ranksGoalie,
-  ranksSubmit,
-} from "./positions-discord";
+import { openRanks, pickRank, ranksGoalie } from "./positions-discord";
 import { PREFS_HANDLERS } from "./prefs-discord";
 import { effectiveRank } from "./ranks";
-import { openReminders, saveReminders } from "./reminders";
+import { openReminders, saveReminders, saveReviewChoice } from "./reminders";
+import { REVIEW_HANDLERS } from "./review-told";
 import { teamRoom } from "./rink/room";
 import { privatePlaceLine } from "./rink/room-controls";
 import { ROOM_HANDLERS } from "./rink/room-discord";
@@ -397,7 +402,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "ranks-pick": pickRank,
   reminders: openReminders,
   "reminders-submit": saveReminders,
-  "ranks-submit": ranksSubmit,
+  "reminders-reviews": saveReviewChoice,
   "ranks-skater": openRanks,
   "ranks-goalie": ranksGoalie,
   team: pickTeam,
@@ -424,6 +429,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_DAY_HANDLERS,
   ...DM_SCHEDULE_HANDLERS,
   ...PREFS_HANDLERS,
+  ...REVIEW_HANDLERS,
   ...VIEW_HANDLERS,
   "no-thanks": noThanks,
   "phone-clear": dmPhoneClear,
@@ -431,13 +437,13 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "phone-submit": dmPhoneSubmit,
   ranks: openRanks,
   "ranks-pick": pickRank,
-  "ranks-submit": ranksSubmit,
   "ranks-skater": openRanks,
   "ranks-goalie": ranksGoalie,
   claim: dmClaim,
   "not-me": dmNotMe,
   reminders: openReminders,
   "reminders-submit": saveReminders,
+  "reminders-reviews": saveReviewChoice,
   rules: dmRules,
   appeals: dmAppeals,
   "appeal-sent": dmAppealSent,
@@ -557,11 +563,11 @@ function teamCommand(
   const shown = picked ? teams.find((team) => team.id === picked) : teams[0];
   if (!shown)
     return privateMessage(
-      richMessage(
-        picked ? "Team unavailable" : "No team access yet",
-        [],
-        [teamsLinkRow(manager)],
-      ),
+      sentence({
+        mark: picked ? "denied" : undefined,
+        say: picked ? "Team unavailable" : "No team access yet",
+        more: rowsOfFour([teamsLinkRow(manager)]),
+      }),
     );
   const sql = core.storage.sql;
   const personId = personOf(sql, actor.id);
@@ -623,7 +629,13 @@ function teamCommand(
     const room = teamRoom(sql, game.id, now);
     if (room) lines.push(privatePlaceLine(game, room));
   }
-  return privateMessage(richMessage(teamTitle(shown), lines, rows));
+  return privateMessage(
+    ticket({
+      say: teamTitle(shown),
+      facts: fitted(lines),
+      above: rowsOfFour(rows),
+    }),
+  );
 }
 
 /** The team select of `/team`: the same message for the team picked, in place. */
