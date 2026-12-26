@@ -138,9 +138,9 @@ export const requestAnswered = (
     ),
     ...(outcome === "dismissed" &&
       (by || reason) && {
-        note: escapeText(
-          reason ? `${by ? `${by}: ` : ""}${reason}` : `Ask ${by}`,
-        ),
+        note: reason
+          ? `${by ? `${escapeMarkdown(by)}: ` : ""}${escapeText(reason)}`
+          : `Ask ${escapeMarkdown(by ?? "")}`,
       }),
     buttons:
       outcome === "resolved"
