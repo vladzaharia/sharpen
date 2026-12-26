@@ -80,6 +80,9 @@ final class GameTarget {
         GameDay.Task current = day.task(!snapshot.skates().isEmpty());
         if (GameDay.Task.MAP.name().equals(task) && day.directions()) {
             place = plan.place();
+        } else if (GameDay.Task.RINK.name().equals(task) && now < plan.start()) {
+            // Offered on the way there, and whenever the rink moves.
+            path = kit(routes, snapshot, plan, GameDay.Task.RINK);
         } else if (current != null && current.name().equals(task)) {
             path = switch (current) {
                 case SKATES -> routes.root + "/sharpening?guild=" + snapshot.guild() + "&skates=log";

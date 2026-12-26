@@ -282,7 +282,7 @@ final class GameAlerts {
             if (team == null) return;
             next = Math.min(next, team.until());
             keep(FOLLOW, key);
-            notifications.followTeam(key, plan, now, snapshot.at(), until(team.until()), team);
+            notifications.followTeam(key, plan, now, snapshot.at(), until(team.until()), team, nightRink(key, plan));
             return;
         }
         GameDay day = trip ? GameDay.at(plan, now) : null;
@@ -291,7 +291,16 @@ final class GameAlerts {
         if (countsUntil > 0) end = Math.min(end, countsUntil);
         next = Math.min(next, Math.min(end, trip ? day.refreshAt(now) : plan.end()));
         keep(FOLLOW, key);
-        notifications.follow(key, plan, now, snapshot, until(end), day, countsUntil);
+        notifications.follow(key, plan, now, snapshot, until(end), day, countsUntil,
+                day == null ? "" : nightRink(key, plan));
+    }
+
+    /** The rink the followed night began at, so a move can be said. Cleared with the account. */
+    private String nightRink(String key, Plan plan) {
+        if (!key.equals(state.getString("rinkFor", "")) || state.getString("rink", "").isEmpty()) {
+            state.edit().putString("rinkFor", key).putString("rink", plan.place()).apply();
+        }
+        return state.getString("rink", "");
     }
 
     void receive(Sample sample, Intent intent) {
