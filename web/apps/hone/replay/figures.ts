@@ -8,6 +8,8 @@ export type Shown = {
   high: number | null;
   why?: "few" | "unseen";
   moments?: [from: number, to: number][];
+  /** The teammate's sweater number, on rows of `together`. */
+  with?: number;
 };
 export type FiguresAnswer = { about: "player" | "team"; figures: Shown[] };
 
@@ -21,6 +23,8 @@ export type Figure = {
   /** Parts of a number with several. */
   parts?: string[];
   counts?: number[];
+  /** Time at each speed, slowest first. */
+  bands?: [band: string, share: string][];
   moments?: [from: number, to: number][];
 };
 
@@ -30,7 +34,6 @@ const stats = new Map((list.stats as Stat[]).map((stat) => [stat.id, stat]));
 // The record counts time in moments, ten to a second.
 const RATE = 10;
 const MPH = 3600 / 5280;
-const many = (n: number, one: string) => (n === 1 ? one : `${one}s`);
 const tidy = (n: number) => String(Math.round(n * 10) / 10);
 
 /** A number and the words after it. */
@@ -47,7 +50,6 @@ function written(unit: string, value: number): [string, string] {
         ? [String(Math.round(value / 60)), " min"]
         : [String(Math.round(value)), " s"];
     case "share":
-    case "ratio":
       return [String(Math.round(value * 100)), "%"];
     case "feet":
       return [String(Math.round(value)), " ft"];
@@ -55,26 +57,39 @@ function written(unit: string, value: number): [string, string] {
       return [String(Math.round(value)), " ft/min"];
     case "feet a second":
       return [tidy(value * MPH), " mph"];
-    case "for 10 minutes":
-      return [tidy(value), " per 10 min"];
-    case "shifts":
-      return [tidy(value), ` ${many(value, "shift")}`];
-    case "faceoffs":
-      return [tidy(value), ` ${many(value, "faceoff")}`];
     default:
       return [tidy(value), ""];
   }
 }
 export const say = (unit: string, value: number) =>
-  written(unit, value).join("");
+  unit === "ratio" ? pace(value) : written(unit, value).join("");
+
+/** A ratio of two speeds, as the difference in whole percent. */
+const change = (ratio: number) =>
+  Math.abs(ratio - 1) < 0.00501 ? 0 : Math.round((ratio - 1) * 100);
+const way = (percent: number) => (percent < 0 ? "slower" : "faster");
+const difference = (percent: number) =>
+  percent ? `${Math.abs(percent)}% ${way(percent)}` : "same speed";
+function pace(ratio: number) {
+  const text = difference(change(ratio));
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 function rangeText(unit: string, low: number, high: number) {
+  if (unit === "ratio") {
+    const [from, to] = [change(low), change(high)];
+    if (from === to) return undefined;
+    // Both ends on one side: the nearer one first, the word once.
+    if (from * to > 0) {
+      const [near, far] = [Math.abs(from), Math.abs(to)].sort((a, b) => a - b);
+      return `${near} to ${far}% ${way(from)}`;
+    }
+    return `${difference(from)} to ${difference(to)}`;
+  }
   const [from, fromUnit] = written(unit, low);
   const [to, toUnit] = written(unit, high);
   if (from === to && fromUnit === toUnit) return undefined;
-  // "1 shift to 3 shifts" reads as "1 to 3 shifts".
-  const same = fromUnit === toUnit || unit === "shifts" || unit === "faceoffs";
-  return `${from}${same ? "" : fromUnit} to ${to}${toUnit}`;
+  return `${from}${fromUnit === toUnit ? "" : fromUnit} to ${to}${toUnit}`;
 }
 
 function paceBands(limits: object | undefined) {
@@ -98,6 +113,7 @@ export function readFigures(shown: Shown[]): Figure[] {
     const stat = stats.get(id);
     const first = group[0];
     if (!stat || !first) return [];
+    if (id === "together") return mates(group);
     const moments = group.find((row) => row.moments?.length)?.moments;
     const base = { id, name: stat.name, moments };
     const values = group.flatMap((row) => row.value);
@@ -124,23 +140,55 @@ export function readFigures(shown: Shown[]): Figure[] {
       return [
         {
           ...base,
-          name: "Faceoffs",
           value: total,
           text: say(stat.unit, total),
           counts: numbers,
         },
       ];
     }
+    if (id === "pace") {
+      const bands = paceBands(stat.limits).map((band, i): [string, string] => [
+        band,
+        say("share", numbers[i] ?? 0),
+      ]);
+      const text = bands.map((band) => band.join(" ")).join(", ");
+      return [{ ...base, value: one, text, bands }];
+    }
     const parts =
-      id === "pace"
-        ? paceBands(stat.limits).map(
-            (band, i) => `${band} ${say("share", numbers[i] ?? 0)}`,
-          )
-        : id === "long_wide"
-          ? [`${say("feet", one)} long`, `${say("feet", numbers[1] ?? 0)} wide`]
-          : numbers.map((n) => say(stat.unit, n));
+      id === "long_wide"
+        ? [`${say("feet", one)} long`, `${say("feet", numbers[1] ?? 0)} wide`]
+        : numbers.map((n) => say(stat.unit, n));
     return [{ ...base, value: one, text: parts.join(", "), parts }];
   });
+}
+
+// Minutes from the first one, so the rows compare.
+const shared = (seconds: number) =>
+  seconds >= 60
+    ? `${Math.round(seconds / 60)} min`
+    : `${Math.round(seconds)} s`;
+
+/** Time together is a row for each teammate, the longest five. */
+function mates(group: Shown[]): Figure[] {
+  return group
+    .flatMap((row) =>
+      row.with !== undefined && typeof row.value === "number" && !row.why
+        ? [{ ...row, mate: row.with, seconds: row.value }]
+        : [],
+    )
+    .sort((a, b) => b.seconds - a.seconds)
+    .slice(0, 5)
+    .map(({ mate, seconds, low, high, moments }) => ({
+      id: `together-${mate}`,
+      name: `With #${mate}`,
+      value: seconds,
+      text: shared(seconds),
+      range:
+        low !== null && high !== null
+          ? `${shared(low)} to ${shared(high)}`
+          : undefined,
+      moments: moments?.length ? moments : undefined,
+    }));
 }
 
 // The six, in the order to take them. Later ones fill in while others are
@@ -159,12 +207,11 @@ const SKATER = [
 const GOALIE = ["goalie", "still", "third", "ice", "shifts", "top"];
 const TEAM = [
   "ready", // be set for the faceoff
-  "change", // get changes done faster
+  "change", // stay at full strength
   "spread", // stay close enough to support
   "long_wide", // use the width, close the gaps
   "lines", // keep the three lines
   "faceoffs", // which dots come up most
-  "live",
 ];
 
 export function pickSix(answer: FiguresAnswer) {

@@ -16,7 +16,7 @@ describe("the film's numbers", () => {
       row("top", 20),
       row("ice", 8400),
     ]);
-    expect(shifts?.text).toBe("1 shift");
+    expect(shifts?.text).toBe("1");
     expect([shift?.text, shift?.range]).toEqual(["41 s", "38 to 44 s"]);
     expect(top?.text).toBe("13.6 mph");
     expect(ice?.text).toBe("14 min");
@@ -28,7 +28,7 @@ describe("the film's numbers", () => {
       row("faceoffs", 2),
       row("late", null, { why: "few" }),
     ]);
-    expect([dots?.text, dots?.counts]).toEqual(["3 faceoffs", [1, 2]]);
+    expect([dots?.text, dots?.counts]).toEqual(["3", [1, 2]]);
     expect([late?.value, late?.text]).toEqual([null, "Not enough seen"]);
   });
 
@@ -36,7 +36,7 @@ describe("the film's numbers", () => {
     const { six, rest } = pickSix({
       about: "player",
       figures: [
-        "live",
+        "top",
         "shifts",
         "ice",
         "rest",
@@ -56,7 +56,7 @@ describe("the film's numbers", () => {
       "double",
       "shifts",
     ]);
-    expect(ids(rest)).toEqual(["live", "ice"]);
+    expect(ids(rest)).toEqual(["top", "ice"]);
   });
 
   it("knows a goalie and the team, with no gap for a group not counted", () => {
@@ -72,12 +72,57 @@ describe("the film's numbers", () => {
     expect(ids(goalie.six)).toEqual(["goalie", "ice"]);
     const team = pickSix({
       about: "team",
-      figures: [row("live", 1), row("ready", 0.5)],
+      figures: [row("lines", 30), row("ready", 0.5)],
     });
-    expect(ids(team.six)).toEqual(["ready", "live"]);
+    expect(ids(team.six)).toEqual(["ready", "lines"]);
     expect(pickSix({ about: "team", figures: [] })).toEqual({
       six: [],
       rest: [],
     });
+  });
+
+  it("writes a ratio of speeds as the difference", () => {
+    const say = (value: number, low: number, high: number) => {
+      const [figure] = readFigures([row("late", value, { low, high })]);
+      return [figure?.text, figure?.range];
+    };
+    expect(say(0.88, 0.82, 0.94)).toEqual(["12% slower", "6 to 18% slower"]);
+    expect(say(1.03, 1.01, 1.05)).toEqual(["3% faster", "1 to 5% faster"]);
+    expect(say(0.995, 0.96, 1.02)).toEqual([
+      "Same speed",
+      "4% slower to 2% faster",
+    ]);
+    expect(say(1.005, 0.9, 1)).toEqual([
+      "Same speed",
+      "10% slower to same speed",
+    ]);
+    expect(say(0.99, 0.99, 0.99)).toEqual(["1% slower", undefined]);
+  });
+
+  it("says no word the name already says", () => {
+    const all = readFigures([
+      row("shifts", 14, { low: 12, high: 15 }),
+      row("double", 1),
+      row("faceoffs", 43),
+      row("sprints", 2.4, { low: 1.9, high: 3.1 }),
+    ]);
+    expect(all.map((figure) => figure.text)).toEqual(["14", "1", "43", "2.4"]);
+    expect([all[0]?.range, all[3]?.range]).toEqual(["12 to 15", "1.9 to 3.1"]);
+  });
+
+  it("names the five teammates with the longest time together", () => {
+    const rows = [200, 360, 100, 240, 300, 130].map((seconds, i) =>
+      row("together", seconds, { with: i + 4 }),
+    );
+    expect(
+      readFigures(rows).map((figure) => [figure.name, figure.text]),
+    ).toEqual([
+      ["With #5", "6 min"],
+      ["With #8", "5 min"],
+      ["With #7", "4 min"],
+      ["With #4", "3 min"],
+      ["With #9", "2 min"],
+    ]);
+    expect(readFigures([row("together", null, { why: "few" })])).toEqual([]);
   });
 });

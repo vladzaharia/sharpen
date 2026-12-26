@@ -210,9 +210,10 @@ export function AllFigures({
           <>
             <span>{figure.name}</span>
             <span data-missing={figure.value === null || undefined}>
-              {(figure.parts ?? [figure.text]).map((part) => (
-                <b key={part}>{part}</b>
-              ))}
+              {!figure.bands &&
+                (figure.parts ?? [figure.text]).map((part) => (
+                  <b key={part}>{part}</b>
+                ))}
               {figure.range && <small>{figure.range}</small>}
             </span>
           </>
@@ -229,6 +230,16 @@ export function AllFigures({
               </button>
             ) : (
               <div className="hone-figures__row">{row}</div>
+            )}
+            {figure.bands && (
+              <dl className="hone-figures__bands">
+                {figure.bands.map(([band, share]) => (
+                  <div key={band}>
+                    <dt>{band}</dt>
+                    <dd>{share}</dd>
+                  </div>
+                ))}
+              </dl>
             )}
             {figure.counts && <Dots counts={figure.counts} />}
           </li>

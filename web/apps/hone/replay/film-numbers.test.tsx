@@ -51,6 +51,6 @@ it("lists the rest as plain text without moments", () => {
   const html = renderToStaticMarkup(
     <AllFigures figures={shown().six} select={() => {}} />,
   );
-  expect(html).toContain("Ready in time");
+  expect(html).toContain("Set at the faceoff");
   expect(html).not.toContain("<button");
 });

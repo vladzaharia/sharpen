@@ -61,6 +61,12 @@
     overflow-wrap: normal;
     font-size: var(--text-xl);
   }
+  /* Words stand as tall as a number, so the labels of a row share a line. */
+  .hone-figures__cell .ui-metric > strong {
+    display: grid;
+    align-content: end;
+    min-height: 2.25rem;
+  }
   .hone-figures__cell small,
   .hone-figures__row small {
     font-size: var(--t-small);
@@ -122,6 +128,22 @@
   }
   .hone-figures__row > span[data-missing] {
     color: var(--muted);
+  }
+  .hone-figures__bands {
+    display: grid;
+    gap: var(--space-xs);
+    margin: 0;
+    padding-block-end: var(--space-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-figures__bands > div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-md);
+  }
+  .hone-figures__bands dd {
+    margin: 0;
+    font-weight: var(--weight-strong);
   }
   .hone-figures__rink {
     display: block;
