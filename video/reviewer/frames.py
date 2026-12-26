@@ -118,3 +118,12 @@ def frames(clip: Record, root: Path) -> list[Frame]:
     if not any(frame.at == clip["at"] for frame in result[1:-1]):
         raise ReviewError("invalid_frame")
     return result
+
+
+def strip(clip: Record, root: Path) -> Frame | None:
+    """The one picture of many looks. It is no view: nothing counts or cites it."""
+    path = clip.get("strip")
+    try:
+        return None if path is None else _load(root, path, clip["at"])
+    except ReviewError:
+        return None

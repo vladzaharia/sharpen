@@ -73,7 +73,15 @@ def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) 
         stills = sorted([*stills, detail.pts])
     screen_at = _screen_at(pick, stills)
     cue = movement(p) if pick.route == "ranked" else None
-    enlarged = render(src, folder, p.frames[0].pts, p.end_pts, stills, layout=layouts(p))
+    enlarged = render(
+        src,
+        folder,
+        p.frames[0].pts,
+        p.end_pts,
+        stills,
+        layout=layouts(p),
+        strip=None if skaters_only else p.strip,
+    )
     return {
         "id": key,
         "inputIndex": src.index,
@@ -93,6 +101,7 @@ def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) 
         **({"detailAt": src.review_at(detail.pts)} if detail else {}),
         **({"screenAt": screen_at} if screen_at is not None else {}),
         **({"closeups": True} if enlarged else {}),
+        **({"strip": f"{relative}/strip.jpg"} if (folder / "strip.jpg").is_file() else {}),
         **({"motionCue": cue.hint()} if cue else {}),
         **(
             {"visualChecks": True}
