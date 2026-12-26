@@ -504,7 +504,7 @@ describe("origin team", () => {
       expect(read(lead(red), red, "origin")).not.toHaveProperty("leagueLabel");
       expect(disciplineView(sql, member, blue)).toBeNull();
       sql.exec(
-        "INSERT INTO forgotten_league_players VALUES (?, ?, '900099')",
+        "INSERT INTO forgotten_league_players (provider, league_ref, player_ref) VALUES (?, ?, '900099')",
         LEAGUE.provider,
         LEAGUE.leagueRef,
       );
