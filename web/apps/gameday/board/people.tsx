@@ -287,16 +287,19 @@ export function LineupPeople({
           single
           options={(
             [
+              // With lines on, nothing chosen is everybody, as in Roll call.
+              ...(enabled ? [["all", "All"]] : []),
               ["in", "In"],
               enabled ? ["short", "Open"] : ["maybe", "Maybe"],
               ["none", NO_REPLY],
               ["out", "Out"],
               ["waitlist", "Waitlist"],
               ["issues", ISSUES_LABEL],
-            ] as [Chip, string][]
+            ] as [Chip | "all", string][]
           )
             .filter(
               ([value]) =>
+                value === "all" ||
                 value === "in" ||
                 value === chip ||
                 (value === "issues" ? count(value) : count(value) !== 0),
@@ -304,10 +307,15 @@ export function LineupPeople({
             .map(([value, label]) => ({
               value,
               label,
-              count: count(value) ?? undefined,
+              count:
+                value === "all"
+                  ? game.people.length
+                  : (count(value) ?? undefined),
             }))}
-          value={chip ? [chip] : []}
-          onChange={([value]) => update({ show: value })}
+          value={chip ? [chip] : enabled ? ["all"] : []}
+          onChange={([value]) =>
+            update({ show: value === "all" ? undefined : value })
+          }
         />
       </div>
       {none ? (
