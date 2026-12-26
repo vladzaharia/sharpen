@@ -1316,11 +1316,14 @@ describe("Behind-net reviews", () => {
         await timeout();
         await timeout();
         // A review that ends normally counts nothing.
-        const { id, quote } = await order({ ...camera, offset: 2503 });
+        const { id, quote } = await order({
+          ...camera,
+          offset: camera.offset + long.seconds,
+        });
         expect(
           act(id, {
             action: "complete",
-            result: goalieResult(quote, undefined, 2496),
+            result: goalieResult(quote, undefined, long.seconds),
             cache: false,
           }),
         ).toEqual({ state: "complete" });
