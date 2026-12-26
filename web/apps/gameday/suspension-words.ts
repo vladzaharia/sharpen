@@ -1,10 +1,5 @@
-import {
-  appealDeadlineStatus,
-  appealSent,
-  servedCount,
-} from "../../../src/copy";
+import { appealSent, servedCount } from "../../../src/copy";
 import { today as clubToday, dayOfDate } from "../../../src/core/game-clock";
-import { dateLabel } from "../../team/format";
 
 type Ruling = {
   games: number | null;
@@ -31,13 +26,13 @@ export function appealLine(
 ) {
   if (appealSentOn)
     return {
-      text: appealSent(dateLabel(appealSentOn, clubToday())),
+      text: appealSent(weekDate(appealSentOn)),
       soon: false,
     };
   if (!appealDeadline) return null;
-  const { passed, label } = appealDeadlineStatus(appealDeadline, today);
+  const passed = appealDeadline < today;
   return {
-    text: passed ? label : `Appeal by ${weekDate(appealDeadline)}`,
+    text: `${passed ? "Appeal deadline passed" : "Appeal by"} ${weekDate(appealDeadline)}`,
     soon: !passed,
   };
 }

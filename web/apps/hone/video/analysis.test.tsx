@@ -77,3 +77,10 @@ it("says for each of several games what it takes, or that it was asked for", () 
   expect(html).toContain("Already requested");
   expect(html).not.toMatch(/clip/);
 });
+
+it("says before the order that long film may not finish, once for all games", () => {
+  const items = [item("Puffins at Otters"), item("Herons at Otters")];
+  const tight = game({ tight: true });
+  expect(ask(items, [tight, tight]).match(/may not finish/g)).toHaveLength(1);
+  expect(ask(items, [game(), game()])).not.toContain("may not finish");
+});

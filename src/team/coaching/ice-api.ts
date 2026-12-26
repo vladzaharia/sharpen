@@ -43,7 +43,11 @@ export function iceJumps(
 export type IceSession = IceEvent & {
   goalieCamera?: "upload" | "clips";
   requestable: boolean;
+  /** Longer than a review can take. */
+  long?: true;
   status?: RunStatus;
+  waiting?: true;
+  partial?: true;
   /** Who paid for the review: the team, or the person reading this. */
   paid?: Payer;
   replay?: string;

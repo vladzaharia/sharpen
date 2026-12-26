@@ -131,19 +131,34 @@
     > span {
       color: var(--muted);
     }
-    > :is(a, button) {
+    > .office-setup__mend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: end;
+      gap: 8px;
       grid-area: 1 / 2 / span 2;
-      min-width: 136px;
-      justify-content: center;
+      > * {
+        min-width: 136px;
+        justify-content: center;
+      }
     }
     @media (width < 30em) {
       grid-template-columns: minmax(0, 1fr);
-      > :is(a, button) {
+      > .office-setup__mend {
         grid-area: 3 / 1;
-        justify-self: start;
+        justify-content: start;
         margin-block-start: 8px;
       }
     }
+  }
+  /* Under the failed step it mends. */
+  .office-setup__allow {
+    grid-column: 2 / -1;
+    margin-block-start: 8px;
+  }
+  /* A ticket's line is long: it goes under its name. */
+  .office-setup__checks li > strong + .office-setup__when {
+    grid-column: 2 / -1;
   }
   .office-setup__clash {
     display: grid;

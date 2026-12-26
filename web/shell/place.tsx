@@ -19,6 +19,8 @@ type PlaceProps = {
   quiet?: boolean;
   /** A list, a table or settings: the name on a tab, and the page starts at once. */
   low?: boolean;
+  /** An arrow before the name, where the page is one record of a list. */
+  way?: ReactNode;
   sign?: ReactElement;
   fact?: ReactNode;
   action?: ReactNode;
@@ -38,6 +40,7 @@ export function Place({
   paint,
   quiet,
   low = false,
+  way,
   sign,
   fact,
   action,
@@ -64,6 +67,7 @@ export function Place({
           low={low}
           paint={paint}
           quiet={quiet}
+          way={way}
           sign={sign}
           name={title}
           fact={fact === 0 || fact === "0" ? undefined : fact}

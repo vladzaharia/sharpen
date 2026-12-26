@@ -165,7 +165,7 @@ function failStep(
   }
   return until;
 }
-/** A module wake at or before now waits this long after the step last ran, so overdue work that a run leaves behind cannot spin the alarm. */
+/** A module wake at or before now, or any module wake while a step is backed off, waits this long after the tick last ran, so work that a run leaves behind cannot spin the alarm. */
 export const MODULE_TICK_INTERVAL_MS = 60_000;
 const ranKey = (module: string, step: string) => `module-ran:${module}:${step}`;
 const clearStep = (
@@ -184,13 +184,14 @@ export async function runModuleStep(
   step: string,
   run: () => Promise<void>,
 ): Promise<void> {
-  if (activeBackoff(storage, module, step)) return;
-  try {
-    await run();
-    clearStep(storage, module, step);
-  } catch (error) {
-    failStep(storage, module, step, "module_tick_failed", error);
-  }
+  // A backed off tick still counts as run below, so the minute between wakes keeps counting.
+  if (!activeBackoff(storage, module, step))
+    try {
+      await run();
+      clearStep(storage, module, step);
+    } catch (error) {
+      failStep(storage, module, step, "module_tick_failed", error);
+    }
   if (step !== "tick") return;
   try {
     storage.kv.put<number>(ranKey(module, step), Date.now());
@@ -211,7 +212,7 @@ function earliestStepBackoff(storage: DurableObjectStorage, module: string) {
   return earliest;
 }
 
-/** The instants a module needs the alarm: its own wake() (backed off when it throws) and the end of a failed step's backoff. A wake is never earlier than the end of a step's backoff, and never before now; one at or before now waits one tick interval after the module's tick last ran. Never throws. */
+/** The instants a module needs the alarm: its own wake() (backed off when it throws) and the end of a failed step's backoff. A time ahead keeps its time. One at or before now, or any while a step is backed off, waits one tick interval after the module's tick last ran; one that tick already left behind waits for the end of the backoff too. Never throws. */
 export function moduleWake(
   storage: DurableObjectStorage,
   module: Module,
@@ -219,7 +220,7 @@ export function moduleWake(
   const floor = earliestStepBackoff(storage, module.id);
   const times: number[] = floor ? [floor] : [];
   const wake = activeBackoff(storage, module.id, "wake");
-  if (wake) return [...times, Math.max(wake.until, floor)];
+  if (wake) return [...times, wake.until];
   try {
     const wakes = module.wake({ storage });
     clearStep(storage, module.id, "wake");
@@ -231,9 +232,11 @@ export function moduleWake(
     );
     return [
       ...times,
-      ...wakes
-        .filter(Number.isFinite)
-        .map((t) => (t > now ? Math.max(t, floor) : Math.max(floor, settled))),
+      ...wakes.filter(Number.isFinite).map((t) => {
+        // What the last tick has already left behind.
+        if (t <= (ran ?? 0)) return Math.max(floor, settled);
+        return floor || t <= now ? Math.max(t, settled) : t;
+      }),
     ];
   } catch (error) {
     return [

@@ -1,0 +1,29 @@
+@layer screens {
+  .tour-guides__group {
+    display: grid;
+    gap: 4px;
+    margin-block-end: 8px;
+  }
+  /* The head keeps its height when a late read brings "All". */
+  .tour-guides__group > .ui-climb {
+    display: grid;
+    align-content: end;
+    min-block-size: var(--control-height);
+  }
+  .tour-guides__group h2 {
+    margin: 0;
+  }
+  .tour-guides__group h2 em {
+    color: var(--dim);
+    font-style: normal;
+    font-size: 0.75em;
+  }
+  .tour-guides .list-row__fact {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The sign at the end is part of the row it opens. */
+  .tour-guides .list-row__last {
+    pointer-events: none;
+  }
+}

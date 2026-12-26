@@ -17,15 +17,150 @@
       --bar: calc(var(--head) + var(--safe-top) + 140px);
     }
   }
-  /* Slanted with the racks, from the page's own edge. */
-  .rally-roster__counts {
-    margin: var(--rise) var(--pad-r) 0 var(--pad);
+  /* By position, beside how many there are; on a phone under it. */
+  .rally-roster .parts-season-switch__row > .rally-roster__counts {
+    padding-inline: 8px;
+    font-size: var(--t-body);
     font-weight: 700;
-    transform: skewY(var(--cut));
-    transform-origin: 0 0;
+  }
+  @media (max-width: 767px) {
+    .rally-roster .parts-season-switch__row > .rally-roster__counts {
+      flex-basis: 100%;
+      order: 3;
+      margin-block-start: -4px;
+    }
+    .rally-roster:has(.rally-roster__counts) .stride-season__hero {
+      --bar: calc(var(--head) + var(--safe-top) + 120px);
+    }
+  }
+  @media (max-width: 440px) {
+    .rally-roster:has(.rally-roster__counts):has(
+        .parts-season-switch__action > * + *
+      )
+      .stride-season__hero {
+      --bar: calc(var(--head) + var(--safe-top) + 164px);
+    }
+  }
+  /* The goals say their numbers here too: each puck with what it is held against. */
+  .rally-roster .parts-goals__strip {
+    --h: 104px;
+  }
+  .rally-roster .parts-goals__strip > .rally-roster__goals {
+    inset-inline: var(--pad) 18%;
+    inset-block-start: calc(var(--rise) + 40px);
+    display: grid;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    gap: 10px;
+  }
+  .rally-roster__goal {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-inline-size: 0;
+    max-inline-size: 15rem;
+    min-block-size: 46px;
+    font: 700 var(--t-small) / 1.05 var(--heading);
+    font-stretch: 80%;
+    translate: 0 calc(var(--rise) * -0.82 * (var(--i) + 0.3) / var(--n));
+  }
+  .rally-roster__goal > .parts-goals__strip-puck {
+    position: relative;
+    flex: none;
+    margin: 0;
+  }
+  .rally-roster__goal b {
+    display: block;
+    font-size: var(--t-lead);
+    font-weight: 850;
+  }
+  @media (max-width: 767px) {
+    .rally-roster .parts-goals__strip > .rally-roster__goals[data-many] {
+      inset-inline-end: 8px;
+      gap: 6px;
+    }
+    .rally-roster__goals[data-many] > .rally-roster__goal {
+      gap: 6px;
+    }
+    .rally-roster
+      .parts-goals__strip:has(> .rally-roster__goals[data-many])
+      :is(.parts-goals__strip-net, [data-goal]) {
+      display: none;
+    }
+  }
+  /* ---------- the season's goals on a phone ---------- */
+  .rally-roster__aims {
+    padding: 8px var(--pad-r) 20px var(--pad);
+  }
+  .rally-roster__aims .list-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .rally-roster__aims .list-row > :last-child {
+    margin-inline-start: auto;
+  }
+  .rally-roster .parts-goals__head {
+    padding-block-start: 10px;
+  }
+  @media (max-width: 767px) {
+    .rally-roster .parts-goals__aim {
+      max-inline-size: min(100% - 10px, 6.5rem);
+    }
+  }
+  /* The strip stays dark on a light team, so its words stay light. */
+  .rally-roster .stride-season__hero > .failure {
+    --ink: var(--snow);
+  }
+  /* A first name keeps one line under its sweater: a long one is set smaller. */
+  .rally-roster .stride-season__rail-rack b {
+    font-size: max(
+      0.8125rem,
+      min(1.0625rem, calc(92cqi / var(--n) / (var(--long, 6) * 0.5)))
+    );
+    white-space: nowrap;
+  }
+  /* Beside an open pane the last sweater hangs clear of the cut. */
+  .rally-roster .stride-season__rail-rack {
+    padding-inline-end: calc(var(--pad-r) - 8px);
+  }
+  .rally-roster__gone {
+    display: grid;
+    gap: 20px;
+    max-inline-size: 760px;
+    padding: 24px var(--pad-r) 32px var(--pad);
+  }
+  /* Hooks without a sweater. */
+  .rally-roster__bare {
+    flex: 0 1 40%;
+    min-block-size: 150px;
+  }
+  .rally-roster__bare > i {
+    justify-self: center;
+    inline-size: 15px;
+    block-size: 34px;
+    margin-block-start: calc(
+      var(--rise) *
+      (1 - (var(--i) + 0.5) / var(--n)) -
+      5px
+    );
+    border: 4px solid var(--ink);
+    border-block-end: 0;
+    border-left-color: transparent;
+    border-radius: 9px 9px 0 0;
   }
   .rally-roster__mark {
     font-weight: 800;
+  }
+  /* In the line's own left edge, as the appeal's day on Suspensions. */
+  .rally-roster__tag {
+    flex: none;
+    margin-inline-start: 8px;
+    padding: 7px 11px;
+    background: var(--paint);
+    color: var(--paint-ink);
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 80%;
+    clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
   }
   .rally-roster .stride-season__rail-rack .rally-roster__mark {
     font-weight: 800;
@@ -33,7 +168,7 @@
     text-decoration-thickness: 2px;
     text-underline-offset: 3px;
   }
-  .rally-roster__mark[data-mark="contact"] {
+  .rally-roster__mark:not([data-mark="suspended"]) {
     text-decoration-style: dotted;
   }
 
@@ -68,7 +203,11 @@
     font-variant-numeric: tabular-nums;
     text-align: end;
   }
-  /* A Captain's switch is one row of the record. */
+  /* The next game and the appeal, each on its line. */
+  .rally-roster__ruling .list-row__meta > span {
+    display: block;
+  }
+  /* A Captain's switch is one row of the role. */
   .rally-roster__beside .ui-binary--switch {
     align-items: center;
     min-block-size: 48px;
@@ -112,11 +251,6 @@
   .rally-roster__add-refused > svg {
     flex: none;
     color: var(--ice-red);
-  }
-  @media (min-width: 1100px) {
-    .rally-roster__counts {
-      margin-block-start: calc(var(--rise) * 0.8);
-    }
   }
 }
 
@@ -177,6 +311,38 @@
     .rally-roster__reach .rally-contact__actions {
       grid-template-columns: minmax(0, 1fr);
       grid-auto-flow: row;
+    }
+  }
+  /* A long name gets smaller, then takes a second line. It ends inside the field. */
+  .rally-roster .stride-season__card-named {
+    inset-inline-end: var(--pad-r);
+    font-size: max(
+      1.5rem,
+      min(2.25rem, 17cqh, calc(84cqi / (var(--long) * 0.46)))
+    );
+    text-wrap: balance;
+    white-space: normal;
+  }
+  @media (min-width: 1100px) {
+    .rally-roster .stride-season__card-named {
+      font-size: max(
+        1.75rem,
+        min(3rem, 16cqh, calc(84cqi / (var(--long) * 0.46)))
+      );
+    }
+  }
+  /* First names on one line, each as wide as it needs. */
+  .rally-roster .stride-person__crew li {
+    flex: none;
+    min-inline-size: max(54px, 3.375rem);
+  }
+  .rally-roster .stride-person__crew a {
+    padding-inline: 4px;
+    white-space: nowrap;
+  }
+  @media (min-width: 1100px) {
+    .rally-roster .stride-person__crew {
+      grid-auto-columns: minmax(max-content, 1fr);
     }
   }
   .rally-roster .stride-season__card-named:focus {

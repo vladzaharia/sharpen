@@ -819,7 +819,7 @@ const confirmedView = (sql: Sql, gameId: string) => {
 };
 
 /** The lineup All Showed marks: the roster without Not playing, or the In answers while no roster exists. */
-function lineupPeople(sql: Sql, gameId: string): string[] {
+export function lineupPeople(sql: Sql, gameId: string): string[] {
   const roster = readRoster(sql, gameId);
   if (roster)
     return roster.slots.flatMap((s) =>

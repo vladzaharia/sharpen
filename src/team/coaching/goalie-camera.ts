@@ -31,6 +31,7 @@ import type {
   RunRequest,
   RunStatus,
 } from "./video-api";
+import { runDetail, runDetailSql } from "./video-status";
 import { type CoachingActor, gameTitle } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -190,10 +191,12 @@ export function cameraOptions(
       offset: number;
       seconds: number;
       state: RunStatus;
+      waiting: number;
+      partial: number;
       seen: number;
     }>(
       `WITH valid AS (${assignedNumbers()})
-    SELECT j.id,coalesce(j.game_id,${iceReviewSql}) gameId,v.person_id personId,j.request->>'$.feeds[0].offset' offset,j.request->>'$.feeds[0].seconds' seconds,j.state,
+    SELECT j.id,coalesce(j.game_id,${iceReviewSql}) gameId,v.person_id personId,j.request->>'$.feeds[0].offset' offset,j.request->>'$.feeds[0].seconds' seconds,j.state,${runDetailSql},
       EXISTS(SELECT 1 FROM hone_clips c JOIN hone_reads r ON r.clip=c.id WHERE c.job=j.id AND r.jersey=v.number AND r.observed IS NOT NULL) seen
       FROM hone_jobs j LEFT JOIN games g ON g.id=j.game_id JOIN valid v ON v.job=j.id
       WHERE j.team_id=?1 AND j.request->>'$.goalieCamera' IS NOT NULL AND j.state<>'withdrawn'
@@ -238,7 +241,11 @@ export function cameraOptions(
     }),
     clips: clips
       .filter((c) => (ice ? !!camera : visible.has(c.gameId)))
-      .map(({ seen, ...clip }) => ({ ...clip, reviewed: !!seen })),
+      .map(({ seen, waiting, partial, ...clip }) => ({
+        ...clip,
+        ...runDetail({ waiting, partial }),
+        reviewed: !!seen,
+      })),
   };
 }
 

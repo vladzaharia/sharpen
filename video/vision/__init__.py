@@ -7,6 +7,7 @@ import os
 import shutil
 import tempfile
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Protocol
@@ -246,6 +247,7 @@ def process(
     *,
     observe: Observer | None = None,
     screening: Screening | None = None,
+    check: Callable[[], None] | None = None,
 ) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
 
@@ -269,6 +271,8 @@ def process(
     On supported skater-only panoramas a second in-memory view of the ends
     can prioritize existing windows. It does not change the coverage clock.
     An optional screening stage sees the deduplicated timeline before selection.
+    check() runs after every sampled frame of every camera. It can only raise,
+    to end the search. observe can come minutes of film later, or never.
     """
     maximum, kind, expected = _validate(inputs, output_dir, options)
     if observe is not None and not callable(observe):
@@ -372,6 +376,7 @@ def process(
             limits,
             observe,
             provider_start=options.get("providerStart"),
+            check=check,
             **({"screen": screening.frames} if screening is not None else {}),
         )
         hints = screening.rank(report) if screening is not None else None

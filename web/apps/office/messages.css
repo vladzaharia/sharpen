@@ -71,6 +71,18 @@
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
+  /* The defaults set this count in the column of the form's other controls. */
+  @container office-form (inline-size > 560px) {
+    .office-messages--defaults .office-messages__step {
+      display: grid;
+      grid-template-columns: 200px minmax(0, 1fr);
+      gap: 0 16px;
+      font-weight: 700;
+    }
+    .office-messages--defaults .office-messages__step > div {
+      justify-self: start;
+    }
+  }
   .office-messages__times {
     margin: 0;
     padding: 0;
@@ -153,6 +165,7 @@
   .office-messages__note {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     column-gap: 1rem;
   }
   .office-messages__note button {

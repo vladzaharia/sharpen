@@ -58,6 +58,17 @@ const ROLES = [
   { id: "100000000000000502", name: "Captains" },
   { id: "100000000000000503", name: "Sharpeners" },
 ];
+const OWLS = { id: "100000000000000504", name: "Ice Owls" };
+const PLACES = [
+  {
+    teamId: "ice-owls",
+    name: "Ice Owls",
+    channelId: CHANNELS[0].id,
+    roleIds: [OWLS.id],
+    rings: true,
+    first: { days: 7, at: "9:00 AM" },
+  },
+];
 const MODULES = [
   { id: "team", name: "Teams" },
   { id: "sharpening", name: "Sharpening" },
@@ -148,6 +159,7 @@ try {
                 ? { progress: { done: 1, total: 2 } }
                 : {}),
             })),
+      places: kept.on.team ? PLACES : [],
       init: [...kept.init].map(([step, state]) => ({
         step,
         at: 1,
@@ -338,7 +350,18 @@ try {
             ...view(),
             csrf: "fixture-csrf",
             ...(url.searchParams.has("lists")
-              ? { channels: kept.channels, roles: kept.roles }
+              ? {
+                  channels: kept.channels,
+                  roles: kept.roles.length ? [...kept.roles, OWLS] : [],
+                  reach: {
+                    [CHANNELS[0].id]: {
+                      everyone: false,
+                      roleIds: [ROLES[2].id],
+                    },
+                  },
+                  silent: [OWLS.id],
+                  allow: "https://discord.com/oauth2/authorize?client_id=1",
+                }
               : {}),
           },
         });
@@ -724,6 +747,16 @@ try {
         await checks.textContent(),
         /\b(?:core|team|sharpening|removed)\.|\d{17,20}/,
       );
+      for (const line of [
+        "@Sharpeners can read #team-games too",
+        "@Ice Owls can’t be rung yet",
+        "#team-games, @Ice Owls, a week before, at 9:00 AM",
+      ])
+        await page.getByText(line, { exact: true }).waitFor();
+      if (!lone)
+        assert.ok(
+          await checks.getByRole("link", { name: "Allow in Discord" }).count(),
+        );
       await shot("7-initialised");
       if (lone) {
         // A legacy check stored both values in slots. Its second, role

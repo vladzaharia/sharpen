@@ -56,9 +56,6 @@
   .hone-review .hr-lesson-actions > .button {
     flex: 1 1 auto;
   }
-  .hone-review .hr-transfer:empty {
-    display: none;
-  }
   .hone-review :is(.hr-identity, .hr-spread, .hr-heading) {
     display: flex;
     align-items: center;
@@ -114,18 +111,6 @@
   .hone-review .hr-link {
     justify-self: start;
     padding-inline-start: 0;
-  }
-  .hone-review .hr-unit {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
-    align-items: start;
-    gap: var(--space-sm);
-  }
-  .hone-review .hr-unit > div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    text-align: center;
-    gap: var(--space-xs);
   }
   .hone-review .game-figures {
     display: flex;

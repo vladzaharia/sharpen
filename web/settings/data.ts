@@ -7,6 +7,7 @@ export type PageData = SettingsData;
 /** What the controls need from the read: Discord's channels and roles, and the message defaults. */
 export const envOf = (data: PageData): FieldEnv => ({
   channels: data.channels,
+  forums: data.forums,
   roles: ("roles" in data ? data.roles : undefined) ?? ([] as Choice[]),
   messages: "messageDefaults" in data ? data.messageDefaults : null,
 });

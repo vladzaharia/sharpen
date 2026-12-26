@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
+  ArrowLeft,
   CalendarClock,
   Check,
   ClipboardList,
@@ -40,7 +41,7 @@ import { WorkStyles } from "../../sharpening";
 import { PageBack } from "../../shell/back";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
-import { Button, SearchField, toast } from "../../ui";
+import { Button, IconButton, SearchField, toast } from "../../ui";
 import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
 import { SessionActions } from "../office/sessions/page-actions";
 import { FailedRead, LoadingRows, NameComing, NotHere } from "../office/states";
@@ -202,6 +203,7 @@ const headOf =
                 .filter(Boolean)
                 .join(", ")
         }
+        way={quiet ? <Way event={event} /> : undefined}
         action={
           quiet ? (
             <Menu event={event} scan={!!open} />
@@ -211,8 +213,6 @@ const headOf =
         }
       >
         <Booked event={event} now={now} quiet={quiet} scan={!!open} />
-        {quiet && <SessionActions id={event.id} />}
-        {quiet && <Way event={event} />}
         {!quiet && open && (
           <div className="grind-session-page__bench">{open}</div>
         )}
@@ -228,7 +228,13 @@ const PARTS: SessionParts = {
 };
 const QUIET: SessionParts = {
   Head: headOf(true),
-  Roster: (props) => <Roster {...props} quiet />,
+  // Front Office changes or cancels a session after its list, cancelling last.
+  Roster: (props) => (
+    <>
+      <Roster {...props} quiet />
+      <SessionActions id={props.event.id} />
+    </>
+  ),
   Side: (props) => <Side {...props} quiet />,
   Player: (props) => <SessionPair {...props} quiet />,
 };
@@ -358,23 +364,26 @@ function Menu({ event, scan }: { event: EventRoster; scan: boolean }) {
   );
 }
 
-/** The shell's arrow leads back to the list, with this session beside it. */
+/** Back to the list, with this session beside it. */
 function Way({ event }: { event: EventRoster }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
+  const back = () =>
+    void navigate({
+      to: "/sessions",
+      search: scopedSearch(search, guild, {
+        session: event.id,
+        range: search.range,
+      }),
+    });
   return (
-    <PageBack
-      onBack={() =>
-        void navigate({
-          to: "/sessions",
-          search: scopedSearch(search, guild, {
-            session: event.id,
-            range: search.range,
-          }),
-        })
-      }
-    />
+    <>
+      <PageBack onBack={back} />
+      <IconButton label="All sessions" onClick={back}>
+        <ArrowLeft size={20} aria-hidden />
+      </IconButton>
+    </>
   );
 }
 

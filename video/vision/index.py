@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from fractions import Fraction
 
@@ -34,6 +34,7 @@ def _index(
     observe: Observer | None,
     *,
     screen: Capture | None = None,
+    check: Callable[[], None] | None = None,
 ) -> tuple[int, bytes]:
     window: list[Sample] = []
     begin = src.offset_ms * 1000
@@ -50,6 +51,8 @@ def _index(
     hook = {"screen": screen} if screen is not None else {}
     with closing(scan(src, detector, colors, observe, **hook)) as samples:
         for sample in samples:
+            if check is not None:
+                check()
             if count == 0:
                 first = sample.ms
                 duration -= first - src.offset_ms
@@ -148,6 +151,7 @@ def collect(
     *,
     provider_start: int | None = None,
     screen: Frames | None = None,
+    check: Callable[[], None] | None = None,
 ) -> tuple[Record, list[Proposal]]:
     if sum(s.duration_ms for s in sources) > MAX_FEED_MS:
         raise VisionError("input_limit")
@@ -193,7 +197,9 @@ def collect(
         if screen is not None and src.window is not None and src.angle in ("rink", "goalie"):
             provider = screen.provider_start if provider_start is None else provider_start
             hook["screen"] = Capture(screen, src, master_priority(src, provider))
-        scanned, marks = _index(src, detector, colors, candidates, ranges, observer, **hook)
+        scanned, marks = _index(
+            src, detector, colors, candidates, ranges, observer, check=check, **hook
+        )
         if not scanned:
             continue
         if len(sources) > 1:

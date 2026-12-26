@@ -75,7 +75,9 @@
     content: "";
     position: absolute;
     z-index: 1;
-    inset: var(--top) auto calc(var(--rise) * var(--i) / var(--n)) -3px;
+    /* From under the line that says how many. */
+    inset: calc(var(--top) + var(--rise) * 0.32 + 38px) auto
+      calc(var(--rise) * var(--i) / var(--n)) -3px;
     inline-size: 6px;
     background: var(--dim);
   }
@@ -143,18 +145,18 @@
     background: var(--solid-ink);
     color: var(--solid);
   }
+  /* Many share the boards: smaller names, and in a crowd only the one below. */
   .rally-suspensions__seats[data-many] .rally-suspensions__seat > b {
-    display: none;
+    max-inline-size: calc(100% - 3px);
+    overflow: hidden;
+    font-size: 1rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .rally-suspensions__seats[data-many]
-    .rally-suspensions__seat[aria-pressed="true"]::after {
-    content: "";
-    position: absolute;
-    z-index: 3;
-    inset: auto 3px calc(var(--rise) * var(--i) / var(--n) + 4px);
-    block-size: 8px;
-    background: var(--solid-ink);
-    transform: skewY(var(--cut));
+  .rally-suspensions__seats[data-many="crowd"]
+    .rally-suspensions__seat[aria-pressed="false"]
+    > b {
+    display: none;
   }
   .rally-suspensions__boards {
     position: relative;
@@ -275,10 +277,9 @@
     text-underline-offset: 3px;
     cursor: pointer;
   }
-  .rally-suspensions__fault {
-    --ink: var(--solid-ink);
-    color: var(--solid-ink);
-    padding-block: 16px 8px;
+  /* An empty box has one thing to press, no wider than its words need. */
+  .rally-suspensions__boards--none > .rally-suspensions__main {
+    max-inline-size: 420px;
   }
   .rally-suspensions__zero {
     display: flex;

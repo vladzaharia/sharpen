@@ -14,28 +14,6 @@
     gap: var(--space-sm);
     align-items: center;
   }
-  .hone-views {
-    display: flex;
-    padding: 0;
-    margin: 0;
-    border: 0;
-    min-inline-size: 0;
-    gap: var(--control-gap);
-    flex-wrap: wrap;
-  }
-  .hone-views .button {
-    flex: 1 1 auto;
-  }
-  .hone-column > .hone-focus > :is(h2, p) {
-    margin: 0;
-  }
-  .hone-column {
-    display: grid;
-    min-inline-size: 0;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    align-items: start;
-  }
   .hone-skate-film {
     display: grid;
     gap: var(--space-sm);
@@ -58,22 +36,6 @@
   .hone-hub:focus {
     outline: none;
   }
-  .hone-stack {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-xs);
-  }
-  .hone-stack > h2 {
-    display: flex;
-    align-items: center;
-    min-block-size: var(--control-height);
-  }
-  .hone-stack :is(h2, h3, p) {
-    margin: 0;
-  }
-  .hone-stack p {
-    line-height: 1.4;
-  }
   .hone-meta {
     color: var(--muted);
     font-size: var(--text-sm);
@@ -83,31 +45,6 @@
     color: var(--ink);
     font-size: var(--text-lg);
     font-variant-numeric: tabular-nums;
-  }
-  .hone-feature {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-sm);
-    align-items: center;
-  }
-  .hone-feature :is(h2, p) {
-    margin: 0;
-  }
-  .hone-feature p {
-    line-height: 1.38;
-    font-weight: 400;
-  }
-  .hone-feature h2 {
-    font-size: var(--text-xl);
-    line-height: 1.1;
-  }
-  .hone-duration {
-    padding-block-start: var(--space-xs);
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
-  }
-  .hone-duration strong {
-    color: var(--accent);
   }
   .hone-focus {
     display: grid;
@@ -120,15 +57,6 @@
     border-radius: var(--radius);
     align-self: center;
     justify-self: center;
-  }
-  .hone-feature-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--control-gap);
-  }
-  .hone-feature-actions .button {
-    flex: 1 1 8rem;
-    padding-inline: var(--space-sm);
   }
   .hone-picks .list-row {
     padding-block: var(--space-sm);
@@ -160,45 +88,6 @@
     .hone-picks .list-row__text {
       grid-column: 1 / 3;
     }
-  }
-  @container hone-hub (inline-size < 17rem) {
-    .hone-feature > .hone-rink-map {
-      max-inline-size: min(55%, 10rem);
-    }
-  }
-  @container hone-hub (17rem <= inline-size < 37rem) {
-    .hone-feature {
-      grid-template-columns: minmax(0, 1fr) min(38cqi, 10rem);
-      gap: var(--space-sm) var(--space);
-    }
-    .hone-feature > .hone-focus,
-    .hone-feature > .hone-feature-actions {
-      grid-column: 1 / -1;
-    }
-  }
-  @container hone-hub (inline-size >= 37rem) {
-    .hone-feature {
-      grid-template-columns: min(38%, 21rem) minmax(0, 1fr);
-      gap: var(--space-sm) calc(1.5 * var(--space));
-    }
-    .hone-feature > .hone-rink-map {
-      grid-column: 1;
-      grid-row: 1 / 4;
-    }
-    .hone-lead,
-    .hone-feature > .hone-focus,
-    .hone-feature > .hone-feature-actions {
-      grid-column: 2;
-    }
-    .hone-lead {
-      align-self: end;
-    }
-    .hone-feature > .hone-feature-actions {
-      align-self: start;
-    }
-  }
-  .hone-column {
-    container: hone-hub / inline-size;
   }
   .gd-home:has(.hone-root),
   .hone-root {

@@ -154,7 +154,7 @@ export default function Season({ team, guild }: ViewProps) {
         <NextPane
           read={{
             data: coming.data,
-            error: failure(coming, "Couldn’t load games."),
+            error: failure(coming, "Couldn’t load upcoming games."),
             retry: () => void coming.refetch(),
           }}
           hold

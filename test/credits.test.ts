@@ -369,6 +369,20 @@ it("serializes competing holds, remembers duplicates across eviction and isolate
   });
 });
 
+it.each([
+  [100, 384, 3],
+  [1, 384, 1],
+  [383, 384, 14],
+])("charges %i of %i plays as %i of 15 credits, once", (done, of, used) =>
+  run((sql) => {
+    const reference = filmReference("part");
+    expect(reserveCredits(sql, order(reference), now)).toBe(true);
+    for (let i = 0; i < 2; i++)
+      settleCredits(sql, team.teamId, reference, true, now, { done, of });
+    expect(creditBalance(sql, me, now)).toMatchObject({ reserved: 0, used });
+  }),
+);
+
 it("charges the original Pacific month and restores grant balances after out-of-order failures", () =>
   run((sql) => {
     expect([creditMonth(now), creditMonth(now + 1)]).toEqual([

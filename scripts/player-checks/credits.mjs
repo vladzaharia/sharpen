@@ -75,7 +75,7 @@ async function keyboardReturns(page, origin) {
     venue: "Lakeside Arena",
     surface: "Rink 1",
     startsAt,
-    endsAt: startsAt + 3600,
+    endsAt: startsAt + 3000,
     going: false,
     requestable: true,
   };
@@ -120,7 +120,7 @@ async function keyboardReturns(page, origin) {
               credits: 6,
               payer: "player",
               clips: 12,
-              minutes: 60,
+              minutes: 50,
               duplicate: false,
             }
           : { teamId: "t1", events: [session], csrf: "csrf", guildId: "1" },

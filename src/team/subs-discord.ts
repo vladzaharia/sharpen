@@ -39,6 +39,7 @@ import { gameWho, mayWrite } from "./games";
 import { personOf } from "./positions";
 import { quietTimes } from "./posts";
 import { dmBlocked } from "./profile";
+import { refusedPresses } from "./refused-presses";
 import { levelSends, reminderLevel } from "./reminders";
 import { usesPositions } from "./smartmatch/method";
 import {
@@ -638,7 +639,8 @@ const reply =
             queueAskEdits(sql, askId, seat.personId);
             return privateReply(REQUEST_OUT_OF_DATE, dmRows());
           }
-        } else replyAsk(sql, askId, seat.personId, answer, nowSeconds(), quiet);
+        } else if (!(answer === "accept" && refusedPresses.has(i)))
+          replyAsk(sql, askId, seat.personId, answer, nowSeconds(), quiet);
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
       }

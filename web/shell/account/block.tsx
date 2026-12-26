@@ -489,7 +489,7 @@ export function BlockedPeople({ guild }: { guild: string }) {
           ))}
         </RowList>
       ) : (
-        <Empty>Nobody blocked</Empty>
+        <Empty poster>Nobody blocked</Empty>
       )}
       {!!data.players.length && (
         <section>

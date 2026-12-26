@@ -14,11 +14,17 @@ const player = {
 };
 
 test("a suspension and a missing contact are both said", () => {
-  expect(marksOf({ suspended: true, hasContact: false })).toEqual([
+  expect(marksOf({ ...player, suspended: true, hasContact: false })).toEqual([
     "suspended",
     "contact",
   ]);
-  expect(marksOf({ suspended: false, hasContact: true })).toEqual([]);
+  expect(
+    marksOf({
+      ...player,
+      known: { discord: null, league: null, missing: "discord" },
+    }),
+  ).toEqual(["discord"]);
+  expect(marksOf(player)).toEqual([]);
 });
 
 test("the counts leave out who has no position and what has nobody", () => {

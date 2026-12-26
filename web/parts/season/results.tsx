@@ -165,7 +165,14 @@ function ResultRow({ game, teams }: { game: PlayerGameRow; teams: boolean }) {
             {dateShort(game.startsAt, game.timeZone)}
             {teams && !isPractice(game) && `, ${game.teamName}`}
           </span>
-          {!off && !game.mark && line && <span>{line}</span>}
+          {!off && game.mark && (
+            <span>
+              You <NoShowBadge />
+            </span>
+          )}
+          {!off && !game.mark && line && (
+            <span>You: {line[0]?.toLowerCase() + line.slice(1)}</span>
+          )}
         </>
       }
       fact={
@@ -177,7 +184,6 @@ function ResultRow({ game, teams }: { game: PlayerGameRow; teams: boolean }) {
           <>
             {digits ? finalScore(game) : <small>{text}</small>}
             {game.result?.unofficial && <small>{UNOFFICIAL}</small>}
-            {game.mark && <NoShowBadge />}
           </>
         )
       }

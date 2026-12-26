@@ -14,6 +14,7 @@ import {
 } from "vitest";
 import {
   MODULE_TICK_INTERVAL_MS,
+  moduleWake,
   postNonce,
   runModuleStep,
 } from "../src/core/delivery";
@@ -288,6 +289,71 @@ describe("module tick and wake", () => {
     expect(alarms).toBeLessThan(70);
     expect(runs).toBeGreaterThan(1);
   });
+
+  const wakesWhileLogosWait = (due: number[], backedOff = true, ran?: number) =>
+    runInDurableObject(workshop(), (_, { storage }) => {
+      if (ran) storage.kv.put("module-ran:probe:tick", ran);
+      if (backedOff)
+        storage.kv.put("module-backoff:probe:tick:logos", {
+          until: Date.now() + 3_600_000,
+          n: 7,
+        });
+      return moduleWake(storage, { id: "probe", wake: () => due } as never);
+    });
+
+  it("a reminder due in ten minutes keeps its time while another step is backed off", async () => {
+    const due = Date.now() + 600_000;
+    expect(Math.min(...(await wakesWhileLogosWait([due])))).toBe(due);
+  });
+
+  it("a failed step's overdue work asks for one wake, at the end of its backoff", async () => {
+    const wakes = await wakesWhileLogosWait(
+      [Date.now() - 1000],
+      true,
+      Date.now(),
+    );
+    expect(new Set(wakes)).toEqual(new Set([Date.now() + 3_600_000]));
+  });
+
+  it("a reminder that came due since the last tick waits out its minute, not the backoff", async () => {
+    const ran = Date.now() - 40_000;
+    const wakes = await wakesWhileLogosWait([ran + 30_000], true, ran);
+    expect(Math.min(...wakes)).toBe(ran + MODULE_TICK_INTERVAL_MS);
+  });
+
+  it("without a backoff, a time ahead is kept and overdue work is due now", async () => {
+    const ahead = Date.now() + 1000;
+    expect(await wakesWhileLogosWait([ahead, 1], false)).toEqual([
+      ahead,
+      Date.now(),
+    ]);
+  });
+
+  it.each(["tick", "tick:logos"])(
+    "a wake asked for in one second comes at most once a minute while %s is backed off",
+    async (step) => {
+      discord();
+      await runInDurableObject(workshop(), (_, { storage }) =>
+        storage.kv.put(`module-backoff:team:${step}`, {
+          until: Date.now() + 3_600_000,
+          n: 7,
+        }),
+      );
+      control.wake.mockImplementation(() => [Date.now() + 1000]);
+      await run();
+      const end = Date.now() + 10 * MODULE_TICK_INTERVAL_MS;
+      let alarms = 0;
+      let at = await alarmAt();
+      while (at !== null && at <= end && alarms < 50) {
+        vi.setSystemTime(Math.max(at, Date.now() + 1));
+        await run();
+        alarms++;
+        at = await alarmAt();
+      }
+      expect(alarms).toBeGreaterThan(5);
+      expect(alarms).toBeLessThanOrEqual(10);
+    },
+  );
 
   it("a throwing tick survives a restart still backed off", async () => {
     expectLogs("module_tick_failed");

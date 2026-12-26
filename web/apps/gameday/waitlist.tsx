@@ -6,9 +6,11 @@ import {
   IconButton,
   ListRow,
   Plate,
+  Poster,
   RowList,
 } from "../../../packages/ui/src";
 import {
+  POSITION_NAMES,
   WAITLIST_EMPTY,
   WAITLIST_LATEST_IN,
   WAITLIST_MOVE_IN,
@@ -19,7 +21,7 @@ import type { WaitlistRead } from "../../../src/team/gameday-bench";
 import { get } from "../../client";
 import { LIVE_POLL_MS } from "../../poll";
 import { clock, dayLabel } from "../../team/format";
-import { Button, ConfirmDialog, Empty, Failure } from "../../ui";
+import { Button, ConfirmDialog, Failure } from "../../ui";
 import { readFailure, retryRead, waitlistKey } from "./data";
 import type { Game, WaitlistPayload } from "./ops";
 import { isWaitlistPayload } from "./ops";
@@ -100,7 +102,7 @@ export function WaitlistPanel({
   if (!read)
     return list.error ? (
       <Failure
-        error={readFailure(list.error, online, "Couldn’t load the waitlist.")}
+        error={readFailure(list.error, online, "Couldn’t load the waitlist")}
         retry={() => void list.refetch()}
       />
     ) : (
@@ -139,7 +141,13 @@ export function WaitlistPanel({
       .flatMap((g) => g.rows)
       .find((r) => r.personId === anyway.personId);
   const detail = (row: Row) =>
-    [row.position === "S" ? null : row.position, stamp(row.personId)]
+    [
+      row.position === "S"
+        ? null
+        : ((POSITION_NAMES as Record<string, string>)[row.position] ??
+          row.position),
+      stamp(row.personId),
+    ]
       .filter(Boolean)
       .join(" · ");
 
@@ -159,22 +167,27 @@ export function WaitlistPanel({
     .slice(0, 3);
 
   const { skaters, goalies } = read.bench;
+  const seats = { skaters, goalies };
+  const taken = ({ in: there, max }: (typeof seats)["skaters"]) =>
+    max === null ? `${there}` : `${there} of ${max}`;
   if (waiting.length === 0 && latest.length === 0) {
     return (
-      <Empty>
-        {WAITLIST_EMPTY}
-        {" · "}
-        {skaters.max === null
-          ? `Skaters ${skaters.in}`
-          : `Skaters ${skaters.in} of ${skaters.max}`}
-        {goalies.max === null
-          ? `, goalies ${goalies.in}`
-          : `, goalies ${goalies.in} of ${goalies.max}`}
-      </Empty>
+      <div className="gd-waitlist">
+        <Poster lines={[WAITLIST_EMPTY]} />
+        <RowList label="Places" cells={{ fact: true }}>
+          {SEATS.map(({ key, title, seat }) => (
+            <ListRow
+              key={key}
+              item={key}
+              name={title}
+              fact={taken(seats[seat])}
+            />
+          ))}
+        </RowList>
+      </div>
     );
   }
 
-  const seats = { skaters, goalies };
   return (
     <div className="gd-waitlist">
       {latest.length > 0 && (
@@ -206,12 +219,11 @@ export function WaitlistPanel({
         </Group>
       )}
       {waiting.map((seat) => {
-        const { in: there, max } = seats[seat.seat];
         return (
           <Group
             key={seat.key}
             name={seat.title}
-            fact={max === null ? `${there}` : `${there} of ${max}`}
+            fact={taken(seats[seat.seat])}
             heading="h3"
           >
             <RowList label={seat.title} cells={{ lead: true, action: true }}>

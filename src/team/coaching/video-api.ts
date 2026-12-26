@@ -62,6 +62,8 @@ export type Coverage = {
   sampledFrames: number;
   mode: "full" | "clips";
   intervals: { start: number; end: number }[];
+  /** Clips chosen for review, only when time ended before the last of them. */
+  offered?: number;
   /** A timed sample is never a continuous census, even with a full recording. */
   screening?: {
     windows: number;
@@ -114,6 +116,8 @@ export type AnalysisResult = {
   coverage: Coverage;
   clips: ReviewedClip[];
   reviewed: number;
+  /** Clips chosen for review, only when time ended before the last of them. */
+  offered?: number;
   /** Independent checks, omitted when every primary review was checked. */
   crossChecks?: number;
   /** Part of openaiMicros used for the blind detailed checks (protocol 3). */
@@ -141,6 +145,8 @@ export type VideoJob = {
   gameId: string | null;
   title: string;
   state: RunStatus;
+  waiting?: true;
+  partial?: true;
   level: BudgetLevel;
   startsAt: number;
   created: number;
@@ -172,6 +178,8 @@ export type VideoCheck = VideoMeters & {
   duplicate: boolean;
   upgrade: boolean;
   clips: number;
+  /** The film may not finish. */
+  tight?: true;
 };
 export type VideoReview = {
   teamId: string;
@@ -231,6 +239,8 @@ export type GoalieOptions = {
     offset: number;
     seconds: number;
     state: RunStatus;
+    waiting?: true;
+    partial?: true;
     reviewed: boolean;
   }[];
 };

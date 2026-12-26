@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -291,6 +292,17 @@ class ReplayEncoder(unittest.TestCase):
         self.assertEqual(
             decode(self.out / "0.mp4") + decode(self.out / "1.mp4"), list(range(401))
         )
+
+    def test_only_the_jobs_deadline_ends_a_recording_made_beside_the_search(self) -> None:
+        movie = synthetic(self.root / "beside.mp4", 41)
+        with patch.object(replay, "_encode", wraps=replay._encode) as encode:
+            build_replay([feed(movie)], job(10), [], self.out, deadline=time.monotonic() + 9000)
+        # Twice the film's length plus a minute would be 81 seconds.
+        self.assertGreater(encode.call_args.args[-1], 1000)
+        with self.assertRaisesRegex(JobError, "time_limit"):
+            build_replay(
+                [feed(movie)], job(10), [], self.root / "late", deadline=time.monotonic() - 1
+            )
 
     def test_scrimmage_prefers_pano_over_overlap_and_never_opens_goalie(self) -> None:
         upload = synthetic(self.root / "upload.mp4", 16, first=100)

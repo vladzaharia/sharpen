@@ -185,16 +185,15 @@
     border-radius: 5px;
     background: var(--ice);
     font: 800 var(--t-body, 1rem) / 1.1 var(--heading);
-    font-stretch: 86%;
+    font-stretch: 78%;
     letter-spacing: 0;
   }
   .ui-iced__words {
-    /* A name is never cut. A long one breaks at its hyphen or its space. */
+    /* The surname on one line, every one in one size. A long one ends in dots. */
     min-inline-size: 0;
-    text-align: center;
-  }
-  .ui-iced__words[data-long] {
-    font-stretch: 68%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .ui-iced__who svg {
     flex: none;
@@ -342,9 +341,6 @@
   @container iced (20rem <= inline-size < 40rem) {
     .ui-iced__spot:not(button) .ui-iced__who i {
       display: none;
-    }
-    .ui-iced__words[data-long] {
-      font-size: 0.85em;
     }
   }
   @container iced (inline-size < 20rem) {

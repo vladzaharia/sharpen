@@ -118,15 +118,20 @@ async function send<T>(
   let body: BodyInit | undefined;
   if (files) {
     const form = new FormData();
+    const attachments = files.map((file, id) => ({
+      id,
+      filename: file.name,
+      description: file.description,
+    }));
+    // A forum post carries its files in its first message, beside the post's name.
+    const { message } = payload as { message?: object };
     form.set(
       "payload_json",
       JSON.stringify({
         ...(payload as object),
-        attachments: files.map((file, id) => ({
-          id,
-          filename: file.name,
-          description: file.description,
-        })),
+        ...(message
+          ? { message: { ...message, attachments } }
+          : { attachments }),
       }),
     );
     files.forEach((file, id) => {
@@ -210,6 +215,8 @@ export async function verifyDiscordRequest(
   body: string,
   publicKey: string,
   now = Date.now(),
+  /** How old a signature may be; one from the future has five minutes either way. */
+  maxAgeMs = 5 * 60 * 1000,
 ): Promise<boolean> {
   const signature = request.headers.get("X-Signature-Ed25519");
   const timestamp = request.headers.get("X-Signature-Timestamp");
@@ -221,7 +228,8 @@ export async function verifyDiscordRequest(
     !/^[a-f\d]{64}$/i.test(publicKey)
   )
     return false;
-  if (Math.abs(now - Number(timestamp) * 1000) > 5 * 60 * 1000) return false;
+  const age = now - Number(timestamp) * 1000;
+  if (age > maxAgeMs || age < -5 * 60 * 1000) return false;
   try {
     const bytes = (hex: string) =>
       Uint8Array.from(hex.match(/../g) ?? [], (byte) =>

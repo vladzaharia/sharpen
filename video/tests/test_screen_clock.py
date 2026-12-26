@@ -173,7 +173,12 @@ class ScreenClockTests(TestCase):
         }
 
         def scan(
-            inputs: list[Record], root: Path, options: Record, *, screening: Screening
+            inputs: list[Record],
+            root: Path,
+            options: Record,
+            *,
+            screening: Screening,
+            **_: object,
         ) -> Record:
             with (
                 patch.object(screening.frames, "times", return_value=times),

@@ -8,6 +8,7 @@ import { Task } from "../../shell/side";
 import { plural, stamp } from "../../team/format";
 import { Button, ConfirmDialog } from "../../ui";
 import { ApprovedControl } from "./approval";
+import { paintOf } from "./bench";
 import type { DockLine } from "./dock";
 import { FindPlayer } from "./find-player";
 import type { ScreenProps } from "./frame";
@@ -237,6 +238,7 @@ export function useAttendance(props: ScreenProps) {
       {more && (
         <Task
           title={more.person.name}
+          paint={paintOf(props)}
           onClose={() => setEditing(null)}
           back={
             from && {

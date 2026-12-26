@@ -48,6 +48,7 @@ import type { playerPaths } from "../routes";
 import { AccountTheme } from "../shell/account/context";
 import { ThemeButton } from "../shell/account/theme-button";
 import { ServerChoice, ServerLabel } from "../shell/apps";
+import { useLayer } from "../shell/layers";
 import { announceHoliday, type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
 import { Button, Empty, Failure, Pending, Sheet } from "../ui";
@@ -71,7 +72,7 @@ import { FirstFrame } from "./first-frame";
 import { IconUnlock } from "./icon-unlock";
 import { OpenInApp, SharePage } from "./page-actions";
 
-const TourPicker = lazy(() => import("../tour/picker"));
+const Guides = lazy(() => import("../tour/picker"));
 
 export type GameBack = {
   label?: string;
@@ -108,7 +109,7 @@ export type HeaderTeam = {
 type Interface = AppId | "launcher";
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    appChooser?: "apps" | "server" | "tours";
+    appChooser?: "apps" | "server";
     honeVisit?: string;
     headerMenu?: { label: string; owner: string };
   }
@@ -173,7 +174,6 @@ function AppChooser({
   serverOpen,
   chooseServer,
   chooseTours,
-  toursOpen,
   dismiss,
 }: {
   at?: string;
@@ -183,15 +183,12 @@ function AppChooser({
   serverOpen: boolean;
   chooseServer: () => void;
   chooseTours: () => void;
-  toursOpen: boolean;
   dismiss: () => void;
 }) {
   const { guild: scoped, server } = useWorkspace();
   const guild = at ?? scoped;
   const [selected, setSelected] = useState(guild);
   const tours = useTours();
-  const router = useRouter();
-  const tourTrigger = useRef<HTMLButtonElement>(null);
   const { clubs, list, error, pendingCount } = useAppDirectory(selected);
   const { setDifferentClub } = theme;
   useLayoutEffect(() => {
@@ -210,12 +207,8 @@ function AppChooser({
     club?.rows.some((entry) => entry.app.id === app);
   useEffect(() => {
     // If the open server list is revoked, retire its history entry as well.
-    if (
-      ((serverOpen && !canSwitch) || (toursOpen && !canTour)) &&
-      (error || list)
-    )
-      dismiss();
-  }, [serverOpen, canSwitch, toursOpen, canTour, error, list, dismiss]);
+    if (serverOpen && !canSwitch && (error || list)) dismiss();
+  }, [serverOpen, canSwitch, error, list, dismiss]);
   return (
     <ChoiceDialog
       title={SWITCH_APPS}
@@ -277,11 +270,9 @@ function AppChooser({
           tours={
             canTour && (
               <Button
-                ref={tourTrigger}
                 className="tour-entry"
                 variant="quiet"
                 aria-haspopup="dialog"
-                aria-expanded={toursOpen}
                 onClick={chooseTours}
               >
                 <Compass size={17} aria-hidden /> {TOUR_COPY.button}
@@ -296,20 +287,6 @@ function AppChooser({
         {club && <ClubProfileLink club={club} dismiss={dismiss} />}
         {!embedded && selected === guild && club && <OpenInApp />}
       </div>
-      {toursOpen && app && canTour && tours && (
-        <Suspense fallback={null}>
-          <TourPicker
-            app={app}
-            anchor={tourTrigger}
-            items={tours.items}
-            close={dismiss}
-            start={(tour) => {
-              tours.start(tour);
-              router.history.go(-2);
-            }}
-          />
-        </Suspense>
-      )}
     </ChoiceDialog>
   );
 }
@@ -329,6 +306,21 @@ export function useAppChooser(
   const layer = useLocation({
     select: (location) => location.state.appChooser,
   });
+  const headerMenu = useLocation({
+    select: (location) => !!location.state.headerMenu,
+  });
+  const guides = useLayer("guides");
+  // The sheet opens once what it was chosen in is gone, so it stands on the page itself.
+  const wanted = useRef(false);
+  useEffect(() => {
+    if (!wanted.current || layer || headerMenu) return;
+    wanted.current = false;
+    guides.show();
+  });
+  const openGuides = () => {
+    wanted.current = true;
+    router.history.back();
+  };
   // Done dismisses both the picker and chooser. When both native dialogs
   // close together the browser can lose the return target of the inner one.
   const button = useRef<HTMLElement>(null);
@@ -343,7 +335,7 @@ export function useAppChooser(
     hadChooser.current = !!layer;
   }, [layer]);
   // Leave the task URL and its filters untouched. Back dismisses one chooser at a time.
-  const show = (next: "apps" | "server" | "tours") =>
+  const show = (next: "apps" | "server") =>
     void router.navigate({
       to: ".",
       search: true,
@@ -358,6 +350,14 @@ export function useAppChooser(
   return {
     button,
     open: !!layer,
+    openGuides,
+    /** The sheet itself, for a frame to stand where its tasks stand. */
+    guides:
+      guides.open && app ? (
+        <Suspense fallback={null}>
+          <Guides app={app} close={guides.close} />
+        </Suspense>
+      ) : null,
     show: () => show("apps"),
     dialog: layer && (
       <AppChooser
@@ -368,8 +368,7 @@ export function useAppChooser(
         anchor={button}
         serverOpen={layer === "server"}
         chooseServer={() => show("server")}
-        chooseTours={() => show("tours")}
-        toursOpen={layer === "tours"}
+        chooseTours={openGuides}
         dismiss={dismiss}
       />
     ),
@@ -470,45 +469,27 @@ export function AppSignOut({ row = false }: { row?: boolean }) {
 export function GeneralTools({
   app,
   theme,
+  openGuides,
 }: {
   app: AppId;
   theme: ProductTheme;
+  openGuides?: () => void;
 }) {
   const tours = useTours();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [open, show] = useState(false);
   const updater = nativeUpdateHref(app, window.location, navigator.userAgent);
   return (
     <>
       <ThemeButton theme={theme} settings />
-      {!!tours?.items.length && (
-        <>
-          <Button
-            ref={trigger}
-            title={TOUR_COPY.button}
-            aria-label={TOUR_COPY.button}
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            onClick={() => show(true)}
-          >
-            <Compass size={18} aria-hidden />
-            <span>{TOUR_COPY.button}</span>
-          </Button>
-          {open && (
-            <Suspense fallback={null}>
-              <TourPicker
-                app={app}
-                items={tours.items}
-                anchor={trigger}
-                close={() => show(false)}
-                start={(tour) => {
-                  show(false);
-                  tours.start(tour);
-                }}
-              />
-            </Suspense>
-          )}
-        </>
+      {!!tours?.items.length && openGuides && (
+        <Button
+          title={TOUR_COPY.button}
+          aria-label={TOUR_COPY.button}
+          aria-haspopup="dialog"
+          onClick={openGuides}
+        >
+          <Compass size={18} aria-hidden />
+          <span>{TOUR_COPY.button}</span>
+        </Button>
       )}
       {updater && (
         <a

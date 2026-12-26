@@ -30,8 +30,8 @@ export function Screen({
       wide
       sign={sign}
       fact={fact}
-      action={
-        back ? (
+      way={
+        back && (
           <IconButton
             className="platform-back"
             label={back.label}
@@ -39,10 +39,9 @@ export function Screen({
           >
             <ArrowLeft size={20} aria-hidden />
           </IconButton>
-        ) : (
-          action
         )
       }
+      action={action}
     >
       <div className="office-platform platform-page">{children}</div>
     </Place>

@@ -19,6 +19,7 @@ import {
 import { move } from "./motion.js";
 import { Plate } from "./plate.js";
 import { Cloth, Sweater } from "./sweater.js";
+import { sweaterNameAmong } from "./sweater-name.js";
 
 export type IcedPlace = {
   position: RinkPosition;
@@ -129,12 +130,15 @@ function Spot({
   order,
   old,
   cloth,
+  among,
 }: {
   place: IcedPlace;
   colors?: SweaterColors;
   order: number;
   old: boolean;
   cloth: string;
+  /** Everybody on this ice: two with one surname get their first letter. */
+  among: string[];
 }) {
   const { position, name, number, letter, state, me, note, onSelect } = place;
   const open = name === null;
@@ -151,7 +155,7 @@ function Spot({
     ? (place.openLabel ?? "Open")
     : me && !old
       ? "You"
-      : name.trim() || "Player";
+      : sweaterNameAmong(name, among) || "Player";
   const slot = useBoardSlot({
     id: place.id ?? position,
     name,
@@ -198,10 +202,7 @@ function Spot({
         title={name ?? undefined}
       >
         {state === "late" && <Clock3 aria-hidden />}
-        <span
-          className="ui-iced__words"
-          data-long={`${shown}${tail}`.length > 8 || undefined}
-        >
+        <span className="ui-iced__words">
           {shown}
           {tail}
         </span>
@@ -265,6 +266,7 @@ export function Drawn({
 }: IcedProps & { old?: boolean }) {
   const cloth = `${useId()}cloth`;
   if (!line.length) return null;
+  const among = line.flatMap(({ name }) => name ?? []);
   return (
     <div
       ref={ref}
@@ -305,6 +307,7 @@ export function Drawn({
                   order={order}
                   old={old}
                   cloth={cloth}
+                  among={among}
                 />
               ) : null;
             })}

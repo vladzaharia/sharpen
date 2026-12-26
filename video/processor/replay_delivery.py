@@ -102,11 +102,18 @@ class OwnArchive:
         self.transits: object = None
 
     def prepare(
-        self, inputs: list[Record], job: Record, gate: RecordingGate | None, downloads: int
+        self,
+        inputs: list[Record],
+        job: Record,
+        gate: RecordingGate | None,
+        downloads: int,
+        deadline: float | None = None,
     ) -> None:
         if not job.get("archiveFirst"):
             return
-        index = build_replay(inputs, job, [], self.dest, sources=self.sources)
+        index = build_replay(
+            inputs, job, [], self.dest, sources=self.sources, deadline=deadline
+        )
         if index is None:
             return
         self.index = index

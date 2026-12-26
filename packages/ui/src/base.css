@@ -224,8 +224,7 @@
   }
   /* Rings inside scroll containers are drawn inside so they are never clipped. */
   :where(.select-popup, .table-scroll, .record-list) :focus-visible,
-  :where(main, .app-page)[tabindex="-1"]:focus-visible,
-  .record--link:focus-visible {
+  :where(main, .app-page)[tabindex="-1"]:focus-visible {
     outline-offset: -2px;
   }
   :is(input, select, textarea, button):disabled,
@@ -398,7 +397,6 @@
   .actions,
   .spread,
   .inline-form,
-  .search-row,
   .check-row {
     display: flex;
     align-items: center;
@@ -412,11 +410,8 @@
   .inline-form {
     align-items: end;
   }
-  :is(.inline-form, .search-row) :is(.field, input[type="search"]) {
+  :is(.inline-form) :is(.field, input[type="search"]) {
     flex: 1 1 11rem;
-  }
-  .search-row input {
-    inline-size: 100%;
   }
   .check-row {
     min-block-size: var(--control-height);

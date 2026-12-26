@@ -12,10 +12,6 @@
   .shell-save-bar__changes s {
     color: var(--muted);
   }
-  .shell-save-bar__changes:where(.ui-modal *) {
-    display: grid;
-    gap: 8px;
-  }
   .shell-save-bar {
     position: sticky;
     z-index: 5;

@@ -5,6 +5,9 @@ const video = defineContainer({
   image: { dockerfile: "./video/Dockerfile", buildContext: "." },
   maxInstances: 2,
   instanceType: "standard-3",
+  // A deploy replaces running containers. Leave one alone for longer than the
+  // longest job, or every merge would end the game being reviewed.
+  rollout: { activeGracePeriod: 7 * 3600 },
   ssh: { enabled: false },
   observability: { enabled: false },
 });
@@ -65,6 +68,7 @@ export default defineConfig({
       EquipmentPool: exports.durableObject({ storage: "sqlite" }),
       LeagueFeed: exports.durableObject({ storage: "sqlite" }),
       RinkFeed: exports.durableObject({ storage: "sqlite" }),
+      AskLedger: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
       ASSETS: bindings.assets(),
@@ -102,6 +106,10 @@ export default defineConfig({
       RINK_FEEDS: bindings.durableObject({
         worker: "sharpen",
         exportName: "RinkFeed",
+      }),
+      ASK_LEDGERS: bindings.durableObject({
+        worker: "sharpen",
+        exportName: "AskLedger",
       }),
       DISCORD_APPLICATION_ID: bindings.secret(),
       DISCORD_PUBLIC_KEY: bindings.secret(),

@@ -38,7 +38,9 @@ const count = (values: Values, id: string) => {
 const named = (data: PageData, id: string) => {
   if (!id) return "Not posted";
   if (id === CARDS_TO_TEAMS) return "Each team's channel";
-  const found = data.channels.find((channel) => channel.id === id);
+  const found = [...data.channels, ...(data.forums ?? [])].find(
+    (channel) => channel.id === id,
+  );
   return found ? `#${found.name}` : UNKNOWN_CHANNEL;
 };
 
@@ -204,7 +206,7 @@ function Bookings({ values }: { values: Values }) {
                 <span aria-hidden />
                 {next
                   ? clock(next.startsAt + slot * length * 60, zone).replace(
-                      / [AP]M$/,
+                      /\s?[AP]M$/,
                       "",
                     )
                   : slot

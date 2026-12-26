@@ -28,6 +28,8 @@ export const RINGS = {
   "ice.session": { who: "nobody", sound: "silent", night: "ring" },
   "team.word": { who: "nobody", sound: "silent", night: "wait" },
   "team.question": { who: "nobody", sound: "silent", night: "wait" },
+  "team.wordIn": { who: "players", sound: "ring", night: "wait" },
+  "team.wordAll": { who: "role", sound: "ring", night: "wait" },
   "change.unreached": { who: "players", sound: "ring", night: "ring" },
   "dm.toAnswer": { who: "player", sound: "ring", night: "wait" },
   "dm.offWaitlist": { who: "player", sound: "ring", night: "wait" },
@@ -63,6 +65,7 @@ export const RINGS = {
   "league.alert": { who: "managers", sound: "silent", night: "wait" },
   "setup.welcome": { who: "installer", sound: "ring", night: "ring" },
   "setup.steps": { who: "managers", sound: "silent", night: "wait" },
+  "dm.joined": { who: "player", sound: "ring", night: "wait" },
 } as const satisfies Record<string, Ring>;
 
 export type RingId = keyof typeof RINGS;

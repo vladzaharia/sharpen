@@ -8,7 +8,7 @@
   }
   .office-rings > li {
     display: grid;
-    grid-template-columns: 78px minmax(0, 1fr) 104px;
+    grid-template-columns: 124px minmax(0, 1fr) 104px;
     align-items: center;
     gap: 8px 12px;
     min-block-size: 46px;
@@ -18,10 +18,15 @@
     font-weight: 650;
     white-space: nowrap;
   }
+  .office-rings b img {
+    inline-size: 20px;
+    block-size: 20px;
+  }
   .office-rings__bar {
     position: relative;
-    block-size: 16px;
+    block-size: 6px;
     overflow-x: clip;
+    overflow-y: visible;
     border-radius: 3px;
     background: var(--raised);
   }
@@ -29,7 +34,7 @@
     position: absolute;
     inset: 0 auto 0 0;
     border-radius: 3px;
-    background: var(--muted);
+    background: var(--steel);
     transition: background-color 160ms;
   }
   .office-rings > [data-state] .office-rings__bar > i:first-child {
@@ -37,7 +42,7 @@
   }
   .office-rings__bar > i:last-child {
     position: absolute;
-    inset: -5px 0;
+    inset: -4px 0;
     border-inline-start: 2px solid var(--snow);
     transition: transform 200ms var(--ease);
   }

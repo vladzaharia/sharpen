@@ -20,6 +20,8 @@ import { useTeamModule } from "./team-stub";
 
 const now = Date.UTC(2030, 0, 20, 12) / 1000;
 const HOUR = 3600;
+// The longest game that is ordered by itself.
+const GAME = 40 * 60;
 const runtime: Runtime = {
   HONE_PROCESSING: "on",
   HONE_VIDEO_POLICY: JSON.stringify([
@@ -121,7 +123,7 @@ beforeEach(() =>
     sql.exec(
       `UPDATE games SET home=1,season_ref='s',rink='Sno-King Renton Large Ice',
       opponent='Team u',opponent_team_id='u',starts_at=?,ends_at=?`,
-      now - 27 * HOUR,
+      now - 26 * HOUR - GAME,
       now - 26 * HOUR,
     );
     sql.exec(
@@ -225,7 +227,7 @@ it("orders for each of two teams on one server, one review at a time", () =>
     sql.exec(
       `UPDATE games SET home=1,season_ref='s',rink='Sno-King Renton Large Ice',
       opponent='Team t',opponent_team_id='t',starts_at=?,ends_at=? WHERE id='away-night'`,
-      now - 29 * HOUR,
+      now - 28 * HOUR - GAME,
       now - 28 * HOUR,
     );
     const policy = JSON.parse(runtime.HONE_VIDEO_POLICY as string);
@@ -439,9 +441,43 @@ function started(storage: DurableObjectStorage, at = now, env = runtime) {
   return id;
 }
 
+it("says once that a game is too long, and asks again only when it is shorter", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const length = (minutes: number) =>
+      sql.exec("UPDATE games SET starts_at=ends_at-?", minutes * 60);
+    sheet(sql, "a", "9");
+    expect(autoFilmWake(sql, now)).toHaveLength(1);
+    length(41);
+    expect(order(storage)).toEqual({ reason: "long" });
+    expect(auto(sql)).toMatchObject([{ job: null, reason: "long" }]);
+    expect(jobs(sql)).toEqual([]);
+    expect(spent(sql)).toBe(0);
+    expect(autoFilmWake(sql, now)).toEqual([]);
+    length(40);
+    expect(autoFilmWake(sql, now)).toHaveLength(1);
+    expect(order(storage, now + 7 * HOUR)?.dispatch).toBeDefined();
+  }));
+
+it("does not order again when the film was too long to finish", () =>
+  run((storage) => {
+    failed(storage, started(storage), "search_timeout");
+    expect(order(storage, now + 7 * HOUR)).toBeUndefined();
+    expect(autoFilmWake(storage.sql, now)).toEqual([]);
+    expect(jobs(storage.sql)).toHaveLength(1);
+    expect(spent(storage.sql)).toBe(0);
+  }));
+
+it("orders again after a video tool stalled", () =>
+  run((storage) => {
+    failed(storage, started(storage), "time_limit");
+    expect(order(storage, now + 7 * HOUR)?.dispatch).toBeDefined();
+    expect(jobs(storage.sql)).toHaveLength(2);
+  }));
+
 it("orders again after waiting too long for a slot, three times at most", () =>
   run((storage) => {
-    for (let n = 1; n <= 3; n++) failed(storage, started(storage), "timeout");
+    for (let n = 1; n <= 3; n++) failed(storage, started(storage), "expired");
     expect(order(storage)).toBeUndefined();
     expect(jobs(storage.sql)).toHaveLength(3);
     expect(spent(storage.sql)).toBe(0);
@@ -452,7 +488,7 @@ it("orders again when the month ended under a claimed order", () =>
     const { sql } = storage;
     // 8 pm on January 31 in Los Angeles.
     const ends = Date.UTC(2030, 1, 1, 4) / 1000;
-    sql.exec("UPDATE games SET starts_at=?,ends_at=?", ends - HOUR, ends);
+    sql.exec("UPDATE games SET starts_at=?,ends_at=?", ends - GAME, ends);
     sheet(sql, "a", "9");
     const before = Date.UTC(2030, 1, 1, 7, 50) / 1000;
     const after = before + 20 * 60;
@@ -606,7 +642,7 @@ it("orders with the new month's credits a game the last month could not", () =>
     const { sql } = storage;
     // 8 pm on January 31 in Los Angeles.
     const ends = Date.UTC(2030, 1, 1, 4) / 1000;
-    sql.exec("UPDATE games SET starts_at=?,ends_at=?", ends - HOUR, ends);
+    sql.exec("UPDATE games SET starts_at=?,ends_at=?", ends - GAME, ends);
     sheet(sql, "a", "9");
     used(sql, 300);
     expect(order(storage, ends + 2 * HOUR, bothMonths)).toEqual({
@@ -718,7 +754,7 @@ function another(sql: SqlStorage, id: string, n: number, endedAgo: number) {
   sql.exec(
     `UPDATE games SET home=1,season_ref='s',rink='Sno-King Renton Large Ice',
     opponent='Team u',opponent_team_id='u',starts_at=?,ends_at=? WHERE id=?`,
-    now - (endedAgo + 1) * HOUR,
+    now - endedAgo * HOUR - GAME,
     now - endedAgo * HOUR,
     id,
   );
@@ -979,7 +1015,7 @@ function live(instance: object, sql: SqlStorage) {
   const month = new Date().toISOString().slice(0, 7);
   sql.exec(
     "UPDATE games SET starts_at=?,ends_at=?",
-    at - 27 * HOUR,
+    at - 26 * HOUR - GAME,
     at - 26 * HOUR,
   );
   const started: string[] = [];
@@ -1194,7 +1230,7 @@ it("orders the copy once the first order failed unpaid", () =>
 it("orders both of two games that only touch, and of two sheets", () =>
   run((storage) => {
     const { sql } = storage;
-    copyGame(sql, "next", "starts_at=ends_at,ends_at=ends_at+3600");
+    copyGame(sql, "next", "starts_at=ends_at,ends_at=ends_at+2400");
     copyGame(sql, "beside", "rink='Sno-King Renton Small Ice'");
     for (const id of ["game", "next", "beside"])
       expect(orderFor(storage, id)).toHaveProperty("dispatch");

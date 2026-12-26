@@ -117,6 +117,60 @@ export const filmProtocol = 3;
 export const computeMicrosPerSecond = (3 * 62) / 2;
 export const shutdownSeconds = 60;
 
+/** How long a job may work, in milliseconds. */
+export function processingWindow(q: BudgetQuote) {
+  // A missing compute tariff must not turn into a zero-second deadline.
+  const maximum = 6 * 3600;
+  if (q.providerMetered) return maximum * 1000;
+  const seconds = Math.floor(
+    (q.processingMicros + q.attemptMicros) / computeMicrosPerSecond,
+  );
+  return Math.max(0, Math.min(maximum, seconds - shutdownSeconds)) * 1000;
+}
+
+/** The most film of the whole rink that can finish in six hours, in minutes:
+ * (21,600 - 345) / 365 = 58, less a little for startup and download. Each minute
+ * took at least 365 seconds, measured on Cloudflare, December 25, 2026. */
+export const rinkFilmMinutes = 55;
+
+/** Above this it may not finish: at the slow end, 430 seconds a minute, 49
+ * minutes fit, less a margin. Measured on Cloudflare, December 25, 2026.
+ * Nothing longer is ordered automatically, and a person is told. */
+export const likelyRinkFilmMinutes = 40;
+
+/** After this many searches of a team ran out of time in a calendar month, a
+ * person can order no more than `likelyRinkFilmMinutes` until the next. Each
+ * one held one of few places for hours. */
+export const unfinishedFilms = 3;
+
+/** Said before a person orders film between the two limits. */
+export const tightFilm =
+  "Film this long may not finish. If time runs out before the review, no credits are used.";
+
+const longFilm = `This film is too long to review. The limit is ${rinkFilmMinutes} minutes.`;
+/** Said where the film is a session at the rink. */
+export const longSession = `${longFilm} Choose a shorter session.`;
+
+export class LongFilmError extends InputError {
+  // `next` is what this person can do about it. `limited` is for a team whose
+  // film ran out of time too often this month.
+  constructor(next: "choose" | "upload" | "session", limited = false) {
+    const limit = limited
+      ? `Film ran out of time ${unfinishedFilms} times this month. The limit is ${likelyRinkFilmMinutes} minutes until next month.`
+      : longFilm;
+    super(
+      next === "choose"
+        ? limited
+          ? limit
+          : `This film is too long to review. Choose ${rinkFilmMinutes} minutes or less.`
+        : next === "upload"
+          ? `${limit} Upload a shorter part.`
+          : `${limit} Choose a shorter session.`,
+    );
+    this.name = "LongFilmError";
+  }
+}
+
 // Keep in sync with processor/job.py and processor/screening.py. Even a
 // short recording needs time for one screening batch, a close review and
 // delivery. A cached upgrade has already screened and retained the film.

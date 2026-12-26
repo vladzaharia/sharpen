@@ -17,10 +17,20 @@ export async function openLine(page, name) {
   return open;
 }
 
-/** What an opened line touches: beside it from 1100 px, under it behind "Details". */
+/** What an opened line touches: beside it from 1100 px, under it behind "Details",
+ * which an open game of the team's staff has in its "More". */
 export async function openBeside(page) {
   if (page.viewportSize().width >= 1100) return page.locator("body");
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const details = page.getByRole("button", { name: "Details", exact: true });
+  const more = page
+    .locator("section.ui-stack__body")
+    .getByRole("button", { name: "More", exact: true });
+  await details.or(more).first().waitFor();
+  if (await details.count()) await details.click();
+  else {
+    await more.click();
+    await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+  }
   return page.getByRole("dialog");
 }
 

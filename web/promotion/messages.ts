@@ -279,7 +279,7 @@ export function messages(options: MessageOptions): Message[] {
       "gameday",
       `Short a skater or goalie for the next ${named}game?`,
       "Check your league’s sub rules. Requests close **30 minutes before puck drop**. In Rally, tap **Find goalie** on **No goalie** or **Goalie out**.",
-      "For a skater, open an empty spot in **Lineup** and choose **Find sub**. If lineups or position matching are off, open **Options** and tap **Find skater**.",
+      "For a skater, open an empty spot in **Lineup** and choose **Find sub**. If lineups or position matching are off, open **Options** and tap **Find sub**.",
       "Choose **Ask in order** or **Ask all**. Check the names and tap **Start asking**. When someone accepts, check their spot and update any published lineup.",
       url("/docs/captain/subs#find-sub"),
     ),
