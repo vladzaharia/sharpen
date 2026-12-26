@@ -93,11 +93,64 @@ final class HealthWorkoutTests: XCTestCase {
         XCTAssertTrue(sink.saved.isEmpty)
         sink.disconnect = false
         sink.current = true
-        try await workout.export(at: now, to: sink, current: { sink.current }) { prompt in
-            XCTAssertTrue(prompt.contains("Apple Health"))
-            XCTAssertTrue(prompt.contains("Strength training"))
-            XCTAssertFalse(prompt.contains(self.id))
+        try await workout.export(at: now, to: sink, current: { sink.current }) { facts in
+            XCTAssertEqual(facts.count, 2)
+            XCTAssertEqual(facts[0].name, "Strength training")
+            // The fifteen paused seconds do not count.
+            XCTAssertEqual(facts[0].value, "2:45")
+            XCTAssertFalse(facts.contains { ($0.name + $0.value).contains(self.id) })
         }
         XCTAssertEqual(sink.saved, [workout.identifier])
+    }
+
+    /// Set FACES (TEST_RUNNER_FACES for xcodebuild) to keep the pictures.
+    @MainActor
+    func testTheQuestionFitsAndAnswers() async throws {
+        let facts = [
+            HealthQuestion.Fact(name: "Ice hockey", value: "24:35"),
+            HealthQuestion.Fact(name: "Tue, Dec 22", value: "8:16 PM"),
+        ]
+        for (name, size) in [
+            ("normal", UIContentSizeCategory.large), ("large", .extraExtraExtraLarge),
+            ("largest", .accessibilityExtraExtraExtraLarge),
+        ] {
+            for (page, heading, rows, action) in [
+                ("save", "Save to Apple Health?", facts, "Save workout"),
+                ("off", "Apple Health is off for Stride", [], "Open Settings"),
+            ] {
+                var answers = [Bool]()
+                let question = HealthQuestion(heading, facts: rows, action: action) { answers.append($0) }
+                let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+                window.traitOverrides.preferredContentSizeCategory = size
+                window.rootViewController = question
+                window.isHidden = false
+                window.layoutIfNeeded()
+                let buttons = descendants(of: question.view).compactMap { $0 as? UIButton }
+                XCTAssertEqual(buttons.map { $0.configuration?.title }, ["Cancel", action])
+                for button in buttons {
+                    XCTAssertGreaterThanOrEqual(button.bounds.height, 48)
+                    button.sendActions(for: .primaryActionTriggered)
+                }
+                XCTAssertEqual(answers, [false, true])
+                for label in descendants(of: question.view).compactMap({ $0 as? UILabel }) {
+                    let frame = label.convert(label.bounds, to: window)
+                    XCTAssertGreaterThanOrEqual(frame.minX, 43)
+                    XCTAssertLessThanOrEqual(frame.maxX, 350)
+                }
+                if let folder = ProcessInfo.processInfo.environment["FACES"] {
+                    let image = UIGraphicsImageRenderer(bounds: window.bounds).image {
+                        window.layer.render(in: $0.cgContext)
+                    }
+                    let file = URL(fileURLWithPath: folder).appendingPathComponent("health-\(page)-\(name).png")
+                    try XCTUnwrap(image.pngData()).write(to: file)
+                }
+                window.isHidden = true
+            }
+        }
+    }
+
+    @MainActor
+    private func descendants(of view: UIView) -> [UIView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }

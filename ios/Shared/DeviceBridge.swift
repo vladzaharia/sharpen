@@ -300,13 +300,19 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 return result
             case "workout":
                 guard let workout = request.workout, AppleWorkouts.available else { throw DeviceFailure.unsupported }
-                try await workout.export(
-                    at: now, to: AppleWorkouts(),
-                    current: {
-                        self.generation == generation && self.document == document
-                            && self.store.card()?.schedule.scope == schedule.scope
-                    },
-                    confirm: { title in _ = try await self.sheets.ask(title, ["Save workout"]) })
+                do {
+                    try await workout.export(
+                        at: now, to: AppleWorkouts(),
+                        current: {
+                            self.generation == generation && self.document == document
+                                && self.store.card()?.schedule.scope == schedule.scope
+                        },
+                        confirm: { try await self.sheets.saveToHealth($0) })
+                } catch DeviceFailure.denied {
+                    // Cancel here ends quietly. Open Settings still answers that access is missing.
+                    try await sheets.healthIsOff()
+                    throw DeviceFailure.denied
+                }
                 return result
         #endif
         case "follow":

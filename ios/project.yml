@@ -21,6 +21,7 @@ targetTemplates:
     sources:
       - path: Shared
         excludes:
+          - HealthQuestion.swift
           - HealthWorkout.swift
           - WatchTraining.swift
       - path: ${target_name}/Assets.xcassets
@@ -187,6 +188,7 @@ targets:
     templates: [Product]
     templateAttributes: { product: STRIDE }
     sources:
+      - path: Shared/HealthQuestion.swift
       - path: Shared/HealthWorkout.swift
       - path: Shared/WatchTraining.swift
       - path: Training
