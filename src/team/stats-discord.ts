@@ -1,5 +1,6 @@
 import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import {
+  ALL_DRILLS,
   counted,
   LEADERS,
   LEADERS_EMPTY,
@@ -583,7 +584,7 @@ export function filmHandler(context: TeamContext) {
           "Reviews",
           `tm:me:${team.id}:train-review${review ? `:${keyOf(review.gameId)}` : ""}`,
         ),
-        statsButton("Drill library", `tm:me:${team.id}:train-library`),
+        statsButton(ALL_DRILLS, `tm:me:${team.id}:train-library`),
       ],
     },
   );

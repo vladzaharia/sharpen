@@ -382,7 +382,7 @@ function skater(
     row(
       ...study.more,
       ...(version
-        ? [c.button("mismatch", "Wrong player?", `${s.date}.${version}`)]
+        ? [c.button("mismatch", "That's not me", `${s.date}.${version}`)]
         : []),
       c.button("scrim-date", "Back to scrimmage", s.date),
       c.home,

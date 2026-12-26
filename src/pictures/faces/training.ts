@@ -10,11 +10,13 @@ import {
   fill,
   HEIGHT,
   INK,
+  measure,
   paint,
   STUB_X,
   stub,
   TAN,
   ticket,
+  torn,
   WHITE,
   WIDTH,
   words,
@@ -24,6 +26,10 @@ import { sweater } from "./sweater";
 export type Drill = Pick<Scene, "view" | "tracks" | "focus" | "cones"> & {
   /** The reader's number, on the sweater they skate as; 1 without one. */
   number?: string;
+  /** When the second step begins, in percent of the way. */
+  decision?: number;
+  /** One word a step, written where the step begins. */
+  cues?: string[];
   /** What the stub says. */
   stub: { day: string; date: string; rink: string };
 };
@@ -39,14 +45,29 @@ export type ExerciseSet = {
 const svg = (alt: string, drawn: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${drawn}</svg>`;
 const NET = { goal: 11, middle: 42.5 };
-/** Feet of the lengthwise rink where the painted lines run. */
-const LINES = [
-  { x: NET.goal, width: 0.5, color: "#c2454f" },
-  { x: 75, width: 1, color: "#2f62a8" },
-  { x: 100, width: 1, color: "#c2454f" },
-  { x: 125, width: 1, color: "#2f62a8" },
-  { x: 200 - NET.goal, width: 0.5, color: "#c2454f" },
-];
+const RINK = { long: 200, wide: 85, corner: 28 };
+const RED = "#c2454f";
+const BLUE = "#2f62a8";
+/** The faceoff circles, their dots 20 feet out from the goal line and 22 from the middle. */
+const CIRCLES: Point[] = [31, 169].flatMap((x) =>
+  [20.5, 64.5].map((y): Point => [x, y]),
+);
+const DOTS: Point[] = [80, 120].flatMap((x) =>
+  [20.5, 64.5].map((y): Point => [x, y]),
+);
+/** The reader's sweater, everybody else's, and the one the reader starts from. */
+const SIZE = { me: 128, other: 112, ghost: 96 };
+const CUE = 38;
+type Box = { x: number; y: number; w: number; h: number };
+const around = ([x, y]: Point, w: number, h = w): Box => ({
+  x: x - w / 2,
+  y: y - h / 2,
+  w,
+  h,
+});
+const shared = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 const path = (track: Track | undefined): Point[] => {
   if (!track) return [];
@@ -57,71 +78,166 @@ const path = (track: Track | undefined): Point[] => {
       ([x, y], i, all) => !i || x !== all[i - 1]?.[0] || y !== all[i - 1]?.[1],
     );
 };
+/** Where a track is at a moment, in percent of the way. */
+const moment = (track: Track | undefined, t: number): Point | undefined => {
+  if (!track) return;
+  if (typeof track[0] === "number") return track as Point;
+  const keys = track as Exclude<Track, Point>;
+  const next = keys.findIndex(([at]) => at >= t);
+  const to = keys[next < 0 ? keys.length - 1 : next];
+  const from = keys[Math.max(0, (next < 0 ? keys.length : next) - 1)];
+  if (!to || !from) return;
+  const part =
+    to[0] === from[0] ? 1 : Math.min(1, (t - from[0]) / (to[0] - from[0]));
+  return [
+    from[1] + (to[1] - from[1]) * part,
+    from[2] + (to[2] - from[2]) * part,
+  ];
+};
 
-export function drill(data: Drill, club: Club, alt: string) {
+/** Within this far of the picture's edge a line still shows; the renderer fails on lines much longer. */
+const EDGE = 60;
+type Side = { in: (p: Point) => boolean; cut: (a: Point, b: Point) => Point };
+const sides = (width: number): Side[] =>
+  (
+    [
+      [0, -EDGE, 1],
+      [0, width + EDGE, -1],
+      [1, -EDGE, 1],
+      [1, HEIGHT + EDGE, -1],
+    ] as const
+  ).map(([axis, edge, way]) => ({
+    in: (p) => (p[axis] - edge) * way >= 0,
+    cut: (a, b) => {
+      const t = (edge - a[axis]) / (b[axis] - a[axis]);
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    },
+  }));
+/** What shows of a closed shape. */
+const inside = (points: Point[], width: number) =>
+  sides(width).reduce(
+    (left, side) =>
+      left.flatMap((b, i) => {
+        const a = left.at(i - 1) as Point;
+        if (side.in(b)) return side.in(a) ? [b] : [side.cut(a, b), b];
+        return side.in(a) ? [side.cut(a, b)] : [];
+      }),
+    points,
+  );
+/** Points along a part of a circle, in feet. */
+const arc = (x: number, y: number, r: number, from = 0, to = 2): Point[] =>
+  Array.from({ length: 33 }, (_, i) => {
+    const turn = Math.PI * (from + ((to - from) * i) / 32);
+    return [x + Math.cos(turn) * r, y + Math.sin(turn) * r];
+  });
+/** The rink's outline, so much wider than the ice. */
+const outline = (more = 0): Point[] => {
+  const { long, wide, corner: r } = RINK;
+  return [
+    ...arc(long - r, wide - r, r + more, 0, 0.5),
+    ...arc(r, wide - r, r + more, 0.5, 1),
+    ...arc(r, r, r + more, 1, 1.5),
+    ...arc(long - r, r, r + more, 1.5, 2),
+  ];
+};
+
+/** The part of the ice a drill uses, as large as it goes, with its way and its words. */
+function ice(data: Drill, club: Club, way: string, width: number) {
   const u = paint(club);
-  // A stickhandling drill is a few feet of ice; seen closer than this, one
-  // sweater would cover all of it.
-  const [left, top, wide, tall] = data.view;
-  const grow = Math.max(1, 24 / wide);
-  const [w, h] = [wide * grow, tall * grow];
-  const [vx, vy] = [left - (w - wide) / 2, top - (h - tall) / 2];
   // The puck has no sweater: where it is the thing to watch, A is the reader.
-  const focus = data.focus === "p" ? "A" : data.focus;
-  const room = { w: STUB_X - 70, h: HEIGHT - 120 };
-  const k = Math.min(room.w / w, room.h / h);
-  const at = ([x, y]: Point): Point => {
-    const px = STUB_X / 2 + (x - vx - w / 2) * k;
-    return [
-      px,
-      HEIGHT / 2 + (y - vy - h / 2) * k + STUB_X * TAN * 0.5 - px * TAN,
-    ];
-  };
-  const spot = (point: Point) => at(point).map(f1).join(" ");
-  const route = (points: Point[]) => `M${points.map(spot).join("L")}`;
-  const lines = LINES.filter(({ x }) => x >= vx - 4 && x <= vx + w + 4)
-    .map(
-      ({ x, width, color }) =>
-        `<path stroke="${color}" stroke-width="${f1(width * k)}" d="${route([
-          [x, vy - 12],
-          [x, vy + h + 12],
-        ])}"/>`,
-    )
-    .join("");
+  const focus = data.focus === "p" && data.tracks.A ? "A" : data.focus;
+  const cones = data.cones ?? [];
+  // Only where somebody stands, skates or passes; the rest of the sheet is left out.
+  const used = [...Object.values(data.tracks).flatMap(path), ...cones];
   const goalie = path(data.tracks.G)[0];
-  const net = goalie
-    ? (() => {
-        const line = goalie[0] < 100 ? NET.goal : 200 - NET.goal;
-        const back = line + (line < 100 ? -4 : 4);
-        return `<path fill="${WHITE}" stroke="#c2454f" stroke-width="5" stroke-linejoin="round" d="${route(
-          [
-            [line, NET.middle - 3],
-            [back, NET.middle - 3],
-            [back, NET.middle + 3],
-            [line, NET.middle + 3],
-          ],
-        )}"/>`;
-      })()
+  const near = used.find(
+    ([x, y]) =>
+      Math.min(x, RINK.long - x) < 38 && Math.abs(y - NET.middle) < 18,
+  );
+  const shot = goalie ?? near;
+  const side = shot && shot[0] >= 100 ? RINK.long - NET.goal : NET.goal;
+  const back = side + (side < 100 ? -4 : 4);
+  if (shot) used.push([back, NET.middle - 3], [back, NET.middle + 3]);
+  const xs = used.map(([x]) => x);
+  const ys = used.map(([, y]) => y);
+  // Less than this and one sweater would cover all of it.
+  const w = Math.max(16, Math.max(...xs) - Math.min(...xs));
+  const h = Math.max(9, Math.max(...ys) - Math.min(...ys));
+  const [cx, cy] = [
+    (Math.max(...xs) + Math.min(...xs)) / 2,
+    (Math.max(...ys) + Math.min(...ys)) / 2,
+  ];
+  const k = Math.min((width - 150) / w, (HEIGHT - 170) / h);
+  const middle = width / 2;
+  const at = ([x, y]: Point): Point => {
+    const px = middle + (x - cx) * k;
+    return [px, HEIGHT / 2 + (y - cy) * k + (middle - px) * TAN];
+  };
+  const joined = (points: Point[]) =>
+    `M${points.map((p) => p.map(f1).join(" ")).join("L")}`;
+  const route = (points: Point[]) => joined(points.map(at));
+  /** A closed shape on the ice, as much of it as shows. */
+  const shape = (points: Point[], look: string) => {
+    const seen = inside(points.map(at), width);
+    return seen.length ? `<path ${look} d="${joined(seen)}Z"/>` : "";
+  };
+  const line = (x: number, wide: number, color: string, dash = "") => {
+    const seen = inside([at([x, 0]), at([x, RINK.wide])], width);
+    if (!seen.length) return "";
+    const ys = seen.map(([, y]) => y);
+    return `<path stroke="${color}" stroke-width="${f1(wide)}"${dash && ` stroke-dasharray="${dash}"`} d="${joined(
+      [
+        [at([x, 0])[0], Math.min(...ys)],
+        [at([x, 0])[0], Math.max(...ys)],
+      ],
+    )}"/>`;
+  };
+  const drawn = (color: string, wide = 4) =>
+    `fill="none" stroke="${color}" stroke-width="${wide}"`;
+  const painted =
+    shape(outline(), 'fill="#e4f2f9"') +
+    CIRCLES.map(([x, y]) => shape(arc(x, y, 15), drawn("#e3a9af"))).join("") +
+    [...CIRCLES, ...DOTS]
+      .map(([x, y]) => shape(arc(x, y, Math.min(1.2, 9 / k)), 'fill="#d98a92"'))
+      .join("") +
+    shape(arc(100, NET.middle, 15), drawn("#9dbbdf")) +
+    shape(
+      arc(NET.goal, NET.middle, 6, -0.5, 0.5),
+      `fill="#b9dff2" stroke="${RED}" stroke-width="4"`,
+    ) +
+    shape(
+      arc(RINK.long - NET.goal, NET.middle, 6, 0.5, 1.5),
+      `fill="#b9dff2" stroke="${RED}" stroke-width="4"`,
+    );
+  const lines =
+    line(NET.goal, 6, RED) +
+    line(RINK.long - NET.goal, 6, RED) +
+    line(75, Math.max(18, k), BLUE) +
+    line(125, Math.max(18, k), BLUE) +
+    line(100, Math.max(14, k), RED, "26 12");
+  const boards =
+    shape(outline(7 / k), drawn(WHITE, 14)) +
+    shape(outline(), drawn("#d9b13b"));
+  const net = shot
+    ? `<path fill="${WHITE}" stroke="${RED}" stroke-width="6" stroke-linejoin="round" d="${route(
+        [
+          [side, NET.middle - 3],
+          [back, NET.middle - 2.4],
+          [back, NET.middle + 2.4],
+          [side, NET.middle + 3],
+        ],
+      )}"/>`
     : "";
-  const cones = (data.cones ?? [])
+  const markers = cones
     .map((cone) => {
       const [x, y] = at(cone);
-      return `<path fill="#ff7a2f" stroke="${u.deep}" stroke-width="3" stroke-linejoin="round" d="M${f1(x - 15)} ${f1(y + 15)}L${f1(x)} ${f1(y - 21)}L${f1(x + 15)} ${f1(y + 15)}Z"/>`;
+      return `<path fill="#ff7a2f" stroke="${u.deep}" stroke-width="3" stroke-linejoin="round" d="M${f1(x - 17)} ${f1(y + 17)}L${f1(x)} ${f1(y - 24)}L${f1(x + 17)} ${f1(y + 17)}Z"/>`;
     })
     .join("");
   const theirs: Club = { name: "", short: "", primary: "#6b7780" };
   let wears = 0;
-  const man = (point: Point, size: number, number: string, side: Club) => {
-    const [x, y] = at(point);
-    return sweater(
-      `p${wears++}`,
-      side,
-      { number },
-      x - size / 2,
-      y - size / 2,
-      size,
-    );
-  };
+  const man = ([x, y]: Point, size: number, number: string, wear: Club) =>
+    sweater(`p${wears++}`, wear, { number }, x - size / 2, y - size / 2, size);
   const skated = path(data.tracks[focus]);
   const passed = path(data.tracks.p);
   const [start, end] = [skated[0], skated.at(-1)];
@@ -133,32 +249,175 @@ export function drill(data: Drill, club: Club, alt: string) {
     while (String(next) === me);
     return String(next);
   };
+  const steps = [0, data.decision ?? 50, 100];
+  const taken: Box[] = [];
+  const mine = end && at(end);
+  if (mine) taken.push(around(mine, SIZE.me));
+  const from = start && at(start);
+  const far =
+    mine && from ? Math.hypot(mine[0] - from[0], mine[1] - from[1]) : 0;
+  const ghost = from && far > SIZE.me * 0.7;
+  if (ghost) taken.push(around(from, SIZE.ghost));
+  // Everyone else stands where they are least in the way at one of the three steps.
   const others = Object.entries(data.tracks)
     .filter(([id]) => id !== "p" && id !== focus)
     .map(([id, track]) => {
-      const where = path(track)[0];
-      if (!where) return "";
-      const rival = id.startsWith("-");
-      return man(where, 76, other(), rival ? theirs : club);
+      const best = steps
+        .flatMap((t) => {
+          const place = moment(track, t);
+          return place ? [place] : [];
+        })
+        .map((place) => at(place))
+        .map((point: Point) => ({
+          point,
+          under: taken.reduce(
+            (sum, box) => sum + shared(box, around(point, SIZE.other)),
+            0,
+          ),
+        }))
+        .sort((a, b) => a.under - b.under)[0];
+      if (!best) return "";
+      taken.push(around(best.point, SIZE.other));
+      return man(
+        best.point,
+        SIZE.other,
+        other(),
+        id.startsWith("-") ? theirs : club,
+      );
     })
     .join("");
-  const moves = skated.length > 1 && start && end;
   const rest = passed.at(-1);
-  const body = `<path fill="#f1f6f9" d="M0 0H${STUB_X}V${HEIGHT}H0Z"/>${lines}${net}${cones}${
+  const puck = rest && at(rest);
+  const under = puck && mine && shared(around(puck, 20), around(mine, 96)) > 0;
+  const lies: Point | undefined =
+    puck && (under && mine ? [mine[0] + 52, mine[1] + 52] : puck);
+  // The arrow ends at the sweater's edge, not beneath it.
+  const flat = skated.map(at);
+  const tip = (() => {
+    if (!mine) return;
+    const reach = SIZE.me * 0.52;
+    for (let i = flat.length - 1; i > 0; i--) {
+      const [a, b] = [flat[i - 1] as Point, flat[i] as Point];
+      const long = Math.hypot(a[0] - mine[0], a[1] - mine[1]);
+      if (long < reach) continue;
+      let [low, high] = [0, 1];
+      for (let n = 0; n < 12; n++) {
+        const t = (low + high) / 2;
+        const away = Math.hypot(
+          a[0] + (b[0] - a[0]) * t - mine[0],
+          a[1] + (b[1] - a[1]) * t - mine[1],
+        );
+        if (away > reach) low = t;
+        else high = t;
+      }
+      const point: Point = [
+        a[0] + (b[0] - a[0]) * low,
+        a[1] + (b[1] - a[1]) * low,
+      ];
+      return {
+        way: [...flat.slice(0, i), point],
+        turn: Math.atan2(b[1] - a[1], b[0] - a[0]),
+        point,
+      };
+    }
+  })();
+  const arrow = tip
+    ? `<path fill="none" stroke="${way}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" d="M${tip.way.map((p) => p.map(f1).join(" ")).join("L")}"/><path fill="${way}" stroke="${way}" stroke-width="6" stroke-linejoin="round" transform="translate(${tip.point.map(f1).join(" ")}) rotate(${f1((tip.turn * 180) / Math.PI)})" d="M14 0L-14 -20V20Z"/>`
+    : "";
+  // Each word beside its own step: the free place nearest to it.
+  const line2 = [...(tip?.way ?? []), ...passed.map(at)];
+  const soft = line2.slice(1).flatMap((b, i) => {
+    const a = line2[i] as Point;
+    return Array.from({ length: 9 }, (_, n) =>
+      around(
+        [a[0] + ((b[0] - a[0]) * n) / 8, a[1] + ((b[1] - a[1]) * n) / 8],
+        16,
+      ),
+    );
+  });
+  const blocked = [...taken, ...cones.map((c) => around(at(c), 40, 48))];
+  if (lies) blocked.push(around(lies, 34, 26));
+  const cues = (data.cues ?? []).slice(0, 3);
+  // One size for all of them, small enough for the longest.
+  const size =
+    CUE *
+    Math.min(1, 250 / Math.max(1, ...cues.map((c) => measure(c, CUE, 92))));
+  const said = cues
+    .map((cue, i) => {
+      const where = moment(data.tracks[focus], steps[i] as number);
+      if (!where) return "";
+      const [x, y] = at(where);
+      const long = measure(cue, size, 92);
+      const tall = size + 10 + long * TAN;
+      const [across, down] = [width - long - 36, HEIGHT - tall - 28];
+      let best: { box: Box; cost: number } | undefined;
+      for (let a = 0; a <= 32; a++)
+        for (let b = 0; b <= 24; b++) {
+          const box = {
+            x: 18 + (across * a) / 32,
+            y: 14 + (down * b) / 24,
+            w: long,
+            h: tall,
+          };
+          const hides =
+            blocked.reduce((sum, other) => sum + shared(box, other), 0) +
+            soft.reduce((sum, other) => sum + shared(box, other), 0) * 0.3;
+          const cost =
+            hides * 0.6 +
+            Math.hypot(
+              Math.max(0, box.x - x, x - box.x - long),
+              Math.max(0, box.y - y, y - box.y - tall),
+            ) +
+            Math.hypot(box.x + long / 2 - x, box.y + tall / 2 - y) * 0.2;
+          if (!best || cost < best.cost) best = { box, cost };
+        }
+      if (!best) return "";
+      const { box } = best;
+      blocked.push(box);
+      return words(
+        cue,
+        box.x,
+        box.y + tall / 2 + size * 0.36 + (box.x + long / 2) * TAN,
+        size,
+        260,
+        INK,
+        { wide: 92, stroke: ["#e4f2f9", 9] },
+      );
+    })
+    .join("");
+  return `<path fill="${u.deep}" d="M0 0H${STUB_X}V${HEIGHT}H0Z"/>${painted}${lines}${boards}${net}${markers}${
     passed.length > 1
-      ? `<path fill="none" stroke="${u.deep}" stroke-width="5" stroke-dasharray="4 13" stroke-linecap="round" d="${route(passed)}"/>`
+      ? `<path fill="none" stroke="${u.deep}" stroke-width="6" stroke-dasharray="4 14" stroke-linecap="round" d="${route(passed)}"/>`
       : ""
+  }${arrow}${ghost ? `<g opacity=".32">${man(from, SIZE.ghost, me, club)}</g>` : ""}${others}${
+    mine ? man(mine, SIZE.me, me, club) : ""
   }${
-    moves
-      ? `<path fill="none" stroke="#1f5fae" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" d="${route(skated)}"/><g opacity=".3">${man(start, 68, me, club)}</g>`
+    lies
+      ? `<ellipse cx="${f1(lies[0])}" cy="${f1(lies[1])}" rx="14" ry="10" fill="#0b0d0f" stroke="${WHITE}" stroke-width="3"/>`
       : ""
-  }${others}${end ? man(end, 92, me, club) : ""}${
-    rest
-      ? `<ellipse cx="${f1(at(rest)[0] + 40)}" cy="${f1(at(rest)[1] + 34)}" rx="12" ry="8.5" fill="#0b0d0f" stroke="${WHITE}" stroke-width="2.5"/>`
-      : ""
-  }`;
-  return svg(alt, ticket(body, stub(data.stub, u.deep, u.onDeep)));
+  }${said}`;
 }
+
+export const drill = (data: Drill, club: Club, alt: string) => {
+  const u = paint(club);
+  return svg(
+    alt,
+    ticket(
+      ice(data, club, "#1f5fae", STUB_X),
+      stub(data.stub, u.deep, u.onDeep),
+    ),
+  );
+};
+
+/** The play of a review, on the ticket of a game that is over. */
+export const play = (data: Omit<Drill, "stub">, club: Club, alt: string) =>
+  svg(
+    alt,
+    torn(
+      ice(data as Drill, club, "#00a892", 520),
+      `<path fill="#12e8ca" d="M${STUB_X} 0H${WIDTH}V${HEIGHT}H${STUB_X}Z"/>${words("H+", (STUB_X + WIDTH) / 2 + 2, 232, 56, 100, INK, { align: "middle", level: true })}`,
+    ),
+  );
 
 export function exerciseSet(data: ExerciseSet, club: Club, alt: string) {
   const u = paint(club);
@@ -181,6 +440,43 @@ export function exerciseSet(data: ExerciseSet, club: Club, alt: string) {
         words(data.name, 26, 382, 52, 496, INK, { wide: 92 }),
       stub(
         { day: "Set", date: String(data.set), rink: `of ${data.sets}` },
+        u.deep,
+        u.onDeep,
+      ),
+    ),
+  );
+}
+
+export type DoneWorkout = {
+  name: string;
+  /** How long it took, or the sets that were done: "20", "minutes". */
+  big: string;
+  word: string;
+  day: string;
+  date: string;
+};
+/** A workout that was done: its ticket used, the stub off. */
+export function doneWorkout(data: DoneWorkout, club: Club, alt: string) {
+  const u = paint(club);
+  const wide = data.big.length > 1;
+  return svg(
+    alt,
+    torn(
+      field(u.field) +
+        fill(data.big, 26, 276, 226, wide ? 270 : 170, u.ink) +
+        words(data.word, wide ? 316 : 218, 262, 54, wide ? 190 : 290, u.ink, {
+          wide: 90,
+        }) +
+        area(
+          WHITE,
+          [0, 312],
+          [STUB_X, 312 - STUB_X * TAN],
+          [STUB_X, HEIGHT],
+          [0, HEIGHT],
+        ) +
+        words(data.name, 26, 382, 52, 470, INK, { wide: 92 }),
+      stub(
+        { day: data.day, date: data.date, rink: "Off ice" },
         u.deep,
         u.onDeep,
       ),

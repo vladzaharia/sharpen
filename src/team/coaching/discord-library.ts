@@ -18,6 +18,7 @@ import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import { clubLetters, teamClub } from "../../pictures/club";
 import type { PictureSpec } from "../../pictures/spec";
+import { cuesOf } from "../../training/cues";
 import {
   type Activity,
   activity,
@@ -44,6 +45,7 @@ import { playerKind } from "../positions";
 import { check, select, type Training } from "./discord-controls";
 import { home } from "./discord-home";
 import { logDrill } from "./discord-sessions";
+import { mistake } from "./told";
 
 export const groups = [1, 2, 3].flatMap((people) =>
   [false, true].map((goalie) => ({
@@ -385,6 +387,9 @@ export function panel(
     }),
   );
 }
+/** The first five of a list, and how many more there are. */
+export const five = (lines: string[]) =>
+  lines.length > 6 ? [...lines.slice(0, 5), `${lines.length - 5} more`] : lines;
 /** The buttons that are there, in as many rows as they need. */
 export const some = (...buttons: (object | false | undefined)[]) => {
   const given = buttons.filter(Boolean);
@@ -414,9 +419,9 @@ const brief = (x: Activity) =>
   ].join(", ");
 
 export const PARTS = {
+  watch: "What to watch for",
   how: "How it goes",
   need: "What you need",
-  watch: "What to watch for",
   harder: "Make it harder",
 } as const;
 type Chosen = keyof typeof PARTS;
@@ -428,6 +433,7 @@ export function partWords(
   x: Activity,
   part: Chosen,
   lesson?: string,
+  opens?: Chosen,
 ) {
   const rating = ratingFor(x);
   const { video, guide } = technique(i, x.idKey);
@@ -448,6 +454,7 @@ export function partWords(
       x.selectedGoalie ? (goaliePace(i) ?? "") : "",
     ],
     watch: [
+      mistake(x),
       x.fix,
       [lesson, `[Technique video](${video})`, `[Guide](${guide})`]
         .filter(Boolean)
@@ -456,7 +463,7 @@ export function partWords(
     harder: [x.progression ?? ""],
   }[part];
   // The drill's own page needs no heading for what it opens on.
-  const heading = part === "how" && !lesson ? "" : `**${PARTS[part]}**\n`;
+  const heading = part === opens ? "" : `**${PARTS[part]}**\n`;
   return `${heading}${lines.filter(Boolean).join("\n")}`;
 }
 
@@ -504,7 +511,7 @@ function dayStub(c: Training, i: number) {
 
 /** The part of the ice the drill is skated on, drawn from its own tracks. */
 export const drawn = (c: Training, x: Activity, i: number): PictureSpec => {
-  const { view: at, tracks, focus, cones } = x.pair.show;
+  const { view: at, tracks, focus, cones, decision } = x.pair.show;
   const { personId } = c.actor;
   const me = personId
     ? c.context.core.storage.sql
@@ -522,6 +529,8 @@ export const drawn = (c: Training, x: Activity, i: number): PictureSpec => {
       tracks,
       focus,
       cones,
+      decision,
+      cues: cuesOf(i),
       number: me ?? "",
       stub: dayStub(c, i) ?? {
         day: "Drill",
@@ -538,7 +547,7 @@ export function lesson(
   i: number,
   x: Activity,
   from = "",
-  part: Chosen = "how",
+  part: Chosen = "watch",
   done?: string,
   why?: string[],
 ) {
@@ -565,7 +574,7 @@ export function lesson(
       picture: drawn(c, x, i),
       body: [
         text(`### ${escapeMarkdown(x.title)}\n${brief(x)}`),
-        text(partWords(i, x, part)),
+        text(partWords(i, x, part, undefined, "watch")),
         pick(c.id("part", value), "More on this drill", choices, part),
         ...(why ? [text(why.join("\n"))] : []),
         row([
@@ -659,7 +668,7 @@ export function libraryAction(
     };
     if (action === "add") {
       const why = unfit(c, i, x);
-      if (why) return lesson(c, i, x, from, "how", undefined, why);
+      if (why) return lesson(c, i, x, from, "watch", undefined, why);
     }
     const ids = plan?.drills ?? [];
     c.change({
@@ -672,7 +681,7 @@ export function libraryAction(
   // "h2" is the home's drill after two presses of Another.
   if (from.startsWith("h") && (action === "add" || action === "remove"))
     return home(c, picker, receipt(c, action), Number(from.slice(1)));
-  const part = action === "part" && isPart(c.value) ? c.value : "how";
+  const part = action === "part" && isPart(c.value) ? c.value : "watch";
   return lesson(c, i, x, from, part, receipt(c, action));
 }
 

@@ -359,6 +359,10 @@ export function fill(
   return `<path fill="${color}" ${level ? "" : CLIMB} d="${trace(l, k, at, base - (h - h * s) / 2)}"/>`;
 }
 
+/** How wide `words` comes out at this height, before it is made to fit. */
+export const measure = (text: string, h: number, wide = 84) =>
+  line(writable(text), wide).w * (h / cap());
+
 /** The giant figures, set by hand: tight, with a short dash. `max` lets them grow wider to fill the room. */
 export function giant(text: string, h: number, w: number, gap = 11, max = 62) {
   const k0 = h / cap();

@@ -350,7 +350,7 @@ const scenes: Scene[] = [
   scene("A shared plan", sharedPlan),
   scene("Saved drills", async (bench) => {
     await opened(bench);
-    await bench.press("Save it", "Moreau");
+    await bench.press("Save", "Moreau");
     return more(bench, "saved");
   }),
   scene("Build one", async (bench) => {

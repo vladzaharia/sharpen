@@ -2,18 +2,24 @@
  * Two private messages about a person's own review: the morning after, and one reminder on the
  * second evening. `review_told` holds one row per person and game; a row means told.
  */
+import { counted } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { clock, gameDateTime, weekdayOf } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { playerPaths } from "../core/player-paths";
 import { isReviewGuild } from "../core/review-scope";
-import { fact, name, press, text, view } from "../discord/parts";
+import { fact, name, press, row, text, view } from "../discord/parts";
 import { answerTo, under } from "../discord/views/private";
 import { webUrl } from "../discord-layout";
-import type { PictureSpec } from "../pictures/spec";
 import { rankRoles } from "./card";
-import { clipStills, reviewEvidence } from "./coaching/evidence";
+import { reviewEvidence } from "./coaching/evidence";
 import { challenge } from "./coaching/service";
+import {
+  drillPicture,
+  firstSentence,
+  happened,
+  playPicture,
+} from "./coaching/told";
 import { type Finding, topics } from "./coaching/topics";
 import type { TeamContext, TeamHandler } from "./discord-controls";
 import { onGameMerged } from "./league/game-merged";
@@ -262,16 +268,13 @@ const told = (sql: Sql, personId: string, gameId: string) =>
     )
     .toArray()[0];
 
-const firstSentence = (words: string) =>
-  words.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? words;
-
 /** The message as it stands now, or undefined when this person gets none. */
 function draw(
   core: Core,
   userId: string,
   gameId: string,
   again: boolean,
-): (ReturnType<typeof view> & { pictures?: PictureSpec[] }) | undefined {
+): ReturnType<typeof view> | undefined {
   const { sql, kv } = core.storage;
   const personId = personOf(sql, userId);
   const guildId = kv.get<string>("guild-id");
@@ -308,8 +311,8 @@ function draw(
     )
     .toArray()[0];
   if (!clips.length || !game) return;
-  // The first of the review's order that has a picture stands for the game.
-  const best = clips.find(({ clip }) => clip.stills) ?? clips[0];
+  // The first of the review's order stands for the game.
+  const [best] = clips;
   if (!best) return;
   const { finding, clip } = best;
   const page = (wanted: "review" | "replays") => {
@@ -328,10 +331,13 @@ function draw(
   const day = gameDateTime(game.starts_at, game.time_zone);
   if (again) {
     const count = clips.length;
+    const said = [
+      ...new Set(clips.map((c) => happened(c.finding.key, c.clip.matched))),
+    ].slice(0, 2);
     return view({
       body: [
         text(
-          `### ${name(game.team)}: ${count} ${count === 1 ? "clip" : "clips"} from ${weekdayOf(day, true)} ${count === 1 ? "is" : "are"} waiting\n${[...new Set(clips.map((c) => topics[c.finding.key].name))].slice(0, 3).join(", ")}`,
+          `### ${name(game.team)}: ${counted(count, "clip")} from ${weekdayOf(day, true)}\n${said.join(", and ").replace(/^./, (c) => c.toUpperCase())}.`,
         ),
       ],
       ways: [
@@ -348,57 +354,35 @@ function draw(
     });
   }
   const topic = topics[finding.key];
-  const [still] = clip.stills
-    ? clipStills(
-        sql,
-        { guildId, teamId: row0.team_id, personId, staff: false },
-        Math.floor(Date.now() / 1000),
-        undefined,
-        [
-          {
-            id: clip.id,
-            source: clip.id,
-            game: false,
-            n: clip.stills.at,
-            size: "l",
-          },
-        ],
-      )
-    : [];
-  const body = [
-    text(
-      `### ${name(game.team)}: ${topic.name.toLowerCase()}\n${firstSentence(topic.action)}`,
-    ),
-    text(
-      fact(
-        "calendar",
-        "",
-        `${weekdayOf(day)} ${clock(game.starts_at, game.time_zone, "context")}`,
+  const picture = playPicture(
+    core,
+    row0.team_id,
+    finding.key,
+    clip.print?.number?.toString(),
+  );
+  return view({
+    ...(picture && { picture }),
+    body: [
+      text(
+        `### ${name(game.team)}: ${happened(finding.key, clip.matched)}\n${firstSentence(topic.action)}`,
       ),
-    ),
-  ];
-  const ways = [
-    press("watch", page("replays")),
-    press("myreview", page("review")),
-    press("notme", dmId(guildId, gameId, "review-notme")),
-  ] as const;
-  return still
-    ? view({
-        picture: {
-          face: "clip",
-          alt: topic.name,
-          data: {
-            still: {
-              key: still.key,
-              offset: still.offset,
-              bytes: still.bytes,
-            },
-          },
-        },
-        body,
-        ways,
-      })
-    : view({ body, ways });
+      text(
+        fact(
+          "calendar",
+          "",
+          `${weekdayOf(day)} ${clock(game.starts_at, game.time_zone, "context")}`,
+        ),
+      ),
+      row([
+        press("practiceit", dmId(guildId, gameId, "review-drill")),
+        press("watch", page("replays")),
+      ]),
+    ],
+    ways: [
+      press("myreview", page("review")),
+      press("notme", dmId(guildId, gameId, "review-notme")),
+    ],
+  });
 }
 
 /** Asked as the message leaves: draws it anew each time, and drops what is no longer true. */
@@ -454,12 +438,12 @@ function notMe(step: "ask" | "report" | "back"): TeamHandler {
         view({
           body: [
             text(
-              "### Wrong player?\nThis removes your film findings for this game. Official results stay.",
+              "### Remove this review from you?\nYour goals and assists stay.",
             ),
           ],
           ways: [
             press("mismatch", dmId(guildId, found.game_id, "review-mismatch")),
-            press("back", dmId(guildId, found.game_id, "review-keep")),
+            press("keepit", dmId(guildId, found.game_id, "review-keep")),
           ],
         }),
       );
@@ -492,17 +476,47 @@ function notMe(step: "ask" | "report" | "back"): TeamHandler {
     return answerTo(
       context,
       view({
-        body: [text("### Mismatch reported")],
+        body: [text("### Removed from your reviews")],
         ways: [press("myreview", reviews.href)],
       }),
     );
   };
 }
 
+/** "Practice it": the drill that teaches it, in the message's place, and the way back. */
+const drill: TeamHandler = (context) => {
+  const { core, actor } = context;
+  const { sql, kv } = core.storage;
+  const personId = personOf(sql, actor.id);
+  const guildId = kv.get<string>("guild-id");
+  const found = personId ? told(sql, personId, gameOf(context)) : undefined;
+  if (!personId || !guildId || !found) return gone(context);
+  const [best] = plusMember(sql, found.team_id, personId)
+    ? clipsOf(sql, found.team_id, personId, found.game_id)
+    : [];
+  if (!best) return gone(context);
+  const shown = drillPicture(
+    core,
+    found.team_id,
+    best.finding.key,
+    best.clip.print?.number?.toString(),
+  );
+  if (!shown) return gone(context);
+  return answerTo(
+    context,
+    view({
+      picture: shown.picture,
+      body: [text(shown.words)],
+      ways: [press("back", dmId(guildId, found.game_id, "review-keep"))],
+    }),
+  );
+};
+
 export const REVIEW_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "review-notme": notMe("ask"),
   "review-mismatch": notMe("report"),
   "review-keep": notMe("back"),
+  "review-drill": drill,
 };
 
 // A merged game's rows follow it; one already told of the game that stays keeps its own.

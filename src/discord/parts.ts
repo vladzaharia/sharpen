@@ -12,7 +12,7 @@
  * Kinds: ticket, stubs, sentence, sheet, view, form, refusal, alert, jobs. A refusal is made with `refuse`
  * (`refusals.ts`), which knows the next step. A button's emoji comes from the action map, by its custom id.
  */
-import { JOIN_ACCEPT, JOIN_DECLINE, NOT_ME, REVIEWS } from "../copy";
+import { ALL_DRILLS, JOIN_ACCEPT, JOIN_DECLINE, WORKOUT_LOG } from "../copy";
 import {
   actionEmoji,
   built,
@@ -102,6 +102,7 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   // A tick means saved, so the button that saves does not wear one.
   setdone: false,
   notme: false,
+  practiceit: "drill",
   mismatch: false,
   finishworkout: false,
   open: false,
@@ -173,9 +174,10 @@ export const ACTIONS = {
   calendar: ["Calendar", "plain"],
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
-  myreview: [REVIEWS, "plain"],
-  notme: [NOT_ME, "plain"],
-  mismatch: ["Report mismatch", "danger"],
+  myreview: ["My review", "plain"],
+  notme: ["That's not me", "plain"],
+  practiceit: ["Practice it", "main"],
+  mismatch: ["Remove it", "danger"],
   watch: ["Watch it", "plain"],
   all: ["Everything", "plain"],
   back: ["Back", "plain"],
@@ -233,7 +235,7 @@ export const ACTIONS = {
   addplan: ["Add to my plan", "main"],
   unplan: ["Remove from plan", "plain"],
   adjust: ["Adjust plan", "plain"],
-  saveit: ["Save it", "plain"],
+  saveit: ["Save", "plain"],
   unsave: ["Unsave", "plain"],
   howto: ["Open it", "plain"],
   logit: ["Log it", "plain"],
@@ -241,7 +243,7 @@ export const ACTIONS = {
   searchagain: ["Search again", "main"],
   saved: ["Saved drills", "plain"],
   surprise: ["Surprise me", "plain"],
-  library: ["Drill library", "plain"],
+  library: [ALL_DRILLS, "plain"],
   myplan: ["My plan", "plain"],
   groupplan: ["Group plan", "plain"],
   start: ["Start", "main"],
@@ -271,7 +273,7 @@ export const ACTIONS = {
   finishworkout: ["Finish workout", "main"],
   addexercise: ["Add exercise", "main"],
   moveup: ["Move up", "plain"],
-  takeout: ["Take out", "plain"],
+  takeout: ["Remove", "plain"],
   clearnames: ["Clear names", "plain"],
   timer: ["Session timer", "plain"],
   openplan: ["Open plan", "plain"],
@@ -281,7 +283,7 @@ export const ACTIONS = {
   person: ["Player", "plain"],
   logmore: ["Log a drill", "main"],
   routine: ["Save as a routine", "plain"],
-  workoutlog: ["Training log", "plain"],
+  workoutlog: [WORKOUT_LOG, "plain"],
   findmove: ["Find an exercise", "plain"],
   findworkout: ["Find workouts", "plain"],
   theworkout: ["The workout", "plain"],
@@ -289,9 +291,9 @@ export const ACTIONS = {
   repeat: ["Do it again", "main"],
   removelog: ["Remove from log", "plain"],
   removeit: ["Remove", "danger"],
-  removeexercise: ["Remove exercise", "danger"],
+  removeexercise: ["Remove", "danger"],
   buildworkout: ["Build a workout", "plain"],
-  deleteroutine: ["Delete routine", "danger"],
+  deleteroutine: ["Delete", "danger"],
   opendrill: ["Open drill", "main"],
   alldrills: ["All drills", "plain"],
   trainaway: ["TrainAway", "plain"],

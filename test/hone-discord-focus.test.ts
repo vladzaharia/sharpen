@@ -1079,7 +1079,7 @@ describe("Discord game cues", () => {
     });
     const review = await click(`${personal}-report`);
     expect(review.text).toContain("My progress");
-    expect(review.has("Wrong player?")).toBe(false);
+    expect(review.has("That's not me")).toBe(false);
     expect(review.has("Game recap")).toBe(false);
     const saved = await click(review.id("My focus"));
     expect(saved.text).toContain("Team · Skater");
@@ -1105,7 +1105,7 @@ describe("Discord game cues", () => {
     ] as const) {
       const report = await click(`${scope}-report`, id);
       expect(report.has("Game recap")).toBe(true);
-      expect(report.has("Wrong player?")).toBe(false);
+      expect(report.has("That's not me")).toBe(false);
       expect(report.has("My focus")).toBe(false);
       expect(report.has("Full review")).toBe(false);
       expect(report.text).not.toContain("0 of 1");
@@ -1132,19 +1132,17 @@ describe("The review's own picture", () => {
     return click(hub.id("Reviews"));
   };
 
-  it("draws the clip from its still, and stands without a picture when there is none", async () => {
-    expect((await review()).text).toContain("### ");
-    expect(await stored()).not.toContain('"face":"clip"');
+  it("draws the topic's own play, and never a still", async () => {
     await db((sql) => {
       sql.exec(
         "UPDATE hone_clips SET stills=json_array(json_array(at,'l',0,10)) WHERE job='job-past'",
       );
     });
-    await review();
+    expect((await review()).text).toContain("### ");
     const reply = await stored();
-    expect(reply).toContain('"face":"clip"');
+    expect(reply).toContain('"face":"play"');
     expect(reply).toContain("attachment://");
-    expect(reply).not.toMatch(/https?:\/\/[^"]*still/);
+    expect(reply).not.toMatch(/still/);
   });
 
   it("says nothing of reviews or Hone+ to a member without it", async () => {
@@ -1650,7 +1648,7 @@ describe("The clip screen", () => {
       sql.exec("DELETE FROM hone_reads WHERE clip!='internal-past-5'");
     });
     const page = await screen();
-    expect(page.text).toContain("### Wall receptions");
+    expect(page.text).toContain("### Your first touch got away from you");
     expect(page.has("Choose a clip")).toBe(false);
   });
 
@@ -1658,12 +1656,15 @@ describe("The clip screen", () => {
     const page = await screen();
     const clips = page.options("Choose a clip");
     expect(clips.map((o) => o.label)).toEqual([
-      "1 of 3: wall receptions",
-      "2 of 3: wall receptions",
-      "3 of 3: outlet support",
+      expect.stringMatching(/^1 of 3: your first touch/),
+      expect.stringMatching(/^2 of 3: your first touch/),
+      expect.stringMatching(
+        /^3 of 3: you (got open|were covered) for the first pass$/,
+      ),
     ]);
     const third = await click(page.id("Choose a clip"), me, clips[2]?.value);
-    expect(third.text).toContain(`### ${topics.support.name}`);
+    const said = clips[2]?.label.replace("3 of 3: y", "Y");
+    expect(third.text).toContain(`### ${said}`);
     expect(third.options("Choose a clip").find((o) => o.default)?.value).toBe(
       clips[2]?.value,
     );
@@ -1692,10 +1693,10 @@ describe("The clip screen", () => {
 
   it("asks before taking the film from a player who presses Not me", async () => {
     const page = await screen();
-    const ask = await click(page.id("Not me"));
-    expect(ask.text).toContain("Wrong player?");
-    expect((await click(ask.id("Report mismatch"))).text).toContain(
-      "Mismatch reported",
+    const ask = await click(page.id("That's not me"));
+    expect(ask.text).toContain("Remove this review from you?");
+    expect((await click(ask.id("Remove it"))).text).toContain(
+      "Removed from your reviews",
     );
   });
 
