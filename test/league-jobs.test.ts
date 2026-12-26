@@ -13,7 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { CAL_UNREADABLE, GAME_DAY, LEAGUE_NOT_FOLLOWING } from "../src/copy";
+import { CAL_UNREADABLE, LEAGUE_NOT_FOLLOWING } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
@@ -1606,12 +1606,11 @@ describe("league alerts", () => {
         .exec<Post>("SELECT * FROM posts WHERE subject = 'stopped:khl:refused'")
         .one();
       const text = JSON.stringify(leagueAlert.render(ctx.core, refused));
-      expect(text).toContain("krakenhockeyleague.com");
-      expect(text).toContain("Can't read league games today");
-      expect(text).toContain("Since Tue Jan 1, 12:00\u00a0PM");
+      expect(text).toContain("No new games from the league since Tue Jan 1");
+      expect(text).toContain("It's tried again by itself");
       expect(text).toContain("Open league");
       expect(text).not.toContain("Open dashboard");
-      expect(text).toContain(`"label":"${GAME_DAY}"`);
+      expect(text).toContain('"label":"Open in Rally"');
       expect(text).toContain("https://rally.sharpen.here/");
       const copy = (reason: string) =>
         JSON.stringify(
@@ -1625,10 +1624,8 @@ describe("league alerts", () => {
               .one(),
           ),
         );
-      expect(copy("budget")).toContain("Can't read league games today");
-      expect(copy("pages")).toContain(
-        "Can't read league games today. Try again tomorrow",
-      );
+      for (const reason of ["budget", "pages"])
+        expect(copy(reason)).toContain("No new games from the league since");
       ctx.feed.status.hold = null;
       await ctx.run(NOW + 2 * MINUTE);
       ctx.feed.status.hold = { until: s(NOW) * 1000 + DAY, reason: "refused" };

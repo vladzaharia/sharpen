@@ -10,6 +10,7 @@ import {
   pick,
   press,
   row,
+  rowsOfFour,
   line as rule,
   sentence,
   text,
@@ -308,12 +309,14 @@ function welcome(context: TeamContext, target: string) {
         ? [
             rule,
             text(`### ${weekday(next)} ${what(next)}. In or out?`),
-            {
-              type: 1,
-              components: (["in", "maybe", "out", "note"] as const).map(
-                (action) => press(action, dmId(guildId, next.id, action)),
-              ),
-            },
+            ...rowsOfFour([
+              {
+                type: 1,
+                components: (["in", "maybe", "out", "note"] as const).map(
+                  (action) => press(action, dmId(guildId, next.id, action)),
+                ),
+              },
+            ]),
           ]
         : []),
       {
