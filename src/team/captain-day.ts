@@ -45,7 +45,7 @@ import { dmId } from "./sub-messages";
 import { allowed, askable, codeFor } from "./subs-discord";
 import { redrawn } from "./ticket/answers";
 import { dayClock } from "./ticket/times";
-import { benchCount } from "./waitlist";
+import { benchCount, droppedSkater, moveIn, waitingFor } from "./waitlist";
 import { teamMemberIds } from "./whos-in";
 
 export const captainDayPrefix = "cap-list:";
@@ -101,7 +101,7 @@ type Item = {
   note?: string;
   /** How the first line of the message says it. */
   head: string;
-  action?: "ask" | "remind" | "give" | "open";
+  action?: "ask" | "remind" | "give" | "open" | "up";
   label?: string;
   people?: string[];
   /** An ask: how many yeses it takes. */
@@ -471,27 +471,6 @@ function doneNotes(core: Core, row: Row, games: Game[], now: number) {
   return { notes, waiting, stopped: gone.length > 0 };
 }
 
-/** The skater who was in and said Out on the day of the game, the newest first. */
-function droppedSkater(core: Core, game: Game) {
-  const { sql } = core.storage;
-  return sql
-    .exec<{ person_id: string; set_at: number }>(
-      `SELECT a.person_id, a.set_at FROM availability a
-       WHERE a.game_id = ?1 AND a.status = 'out'
-         AND EXISTS (SELECT 1 FROM availability_log l WHERE l.game_id = ?1 AND l.person_id = a.person_id AND l.status = 'in')
-       ORDER BY a.set_at DESC`,
-      game.id,
-    )
-    .toArray()
-    .find(
-      (row) =>
-        !goaliePerson(core, game, row.person_id) &&
-        zoned(row.set_at, game.time_zone)
-          .toPlainDate()
-          .equals(zoned(game.starts_at, game.time_zone).toPlainDate()),
-    );
-}
-
 const goaliePerson = (core: Core, game: Game, personId: string) =>
   teamPlayerKinds(core.storage.sql, game.team_id).get(personId) === "goalie";
 
@@ -530,7 +509,7 @@ function trouble(core: Core, game: Game, kind: Trouble, now: number) {
   // Somebody from the waitlist may have moved up into the place.
   const { max } = count.skaters;
   if (max !== null && count.skaters.in >= max) return;
-  return droppedSkater(core, game);
+  return droppedSkater(sql, game);
 }
 
 const cannot = (core: Core, game: Game) =>
@@ -625,7 +604,11 @@ function question(
           list(ids.slice(0, 3).map((id) => first(core, id))),
         ] as const)
       : undefined;
-  const item = (action: "ask" | "open", key: string, person?: string) => {
+  const item = (
+    action: "ask" | "open" | "up",
+    key: string,
+    person?: string,
+  ) => {
     const made: Item = {
       key,
       game,
@@ -637,6 +620,34 @@ function question(
     items.push(made);
     return to(`list-${action}`, mark(made));
   };
+  const someone = press("else", link);
+  const waiting =
+    kind === "skater"
+      ? waitingFor(sql, game.id, { kind: "skater" })[0]?.personId
+      : undefined;
+  const without = () =>
+    [
+      "answer_in",
+      "",
+      `${count} ${count === 1 ? "skater" : "skaters"} ${kind === "goalie" ? "in" : `without ${first(core, dropped.person_id)}`}`,
+    ] as const;
+  if (waiting)
+    return {
+      message: alert({
+        say: `${name(teamName)}: ${first(core, dropped.person_id)} is out ${day}`,
+        note: `${first(core, waiting)} is first on the waitlist. Ask ${first(core, waiting)}?`,
+        facts: [without()],
+        buttons: [
+          press("ask", item("up", `skater|up|${waiting}`, waiting), {
+            label: `Ask ${firstOnButton(core, waiting)}`,
+            look: "main",
+          }),
+          someone,
+        ],
+      }),
+      keys: [],
+      items,
+    };
   if (asks.length) {
     const names = asks.map((one) => first(core, one.person_id));
     const until = asks[0]?.until;
@@ -667,7 +678,6 @@ function question(
       items,
     };
   }
-  const someone = press("else", link);
   if (kind === "moved" || kind === "short") {
     const asked = people.slice(0, 3);
     const names = (ids: string[]) =>
@@ -789,14 +799,7 @@ function question(
       note: next
         ? `${first(core, next)} is free. Ask ${first(core, next)}?`
         : "Nobody on the list is free",
-      facts: [
-        [
-          "answer_in",
-          "",
-          `${count} ${count === 1 ? "skater" : "skaters"} ${kind === "goalie" ? "in" : `without ${out}`}`,
-        ],
-        also(others),
-      ],
+      facts: [without(), also(others)],
       buttons: next
         ? [
             press("ask", item("ask", `${kind}|${next}`, next), {
@@ -1062,7 +1065,11 @@ function* troubles(core: Core, now: number) {
 function askCaptain(core: Core, now: number) {
   const { sql } = core.storage;
   for (const { team, game, kind, dropped } of troubles(core, now)) {
-    if (asking(core, game.id).some((one) => one.kind === askKind(kind)))
+    // A sub ask already out says nothing about who waits for the place.
+    if (
+      asking(core, game.id).some((one) => one.kind === askKind(kind)) &&
+      !(kind === "skater" && waitingFor(sql, game.id, { kind: "skater" })[0])
+    )
       continue;
     const ranked = currentCa(core, team.id).sort(
       (a, b) => Number(b.rank === "captain") - Number(a.rank === "captain"),
@@ -1358,6 +1365,8 @@ function run(core: Core, me: Who, item: Item, now: number) {
     );
   else if (item.action === "remind")
     return queueNudge(core, gameId, me.personId, item.people, now).queued;
+  else if (item.action === "up")
+    moveIn(sql, me, gameId, item.people?.[0] as string, now);
   else if (item.action === "give" && item.duty)
     setDuty(sql, me, gameId, item.duty, item.people?.[0] ?? null, now);
   return true;
@@ -1382,7 +1391,7 @@ function afterPress(
 
 /** A press on a line. Who may is asked again every time, and a line that is settled says so. */
 const line =
-  (action: "ask" | "remind" | "give" | "stop"): TeamHandler =>
+  (action: "ask" | "remind" | "give" | "stop" | "up"): TeamHandler =>
   (context) => {
     const { core, i, target } = context;
     const sql = core.storage.sql;
@@ -1502,6 +1511,7 @@ export const DM_DAY_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "list-ask": line("ask"),
   "list-remind": line("remind"),
   "list-give": line("give"),
+  "list-up": line("up"),
   "list-stop": line("stop"),
   "list-all": all,
   "list-show": show,

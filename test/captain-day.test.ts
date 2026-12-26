@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { full } from "./scenes/01-trouble";
 import { Bench, type Out } from "./scenes/bench";
 import { answers, club, game, TEAM } from "./scenes/club";
 
@@ -120,6 +121,29 @@ describe("the Captain's list of what is open", () => {
     expect(await asks(made)).toEqual([]);
     await made.alarm();
     expect(JSON.stringify(made.out.at(-1)?.message)).toContain("Ask Belchior");
+  });
+
+  it("asks the Captain instead of filling a place lost on the day", async () => {
+    const made = new Bench();
+    bench = made;
+    await made.hold();
+    await full(made);
+    made.at("2026-12-17T17:20");
+    await made.press("tm:game:northshore:out", "Moreau");
+    await made.press("tm:game:northshore:drop:out", "Moreau");
+    await made.alarm();
+    const waits = () =>
+      made.inServer(
+        (_, sql) =>
+          sql
+            .exec<{ wait_seq: number | null }>(
+              "SELECT wait_seq FROM availability WHERE person_id = 'Braden'",
+            )
+            .one().wait_seq,
+      );
+    expect(await waits()).toBe(1);
+    await made.press("Ask Braden", "Dolo");
+    expect(await waits()).toBeNull();
   });
 
   it("changes nothing for another person", async () => {

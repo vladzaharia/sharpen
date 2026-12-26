@@ -197,7 +197,11 @@ function dropConfirm(
       {
         mates: line?.with ?? [],
         beer: dutiesOf(sql, game.id, personId).includes("beer"),
-        next: waiting[0],
+        // A skater's spot on the day of the game is the Captain's to give.
+        next:
+          tonight && seatOf(sql, personId, game.team_id) === "skater"
+            ? undefined
+            : waiting[0],
       },
       {
         leave: id(
