@@ -247,3 +247,5 @@ html:not([data-live]) :is(.seek38, .cp, .code38__copy, .h-bar__more) { display: 
 @font-face { font-family: "Archivo Stand-in"; src: local("Arial Bold"); font-stretch: 84% 91%; size-adjust: 89.5%; ascent-override: 98.3%; descent-override: 23.5%; line-gap-override: 0%; }
 @font-face { font-family: "Archivo Stand-in"; src: local("Arial Bold"); font-stretch: 92% 125%; size-adjust: 106%; ascent-override: 83.0%; descent-override: 19.8%; line-gap-override: 0%; }
 :root { --heading: Archivo, "Archivo Stand-in", system-ui, sans-serif; --body: Inter, "Inter Stand-in", system-ui, sans-serif; }
+/* A long line of code folds; nothing is cut at its box. */
+.code38 pre { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
