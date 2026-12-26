@@ -68,6 +68,7 @@ import {
 import { coachingRoute } from "./coaching-routes";
 import { ACCESS_ERRORS, SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
 import { PINNED_ACCOUNT } from "./core/app-head";
+import { APP_NAMES } from "./core/app-names";
 import {
   CONTENT_POLICY,
   DOCS_EXTRA,
@@ -847,26 +848,33 @@ async function route(
         headers: { "Content-Type": "image/png" },
       });
     }
-    if (url.pathname === "/emojis")
+    if (url.pathname === "/emojis") {
+      const framed = url.searchParams.has("frame_id");
       return supportPage(
         env,
         "emojis",
-        emojiPage,
+        // Inside Discord whoever reads it is signed in, and Front Office opens in the frame.
+        framed
+          ? emojiPage.replaceAll(
+              /href="{{signin}}">[^<]*/g,
+              `href="/dashboard">${APP_NAMES.dashboard}`,
+            )
+          : emojiPage,
         url.origin,
         200,
-        // Inside Discord, Front Office opens in the frame.
-        url.searchParams.has("frame_id") ? "/dashboard" : "",
+        framed ? "/dashboard" : "",
       );
+    }
     if (url.pathname === "/emojis.js")
       return new Response(emojiScript, {
         headers: { "Content-Type": "text/javascript; charset=utf-8" },
       });
     if (url.pathname === "/api/emojis") {
       const { emojiCatalogue } = await import("./emoji-gallery");
-      return Response.json({ emojis: await emojiCatalogue(env) });
+      return Response.json({ emojis: emojiCatalogue() });
     }
     if (url.pathname.startsWith("/emojis/"))
-      return (await import("./emoji-gallery")).emojiFile(request, env);
+      return (await import("./emoji-gallery")).emojiFile(url.pathname);
   }
   if (
     (url.pathname === "/terms" || url.pathname === "/privacy") &&

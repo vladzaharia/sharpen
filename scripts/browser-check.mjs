@@ -1496,14 +1496,15 @@ try {
         times: 1,
       },
     );
-    const refresh = page.getByRole("button", { name: "Refresh", exact: true });
-    await refresh.click();
+    await page.reload();
     const failure = page.getByRole("alert");
     await failure.waitFor();
-    await page.getByLabel("Find an emoji", { exact: true }).fill("hollow");
+    await page
+      .getByRole("combobox", { name: "Group", exact: true })
+      .selectOption("hollows");
     assert.match(await failure.textContent(), /^Emojis did not load/);
     assert.equal(await page.locator("#emoji-grid li").count(), 0);
-    await refresh.click();
+    await failure.getByRole("button", { name: "Try again" }).click();
     await page.locator("#emoji-grid li:not(.is-wait)").first().waitFor();
     assert.equal(await page.locator("#emoji-grid li").count(), 17);
     for (const policy of ["terms", "privacy"]) {

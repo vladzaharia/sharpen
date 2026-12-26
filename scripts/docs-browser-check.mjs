@@ -591,7 +591,7 @@ try {
       );
       assert.deepEqual(
         await group("Development").locator("a:visible").allTextContents(),
-        ["SharpenUI", "AGENTS.md", "llms.txt", "Emoji gallery", "SharpenBot"],
+        ["SharpenUI", "AGENTS.md", "llms.txt", "Emojis", "SharpenBot"],
       );
       // A component is found from here although the list does not show it.
       const find = page.getByRole("searchbox");

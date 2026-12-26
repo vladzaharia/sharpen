@@ -397,7 +397,7 @@ const navigation = groups.map((group) =>
           ...group.pages,
           { path: uiResources.instructions, title: "AGENTS.md" },
           { path: uiResources.index, title: "llms.txt" },
-          { path: "/emojis", title: "Emoji gallery" },
+          { path: "/emojis", title: "Emojis" },
           { path: "/bot", title: "SharpenBot" },
         ],
       },
@@ -922,11 +922,6 @@ for (const { name, title } of beside) {
   if (name === "emojis")
     whole = plain({
       title,
-      account: {
-        // The page also opens inside Discord, on one host. The Worker fills in the app's own.
-        href: "/dashboard",
-        label: APP_NAMES.dashboard,
-      },
       crumb: development,
       cap: 10,
       after: `<div class="stamp38 stamp38--emos" aria-hidden="true">${GEAR.map((emoji) => `<img src="/emojis/files/${emoji}.png" width="128" height="128" alt="">`).join("")}</div>`,
