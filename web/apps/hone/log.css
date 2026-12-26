@@ -27,7 +27,7 @@
   }
   .hone-log__quick > h2 {
     margin: 18px 0 2px;
-    font: 850 var(--t-lead) / 1.1 var(--font-display);
+    font: 850 var(--t-lead) / 1.1 var(--heading);
     font-stretch: 78%;
   }
   .hone-log__cut {
@@ -117,11 +117,11 @@
     align-items: baseline;
     gap: 4px;
     margin-block-end: 7px;
-    font: 900 1.75rem / 0.8 var(--font-display);
+    font: 900 1.75rem / 0.8 var(--heading);
     font-stretch: 70%;
   }
   .hone-log__runs em small {
-    font: 700 0.875rem / 1 var(--font-body);
+    font: 700 0.875rem / 1 var(--body);
     font-stretch: 100%;
   }
   @container (max-width: 3.3rem) {
@@ -131,11 +131,11 @@
   }
   .hone-log__runs b {
     padding-block-start: 5px;
-    font: 850 var(--t-lead) / 1 var(--font-display);
+    font: 850 var(--t-lead) / 1 var(--heading);
     font-stretch: 76%;
   }
   .hone-log__runs button > small {
-    font: 650 0.875rem / 1.1 var(--font-body);
+    font: 650 0.875rem / 1.1 var(--body);
   }
   .hone-log__month > h2 {
     margin: 18px 0 2px;

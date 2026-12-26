@@ -246,7 +246,7 @@
     min-inline-size: 0;
     overflow: hidden;
     color: var(--muted);
-    font: 500 var(--t-small) / 1.2 var(--font-body);
+    font: 500 var(--t-small) / 1.2 var(--body);
     /* One line of whole names: one that does not fit wraps out of sight. */
     display: flex;
     flex-wrap: wrap;
@@ -289,7 +289,7 @@
   .shell-everything[data-view="page"] .shell-everything__heading {
     padding: 20px 0 4px;
     color: var(--muted);
-    font: 650 0.875rem / 1.3 var(--font-body);
+    font: 650 0.875rem / 1.3 var(--body);
     letter-spacing: -0.01em;
   }
   .shell-everything[data-view="page"]

@@ -9,7 +9,7 @@
     min-block-size: 44px;
     background: var(--ground);
     color: var(--snow);
-    font: 650 min(1rem, 4.2vw) / 1.2 var(--font-body);
+    font: 650 min(1rem, 4.2vw) / 1.2 var(--body);
     outline-offset: -4px;
   }
   .shell-signal[data-raised] {

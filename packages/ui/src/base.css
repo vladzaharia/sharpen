@@ -20,7 +20,7 @@
   html {
     background: var(--background);
     color: var(--ink);
-    font: var(--weight-regular) 100% / var(--leading) var(--font-body);
+    font: var(--weight-regular) 100% / var(--leading) var(--body);
     font-variant-numeric: tabular-nums;
     letter-spacing: var(--body-tracking);
     /* A permanent toast allowance can push the top of a large focused
@@ -133,7 +133,7 @@
   h1,
   h2,
   .display {
-    font-family: var(--font-display);
+    font-family: var(--heading);
     font-weight: var(--display-weight);
     font-stretch: var(--display-width);
     letter-spacing: var(--display-tracking);

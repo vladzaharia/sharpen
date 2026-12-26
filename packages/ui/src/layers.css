@@ -106,7 +106,7 @@
     margin-inline-end: auto;
   }
   .layer-heading > h2 {
-    font: 850 min(var(--t-title), 11cqi) / 1 var(--font-display);
+    font: 850 min(var(--t-title), 11cqi) / 1 var(--heading);
     font-stretch: 76%;
     letter-spacing: -0.018em;
   }
@@ -139,7 +139,7 @@
   .layer-fact {
     flex: none;
     max-inline-size: 50%;
-    font: 800 var(--t-lead) / 1.05 var(--font-display);
+    font: 800 var(--t-lead) / 1.05 var(--heading);
     font-stretch: 82%;
     text-align: end;
   }
@@ -247,7 +247,7 @@
   }
   .modal--confirm > .layer-heading > h2 {
     padding: 0;
-    font: 900 min(2.5rem, 14cqi) / 0.95 var(--font-display);
+    font: 900 min(2.5rem, 14cqi) / 0.95 var(--heading);
     font-stretch: 66%;
     transform: skewY(var(--cut, 0deg));
     transform-origin: 0 100%;
@@ -334,7 +334,7 @@
   }
   [data-volume="calm"] .layer-fact {
     color: var(--muted);
-    font: 600 var(--t-body) / 1.2 var(--font-body);
+    font: 600 var(--t-body) / 1.2 var(--body);
   }
   [data-volume="calm"] :is(.modal, .sheet) {
     clip-path: inset(0 0 calc(var(--spill) * -1) round 12px 12px 0 0);
@@ -354,7 +354,7 @@
     color: var(--danger);
   }
   [data-volume="calm"] .modal--confirm > .layer-heading > h2 {
-    font: 850 var(--t-title) / 1.1 var(--font-display);
+    font: 850 var(--t-title) / 1.1 var(--heading);
     font-stretch: 78%;
   }
   [data-volume="calm"]

@@ -31,7 +31,7 @@
   }
   .game-figures strong {
     display: inline-block;
-    font: var(--display-weight) var(--text-xl) / 1 var(--font-display);
+    font: var(--display-weight) var(--text-xl) / 1 var(--heading);
     font-stretch: var(--display-width);
     font-variant-numeric: tabular-nums;
     letter-spacing: var(--display-tracking);

@@ -126,7 +126,7 @@
     flex: 1;
     min-inline-size: 0;
     margin: 0;
-    font: 850 min(var(--t-title), 11cqi) / 1 var(--font-display);
+    font: 850 min(var(--t-title), 11cqi) / 1 var(--heading);
     font-stretch: 76%;
     letter-spacing: -0.018em;
   }

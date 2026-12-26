@@ -196,7 +196,7 @@
     border-radius: 9px;
     background: var(--ink);
     color: var(--block);
-    font: 750 min(0.75rem, 14px) / 18px var(--font-body);
+    font: 750 min(0.75rem, 14px) / 18px var(--body);
     text-align: center;
   }
 

@@ -254,7 +254,6 @@ const tokens = (page) =>
       "--primary-hover",
       "--muted",
       "--focus",
-      "--button-height",
       "--control-height",
       "--radius",
       "--heading",

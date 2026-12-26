@@ -17,7 +17,7 @@
   .ui-group__name {
     margin: 0;
     min-inline-size: 0;
-    font-family: var(--font-display);
+    font-family: var(--heading);
     font-stretch: calc(82% - var(--lip, 1) * 8%);
     font-weight: calc(800 + var(--lip, 1) * 50);
     font-size: calc(1.25rem + var(--lip, 1) * 0.5rem);
@@ -25,7 +25,7 @@
   }
   .ui-group__fact {
     color: var(--muted);
-    font-family: var(--font-display);
+    font-family: var(--heading);
     font-weight: 800;
     font-size: var(--t-lead, 1.25rem);
     font-variant-numeric: tabular-nums;
