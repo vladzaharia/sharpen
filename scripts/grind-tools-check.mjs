@@ -516,14 +516,14 @@ export async function checkGrindTools(browser, origin, fixture) {
     const cancelSession = async () => {
       await by("button", "More", band).click();
       await by("menuitem", "Cancel session").click();
-      const dialog = by("dialog", "Cancel session?");
+      const dialog = by("dialog", /^Cancel .+\?$/);
       await dialog.waitFor();
       await by("radio", "This and following", dialog).click();
       return dialog;
     };
     const beforeCancel = writes.length;
     await by("button", "Keep session", await cancelSession()).click();
-    await by("dialog", "Cancel session?").waitFor({ state: "hidden" });
+    await by("dialog", /^Cancel .+\?$/).waitFor({ state: "hidden" });
     assert.equal(writes.length, beforeCancel);
     const cancel = await cancelSession();
     failure = { status: 400, message: "Session is unavailable." };
@@ -566,7 +566,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     await openClubs(page, "North Shore");
     await by("button", "Blue Ice", by("region", "Switch club")).click();
     // A schedule that was begun is asked about before the club changes.
-    await by("button", "Discard").click();
+    await by("button", "Discard changes").click();
     await page.waitForURL(
       (target) => target.searchParams.get("guild") === other,
     );

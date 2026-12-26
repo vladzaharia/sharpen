@@ -1,4 +1,3 @@
-import { RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button, Poster } from "../../../packages/ui/src";
 import { PLACE } from "../../../packages/ui/src/numerals";
@@ -112,7 +111,6 @@ export function Unread({
             disabled={read.isFetching && !read.isPaused}
             onClick={() => void read.refetch()}
           >
-            <RefreshCw aria-hidden />
             Try again
           </Button>
         </div>

@@ -115,6 +115,11 @@ export function buildQueryClient(offline: Offline) {
     },
   });
   offline.attach(client);
+  // The strip does not wait for a request to fail.
+  if (typeof window !== "undefined") {
+    window.addEventListener("offline", offline.lost);
+    window.addEventListener("online", offline.found);
+  }
   return client;
 }
 

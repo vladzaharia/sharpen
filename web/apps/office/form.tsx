@@ -456,7 +456,7 @@ export function SettingsForm({
         <ConfirmDialog
           title="Discard changes?"
           tone="danger"
-          confirm="Discard"
+          confirm="Discard changes"
           cancel="Keep editing"
           onClose={blocked.reset}
           onConfirm={() => {

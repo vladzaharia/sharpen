@@ -330,7 +330,7 @@ export function CancelGameDialog({
   ).toZonedDateTimeISO(game.timeZone);
   return (
     <ConfirmDialog
-      title="Cancel this game?"
+      title={`Cancel ${gameTitle(game)}?`}
       confirm="Cancel game"
       cancel="Keep game"
       tone="danger"

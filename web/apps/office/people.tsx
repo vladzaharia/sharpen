@@ -32,6 +32,7 @@ import type { PeopleRow } from "../../../src/people";
 import type { PlayerRow } from "../../../src/team/players";
 import { ApiError, directoryQuery, workspaceKey } from "../../client";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
+import { useSignal } from "../../offline/signal";
 import { KnownFrom } from "../../parts/known-from";
 import { accessRefused } from "../../query-client";
 import { RowMenu } from "../../row-menu";
@@ -501,6 +502,7 @@ export function PeoplePage() {
   };
   // Whatever stands at the side has the one lime button.
   const beside = !!(pane || ref || joining);
+  const online = useSignal().on;
   const refused = accessRefused(query.error ?? roster.error);
   const blank = !!data && !people.length && !text.trim() && !narrowed;
   return (
@@ -526,7 +528,9 @@ export function PeoplePage() {
                 sharpening &&
                 manager &&
                 (record?.teams.length ?? 0) > 0 && (
-                  <MenuItem onClick={() => show("add")}>{PLAYER_ADD}</MenuItem>
+                  <MenuItem disabled={!online} onClick={() => show("add")}>
+                    {PLAYER_ADD}
+                  </MenuItem>
                 )}
               {manager && (
                 <MenuItem onClick={() => show("import")}>
@@ -555,7 +559,7 @@ export function PeoplePage() {
             (!record || record.teams.length > 0) && (
               <AddButton
                 variant={beside ? "secondary" : "primary"}
-                disabled={!data || !record}
+                disabled={!data || !record || !online}
                 onClick={() => show("add")}
               >
                 {PLAYER_ADD}
@@ -665,6 +669,7 @@ export function PeoplePage() {
                 ) : manager && (record?.teams.length ?? 0) > 0 ? (
                   <AddButton
                     variant={beside ? "secondary" : "primary"}
+                    disabled={!online}
                     onClick={() => show("add")}
                   >
                     {PLAYER_ADD}

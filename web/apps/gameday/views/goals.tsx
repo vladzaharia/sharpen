@@ -8,6 +8,7 @@ import {
   SEASON_GOALS,
 } from "../../../../src/copy";
 import { GOAL_KINDS, type GoalKind } from "../../../../src/team/season-goals";
+import { isRefusal } from "../../../client";
 import { GoalSheet, GoalsField, GoalTold } from "../../../parts/season/goals";
 import {
   firstNumber,
@@ -55,11 +56,9 @@ export default function Goals({ team, guild, today }: ViewProps) {
       <RosterFrame title={title} paint="steel" line={line}>
         <div className="stride-season__none">
           <Failure
-            error={readFailure(
-              read.error,
-              online,
-              "Couldn’t load season goals",
-            )}
+            poster
+            what={isRefusal(read.error) ? undefined : "season goals"}
+            error={readFailure(read.error, online)}
             retry={() => void read.refetch()}
           />
         </div>

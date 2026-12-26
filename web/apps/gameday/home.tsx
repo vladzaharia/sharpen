@@ -10,7 +10,7 @@ import { CA_ONLY } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
 import { Crest, clubCrest } from "../../brand";
-import { ApiError } from "../../client";
+import { ApiError, isRefusal } from "../../client";
 import { mayPass } from "../../refusals";
 import { Missing } from "../../shell/missing";
 import { Task } from "../../shell/side";
@@ -96,10 +96,13 @@ export function ListFailure({
   error,
   online,
   retry,
+  what,
 }: {
   error: Error | null;
   online: boolean;
   retry: () => void;
+  /** The page's own thing: with it nothing older stands, so it takes the page. */
+  what?: string;
 }) {
   const calendar = useParams({ strict: false }).view === "calendar";
   if (error instanceof ApiError && error.status === 403)
@@ -111,7 +114,14 @@ export function ListFailure({
         <CalendarUnread retry={retry} />
       </Suspense>
     );
-  return <Failure error={failed} retry={retry} />;
+  return (
+    <Failure
+      poster={!!what}
+      what={isRefusal(error) ? undefined : what}
+      error={failed}
+      retry={retry}
+    />
+  );
 }
 
 /** While its view loads, the head already has the title and colour it will keep. */

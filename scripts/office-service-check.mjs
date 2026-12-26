@@ -113,7 +113,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     );
     const dialog = by(
       "dialog",
-      name === "Cancel session" ? "Cancel session?" : name,
+      name === "Cancel session" ? /^Cancel .+\?$/ : name,
     );
     await dialog.waitFor();
     return dialog;

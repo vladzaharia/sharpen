@@ -113,7 +113,7 @@ export function PairForm({
       </Task>
       {removing && pair && (
         <ConfirmDialog
-          title="Remove this pair?"
+          title={`Remove ${pair.name}?`}
           confirm="Remove pair"
           cancel="Keep pair"
           tone="danger"

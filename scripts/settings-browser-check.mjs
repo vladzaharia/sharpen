@@ -2073,7 +2073,7 @@ try {
       await discard.waitFor();
       await shot("discard");
       await discard
-        .getByRole("button", { name: "Discard", exact: true })
+        .getByRole("button", { name: "Discard changes", exact: true })
         .click();
       await page.getByRole("heading", { name: "Channels", level: 1 }).waitFor();
       await page.goForward();

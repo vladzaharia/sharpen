@@ -16,6 +16,10 @@
     display: grid;
     gap: 22px;
   }
+  /* A choice here is cut as the calendar's is. */
+  .stride-settings .ui-slab {
+    --slant: var(--switch-slant);
+  }
   .stride-settings .ui-slab + .stride-settings__flips {
     margin-block-start: 12px;
   }

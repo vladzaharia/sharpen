@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { isRefusal } from "../../../client";
 import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
 import { Gone } from "../../../shell/gone";
@@ -12,14 +13,7 @@ import { AddPlayer } from "../add-player";
 import { playersQuery, readFailure, retryRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { JoinAsks } from "../join-asks";
-import {
-  AddFirst,
-  BareRail,
-  headcount,
-  NoPlayers,
-  Rail,
-  RosterFrame,
-} from "../roster";
+import { AddFirst, headcount, NoPlayers, Rail, RosterFrame } from "../roster";
 import { PlayerPage } from "../roster-player";
 import { countsLine } from "../roster-words";
 import { TeamStrip } from "../season-goals";
@@ -64,10 +58,11 @@ export default function Players({ team, guild, today }: ViewProps) {
     return (
       <RosterFrame title={title} paint={list.hero}>
         <Failure
-          error={readFailure(read.error, online, "Couldn’t load players")}
+          poster
+          what={isRefusal(read.error) ? undefined : "players"}
+          error={readFailure(read.error, online)}
           retry={() => void read.refetch()}
         />
-        <BareRail />
       </RosterFrame>
     );
   // The line says how many asked, and on a phone the page starts below it.

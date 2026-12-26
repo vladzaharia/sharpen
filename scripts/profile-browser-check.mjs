@@ -2720,7 +2720,7 @@ try {
           .getByRole("button", { name: "Jane Doe", exact: true })
           .click();
         await asked
-          .getByRole("button", { name: "Discard", exact: true })
+          .getByRole("button", { name: "Discard changes", exact: true })
           .click();
         await typed.waitFor({ state: "detached" });
         await page.getByRole("button", { name: "Close" }).click();
@@ -4784,7 +4784,7 @@ try {
         await page.keyboard.press("Escape");
         await page
           .getByRole("dialog", { name: "Discard changes?" })
-          .getByRole("button", { name: "Discard", exact: true })
+          .getByRole("button", { name: "Discard changes", exact: true })
           .click();
         await draft.waitFor({ state: "hidden" });
         assert.equal(await search.inputValue(), "Fog");

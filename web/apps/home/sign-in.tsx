@@ -56,7 +56,6 @@ import {
   Field,
   Form,
   Modal,
-  Notice,
   Pending,
   toast,
 } from "../../ui";
@@ -489,7 +488,7 @@ function RemoveProvider({
   return (
     <ConfirmDialog
       title={removeProviderTitle(method.label)}
-      confirm={REMOVE}
+      confirm={`Remove ${method.label}`}
       tone="danger"
       busy={remove.isPending}
       error={remove.error}
@@ -523,7 +522,7 @@ export function RemoveEmail({
   return (
     <ConfirmDialog
       title={REMOVE_EMAIL_TITLE}
-      confirm={REMOVE}
+      confirm="Remove email"
       tone="danger"
       busy={remove.isPending}
       error={remove.error}

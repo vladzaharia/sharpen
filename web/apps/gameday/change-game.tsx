@@ -33,6 +33,7 @@ import {
   useListSend,
   useOneGame,
 } from "./game-actions";
+import { gameTitle } from "./gameday";
 import type { Game } from "./ops";
 
 const draftOf = (game: Game): GameDraft => ({
@@ -241,11 +242,13 @@ export function ChangeGame({
 
 export function CancelGame({
   game,
+  team,
   guild,
   zone,
   onClose,
 }: {
   game: CalendarRead["games"][number];
+  team: string;
   guild: string;
   zone: string;
   onClose: () => void;
@@ -254,6 +257,11 @@ export function CancelGame({
   return (
     <CancelIt
       what={game.kind === "practice" ? "practice" : "game"}
+      name={
+        game.kind === "practice"
+          ? `${team} practice`
+          : gameTitle({ team: { name: team }, opponent: game.opponent })
+      }
       said={game.standing?.in}
       told={`${GAME_TELLS}.`}
       busy={op.pending}

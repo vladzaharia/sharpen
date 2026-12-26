@@ -320,7 +320,7 @@ try {
     await page.goto(`${origin}/rules?guild=${guild}`);
     await row("Penalty lengths").waitFor();
     await assertTapTargets(page.getByRole("link", { name: "Open file" }));
-    for (const name of ["League", "USA Hockey rules"])
+    for (const name of ["League guidelines", "USA Hockey rules"])
       await books.getByText(name, { exact: true }).waitFor();
     // A first draft replaces nothing, so nothing in it is marked as changed.
     await page.getByText("Draft 2026", { exact: true }).waitFor();
@@ -333,7 +333,7 @@ try {
     await row("Penalty lengths").waitFor();
     await books.getByRole("radio", { name: "USA Hockey rules" }).check();
     await row("Misconduct").waitFor();
-    await books.getByRole("radio", { name: "League" }).check();
+    await books.getByRole("radio", { name: "League guidelines" }).check();
     await shot("topic");
     await button("Penalties").click();
     await page.getByRole("menuitem", { name: "All topics" }).click();
@@ -346,7 +346,7 @@ try {
     await row("Penalty lengths").waitFor();
     await button("1 rule in USA Hockey rules").click();
     await row("Misconduct").waitFor();
-    await books.getByRole("radio", { name: "League" }).check();
+    await books.getByRole("radio", { name: "League guidelines" }).check();
     await search.fill("zzzz");
     await page.getByText(/^No rules found/).waitFor();
     await shot("empty");

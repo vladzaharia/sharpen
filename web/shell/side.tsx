@@ -562,7 +562,7 @@ function TaskFrame({
     <ConfirmDialog
       title="Discard changes?"
       tone="danger"
-      confirm="Discard"
+      confirm="Discard changes"
       onClose={() => {
         setAsking(undefined);
         settle(true);

@@ -1,7 +1,11 @@
 @layer screens {
   .grind-reports__by {
     display: grid;
+    justify-items: start;
     gap: 8px;
+  }
+  .grind-reports__by > :first-child {
+    justify-self: stretch;
   }
   .grind-reports__sum {
     display: flex;
@@ -111,6 +115,7 @@
     .grind-reports__by {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       justify-content: space-between;
     }
     .grind-reports__by > :first-child {

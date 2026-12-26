@@ -712,6 +712,18 @@ export function createOffline(dependencies: Dependencies) {
     });
   }
 
+  const asks = (query: Query) =>
+    query.options.persister !== undefined || !!query.meta?.signal;
+
+  /** The browser has a network again. With nothing to ask for, its word is taken. */
+  function found() {
+    const any = client
+      ?.getQueryCache()
+      .findAll({ type: "active", predicate: asks }).length;
+    if (any) void retry();
+    else signal.answered();
+  }
+
   async function retry() {
     const before = signal.heard();
     // A copy that nobody is looking at is not waited for.
@@ -719,7 +731,7 @@ export function createOffline(dependencies: Dependencies) {
     await client?.refetchQueries({
       type: "active",
       predicate: (query) =>
-        (query.options.persister !== undefined || !!query.meta?.signal) &&
+        asks(query) &&
         (!stale || behind.has(query) || query.state.status === "error"),
     });
     return signal.heard() > before;
@@ -734,6 +746,9 @@ export function createOffline(dependencies: Dependencies) {
     shown,
     denied,
     retry,
+    /** The browser says the network is gone, or back. */
+    lost,
+    found,
     held,
     lookup,
     /** The session a query last began to ask under. */

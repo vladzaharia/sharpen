@@ -20,7 +20,7 @@ import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Failure, PageHeading } from "../../ui";
 import { Alert } from "./alert";
-import { Skate } from "./bench/art";
+import { BrokenWheel } from "./bench/art";
 import bench from "./bench.css?url";
 import { life, type Ring } from "./stock";
 
@@ -311,7 +311,7 @@ export function Unread({
         page && (
           <>
             <Styles href={bench} />
-            <Skate />
+            <BrokenWheel />
           </>
         )
       }
