@@ -2526,3 +2526,21 @@ export const SUSP_AWAY = [
 export const SUSP_OUT_OF_LINES = "Out of the lines";
 export const SUSP_NOT_ON_LINES = "Not on the lines any more";
 export const SUSP_LINES_UNSENT = "The new lines are not sent yet";
+
+/** The league's news to a Captain. */
+export const leagueSays = (source: "league" | "rink", theirs: string, ours: string) =>
+  `the ${source === "rink" ? "rink" : "league"} has ${theirs}, we have ${ours}. Which one?`;
+export const useValue = (value: string) => `Use ${value}`;
+export const keepValue = (value: string) => `Keep ${value}`;
+export const leagueMoved = (
+  source: "league" | "rink",
+  games: number,
+  moved: boolean,
+) =>
+  `the ${source === "rink" ? "rink" : "league"} ${moved ? "moved" : "changed"} ${games === 1 ? "1 game" : `${games} games`}. Take the new ${moved ? "times" : "ones"}?`;
+export const leagueWas = (theirs: string, ours: string, past: boolean) =>
+  `${theirs}, was ${ours}${past ? ". That time has passed" : ""}`;
+export const keepOursOn = (day: string) => `Keep ours ${day}`;
+export const takeAll = (count: number) =>
+  count === 1 ? "Take it" : `Take all ${count}`;
+export const LEAGUE_ANSWERED = "The league's changes";

@@ -97,7 +97,7 @@ import {
   rulesCommand,
   rulesComponent,
 } from "./rules/discord";
-import { scheduleAlert } from "./schedule-alerts";
+import { DM_SCHEDULE_HANDLERS, scheduleAlert } from "./schedule-alerts";
 import { lineupSettings } from "./smartmatch/method";
 import {
   filmHandler,
@@ -145,7 +145,11 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     )
       return alertManage(context);
     if (context.target.action === "retry") return alertRetry(context);
-    if (["sched-use", "sched-keep"].includes(context.target.action ?? ""))
+    if (
+      ["sched-use", "sched-keep", "sched-all"].includes(
+        context.target.action ?? "",
+      )
+    )
       return scheduleAlert(context);
     if (["use-sheet", "keep-mine"].includes(context.target.action ?? ""))
       return alertSheet(context);
@@ -401,6 +405,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_SUB_HANDLERS,
   ...DM_CAPTAIN_HANDLERS,
   ...DM_DAY_HANDLERS,
+  ...DM_SCHEDULE_HANDLERS,
   ...PREFS_HANDLERS,
   ...VIEW_HANDLERS,
   "no-thanks": noThanks,

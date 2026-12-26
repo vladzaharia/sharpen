@@ -6,9 +6,22 @@ import {
   type ScheduleSource,
   USE_LEAGUE,
   USE_RINK_SCHEDULE,
+  leagueMoved,
+  leagueSays,
+  leagueWas,
+  keepOursOn,
+  takeAll,
+  useValue,
+  keepValue,
+  SCHEDULE_PAST_SHORT,
 } from "../copy";
+import type { Core } from "../core/module";
+import { gameDateTime } from "../core/game-clock";
+import { gameRinkPath } from "../core/rink-guides";
+import { alert, jobs, name, press } from "../discord/parts";
 import { webUrl } from "../discord-layout";
-import type { MessageRows } from "../protocol";
+import type { Message, MessageRows } from "../protocol";
+import { sha256Hex } from "../sha256";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -166,4 +179,165 @@ export function scheduleRows(
       url: webUrl(gameId ? `/apps/gameday/${gameId}` : "/apps/gameday"),
     },
   ];
+}
+
+/** The alert that holds several questions of a team at once. */
+export const SCHEDULE_MANY = "many";
+export const SCHEDULE_ALL = "sched-all";
+
+type GameRow = {
+  opponent: string | null;
+  starts_at: number;
+  time_zone: string;
+  team: string;
+};
+const gameOfQuestion = (sql: Sql, gameId: string) =>
+  sql
+    .exec<GameRow>(
+      "SELECT g.opponent, g.starts_at, g.time_zone, t.name AS team FROM games g JOIN teams t ON t.id = g.team_id WHERE g.id = ?",
+      gameId,
+    )
+    .one();
+
+/** Every open question of a team, by game date. */
+export const openOfTeam = (sql: Sql, teamId: string, now: number) =>
+  sql
+    .exec<ReviewRow>(
+      `${ROW_SQL} AND decision IS NULL AND team_id = ? AND game_id IN (SELECT id FROM games WHERE archived_at IS NULL AND status <> 'cancelled')
+       ORDER BY (SELECT starts_at FROM games WHERE games.id = league_review.game_id), created_at, id`,
+      teamId,
+    )
+    .toArray()
+    .flatMap((row) => questionOf(row, now) ?? []);
+
+/** What Take all would take: a press answers only what its button stood under. */
+export const allMark = (questions: readonly ScheduleQuestion[]) =>
+  sha256Hex(
+    new TextEncoder().encode(
+      questions.map((q) => `${q.id}:${q.seenAt}`).join("|"),
+    ),
+  ).slice(0, 8);
+
+/** The two values of a question as a person says them: a time on the same day is its hour alone. */
+function values(sql: Sql, question: ScheduleQuestion, game: GameRow) {
+  if (question.field !== "time")
+    return { theirs: question.sourceText, ours: question.oursText };
+  const row = sql
+    .exec<{ at: number }>(
+      "SELECT CAST(json_extract(detail, '$.key') AS INTEGER) AS at FROM league_review WHERE id = ?",
+      question.id,
+    )
+    .one();
+  const at = (seconds: number) => gameDateTime(seconds, game.time_zone);
+  const same = at(row.at).toPlainDate().equals(at(game.starts_at).toPlainDate());
+  const words = (seconds: number) =>
+    at(seconds).toLocaleString("en-US", {
+      ...(same
+        ? {}
+        : {
+            weekday: "short" as const,
+            month: "short" as const,
+            day: "numeric" as const,
+          }),
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  return { theirs: words(row.at), ours: words(game.starts_at) };
+}
+
+const dayOf = (game: GameRow) =>
+  gameDateTime(game.starts_at, game.time_zone).toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+
+/**
+ * The open question, or all of them, as the Captain reads it: in the Captains thread with the
+ * alert's own ids, in a direct message with that message's ids. Undefined once nothing is open.
+ */
+export function scheduleMessage(
+  core: Core,
+  given: { teamId: string; key: string; ref: string },
+  dm: boolean,
+  now: number,
+): Message | undefined {
+  const { sql, kv } = core.storage;
+  const guildId = kv.get<string>("guild-id") ?? "";
+  const to = (subject: string, action: string, arg: string | number) =>
+    dm
+      ? `tm:dm:${guildId}:${subject}:${action}:${arg}`
+      : `tm:alert:${given.ref}:${action}:${arg}`;
+  if (given.key !== SCHEDULE_MANY) {
+    const question = questionById(sql, given.key, now);
+    if (question?.outcome !== "open") return;
+    const game = gameOfQuestion(sql, question.gameId);
+    const { theirs, ours } = values(sql, question, game);
+    const press_ = (action: string) =>
+      to(question.id, action, question.seenAt);
+    return alert({
+      say: `${name(game.team)}: ${leagueSays(question.source, name(theirs), name(ours))}`,
+      note: question.past ? SCHEDULE_PAST_SHORT : undefined,
+      facts: [
+        [
+          "game",
+          "",
+          `${dayOf(game)}${game.opponent ? ` vs ${name(game.opponent)}` : ""}`,
+        ],
+      ],
+      buttons: [
+        ...(question.past
+          ? []
+          : [
+              press("use", press_(SCHEDULE_USE), {
+                label: useValue(theirs),
+              }),
+            ]),
+        press("keep", press_(SCHEDULE_KEEP), { label: keepValue(ours) }),
+      ] as unknown as Parameters<typeof alert>[0]["buttons"],
+    });
+  }
+  const questions = openOfTeam(sql, given.teamId, now);
+  const [first] = questions;
+  if (!first) return;
+  const items = questions.slice(0, 8).map((question) => {
+    const game = gameOfQuestion(sql, question.gameId);
+    const { theirs, ours } = values(sql, question, game);
+    const day = gameDateTime(game.starts_at, game.time_zone).toLocaleString(
+      "en-US",
+      { month: "short", day: "numeric" },
+    );
+    return {
+      say: `${dayOf(game)}${game.opponent ? ` vs ${name(game.opponent)}` : ""}`,
+      note: leagueWas(name(theirs), name(ours), question.past),
+      button: press(
+        "keep",
+        dm
+          ? to(question.id, SCHEDULE_KEEP, question.seenAt)
+          : to("", SCHEDULE_KEEP, `${question.seenAt}.${question.id.slice(0, 8)}`),
+        { label: keepOursOn(day) },
+      ),
+    };
+  });
+  const takable = questions.filter((question) => !question.past);
+  return jobs({
+    say: `${name(gameOfQuestion(sql, first.gameId).team)}: ${leagueMoved(
+      first.source,
+      new Set(questions.map((q) => q.gameId)).size,
+      questions.every((q) => q.field !== "locker_room"),
+    )}`,
+    items,
+    buttons: [
+      ...(takable.length
+        ? [
+            press(
+              "use",
+              to(given.teamId, SCHEDULE_ALL, allMark(takable)),
+              { label: takeAll(takable.length) },
+            ),
+          ]
+        : []),
+      press("calendar", webUrl(gameRinkPath(first.gameId), guildId)),
+    ] as unknown as Parameters<typeof jobs>[0]["buttons"],
+  });
 }
