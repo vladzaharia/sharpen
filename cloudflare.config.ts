@@ -13,9 +13,7 @@ const video = defineContainer({
   observability: { enabled: true },
 });
 // Tests and local previews use an isolated R2 and DO without starting a paid container.
-const buildVideo = Boolean(
-  process.env.SHARPEN_COMMIT || process.env.HONE_LOCAL_VIDEO === "1",
-);
+const buildVideo = Boolean(process.env.SHARPEN_COMMIT);
 export default defineConfig({
   containers: buildVideo ? [video] : [],
   worker: {
@@ -85,7 +83,6 @@ export default defineConfig({
         exportName: "HoneRunner",
       }),
       HONE_PROCESSING: bindings.text<string>(buildVideo ? "on" : "off"),
-      HONE_VIDEO_POLICY: bindings.secret(),
       HONE_OPENAI_API_KEY: bindings.secret(),
       HONE_LIVEBARN_EMAIL: bindings.secret(),
       HONE_LIVEBARN_PASSWORD: bindings.secret(),

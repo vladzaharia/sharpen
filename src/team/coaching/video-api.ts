@@ -169,8 +169,6 @@ export type VideoUsage = {
   enabled: boolean;
   livebarn: boolean;
   upload: boolean;
-  /** Null when recording availability is checked directly with the provider. */
-  remaining: VideoMeters | null;
   used: VideoMeters;
 };
 export type VideoCheck = VideoMeters & {

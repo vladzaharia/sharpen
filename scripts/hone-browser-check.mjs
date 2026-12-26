@@ -1213,9 +1213,7 @@ async function gated(t, traffic, { staff, tier }) {
       await page.goto(entry.href);
       await hubHeading(page, "Training");
       assert.equal(
-        await page
-          .locator(".hone-away,.hone-review,.hone-learn,.hone-coach")
-          .count(),
+        await page.locator(".hone-review,.hone-learn,.hone-coach").count(),
         0,
       );
     }
@@ -2111,10 +2109,7 @@ async function teamPractice(t, traffic) {
     current.searchParams.set("detail", "log");
     await page.goto(current.href);
     await heading(page, section === "onice" ? "OnIce Training" : "Hone+");
-    assert.equal(
-      await page.locator(".hone-away, .hone-library__log").count(),
-      0,
-    );
+    assert.equal(await page.locator(".hone-library__log").count(), 0);
     assert.equal(await radio(page, "Log").count(), 0);
   }
   // It holds what the team works on, so it leads the library.

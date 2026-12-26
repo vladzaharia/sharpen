@@ -261,7 +261,6 @@ const frontOffice = {
               enabled: true,
               livebarn: false,
               upload: true,
-              remaining: null,
               used: { footageMinutes: 94, downloadMinutes: 0, downloads: 0 },
             },
             jobs: [],

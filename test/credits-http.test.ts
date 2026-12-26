@@ -211,7 +211,6 @@ it("serves raw costs and idempotent grants only on the authenticated platform su
   });
   expect(report?.costs).toMatchObject({
     total: 0,
-    priced: false,
     analysisUnavailable: true,
   });
   expect(report?.costs).not.toHaveProperty("funding");
@@ -221,7 +220,6 @@ it("serves raw costs and idempotent grants only on the authenticated platform su
       ...target.env,
       HONE_PROCESSING: "on",
       HONE_OPENAI_API_KEY: "test-only",
-      HONE_VIDEO_POLICY: "",
     };
   });
   const active = await (await get("?team=t")).json<PlatformCredits>();

@@ -21,7 +21,6 @@ function usage(teamId, processing) {
       upload: processing,
       livebarn: processing,
       used: { footageMinutes: 120, downloads: 4, downloadMinutes: 120 },
-      remaining: null,
     },
     jobs: [
       {
