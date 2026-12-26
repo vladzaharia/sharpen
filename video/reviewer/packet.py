@@ -193,18 +193,26 @@ def _prompt(scope: Scope, angle: str, groups: dict[str, Record]) -> str:
     return "\n".join(lines)
 
 
+_STRIP = (
+    "\nLast image is not a frame: one moment at the net, looks left to right then down, "
+    "ms from focus under each. Never count or cite it."
+)
+
+
 @dataclass(frozen=True, slots=True)
 class Packet:
     prompt: str
     schema: Record
     frames: list[Frame]
     checks: str = ""
+    strip: Frame | None = None
 
     def input_bound(self) -> int:
         # Worst case one token per ASCII byte including the serialized schema.
         # Reserve additional space for provider framing and schema instructions.
         text = len(encode(self.prompt + self.checks)) + len(encode(self.schema))
-        return text + 1024 + sum(f.patches + 32 for f in self.frames)
+        images = [*self.frames, *([self.strip] if self.strip else [])]
+        return text + 1024 + sum(f.patches + 32 for f in images)
 
 
 def _motion(
@@ -236,6 +244,7 @@ def packet(
     frames: list[Frame],
     topics: dict[str, Record],
     actors: list[Track],
+    strip: Frame | None = None,
 ) -> Packet:
     angle = clip["angle"]
     groups = {
@@ -340,6 +349,7 @@ def packet(
             views = result.frames.copy()
             needed.update(group)
     remaining = [f for f in frames if f.at not in needed]
+    fillers: list[Frame] = []
     while remaining:
         extra = max(remaining, key=lambda f: min(abs(f.at - v.at) for v in views))
         views.append(extra)
@@ -348,6 +358,19 @@ def packet(
             break
         result = candidate
         remaining.remove(extra)
+        fillers.append(extra)
+    if strip is not None and angle == "rink" and scope.goalies:
+        # Where six views fit, the last gap filler gives the strip its room.
+        kept = list(result.frames)
+        while True:
+            base = build(kept)
+            trial = replace(base, prompt=base.prompt + _STRIP, strip=strip)
+            if trial.input_bound() <= INPUT_LIMIT:
+                result = trial
+                break
+            if len(kept) <= 5 or not fillers:
+                break
+            kept.remove(fillers.pop())
     # Without an assignment both readers must independently supply the entire
     # print. A local camera hint may select pictures, never suggest an answer.
     if scope.open_ice:

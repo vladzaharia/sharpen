@@ -26,6 +26,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from . import closeups
+from . import strip as strips
 from .confine import CODECS, confined
 from .end_motion import CROP_SHAPE, EndScan
 from .goal_frame import END_CROPS
@@ -780,10 +781,13 @@ def render(
     pts: list[int],
     *,
     layout: closeups.Layout | None = None,
+    strip: strips.Strip | None = None,
 ) -> bool:
     """Extract stills and a muted normal-speed H.264 view in one indexed seek."""
+    if strip and not (src.panorama and src.window):
+        strip = None
     if not layout:
-        _render(src, folder, start_pts, end_pts, pts)
+        _render(src, folder, start_pts, end_pts, pts, strip=strip)
         return False
     if (
         not src.review_prints
@@ -799,7 +803,7 @@ def render(
     # interruption. No crop or native still is sent to the replay archive.
     raw = folder / "detail.yuv"
     try:
-        _render(src, folder, start_pts, end_pts, pts, raw)
+        _render(src, folder, start_pts, end_pts, pts, raw, strip)
         return closeups.stills(
             raw, src.panorama.size, (src.width, src.height), pts, layout
         )
@@ -816,6 +820,7 @@ def _render(
     end_pts: int,
     pts: list[int],
     raw: Path | None = None,
+    strip: strips.Strip | None = None,
 ) -> None:
     # Unindexed transport streams can seek forward to the next keyframe.
     # Seek before a known preceding keyframe and trim to exact source PTS.
@@ -882,6 +887,20 @@ def _render(
             "rawvideo",
             str(raw),
         ]
+    cut: list[str] = []
+    if strip and src.panorama:
+        # The same decode also cuts the net front from the camera's own pixels.
+        pw, ph = src.panorama.size
+        w, h, x, y = strip.crop
+        head = f"[0:v:0]settb={src.time_base},trim=start_pts={start_pts}:end_pts={end_pts},"
+        looks = "+".join(f"eq(pts,{stamp})" for stamp in strip.pts)
+        graph = (
+            f"{head}split=2[m][s];[s]select='{looks}',setpts=N/TB,scale={pw}:{ph},"
+            f"crop={w}:{h}:{x}:{y},scale={strips.CELL_W}:{strips.CELL_H},format=bgr24[strip];"
+            f"[m]{graph.removeprefix(head)}"
+        )
+        cut = ["-map", "[strip]", "-fps_mode", "passthrough", "-c:v", "rawvideo"]
+        cut += ["-f", "rawvideo", str(folder / "strip.raw")]
     _run(
         [
             *_FFMPEG,
@@ -923,11 +942,19 @@ def _render(
             "-fps_mode",
             "passthrough",
             *still_args,
+            *cut,
         ],
         src.index,
         "render_failed",
         90,
     )
+    if strip and cut:
+        try:
+            strips.compose(folder / "strip.raw", strip, folder / "strip.jpg")
+        except (cv.error, OSError, ValueError):
+            raise VisionError("render_failed", src.index) from None
+        finally:
+            (folder / "strip.raw").unlink(missing_ok=True)
     if not (folder / "clip.mp4").stat().st_size or (
         raw is None
         and any(not (folder / f"frame-{n}.jpg").is_file() for n in range(1, len(pts) + 1))

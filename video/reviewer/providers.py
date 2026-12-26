@@ -119,7 +119,8 @@ def generation(body: Record, limit: int) -> Record:
 
 
 def _requests(packet: Packet) -> tuple[Record, Record]:
-    images = [base64.b64encode(frame.jpeg).decode("ascii") for frame in packet.frames]
+    pictures = [*packet.frames, *([packet.strip] if packet.strip else [])]
+    images = [base64.b64encode(frame.jpeg).decode("ascii") for frame in pictures]
     return (
         request(SOL, packet.prompt, images, packet.schema, name="hockey", effort="low"),
         request(

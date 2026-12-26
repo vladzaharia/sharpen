@@ -33,6 +33,8 @@ class Proposals:
     # Skaters the lower edge cuts off. No review player, but they hide whoever is behind.
     clipped: list[Box] = field(default_factory=list)
     named: bool = False  # The whole-rink finder looked, so each find says its kind.
+    # Its finds it calls goalies, as parts of the picture.
+    goalies: list[tuple[float, float, float, float]] = field(default_factory=list)
 
 
 def project(box: Box, source: tuple[int, int], target: tuple[int, int] = PANO_SIZE) -> Box:
@@ -167,6 +169,9 @@ def players(
                 boxes = detector.boxes(patch, proposals=scored)
             else:
                 boxes, scored = strong(found), found[:96]
+                if proposals is not None:
+                    goalies = strong([one for one in found if one.kind == "goalie"])
+                    proposals.goalies = [(a / w, b / h, c / w, d / h) for a, b, c, d in goalies]
             if proposals is not None:
                 proposals.tiles.append(_Tile(left, y0, width, ice, scored))
         said = {one.box: one for one in scored}
