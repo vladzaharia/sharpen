@@ -238,7 +238,7 @@
     font: inherit;
     font-weight: 700;
   }
-  .office-discipline__under-team {
+  .office-discipline__under {
     display: block;
   }
   /* A deadline has no column of its own: it stays under the name at any width. */
@@ -246,7 +246,7 @@
     display: block;
   }
   @container data-table (width > 40rem) {
-    .office-discipline__under-team {
+    .office-discipline__under {
       display: none;
     }
   }

@@ -330,15 +330,16 @@ describe("Add player in Discord", () => {
       },
     });
 
-  it("is on the Answers tab for the Captain, opens a modal, and adds once per delivery", async () => {
+  it("is in the game's Game part for the Captain, opens a modal, and adds once per delivery", async () => {
     await seed();
     const id = await game();
-    expect(text(await send(click(`tm:game:${id}:manage`)))).toContain(
+    expect(text(await send(click(`tm:game:${id}:game`)))).toContain(
       `tm:game:t1:player-add:${id}`,
     );
-    expect(
-      text(await send(click(`tm:game:${id}:manage`, player))),
-    ).not.toContain("player-add");
+    for (const part of ["manage", "game"])
+      expect(
+        text(await send(click(`tm:game:${id}:${part}`, player))),
+      ).not.toContain("player-add");
     const open = (await send(
       click(`tm:game:t1:player-add:${id}`),
     )) as unknown as { type: number; data: { title: string } };

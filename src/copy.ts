@@ -1109,6 +1109,25 @@ export const DUTY_NAMES = {
   laundry: "Laundry",
   scorekeeper: "Scorekeeper",
 } as const;
+export const dutyWords = {
+  head: (when: string) => `Duties ${when}`,
+  nobody: (duty: string, when: string) => `Nobody has the ${duty} ${when}`,
+  who: {
+    beer: "Who brings the beer?",
+    pucks: "Who brings the pucks?",
+    water: "Who brings the water?",
+    snacks: "Who brings the snacks?",
+    laundry: "Who does the laundry?",
+    scorekeeper: "Who keeps score?",
+  },
+  change: (duties: string[]) =>
+    duties.length > 2 ? "Change another duty" : `Change ${duties.join(" or ")}`,
+  never: "Has not had it this season",
+  last: (when: string) => `Last on ${when}`,
+  open: "Open",
+  set: (duty: string) => `${duty} set`,
+  left: (duty: string) => `${duty} left open`,
+};
 export const WAITLIST = "Waitlist";
 export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
@@ -2228,3 +2247,122 @@ export const ONLY_YOU_SEE_IT = "Only you see it";
 export const LOG_NOTE_MAX = 300;
 export const NOTE_NEXT = "Note for next time";
 export const NOTE_OFFLINE = "No signal. Try again.";
+
+/** A Captain's game in Discord. */
+export const captainWords = {
+  namesFit: (count: number) => `${count} names fit in one list`,
+  otherNames: (count: number) => `The other ${count}`,
+  firstNames: (count: number) => `The first ${count}`,
+  netsFull: (max: number) =>
+    max === 1
+      ? "The net is taken"
+      : max === 2
+        ? "Both goalies are set"
+        : `All ${max} goalie spots are taken`,
+  haveNets: (names: string, count: number, day: string) =>
+    `${names} ${count === 1 ? "has the net" : "have the nets"} on ${day}`,
+  takeTitle: (who: string, when: string) => `${who}'s answer for ${when}`,
+  takeAnswer: "Answer",
+  late: "Late",
+  takeAbout: (who: string) => `${who} gets a line that you did this`,
+  subs: (day: string) => `Subs for ${day}`,
+  /** The line under it names the silent. A phone's notification has room for one of the two. */
+  head: (count: number, day: string, silent: number, waiting = 0) =>
+    `${count} in for ${day}${waiting ? `, ${waiting} on the waitlist` : silent ? `. ${silent} ${silent === 1 ? "has" : "have"} not answered` : ""}`,
+  cancelled: (day: string) => `${day} is cancelled`,
+  silent: "Not answered",
+  unreachable: (who: string) => `${who} cannot be reached here`,
+  call: (who: string, phone: string) =>
+    `${who} cannot be reached here. Call ${phone}?`,
+  goalies: (count: number) =>
+    count ? `${count} ${count === 1 ? "goalie" : "goalies"} in` : "No goalie",
+  remind: (count: number) =>
+    count === 1 ? "Send a reminder" : `Remind all ${count}`,
+  remindOne: "Send a reminder",
+  already: "Already reminded",
+  answerFor: "Answer for somebody",
+  one: (who: string, answer: string, day: string) =>
+    answer === "No reply"
+      ? `${who} has not answered for ${day}`
+      : `${who} is ${answer} for ${day}`,
+  answered: (who: string, changed: boolean, word: string, day: string) =>
+    `${who} ${changed ? "is" : "is already"} ${word.toLowerCase()} on ${day}`,
+  changed: "The reason changed. In anyway?",
+  issue: (who: string, kind?: string) =>
+    kind === "suspended"
+      ? `${who} is suspended`
+      : `${who} is not on the league's roster`,
+  ask: (who: string, kind?: string) =>
+    `${captainWords.issue(who, kind)}. In anyway?`,
+  forfeit: "Counts as a forfeit if the league checks",
+  markIn: (who: string) => `Mark ${who} in`,
+  leaveOut: (who: string) => `Leave ${who} out`,
+  seasonNotStarted: "Season not started",
+  quiet: "Not sent. Quiet hours, and the game is too close to wait",
+  nobody: "Nobody to remind",
+  held: (at: number) => `Reminder held until <t:${at}:t>`,
+  reminded: (who: string[]) =>
+    who.length === 2
+      ? `${who.join(" and ")} are reminded`
+      : who.length === 1
+        ? `${who[0]} is reminded`
+        : `${who.length} players are reminded`,
+};
+
+/** A game's lines, as its Captain reads and changes them in Discord. */
+export const lineWords = {
+  ready: (day: string) => `The lines for ${day} are ready to send`,
+  nobody: (day: string) => `Nobody is in for ${day} yet`,
+  sent: (day: string, where: string) =>
+    `The lines for ${day} ${where ? `are in ${where}` : "are sent"}`,
+  closed: (day: string) => `The lines for ${day}`,
+  unsent: (count: number) =>
+    count === 1 ? "1 change is not sent" : `${count} changes are not sent`,
+  unapproved: (who: string) =>
+    `${who} is not approved yet. Send the lines anyway?`,
+  open: (count: number) => `${count} things open. Send the lines anyway?`,
+  anyway: "Send the lines anyway?",
+  approval: "The league approves a sub before the game",
+  approve: (who: string) => `Approve ${who}`,
+  rebuild: (swaps: number) =>
+    `Rebuild the lines?${swaps ? ` Your ${swaps === 1 ? "swap is" : `${swaps} swaps are`} lost` : ""}`,
+  send: "Send the lines",
+  sendChanges: "Send the changes",
+  defense: "Defense",
+  goalie: "Goalie",
+  backup: "Backup goalie",
+  spare: "Spare",
+  scratch: "Not playing",
+  unplaced: "Not placed",
+  openSpot: "Open",
+  second: "Second choice",
+  on: (who: string, position: string) => `${who} on ${position}`,
+  swapTitle: "Swap two",
+  take: "Take",
+  swapWith: "Swap with",
+  swapped: (one: string, two: string) => `${one} and ${two} are swapped`,
+  moved: (who: string, where: string) => `${who} moved to ${where}`,
+  out: (who: string) => `${who} is not playing`,
+  pick: "Choose two different places",
+  onLines: "One of the two has to be on the lines",
+  takenOut: (who: string) => `${who} taken out`,
+  delivered: "The lines are sent",
+  updated: "The changes are sent",
+  same: "Already sent",
+  rebuilt: "The lines are rebuilt",
+  changedBy: (who?: string) =>
+    who ? `${who} changed the lines` : "The lines changed",
+  approved: (who: string) => `${who} is approved`,
+  approveTitle: (who: string) => `Approve ${who}`,
+  approveAny: "Approve a sub",
+  forSeason: "The rest of the season",
+  player: "Player",
+  approveFor: "For",
+  note: "Note",
+  noteHint: "Who at the league said yes",
+  noteSeen: "Captains, Alternates and managers see it",
+  tooMany: (count: number, limit: number, day: string) =>
+    `${count} on the sheet for ${day}, the league takes ${limit}. Who sits?`,
+  sit: "Pick who sits",
+  sub: "Sub",
+};

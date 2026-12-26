@@ -882,6 +882,8 @@ async function gameDay(t) {
   await page.unroute(route);
   agenda.entries[0] = sample().entries[0];
   await page.goto(url("/schedule"));
+  // The menu is opened next: not before the calendar has settled on its day.
+  await page.getByRole("region", { name: "Days" }).waitFor();
 }
 
 async function privateReplies(t) {

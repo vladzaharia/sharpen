@@ -6,7 +6,6 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { moduleWake } from "../src/core/delivery";
 import type { Core, Module, Post } from "../src/core/module";
-import { jerseyEmoji } from "../src/emojis";
 import {
   ALERT_POSTS,
   alertRef,
@@ -236,18 +235,23 @@ const _move = async (
   to: string,
   revision: number,
   who = captain,
-) => {
-  await send(
-    click(`tm:game:${gameId}:move:${revision}`, who, {
-      values: [from.toLowerCase()],
-    }),
+) =>
+  send(
+    interaction({
+      type: 5,
+      member: who,
+      data: {
+        custom_id: `tm:game:${gameId}:swap-submit:${revision}`,
+        components: [
+          ["one", from.toLowerCase()],
+          ["two", to.toLowerCase()],
+        ].map(([id, value]) => ({
+          type: 18,
+          component: { type: 3, custom_id: id, values: [value] },
+        })),
+      },
+    } as never),
   );
-  return send(
-    click(`tm:game:${gameId}:move-to:${revision}`, who, {
-      values: [to.toLowerCase()],
-    }),
-  );
-};
 const publish = async (gameId: string, action = "publish", id?: string) =>
   send(
     click(
@@ -361,8 +365,7 @@ describe("staged edits and Update lineup", () => {
         member(captain2.user.id, "Kim", true),
       ),
     );
-    expect(body).toContain("Lineup changed by Skater");
-    expect((await roster(g))?.publishes).toBe(1);
+    expect(body).toContain("Already sent");
   });
 });
 
@@ -447,7 +450,6 @@ describe("drop out after publish", () => {
     expect(await notices()).toEqual([]);
     const tab = await send(click(`tm:game:${g}:lineup`));
     expect(tab).toContain("Open");
-    expect(tab).toContain("1 change not published");
   });
 
   it("Move In fills the place from the spares and publishes in one tap, once", async () => {
@@ -522,8 +524,9 @@ describe("over the maximum", () => {
     const g = await game();
     await players(g, ...tenth);
     const tab = await send(click(`tm:game:${g}:lineup`));
-    expect(tab).toContain("2 more than the 7 allowed");
-    expect(tab).toContain(`tm:game:${g}:scratch:`);
+    expect(tab).toContain("9 on the sheet for");
+    expect(tab).toContain("the league takes 7. Who sits?");
+    expect(tab).toContain(`tm:game:${g}:sit:`);
     const r = await roster(g);
     const spares =
       r?.slots.filter((s) => s.slot.startsWith("S") && s.personId) ?? [];
@@ -544,27 +547,18 @@ describe("over the maximum", () => {
     );
   });
 
-  it("scratches the players picked under Choose", async () => {
+  it("takes out the suggested players in one press", async () => {
     await seed(small);
     await inServer((sql) =>
       saveGameSettings(sql, "t1", { min_dressed: 4, max_skaters: 8 }),
     );
     const g = await game();
-    const ids = await players(g, ...tenth);
+    const _ids = await players(g, ...tenth);
     await open(g);
-    const target = (await slotOf(g, ids[0] as string)) as string;
     await send(
-      click(
-        `tm:game:${g}:scratch-pick:${(await roster(g))?.revision}`,
-        captain,
-        {
-          values: [target.toLowerCase()],
-        },
-      ),
+      click(`tm:game:${g}:scratch:${(await roster(g))?.revision}`, captain),
     );
-    expect(
-      (await roster(g))?.slots.find((s) => s.personId === ids[0])?.slot,
-    ).toBe("SC1");
+    expect((await roster(g))?.slots.some((s) => s.slot === "SC1")).toBe(true);
   });
 });
 
@@ -1136,7 +1130,7 @@ describe("automatic publish, wakes and races", () => {
     await setMinutes(1500);
     expect(await auto()).toBe(1);
     const body = await send(click(`tm:game:${g}:publish:${seen}`));
-    expect(body).not.toContain("Lineup published");
+    expect(body).not.toContain("The lines are sent");
     expect((await roster(g))?.publishes).toBe(1);
     expect(await notices()).toEqual([]);
   });
@@ -1167,11 +1161,10 @@ describe("over the maximum, subs and stale views", () => {
         )
         .one(),
     );
-    expect(tab).toContain(
-      `Suggested scratch · ${jerseyEmoji(guest.number)} ${guest.name}\\n`,
-    );
+    expect(tab).toContain(guest.name);
+    expect(tab).toContain(`tm:game:${g}:sit:`);
     await reply(g, ids[2] as string, "out");
-    expect(await press(g, `scratch:${stale}`)).toContain("Lineup changed");
+    expect(await press(g, `scratch:${stale}`)).toContain("The lines changed");
     expect((await roster(g))?.slots.some((s) => s.slot.startsWith("SC"))).toBe(
       false,
     );
@@ -1625,7 +1618,7 @@ describe("gates that ask first", () => {
   it("answers a refused publish with the issue in words and a Publish anyway button, and no chirp", async () => {
     const { g } = await held();
     const body = await publish(g);
-    expect(body).toContain("Publish anyway?");
+    expect(body).toContain("Send the lines anyway?");
     expect(body).toContain("is suspended");
     expect(anywayOf(body)).toBeDefined();
     expect((await roster(g))?.state).toBe("draft");
@@ -1636,7 +1629,7 @@ describe("gates that ask first", () => {
     const id = anywayOf(await publish(g)) as string;
     expectLogs("eligibility_publish");
     const again = "300000000000000010";
-    expect(await pressId(id, captain, again)).toContain("Lineup published");
+    expect(await pressId(id, captain, again)).toContain("The lines are sent");
     await evictDurableObject(workshop());
     await pressId(id, captain, again);
     expect((await roster(g))?.state).toBe("published");
@@ -1653,13 +1646,13 @@ describe("gates that ask first", () => {
     const body = await pressId(
       `tm:game:${g}:publish-anyway:${(await roster(g))?.revision}.${oldHash}`,
     );
-    expect(body).toContain("## Issues changed\\n");
+    expect(body).toContain("2 things open. Send the lines anyway?");
     expect(body.match(/is suspended/g)).toHaveLength(2);
     expect((await roster(g))?.state).toBe("draft");
     const fresh = anywayOf(await publish(g)) as string;
     expect(fresh).not.toBe(id);
     expectLogs("eligibility_publish");
-    expect(await pressId(fresh)).toContain("Lineup published");
+    expect(await pressId(fresh)).toContain("The lines are sent");
   });
 
   it("asks before answering In for a suspended player and stores it on In anyway", async () => {
@@ -1672,8 +1665,11 @@ describe("gates that ask first", () => {
     );
     await suspend(p as string);
     const asked = await send(click(`tm:game:${g}:in:${p}`));
-    expect(asked).toContain("Answer in anyway?");
+    expect(asked).toContain("is suspended. In anyway?");
     expect(asked).toContain(`tm:game:${g}:in-anyway:${p}`);
+    // The captain may leave the player out.
+    expect(asked).toContain(`tm:game:${g}:back`);
+    expect(asked).toContain("forfeit");
     expect(await inServer((sql) => answerOf(sql, g, p as string))).toBeNull();
     await send(click(`tm:game:${g}:in-anyway:${p}`));
     expect(
@@ -1688,7 +1684,7 @@ describe("gates that ask first", () => {
     rival.roles = ["100000000000000999", captainRole];
     for (const who of [playerOf(ids[1] as string), rival]) {
       const body = await pressId(id, who);
-      expect(body).not.toContain("Lineup published");
+      expect(body).not.toContain("The lines are sent");
       expect(body).not.toContain("Issues changed");
     }
     expect((await roster(g))?.state).toBe("draft");
@@ -1721,7 +1717,7 @@ describe("gates that ask first", () => {
       core.storage.kv.put(`tm-anyway:${g}:${userId}:${p}`, "00000000"),
     );
     const changed = await send(click(`tm:game:${g}:in-anyway:${p}`));
-    expect(changed).toContain("Issues changed");
+    expect(changed).toContain("The reason changed. In anyway?");
     expect(await logged()).toBe(0);
     // Asked again with the hash as it stands, then delivered twice across a restart.
     await send(click(`tm:game:${g}:in:${p}`));

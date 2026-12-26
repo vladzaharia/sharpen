@@ -300,7 +300,7 @@ describe("eligibility in Discord", () => {
     expect(again.map((row) => row.id)).toEqual(first.map((row) => row.id));
     // The status line of the game says the issue too.
     const manage = text(await send(click(`tm:game:${g}:manage`)));
-    expect(manage).toContain("1 suspended");
+    expect(manage).toContain("**Suspended:** Pat Lee");
     const card = await inServer((_, core) =>
       text(
         ALERT_POSTS["ca-status"].render(core, { id: `ca:${g}:status` } as Post),
@@ -622,11 +622,11 @@ describe("eligibility in Discord", () => {
     await inServer((sql) =>
       sql.exec("UPDATE games SET season_ref = '2143' WHERE id = ?", g),
     );
-    expect(await modal()).toContain("Rest of season");
+    expect(await modal()).toContain("The rest of the season");
     await inServer((sql) =>
       sql.exec("UPDATE games SET season_ref = NULL WHERE id = ?", g),
     );
     const bare = await modal();
-    expect(bare).not.toContain("Rest of season");
+    expect(bare).not.toContain("The rest of the season");
   });
 });

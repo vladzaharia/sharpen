@@ -6,6 +6,7 @@ import {
   ASK_AWAY,
   askAvailable,
   CA_ONLY,
+  captainWords,
   POSITION_NAMES,
   REQUEST_OUT_OF_DATE,
   SUB_ASK_ENDED,
@@ -19,6 +20,7 @@ import {
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
+import { text } from "../discord/parts";
 import { says } from "../discord/refusals";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
@@ -26,6 +28,7 @@ import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import { changeBlock } from "./blocks";
+import { partView, when } from "./captain/part";
 import { type CardGame, GAME_SQL, gameName, people, rankRoles } from "./card";
 import { clipSender } from "./coaching/clip-sends";
 import { contactLimits } from "./contact";
@@ -272,8 +275,29 @@ function findPanel(
   return richMessage(code === "g" ? "Find goalie" : "Find sub", lines, rows);
 }
 
-/** The Captain's row on the game they manage: Find sub, Find goalie and the sub list. */
-export const subsRow = (id: string) => ({
+/** The game's Subs part: the asks under way, then Find sub, Find goalie and the sub list. */
+function subsPanel(context: TeamContext, game: CardGame): Message {
+  const sql = context.core.storage.sql;
+  const asks = askStatus(sql, game.id).map(
+    (ask) =>
+      `${seatWord(ask.kind, ask.position)} · ${ask.state === "asking" ? `Asking ${ask.asked} of ${ask.of}` : ENDED[ask.state]}`,
+  );
+  return partView(context, game, "subs", {
+    body: [
+      text(`### ${captainWords.subs(when(game))}`),
+      ...(asks.length ? [text(asks.join("\n"))] : []),
+      subsRow(game.id),
+    ],
+  });
+}
+
+export const openSubs: TeamHandler = (context) => {
+  const checked = allowed(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  return show(context, subsPanel(context, checked.game));
+};
+
+const subsRow = (id: string) => ({
   type: 1 as const,
   components: [
     button(gameId(id, "find-sub"), "Find sub"),

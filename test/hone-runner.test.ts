@@ -4118,12 +4118,11 @@ describe("Hone+ replay transfer", () => {
       return h;
     }
     const kept = () =>
-      db((sql) =>
-        sql
+      db((sql) => [
+        ...sql
           .exec("SELECT path,number FROM hone_paths ORDER BY path,first")
-          .raw<[number, number | null]>()
-          .toArray(),
-      );
+          .raw<[number, number | null]>(),
+      ]);
     const recordKeys = async (h: Harness) =>
       (await replayKeys(ownPrefix(h))).filter((k) => k.startsWith("record/"));
     /** The record's folder is cleared once more, and nothing is left to do. */
@@ -4174,7 +4173,7 @@ describe("Hone+ replay transfer", () => {
       const h = await reviewed();
       h.host.responses.set(path, unanswered);
       await h.step();
-      expect((await h.job()).state).toBe("running");
+      expect((await h.job())?.state).toBe("running");
       return h;
     }
     const stored = <T>(h: Harness, key: string) =>
@@ -4202,7 +4201,7 @@ describe("Hone+ replay transfer", () => {
     it("gives a file three tries, then lets the review go without it", async () => {
       const h = await waiting();
       await h.step();
-      expect((await h.job()).state).toBe("running");
+      expect((await h.job())?.state).toBe("running");
       expect(await stored(h, "numbers")).toEqual(rows);
       await h.step();
       await without(h);
@@ -4295,7 +4294,7 @@ describe("Hone+ replay transfer", () => {
         sql.exec(gone);
       });
       await h.step();
-      expect((await h.job()).state).toBe("cancelled");
+      expect((await h.job())?.state).toBe("cancelled");
       expect(await recordKeys(h)).toEqual([]);
       expect(await kept()).toEqual([]);
       expect(await stored(h, "numbers")).toBeUndefined();
@@ -4329,7 +4328,7 @@ describe("Hone+ replay transfer", () => {
       async (recorded) => {
         const h = await failed(recorded);
         await h.step();
-        expect((await h.job()).state).toBe("failed");
+        expect((await h.job())?.state).toBe("failed");
         // The review's own end, not that of a step that broke.
         expect(h.updates.at(-1)).toMatchObject({
           action: "failed",
@@ -4361,7 +4360,7 @@ describe("Hone+ replay transfer", () => {
       });
       h.host.responses.set("/record/plays/0", last);
       await h.step();
-      expect((await h.job()).state).toBe("failed");
+      expect((await h.job())?.state).toBe("failed");
       expect(await recordKeys(h)).toEqual([]);
       expect(await kept()).toEqual([]);
       await done(h);
@@ -4427,7 +4426,7 @@ describe("Hone+ replay transfer", () => {
         // The first is made again later; the second is left to the alarm.
         if (failing === 1) await h.step();
         else await expect(h.step()).rejects.toThrow("Workshop unavailable");
-        expect((await h.job()).state).toBe("running");
+        expect((await h.job())?.state).toBe("running");
         expect((await h.snapshot()).alarm).not.toBeNull();
         await h.step();
         expect(await h.job()).toMatchObject({ state: "complete" });
@@ -6272,8 +6271,12 @@ describe("What made a review", () => {
         Object.assign(instance, { env: { ...runtime, WORKSHOPS, HONE_FILM } });
         storage.kv.delete("member-sync");
       });
-      const forget = () =>
-        workshop().platformForget(skater.personId ?? "", userId);
+      const forget = async () =>
+        workshop().platformForget(
+          skater.personId ?? "",
+          userId,
+          await workshop().platformForgetLook(skater.personId ?? ""),
+        );
       const req = request();
       if (when === "before the review") {
         // Only an earlier try at the game named them.

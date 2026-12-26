@@ -24,6 +24,33 @@
     color: var(--muted);
   }
 
+  /* A sweater, and what is known beside it. */
+  .office-pane__card {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .office-pane__card > dl {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+    gap: 10px 16px;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .office-pane__card dt {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-pane__card dd {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+    overflow-wrap: break-word;
+  }
+
   .office-pane__rows {
     margin: 0;
     padding: 0;

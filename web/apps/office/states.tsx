@@ -1,11 +1,17 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
-import { Empty } from "../../../packages/ui/src";
+import { TriangleAlert, WifiOff } from "lucide-react";
+import { type ReactElement, type ReactNode, useSyncExternalStore } from "react";
+import { Button, Empty } from "../../../packages/ui/src";
 import { couldntLoad } from "../../../src/copy";
+import { ApiError } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { accessRefused } from "../../query-client";
+import type { Meaning } from "../../shell/meanings";
 import { Place } from "../../shell/place";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
+import { useRecoveryFocus } from "../../ui";
+import { SignIn } from "../../workspace";
 import css from "./states.css?url";
 
 /** A list with nothing in it yet, where the list will stand: the page's own sign, the fact and the
@@ -19,8 +25,8 @@ export function EmptyPage({
   /** The sign that the head bears. */
   sign: ReactElement;
   action?: ReactNode;
-  /** The fact, without a full stop. */
-  children: string;
+  /** The fact, without a full stop. A side whose title says it already leaves it out. */
+  children?: string;
 }) {
   return (
     <div className="office-states__empty">
@@ -28,9 +34,13 @@ export function EmptyPage({
       <span className="office-states__sign" aria-hidden="true">
         {sign}
       </span>
-      <Empty poster action={action}>
-        {children}
-      </Empty>
+      {children ? (
+        <Empty poster action={action}>
+          {children}
+        </Empty>
+      ) : (
+        action && <div className="empty">{action}</div>
+      )}
     </div>
   );
 }
@@ -69,29 +79,123 @@ export function NameComing({ children }: { children: ReactNode }) {
   );
 }
 
-/** A read that brought nothing: one line with "Try again". A refusal keeps the server's own words. `action` is the way on; a session that ended
- * offers Sign in instead of it, unless `accessAction` says otherwise. */
+/** The sign of what did not come, as its own page bears it. */
+const SIGNS: Record<string, Meaning> = {
+  accounts: "people",
+  "app versions": "appVersions",
+  "both players": "people",
+  credits: "credits",
+  games: "games",
+  leagues: "league",
+  messages: "messages",
+  people: "members",
+  promotions: "offers",
+  reports: "numbers",
+  roles: "roles",
+  rulebooks: "rulebooks",
+  rules: "rulebook",
+  servers: "servers",
+  sessions: "sessions",
+  settings: "settings",
+  suspensions: "suspensions",
+  "sync history": "past",
+  teams: "teams",
+  "the account": "account",
+  "the audit": "audit",
+  "the complaint": "complaints",
+  "the game": "games",
+  "the league": "league",
+  "the profile": "profile",
+  "the record": "suspensions",
+  "the request": "requests",
+  "the rink schedule": "rinks",
+  "the season": "seasons",
+  "the server": "servers",
+  "the session": "sessions",
+  "the team": "teams",
+  "this person": "profile",
+  "this week": "week",
+};
+
+const onSignal = (change: () => void) => {
+  addEventListener("online", change);
+  addEventListener("offline", change);
+  return () => {
+    removeEventListener("online", change);
+    removeEventListener("offline", change);
+  };
+};
+
+/** A read that brought nothing, in the form of an empty page: the sign, "Couldn’t load games" and
+ * "Try again". A refusal keeps the server's own words. `action` is the way on; a session that
+ * ended offers Sign in instead of it, unless `accessAction` says otherwise. */
 export function FailedRead({
   what,
   error,
-  ...props
-}: Omit<ComponentProps<typeof QueryFailure>, "error"> & {
+  retry,
+  action,
+  accessAction,
+  strip,
+}: {
   /** What did not come, within a sentence, such as "games". */
   what: string;
   error?: Error | null;
+  retry?: () => void;
+  action?: ReactNode;
+  accessAction?: ReactNode;
+  /** One line, where older content or the rest of a form stands beside it. */
+  strip?: boolean;
 }) {
+  const refused = !!error && accessRefused(error);
+  const root = useRecoveryFocus(refused && !strip);
+  const online = useSyncExternalStore(
+    onSignal,
+    () => navigator.onLine,
+    () => true,
+  );
+  if (strip)
+    return (
+      <QueryFailure
+        error={refused ? error : new Error(couldntLoad(what))}
+        retry={retry}
+        action={action}
+        accessAction={accessAction}
+      />
+    );
+  const way = refused
+    ? (accessAction ??
+      (error instanceof ApiError && error.status === 401 ? <SignIn /> : action))
+    : action;
+  const of = SIGNS[what];
   return (
-    <QueryFailure
-      {...props}
-      error={
-        error && accessRefused(error) ? error : new Error(couldntLoad(what))
-      }
-    />
+    <div
+      ref={root}
+      role="alert"
+      {...(refused && { tabIndex: -1, "data-recovery": "" })}
+    >
+      <EmptyPage
+        sign={!online ? <WifiOff /> : of ? <Sign of={of} /> : <TriangleAlert />}
+        action={
+          way ||
+          (retry && (
+            <Button variant="primary" onClick={retry}>
+              Try again
+            </Button>
+          ))
+        }
+      >
+        {online
+          ? refused
+            ? error.message.replace(/\.$/, "")
+            : couldntLoad(what)
+          : "No signal"}
+      </EmptyPage>
+    </div>
   );
 }
 
-/** One read under its head or in a side: the rows, the line, or what it brought. What was read
- * before stays under the line. */
+/** One read under its head or in a side: the rows, the failure, or what it brought. What was read
+ * before stays, under one line. */
 export function Read<T>({
   query,
   what,
@@ -107,20 +211,22 @@ export function Read<T>({
   children: (data: T) => ReactNode;
 }) {
   if (query.isPending) return <LoadingRows what={what} rows={rows} />;
+  const kept =
+    query.data !== undefined && !(query.isError && accessRefused(query.error));
   const failure = query.isError && (
     <FailedRead
+      strip={kept}
       what={what}
       error={query.error}
       retry={() => void query.refetch()}
       accessAction={accessAction}
     />
   );
-  if (query.data === undefined || (query.isError && accessRefused(query.error)))
-    return failure;
+  if (!kept) return failure;
   return (
     <>
       {failure}
-      {children(query.data)}
+      {children(query.data as T)}
     </>
   );
 }

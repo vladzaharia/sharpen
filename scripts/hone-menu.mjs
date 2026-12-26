@@ -129,7 +129,7 @@ export const libraryRow = (page, list, title) =>
     .getByRole("list", { name: list, exact: true })
     .getByRole("button", { name: new RegExp(`^${title} `) });
 
-/** The workouts' own place: its four lists, headed by the workout it offers.
+/** The workouts' own place: its four lists under the menu's word, and the workout it offers.
  * @param {import("playwright").Page} page */
 export async function workoutsPlace(page, offered = "A good first one") {
   await page
@@ -137,8 +137,9 @@ export async function workoutsPlace(page, offered = "A good first one") {
     .getByRole("radio", { name: "Workouts", exact: true, checked: true })
     .waitFor();
   await page
-    .getByRole("heading", { name: offered, level: 1, exact: true })
+    .getByRole("heading", { name: "TrainAway Training", level: 1, exact: true })
     .waitFor();
+  await page.getByText(offered, { exact: true }).waitFor();
 }
 
 /** A list's heading and how many it holds.

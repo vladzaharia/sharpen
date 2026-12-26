@@ -1188,10 +1188,17 @@ export function rebuildRoster(
   by: string,
   revision: number,
   now: number,
+  /** Hand moves are given up too; the goalie keeps the net. */
+  { dropMoves = false } = {},
 ) {
   const roster = required(sql, gameId);
   checkRevision(sql, roster, revision);
   const game = findGame(sql, gameId);
+  const kept = dropMoves
+    ? roster.slots
+        .filter((s) => s.position === "G")
+        .map((s): RosterSlot => ({ ...s, locked: false, source: "auto" }))
+    : roster.slots;
   // An explicit Rebuild takes the team's method as it stands now, and is never answered from the cache.
   const generator = generatorOf(lineupOptions(sql, game.team_id).method);
   sql.exec(
@@ -1199,7 +1206,7 @@ export function rebuildRoster(
     generator,
     gameId,
   );
-  const next = generate(sql, game, roster.slots, generator);
+  const next = generate(sql, game, kept, generator);
   save(sql, roster, next.slots, by, now, next.hash);
   return readRoster(sql, gameId) as Roster;
 }

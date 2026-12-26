@@ -137,6 +137,36 @@ export class Bench {
     });
   }
 
+  /** Holds a message down and picks the entry with this name; `message` is what somebody wrote. */
+  held(
+    name: string,
+    message: { author: Person; content: string },
+    who: Person = "Moreau",
+    channel: Channel = "ice-owls",
+  ) {
+    const target = String(nextId());
+    return this.handle(who, CHANNELS[channel], {
+      type: 2,
+      data: {
+        name,
+        type: 3,
+        target_id: target,
+        resolved: {
+          messages: {
+            [target]: {
+              content: message.content,
+              author: {
+                id: PEOPLE[message.author].id,
+                username: message.author,
+              },
+              timestamp: new Date().toISOString(),
+            },
+          },
+        },
+      } as NonNullable<Interaction["data"]>,
+    });
+  }
+
   /** Presses the button, or chooses in the select, that has this label, custom id or beginning of one ("sharpen:reserve"), on the newest message that has it. */
   press(name: string, who: Person = "Moreau", values?: string[]) {
     for (const on of [...this.out].reverse()) {
@@ -170,7 +200,9 @@ export class Bench {
 
   /** A press on a control that a direct message the bench did not send carried. */
   pressDirect(custom_id: string, who: Person = "Moreau") {
-    return this.handle(who, "", { type: 3, data: { custom_id } });
+    // A server's control is refused without a channel.
+    const channel = custom_id.includes(":dm:") ? "" : CHANNELS["ice-owls"];
+    return this.handle(who, channel, { type: 3, data: { custom_id } });
   }
 
   /** Sends the open form as it stands, with these fields changed, by their custom ids. */

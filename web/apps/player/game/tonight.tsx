@@ -32,8 +32,10 @@ import {
   previousTime,
   subSeat,
   useAnswerer,
+  useLeaveGame,
   waitlistPromise,
 } from "../shared";
+import { SubSeatAnswer } from "../sub-answer";
 import { useNews } from "./news";
 import { roomOf } from "./room";
 import { useView } from "./view";
@@ -116,6 +118,12 @@ export function TonightBody() {
   // A tapped reminder asks by itself: one set of answers at a time.
   const alerted = useAlerted();
   const started = state === "started";
+  const left = useLeaveGame(game.id);
+  // A sub's yes can be taken back until the game starts.
+  const seat =
+    state === "scheduled" && game.guest?.state === "accepted"
+      ? game.guest
+      : null;
   // The saved answer, which the game itself learns with the next read.
   const answer = answerer.value;
   const gap = team && !isPractice(game) ? data.whoIsIn.gap : null;
@@ -176,6 +184,9 @@ export function TonightBody() {
               />
               {!alerted && answers}
             </>
+          )}
+          {seat && (
+            <SubSeatAnswer seat={seat} game={game} now={view.now} left={left} />
           )}
           <Actions>
             {lateTonight && (

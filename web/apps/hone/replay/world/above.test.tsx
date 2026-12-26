@@ -11,7 +11,7 @@ import { openRecord } from "../../../../../src/team/coaching/record/judge";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
 import { Above, type AboveProps } from "./above";
 import { looks } from "./load";
-import { scene } from "./seen";
+import { apart, ease, playPart, type Skater, scene } from "./seen";
 
 const head = sentHead(madeUp.head as unknown as Head);
 const loaded: Loaded = {};
@@ -47,8 +47,10 @@ const props: AboveProps = {
   moved: [],
   move: () => {},
 };
+// Wide enough that the part opened on holds both goalies too.
+const wide = { w: 1400, h: 356 };
 const draw = (more: Partial<AboveProps> = {}) =>
-  renderToStaticMarkup(<Above {...props} {...more} />);
+  renderToStaticMarkup(<Above size={wide} {...props} {...more} />);
 const count = (markup: string, what: RegExp) =>
   [...markup.matchAll(new RegExp(what, "g"))].length;
 
@@ -58,11 +60,20 @@ describe("the view from above", () => {
     expect(count(page, /data-s="/)).toBe(record.present(20).ids.length);
     expect(page).toContain(">18</text>");
     expect(page).toMatch(/opacity="0.65">44</);
-    expect(count(page, /data-id="/)).toBe(record.present(20).ids.length);
+    // The official stands outside the part opened on: no button for him there.
+    expect(count(page, /data-id="/)).toBe(record.present(20).ids.length - 1);
   });
 
   it("offers nothing to drag while the film plays", () => {
-    expect(draw({ playing: true })).not.toContain("<button");
+    expect(draw({ playing: true })).not.toContain("hone-world__grab");
+  });
+
+  it("opens on the play, and names the stage", () => {
+    const page = draw();
+    const scale = Number(page.match(/scale\(([\d.]+)\)/)?.[1]);
+    expect(scale).toBeGreaterThan(wide.h / 89);
+    expect(page).toContain('aria-label="The rink from above"');
+    expect(page).toContain(">Whole rink</button>");
   });
 
   it("draws a player hollow who was not seen", () => {
@@ -113,5 +124,53 @@ describe("the view from above", () => {
 
   it("draws nobody past the end of the record", () => {
     expect(draw({ now: 80 })).not.toContain("data-s=");
+  });
+});
+
+describe("what the view shows", () => {
+  const skater = (id: number, x: number, y: number, moved = false): Skater => ({
+    id,
+    x,
+    y,
+    look: {
+      side: "a",
+      kind: "skater",
+      kindSure: 100,
+      color: 1,
+      number: id,
+      sure: 100,
+    },
+    known: "seen",
+    chosen: false,
+    moved,
+  });
+
+  it("opens on the skaters, with air around them", () => {
+    const goalie = skater(9, 190, 42);
+    goalie.look = { ...goalie.look, kind: "goalie" };
+    const part = playPart([skater(1, 20, 30), skater(2, 60, 50), goalie]);
+    expect(part).toEqual({ x: 40, y: 40, w: 56, h: 36 });
+    expect(playPart([])).toBeUndefined();
+  });
+
+  it("eases to another part and never goes past it", () => {
+    const from = { x: 0, y: 0, w: 50, h: 40 };
+    const to = { x: 100, y: 0, w: 50, h: 40 };
+    expect(ease(from, to, 0).x).toBe(0);
+    expect(ease(from, to, 0.1).x).toBeLessThan(10);
+    expect(ease(from, to, 10).x).toBeCloseTo(100, 1);
+  });
+
+  it("sets sweaters on one spot apart, and leaves a moved one be", () => {
+    const two = apart([skater(1, 50, 40), skater(2, 50, 40)], 10);
+    const gap = (m: Map<number, readonly number[]>) =>
+      Math.abs((m.get(1)?.[0] ?? 0) - (m.get(2)?.[0] ?? 0));
+    expect(gap(two)).toBeCloseTo(6.8, 1);
+    const held = apart([skater(1, 50, 40, true), skater(2, 51, 40)], 10);
+    expect(held.get(1)).toEqual([50, 40]);
+    expect(gap(held)).toBeCloseTo(6.8, 1);
+    expect(apart([skater(1, 10, 10), skater(2, 60, 10)], 10).get(2)).toEqual([
+      60, 10,
+    ]);
   });
 });

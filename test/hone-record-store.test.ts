@@ -322,7 +322,7 @@ describe("keeping a record", () => {
     vi.spyOn(bucket(), "put").mockImplementationOnce(async (key, data) => {
       limit.abort();
       await held;
-      return put(key, data);
+      return (await put(key, data)) as R2Object;
     });
     const remove = bucket().delete.bind(bucket());
     let removed = () => {};
@@ -368,7 +368,7 @@ describe("keeping a record", () => {
       failing = true;
       late.abort();
       await held;
-      return put(key, data);
+      return (await put(key, data)) as R2Object;
     });
     // The list's, the container's and then the put's own time.
     wait

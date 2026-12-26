@@ -49,6 +49,7 @@ import type {
 } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { answerCounts, lastGoalieOut } from "./availability";
+import { publishFillLineup } from "./captain/lineup";
 import { benchChannel } from "./captain-ticket";
 import {
   type CardGame,
@@ -86,12 +87,7 @@ import { JOIN_DAYS, joinHeld, joinPostId, joinsToPost } from "./join-requests";
 import { onGameMerged } from "./league/game-merged";
 import { chooseSheet } from "./league/sheet";
 import { onIce } from "./lineup-slots";
-import {
-  header,
-  issuesPanel,
-  MANAGE_HANDLERS,
-  publishFillLineup,
-} from "./manage-discord";
+import { header, issuesPanel, MANAGE_HANDLERS } from "./manage-discord";
 import { noAccessTeams } from "./players-card";
 import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";

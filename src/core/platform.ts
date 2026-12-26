@@ -19,6 +19,7 @@ export const DIRECTORY_ACTIONS: readonly string[] = [
   "credit-grant",
   "retry-posts",
   "retry-notices",
+  "find-player",
   "forget",
   "remove",
   "remove-failed",

@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from reviewer.contract import Record, integer, shirt_color
-from vision.record.form import check_head, record_file, unpack
-from vision.record.judge import GameRecord, open_record
+from vision.record.judge import GameRecord
+from vision.record.judge import places_in as _places
 
 from .cache import _micros
 from .contract import JobError
@@ -64,24 +64,6 @@ def _locate(
             remaining.discard(clock)
         last = clock
     return color if not remaining else None
-
-
-def _places(folder: Path) -> GameRecord | None:
-    """Where the game's record has everybody, or None without a record."""
-    try:
-        head = check_head(json.loads((folder / "head.json").read_bytes()))
-        part = head["parts"]["places"]
-        minutes = {
-            n: unpack(
-                "places",
-                (folder / record_file("places", part["make"], n, part["files"])).read_bytes(),
-                head,
-            )
-            for n in range(part["files"])
-        }
-        return open_record(head, {"places": minutes})
-    except (OSError, ValueError):
-        return None
 
 
 class ReplayColors:

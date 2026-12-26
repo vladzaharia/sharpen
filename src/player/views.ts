@@ -139,7 +139,7 @@ export type PlayerInvitation = SubSeat & {
 
 export type PlayerGuest =
   | ({ state: "asked" } & PlayerInvitation)
-  | ({ state: "accepted" } & SubSeat)
+  | ({ state: "accepted"; askId: string } & SubSeat)
   | { state: "closed" };
 
 export type PlayerAsk = PlayerInvitation & { game: PlayerGameRow };
