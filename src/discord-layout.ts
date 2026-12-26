@@ -238,7 +238,6 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("game", ["card", "my-games"]),
   ...anyOf("lineup_rebuild", ["rebuild", "rebuild-confirm"]),
   ...anyOf("roster_spare", ["add-spare"]),
-  ...anyOf("roster_scratch", ["scratch"]),
   ...anyOf("roster_sub", [
     "find-sub",
     "find-goalie",
