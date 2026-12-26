@@ -595,8 +595,30 @@ describe("coach card placement", () => {
       160,
     );
     expect(desktop.side).toBe("below");
-    expect(desktop.left + desktop.width).toBe(1400);
-    expect(desktop.arrow).toBeGreaterThan(0);
+    // It begins with the control, or as near to it as the edge of the page lets it.
+    expect(desktop.left + desktop.width).toBe(1428);
+    const row = { left: 300, top: 100, width: 700, height: 40 };
+    const page = { left: 0, top: 0, width: 1440, height: 828 };
+    expect(placeCard(page, row, 160, 400, { rim: 4 })).toMatchObject({
+      side: "below",
+      left: 296,
+      width: 400,
+    });
+    const strip = { left: 0, top: 0, width: 390, height: 772 };
+    expect(placeCard(strip, row, 160, 400, { inset: 0 })).toMatchObject({
+      left: 0,
+      width: 390,
+    });
+  });
+  it("leaves the name of the part in sight where there is a choice", () => {
+    const page = { left: 0, top: 0, width: 1440, height: 828 };
+    const row = { left: 300, top: 700, width: 900, height: 60 };
+    const heading = { left: 300, top: 560, width: 200, height: 40 };
+    expect(placeCard(page, row, 160, 400).side).toBe("above");
+    const aside = placeCard(page, { ...row, left: 500, width: 700 }, 160, 400, {
+      heading: { ...heading, left: 500 },
+    });
+    expect(aside.side).toBe("left");
   });
 });
 

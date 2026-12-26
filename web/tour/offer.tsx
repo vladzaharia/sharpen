@@ -1,19 +1,63 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { Compass } from "lucide-react";
+import {
+  type CSSProperties,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { TOUR_COPY } from "../../src/copy";
 import type { TourDescriptor } from "../../src/core/tours";
 import { Button } from "../ui";
-import {
-  APP_MARK,
-  clearOf,
-  DIALOG,
-  interrupted,
-  returnFocus,
-  shown,
-} from "./anchors";
+import { DIALOG, interrupted, returnFocus, shown } from "./anchors";
 import { follow } from "./follow";
-import { pageEnv } from "./page-env";
-import { type Placement, placeCard } from "./place";
+import { footing, pageEnv } from "./page-env";
+
+type Stand = {
+  /** From the window's lower edge. */
+  floor: number;
+  /** The width of the menu it stands in, or none: then it goes from side to side. */
+  corner?: number;
+  low: boolean;
+};
+
+const MENU = '.shell-everything[aria-label="Places"]';
+
+/** The page's own buttons that the slope would cut and a level strip would not. */
+function cut(floor: number, height: number, rise: number) {
+  const level = floor - height + rise;
+  return [
+    ...document.querySelectorAll<HTMLElement>("main :is(button, a[href])"),
+  ].some((node) => {
+    const rect = node.getBoundingClientRect();
+    if (!rect.width || rect.width > innerWidth * 0.75) return false;
+    const edge = level - rise * (rect.right / innerWidth);
+    return rect.bottom > edge + 1 && rect.bottom <= level + 8;
+  });
+}
+
+/** It slides out by itself, so that the page never waits for it. */
+function leave(strip: HTMLElement | null) {
+  const layer = strip?.parentElement;
+  if (!strip || !layer || strip.style.visibility === "hidden") return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ghost = document.createElement("div");
+  ghost.dataset.volume = layer.dataset.volume;
+  ghost.inert = true;
+  ghost.ariaHidden = "true";
+  const copy = strip.cloneNode(true) as HTMLElement;
+  for (const name of ["role", "aria-labelledby", "data-anchor", "data-in"])
+    copy.removeAttribute(name);
+  copy.classList.remove("coach", "coach--offer");
+  copy.dataset.out = "";
+  ghost.appendChild(copy);
+  layer.parentElement?.appendChild(ghost);
+  const gone = () => ghost.remove();
+  copy.addEventListener("animationend", gone);
+  copy.addEventListener("animationcancel", gone);
+}
 
 export default function Offer({
   tour,
@@ -32,7 +76,7 @@ export default function Offer({
   const layer = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
   const before = useRef<HTMLElement | null>(null);
-  const [place, setPlace] = useState<Placement | null>(null);
+  const [place, setPlace] = useState<Stand | null>(null);
   const step = tour.steps[at];
   // Above the dialog's own content, as a running tour's card is.
   const attach = useCallback((node: HTMLDivElement | null) => {
@@ -40,6 +84,7 @@ export default function Offer({
     if (node?.popover && node.isConnected) node.showPopover?.();
   }, []);
   const dismiss = (remember: boolean) => {
+    leave(card.current);
     hide(remember);
     if (
       remember &&
@@ -52,58 +97,55 @@ export default function Offer({
   latest.current = dismiss;
 
   useLayoutEffect(() => {
-    const bounds = layer.current;
     const panel = card.current;
-    if (!step || !panel || !bounds) return;
+    if (!step || !panel) return;
     const active = document.activeElement;
     if (active instanceof HTMLElement && active !== document.body)
       before.current = active;
+    let level: { key: string; low: boolean } | undefined;
     const measure = () => {
       const anchor = shown(step);
       if (!anchor || interrupted(anchor)) return latest.current(false);
-      const frame = clearOf(
-        bounds.getBoundingClientRect(),
-        !!anchor.closest(DIALOG),
-        anchor,
-      );
-      if (frame.height < 96 || frame.width < 96) return latest.current(false);
-      const rect = anchor.getBoundingClientRect();
-      const height =
-        panel.offsetHeight +
-        Math.max(0, panel.scrollHeight - panel.clientHeight);
-      let pos = placeCard(
-        frame,
-        rect,
-        height,
-        Math.max(328, Math.min(384, frame.width * 0.295)),
-      );
-      // On short screens use the switcher as a reference. Never scroll the
-      // underlying app for an unsolicited invitation.
-      if (
-        rect.bottom > frame.top + frame.height ||
-        rect.top < frame.top ||
-        pos.maxHeight
-      ) {
-        const trigger = document.querySelector(APP_MARK);
-        if (!trigger) return latest.current(false);
-        const box = trigger.getBoundingClientRect();
-        pos = {
-          ...pos,
-          left: frame.left + 12,
-          top: frame.top + 12,
-          side: "below",
-          maxHeight: frame.height - 24,
-          arrow: Math.max(
-            20,
-            Math.min(
-              pos.width - 20,
-              box.left + box.width / 2 - frame.left - 12,
-            ),
-          ),
-        };
+      const menu = document.querySelector(MENU)?.getBoundingClientRect();
+      const corner = innerWidth >= 768 ? menu?.right || undefined : undefined;
+      const dialog = anchor.closest(DIALOG);
+      let floor = innerHeight;
+      let low = false;
+      if (!corner) {
+        const height = panel.offsetHeight;
+        const above = dialog?.getBoundingClientRect().top ?? 0;
+        // On the upper edge of a sheet, where there is room: its own buttons stay free.
+        floor =
+          above >= height + 8 && above < innerHeight
+            ? above
+            : footing(panel, dialog);
+        if (floor - height < 96 && floor !== above)
+          return latest.current(false);
+        // Settled once for a size, so that it keeps its form while the page scrolls.
+        const key = `${innerWidth} ${innerHeight} ${Math.round(floor)}`;
+        if (level?.key !== key) {
+          const rise =
+            innerWidth *
+            (Number.parseFloat(
+              getComputedStyle(panel).getPropertyValue("--tan"),
+            ) || 0);
+          level = {
+            key,
+            low:
+              innerHeight < 480 ||
+              (!dialog &&
+                cut(
+                  floor,
+                  height + (panel.hasAttribute("data-low") ? rise : 0),
+                  rise,
+                )),
+          };
+        }
+        low = level.low;
       }
+      const next: Stand = { floor: innerHeight - floor, corner, low };
       setPlace((old) =>
-        JSON.stringify(old) === JSON.stringify(pos) ? old : pos,
+        JSON.stringify(old) === JSON.stringify(next) ? old : next,
       );
     };
     const dismissOnEscape = (event: KeyboardEvent) => {
@@ -137,47 +179,69 @@ export default function Offer({
   }, [step]);
   // Inside the dialog that holds its anchor, so that it can be seen and pressed there.
   const dialog = step && shown(step)?.closest(DIALOG);
+  const { volume } = document.documentElement.dataset;
+  // A strip stands on the edge; a corner and a level panel stand free of it.
+  const stands = !!place?.corner || volume === "calm";
   return createPortal(
     <div
       className="tour-layer"
+      data-volume={volume}
       data-in-dialog={dialog ? true : undefined}
       popover={dialog ? "manual" : undefined}
       ref={attach}
     >
       <section
-        className="coach coach--offer"
+        className="coach coach--offer tour-offer"
+        data-paint="snow"
         role="dialog"
+        // Safari gives a pressed button no focus: it would go to the dialog behind, and end the offer.
+        tabIndex={-1}
         aria-modal="false"
         aria-labelledby={title}
         data-anchor={step?.anchor}
+        data-in={place ? "" : undefined}
+        data-wide={place?.corner ? undefined : ""}
+        data-low={place?.low ? "" : undefined}
         ref={card}
-        data-side={place?.side}
         style={
-          place
+          (place
             ? {
-                left: place.left,
-                top: place.top,
-                inlineSize: place.width,
-                maxBlockSize: place.maxHeight,
-                overflowY: place.maxHeight ? "auto" : undefined,
+                "--floor": `calc(${place.floor}px + ${stands ? "8px" : "0px"})`,
+                "--corner": place.corner && `${place.corner}px`,
               }
-            : { visibility: "hidden", inlineSize: 328 }
+            : { visibility: "hidden" }) as CSSProperties
         }
       >
-        {place?.arrow !== undefined && (
-          <i className="coach-arrow" style={{ left: place.arrow }} />
-        )}
-        <header className="coach-heading">
-          <h2 id={title}>{tour.label}</h2>
-        </header>
-        <footer className="coach-footer">
-          <Button variant="quiet" onClick={() => dismiss(true)}>
-            {TOUR_COPY.later}
-          </Button>
-          <Button variant="primary" onClick={start}>
-            {resume ? TOUR_COPY.resume : TOUR_COPY.start}
-          </Button>
-        </footer>
+        <div className="tour-offer__in">
+          <Compass
+            className="tour-offer__sign"
+            size={24}
+            strokeWidth={2.4}
+            aria-hidden
+          />
+          <h2 className="tour-offer__name" id={title}>
+            {tour.label}
+          </h2>
+          <div className="tour-offer__acts">
+            <Button
+              className="tour-offer__act"
+              variant="quiet"
+              onClick={() => dismiss(true)}
+            >
+              {TOUR_COPY.later}
+            </Button>
+            <Button
+              className="tour-offer__act tour-offer__act--go"
+              variant="primary"
+              onClick={() => {
+                leave(card.current);
+                start();
+              }}
+            >
+              {resume ? TOUR_COPY.resume : TOUR_COPY.start}
+            </Button>
+          </div>
+        </div>
       </section>
     </div>,
     dialog || document.body,

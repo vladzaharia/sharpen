@@ -1,0 +1,79 @@
+@layer screens {
+  /* The page goes dark and the thing the card is about stays lit. Nothing here
+     takes a press: the page under it works as before. */
+  .tour-light {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+  }
+  .tour-light__dim,
+  .tour-light__ring,
+  .tour-light__slat {
+    position: absolute;
+    inset: 0;
+  }
+  .tour-light__dim {
+    background: var(--scrim);
+  }
+  .tour-light__ring {
+    background: var(--snow);
+  }
+  .tour-light__slat {
+    position: fixed;
+    background: var(--snow);
+    pointer-events: none;
+  }
+  .tour-light[data-sought] .tour-light__ring {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    /* Only from one step to the next: while the page scrolls the light keeps up with it. */
+    .tour-light[data-moves] :is(.tour-light__dim, .tour-light__ring) {
+      transition:
+        clip-path 380ms cubic-bezier(0.3, 0.9, 0.25, 1),
+        opacity 90ms;
+    }
+    .tour-light[data-do] .tour-light__ring {
+      animation: tour-light-look 900ms 420ms;
+    }
+    .tour-light__slat {
+      animation: tour-light-meet 120ms backwards;
+    }
+    @starting-style {
+      .tour-light__dim,
+      .tour-light__ring {
+        clip-path: var(--whole);
+      }
+    }
+  }
+  @keyframes tour-light-look {
+    25%,
+    75% {
+      opacity: 0.15;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @keyframes tour-light-meet {
+    from {
+      opacity: 0;
+    }
+  }
+  .tour-light:is([data-volume="calm"] *) .tour-light__ring {
+    background: var(--accent);
+  }
+  .tour-light__slat:is([data-volume="calm"] *) {
+    background: var(--raised);
+  }
+  @media (forced-colors: active) {
+    .tour-light__dim,
+    .tour-light__slat {
+      display: none;
+    }
+    .tour-light__ring {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
+}
