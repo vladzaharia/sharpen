@@ -155,6 +155,10 @@ it("leaves nothing in any column of any table or in any stored key, and leaves s
       );
     }
     let count = 100;
+    const postColumns =
+      tables
+        .find(({ table }) => table === "posts")
+        ?.columns.map(({ name }) => name) ?? [];
     const seed = (account: string, id: string, name: string) => {
       join(sql, id, account, name);
       for (const { table, columns } of tables) {
@@ -186,12 +190,27 @@ it("leaves nothing in any column of any table or in any stored key, and leaves s
         storage.kv.put(`${prefix}${id}`, 1);
         storage.kv.put(`${prefix}x:${id}x`, { by: account, all: [name, "x"] });
       }
+      // The second one ends otherwise than the change by team and person looks for.
+      for (const post of [`seat:blue:${id}`, `seat:blue:${id}:x`])
+        sql.exec(
+          `INSERT INTO posts (${postColumns.join(",")}) VALUES (${postColumns.map(() => "?").join(",")})`,
+          ...postColumns.map((c) => (c === "id" || c === "subject" ? post : 0)),
+        );
     };
     seed(OTHER, "other", "Reilly");
     const others = everything(storage).sort();
     seed(ACCOUNT, "them", NAME);
     const person = personOf(sql, "them");
     if (!person) throw new Error("Nobody");
+    expect(proofOf(storage, person).left).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          column: "subject",
+          row: { id: "seat:blue:them" },
+        }),
+        expect.objectContaining({ column: "which-asked:them" }),
+      ]),
+    );
     expect(remove(storage)).toMatchObject({ removed: true, texts: [] });
     expect(
       proofOf(storage, person, { except: ["person_removals"] }).left,

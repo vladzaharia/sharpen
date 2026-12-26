@@ -184,7 +184,7 @@ export const PLACES: Record<string, Place> = {
     kind: "other",
     theirs: "from_person to_person",
     plain:
-      "team_id id first_day last_day starts_at ends_at back_at made_at ended_at ended rang_what rang_day rang back_told channel_id message_id",
+      "team_id id first_day last_day starts_at ends_at back_at made_at ended_at ended rang_what rang_day rang back_told channel_id message_id no_channel_id no_message_id",
   },
   team_question_votes: {
     kind: "answers",
@@ -267,7 +267,7 @@ export const PLACES: Record<string, Place> = {
     kind: "other",
     gone: "started_by",
     plain:
-      "id game_id kind position mode state started_at ended_at reopened captain_channel captain_message",
+      "id game_id kind position mode state started_at ended_at reopened captain_channel captain_message places",
   },
 
   // Lineups and duties.
@@ -882,10 +882,12 @@ export const PLACES: Record<string, Place> = {
     again: "id detail claimed_by",
     plain: "team_id game_id kind mention claimed_at resolved_at created_at",
   },
+  // `seat:<team>:<person>` marks that a Captain had their first message.
   posts: {
     kind: "messages",
+    naming: "id subject",
     plain:
-      "id kind channel_id message_id original expires_at publish_at revision published_revision published_phase next_attempt attempts active pin last_error module subject generation repost send_channel picture_key attachment_id edited_at lost sent_hash settle_by",
+      "kind channel_id message_id original expires_at publish_at revision published_revision published_phase next_attempt attempts active pin last_error module generation repost send_channel picture_key attachment_id edited_at lost sent_hash settle_by",
   },
   post_strays: {
     kind: "messages",
@@ -1111,6 +1113,7 @@ export const KEYS: Record<string, "D" | "K"> = {
   "gdplace:": "D",
   "gdat:": "D",
   "link-asked:": "D",
+  "which-asked:": "D",
   "access-asked:": "D",
   "ca-add:": "D",
   "test-dm:": "D",
@@ -1128,6 +1131,7 @@ export const KEYS: Record<string, "D" | "K"> = {
   "ca-fail:": "K",
   "ca-spare:": "K",
   "disc-dm:": "K",
+  "forum-post:": "K",
 };
 
 const list = (columns: string | Record<string, string> | undefined) =>

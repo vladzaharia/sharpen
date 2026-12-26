@@ -82,7 +82,6 @@ it("never calls a column that points at somebody plain", async () => {
     "games.rink_by",
     "games.locker_by",
     "hone_replay_cleanup.target",
-    "posts.subject",
     "posts.settle_by",
   ]);
 });
