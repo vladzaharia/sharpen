@@ -84,9 +84,7 @@ export function Log({ rally, ...room }: Room & { rally: WorkoutLog[] }) {
   if (!newest)
     return (
       <Place
-        title="Log"
         tab="log"
-        bare
         {...{ back, busy, browse }}
         field={
           <LogEmpty
@@ -134,9 +132,7 @@ export function Log({ rally, ...room }: Room & { rally: WorkoutLog[] }) {
   const runs = log.slice(0, 8).reverse();
   return (
     <Place
-      title="Log"
       tab="log"
-      bare
       {...{ back, busy, browse }}
       field={
         <LogTotal

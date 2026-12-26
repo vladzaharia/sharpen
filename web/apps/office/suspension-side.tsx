@@ -144,6 +144,7 @@ export function SuspendSide({
         {field}
         {failed ? (
           <FailedRead
+            strip
             what="the team"
             error={failed.error}
             retry={() => void failed.refetch()}

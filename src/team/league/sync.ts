@@ -5,7 +5,7 @@ import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
 import { recountGame, recountOnce } from "../discipline";
 import { touchGame } from "../gameday";
-import { type GameRow, isFinalStatus, onChanged, type Who } from "../games";
+import { type GameRow, onChanged, type Who } from "../games";
 import { withdrawGameOffers } from "../offer-store";
 import {
   evaluateGame,

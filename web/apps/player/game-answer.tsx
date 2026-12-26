@@ -48,12 +48,15 @@ export function GameAnswer({
   now,
   answerer,
   full = false,
+  label,
 }: {
   row: PlayerGameRow;
   now: number;
   answerer: ReturnType<typeof useAnswerer>;
   /** Every seat is taken, so In is a place on the waitlist. */
   full?: boolean;
+  /** Names the game where several are answered on one page. */
+  label?: string;
 }) {
   const { value, busy, pending, answer, stillIn, dialog } = answerer;
   const [leaving, setLeaving] = useState<AnswerStatus | null>(null);
@@ -79,7 +82,7 @@ export function GameAnswer({
     >
       <Choice
         answer
-        label={`Your answer for ${day}`}
+        label={label ?? `Your answer for ${day}`}
         options={VALUES.map((status) => ({
           value: status,
           label: ANSWER_WORDS[status],
@@ -92,7 +95,7 @@ export function GameAnswer({
         <ConfirmDialog
           title={`${ANSWER_WORDS[leaving]} ${dateShort(row.startsAt, row.timeZone)}?`}
           confirm={leaving === "out" ? "I’m out" : ANSWER_WORDS[leaving]}
-          cancel="Stay in"
+          cancel="Keep spot"
           onClose={() => setLeaving(null)}
           onConfirm={() => {
             setLeaving(null);

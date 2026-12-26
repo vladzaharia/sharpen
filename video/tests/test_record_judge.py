@@ -6,7 +6,7 @@ import unittest
 from itertools import accumulate, pairwise
 
 import record_made_up
-from vision.record.judge import Present, open_record
+from vision.record.judge import Present, counts_as, open_record
 
 
 def nonsense(parts):
@@ -113,6 +113,21 @@ class JudgeTest(unittest.TestCase):
                 self.assertEqual(other.movement(id, at), self.record.movement(id, at))
                 moved += other.show(id, at) != self.record.show(id, at)
         self.assertGreater(moved, 30)
+
+    def test_an_unsure_kind_is_nobody_in_particular(self):
+        # The same table as in test/hone-record-form.test.ts.
+        for kind, sure, said in (
+            ("skater", 49, "unknown"),
+            ("skater", 50, "skater"),
+            ("goalie", 49, "unknown"),
+            ("goalie", 70, "goalie"),
+            ("official", 89, "unknown"),
+            ("official", 90, "official"),
+            ("other", 89, "unknown"),
+            ("other", 90, "other"),
+            ("unknown", 100, "unknown"),
+        ):
+            self.assertEqual(counts_as(kind, sure), said, (kind, sure))
 
     def test_outside_the_game(self):
         for at in (-0.01, 119.96, 5000, float("nan"), float("inf")):

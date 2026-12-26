@@ -59,6 +59,9 @@ function Frame({ fact, children }: { fact?: ReactNode; children: ReactNode }) {
   );
 }
 
+/** A number stays on the line of its word. */
+const whole = (words: string) => words.replace(" ", "\u00a0");
+
 /** The skaters coming and whether a goalie is in. */
 function Seats({ game }: { game: WeekGame }) {
   if (!game.seats) return null;
@@ -66,11 +69,11 @@ function Seats({ game }: { game: WeekGame }) {
   if (skaters === null) return "Not asked";
   return (
     <>
-      {counted(skaters, "skater")},{" "}
+      {whole(counted(skaters, "skater"))},{" "}
       {lacksGoalie(game) ? (
-        <b data-tone="danger">{NO_GOALIE}</b>
+        <b data-tone="danger">{whole(NO_GOALIE)}</b>
       ) : (
-        counted(goalies.length, "goalie")
+        whole(counted(goalies.length, "goalie"))
       )}
     </>
   );
@@ -310,6 +313,7 @@ export function OfficeWeek() {
       )}
       {access.server && history.isError && (
         <FailedRead
+          strip
           what="sync history"
           error={history.error}
           retry={() => void history.refetch()}
@@ -333,6 +337,7 @@ export function OfficeWeek() {
         >
           {lost && (
             <FailedRead
+              strip
               what="the week"
               error={lost.error}
               retry={() => void lost.refetch()}
@@ -376,6 +381,7 @@ export function OfficeWeek() {
       )}
       {adding && form.isError && (
         <FailedRead
+          strip
           what="teams"
           error={form.error}
           retry={() => void form.refetch()}

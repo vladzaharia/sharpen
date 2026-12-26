@@ -38,7 +38,13 @@ describe("open passing lanes", () => {
       moment.holder,
       one(moment.holder).at as [number, number],
       [],
-      (id) => ({ ...one(id), color: null, number: null, sure: 0 }),
+      (id) => ({
+        ...one(id),
+        kindSure: 100,
+        color: null,
+        number: null,
+        sure: 0,
+      }),
       [
         [11, 42.5],
         [189, 42.5],

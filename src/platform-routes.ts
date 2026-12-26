@@ -36,6 +36,8 @@ import {
 } from "./platform-film";
 import { promotion, releasedBuild } from "./promotion";
 import { jsonObject } from "./request-body";
+import { DELETE_AFTER_MS } from "./server-deletion";
+import type { Shown } from "./team/coaching/leave-out";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 
 const PAGE =
@@ -55,6 +57,8 @@ const WRITES = [
   "retry/posts",
   "retry/notices",
   "forget",
+  "hold",
+  "release",
 ];
 
 /**
@@ -173,7 +177,7 @@ async function appVersions(env: Env): Promise<AppVersion[]> {
               : null
             : (released[index] ?? null),
         seenAt: last ? last.seen_at : null,
-        typed: Boolean(last && last.typed),
+        typed: last ? Boolean(last.typed) : false,
       };
     }),
   );
@@ -333,7 +337,10 @@ export async function platformRoute(
         : notFound();
     }
     const read = target(url.pathname);
-    if (!read || !["", "film", "credits", "people"].includes(read.action))
+    if (
+      !read ||
+      !["", "film", "credits", "people", "forget"].includes(read.action)
+    )
       return notFound();
     const server = await directory.platformServer(read.guildId);
     if (!server) return notFound();
@@ -358,6 +365,25 @@ export async function platformRoute(
         ...(await env.WORKSHOPS.getByName(server.id).platformPeople()),
       });
     }
+    if (read.action === "forget") {
+      // Also a paused server and one Sharpen left, while its records are there.
+      if (server.deletedAt !== null || isReviewGuild(server.id))
+        return notFound();
+      const workshop = env.WORKSHOPS.getByName(server.id);
+      const person = url.searchParams.get("person");
+      if (person !== null)
+        return json({
+          csrf: session.csrf,
+          person: await workshop.platformForgetLook(person),
+        });
+      return json({
+        csrf: session.csrf,
+        people: await workshop.platformFindPeople(
+          (url.searchParams.get("find") ?? "").slice(0, 100),
+          session.id,
+        ),
+      });
+    }
     if (read.action === "film") {
       if (server.removedAt !== null || isReviewGuild(server.id))
         return notFound();
@@ -373,12 +399,19 @@ export async function platformRoute(
       );
     }
     const [live, league] = await Promise.all([
-      env.WORKSHOPS.getByName(server.id)
-        .platformSummary()
-        .catch(() => null),
+      server.deletedAt === null
+        ? env.WORKSHOPS.getByName(server.id)
+            .platformSummary()
+            .catch(() => null)
+        : null,
       leagueUse(env, server.id),
     ]);
-    return json({ csrf: session.csrf, server, live, league });
+    // A server the bot has only just left has not counted yet: 90 days from then.
+    const recordsDue =
+      server.removedAt !== null && server.deletedAt === null && live
+        ? (live.deletionDue ?? server.removedAt + DELETE_AFTER_MS)
+        : null;
+    return json({ csrf: session.csrf, server, live, league, recordsDue });
   }
   if (request.method === "POST" && APP_WRITES.has(url.pathname)) {
     if (!(await validJsonWrite(request, env, session.csrf)))
@@ -499,7 +532,10 @@ export async function platformRoute(
     return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
   const { guildId, action } = write;
   const found = await directory.platformServer(guildId);
-  if (!found) return notFound();
+  // Nothing is left of a deleted server to act on, and asking its object would make a new one.
+  // A hold alone is answered: the operator is told that it came too late.
+  if (!found || (found.deletedAt !== null && action !== "hold"))
+    return notFound();
   const workshop = env.WORKSHOPS.getByName(guildId);
   if (
     action === "resume" ||
@@ -566,13 +602,61 @@ export async function platformRoute(
     if (typeof body?.enabled !== "boolean") return refused("Choose on or off.");
     return json(await workshop.platformHone(body.enabled, session.id));
   }
-  if (action === "forget")
-    return json(
-      await workshop.platformForget(
-        body?.personId !== undefined ? String(body.personId) : "",
-        session.id,
-      ),
+  // Keep a departed server's records, with a reason, or let go of them again.
+  if (action === "hold" || action === "release") {
+    const reason =
+      action === "hold" && typeof body?.reason === "string"
+        ? body.reason.trim()
+        : null;
+    if (action === "hold") {
+      if (found.removedAt === null) return notFound();
+      if (!reason || reason.length > 500)
+        return refused("Give a reason of at most 500 characters.");
+    }
+    const changed = await directory.platformHoldDeletion({
+      guildId,
+      operatorId: session.id,
+      reason,
+    });
+    if (!changed)
+      return refused(
+        action === "hold"
+          ? "Too late to hold. Records are already being deleted."
+          : APP_REFUSED.changed,
+      );
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: session.id,
+        action: `deletion-${action}`,
+        guild: guildId,
+      }),
     );
+    return json({ ok: true });
+  }
+  if (action === "forget") {
+    if (isReviewGuild(guildId)) return notFound();
+    if (
+      typeof body?.personId !== "string" ||
+      typeof body.name !== "string" ||
+      !Array.isArray(body.counts)
+    )
+      return refused("Choose a player.");
+    const result = await workshop.platformForget(body.personId, session.id, {
+      name: body.name,
+      counts: body.counts as Shown["counts"],
+    });
+    if (result.refused === "name") return refused("Type their name.");
+    if (result.refused === "changed")
+      return Response.json(
+        {
+          code: "stale",
+          error: "These numbers changed. Check them and try again.",
+        },
+        { status: 409 },
+      );
+    return json(result);
+  }
   // A pause and a remove need the server's name, as the dialog asks for it.
   const typed = body?.name;
   if (typeof typed !== "string" || typed.trim() !== (found.name ?? found.id))

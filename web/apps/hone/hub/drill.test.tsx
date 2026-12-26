@@ -23,7 +23,6 @@ function markup(busy: boolean) {
     go: () => {},
     send: async () => true,
     busy,
-    library: () => {},
     selection: {
       lead,
       more: [],

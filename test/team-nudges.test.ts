@@ -532,23 +532,6 @@ describe("a moved game", () => {
   });
 });
 
-describe("Nudge picks", () => {
-  it("prunes the picks of games that are gone or started", async () => {
-    await seed();
-    const live = await game(GAME);
-    const started = await game(AFTER - 3600);
-    await inServer((core) => {
-      for (const id of [live, started, "gone"])
-        core.storage.kv.put(`tm-pick:${id}:u1`, ["pa"]);
-      prunePicks(core, AFTER);
-    });
-    const left = await inServer((core) =>
-      [...core.storage.kv.list({ prefix: "tm-pick:" })].map(([key]) => key),
-    );
-    expect(left).toEqual([`tm-pick:${live}:u1`]);
-  });
-});
-
 describe("Answered for you", () => {
   const by = { name: "Cap", rank: "captain" as const };
   const send = (g: string, p: { id: string }) =>
@@ -688,6 +671,16 @@ describe("Answered for you", () => {
       prunePicks(core, AFTER);
     });
     expect(await kept()).toBe(0);
+  });
+
+  it("keeps none of the picks that nothing reads any more", async () => {
+    await seed();
+    const left = await inServer((core) => {
+      core.storage.kv.put("tm-pick:g1:pa", ["pb"]);
+      prunePicks(core, AFTER);
+      return [...core.storage.kv.list({ prefix: "tm-pick:" })].length;
+    });
+    expect(left).toBe(0);
   });
 });
 
@@ -992,7 +985,7 @@ const dmGame = {
   rink: "",
   locker_room: "",
 } as Parameters<typeof movedMessage>[0];
-const waiting = {
+const _waiting = {
   status: "in",
   timing: "on_time",
   note: "",

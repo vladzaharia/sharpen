@@ -1,0 +1,1278 @@
+import {
+  BufferGeometry,
+  Color,
+  CylinderGeometry,
+  DirectionalLight,
+  DoubleSide,
+  Float32BufferAttribute,
+  Group,
+  HemisphereLight,
+  LineBasicMaterial,
+  LineSegments,
+  type Material,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  type Object3D,
+  PerspectiveCamera,
+  Quaternion,
+  Raycaster,
+  ShaderMaterial,
+  Shape,
+  ShapeGeometry,
+  Scene as Stage3,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import { ICE } from "../../../../../packages/ui/src/ice.js";
+import type {
+  SentHead,
+  XY,
+} from "../../../../../src/team/coaching/record/form";
+import type { Camera as Lens } from "../lens";
+import {
+  camPlace,
+  filmView,
+  framed,
+  HOME,
+  type Orbit,
+  ofRink,
+  onIce,
+  orbit,
+  topView,
+  toRink,
+  toward,
+  type V3,
+  type View,
+} from "./camera";
+import { type PlayerFigure, playerFigure, TEAL } from "./player";
+import { followed, type Scene, scene as sceneOf, sureEnough } from "./seen";
+import type { ViewProps } from "./view";
+
+export type SpaceProps = ViewProps & {
+  /** The film's own picture, to start from exactly. */
+  film?: Lens;
+  /** Seen from straight above, the sweaters flat. */
+  high?: boolean;
+  /** The reader's own side: speed tags are kept to it. */
+  ours?: "a" | "b" | null;
+  /** The reader's own path: his speed is in teal. */
+  mine?: number;
+  /** "Hollow: not seen" or "Only film until 0:37", for the switch row. */
+  say?(line: string | undefined, gap: boolean): void;
+  /** A tap on empty ice. */
+  toggle?(): void;
+  /** The first picture is drawn. */
+  ready?(): void;
+  /** There is no 3D here: no graphics, or they were lost. Said once. */
+  failed?(): void;
+  /** The sweaters are down, or up again. */
+  settled?(high: boolean): void;
+};
+export type Tag = {
+  key: string;
+  /** Centre, in CSS pixels of the box. */
+  x: number;
+  y: number;
+  text: string;
+  kind: "speed" | "feet" | "net" | "team";
+};
+export type Out = {
+  tags(tags: Tag[]): void;
+  /** Where each player is in the picture, for the keyboard's buttons. */
+  places?(at: { id: number; x: number; y: number }[]): void;
+  turned(turned: boolean): void;
+  settled?(high: boolean): void;
+  fail(): void;
+};
+type Renderer = Pick<
+  WebGLRenderer,
+  "render" | "setSize" | "setPixelRatio" | "dispose" | "forceContextLoss"
+>;
+export type Env = {
+  renderer(canvas: HTMLCanvasElement): Renderer;
+  frame(run: (at: number) => void): number;
+  cancel(id: number): void;
+  clock(): number;
+  observe(element: Element, changed: () => void): () => void;
+  reduced(): boolean;
+  ratio(): number;
+};
+
+const browser = (): Env => ({
+  renderer: (canvas) => new WebGLRenderer({ canvas, antialias: true }),
+  frame: (run) => requestAnimationFrame(run),
+  cancel: (id) => cancelAnimationFrame(id),
+  clock: () => performance.now(),
+  observe(element, changed) {
+    const seen = new ResizeObserver(changed);
+    seen.observe(element);
+    return () => seen.disconnect();
+  },
+  reduced: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+  ratio: () => Math.min(devicePixelRatio || 1, 2),
+});
+
+const RISE = 620;
+const BACK = 420;
+/** How long the aim takes to come most of the way. */
+const CALM = 600;
+const CORNER = 28;
+/** For the finger that rests on a sweater of no known team. */
+const NO_TEAM = "Team not known";
+const clamp = (n: number, lo: number, hi: number) =>
+  Math.max(lo, Math.min(hi, n));
+const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+const distance = (a: XY, b: XY) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+export function aim(camera: PerspectiveCamera, view: View, aspect: number) {
+  camera.position.set(...view.pos);
+  camera.quaternion.setFromRotationMatrix(
+    new Matrix4().makeBasis(
+      new Vector3(...view.right),
+      new Vector3(...view.up),
+      new Vector3(...view.back),
+    ),
+  );
+  camera.fov = view.fov;
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld(true);
+}
+
+/** Where somebody is at any time, between the record's ten moments a second. */
+export function placeAt(
+  record: ViewProps["record"],
+  id: number,
+  at: number,
+): { at: XY; as: "seen" | "worked" | "hollow" } | null {
+  const first = Math.floor(at * 10 + 1e-6);
+  const part = clamp(at * 10 - first, 0, 1);
+  const a = record.show(id, first / 10);
+  const b = part > 0.01 ? record.show(id, (first + 1) / 10) : null;
+  const near = part < 0.5 ? a : (b ?? a);
+  if (!near) return null;
+  const [from, to] = [a ?? near, b ?? a ?? near];
+  return {
+    at: [from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part],
+    as: near.as,
+  };
+}
+
+/** The rink's edge, walked once round. */
+function edge(length: number, width: number): XY[] {
+  const points: XY[] = [];
+  for (const [x, y, from] of [
+    [length - CORNER, width - CORNER, 0],
+    [CORNER, width - CORNER, 90],
+    [CORNER, CORNER, 180],
+    [length - CORNER, CORNER, 270],
+  ] as const)
+    for (let i = 0; i <= 10; i++) {
+      const a = ((from + i * 9) * Math.PI) / 180;
+      points.push([x + Math.cos(a) * CORNER, y + Math.sin(a) * CORNER]);
+    }
+  return points;
+}
+
+// Upright strips round the rink, seen from inside only, so that the near side
+// never hides the ice.
+function wall(points: XY[], low: number, high: number) {
+  const at: number[] = [];
+  points.forEach((a, i) => {
+    const b = points[(i + 1) % points.length] as XY;
+    const corner = (p: XY, h: number) => [p[0], h, -p[1]];
+    at.push(
+      ...corner(a, low),
+      ...corner(a, high),
+      ...corner(b, low),
+      ...corner(b, low),
+      ...corner(a, high),
+      ...corner(b, high),
+    );
+  });
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(at, 3));
+  return g;
+}
+
+/** Flat paint on the ice: triangles of one color each, in one piece. */
+function paint(rink: SentHead["rink"]) {
+  const position: number[] = [];
+  const colors: number[] = [];
+  const tri = (color: Color, ...points: XY[]) => {
+    for (const [x, y] of points) {
+      position.push(x, 0, -y);
+      colors.push(color.r, color.g, color.b);
+    }
+  };
+  const quad = (color: Color, a: XY, b: XY, c: XY, d: XY) => {
+    tri(color, a, b, c);
+    tri(color, a, c, d);
+  };
+  const box = (color: Color, x: number, y: number, w: number, h: number) =>
+    quad(color, [x, y], [x + w, y], [x + w, y + h], [x, y + h]);
+  // A ring, or with no inside a disc, from one degree to another.
+  const arc = (
+    color: Color,
+    [x, y]: XY,
+    inside: number,
+    outside: number,
+    from = 0,
+    to = 360,
+  ) => {
+    const steps = Math.ceil(Math.abs(to - from) / 4);
+    const at = (r: number, i: number): XY => {
+      const a = ((from + ((to - from) * i) / steps) * Math.PI) / 180;
+      return [x + r * Math.cos(a), y + r * Math.sin(a)];
+    };
+    for (let i = 0; i < steps; i++)
+      if (inside)
+        quad(
+          color,
+          at(inside, i),
+          at(outside, i),
+          at(outside, i + 1),
+          at(inside, i + 1),
+        );
+      else tri(color, [x, y], at(outside, i), at(outside, i + 1));
+  };
+  const [red, blue, pale] = [
+    new Color(ICE.red),
+    new Color(ICE.blue),
+    new Color(ICE.crease),
+  ];
+  for (const [i, goal] of rink.goals.entries()) {
+    const [x, y] = goal;
+    const [from, to] = i ? [90, 270] : [-90, 90];
+    arc(pale, goal, 0, 6, from, to);
+    arc(red, goal, 5.85, 6.15, from, to);
+    // The goal line stops where the boards turn in.
+    const end = Math.min(x, rink.length - x);
+    const inset =
+      end < CORNER ? CORNER - Math.sqrt(CORNER ** 2 - (CORNER - end) ** 2) : 0;
+    box(red, x - 0.1, inset, 0.2, rink.width - 2 * inset);
+    box(red, x - 0.1, y - 3, 0.2, 6);
+  }
+  for (const x of rink.blue) box(blue, x - 0.5, 0, 1, rink.width);
+  box(red, rink.length / 2 - 0.5, 0, 1, rink.width);
+  for (const dot of rink.dots) {
+    const [x, y] = dot;
+    const neutral = x > rink.blue[0] && x < rink.blue[1];
+    if (neutral && Math.abs(x - rink.length / 2) < 1) {
+      arc(blue, dot, 14.82, 15.18);
+      arc(blue, dot, 0, 0.6);
+      continue;
+    }
+    arc(red, dot, 0, 1);
+    if (neutral) continue;
+    arc(red, dot, 14.82, 15.18);
+    for (const sx of [-1, 1])
+      for (const sy of [-1, 1]) {
+        // The hash marks outside the circle, and the corners by the dot.
+        box(
+          red,
+          x + sx * 2.9 - 0.12,
+          y + sy * 14.9 - (sy < 0 ? 2 : 0),
+          0.24,
+          2,
+        );
+        const [cx, cy] = [x + sx * 2, y + sy * 0.9];
+        box(red, sx < 0 ? cx - 4 : cx, cy - 0.12, 4, 0.24);
+        box(red, cx - 0.12, sy < 0 ? cy - 3 : cy, 0.24, 3);
+      }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(position, 3));
+  g.setAttribute("tint", new Float32BufferAttribute(colors, 3));
+  return g;
+}
+
+/** Both nets' posts and mesh, each in one piece. */
+function goals(rink: SentHead["rink"]) {
+  const posts: number[] = [];
+  const cords: number[] = [];
+  for (const [i, [x, y]] of rink.goals.entries()) {
+    const back = x + (i ? 3.2 : -3.2);
+    const at = (bx: number, h: number, side: number): V3 => [
+      bx,
+      h,
+      -(y + side),
+    ];
+    const bar = (a: V3, b: V3) => {
+      const from = new Vector3(...a);
+      const way = new Vector3(...b).sub(from);
+      const post = new CylinderGeometry(0.16, 0.16, way.length(), 8);
+      post.applyQuaternion(
+        new Quaternion().setFromUnitVectors(
+          new Vector3(0, 1, 0),
+          way.clone().normalize(),
+        ),
+      );
+      const middle = from.addScaledVector(way, 0.5);
+      post.translate(middle.x, middle.y, middle.z);
+      const flat = post.toNonIndexed();
+      posts.push(...(flat.getAttribute("position").array as Float32Array));
+      flat.dispose();
+      post.dispose();
+    };
+    for (const side of [-3, 3]) {
+      bar(at(x, 0, side), at(x, 4, side));
+      bar(at(x, 4, side), at(back, 2.8, side));
+      bar(at(back, 2.8, side), at(back, 0, side));
+      bar(at(x, 0.1, side), at(back, 0.1, side));
+    }
+    bar(at(x, 4, -3), at(x, 4, 3));
+    bar(at(back, 2.8, -3), at(back, 2.8, 3));
+    bar(at(back, 0.1, -3), at(back, 0.1, 3));
+    // Cords over the top, down the back and across both sides.
+    const cord = (a: V3, b: V3) => cords.push(...a, ...b);
+    for (let s = -3; s <= 3; s += 0.5) {
+      cord(at(x, 4, s), at(back, 2.8, s));
+      cord(at(back, 2.8, s), at(back, 0, s));
+    }
+    for (let t = 0.2; t < 1; t += 0.2) {
+      const bx = x + (back - x) * t;
+      cord(at(bx, 4 - 1.2 * t, -3), at(bx, 4 - 1.2 * t, 3));
+      for (const s of [-3, 3]) cord(at(bx, 0, s), at(bx, 4 - 1.2 * t, s));
+    }
+    for (let h = 0.55; h < 2.8; h += 0.55) {
+      cord(at(back, h, -3), at(back, h, 3));
+      for (const s of [-3, 3]) cord(at(x, h, s), at(back, h, s));
+    }
+  }
+  const of = (points: number[]) => {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute(points, 3));
+    return g;
+  };
+  return { posts: of(posts), cords: of(cords) };
+}
+
+// The hall's light on the ice: it falls off toward the ends, and six lamps
+// shine back softly. No picture is loaded.
+const LIT = `
+attribute vec3 tint;
+varying vec3 vTint;
+varying vec3 vWorld;
+void main() {
+  vTint = tint;
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vWorld = world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`;
+const SHINE = `
+varying vec3 vTint;
+varying vec3 vWorld;
+void main() {
+  float far = length(vWorld.xz * vec2(0.75, 1.5));
+  vec3 color = vTint * (1.0 - 0.22 * smoothstep(15.0, 120.0, far));
+  vec3 back = reflect(normalize(vWorld - cameraPosition), vec3(0.0, 1.0, 0.0));
+  float glint = 0.0;
+  for (int i = 0; i < 6; i++) {
+    vec3 lamp = vec3(float(i / 2 - 1) * 62.0, 34.0, mod(float(i), 2.0) * 56.0 - 28.0);
+    glint += pow(max(dot(back, normalize(lamp - vWorld)), 0.0), 90.0);
+  }
+  gl_FragColor = vec4(color + glint * 0.16, 1.0);
+  #include <colorspace_fragment>
+}`;
+// The boards in the ice, fading with the depth.
+const GLASS = `
+attribute vec3 tint;
+varying vec3 vTint;
+varying float vDeep;
+void main() {
+  vTint = tint;
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vDeep = -world.y;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`;
+const FADE = `
+varying vec3 vTint;
+varying float vDeep;
+void main() {
+  gl_FragColor = vec4(vTint, 0.3 * (1.0 - clamp(vDeep / 6.0, 0.0, 1.0)));
+  #include <colorspace_fragment>
+}`;
+
+const BOARDS = [
+  [0, 0.45, "#e0a800", 1],
+  [0.45, 3.5, "#d9e4ea", 1],
+  [3.5, 4, "#263f54", 1],
+  [4, 8, "#bcd6e6", 0.1],
+] as const;
+
+function tinted(g: BufferGeometry, color: string) {
+  const c = new Color(color);
+  const count = g.getAttribute("position").count;
+  g.setAttribute(
+    "tint",
+    new Float32BufferAttribute(
+      Array.from({ length: count }, () => [c.r, c.g, c.b]).flat(),
+      3,
+    ),
+  );
+  return g;
+}
+
+/** Everything under four feet of the boards, as one piece, for the ice. */
+function reflected(points: XY[]) {
+  const position: number[] = [];
+  const tint: number[] = [];
+  for (const [low, high, color] of BOARDS.slice(0, 3)) {
+    const g = tinted(wall(points, low, high), color);
+    position.push(...(g.getAttribute("position").array as Float32Array));
+    tint.push(...(g.getAttribute("tint").array as Float32Array));
+    g.dispose();
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(position, 3));
+  g.setAttribute("tint", new Float32BufferAttribute(tint, 3));
+  return g;
+}
+
+/** The ice, the boards and the nets, in the rink's own feet. */
+function sheet(rink: SentHead["rink"]) {
+  const group = new Group();
+  const owned: { dispose(): void }[] = [];
+  const own = <T extends { dispose(): void }>(thing: T) => {
+    owned.push(thing);
+    return thing;
+  };
+  const add = (g: BufferGeometry, m: Material) => {
+    const mesh = new Mesh(own(g), own(m));
+    group.add(mesh);
+    return mesh;
+  };
+  const points = edge(rink.length, rink.width);
+  const shape = new Shape(points.map(([x, y]) => new Vector2(x, y)));
+  // Depth is not written, so that what stands mirrored below shows.
+  const lit = () =>
+    new ShaderMaterial({
+      vertexShader: LIT,
+      fragmentShader: SHINE,
+      side: DoubleSide,
+      depthWrite: false,
+    });
+  const flat = new ShapeGeometry(shape);
+  flat.rotateX(-Math.PI / 2);
+  add(tinted(flat, ICE.sheet), lit()).renderOrder = -6;
+  // Painted straight over the ice, in order, so that nothing flickers.
+  const paintOver = lit();
+  paintOver.depthTest = false;
+  const painted = paint(rink);
+  add(painted, paintOver).renderOrder = -5;
+  const image = add(
+    reflected(points),
+    new ShaderMaterial({
+      vertexShader: GLASS,
+      fragmentShader: FADE,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  image.name = "reflection";
+  image.scale.y = -1;
+  for (const [low, high, color, opacity] of BOARDS)
+    add(
+      wall(points, low, high),
+      new MeshBasicMaterial({
+        color,
+        transparent: opacity < 1,
+        opacity,
+        depthWrite: opacity === 1,
+      }),
+    );
+  const nets = goals(rink);
+  add(nets.posts, new MeshBasicMaterial({ color: "#d62c3f" }));
+  const cords = new LineSegments(
+    own(nets.cords),
+    own(new LineBasicMaterial({ color: "#8c9ca6" })),
+  );
+  group.add(cords);
+  return {
+    group,
+    dispose() {
+      for (const thing of owned) thing.dispose();
+      group.clear();
+    },
+  };
+}
+
+/** Flat strips on the ice, gathered by color so that each is drawn once. */
+function strips() {
+  const all = new Map<string, { order: number; position: number[] }>();
+  return {
+    strip(a: XY, b: XY, half: number, color: string, order: number) {
+      const long = distance(a, b);
+      if (long < 0.05) return;
+      const [nx, ny] = [
+        (-(b[1] - a[1]) / long) * half,
+        ((b[0] - a[0]) / long) * half,
+      ];
+      const at = (p: XY, side: number) => [
+        p[0] + nx * side,
+        0.08 + order * 0.01,
+        -(p[1] + ny * side),
+      ];
+      const one = all.get(color) ?? { order, position: [] };
+      all.set(color, one);
+      one.position.push(
+        ...at(a, 1),
+        ...at(a, -1),
+        ...at(b, -1),
+        ...at(a, 1),
+        ...at(b, -1),
+        ...at(b, 1),
+      );
+    },
+    into(group: Group) {
+      for (const [color, { order, position }] of all) {
+        const g = new BufferGeometry();
+        g.setAttribute("position", new Float32BufferAttribute(position, 3));
+        const m = new Mesh(
+          g,
+          new MeshBasicMaterial({
+            color,
+            side: DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        m.name = "line";
+        m.renderOrder = order - 4;
+        group.add(m);
+      }
+    },
+  };
+}
+
+const empty = (group: Group) => {
+  for (const child of group.children as Mesh[]) {
+    child.geometry.dispose();
+    (child.material as Material).dispose();
+  }
+  group.clear();
+};
+
+/**
+ * The lanes the record's rules give: open ones whole, closed ones dashed and
+ * barred where the opponent stands. `px` is how many feet one pixel of the
+ * picture is at the moved player. The trail lies under them.
+ */
+export function lanes(
+  into: Group,
+  found: Pick<Scene, "lanes" | "trail">,
+  width: number,
+  px = 0.1,
+) {
+  const { strip, into: done } = strips();
+  const onRink = ([x, y]: XY): XY => [x, width - y];
+  for (const piece of found.trail) {
+    const color = `#${new Color(ICE.sheet)
+      .lerp(new Color(ICE.blue), [0.15, 0.3, 0.55, 0.85][piece.age - 1] ?? 1)
+      .getHexString()}`;
+    piece.points.slice(1).forEach((p, i) => {
+      strip(onRink(piece.points[i] as XY), onRink(p), px * 1.2, color, 0);
+    });
+  }
+  for (const lane of found.lanes) {
+    const [from, to] = [onRink(lane.from), onRink(lane.end)];
+    const long = distance(from, to);
+    if (long < 2.2) continue;
+    const u: XY = [(to[0] - from[0]) / long, (to[1] - from[1]) / long];
+    const at = (d: number): XY => [from[0] + u[0] * d, from[1] + u[1] * d];
+    const start = 1.6;
+    const stop = Math.max(start + 0.6, long - 1.6);
+    if (lane.open) {
+      strip(at(start), at(stop), px * 4, "#05080a", 1);
+      strip(at(start), at(stop), px * 2.3, TEAL, 2);
+      continue;
+    }
+    for (let d = start; d < stop; d += px * 13)
+      strip(at(d), at(Math.min(stop, d + px * 7)), px * 1.5, "#333f46", 1);
+    const bar = (side: number): XY => {
+      const [x, y] = at(stop);
+      return [x - u[1] * side, y + u[0] * side];
+    };
+    strip(bar(-px * 9), bar(px * 9), px * 1.6, "#14191d", 3);
+  }
+  done(into);
+}
+
+type Drag = { as: "turn"; x: number; y: number } | { as: "player"; id: number };
+
+export function open3d(
+  box: HTMLElement,
+  canvas: HTMLCanvasElement,
+  first: SpaceProps,
+  out: Out,
+  env: Env = browser(),
+) {
+  let props = first;
+  let renderer: Renderer;
+  try {
+    renderer = env.renderer(canvas);
+  } catch {
+    out.fail();
+    return null;
+  }
+  const { rink } = first.head;
+  const scene = new Stage3();
+  scene.background = new Color("#0d1011");
+  const camera = new PerspectiveCamera(40, 1, 0.5, 2000);
+  const ground = sheet(rink);
+  const world = new Group();
+  const marks = new Group();
+  const sky = new HemisphereLight("#ffffff", "#8fa3b0", 2.2);
+  const sun = new DirectionalLight("#ffffff", 1.1);
+  sun.position.set(-40, 80, 60);
+  world.position.set(-rink.length / 2, 0, rink.width / 2);
+  world.add(ground.group, marks);
+  scene.add(world, sky, sun);
+
+  const figures = new Map<number, PlayerFigure>();
+  const ghosts = new Map<number, PlayerFigure>();
+  const places = new Map<number, XY>();
+  const listening = new AbortController();
+  const fingers = new Map<number, { x: number; y: number }>();
+  let size = { w: 1, h: 1 };
+  let turned: Orbit = { ...HOME };
+  let lie = first.high ? 1 : 0;
+  let rising: { from: number; start: number | null } | null = null;
+  let back: { from: Orbit; start: number | null } | null = null;
+  let drag: Drag | null = null;
+  let moved = false;
+  let queued = 0;
+  let gone = false;
+
+  const invalidate = () => {
+    if (!gone && !queued) queued = env.frame(draw);
+  };
+
+  // The players as the record has them, never as moved: the view turns about
+  // these and aims at these, so nothing walks away under a finger.
+  const recorded = (id: number) => placeAt(props.record, id, props.now)?.at;
+  // The top of the boards, every few feet of them.
+  const rim = edge(rink.length, rink.width).flatMap((a, i, all) => {
+    const b = all[(i + 1) % all.length] as XY;
+    const steps = Math.max(1, Math.ceil(distance(a, b) / 3));
+    return Array.from({ length: steps }, (_, step) => {
+      const t = step / steps;
+      return ofRink(
+        [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+        rink,
+        4,
+      );
+    });
+  });
+  // Aimed at the same people as the view from above follows.
+  function wanted(found: Scene, aspect: number): View {
+    const spots = followed(found.skaters).map((one) =>
+      ofRink([one.x, rink.width - one.y], rink),
+    );
+    if (!spots.length)
+      spots.push(ofRink([rink.length / 2, rink.width / 2], rink));
+    return framed(camPlace(props.head), spots, rim, aspect);
+  }
+
+  let goal: View | null = null;
+  let held: View | null = null;
+  let aimedAt = Number.NaN;
+  let clock: number | null = null;
+  // From the film's own picture to the framed one.
+  let lifting: { from: View; start: number | null } | null = null;
+  let fitted = 0;
+
+  /** The camera's own view this frame: it follows calmly, or in steps. */
+  function base(found: Scene, at: number, aspect: number): View {
+    const calm = env.reduced();
+    const resized = aspect !== fitted;
+    // With reduced motion, a playing film is re-aimed once a second of it.
+    const due =
+      props.now !== aimedAt &&
+      (!calm || !props.playing || Math.abs(props.now - aimedAt) >= 1);
+    if (!goal || resized || due) {
+      goal = wanted(found, aspect);
+      aimedAt = props.now;
+      fitted = aspect;
+    }
+    const dt = clock === null ? 16 : clamp(at - clock, 16, 100);
+    clock = at;
+    if (!held) {
+      held = goal;
+      if (props.film && !calm)
+        lifting = {
+          from: filmView(props.head, props.film, aspect),
+          start: null,
+        };
+    } else if (resized || calm) held = goal;
+    else {
+      const next = toward(held, goal, 1 - Math.exp(-dt / CALM));
+      const near =
+        Math.abs(next.fov - goal.fov) < 0.1 &&
+        Math.hypot(
+          next.back[0] - goal.back[0],
+          next.back[1] - goal.back[1],
+          next.back[2] - goal.back[2],
+        ) < 0.002;
+      held = near ? goal : next;
+    }
+    return held;
+  }
+
+  /** Straight from one view to another, both given whole. */
+  function between(from: View, to: View, part: number): View {
+    const q = (v: View) =>
+      new Quaternion().setFromRotationMatrix(
+        new Matrix4().makeBasis(
+          new Vector3(...v.right),
+          new Vector3(...v.up),
+          new Vector3(...v.back),
+        ),
+      );
+    const way = q(from).slerp(q(to), part);
+    const axis = (x: number, y: number, z: number) =>
+      new Vector3(x, y, z).applyQuaternion(way).toArray() as V3;
+    return {
+      pos: new Vector3(...from.pos)
+        .lerp(new Vector3(...to.pos), part)
+        .toArray() as V3,
+      right: axis(1, 0, 0),
+      up: axis(0, 1, 0),
+      back: axis(0, 0, 1),
+      fov: from.fov + (to.fov - from.fov) * part,
+    };
+  }
+
+  const turnedAbout = (from: View): View => {
+    const pivot =
+      (props.chosen === undefined ? undefined : recorded(props.chosen)) ??
+      onIce(from, rink);
+    return orbit(from, ofRink(pivot, rink, 2), turned);
+  };
+
+  // Lying, a sweater grows until its number reads from the whole rink's height.
+  function grown() {
+    const view = top();
+    const perFoot =
+      size.h / (2 * view.pos[1] * Math.tan((view.fov * Math.PI) / 360));
+    // Pixels wide; a sweater is about 4.8 ft across.
+    const across = size.w < 700 ? 24 : 36;
+    return 1 + (clamp(across / (perFoot * 4.8), 1, 4) - 1) * lie;
+  }
+
+  function stand(found: Scene) {
+    const { record, now } = props;
+    const grow = grown();
+    const moving = new Map(props.moved.map((m) => [m.id, m.at]));
+    places.clear();
+    const figure = (map: Map<number, PlayerFigure>, id: number) => {
+      let f = map.get(id);
+      if (!f) {
+        f = playerFigure();
+        map.set(id, f);
+        world.add(f.root);
+      }
+      return f;
+    };
+    // Who is drawn, how he is known and where he goes: the view from above's
+    // own answer. Only the place between two moments is added here.
+    for (const one of found.skaters) {
+      const at = moving.get(one.id) ?? recorded(one.id);
+      if (!at) continue;
+      places.set(one.id, at);
+      const f = figure(figures, one.id);
+      f.set({
+        at,
+        as: one.known,
+        heading: one.heading === undefined ? null : -one.heading,
+        side: one.look.side,
+        color: one.look.color,
+        number: one.look.number,
+        kind: one.look.kind,
+        faint: one.look.sure < sureEnough,
+        chosen: one.chosen,
+        moved: one.moved,
+      });
+      f.lie(lie);
+      f.root.scale.setScalar(grow);
+    }
+    const ghosted = new Set<number>();
+    for (const one of found.ghosts) {
+      const at = placeAt(record, one.id, now)?.at;
+      if (!at) continue;
+      ghosted.add(one.id);
+      const ghost = figure(ghosts, one.id);
+      ghost.set({
+        at,
+        as: "hollow",
+        heading: null,
+        side: one.look.side,
+        color: one.look.color,
+        number: one.look.number,
+        kind: one.look.kind,
+        chosen: false,
+        moved: true,
+        ghost: true,
+      });
+      ghost.lie(lie);
+      ghost.root.scale.setScalar(grow);
+    }
+    for (const [map, keep] of [
+      [figures, places],
+      [ghosts, ghosted],
+    ] as const)
+      for (const [id, f] of map)
+        if (!keep.has(id)) {
+          f.dispose();
+          map.delete(id);
+        }
+  }
+
+  // The lanes are as wide in the picture as the drawing's, so they are laid
+  // once the camera stands.
+  function lay(found: Scene) {
+    empty(marks);
+    if (lie) return;
+    const last = props.moved.at(-1);
+    const chosen =
+      props.chosen === undefined ? undefined : recorded(props.chosen);
+    const near = last?.at ?? chosen ?? onIce(held as View, rink);
+    lanes(
+      marks,
+      found,
+      rink.width,
+      (2 *
+        camera.position.distanceTo(new Vector3(...ofRink(near, rink))) *
+        Math.tan((camera.fov * Math.PI) / 360)) /
+        size.h,
+    );
+  }
+
+  const screen = (p: XY, up: number) => {
+    const v = new Vector3(...ofRink(p, rink, up)).project(camera);
+    return v.z > 1
+      ? null
+      : { x: ((v.x + 1) / 2) * size.w, y: ((1 - v.y) / 2) * size.h };
+  };
+
+  // A tag stands below, beside or above its place, clear of players and tags.
+  function tags(found: Scene): Tag[] {
+    if (lie || rising) return [];
+    const taken: [number, number, number, number][] = [];
+    const ghostPlaces = found.ghosts.map((g): XY => [g.x, rink.width - g.y]);
+    for (const p of [...places.values(), ...ghostPlaces]) {
+      const low = screen(p, 0.6);
+      const high = screen(p, 4.5);
+      if (low && high) {
+        const h = Math.max(12, low.y - high.y);
+        taken.push([low.x - h * 0.62, high.y, low.x + h * 0.62, low.y]);
+      }
+    }
+    // The corner of the hidden count.
+    if (found.hidden) taken.push([size.w - 110, 0, size.w, 44]);
+    // The corner of the button that goes back, once it is there.
+    if (turned.yaw || turned.tilt || turned.zoom !== 1)
+      taken.push([0, size.h - 60, 150, size.h]);
+    const list: Tag[] = [];
+    const put = (
+      key: string,
+      p: XY,
+      kind: Tag["kind"],
+      text: string,
+      up = 2.4,
+    ) => {
+      const [at, low, high] = [screen(p, up), screen(p, 0.6), screen(p, 4.5)];
+      if (!at || !low || !high) return;
+      // Nobody outside the picture is written about at its edge.
+      if (at.x < 0 || at.x > size.w || at.y < 0 || at.y > size.h) return;
+      const tall = Math.max(12, low.y - high.y);
+      const c = { ...at, tall, half: tall * 0.62 };
+      const w = text.length * 7.5 + (kind === "net" ? 34 : 16);
+      const h = 22;
+      const tries: [number, number][] = [];
+      // Beside the sweater first, so that a tag stands over nobody.
+      const beside = c.half + w / 2 + 4;
+      for (const far of [0, 26, 52]) {
+        const [below, above] = [
+          c.y + c.tall / 2 + 16 + far,
+          c.y - c.tall / 2 - 16 - far,
+        ];
+        tries.push(
+          [c.x + beside + far, c.y],
+          [c.x - beside - far, c.y],
+          [c.x, below],
+          [c.x, above],
+          // Then the corners, which keep it close in a crowd.
+          [c.x - w / 2, below],
+          [c.x + w / 2, below],
+          [c.x - w / 2, above],
+          [c.x + w / 2, above],
+        );
+      }
+      const inside = ([x, y]: [number, number]): [number, number] => [
+        clamp(x, w / 2 + 2, size.w - w / 2 - 2),
+        clamp(y, h / 2 + 2, size.h - h / 2 - 2),
+      ];
+      const free = ([x, y]: [number, number]) =>
+        taken.every(
+          ([l, t, r, btm]) =>
+            x + w / 2 <= l ||
+            x - w / 2 >= r ||
+            y + h / 2 <= t ||
+            y - h / 2 >= btm,
+        );
+      // What a finger asks about hangs on that sweater, over whatever is there:
+      // put beside it, it would read as another player's.
+      const [x, y] =
+        kind === "team"
+          ? inside([c.x, c.y + c.tall / 2])
+          : (tries.map(inside).find(free) ??
+            inside(tries[0] as [number, number]));
+      taken.push([x - w / 2, y - h / 2, x + w / 2, y + h / 2]);
+      list.push({ key, x, y, text, kind });
+    };
+    for (const tag of found.tags) {
+      const p = places.get(tag.id);
+      if (p)
+        put(
+          `${tag.id}${tag.net ? "n" : ""}`,
+          p,
+          tag.net ? "net" : tag.mine ? "speed" : "feet",
+          `${tag.text} ${tag.unit}`,
+        );
+    }
+    const asked = told === null ? undefined : places.get(told);
+    if (asked) put("team", asked, "team", NO_TEAM, 3.4);
+    return list;
+  }
+
+  const top = () => topView(rink, size.w / size.h);
+
+  function draw(at: number) {
+    queued = 0;
+    if (gone) return;
+    const up = props.high ? 1 : 0;
+    if (rising) {
+      rising.start ??= at;
+      const t = clamp((at - rising.start) / RISE, 0, 1);
+      lie = rising.from + (up - rising.from) * ease(t);
+      if (t === 1) {
+        rising = null;
+        lie = up;
+        out.settled?.(!!props.high);
+      }
+    }
+    if (back) {
+      back.start ??= at;
+      const t = clamp((at - back.start) / BACK, 0, 1);
+      const rest = 1 - ease(t);
+      turned = {
+        yaw: back.from.yaw * rest,
+        tilt: back.from.tilt * rest,
+        zoom: 1 + (back.from.zoom - 1) * rest,
+      };
+      if (t === 1) {
+        back = null;
+        turned = { ...HOME };
+      }
+    }
+    const { record, head, now, playing, chosen, look, figures: may } = props;
+    const found = sceneOf({
+      record,
+      head,
+      now,
+      playing,
+      chosen,
+      look,
+      figures: may,
+      moved: props.moved,
+      ours: props.ours,
+      mine: props.mine,
+    });
+    stand(found);
+    const aspect = size.w / size.h;
+    let view = base(found, at, aspect);
+    if (lifting) {
+      lifting.start ??= at;
+      const t = clamp((at - lifting.start) / RISE, 0, 1);
+      view = between(lifting.from, view, ease(t));
+      if (t === 1) lifting = null;
+    }
+    if (lie >= 1) aim(camera, top(), aspect);
+    else {
+      const low = turnedAbout(view);
+      aim(camera, lie > 0 ? between(low, top(), lie) : low, aspect);
+    }
+    const eye = camera.position.clone().sub(world.position);
+    for (const f of [...figures.values(), ...ghosts.values()]) f.face(eye);
+    lay(found);
+    renderer.render(scene, camera);
+    out.tags(tags(found));
+    out.places?.(
+      [...places].flatMap(([id, p]) => {
+        const spot = screen(p, 2.4);
+        return spot ? [{ id, ...spot }] : [];
+      }),
+    );
+    if (rising || back || lifting || held !== goal) invalidate();
+  }
+
+  const resize = () => {
+    size = {
+      w: Math.max(1, box.clientWidth),
+      h: Math.max(1, box.clientHeight),
+    };
+    renderer.setPixelRatio(env.ratio());
+    renderer.setSize(size.w, size.h, false);
+    invalidate();
+  };
+
+  const ray = new Raycaster();
+  const local = (e: { clientX: number; clientY: number }) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const pointAt = (p: { x: number; y: number }) =>
+    ray.setFromCamera(
+      new Vector2((p.x / size.w) * 2 - 1, 1 - (p.y / size.h) * 2),
+      camera,
+    );
+  // A finger is wider than a far sweater, so near misses count too.
+  function hit(p: { x: number; y: number }, slack = 0): number | undefined {
+    scene.updateMatrixWorld(true);
+    for (const [dx, dy] of [
+      [0, 0],
+      [-slack, 0],
+      [slack, 0],
+      [0, -slack],
+      [0, slack],
+    ] as const) {
+      pointAt({ x: p.x + dx, y: p.y + dy });
+      let best: { id: number; far: number } | undefined;
+      for (const [id, f] of figures) {
+        const found = ray.intersectObject(f.hull as Object3D, false)[0];
+        if (found && (!best || found.distance < best.far))
+          best = { id, far: found.distance };
+      }
+      if (best) return best.id;
+      if (!slack) break;
+    }
+  }
+  const iceAt = (p: { x: number; y: number }, up: number): XY | null => {
+    pointAt(p);
+    const { origin, direction } = ray.ray;
+    const t = (up - origin.y) / direction.y;
+    if (!(t > 0)) return null;
+    const [x, y] = toRink(
+      origin.clone().addScaledVector(direction, t).toArray() as V3,
+      rink,
+    );
+    return [clamp(x, 1, rink.length - 1), clamp(y, 1, rink.width - 1)];
+  };
+
+  const turnBy = (dx: number, dy: number, dz = 1) => {
+    back = null;
+    turned = {
+      yaw: turned.yaw - dx * 0.007,
+      tilt: clamp(turned.tilt + dy * 0.006, -1.2, 1.2),
+      zoom: clamp(turned.zoom * dz, 0.6, 6),
+    };
+    out.turned(true);
+    invalidate();
+  };
+
+  let told: number | null = null;
+  /** The sweater under this point, if no team is known for it. */
+  const tell = (id: number | undefined) => {
+    const who = id === undefined ? undefined : props.look(id, props.now);
+    const next =
+      who && who.side === null && who.kind !== "official"
+        ? (id as number)
+        : null;
+    if (next === told) return;
+    told = next;
+    invalidate();
+  };
+  const pick = (id: number) =>
+    props.choose(id === props.chosen ? undefined : id);
+
+  const listen = <K extends keyof HTMLElementEventMap>(
+    type: K,
+    run: (e: HTMLElementEventMap[K]) => void,
+    passive = true,
+  ) =>
+    canvas.addEventListener(type, run as EventListener, {
+      signal: listening.signal,
+      passive,
+    });
+
+  listen("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const p = local(e);
+    fingers.set(e.pointerId, p);
+    canvas.setPointerCapture(e.pointerId);
+    if (fingers.size > 1) {
+      drag = null;
+      moved = true;
+      return;
+    }
+    moved = false;
+    const under = hit(p, 10);
+    tell(under);
+    const id = !props.playing && !lie ? under : undefined;
+    drag = id === undefined ? { as: "turn", ...p } : { as: "player", id };
+  });
+  listen("pointermove", (e) => {
+    const p = local(e);
+    const was = fingers.get(e.pointerId);
+    if (!was) {
+      const under = hit(p);
+      canvas.style.cursor = under === undefined ? "grab" : "pointer";
+      tell(under);
+      return;
+    }
+    if (fingers.size === 2) {
+      const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1] ?? was;
+      const gap = (a: { x: number; y: number }) =>
+        Math.hypot(a.x - other.x, a.y - other.y);
+      fingers.set(e.pointerId, p);
+      turnBy(0, (p.y - was.y) / 2, gap(was) > 1 ? gap(p) / gap(was) : 1);
+      return;
+    }
+    if (!drag) return;
+    if (!moved) {
+      const from = drag.as === "turn" ? drag : was;
+      // Until it has gone a little way it may still be a tap.
+      if (Math.hypot(p.x - from.x, p.y - from.y) < 6) return;
+      moved = true;
+      tell(undefined);
+    }
+    fingers.set(e.pointerId, p);
+    if (drag.as === "player") {
+      const at = iceAt(p, 2.6);
+      if (at) props.move({ id: drag.id, at });
+      return;
+    }
+    turnBy(p.x - was.x, e.pointerType === "touch" ? 0 : p.y - was.y);
+  });
+  const lift = (e: PointerEvent, cancelled: boolean) => {
+    const p = local(e);
+    if (!fingers.delete(e.pointerId)) return;
+    if (!cancelled && !moved && !fingers.size && drag) {
+      const id = drag.as === "player" ? drag.id : hit(p, 10);
+      if (id === undefined) props.toggle?.();
+      else pick(id);
+    }
+    drag = null;
+  };
+  listen("pointerup", (e) => lift(e, false));
+  listen("pointercancel", (e) => lift(e, true));
+  listen("pointerleave", (e) => {
+    if (e.pointerType === "mouse") tell(undefined);
+  });
+  // Up and down scrolls the page, except from a player who can be moved.
+  listen(
+    "touchstart",
+    (e) => {
+      const t = e.touches[0];
+      if (
+        t &&
+        e.touches.length === 1 &&
+        !props.playing &&
+        hit(local(t), 10) !== undefined
+      )
+        e.preventDefault();
+    },
+    false,
+  );
+  listen(
+    "wheel",
+    (e) => {
+      // A pinch on a trackpad arrives as a wheel with control held.
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      turnBy(0, 0, Math.exp(-e.deltaY * 0.01));
+    },
+    false,
+  );
+  // With no graphics left there is nothing to draw: say so once and stop.
+  canvas.addEventListener(
+    "webglcontextlost",
+    () => {
+      close();
+      out.fail();
+    },
+    { signal: listening.signal },
+  );
+
+  const unobserve = env.observe(box, resize);
+  resize();
+
+  function close() {
+    if (gone) return;
+    gone = true;
+    if (queued) env.cancel(queued);
+    queued = 0;
+    listening.abort();
+    unobserve();
+    for (const map of [figures, ghosts]) {
+      for (const f of map.values()) f.dispose();
+      map.clear();
+    }
+    empty(marks);
+    ground.dispose();
+    sky.dispose();
+    sun.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  }
+
+  return {
+    update(next: SpaceProps) {
+      if (gone) return;
+      const rose = !!next.high !== !!props.high;
+      props = next;
+      if (rose) {
+        if (env.reduced()) {
+          rising = null;
+          lie = next.high ? 1 : 0;
+          out.settled?.(!!next.high);
+        } else rising = { from: lie, start: null };
+      }
+      invalidate();
+    },
+    /** An arrow key's step, in feet as the picture lies, for one player. */
+    nudge(id: number, [dx, dy]: XY) {
+      const at = places.get(id);
+      if (!at || props.playing || lie) return;
+      // The arrows follow the picture, snapped to the rink's own axes.
+      const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const along: XY =
+        Math.abs(right.x) >= Math.abs(right.z)
+          ? [Math.sign(right.x), 0]
+          : [0, -Math.sign(right.z)];
+      const away: XY = [-along[1], along[0]];
+      props.move({
+        id,
+        at: [
+          clamp(at[0] + dx * along[0] - dy * away[0], 0, rink.length),
+          clamp(at[1] + dx * along[1] - dy * away[1], 0, rink.width),
+        ],
+      });
+    },
+    /** Back to the camera's own place. */
+    home() {
+      if (env.reduced()) turned = { ...HOME };
+      else back = { from: turned, start: null };
+      out.turned(false);
+      invalidate();
+    },
+    close,
+    /** As last drawn, for tests. */
+    camera,
+  };
+}
+
+export type Stage = NonNullable<ReturnType<typeof open3d>>;

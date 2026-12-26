@@ -121,6 +121,7 @@ function Note({ close }: { close: () => void }) {
           <ConfirmDialog
             title="Clear note?"
             confirm="Clear"
+            tone="danger"
             cancel="Keep note"
             onClose={() => setAsking(false)}
             onConfirm={() => setAsking(false)}

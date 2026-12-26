@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Group, ListRow, RowList } from "../../../../packages/ui/src";
 import { moduleOn } from "../../../../src/core/module-registry";
+import { placeWords } from "../../../rinks/short";
 import { playerPaths } from "../../../routes";
 import { Styles } from "../../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../../workspace";
@@ -39,7 +40,7 @@ export function IceNear() {
               </span>
             }
             name={one.kindName}
-            meta={[one.rinkName, one.surface, one.group]
+            meta={[placeWords(one.rinkName, one.surface), one.group]
               .filter(Boolean)
               .join(", ")}
             fact={clock(one.startsAt, data.timeZone)}

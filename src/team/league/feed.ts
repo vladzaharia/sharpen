@@ -441,6 +441,23 @@ export class LeagueFeed extends DurableObject<Env> {
     await this.arm();
   }
 
+  /** A server's records are deleted: nothing about it stays here, and nothing more is sent to it. */
+  async forgetServer(guildId: string): Promise<void> {
+    if (!guildId) throw new Error("Invalid server.");
+    await this.scope(guildId, "off");
+    this.ctx.storage.transactionSync(() => {
+      for (const table of [
+        "queue",
+        "deliveries",
+        "budget",
+        "reserves",
+        "servers",
+      ])
+        this.sql.exec(`DELETE FROM ${table} WHERE guild_id=?`, guildId);
+    });
+    await this.arm();
+  }
+
   /** The day's counts, any host hold and the page kinds robots.txt disallows, for the League page. */
   async status(guildId: string): Promise<FeedStatus> {
     const now = Date.now();

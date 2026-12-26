@@ -1,4 +1,4 @@
-import { Play, Timer } from "lucide-react";
+import { Layers, Play, Timer } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 import { Band, Button, Poster, Toggle } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -119,7 +119,6 @@ export function TrainingLibrary(props: Props) {
     <div className="hone-library">
       <Styles href={css} />
       <PageBack onBack={back} disabled={actions.busy} />
-      <h1 className="sr-only">{title}</h1>
       {props.side}
       {tab === "sessions" ? (
         <Sessions {...props} tabs={tabs} />
@@ -131,6 +130,7 @@ export function TrainingLibrary(props: Props) {
         <LogPage
           editor={editor}
           open={actions.open}
+          head={headOf(title)}
           tabs={tabs}
           pick={() => browse("sessions")}
           goalie={props.goalie}
@@ -141,6 +141,16 @@ export function TrainingLibrary(props: Props) {
   );
 }
 type View = Props & { tabs: React.ReactNode };
+
+/** All four lists stand under the menu's own word. */
+const headOf = (name: string) =>
+  ({
+    paint: "accent",
+    className: "hone-library__top",
+    sign: <Layers />,
+    name,
+    heading: "h1",
+  }) as const;
 
 const GoalieChip = ({ goalie, setGoalie }: Props) => (
   <>
@@ -190,7 +200,7 @@ function Sessions(props: View) {
   });
   return (
     <>
-      <Band paint="accent" className="hone-library__top">
+      <Band {...headOf(props.title)}>
         {tabs}
         {planned ? (
           <div className="hone-library__first">
@@ -428,7 +438,7 @@ function Skills(props: View) {
   const next = lead?.drills.find(({ i }) => !done.has(i)) ?? lead?.drills[0];
   return (
     <>
-      <Band paint="accent" className="hone-library__top">
+      <Band {...headOf(props.title)}>
         {tabs}
         {lead && next && (
           <div className="hone-library__first">
@@ -598,7 +608,7 @@ function Drills(props: View) {
   const wide = useSide();
   return (
     <>
-      <Band paint="accent" className="hone-library__top">
+      <Band {...headOf(props.title)}>
         {tabs}
         {!wide && (
           <button

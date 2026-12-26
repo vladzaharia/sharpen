@@ -8,7 +8,7 @@ import {
 import { outcomeWord, resultWords } from "../core/results";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
-import { nameOf, namesOf, spellingsOf } from "../people/facts";
+import { namesOf, spellingsOf } from "../people/facts";
 import { type CardGame, GAME_SQL } from "./card";
 import {
   applyGamedayOp,

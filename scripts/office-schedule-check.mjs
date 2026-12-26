@@ -282,7 +282,7 @@ export async function checkGameDates({
       await rows.first().waitFor();
       assert.equal(reads.at(-1).team, undefined);
       await search.fill("denied");
-      await page.getByText("Game access changed.").waitFor();
+      await page.getByText("Game access changed").waitFor();
       assert.equal(await rows.count(), 0);
       assert.equal(await button("Add game").count(), 0);
     } finally {
@@ -350,7 +350,7 @@ export async function checkGameRights({
   const rows = () => page.locator(".office-games__list tbody tr");
   try {
     await page.goto(`${game("g-next")}&range=past&q=wolves`);
-    await pane("Game").getByText("Game not found").waitFor();
+    await pane("Game not found").waitFor();
     await close();
     await page.waitForURL(
       (url) =>
@@ -476,7 +476,7 @@ export async function checkGameRights({
     refusal = { status: 403, json: { error: "No longer a manager." } };
     response = refusal;
     await edit.getByRole("button", { name: "Save", exact: true }).click();
-    await page.getByText("No longer a manager.").first().waitFor();
+    await page.getByText("No longer a manager").first().waitFor();
     await edit.waitFor({ state: "hidden" });
     assert.equal(await page.locator(".office-game__top").count(), 0);
     // The shell names the place; the matchup is gone with the game.

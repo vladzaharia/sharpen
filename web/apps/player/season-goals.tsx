@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ComponentProps, useState } from "react";
 import { Failure } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { SEASON_GOALS } from "../../../src/copy";
 import type { GoalKind } from "../../../src/team/season-goals";
@@ -101,7 +102,7 @@ export function SeasonGoalsPage({
         of={told?.kind ?? "goals"}
         title={SEASON_GOALS}
         name={SEASON_GOALS}
-        view="team"
+        view="me"
         paint={failed ? "steel" : paint}
         picked={team.id}
         team={team}
@@ -132,17 +133,22 @@ export function SeasonGoalsPage({
               choose(kind);
               setOpen(true);
             }}
-          />
+          >
+            {!goals.length && (
+              <Link
+                className={buttonClass({ variant: "primary", size: "big" })}
+                to={playerPaths.schedule}
+                search={clubSearch(guild)}
+              >
+                Calendar
+              </Link>
+            )}
+          </GoalsField>
+        ) : failed ? (
+          <Failure what="season goals" retry={() => void read.refetch()} />
         ) : (
           <div className="stride-season__none">
-            {failed ? (
-              <Failure
-                error="Couldn’t load season goals."
-                retry={() => void read.refetch()}
-              />
-            ) : (
-              <Pending />
-            )}
+            <Pending />
           </div>
         )}
       </SeasonFrame>
