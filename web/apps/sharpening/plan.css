@@ -102,7 +102,7 @@
   }
   .grind-plan__two {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
     gap: 16px 10px;
     align-items: start;
   }
@@ -130,6 +130,9 @@
     font-variant-numeric: tabular-nums;
     white-space: pre-wrap;
     resize: vertical;
+  }
+  .grind-plan__form .grind-rings-page__count > div {
+    flex-wrap: wrap;
   }
   .grind-plan__form .grind-rings-page__count :is(button, input) {
     block-size: var(--control-height, 48px);
@@ -485,20 +488,7 @@
       row-gap: 18px;
     }
     .grind-plan__rest {
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: 18px 10px;
-    }
-    .grind-plan__rest > * {
-      grid-column: 1 / -1;
-    }
-    .grind-plan__form:not([data-import]) .grind-plan__rest > .grind-plan__two {
-      grid-column: span 8;
-    }
-    .grind-plan__form:not([data-import])
-      .grind-plan__rest
-      > .grind-plan__two
-      + * {
-      grid-column: span 4;
+      gap: 18px;
     }
     .grind-plan__rest > h2 {
       position: absolute;
