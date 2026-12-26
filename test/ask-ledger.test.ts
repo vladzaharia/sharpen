@@ -10,6 +10,7 @@ import type { AskLedger } from "../src/ask-ledger";
 import { DELETE_ACCOUNT } from "../src/core/app-head";
 import type { Env } from "../src/env";
 import { publicUrl } from "../src/hosts";
+import { DELETE_AFTER_MS } from "../src/server-deletion";
 import {
   claimYes,
   countAsk,
@@ -381,6 +382,113 @@ describe("two servers", () => {
     expect(res.status).toBe(303);
     expect((await held()).tables).toBe(false);
     expect((await held(NEXT)).tables).toBe(false);
+  });
+
+  it("holds the fourth ask of a day from one server, and lets another server's go", async () => {
+    allowNoControl();
+    outbound.mockImplementation(async () =>
+      Response.json({ id: "200000000000000001", roles: [] }),
+    );
+    const alarm = (guild: string) =>
+      runInDurableObject(workshopOf(guild), (instance) =>
+        (instance as unknown as { alarm(): Promise<void> }).alarm(),
+      );
+    const askFor = (day: number, personIds: string[]) =>
+      inServer(guildId, (storage) => {
+        storage.sql.exec(
+          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+           SELECT ?, team_id, starts_at + ?, ends_at + ?, time_zone, local_date, local_time, opponent, source, status, 0, 0 FROM games WHERE id = 'g1'`,
+          `g${day}`,
+          day * 86_400,
+          day * 86_400,
+        );
+        return storage.transactionSync(() =>
+          startAsk(
+            storage.sql,
+            { personId: "cap", rank: () => "captain" as const },
+            `g${day}`,
+            { kind: "goalie", mode: "all", personIds },
+            now(),
+            QUIET,
+          ),
+        ).id;
+      });
+    await club(guildId, "Ice Owls");
+    await askFor(2, ["s1"]);
+    await askFor(3, ["s1"]);
+    await alarm(guildId);
+    expect((await held()).asks).toHaveLength(3);
+    const fourth = await askFor(4, ["s1", "s2"]);
+    await alarm(guildId);
+    expect(await stateOf(guildId, fourth)).not.toBe("asked");
+    expect((await held()).asks).toHaveLength(3);
+    const other = await club(OTHER, "Barn Owls");
+    await alarm(OTHER);
+    expect(await stateOf(OTHER, other)).toBe("asked");
+    expect((await held()).asks).toHaveLength(4);
+  });
+
+  it("releases the claims before a departed server's store is deleted", async () => {
+    allowNoControl();
+    const a = await club(guildId, "Ice Owls");
+    await press(guildId, a, "sub-accept");
+    await settle(guildId);
+    expect((await held()).claims).toHaveLength(1);
+    // The object ends itself once its store is gone.
+    const gone = runInDurableObject(
+      workshopOf(guildId),
+      (instance, { storage }) => {
+        const since = Date.now() - DELETE_AFTER_MS - 1000;
+        storage.kv.put("absent-since", since);
+        storage.kv.put("deletion-floor", since);
+        storage.kv.put("deletion", { step: "store", since, next: since });
+        storage.kv.delete("last-interaction");
+        return (
+          instance as unknown as { deleteStore(): Promise<boolean> }
+        ).deleteStore();
+      },
+    );
+    await expect(gone).rejects.toThrow("records of this server were deleted");
+    expect((await held()).tables).toBe(false);
+  });
+
+  it("takes no hour for a player's own yes on their own team, and never holds it back", async () => {
+    allowNoControl();
+    await club(guildId, "Ice Owls");
+    const role = "100000000000000301";
+    await inServer(guildId, ({ sql }) => {
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
+        role,
+      );
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE discord_id = ?",
+        JSON.stringify([role]),
+        SUB,
+      );
+    });
+    // The same hour is taken on another server.
+    await ledger().claim("other", HOUR, HOUR + 3600);
+    const said = await workshopOf(guildId).playerAction(
+      { id: SUB, name: "Sub", roles: [role], permissions: "0" },
+      {
+        requestId: crypto.randomUUID(),
+        action: "answer",
+        gameId: "g1",
+        status: "in",
+      },
+    );
+    expect(said).not.toHaveProperty("error");
+    await settle(guildId);
+    const { status } = await inServer(guildId, ({ sql }) =>
+      sql
+        .exec<{ status: string }>(
+          "SELECT status FROM availability WHERE game_id = 'g1' AND person_id = 's1'",
+        )
+        .one(),
+    );
+    expect(status).toBe("in");
+    expect((await held()).claims).toHaveLength(1);
   });
 
   it("empties the ledger of a deleted account", async () => {
