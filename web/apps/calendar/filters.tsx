@@ -180,10 +180,13 @@ export function CalendarFilter({
               apply={update}
             />
           ) : (
-            <ModeSlab
-              value={filters.mode}
-              all={ice.types.length > 0}
-              onChange={(mode) => update({ ...filters, mode })}
+            <Chips
+              label="Reply"
+              options={[{ value: "asks", label: MODES.asks }]}
+              value={filters.mode === "asks" ? ["asks"] : []}
+              onChange={(next) =>
+                update({ ...filters, mode: next.length ? "asks" : "mine" })
+              }
             />
           ))}
         {possible.length > 0 && (
@@ -260,25 +263,6 @@ export function CalendarFilter({
         )}
       </div>
     </Task>
-  );
-}
-
-export function ModeSlab({
-  value,
-  all,
-  onChange,
-}: {
-  value: CalendarMode;
-  all: boolean;
-  onChange(mode: CalendarMode): void;
-}) {
-  const options: SlabOption<CalendarMode>[] = [
-    { value: "mine", label: "My plans" },
-    ...(all ? [{ value: "all" as const, label: "All events" }] : []),
-    { value: "asks", label: "No reply" },
-  ];
-  return (
-    <Slab label="Whose" options={options} value={value} onChange={onChange} />
   );
 }
 
