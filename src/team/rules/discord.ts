@@ -316,11 +316,11 @@ function noMatch(lib: Library, query: string): Message {
   ].slice(0, 2);
   return shown(lib, [
     titled(
-      `No rule says "${escapeMarkdown(query.trim().slice(0, 40))}"`,
+      `No rule says “${escapeMarkdown(query.trim().slice(0, 40))}”`,
       near.length === 2
-        ? "Two are close."
+        ? "Two are close"
         : near.length
-          ? "One is close."
+          ? "One is close"
           : undefined,
     ),
     near.length

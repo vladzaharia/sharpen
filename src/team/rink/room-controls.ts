@@ -1,5 +1,6 @@
 import { ButtonBuilder } from "@discordjs/builders";
 import { lockerRoomName } from "../../copy";
+import { clock, gameDateTime, weekdayOf } from "../../core/game-clock";
 import { gameRinkPath, rinkGuideFor } from "../../core/rink-guides";
 import { press } from "../../discord/parts";
 import { escapeMarkdown, webUrl } from "../../discord-layout";
@@ -9,7 +10,10 @@ import type { CardGame } from "../card";
 import { placeLine } from "../place";
 import { scheduleRoom, type TeamRoom } from "./room";
 
-type Game = Pick<CardGame, "id" | "rink" | "locker_room" | "status">;
+type Game = Pick<
+  CardGame,
+  "id" | "rink" | "locker_room" | "status" | "starts_at" | "time_zone"
+>;
 
 export const roomControl = (
   gameId: string,
@@ -35,7 +39,8 @@ export function roomEntry(game: Game, guild: string, dm = false) {
 }
 
 export const checkIn = (game: Game) =>
-  rinkGuideFor(game.rink)?.checkIn ?? "Check the screens or ask at the desk.";
+  rinkGuideFor(game.rink)?.checkIn ??
+  `No room yet for ${weekdayOf(gameDateTime(game.starts_at, game.time_zone))} ${clock(game.starts_at, game.time_zone)}`;
 
 /** Channel messages can show the current posting or schedule, never a private report. */
 export function sharedPlaceLine(sql: Pick<SqlStorage, "exec">, game: Game) {

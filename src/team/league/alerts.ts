@@ -1,7 +1,7 @@
-import { CAL_UNREADABLE, LEAGUE_UNREADABLE, SYNC_STOPPED } from "../../copy";
+import { CAL_UNREADABLE, SYNC_STOPPED } from "../../copy";
 import {
   clock,
-  dayAndTime,
+  dayLabel,
   gameDateTime,
   shortDay,
   weekdayOf,
@@ -50,13 +50,8 @@ type Settings = {
   };
 };
 
-/** Why fetching stopped, in the words managers read. */
+/** Why fetching stopped. */
 export type StopReason = "refused" | "budget" | "pages";
-export const STOP_COPY: Record<StopReason, string> = {
-  refused: LEAGUE_UNREADABLE,
-  budget: LEAGUE_UNREADABLE,
-  pages: LEAGUE_UNREADABLE,
-};
 
 /** One active alert per subject, in the Alerts channel, deferred to the end of quiet hours; none without that channel. */
 export function createAlert(
@@ -341,14 +336,11 @@ function failedMessage(core: Core, teamId: string, post: Post): Message | null {
 }
 
 function stoppedMessage(core: Core, post: Post): Message {
-  const [, , provider = "", reason = "refused", at = ""] = post.id.split(":");
+  const [, , , , at = ""] = post.id.split(":");
   return sentence({
     mark: "sync_failed",
-    say: `No new games from ${providerHost(provider)}`,
-    note: [
-      STOP_COPY[reason as StopReason] ?? STOP_COPY.refused,
-      `Since ${dayAndTime(Number(at), Math.floor(Date.now() / 1000), quietTimes(core)?.timeZone)}`,
-    ].join("\n"),
+    say: `No new games from the league since ${dayLabel(Number(at), Math.floor(Date.now() / 1000), quietTimes(core)?.timeZone)}`,
+    note: "It's tried again by itself",
     // One post for the whole server: the links name no team.
     more: rowsOfFour([{ type: 1, components: [dashboard(core), gameDay()] }]),
   });
