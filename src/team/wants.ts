@@ -1,0 +1,359 @@
+/** The Captain's one message a day about what waits for their answer (discord 03). */
+import { Temporal } from "@js-temporal/polyfill";
+import { enqueueNotice } from "../core/delivery";
+import { dayOfDate, gameDateTime } from "../core/game-clock";
+import type { Core } from "../core/module";
+import {
+  type Buttons,
+  jobs,
+  name,
+  only,
+  pick,
+  press,
+  sentence,
+} from "../discord/parts";
+import { InputError } from "../errors";
+import { nameOf } from "../people/facts";
+import type { Message } from "../protocol";
+import { sha256Hex } from "../sha256";
+import { currentCa } from "./alerts";
+import { standIn } from "./captain/handover-store";
+import { rankRoles } from "./card";
+import type { TeamContext, TeamHandler } from "./discord-controls";
+import { gameWho } from "./games";
+import { answerJoin, openRequests } from "./join-requests";
+import { meId } from "./my-games";
+import { applyPlayerAction, openClaims } from "./players";
+import { queueClaimOutcomes } from "./players-discord";
+import { quietTimes } from "./posts";
+import { dmId } from "./sub-messages";
+
+export const wantsPrefix = "wants:";
+/** 12:15 on the club's clock, and three hours to catch up after a stop. */
+const AT = "12:15";
+const LATE = 3 * 3600;
+const SHOWN = 3;
+
+type Who = ReturnType<typeof gameWho>;
+type Want = {
+  team: string;
+  teamName: string;
+  key: string;
+  say: string;
+  note: string;
+  yes: string;
+  no: { who: string; gets: string };
+  answer: (accept: boolean) => void;
+};
+
+const short = (value: string) =>
+  sha256Hex(new TextEncoder().encode(value)).slice(0, 8);
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+/** What is open for this team and this reader, read through each kind's own right check. */
+function open(core: Core, who: Who, teamId: string, now: number): Want[] {
+  const { sql } = core.storage;
+  const team = sql
+    .exec<{ name: string }>(
+      "SELECT name FROM teams WHERE id = ? AND archived_at IS NULL",
+      teamId,
+    )
+    .toArray()[0]?.name;
+  if (!team) return [];
+  const zone = quietTimes(core)?.timeZone;
+  const today = gameDateTime(now, zone).toPlainDate();
+  let asked: ReturnType<typeof openRequests> = [];
+  try {
+    asked = openRequests(core, who, teamId, now);
+  } catch (error) {
+    if (!(error instanceof InputError)) throw error;
+  }
+  const joins = asked.map((row): Want => {
+    const person = name(row.name.split(" ")[0] ?? "");
+    return {
+      team: teamId,
+      teamName: team,
+      key: short(`${teamId}|join|${row.id}`),
+      say: `Does ${person} join?`,
+      note: `Asked ${dayOfDate(gameDateTime(row.askedAt, zone).toPlainDate(), today)}`,
+      yes: `Let ${person} in`,
+      no: { who: person, gets: "Not now" },
+      answer: (accept) => {
+        answerJoin(core, who, { id: row.id, accept }, now);
+      },
+    };
+  });
+  const claims = openClaims(sql, teamId).map((row): Want => {
+    const person = name(nameOf(sql, row.personId).split(" ")[0] ?? "");
+    const player = name(row.player);
+    return {
+      team: teamId,
+      teamName: team,
+      key: short(`${teamId}|claim|${row.personId}|${row.target}`),
+      say: `Is ${person} your ${player}${row.number == null ? "" : `, number ${row.number}`}?`,
+      note: "On the league's list",
+      yes: `That is ${player}`,
+      no: { who: person, gets: `Is not ${player}` },
+      answer: (accept) => {
+        const { claimOutcomes } = core.storage.transactionSync(() =>
+          applyPlayerAction(
+            { sql, who, now },
+            {
+              action: accept ? "player-link" : "player-dismiss",
+              items: [{ personId: row.personId, targetRef: row.target }],
+            },
+          ),
+        ) as { claimOutcomes?: Parameters<typeof queueClaimOutcomes>[1] };
+        queueClaimOutcomes(core, claimOutcomes ?? []);
+      },
+    };
+  });
+  return [...joins, ...claims];
+}
+
+/** The message as it is now, or undefined when nothing is open. */
+export function wantsMessage(core: Core, who: Who, teamId: string) {
+  const all = open(core, who, teamId, nowSeconds());
+  const guildId = core.storage.kv.get<string>("guild-id") ?? "";
+  const shown = all.slice(0, SHOWN);
+  const first = shown[0];
+  if (!first) return;
+  const id = (keys: Want[], action: string) =>
+    dmId(guildId, keys.map((w) => w.key).join(":"), action);
+  const more = all.length - 1;
+  return jobs({
+    say: `${name(first.teamName)}: ${first.say.replace(/^./, (c) => c.toLowerCase())}${more ? ` And ${more} more to settle` : ""}`,
+    items: shown.map((want) => ({
+      say: want.say,
+      note: want.note,
+      button: press("accept", id([want], "wants-yes"), { label: want.yes }),
+    })),
+    buttons: buttonsFor(shown, id),
+  });
+}
+
+function buttonsFor(
+  shown: Want[],
+  id: (keys: Want[], action: string) => string,
+): Buttons {
+  const many = shown.length > 1;
+  const no = press("decline", id(shown, "wants-no"), {
+    label: many ? "Say no to one" : "Say no",
+  });
+  if (!many) return [no];
+  return [
+    press("doall", id(shown, "wants-all"), {
+      label: `Yes to all ${shown.length}`,
+      look: "main",
+    }),
+    no,
+  ];
+}
+
+const settled = (core: Core) =>
+  only(
+    sentence({
+      say: "Nothing is waiting for you",
+      buttons: [
+        press(
+          "calendar",
+          meId(
+            {
+              dm: true,
+              guildId: core.storage.kv.get<string>("guild-id") ?? "",
+            },
+            "-",
+            "calendar",
+          ),
+        ),
+      ],
+    }),
+  );
+
+/** The subject is the keys the message showed: only those are answered, and the first answer counts. */
+function pressed(context: TeamContext) {
+  const { core, access, actor, target, i } = context;
+  const { sql } = core.storage;
+  const keys = (target.subject ?? "").split(":");
+  const who = gameWho(sql, rankRoles(core), access, actor);
+  const values = (i.data as { values?: string[] } | undefined)?.values;
+  const now = () =>
+    sql
+      .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
+      .toArray()
+      .flatMap(({ id }) => open(core, who, id, nowSeconds()));
+  return { core, who, keys, values, now };
+}
+
+const redraw = (core: Core, who: Who, teamId: string | undefined) => ({
+  type: 7,
+  data: (teamId && wantsMessage(core, who, teamId)) || settled(core),
+});
+
+const yes: TeamHandler = (context) => {
+  const { core, who, keys, now } = pressed(context);
+  let team: string | undefined;
+  for (const key of keys) {
+    const want = now().find((one) => one.key === key);
+    want?.answer(true);
+    team ??= want?.team;
+  }
+  return redraw(core, who, team ?? now()[0]?.team);
+};
+
+/** "Say no" asks who first, privately. */
+const no: TeamHandler = (context) => {
+  const { core, keys, now } = pressed(context);
+  const choices = now().filter((want) => keys.includes(want.key));
+  if (!choices.length) return { type: 4, data: settled(core) };
+  const guildId = core.storage.kv.get<string>("guild-id") ?? "";
+  return {
+    type: 4,
+    data: only(
+      sentence({
+        say: "Who gets a no?",
+        select: pick(
+          dmId(guildId, "pick", "wants-pick"),
+          "Pick one",
+          choices.map((want) => ({
+            label: want.no.who,
+            value: want.key,
+            note: want.no.gets,
+          })),
+        ),
+      }),
+    ),
+  };
+};
+
+const picked: TeamHandler = (context) => {
+  const { core, values, now } = pressed(context);
+  const want = now().find((one) => one.key === values?.[0]);
+  if (!want) return { type: 7, data: settled(core) };
+  want.answer(false);
+  return {
+    type: 7,
+    data: only(sentence({ say: `${want.no.who}: ${want.no.gets}` })),
+  };
+};
+
+export const DM_WANTS_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  "wants-yes": yes,
+  "wants-all": yes,
+  "wants-no": no,
+  "wants-pick": picked,
+};
+
+/* ---- once a day */
+function* captains(core: Core) {
+  for (const { id } of core.storage.sql
+    .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
+    .toArray()) {
+    const ranked = currentCa(core, id);
+    const captain = ranked.filter((one) => one.rank === "captain");
+    const heard = new Set(
+      (captain.length ? captain : ranked).map((one) =>
+        standIn(core.storage.sql, id, one, ranked, nowSeconds()),
+      ),
+    );
+    for (const one of heard) yield { teamId: id, one };
+  }
+}
+
+const asWho = (discordId: string, rank: string): Who => ({
+  access: { manager: false },
+  actorId: discordId,
+  rank: () => rank as ReturnType<Who["rank"]>,
+});
+
+const installed = (core: Core) =>
+  core.storage.sql
+    .exec(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='captain_lists'",
+    )
+    .toArray().length > 0;
+
+const dueOn = (date: string, zone: string) =>
+  Math.floor(
+    Temporal.ZonedDateTime.from(`${date}T${AT}[${zone}]`).epochMilliseconds /
+      1000,
+  );
+
+/** Marks the day for each Captain who has something open, and queues the one message. */
+export function sweepWants(core: Core, now: number) {
+  const zone = quietTimes(core)?.timeZone;
+  if (!zone || !installed(core)) return;
+  const day = gameDateTime(now, zone).toPlainDate().toString();
+  const at = dueOn(day, zone);
+  if (now < at || now > at + LATE) return;
+  const { sql } = core.storage;
+  for (const { teamId, one } of captains(core)) {
+    const id = short(`${teamId}|${one.personId}|wants|${day}`);
+    if (sql.exec("SELECT 1 FROM captain_lists WHERE id = ?", id).toArray()[0])
+      continue;
+    if (!open(core, asWho(one.discordId, one.rank), teamId, now).length)
+      continue;
+    sql.exec(
+      "INSERT INTO captain_lists (id, team_id, person_id, kind, day, made_at, seen) VALUES (?, ?, ?, 'wants', ?, ?, '')",
+      id,
+      teamId,
+      one.personId,
+      day,
+      now,
+    );
+    enqueueNotice(core.storage, {
+      id: `${wantsPrefix}${id}`,
+      userId: one.discordId,
+      ring: "captain.today",
+      startsAt: null,
+      module: "team",
+      at: Date.now(),
+      message: {} as Message,
+    });
+  }
+}
+
+/** Noon's next quarter, only while somebody waits for an answer. */
+export function wantsWake(core: Core, now: number): number[] {
+  const zone = quietTimes(core)?.timeZone;
+  if (!zone || !installed(core)) return [];
+  const waiting = [...captains(core)].some(
+    ({ teamId, one }) =>
+      open(core, asWho(one.discordId, one.rank), teamId, now).length,
+  );
+  if (!waiting) return [];
+  const today = gameDateTime(now, zone).toPlainDate();
+  const at = dueOn(today.toString(), zone);
+  return [
+    (at > now ? at : dueOn(today.add({ days: 1 }).toString(), zone)) * 1000,
+  ];
+}
+
+/** Drawn when it is sent: nothing open by then, nothing goes. */
+export function wantsReady(core: Core, noticeId: string): "send" | "drop" {
+  const { sql } = core.storage;
+  const row = sql
+    .exec<{ team_id: string; person_id: string }>(
+      "SELECT team_id, person_id FROM captain_lists WHERE id = ?",
+      noticeId.slice(wantsPrefix.length),
+    )
+    .toArray()[0];
+  const seat =
+    row &&
+    [...captains(core)].find(
+      (c) => c.teamId === row.team_id && c.one.personId === row.person_id,
+    );
+  if (!row || !seat) return "drop";
+  const message = wantsMessage(
+    core,
+    asWho(seat.one.discordId, seat.one.rank),
+    row.team_id,
+  );
+  if (!message) return "drop";
+  sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(message),
+    noticeId,
+  );
+  return "send";
+}
