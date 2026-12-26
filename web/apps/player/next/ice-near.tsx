@@ -13,11 +13,20 @@ import { useHome } from "./context";
 import iceNear from "./ice-near.css?url";
 import { RinkDoor } from "./parts";
 
-export function IceNear() {
+/** The open ice that is still ahead, where the club has it on. */
+export function useIceNear() {
   const { data, now } = useHome();
+  const on = moduleOn(useWorkspace(), "stick-puck");
+  return on
+    ? (data.availableIce ?? []).filter(({ startsAt }) => startsAt > now)
+    : [];
+}
+
+export function IceNear() {
+  const { data } = useHome();
   const scope = useWorkspace();
-  const open = data.availableIce?.filter(({ startsAt }) => startsAt > now);
-  if (!moduleOn(scope, "stick-puck") || !open?.length) return null;
+  const open = useIceNear();
+  if (!open.length) return null;
   return (
     <Group name="Ice near you">
       <Styles href={iceNear} />

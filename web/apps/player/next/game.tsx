@@ -12,12 +12,7 @@ import {
   Poster,
   WasNow,
 } from "../../../../packages/ui/src";
-import {
-  RUNNING_LATE,
-  runningLateWords,
-  shortLateWords,
-  waitlistLine,
-} from "../../../../src/copy";
+import { shortLateWords, waitlistLine } from "../../../../src/copy";
 import { dutySign } from "../../../duty-sign";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
@@ -28,7 +23,7 @@ import { GameAnswer } from "../game-answer";
 import { GameDetailsLink } from "../game-link";
 import { NoteModal } from "../game-reply";
 import type { GameJob } from "../jobs";
-import { Late, lateNow, useReturnFocus } from "../late";
+import { Late, lateSign, useReturnFocus } from "../late";
 import {
   ANSWER_WORDS,
   clock,
@@ -91,7 +86,7 @@ export function gameLook(job: GameJob, home: Home): Look {
           : tonight(job)
             ? "accent"
             : teamPaint(game.opponentColor);
-  const opened = gameLine(game);
+  const opened = gameLine(game, undefined, home.me);
   // My own game stands under my own crest once it is answered.
   const sign =
     tonight(job) && answer && !game.guest && !isPractice(game) ? (
@@ -104,7 +99,7 @@ export function gameLook(job: GameJob, home: Home): Look {
     return {
       paint,
       shut: { sign, ...askWords(game, home.now, "moved") },
-      opened: gameLine(game, day),
+      opened: gameLine(game, day, home.me),
     };
   if (job.kind === "waitlist" && game.waitlist)
     return {
@@ -302,6 +297,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
       {panel === "late" ? (
         <Late
           key={job.id}
+          className="stride-next__foot"
           answerer={answerer}
           close={() => {
             back.want();
@@ -331,9 +327,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
                   sign={<AlarmClock aria-hidden />}
                   onClick={() => setPanel("late")}
                 >
-                  {lateNow(row)
-                    ? runningLateWords(row.mine?.runningLate?.minutes)
-                    : RUNNING_LATE}
+                  {lateSign(row)}
                 </Action>
               )}
             {!tonight(job) && <LaterAction {...turn} />}

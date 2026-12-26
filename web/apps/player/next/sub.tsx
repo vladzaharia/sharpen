@@ -13,6 +13,7 @@ import {
   Poster,
   RowList,
 } from "../../../../packages/ui/src";
+import { sideOfRink } from "../../../rinks/browse";
 import { BlockButton } from "../../../shell/account/block";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
@@ -25,7 +26,7 @@ import { useTripOf } from "../trip";
 import { Beside } from "./beside";
 import { FindIce } from "./clear";
 import { type Home, type JobOf, type Look, useHome } from "./context";
-import { IceNear } from "./ice-near";
+import { IceNear, useIceNear } from "./ice-near";
 import { ComingUp } from "./night";
 import {
   Away,
@@ -52,7 +53,8 @@ export function subLook({ ask, ended }: JobOf<"sub">, { now }: Home): Look {
       sign: crestOf({ ...game, guest: { state: "asked", ...ask } }),
       name:
         ended === "taken" ? "Spot taken" : ended ? "Invite closed" : asked.name,
-      fact: asked.fact,
+      // Until when it waits: the day and the time stand on the open one.
+      fact: ended ? asked.fact : subDeadline(ask, now, zone),
     },
     opened: gameLine(
       game,
@@ -81,10 +83,24 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
   const { ask, ended } = job;
   const { game } = ask;
   const zone = game.timeZone;
+  const ice = useIceNear();
   const client = useQueryClient();
   const trip = useTripOf()(game);
   const poster = useRef<HTMLDivElement>(null);
   const gone = ended === "taken" || ended === "closed" ? ended : null;
+  // No pane for one quiet button: it stands with the others then.
+  const beside = !!(
+    trip ||
+    ahead.length ||
+    ice.length ||
+    sideOfRink(game.rink)
+  );
+  const block = {
+    guild,
+    target: { source: "ask", askId: ask.askId } as const,
+    onBlocked: () =>
+      void client.invalidateQueries({ queryKey: playerKey(guild) }),
+  };
   return (
     <>
       <div ref={poster} data-tour="player-game-time">
@@ -151,14 +167,14 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
             <>
               <LaterAction {...turn} />
               <DirectionsAction rink={game.rink} />
-              <DetailsPlace />
+              {beside ? <DetailsPlace /> : <BlockButton more {...block} />}
             </>
           )}
         </Actions>
       </Foot>
       {ended ? (
         <Beside of={job.id} />
-      ) : (
+      ) : beside ? (
         <Touches
           of={job.id}
           title={game.teamName}
@@ -180,16 +196,10 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           <IceNear />
           {/* Behind "Details" on a phone, so the page has one set of three dots. */}
           <Actions>
-            <BlockButton
-              guild={guild}
-              target={{ source: "ask", askId: ask.askId }}
-              onBlocked={() =>
-                void client.invalidateQueries({ queryKey: playerKey(guild) })
-              }
-            />
+            <BlockButton {...block} />
           </Actions>
         </Touches>
-      )}
+      ) : null}
     </>
   );
 }
