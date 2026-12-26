@@ -10,6 +10,7 @@ import { nameOf } from "../people/facts";
 import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import { gameDuties } from "./duties";
+import { issuesLine } from "./issues-view";
 import { nudgeable } from "./nudges";
 import { teamPlayerKinds } from "./positions";
 import { readRoster } from "./roster";
@@ -132,7 +133,7 @@ function goalie(core: Core, game: Game) {
     (one) => one.state === "asking" && one.asked === "asked",
   );
   const [one] = waiting;
-  if (!one) return { say: "open", open: true };
+  if (!one) return { say: "nobody yet", open: true };
   const until = one.until
     ? `, until ${dayClock(one.until, game.time_zone)}`
     : "";
@@ -155,10 +156,14 @@ function answers(core: Core, game: Game) {
     )
     .toArray()[0]?.by;
   const reminded = by ? `. ${first(core, by)} reminded them` : "";
-  return `${count}, and ${waiting} to answer${reminded}`;
+  return `${count}, and ${waiting} ${waiting === 1 ? "has" : "have"} not answered${reminded}`;
 }
 
-export function benchMessage(core: Core, game: Game): Message {
+export function benchMessage(
+  core: Core,
+  game: Game,
+  { club, rally }: { club?: string; rally?: ReturnType<typeof press> } = {},
+): Message {
   const { sql } = core.storage;
   const inGoal = goalie(core, game);
   const duties = gameDuties(sql, game.id);
@@ -172,7 +177,7 @@ export function benchMessage(core: Core, game: Game): Message {
     ? `${open} ${open === 1 ? "thing" : "things"} open`
     : "nothing open";
   return ticket({
-    say: `${dayClock(game.starts_at, game.time_zone)} vs ${name(game.opponent)}: ${things}`,
+    say: `${club ? `${name(club)}: ` : ""}${dayClock(game.starts_at, game.time_zone)} ${game.opponent ? `vs ${name(game.opponent)}` : "practice"}: ${things}`,
     facts: [
       ["pos_g", "Goalie", inGoal.say],
       ...duties.map(
@@ -180,7 +185,7 @@ export function benchMessage(core: Core, game: Game): Message {
           [
             `duty_${duty}`,
             DUTY_NAMES[duty],
-            personId ? first(core, personId) : "open",
+            personId ? first(core, personId) : "nobody yet",
           ] as const,
       ),
       sent
@@ -194,22 +199,25 @@ export function benchMessage(core: Core, game: Game): Message {
             "Lines",
             roster?.slots.some((slot) => slot.personId)
               ? "draft, not sent"
-              : "open",
+              : "not set",
           ] as const),
       ["answer_in", "In", answers(core, game)],
+      ...[issuesLine(sql, game.id)].filter(Boolean),
     ],
     buttons: [
-      open
-        ? [
-            withoutEmoji({
-              type: 2,
-              style: 1,
-              label: ACTIONS.list[0],
-              custom_id: `tm:game:${game.id}:manage`,
-            }),
-            press("lines", `tm:game:${game.id}:lineup`),
-          ]
-        : [press("lines", `tm:game:${game.id}:lineup`)],
+      rally
+        ? [rally]
+        : open
+          ? [
+              withoutEmoji({
+                type: 2,
+                style: 1,
+                label: ACTIONS.list[0],
+                custom_id: `tm:game:${game.id}:manage`,
+              }),
+              press("lines", `tm:game:${game.id}:lineup`),
+            ]
+          : [press("lines", `tm:game:${game.id}:lineup`)],
     ],
   });
 }

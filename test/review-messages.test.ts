@@ -1,5 +1,4 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { env } from "cloudflare:workers";
 import {
   afterAll,
   afterEach,
@@ -12,7 +11,6 @@ import {
 } from "vitest";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { saveEvidence } from "../src/team/coaching/evidence";
-import { stillsPath } from "../src/team/coaching/resources";
 import type { NumberLink, ReviewedClip } from "../src/team/coaching/video-api";
 import { setMessages } from "../src/team/message";
 import { teamModule } from "../src/team/module";
@@ -275,20 +273,15 @@ describe("the morning after", () => {
     expect((await readyFor("review", "t-a")).verdict).toBe("send");
   });
 
-  it("draws the clip's words and the three ways", async () => {
-    await run((_, sql) =>
-      sql.exec(
-        "UPDATE hone_clips SET stills=json_array(json_array(at,'l',0,10))",
-      ),
-    );
+  it("draws the play and gives one thing to do", async () => {
     await look(morning);
     const { message } = await readyFor("review", "t-a");
-    expect(message).toContain('"face":"clip"');
-    for (const label of ["Watch it", "Reviews", "Not me"])
+    expect(message).toContain('"face":"play"');
+    for (const label of ["Practice it", "Watch it", "Reviews", "That's not me"])
       expect(message).toContain(label);
     // What to do, never how the clip was judged.
     expect(message).toContain(
-      "Scan inside, then show your blade away from pressure.",
+      "Scan inside, then show your blade away from pressure",
     );
     expect(message).not.toContain("Wolves");
   });
@@ -365,40 +358,6 @@ describe("the morning after", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
 
-  const tiny = Uint8Array.from(
-    atob(
-      "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=",
-    ),
-    (c) => c.charCodeAt(0),
-  );
-
-  it("sends the still as a file with the message and keeps no picture", async () => {
-    const key = await run((_, sql) => {
-      sql.exec(
-        "UPDATE hone_clips SET stills=json_array(json_array(at,'l',0,134))",
-      );
-      return sql
-        .exec<{ job: string; source: string }>(
-          "SELECT job,source FROM hone_clips LIMIT 3",
-        )
-        .toArray();
-    });
-    for (const { job: id, source } of key)
-      await env.HONE_FILM.put(stillsPath(guild, "t", id, source), tiny);
-    const bodies: unknown[] = [];
-    outbound.mockImplementation(async (_, init) => {
-      if (init?.body) bodies.push(init.body);
-      return Response.json({ id: "400000000000000000", roles: [] });
-    });
-    await look(morning);
-    await deliver_();
-    expect(bodies.some((body) => body instanceof FormData)).toBe(true);
-    expect(await noticed()).toEqual([]);
-    expect(
-      await run((_, sql) => sql.exec("SELECT 1 FROM pictures").toArray()),
-    ).toEqual([]);
-  });
-
   it("does not try again for somebody who blocked the bot", async () => {
     outbound.mockImplementation(async () =>
       Response.json({ code: 50007, message: "blocked" }, { status: 403 }),
@@ -423,30 +382,11 @@ describe("the morning after", () => {
     expect((await readyFor("review", "t-a")).verdict).toBe("drop");
   });
 
-  it("draws it again on a later try, without a clip that is gone", async () => {
-    await run((_, sql) =>
-      sql.exec(
-        "UPDATE hone_clips SET stills=json_array(json_array(at,'l',0,10))",
-      ),
-    );
+  it("reads the clips again on a later try, and drops it when none is left", async () => {
     await look(morning);
-    const shown = async () =>
-      JSON.parse((await readyFor("review", "t-b")).message).pictures[0].data
-        .still.key as string;
-    const first = await shown();
-    const gone = await run((_, sql) =>
-      sql
-        .exec<{ id: string; job: string; source: string }>(
-          "SELECT id,job,source FROM hone_clips",
-        )
-        .toArray()
-        .find((c) => stillsPath(guild, "t", c.job, c.source) === first),
-    );
-    await run((_, sql) =>
-      sql.exec("DELETE FROM hone_clips WHERE id=?", gone?.id),
-    );
-    expect(await shown()).not.toBe(first);
-    expect((await readyFor("review", "t-b")).message).not.toContain(first);
+    expect((await readyFor("review", "t-b")).verdict).toBe("send");
+    await run((_, sql) => sql.exec("DELETE FROM hone_clips"));
+    expect((await readyFor("review", "t-b")).verdict).toBe("drop");
   });
 
   it("drops it when the team is archived by the time it leaves", async () => {
@@ -502,16 +442,15 @@ describe("the morning after", () => {
     ).toEqual([]);
   });
 
-  it("asks before Not me and then puts it right in place", async () => {
+  it("asks before That's not me and then puts it right in place", async () => {
     await look(morning);
     expect(JSON.stringify(await press("t-a", "review-notme"))).toContain(
-      "Wrong player?",
+      "Remove this review from you?",
     );
-    expect(JSON.stringify(await press("t-a", "review-keep"))).toContain(
-      "Watch it",
-    );
+    // The message comes back with its picture, which is drawn after the answer.
+    expect(await press("t-a", "review-keep")).toMatchObject({ type: 5 });
     expect(JSON.stringify(await press("t-a", "review-mismatch"))).toContain(
-      "Mismatch reported",
+      "Removed from your reviews",
     );
     expect((await readyFor("review", "t-a")).verdict).toBe("drop");
     expect((await readyFor("review", "t-b")).verdict).toBe("send");
@@ -532,7 +471,7 @@ describe("a review is waiting", () => {
     ]);
     const { verdict, message } = await readyFor("review-again", "t-a");
     expect(verdict).toBe("send");
-    expect(message).toContain("waiting");
+    expect(message).toContain("clip");
     // The same order as the first message's buttons.
     expect(message.indexOf("Watch")).toBeLessThan(message.indexOf("Reviews"));
     await sent();
@@ -554,7 +493,7 @@ describe("a review is waiting", () => {
     expect((await readyFor("review-again", "t-a")).verdict).toBe("drop");
   });
 
-  it("says nothing after Not me", async () => {
+  it("says nothing after That's not me", async () => {
     await look(morning);
     await sent();
     await press("t-a", "review-mismatch");

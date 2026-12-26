@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { publicRinkPath } from "../src/core/rink-guides";
 import { messageSize, webUrl } from "../src/discord-layout";
+import type { WeekPicture } from "../src/pictures/spec";
 import type { Message } from "../src/protocol";
 import { daysmart } from "../src/stick-puck/adapters/daysmart";
 import type { ArenaWeek } from "../src/stick-puck/arena-week";
@@ -52,6 +53,8 @@ const expectRich = (message: Message) => {
 const all = (week: ArenaWeek, skating?: Skating) => arenaMessage(week, skating);
 const said = (week: ArenaWeek, skating?: Skating) =>
   texts(all(week, skating)).join("\n").replaceAll("\u00a0", " ");
+const pictured = (week: ArenaWeek) =>
+  all(week).pictures?.[0]?.data as unknown as WeekPicture;
 const known = (...names: string[]): Skating => ({
   people: new Map(
     goerIds(names.length).map((id, i) => [
@@ -91,21 +94,23 @@ describe("dates", () => {
     }
     const today = "2026-12-10";
     expect(weekRange("2026-12-14", today)).toBe("Dec 14 to 20");
-    expect(weekRange("2026-12-28", today)).toBe("Dec 28, 2026 to Jan 3, 2027");
+    expect(weekRange("2026-12-28", today)).toBe("Dec 28 to Jan 3");
     expect(weekRange("2027-01-04", today)).toBe("Jan 4 to 10, 2027");
     expect(weekRange("2027-01-04", "2027-01-01")).toBe("Jan 4 to 10");
   });
 });
 
 describe("one arena's post", () => {
-  it("lists every time with its sheet, links the arena and offers the first one", () => {
+  it("draws every time, links the arena and offers the first one", () => {
     const week = kraken();
     const message = all(week);
     expectRich(message);
-    const text = said(week);
-    expect(text).toContain("Rink 1");
-    expect(text).toContain("Rink 2");
-    for (const time of timesOf(week)) expect(text).toContain(time.at);
+    const drawn = pictured(week).days.flatMap(({ times }) => times);
+    expect(drawn.map(({ at }) => at)).toEqual(
+      timesOf(week).map(({ at }) => at),
+    );
+    // The picture has the times, so the words do not.
+    expect(said(week).split("\n").length).toBeLessThanOrEqual(3);
     expect(json(message)).toContain(SEATTLE.rinks[0]?.url as string);
     const [first] = timesOf(week);
     if (!first) throw new Error("fixture");
@@ -183,11 +188,12 @@ describe("one arena's post", () => {
     const week = { ...arenaWeek("olympicview", 0), sessions: [] };
     const message = all(week);
     expectRich(message);
-    expect(said(week)).toContain("No Stick and Puck at Olympicview Arena");
-    expect(said(week)).toContain("Dec 14 to 20");
+    expect(said(week)).toContain(
+      "No Stick and Puck at Olympicview Arena for Dec 14 to 20",
+    );
     expect(ids(message)).toEqual([]);
     const month = { ...week, monday: "2026-12-28", today: "2026-12-28" };
-    expect(said(month)).toContain("Dec 28, 2026 to Jan 3, 2027");
+    expect(said(month)).toContain("Dec 28 to Jan 3");
   });
 
   it("drops started times, then says the week is over", () => {
@@ -239,10 +245,8 @@ describe("one arena's post", () => {
     const people = known("Kim", "Rae", "Tay", "Lou", "Max");
     const message = all(week, people);
     expect(message.allowed_mentions?.parse).toEqual([]);
-    expect(said(week, people)).toContain(
-      "**5 going:** Kim, Rae, Tay, Lou and Max",
-    );
     expect(said(week, people)).toContain("Kim, Rae and 3 more skate");
+    expect(said(week, people)).toContain("Also Tay, Lou and Max");
   });
 
   it("counts a crowd it cannot name in full and still pings nobody", () => {
@@ -253,8 +257,8 @@ describe("one arena's post", () => {
     const message = all(week);
     expectRich(message);
     expect(message.allowed_mentions?.parse).toEqual([]);
-    expect(said(week)).toContain("**250 going:** <@9000000000000000000>");
-    expect(said(week)).toContain(" and 230 more");
+    expect(said(week)).toContain("250 players skate");
+    expect(said(week)).not.toContain("<@");
   });
 
   it("dates times in the pack zone across the DST weeks and late Sunday night", () => {
@@ -335,13 +339,13 @@ describe("one arena's post", () => {
       }
   });
 
-  it("gives a line a day past ten times, keeping every time", () => {
+  it("counts the times of each day past ten, with the next one large", () => {
     const week = arenaWeek("snoking-renton", 3, 97);
     const times = timesOf(week);
     expect(times.length).toBeGreaterThan(10);
-    const text = said(week);
-    expect(text).toContain("Open spots are in Another time");
-    for (const time of times) expect(text).toContain(time.clock);
+    const { days, soon } = pictured(week);
+    expect(days.flatMap((day) => day.times)).toHaveLength(times.length);
+    expect(soon).toContain(times[0]?.clock as string);
   });
 });
 
@@ -363,15 +367,10 @@ describe("spots", () => {
     expect(spotsLabel({ spots: { left: 17, capacity: 20 } })).toBe("17 left");
   });
 
-  it("says the spots on each time, one in the singular", () => {
-    expect(said(withSpots(17))).toContain(", 17 spots");
-    expect(said(withSpots(1))).toMatch(/, 1 spot(?!s)/);
-  });
-
   it("offers no press on a week that is full", () => {
     const week = withSpots(0);
     expect(said(week)).toContain("is full this week");
-    expect(said(week)).toContain(", full");
+    expect(pictured(week).out).toBe(true);
     expect(ids(all(week))).toEqual([]);
   });
 
@@ -421,14 +420,13 @@ describe("drop-in lines", () => {
     expect(row(undefined, undefined)).toBeNull();
   });
 
-  it("says the skater and goalie places and the drop-in's own name", () => {
+  it("says the drop-in's own name", () => {
     const week = one({
       name: "*Lunch*",
       spots: { left: 12, capacity: 20 },
       goalies: { left: 1, capacity: 2 },
     });
     expect(said(week)).toContain("\\*Lunch\\*");
-    expect(said(week)).toContain("12 skater and 1 goalie spot");
   });
 
   it("says whom a group skate is for, on either kind of ice", () => {
@@ -500,13 +498,13 @@ describe("drop-in lines", () => {
     const people = known("Kim", "Rae");
     const [kim, rae] = goerIds(2) as [string, string];
     week.going.set(first.key, [kim]);
-    expect(said(week, people)).toContain("**1 skater:** Kim");
+    expect(said(week, people)).toContain("Kim skates");
     expect(said(week, people)).toContain("Goalie?");
     expect(ids(all(week, people))).toContain(timeId("goal", week, first));
     week.going.set(first.key, [kim, rae]);
     week.goalies = new Map([[first.key, [rae]]]);
-    expect(said(week, people)).toContain("**1 skater:** Kim");
-    expect(said(week, people)).toContain("**In goal:** Rae");
+    expect(said(week, people)).toContain("Rae and Kim skate");
+    expect(said(week, people)).toContain("Rae in goal");
     expect(said(week, people)).not.toContain("Goalie?");
   });
 

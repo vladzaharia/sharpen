@@ -141,7 +141,7 @@ function toMessage(
   }
   if (row.ends_at <= now) return;
   const buttons = [
-    press("cant", at(core, row.id, "handover-cant"), { label: "I can't" }),
+    press("cant", at(core, row.id, "handover-cant"), { label: "Can't" }),
     calendar(core),
   ] as const;
   const say = `${name(team.name)}: the team is yours ${span(row)}`;

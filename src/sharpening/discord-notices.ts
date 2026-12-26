@@ -1,7 +1,7 @@
 /** What a player hears in a direct message about their skates and their requests. */
 import { clock } from "../core/game-clock";
 import { type Buttons, only, press, sentence, ticket } from "../discord/parts";
-import { escapeMarkdown, playerSharpeningLink } from "../discord-layout";
+import { escapeMarkdown, escapeText } from "../discord-layout";
 import { hollowSize } from "../emojis";
 import type { SessionConfig } from "../model";
 import type { Message } from "../protocol";
@@ -121,30 +121,45 @@ export const hollowHere = (
     buttons: [slotIn(guildId, session), browse(guildId)] as Buttons,
   });
 
+/** A dismissed request says who to ask: whose reason it is, or their name alone. */
 export const requestAnswered = (
   hollow: string,
   outcome: "resolved" | "dismissed",
   club: string | undefined,
   guildId: string,
   session?: { id: string },
-): Message => {
-  const link = playerSharpeningLink(guildId);
-  return only(
-    sentence({
-      ...(outcome === "resolved" && { mark: "complete" as const }),
-      say: from(
-        club,
-        `your request for ${hollowSize(hollow)} ${outcome === "resolved" ? "is done" : "was dismissed"}`,
-      ),
-      buttons: (outcome === "resolved"
+  { by, reason }: { by?: string; reason?: string } = {},
+): Message =>
+  sentence({
+    ...(outcome === "resolved" && { mark: "complete" as const }),
+    say: from(
+      club,
+      `your request for ${hollowSize(hollow)} ${outcome === "resolved" ? "is done" : "was dismissed"}`,
+    ),
+    ...(outcome === "dismissed" &&
+      (by || reason) && {
+        note: reason
+          ? `${by ? `${escapeMarkdown(by)}: ` : ""}${escapeText(reason)}`
+          : `Ask ${escapeMarkdown(by ?? "")}`,
+      }),
+    buttons:
+      outcome === "resolved"
         ? [slotIn(guildId, session), browse(guildId)]
         : [
             browse(guildId),
-            ...(link && "url" in link ? [press("askhollow", link.url)] : []),
-          ]) as unknown as Buttons,
+            press("askhollow", `sharpen:dm:${guildId}:-:request`),
+          ],
+  });
+
+/** What a request made from a direct message is answered with there. */
+export const requestKept = (hollow: string, guildId: string): Message =>
+  only(
+    sentence({
+      mark: "complete",
+      say: `You asked for ${hollowSize(hollow)}`,
+      buttons: [others(guildId), browse(guildId)],
     }),
   );
-};
 
 /** What the finished message becomes when the pair goes back to the bench. */
 export const notDoneYet = (

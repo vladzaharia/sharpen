@@ -13,7 +13,7 @@ import {
   LOG_NOTE_MAX,
   ONLY_YOU_SEE_IT,
 } from "../../copy";
-import { clock } from "../../core/game-clock";
+import { clock, gameDateTime } from "../../core/game-clock";
 import { cut, fact, pick, press, text } from "../../discord/parts";
 import { local } from "../../discord/views/private";
 import { escapeMarkdown } from "../../discord-layout";
@@ -40,6 +40,8 @@ import {
   partWords,
   plannedOption,
   some,
+  techniqueLinks,
+  usClub,
 } from "./discord-library";
 import { picker } from "./discord-plan";
 import type {
@@ -305,7 +307,7 @@ function history(
         : count(c, entries),
     lines: items.slice(0, 5).map((item) =>
       [
-        `${c.day(item.at)}: ${escapeMarkdown(item.about)}`,
+        `**${c.day(item.at)}:** ${escapeMarkdown(item.about)}`,
         // Only the reader's own log carries these. The list shows how a note
         // begins, so that five of them fit in one message; its own page has all.
         ...(shared
@@ -345,6 +347,25 @@ function history(
 }
 
 export const trainingLog = (c: Training) => history(c, false, 0);
+
+/** The used ticket of a skate: how long it took, how many drills and the day. */
+function usedTicket(c: Training, item: PracticeLog) {
+  const [big = "", word = ""] = sessionTime(item).split(" ");
+  const name = counted(item.drills.length, "drill");
+  return {
+    face: "workout",
+    alt: `On the ice ${c.day(item.at)}, ${big} ${word}, ${name}`,
+    data: {
+      us: usClub(c),
+      name,
+      big,
+      word,
+      day: c.weekday(item.at, false),
+      date: String(gameDateTime(item.at, c.zone(item.at)).day),
+      where: "On ice",
+    },
+  } as const;
+}
 
 function entry(c: Training, action: string) {
   const shared = !["entry", "forget", "forgot"].includes(action);
@@ -405,8 +426,8 @@ function entry(c: Training, action: string) {
         : action === "forget"
           ? "Remove from log?"
           : shared
-            ? "Shared session"
-            : "Completed session";
+            ? `${mine ? "Your" : `${escapeMarkdown(sessionLabel(item))}'s`} session, ${c.day(item.at)}`
+            : `${c.day(item.at)}: ${counted(item.drills.length, "drill")}, ${sessionTime(item)}`;
   const list = shared ? "shared" : "log";
   const listArg = c.arg.endsWith("_p") ? "0_p" : undefined;
   if (confirm) {
@@ -419,18 +440,35 @@ function entry(c: Training, action: string) {
     return panel(c, {
       title,
       lines,
-      body: [some(yes)],
-      back: c.id(shared ? "skate" : "entry", key),
+      body: [
+        some(
+          yes,
+          action !== "copy" &&
+            press("keepit", c.id(shared ? "skate" : "entry", key)),
+        ),
+      ],
+      back: action === "copy" ? c.id("skate", key) : "",
     });
   }
+  const alone = item.people === 1 && !("counts" in item && item.counts);
   return panel(c, {
     title,
-    lines,
+    // The first line has said the day and whose it is.
+    ...(shared
+      ? { lines: lines.slice(2) }
+      : {
+          picture: usedTicket(c, item as PracticeLog),
+          lines: [
+            alone ? "" : practiceGroupLabel(item),
+            ...setupLines(item).slice(1),
+            ...said(item as PracticeLog),
+          ],
+        }),
     body: [
       pick(
         // Back from the drill returns here.
         c.id("drill", `_${shared ? "w" : "e"}${key}`),
-        "Choose a drill",
+        "Pick a drill",
         item.drills.map((i, index) => {
           const {
             label: said,
@@ -444,9 +482,10 @@ function entry(c: Training, action: string) {
         ...(shared
           ? [
               press("copysession", c.id("copy", key), { look: "plain" }),
-              mine && press("stopsharing", c.id("unshare", key)),
+              mine &&
+                press("stopsharing", c.id("unshare", key), { look: "plain" }),
             ]
-          : [press("forget", c.id("forget", key))]),
+          : [press("forget", c.id("forget", key), { look: "plain" })]),
       ),
     ],
     back: c.id(list, listArg),
@@ -508,19 +547,12 @@ function runDrill(c: Training, swapped: boolean) {
   const following = plan.drills[index + 1];
   const state = c.stamp(`${index}.${turn}.${end.toString(36)}`);
   const part = c.value && isPart(c.value) ? c.value : undefined;
-  const lesson = () =>
-    (
-      c.open("Animated lesson", {
-        drill: i,
-        group: `${x.selectedCount}${x.selectedGoalie ? "g" : "s"}`,
-      }) as { url: string }
-    ).url;
   return panel(c, {
     title: `Drill ${index + 1} of ${plan.drills.length}: ${x.title}`,
     done: swapped ? "Swapped" : undefined,
     picture: drawn(c, x, i),
     lines: [
-      fact("clock", "Until", `<t:${end}:t>, <t:${end}:R>`),
+      fact("clock", "Until", `${c.time(end)}, <t:${end}:R>`),
       goalie && goalie !== "the goalie" ? `**In net:** ${goalie}` : "",
       now ? fact("people", "Now", now) : "",
       following === undefined
@@ -528,14 +560,14 @@ function runDrill(c: Training, swapped: boolean) {
         : `**Then:** ${activity(following, plan.people, plan.goalie).title}`,
     ],
     body: [
-      part &&
-        text(
-          partWords(
-            i,
-            x,
-            part,
-            part === "watch" ? `[Animated lesson](${lesson()})` : undefined,
-          ),
+      part && text(partWords(i, x, part)),
+      part === "watch" &&
+        some(
+          c.open("Animated lesson", {
+            drill: i,
+            group: `${x.selectedCount}${x.selectedGoalie ? "g" : "s"}`,
+          }),
+          ...techniqueLinks(i, x),
         ),
       some(
         last
@@ -609,11 +641,11 @@ function finish(c: Training, action: string, arg = c.arg, from = "") {
   });
 }
 
-/** "Log Saturday": the plan's drills, those done checked. */
+/** "Log it": the plan's drills, those done checked. */
 function logForm(c: Training, drills: number[], ran = drills.length) {
   const plan = c.practice.plan as IcePlan;
   const modal = new ModalBuilder()
-    .setTitle(`Log ${c.weekday(c.data.now)}`)
+    .setTitle("Log it")
     .setCustomId(c.id("logged", c.stamp()));
   // A checkbox group holds ten, and a form five fields: the longest plan
   // takes three, which leaves room for the two below.

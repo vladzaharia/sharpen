@@ -4635,7 +4635,7 @@ try {
         "The manager must change the phone before saving",
       );
       await phoneModal
-        .getByText(asSaid("Their Captains, Alternates and managers see it."))
+        .getByText("Their Captains, Alternates and managers see it")
         .waitFor();
       for (const name of ["Name", "Number", "Jersey number", "Team", "Hollow"])
         assert.equal(

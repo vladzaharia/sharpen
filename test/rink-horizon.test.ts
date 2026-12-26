@@ -213,9 +213,8 @@ describe("the arena message of a listing horizon", () => {
     const message = whole(week);
     rules(message);
     expect(text(message)).toContain(
-      "Kraken Community Iceplex has not listed Stick and Puck yet",
+      "**Stick and Puck is not listed for Dec 14 to 20 yet**\\nKraken Community Iceplex",
     );
-    expect(text(message)).toContain("Dec 14 to 20");
     expect(text(message)).toContain('"style":5');
     expect(text(message)).not.toContain('"custom_id"');
   });

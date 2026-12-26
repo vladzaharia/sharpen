@@ -379,12 +379,15 @@ describe("Positions in Discord", () => {
     await workshop().handle(choose(1, "D"));
     expect((await stored())?.ranking).toEqual(ranking(2, null, 1));
 
-    expect(
-      text(await workshop().handle(press("tm:me:-:ranks-goalie"))),
-    ).toContain("You play in goal");
-    expect(
-      text(await workshop().handle(press("tm:me:-:ranks-skater"))),
-    ).toContain("1:ranks-pick");
+    // The two buttons of older messages open the page and save nothing.
+    for (const old of ["ranks-goalie", "ranks-skater"])
+      expect(text(await workshop().handle(press(`tm:me:-:${old}`)))).toContain(
+        "1:ranks-pick",
+      );
+    expect(await stored()).toMatchObject({
+      kind: "skater",
+      ranking: ranking(2, null, 1),
+    });
   });
 
   it("works from a direct message", async () => {
@@ -404,8 +407,10 @@ describe("Positions in Discord", () => {
     );
     expect(text(await dm(choose(1, "W", scope)))).toContain("You play wing");
     expect((await stored())?.ranking).toEqual(ranking(null as never, 1, null));
-    await dm(press(`${scope}-:ranks-goalie`));
-    expect((await stored())?.kind).toBe("goalie");
+    expect(text(await dm(press(`${scope}-:ranks-goalie`)))).toContain(
+      `${scope}mg:1:ranks-pick`,
+    );
+    expect((await stored())?.kind).toBe("skater");
   });
 });
 

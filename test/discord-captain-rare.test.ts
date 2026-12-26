@@ -47,7 +47,6 @@ describe("the rare cases of a game's answers", () => {
 
   it("reaches the names one list cannot take", async () => {
     const shown = await built("More names than Discord takes");
-    expect(shown).toContain("25 names fit in one list");
     expect(shown).toContain(`${id("names:25")}`);
   });
 

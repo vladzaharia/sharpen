@@ -1,7 +1,6 @@
 /** A Captain's question to the team: its message in the team's channel with a button for each answer. */
 
 import { Temporal } from "@js-temporal/polyfill";
-
 import { QUESTION_SEEN } from "../../copy";
 import { dayOfDate } from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
@@ -21,6 +20,8 @@ import { refused } from "../../discord/refusals";
 import { under } from "../../discord/views/private";
 import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
+import { pictured } from "../../pictures/attach";
+import { votesPicture } from "../../pictures/team";
 import { type Message, noMentions } from "../../protocol";
 import type { CardGame } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
@@ -120,21 +121,32 @@ function channelMessage(core: Core, question: Question): Message {
     : votes.length
       ? votesText(votes.length)
       : "No votes";
-  return {
-    flags: 32768,
-    allowed_mentions: noMentions,
-    components: [
-      text(
-        [
-          `### ${won ? won.answer : title}`,
-          ...(won ? [title] : []),
-          asker ? `${asker} asked. ${total}` : total,
-        ].join("\n"),
+  return pictured(
+    {
+      flags: 32768,
+      allowed_mentions: noMentions,
+      components: [
+        text(
+          [
+            `### ${won ? won.answer : title}`,
+            ...(won ? [title] : []),
+            asker ? `${asker} asked. ${total}` : total,
+          ].join("\n"),
+        ),
+        ...(counted ? [text(counted)] : []),
+        ONWARD,
+      ],
+    } as Message,
+    won &&
+      votesPicture(
+        core,
+        question.team_id,
+        [...tally].sort(byCount).map((one) => ({
+          word: answers[one.at] ?? "",
+          votes: one.who.length,
+        })),
       ),
-      ...(counted ? [text(counted)] : []),
-      ONWARD,
-    ],
-  } as Message;
+  );
 }
 
 const byCount = (a: { who: string[] }, b: { who: string[] }) =>

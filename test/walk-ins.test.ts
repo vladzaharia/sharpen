@@ -372,7 +372,7 @@ describe("a Walk-in that waits", () => {
     const id = await session();
     const guest = nextId();
     const form = answer(await registeredHandle(press(`sharpen:walkin:${id}`)));
-    expect(form).toContain("Only sharpeners see it");
+    expect(form).toContain("Sharpeners see it");
     const submit = press(
       `sharpen:walkin:${id}`,
       {

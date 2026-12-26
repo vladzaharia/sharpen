@@ -322,7 +322,7 @@ describe("skater or goalie on a drop-in", () => {
     expect(sp.selects.map((x) => unstamped(x.custom_id))).toEqual([
       `sp:going-pick:${WEEK}:kraken`,
     ]);
-    expect(sp.text).not.toContain("In goal");
+    expect(sp.text).not.toContain("in goal");
     expect(sp.text).not.toContain("As a skater");
   });
 
@@ -409,7 +409,7 @@ describe("skater or goalie on a drop-in", () => {
     calls.length = 0;
     await pass();
     expect(patches()).toHaveLength(1);
-    expect(JSON.stringify(patches()[0]?.body)).toContain("In goal");
+    expect(JSON.stringify(patches()[0]?.body)).toContain("in goal");
   });
 
   it("asks for as on a going drop-in pick, and ignores it elsewhere", async () => {

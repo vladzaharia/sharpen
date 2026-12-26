@@ -22,13 +22,16 @@ const seen = async (title: string) => {
 };
 
 describe.skipIf(brokenMode)("What a player reads about sharpening", () => {
-  it("has the answer, the kit and the offer after In, and nothing else", async () => {
+  it("has the answer, the kit, the offer and the ways on after In", async () => {
     const words = await seen("Right after In");
     expect(words).toContain("You are in: Thu 9:30 PM vs Northshore");
     expect(words).toContain("Dark jersey, Rink 2");
     expect(words.match(/\[[^\]]+\]/g)).toEqual([
       "[Reserve a slot]",
       "[No thanks]",
+      "[Next]",
+      "[Calendar]",
+      "[Everything]",
     ]);
   });
 
