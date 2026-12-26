@@ -1096,11 +1096,7 @@ export function accessError(
       expired: { scene: "denied", words: SIGN_IN_AGAIN_SCENE },
       link: { scene: "label", words: linkFailedScene(method.label) },
     }[kind] as Pick<ScenePage, "scene" | "words">;
-    const [front, other] = lostWays(
-      origin,
-      kind === "rink",
-      kind === "guide",
-    );
+    const [front, other] = lostWays(origin, kind === "rink", kind === "guide");
     const again = `/signin?next=${encodeURIComponent(next)}`;
     return scenePage({
       origin,
