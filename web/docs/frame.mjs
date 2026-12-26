@@ -138,9 +138,6 @@ export function frame({
 export function start({ page, groups, every }) {
   const roles = groups.filter(({ key }) => ROLES[key]);
   const others = groups.filter(({ key }) => !ROLES[key]);
-  const also = groups
-    .find(({ key }) => key === "player")
-    ?.pages.filter(({ path }) => path === "/docs/player/sharpening");
   // The search finds every guide; the list on the page stays short.
   const unlisted = (key, shown) =>
     every
@@ -154,7 +151,7 @@ export function start({ page, groups, every }) {
     `${bar(true)}<main id="main" tabindex="-1">${top({ title: page.title, kind: "", look: ' data-paint="accent"', cap: 24, after: search("found") })}<article data-guides id="who-works-where"><div class="roles">${roles
       .map(
         ({ key, name, pages }) =>
-          `<section class="slice role"${paint(key)} data-group="${esc(name)}"><h2><span class="mk">${mark(ROLES[key][1])}</span>${esc(name)}</h2>${list(key === "sharpeners" ? [...pages, ...also] : pages)}</section>`,
+          `<section class="slice role"${paint(key)} data-group="${esc(name)}"><h2><span class="mk">${mark(ROLES[key][1])}</span>${esc(name)}</h2>${list(pages)}</section>`,
       )
       .join("")}</div><div class="others">${others
       .map(
