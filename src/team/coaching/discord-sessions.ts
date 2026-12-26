@@ -40,6 +40,7 @@ import {
   partWords,
   plannedOption,
   some,
+  techniqueLinks,
   usClub,
 } from "./discord-library";
 import { picker } from "./discord-plan";
@@ -425,8 +426,8 @@ function entry(c: Training, action: string) {
         : action === "forget"
           ? "Remove from log?"
           : shared
-            ? "Shared session"
-            : "Completed session";
+            ? `${mine ? "Your" : `${escapeMarkdown(sessionLabel(item))}'s`} session, ${c.day(item.at)}`
+            : `${c.day(item.at)}: ${counted(item.drills.length, "drill")}, ${sessionTime(item)}`;
   const list = shared ? "shared" : "log";
   const listArg = c.arg.endsWith("_p") ? "0_p" : undefined;
   if (confirm) {
@@ -449,12 +450,12 @@ function entry(c: Training, action: string) {
       back: action === "copy" ? c.id("skate", key) : "",
     });
   }
-  // The ticket says the day and how long it took.
   const alone = item.people === 1 && !("counts" in item && item.counts);
   return panel(c, {
     title,
+    // The first line has said the day and whose it is.
     ...(shared
-      ? { lines }
+      ? { lines: lines.slice(2) }
       : {
           picture: usedTicket(c, item as PracticeLog),
           lines: [
@@ -546,13 +547,6 @@ function runDrill(c: Training, swapped: boolean) {
   const following = plan.drills[index + 1];
   const state = c.stamp(`${index}.${turn}.${end.toString(36)}`);
   const part = c.value && isPart(c.value) ? c.value : undefined;
-  const lesson = () =>
-    (
-      c.open("Animated lesson", {
-        drill: i,
-        group: `${x.selectedCount}${x.selectedGoalie ? "g" : "s"}`,
-      }) as { url: string }
-    ).url;
   return panel(c, {
     title: `Drill ${index + 1} of ${plan.drills.length}: ${x.title}`,
     done: swapped ? "Swapped" : undefined,
@@ -566,14 +560,14 @@ function runDrill(c: Training, swapped: boolean) {
         : `**Then:** ${activity(following, plan.people, plan.goalie).title}`,
     ],
     body: [
-      part &&
-        text(
-          partWords(
-            i,
-            x,
-            part,
-            part === "watch" ? `[Animated lesson](${lesson()})` : undefined,
-          ),
+      part && text(partWords(i, x, part)),
+      part === "watch" &&
+        some(
+          c.open("Animated lesson", {
+            drill: i,
+            group: `${x.selectedCount}${x.selectedGoalie ? "g" : "s"}`,
+          }),
+          ...techniqueLinks(i, x),
         ),
       some(
         last
