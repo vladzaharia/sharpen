@@ -41,6 +41,16 @@ export function ReplayAccess({
       });
     const read: ReadReplay = (id, asset, signal) =>
       request(url(id, asset), { signal }, guild);
+    read.figures = (id, jersey, signal) =>
+      request(
+        endpoint(route.replace(/replay$/, "figures"), guild, {
+          team,
+          id,
+          ...jersey,
+        }),
+        { signal },
+        guild,
+      );
     // Web browsers send the existing same-origin session on each range. In
     // embedded clients use the authenticated request path for media too.
     if (

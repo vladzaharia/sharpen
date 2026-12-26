@@ -236,6 +236,14 @@ async function archive(
   await store(prefix, source);
   return { prefix, start };
 }
+/** Staff set the colors of the game: ours is 14, theirs 4. Without them a player gets no chart. */
+const wear = () =>
+  db((sql) => {
+    sql.exec(
+      "UPDATE hone_studies SET home_color=14,away_color=4 WHERE source=?",
+      full,
+    );
+  });
 function privateResponse(response: Response, status: number) {
   expect(response.status).toBe(status);
   expect(response.headers.get("Cache-Control")).toContain("no-store");
@@ -435,6 +443,7 @@ describe("Jersey sightings", () => {
   it("requires the full Workshop grant even for a game-shaped query and a matching index", async () => {
     await setup();
     const { prefix } = await archive();
+    await wear();
     await storeSightings(prefix, [[1000, 9]]);
     const loc: ReplayLocation = {
       prefix,
@@ -525,6 +534,7 @@ describe("Replay motion", () => {
       ...manifest,
       parts: [{ start: 0, seconds: 1.2 }],
     });
+    await wear();
     const redZero = mark(2, 4);
     redZero[5] = -310;
     redZero[6] = 123;
@@ -555,16 +565,18 @@ describe("Replay motion", () => {
           [1_000_000, 12, null, null, 0, 0],
         ],
       });
-      expect(await json(replay(full, motion(0, 0, 4), surface))).toEqual({
-        part: 0,
-        jersey: 0,
-        color: 4,
-        rows: [
-          [0, 2, -310, 123, 0, 0],
-          [200_000, 4, 0, 0, 0, 0],
-        ],
-      });
     }
+    // The other team's charts are for a Captain or Alternate alone.
+    expect(await json(replay(full, motion(0, 0, 4), rally))).toEqual({
+      part: 0,
+      jersey: 0,
+      color: 4,
+      rows: [
+        [0, 2, -310, 123, 0, 0],
+        [200_000, 4, 0, 0, 0, 0],
+      ],
+    });
+    await missing(replay(full, motion(0, 0, 4)));
   });
 
   it("uses the exposure clock and clears both links around weak and missed measurements", async () => {
@@ -573,6 +585,7 @@ describe("Replay motion", () => {
       ...manifest,
       parts: [{ start: 43.500001, seconds: 1.2 }],
     });
+    await wear();
     const direct = mark(77, 14, 1, 1);
     const weak = mark(77, 14, 1, 1);
     weak[7] = 1;
@@ -610,6 +623,7 @@ describe("Replay motion", () => {
         { start: 0.400001, seconds: 0.2 },
       ],
     });
+    await wear();
     for (const part of [0, 1, 2])
       await put(prefix, part, [frame(mark(23, 14, 1, 1))]);
     expect(await json(replay(full, motion()))).toEqual({
@@ -634,6 +648,7 @@ describe("Replay motion", () => {
         { start: 0.3, seconds: 0.2 },
       ],
     });
+    await wear();
     const edge = mark(23, 14, 1, 1);
     await put(prefix, 0, [[0, 18, 56, 89, [edge], 150_000]]);
     await put(prefix, 1, [[0, 18, 56, 0, null]]);
@@ -659,6 +674,7 @@ describe("Replay motion", () => {
         ...((i === 1 || i === 14) && { plain: true as const }),
       })),
     });
+    await wear();
     const linked = [frame(mark(17, 14, 1, 1))];
     for (const part of [0, 1, 15, 16]) await put(prefix, part, linked);
     await film().delete(`${prefix}14.json`);
@@ -733,6 +749,7 @@ describe("Replay motion", () => {
   it("returns empty legacy data but refuses the whole page for a missing, oversized or invalid map", async () => {
     const { replay } = await setup();
     const { prefix } = await archive();
+    await wear();
     const query = motion(0, 99);
     expect(await json(replay(full, query))).toEqual({
       part: 0,
@@ -818,6 +835,7 @@ describe("Replay motion", () => {
   it("rechecks membership, staff access and the team grant after eviction", async () => {
     const { replay, as } = await setup();
     const { prefix } = await archive();
+    await wear();
     await storeTracks(prefix, 1, 0.5);
     const query = motion(0, 99);
     const result = {
@@ -1729,6 +1747,7 @@ describe("Replay highlights", () => {
   it("advertises only the full index and serves private plays without creating coaching evidence", async () => {
     const { replay, as } = await setup();
     const { prefix } = await archive();
+    await wear();
     await put(prefix, [save, pass]);
     const before = await snapshot();
     expect(before[0]).toMatchObject({ clips: [], reads: [], film: [] });

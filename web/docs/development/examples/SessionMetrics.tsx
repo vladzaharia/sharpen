@@ -13,6 +13,11 @@ export default function SessionMetrics() {
         label={week ? "Pairs this week" : "Pairs today"}
         value={week ? total : (pairs.at(-1) ?? 0)}
       />
+      <Metric
+        label="Rest between shifts"
+        value={null}
+        missing="Not enough seen"
+      />
     </div>
   );
 }
