@@ -752,13 +752,15 @@ describe("Hone+ video admission", () => {
       expect(reservedWake(sql)).toEqual([(now + 60) * 1000]);
     }));
 
+  // Room in the month for several films of the whole rink.
+  const wide = { footageMinutes: 600, downloads: 10, downloadMinutes: 300 };
+  const longFilms = {
+    ...runtime,
+    HONE_VIDEO_POLICY: JSON.stringify([{ ...rates, ...wide }]),
+  };
   it("accepts the whole rink up to its limit and refuses more before anything is held", () =>
     run(({ storage }) => {
-      const wide = { footageMinutes: 600, downloads: 10, downloadMinutes: 300 };
-      const { sql, estimate, commit, budget } = harness(storage, {
-        ...runtime,
-        HONE_VIDEO_POLICY: JSON.stringify([{ ...rates, ...wide }]),
-      });
+      const { sql, estimate, commit, budget } = harness(storage, longFilms);
       const last = (minutes: number) =>
         sql.exec(
           "UPDATE games SET starts_at=ends_at-? WHERE id='game'",
@@ -797,7 +799,8 @@ describe("Hone+ video admission", () => {
     }));
 
   it("limits a team's film for the month after three searches ran out of time", () =>
-    run((h) => {
+    run(({ storage }) => {
+      const h = harness(storage, longFilms);
       const { sql, estimate, reserve, begin, update } = h;
       const last = (minutes: number) =>
         sql.exec(
@@ -852,7 +855,9 @@ describe("Hone+ video admission", () => {
       const next = Date.parse("2030-02-01T00:00:00-08:00") / 1000;
       const february = {
         ...runtime,
-        HONE_VIDEO_POLICY: JSON.stringify([{ ...rates, month: "2030-02" }]),
+        HONE_VIDEO_POLICY: JSON.stringify([
+          { ...rates, ...wide, month: "2030-02" },
+        ]),
       };
       expect(estimate(own(), { ...captain, now: next }, february).tight).toBe(
         true,

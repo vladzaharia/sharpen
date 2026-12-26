@@ -5969,8 +5969,8 @@ describe("Recording balance and media delivery", () => {
       const blocker = crypto.randomUUID();
       const origin = Date.now();
       const window = processingWindow(h.quote);
-      // Two thirds of the fixture's compute allowance at 62 µUSD/s, less 60s.
-      expect(window).toBe(3_461_000);
+      // Two thirds of the fixture's compute allowance at 112 µUSD/s, less 60s.
+      expect(window).toBe(1_889_000);
       expect(await gate().enter(blocker, true, origin + 6 * 3600000)).toBe(
         true,
       );
