@@ -154,6 +154,7 @@ final class WidgetBoardTests: XCTestCase {
             XCTAssertNotEqual(game.state.widgetTime(try XCTUnwrap(game.state.leave), relativeTo: friday),
                 game.state.time(try XCTUnwrap(game.state.leave)))
             let board = WidgetBoard(game, at: now.date)
+            XCTAssertEqual(game.state.widgetDate(friday), "Fri Jan 8")
             XCTAssertTrue(board.schedule.contains(game.state.widgetDate(friday)))
             guard case .time(let step) = board.focus else { return XCTFail("Missing departure") }
             XCTAssertEqual(step.target, .leave)

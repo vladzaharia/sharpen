@@ -287,9 +287,9 @@ struct WidgetBoard: Equatable, Sendable {
 
 extension GameActivity.Trip {
     func widgetDate(_ date: Date) -> String {
-        var format = Date.FormatStyle().weekday(.abbreviated).month(.abbreviated).day()
-        format.timeZone = timeZone
-        return date.formatted(format)
+        var day = Date.FormatStyle().month(.abbreviated).day()
+        day.timeZone = timeZone
+        return "\(widgetWeekday(date)) \(date.formatted(day))"
     }
 
     func sameDay(_ a: Date, _ b: Date) -> Bool {
