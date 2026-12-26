@@ -23,7 +23,6 @@ const usage: VideoUsage = {
   livebarn: true,
   upload: true,
   used: { footageMinutes: 240, downloads: 4, downloadMinutes: 120 },
-  remaining: { footageMinutes: 360, downloads: 6, downloadMinutes: 180 },
 };
 const privateTerms =
   /\$|USD|budget|cost|charge|credit|paid|price|OpenAI|Anthropic/i;
@@ -122,16 +121,9 @@ describe("Front Office team analysis", () => {
     expect(html).toContain("Video analysis is off");
     expect(html).not.toMatch(/Comes from|Uploads|LiveBarn/);
     expect(html).toContain("240 min");
+    expect(html).toContain("blocks</dt><dd>4<");
+    expect(html).toContain("120 min");
     expect(html).not.toMatch(privateTerms);
-    const exhausted = renderUsage({
-      ...usage,
-      upload: false,
-      livebarn: false,
-      remaining: { footageMinutes: 0, downloads: 0, downloadMinutes: 0 },
-    });
-    expect(exhausted).toContain("No video sources");
-    expect(exhausted).toContain("blocks</dt><dd>4<");
-    expect(exhausted).toContain("120 min");
   });
 
   it("shows only levels, outcomes and Pacific timestamps for the eight newest requests", () => {

@@ -75,7 +75,6 @@ function options(enabled) {
     month,
     enabled,
     used: { downloads: 2, downloadMinutes: 60, footageMinutes: 75 },
-    remaining: null,
     livebarn: enabled,
     upload: enabled,
     colors: jerseys,

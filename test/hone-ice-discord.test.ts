@@ -47,7 +47,7 @@ const db = <T>(fn: (sql: SqlStorage) => T) =>
 const configure = (enabled = true) =>
   runInDurableObject(workshop(), (instance) => {
     Object.assign(instance, {
-      env: { ...env, ...(enabled ? icePolicy(guildId, team) : {}) },
+      env: { ...env, ...(enabled ? icePolicy() : {}) },
     });
   });
 

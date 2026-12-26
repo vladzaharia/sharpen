@@ -196,18 +196,14 @@ function Costs({
 }) {
   const usd = (micros: number) => amount(precise, micros);
   const rows: [string, string][] = [
-    [costs.priced ? "Total" : "Recorded total", usd(costs.total)],
+    ["Recorded total", usd(costs.total)],
     ["OpenAI", usd(costs.openai)],
   ];
   if (costs.anthropic) rows.push(["Anthropic", usd(costs.anthropic)]);
-  if (costs.priced || costs.recording)
-    rows.push(["Recordings", usd(costs.recording)]);
-  if (costs.priced || costs.processing)
-    rows.push(["Processing", usd(costs.processing)]);
-  if (costs.priced || costs.attempts)
-    rows.push(["Attempts", usd(costs.attempts)]);
+  if (costs.recording) rows.push(["Recordings", usd(costs.recording)]);
+  if (costs.processing) rows.push(["Processing", usd(costs.processing)]);
+  if (costs.attempts) rows.push(["Attempts", usd(costs.attempts)]);
   rows.push(["Upload estimate", usd(costs.staging)]);
-  if (costs.priced || costs.fixed) rows.push(["Fixed fees", usd(costs.fixed)]);
   rows.push(["On hold", usd(costs.held)]);
   if (balance.plan === "regular" && costs.analysisUnavailable)
     rows.push(["Video analysis", "Unavailable"]);

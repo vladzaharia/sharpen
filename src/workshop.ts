@@ -581,7 +581,7 @@ import {
   replayCleanupWake,
 } from "./team/coaching/replay-cleanup";
 import {
-  filmRates,
+  filmReady,
   mediaPermission,
   videoUsage,
 } from "./team/coaching/resources";
@@ -1986,9 +1986,7 @@ export class Workshop extends DurableObject<Env> {
     const { storage } = this.ctx;
     if (this.review || teamBroken({ storage })) return null;
     const now = Math.floor(Date.now() / 1000);
-    return platformCredits(storage.sql, now, page, (teamId) =>
-      filmRates(this.env, this.serverId(), teamId, now),
-    );
+    return platformCredits(storage.sql, now, page, filmReady(this.env));
   }
   async platformGrant(
     grant: CreditGrant,

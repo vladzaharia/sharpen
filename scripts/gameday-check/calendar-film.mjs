@@ -103,11 +103,6 @@ async function checkEntry(h, t, staff) {
               teams: [],
               jobs: [],
               used: { downloads: 0, downloadMinutes: 0, footageMinutes: 0 },
-              remaining: {
-                downloads: 0,
-                downloadMinutes: 0,
-                footageMinutes: 60,
-              },
             }
           : { self: person.personId, clips: [] }),
       },

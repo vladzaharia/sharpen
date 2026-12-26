@@ -33,40 +33,12 @@ const captain = {
   review: false,
 };
 const sevenPM = Date.parse("2030-01-20T19:00:00-08:00") / 1000;
-const normal = {
-  perFeedHourMicros: 400_000,
-  perIngestMicros: 5_000,
-  perAttemptMicros: 75_000,
-};
-const low = {
-  perFeedHourMicros: 60_000,
-  perIngestMicros: 4_000,
-  perAttemptMicros: 2_000,
-};
-
-function runtime(rates = normal): Runtime {
+function runtime(): Runtime {
   return {
     HONE_PROCESSING: "on",
     HONE_OPENAI_API_KEY: "test-only",
     HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
     HONE_LIVEBARN_PASSWORD: "test-only-password",
-    HONE_VIDEO_POLICY: JSON.stringify([
-      {
-        guildId,
-        teamId,
-        month: "2030-01",
-        verified: true,
-        fixedMicros: 0,
-        subscriptionMicros: 0,
-        perGameMicros: 10_000,
-        perDownloadMicros: 2_000,
-        ...rates,
-        openaiMicros: 100_000_000,
-        footageMinutes: 960,
-        downloads: 32,
-        downloadMinutes: 960,
-      },
-    ]),
   };
 }
 
@@ -105,14 +77,10 @@ function noHolds(sql: SqlStorage) {
   expect(sql.exec("SELECT job_id FROM hone_budget_jobs").toArray()).toEqual([]);
 }
 
-function order(
-  storage: DurableObjectStorage,
-  requests: RunRequest[],
-  rates = normal,
-) {
+function order(storage: DurableObjectStorage, requests: RunRequest[]) {
   return (confirmation?: string) =>
     storage.transactionSync(() =>
-      reviewOrder(storage, captain, runtime(rates), [], requests, confirmation),
+      reviewOrder(storage, captain, runtime(), [], requests, confirmation),
     );
 }
 
@@ -162,44 +130,34 @@ it.each([
   }),
 );
 
-it.each([
-  { label: "normal", rates: normal },
-  { label: "low", rates: low },
-])(
-  "funds the longest scout through startup and the first review at $label rates",
-  ({ rates }) =>
-    run(({ storage }) => {
-      const submit = order(
-        storage,
-        [game(sevenPM, "East", rinkFilmMinutes)],
-        rates,
-      );
-      const { result: preview } = submit();
-      expect(preview.games).toMatchObject([
-        { clips: 48, downloads: 2, footageMinutes: rinkFilmMinutes },
-      ]);
-      noHolds(storage.sql);
-      const { dispatch } = submit(preview.confirmation);
-      expect(dispatch).toHaveLength(1);
-      const job = dispatch[0];
-      if (!job) throw new Error("Missing dispatch");
-      expect(job.quote).toMatchObject({
-        profile: "balanced",
-        downloads: 2,
-        clips: 48,
-      });
-      // The team's own film has the time of its record instead of context.
-      expect(minimumRunSeconds({ ...job.quote, level: "own" })).toBe(
-        135 + 195 + 150 + 120,
-      );
-      // Match processor/job.py, then allow a minute for startup and staging.
-      const required = 135 + 195 + 150 + 2 * 180;
-      expect(minimumRunSeconds(job.quote)).toBe(required);
-      expect(processingWindow(job.quote) - 60_000).toBeGreaterThanOrEqual(
-        required * 1000,
-      );
-    }),
-);
+it("funds the longest scout through startup and the first review", () =>
+  run(({ storage }) => {
+    const submit = order(storage, [game(sevenPM, "East", rinkFilmMinutes)]);
+    const { result: preview } = submit();
+    expect(preview.games).toMatchObject([
+      { clips: 48, downloads: 2, footageMinutes: rinkFilmMinutes },
+    ]);
+    noHolds(storage.sql);
+    const { dispatch } = submit(preview.confirmation);
+    expect(dispatch).toHaveLength(1);
+    const job = dispatch[0];
+    if (!job) throw new Error("Missing dispatch");
+    expect(job.quote).toMatchObject({
+      profile: "balanced",
+      downloads: 2,
+      clips: 48,
+    });
+    // The team's own film has the time of its record instead of context.
+    expect(minimumRunSeconds({ ...job.quote, level: "own" })).toBe(
+      135 + 195 + 150 + 120,
+    );
+    // Match processor/job.py, then allow a minute for startup and staging.
+    const required = 135 + 195 + 150 + 2 * 180;
+    expect(minimumRunSeconds(job.quote)).toBe(required);
+    expect(processingWindow(job.quote) - 60_000).toBeGreaterThanOrEqual(
+      required * 1000,
+    );
+  }));
 
 // Use the registered schedule parser and an offline feed. The first page has
 // one minute of cache life left when the captain reviews the two games.

@@ -205,13 +205,44 @@ function timed(bucket: R2Bucket) {
       within(bucket.put(...args), AbortSignal.timeout(transferLimit(args[0]))),
   } as R2Bucket;
 }
+/** Files to clear once more, when a write that was not seen to end has landed.
+ * One job names them, so the note is as small as the job. */
+type Late = {
+  keys: string[];
+  strip?: { prefix: string; parts: number };
+  /** The job was stopped: nothing of it goes on. */
+  stopped?: true;
+};
+/** Every file a job may have written beside its game's record. */
+function written(run: Run, j: Dispatch) {
+  const own = j.level === "own";
+  const prefix = archivePrefix(j.guildId, j.teamId, j.id, own);
+  return [
+    ...run.stored,
+    ...keysForReplay(prefix, run.master),
+    ...keysForReplay(prefix, run.replay),
+  ];
+}
+/** What a finished review staged and never shows: stills of a clip that goes
+ * out without them, and evidence that was not all stored. */
+function unused(run: Run, j: Dispatch, receipt: Update) {
+  if (receipt.action !== "complete") return [];
+  const shown = new Set(
+    run.pictured?.map((id) => stillsPath(j.guildId, j.teamId, j.id, id)),
+  );
+  const own = j.level === "own";
+  const evidence = evidencePrefix(j.guildId, j.teamId, j.id, own);
+  const lost = receipt.receipt?.evidence !== "stored";
+  return run.stored.filter((key) =>
+    key.endsWith(".stills")
+      ? !shown.has(key)
+      : lost && key.startsWith(evidence),
+  );
+}
 // A complete receipt must fit atomically alongside the job and transfer
 // cursors after eviction. Real full-size reviews use well under 1 MiB.
 const maxReceiptBytes = 2 * 1024 ** 2;
-export function meter(
-  { quote: q, perDownloadMicros }: Dispatch,
-  result: Debits,
-): BudgetUsage {
+export function meter({ quote: q }: Dispatch, result: Debits): BudgetUsage {
   const anthropicMicros =
     q.protocol === filmProtocol && result.anthropicMicros === undefined
       ? 0
@@ -236,9 +267,8 @@ export function meter(
     anthropicMicros,
     downloads: result.downloads,
     downloadMinutes: 30 * result.downloads,
-    recordingMicros: result.downloads
-      ? q.recordingMicros - (q.downloads - result.downloads) * perDownloadMicros
-      : 0,
+    // Only a stored hold that paid for recordings holds anything here.
+    recordingMicros: result.downloads ? q.recordingMicros : 0,
   };
 }
 
@@ -348,6 +378,8 @@ export class HoneRunner extends DurableObject<Env> {
     const { storage } = this.ctx;
     const run = storage.kv.get<Run>("run");
     storage.kv.put("closed", true);
+    // A write under way can land after the server's folders were cleared.
+    if (run?.job && this.unsettled()) this.clearLater(written(run, run.job));
     this.stopping.abort();
     await this.ctx.container?.destroy().catch(() => {});
     // A release that fails is told to the caller, who stops the job once more.
@@ -358,27 +390,68 @@ export class HoneRunner extends DurableObject<Env> {
     storage.kv.delete("run");
     storage.kv.delete("numbers");
     storage.kv.delete("held");
+    storage.kv.delete("writing");
+    const late = storage.kv.get<Late>("late");
+    if (late) storage.kv.put<Late>("late", { ...late, stopped: true });
     await storage.deleteAlarm();
     await this.sweep();
   }
-  /** Clears the folder a record was written to, and once more when the last
-   * write that could have been under way has landed. */
+  /** The film bucket, counting the writes that have not ended. One given up, or
+   * cut off by a restart, can still land: the count then stays up. */
+  private film(): R2Bucket {
+    const { kv } = this.ctx.storage;
+    const bucket = this.env.HONE_FILM;
+    const count = (by: number) =>
+      kv.put("writing", (kv.get<number>("writing") ?? 0) + by);
+    return {
+      get: (key: string) => bucket.get(key),
+      delete: (keys: string | string[]) => bucket.delete(keys),
+      put: (...args: Parameters<R2Bucket["put"]>) => {
+        this.open();
+        count(1);
+        const work = bucket.put(...args);
+        // Once the job is closed nothing more is kept of it.
+        const ended = () => {
+          if (!kv.get("closed")) count(-1);
+        };
+        work.then(ended, ended).catch(() => {});
+        return work;
+      },
+    } as R2Bucket;
+  }
+  private unsettled() {
+    return (this.ctx.storage.kv.get<number>("writing") ?? 0) > 0;
+  }
+  private clearLater(keys: string[], strip?: Late["strip"]) {
+    const { kv } = this.ctx.storage;
+    const before = kv.get<Late>("late");
+    kv.put<Late>("late", {
+      keys: [...new Set([...(before?.keys ?? []), ...keys])],
+      strip: strip ?? before?.strip,
+    });
+  }
+  /** Clears the folder a record was written to and the files noted for later,
+   * and once more when the last write that could have been under way has
+   * landed. */
   private async sweep(last = false) {
     const { storage } = this.ctx;
     const prefix = storage.kv.get<string>("record");
-    if (!prefix) return;
+    const late = storage.kv.get<Late>("late");
+    if (!prefix && !late) return;
+    const bucket = this.env.HONE_FILM;
     try {
-      await clearRecord(
-        this.env.HONE_FILM,
-        prefix,
-        storage.kv.get("held") === true,
-      );
+      if (prefix)
+        await clearRecord(bucket, prefix, storage.kv.get("held") === true);
+      if (late) await clearFilm(bucket, late.keys);
+      if (late?.strip)
+        await stripNumbers(bucket, late.strip.prefix, late.strip.parts);
     } catch {
       last = false;
     }
     if (!last) return storage.setAlarm(Date.now() + lateWait);
     storage.kv.delete("record");
     storage.kv.delete("held");
+    storage.kv.delete("late");
   }
   private stopping = new AbortController();
   private open() {
@@ -500,7 +573,8 @@ export class HoneRunner extends DurableObject<Env> {
     );
     const paths = run.job ? sources(run.job) : [];
     if (reply.state !== "complete") paths.push(...run.stored);
-    else if (run.job && reply.discard) {
+    else if (run.job) paths.push(...unused(run, run.job, receipt));
+    if (reply.state === "complete" && run.job && reply.discard) {
       const j = run.job;
       const staged = new Set(run.stored);
       for (const source of reply.discard) {
@@ -557,6 +631,8 @@ export class HoneRunner extends DurableObject<Env> {
       paths.push(
         cachePath(run.ticket.guildId, run.ticket.teamId, run.job.previous),
       );
+    // Read before the clearing: a write that ends after this is cleared again.
+    const unsettled = this.unsettled();
     if (paths.length) await clearFilm(this.env.HONE_FILM, paths);
     // Only now is the record known to be kept. The review is already out, and
     // the film is cleared first, so a failure here never leaves it behind.
@@ -564,11 +640,19 @@ export class HoneRunner extends DurableObject<Env> {
       await stripNumbers(this.env.HONE_FILM, numbered.prefix, numbered.parts);
     const record = this.ctx.storage.kv.get<string>("record");
     if (record && !held) await clearRecord(this.env.HONE_FILM, record);
+    // Only what this job writes can land late, and only what goes is cleared.
+    if (unsettled && run.job) {
+      const mine = new Set(written(run, run.job));
+      const again = paths.filter((key) => mine.has(key));
+      if (again.length || numbered) this.clearLater(again, numbered);
+    }
     this.ctx.storage.kv.put("closed", true);
     this.ctx.storage.kv.delete("run");
     this.ctx.storage.kv.delete("numbers");
-    if (!record) return this.ctx.storage.deleteAlarm();
-    this.ctx.storage.kv.put("held", held);
+    this.ctx.storage.kv.delete("writing");
+    if (record) this.ctx.storage.kv.put("held", held);
+    else if (!this.ctx.storage.kv.get("late"))
+      return this.ctx.storage.deleteAlarm();
     await this.ctx.storage.setAlarm(Date.now() + lateWait);
   }
   private async numbers(run: Run): Promise<FilmNumbers | undefined> {
@@ -876,7 +960,7 @@ export class HoneRunner extends DurableObject<Env> {
           if (!check.allowed) return this.finish(run, unconfirmed);
           if (
             !(await transferParts(
-              timed(this.env.HONE_FILM),
+              timed(this.film()),
               fetch,
               job,
               result.master,
@@ -968,7 +1052,7 @@ export class HoneRunner extends DurableObject<Env> {
         if (
           check.allowed &&
           !(await transferParts(
-            timed(this.env.HONE_FILM),
+            timed(this.film()),
             fetch,
             job,
             result.replay,
@@ -1118,13 +1202,14 @@ export class HoneRunner extends DurableObject<Env> {
           bytes > 0 &&
           bytes <= limit,
       );
+      this.open();
       if (!run.stored.includes(key)) {
         run.stored.push(key);
         this.ctx.storage.kv.put("run", run);
       }
       const body = media.body;
       await delivery(() =>
-        timed(this.env.HONE_FILM).put(key, body, {
+        timed(this.film()).put(key, body, {
           httpMetadata: {
             contentType: mime,
             cacheControl: "private, no-store",
@@ -1144,6 +1229,7 @@ export class HoneRunner extends DurableObject<Env> {
       const pictures: unknown = c.stills;
       if (pictures !== undefined && !run.unpictured) {
         const key = stillsPath(job.guildId, job.teamId, job.id, c.id);
+        this.open();
         if (!run.stored.includes(key)) {
           run.stored.push(key);
           this.ctx.storage.kv.put("run", run);
@@ -1151,7 +1237,7 @@ export class HoneRunner extends DurableObject<Env> {
         try {
           if (
             (await copyStills(
-              timed(this.env.HONE_FILM),
+              timed(this.film()),
               fetch,
               `/stills/${c.id}`,
               key,
@@ -1185,7 +1271,7 @@ export class HoneRunner extends DurableObject<Env> {
       run.revision ??= check.revision;
       if (
         !(await transferParts(
-          timed(this.env.HONE_FILM),
+          timed(this.film()),
           fetch,
           job,
           keep.replay,
@@ -1232,7 +1318,7 @@ export class HoneRunner extends DurableObject<Env> {
     let late = false;
     const evidence = await within(
       copyEvidence(
-        this.env.HONE_FILM,
+        this.film(),
         fetch,
         job,
         run.evidenceVersion === evidenceVersion ? listed : undefined,
@@ -1317,8 +1403,12 @@ export class HoneRunner extends DurableObject<Env> {
   }
   async alarm(): Promise<void> {
     const run = this.ctx.storage.kv.get<Run>("run");
-    // A closed job has nothing left but the second clearing of its record.
-    if (!run) return this.sweep(true);
+    // A closed job has nothing left but the second clearing. A step that was
+    // under way when the job was stopped can have saved the run again.
+    if (!run || this.ctx.storage.kv.get<Late>("late")?.stopped) {
+      this.ctx.storage.kv.delete("run");
+      return this.sweep(true);
+    }
     if (run.receipt) return this.finish(run, run.receipt);
     // Past this point the container and the job's deadline no longer matter.
     if (run.review) return this.keep(run, run.review);

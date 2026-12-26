@@ -3,7 +3,6 @@ import { DEFAULT_TIMEZONE } from "../../zones";
 import {
   anthropicPacket,
   BudgetError,
-  checkedConfig,
   checkedRequest,
   checkedUsage,
   checkId,
@@ -26,35 +25,16 @@ type Sql = Pick<SqlStorage, "exec">;
 // A Workshop belongs to one server. Money is integer millionths of a US dollar.
 // All times are Unix seconds. Hold and settle in the job's transactionSync.
 export type BudgetLevel = "quick" | "medium" | "deep" | "own";
-export type RecordingUse = {
+export type BudgetUsage = {
   footageMinutes: number;
   downloads: number;
   downloadMinutes: number;
-};
-export type BudgetUsage = RecordingUse & {
   processingMicros: number;
   recordingMicros: number;
   attemptMicros: number;
   openaiMicros: number;
   anthropicMicros: number;
 };
-
-// Optional operator rates and recording allowances. Without them the provider
-// meters the job directly. Never treat a provider balance as a team allowance.
-export type BudgetConfig = {
-  teamId: string;
-  month: string;
-  fixedMicros: number;
-  subscriptionMicros: number;
-  perGameMicros: number;
-  perDownloadMicros: number;
-  perFeedHourMicros: number;
-  perIngestMicros: number;
-  perAttemptMicros: number;
-} & (
-  | ({ verified: true } & RecordingUse)
-  | { verified: false; source: "provider" }
-);
 
 type JobKey = { teamId: string; jobId: string };
 export type BudgetRequest = JobKey & {
@@ -114,14 +94,10 @@ type Attribution = {
 export type BudgetSnapshot = Attribution & {
   month: string;
   teamId: string;
-  configured: boolean;
-  fixedMicros: number;
-  subscriptionMicros: number;
   own: Attribution;
   scout: Attribution;
   spent: BudgetUsage;
   held: BudgetUsage;
-  remaining: RecordingUse | null;
 };
 
 const checkTime = (now: number) => checkNumber(now, 253_402_300_799);
@@ -176,45 +152,13 @@ export function initBudget(sql: Sql) {
   );
 }
 
-export function monthConfig(sql: Sql, teamId: string, month: string) {
-  const row = sql
-    .exec<{ config: string }>(
-      "SELECT config FROM hone_budget_months WHERE team_id=? AND month=?",
-      teamId,
-      month,
-    )
-    .toArray()[0];
-  return row ? (JSON.parse(row.config) as BudgetConfig) : undefined;
-}
-
-// Freeze rates on first use. A later edit cannot reset recording allowances,
-// reprice old work or revive a retired provider balance.
-function jobRates(
-  sql: Sql,
-  teamId: string,
-  month: string,
-  config?: BudgetConfig,
-) {
-  const current = checkedConfig(config, teamId, month);
-  const stored = monthConfig(sql, teamId, month);
-  return stored ? checkedConfig(stored, teamId, month) : current;
-}
-
-/** Fixed services and subscription share are included exactly once in total spent. */
 export function getBudget(
   sql: Sql,
   teamId: string,
   now: number,
-  config?: BudgetConfig,
 ): BudgetSnapshot {
   checkId(teamId);
   const month = budgetMonth(now);
-  const stored = monthConfig(sql, teamId, month);
-  const current = config && checkedConfig(config, teamId, month);
-  const rates = stored ? checkedConfig(stored, teamId, month) : current;
-  const fixedMicros = rates?.fixedMicros ?? 0;
-  const subscriptionMicros = rates?.subscriptionMicros ?? 0;
-  const fixed = fixedMicros + subscriptionMicros;
   const own = { spentMicros: 0, heldMicros: 0 };
   const scout = { spentMicros: 0, heldMicros: 0 };
   const held = emptyUsage(),
@@ -258,36 +202,32 @@ export function getBudget(
     side.spentMicros += row.micros;
     spent.processingMicros += row.micros;
   }
-  const left = (key: keyof RecordingUse) =>
-    Math.max(0, (rates?.verified ? rates[key] : 0) - held[key] - spent[key]);
   return {
     teamId,
     month,
-    configured: !!current,
-    fixedMicros,
-    subscriptionMicros,
-    spentMicros: fixed + totalCost(spent),
+    spentMicros: totalCost(spent),
     heldMicros: totalCost(held),
     own,
     scout,
     spent,
     held,
-    remaining: rates?.verified
-      ? {
-          footageMinutes: left("footageMinutes"),
-          downloads: left("downloads"),
-          downloadMinutes: left("downloadMinutes"),
-        }
-      : null,
   };
 }
 
-function freezeMonth(sql: Sql, rates: BudgetConfig) {
+// The month a team's first debit fell in, which its holds and uploads belong to.
+// Nothing here reads `config`. The release before this one does, after a rollback.
+function openMonth(sql: Sql, teamId: string, month: string) {
   sql.exec(
     "INSERT OR IGNORE INTO hone_budget_months(team_id,month,config) VALUES(?,?,?)",
-    rates.teamId,
-    rates.month,
-    JSON.stringify(rates),
+    teamId,
+    month,
+    JSON.stringify({
+      teamId,
+      month,
+      verified: false,
+      source: "provider",
+      perDownloadMicros: 0,
+    }),
   );
 }
 
@@ -303,26 +243,22 @@ export function debitStaging(
     ceiling?: number;
   },
   now: number,
-  config?: BudgetConfig,
+  ready = false,
 ) {
   const { teamId, requestId, id, level, bytes } = input;
-  const rates = jobRates(sql, teamId, budgetMonth(now), config);
-  if (
-    rates.verified &&
-    !getBudget(sql, teamId, now, rates).remaining?.footageMinutes
-  )
-    throw new BudgetError("allowance");
-  const micros = stagingMicros(bytes, rates.perIngestMicros);
+  if (!ready) throw new BudgetError("configuration");
+  const month = budgetMonth(now);
+  const micros = stagingMicros(bytes);
   if (!Number.isSafeInteger(micros)) throw new BudgetError("configuration");
   if (input.ceiling !== undefined && micros > input.ceiling)
     throw new BudgetError("exceeded");
-  freezeMonth(sql, rates);
+  openMonth(sql, teamId, month);
   sql.exec(
     `INSERT INTO hone_budget_staging(id,team_id,month,request_id,level,micros,state)
       VALUES(?,?,?,?,?,?,'starting')`,
     id,
     teamId,
-    rates.month,
+    month,
     requestId,
     level,
     micros,
@@ -404,7 +340,7 @@ export function quoteBudget(
   sql: Sql,
   input: BudgetRequest,
   now: number,
-  config?: BudgetConfig,
+  ready = false,
 ): BudgetQuote {
   const request = checkedRequest(input);
   const month = budgetMonth(now);
@@ -468,33 +404,8 @@ export function quoteBudget(
       return { ...reuse, duplicate: true };
     if (reuse.state === "held") throw new BudgetError("pending");
   }
-  const rates = jobRates(sql, teamId, month, config);
-  // Only an explicit recording allowance needs a monthly usage lookup.
-  const remaining = rates.verified
-    ? getBudget(sql, teamId, now, rates).remaining
-    : null;
-  // An interrupted acquisition may have already paid the per-game fee.
-  // Never waive a block fee or reuse an unconfirmed debit.
-  if (
-    !reuse &&
-    request.downloads &&
-    rates.perGameMicros &&
-    sql
-      .exec(
-        `SELECT 1 FROM hone_budget_jobs
-      WHERE team_id=? AND month=? AND fixture_id=? AND completed=0 AND
-        json_extract(actual,'$.recordingMicros') - json_extract(actual,'$.downloads') * ? >= ?
-      LIMIT 1`,
-        teamId,
-        month,
-        fixtureId,
-        rates.perDownloadMicros,
-        rates.perGameMicros,
-      )
-      .toArray().length
-  )
-    rates.perGameMicros = 0;
-  return priceBudget(request, remaining, rates, reuse);
+  if (!ready) throw new BudgetError("configuration");
+  return priceBudget(request, month, reuse);
 }
 
 /** Call inside the same transactionSync that creates the dispatchable job. */
@@ -502,9 +413,9 @@ export function holdBudget(
   sql: Sql,
   input: BudgetRequest,
   now: number,
-  config?: BudgetConfig,
+  ready = false,
 ): BudgetQuote {
-  const quote = quoteBudget(sql, input, now, config);
+  const quote = quoteBudget(sql, input, now, ready);
   if (quote.state === "quick") return quote;
   const { teamId, month, jobId, fixtureId, level } = quote;
   const request = JSON.stringify(checkedRequest(input));
@@ -520,8 +431,7 @@ export function holdBudget(
       );
     return quote;
   }
-  // INSERT OR IGNORE preserves the rates already used by quoteBudget.
-  freezeMonth(sql, checkedConfig(config, teamId, month));
+  openMonth(sql, teamId, month);
   const hold: BudgetQuote = { ...quote, state: "held" };
   sql.exec(
     `INSERT INTO hone_budget_jobs(team_id,job_id,month,fixture_id,level,request,held,created_at)
@@ -550,12 +460,10 @@ function readMeters(
   if (!job) throw new BudgetError("missing");
   if (now < job.created_at) throw new BudgetError("invalid");
   const hold = JSON.parse(job.held) as BudgetQuote;
-  const config = monthConfig(sql, hold.teamId, hold.month);
-  if (!config) throw new BudgetError("configuration");
   const minimum = job.metered
     ? (JSON.parse(job.metered) as BudgetUsage)
     : undefined;
-  const usage = checkedUsage(report.actual ?? hold, hold, config, minimum);
+  const usage = checkedUsage(report.actual ?? hold, hold, minimum);
   return { job, hold, usage };
 }
 
