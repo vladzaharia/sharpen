@@ -245,6 +245,14 @@ function values(sql: Sql, question: ScheduleQuestion, game: GameRow) {
   return { theirs: words(row.at), ours: words(game.starts_at) };
 }
 
+/** The first line with the team in front, or without it where that runs past a phone's title. */
+const titled = (team: string, line: string, short?: string) => {
+  const full = `${name(team)}: ${line}`;
+  if (full.length <= 60) return full;
+  const bare = `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
+  return bare.length <= 60 || !short ? bare : short;
+};
+
 const dayOf = (game: GameRow) =>
   gameDateTime(game.starts_at, game.time_zone).toLocaleString("en-US", {
     weekday: "short",
@@ -276,7 +284,11 @@ export function scheduleMessage(
     const press_ = (action: string) =>
       to(question.id, action, question.seenAt);
     return alert({
-      say: `${name(game.team)}: ${leagueSays(question.source, name(theirs), name(ours))}`,
+      say: titled(
+        game.team,
+        leagueSays(question.source, name(theirs), name(ours)),
+        `The ${question.source} has another ${question.field === "time" ? "time" : question.field === "rink" ? "rink" : "locker room"}. Which one?`,
+      ),
       note: question.past ? SCHEDULE_PAST_SHORT : undefined,
       facts: [
         [
@@ -321,11 +333,14 @@ export function scheduleMessage(
   });
   const takable = questions.filter((question) => !question.past);
   return jobs({
-    say: `${name(gameOfQuestion(sql, first.gameId).team)}: ${leagueMoved(
-      first.source,
-      new Set(questions.map((q) => q.gameId)).size,
-      questions.every((q) => q.field !== "locker_room"),
-    )}`,
+    say: titled(
+      gameOfQuestion(sql, first.gameId).team,
+      leagueMoved(
+        first.source,
+        new Set(questions.map((q) => q.gameId)).size,
+        questions.every((q) => q.field !== "locker_room"),
+      ),
+    ),
     items,
     buttons: [
       ...(takable.length
