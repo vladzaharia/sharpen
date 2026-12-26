@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** All team actions open the authenticated product. A tap never submits an RSVP. */
 class GameNotifications {
@@ -122,59 +123,103 @@ class GameNotifications {
         if (issued.retainAll(valid)) posted.edit().putStringSet("issued", issued).apply();
     }
 
-    private static String details(Plan plan) {
-        return GameTime.when(plan, plan.start()) + " – " + GameTime.timeline(plan, plan.end())
-                + (plan.place().isEmpty() ? "" : " · " + plan.place());
+    private static String rink(Plan plan) {
+        if (!List.of("game", "practice", "ice").contains(plan.kind())) return "";
+        return RinkWords.place(plan.place());
+    }
+
+    private static String listed(String... words) {
+        return Arrays.stream(words).filter(word -> !word.isEmpty()).collect(Collectors.joining(", "));
+    }
+
+    private static String whenAndWhere(Plan plan) {
+        return listed(GameTime.noticeWhen(plan, plan.start()), rink(plan));
+    }
+
+    private static String intervalAndPlace(Plan plan) {
+        String from = GameTime.noticeClock(plan, plan.start());
+        String to = GameTime.noticeStep(plan, plan.end());
+        // "8:15 to 9:15 PM" says the half of the day once.
+        for (String half : new String[]{" AM", " PM"}) {
+            if (from.endsWith(half) && to.endsWith(half)
+                    && GameTime.noticeDay(plan, plan.end()).equals(GameTime.noticeDay(plan, plan.start()))) {
+                from = from.substring(0, from.length() - half.length());
+            }
+        }
+        return listed(GameTime.noticeDay(plan, plan.start()) + ", " + from + " to " + to, rink(plan));
     }
 
     private String revisedTime(int label, Plan plan, long time, long old) {
-        String current = context.getString(label, GameTime.timeline(plan, time));
+        String current = context.getString(label, GameTime.noticeStep(plan, time));
         if (time == old || old <= 0) return current;
-        return context.getString(R.string.trip_time_change, current, GameTime.timeline(plan, old));
+        return context.getString(R.string.trip_time_change, current, GameTime.noticeStep(plan, old));
+    }
+
+    /** What holds now, then only what it was. */
+    private String movedWords(Plan plan, Plan old) {
+        boolean ends = plan.start() == old.start() && plan.zone().equals(old.zone()) && plan.end() != old.end();
+        String now = ends ? GameTime.noticeDay(plan, plan.start()) + ", "
+                + context.getString(R.string.change_end, GameTime.noticeStep(plan, plan.end()))
+                : GameTime.noticeWhen(plan, plan.start());
+        List<String> was = new ArrayList<>();
+        if (ends) was.add(GameTime.noticeStep(old, old.end()));
+        else if (plan.start() != old.start() || !plan.zone().equals(old.zone())) {
+            was.add(GameTime.noticeDay(old, old.start()).equals(GameTime.noticeDay(plan, plan.start()))
+                    ? GameTime.noticeClock(old, old.start()) : GameTime.noticeWhen(old, old.start()));
+        }
+        String rink = rink(plan);
+        if (!rink(old).isEmpty() && !rink(old).equals(rink)) was.add(RinkWords.former(rink, old.place()));
+        String words = listed(now, rink);
+        return was.isEmpty() ? words : context.getString(R.string.change_was, words, String.join(", ", was));
+    }
+
+    private String leaveBy(Plan plan) {
+        String time = GameTime.noticeStep(plan, plan.leave());
+        return rink(plan).isEmpty() ? context.getString(R.string.leave_by, time)
+                : context.getString(R.string.leave_by_for, time, rink(plan));
     }
 
     void game(String key, Plan plan, Plan previous, long timeout, boolean ask, boolean trip) {
-        String title;
+        int title;
         String body;
         String expanded = null;
         if (previous == null) {
-            title = context.getString(R.string.game_answer, plan.title());
-            body = details(plan);
+            title = R.string.game_answer;
+            body = whenAndWhere(plan);
         } else if (plan.cancelled()) {
-            title = context.getString(R.string.cancel_title, previous.title());
-            body = details(previous);
+            title = R.string.cancel_title;
+            body = whenAndWhere(previous);
         } else if (previous.cancelled()) {
-            title = context.getString(R.string.restored_title, plan.title());
-            body = details(plan);
+            title = R.string.restored_title;
+            body = intervalAndPlace(plan);
         } else {
-            // A collapsed notification can show just one line of text. Never put the old rink there.
-            body = plan.place().isEmpty() ? plan.title() : plan.place() + " · " + plan.title();
             boolean departure = routes.product.equals("stride") && plan.leave() > 0;
             if (trip) {
-                title = departure && plan.leave() != previous.leave()
-                        ? context.getString(R.string.game_leave, GameTime.timeline(plan, plan.leave()))
-                        : context.getString(R.string.game_dress, GameTime.timeline(plan, plan.dress()));
+                title = routes.product.equals("stride") ? R.string.trip_changed : R.string.dress_changed;
                 expanded = revisedTime(R.string.game_dress, plan, plan.dress(), previous.dress());
                 if (departure) {
                     expanded = revisedTime(R.string.game_leave, plan, plan.leave(), previous.leave()) + "\n" + expanded;
                 }
-                expanded += "\n" + details(plan);
+                expanded += "\n" + whenAndWhere(plan);
+                body = expanded;
             } else {
-                boolean endOnly = plan.end() != previous.end() && plan.start() == previous.start()
-                        && plan.place().equals(previous.place()) && plan.zone().equals(previous.zone());
-                title = context.getString(endOnly ? R.string.change_end : R.string.change_start,
-                        GameTime.changeTime(plan, endOnly ? plan.end() : plan.start()));
-                expanded = context.getString(R.string.change_now, details(plan));
-                if (departure) expanded += "\n" + context.getString(R.string.game_leave,
-                        GameTime.timeline(plan, plan.leave()));
-                expanded += "\n" + context.getString(R.string.change_was, details(previous));
+                boolean moved = plan.start() != previous.start() || !plan.zone().equals(previous.zone());
+                title = moved ? R.string.change_start
+                        : !plan.place().equals(previous.place()) ? R.string.change_rink : R.string.change_ends;
+                // A collapsed notification can show just one line, so what holds now comes first.
+                body = movedWords(plan, previous);
+                expanded = body;
+                if (departure) {
+                    expanded += "\n" + context.getString(R.string.game_leave, GameTime.noticeStep(plan, plan.leave()));
+                } else if (!routes.product.equals("stride") && plan.dress() > 0) {
+                    expanded += "\n" + context.getString(R.string.game_dress, GameTime.noticeStep(plan, plan.dress()));
+                }
             }
         }
         NotificationCompat.BigTextStyle style = new NotificationCompat.BigTextStyle();
-        if (expanded == null) style.bigText(body);
-        else style.setBigContentTitle(context.getString(R.string.change_title, plan.title())).bigText(expanded);
+        style.bigText(expanded == null ? body : expanded);
         NotificationCompat.Builder builder = base(previous == null ? ROUTINE : CHANGES, key, plan, timeout)
-                .setContentTitle(title).setContentText(body).setStyle(style);
+                .setContentTitle(context.getString(title)).setContentText(body).setStyle(style);
         if (ask) {
             String[] choices = {"in", "maybe", "out"};
             int[] labels = {R.string.answer_in, R.string.answer_maybe, R.string.answer_out};
@@ -189,7 +234,7 @@ class GameNotifications {
     void departure(String key, Plan plan, long timeout) {
         NotificationCompat.Builder builder = base(ROUTINE, key, plan, timeout)
                 .setContentTitle(context.getString(R.string.leave_now))
-                .setContentText(plan.title() + (plan.place().isEmpty() ? "" : " · " + plan.place()));
+                .setContentText(leaveBy(plan));
         directions(builder, plan, key);
         post(key, LEAVE, builder);
     }
@@ -198,7 +243,8 @@ class GameNotifications {
         String path = routes.root + "/sharpening?guild=" + guild + "&skates=log&pair=" + pair.id();
         String body = context.getResources().getQuantityString(R.plurals.skate_count, pair.count(), pair.count());
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, ROUTINE)
-                .setSmallIcon(R.drawable.app_mark).setContentTitle(pair.name()).setContentText(body)
+                .setSmallIcon(R.drawable.app_mark).setContentTitle(context.getString(R.string.sharpening_due))
+                .setContentText(pair.name() + ", " + body)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true)
                 .setTimeoutAfter(Math.max(1, timeout)).setContentIntent(open(path, key))
                 .addAction(action(R.string.log_skate, open(path, key)));
@@ -258,15 +304,15 @@ class GameNotifications {
         }
         StringBuilder body = new StringBuilder();
         for (GameDay.Step step : day.supporting()) {
-            if (body.length() > 0) body.append(" · ");
+            if (body.length() > 0) body.append(", ");
             body.append(time(plan, step, use24, false));
         }
         if (day.target().stage() == GameDay.Stage.HEAD_HOME && drive > 0) {
-            body.append(" · ").append(context.getString(R.string.drive_duration, drive));
+            body.append(", ").append(context.getString(R.string.drive_duration, drive));
         }
         if (day.target().stage() == GameDay.Stage.DRESS && plan.kind().equals("game")) {
             long warmup = (plan.start() - plan.dress()) / DeviceMessage.MINUTE;
-            if (warmup > 0) body.append(" · ").append(context.getString(R.string.warmup_duration, warmup));
+            if (warmup > 0) body.append(", ").append(context.getString(R.string.warmup_duration, warmup));
         }
         return body.toString();
     }
@@ -285,7 +331,7 @@ class GameNotifications {
                 counts.goalies(), counts.goalies());
         if (counts.shortfall() <= 0) return goalies;
         String shortage = context.getString(R.string.roll_short, counts.shortfall());
-        return brief ? shortage : shortage + " · " + goalies;
+        return brief ? shortage : shortage + ", " + goalies;
     }
 
     private static String lines(String first, String next) {
@@ -380,9 +426,9 @@ class GameNotifications {
         if (day.fresh()) {
             // Keep the observation time visible even in a one-line notification. Under
             // large text the full figures and rink deadline get their own lines.
-            String detail = card.detail().isEmpty() ? card.schedule() : card.detail();
+            String detail = card.detail().isEmpty() ? card.schedule() : card.detail().replace(" · ", ", ");
             boolean split = compact() || detail.length() > 19;
-            body = split ? card.asOf() : card.asOf() + " · " + detail;
+            body = split ? card.asOf() : card.asOf() + ", " + detail;
             expanded = split ? card.asOf() + "\n" + detail : body;
             if (!card.detail().isEmpty()) expanded += "\n" + card.schedule();
         }
@@ -416,7 +462,7 @@ class GameNotifications {
             builder.setContentTitle(fresh ? context.getString(R.string.roll_title,
                             GameTime.timeline(plan, snapshot.at(), use24)) : context.getString(R.string.roll_call))
                     .setContentIntent(review)
-                    .setContentText(fresh ? arrivals(counts) + " · " + coverage(counts, compact())
+                    .setContentText(fresh ? arrivals(counts) + ", " + coverage(counts, compact())
                             : context.getString(R.string.scheduled_end,
                             GameTime.timeline(plan, plan.end(), use24)))
                     .setShortCriticalText(fresh ? counts.arrived() + "/" + counts.expected()
