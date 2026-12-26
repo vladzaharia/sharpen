@@ -324,6 +324,29 @@ describe("Who is told a figure", () => {
           await ask({ player: number, color }, ["ice"], { staff: true }),
         );
   });
+
+  it("has nothing counted of a side that is corrected while it is read", async () => {
+    await setup();
+    const got = await runInDurableObject(workshop(), (_, { storage }) => {
+      const { sql } = storage;
+      const get = async (key: string) => {
+        const file = await bucket().get(key);
+        if (key.includes("/tally"))
+          sql.exec("UPDATE hone_studies SET home_color=6,away_color=1");
+        return file;
+      };
+      return figures(
+        sql,
+        { get } as unknown as R2Bucket,
+        {
+          ...{ teamId: "t", guildId, now: Math.floor(Date.now() / 1000) },
+          ...{ admin: false, review: false, staff: true, personId: "p" },
+        },
+        { games: [gameOf(1)], about: "team", ids: team },
+      );
+    });
+    allEmpty(got);
+  });
 });
 
 describe("What a figure is made of", () => {

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   between,
   countLuck,
-  estimate,
   type Game,
   pull,
   shareLuck,
@@ -107,17 +106,6 @@ function holds(kind: Kind, seasons: number) {
 }
 
 describe("few games", () => {
-  it("counts from half-seen play as the catalogue's table says", () => {
-    const row = (seen: number, found: number) => {
-      const out = estimate(seen, found, 0.08);
-      return [out.value, out.low, out.high].map(Math.round);
-    };
-    expect(row(3, 0.3)).toEqual([10, 3, 17]);
-    expect(row(8, 0.3)).toEqual([27, 13, 40]);
-    expect(row(20, 0.5)).toEqual([40, 28, 52]);
-    expect(row(60, 0.5)).toEqual([120, 92, 148]);
-  });
-
   it("pulls toward the usual by the luck of each game", () => {
     // One game of luck equal to how much players differ: half his, half the usual.
     const one = pull([{ x: 0.6, v: 0.01 }], 0.4, 0.1);

@@ -368,6 +368,24 @@ describe("The counted numbers of one film", () => {
     );
   });
 
+  it("names nobody beside a number that somebody wore who has left", async () => {
+    const { get, as } = await setup();
+    as(member, captain);
+    const mates = async () =>
+      rowsOf(await answer(get(jersey(22), { app: "gameday" })), "together");
+    expect(await mates()).toEqual([withHim(10, "Mate")]);
+    await db((sql) => {
+      sql.exec("INSERT INTO people(id,name) VALUES ('x','Gone')");
+      sql.exec(
+        "INSERT INTO hone_numbers(job,number,person_id,goalie,color) VALUES (?1,10,'x',0,1)",
+        job,
+      );
+    });
+    const [row] = await mates();
+    expect(row).toMatchObject({ with: 10 });
+    expect(row).not.toHaveProperty("mate");
+  });
+
   it("follows a corrected number and a merged person", async () => {
     const { get } = await setup();
     await db((sql) => {
@@ -486,9 +504,11 @@ describe("The counted numbers of one film", () => {
         { paths, shifts: many },
       ),
     );
-    const shares = one(await answer(get(jersey(22))), "pace")?.value;
+    const got = await answer(get(jersey(22)));
+    const shares = one(got, "pace")?.value;
     // As seen, not pulled toward the others, in whole percent.
     expect((shares as number[]).map((x) => x * 100)).toEqual([70, 10, 11, 9]);
+    expect(one(got, "still")).toMatchObject({ value: 0.7, low: null });
   });
 
   it("answers no figures for a film with shifts and no counts", async () => {
