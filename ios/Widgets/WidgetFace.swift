@@ -31,7 +31,7 @@ extension HockeyWidgetKind {
         switch self {
         case .next, .schedule: "calendar"
         #if STRIDE
-            case .training: "hockey.puck"
+            case .training: "dumbbell"
             case .kit: "bag"
         #else
             case .training: "cone"
