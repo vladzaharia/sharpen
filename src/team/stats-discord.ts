@@ -794,7 +794,7 @@ export function myGameStatsHandler(context: TeamContext) {
   ].filter((word): word is string => !!word);
   const result = outcome(game);
   const inGame = result
-    ? `the ${result.score} ${result.noun}`
+    ? `the ${result.score} ${result.noun} ${versus(game)}`
     : `the game ${versus(game)}`;
   const scored = sheet?.goals.filter((g) => g.scorer && refs.has(g.scorer));
   const helpers = (scored ?? []).map((g) =>

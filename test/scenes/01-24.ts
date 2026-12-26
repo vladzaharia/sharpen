@@ -4,7 +4,11 @@ import { webUrl } from "../../src/discord-layout";
 import { dispatchAlerts } from "../../src/team/alerts";
 import { GAME_SQL } from "../../src/team/card";
 import { clipMessage } from "../../src/team/coaching/clip-sends";
-import { type DmGame, lineupChangedMessage } from "../../src/team/dm-messages";
+import {
+  type DmGame,
+  lineupChangedMessage,
+  phoneSetMessage,
+} from "../../src/team/dm-messages";
 import { queueClaimOutcomes } from "../../src/team/players-discord";
 import { quietTimes } from "../../src/team/posts";
 import { startAsk } from "../../src/team/sub-asks";
@@ -175,6 +179,11 @@ export default [
     b.at("2026-12-17T18:00");
     await b.pressDirect(`tm:game:northshore:rink-room:${GUILD}`, "Hollander");
   }),
+  {
+    page: "01",
+    title: "24b: Phone number set",
+    message: phoneSetMessage(GUILD, "captain", "415 555 0142", "Ice Owls"),
+  },
   {
     page: "01",
     title: "24b: A clip",

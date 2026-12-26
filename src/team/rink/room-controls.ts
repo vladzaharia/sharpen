@@ -49,9 +49,7 @@ export function privatePlaceLine(game: Game, room?: TeamRoom) {
   if (!room) return placeLine(game);
   const rink = placeLine({ rink: game.rink });
   if (!room.label)
-    return room.canReport
-      ? `${rink}\n${textEmoji("locker")} ${escapeMarkdown(checkIn(game))}`
-      : rink;
+    return room.canReport ? `${rink}\n${escapeMarkdown(checkIn(game))}` : rink;
   const source =
     room.source === "official"
       ? "Official"
