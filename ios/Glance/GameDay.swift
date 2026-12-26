@@ -70,6 +70,17 @@ struct GameDay: Equatable, Sendable {
     let next: Step
     let related: [Step]
     let shortcut: Shortcut
+    /// The card's round buttons, left to right.
+    var signs: [Shortcut] {
+        switch next.target {
+        case _ where shortcut == .game: [.game]
+        case .leave where shortcut == .directions: [.bag, .directions]
+        case .arrive where shortcut == .directions: [.rink, .directions]
+        case .dress, .start: [shortcut, .game]
+        case .end: [.game]
+        default: [shortcut]
+        }
+    }
     let counter: ClosedRange<Date>
 
     static func remaining(_ state: GameActivity.Trip, at date: Date) -> ArraySlice<Step> {

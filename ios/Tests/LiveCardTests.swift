@@ -34,6 +34,10 @@ final class LiveCardTests: XCTestCase {
         state.back = time(23, 15)
         state.hasSkates = true
         state.presented = date
+        state.facts = .init(
+            opponent: "Northshore", rink: "Iceplex Rink 2", jersey: "dark", room: "Locker room 3", beer: true,
+            result: "Won 5–3", skates: 5, nextOpponent: "Fog Hawks",
+            next: time(21, 30).addingTimeInterval(3 * 86400))
         return state
     }
 
@@ -44,14 +48,14 @@ final class LiveCardTests: XCTestCase {
 
     func testEachMomentHasItsWordsAndDraws() throws {
         let moments: [(String, Date, String, [String], [String])] = [
-            ("pack", time(20, 10), "Pack", [], ["Leave", "Arrive"]),
-            ("leave", time(20, 20), "Leave", [], ["Arrive", "Dressed"]),
-            ("arrive", time(20, 42), "Arrive", [], ["Dressed", "Puck drop"]),
-            ("room", time(21, 5), "Dressed by", ["10 min warmup"], ["Puck drop", "Ends"]),
-            ("start", time(21, 24), "Puck drop", ["10 min warmup"], ["Ends", "Head home"]),
-            ("playing", time(21, 52), "Ends", [], ["Head home", "Home"]),
-            ("headhome", time(22, 47), "Head home", ["25 min drive"], ["Home"]),
-            ("home", time(23, 2), "Home around", [], []),
+            ("pack", time(20, 10), "Pack", ["Northshore", "Dark jersey", "Beer is on you"], ["Leave", "Arrive"]),
+            ("leave", time(20, 20), "Leave", ["Northshore", "Iceplex Rink 2", "25 min drive"], ["Arrive", "Dressed"]),
+            ("arrive", time(20, 42), "Arrive", ["Iceplex Rink 2", "Locker room 3"], ["Dressed", "Puck drop"]),
+            ("room", time(21, 5), "Dressed by", ["Dark jersey", "10 min warmup"], ["Puck drop", "Ends"]),
+            ("start", time(21, 24), "Puck drop", ["Locker room 3", "Dark jersey", "10 min warmup"], ["Ends", "Head home"]),
+            ("playing", time(21, 52), "Ends", ["Northshore", "Iceplex Rink 2"], ["Head home", "Home"]),
+            ("headhome", time(22, 47), "Head home", ["25 min drive", "Beer is on you"], ["Home"]),
+            ("home", time(23, 2), "Home around", ["Won 5–3", "5 skates"], ["Fog Hawks"]),
         ]
         for (name, date, lede, facts, next) in moments {
             let moment = try moment(at: date)
@@ -69,10 +73,61 @@ final class LiveCardTests: XCTestCase {
         var state = night(at: time(20, 20))
         state.rinkChanged = true
         let moment = LiveMoment(state: state, day: try XCTUnwrap(state.gameDay))
-        XCTAssertEqual(moment.facts, [.rinkChanged])
-        XCTAssertEqual(moment.day.shortcut, .game)
-        XCTAssertFalse(moment.opensGame)
+        XCTAssertEqual(moment.facts.first, .rinkChanged)
+        XCTAssertEqual(moment.facts.count, 3)
+        XCTAssertEqual(moment.day.signs, [.game])
         try picture(moment, name: "rink-dark")
+    }
+
+    func testTheRoomIsTheLargeWordAndTheDrawnButtonsFollow() throws {
+        let room = try moment(at: time(21, 5))
+        XCTAssertEqual(room.headline.spoken, "Room 3")
+        XCTAssertEqual(room.heading, "Dressed by 9:20")
+        XCTAssertEqual(room.day.signs, [.rink, .game])
+        XCTAssertEqual(try moment(at: time(21, 52)).day.signs, [.game])
+        XCTAssertEqual(try moment(at: time(20, 20)).day.signs, [.bag, .directions])
+        XCTAssertEqual(try moment(at: time(20, 42)).day.signs, [.rink, .directions])
+        var state = night(at: time(21, 5))
+        state.facts?.room = "Visitors"
+        let named = LiveMoment(state: state, day: try XCTUnwrap(state.gameDay))
+        XCTAssertEqual(named.heading, "Dressed by")
+        XCTAssertEqual(named.facts.first, .room("Visitors"))
+    }
+
+    func testLongNamesStayInsideTheCard() throws {
+        XCTAssertEqual(LiveFact.short("Sno-King Kirkland, Rink 2"), "Sno-King Kirkland, Rink 2")
+        XCTAssertEqual(LiveFact.short("Everett Community Ice Rink"), "Everett Ice Rink")
+        var state = night(at: time(20, 20))
+        state.facts?.opponent = "Puget Sound Thunderbirds Old Timers"
+        state.facts?.rink = "Sno-King Kirkland, Rink 2"
+        try picture(LiveMoment(state: state, day: try XCTUnwrap(state.gameDay)), name: "long-dark")
+    }
+
+    func testHiddenWordsAreNotReadOut() {
+        XCTAssertEqual(Lettering.label("9:20", hidden: false), "9:20")
+        XCTAssertEqual(Lettering.label("9:20", hidden: true), "")
+    }
+
+    /// A push from an older server has no facts, and an older app ignores them.
+    func testFactsSurviveEitherSideBeingOlder() throws {
+        let original = night(at: time(20, 20))
+        let attributes = GameActivity(key: "game", original: original)
+        func resolve(_ extra: String) throws -> GameActivity.Trip {
+            let json = """
+                {"change":{"checked":\(Int(original.checked.timeIntervalSince1970)),\
+                "start":\(Int(original.start.timeIntervalSince1970)),"end":\(Int(original.end.timeIntervalSince1970)),\
+                "zone":"\(Self.zone)","practice":false,"final":false,"rinkChanged":false\(extra)}}
+                """
+            return attributes.resolve(
+                try JSONDecoder().decode(GameActivity.ContentState.self, from: Data(json.utf8)))
+        }
+        XCTAssertEqual(try resolve("").facts, original.facts)
+        let pushed = try resolve(#","facts":{"room":"Locker room 5","later":1},"unknown":true"#).facts
+        XCTAssertEqual(pushed?.room, "Locker room 5")
+        XCTAssertNil(pushed?.opponent)
+        XCTAssertNil(pushed?.beer)
+        XCTAssertEqual(pushed?.rink, "Iceplex Rink 2")
+        XCTAssertEqual(pushed?.skates, 5)
     }
 
     private func picture(

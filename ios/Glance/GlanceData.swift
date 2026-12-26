@@ -2,8 +2,8 @@ import ActivityKit
 import Foundation
 import Security
 
-/// The Lock Screen gets dates and aggregate counts only. Team labels and kit
-/// choices belong to the configured Home Screen widget, outside ActivityKit.
+/// The Lock Screen gets dates, aggregate counts and a player's own few facts
+/// about their game. It never gets a person's name.
 struct GameActivity: ActivityAttributes, Sendable {
     struct Roll: Codable, Hashable, Sendable {
         let expected: Int
@@ -13,6 +13,20 @@ struct GameActivity: ActivityAttributes, Sendable {
         let active: Bool
         let short: Int?
         var goaliesHere: Int?
+    }
+
+    /// What the card says beside the time. Every field is optional, so an older
+    /// app or server is read as saying nothing.
+    struct Facts: Codable, Hashable, Sendable {
+        var opponent: String?
+        var rink: String?
+        var jersey: String?
+        var room: String?
+        var beer: Bool?
+        var result: String?
+        var skates: Int?
+        var nextOpponent: String?
+        var next: Date?
     }
 
     struct Trip: Codable, Hashable, Sendable {
@@ -38,6 +52,7 @@ struct GameActivity: ActivityAttributes, Sendable {
         var final: Bool?
         var rinkChanged: Bool?
         var roll: Roll?
+        var facts: Facts?
 
         var destination: URL {
             if captain == true {

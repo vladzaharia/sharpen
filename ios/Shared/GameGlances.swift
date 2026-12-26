@@ -60,11 +60,38 @@ extension PhoneSchedule {
         #if STRIDE
             var state = plan.follow(checked: at, now: now, expires: expires)
             state?.hasSkates = skates?.isEmpty == false
+            state?.facts = facts(plan)
             return state
         #else
             return plan.follow(checked: at, now: now, expires: expires)
         #endif
     }
+
+    #if STRIDE
+        private func facts(_ plan: PhonePlan) -> GameActivity.Facts {
+            func words(_ text: String?) -> String? {
+                let text = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return text.isEmpty ? nil : String(text.prefix(64))
+            }
+            var facts = GameActivity.Facts()
+            facts.opponent = plan.kind == .practice ? nil : words(plan.opponent)
+            facts.rink = words(plan.place)
+            facts.jersey = words(plan.jersey)
+            facts.room = words(plan.lockerRoomName)
+            if plan.duties?.contains("Beer") == true { facts.beer = true }
+            // One count only says something when there is one pair.
+            if let skates, skates.count == 1, skates[0].count > 0 { facts.skates = skates[0].count }
+            let later = plans.filter {
+                $0.start > plan.start && $0.kind == .game && $0.confirmed && !$0.cancelled
+                    && words($0.opponent) != nil
+            }.min { $0.start < $1.start }
+            if let later {
+                facts.nextOpponent = words(later.opponent)
+                facts.next = later.start.date
+            }
+            return facts
+        }
+    #endif
 
     /// The app may have slept through a server-side schedule change. Use the
     /// updated deadline, but only if the current card still grants this game.
@@ -84,7 +111,8 @@ extension PhoneSchedule {
         guard let plan = plans.first(where: { self.key($0.id) == key }),
             let state = currentTrip(key: key, now: now, live: live), let action = state.shortcut
         else { return nil }
-        guard action == shortcut, shortcut != .game, shortcut != .directions else {
+        let offered = action == shortcut || state.gameDay?.signs.contains(shortcut) == true
+        guard offered, shortcut != .game, shortcut != .directions else {
             return state.destination
         }
         #if RALLY
@@ -403,6 +431,10 @@ enum GameGlances {
                 continue
             }
             var refreshed = state
+            // Only a push knows the result, so the phone's own plan keeps it.
+            if refreshed.facts?.result == nil {
+                refreshed.facts?.result = activity.attributes.resolve(activity.content.state).facts?.result
+            }
             if #available(iOS 26.0, *), activity.activityState == .pending {
                 refreshed.presented = state.countdown
             }

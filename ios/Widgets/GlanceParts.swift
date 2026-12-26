@@ -144,6 +144,9 @@ struct Lettering: View {
 
     var natural: CGFloat { shape.width }
 
+    /// Words hidden on a locked phone are not read out either.
+    static func label(_ spoken: String, hidden: Bool) -> String { hidden ? "" : spoken }
+
     var body: some View {
         Group {
             if redaction.isEmpty {
@@ -154,7 +157,7 @@ struct Lettering: View {
         }
         .alignmentGuide(.firstTextBaseline) { $0.height * Outline.baseline / Outline.line }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
+        .accessibilityLabel(Self.label(spoken, hidden: !redaction.isEmpty))
         .accessibilityAddTraits(.isStaticText)
     }
 }

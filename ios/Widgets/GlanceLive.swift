@@ -8,6 +8,20 @@ struct LiveMoment {
 
     var target: GameDay.Target { day.next.target }
 
+    /// The card's large word: the locker room once it is known and it is time to dress.
+    var headline: Phrase { room.map { Phrase("Room \($0)") } ?? word }
+
+    var heading: String {
+        room == nil ? lede : "\(lede) \(word.parts.map(\.text).joined())"
+    }
+
+    private var room: String? {
+        guard target == .dress, let name = state.facts?.room,
+            let match = name.wholeMatch(of: /Locker room (\S{1,2})/)
+        else { return nil }
+        return String(match.1)
+    }
+
     var lede: String {
         switch target {
         case .dress: "Dressed by"
@@ -22,27 +36,43 @@ struct LiveMoment {
     /// White while in the room, the app's color the rest of the night.
     var paint: FacePaint { target == .dress || target == .start ? .snow : .accent }
 
+    /// At most three lines, in the order drawn.
     var facts: [LiveFact] {
-        var facts = [LiveFact]()
-        if state.rinkChanged == true { facts.append(.rinkChanged) }
-        if target == .dress || target == .start, let minutes = state.warmupMinutes {
-            facts.append(.warmup(minutes))
+        let known = state.facts
+        let opponent = known?.opponent.map(LiveFact.opponent)
+        let rink = state.rinkChanged == true ? nil : known?.rink.map { LiveFact.rink(LiveFact.short($0)) }
+        let jersey = HockeyJersey(known?.jersey).map { LiveFact.jersey($0.label) }
+        let beer = known?.beer == true ? LiveFact.beer : nil
+        let drive = state.driveMinutes.map(LiveFact.drive)
+        var lines: [LiveFact?] = [state.rinkChanged == true ? .rinkChanged : nil]
+        switch target {
+        case .pack: lines += [opponent, jersey, beer]
+        case .leave: lines += [opponent, rink, drive]
+        case .arrive: lines += [rink, known?.room.map(LiveFact.room)]
+        case .dress, .start:
+            lines += [
+                room == nil ? known?.room.map(LiveFact.room) : nil, jersey,
+                state.warmupMinutes.map(LiveFact.warmup),
+            ]
+        case .end: lines += [opponent, rink]
+        case .headHome: lines += [drive, beer]
+        case .home: lines += [known?.result.map(LiveFact.result), known?.skates.map(LiveFact.skates)]
         }
-        if target == .headHome, let minutes = state.driveMinutes { facts.append(.drive(minutes)) }
-        return facts
+        return Array(lines.compactMap { $0 }.prefix(3))
     }
 
     /// The next two times of the night, under the cut.
     var next: [(label: String, time: Phrase)] {
-        GameDay.remaining(state, at: day.counter.lowerBound)
+        // Home has no later time of its own, so it names the next game's day.
+        if target == .home, let opponent = state.facts?.nextOpponent, let date = state.facts?.next {
+            var style = Date.FormatStyle.dateTime.weekday(.abbreviated).day()
+            style.timeZone = state.timeZone
+            return [(opponent, Phrase(date.formatted(style)))]
+        }
+        return GameDay.remaining(state, at: day.counter.lowerBound)
             .filter { $0.target != target && $0.time >= day.next.time }
             .prefix(2)
             .map { (Self.name($0.target, practice: state.practice), Phrase(state, $0.time, period: false)) }
-    }
-
-    /// The second sign. The card itself opens the game, so it needs no button of its own.
-    var opensGame: Bool {
-        day.shortcut != .game && (target == .dress || target == .start || target == .end)
     }
 
     private static func name(_ target: GameDay.Target, practice: Bool) -> String {
@@ -56,15 +86,34 @@ struct LiveMoment {
 
 enum LiveFact: Equatable {
     case rinkChanged
+    case opponent(String)
+    case rink(String)
+    case jersey(String)
+    case room(String)
+    case beer
     case warmup(Int)
     case drive(Int)
+    case result(String)
+    case skates(Int)
 
     var text: String {
         switch self {
         case .rinkChanged: "Rink changed"
+        case .opponent(let text), .rink(let text), .jersey(let text), .room(let text), .result(let text): text
+        case .beer: "Beer is on you"
         case .warmup(let minutes): "\(minutes) min warmup"
         case .drive(let minutes): "\(minutes) min drive"
+        case .skates(let count): count == 1 ? "1 skate" : "\(count) skates"
         }
+    }
+
+    /// A long rink name loses the words that don't tell rinks apart.
+    static func short(_ name: String) -> String {
+        var short = name
+        for word in ["Community ", "Ice ", "Center ", "Arena "] where short.count > 24 {
+            short = short.replacingOccurrences(of: word, with: "")
+        }
+        return short
     }
 }
 
@@ -72,13 +121,29 @@ private struct LiveFactIcon: View {
     let fact: LiveFact
 
     var body: some View {
-        switch fact {
-        case .rinkChanged: SignView(sign: .place, side: 17)
-        case .drive: SignView(sign: .car, side: 17)
-        case .warmup:
-            Image(systemName: "flame").font(.system(size: 14, weight: .semibold))
-                .frame(width: 17, height: 17).accessibilityHidden(true)
+        Group {
+            switch fact {
+            case .rinkChanged, .rink: SignView(sign: .place, side: 17)
+            case .drive: SignView(sign: .car, side: 17)
+            case .jersey: SignView(sign: .shirt, side: 17)
+            // The phone holds no logos, so the lettered crest stands in.
+            case .opponent(let name):
+                Text(name.prefix(1).uppercased()).font(.system(size: 11, weight: .heavy))
+                    .frame(width: 17, height: 17).overlay(Circle().strokeBorder(lineWidth: 1.5))
+            case .skates:
+                Skate().stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                    .frame(width: 17, height: 17)
+            case .room: picture("door.left.hand.closed")
+            case .beer: picture("mug")
+            case .warmup: picture("flame")
+            case .result: picture("trophy")
+            }
         }
+        .accessibilityHidden(true)
+    }
+
+    private func picture(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).frame(width: 17, height: 17)
     }
 }
 
@@ -167,8 +232,9 @@ struct LiveCard: View {
             Cut().fill(fill).frame(height: Self.field)
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 9) {
-                    Lettering(moment.lede, size: 17 * scale.text, weight: 800, width: 82)
-                    Lettering(moment.word, size: 82)
+                    Lettering(moment.heading, size: 17 * scale.text, weight: 800, width: 82)
+                    // The room's word is wider than a clock, so it stands a little smaller.
+                    Lettering(moment.headline, size: moment.headline == moment.word ? 82 : 72)
                 }
                 .padding(.leading, Self.inset)
                 .frame(height: Self.field - 14, alignment: .bottomLeading)
@@ -180,10 +246,10 @@ struct LiveCard: View {
                         HStack(spacing: 7) {
                             LiveFactIcon(fact: fact).frame(width: 20)
                             Text(fact.text).font(scale.body(15))
+                                .truncationMode(.middle).minimumScaleFactor(0.85)
                         }
                     }
                 }
-                .fixedSize()
                 .padding(.top, 14).padding(.trailing, 14)
             }
         .foregroundStyle(ink)
@@ -193,18 +259,19 @@ struct LiveCard: View {
                         Text(step.label).font(scale.body(15))
                         Lettering(step.time, size: 21 * scale.text, width: 66)
                             .foregroundStyle(rendering == .fullColor ? FaceStyle.accent : FaceStyle.words)
+                            .fixedSize()
                     }
-                    .fixedSize()
                 }
             }
         .foregroundStyle(FaceStyle.words)
             .padding(.leading, Self.inset)
+            // A long name stops short of the round buttons.
+            .padding(.trailing, 14 + (LiveSign.side + 8) * CGFloat(moment.day.signs.count))
             .padding(.top, Self.field + 9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .sloped()
             HStack(spacing: 8) {
-                if moment.opensGame { LiveSign(shortcut: .game) }
-                LiveSign(shortcut: moment.day.shortcut)
+                ForEach(moment.day.signs, id: \.self) { LiveSign(shortcut: $0) }
             }
             .padding(.trailing, 14).padding(.bottom, 11)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -225,8 +292,8 @@ struct LiveHead: View {
             Image(.mark).renderingMode(.original).resizable().scaledToFit()
                 .frame(width: 30, height: 30).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(moment.lede).font(.caption.weight(.semibold)).opacity(0.85)
-                Lettering(moment.word, size: 28)
+                Text(moment.heading).font(.caption.weight(.semibold)).opacity(0.85)
+                Lettering(moment.headline, size: 28)
             }
         }
         .lineLimit(1).minimumScaleFactor(0.7)

@@ -360,17 +360,27 @@ private struct PlayerCard: View {
             .frame(height: LiveCard.height)
             .accessibilityHidden(false)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(state.spokenSchedule)
-            Button(intent: OpenTripShortcut(key: context.attributes.key)) {
-                Color.clear
-                    .frame(width: LiveSign.side, height: LiveSign.side)
-                    .contentShape(Circle())
+            .accessibilityLabel(
+                ([state.spokenSchedule]
+                    + (state.gameDay.map { LiveMoment(state: state, day: $0).facts.map(\.text) } ?? []))
+                    .joined(separator: ". "))
+            HStack(spacing: 8) {
+                button(place: 1, label: "Open other trip task")
+                button(place: 0, label: "Open current trip task")
             }
-            .buttonStyle(.plain)
             .padding(.trailing, 14).padding(.bottom, 11)
-            .accessibilityLabel("Open current trip task")
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private func button(place: Int, label: String) -> some View {
+        Button(intent: OpenTripShortcut(key: context.attributes.key, place: place)) {
+            Color.clear
+                .frame(width: LiveSign.side, height: LiveSign.side)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 
