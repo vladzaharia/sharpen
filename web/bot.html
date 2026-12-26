@@ -1,6 +1,21 @@
 <p>SharpenBot reads public schedule and game pages of the Kraken Hockey League website for the teams that use Sharpen.</p>
 <p>SharpenBot reads the calendar feed a team supplies, to keep its schedule current.</p>
-<p>It also reads public Stick and Puck and drop-in hockey schedules from ice rink schedule sites: {{rinkSites}}. That is a few requests a day for each site{{rinkHourly}}. It reads robots.txt and obeys it, including Crawl-delay, sends one request at a time at least {{gap}} seconds apart, and backs off on errors: 429 and 503 pause that schedule for the Retry-After time, or 15 minutes without one, and other errors for 15 minutes, doubling up to 6 hours. {{rinkWaits}}</p>
+<p><a class="alone" href="{{install}}">Add to Discord</a></p>
+<h2>What is read, and how often</h2>
+<table>
+<caption>Sites it reads</caption>
+<thead><tr><th scope="col">Site</th><th scope="col">How often</th><th scope="col">What is read</th></tr></thead>
+<tbody>
+<tr><th scope="row">Kraken Hockey League website</th><td data-label="How often">Weekly and around games</td><td data-label="What is read">Schedule, game and roster pages</td></tr>
+<tr><th scope="row">{{rinkSites}}</th><td data-label="How often">A few requests a day for each site{{rinkHourly}}</td><td data-label="What is read">Public Stick and Puck and drop-in hockey schedules</td></tr>
+</tbody>
+</table>
+<ul>
+<li>On rink sites it obeys robots.txt and Crawl-delay.</li>
+<li>One request at a time, at least {{gap}} seconds apart.</li>
+<li>429 and 503 pause that schedule for the Retry-After time, or 15 minutes without one. Other errors pause it for 15 minutes, doubling up to 6 hours.</li>
+<li>{{rinkWaits}}</li>
+</ul>
 <h2>User agent</h2>
 <p><code>{{agent}}</code></p>
 <h2>How it fetches</h2>
@@ -15,20 +30,20 @@
 <caption>Pages and when they are fetched</caption>
 <thead><tr><th scope="col">Page</th><th scope="col">When</th></tr></thead>
 <tbody>
-<tr><th scope="row"><code>/robots.txt</code></th><td data-label="When">Daily</td></tr>
-<tr><th scope="row"><code>/hlm/schedule_export.asp</code></th><td data-label="When">Mondays at 6:00 AM, 6 hours before a game, and 24 and 48 hours after it ends while its score is missing</td></tr>
-<tr><th scope="row"><code>/hlm/ticker_api.php</code></th><td data-label="When">3 and 12 hours after a game ends, while its score is missing</td></tr>
-<tr><th scope="row"><code>/hockey/images/teamlogos100/</code></th><td data-label="When">When a new logo appears, then weekly</td></tr>
-<tr><th scope="row"><code>/team/{id}/roster</code></th><td data-label="When">When a team is linked, then weekly</td></tr>
-<tr><th scope="row"><code>/game/{id}/preview</code></th><td data-label="When">Once per game, when a team is unknown</td></tr>
-<tr><th scope="row"><code>/game/{id}/summary</code>, <code>/scoresheet-complete/{id}</code>, <code>/game/{id}/team-stats</code></th><td data-label="When">3, 12, 24 and 48 hours after a game ends, for the pages still missing, and once more when a manager asks for a game</td></tr>
-<tr><th scope="row"><code>/suspensions/</code></th><td data-label="When">Daily at 6:00 AM, at most once an hour</td></tr>
-<tr><th scope="row"><code>/player/{id}/home/</code></th><td data-label="When">When a captain checks a substitute</td></tr>
-<tr><th scope="row">Rulebook, <code>/player-restricted-list</code></th><td data-label="When">Weekly</td></tr>
+<tr><th scope="row"><code class="path">/robots.txt</code></th><td data-label="When">Daily</td></tr>
+<tr><th scope="row"><code class="path">/hlm/schedule_export.asp</code></th><td data-label="When">Mondays at 6:00 AM, 6 hours before a game, and 24 and 48 hours after it ends while its score is missing</td></tr>
+<tr><th scope="row"><code class="path">/hlm/ticker_api.php</code></th><td data-label="When">3 and 12 hours after a game ends, while its score is missing</td></tr>
+<tr><th scope="row"><code class="path">/hockey/images/teamlogos100/</code></th><td data-label="When">When a new logo appears, then weekly</td></tr>
+<tr><th scope="row"><code class="path">/team/{id}/roster</code></th><td data-label="When">When a team is linked, then weekly</td></tr>
+<tr><th scope="row"><code class="path">/game/{id}/preview</code></th><td data-label="When">Once per game, when a team is unknown</td></tr>
+<tr><th scope="row"><code class="path">/game/{id}/summary</code>, <code class="path">/scoresheet-complete/{id}</code>, <code class="path">/game/{id}/team-stats</code></th><td data-label="When">3, 12, 24 and 48 hours after a game ends, for the pages still missing, and once more when a manager asks for a game</td></tr>
+<tr><th scope="row"><code class="path">/suspensions/</code></th><td data-label="When">Daily at 6:00 AM, at most once an hour</td></tr>
+<tr><th scope="row"><code class="path">/player/{id}/home/</code></th><td data-label="When">When a captain checks a substitute</td></tr>
+<tr><th scope="row">Rulebook, <code class="path">/player-restricted-list</code></th><td data-label="When">Weekly</td></tr>
 </tbody>
 </table>
 <h2>What it never fetches</h2>
-<p>Any other <code>/hlm/</code> page, <code>/sites/print/</code>, <code>/scoresheet/{id}</code>, <code>/suspension-details/</code>, standings, leaders and the scoreboard.</p>
+<p>Any other <code class="path">/hlm/</code> page, <code class="path">/sites/print/</code>, <code class="path">/scoresheet/{id}</code>, <code class="path">/suspension-details/</code>, standings, leaders and the scoreboard.</p>
 <h2>Daily limits</h2>
 <ul>
 <li>{{daily}} requests for each server</li>
@@ -38,5 +53,5 @@
 <p>Days start at midnight Pacific time.</p>
 <h2>To stop it</h2>
 <p>Add this to robots.txt. SharpenBot reads it within a day.</p>
-<p><code>User-agent: SharpenBot
-Disallow: /</code></p>
+<pre tabindex="0"><code class="path">User-agent: SharpenBot
+Disallow: /</code></pre>
