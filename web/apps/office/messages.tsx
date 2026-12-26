@@ -2,7 +2,7 @@ import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Minus, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Segmented, Switch } from "../../../packages/ui/src";
+import { Refusal, Segmented, Switch } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import {
   DEFENSE_PAIRS,
@@ -242,7 +242,7 @@ function Choices({
     <>
       {refusal && (
         <div className="office-messages__refusal">
-          <Notice tone="error">{refusal}</Notice>
+          <Refusal>{refusal}</Refusal>
           <div className="actions">
             <Button disabled={busy} onClick={() => draft && void put(draft)}>
               Try again

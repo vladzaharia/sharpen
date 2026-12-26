@@ -175,19 +175,21 @@ export async function playerTraining(browser) {
     await tap("Not this");
     await shot("ice-avoid");
   });
-  await skate(
-    ["ice-compare"],
-    async (page, shot, tap) => {
-      await tap("Drills");
-      await tap("Staggered entry");
-      await tap("Pair");
-      await page.setViewportSize({ width: 1440, height: 1240 });
-      await tap("Compare the full play");
-      await page.locator(".hone-drill-page__whole").scrollIntoViewIfNeeded();
-      await shot("ice-compare");
-    },
-    { kind: "desktop" },
-  );
+  for (const kind of ["desktop", "phone"])
+    await skate(
+      ["ice-compare"],
+      async (page, shot, tap) => {
+        await tap("Drills");
+        await tap("Staggered entry");
+        await tap("Pair");
+        if (kind === "desktop")
+          await page.setViewportSize({ width: 1440, height: 1240 });
+        await tap("Compare the full play");
+        await page.locator(".hone-drill-page__whole").scrollIntoViewIfNeeded();
+        await shot("ice-compare");
+      },
+      { kind },
+    );
   await skate(
     ["ice-session", "ice-clock", "ice-end"],
     async (page, shot, tap) => {
@@ -314,14 +316,15 @@ export async function captainTraining() {
     },
   );
   await captainScene(
-    ["desktop"],
+    ["desktop", "phone"],
     ["ice-group"],
     prepare,
-    async ({ page, go, shot }) => {
+    async ({ page, go, shot, kind }) => {
       await practice(page, true, person("Hollander"), { plan: pass });
       await go();
       await open(page, true);
       await button(page, "View plan").click();
+      if (kind === "phone") await button(page, "Time and people").click();
       await page.getByRole("combobox", { name: "Skater 1" }).waitFor();
       await shot("ice-group");
     },

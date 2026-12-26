@@ -15,6 +15,7 @@ import {
   checkReplies,
   checkRing,
   checkWeek,
+  pickLarge,
 } from "./site-examples.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -248,7 +249,7 @@ async function checkViewerFocus(page) {
   const box = page.locator('[data-shots="stride"]');
   await box.locator('.h-shot[data-at="0"]').press("Enter");
   const dialog = page.getByRole("dialog", { name: "Stride", exact: true });
-  await dialog.locator('.slab button[aria-pressed="false"]').first().click();
+  await pickLarge(dialog, 1);
   await dialog.getByRole("button", { name: "Close" }).click();
   await dialog.waitFor({ state: "detached" });
   await page.waitForFunction(() =>
@@ -566,13 +567,23 @@ async function visit(
                       part.getBoundingClientRect().width === innerWidth
                         ? [...part.children].flatMap(inside)
                         : [part];
-                    const parts = inside(node);
+                    // A tab is painted to the edge too: its word counts.
+                    const word = document.createRange();
+                    word.selectNodeContents(node);
+                    const parts = node.closest(".run__tabs")
+                      ? [word]
+                      : inside(node);
+                    // A part of the row counts as it stands once swiped to.
+                    const away =
+                      [...document.querySelectorAll(".run__row > *")]
+                        .find((part) => part.contains(node))
+                        ?.getBoundingClientRect().left ?? 0;
                     return parts.some((part) => {
                       const rect = part.getBoundingClientRect();
                       return (
                         rect.width > 0 &&
-                        (rect.left < left - 0.5 ||
-                          rect.right > innerWidth - right + 0.5)
+                        (rect.left - away < left - 0.5 ||
+                          rect.right - away > innerWidth - right + 0.5)
                       );
                     });
                   })

@@ -15,7 +15,7 @@ In Front Office, look for **Server**, **Teams**, **Sharpening** and **Ice times*
 
 [Install Stride or Rally](https://guides.sharpen.here/start/apps#add-an-app-to-your-phone) through TestFlight on iPhone or iPad. On Android, use your Google Play invitation if you have one, or [get the APK or F-Droid link](https://vladzaharia.github.io/sharpen/).
 
-[Guides](https://guides.sharpen.here/) · [Emoji gallery](https://sharpen.here/emojis) · [Terms](https://sharpen.here/terms) · [Privacy](https://sharpen.here/privacy)
+[Guides](https://guides.sharpen.here/) · [Emojis](https://sharpen.here/emojis) · [Terms](https://sharpen.here/terms) · [Privacy](https://sharpen.here/privacy)
 
 ## Games and ice times
 

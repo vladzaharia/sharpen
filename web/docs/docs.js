@@ -28,13 +28,6 @@
     ...within.querySelectorAll(selector),
   ];
 
-  const normalize = (value) =>
-    value
-      .toLowerCase()
-      .replace(/[’']/g, "")
-      .replace(/[\s\p{Dash_Punctuation}]+/gu, " ")
-      .trim();
-
   // Every guide is already a link in the list. A search shows the same links flat,
   // each with its group. A result can also be an API, a link into its guide.
   function searching() {
@@ -60,8 +53,9 @@
           title: link.textContent,
           group,
           name: normalize(link.textContent),
+          words: (link.dataset.words ?? "").split(",").map(normalize),
           text: normalize(
-            `${group} ${link.textContent}, ${link.dataset.aliases ?? ""}`,
+            `${group} ${link.textContent}, ${link.dataset.aliases ?? ""}, ${link.dataset.words ?? ""}`,
           ),
           members: (link.dataset.members ?? "")
             .split(" ")
@@ -92,13 +86,10 @@
         title: name,
         group: guide.title,
       }));
-      if (exact.length) return apis;
-      const found = guides.filter(({ text }) => text.includes(query));
-      return [
-        ...found.filter(({ name }) => name.includes(query)),
-        ...found.filter(({ name }) => !name.includes(query)),
-        ...apis,
-      ];
+      // An API's own name finds only the API, unless it is also an everyday word.
+      if (exact.length && !guides.some(({ words }) => words.includes(query)))
+        return apis;
+      return [...ranked(guides, query), ...apis];
     };
     let applied = "";
     const wipe = $(".find38__x", form);
@@ -427,6 +418,7 @@
         box.classList.toggle("is-phone", Boolean(link.closest(".phone")));
         big.width = img.naturalWidth || img.width;
         big.height = img.naturalHeight || img.height;
+        big.style.setProperty("--ratio", big.width / big.height);
         enlarge(false);
         box.showModal();
       });
