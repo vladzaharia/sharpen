@@ -192,8 +192,32 @@ const focusable =
 const actionOf = (anchor: HTMLElement | null | undefined) =>
   anchor?.matches(focusable)
     ? anchor
-    : (anchor?.querySelector<HTMLElement>(focusable) ??
+    : // In a row of radios the chosen one is where the keys go.
+      (anchor?.querySelector<HTMLElement>(
+        "input[type=radio]:checked:not(:disabled)",
+      ) ??
+      anchor?.querySelector<HTMLElement>(focusable) ??
       anchor?.closest("label")?.control);
+
+// A headline that climbs stands above its own box: the light takes in all of it.
+const litBox = (anchor: Element) => {
+  const own = anchor.getBoundingClientRect();
+  const boxes = [own];
+  for (const line of anchor.querySelectorAll(
+    ".ui-poster__lede, .ui-poster__text",
+  )) {
+    const box = line.getBoundingClientRect();
+    if (box.width && box.height) boxes.push(box);
+  }
+  const left = Math.min(...boxes.map((box) => box.left));
+  const top = Math.min(...boxes.map((box) => box.top));
+  return new DOMRect(
+    left,
+    top,
+    Math.max(...boxes.map((box) => box.right)) - left,
+    Math.max(...boxes.map((box) => box.bottom)) - top,
+  );
+};
 
 const sameBox = (a: Box | null, b: Box | null) =>
   a === b ||
@@ -576,7 +600,7 @@ export default function TourEngine({
             : { track, top, length, offset },
         );
       } else setReading(null);
-      const rect = anchor.getBoundingClientRect();
+      const rect = litBox(anchor);
       // The input alone may not identify the decision (for example,
       // two scores). Reserve its label as part of the same target.
       const caption = anchor

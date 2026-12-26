@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { appSwitch } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
-  allTours,
   guildId,
   mockPlayer,
   PINNED_NOW,
@@ -13,6 +12,7 @@ import {
 } from "../player-checks/fixture.mjs";
 import { payload as gamePayload } from "../player-checks/game.mjs";
 import {
+  allTours,
   button,
   checkCue,
   chooseTour,
@@ -133,8 +133,8 @@ export async function stride({
     await done;
     await coach(page).waitFor({ state: "detached" });
     assert.equal(
-      await target(page, "player-sub-requests").evaluate((el) =>
-        el.closest("label").contains(document.activeElement),
+      await target(page, "player-sub-requests").evaluate(
+        (el) => el.querySelector("input:checked") === document.activeElement,
       ),
       true,
     );

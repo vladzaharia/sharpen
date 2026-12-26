@@ -144,7 +144,7 @@ export function climbs(anchor: Element) {
   // A level row may hold its slanted look one or two boxes further in.
   for (
     let node = anchor.firstElementChild, deep = 0;
-    node && deep < 2 && Math.abs(sum) < 0.03;
+    node && deep < 3 && Math.abs(sum) < 0.03;
     node = node.firstElementChild, deep += 1
   )
     sum += turn(node);
