@@ -45,7 +45,7 @@ import {
   useWorkspace,
 } from "../../workspace";
 import { rememberRun, runKey, storedRun } from "../run";
-import { inches } from "./bench/art";
+import { BrokenWheel, inches } from "./bench/art";
 import { Glove } from "./bench/pair";
 import { SessionTask, Way } from "./bench/sessions";
 import { Bare, BenchState, Fault } from "./bench/state";
@@ -236,7 +236,7 @@ function FailedBench({
   return (
     <BenchState name={name}>
       {said && <Fault said={said} />}
-      <Bare lines={["Couldn’t load the bench"]}>
+      <Bare lines={["Couldn’t load the bench"]} drawing={<BrokenWheel />}>
         {denied && signIn ? (
           <a className={MAIN} href={signIn}>
             Sign in

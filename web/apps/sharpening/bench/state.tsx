@@ -14,6 +14,7 @@ export function Bare({
   lines = [],
   lede,
   skate,
+  drawing,
   strip,
   children,
 }: {
@@ -21,6 +22,8 @@ export function Bare({
   lede?: string;
   /** Grey where it is switched off or closed, faint while it loads. */
   skate?: "off" | "ghost";
+  /** Stands where the skate does. */
+  drawing?: ReactNode;
   /** What must be told, under the words. */
   strip?: ReactNode;
   children?: ReactNode;
@@ -35,7 +38,7 @@ export function Bare({
         )}
       </div>
       {strip}
-      <Skate off={!!skate} />
+      {drawing ?? <Skate off={!!skate} />}
       {children && <div className="grind-bench__ways">{children}</div>}
     </div>
   );

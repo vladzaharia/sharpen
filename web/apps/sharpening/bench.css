@@ -393,6 +393,27 @@
     gap: 12px;
     margin-block-start: auto;
   }
+  .grind-bench__wheel-stone {
+    fill: var(--black);
+    stroke: var(--snow);
+    stroke-linejoin: round;
+    stroke-width: 5;
+  }
+  .grind-bench__wheel-grain,
+  .grind-bench__wheel-floor {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-linecap: round;
+    stroke-width: 6;
+  }
+  .grind-bench__wheel-flange {
+    fill: var(--accent);
+    stroke: var(--black);
+    stroke-width: 5;
+  }
+  .grind-bench__wheel-nut {
+    fill: var(--black);
+  }
   .grind-bench__skate-liner {
     fill: var(--line-strong);
   }
