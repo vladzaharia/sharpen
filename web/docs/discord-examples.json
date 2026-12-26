@@ -252,22 +252,19 @@
     ]
   },
   "channelChange": {
-    "accent": 14388796,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "@Dolo @Hollander",
-      "## Game rink differs · vs Northshore",
-      "{{e:game}} Game has Iceplex, Rink 2",
-      "{{e:league}} League says Iceplex, Rink 1"
+      "### The league has another rink. Which one?",
+      "{{e:game}} Thu Dec 17 vs Northshore"
     ],
     "rows": [
       [
         {
-          "label": "Use league",
+          "label": "Use Iceplex, Rink 1",
           "style": 1
         },
         {
-          "label": "Keep ours",
+          "label": "Keep Iceplex, Rink 2",
           "style": 2
         }
       ]
