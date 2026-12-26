@@ -991,10 +991,10 @@ describe("what is new", () => {
     const names = (plus: boolean, ranks: Parameters<typeof newsFor>[2]) =>
       newsFor("rally", plus, ranks).map(({ name }) => name);
     expect(names(true, ["captain"])).toEqual([
-      "Name an alternate",
+      "Name an Alternate",
       "Send a clip",
     ]);
-    expect(names(false, ["captain"])).toEqual(["Name an alternate"]);
+    expect(names(false, ["captain"])).toEqual(["Name an Alternate"]);
     expect(names(true, ["alternate"])).toEqual(["Send a clip"]);
     expect(names(true, ["member"])).toEqual([]);
   });
