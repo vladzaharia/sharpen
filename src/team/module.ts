@@ -84,7 +84,14 @@ import {
 import { sweepWants, wantsPrefix, wantsReady, wantsWake } from "./wants";
 import "./merge-owners";
 import { matchTick } from "./players-discord";
-import { gameCard, gameWeek, nextPlanning, planGamePosts } from "./posts";
+import {
+  gameCard,
+  gameWeek,
+  goneReady,
+  goneSent,
+  nextPlanning,
+  planGamePosts,
+} from "./posts";
 import { teamProfileSection } from "./profile";
 import { rinkWake, syncRinks } from "./rink/link";
 import { markTimeChanged } from "./roster";
@@ -313,6 +320,7 @@ export const teamModule: Module = {
       core,
       noticeId,
     ) ??
+    (noticeId.includes(":gone:") ? goneReady(core, noticeId) : undefined) ??
     (isDisciplineNotice(noticeId)
       ? disciplineNoticeReady(core, noticeId)
       : noticeReady(core, noticeId)),
@@ -320,8 +328,9 @@ export const teamModule: Module = {
     movedManyDone(core, noticeId);
     answeredForDone(core, noticeId);
   },
-  noticeSent: (core, noticeId, userId, sent) =>
-    noticeId.startsWith(handoverPrefix)
+  noticeSent: (core, noticeId, userId, sent) => {
+    if (sent && noticeId.includes(":gone:")) goneSent(core, noticeId);
+    return noticeId.startsWith(handoverPrefix)
       ? handoverSent(core, noticeId, sent)
       : noticeId.startsWith(captainDayPrefix)
         ? captainDaySent(core, noticeId, sent)
@@ -333,7 +342,8 @@ export const teamModule: Module = {
               ? subAskSent(core, noticeId, userId, sent)
               : noticeId.startsWith(captainPrefix)
                 ? captainSent(core, noticeId, sent)
-                : recordGameDayDm(core, noticeId, userId, sent),
+                : recordGameDayDm(core, noticeId, userId, sent);
+  },
   noticeEdit: (core, noticeId) =>
     finalEdit(core, noticeId) ??
     askEdit(core, noticeId) ??

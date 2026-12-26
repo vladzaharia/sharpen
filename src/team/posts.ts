@@ -580,10 +580,14 @@ export const gameCard: PostKind = {
       .join(", ");
     const seats = currentCa(core, game.team_id);
     const now = Math.floor(at / 1000);
+    // A stand-in's and the Captain's own are both queued: goneReady decides as it is sent.
     for (const discord_id of new Set(
       seats
         .filter((one) => one.rank === "captain")
-        .map((one) => standIn(sql, game.team_id, one, seats, now).discordId),
+        .flatMap((one) => [
+          one.discordId,
+          standIn(sql, game.team_id, one, seats, now).discordId,
+        ]),
     ))
       enqueueNotice(core.storage, {
         id: `game:${game.id}:gone:${post.generation}:${discord_id}`,
@@ -600,6 +604,65 @@ export const gameCard: PostKind = {
       });
   },
 };
+
+/** `game:<gameId>:gone:<generation>:<discordId>`, taken apart. */
+function goneCopy(core: Core, noticeId: string) {
+  const parts = noticeId.split(":");
+  const userId = parts.pop() as string;
+  const stem = parts.join(":");
+  const gameId = stem.slice("game:".length, stem.lastIndexOf(":gone:"));
+  const team = core.storage.sql
+    .exec<{ team_id: string }>("SELECT team_id FROM games WHERE id = ?", gameId)
+    .toArray()[0];
+  const seats = team ? currentCa(core, team.team_id) : [];
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    stem,
+    seats,
+    me: seats.find((seat) => seat.discordId === userId),
+    to: (seat: (typeof seats)[number]) =>
+      standIn(core.storage.sql, team?.team_id as string, seat, seats, now),
+  };
+}
+
+/** The Captain's copy waits while the stand-in's is queued, and goes if that one never does. */
+export function goneReady(
+  core: Core,
+  noticeId: string,
+): "send" | "drop" | "wait" {
+  const { sql } = core.storage;
+  const { stem, me, to } = goneCopy(core, noticeId);
+  if (
+    !me ||
+    !sql.exec("SELECT 1 FROM notices WHERE id = ?", noticeId).toArray()[0]
+  )
+    return "drop";
+  const theirs = sql
+    .exec<{ at: number }>(
+      "SELECT next_attempt AS at FROM notices WHERE id = ? AND id != ?",
+      `${stem}:${to(me).discordId}`,
+      noticeId,
+    )
+    .toArray()[0];
+  if (!theirs) return "send";
+  sql.exec(
+    "UPDATE notices SET next_attempt = ? WHERE id = ?",
+    Math.max(theirs.at, Date.now()) + 60_000,
+    noticeId,
+  );
+  return "wait";
+}
+
+/** The stand-in's copy went out: those kept for it are not needed. */
+export function goneSent(core: Core, noticeId: string) {
+  const { stem, seats, me, to } = goneCopy(core, noticeId);
+  for (const seat of seats)
+    if (seat !== me && to(seat) === me)
+      core.storage.sql.exec(
+        "DELETE FROM notices WHERE id = ?",
+        `${stem}:${seat.discordId}`,
+      );
+}
 
 export const gameWeek = weekLine(
   (core, post) => gameOf(core, post),
