@@ -176,6 +176,15 @@ export async function checkPlans(page) {
 }
 
 /** The pictures of each app, side by side and as large as the window. */
+/** Another picture of an enlarged app: by its tab, or by the picture itself
+ * where the pictures stand side by side. */
+export async function pickLarge(dialog, at) {
+  const tab = dialog.locator(".slab button").nth(at);
+  if (await tab.isVisible()) return tab.click();
+  await dialog.getByRole("img").nth(at).click();
+  await dialog.getByRole("button", { name: "Zoom" }).click();
+}
+
 export async function checkGallery(page) {
   for (const name of ["Stride", "Rally", "Grind", "Front Office"]) {
     const section = page.getByRole("region", { name, exact: true });
@@ -197,12 +206,25 @@ export async function checkGallery(page) {
     await enlarge.click();
     const dialog = page.getByRole("dialog", { name, exact: true });
     await dialog.waitFor();
-    const large = dialog.getByRole("img");
-    const last = await tabs.last().textContent();
-    const choice = dialog.getByRole("button", { name: last, exact: true });
-    assert.equal(await choice.getAttribute("aria-pressed"), "true");
+    const large = dialog.locator("img[data-on]");
     const first = await large.getAttribute("src");
-    await dialog.locator(".slab button").first().click();
+    assert.equal(
+      first,
+      await section
+        .locator('.h-shot[data-at="0"] img')
+        .evaluate((image) => new URL(image.currentSrc).pathname),
+    );
+    // The pictures fill the room they have, up and down or side to side.
+    const filled = await dialog.locator(".h-view__room").evaluate((room) => {
+      const shown = [...room.children].filter((image) => image.offsetWidth);
+      const wide = shown.reduce((sum, image) => sum + image.offsetWidth, 0);
+      return Math.max(
+        shown[0].offsetHeight / room.clientHeight,
+        wide / room.clientWidth,
+      );
+    });
+    assert.ok(filled > 0.85, `${name} fills ${filled} of the window`);
+    await pickLarge(dialog, 0);
     assert.notEqual(await large.getAttribute("src"), first);
     await large.evaluate((image) => image.decode());
     assert.equal(await tabs.first().getAttribute("aria-pressed"), "true");

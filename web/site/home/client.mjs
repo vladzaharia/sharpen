@@ -459,6 +459,10 @@ for (const box of $$("[data-shots]")) {
           src:
             small && phone.matches ? small.srcset : image.getAttribute("src"),
           alt: image.alt,
+          width: (small && phone.matches ? small : image).getAttribute("width"),
+          height: (small && phone.matches ? small : image).getAttribute(
+            "height",
+          ),
         };
       }),
       on,

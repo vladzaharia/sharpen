@@ -2005,19 +2005,25 @@ html:has(.site) {
   display: none;
 }
 @container h-bar (max-width: 83.99rem) {
-  .h-bar__in:has(.chapters) :is(.h-bar__place, .h-bar__more) {
-    display: none;
-  }
   .h-bar__in:has(.chapters) .h-bar__more {
     display: grid;
   }
-  .h-bar__in:has(.chapters) ~ .h-menu .h-menu__place {
-    display: flex;
-  }
 }
-@container h-bar (min-width: 48rem) {
+@container h-bar (min-width: 68rem) {
   .h-bar__in:has(.chapters) ~ .h-menu [href^="#"]:not([data-setup]) {
     display: none;
+  }
+  /* The names below it have no sign, and all of them start on one edge. */
+  .h-menu [data-setup] s-icon {
+    display: none;
+  }
+}
+@container h-bar (min-width: 68rem) and (max-width: 83.99rem) {
+  .h-bar__in:has(.chapters) .h-bar__place {
+    display: none;
+  }
+  .h-bar__in:has(.chapters) ~ .h-menu .h-menu__place {
+    display: flex;
   }
 }
 @container h-bar (max-width: 47.99rem) {
@@ -2032,6 +2038,12 @@ html:has(.site) {
   }
   .h-menu .h-menu__place {
     display: flex;
+  }
+  /* They start where the names with a sign start. */
+  .h-bar__in:has(.chapters) ~ .h-menu .h-menu__place::before {
+    flex: none;
+    width: 28px;
+    content: "";
   }
   .h-menu hr {
     display: block;
@@ -2232,17 +2244,18 @@ html:has(.site) {
   outline-offset: -3px;
 }
 .h-view__room img {
-  width: auto;
+  --tall: calc(100dvh - 136px - var(--safe-top) - var(--safe-bottom));
+  width: min(100%, var(--tall) * var(--ratio));
   height: auto;
-  max-width: 100%;
-  max-height: calc(100dvh - 88px);
   cursor: zoom-in;
   border-radius: 6px;
 }
+.h-view__room img:not([data-on]) {
+  display: none;
+}
 .h-view[data-zoomed] .h-view__room img {
-  max-width: none;
-  max-height: none;
   width: max(180%, 780px);
+  max-width: none;
   cursor: zoom-out;
 }
 .h-view__tabs {
@@ -2251,12 +2264,30 @@ html:has(.site) {
 .h-view:has(.h-view__tabs)[open] {
   grid-template-rows: auto auto minmax(0, 1fr);
 }
-.h-view:has(.h-view__tabs) .h-view__room img {
-  max-height: calc(100dvh - 150px);
-}
 .h-view__tabs .slab {
   max-width: 520px;
   margin-inline: auto;
+}
+@media (min-width: 900px) and (min-aspect-ratio: 5 / 4) {
+  .h-view[data-tall] .h-view__tabs {
+    display: none;
+  }
+  .h-view[data-tall][open] {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .h-view[data-tall]:not([data-zoomed]) .h-view__room {
+    grid-auto-flow: column;
+    justify-content: center;
+    gap: clamp(16px, 2.4vw, 40px);
+  }
+  .h-view[data-tall]:not([data-zoomed]) .h-view__room img {
+    --tall: calc(100dvh - 76px);
+    display: block;
+    width: min(30vw, var(--tall) * var(--ratio));
+  }
+  .h-view[data-tall][data-zoomed] .h-view__room img {
+    width: max(60%, 780px);
+  }
 }
 .goes {
   display: inline-flex;
@@ -2505,29 +2536,16 @@ html:has(.site) {
 .chapters[data-none] .chapters__thumb {
   opacity: 0;
 }
+/* The names of the apps go into the menu before the bar takes our own name away. */
 @container h-bar (max-width: 67.99rem) {
-  .h-bar .h-logo:has(+ .chapters) {
-    font-size: 0;
-    gap: 0;
-    margin-inline-end: 6px;
-  }
-  .chapters a {
-    padding-inline: 8px;
-    font-size: 0.9375rem;
-    font-stretch: 78%;
-  }
-  .h-bar .btn {
-    padding-inline: 12px;
-  }
-}
-@container h-bar (max-width: 47.99rem) {
   .chapters {
     display: none;
   }
   .h-bar .h-logo:has(+ .chapters) {
-    font-size: var(--name);
-    gap: calc(var(--name) * 0.375);
     margin-inline-end: auto;
+  }
+  .h-bar .btn {
+    padding-inline: 12px;
   }
 }
 .hero {
