@@ -316,7 +316,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sharpen:close": "cancel",
   "sharpen:finish-cancel": "cancel",
   "sharpen:confirm-close": "cancel",
-  "hollows:withdraw": "cancel",
+  "hollows:withdraw": "undo",
   "sharpen:confirm-hollow": "reserved",
   "sharpen:revise-hollow": "back",
   "sharpen:change": "hollow_change",

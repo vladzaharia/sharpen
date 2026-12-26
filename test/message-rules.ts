@@ -165,6 +165,10 @@ const DRAWN_LINKS = byWords(LINK);
 for (const words of ["Watch both", "Watch them"])
   DRAWN_LINKS.set(words, DRAWN_LINKS.get("Watch it"));
 const DRAWN_PRESSES = byWords(PRESS);
+// A federation's own page wears the press's emoji, though the button is a link.
+for (const { kind, name } of BOOKS)
+  if (kind === "national")
+    DRAWN_LINKS.set(`${name} page`, PRESS.source || undefined);
 const drawnAs = (
   table: ReturnType<typeof byWords>,
   label: string,
