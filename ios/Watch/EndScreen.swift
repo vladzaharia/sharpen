@@ -51,9 +51,11 @@ struct Logged: Equatable {
 
     var face: WristFace { WristFace(step: "logged.\(id)", paint: .snow, lede: "Logged", word: count) }
 
+    func belongs(to session: WristSession) -> Bool { session.epoch == epoch }
+
     /// The phone has said that it holds this one.
     func arrived(_ session: WristSession) -> Bool {
-        session.epoch == epoch && !session.pending.contains { $0.id == id }
+        belongs(to: session) && !session.pending.contains { $0.id == id }
     }
 }
 

@@ -16,7 +16,7 @@ struct TrainingApp: App {
 struct TrainingScreen: View {
     @ObservedObject var coach: Coach
     @State private var asking = false
-    @State private var logged: Logged?
+    @State private var ended: Logged?
 
     private enum Page: Equatable {
         case none, waiting(Int), problem, plan(String), run(String), ask, logged(String)
@@ -30,6 +30,8 @@ struct TrainingScreen: View {
     }
 
     private var plan: WristPlan? { coach.state.canStart ? coach.state.plan : nil }
+    /// Gone with everything else when the phone changes to another person.
+    private var logged: Logged? { ended.flatMap { $0.belongs(to: coach.state) ? $0 : nil } }
     private var page: Page {
         if coach.problem != nil { return .problem }
         if let run = coach.state.run {
@@ -61,7 +63,7 @@ struct TrainingScreen: View {
         .onChange(of: coach.state.run) { old, new in
             guard new?.plan.id != old?.plan.id else { return }
             asking = false
-            logged = new == nil ? Logged(old, in: coach.state) : nil
+            ended = new == nil ? Logged(old, in: coach.state) : nil
         }
     }
 
@@ -104,7 +106,7 @@ struct TrainingScreen: View {
                 RunScreen(run: run, coach: coach) { asking = true }
             }
         } else if let logged {
-            LoggedScreen(logged: logged, coach: coach) { self.logged = nil }
+            LoggedScreen(logged: logged, coach: coach) { ended = nil }
         } else if let plan {
             PlanScreen(plan: plan, coach: coach).id(plan.id)
         } else if !coach.state.pending.isEmpty {
