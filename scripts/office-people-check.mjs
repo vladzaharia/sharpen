@@ -198,9 +198,11 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     await named("Jane Doe").click();
     await heading("Jane Doe").waitFor();
     const none = page.getByRole("radio", { name: "None", exact: true });
-    await none.check({ force: true });
+    await none.click({ force: true });
     await wrote("rank-clear", { teamId: "blue", personId: "pa" });
-    assert.ok(await none.isChecked());
+    await page
+      .getByRole("radio", { name: "None", exact: true, checked: true })
+      .waitFor();
     await page.keyboard.press("Escape");
     await heading("Jane Doe").waitFor({ state: "detached" });
     // And the menu clears it too.
@@ -677,10 +679,22 @@ async function checkPeopleDecisions(browser, origin, output) {
       page
         .getByRole("checkbox", { name: `Select ${name}`, exact: true })
         .first();
+    // A narrow bar is one line: what is pressed less is behind the dots.
+    const bulk = page.locator(".ui-data-table__bulk");
+    const onSelected = async (name) => {
+      const rest = button(bulk, "More actions");
+      await button(bulk, "Hide").waitFor();
+      if (!(await rest.isVisible())) return button(bulk, name).click();
+      await rest.click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
     await selected("Mika Rowan").check();
     // Nothing here can be taken as it is. The press says why.
-    await button(page, "Accept").click();
-    await page.getByText("These matches conflict").first().waitFor();
+    await button(page, "Accept").click({ force: true });
+    await page
+      .getByRole("region", { name: "Notifications" })
+      .getByText("These matches conflict")
+      .waitFor();
     assert.equal(await page.getByRole("dialog").count(), 0);
     await selected("Cara Lind").check();
     await screenshot("decide-selected");
@@ -693,7 +707,7 @@ async function checkPeopleDecisions(browser, origin, output) {
       { personId: "pc", expectedSuggestions: [get("pc").suggestions[0].ref] },
     ]);
     await selected("Cara Lind").check();
-    await button(page, "Different people").click();
+    await onSelected("Different people");
     const dismissed = await submit(dialog("Dismiss 1 match?"), "Dismiss 1");
     assert.equal(dismissed.action, "player-dismiss");
     assert.deepEqual(dismissed.items, accepted.items);
@@ -772,7 +786,7 @@ async function checkPeopleDecisions(browser, origin, output) {
       get("pa").links[0].ref,
     );
     await selected("Jane Doe").check();
-    await button(page, "Same person").click();
+    await onSelected("Same person");
     const join = pane(/^Join .+ with$/);
     const records = join.getByRole("list", { name: "Players" }).locator("li");
     const cara = records.filter({ hasText: "Cara Lind" });
