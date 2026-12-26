@@ -1,0 +1,28 @@
+@layer screens {
+  .hone-wrong-number__row .list-row__open:disabled {
+    opacity: 0.5;
+  }
+  .hone-wrong-number__form {
+    display: grid;
+    gap: var(--space-md);
+  }
+  .hone-wrong-number__all,
+  .hone-wrong-number__time {
+    min-height: var(--control-height);
+    padding-inline: var(--space-md);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+  .hone-wrong-number__all {
+    justify-self: start;
+    margin-block: var(--space-sm);
+  }
+  .hone-wrong-number__time {
+    font-variant-numeric: tabular-nums;
+  }
+}

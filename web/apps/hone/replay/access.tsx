@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo } from "react";
 import { nativeClient } from "../../../../src/core/native-client";
 import type { HoneData } from "../../../../src/team/coaching/view";
-import { embedded, endpoint, request } from "../../../client";
+import { embedded, endpoint, post, request } from "../../../client";
 import { StillsContext, useStillBook } from "../film";
 import {
   AngleContext,
@@ -19,6 +19,7 @@ export function ReplayAccess({
   staff,
   data,
   clip,
+  csrf,
   children,
 }: {
   guild: string;
@@ -26,6 +27,7 @@ export function ReplayAccess({
   staff: boolean;
   data?: HoneData;
   clip?: LoadNet;
+  csrf?: string;
   children: ReactNode;
 }) {
   const load = useMemo<ReadReplay>(() => {
@@ -51,6 +53,21 @@ export function ReplayAccess({
         { signal },
         guild,
       );
+    if (staff && csrf) {
+      const address = (id: string) =>
+        endpoint("/api/gameday/hone/number", guild, { team, id });
+      read.numbers = {
+        list: async (id, signal) =>
+          (await request(address(id), { signal }, guild)).json(),
+        change: (id, change) =>
+          post(
+            `${address(id).pathname}${address(id).search}`,
+            guild,
+            csrf,
+            change,
+          ),
+      };
+    }
     // Web browsers send the existing same-origin session on each range. In
     // embedded clients use the authenticated request path for media too.
     if (
@@ -62,7 +79,7 @@ export function ReplayAccess({
       read.movieUrl = (id, part) => url(id, { part });
     }
     return read;
-  }, [guild, team, staff]);
+  }, [guild, team, staff, csrf]);
   const angles = useMemo(
     () =>
       data?.plus && data.hone && data.team === team && clip

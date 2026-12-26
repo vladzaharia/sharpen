@@ -77,6 +77,13 @@ import { Ways } from "./ways";
 import { putBack, usePictures } from "./world/pictures";
 import spaceStyles from "./world/space.css?url";
 import worldStyles from "./world/world.css?url";
+import {
+  ChangedNumbersButton,
+  useWrongNumber,
+  WrongNumberRow,
+  WrongNumberSides,
+} from "./wrong-number";
+import wrongNumberStyles from "./wrong-number.css?url";
 
 /** What stands over the film: which game it is, and the way to the others. */
 export type Heading = {
@@ -102,6 +109,7 @@ const sheets = [
   standStyles,
   roomStyles,
   figuresStyles,
+  wrongNumberStyles,
   glassStyles,
   keysStyles,
   gameLineStyles,
@@ -419,6 +427,7 @@ export function Room({
     if (jump.moment || jump.play || jump.highlight) setWay("question");
   };
   const figures = useFilmNumbers(desk, way, studying);
+  const numbers = useWrongNumber(desk);
   const charts = own && !!index.lens;
   const study = nearestStudy(log.entries, now);
   function go(next: Way) {
@@ -677,24 +686,26 @@ export function Room({
       {way === "film" && (
         <ClipsList desk={desk} pick={pick} narrowed={figures.narrowed} />
       )}
-      {way === "film" && (report || figures.shown) && (
-        <section aria-label="Figures">
-          {report && desk.report && (
-            <Overview
-              report={desk.report}
-              grounded={desk.grounded}
-              comparing={undefined}
-              scope={desk.scope}
-              shift={desk.shift}
-              goals={session?.goals}
+      {way === "film" &&
+        (report || figures.shown || !!numbers.changes.length) && (
+          <section aria-label="Figures">
+            {report && desk.report && (
+              <Overview
+                report={desk.report}
+                grounded={desk.grounded}
+                comparing={undefined}
+                scope={desk.scope}
+                shift={desk.shift}
+                goals={session?.goals}
+              />
+            )}
+            <FilmNumbers
+              figures={figures}
+              report={report ? desk.report : undefined}
             />
-          )}
-          <FilmNumbers
-            figures={figures}
-            report={report ? desk.report : undefined}
-          />
-        </section>
-      )}
+            <ChangedNumbersButton numbers={numbers} />
+          </section>
+        )}
       {way === "question" && stop && (
         <Question
           desk={desk}
@@ -791,6 +802,7 @@ export function Room({
         </section>
       )}
       <AllFiguresSide figures={figures} />
+      <WrongNumberSides numbers={numbers} />
       {way === "events" && (
         <section aria-label="Events">
           <EventsPanel desk={{ ...desk, pick }} />
@@ -821,6 +833,7 @@ export function Room({
           )}
         </div>
       )}
+      <WrongNumberRow desk={desk} numbers={numbers} />
     </div>
   );
   return (

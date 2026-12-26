@@ -43,6 +43,7 @@ export function useSightings(
   load: ReadReplay,
   index: ReplayIndex,
   unavailable: () => void,
+  revision = 0,
 ) {
   const [data, set] = useState<{
     id: string;
@@ -50,19 +51,21 @@ export function useSightings(
     index: ReplayIndex;
     list: Catalog;
     only: number | undefined;
+    revision: number;
   }>();
   const current =
     data?.id === id && data.load === load && data.index === index
       ? data
       : undefined;
   const list = current?.list;
+  const fresh = current?.revision === revision;
   const reject = useEffectEvent(unavailable);
   const [again, setAgain] = useState(0);
   const [retry, setRetry] = useState<() => void>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `again` asks again
   useEffect(() => {
     setRetry(undefined);
-    if (!enabled || list) return;
+    if (!enabled || fresh) return;
     const controller = new AbortController();
     const { signal } = controller;
     let tries = 0;
@@ -81,6 +84,7 @@ export function useSightings(
             id,
             load,
             index,
+            revision,
             list: validSightings(rows, index) ? byNumber(rows) : none,
             only: only === null ? undefined : Number(only),
           });
@@ -93,7 +97,7 @@ export function useSightings(
     }
     void request();
     return () => controller.abort();
-  }, [enabled, id, load, index, list, again]);
+  }, [enabled, id, load, index, fresh, again, revision]);
   return {
     catalog: enabled ? (list ?? none) : none,
     loading: enabled && !list,
