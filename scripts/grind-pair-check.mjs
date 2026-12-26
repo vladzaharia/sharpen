@@ -386,6 +386,22 @@ const camera = () => {
   });
 };
 
+/** One pair sharpened before today, for the history. */
+function earlier(t) {
+  t.state.history[t.people.sam.id] = [
+    {
+      id: "before",
+      session_id: "earlier",
+      description: "Saturday skate",
+      created_at: Date.now(),
+      hollow_id: FIVE,
+      passes_per_blade: 9,
+      pairs: 1,
+      cycles: 18,
+    },
+  ];
+}
+
 const checks = {
   async "a label's address asks what it is for"(t) {
     await t.go(`/s/${codes.sam}`);
@@ -798,18 +814,7 @@ const checks = {
     assert.equal(t.state.sent[0].cyclesPerBlade, 13);
   },
   async "a pair's history is held over a reload and closes by itself"(t) {
-    t.state.history[t.people.sam.id] = [
-      {
-        id: "before",
-        session_id: "earlier",
-        description: "Saturday skate",
-        created_at: Date.now(),
-        hollow_id: FIVE,
-        passes_per_blade: 9,
-        pairs: 1,
-        cycles: 18,
-      },
-    ];
+    earlier(t);
     const pair = await t.over("sam");
     const history = t.task("Sam Chen’s hollows");
     await t.click("History", pair);
@@ -828,6 +833,27 @@ const checks = {
     await t.page.reload();
     await t.passes(pair).waitFor();
     assert.equal(await history.count(), 0);
+  },
+  async "a pair opens in a browser that refuses to store anything"(t) {
+    earlier(t);
+    await t.page.addInitScript(() => {
+      for (const name of ["getItem", "setItem", "removeItem"]) {
+        const real = Storage.prototype[name];
+        Storage.prototype[name] = function (...given) {
+          if (this === sessionStorage)
+            throw new DOMException("Refused.", "SecurityError");
+          return real.apply(this, given);
+        };
+      }
+    });
+    await t.page.reload();
+    const pair = await t.over("sam");
+    await t.click("History", pair);
+    const history = t.task("Sam Chen’s hollows");
+    await history.waitFor();
+    await t.page.keyboard.press("Escape");
+    await history.waitFor({ state: "detached" });
+    await t.passes(pair).waitFor();
   },
   async "a failed read holds the record and keeps what is set"(t) {
     const pair = await t.over("sam");

@@ -34,6 +34,7 @@ import { inches, sharpenedAt } from "./bench/art";
 import { useNeedsSignal } from "./bench/context";
 import { Jot } from "./bench/jot";
 import { Way } from "./bench/sessions";
+import { keepHistory, keptHistory } from "./history-keep";
 import { dayOf, Holes, recent } from "./holes";
 import type { Attempt, PairSet } from "./jobs";
 import { HollowTiles, MainButton, NoteField, PassStep } from "./pair-parts";
@@ -63,10 +64,6 @@ export type Ways = {
 
 export const saidOf = (outcome: "sharpened" | "skipped") =>
   outcome === "skipped" ? "not sharpened" : "sharpened";
-
-/** Whose history is open, for a reload to bring it back. The pair's own layer
- * would be closed by an address for the history. */
-const HISTORY = "grind-history";
 
 /** A pair to be sharpened: its hollow, its passes, and what else can be done with it. */
 export function PairPage({
@@ -138,11 +135,11 @@ export function PairPage({
   const [layer, setLayer] = useState<"history" | "skip" | "remove">();
   // Opened once the pair is a layer of its own, so Back closes the history first.
   useEffect(() => {
-    if (sessionStorage.getItem(HISTORY) === player) setLayer("history");
+    if (keptHistory() === player) setLayer("history");
   }, [player]);
   useEffect(() => {
     if (layer !== "history") return;
-    sessionStorage.setItem(HISTORY, player);
+    keepHistory(player);
     // Ahead of the pair and the history, which would both take the key.
     const close = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -158,7 +155,7 @@ export function PairPage({
     window.addEventListener("keydown", close, true);
     return () => {
       window.removeEventListener("keydown", close, true);
-      sessionStorage.removeItem(HISTORY);
+      keepHistory();
     };
   }, [layer, player]);
   const [removing, setRemoving] = useState(false);
