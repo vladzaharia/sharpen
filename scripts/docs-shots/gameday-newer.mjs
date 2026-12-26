@@ -105,27 +105,19 @@ export async function run(kinds) {
       await shot("add-game");
     },
   );
-  // Sync now stands with the team's games, beside Next on a day with no game.
+  // Sync now ends the sheet "Add to calendar", on every day.
   await scene(
     phone,
     ["sync-now"],
-    (s, g) => {
+    (s) => {
       s.leagueLinked = true;
-      s.games = [
-        {
-          ...g,
-          date: "2026-12-19",
-          startsAt: g.startsAt + 2 * 86400,
-          endsAt: g.endsAt + 2 * 86400,
-        },
-      ];
     },
     async ({ page, go, shot }) => {
-      await go();
-      await button(page, "Details").click();
-      await button(page, "More games actions").click();
-      await page.getByRole("menuitem", { name: "Sync now" }).waitFor();
-      await shot("sync-now");
+      await go("/team/calendar");
+      await button(page, "Add").click();
+      const sync = button(dialog(page, "Add to calendar"), "Sync now");
+      await sync.scrollIntoViewIfNeeded();
+      await shot("sync-now", sheet);
     },
   );
   await scene(

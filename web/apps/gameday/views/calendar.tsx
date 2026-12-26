@@ -194,6 +194,7 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
             <AddSheet
               guild={guild}
               teamId={team.id}
+              linked={!!data?.leagueLinked}
               zone={zone}
               today={calendarDay(now, zone)}
               day={range.day}
