@@ -167,6 +167,20 @@ export function queueAskEdits(sql: Sql, askId: string, personId?: string) {
   }
 }
 
+/**
+ * Whether the person's own yes is still taken from where they stand, while the ask goes on: asked, their turn ran
+ * out, or somebody else said no for them.
+ */
+export const takesYes = (person: {
+  state: string;
+  asked_at: number | null;
+  answered_by: string | null;
+}) =>
+  person.asked_at !== null &&
+  (person.state === "asked" ||
+    person.state === "expired" ||
+    (person.state === "declined" && person.answered_by !== null));
+
 /** Unsent DMs of an ask; a sent one has left the outbox. One withdrawn unsent does not count against the day. */
 const dropNotices = (sql: Pick<SqlStorage, "exec">, prefix: string) => {
   sql.exec(
@@ -1085,11 +1099,7 @@ export function replyAsk(
   // A decline stands: only someone asked, or whose turn ran out, may answer, or a sub whose no was said for them.
   const anew = corrects && reply === "accept";
   if (person.state === "declined" && !anew) return { state: "passed" };
-  if (
-    person.asked_at === null ||
-    !["asked", "expired", "declined"].includes(person.state)
-  )
-    throw new InputError("This request is out of date.");
+  if (!takesYes(person)) throw new InputError("This request is out of date.");
   if (ask.state === "asking") advanceAsk(sql, ask, now, quiet);
   if (askRow(sql, askId)?.state !== "asking") return { state: "closed" };
   if (

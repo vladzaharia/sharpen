@@ -94,15 +94,26 @@ export class AskLedger extends DurableObject {
 
   /** The server wrote the yes, or the game moved: the claim stays, at these hours. No verdict either way. */
   async confirm(id: string, from: number, to: number) {
-    if (to > from && to - from <= LONGEST)
-      this.sql().exec(
+    const sql = this.sql();
+    let said: "held" | "clash" | "none" = "held";
+    if (to > from && to - from <= LONGEST) {
+      const found = sql.exec(
         "UPDATE claims SET confirmed = 1, starts_at = ?, ends_at = ? WHERE id = ?",
         from,
         to,
         id,
+      ).rowsWritten;
+      const other = sql.exec(
+        "SELECT 1 FROM claims WHERE id <> ? AND starts_at < ? AND ends_at > ? LIMIT 1",
+        id,
+        to,
+        from,
       );
+      if (!found) said = "none";
+      else if (other.toArray().length) said = "clash";
+    }
     await this.settle();
-    return true;
+    return said;
   }
 
   async release(id: string) {

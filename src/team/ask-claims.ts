@@ -5,6 +5,7 @@
  */
 import type { Env } from "../env";
 import { tableExists } from "./games";
+import { takesYes } from "./sub-asks";
 
 type Ledgers = Pick<Env, "ASK_LEDGERS"> | undefined;
 type Storage = Pick<DurableObjectStorage, "sql" | "kv">;
@@ -54,17 +55,29 @@ export async function claimYes(
   const { sql } = storage;
   if (!env || !tableExists(sql, "sub_ask_claims")) return false;
   const game = sql
-    .exec<{ starts_at: number; ends_at: number }>(
-      `SELECT g.starts_at, g.ends_at FROM sub_asks a JOIN games g ON g.id = a.game_id
+    .exec<{
+      starts_at: number;
+      ends_at: number;
+      ask: string;
+      state: string;
+      asked_at: number | null;
+      answered_by: string | null;
+    }>(
+      `SELECT g.starts_at, g.ends_at, a.state AS ask, p.state, p.asked_at, p.answered_by FROM sub_asks a JOIN games g ON g.id = a.game_id
        JOIN sub_ask_people p ON p.ask_id = a.id JOIN profiles r ON r.person_id = p.person_id
-       WHERE a.id = ? AND r.discord_id = ? AND p.state IN ('asked', 'accepted')
+       WHERE a.id = ? AND r.discord_id = ?
          AND g.status = 'scheduled' AND g.starts_at > ?`,
       askId,
       discordId,
       now,
     )
     .toArray()[0];
-  if (!game) return false;
+  // A yes the server would take: theirs already, or one it can still write.
+  if (
+    !game ||
+    !(game.state === "accepted" || (game.ask === "asking" && takesYes(game)))
+  )
+    return false;
   const held = sql
     .exec<{ id: string; state: string; press: string }>(
       "SELECT id, state, press FROM sub_ask_claims WHERE ask_id = ? AND discord_id = ?",
@@ -113,6 +126,7 @@ export function pressOver(storage: Storage, askId: string, discordId: string) {
 
 type Claim = {
   id: string;
+  ask_id: string;
   discord_id: string;
   starts_at: number;
   ends_at: number;
@@ -128,7 +142,7 @@ function owed(sql: SqlStorage, now: number) {
   if (!tableExists(sql, "sub_ask_claims")) return { claims: [], counts: [] };
   const claims = sql
     .exec<Claim>(
-      `SELECT c.id, c.discord_id, c.starts_at, c.ends_at, c.state, c.at, g.starts_at AS game_starts, g.ends_at AS game_ends,
+      `SELECT c.id, c.ask_id, c.discord_id, c.starts_at, c.ends_at, c.state, c.at, g.starts_at AS game_starts, g.ends_at AS game_ends,
          EXISTS (SELECT 1 FROM sub_ask_people p JOIN profiles r ON r.person_id = p.person_id
            JOIN availability v ON v.game_id = a.game_id AND v.person_id = p.person_id
            WHERE p.ask_id = c.ask_id AND r.discord_id = c.discord_id AND p.state = 'accepted' AND v.status = 'in') AS stands
@@ -170,7 +184,7 @@ export function claimsWake(storage: Storage, env: Ledgers, now: number) {
 
 /**
  * Confirms the yeses that were written, moves those whose game moved (without a verdict) and releases those taken
- * back, cancelled or never written.
+ * back, cancelled or never written. Answers with the moved games that now clash, for their subs alone.
  */
 export async function settleClaims(
   storage: Storage,
@@ -178,15 +192,23 @@ export async function settleClaims(
   now = Date.now(),
 ) {
   const { sql, kv } = storage;
-  if (!env || (kv.get<number>("ask-claims-retry") ?? 0) > now) return;
+  const clashes: { askId: string; discordId: string }[] = [];
+  if (!env || (kv.get<number>("ask-claims-retry") ?? 0) > now) return clashes;
   const { claims, counts } = owed(sql, Math.floor(now / 1000));
   const answers = await Promise.all([
     ...claims.map(async (claim) => {
       const { id, act, game_starts: from, game_ends: to } = claim;
       if (act === "confirm" && from !== null && to !== null) {
-        const said = await within(() =>
-          ledger(env, claim.discord_id).confirm(id, from, to),
-        );
+        const theirs = ledger(env, claim.discord_id);
+        let said = await within(() => theirs.confirm(id, from, to));
+        // The claim fell before it was confirmed: taken again. A moved game's is left, so an emptied ledger stays so.
+        if (said === "none" && claim.state === "written")
+          said = await within(async () => {
+            await theirs.claim(id, from, to, true);
+            return theirs.confirm(id, from, to);
+          });
+        if (said === "clash" && claim.state === "held")
+          clashes.push({ askId: claim.ask_id, discordId: claim.discord_id });
         if (said)
           sql.exec(
             "UPDATE sub_ask_claims SET state = 'held', starts_at = ?, ends_at = ? WHERE id = ?",
@@ -210,6 +232,7 @@ export async function settleClaims(
   ]);
   if (answers.every(Boolean)) kv.delete("ask-claims-retry");
   else kv.put("ask-claims-retry", now + RETRY);
+  return clashes;
 }
 
 /** Before an ask is sent: false when the person's day is used up over all servers. */
@@ -243,29 +266,58 @@ export function askSent(storage: Storage, noticeId: string) {
     );
 }
 
-/** The server is being taken out: its yeses still to come are released. */
-export async function releaseClaims(
+async function releaseHere(
   storage: Storage,
   env: Ledgers,
-  now = Math.floor(Date.now() / 1000),
+  discordId: string | null,
+  now: number,
 ) {
   const { sql } = storage;
   if (!env || !tableExists(sql, "sub_ask_claims")) return;
   await Promise.all(
     sql
       .exec<{ id: string; discord_id: string }>(
-        "SELECT id, discord_id FROM sub_ask_claims WHERE state <> 'clash' AND ends_at > ?",
+        "SELECT id, discord_id FROM sub_ask_claims WHERE state <> 'clash' AND ends_at > ?1 AND (?2 IS NULL OR discord_id = ?2)",
         now,
+        discordId,
       )
       .toArray()
       .map(({ id, discord_id }) =>
         within(() => ledger(env, discord_id).release(id)),
       ),
   );
-  sql.exec("DELETE FROM sub_ask_claims");
+  sql.exec(
+    "DELETE FROM sub_ask_claims WHERE ?1 IS NULL OR discord_id = ?1",
+    discordId,
+  );
 }
 
-/** A deleted account, or a person removed everywhere: their ledgers are emptied. */
+/** The server is being taken out: its yeses still to come are released. */
+export const releaseClaims = (
+  storage: Storage,
+  env: Ledgers,
+  now = Math.floor(Date.now() / 1000),
+) => releaseHere(storage, env, null, now);
+
+/**
+ * A person removed from this server: the hours this server holds for them are released. Their ledger stays, since
+ * they play on elsewhere.
+ */
+export async function releasePersonClaims(
+  storage: Storage,
+  env: Ledgers,
+  discordId: string,
+  now = Math.floor(Date.now() / 1000),
+) {
+  await releaseHere(storage, env, discordId, now);
+  if (tableExists(storage.sql, "sub_ask_counts"))
+    storage.sql.exec(
+      "DELETE FROM sub_ask_counts WHERE discord_id = ?",
+      discordId,
+    );
+}
+
+/** A deleted account: their ledgers are emptied. */
 export async function emptyLedgers(
   storage: Storage,
   env: Ledgers,

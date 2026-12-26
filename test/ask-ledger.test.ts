@@ -14,7 +14,7 @@ import { DELETE_AFTER_MS } from "../src/server-deletion";
 import {
   claimYes,
   countAsk,
-  emptyLedgers,
+  releasePersonClaims,
   settleClaims,
 } from "../src/team/ask-claims";
 import { teamModule } from "../src/team/module";
@@ -499,10 +499,43 @@ describe("two servers", () => {
     expect((await held(NEXT)).tables).toBe(false);
   });
 
-  it("empties the ledger of a person removed everywhere", async () => {
-    await ledger().claim("a", HOUR, HOUR + 3600);
-    await inServer(guildId, (storage) => emptyLedgers(storage, ledgers, [SUB]));
-    expect((await held()).tables).toBe(false);
+  it("tells the sub alone, once a move, when the new hour clashes", async () => {
+    const a = await club(guildId, "Ice Owls");
+    await press(guildId, a, "sub-accept");
+    await settle(guildId);
+    const later = HOUR + 86_400;
+    await ledger().claim("other", later, later + 3600);
+    await inServer(guildId, ({ sql }) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = 'g1'",
+        later,
+        later + 3600,
+      ),
+    );
+    outbound.mockClear();
+    const sent = () =>
+      outbound.mock.calls.filter(([, init]) =>
+        String(init?.body).includes(THEN),
+      ).length;
+    outbound.mockImplementation(async () =>
+      Response.json({ id: "123456789012345678", roles: [] }),
+    );
+    const alarm = () =>
+      runInDurableObject(workshopOf(guildId), (instance) => instance.alarm());
+    await alarm();
+    await alarm();
+    expect(sent()).toBe(1);
+  });
+
+  it("releases only this server's hours for a person removed from it", async () => {
+    const a = await club(guildId, "Ice Owls");
+    await press(guildId, a, "sub-accept");
+    await settle(guildId);
+    await ledger().claim("other", HOUR + 86_400, HOUR + 90_000);
+    await inServer(guildId, (storage) =>
+      releasePersonClaims(storage, ledgers, SUB),
+    );
+    expect((await held()).claims).toMatchObject([{ starts_at: HOUR + 86_400 }]);
   });
 });
 
