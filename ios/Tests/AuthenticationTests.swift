@@ -211,6 +211,11 @@ final class AuthenticationTests: XCTestCase {
         config.limitsNavigationsToAppBoundDomains = true
         SignInTap.install(in: config)
         let web = WKWebView(frame: .zero, configuration: config)
+        // WebKit's own start is not part of the question, and can take long on a busy machine.
+        var started = false
+        web.loadHTMLString("", baseURL: product.publicURL(product.root))
+        web.evaluateJavaScript("1") { answer, _ in started = answer != nil }
+        try until("WebKit did not start") { started }
         let probe = OfflineLink()
         web.navigationDelegate = probe
         defer { withExtendedLifetime(probe) { web.stopLoading() } }

@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.pdf.PdfDocument;
@@ -260,6 +261,10 @@ final class BenchSheet extends PrintDocumentAdapter {
         paint.getTextPath(text, 0, text.length(), 0, 0, path);
         RectF bounds = new RectF();
         path.computeBounds(bounds, true);
+        // A colour glyph, such as an emoji, has no outline on some Androids, and would measure as nothing.
+        Rect ink = new Rect();
+        paint.getTextBounds(text, 0, text.length(), ink);
+        if (ink.left < bounds.left - 2 || ink.right > bounds.right + 2) bounds.union(new RectF(ink));
         return bounds;
     }
 
