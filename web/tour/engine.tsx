@@ -199,24 +199,36 @@ const actionOf = (anchor: HTMLElement | null | undefined) =>
       anchor?.querySelector<HTMLElement>(focusable) ??
       anchor?.closest("label")?.control);
 
-// A headline that climbs stands above its own box: the light takes in all of it.
-const litBox = (anchor: Element) => {
+const HEADLINE = ".ui-poster";
+// A headline that climbs stands above its own box, and seldom fills it: the light takes in its words.
+// Its edges climb as the words do, so a short first line needs more room above it than its own box says.
+const litBox = (anchor: Element, tan: number) => {
   const own = anchor.getBoundingClientRect();
-  const boxes = [own];
-  for (const line of anchor.querySelectorAll(
-    ".ui-poster__lede, .ui-poster__text",
-  )) {
-    const box = line.getBoundingClientRect();
-    if (box.width && box.height) boxes.push(box);
-  }
+  const alone =
+    anchor.matches(HEADLINE) ||
+    (anchor.childElementCount === 1 &&
+      !!anchor.firstElementChild?.matches(HEADLINE));
+  const boxes = [
+    ...anchor.querySelectorAll(".ui-poster__lede, .ui-poster__text"),
+  ].flatMap((line) => {
+    const words = document.createRange();
+    words.selectNodeContents(line);
+    const box = words.getBoundingClientRect();
+    return box.width && box.height ? [box] : [];
+  });
+  if (!boxes.length) return own;
+  if (!alone) boxes.push(own);
   const left = Math.min(...boxes.map((box) => box.left));
-  const top = Math.min(...boxes.map((box) => box.top));
-  return new DOMRect(
-    left,
-    top,
-    Math.max(...boxes.map((box) => box.right)) - left,
-    Math.max(...boxes.map((box) => box.bottom)) - top,
+  const width = Math.max(...boxes.map((box) => box.right)) - left;
+  // More than the headline is lit whole, as it stands.
+  const climb = alone ? tan : 0;
+  const top =
+    Math.min(...boxes.map((box) => box.top + (box.right - left) * climb)) -
+    width * climb;
+  const bottom = Math.max(
+    ...boxes.map((box) => box.bottom + (box.left - left) * climb),
   );
+  return new DOMRect(left, top, width, bottom - top);
 };
 
 const sameBox = (a: Box | null, b: Box | null) =>
@@ -602,7 +614,14 @@ export default function TourEngine({
             : { track, top, length, offset },
         );
       } else setReading(null);
-      const rect = litBox(anchor);
+      // The app's own look, also over a panel that stands level in it: the card is one card
+      // through the whole tour.
+      const tan =
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue("--tan"),
+        ) || 0;
+      const calm = !tan;
+      const rect = litBox(anchor, tan);
       // The input alone may not identify the decision (for example,
       // two scores). Reserve its label as part of the same target.
       const caption = anchor
@@ -611,13 +630,6 @@ export default function TourEngine({
         ?.getBoundingClientRect();
       const fieldTop =
         caption?.height && caption.bottom <= rect.top ? caption.top : rect.top;
-      // The app's own look, also over a panel that stands level in it: the card is one card
-      // through the whole tour.
-      const tan =
-        Number.parseFloat(
-          getComputedStyle(document.documentElement).getPropertyValue("--tan"),
-        ) || 0;
-      const calm = !tan;
       const pad = calm ? 5 : 7;
       const frame = clearOf(
         layer.current.getBoundingClientRect(),

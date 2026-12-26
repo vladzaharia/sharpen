@@ -116,12 +116,19 @@ export async function checkCue(page, name, progress, marker = name) {
           !node.closest("[hidden], [inert], [aria-hidden=true]") &&
           node.getClientRects().length,
       );
-      const control = (
+      const whole = (
         marker?.dataset.tourControl
           ? marker.querySelector(marker.dataset.tourControl)
           : marker
       )?.getBoundingClientRect();
-      if (!card || !control) return false;
+      if (!card || !whole) return false;
+      // Of a headline alone, the words are lit and stay free, not the room kept around them.
+      const words = document.createRange();
+      const said =
+        marker.childElementCount === 1 &&
+        marker.querySelector(":scope > .ui-poster .ui-poster__text");
+      if (said) words.selectNodeContents(said);
+      const control = said ? words.getBoundingClientRect() : whole;
       for (const node of document.querySelectorAll(
         ".coach:not(.coach--offer) :is(h2, .coach-footer button)",
       )) {
