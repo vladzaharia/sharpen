@@ -21,7 +21,7 @@ import { componentEmoji, jerseyChoiceEmoji } from "../../emojis";
 import { InputError } from "../../errors";
 import { numberOf } from "../../people/facts";
 import type { Message } from "../../protocol";
-import type { CardGame } from "../card";
+import { type CardGame, gameExtrasRows } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
 import { refusalRows } from "../dm";
 import {
@@ -419,6 +419,7 @@ export function afterView(
           ]
         : []),
       ...(ways.length ? [row(ways as unknown as Buttons)] : []),
+      ...gameExtrasRows(core, game.id),
     ],
   });
 }
