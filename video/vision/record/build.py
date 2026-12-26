@@ -149,7 +149,6 @@ def build(
     try:
         record = open_record(head, {k: written[k] for k in ("places", "movement")})
         times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
-        # The job is not told which side is ours: the team's sums of a side are not made.
         counted = tally(record, head, whole, times, read_stats(), numbers=numbers, paths=rows)
         made_from = {k: parts[k]["make"] for k in ("shifts", "movement", "clock") if k in parts}
         add("tally", [counted], after | made_from)

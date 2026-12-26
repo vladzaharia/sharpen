@@ -27,7 +27,7 @@ from vision.record.tally import tally
 
 HEAD = made_up()[0]
 
-TEAM = ("live", "spread", "long_wide", "lines", "change", "faceoffs", "ready")
+TEAM = ("spread", "long_wide", "lines", "change", "faceoffs", "ready")
 FIRST = (*TEAM, "shift", "shifts", "ice", "rest", "double", "together")
 SECOND = ("crowd", "still", "late", "distance", "top", "sprints", "pace", "long", "third", "goalie")
 
@@ -113,7 +113,7 @@ class Game:
             )
         return self
 
-    def tally(self, stats: StatList, clock: Clock | None, ours: str | None = "a") -> Tally:
+    def tally(self, stats: StatList, clock: Clock | None) -> Tally:
         head: Any = {**HEAD, "seconds": self.moments / RATE}
         places = made({"code": "drawn"}, {}, len(self.places))
         of_places = {"places": places["make"]}
@@ -131,7 +131,6 @@ class Game:
             stats,
             numbers=self.numbers,
             paths=self.paths,
-            ours=ours,  # type: ignore[arg-type]
         )
         check_part("tally", json.loads(json.dumps(out)), head)
         return out
@@ -181,8 +180,8 @@ class TeamTests(unittest.TestCase):
         self.out = five(Game()).tally(listed(*FIRST), ONE)
 
     def test_every_number_of_a_drawn_game(self) -> None:
-        expected = {(0, 1, "live"): (550, 600), (0, 1, "short"): (0, 550)}
-        expected |= {(0, 1, "dot0"): (1, 1), (0, 1, "ready"): (1, 5)}
+        expected = {(0, 1, "short"): (0, 550), (0, 1, "ready"): (1, 5)}
+        expected |= {(0, 1, "dot0"): (1, 1), (-1, 1, "dot0"): (1, 1)}
         for id in range(1, 7):
             expected[id, 1, "shifts"] = (1, 1)
             expected[id, 1, "ice"] = (600, 1)
@@ -205,11 +204,19 @@ class TeamTests(unittest.TestCase):
         self.assertEqual({k for _, _, k in rows(out)}, {"ice"})
         self.assertEqual(out["bins"], [])
 
-    def test_nothing_of_a_side_in_shift_0_while_ours_is_not_known(self) -> None:
-        out = five(Game()).tally(listed(*FIRST), ONE, ours=None)
-        self.assertEqual({k for s, _, k in rows(out) if s == 0}, {"live", "dot0"})
-        self.assertEqual(rows(out)[0, 1, "dot0"], (1, 1))
-        self.assertFalse([b for b in out["bins"] if b[0] == 0])
+    def test_a_mirrored_game_gives_the_same_rows_with_the_teams_changed(self) -> None:
+        def drawn(one: str, two: str) -> Tally:
+            game = five(Game(), side=one)
+            for id, x in enumerate((60, 90, 120, 130, 170), 11):
+                game.add(id, still(x, 20, 1), side=two)
+            return game.tally(listed(*FIRST, *SECOND), ONE)
+
+        first, mirrored = drawn("a", "b"), drawn("b", "a")
+        other = {0: -1, -1: 0}
+        for read in (rows, bins):
+            changed = {(other.get(s, s), p, k): v for (s, p, k), v in read(first).items()}
+            self.assertEqual(read(mirrored), changed)
+        self.assertNotEqual(rows(first)[0, 1, "ready"], rows(first)[-1, 1, "ready"])
 
     def test_no_clock_no_live_numbers(self) -> None:
         out = five(Game()).tally(listed(*FIRST), None)
@@ -239,6 +246,9 @@ class TeamTests(unittest.TestCase):
         clock = play((0, 599), (600, 1199))
         first = {"periods": clock["periods"][:1], "stops": clock["stops"][:1]}
         second = {"periods": [{"from": 600, "to": 1199, "left": None}], "stops": clock["stops"][1:]}
+        # The first half ends before the same line-up, with no faceoff of its own.
+        lineup = {"from": 600, "to": 599, "dot": None, "why": None, "sure": 90}
+        first["stops"] = [*first["stops"], lineup]
         a, b = one.tally(stats, first), two.tally(stats, second)  # type: ignore[arg-type]
         added: dict[tuple[int, int, str], tuple[int, int]] = rows(a)
         for (shift, period, key), (top, bottom) in rows(b).items():
@@ -295,6 +305,17 @@ class MoreTests(unittest.TestCase):
         game.add(3, still(0, 0, 0), how=lambda _: "f")
         out = rows(game.tally(listed("crowd"), ONE))
         self.assertNotIn((1, 1, "apart"), out)
+
+    def test_the_margin_leaves_out_the_glide_to_a_line_up(self) -> None:
+        def at(m: int) -> tuple[float, float, float]:
+            return 50, 40, 2 if 280 <= m < 400 else 10
+
+        clock = play((0, 599))
+        clock["stops"].append({**clock["stops"][0], "from": 400, "to": 449})
+        out = rows(Game().add(1, at).tally(listed("distance", "still"), clock))
+        # Live from 50, nothing from 250 to the line-up at 400, live again from 450.
+        self.assertEqual(out[1, 1, "speed"], (35000, 350))
+        self.assertEqual(out[1, 1, "still"], (0, 350))
 
     def test_top_and_sprints_need_no_clock(self) -> None:
         out = rows(five(Game()).tally(listed(*SECOND), None))

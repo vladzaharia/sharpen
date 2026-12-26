@@ -190,20 +190,26 @@ def _player(
     r: _One,
     period: Ints,
     live: Bools | None,
+    play: Bools | None,
     mates: _Side | None,
     begins: bool,
     lim: Limits,
 ) -> None:
-    """Live is None without a clock: then only what needs no live play."""
+    """Live is None without a clock: then only what needs no live play.
+
+    Play is live without the margin before a line-up. Only the best speed uses all of
+    live: a glide cannot raise it.
+    """
     at = slice(r.on, r.off + 1)
     when = period[at]
     judged = r.him & r.counts
     if live is not None:
         judged = judged & live[at]
-    known = judged & np.isfinite(r.speed)
+    sure = judged if play is None else judged & play[at]
+    known = sure & np.isfinite(r.speed)
     speed = np.nan_to_num(r.speed)
     if r.goalie:
-        if live is not None and "goalie" in lim:
+        if play is not None and "goalie" in lim:
             out.by_period(r.id, when, "goalie", speed * 10, known)
         return
 
@@ -218,7 +224,7 @@ def _player(
     if "sprints" in lim:
         fast = known & (speed > lim["sprints"]["speed_ft_s"])
         out.by_period(r.id, when, "sprints", _held(fast, lim["sprints"]["held_s"]), known)
-    if live is None:
+    if play is None:
         return
 
     if {"distance", "third"} & lim.keys():
@@ -250,11 +256,11 @@ def _player(
         placed = np.isfinite(far).sum(1)
         # Near is near whoever else is missing; apart only when every mate has a place.
         apart = lim["crowd"]["apart_ft"]
-        told = judged & ((near <= apart) | ((placed > 0) & (placed == mates.on[at] - 1)))
+        told = sure & ((near <= apart) | ((placed > 0) & (placed == mates.on[at] - 1)))
         out.by_period(r.id, when, "apart", near > apart, told)
 
 
-def _shape(out: _Sums, ours: _Side, period: Ints, live: Bools, lim: Limits) -> None:
+def _shape(out: _Sums, team: int, ours: _Side, period: Ints, live: Bools, lim: Limits) -> None:
     seen = np.isfinite(ours.x).sum(1)
     for id in ("spread", "long_wide", "lines"):
         if id not in lim:
@@ -267,38 +273,38 @@ def _shape(out: _Sums, ours: _Side, period: Ints, live: Bools, lim: Limits) -> N
             x, y = ours.x[here], ours.y[here]
             if id == "spread":
                 away = np.hypot(x - np.nanmean(x, 1)[:, None], y - np.nanmean(y, 1)[:, None])
-                out.middle(0, p, "spread", np.nanmedian(away, 1))
+                out.middle(team, p, "spread", np.nanmedian(away, 1))
             elif id == "long_wide":
-                out.middle(0, p, "length", np.nanmax(x, 1) - np.nanmin(x, 1))
-                out.middle(0, p, "width", np.nanmax(y, 1) - np.nanmin(y, 1))
+                out.middle(team, p, "length", np.nanmax(x, 1) - np.nanmin(x, 1))
+                out.middle(team, p, "width", np.nanmax(y, 1) - np.nanmin(y, 1))
             else:
                 # Not a number sorts last.
                 along = np.sort(x, axis=1)[:, : int(most)]
-                out.middle(0, p, "gap", np.nanmax(np.diff(along, axis=1), 1))
+                out.middle(team, p, "gap", np.nanmax(np.diff(along, axis=1), 1))
+
+
+def _faceoffs(out: _Sums, team: int, clock: Clock, period: Ints) -> None:
+    dots = [
+        (int(period[min(s["to"] + 1, len(period) - 1)]), s["dot"])
+        for s in clock["stops"]
+        if s["dot"] is not None
+    ]
+    every: dict[int, int] = {}
+    for p, _ in dots:
+        every[p] = every.get(p, 0) + 1
+    for p, dot in set(dots):
+        out.add(team, p, f"dot{dot}", dots.count((p, dot)), every[p])
 
 
 def _play(
-    out: _Sums, ours: _Side | None, clock: Clock, period: Ints, live: Bools, lim: Limits
+    out: _Sums, team: int, ours: _Side, clock: Clock, period: Ints, play: Bools, lim: Limits
 ) -> None:
-    """What the team's live play and faceoffs give. Without our side, only what has none."""
-    if "live" in lim:
-        out.by_period(0, period, "live", live, period > 0)
+    """What a side's live play and faceoffs give."""
     if "faceoffs" in lim:
-        dots = [
-            (int(period[min(s["to"] + 1, len(period) - 1)]), s["dot"])
-            for s in clock["stops"]
-            if s["dot"] is not None
-        ]
-        every: dict[int, int] = {}
-        for p, _ in dots:
-            every[p] = every.get(p, 0) + 1
-        for p, dot in set(dots):
-            out.add(0, p, f"dot{dot}", dots.count((p, dot)), every[p])
-    if ours is None:
-        return
+        _faceoffs(out, team, clock, period)
     if "change" in lim:
         short = ours.on < lim["change"]["skaters"]
-        out.by_period(0, period, "short", short, live & (ours.on > 0))
+        out.by_period(team, period, "short", short, play & (ours.on > 0))
     if "ready" in lim:
         # Who of ours stood in the last moments before play started at a dot. A skater
         # counts only where every one of those moments has a speed.
@@ -313,7 +319,7 @@ def _play(
             if told.any():
                 still = int((speed[:, told] < lim["ready"]["speed_ft_s"]).all(0).sum())
                 when = int(period[min(drop + 1, len(period) - 1)])
-                out.add(0, when, "ready", min(still, skaters), min(int(told.sum()), skaters))
+                out.add(team, when, "ready", min(still, skaters), min(int(told.sum()), skaters))
 
 
 def tally(
@@ -325,18 +331,24 @@ def tally(
     *,
     numbers: list[NumberRow],
     paths: list[PathRow],
-    ours: Side | None = None,
 ) -> Tally:
     """Tops and bottoms of one part of a game. Without a clock, nothing that needs live play.
 
-    Both sides' shifts are summed and the reader takes ours. Shift 0 speaks of our side
-    only, so while it is not known nothing that depends on a side is written there.
-    Rest, double shifts and time together are read from the shifts themselves.
+    Both sides are summed: each by its shifts, and as a team side a as shift 0 and side b
+    as shift -1. The reader keeps ours. Rest, double shifts and time together are read
+    from the shifts themselves.
     """
     lim: Limits = {one["id"]: one["limits"] for one in stats["stats"]}
     out = _Sums(stats)
     moments = int(head["seconds"] * RATE) + 1
     period, live = _periods(clock, moments)
+    # Players line up some seconds after the whistle, and the clock only sees the line-up.
+    # So nothing in the margin before one is judged: we do not know that it was play.
+    # The widest of the list's margins holds for all, since numbers share sums.
+    margin = round(max((one.get("margin_s", 0) for one in lim.values()), default=0) * RATE)
+    play = live.copy()
+    for stop in clock["stops"] if clock else []:
+        play[max(0, stop["from"] - margin) : stop["from"]] = False
     said = carry(record, shifts, numbers)
     rows = _grid(record, said, shifts, paths)
     sides: dict[Side, _Side] = {side: _side(rows, side, moments) for side in ("a", "b")}
@@ -357,12 +369,15 @@ def tally(
         if "shift" in lim and begins and _door(r, r.off - r.on, head, seen):
             out.middle(r.id, p, "shift", np.array([(r.off - r.on) / RATE]))
         mates = sides.get(r.side) if r.side else None
-        _player(out, r, period, live if clock else None, mates, begins, lim)
+        _player(
+            out, r, period, live if clock else None, play if clock else None, mates, begins, lim
+        )
 
-    if ours:
-        _shape(out, sides[ours], period, live if clock else np.ones(moments, bool), lim)
-    if clock:
-        _play(out, sides[ours] if ours else None, clock, period, live, lim)
+    team: tuple[tuple[int, Side], ...] = ((0, "a"), (-1, "b"))
+    for shift, side in team:
+        if clock:
+            _shape(out, shift, sides[side], period, play, lim)
+            _play(out, shift, sides[side], clock, period, play, lim)
 
     at = {key: n for n, key in enumerate(out.keys)}
     return Tally(
