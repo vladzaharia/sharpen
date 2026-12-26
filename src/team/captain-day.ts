@@ -766,6 +766,7 @@ function question(
           silent.length <= 2
             ? `Remind ${list(silent.map((id) => firstOnButton(core, id)))}`
             : `Remind ${silent.length}`,
+        look: "plain",
       });
     }
     return {

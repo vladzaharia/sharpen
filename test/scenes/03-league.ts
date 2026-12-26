@@ -62,6 +62,11 @@ export default [
     page: "03",
     title: "Near a forfeit",
     ...stored(short, async (bench) => {
+      // Two still to hear from, and no reminder has gone by itself yet.
+      await answers({ Gaffney: "out", Belchior: "out", Hans: "out" })(bench);
+      await bench.inServer((_, sql) => {
+        sql.exec("UPDATE team_game_settings SET nudge = 0");
+      });
       bench.at("2026-12-16T20:30");
       await bench.alarm();
       return saying(bench, "are needed") as Out;
