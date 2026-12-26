@@ -1,7 +1,6 @@
 package here.sharpen.mobile;
 
 import static here.sharpen.mobile.WidgetBoard.SLOPE;
-import static here.sharpen.mobile.WidgetBoard.letters;
 import static here.sharpen.mobile.WidgetBoard.text;
 
 import android.content.Context;
@@ -462,6 +461,17 @@ final class WidgetLayout {
             strip.addView(R.id.widget_strip, fact);
         }
         return strip;
+    }
+
+    /**
+     * A generated preview is kept by the system as a compressed picture, which loses a bitmap that is only alpha: the
+     * picker would show a face without its lettering.
+     */
+    private void letters(RemoteViews views, int id, CharSequence words, Lettering lettering, int color) {
+        if (example && lettering != null) {
+            lettering = new Lettering(lettering.image().copy(Bitmap.Config.ARGB_8888, false), lettering.below());
+        }
+        WidgetBoard.letters(views, id, words, lettering, color);
     }
 
     private RemoteViews appointment(Row row, int height, int width) {

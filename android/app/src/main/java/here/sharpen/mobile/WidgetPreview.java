@@ -5,7 +5,9 @@ import static android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD;
 import static here.sharpen.mobile.DeviceMessage.MINUTE;
 
 import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Process;
 import android.util.SizeF;
@@ -37,22 +39,36 @@ final class WidgetPreview {
         try {
             AppWidgetManager manager = AppWidgetManager.getInstance(context);
             if (manager == null) return;
-            // Do not spend quota on an existing preview. Retry a declined write on a later launch.
+            // Do not spend quota on a preview this version already wrote. An older version's is written over.
+            // Retry a declined write on a later launch.
+            SharedPreferences written = context.getSharedPreferences("widget_previews", Context.MODE_PRIVATE);
             for (var info : manager.getInstalledProvidersForPackage(context.getPackageName(), Process.myUserHandle())) {
                 if (LockWidget.component(context).equals(info.provider)) {
                     int hosts = WIDGET_CATEGORY_HOME_SCREEN | WIDGET_CATEGORY_KEYGUARD;
-                    if ((info.generatedPreviewCategories & hosts) != hosts
-                            && !manager.setWidgetPreview(info.provider, hosts,
+                    if (current(written, info, hosts)) continue;
+                    if (!manager.setWidgetPreview(info.provider, hosts,
                             sizes((w, h) -> LockWidget.preview(context, w, h)))) break;
+                    keep(written, info);
                     continue;
                 }
                 WidgetKind kind = WidgetKind.forProvider(context, info.provider);
-                if (kind == null || (info.generatedPreviewCategories & WIDGET_CATEGORY_HOME_SCREEN) != 0) continue;
+                if (kind == null || current(written, info, WIDGET_CATEGORY_HOME_SCREEN)) continue;
                 if (!manager.setWidgetPreview(info.provider, WIDGET_CATEGORY_HOME_SCREEN, preview(context, kind))) break;
+                keep(written, info);
             }
         } catch (IllegalArgumentException | IllegalStateException | SecurityException unavailable) {
             // The packaged preview also works before first launch and on earlier systems.
         }
+    }
+
+    @RequiresApi(35)
+    private static boolean current(SharedPreferences written, AppWidgetProviderInfo info, int hosts) {
+        return (info.generatedPreviewCategories & hosts) == hosts
+                && written.getInt(info.provider.getClassName(), 0) == BuildConfig.VERSION_CODE;
+    }
+
+    private static void keep(SharedPreferences written, AppWidgetProviderInfo info) {
+        written.edit().putInt(info.provider.getClassName(), BuildConfig.VERSION_CODE).apply();
     }
 
     @RequiresApi(35)
