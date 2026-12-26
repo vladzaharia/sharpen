@@ -28,7 +28,7 @@ export type Drill = Pick<Scene, "view" | "tracks" | "focus" | "cones"> & {
   number?: string;
   /** When the second step begins, in percent of the way. */
   decision?: number;
-  /** One word a step, written where the step begins. */
+  /** One word a step, written where the step begins; a single one stands where the way ends. */
   cues?: string[];
   /** What the stub says. */
   stub: { day: string; date: string; rink: string };
@@ -169,8 +169,16 @@ function ice(data: Drill, club: Club, way: string, width: number) {
   ];
   const k = Math.min((width - 150) / w, (HEIGHT - 170) / h);
   const middle = width / 2;
+  // Behind the net the picture ends just past the boards, not in the dark beside the rink.
+  const [left, right] = [0, RINK.long].map((x) => middle + (x - cx) * k);
+  const aside =
+    shot && side > 100
+      ? Math.max(0, width - 44 - (right as number))
+      : shot
+        ? Math.min(0, 44 - (left as number))
+        : 0;
   const at = ([x, y]: Point): Point => {
-    const px = middle + (x - cx) * k;
+    const px = middle + aside + (x - cx) * k;
     return [px, HEIGHT / 2 + (y - cy) * k + (middle - px) * TAN];
   };
   const joined = (points: Point[]) =>
@@ -321,8 +329,30 @@ function ice(data: Drill, club: Club, way: string, width: number) {
       };
     }
   })();
-  const arrow = tip
-    ? `<path fill="none" stroke="${way}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" d="M${tip.way.map((p) => p.map(f1).join(" ")).join("L")}"/><path fill="${way}" stroke="${way}" stroke-width="6" stroke-linejoin="round" transform="translate(${tip.point.map(f1).join(" ")}) rotate(${f1((tip.turn * 180) / Math.PI)})" d="M14 0L-14 -20V20Z"/>`
+  // Who stands still and shoots has the shot for an arrow.
+  const [leaves, lands] = passed.slice(-2).map(at);
+  const shoots =
+    !tip &&
+    mine &&
+    leaves &&
+    lands &&
+    Math.hypot(leaves[0] - mine[0], leaves[1] - mine[1]) < SIZE.me * 0.6 &&
+    Math.hypot(lands[0] - mine[0], lands[1] - mine[1]) > SIZE.me;
+  const flown = (() => {
+    if (!shoots) return;
+    const turn = Math.atan2(lands[1] - mine[1], lands[0] - mine[0]);
+    const long = Math.hypot(lands[0] - mine[0], lands[1] - mine[1]);
+    const on = (far: number): Point => [
+      mine[0] + Math.cos(turn) * far,
+      mine[1] + Math.sin(turn) * far,
+    ];
+    const point = on(long - 34);
+    return { way: [on(SIZE.me * 0.5), point], turn, point };
+  })();
+  const main = tip ?? flown;
+  const fed = flown ? passed.slice(0, -1) : passed;
+  const arrow = main
+    ? `<path fill="none" stroke="${way}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" d="M${main.way.map((p) => p.map(f1).join(" ")).join("L")}"/><path fill="${way}" stroke="${way}" stroke-width="6" stroke-linejoin="round" transform="translate(${main.point.map(f1).join(" ")}) rotate(${f1((main.turn * 180) / Math.PI)})" d="M14 0L-14 -20V20Z"/>`
     : "";
   // Each word beside its own step: the free place nearest to it.
   const line2 = [...(tip?.way ?? []), ...passed.map(at)];
@@ -337,20 +367,47 @@ function ice(data: Drill, club: Club, way: string, width: number) {
   });
   const blocked = [...taken, ...cones.map((c) => around(at(c), 40, 48))];
   if (lies) blocked.push(around(lies, 34, 26));
+  // No word on the boards or beside the rink.
+  const [ends, begins] = [RINK.long, 0].map(
+    (x) => middle + aside + (x - cx) * k,
+  );
+  blocked.push(
+    { x: (ends as number) - 16, y: 0, w: 2000, h: HEIGHT },
+    { x: (begins as number) - 1984, y: 0, w: 2000, h: HEIGHT },
+  );
   const cues = (data.cues ?? []).slice(0, 3);
   // One size for all of them, small enough for the longest.
   const size =
     CUE *
     Math.min(1, 250 / Math.max(1, ...cues.map((c) => measure(c, CUE, 92))));
-  const said = cues
-    .map((cue, i) => {
-      const where = moment(data.tracks[focus], steps[i] as number);
+  // On a straight way the words follow one another as the steps do.
+  const walked = flat
+    .slice(1)
+    .reduce(
+      (sum, b, i) =>
+        sum +
+        Math.hypot(b[0] - (flat[i] as Point)[0], b[1] - (flat[i] as Point)[1]),
+      0,
+    );
+  const straight = ghost && walked < far * 1.3;
+  const along: (number | undefined)[] = [];
+  const edge = (x: number, side: number) =>
+    HEIGHT / 2 + (side - cy) * k + (middle - x) * TAN;
+  // The first and the last word have one place each; the middle one takes what is between.
+  const said = (straight ? [0, 2, 1] : [0, 1, 2])
+    .map((i) => {
+      const cue = cues[i];
+      if (!cue) return "";
+      const where = moment(
+        data.tracks[focus],
+        (cues.length > 1 ? steps[i] : 100) as number,
+      );
       if (!where) return "";
       const [x, y] = at(where);
       const long = measure(cue, size, 92);
       const tall = size + 10 + long * TAN;
-      const [across, down] = [width - long - 36, HEIGHT - tall - 28];
-      let best: { box: Box; cost: number } | undefined;
+      const [across, down] = [width - long - 54, HEIGHT - tall - 28];
+      let best: { box: Box; cost: number; place: number } | undefined;
       for (let a = 0; a <= 32; a++)
         for (let b = 0; b <= 24; b++) {
           const box = {
@@ -362,18 +419,44 @@ function ice(data: Drill, club: Club, way: string, width: number) {
           const hides =
             blocked.reduce((sum, other) => sum + shared(box, other), 0) +
             soft.reduce((sum, other) => sum + shared(box, other), 0) * 0.3;
+          const [mx, my] = [box.x + long / 2, box.y + tall / 2];
+          const off =
+            Math.max(0, edge(mx, 0) + 8 - box.y) +
+            Math.max(0, box.y + tall - edge(mx, RINK.wide) + 8);
+          const place =
+            straight && from && mine
+              ? ((mx - from[0]) * (mine[0] - from[0]) +
+                  (my - from[1]) * (mine[1] - from[1])) /
+                far
+              : 0;
+          const turned =
+            straight &&
+            along.some(
+              (other, n) =>
+                other !== undefined &&
+                (n < i ? place < other + 20 : place > other - 20),
+            );
           const cost =
             hides * 0.6 +
+            off * long * 0.1 +
+            (turned ? 400 : 0) +
             Math.hypot(
               Math.max(0, box.x - x, x - box.x - long),
               Math.max(0, box.y - y, y - box.y - tall),
             ) +
             Math.hypot(box.x + long / 2 - x, box.y + tall / 2 - y) * 0.2;
-          if (!best || cost < best.cost) best = { box, cost };
+          if (!best || cost < best.cost) best = { box, cost, place };
         }
       if (!best) return "";
       const { box } = best;
-      blocked.push(box);
+      along[i] = best.place;
+      // Two words side by side would read as one.
+      blocked.push({
+        x: box.x - 30,
+        y: box.y - 4,
+        w: box.w + 60,
+        h: box.h + 8,
+      });
       return words(
         cue,
         box.x,
@@ -386,8 +469,8 @@ function ice(data: Drill, club: Club, way: string, width: number) {
     })
     .join("");
   return `<path fill="${u.deep}" d="M0 0H${STUB_X}V${HEIGHT}H0Z"/>${painted}${lines}${boards}${net}${markers}${
-    passed.length > 1
-      ? `<path fill="none" stroke="${u.deep}" stroke-width="6" stroke-dasharray="4 14" stroke-linecap="round" d="${route(passed)}"/>`
+    fed.length > 1
+      ? `<path fill="none" stroke="${u.deep}" stroke-width="6" stroke-dasharray="4 14" stroke-linecap="round" d="${route(fed)}"/>`
       : ""
   }${arrow}${ghost ? `<g opacity=".32">${man(from, SIZE.ghost, me, club)}</g>` : ""}${others}${
     mine ? man(mine, SIZE.me, me, club) : ""

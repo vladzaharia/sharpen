@@ -136,7 +136,8 @@ export function playPicture(
     alt: `How to play it: ${topic.right.toLowerCase()}`,
     data: {
       ...pathOf(scene),
-      cues: topic.steps,
+      // One thing to do: the step the play ends in.
+      cues: topic.steps.slice(-1),
       number: number ?? "",
       us: clubOf(core, teamId),
     },

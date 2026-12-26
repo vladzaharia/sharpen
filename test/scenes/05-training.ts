@@ -119,7 +119,7 @@ const planTaken = async (bench: Bench) => {
 };
 const entry = async (bench: Bench) => {
   await done(bench);
-  await bench.press("Training log", "Moreau");
+  await bench.press("Workout log", "Moreau");
   return bench.press(id("entry"), "Moreau", [first(bench)]);
 };
 
@@ -299,7 +299,7 @@ const myReview = async (bench: Bench) => {
   await reviewed(bench);
   await plusHome(bench);
   await home(bench);
-  return bench.press("Reviews", "Moreau");
+  return bench.press("My review", "Moreau");
 };
 /** A goalie's home: the view is chosen with Hone+. */
 const inNet = async (bench: Bench) => {
@@ -464,7 +464,7 @@ const scenes: Scene[] = [
   scene("Done in part", partDone),
   scene("Workout log", async (bench) => {
     await done(bench);
-    return bench.press("Training log", "Moreau");
+    return bench.press("Workout log", "Moreau");
   }),
   scene("A logged workout", entry),
   scene("Remove from log", async (bench) => {

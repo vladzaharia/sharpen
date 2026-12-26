@@ -369,7 +369,7 @@ function draw(
       text(
         fact(
           "calendar",
-          "",
+          "Game",
           `${weekdayOf(day)} ${clock(game.starts_at, game.time_zone, "context")}`,
         ),
       ),
