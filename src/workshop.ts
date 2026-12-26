@@ -520,7 +520,9 @@ import {
   claimsWake,
   claimYes,
   countAsk,
+  emptyLedgers,
   pressOver,
+  releaseClaims,
   settleClaims,
 } from "./team/ask-claims";
 import { blockList, changeBlock } from "./team/blocks";
@@ -1356,6 +1358,7 @@ export class Workshop extends DurableObject<Env> {
       this.ctx.storage.kv.put("deletion-floor", now);
     }
     joins.endAllJoins(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+    await releaseClaims(this.ctx.storage, this.ledgers);
     await this.schedule();
   }
   /** Gives a departed server's emojis back to the shared application, or makes them again once it returns. */
@@ -1429,6 +1432,8 @@ export class Workshop extends DurableObject<Env> {
       const state = storeMayGo(id.name, storage.kv);
       if (this.review || !state) return false;
       try {
+        // The claim ids are only here: released before the store goes.
+        await releaseClaims(storage, this.env);
         await storage.deleteAll();
         await storage.sync();
       } catch (error) {
@@ -2057,6 +2062,7 @@ export class Workshop extends DurableObject<Env> {
     if (outcome === "busy") return false;
     await withdrawInterest(this.leagueCore());
     await this.tellRinks();
+    await releaseClaims(this.ctx.storage, this.ledgers);
     await this.schedule();
     return true;
   }
@@ -2121,6 +2127,10 @@ export class Workshop extends DurableObject<Env> {
     return look;
   }
   /** An operator's deletion on request: the person's lineup ratings, pair scores and film links go and they count as having no stats from now on. */
+  /** A deleted account: the ledgers of its Discord accounts are emptied. */
+  async forgetAsks(discordIds: string[]) {
+    await emptyLedgers(this.ctx.storage, this.ledgers, discordIds);
+  }
   async platformForget(personId: string, operatorId: string, shown: Shown) {
     this.leaveOutRefusal();
     if (typeof personId !== "string" || !personId)
@@ -2131,6 +2141,7 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError("Player not found.");
     const guildId = this.serverId();
+    const discordIds: string[] = [];
     // The deletion runs first; the audit row records only one that happened, naming the person by id.
     const outcome = this.ctx.storage.transactionSync(() => {
       // Compared and cleared in one turn: nothing can change in between.
@@ -2141,6 +2152,11 @@ export class Workshop extends DurableObject<Env> {
         return "changed";
       const now = Math.floor(Date.now() / 1000);
       for (const id of samePerson(sql, personId)) {
+        for (const row of sql.exec<{ discord_id: string }>(
+          "SELECT discord_id FROM profiles WHERE person_id = ? AND discord_id IS NOT NULL",
+          id,
+        ))
+          discordIds.push(row.discord_id);
         forgetKeptFor(this.leagueCore(), id);
         if (!forgetLineupRows(sql, id, now)) return "none";
       }
@@ -2149,6 +2165,7 @@ export class Workshop extends DurableObject<Env> {
     });
     if (outcome === "none") throw new InputError("Nothing to forget here.");
     if (outcome !== "done") return { refused: outcome };
+    await emptyLedgers(this.ctx.storage, this.ledgers, discordIds);
     // Their files leave in the alarm, even when the audit row fails.
     await this.schedule();
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
