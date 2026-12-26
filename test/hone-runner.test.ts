@@ -4116,12 +4116,11 @@ describe("Hone+ replay transfer", () => {
       return h;
     }
     const kept = () =>
-      db((sql) =>
-        sql
+      db((sql) => [
+        ...sql
           .exec("SELECT path,number FROM hone_paths ORDER BY path,first")
-          .raw<[number, number | null]>()
-          .toArray(),
-      );
+          .raw<[number, number | null]>(),
+      ]);
     const recordKeys = async (h: Harness) =>
       (await replayKeys(ownPrefix(h))).filter((k) => k.startsWith("record/"));
     const replayOf = (h: Harness) =>

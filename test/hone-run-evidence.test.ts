@@ -331,7 +331,7 @@ it("saves a review without its evidence when it cannot tell who was left out", a
       storage.sql.exec(`ALTER TABLE ${from} RENAME TO ${to}`),
     );
   // Somebody of this team is forgotten, though not from this game.
-  await workshop().platformForget("t-a", userId);
+  await forget();
   await review("before", "theirs");
   await rename("hone_scrimmages", "elsewhere");
   await review("again", "theirs");
