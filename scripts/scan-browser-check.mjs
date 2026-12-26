@@ -258,7 +258,6 @@ try {
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange")),
   );
-  await page.getByText("No longer available", { exact: true }).waitFor();
   await page.getByText("Removed", { exact: true }).waitFor();
   assert.equal(await page.locator("video").count(), 0);
   await page.evaluate(() => window.grantCamera());

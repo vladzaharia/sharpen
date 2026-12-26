@@ -286,119 +286,121 @@ export function ScanBody({
           </span>
         )}
       </CamPicture>
-      {lost ? (
-        <Said lines={["Scanning waits"]} line="Labels need a signal.">
-          <Button variant="primary" size="big" onClick={bench.add}>
-            {WALK_IN}
-          </Button>
-        </Said>
-      ) : view.kind === "looking" ? (
-        <Said lines={["Looking up label"]}>
-          <Button variant="primary" size="big" onClick={acts.cancel}>
-            Cancel
-          </Button>
-        </Said>
-      ) : view.kind === "held" ? (
-        <Held view={view} roster={roster} onNext={acts.again} />
-      ) : view.kind === "foreign" ? (
-        <Said lines={[view.name]} line="This label uses a different server.">
-          <Button
-            variant="primary"
-            size="big"
-            onClick={() => acts.open(view.code, view.guild)}
-          >
-            Open result
-          </Button>
-          <Button size="big" onClick={acts.again}>
-            Scan next
-          </Button>
-        </Said>
-      ) : view.kind === "unassigned" ? (
-        <Said
-          lines={["Unassigned label"]}
-          line={
-            <code>
-              {view.label.label.code.slice(0, 6)}
-              <wbr />
-              {view.label.label.code.slice(6)}
-            </code>
-          }
-        >
-          <Button variant="primary" size="big" onClick={acts.assign}>
-            Assign label
-          </Button>
-          <Button size="big" onClick={acts.again}>
-            Scan next
-          </Button>
-        </Said>
-      ) : (
-        fault && (
+      <div className="grind-scan__words">
+        {lost ? (
+          <Said lines={["Scanning waits"]} line="Labels need a signal.">
+            <Button variant="primary" size="big" onClick={bench.add}>
+              {WALK_IN}
+            </Button>
+          </Said>
+        ) : view.kind === "looking" ? (
+          <Said lines={["Looking up label"]}>
+            <Button variant="primary" size="big" onClick={acts.cancel}>
+              Cancel
+            </Button>
+          </Said>
+        ) : view.kind === "held" ? (
+          <Held view={view} roster={roster} onNext={acts.again} />
+        ) : view.kind === "foreign" ? (
+          <Said lines={[view.name]} line="This label uses a different server.">
+            <Button
+              variant="primary"
+              size="big"
+              onClick={() => acts.open(view.code, view.guild)}
+            >
+              Open result
+            </Button>
+            <Button size="big" onClick={acts.again}>
+              Scan next
+            </Button>
+          </Said>
+        ) : view.kind === "unassigned" ? (
           <Said
-            lines={fault.lines}
+            lines={["Unassigned label"]}
             line={
-              view.kind === "fault" && view.fault === "lookup"
-                ? view.said
-                : fault.line
+              <code>
+                {view.label.label.code.slice(0, 6)}
+                <wbr />
+                {view.label.label.code.slice(6)}
+              </code>
             }
           >
-            {fault.ways.map((way, index) =>
-              way === "signin" ? (
-                <SignIn key={way} />
-              ) : (
-                <Button
-                  key={way}
-                  variant={index ? "secondary" : "primary"}
-                  size="big"
-                  onClick={acts[way === "next" ? "again" : way]}
-                >
-                  {WORDS[way]}
-                </Button>
-              ),
-            )}
+            <Button variant="primary" size="big" onClick={acts.assign}>
+              Assign label
+            </Button>
+            <Button size="big" onClick={acts.again}>
+              Scan next
+            </Button>
           </Said>
-        )
-      )}
-      <Glove>
-        {lit !== undefined && ready && !fault && (
-          <Action
-            sign={<Zap aria-hidden />}
-            aria-pressed={lit}
-            onClick={acts.light}
-          >
-            Light
-          </Action>
+        ) : (
+          fault && (
+            <Said
+              lines={fault.lines}
+              line={
+                view.kind === "fault" && view.fault === "lookup"
+                  ? view.said
+                  : fault.line
+              }
+            >
+              {fault.ways.map((way, index) =>
+                way === "signin" ? (
+                  <SignIn key={way} />
+                ) : (
+                  <Button
+                    key={way}
+                    variant={index ? "secondary" : "primary"}
+                    size="big"
+                    onClick={acts[way === "next" ? "again" : way]}
+                  >
+                    {WORDS[way]}
+                  </Button>
+                ),
+              )}
+            </Said>
+          )
         )}
-        {!offered.includes("code") && (
-          <Action
-            sign={<Hash aria-hidden />}
-            blocked={noLabel}
-            onClick={acts.code}
-          >
-            Code
+        <Glove>
+          {lit !== undefined && ready && !fault && (
+            <Action
+              sign={<Zap aria-hidden />}
+              aria-pressed={lit}
+              onClick={acts.light}
+            >
+              Light
+            </Action>
+          )}
+          {!offered.includes("code") && (
+            <Action
+              sign={<Hash aria-hidden />}
+              blocked={noLabel}
+              onClick={acts.code}
+            >
+              Code
+            </Action>
+          )}
+          {!offered.includes("photo") && (
+            <Action
+              sign={<Image aria-hidden />}
+              blocked={noLabel}
+              onClick={acts.photo}
+            >
+              Photo
+            </Action>
+          )}
+          {!offered.includes("find") && (
+            <Action
+              sign={<Search aria-hidden />}
+              blocked={noFind}
+              onClick={acts.find}
+            >
+              Find
+            </Action>
+          )}
+          <Action sign={<X aria-hidden />} onClick={acts.stop}>
+            Stop
           </Action>
-        )}
-        {!offered.includes("photo") && (
-          <Action
-            sign={<Image aria-hidden />}
-            blocked={noLabel}
-            onClick={acts.photo}
-          >
-            Photo
-          </Action>
-        )}
-        {!offered.includes("find") && (
-          <Action
-            sign={<Search aria-hidden />}
-            blocked={noFind}
-            onClick={acts.find}
-          >
-            Find
-          </Action>
-        )}
-        <Action sign={<X aria-hidden />} onClick={acts.stop}>
-          Stop
-        </Action>
-      </Glove>
+        </Glove>
+      </div>
     </div>
   );
 }

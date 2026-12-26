@@ -363,7 +363,7 @@
   }
   .grind-scan__still > * {
     --band: calc(100cqh - 100cqw * var(--tan));
-    --skate: min(calc(var(--band) * 1.34), 84cqw);
+    --skate: var(--near, min(calc(var(--band) * 1.34), 84cqw));
   }
   .grind-scan__still .grind-skate {
     position: absolute;
@@ -373,7 +373,7 @@
     max-inline-size: none;
     block-size: auto;
     margin: 0;
-    translate: -46% 0;
+    translate: var(--aside, -46%) 0;
     rotate: var(--cut);
   }
   .grind-scan__label {
@@ -496,6 +496,131 @@
   @media (min-width: 1100px) {
     .grind-scan__cam {
       --at: 52%;
+    }
+  }
+}
+
+@layer screens {
+  .grind-scan__words {
+    display: contents;
+  }
+  /* The picture at the left, the words and what can be done at the right: a
+     tablet, and a phone on its side. */
+  @container (min-width: 30rem) and (max-width: 56.24rem) {
+    .grind-scan:has(.grind-scan__ran, .grind-scan__said) {
+      display: grid;
+      grid-area: 1 / 1 / -1 / -1;
+      grid-template-rows: subgrid;
+      grid-template-columns: subgrid;
+      gap: 0;
+      margin: 0;
+      padding: 0;
+    }
+    .grind-scan:has(.grind-scan__ran, .grind-scan__said) > .grind-scan__cam {
+      --rise: calc(45cqi * var(--tan));
+      --aim: min(200px, 32cqi);
+      --aim-tall: min(150px, 24cqi);
+      grid-area: 2 / 1;
+      min-block-size: 0;
+      margin: calc(var(--rise) * -1 + 6px) 0 calc(-100cqi * var(--tan) - 20px);
+      clip-path: polygon(0 var(--rise), 100% 0, calc(100% - 28px) 100%, 0 100%);
+    }
+    /* The words begin under the button of the account. */
+    .grind-scan__words:has(.grind-scan__ran, .grind-scan__said) {
+      display: grid;
+      grid-area: 1 / 2 / -1 / 3;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+      align-self: center;
+      min-inline-size: 0;
+      padding: calc(20cqi * var(--tan) + 48px) var(--pad-r) 12px 20px;
+    }
+    .grind-scan__said,
+    .grind-scan__ran {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      min-inline-size: 0;
+    }
+    .grind-scan__said .ui-poster,
+    .grind-scan__ran .ui-poster,
+    .grind-scan__how {
+      max-inline-size: none;
+    }
+    .grind-scan__ran .grind-scan__ways {
+      grid-area: auto;
+    }
+    .grind-scan__ways > * {
+      min-inline-size: 0;
+    }
+  }
+  /* A label's page: the skate at the left, what it is opened for at the right. */
+  @container (min-width: 30rem) {
+    .grind-scan__still {
+      --rise: calc(45cqi * var(--tan));
+      grid-area: 2 / 1;
+      min-block-size: 0;
+      margin: calc(var(--rise) * -1 + 6px) 0 calc(-100cqi * var(--tan) - 20px);
+      clip-path: polygon(0 var(--rise), 100% 0, calc(100% - 28px) 100%, 0 100%);
+    }
+    .grind-scan__link {
+      grid-area: 1 / 2 / -1 / 3;
+      align-self: center;
+      max-inline-size: 560px;
+      margin: 0;
+      padding-inline: 20px var(--pad-r);
+    }
+    .grind-scan__still + .grind-bench__fault {
+      grid-area: 1 / 2;
+      align-self: end;
+      margin: 0 var(--pad-r) 0 20px;
+    }
+  }
+  /* A tablet held upright has the height for a larger skate. */
+  @media (min-height: 60em) {
+    @container (min-width: 30rem) and (max-width: 56.24rem) {
+      .grind-scan__still {
+        --near: 128cqw;
+        --aside: -44%;
+      }
+    }
+  }
+  /* Clear of the button of the account, where the words stand higher. */
+  @container (min-width: 52rem) and (max-width: 56.24rem) {
+    .grind-scan__words:has(.grind-scan__ran, .grind-scan__said) {
+      padding-block-start: calc(20cqi * var(--tan) + 72px);
+    }
+  }
+  /* A phone on its side: the tools stand beside the live picture too. */
+  @media (max-height: 30em) {
+    @container (min-width: 30rem) {
+      .grind-scan__words:has(.grind-scan__ran, .grind-scan__said) {
+        gap: 12px;
+        padding-block: 56px 4px;
+      }
+      .grind-scan:not(:has(.grind-scan__ran, .grind-scan__said)) {
+        flex-direction: row;
+        gap: 16px;
+        align-items: stretch;
+      }
+      .grind-scan:not(:has(.grind-scan__ran, .grind-scan__said))
+        > .grind-scan__cam {
+        --aim: 190px;
+        --aim-tall: 150px;
+        flex: 1.7 1 0;
+        min-block-size: 0;
+        margin-inline-end: 0;
+      }
+      .grind-scan:not(:has(.grind-scan__ran, .grind-scan__said))
+        .grind-bench__glove {
+        flex: 1 1 0;
+        align-content: center;
+      }
+      .grind-scan:not(:has(.grind-scan__ran, .grind-scan__said))
+        .grind-bench__glove
+        > * {
+        flex: 1 1 40%;
+      }
     }
   }
 }

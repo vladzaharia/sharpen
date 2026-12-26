@@ -544,7 +544,7 @@ export async function grind({
       true,
     );
     await show("", event);
-    await page.getByText("No longer available").waitFor();
+    await page.getByText("Cancelled", { exact: true }).waitFor();
     await noHelp();
     assert.equal(await target(page, "grind-scan").count(), 0);
     server.cancelled = false;

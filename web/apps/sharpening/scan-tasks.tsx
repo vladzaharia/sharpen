@@ -17,6 +17,7 @@ import { WALK_IN } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import { playerHollow } from "../../../src/hollows";
 import type { Profile } from "../../../src/profiles";
+import { reservationArrival } from "../../../src/session-state";
 import {
   ApiError,
   directoryQuery,
@@ -129,7 +130,7 @@ type Row = {
   hollow?: string | null;
 };
 
-/** When a pair of this session is due or was done. */
+/** When a player of this session comes, as the bench says it, or when the pair was done. */
 function timeOf(player: string, roster?: EventRoster) {
   if (!roster) return;
   const done = finishedWork(roster).find((item) => item.player === player);
@@ -139,7 +140,7 @@ function timeOf(player: string, roster?: EventRoster) {
   return (
     booked &&
     clock(
-      roster.startsAt + booked.slot * roster.slotMinutes * 60,
+      reservationArrival(roster.startsAt, booked, roster.slotMinutes),
       roster.timeZone,
     )
   );
