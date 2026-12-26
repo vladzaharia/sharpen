@@ -20,8 +20,8 @@ from .report import coverage
 
 # Preflight both views together, then generate together. Keep enough time
 # for a strong review after screening, even at the end of a long recording.
-_STRONG_SECONDS = 195
-MINIMUM_SECONDS = PAIR_SECONDS + _STRONG_SECONDS
+STRONG_SECONDS = 195
+MINIMUM_SECONDS = PAIR_SECONDS + STRONG_SECONDS
 _PARALLEL = 3
 
 
@@ -146,7 +146,7 @@ class Screening:
             "profile": profile,
             "openaiMicros": action_limit + wide_limit,
         }
-        gate = ScreenGate(None if self.until is None else self.until - _STRONG_SECONDS)
+        gate = ScreenGate(None if self.until is None else self.until - STRONG_SECONDS)
 
         def send(batch: tuple[Window, ...]) -> tuple[dict[int, ScreenHint], int, int]:
             try:

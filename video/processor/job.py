@@ -34,9 +34,18 @@ from .puck_paths import PuckPath, puck_paths
 from .replay_delivery import OwnArchive, cameras, deliver
 from .replay_plan import context_seconds
 from .report import coverage, publish, timed_evidence, within
-from .screening import MINIMUM_SECONDS, Screening, measured, review_order
+from .screening import (
+    MINIMUM_SECONDS,
+    STRONG_SECONDS,
+    Screening,
+    measured,
+    review_order,
+)
 
 _DELIVERY = 150
+# What a record made before the review leaves it: one pair, and room for the
+# stage the record may still be in when its time is up.
+_AFTER_RECORD = STRONG_SECONDS + 10
 
 
 def _review_until(
@@ -72,14 +81,15 @@ def _record(
     inputs: list[Record],
     pano: set[int],
     deadline: float | None,
+    keep: int = 0,
 ) -> None:
     """Make the record beside the replay's maps, for the team's own mapped replays."""
     if not own_replay(job) or "lens" not in replay:
         return
-    # The review starts after at most this, and delivery keeps its reserve.
+    # Never time that delivery, or keep seconds of later work, will need.
     until = monotonic() + game_record.SECONDS
     if deadline is not None:
-        until = min(until, deadline - _DELIVERY)
+        until = min(until, deadline - _DELIVERY - keep)
     if until <= monotonic():
         return
     try:
@@ -150,6 +160,9 @@ def _candidates(
     receipt = None
     if "screenWindows" in job:
         until = _review_until(job, deadline, archive, job["maxClips"])
+        # The record is made between the screening and the review.
+        if until is not None and archive.index and pano:
+            until -= game_record.SECONDS
         screening = Screening(work, job, usage, options.get("providerStart"), until)
         with closing(screening.frames):
             proposal = vision.process(inputs, work, options, screening=screening, **hooks)
@@ -174,7 +187,9 @@ def _run(
         # Decline a window that cannot hold a single round before acquiring
         # recordings. A full own-game master is staged before model calls.
         needed = MINIMUM_SECONDS + _DELIVERY
-        if scope.level != "own":
+        if scope.level == "own":
+            needed += game_record.SECONDS
+        else:
             needed += 2 * min(180, job["endsAt"] - job["startsAt"])
         require(job["windowSeconds"] >= needed, "timeout")
     raw, work, out = root / "raw", root / "work", root / "out"
@@ -189,7 +204,16 @@ def _run(
     archive.direct(pano, observations)
     # Before the review, so that one that fails or runs to its limit keeps it.
     if archive.index:
-        _record(job, archive, archive.index, archive.sources, inputs, pano, deadline)
+        _record(
+            job,
+            archive,
+            archive.index,
+            archive.sources,
+            inputs,
+            pano,
+            deadline,
+            _AFTER_RECORD,
+        )
     seen = set()
     for clip in candidates:
         eligible(clip)  # validates id and clock, quality remains the reviewer's decision

@@ -99,7 +99,7 @@ class ScreenClockTests(TestCase):
         for order, minimum in (
             (screened("medium", 80), 840),
             (screened("deep", 120, 60), 600),
-            (screened("own", 1) | {"kind": "practice"}, 480),
+            (screened("own", 1) | {"kind": "practice"}, 600),
         ):
             with (
                 self.subTest(level=order["level"]),

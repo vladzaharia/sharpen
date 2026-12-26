@@ -27,6 +27,7 @@ from test_processor import FEED, Local, Offline, request
 from test_record_make import _draw, _skater, _times
 from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
+from test_screen_clock import screened
 from vision.media import VisionError, probe
 from vision.record import form as record_form
 from vision.record import make as record_make
@@ -219,12 +220,49 @@ class JobRecordTests(Offline):
             return DEFAULT
 
         self.review.side_effect = start
-        # Less than 120 s and a review: the record still has its time.
         with self.slow(passed), self.service() as api:
-            self.reviewed(api, archiveFirst=True, windowSeconds=400)
+            self.reviewed(api, archiveFirst=True, windowSeconds=1000)
         self.assertEqual(len(started), 1)
         self.assertGreater(started[0], 100)
         self.assertLessEqual(started[0], 121)
+
+    def test_near_the_limit_the_record_leaves_the_review_its_pair(self) -> None:
+        # 150 s for delivery: the first window has 50 s over a pair, the second none.
+        for window, most in ((400, 46), (350, 0)):
+            with self.subTest(window=window):
+                passed = self.clock()
+                left: list[float] = []
+
+                def look(
+                    _: object,
+                    __: object,
+                    options: Record,
+                    left: list[float] = left,
+                    passed: list[float] = passed,
+                ) -> object:
+                    left.append(options["reviewUntil"] - monotonic() - passed[0])
+                    return DEFAULT
+
+                self.review.side_effect = look
+                with self.slow(passed), self.service() as api:
+                    result = self.reviewed(api, archiveFirst=True, windowSeconds=window)
+                self.assertEqual(result["state"], "complete", result)
+                self.assertNotIn("record", result)
+                self.assertLessEqual(passed[0], most)
+                self.assertGreaterEqual(left[0], min(195, window - 150 - 5))
+
+    def test_the_screening_keeps_the_time_of_the_record_back(self) -> None:
+        game = request()
+        seconds = game["endsAt"] - game["startsAt"]
+        order = {k: screened("own", 1, seconds)[k] for k in ("screenWindows", "openaiMicros")}
+        order |= {"maxClips": 1, "windowSeconds": 10_000}
+        with (
+            patch("processor.job.monotonic", return_value=1000),
+            patch("processor.job.Screening", side_effect=RuntimeError) as screening,
+            self.service() as api,
+        ):
+            self.reviewed(api, archiveFirst=True, **order)
+            self.assertEqual(screening.call_args.args[4], 1000 + 10_000 - 150 - 120)
 
     def test_a_replay_without_a_lens_gets_none(self) -> None:
         index = {"version": 1, "seconds": 1, "parts": []}
@@ -268,6 +306,7 @@ class JobRecordTests(Offline):
     def test_versions_that_cannot_be_read_leave_only_the_map(self) -> None:
         with (
             patch("processor.evidence.versions", side_effect=OSError),
+            patch("processor.weights.ran", return_value={"part": "ran"}),
             patch("processor.game_record.build", side_effect=RuntimeError) as build,
         ):
             index = {"version": 1, "seconds": 1, "lens": {}, "parts": [{"start": 0, "seconds": 1}]}
@@ -348,6 +387,29 @@ class CameraTests(Offline):
         self.assertEqual(blind, [(0, 10), (41, 46), (46, 48)])
         for other in (_turned(rink, sheet_id="other"), _turned(rink, version=2)):
             self.assertFalse(game_record._same(rink, other))
+
+    def test_the_film_of_another_camera_reaches_the_maker_as_blind(self) -> None:
+        parts = [{"start": 0, "seconds": 10}, {"start": 10, "seconds": 5}]
+        rinks = {0: _rink(), 1: _turned(_rink(), sheet_id="other")}
+        with patch("processor.game_record.build", side_effect=RuntimeError) as build:
+            index = {"parts": parts}
+            game_record.write(index, [0, 1], Path("unused"), rinks, {}, {}, monotonic() + 60)
+        self.assertEqual(build.call_args.kwargs["blind"], [(10, 15)])
+
+    def test_each_probe_gets_only_the_time_left(self) -> None:
+        with patch("processor.game_record.probe", side_effect=OSError) as probed:
+            for left, most in ((60, 20), (5, 5)):
+                game_record.find_rinks(
+                    {"feeds": []}, [{}], {0}, frozenset(), monotonic() + left
+                )
+                self.assertEqual(probed.call_args.kwargs["timeout"], most)
+            probed.reset_mock()
+            game_record.find_rinks({"feeds": []}, [{}], {0}, frozenset(), monotonic())
+            probed.assert_not_called()
+        with patch("vision.media._run", side_effect=VisionError("time_limit")) as run:
+            with self.assertRaises(VisionError):
+                probe(0, {"path": __file__, "angle": "rink", "offset": 0}, timeout=7)
+            self.assertEqual(run.call_args.args[3], 7)
 
     def test_blind_film_is_not_filled_in(self) -> None:
         looks = _draw({1: _skater(1, 0)}, _times(20))
