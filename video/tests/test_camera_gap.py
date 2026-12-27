@@ -18,7 +18,7 @@ from livebarn.catalog import Location, select
 from livebarn.planning import EPOCH, HALF_HOUR, middle_of, milliseconds
 from processor.contract import JobError
 from processor.cut import cut as piece_cut
-from processor.media import Usage, _parted, _trim
+from processor.media import _HANDED_APART, Usage, _parted, _placed, _trim
 from vision.paths import ContactPoint
 from vision.replay_tracker import Segment
 
@@ -261,6 +261,20 @@ class Bought(unittest.TestCase):
                 _trim(film, whole, game[0], 1 << 30, pano=False)
                 at = pictures(whole)
                 self.assertAlmostEqual(at[-1] - at[0], wanted, delta=0.3)
+
+    def test_a_game_that_starts_in_the_hole_is_placed_where_its_film_is(self):
+        # A container that is lost is given these times back, beside the film cut there.
+        game = (HOLE_FROM + 9_000, HALF + HALF_HOUR - 30_000)
+        with patch("livebarn.client.Transport", return_value=Barn(self.films, [18, 12])):
+            client = LiveBarn(None)
+        quote = client.quote("Arena", "North", *game, view="pano")
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (film,) = client.download(quote, folder, max_minutes=30)
+        record = _trim(film, folder / "job.mp4", game[0], 1 << 30, pano=False)
+        (row,) = _placed(quote, game[0])
+        self.assertAlmostEqual(row["offset"], record["offset"], delta=_HANDED_APART)
+        at = pictures(folder / "job.mp4")
+        self.assertAlmostEqual(row["seconds"], at[-1] - at[0], delta=_HANDED_APART)
 
     def test_a_lost_connection_between_the_parts_is_tried_again(self):
         for lose in (("account", 5), ("link", 4)):

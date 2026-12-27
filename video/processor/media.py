@@ -10,6 +10,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
+from itertools import repeat
 from math import ceil, floor
 from pathlib import Path
 from queue import Empty, Queue
@@ -18,7 +19,7 @@ from typing import BinaryIO, Protocol
 
 from livebarn import Block, LiveBarn, LiveBarnError, Quote, Recording, plan_blocks
 from livebarn.client import MAX_SHORTFALL_MS
-from livebarn.planning import HALF_HOUR, OVERRUN
+from livebarn.planning import HALF_HOUR, OVERRUN, filmed
 from livebarn.signin import sign_in
 from livebarn.transport import Session, Transport
 from reviewer.contract import Record, integer
@@ -923,14 +924,15 @@ def _listed_large(session: Session, surface_id: int) -> bool:
 
 
 def _placed(quote: Quote, start: int) -> list[Record]:
-    """Where each half hour of the recording lies in the game, which starts at `start`."""
+    """Where the film of each half hour lies in the game, which starts at `start`."""
+    blocks = map(filmed, quote.blocks, quote.holes or repeat(()))
     return [
         {
             "angle": "rink",
             "offset": (b.start_ms + b.trim_start_ms - start) / 1000,
             "seconds": (b.trim_end_ms - b.trim_start_ms) / 1000,
         }
-        for b in quote.blocks
+        for b in blocks
     ]
 
 
