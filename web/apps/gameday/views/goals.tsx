@@ -140,7 +140,8 @@ export default function Goals({ team, guild, today }: ViewProps) {
         title={title}
         paint={hero}
         of={told?.kind}
-        line={line}
+        // Without a goal the page itself says so.
+        line={goals.length || trying ? line : undefined}
         action={
           canEdit &&
           goals.length > 0 &&
