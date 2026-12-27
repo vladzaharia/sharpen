@@ -1873,7 +1873,12 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   // The refusal dropped the saved copy, so a failure now has nothing to show but itself.
   status = 503;
   await retry.click();
-  await dialog.getByRole("alert").getByText(asSaid("Unavailable.")).waitFor();
+  // The words of a broken server stay with the server.
+  await dialog
+    .getByRole("alert")
+    .getByText(/^Couldn’t load/)
+    .waitFor();
+  assert.equal(await dialog.getByText(asSaid("Unavailable.")).count(), 0);
   assert.equal(await rows.count(), 0);
   assert.equal(await mine.count(), 0);
   status = 200;

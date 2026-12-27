@@ -125,6 +125,7 @@ function wordsOf(error: unknown): string | undefined {
 export function Failure({
   error,
   what,
+  fallback = "Couldn’t load",
   retry,
   action,
   since,
@@ -136,6 +137,8 @@ export function Failure({
   /** The thing a read was for, such as "settings". It says "Couldn’t load
    * settings" in place of `error`. */
   what?: string;
+  /** What it says when the error has no words for a person: "Couldn’t save" for a write. */
+  fallback?: string;
   retry?: () => void;
   action?: ReactNode;
   /** When what is on the screen was last read, such as "5:20 PM". */
@@ -149,9 +152,7 @@ export function Failure({
     () => navigator.onLine,
     () => true,
   );
-  const said = what
-    ? `Couldn’t load ${what}`
-    : (wordsOf(error) ?? "Couldn’t load");
+  const said = what ? `Couldn’t load ${what}` : (wordsOf(error) ?? fallback);
   const message = online ? said : "No signal";
   useInlineFailure(said);
   const Sign = online ? TriangleAlert : WifiOff;

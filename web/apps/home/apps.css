@@ -105,7 +105,9 @@
     .home-me:has(.stride-me__hero[data-sewn])
     .stride-me__line {
     --ink: var(--plate-ink);
-    color: var(--plate-ink);
+  }
+  .home-apps[data-look="light"] .stride-me__line {
+    color: var(--ink);
   }
   .home-apps h1:focus {
     outline: none;
@@ -736,6 +738,11 @@
 
   /* The foot is dark under a light sweater too. */
   @media (max-width: 1099.98px) {
+    .home-apps[data-look="light"] .home-apps__foot {
+      --on: var(--lime);
+      --on-ink: var(--black);
+      --focus: var(--soft);
+    }
     .home-apps[data-look="light"] .home-apps__acts > * {
       color: var(--soft);
     }

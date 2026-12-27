@@ -842,7 +842,8 @@ async function checkPeopleDecisions(browser, origin, output) {
       ),
     };
     await file.setInputFiles(csv);
-    await importing.getByText(asSaid("Could not check positions.")).waitFor();
+    // The words of a broken server stay with the server.
+    await importing.getByText("Couldn’t check positions").waitFor();
     assert.ok(await button(importing, "Import").isDisabled());
     await screenshot("decide-import-error");
     await button(importing, "Try again").click();
