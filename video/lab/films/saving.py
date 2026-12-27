@@ -439,7 +439,7 @@ class _Run:
     def _cut(self, recording: Recording, game: Game, half: tuple[int, int, int]) -> None:
         """Cuts in the folder that every start empties. What was read back goes on into the game's own."""
         piece = self.now / f"{game.game}-{half[2]}.mp4"
-        part = _part(game, recording.block)
+        part = recording.filmed(_part(game, recording.block))
         try:
             try:
                 cut(recording.path, part, piece)

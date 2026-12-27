@@ -8,13 +8,17 @@ import subprocess
 import tempfile
 import unittest
 from datetime import UTC, timedelta
+from itertools import count
 from pathlib import Path
+from typing import ClassVar
 from unittest.mock import patch
 
-from livebarn import Block, LiveBarn, LiveBarnError, plan_blocks
+from livebarn import Block, Limits, LiveBarn, LiveBarnError, plan_blocks
 from livebarn.catalog import Location, select
-from livebarn.planning import EPOCH, HALF_HOUR, milliseconds
+from livebarn.planning import EPOCH, HALF_HOUR, middle_of, milliseconds
+from processor.contract import JobError
 from processor.cut import cut as piece_cut
+from processor.media import Usage, _parted, _trim
 from vision.paths import ContactPoint
 from vision.replay_tracker import Segment
 
@@ -23,6 +27,7 @@ HALF = milliseconds("2026-12-06T22:00:00")
 HOLE_FROM = milliseconds("2026-12-06T22:17:51.249")
 HOLE_TO = milliseconds("2026-12-06T22:18:09.989")
 FIRST = milliseconds("2026-12-06T21:59:54.892")
+MIDDLE = middle_of(HALF)
 # As LiveBarn listed them for one game, after a regular half hour before.
 LISTED = [
     ("2026-12-06T20:59:54.900", 1800.0),
@@ -103,8 +108,10 @@ class Selected(unittest.TestCase):
 class Barn:
     """LiveBarn's answers, with drawn recordings."""
 
-    def __init__(self, films, debits, fail_at=None):
+    def __init__(self, films, debits, fail_at=None, lose=(), listed=LISTED[2:4]):
         self.films, self.debits, self.fail_at = films, iter(debits), fail_at
+        # The connection breaks at these asks: ("account", 5) is the fifth read of the balance.
+        self.lose, self.asked, self.listed = set(lose), {"account": 0, "link": 0}, listed
         self.used = 0
         self.charges = 0
 
@@ -114,7 +121,8 @@ class Barn:
             zone = {"name": "America/Los_Angeles"}
             return [{"name": "Arena", "id": 1, "zoneIds": zone, "surfaces": [sheet]}]
         if path == "/user/getAccount":
-            plan = {"name": "Premium Monthly", "minutes": 30}
+            self._ask("account")
+            plan = {"name": "Premium Monthly", "minutes": 60}
             return {"downloadProfileType": plan, "downloadProfile": {"used": self.used}}
         if charge:
             self.charges += 1
@@ -122,9 +130,15 @@ class Barn:
                 raise LiveBarnError("unavailable")
             self.used += next(self.debits)
             return {}
-        return rows(LISTED[2:4])
+        return rows(self.listed)
+
+    def _ask(self, what):
+        self.asked[what] += 1
+        if (what, self.asked[what]) in self.lose:
+            raise LiveBarnError("unavailable")
 
     def link(self, path):
+        self._ask("link")
         return path
 
     def save(self, link, file, _most, _limits):
@@ -132,6 +146,18 @@ class Barn:
         file.write(data)
         file.flush()
         return len(data), str(hash(data))
+
+
+def drawn(root: Path, colour: str, seconds: float, scale: int = 0, rate: int = 10) -> bytes:
+    path = root / f"{colour}-{seconds}-{scale}.mp4"
+    clock = ["-video_track_timescale", str(scale)] if scale else []
+    subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+         f"color={colour}:s=64x64:r={rate}:d={seconds}", "-c:v", "libx264", "-g", "10",
+         "-pix_fmt", "yuv420p", *clock, str(path)],
+        check=True,
+    )  # fmt: skip
+    return path.read_bytes()
 
 
 def pictures(path: Path) -> list[float]:
@@ -149,27 +175,19 @@ class Bought(unittest.TestCase):
     def setUpClass(cls):
         root = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, root)
-        cls.films = []
-        for number, (colour, seconds) in enumerate((("red", 1076.357), ("blue", 706))):
-            path = root / f"{number}.mp4"
-            subprocess.run(
-                ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
-                 f"color={colour}:s=64x64:r=10:d={seconds}", "-c:v", "libx264", "-g", "10",
-                 "-pix_fmt", "yuv420p", str(path)],
-                check=True,
-            )  # fmt: skip
-            cls.films.append(path.read_bytes())
+        cls.films = [drawn(root, "red", 1076.357), drawn(root, "blue", 706)]
+        cls.finer = drawn(root, "blue", 706, 90000)
 
-    def buy(self, barn):
+    def buy(self, barn, game=MIDDLE, limits=None, **how):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         with patch("livebarn.client.Transport", return_value=barn):
-            client = LiveBarn(None)
-        quote = client.quote(
-            "Arena", "North", HALF + 30_000, HALF + HALF_HOUR - 30_000, view="pano"
-        )
+            client = LiveBarn(None, limits=limits or Limits())
+        quote = client.quote("Arena", "North", *game, view="pano")
         self.told = []
         with patch("livebarn.client.sleep"):
-            files = client.download(quote, folder, max_minutes=30, charged=self.told.append)
+            files = client.download(
+                quote, folder, max_minutes=30, charged=self.told.append, **how
+            )
         return client, files, folder
 
     def test_one_file_with_the_hole_in_it_and_thirty_minutes_in_all(self):
@@ -196,8 +214,110 @@ class Bought(unittest.TestCase):
     def test_a_stop_between_the_parts_leaves_what_was_charged_and_no_file(self):
         with self.assertRaises(LiveBarnError) as caught:
             self.buy(Barn(self.films, [18], fail_at=2))
-        self.assertEqual((caught.exception.charged_minutes, caught.exception.uncertain), (18, True))
+        error = caught.exception
+        self.assertEqual((error.charged_minutes, error.uncertain), (18, True))
         self.assertEqual(self.told, [])
+        # The job counts the half hour, keeps its hold and says what stopped it.
+        usage = Usage()
+        usage.debited(18, 1, True, error.parted)
+        self.assertEqual((usage.downloads, usage.buying, usage.committed), (1, True, True))
+
+    def test_every_part_may_be_rounded_down_or_up_and_no_further(self):
+        for debits in ([17, 11], [18, 12]):
+            _, files, _ = self.buy(Barn(self.films, debits))
+            usage = Usage()
+            usage.debited(sum(debits), 1, parted=_parted(files))
+            self.assertEqual((usage.downloads, files[0].charged_minutes), (1, sum(debits)))
+        for debits in ([16], [19], [17, 10], [18, 13]):
+            with self.assertRaisesRegex(LiveBarnError, "charge_unconfirmed"):
+                self.buy(Barn(self.films, debits))
+        # A half hour in one recording is counted as before.
+        with self.assertRaisesRegex(JobError, "charge_unconfirmed"):
+            Usage().debited(28, 1)
+
+    def test_a_cut_never_has_an_edge_in_the_hole(self):
+        for game, since, until in (
+            ((HALF + 30_000, HOLE_FROM + 14_000), HALF + 30_000, HOLE_FROM),
+            ((HOLE_FROM + 9_000, HALF + HALF_HOUR - 30_000), HOLE_TO, HALF + HALF_HOUR - 30_000),
+        ):
+            with self.subTest(until=until):
+                _, (film,), _ = self.buy(Barn(self.films, [18, 12]), game)
+                part = film.filmed(film.block)
+                self.assertAlmostEqual(FIRST + part.trim_start_ms, since, delta=1)
+                self.assertAlmostEqual(FIRST + part.trim_end_ms, until, delta=1)
+                wanted = (part.trim_end_ms - part.trim_start_ms) / 1000
+                asked = film.filmed(
+                    Block(
+                        film.block.start_ms,
+                        film.block.end_ms,
+                        game[0] - film.block.start_ms,
+                        game[1] - film.block.start_ms,
+                    )
+                )
+                self.assertEqual(asked, part)
+                _, length = piece_cut(film.path, asked, film.path.parent / "piece.mp4")
+                self.assertAlmostEqual(length, wanted, delta=1.2)
+                whole = film.path.parent / "job.mp4"
+                _trim(film, whole, game[0], 1 << 30, pano=False)
+                at = pictures(whole)
+                self.assertAlmostEqual(at[-1] - at[0], wanted, delta=0.3)
+
+    def test_a_lost_connection_between_the_parts_is_tried_again(self):
+        for lose in (("account", 5), ("link", 4)):
+            with self.subTest(lose=lose), patch("livebarn.client.monotonic", count(0, 100).__next__):
+                barn = Barn(self.films, [18, 12], lose=[lose])
+                client, _, _ = self.buy(barn, limits=Limits(waits=(1,)))
+                self.assertEqual((client.charged_minutes, barn.charges), (30, 2))
+
+    def test_parts_that_count_time_differently_keep_their_places(self):
+        _, (film,), _ = self.buy(Barn([self.films[0], self.finer], [18, 12]))
+        at = pictures(film.path)
+        later = (HOLE_TO - FIRST) / 1000
+        self.assertAlmostEqual(min(t for t in at if t > 1080), later, delta=0.002)
+        self.assertAlmostEqual(at[-1], later + 705.9, delta=0.002)
+
+    def test_nothing_more_is_paid_for_which_there_is_no_room(self):
+        barn = Barn(self.films, [18, 12])
+        with self.assertRaisesRegex(LiveBarnError, "too_large"):
+            self.buy(barn, max_bytes=len(self.films[0]) + 1000)
+        self.assertEqual(barn.charges, 1)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg is missing")
+class Whole(unittest.TestCase):
+    """A half hour without a hole is checked, counted and saved as it was before."""
+
+    ONE: ClassVar = [("2026-12-06T21:59:54.892", 1800.0)]
+
+    def buy(self, short_ms, debit=30, game=MIDDLE):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        film = drawn(root, "red", 1800 - short_ms / 1000, rate=20)
+        barn = Barn([film], [debit], listed=self.ONE)
+        with patch("livebarn.client.Transport", return_value=barn):
+            client = LiveBarn(None)
+        quote = client.quote("Arena", "North", *game, view="pano")
+        which = shutil.which
+        # No ffmpeg is needed: nothing is joined.
+        with patch("shutil.which", lambda name: None if name == "ffmpeg" else which(name)):
+            (file,) = client.download(quote, root, max_minutes=30)
+        self.assertEqual(file.path.read_bytes(), film)
+        self.assertEqual((file.holes, file.filmed(file.block)), ((), file.block))
+        return file
+
+    def test_a_file_a_moment_short_is_taken_when_the_asked_time_is_in_it(self):
+        for short in (0, 150, 900):
+            with self.subTest(short=short):
+                self.buy(short)
+
+    def test_what_was_refused_before_is_refused_still(self):
+        for short, game in ((1100, MIDDLE), (150, (HALF, HALF + HALF_HOUR))):
+            # To its listed end, 1,794,892 ms after the half hour began.
+            game = (game[0], min(game[1], FIRST + HALF_HOUR))
+            with self.subTest(short=short), self.assertRaisesRegex(LiveBarnError, "incomplete"):
+                self.buy(short, game=game)
+        for debit in (29, 31):
+            with self.subTest(debit=debit), self.assertRaisesRegex(LiveBarnError, "charge_"):
+                self.buy(0, debit)
 
 
 class Followed(unittest.TestCase):

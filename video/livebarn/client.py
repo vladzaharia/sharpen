@@ -10,6 +10,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from fractions import Fraction
+from functools import partial
 from pathlib import Path
 from threading import Lock
 from time import monotonic, sleep
@@ -45,8 +46,12 @@ class _Offer:
     media: tuple[Media, ...]
 
 
-def _verify(probe: str, path: Path, block: Block) -> None:
-    """Reject truncated files before fetching another recording."""
+def _verify(
+    probe: str, path: Path, block: Block, shortfall: int = MAX_SHORTFALL_MS
+) -> tuple[int, int]:
+    """Reject truncated files before fetching another recording.
+
+    Returns the film's length in milliseconds and the ticks a second its clock counts, or 0."""
     try:
         result = subprocess.run(
             confined(
@@ -92,12 +97,14 @@ def _verify(probe: str, path: Path, block: Block) -> None:
         packets = int(stream["nb_read_packets"])
         if (
             duration <= block.trim_start_ms
-            or duration + MAX_SHORTFALL_MS < block.trim_end_ms
+            or duration + shortfall < block.trim_end_ms
             or abs(duration - (block.end_ms - block.start_ms)) > 1000
             or packets <= 0
             or int(stream.get("nb_frames", packets)) != packets
         ):
             raise LiveBarnError("incomplete")
+        clock = Fraction(stream["time_base"]).denominator if "time_base" in stream else 0
+        return int(duration), clock
     except (
         OSError,
         subprocess.SubprocessError,
@@ -110,23 +117,14 @@ def _verify(probe: str, path: Path, block: Block) -> None:
         raise LiveBarnError("incomplete") from None
 
 
-def _join(tool: str, parts: list[tuple[Path, Block]], target: Path) -> None:
-    """One file for a half hour whose camera restarted. Each part begins at its own time in it,
-    so the hole stays a hole and nothing after it moves. No picture is encoded."""
-    lines = ["ffconcat version 1.0"]
-    for i, (path, block) in enumerate(parts):
-        lines.append(f"file {path.name}")
-        if i + 1 < len(parts):
-            lines.append(f"duration {(parts[i + 1][1].start_ms - block.start_ms) / 1000:.3f}")
-    names = target.with_suffix(".ffconcat")
-    names.write_text("\n".join(lines) + "\n")
+def _copy(tool: str, inputs: list[str], target: Path, options: tuple[str, ...] = ()) -> None:
+    """Copy the pictures of one local input into a new file. No picture is encoded."""
     try:
         subprocess.run(
             confined(
                 [tool, "-v", "error", "-protocol_whitelist", "file", "-codec_whitelist", CODECS,
-                 "-max_alloc", str(128 * 1024**2), "-format_whitelist", "concat,mov,mp4,m4a,3gp,3g2,mj2",
-                 "-f", "concat", "-safe", "1", "-i", str(names.absolute()), "-map", "0:v:0", "-c", "copy",
-                 "-map_metadata", "-1", str(target.absolute())]
+                 "-max_alloc", str(128 * 1024**2), *inputs, "-map", "0:v:0", "-c", "copy",
+                 "-map_metadata", "-1", *options, str(target.absolute())]
             ),
             env={},
             stdin=subprocess.DEVNULL,
@@ -137,6 +135,39 @@ def _join(tool: str, parts: list[tuple[Path, Block]], target: Path) -> None:
         )
     except (OSError, subprocess.SubprocessError):
         raise LiveBarnError("storage") from None
+
+
+def _join(
+    tool: str, parts: list[tuple[Path, Block]], target: Path, clocks: tuple[int, ...] = ()
+) -> None:
+    """One file for a half hour whose camera restarted. Each part begins at its own time in it,
+    so the hole stays a hole and nothing after it moves. No picture is encoded."""
+    # A join takes every file's ticks for the first one's: all must count alike, as the finest does.
+    finest = max(clocks, default=0)
+    for i, clock in enumerate(clocks):
+        if clock != finest:
+            path, block = parts[i]
+            alike = path.with_suffix(".alike.mp4")
+            _copy(
+                tool,
+                ["-f", "mov", "-i", str(path.absolute())],
+                alike,
+                ("-video_track_timescale", str(finest)),
+            )
+            alike.replace(path)
+    lines = ["ffconcat version 1.0"]
+    for i, (path, block) in enumerate(parts):
+        lines.append(f"file {path.name}")
+        if i + 1 < len(parts):
+            lines.append(f"duration {(parts[i + 1][1].start_ms - block.start_ms) / 1000:.3f}")
+    names = target.with_suffix(".ffconcat")
+    names.write_text("\n".join(lines) + "\n")
+    _copy(
+        tool,
+        ["-format_whitelist", "concat,mov,mp4,m4a,3gp,3g2,mj2", "-f", "concat", "-safe", "1",
+         "-i", str(names.absolute())],
+        target,
+    )  # fmt: skip
     target.chmod(0o600)
     names.unlink()
     for path, _ in parts:
@@ -152,6 +183,7 @@ class LiveBarn:
         # The last download's debit, also after a stop that is no LiveBarnError.
         self.charged_minutes = 0
         self.uncertain = False
+        self.parted = (0, 0)
         self._pending: _Offer | None = None
         self._lock = Lock()
 
@@ -240,6 +272,7 @@ class LiveBarn:
         with self._lock:
             self.charged_minutes = 0
             self.uncertain = False
+            self.parted = (0, 0)
             offer = self._pending
             if offer is None or quote is not offer.quote:
                 raise LiveBarnError("stale_quote")
@@ -258,7 +291,7 @@ class LiveBarn:
             if type(max_bytes) is not int or not 0 < max_bytes <= self._limits.total_bytes:
                 raise LiveBarnError("too_large")
             probe = shutil.which("ffprobe")
-            if not probe or not shutil.which("ffmpeg"):
+            if not probe:
                 raise LiveBarnError("unsupported")
             # LiveBarn names a recording anew in every answer. The same half hours are the same
             # recordings, and the names of this answer are the ones to ask with.
@@ -266,6 +299,9 @@ class LiveBarn:
             if tuple(m.block for m in media) != quote.blocks:
                 raise LiveBarnError("stale_quote")
             offer = replace(offer, media=media[skip:])
+            # Only parts are joined.
+            if any(len(m.parts) > 1 for m in offer.media) and not shutil.which("ffmpeg"):
+                raise LiveBarnError("unsupported")
             if not isinstance(directory, (Path, str)) or not directory:
                 raise LiveBarnError("storage")
             try:
@@ -339,14 +375,24 @@ class LiveBarn:
                 whole = folder / f"{index + 1}.mp4"
                 loaded: list[tuple[Path, Block]] = []
                 size = cost = 0
+                clocks: list[int] = []
+                holes: list[tuple[int, int]] = []
+                filmed = stopped = 0  # Of the parts loaded: their time, and where the last ends.
                 for part, (block, _) in enumerate(item.parts):
-                    remaining = self._remaining()
+                    # Between two paid parts a lost connection would waste the first: ask again.
+                    read = self._patiently if part else (lambda ask: ask())
+                    # Nothing more is paid for which there is no room, at the size of what came.
+                    if part and remaining_bytes < max(
+                        1, size * (block.end_ms - block.start_ms) // filmed
+                    ):
+                        raise LiveBarnError("too_large")
+                    remaining = read(self._remaining)
                     if remaining < (len(offer.media) - index) * 30 - cost:
                         raise LiveBarnError("insufficient_allowance")
                     path = paths[number]
                     issued, link = links[number]
                     if monotonic() - issued >= 45:
-                        link = self._http.link(path)
+                        link = read(partial(self._http.link, path))
                         if any(other == link and i != number for i, (_, other) in enumerate(links)):
                             raise LiveBarnError("ambiguous_media")
                         links[number] = (issued, link)
@@ -365,6 +411,10 @@ class LiveBarn:
                         if not duration // MINUTE <= debit <= (duration + MINUTE - 1) // MINUTE:
                             raise LiveBarnError("charge_unconfirmed")
                         self.charged_minutes += debit
+                        if len(item.parts) > 1:
+                            halves, theirs = self.parted
+                            # Counted once, at its first paid minute.
+                            self.parted = (halves + (not cost and debit > 0), theirs + debit)
                         cost += debit
                         self.uncertain = False
                         if charged and part + 1 == len(item.parts):
@@ -375,15 +425,25 @@ class LiveBarn:
                     if digest in digests:
                         raise LiveBarnError("ambiguous_media")
                     digests.add(digest)
-                    _verify(probe, target, block)
+                    # One file is checked for the time asked of it, a part for all but a second.
+                    if len(item.parts) == 1:
+                        _verify(probe, target, item.block)
+                    else:
+                        length, clock = _verify(probe, target, block, 1000)
+                        clocks.append(clock)
+                        since = block.start_ms - item.block.start_ms
+                        if part:
+                            holes.append((stopped, since))
+                        stopped = since + min(length, block.end_ms - block.start_ms)
+                        filmed += block.end_ms - block.start_ms
                     loaded.append((target, block))
                 if len(loaded) > 1:
-                    _join(shutil.which("ffmpeg"), loaded, whole)
+                    _join(shutil.which("ffmpeg"), loaded, whole, tuple(clocks))
                     _verify(probe, whole, item.block)
                     with whole.open("rb") as file:
                         digest = hashlib.file_digest(file, "sha256").hexdigest()
                     size = whole.stat().st_size
-                files.append(Recording(whole, item.block, size, digest, cost))
+                files.append(Recording(whole, item.block, size, digest, cost, tuple(holes)))
                 hand(files[-1])
         except OSError:
             error = LiveBarnError("storage")
@@ -393,4 +453,5 @@ class LiveBarn:
             return tuple(files)
         error.charged_minutes = self.charged_minutes
         error.uncertain = self.uncertain
+        error.parted = self.parted
         raise error from None

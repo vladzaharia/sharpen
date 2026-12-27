@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -66,6 +66,8 @@ class LiveBarnError(Exception):
         self.step: Step | None = None
         self.charged_minutes = 0
         self.uncertain = False
+        # Of the charge, the half hours bought in parts, and what those cost.
+        self.parted = (0, 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +116,19 @@ class Recording:
     byte_count: int
     sha256: str
     charged_minutes: int
+    # Where a restarted camera left nothing, from and to, in milliseconds after the block's start.
+    holes: tuple[tuple[int, int], ...] = ()
+
+    def filmed(self, block: Block) -> Block:
+        """A cut of this recording with no edge in a hole: it ends where the film stops and
+        begins where it goes on."""
+        first, last = block.trim_start_ms, block.trim_end_ms
+        for stop, again in self.holes:
+            if stop <= first < again:
+                first = again
+            if stop < last <= again:
+                last = stop
+        return replace(block, trim_start_ms=first, trim_end_ms=last)
 
 
 def zone(name: str) -> ZoneInfo:
