@@ -43,8 +43,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 24px;
-    min-block-size: 48px;
-    border-block-end: 1px solid var(--rule);
+    /* As high as a row of a list, with its rule above it. */
+    min-block-size: max(56px, var(--control-height) + 8px);
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-states__row:first-of-type {
+    border-block-start: 0;
   }
   .office-states__row i {
     block-size: 12px;
@@ -60,16 +64,6 @@
   }
   .office-states__row:nth-child(3n + 1) i:first-child {
     inline-size: 42%;
-  }
-  @media (width >= 68.75em) and (pointer: fine) {
-    .office-states__row {
-      min-block-size: 44px;
-    }
-  }
-  @media (width <= 40rem) {
-    .office-states__row {
-      min-block-size: 56px;
-    }
   }
   @media (prefers-reduced-motion: no-preference) {
     .office-states__row i {
