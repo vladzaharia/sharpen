@@ -312,6 +312,8 @@ function TeamView({ view }: { view: string }) {
           : undefined
       }
       team={team}
+      // A refusal is a picture over the page's whole width, as in the other apps.
+      wide={list.error instanceof ApiError && list.error.status === 403}
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}
       className={
