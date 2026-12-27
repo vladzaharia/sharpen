@@ -569,7 +569,9 @@ export function useAppTheme({
         )
       : (themeTeams ?? teams);
   // Until the grants and the teams are read nobody knows whose page this is.
-  const waiting = grants.isPending || (!staff && !themeTeams);
+  // A frame that names no team and has none to choose from has its answer: the app's own light.
+  const none = themeTeamId === null && themeTeams?.length === 0;
+  const waiting = !none && (grants.isPending || (!staff && !themeTeams));
   const theme = useProductTheme(
     app,
     (grant && activeTeam(eligible, themeTeamId)) ??
