@@ -664,20 +664,30 @@ function blocks(page, html) {
     if (!/\sloading=/.test(attrs)) attrs += ' loading="lazy" decoding="async"';
     return `<img${attrs}>`;
   });
+  // The phone picture of a <picture> reserves its own box.
+  html = html.replace(
+    /<source\b([^>]*\ssrcset="(\/[^"]+)"[^>]*)>/g,
+    (_, attrs, src) => {
+      const path = join(PUBLIC, src);
+      const size = existsSync(path) && imageSize(readFileSync(path));
+      if (!size) fail(file, `missing image ${src} (public${src})`);
+      return `<source${attrs} width="${size[0]}" height="${size[1]}">`;
+    },
+  );
   for (const [, src] of html.matchAll(/\ssrc="(\/[^"]+)"/g))
     if (!existsSync(join(PUBLIC, src))) fail(file, `missing file ${src}`);
 
   // A pair shares one height: each figure grows by its picture's shape.
   html = html.replace(
-    /<figure class="shot([^"]*)">(?=\s*<img\b[^>]*\swidth="(\d+)"[^>]*\sheight="(\d+)")/g,
+    /<figure class="shot([^"]*)">(?=\s*(?:<picture>\s*<source\b[^>]*>\s*)?<img\b[^>]*\swidth="(\d+)"[^>]*\sheight="(\d+)")/g,
     (_, rest, w, h) =>
       `<figure class="shot${rest}" style="--r:${(w / h).toFixed(4)}">`,
   );
   // A screenshot opens full size: a link to the file, and a lightbox with JavaScript.
   html = html.replace(/<figure class="shot[\s\S]*?<\/figure>/g, (figure) =>
     figure.replace(
-      /<img\b[^>]*\ssrc="([^"]+)"[^>]*>/g,
-      (img, src) => `<a class="zoom" href="${src}">${img}</a>`,
+      /(?:<picture>\s*<source\b[^>]*>\s*)?<img\b[^>]*\ssrc="([^"]+)"[^>]*>(?:\s*<\/picture>)?/g,
+      (picture, src) => `<a class="zoom" href="${src}">${picture}</a>`,
     ),
   );
   for (const [figure] of html.matchAll(

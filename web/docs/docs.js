@@ -479,10 +479,12 @@
           return;
         event.preventDefault();
         const img = $("img", link);
-        big.src = link.href;
+        // A narrow window shows the phone picture, so that one opens.
+        const phone = img.currentSrc.endsWith("-phone.webp");
+        big.src = phone ? img.currentSrc : link.href;
         big.alt = img.alt;
         // A phone's screen shows at the size that it has in the hand.
-        box.classList.toggle("is-phone", Boolean(link.closest(".phone")));
+        box.classList.toggle("is-phone", phone || Boolean(link.closest(".phone")));
         big.width = img.naturalWidth || img.width;
         big.height = img.naturalHeight || img.height;
         big.style.setProperty("--ratio", big.width / big.height);
