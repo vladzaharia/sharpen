@@ -359,6 +359,41 @@ class FormTests(unittest.TestCase):
         self.assertNotIn("puck", head)
         self.assertEqual(log.getvalue(), "record_no_puck_figure\n")
 
+    def test_a_puck_without_time_is_left_out_and_the_record_stands(self) -> None:
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in _draw({}, _times(20))]
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        found = [(1 + n / 10, 1900.0 + n, 900.0, 0.9) for n in range(20)]
+        seen = Sightings(Finder([(0.0, 20.0)], found))
+        every = {"places", "movement", "paths", "shifts", "clock", "puck", "tally"}
+        # Time is asked for at the start, for the shifts, and before each part after them.
+        for stands, missing, word in (
+            (2, {"clock", "puck", "tally"}, "record_out_of_time clock puck tally\n"),
+            (3, {"puck", "tally"}, "record_out_of_time puck tally\n"),
+            (4, {"tally"}, "record_out_of_time tally\n"),
+        ):
+            asked: list[float] = []
+
+            def check(left: float, asked: list[float] = asked, stands: int = stands) -> None:
+                asked.append(left)
+                if len(asked) > stands:
+                    raise TimeoutError
+
+            log = io.StringIO()
+            with (
+                self.subTest(stands=stands),
+                tempfile.TemporaryDirectory() as temp,
+                redirect_stderr(log),
+            ):
+                folder = Path(temp)
+                (folder / "0.json").write_text(json.dumps(ticks))
+                of = {"map": "drawn.1", "rules": "1"}
+                head, _ = build(index, folder, _rink(), of, {}, {}, check=check, sightings=seen)
+                self.assertEqual(head["parts"].keys(), every - missing)
+                self.assertNotIn("puck", head)  # Nobody is on this ice: no figure of it.
+                files = list((folder / "record").glob("puck-*"))
+                self.assertEqual(bool(files), "puck" not in missing)
+                self.assertEqual(log.getvalue(), word)
+
     def test_a_third_color_among_a_sides_shades_gets_that_side(self) -> None:
         paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(13)}
         # He, 13, comes on for 12.

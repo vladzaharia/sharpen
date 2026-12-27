@@ -9,6 +9,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 from processor.weights import Model
@@ -238,6 +239,13 @@ class Game(unittest.TestCase):
                 apart = np.linalg.norm(found - truth[r["id"]][at], axis=2)[:, :marks]
                 miss.append(apart.ravel() * 12)
         self.assertLess(np.median(np.concatenate(miss)), 3)
+
+    def test_a_record_without_clock_and_tally_gets_the_same_bodies(self) -> None:
+        few = ("places", "movement", "paths", "shifts")
+        head = {**HEAD, "parts": {name: HEAD["parts"][name] for name in few}}
+        with patch.multiple(__name__, HEAD=head, PARTS={name: PARTS[name] for name in few}):
+            files = told(1)[0]
+        self.assertEqual(files, told(1)[0])
 
     def test_more_processors_write_the_same_bytes(self) -> None:
         one = told(1)[0]
