@@ -1,0 +1,24 @@
+{
+  "given": "handed",
+  "request": {
+    "host": "card.example",
+    "method": "POST",
+    "path": "/",
+    "headers": {
+      "Modal-Key": "test-only-key",
+      "Modal-Secret": "test-only-secret",
+      "Content-Type": "application/json",
+      "Content-Length": "221"
+    },
+    "json": {
+      "protocol": 3,
+      "lease": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.1",
+      "pass": "ppppppppppppppppppppppppppppppppppppppppppA",
+      "package": "bc4a71180870f7945155fbb02f4b0a2e3faa2a62d6d31b7039013055ed19869a"
+    }
+  },
+  "answer": {
+    "status": 409,
+    "headers": {}
+  }
+}

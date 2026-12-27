@@ -1,0 +1,43 @@
+{
+  "given": "called",
+  "request": {
+    "host": "sharpen.here",
+    "method": "GET",
+    "path": "/api/film/leases/3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.1/calls?have=",
+    "headers": {
+      "Authorization": "Bearer ppppppppppppppppppppppppppppppppppppppppppA",
+      "X-State": "working"
+    }
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json"
+    },
+    "json": {
+      "calls": [
+        {
+          "id": "0123456789abcdef",
+          "method": "GET",
+          "path": "/status",
+          "type": "",
+          "length": 0
+        },
+        {
+          "id": "fedcba9876543210",
+          "method": "PUT",
+          "path": "/weights/9a129038d9a00aed0cf6a7ea059ca50a813449061ab87848cf1a13eafdf33b2c",
+          "type": "application/octet-stream",
+          "length": 7,
+          "sha": "9a129038d9a00aed0cf6a7ea059ca50a813449061ab87848cf1a13eafdf33b2c",
+          "headers": {
+            "X-Hone-Part": "finder",
+            "X-Hone-File": "finder.onnx"
+          }
+        }
+      ],
+      "drop": []
+    }
+  }
+}

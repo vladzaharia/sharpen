@@ -1,0 +1,27 @@
+{
+  "host": "sharpen.here",
+  "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkA",
+  "pass": "ppppppppppppppppppppppppppppppppppppppppppA",
+  "foreign": "ffffffffffffffffffffffffffffffffffffffffffA",
+  "lease": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.1",
+  "unknown": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.3",
+  "package": "bc4a71180870f7945155fbb02f4b0a2e3faa2a62d6d31b7039013055ed19869a",
+  "olderPackage": "5c5999b3e60284d6d9f5b0bbbb735fe362fb22d69e744976002d243c31c3b33f",
+  "program": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+  "otherProgram": "ffeeddccbbaa99887766554433221100",
+  "call": "0123456789abcdef",
+  "other": "fedcba9876543210",
+  "gone": "00000000000000aa",
+  "until": 1893506400000,
+  "given": {
+    "nothing": "No job waits for the place that asks.",
+    "offered": "A job waits for the place that asks. Nobody took it.",
+    "handed": "The place holds the lease and its pass, and has not begun.",
+    "begun": "The place has begun with `program`.",
+    "called": "Begun, and two calls are open: `call` reads the status, `other` puts in a file.",
+    "first piece": "As `called`, and the first of two pieces answering `call` is in.",
+    "answered": "As `called`, and `call` has its whole answer.",
+    "ended": "The lease has ended, with the right pass.",
+    "out of order": "The app cannot answer now."
+  }
+}

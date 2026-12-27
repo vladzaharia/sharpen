@@ -1,0 +1,18 @@
+{
+  "given": "ended",
+  "request": {
+    "host": "sharpen.here",
+    "method": "GET",
+    "path": "/api/film/leases/3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.1/calls?have=",
+    "headers": {
+      "Authorization": "Bearer ppppppppppppppppppppppppppppppppppppppppppA",
+      "X-State": "working"
+    }
+  },
+  "answer": {
+    "status": 410,
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  }
+}
