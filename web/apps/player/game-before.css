@@ -104,14 +104,10 @@
     align-content: start;
     min-width: 0;
   }
-  .stride-game-before__tonight .facts-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0 14px;
-    /* Large text has one fact a line; the left column holds the longer facts. */
-    @container (min-width: 18rem) {
-      grid-template-columns: minmax(0, 1fr) fit-content(48%);
-    }
+  /* A fact to press is as tall as a finger, so the lines need no gap. */
+  .stride-game-before__tonight
+    .facts-row:has(button.stride-game-before__fact) {
+    row-gap: 0;
   }
   /* An ask counts both sides, which is the longest of its facts. */
   .stride-game-before__sub .stride-game-before__tonight-in .facts-row {
@@ -396,6 +392,9 @@
     }
     .stride-game-before__tonight > :not(.stride-game-before__foot, .notice) {
       grid-column: 1;
+    }
+    .stride-game-before__tonight-in .facts-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .stride-game-before__tonight > .stride-game-before__foot {
       grid-row: 1 / span 6;

@@ -416,6 +416,14 @@ function Ahead({ row: game, now, near }: Props) {
       }
       actions={
         <>
+          {lateOpen && panel !== "late" && (
+            <Action
+              sign={<AlarmClock aria-hidden />}
+              onClick={() => setPanel("late")}
+            >
+              {late ? runningLateWords(late.minutes) : RUNNING_LATE}
+            </Action>
+          )}
           {open && status && (
             <Action
               sign={<SquarePen aria-hidden />}
@@ -426,14 +434,6 @@ function Ahead({ row: game, now, near }: Props) {
             </Action>
           )}
           <DirectionsAction rink={row.rink} />
-          {lateOpen && panel !== "late" && (
-            <Action
-              sign={<AlarmClock aria-hidden />}
-              onClick={() => setPanel("late")}
-            >
-              {late ? runningLateWords(late.minutes) : RUNNING_LATE}
-            </Action>
-          )}
           <DetailsPlace />
         </>
       }

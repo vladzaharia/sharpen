@@ -208,7 +208,6 @@ export function TonightBody() {
                 <LateSign words={lateSign(row)} />
               </Action>
             )}
-            <DirectionsAction rink={data.rink} />
             {asks && answer && (
               <Action
                 sign={<SquarePen aria-hidden />}
@@ -218,6 +217,7 @@ export function TonightBody() {
                 {row.mine?.note ? "Edit note" : "Add note"}
               </Action>
             )}
+            <DirectionsAction rink={data.rink} />
             {team && (
               <Action
                 data-tour="player-game-replies"
