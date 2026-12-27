@@ -272,7 +272,7 @@ async function phoneNotices({ browser, origin, output }) {
         `${origin}/api/player${path}?*`,
         dot,
       );
-    await button(page, "15 minutes late").waitFor();
+    await button(page, "15 min late").waitFor();
     await dot.click();
     await shows(notice.text);
     await sheet.getByText("1 more", { exact: true }).waitFor();
@@ -613,7 +613,7 @@ export default async function check({ browser, origin, output }) {
       .waitFor({ state: "detached" });
     assert.doesNotMatch(await lineup.textContent(), /late|Open goal/i);
     // Back to the block of the night, where Details is.
-    await page.getByRole("button", { name: /^vs Ice Hogs/ }).click();
+    await page.getByRole("button", { name: /vs Ice Hogs/ }).click();
     await openDetails();
     await page.clock.fastForward(8000);
     await settle(page);

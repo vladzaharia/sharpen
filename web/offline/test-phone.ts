@@ -153,4 +153,3 @@ export function testPhone() {
   };
   return phone;
 }
-export type TestPhone = ReturnType<typeof testPhone>;

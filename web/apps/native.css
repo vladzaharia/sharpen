@@ -138,7 +138,6 @@
       }
       & :is(.modal-viewport, .sheet-viewport) {
         --receipt-position: side;
-        --top-space: env(safe-area-inset-top);
         padding: 0 max(var(--space-sm), env(safe-area-inset-right))
           env(safe-area-inset-bottom) var(--receipt-column);
       }
@@ -169,12 +168,6 @@
         }
         & .toast .toast-title {
           max-block-size: none;
-        }
-        /* Keep each time together when it fits. A visitor in another zone
-           can still see their clock on the next line at larger sizes. */
-        & .gd-context-clock > .calendar-visitor {
-          display: inline-block;
-          margin-inline-start: var(--space-md);
         }
         /* The game being announced stays above its draft. */
         & .sheet:has(.gd-cancel-game):not([data-unpinned]) {

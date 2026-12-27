@@ -2,11 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Choice, ConfirmDialog } from "../../../packages/ui/src";
 import type { AnswerStatus, PlayerGameRow } from "./api";
-import { dayInWords } from "./next/words";
 import {
   ANSWER_WORDS,
   answerWaits,
-  dateShort,
+  dayInWords,
   type useAnswerer,
 } from "./shared";
 
@@ -42,13 +41,13 @@ function useStaysPut() {
   return { place, hold };
 }
 
-/** In, Maybe or Out; after a moved time none is chosen until one is said again. Leaving a published lineup is asked about first, also without a signal. */
 /** What giving up a spot frees: "Your spot on Line 1 opens up." */
 const spotOpens = (spot: string | null) => {
   const line = spot?.match(/(?:Line|Pair) \d+/)?.[0];
   return `Your spot${line ? ` on ${line}` : ""} opens up.`;
 };
 
+/** In, Maybe or Out; after a moved time none is chosen until one is said again. Leaving a published lineup is asked about first, also without a signal. */
 export function GameAnswer({
   row,
   now,
@@ -92,7 +91,10 @@ export function GameAnswer({
         label={label ?? `Your answer for ${day}`}
         options={VALUES.map((status) => ({
           value: status,
-          label: ANSWER_WORDS[status],
+          label:
+            again && status === "in" && held === "in"
+              ? "Still in"
+              : ANSWER_WORDS[status],
         }))}
         value={again ? null : value}
         pending={isAnswer(busy) ? busy : pending ? value : null}
@@ -100,7 +102,7 @@ export function GameAnswer({
       />
       {leaving && (
         <ConfirmDialog
-          title={`${ANSWER_WORDS[leaving]} ${dateShort(row.startsAt, row.timeZone)}?`}
+          title={`${ANSWER_WORDS[leaving]} ${day}?`}
           confirm={leaving === "out" ? "I’m out" : ANSWER_WORDS[leaving]}
           cancel="Keep spot"
           onClose={() => setLeaving(null)}

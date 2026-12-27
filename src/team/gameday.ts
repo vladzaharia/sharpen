@@ -263,7 +263,6 @@ export const GAMEDAY_ACTIONS = [
   "result-enter",
   "goals-set",
 ] as const;
-export type GamedayAction = (typeof GAMEDAY_ACTIONS)[number];
 export const ATTENDANCE = ["here", "late", "no_show", "excused"] as const;
 export type Attendance = (typeof ATTENDANCE)[number];
 /** A game with no post-game work left is no longer current 18 hours after its start (10.5). */
@@ -464,9 +463,6 @@ type AwardRow = {
   set_at: number;
   version: number;
 };
-
-export const isCa = (rank: Rank | null) =>
-  rank === "captain" || rank === "alternate";
 
 /** The stored value an op saw changed: kept, with who changed it and when (10.6). */
 export type Conflict = { current: object; by: string | null; at: number };

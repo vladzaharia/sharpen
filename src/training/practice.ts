@@ -83,14 +83,6 @@ export function variantsFor(i: number) {
   return Object.keys(variants).filter((id) => Number(id.slice(1)) === i);
 }
 
-export function variantName(key: string) {
-  if (key.startsWith("s")) return "Solo";
-  if (key.startsWith("t") || Number(key.slice(1)) === 39) return "Trio";
-  if (key === "g7") return "Solo goalie";
-  if (key.startsWith("g") || key.startsWith("h")) return "Goalie and skater";
-  return "Pair";
-}
-
 const roles: Record<number, string[]> = {
   2: ["Receive", "Feed"],
   6: ["Shoot", "Feed"],

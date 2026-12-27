@@ -120,6 +120,7 @@ struct GlanceGame: Codable, Hashable, Sendable {
     var duties: Int = 0
     var dutyNames: [String]?
     var opponent: String?
+    var rink: String?
 
     /// Only Home Screen entries carry team and kit details. Lock Screen
     /// entries can show phase times and aggregate Roll call counts.
@@ -156,8 +157,22 @@ struct GlanceCard: Codable, Sendable {
     func timeline(team: String?, now: Date, kind: HockeyWidgetKind = .next) -> [Date] {
         guard now < expires else { return [now] }
         var transitions = Set([now, expires])
-        if kind == .training { return [now, expires] }
+        // The day's drill and the word "Today" change at midnight.
+        func midnights(_ zone: TimeZone) {
+            var calendar = Calendar.current
+            calendar.timeZone = zone
+            var day = now
+            while let next = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day)), next < expires {
+                transitions.insert(next)
+                day = next
+            }
+        }
+        if kind == .training {
+            midnights(.current)
+            return transitions.sorted()
+        }
         if kind == .schedule {
+            midnights(games.first?.state.timeZone ?? .current)
             for game in games where team == nil || game.teamID == team {
                 if game.state.end > now && game.state.end < expires { transitions.insert(game.state.end) }
             }

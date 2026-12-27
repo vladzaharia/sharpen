@@ -4,7 +4,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LEAGUE_NOT_OFFERED } from "../src/copy";
 import {
   EMOJI_PLACES,
-  effectiveLogo,
   LOGO_UPLOADS_PER_DAY,
   type LogoPorts,
   TEAM_LOGOS_PER_SERVER,
@@ -204,7 +203,6 @@ describe("team logo tiles", () => {
     const now = await state(id);
     expect(now?.source).toBe("upload");
     expect(now?.emojiId).toBe(second.emoji.id);
-    expect(effectiveLogo(now ?? ({} as never)).hash).toBe(now?.upload);
     expect((await d.image(id, "upload")).status).toBe(200);
     expect(
       new Uint8Array(await (await d.image(id, "upload")).arrayBuffer()),

@@ -950,17 +950,6 @@
   color: inherit;
   font-weight: 700;
 }
-.auth-about {
-  margin: 0;
-  color: var(--muted);
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-/* The address being linked is read whole before it is agreed to. */
-.auth-panel[data-step="say"] .auth-about {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
 /* What else you can do here: a sign over its word. */
 .auth-acts {
   display: grid;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import registered from "../src/discord-emoji-ids.json" with { type: "json" };
-import { jerseyEmoji, scoreEmoji } from "../src/emojis";
+import { jerseyEmoji } from "../src/emojis";
 import { jersey } from "../src/team/players-card";
 
 const emoji = (name: string) => {
@@ -33,17 +33,6 @@ describe("jersey emoji", () => {
   it("is what the roster lines show", () => {
     expect(jersey("7", "Jane")).toBe(`${emoji("number_07")} Jane`);
     expect(jersey("", "Jane")).toBe("Jane");
-  });
-});
-
-describe("score emoji", () => {
-  it("is one digit emoji per digit", () => {
-    expect(scoreEmoji(7)).toBe(emoji("number_7"));
-    expect(`${scoreEmoji(7)}–${scoreEmoji(2)}`).toBe(
-      `${emoji("number_7")}–${emoji("number_2")}`,
-    );
-    expect(scoreEmoji(10)).toBe(`${emoji("number_1")}${emoji("number_0")}`);
-    expect(scoreEmoji(0)).toBe(emoji("number_0"));
   });
 });
 

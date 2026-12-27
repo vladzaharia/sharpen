@@ -15,7 +15,7 @@ struct NextFace: View {
         let board = WidgetBoard(game, at: now)
         let day = TeamDay(state, at: now)
         let glance = glance(board, day)
-        GlanceFace(glance: glance, layout: layout) {
+        GlanceFace(glance: glance, layout: layout, fill: fill) {
             if state.captain == true || state.isLegacyRoll {
                 team(board, day, color: glance.paint.bright)
             } else {
@@ -26,6 +26,11 @@ struct NextFace: View {
                     .padding(.top, 6 * layout.unit)
             }
         }
+    }
+
+    /// Every later game takes a row of its room.
+    private var fill: CGFloat? {
+        layout.form == .tall ? min(296, 196 + 50 * CGFloat(max(0, 2 - entry.schedule.count))) : nil
     }
 
     // MARK: The words
@@ -40,11 +45,17 @@ struct NextFace: View {
         glance.doors = doors(board, day)
         let room = layout.form == .wide || layout.form == .tall && entry.kind.counts ? 3 : 2
         glance.doors = Array(glance.doors.prefix(room))
+        // Two facts fit here, and one of them is where to go.
+        if layout.form == .medium, let rink, let place = glance.facts.firstIndex(of: rink), place > 1 {
+            glance.facts.remove(at: place)
+            glance.facts.insert(rink, at: 1)
+        }
         return glance
     }
 
     private var opponent: Fact? { game.opponent.map { Fact(sign: .puck, text: $0) } }
     private var club: Fact? { game.team.map { Fact(sign: .people, text: $0) } }
+    private var rink: Fact? { game.rink.map { Fact(sign: .place, text: LiveFact.short($0)) } }
     private var name: Fact {
         opponent ?? club ?? (state.practice ? Fact(sign: .cone, text: "Practice") : Fact(sign: .puck, text: "Game"))
     }
@@ -54,8 +65,10 @@ struct NextFace: View {
         let today = state.sameDay(step.time, now)
         var facts = [Fact]()
         if state.rinkChanged == true { facts.append(Fact(sign: .place, text: "Rink changed")) }
-        if !today { facts.append(Fact(sign: .calendar, text: state.widgetDate(step.time))) }
-        facts += [opponent].compactMap { $0 }
+        let medium = layout.form == .medium
+        // The medium size says the day over the time instead.
+        if !today, !medium { facts.append(Fact(sign: .calendar, text: state.widgetDate(step.time))) }
+        facts += [opponent, rink].compactMap { $0 }
         if let jersey = board.kit?.jersey { facts.append(Fact(sign: .shirt, text: jersey.label)) }
         if let duty = board.kit?.duty {
             let named = game.duties == 1 ? game.dutyNames?.first : nil
@@ -65,12 +78,14 @@ struct NextFace: View {
         var glance = Glance(paint: .accent, lede: label, word: Phrase(state, step.time), facts: facts)
         if !today {
             glance.smallLede = step.target == .start ? state.widgetDate(step.time) : state.widgetTarget(step, at: now)
+            if medium { glance.lede = glance.smallLede }
         }
         glance.foot = .fact(state.rinkChanged == true ? Fact(sign: .place, text: "Rink changed") : name)
         glance.line = GameDay.remaining(state, at: now)
             .filter { $0.target != step.target && ($0.target != .end || !hasTrip) }
             .prefix(2).map { Clock(label: name($0.target), value: Phrase(state, $0.time, period: false)) }
-        glance.side = glance.line.first.map(Glance.Foot.clock)
+        let drop = Clock(label: name(.start), value: Phrase(state, state.start, period: false))
+        glance.side = step.target != .start && now < state.start ? .clock(drop) : glance.line.first.map(Glance.Foot.clock)
         return glance
     }
 
@@ -89,7 +104,7 @@ struct NextFace: View {
             let reply = waiting > 0 ? Fact(sign: .reply, text: "\(waiting) to reply") : nil
             glance = Glance(paint: .accent, lede: "Expected", word: Phrase("\(expected) of \(all)"))
             glance.facts = [
-                goalies(roll, here: false), ahead, reply, ahead == nil ? day : nil, opponent, stamp,
+                goalies(roll, here: false), ahead, reply, ahead == nil ? day : nil, opponent, rink, stamp,
             ].compactMap { $0 }
             if waiting > 0 {
                 glance.smallLede = "To reply"
@@ -106,7 +121,7 @@ struct NextFace: View {
             let away = layout.form == .large || layout.form == .tall ? max(0, expected - here) : 0
             glance.facts = [
                 goalies(roll, here: true), away > 0 ? Fact(sign: .missing, text: "\(away) missing") : nil,
-                stamp, opponent, club,
+                stamp, opponent, rink, club,
             ].compactMap { $0 }
             let slats = Glance.Foot.slats(Slats.count(here, of: expected))
             glance.side = slats
@@ -115,7 +130,7 @@ struct NextFace: View {
             // Red here is a warning, so there is no field of it.
             glance = Glance(paint: .bare, lede: "Roll call", word: Phrase("\(short) short"))
             let here = board.arrivalsWhenShort.map { Fact(sign: .people, text: $0) }
-            glance.facts = [here, goalies(roll, here: true), stamp, opponent].compactMap { $0 }
+            glance.facts = [here, goalies(roll, here: true), stamp, opponent, rink].compactMap { $0 }
             glance.foot = .fact(here ?? name)
         }
         if let alert = board.caption {
@@ -135,7 +150,7 @@ struct NextFace: View {
             let word = headline == "Choose MVP" ? "MVP" : headline == "Confirm attendance" ? "Attendance" : "Review"
             return Glance(
                 paint: .accent, lede: TeamDay.Phase.after.rawValue, word: Phrase(word),
-                facts: [opponent, club, stamp].compactMap { $0 }, foot: .fact(name))
+                facts: [opponent, rink, club, stamp].compactMap { $0 }, foot: .fact(name))
         }
         let opens = entry.kind.counts && day?.phase == .replies
         if opens, !state.sameDay(state.rollCall, now) { return ahead(note, stamp) }
@@ -144,7 +159,7 @@ struct NextFace: View {
             : GameDay.Step(target: .end, time: state.end)
         var glance = Glance(paint: .accent, lede: opens ? "Roll call" : name(step.target), word: Phrase(state, step.time))
         glance.facts = [state.rinkChanged == true ? Fact(sign: .place, text: "Rink changed") : nil,
-            goalie ? note : opponent, goalie ? opponent : note, club, stamp].compactMap { $0 }
+            goalie ? note : opponent, goalie ? opponent : note, rink, club, stamp].compactMap { $0 }
         if !state.sameDay(step.time, now) {
             glance.smallLede = state.widgetDate(step.time)
             glance.facts.insert(Fact(sign: .calendar, text: state.widgetDate(step.time)), at: 0)
@@ -162,7 +177,7 @@ struct NextFace: View {
             ? nil : Fact(sign: .calendar, text: state.widgetDate(state.start))
         return Glance(
             paint: .accent, lede: "Roll call", word: Phrase(state.widgetDay(state.rollCall)),
-            facts: [moved, opponent, opens, night, note, club, stamp].compactMap { $0 }, foot: .fact(moved ?? opens))
+            facts: [moved, opponent, opens, night, rink, note, club, stamp].compactMap { $0 }, foot: .fact(moved ?? opens))
     }
 
     private func goalies(_ roll: GameActivity.Roll?, here: Bool) -> Fact? {
@@ -176,13 +191,7 @@ struct NextFace: View {
         return Fact(sign: .goalie, text: text)
     }
 
-    private func name(_ target: GameDay.Target) -> String {
-        switch target {
-        case .end: "Ends"
-        case .home: "Home"
-        default: target.label(practice: state.practice, short: true)
-        }
-    }
+    private func name(_ target: GameDay.Target) -> String { target.label(practice: state.practice) }
 
     // MARK: The ways on
 
@@ -296,18 +305,22 @@ struct NextFace: View {
             ].compactMap { $0 }, scale: layout.scale)
             .padding(.top, 20 * layout.unit)
         }
-        ClockRow(clocks: times(day), scale: layout.scale).padding(.top, (wide ? 16 : 2) * layout.unit)
+        ClockRow(clocks: times(board, day), scale: layout.scale).padding(.top, (wide ? 16 : 2) * layout.unit)
     }
 
-    private func times(_ day: TeamDay?) -> [Clock] {
+    /// What the word above does not say already.
+    private func times(_ board: WidgetBoard, _ day: TeamDay?) -> [Clock] {
         func clock(_ label: String, _ time: Date) -> Clock {
             Clock(label: label, value: Phrase(state, time, period: false))
         }
-        return [
-            day?.phase == .replies ? clock("Roll call opens", state.rollCall) : nil,
-            state.dress.flatMap { now < state.start && $0 < state.start ? clock("Dressed by", $0) : nil },
-            day?.phase == .replies ? nil : clock(name(.start), state.start),
+        let replies = day?.phase == .replies
+        let task = if case .task = board.focus { true } else { false }
+        let said = task && now < state.start && !(entry.kind.counts && replies)
+        return Array([
+            replies && !entry.kind.counts ? clock("Roll call", state.rollCall) : nil,
+            state.dress.flatMap { now < state.start && $0 < state.start ? clock("Dressed", $0) : nil },
+            said ? nil : clock(name(.start), state.start),
             clock("Ends", state.end),
-        ].compactMap { $0 }
+        ].compactMap { $0 }.prefix(3))
     }
 }

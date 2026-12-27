@@ -1,10 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import { useChangeMotion } from "./brand";
 import { profileQuery, workspaceKey } from "./client";
 import styles from "./office-roster.css?url";
 import { accessRefused } from "./query-client";
-import { PageHeading } from "./ui";
 
 /** Retire the refused page, including any other filters, before verifying current grants. */
 export function useRosterDenial(guild: string, resource: string) {
@@ -19,28 +16,4 @@ export function useRosterDenial(guild: string, resource: string) {
 
 export function RosterStyles() {
   return <link rel="stylesheet" href={styles} precedence="office-roster" />;
-}
-
-export function RosterHeading({
-  title,
-  total,
-  children,
-}: {
-  title: string;
-  total?: number;
-  children?: ReactNode;
-}) {
-  const ref = useChangeMotion<HTMLSpanElement>(total, "count");
-  return (
-    <PageHeading
-      title={title}
-      leading={
-        <span ref={ref} className="roster-count" aria-hidden>
-          {total?.toLocaleString("en-US")}
-        </span>
-      }
-    >
-      {children}
-    </PageHeading>
-  );
 }

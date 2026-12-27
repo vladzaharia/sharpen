@@ -119,17 +119,3 @@ export async function prepareDiscord() {
   }
   return (await authorize())?.guildId;
 }
-export async function apiFetch(path, options = {}) {
-  // Never attach the in-memory bearer to a third-party URL.
-  const target = new URL(path, location.href);
-  if (target.origin === "null" || target.origin !== location.origin)
-    throw new Error("Invalid API origin.");
-  const session = await authorize();
-  const headers = new Headers(options.headers);
-  if (session) {
-    headers.set("Authorization", `Bearer ${session.session}`);
-    if (options.method && options.method !== "GET")
-      headers.set("X-CSRF-Token", session.csrf);
-  }
-  return fetch(target, { ...options, headers });
-}

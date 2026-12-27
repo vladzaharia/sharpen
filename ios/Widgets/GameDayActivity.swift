@@ -16,32 +16,27 @@ extension ActivityViewContext where Attributes == GameActivity {
 #endif
 private let ink = Color(red: 22 / 255, green: 28 / 255, blue: 31 / 255)
 
+/// The minutes to the next step, in the pill. A timer text takes all the width it is offered,
+/// so it stands over a still one that is as wide as the count ever gets.
+@available(iOS 18.0, *)
 private struct TimeLeft: View {
     let day: GameDay
-    var compact = false
+
+    private var widest: String {
+        let minutes = Int((day.counter.upperBound.timeIntervalSince(day.counter.lowerBound) / 60).rounded(.up))
+        return String(repeating: "8", count: max(1, String(minutes).count)) + " min"
+    }
 
     var body: some View {
-        // A scheduled finish is not a live game clock.
-        if day.next.target != .end {
-            if #available(iOS 18.0, *) {
+        Text(widest).hidden()
+            .overlay(alignment: .trailing) {
+                // "15 min" where "15 minutes" is too long.
                 Text(.currentDate, format: GameDay.minuteTimer(day.counter))
-                    .font(compact ? .caption.bold() : .title2.bold())
-                    .monospacedDigit().multilineTextAlignment(.trailing)
+                    .textVariant(.sizeDependent)
+                    .multilineTextAlignment(.trailing)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(accent)
-            } else {
-                // iOS 17 adds seconds to relative times. Pair the scheduled
-                // minute with progress, omitting the system timer label.
-                ProgressView(timerInterval: day.counter, countsDown: true) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-                .progressViewStyle(.linear)
-                .tint(accent)
-                .frame(width: 94)
             }
-        }
     }
 }
 
@@ -67,7 +62,8 @@ private struct ClockGate: View {
         .frame(height: 4)
         .background(.black)
         .compositingGroup()
-        .contrast(4)
+        // Strong enough that a layer whose turn has passed leaves no trace of its words.
+        .contrast(12)
         .luminanceToAlpha()
         .scaleEffect(x: 1.5, y: 90)
         .accessibilityHidden(true)
@@ -80,11 +76,12 @@ private struct TripClock<Content: View>: View {
     let state: State
     var closed: String?
     var closedInset: CGFloat = 0
+    var alignment: Alignment = .leading
     @ViewBuilder let content: (GameDay) -> Content
 
     var body: some View {
         let stages = state.stages
-        ZStack(alignment: .leading) {
+        ZStack(alignment: alignment) {
             ForEach(stages, id: \.next.target) { stage in
                 let from = stage.counter.lowerBound
                 content(stage)
@@ -112,8 +109,8 @@ extension State {
     fileprivate var spokenSchedule: String {
         if captain == true {
             // Don't expose a hidden, expired observation to VoiceOver.
-            let dress = teamDay?.dressedBy.map { "Dressed by \($0). " } ?? ""
-            return "Rally. Roll call \(time(rollCall)). \(dress)\(title) \(time(start)). Scheduled end \(time(end))."
+            let dress = teamDay?.dressedBy.map { "Dressed \($0). " } ?? ""
+            return "Rally. Roll call \(time(rollCall)). \(dress)\(title) \(time(start)). Ends \(time(end))."
         }
         return stages.map {
             "\($0.next.target.label(practice: practice)) \(time($0.next.time))"
@@ -169,8 +166,11 @@ private struct LiveClock<Content: View>: View {
                 }
             }
         } else if state.gameDay != nil {
+            let moved = context.movedStage
             TripClock(state: state, closed: closes ? "Open game" : nil, closedInset: closedInset) { day in
-                content(LiveMoment(state: state, day: day))
+                var moment = LiveMoment(state: state, day: day)
+                moment.moved = day.next.target == moved
+                return content(moment)
             }
         } else {
             content(LiveMoment(state: state, source: .stale(over: true)))
@@ -185,8 +185,17 @@ extension ActivityViewContext where Attributes == GameActivity {
         if isStale { return LiveMoment(state: state, source: .stale(over: Date() >= state.visibleUntil)) }
         if state.isLegacyRoll, let roll = state.roll { return LiveMoment(state: state, source: .oldRoll(roll)) }
         if let team = state.teamDay { return LiveMoment(state: state, team: team) }
-        if let day = state.gameDay { return LiveMoment(state: state, day: day) }
+        if let day = state.gameDay {
+            var moment = LiveMoment(state: state, day: day)
+            moment.moved = day.next.target == movedStage
+            return moment
+        }
         return LiveMoment(state: state, source: .stale(over: true))
+    }
+
+    /// A moved puck drop is news until the step the reader is at has passed.
+    fileprivate var movedStage: GameDay.Target? {
+        attributes.original.start == trip.start ? nil : trip.stages.first?.next.target
     }
 
     fileprivate func spoken(hidden: Bool) -> String {
@@ -217,22 +226,25 @@ private struct TripCard: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(context.spoken(hidden: redaction.contains(.privacy)))
             HStack(spacing: 8) {
-                button(place: 1, label: "Open other trip task")
-                button(place: 0, label: "Open current trip task")
+                button(place: 1)
+                button(place: 0)
             }
             .padding(.trailing, 14).padding(.bottom, 11)
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
-    private func button(place: Int, label: String) -> some View {
-        Button(intent: OpenTripShortcut(key: context.attributes.key, place: place)) {
+    /// The same place holds whichever sign is drawn there, and says what that one does.
+    private func button(place: Int) -> some View {
+        let label = context.moment.label(place: place)
+        return Button(intent: OpenTripShortcut(key: context.attributes.key, place: place)) {
             Color.clear
                 .frame(width: LiveSign.side, height: LiveSign.side)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        .accessibilityLabel(label ?? "")
+        .accessibilityHidden(label == nil)
     }
 }
 
@@ -241,21 +253,24 @@ private struct LiveButtons: View {
     let context: Context
 
     var body: some View {
-        let state = context.trip
-        HStack(spacing: 8) {
-            ZStack {
-                LiveClock(context: context) { word($0.action) }
-                    .allowsHitTesting(false)
-                Button(intent: OpenTripShortcut(key: context.attributes.key)) { target }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Open current trip task")
-            }
-            ZStack {
-                LiveClock(context: context, closes: false) { moment in
-                    word("Open game").opacity(moment.action == "Open game" ? 0 : 1)
+        let game = GameDay.Shortcut.game.label
+        let single = context.moment.action == game
+        ZStack {
+            LiveClock(context: context) { moment in
+                HStack(spacing: 8) {
+                    word(moment.action, fill: moment.paint == .steel ? FaceStyle.button : FaceStyle.accent)
+                    // With nothing else to do the way into the game has the row to itself.
+                    if moment.action != game { word(game, fill: FaceStyle.button) }
                 }
-                .allowsHitTesting(false)
-                Link(destination: state.destination) { target }.accessibilityLabel("Open game")
+            }
+            .allowsHitTesting(false)
+            HStack(spacing: 8) {
+                if !single {
+                    Button(intent: OpenTripShortcut(key: context.attributes.key)) { target }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(context.moment.action)
+                }
+                Link(destination: context.trip.destination) { target }.accessibilityLabel(game)
             }
         }
         .font(.subheadline.bold())
@@ -267,8 +282,9 @@ private struct LiveButtons: View {
         Color.clear.frame(maxWidth: .infinity).frame(height: 36).contentShape(Capsule())
     }
 
-    private func word(_ text: String) -> some View {
-        Text(text).frame(maxWidth: .infinity).frame(height: 36).background(FaceStyle.button, in: Capsule())
+    private func word(_ text: String, fill: Color) -> some View {
+        Text(text).foregroundStyle(fill == FaceStyle.accent ? .black : FaceStyle.words)
+            .frame(maxWidth: .infinity).frame(height: 36).background(fill, in: Capsule())
     }
 }
 
@@ -340,7 +356,11 @@ struct GameDayActivity: Widget {
                     .frame(width: 106)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    LiveButtons(context: context).padding(.horizontal, 5).padding(.bottom, 3)
+                    VStack(alignment: .leading, spacing: 10) {
+                        LiveClock(context: context, closes: false) { LivePlace(moment: $0) }
+                        LiveButtons(context: context)
+                    }
+                    .padding(.horizontal, 5).padding(.bottom, 3)
                 }
             } compactLeading: {
                 symbol(context)
@@ -358,37 +378,27 @@ struct GameDayActivity: Widget {
         }
     }
 
-    @ViewBuilder
+    /// As wide as its words, so that the pill stays close to the camera.
     private func compactDetail(_ context: Context) -> some View {
         let state = context.trip
-        if !context.isStale && state.teamDay != nil {
-            TeamClock(state: state, alignment: .center) { day in
-                Text(day.chip).font(.caption.bold()).monospacedDigit()
-            }
-            .frame(width: 52).lineLimit(1).minimumScaleFactor(0.7)
-        } else if !context.isStale && !state.isLegacyRoll && state.gameDay != nil {
-            TripClock(state: state) { day in
-                // The way there counts down. The rest of the night names its time.
-                if #available(iOS 18.0, *), day.next.target == .leave || day.next.target == .arrive {
-                    TimeLeft(day: day, compact: true)
-                } else {
-                    Text(LiveMoment(state: state, day: day).word.parts.map(\.text).joined())
-                        .font(.caption.bold()).monospacedDigit()
+        return Group {
+            if context.isStale {
+                EmptyView()
+            } else if state.teamDay != nil {
+                TeamClock(state: state, alignment: .trailing) { Text($0.chip) }
+            } else {
+                TripClock(state: state, alignment: .trailing) { day in
+                    // The way there counts down. The rest of the night names its time.
+                    if #available(iOS 18.0, *), day.next.target == .leave || day.next.target == .arrive {
+                        TimeLeft(day: day)
+                    } else {
+                        Text(LiveMoment(state: state, day: day).word.parts.map(\.text).joined())
+                    }
                 }
             }
-            .frame(width: 52)
-            .lineLimit(1).minimumScaleFactor(0.7)
-        } else if !context.isStale {
-            TripClock(state: state) { day in
-                if #available(iOS 18.0, *), day.next.target != .end {
-                    TimeLeft(day: day, compact: true)
-                } else {
-                    Text(state.time(day.next.time)).font(.caption.bold())
-                }
-            }
-            .frame(width: 52)
-            .lineLimit(1).minimumScaleFactor(0.7)
         }
+        .font(.system(size: 15, weight: .semibold)).monospacedDigit()
+        .lineLimit(1).minimumScaleFactor(0.8)
     }
 
     private func symbol(_ context: Context) -> some View {
