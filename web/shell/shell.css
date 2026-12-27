@@ -170,7 +170,8 @@
       --lean: calc(max(100dvh, 640px) * var(--tan));
     }
     .shell-shell {
-      --screen: max(100dvh, 640px);
+      --safe-own: var(--safe-top);
+      --screen: calc(max(100dvh, 640px) - var(--safe-top));
 
       grid-template: minmax(0, 1fr) / var(--aisle) minmax(0, 1fr);
       block-size: 100dvh;
@@ -190,12 +191,26 @@
       block-size: 100%;
       min-block-size: 0;
     }
+    /* What the window says of itself, its clock and its dots, keeps a strip of the ground:
+       a page begins under it and knows nothing of it. */
     .shell-shell__main {
+      --safe-top: 0px;
       block-size: 100%;
       min-block-size: 0;
+      padding-block-start: var(--safe-own);
       overflow-y: auto;
       scroll-padding-block: 12px calc(var(--stuck) + 16px);
       scrollbar-width: none;
+    }
+    /* What fills the window is under the clock again. */
+    .shell-shell__main
+      :is(
+        .hone-runner,
+        .hone-prep__bench,
+        .hone-keys__mini,
+        .hone-room[data-full]
+      ) {
+      --safe-top: var(--safe-own);
     }
     .shell-shell__main:focus-visible {
       outline: 3px solid var(--focus);
@@ -211,7 +226,12 @@
       > .shell-shell__main {
       /* What stands in the first line runs up to the cut at its own height. */
       --corner: calc(20px + 68px * var(--tan) - var(--pad-r));
-      clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+      clip-path: polygon(
+        0 var(--safe-own),
+        calc(100% - var(--safe-own) * var(--tan)) var(--safe-own),
+        calc(100% - var(--lean)) 100%,
+        0 100%
+      );
     }
     /* The bar of a row that waits ends at the page's edge, so it stands in from
        it by the cut at the row's own height, and leans with it. Where nothing
@@ -275,7 +295,7 @@
     /* What scrolls ends behind the views, not above them. */
     .shell-shell:has(> .shell-shell__views > *)
       > .shell-shell__main[data-scrolled] {
-      --under: calc(76px + var(--safe-top) + var(--head) - var(--head-own));
+      --under: calc(76px + var(--safe-own) + var(--head) - var(--head-own));
       clip-path: inset(var(--under) 0 0);
     }
     .shell-shell:is([data-wing="beside"], [data-wing="over"]):has(
@@ -295,11 +315,11 @@
         :has(> .shell-shell__views > *)
       )
       > .shell-shell__main[data-scrolled] {
-      --under: calc(76px + var(--safe-top) + var(--head) - var(--head-own));
+      --under: calc(76px + var(--safe-own) + var(--head) - var(--head-own));
       scroll-padding-block-start: var(--under);
       clip-path: polygon(
-        0 0,
-        calc(100% - var(--corner)) 0,
+        0 var(--safe-own),
+        calc(100% - var(--corner)) var(--safe-own),
         calc(100% - var(--corner) - var(--under) * var(--tan)) var(--under),
         100% var(--under),
         100% 100%,
