@@ -501,7 +501,7 @@ export async function run(h, size) {
     route.fulfill({ status: 503, json: { error: "Rink times unavailable." } }),
   );
   await page.reload();
-  await page.getByText("Rink times unavailable").waitFor();
+  await page.getByText(asSaid("Couldn’t load ice times")).waitFor();
   await openPlan(page, "game-g1");
   const link = action(await openBeside(page), "Game details");
   await link.waitFor();

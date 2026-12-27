@@ -385,15 +385,12 @@ export function useIceFinder({
       if (failed === "plans")
         return (
           <div className="calendar-find-ice__failed">
-            <Failure
-              error={new Error("Couldn’t refresh your plans.")}
-              retry={() => phone?.refresh()}
-            />
+            <Failure what="ice times" retry={() => phone?.refresh()} />
           </div>
         );
       if (failed)
         return (
-          <NoIce lines={["No rink", "times"]} name="Couldn’t refresh">
+          <NoIce lines={["Couldn’t load", "ice times"]} name="Ice times">
             <Button variant="primary" size="big" wide onClick={found.refetch}>
               Try again
             </Button>

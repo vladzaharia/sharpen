@@ -1470,7 +1470,7 @@ async function feeds(browser, origin, output) {
   state.iceFail = true;
   await visit("&mode=all&types=team,drop-in&rinks=r1");
   await line(page, /Team dinner/).waitFor();
-  await page.getByText("Rink times unavailable").first().waitFor();
+  await page.getByText(asSaid("Couldn’t load ice times")).first().waitFor();
   assert.equal(query(page).get("rinks"), "r1");
   await shot(page, output, "rinks-unavailable");
   await view(page, "Month");
