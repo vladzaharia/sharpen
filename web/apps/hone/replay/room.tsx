@@ -995,15 +995,9 @@ export function Room({
               style={pictures.pending ? { visibility: "hidden" } : undefined}
             >
               {pictures.over}
-              {pictures.field && (
-                <div className="hone-room__moved">
-                  <p>{pictures.field.text}</p>
-                  <Back field={pictures.field} />
-                </div>
-              )}
             </div>
           )}
-          <Score desk={desk} />
+          {!(desk.wide && pictures.field) && <Score desk={desk} />}
           {reel && (
             <ShiftsOver
               reel={reel}
@@ -1030,6 +1024,7 @@ export function Room({
             open={open}
             set={set}
             covered={pictures.covered}
+            camera={pictures.cameraSlot}
             on={
               who
                 ? ice.out
@@ -1146,18 +1141,33 @@ export function Room({
                 press={tap}
               />
               <div className="hone-ice-row__line">
-                {people && (
-                  <WhoKey
-                    chosen={who}
-                    nameOf={nameOf}
-                    out={ice.out}
-                    me={me}
-                    open={open === "follow"}
-                    press={() => set(open === "follow" ? undefined : "follow")}
-                  />
-                )}
-                {shiftsKey && (
-                  <ShiftsKey name={shiftsName} on={!!reel} press={turnShifts} />
+                {pictures.field ? (
+                  <div className="hone-room__moved">
+                    <p>{pictures.field.text}</p>
+                    <Back field={pictures.field} />
+                  </div>
+                ) : (
+                  <>
+                    {people && (
+                      <WhoKey
+                        chosen={who}
+                        nameOf={nameOf}
+                        out={ice.out}
+                        me={me}
+                        open={open === "follow"}
+                        press={() =>
+                          set(open === "follow" ? undefined : "follow")
+                        }
+                      />
+                    )}
+                    {shiftsKey && (
+                      <ShiftsKey
+                        name={shiftsName}
+                        on={!!reel}
+                        press={turnShifts}
+                      />
+                    )}
+                  </>
                 )}
               </div>
             </div>

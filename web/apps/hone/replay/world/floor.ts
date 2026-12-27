@@ -742,9 +742,6 @@ export function open3d(
     }
     // The corner of the hidden count.
     if (found.hidden) taken.push([size.w - 110, 0, size.w, safe.y + 44]);
-    // The corner of the button that goes back, once it is there.
-    if (turned.yaw || turned.tilt || turned.zoom !== 1)
-      taken.push([0, size.h - safe.y - 60, 150, size.h]);
     const list: Tag[] = [];
     const put = (
       key: string,

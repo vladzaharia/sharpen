@@ -18,6 +18,7 @@ export function PictureRow({
   open,
   set,
   covered,
+  camera,
   on,
   children,
 }: {
@@ -26,6 +27,7 @@ export function PictureRow({
   set(open?: Opened): void;
   /** Another picture stands over the film: it has no angle. */
   covered?: boolean;
+  camera?(element: HTMLSpanElement | null): void;
   /** Whom the picture stays on. */
   on?: { number: number | null };
   children?: ReactNode;
@@ -45,23 +47,27 @@ export function PictureRow({
           {replayClock(desk.state.seconds)}
         </time>
       )}
-      {(desk.index.lens || desk.net || desk.fixed) && (
-        <button
-          type="button"
-          className="hone-room__pictures-angle"
-          data-angle
-          disabled={covered}
-          aria-expanded={open === "angle"}
-          aria-label={
-            whom
-              ? `Angle, on ${whom.number ?? "a skater without a number"}`
-              : `Angle, ${name}`
-          }
-          onClick={() => set(open === "angle" ? undefined : "angle")}
-        >
-          {whom ? <OnWhom number={whom.number} /> : name}
-          <ChevronDown aria-hidden />
-        </button>
+      {camera ? (
+        <span className="hone-room__camera" ref={camera} />
+      ) : (
+        (desk.index.lens || desk.net || desk.fixed) && (
+          <button
+            type="button"
+            className="hone-room__pictures-angle"
+            data-angle
+            disabled={covered}
+            aria-expanded={open === "angle"}
+            aria-label={
+              whom
+                ? `Angle, on ${whom.number ?? "a skater without a number"}`
+                : `Angle, ${name}`
+            }
+            onClick={() => set(open === "angle" ? undefined : "angle")}
+          >
+            {whom ? <OnWhom number={whom.number} /> : name}
+            <ChevronDown aria-hidden />
+          </button>
+        )
       )}
       <button
         type="button"

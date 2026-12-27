@@ -143,37 +143,12 @@
     white-space: nowrap;
   }
 
-  .hone-space__tag svg,
-  .hone-space__home svg {
+  .hone-space__tag svg {
     width: 14px;
     height: 14px;
     fill: none;
     stroke: currentColor;
     stroke-width: 1.6;
-  }
-
-  .hone-space__home {
-    position: absolute;
-    bottom: 10px;
-    left: 10px;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    height: 36px;
-    padding: 0 10px;
-    border: 0;
-    background: var(--black);
-    color: var(--white);
-    font:
-      800 0.875rem / 1 Archivo,
-      system-ui,
-      sans-serif;
-    font-stretch: 86%;
-    cursor: pointer;
-  }
-
-  .hone-space__home:focus-visible {
-    outline: 3px solid var(--hone);
   }
 
   @keyframes hone-space-in {

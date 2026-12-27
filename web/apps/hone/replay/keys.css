@@ -619,8 +619,14 @@
     .hone-keys__console:has(.hone-room__pictures-clock) {
       --clock-display: none;
     }
-    .hone-keys:has([data-passing]) button {
-      min-width: 40px;
+  }
+  @media (max-width: 349px) {
+    .hone-keys:has([data-passing]) .hone-keys__play {
+      width: 44px;
+    }
+    .hone-keys:has([data-passing]) .hone-keys__again {
+      padding-inline: 1px;
+      font-size: min(1rem, 16px);
     }
   }
   /* On its side the whole screen is the film. The keys lie over it in the

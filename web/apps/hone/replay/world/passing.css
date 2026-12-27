@@ -111,10 +111,5 @@
     .hone-passing__lanes:is(.hone-room[data-full] *) button {
       height: 44px;
     }
-    .hone-room[data-full]
-      .hone-keys__console:has(.hone-passing__slot)
-      .hone-ice-row {
-      visibility: hidden;
-    }
   }
 }

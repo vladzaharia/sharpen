@@ -1,11 +1,12 @@
 import { Crosshair, Focus } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { PuckSeen, SpaceProps, Stage, Tag } from "./floor";
+import { createPortal } from "react-dom";
+import type { SpaceProps as FloorProps, PuckSeen, Stage, Tag } from "./floor";
 import { step } from "./move";
 import { PuckMark } from "./puck";
 import { nextSeen, note, said, scene, toNet, who } from "./seen";
 
-export type { SpaceProps } from "./floor";
+export type SpaceProps = FloorProps & { slot?: HTMLElement | null };
 
 /** Fetches the 3D view's own code, once. */
 export const load3d = () => import("./floor");
@@ -243,6 +244,11 @@ export function Space(props: SpaceProps) {
             (s.look.kind === "skater" || s.look.kind === "goalie"),
         )
       : undefined;
+  const label = turned
+    ? "Rink camera"
+    : person?.look.number == null
+      ? "Follow"
+      : `Follow ${person.look.number}`;
   return (
     <section
       className="hone-space"
@@ -290,22 +296,26 @@ export function Space(props: SpaceProps) {
         places={places}
         nudge={(id, by) => stage.current?.nudge(id, by)}
       />
-      {!props.high && (turned || person) && (
-        <button
-          type="button"
-          className="hone-space__home"
-          onClick={() =>
-            turned
-              ? stage.current?.home()
-              : person && stage.current?.follow(person.id)
-          }
-        >
-          {turned ? <Crosshair aria-hidden /> : <Focus aria-hidden />}
-          {turned
-            ? "Rink camera"
-            : `Follow${person?.look.number == null ? "" : " " + person.look.number}`}
-        </button>
-      )}
+      {props.slot &&
+        !props.high &&
+        (turned || person) &&
+        createPortal(
+          <button
+            type="button"
+            className="hone-space__home"
+            title={label}
+            aria-label={label}
+            onClick={() =>
+              turned
+                ? stage.current?.home()
+                : person && stage.current?.follow(person.id)
+            }
+          >
+            {turned ? <Crosshair aria-hidden /> : <Focus aria-hidden />}
+            <span>{label}</span>
+          </button>,
+          props.slot,
+        )}
     </section>
   );
 }

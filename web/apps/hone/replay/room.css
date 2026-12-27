@@ -775,9 +775,6 @@
   .hone-room__over .hone-space__hidden {
     top: calc(var(--r) + 8px);
   }
-  .hone-room__over .hone-space__home {
-    bottom: calc(var(--safe-y) + 8px);
-  }
   /* Upright in full screen the keys stand below: it covers the film whole. */
   .hone-room__over:is(.hone-room[data-full] *) {
     bottom: 0;
@@ -797,22 +794,15 @@
   .hone-room__timing[inert] {
     visibility: hidden;
   }
-  .hone-room__over > .hone-room__moved {
-    position: absolute;
-    left: var(--pad);
-    max-width: calc(100% - 2 * var(--pad));
-    bottom: calc(var(--safe-y) + 8px);
-    padding: 6px 10px;
-    background: var(--black);
-    color: var(--white);
-  }
-  .hone-room__over:has(.hone-room__moved) .hone-space__home {
-    bottom: calc(var(--safe-y) + 70px);
-  }
+  /* Comparison is in the same row as the roster actions. The full
+     rink, its labels and every drag target stay clear. */
   .hone-room__moved {
     display: flex;
     align-items: center;
-    gap: 12px;
+    justify-content: space-between;
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
   }
   .hone-room__moved p {
     font: 800 var(--t-lead) / 1 var(--heading);
@@ -842,9 +832,6 @@
     .hone-room__step .hone-room__back {
       padding-inline: 6px;
       font-size: min(0.9375rem, 15px);
-    }
-    .hone-room__over:has(.hone-room__moved) .hone-space__home {
-      bottom: calc(var(--safe-y) + 70px);
     }
     .hone-room__moved {
       gap: 5px;
@@ -923,6 +910,38 @@
     margin-left: auto;
     padding: 0 8px;
     color: var(--film-ink);
+  }
+  .hone-room__camera {
+    margin-left: auto;
+  }
+  .hone-room__camera button.hone-space__home {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 6px;
+    color: var(--film-ink);
+    --icon-size: 19px;
+  }
+  @container (max-width: 490px) {
+    .hone-room__camera button.hone-space__home {
+      padding: 0;
+      font-size: min(1rem, 16px);
+    }
+    .hone-room__camera .hone-space__home svg {
+      display: none;
+    }
+  }
+  @container (max-width: 395px) {
+    .hone-room__camera button.hone-space__home {
+      min-width: 44px;
+    }
+    .hone-room__camera .hone-space__home span {
+      display: none;
+    }
+    .hone-room__camera .hone-space__home svg {
+      display: block;
+    }
   }
   .hone-room__pictures-angle svg {
     --icon-size: 18px;
@@ -1076,8 +1095,7 @@
       :is(.hone-world__all, .hone-world__hidden, .hone-space__hidden) {
       top: calc(60px + var(--safe-top));
     }
-    .hone-room__over:is(.hone-room[data-full] *)
-      :is(.hone-world__all, .hone-space__home) {
+    .hone-room__over:is(.hone-room[data-full] *) .hone-world__all {
       left: var(--pad);
     }
     .hone-room__over:is(.hone-room[data-full] *)
@@ -1092,6 +1110,22 @@
         var(--safe-top) -
         60px
       );
+    }
+    .hone-room[data-full]
+      .hone-keys__console:has(.hone-passing__slot)
+      .hone-ice-row
+      :is(.hone-ice-row__six, .hone-my-shifts__key) {
+      visibility: hidden;
+    }
+    .hone-room__moved:is(.hone-room[data-full] *) {
+      grid-area: 1 / 1;
+      align-self: center;
+      visibility: visible;
+      width: fit-content;
+      max-width: 100%;
+      color: var(--film-ink);
+      background: var(--film);
+      padding-left: 6px;
     }
     .hone-room__pictures:is(.hone-room[data-full] *) {
       --veil: color-mix(in srgb, var(--film) 82%, transparent);

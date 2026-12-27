@@ -193,6 +193,7 @@ export function usePictures({
 }) {
   const [wanted, want] = useState<Picture>("film");
   const [presented, show] = useState(false);
+  const [slot, cameraSlot] = useState<HTMLSpanElement | null>(null);
   const [loading, load] = useState(false);
   const [rising, rise] = useState(false);
   const [previous, returnTo] = useState<"film" | "above">("film");
@@ -425,6 +426,7 @@ export function usePictures({
         {...seen}
         film={previous === "film" ? film : undefined}
         tracks={tracks}
+        slot={slot}
         sample={sample}
         passing={review ? undefined : {}}
         ready={() => show(true)}
@@ -459,6 +461,7 @@ export function usePictures({
       shown === "above" || waitingAbove || (shown === "space" && presented),
     beneath: waitingAbove && seen && <Above {...seen} lens={film} />,
     pending: shown === "space" && !presented,
+    cameraSlot: shown === "space" && presented ? cameraSlot : undefined,
     canPass: !!found && !review,
     passing: panel,
     three: wanted === "space" && three && !!id && !!record && known && !gap,

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SpaceProps } from "./floor";
+// Load React and the control icons with the fixture. The renderer and
+// Three must still be absent until the stage mounts.
+import { Space } from "./space";
 
 // What was loaded and opened, and a small stand-in for React's hooks: there is
 // no DOM here.
@@ -68,7 +71,6 @@ describe("3D view, mounted", () => {
     vi.stubGlobal("document", {
       createElement: () => ({ setAttribute() {}, remove() {} }),
     });
-    const { Space } = await import("./space");
     expect(seen.three).toBe(0);
 
     const head = { rink: {} };
