@@ -175,7 +175,7 @@ export type Tap = {
   at: number;
 };
 
-const tapsOfFilm = (sql: Sql, team: string, film: string) =>
+export const tapsOfFilm = (sql: Sql, team: string, film: string) =>
   hasTaps(sql)
     ? sql
         .exec<Tap>(
@@ -408,7 +408,7 @@ export function putFix(sql: Sql, team: string, film: string, fix: Fix) {
 }
 
 /** The rows with the changes on them. A closed path has none. */
-function lay(rows: readonly NumberRow[], fixes: readonly Fix[]) {
+export function lay(rows: readonly NumberRow[], fixes: readonly Fix[]) {
   const by = new Map(fixes.map((f) => [`${f.path}/${f.first}`, f.number]));
   return rows.map((row): NumberRow => {
     const [path, number, color, reads, , first, last] = row;
@@ -500,7 +500,11 @@ function close(
 }
 
 type Stored = { rows: NumberRow[]; parts: Part[] };
-function stored(sql: Sql, team: string, film: string): Stored | undefined {
+export function stored(
+  sql: Sql,
+  team: string,
+  film: string,
+): Stored | undefined {
   const [done] = sql
     .exec<{ parts: string }>(
       "SELECT parts FROM hone_path_films WHERE team_id=? AND film=?",
@@ -627,7 +631,8 @@ function readParts({ paths, shifts }: Drawn): Part[] {
  * The numbers of a film, all of them at once, in the place of those before. The record belongs to them: without its
  * shifts a path of somebody who was forgotten stays open where no number was read. A film without a record gets no rows:
  * its digits stay in its files. False when the film went or was withdrawn meanwhile. Throws before it writes on rows out
- * of form.
+ * of form. `carried` is for a film that was read again: the changes and answers, already on its new paths
+ * (`switchNumbers`).
  */
 export function writeNumbers(
   sql: Sql,
@@ -635,6 +640,7 @@ export function writeNumbers(
   film: string,
   rows: readonly NumberRow[],
   record?: Drawn,
+  carried?: { fixes: Fix[]; taps: Tap[] },
 ): boolean {
   const read = readRows(rows, record?.paths ?? []);
   const parts = record ? readParts(record) : [];
@@ -651,7 +657,8 @@ export function writeNumbers(
   const shut = new Set(before.map((row) => row[0]));
   const next = [...read.filter((row) => !shut.has(row[0])), ...before];
   const changes = fixesOf(sql, team, film);
-  const fixes = old ? kept(changes, old, { rows: next, parts }) : [];
+  const fixes =
+    carried?.fixes ?? (old ? kept(changes, old, { rows: next, parts }) : []);
   const laid = lay(next, fixes);
   // A path closed for somebody who was forgotten takes its changes with it. One closed for somebody left out keeps them.
   const lost = new Set(
@@ -659,9 +666,11 @@ export function writeNumbers(
       .filter((row) => row[1] === null)
       .map((row) => row[0]),
   );
-  const taps = old
-    ? keptTaps(tapsOfFilm(sql, team, film), old, { rows: next, parts })
-    : [];
+  const taps =
+    carried?.taps ??
+    (old
+      ? keptTaps(tapsOfFilm(sql, team, film), old, { rows: next, parts })
+      : []);
   const bodies = bodyRow(sql, team, film);
   const hidden = hiddenIn(sql, team, film, true);
   const closed = close(next, parts, hidden, laid);
@@ -683,7 +692,7 @@ export function writeNumbers(
     if (!lost.has(fix.path)) putFix(sql, team, film, fix);
   for (const tap of taps) putTap(sql, team, film, tap);
   // The study counted by the changes on the set before. One that is gone now would leave it under the wrong number.
-  if (changes.length)
+  if (changes.length || carried)
     readFilmAgain(sql, team, film, Math.floor(Date.now() / 1000));
   if (record) awaitBodies(sql, team, film, bodies);
   if (found.job) checkSheet(sql, team, film, found.job, closed, fixes, hidden);

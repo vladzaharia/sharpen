@@ -87,6 +87,15 @@ function asked(sql: SqlStorage, access: Access, id: string) {
 
 const keyOf = ({ parts: [part] }: Shift) => `${part?.[0]}.${part?.[1]}`;
 
+/** What the player is shown of a shift: the middle of its longest stretch. */
+export function clipOf({ parts }: Shift): Shift["parts"][number] {
+  const [path, first, last] = parts.reduce((a, b) =>
+    b[2] - b[1] > a[2] - a[1] ? b : a,
+  );
+  const from = Math.max(first, Math.floor((first + last - clip) / 2));
+  return [path, from, Math.min(last, from + clip)];
+}
+
 /** Everything about one player and one film, asked anew. Nothing: there is nothing to ask this viewer. */
 function look(sql: SqlStorage, access: Access, id: string, read: Files) {
   const now = asked(sql, access, id);
@@ -206,11 +215,7 @@ function answerFor(sql: SqlStorage, id: string, read: Files, seen: Seen): Taps {
         : [],
     );
   const question = (s: Shift): TapQuestion => {
-    const [path, first, last] = s.parts.reduce((a, b) =>
-      b[2] - b[1] > a[2] - a[1] ? b : a,
-    );
-    const from = Math.max(first, Math.floor((first + last - clip) / 2));
-    const to = Math.min(last, from + clip);
+    const [path, from, to] = clipOf(s);
     return {
       ...shiftSent(s),
       clip: { from: from / RATE, to: to / RATE },
