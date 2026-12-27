@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
 import { handoverSchema } from "./captain/handover-store";
+import { initAdvice } from "./coaching/advice";
 import { initBodyBudget, initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
@@ -2564,5 +2565,10 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       initBodies(sql);
       awaitOldBodies(sql);
     },
+  },
+  {
+    // Advice from the tracking: moments that name a path and a shift.
+    name: "team-0108-hone-advice",
+    run: initAdvice,
   },
 ];

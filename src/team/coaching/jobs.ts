@@ -9,6 +9,7 @@ import type { GameRow } from "../games";
 import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
 import { teamMarks } from "../team-marks";
+import { saveAdvice } from "./advice";
 import {
   type BudgetQuote,
   type BudgetUsage,
@@ -929,7 +930,18 @@ export function lifecycle(
     j.id,
   );
   // Only now is the film there for its numbers.
-  if (usable && update.replay) keepNumbers(sql, j, update.numbers, moved);
+  if (usable && update.replay) {
+    keepNumbers(sql, j, update.numbers, moved);
+    if (j.ends_at !== null)
+      saveAdvice(
+        sql,
+        j.id,
+        result.advice,
+        update.numbers?.shifts,
+        j.ends_at - j.starts_at,
+        now,
+      );
+  }
   if (usable) {
     if (quote.upgrade) {
       retainParent(sql, t.teamId, j.id, now);

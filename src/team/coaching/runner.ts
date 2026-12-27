@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
+import type { AdviceMoment } from "./advice";
 import {
   answerAsks,
   askedFor,
@@ -125,6 +126,7 @@ type Complete = Debits & {
   reviewed: number;
   offered?: number;
   passedOver?: PassedOver;
+  advice?: AdviceMoment[];
   crossChecks?: number;
   verificationMicros?: number;
   clips: ReviewedClip[];
@@ -1993,6 +1995,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
           ...(result.passedOver === undefined
             ? []
             : [{ passedOver: result.passedOver }]),
+          ...(result.advice === undefined ? [] : [{ advice: result.advice }]),
           ...(result.crossChecks === undefined
             ? []
             : [{ crossChecks: result.crossChecks }]),
@@ -2250,6 +2253,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         reviewed: result.reviewed,
         ...(result.offered !== undefined && { offered: result.offered }),
         ...(result.passedOver && { passedOver: result.passedOver }),
+        ...(result.advice && { advice: result.advice }),
         ...(result.verificationMicros !== undefined && {
           verificationMicros: result.verificationMicros,
         }),

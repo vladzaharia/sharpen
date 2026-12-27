@@ -691,6 +691,8 @@ export const PLACES: Record<string, Place> = {
     plain:
       "clip side metric observed confidence unit at before_at after_at jersey_first jersey_last jersey_points kind playoff role",
   },
+  // Moments name a path and a shift: whose they are is asked of the film's numbers each time.
+  hone_advice: { kind: "film", plain: "job shifts moments" },
   hone_studies: {
     kind: "film",
     stays: {

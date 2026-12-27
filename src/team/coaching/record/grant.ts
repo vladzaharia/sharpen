@@ -123,7 +123,7 @@ function figures(sql: Sql, a: Viewer, id: string): Sweater[] {
 }
 
 /** The sweaters these people wear in a film, each with who: in a game, in our color alone. */
-function wornIn(
+export function wornIn(
   sql: Sql,
   teamId: string,
   id: string,

@@ -1,0 +1,237 @@
+import { runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type AdviceMoment, saveAdvice } from "../src/team/coaching/advice";
+import { clipLocation, reviewEvidence } from "../src/team/coaching/evidence";
+import { forgetFilm } from "../src/team/coaching/forget";
+import type { NumberRow } from "../src/team/coaching/record/carry";
+import { type Shift, unpackPart } from "../src/team/coaching/record/form";
+import { putFix, writeNumbers } from "../src/team/coaching/record/numbers";
+import { teamModule } from "../src/team/module";
+import madeUp from "./fixtures/record/made-up.json";
+import { userId, workshop } from "./helpers";
+import { seedTeam } from "./smartmatch-golden";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const now = Date.UTC(2030, 0, 15, 20) / 1000;
+const start = now - 2 * 86400;
+const read = madeUp.numbers as unknown as NumberRow[];
+// Path 1, shift 1, is 9 first and 17 later.
+const [nine, seventeen] = read.filter((r) => r[0] === 1) as [
+  NumberRow,
+  NumberRow,
+];
+const middle = (row: NumberRow) => Math.round((row[5] + row[6]) / 2);
+
+async function drawn() {
+  const loaded = async (name: "paths" | "shifts") =>
+    (await unpackPart(
+      name,
+      Uint8Array.from(atob(madeUp.files[name][0]), (c) => c.charCodeAt(0))
+        .buffer,
+      madeUp.head as never,
+    )) as never;
+  return {
+    paths: await loaded("paths"),
+    shifts: (await loaded("shifts")) as Shift[],
+  };
+}
+
+function job(sql: SqlStorage, id: string, at = start) {
+  sql.exec(
+    `INSERT INTO games(id,team_id,kind,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+      VALUES (?1,'t','game',?2,?2+3600,'America/Los_Angeles','2030-01-13','12:00','Wolves','manual','final',0,0)`,
+    id,
+    at,
+  );
+  sql.exec(
+    `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,
+      home_ref,away_ref,home_name,away_name,our_side,request,quote,active,coverage)
+      VALUES (?1,'t',?1,?1,'own','game',?2,'complete',?3,?3,?3,?3+3600,'t',json_array('name','wolves'),'Ours','Wolves',
+        'home','{}','{}',1,'{"complete":false,"replay":{"parts":1,"mapped":true}}')`,
+    id,
+    userId,
+    at,
+  );
+  for (const [person, number] of [
+    ["t-a", 9],
+    ["t-b", 17],
+  ] as const)
+    sql.exec(
+      "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES (?,?,?,0)",
+      id,
+      number,
+      person,
+    );
+  // Staff said what both teams wear.
+  sql.exec(
+    "UPDATE hone_studies SET home_color=1,away_color=6 WHERE team_id='t' AND source='game-'||?",
+    id,
+  );
+}
+
+const moment = (
+  kind: AdviceMoment["kind"],
+  at: number,
+  says: 0 | 1,
+  more: Partial<AdviceMoment> = {},
+): AdviceMoment => ({
+  kind,
+  at,
+  path: 1,
+  shift: 1,
+  says,
+  question: true,
+  readers: [
+    { answer: says ? "yes" : "no", confidence: 90 },
+    { answer: says ? "yes" : "no", confidence: 85 },
+  ],
+  published: true,
+  clip: { from: at / 10 - 1, to: at / 10 + 1 },
+  ...more,
+});
+
+const moments = [
+  moment("onTime", middle(nine), 1),
+  moment("recovery", middle(seventeen), 0),
+  moment("change", middle(nine) + 1, 1, { question: false, readers: null }),
+  moment("pass", middle(nine) + 2, 1, { published: false }),
+];
+
+async function reviewed(
+  check: (sql: SqlStorage) => void,
+  given: AdviceMoment[] = moments,
+) {
+  const { paths, shifts } = await drawn();
+  await runInDurableObject(workshop(), (_, { storage }) => {
+    const { sql } = storage;
+    seedTeam(sql, "t");
+    sql.exec(
+      "INSERT INTO team_hone(team_id,enabled,plus_enabled,plus_granted) VALUES ('t',1,1,1)",
+    );
+    job(sql, "first");
+    expect(writeNumbers(sql, "t", "game-first", read, { paths, shifts })).toBe(
+      true,
+    );
+    saveAdvice(sql, "first", given, shifts, 3600, now);
+    check(sql);
+  });
+}
+
+const found = (sql: SqlStorage, person: string | undefined, staff = false) =>
+  reviewEvidence(sql, "t", now, person, staff).report;
+/** What one player has: the habit, how often it was done and out of how many. */
+const own = (sql: SqlStorage, person: string) =>
+  found(sql, person)
+    .personal.map((f) => [f.key, f.hits, f.seen])
+    .sort();
+const nothing = (sql: SqlStorage) => {
+  expect(found(sql, "t-a").personal).toEqual([]);
+  expect(
+    found(sql, undefined, true).players.find((p) => p.id === "t-a")?.findings ??
+      [],
+  ).toEqual([]);
+};
+
+describe("advice from the tracking", () => {
+  it("gives each player their own moments, what went well and what did not", async () => {
+    await reviewed((sql) => {
+      expect(own(sql, "t-a")).toEqual([
+        ["change", 1, 1],
+        ["onTime", 1, 1],
+      ]);
+      expect(own(sql, "t-b")).toEqual([["returning", 0, 1]]);
+      const [clip] = found(sql, "t-a").personal.find((f) => f.key === "onTime")!
+        .games[0]!.clips;
+      const at = middle(nine) / 10;
+      expect(clip).toMatchObject({
+        replay: { start: at - 1, end: at + 1 },
+        reel: "game-first",
+        matched: true,
+        at,
+      });
+      expect(
+        clipLocation(sql, "t", now, "t-a", false, undefined, clip!.id, true),
+      ).toMatchObject({ job: "first" });
+      // A teammate's clip is not theirs to play.
+      expect(
+        clipLocation(sql, "t", now, "t-b", false, undefined, clip!.id, true),
+      ).toBeNull();
+      expect(
+        found(sql, undefined, true)
+          .players.map((p) => p.id)
+          .sort(),
+      ).toEqual(["t-a", "t-b"]);
+    });
+  });
+
+  it.each(["left out", "forgotten"])(
+    "says nothing of somebody %s after the review",
+    async (how) => {
+      await reviewed((sql) => {
+        if (how === "forgotten") forgetFilm(sql, "t-a", now);
+        else
+          sql.exec(
+            "INSERT INTO lineup_excluded(person_id,at) VALUES ('t-a',1)",
+          );
+        nothing(sql);
+      });
+    },
+  );
+
+  it("says nothing of a sweater that nobody wears as their own", async () => {
+    await reviewed((sql) => {
+      sql.exec("UPDATE hone_numbers SET disputed=1 WHERE person_id='t-a'");
+      nothing(sql);
+      expect(own(sql, "t-b")).toEqual([["returning", 0, 1]]);
+    });
+  });
+
+  it("moves a moment with a number put right by hand", async () => {
+    await reviewed((sql) => {
+      putFix(sql, "t", "game-first", {
+        path: 1,
+        first: nine[5],
+        moment: nine[5],
+        number: 17,
+        by: userId,
+        at: now,
+      });
+      nothing(sql);
+      expect(own(sql, "t-b")).toEqual(
+        expect.arrayContaining([
+          ["change", 1, 1],
+          ["onTime", 1, 1],
+        ]),
+      );
+    });
+  });
+
+  it("is nothing for a record without moments", async () => {
+    await reviewed((sql) => {
+      expect(found(sql, "t-a").personal).toEqual([]);
+      expect(sql.exec("SELECT * FROM hone_advice").toArray()).toEqual([]);
+    }, []);
+  });
+
+  it("stands beside an old review, which reads as before", async () => {
+    await reviewed((sql) => {
+      job(sql, "old", start - 86400);
+      sql.exec(
+        "INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES ('c','old','c','rink',1,5,2,80,?)",
+        now + 100,
+      );
+      sql.exec(
+        "INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at,kind) VALUES ('c','home','onTime',0,0.9,9,2,'game')",
+      );
+      const onTime = found(sql, "t-a").personal.find((f) => f.key === "onTime");
+      expect(onTime).toMatchObject({ hits: 1, seen: 2 });
+      expect(onTime?.games.map((g) => g.id)).toEqual(["first", "old"]);
+    });
+  });
+});
