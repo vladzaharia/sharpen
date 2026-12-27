@@ -319,6 +319,49 @@ describe("private replay deck", () => {
       expect(attached.size).toBe(0);
     },
   );
+  it("holds the picture playback goes to after the cue, and shows it without a gap", async () => {
+    const { deck, video, videos, calls, frame, last, clear } = setup();
+    deck.cue(10.25, 11.25);
+    deck.ahead(101.5);
+    await flush();
+    expect(calls().map(([part]) => part)).toEqual([4, 4]);
+    deck.play();
+    await flush();
+    expect(calls().map(([part]) => part)).toEqual([4, 4, 17, 17]);
+    const [a, b] = [video(0), video(1)];
+    a.metadata();
+    a.present();
+    b.metadata();
+    b.present();
+    expect(b.currentTime).toBeCloseTo(0.5, 3);
+    expect(b.play).not.toHaveBeenCalled();
+    deck.seek(10.5);
+    a.present();
+    expect(b.src).not.toBe("");
+    a.present(1);
+    expect(last()).toMatchObject({ ended: true });
+    clear.mockClear();
+    deck.cue(101.5, 102);
+    expect(clear).not.toHaveBeenCalled();
+    expect(frame).toHaveBeenLastCalledWith(b, 101.5, [17, 2, 50, 80, null]);
+    deck.play();
+    await flush();
+    // The next cue has nothing after it.
+    expect(videos).toHaveLength(2);
+    deck.dispose();
+  });
+
+  it("lets the held picture go when another cue is chosen", async () => {
+    const { deck, video } = setup();
+    deck.cue(10.25, 11.25);
+    deck.ahead(101.5);
+    deck.play();
+    await flush();
+    deck.cue(10.5, 11);
+    expect(video(1).src).toBe("");
+    deck.dispose();
+  });
+
   it("releases a cue without seeking or gaining footage outside the filtered index", async () => {
     const { deck, video, calls, last, frame } = setup();
     deck.cue(12.5, 12.9);

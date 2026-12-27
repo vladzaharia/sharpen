@@ -928,7 +928,7 @@ async function finalReview(t, traffic) {
       .getAttribute("aria-pressed"),
     "true",
   );
-  const onIce = page.getByRole("region", { name: "Player view", exact: true });
+  const onIce = page.getByRole("region", { name: "Rink", exact: true });
   await onIce.waitFor();
   // The map is the region; its choices stand in the side pane, or under it.
   const through = page.getByRole("radiogroup", { name: "Step through" });
@@ -1285,7 +1285,7 @@ async function openFilm(t) {
   await t.page.getByRole("slider").first().waitFor();
 }
 
-/** The replay's own controls: keys, the Follow row and the bar that
+/** The replay's own controls: keys, angles and the bar that
  * stays when the film is scrolled away.
  * @param {Harness} t */
 async function replayControls(t) {
@@ -1299,7 +1299,7 @@ async function replayControls(t) {
   await knobs.getByRole("radio", { name: "1×", exact: true }).check();
   for (const from of [
     knobs.getByRole("radio", { name: "1×", exact: true }),
-    knobs.getByRole("switch", { name: "Mark skaters" }),
+    knobs.getByRole("button", { name: "Zoom out" }),
   ]) {
     if (!(await knobs.count())) await gear.click();
     await from.press("Escape");
@@ -1323,58 +1323,8 @@ async function replayControls(t) {
   await page.mouse.click(5, 5);
   await angles.waitFor({ state: "detached" });
 
-  // Nobody has a jersey read in the film's first moment, so it is taken five
-  // seconds on, and stepped to a still picture: Safari's clock can move on
-  // after a plain pause, and a choice made before it moved is refused.
-  await page.keyboard.press("l");
-  await page.keyboard.press(".");
-  await gear.click();
-  await knobs.getByRole("button", { name: "Pick a jersey" }).click();
-  // A jersey on this picture: those seen elsewhere in the film move the film
-  // first.
-  const picker = knobs.getByLabel("Pick a jersey");
-  const here = picker.locator('option[value^="frame-"]').first();
-  await here.waitFor({ state: "attached" });
-  await picker.selectOption((await here.getAttribute("value")) ?? "");
-  const stop = knobs.getByRole("button", { name: "Stop", exact: true });
-  await stop.waitFor();
   const size = page.viewportSize();
   assert.ok(size);
-  for (const [width, text] of [
-    [size.width, "100%"],
-    [320, "100%"],
-    [size.width, "200%"],
-  ]) {
-    await page.setViewportSize({ width: Number(width), height: size.height });
-    await page.evaluate((v) => {
-      document.documentElement.style.fontSize = v;
-    }, String(text));
-    const broken = await stop.evaluate((button) => {
-      const row = button.parentElement;
-      const lines = (element) => {
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        return new Set([...range.getClientRects()].map((r) => Math.round(r.y)))
-          .size;
-      };
-      return {
-        name: lines(row.querySelector("b")),
-        stop: button.getBoundingClientRect().height,
-        font: Number.parseFloat(getComputedStyle(button).fontSize),
-        over: row.scrollWidth - row.clientWidth,
-      };
-    });
-    const where = `${width} ${text} ${JSON.stringify(broken)}`;
-    assert.equal(broken.name, 1, where);
-    assert.ok(broken.stop < Math.max(50, broken.font * 2.5), where);
-    assert.ok(broken.over <= 10, where);
-  }
-  await page.setViewportSize(size);
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = "";
-  });
-  await stop.click();
-  await gear.click();
 
   // Beside the pane at its narrowest, every key still stands in its row.
   if (t.size[0] === "desktop") {

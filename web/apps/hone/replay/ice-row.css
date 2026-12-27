@@ -1,0 +1,200 @@
+@layer screens {
+  .hone-ice-row {
+    padding-bottom: 6px;
+  }
+  .hone-ice-row__six {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+    height: 50px;
+    padding: 3px var(--edge);
+  }
+  .hone-ice-row__key {
+    position: relative;
+    height: 44px;
+    overflow: hidden;
+    background: var(--film-key);
+    color: var(--film-ink);
+    font: 850 1.3125rem / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+    clip-path: polygon(
+      calc(7px * var(--lip)) 0,
+      100% 0,
+      calc(100% - 7px * var(--lip)) 100%,
+      0 100%
+    );
+    --icon-size: 22px;
+    --icon-stroke: 2.3;
+  }
+  .hone-ice-row__key[data-mine] {
+    color: var(--hone);
+  }
+  .hone-ice-row__key[aria-disabled="true"] {
+    color: var(--film-off);
+    cursor: default;
+  }
+  .hone-ice-row__key:disabled {
+    background: var(--film-empty);
+  }
+  .hone-ice-row__key[aria-pressed="true"] {
+    background: var(--hone);
+    color: var(--hone-ink);
+    --focus: var(--hone-ink);
+  }
+  .hone-ice-row__number {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+  }
+  .hone-ice-row__number[data-out] {
+    display: none;
+  }
+  .hone-ice-row__line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 52px;
+    padding: 0 var(--edge);
+  }
+  .hone-ice-row__who {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 44px;
+    color: var(--film-ink);
+    font: 850 1.625rem / 1 var(--heading);
+    font-stretch: 74%;
+    --icon-size: 20px;
+    --icon-stroke: 2.6;
+  }
+  .hone-ice-row__who[data-out] {
+    color: var(--film-dim);
+  }
+  .hone-ice-row__tile {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 5px;
+    background: var(--sweater, var(--film-ink));
+    color: var(--sweater-ink, var(--film));
+    font: 850 1.25rem / 1 var(--heading);
+    font-stretch: 80%;
+    font-variant-numeric: tabular-nums;
+    --icon-size: 22px;
+  }
+  .hone-ice-row__who[data-out] .hone-ice-row__tile {
+    --sweater: var(--film-key);
+    --sweater-ink: var(--film-dim);
+  }
+  .hone-ice-row__team {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-ice-row__team li + li {
+    border-top: 1px solid var(--rule);
+  }
+  .hone-ice-row__team button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 52px;
+    text-align: start;
+    font: 750 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-ice-row__team:not([data-over]) .hone-ice-row__tile {
+    --sweater: var(--ink);
+    --sweater-ink: var(--paper);
+  }
+  .hone-ice-row__team [aria-pressed="true"] .hone-ice-row__tile {
+    --sweater: var(--hone);
+    --sweater-ink: var(--hone-ink);
+  }
+  .hone-ice-row__team[data-over] {
+    position: absolute;
+    z-index: 3;
+    left: var(--edge);
+    bottom: calc(54px + var(--rows));
+    width: min(320px, 100% - 2 * var(--edge));
+    max-height: min(420px, 60dvh);
+    padding: 0 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--film-key);
+    color: var(--film-ink);
+    --rule: var(--film-off);
+  }
+  @media (hover: hover) {
+    .hone-ice-row__key:not(
+      :disabled,
+      [aria-disabled="true"],
+      [aria-pressed="true"]
+    ):hover {
+      --over: color-mix(in srgb, var(--film-ink) 12%, var(--film-key));
+      background: var(--over);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-ice-row :is(.hone-ice-row__key, .hone-ice-row__who) {
+      transition: scale 120ms var(--ease);
+    }
+    .hone-ice-row__key:not(:disabled, [aria-disabled="true"]):active,
+    .hone-ice-row__who:active {
+      scale: 0.93;
+    }
+    .hone-ice-row__number[data-out] {
+      display: grid;
+      animation: hone-ice-out 240ms var(--ease) both;
+    }
+    .hone-ice-row__number[data-in] {
+      animation: hone-ice-in 240ms var(--ease);
+    }
+  }
+  @keyframes hone-ice-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes hone-ice-out {
+    to {
+      transform: translateY(-100%);
+    }
+  }
+  @container (min-width: 660px) {
+    .hone-ice-row {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding-inline: var(--edge);
+    }
+    .hone-ice-row__six {
+      flex: 0 1 420px;
+      padding-inline: 0;
+    }
+    .hone-ice-row__line {
+      flex: 1;
+      height: 50px;
+      padding: 0;
+    }
+    .hone-ice-row__team[data-over] {
+      left: calc(var(--edge) + 420px);
+      bottom: calc(62px + var(--rows));
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-ice-row:is(.hone-room:not([data-full]) *) {
+      padding-right: calc(var(--from-cut) + 6px);
+    }
+    @container (min-width: 660px) {
+      .hone-ice-row:is(.hone-room:not([data-full]) *) {
+        padding-right: calc(var(--from-cut) + 6px + var(--edge));
+      }
+    }
+  }
+}

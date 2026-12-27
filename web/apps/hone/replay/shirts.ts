@@ -89,7 +89,7 @@ function plate(
   half: number,
   top: number,
   bottom: number,
-  accent?: string,
+  accent: string,
   below = false,
 ) {
   const left = x - half,
@@ -110,15 +110,13 @@ function plate(
   ctx.closePath();
   ctx.fillStyle = "black";
   ctx.fill();
-  if (accent !== undefined) {
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "white";
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "white";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2;
+  ctx.stroke();
 }
 
 /** The one spot wearing this print. Two that could be it are neither. */
@@ -144,7 +142,8 @@ export function tagText(spot: ReplaySpot, spots: ReplaySpot[]) {
     : `#${spot[14]}`;
 }
 
-export function paintShirts(
+/** The number over the one player in question, clear of everybody else. */
+export function paintShirt(
   ctx: CanvasRenderingContext2D,
   spots: ReplaySpot[],
   view: Camera | null,
@@ -153,11 +152,11 @@ export function paintShirts(
   density: number,
   font: string,
   accent: string,
-  selected?: ReplaySpot,
+  selected: ReplaySpot,
   /** The film's true colors by color code, where the game's record has them. */
   kits?: Partial<Record<number, string>>,
 ): void {
-  if (!(width > 0 && height > 0 && density > 0) || !spots.some(reading)) return;
+  if (!(width > 0 && height > 0 && density > 0) || !reading(selected)) return;
   // The caller already translated to the picture. Keep clearance in CSS
   // pixels so the canvas and the overlaid controls agree at every density.
   const w = width / density,
@@ -172,14 +171,6 @@ export function paintShirts(
     .filter((p) => p !== undefined);
   const corner = 60 - (ctx.canvas.height - height) / (2 * density);
   const busy: Box[] = [{ left: 0, top: 0, right: 60, bottom: corner }];
-  if (selected && view) {
-    busy.push({
-      left: w - (w <= 560 ? 60 : 164),
-      top: 0,
-      right: w,
-      bottom: corner,
-    });
-  }
   const unit = Math.max(1 / density, Math.min(1.6, w / 720));
   for (const {
     spot,
@@ -206,100 +197,73 @@ export function paintShirts(
       });
   }
 
-  // Resolve competing tags in favor of the
-  // selection, then the center of the shot, independent of detector order.
-  players.sort(
-    (a, b) =>
-      Number(b.spot === selected) - Number(a.spot === selected) ||
-      Math.abs(a.head[0] - w / 2) - Math.abs(b.head[0] - w / 2) ||
-      a.head[0] - b.head[0] ||
-      a.head[1] - b.head[1],
-  );
+  const player = players.find((one) => one.spot === selected);
+  if (!player) return;
+  const { head, feet, body, whole } = player;
+  if (
+    !whole ||
+    feet[1] - head[1] < 8 ||
+    body.left < 0 ||
+    body.right > w ||
+    body.bottom > h ||
+    players.some((other) => other !== player && intersects(body, other.body))
+  )
+    return;
   const size = w < 720 ? 12 : 14;
-  let remaining = Math.min(12, Math.ceil(w / 100));
   ctx.save();
   ctx.scale(density, density);
   ctx.font = `700 ${size}px ${font}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const written = new Set<string>();
-  for (const player of players) {
-    const { spot, head, feet, body, whole } = player;
+  const text = tagText(selected, spots);
+  const swatch = validColor(selected[8])
+    ? (kits?.[selected[8]] ?? fabric[selected[8]])
+    : undefined;
+  const offset = swatch ? 6 : 0;
+  const half = Math.ceil(ctx.measureText(text).width / 2) + 7 + offset;
+  const margin = 4;
+  const plateHeight = size + 10;
+  // Follow keeps the selected skater centered. The space above their
+  // helmet is frequently occupied by the far side of the rink. Prefer
+  // the outside of the double ring there, without covering the skates.
+  const below = view && feet[0] > w * 0.3 && feet[0] < w * 0.7;
+  for (const under of below ? [true, false] : [false]) {
+    const anchor = under ? feet : head;
+    const x = Math.round(anchor[0] * density) / density;
+    const top = under
+      ? Math.ceil(Math.max(body.bottom, feet[1] + 9 * unit) * density) /
+          density +
+        6 +
+        margin
+      : Math.floor(body.top * density) / density - 5 - margin - plateHeight;
+    const bottom = top + plateHeight;
+    const tag = {
+      left: x - half - margin,
+      top: top - margin - (under ? 4 : 0),
+      right: x + half + margin,
+      bottom: bottom + margin + (under ? 0 : 3),
+    };
     if (
-      !whole ||
-      !reading(spot) ||
-      feet[1] - head[1] < 8 ||
-      body.left < 0 ||
-      body.right > w ||
-      body.bottom > h ||
-      players.some((other) => other !== player && intersects(body, other.body))
+      tag.left < 2 ||
+      tag.right > w - 2 ||
+      tag.top < 2 ||
+      tag.bottom > h - 2 ||
+      busy.some((zone) => intersects(tag, zone))
     )
       continue;
-    const focus = spot === selected;
-    const text = tagText(spot, spots);
-    if (written.has(text)) continue;
-    const swatch = validColor(spot[8])
-      ? (kits?.[spot[8]] ?? fabric[spot[8]])
-      : undefined;
-    const offset = swatch ? 6 : 0;
-    const half =
-      Math.ceil(ctx.measureText(text).width / 2) + (focus ? 7 : 5) + offset;
-    const margin = focus ? 4 : 2;
-    const plateHeight = size + (focus ? 10 : 6);
-    // Follow keeps the selected skater centered. The space above their
-    // helmet is frequently occupied by the far side of the rink. Prefer
-    // the outside of the double ring there, without covering the skates.
-    const below = focus && view && feet[0] > w * 0.3 && feet[0] < w * 0.7;
-    for (const under of below ? [true, false] : [false]) {
-      const anchor = under ? feet : head;
-      const x = Math.round(anchor[0] * density) / density;
-      const top = under
-        ? Math.ceil(Math.max(body.bottom, feet[1] + 9 * unit) * density) /
-            density +
-          6 +
-          margin
-        : Math.floor(body.top * density) / density - 5 - margin - plateHeight;
-      const bottom = top + plateHeight;
-      const tag = {
-        left: x - half - margin,
-        top: top - margin - (under ? 4 : 0),
-        right: x + half + margin,
-        bottom: bottom + margin + (under ? 0 : 3),
-      };
-      if (
-        tag.left < 2 ||
-        tag.right > w - 2 ||
-        tag.top < 2 ||
-        tag.bottom > h - 2 ||
-        busy.some((zone) => intersects(tag, zone))
-      )
-        continue;
-      busy.push(tag);
-      written.add(text);
-      // With one picked, everyone else steps back.
-      ctx.globalAlpha = selected && !focus ? 0.55 : 1;
-      plate(ctx, x, half, top, bottom, focus ? accent : undefined, under);
-      if (swatch) {
-        ctx.beginPath();
-        ctx.arc(
-          x - half + (focus ? 11 : 9),
-          (top + bottom) / 2,
-          3.75,
-          0,
-          2 * Math.PI,
-        );
-        ctx.fillStyle = swatch;
-        ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = "white";
-        ctx.stroke();
-      }
-      ctx.fillStyle = focus ? "white" : "#dce2e5";
-      ctx.fillText(text, x + offset, (top + bottom) / 2 + 0.5);
-      remaining--;
-      break;
+    plate(ctx, x, half, top, bottom, accent, under);
+    if (swatch) {
+      ctx.beginPath();
+      ctx.arc(x - half + 11, (top + bottom) / 2, 3.75, 0, 2 * Math.PI);
+      ctx.fillStyle = swatch;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "white";
+      ctx.stroke();
     }
-    if (!remaining) break;
+    ctx.fillStyle = "white";
+    ctx.fillText(text, x + offset, (top + bottom) / 2 + 0.5);
+    break;
   }
   ctx.restore();
 }

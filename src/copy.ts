@@ -39,7 +39,6 @@ export const ACCESS_ERRORS = {
 /** The one word for a game on the other team's ice; home goes unsaid. */
 export const AWAY = "Away";
 export const CHOOSE_GAME = "Choose a game.";
-export const PUCK_UNSEEN = "Puck not seen";
 export const ANALYZE = "Analyze";
 /** What a team plays for in a season. */
 /** The last moment a sub can be asked. */

@@ -17,7 +17,6 @@ type Candidate = {
 };
 export type JerseySearch = { key: number | null; candidate?: Candidate };
 export type Selection = Follow & {
-  trail?: SkateTrail;
   // Only a deliberate, unambiguous number and color selection can restart.
   pinned?: number;
   search?: JerseySearch;
@@ -40,7 +39,6 @@ export function lookForJersey(
   const hold = (candidate?: Candidate): Selection => ({
     ...active,
     hidden: true,
-    trail: undefined,
     search: { key, candidate },
   });
   if (key === null) return hold();
@@ -71,5 +69,5 @@ export function lookForJersey(
   );
   if (at - since < 400_000 || trail.length < 3)
     return hold({ at, since, row: spots, follow: target, trail });
-  return { ...target, pinned: key, trail };
+  return { ...target, pinned: key };
 }

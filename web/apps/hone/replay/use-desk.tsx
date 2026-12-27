@@ -18,6 +18,7 @@ import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
 import type { ReplayReturn } from "../data";
 import { playExclusively } from "../lesson/playback";
 import type { ReadReplay } from "./access";
+import { againFrom, againSpeed, isAgain } from "./again";
 import { sameExposure } from "./clock";
 import { Deck, type DeckState, rejoin } from "./deck";
 import { nextMoment, readFilter, reviewEvents } from "./event-filter";
@@ -28,21 +29,21 @@ import {
   isHighlightId,
   jumpId,
   shiftSeries,
-  shiftSpans,
   shiftWindow,
 } from "./game-log";
 import { jerseyFrames, personalJersey } from "./jersey-frames";
 import { useNetView } from "./net-view";
 import type { Study } from "./plays";
+import type { Reel } from "./reel";
 import { closestSample } from "./route-data";
 import { useMotion } from "./route-load";
 import { reviewedRoute } from "./route-open";
 import { canUseShifts, mapReview, pathsInView } from "./scope";
-import { jerseyOptions, useSightings } from "./sightings";
+import { useSightings } from "./sightings";
 import { reviewStops } from "./stops";
 import { Passed } from "./strip";
 import type { Followed, JerseyList, ReplaySurfaceHandle } from "./surface";
-import { events, type Jump, ranges, seekable } from "./timeline";
+import { events, type Jump, ranges, seekable, type Window } from "./timeline";
 import type { ViewProps } from "./viewer";
 import { firstWay } from "./way";
 
@@ -128,19 +129,6 @@ export function useDesk({
     index.lens &&
     (session || id.startsWith("game-"))
   );
-  const [overlay, track] = useState(
-    startMap && (bookmark?.chart?.marks ?? true),
-  );
-  const [puck, showPuck] = useState(false);
-  const [line, setLine] = useState(startMap && !!bookmark?.chart?.trail);
-  // Turned off by hand, the line stays off when Skate line is opened again.
-  const [untrailed, setUntrailed] = useState(
-    bookmark?.chart?.mode === "line" && !bookmark.chart.trail,
-  );
-  function trail(on: boolean) {
-    setLine(on);
-    setUntrailed(!on);
-  }
   const [mode, setMode] = useState<string | undefined>(bookmark?.chart?.mode);
   const [map, showMap] = useState(startMap);
   const [eventFilter, setEventFilter] = useState(
@@ -149,8 +137,6 @@ export function useDesk({
   const [selection, showShirt] = useState<number | null>();
   const mapSeek = useRef<number | undefined>(undefined);
   const [jerseys, setJerseys] = useState<JerseyList>();
-  const picker = useRef<HTMLSelectElement>(null);
-  const focusPicker = useRef(false);
   const [manual, setManual] = useState(false);
   const [framing] = useState(() => olderFraming(() => image.current?.reset()));
   const aim = useCallback(
@@ -164,7 +150,6 @@ export function useDesk({
   const [followed, followPath] = useState<Followed>();
   // Numbers put right by hand are read again, with everything open left as it is.
   const [revision, setRevision] = useState(0);
-  const [searching, search] = useState<number | null>();
   const [wide, expand] = useState(false);
   const [rate, speed] = useState(bookmark?.rate ?? "1");
   const [extended, context] = useState(false);
@@ -274,7 +259,17 @@ export function useDesk({
   const unseen = useRef(false);
   const running =
     !!queue && queue === sequenceKey && !studying && shift !== undefined;
+  /** My shifts, while nothing but them is played. */
+  const [reel, roll] = useState<Reel>();
   const completed = useEffectEvent((start: number, end: number) => {
+    if (reel) {
+      const shift = reel.shifts[reel.at];
+      if (reel.over || shift?.start !== start || shift.end !== end) return;
+      if (reel.at + 1 < reel.shifts.length)
+        hopShift(reel.at + 1, !document.hidden);
+      else roll({ ...reel, over: true });
+      return;
+    }
     if (
       !running ||
       document.hidden ||
@@ -310,6 +305,7 @@ export function useDesk({
     }
   }, [studying]);
   const range =
+    reel?.shifts[reel.at] ??
     study?.play ??
     moment ??
     contextWindow ??
@@ -364,8 +360,9 @@ export function useDesk({
   }, [index]);
   const fixed = flat(state.seconds);
   const own = !clip && (id.startsWith("game-") || !!session);
-  const canPick = !fixed && !state.loading && !state.ended;
-  const paused = canPick && !state.playing;
+  /** Somebody in the picture can be pressed. */
+  const overlay = own && !!index.lens;
+  const paused = !fixed && !state.loading && !state.ended && !state.playing;
   const readings = own && overlay && paused ? jerseys : undefined;
   // "In view" stays chosen away from the map, so the jersey stays read.
   const showPlayer =
@@ -376,7 +373,7 @@ export function useDesk({
     retry: retryJerseys,
     only,
   } = useSightings(
-    own && !!index.lens && (overlay || showPlayer),
+    own && !!index.lens && (following || !!followed || showPlayer),
     id,
     load,
     index,
@@ -500,19 +497,10 @@ export function useDesk({
       observations,
     ],
   );
-  const puckWindows = useMemo(
-    () => (during ? shiftSpans(log.shifts) : spans),
-    [during, log.shifts, spans],
-  );
-  const showTrail =
-    puck &&
-    puckWindows.some((w) => state.seconds >= w.start && state.seconds < w.end);
   const pathTimes = useMemo(
     () => paths?.flatMap((path) => (path[0] ? [path[0][0] / 1e6] : [])),
     [paths],
   );
-  const nextPath =
-    pathTimes?.find((t) => t > state.seconds + 0.000001) ?? pathTimes?.[0];
   const puckFocus =
     typeof current === "string" && current.startsWith("puck-")
       ? Number(current.slice(5)) / 1e6
@@ -525,7 +513,7 @@ export function useDesk({
     [showPlayer, shirt, log, observations, during, inView, scope],
   );
   const clockLog = inView ? mapLog : log;
-  const selected = picked?.number ?? (map && overlay ? shirt : undefined);
+  const selected = picked?.number ?? (map ? shirt : undefined);
   const allTimes = selected !== undefined ? catalog.get(selected) : undefined;
   const times = useMemo(
     () => allTimes?.filter((t) => first <= t && t < last),
@@ -542,45 +530,6 @@ export function useDesk({
       }
     | undefined
   >(undefined);
-  const choices = useMemo(
-    () =>
-      paused
-        ? jerseyOptions(
-            readings,
-            range
-              ? new Map(
-                  Array.from(catalog, ([key, times]) => [
-                    key,
-                    times.filter((t) => t >= first && t < last),
-                  ]),
-                )
-              : catalog,
-            state.seconds,
-            skater,
-            viewer,
-          )
-        : [],
-    [
-      paused,
-      readings,
-      range,
-      catalog,
-      first,
-      last,
-      state.seconds,
-      skater,
-      viewer,
-    ],
-  );
-  // The pause action is replaced in place by the native number picker.
-  useLayoutEffect(() => {
-    if (!focusPicker.current || !paused) return;
-    const menu = picker.current;
-    if (overlay && !choices.length && loadingJerseys) return;
-    focusPicker.current = false;
-    if (menu && document.activeElement === document.body)
-      menu.focus({ preventScroll: true });
-  }, [paused, overlay, choices.length, loadingJerseys]);
   // A sighting is only a seek destination. Wait for a freshly authorized
   // paused picture, then require the same selection checks as a direct tap.
   useLayoutEffect(() => {
@@ -636,6 +585,10 @@ export function useDesk({
     mapSeek.current = undefined;
     land(key);
   }, [points, shirt]);
+  /** The last seconds once more, slowly. It ends by itself. */
+  const [asked, repeat] = useState<Window>();
+  const repeated = asked && isAgain(asked, state) ? asked : undefined;
+  const pace = repeated ? againSpeed : Number(rate);
   const failed = useEffectEvent(unavailable);
   // Film lost to the signal leaves the page standing, and returns with it.
   const [lost, setLost] = useState(false);
@@ -700,7 +653,7 @@ export function useDesk({
     const from = held.current?.lost;
     const then = held.current?.range;
     held.current = undefined;
-    d.speed(Number(rate));
+    d.speed(pace);
     if (from) d.cue(range?.start ?? 0, range?.end, rejoin(from, then, range));
     else if (clip) d.cue(clip.start, clip.end);
     else if (resume)
@@ -735,6 +688,10 @@ export function useDesk({
     passed,
     again,
   ]);
+  useLayoutEffect(() => deck.current?.speed(pace), [pace]);
+  useLayoutEffect(() => {
+    if (!repeated) repeat(undefined);
+  }, [repeated]);
   useLayoutEffect(() => {
     if (active && !moment) {
       deck.current?.pause();
@@ -808,7 +765,50 @@ export function useDesk({
     inspect(undefined);
     if (study?.step !== undefined) open({ play: study.play });
   }
+  /** To another shift of mine; played on, or resting on its first picture. */
+  function hopShift(to: number, play = state.playing, from = reel) {
+    const d = deck.current;
+    const shift = from?.shifts[to];
+    if (!from || !shift || !d) return;
+    mark(undefined);
+    mapSeek.current = undefined;
+    target.current = undefined;
+    inspect(undefined);
+    roll({ ...from, at: to, over: undefined });
+    d.cue(shift.start, shift.end);
+    const next = from.shifts[to + 1];
+    if (next) d.ahead(next.start);
+    if (play) d.play();
+  }
+  /** Out of whatever part of the game is played. */
+  function leavePart() {
+    select(undefined);
+    showPiece(undefined);
+    open(undefined);
+    showShift(undefined);
+    setQueue(undefined);
+    roll(undefined);
+  }
+  function playShifts(shifts: readonly Window[]) {
+    if (clip || !shifts.length) return;
+    leavePart();
+    image.current?.reset();
+    const back = { seconds: state.seconds, playing: state.playing };
+    hopShift(0, true, { shifts, at: 0, back });
+  }
+  /** To the moment the game was left at. */
+  function leaveShifts() {
+    const d = deck.current;
+    if (!reel || !d) return;
+    const { seconds, playing } = reel.back;
+    leavePart();
+    d.pause();
+    d.releaseCue();
+    d.seek(seekable(windows, seconds));
+    if (playing) d.play();
+  }
   function go(t: number, pause = false) {
+    if (reel?.over) roll({ ...reel, over: undefined });
     framing.unhold();
     mark(undefined);
     mapSeek.current = undefined;
@@ -817,13 +817,8 @@ export function useDesk({
     if (pause) deck.current?.pause();
     deck.current?.seek(seekable(spans, t, t < state.seconds));
   }
-  function preparePick() {
-    track(true);
-    deck.current?.pause();
-  }
   function findPuck(t: number) {
     if (!pathTimes?.includes(t)) return;
-    showPuck(true);
     image.current?.reset();
     go(t, true);
     mark(`puck-${Math.round(t * 1e6)}`);
@@ -891,6 +886,7 @@ export function useDesk({
     }
   }
   function chooseShift(i: number | undefined, sequence = false) {
+    roll(undefined);
     mapSeek.current = undefined;
     const item = i === undefined ? undefined : log.shifts[i];
     const w = shiftWindow(item, index.seconds);
@@ -915,6 +911,7 @@ export function useDesk({
     mapSeek.current = undefined;
     if (jump.shift !== undefined) return chooseShift(jump.shift);
     setQueue(undefined);
+    roll(undefined);
     if (!studying && (jump.play || jump.moment || jump.highlight)) {
       const el = document.activeElement;
       returnTarget.current =
@@ -953,7 +950,7 @@ export function useDesk({
       deck.current?.cue(p.start, p.end, jump.seekAt);
     } else {
       open(undefined);
-      if (studying) {
+      if (studying || reel) {
         const d = deck.current;
         if (scope) d?.cue(scope.start, scope.end, jump.at);
         else {
@@ -994,7 +991,21 @@ export function useDesk({
       d?.seek(seekable(windows, state.seconds));
     }
   }
+  const nextAgain = repeated ?? againFrom(state.seconds, first);
+  function playAgain() {
+    const d = deck.current;
+    if (!d || !nextAgain) return;
+    if (reel?.over) roll({ ...reel, over: undefined });
+    mark(undefined);
+    mapSeek.current = undefined;
+    target.current = undefined;
+    unfreeze();
+    repeat(nextAgain);
+    d.seek(seekable(spans, nextAgain.start, true));
+    d.play();
+  }
   function toggle() {
+    if (reel?.over) return hopShift(0, true);
     mapSeek.current = undefined;
     if (state.playing) deck.current?.pause();
     else {
@@ -1017,22 +1028,11 @@ export function useDesk({
       if (on && !document.hidden) deck.current?.play();
     };
   }
-  function markSkaters(on: boolean) {
-    target.current = undefined;
-    choose(undefined);
-    mapSeek.current = undefined;
-    if (!on) setLine(false);
-    track(on);
-  }
   /** To any place of the recording, out of a clip or a shift too. */
   function leave(t: number) {
     framing.unhold();
     if (!clip && range) {
-      select(undefined);
-      showPiece(undefined);
-      open(undefined);
-      showShift(undefined);
-      setQueue(undefined);
+      leavePart();
       deck.current?.releaseCue();
     }
     mark(undefined);
@@ -1073,8 +1073,6 @@ export function useDesk({
                 selection === undefined
                   ? bookmark?.chart?.selection
                   : selection,
-              marks: overlay,
-              trail: line,
             }
           : null
         : undefined;
@@ -1119,7 +1117,7 @@ export function useDesk({
     id,
     netId,
     state,
-    Number(rate),
+    pace,
     spans,
     (t) => go(t, true),
     bookmark?.angle === "pano" ? "rink" : bookmark?.angle,
@@ -1149,26 +1147,17 @@ export function useDesk({
     passed,
     hold,
     leave,
-    markSkaters,
     picture,
     detailPanel,
     view,
     angle,
     overlay,
-    track,
-    puck,
-    showPuck,
-    line,
-    trail,
-    untrailed,
     setMode,
     map,
     showMap,
     eventFilter,
     setEventFilter,
     setJerseys,
-    picker,
-    focusPicker,
     manual,
     aim,
     following,
@@ -1181,8 +1170,6 @@ export function useDesk({
       void deck.current?.remap();
     },
     pause: () => deck.current?.pause(),
-    searching,
-    search,
     wide,
     expand,
     rate,
@@ -1204,6 +1191,12 @@ export function useDesk({
     sequenceKey,
     setQueue,
     running,
+    reel,
+    again: repeated,
+    playAgain: nextAgain && playAgain,
+    playShifts,
+    leaveShifts,
+    hopShift,
     range,
     spans,
     stops,
@@ -1213,7 +1206,6 @@ export function useDesk({
     last,
     fixed,
     own,
-    canPick,
     paused,
     readings,
     catalog,
@@ -1235,8 +1227,6 @@ export function useDesk({
     observations,
     next,
     paths,
-    showTrail,
-    nextPath,
     puckFocus,
     points,
     mapLog,
@@ -1244,10 +1234,8 @@ export function useDesk({
     selected,
     times,
     control,
-    choices,
     fullscreen,
     go,
-    preparePick,
     findPuck,
     chooseMapJersey,
     findJersey,

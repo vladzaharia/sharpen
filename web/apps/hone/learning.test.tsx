@@ -472,7 +472,7 @@ describe("Learning visits and Back", () => {
       at: 37.123456,
       read: "decision",
       eventFilter: "coach",
-      chart: { mode: "line", selection: 0, marks: true, trail: false },
+      chart: { mode: "line", selection: 0 },
     };
     const focus = honeHistory([source], {
       page: "focus",

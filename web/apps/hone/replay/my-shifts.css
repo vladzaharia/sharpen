@@ -1,0 +1,138 @@
+@layer screens {
+  .hone-my-shifts__key,
+  .hone-my-shifts__end button {
+    height: 44px;
+    padding: 0 16px;
+    background: var(--film-key);
+    color: var(--film-ink);
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 82%;
+    white-space: nowrap;
+    cursor: pointer;
+    clip-path: polygon(
+      calc(8px * var(--lip)) 0,
+      100% 0,
+      calc(100% - 8px * var(--lip)) 100%,
+      0 100%
+    );
+  }
+  .hone-my-shifts__key {
+    flex: none;
+    min-width: 104px;
+  }
+  .hone-my-shifts__key[aria-pressed="true"] {
+    background: var(--film-ink);
+    color: var(--film);
+    --focus: var(--film);
+  }
+  .hone-my-shifts__plate {
+    position: absolute;
+    z-index: 4;
+    top: calc(var(--r, 0px) + 12px);
+    right: 10px;
+    padding: 9px 12px;
+    background: var(--film-ink);
+    color: var(--film);
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 82%;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    transform: skewY(var(--cut));
+    clip-path: polygon(
+      calc(6px * var(--lip)) 0,
+      100% 0,
+      calc(100% - 6px * var(--lip)) 100%,
+      0 100%
+    );
+  }
+  .hone-my-shifts__end {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 16px;
+    --veil: color-mix(in srgb, var(--film) 78%, transparent);
+    background: var(--veil);
+    color: var(--film-ink);
+    text-align: center;
+    clip-path: polygon(
+      0 var(--r, 0px),
+      100% 0,
+      100% calc(100% - var(--r, 0px)),
+      0 100%
+    );
+  }
+  .hone-my-shifts__end > * {
+    transform: skewY(var(--cut));
+  }
+  .hone-my-shifts__end p {
+    display: grid;
+    gap: 6px;
+    padding: 0;
+    font: 750 1.125rem / 1 var(--heading);
+    font-stretch: 84%;
+  }
+  .hone-my-shifts__end b {
+    font: 900 2.5rem / 0.9 var(--heading);
+    font-stretch: 68%;
+  }
+  .hone-my-shifts__end div {
+    display: flex;
+    gap: 8px;
+  }
+  .hone-my-shifts__end button {
+    padding: 0 18px;
+  }
+  .hone-my-shifts__end button[data-first] {
+    background: var(--hone);
+    color: var(--hone-ink);
+  }
+  .hone-my-shifts__end:is(.hone-room[data-full] *) {
+    padding-bottom: 60px;
+    clip-path: none;
+  }
+  /* In the game a shift lies where it was played, alone they lie end to end. */
+  .hone-my-shifts__block:is(.hone-game-line *) {
+    --k: var(--hone);
+    left: 0;
+    width: 100%;
+    height: 14px;
+    margin-top: -7px;
+    background: var(--k);
+    transform: translateX(calc(var(--p) * 100%)) scaleX(var(--w));
+    transform-origin: 0 50%;
+    transition:
+      transform 360ms var(--ease),
+      background-color 160ms;
+  }
+  .hone-my-shifts__block:is(.hone-game-line[data-reel] *) {
+    height: 16px;
+    margin-top: -8px;
+  }
+  .hone-my-shifts__block[data-as="past"]:is(.hone-game-line *) {
+    --k: color-mix(in srgb, var(--hone) 58%, var(--film));
+  }
+  .hone-my-shifts__block[data-as="next"]:is(.hone-game-line *) {
+    --k: color-mix(in srgb, var(--film-dim) 45%, var(--film));
+  }
+  .hone-my-shifts__cut:is(.hone-game-line *) {
+    width: 3px;
+    height: 18px;
+    margin: -9px 0 0 -1.5px;
+    background: var(--film);
+  }
+  @media (min-width: 48em) {
+    .hone-my-shifts__plate {
+      top: calc(var(--r, 0px) + 20px);
+      right: 18px;
+      font-size: 1.25rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-my-shifts__block:is(.hone-game-line *) {
+      transition: background-color 160ms;
+    }
+  }
+}

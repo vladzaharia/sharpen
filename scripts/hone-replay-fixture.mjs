@@ -179,10 +179,12 @@ export async function serveReplay(route, data, log, drawn) {
     assert.deepEqual([...params.keys()].sort(), [
       "guild",
       "id",
+      "more",
       "record",
       "team",
     ]);
     assert.equal(params.get("record"), "head");
+    assert.equal(params.get("more"), "1");
     log.push({ id, kind: "record" });
     return route.fulfill({
       status: 404,

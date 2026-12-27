@@ -1,20 +1,33 @@
 import { FastForward } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 import { Task } from "../../../shell/side";
-import { angleName } from "./keys";
+import { angleName } from "./picture-row";
 import { Frame } from "./strip";
 import { replayClock } from "./timeline";
 import type { Desk } from "./use-desk";
 import { useWide } from "./use-wide";
 
 /** Where the film is watched from. */
-export function Angles({ desk, close }: { desk: Desk; close(): void }) {
+export function Angles({
+  desk,
+  on,
+  free,
+  close,
+}: {
+  desk: Desk;
+  /** The picture stays on somebody. */
+  on: boolean;
+  /** Lets them go: an angle looks at the play. */
+  free(): void;
+  close(): void;
+}) {
   const { net, index, view, passed, state } = desk;
   const now = Math.floor(state.seconds / 3);
   const picture = useSyncExternalStore(passed.subscribe, () =>
     passed.pictures.get(now),
   );
-  const chosen = angleName(desk);
+  const named = angleName(desk);
+  const chosen = on && named === "Auto" ? undefined : named;
   // Under the film it is a sheet. Beside it, or in full screen, where nothing
   // outside the film shows, it takes the strip's place.
   const beside = useWide();
@@ -28,7 +41,7 @@ export function Angles({ desk, close }: { desk: Desk; close(): void }) {
       ?.focus({ preventScroll: true });
     const tap = ({ target }: Event) => {
       if (!(target instanceof Element)) return;
-      if (!target.closest(".hone-angles, [data-angle]")) shut();
+      if (!target.closest(".hone-angles, button[data-angle]")) shut();
     };
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -89,6 +102,7 @@ export function Angles({ desk, close }: { desk: Desk; close(): void }) {
           aria-pressed={chosen === name}
           disabled={off}
           onClick={() => {
+            free();
             press();
             close();
           }}

@@ -1,0 +1,14 @@
+[
+  {"name": "seen is there", "puck": [["s", 90, 20]], "there": [["seen", 20]]},
+  {"name": "worked out from 75 is there", "puck": [["w", 75, 20]], "there": [["seen", 20]]},
+  {"name": "far under the limit is not", "puck": [["w", 60, 20]], "there": [["worked", 20]]},
+  {"name": "once there it stays down to 65", "puck": [["s", 90, 10], ["w", 65, 10], ["w", 64, 10]], "there": [["seen", 20], ["worked", 10]]},
+  {"name": "it does not come back under 75", "puck": [["w", 40, 10], ["w", 74, 10], ["w", 75, 10]], "there": [["worked", 20], ["seen", 10]]},
+  {"name": "nothing unsure under a second", "puck": [["s", 90, 10], ["w", 30, 9], ["s", 90, 10]], "there": [["seen", 29]]},
+  {"name": "a second of it is told", "puck": [["s", 90, 10], ["w", 30, 10], ["s", 90, 10]], "there": [["seen", 10], ["worked", 10], ["seen", 10]]},
+  {"name": "nothing there under half a second", "puck": [["w", 30, 10], ["s", 90, 4], ["w", 30, 10]], "there": [["worked", 24]]},
+  {"name": "half a second of it is there", "puck": [["w", 30, 10], ["s", 90, 5], ["w", 30, 10]], "there": [["worked", 10], ["seen", 5], ["worked", 10]]},
+  {"name": "no place is no place, and calms nothing", "puck": [["s", 90, 10], ["-", 0, 3], ["w", 30, 5]], "there": [["seen", 10], [null, 3], ["worked", 5]]},
+  {"name": "after a gap the limit is new", "puck": [["s", 90, 10], ["-", 0, 1], ["w", 65, 10]], "there": [["seen", 10], [null, 1], ["seen", 10]]},
+  {"name": "a minute's end breaks nothing", "puck": [["s", 90, 595], ["w", 30, 9], ["s", 90, 10]], "there": [["seen", 614]]}
+]

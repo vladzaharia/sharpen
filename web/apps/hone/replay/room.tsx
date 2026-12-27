@@ -5,14 +5,16 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useMemo,
   useState,
 } from "react";
-import { flushSync } from "react-dom";
 import { Crest } from "../../../../packages/ui/src/crest";
 import { Group } from "../../../../packages/ui/src/group";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ListRow, RowList } from "../../../../packages/ui/src/rows";
+import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
+import { printNumber } from "../../../../src/team/coaching/replay-print";
 import { filmClock } from "../../../../src/team/film-facts";
 import listStyles from "../../../parts/season/figures.css?url";
 import { PageBack } from "../../../shell/back";
@@ -30,6 +32,7 @@ import anglesStyles from "./angles.css?url";
 import answerStyles from "./answer.css?url";
 import type { AnswerSide } from "./answer-paint";
 import { useAsked } from "./asked";
+import { chaseOf, pressed } from "./chase";
 import { ClipsList } from "./clips-list";
 import { marked } from "./event-filter";
 import { EventsPanel } from "./events";
@@ -42,15 +45,30 @@ import { atEvent, controlLabels } from "./game-log";
 import { Stage } from "./glass";
 import glassStyles from "./glass.css?url";
 import { IceMap, Missed } from "./ice-map";
+import {
+  FollowList,
+  OnTheIce,
+  same,
+  team,
+  useOnIce,
+  WhoKey,
+  wordFor,
+} from "./ice-row";
+import iceRowStyles from "./ice-row.css?url";
 import { JerseyFrames } from "./jersey-frames";
 import jerseyStyles from "./jersey-frames.css?url";
-import { angleName, Keys, MiniBar } from "./keys";
+import { Keys, MiniBar, type Opened } from "./keys";
 import keysStyles from "./keys.css?url";
 import { Knobs } from "./knobs";
 import knobsStyles from "./knobs.css?url";
+import { reelSaid, ShiftsKey, ShiftsOver } from "./my-shifts";
+import shiftsStyles from "./my-shifts.css?url";
+import type { Chosen } from "./on-ice";
 import { Overview } from "./overview";
+import { angleName, PictureRow } from "./picture-row";
 import { frozenAt, Question } from "./question";
 import questionStyles from "./question.css?url";
+import { iceTime, shiftFilm } from "./reel";
 import { RestingKeys, RestingWays } from "./resting";
 import rinkStyles from "./rink.css?url";
 import roomStyles from "./room.css?url";
@@ -62,6 +80,8 @@ import standStyles from "./stand.css?url";
 import { ReviewStops } from "./stops";
 import { FilmStrip } from "./strip";
 import { replayClock } from "./timeline";
+import { lineOf } from "./trails";
+import { TrailsPanel } from "./trails-key";
 import type { Desk } from "./use-desk";
 import { useWide } from "./use-wide";
 import {
@@ -114,6 +134,8 @@ const sheets = [
   glassStyles,
   keysStyles,
   gameLineStyles,
+  iceRowStyles,
+  shiftsStyles,
   anglesStyles,
   knobsStyles,
   questionStyles,
@@ -184,7 +206,7 @@ export function Frame({
   children: ReactNode;
   room?: RefObject<HTMLElement | null>;
   desk?: Desk;
-  open?: "angle" | "settings";
+  open?: Opened;
   onKeyDown?: (event: React.KeyboardEvent) => void;
 }) {
   const [paint, quiet] = paintOf(view, side);
@@ -387,7 +409,7 @@ export function Room({
   const [steps, setSteps] = useState<HTMLElement | null>(null);
   const [names, setNames] = useState<HTMLElement | null>(null);
   const [row, setRow] = useState<HTMLElement | null>(null);
-  const [ice, setIce] = useState<HTMLElement | null>(null);
+  const [stage, setStage] = useState<HTMLElement | null>(null);
   const [below, setBelow] = useState<HTMLElement | null>(null);
   const [zone, setZone] = useState<HTMLElement | null>(null);
   const aside = useWide();
@@ -399,11 +421,14 @@ export function Room({
   const [from, setFrom] = useState<Way>("film");
   if (way !== "question" && from !== way) setFrom(way);
   desk.ways.current = way;
+  // Whom the page follows. Nobody: the picture is the play's, the line is mine.
+  const [who, choose] = useState<Chosen>();
   const pictures = usePictures({
     id: heading ? desk.id : "",
     now,
     playing: state.playing,
-    wearing: desk.selected,
+    wearing: who?.number ?? desk.selected,
+    who,
     away: way !== "film",
     // A picture is chosen from the film, so anything else closes.
     leave: () => {
@@ -412,7 +437,64 @@ export function Room({
     toggle: desk.toggle,
     film: () => desk.image.current?.shown?.(),
   });
-  const [open, set] = useState<"angle" | "settings">();
+  const trails = pictures.trails && {
+    ...pictures.trails,
+    ...(who && !who.mine
+      ? { number: who.number, name: wordFor(who) }
+      : { number: desk.skater?.number ?? desk.report?.number }),
+  };
+  const people = pictures.offered;
+  const ice = useOnIce(pictures.layers, now, who, choose);
+  const { layers } = pictures;
+  const mine = useMemo(
+    () => shiftFilm(layers?.myShifts() ?? [], index.seconds),
+    [layers, index.seconds],
+  );
+  const { reel } = desk;
+  const played = !!mine.length;
+  const me = played
+    ? { number: desk.skater?.number ?? desk.report?.number ?? null }
+    : undefined;
+  /** The picture goes with them. Nobody: back to the play, and the line to me. */
+  function follow(next?: Chosen) {
+    choose(next);
+    if (!next) return;
+    net?.choose("rink");
+    if (desk.view === "pano" && !desk.fixed) desk.angle("auto");
+  }
+  const tap = (one: Chosen) => follow(who && same(who, one) ? undefined : one);
+  /** Whoever of ours stands where the picture was pressed. */
+  const find = (spot: ReplaySpot) => {
+    const { layers, film } = pictures;
+    if (!layers || !film) return false;
+    const one = pressed(spot, ice.list, (one) =>
+      chaseOf("", lineOf(layers, one.mine ? undefined : one.key), film).at(now),
+    );
+    if (one) tap(one);
+    return !!one;
+  };
+  const [before, remember] = useState<Chosen>();
+  /** Nothing but my shifts, and back to the moment the game was left at. */
+  function turnShifts() {
+    if (reel) {
+      desk.leaveShifts();
+      choose(before);
+      return;
+    }
+    remember(who);
+    desk.playShifts(mine);
+    follow({
+      key: "me",
+      kind: "skater",
+      number: me?.number ?? null,
+      mine: true,
+    });
+  }
+  const letGo = () => {
+    follow();
+    if (desk.following) desk.image.current?.reset();
+  };
+  const [open, set] = useState<Opened>();
   // Whatever opens a question, a row, the line or another page, shows it.
   const stop = desk.moment ?? desk.study?.play ?? desk.highlight;
   const key = stopKey(desk.moment, desk.study?.play, desk.highlight);
@@ -439,23 +521,13 @@ export function Room({
     }
     if (next === "line" || next === "heat") {
       desk.setMode(next);
-      if (!desk.map) {
-        desk.showMap(true);
-        desk.track(true);
-      }
-      if (next === "line" && !desk.untrailed) desk.trail(true);
+      if (!desk.map) desk.showMap(true);
     } else if (next === "film") {
       desk.showMap(false);
       if (stop) desk.back();
     }
     setWay(next);
   }
-  const playerView = charts
-    ? {
-        on: way === "line" || way === "heat",
-        toggle: () => go(way === "line" || way === "heat" ? "film" : "line"),
-      }
-    : undefined;
   const view: View =
     way === "question" && stop
       ? asked.taught || (desk.moment && asked.said !== undefined)
@@ -472,6 +544,7 @@ export function Room({
               : "default";
   const drawn = view === "answer" && asked.side === "do";
   const skip = (direction: 1 | -1) => {
+    if (reel) return desk.hopShift(reel.at + direction);
     const entry = neighbor(log.entries, now, direction, key);
     if (entry) pick(entry);
   };
@@ -481,6 +554,7 @@ export function Room({
     ...(net?.cut ? ["Goalie view", "Both angles"] : []),
   ];
   const nextAngle = () => {
+    letGo();
     const name = angles[(angles.indexOf(angleName(desk)) + 1) % angles.length];
     if (name === "Goalie view") net?.choose("net");
     else if (name === "Both angles") net?.choose("both");
@@ -489,12 +563,14 @@ export function Room({
       desk.angle(name === "Pano" ? "pano" : "auto");
     }
   };
-  /** Puts away Angle or Settings, and hands the focus to the key that opened it. */
+  /** Puts away what stands open, and hands the focus to the key that opened it. */
   function shut() {
-    const key = open === "angle" ? "[data-angle]" : "[data-settings]";
+    const key = `button[data-${open}]`;
     set(undefined);
     document
-      .querySelector<HTMLElement>(`.hone-keys ${key}`)
+      .querySelector<HTMLElement>(
+        `:is(.hone-keys, .hone-ice-row, .hone-room__pictures) ${key}`,
+      )
       ?.focus({ preventScroll: true });
   }
   function press(event: {
@@ -554,26 +630,20 @@ export function Room({
           "-": !lockedCamera && (() => image.current?.zoom(-1)),
           "0": !lockedCamera && (() => image.current?.reset()),
           a: angles.length > 1 && nextAngle,
-          m: !lockedCamera && (() => desk.markSkaters(!desk.overlay)),
           s:
-            own &&
-            !net?.netOnly &&
-            (desk.following
-              ? () => image.current?.reset()
-              : () => {
-                  flushSync(() => {
-                    set("settings");
-                    desk.focusPicker.current = true;
-                    desk.preparePick();
-                  });
-                  // With the picture already paused and marked, nothing
-                  // changes for the desk to answer, so focus the picker here.
-                  const menu = desk.picker.current;
-                  if (desk.focusPicker.current && menu && !menu.disabled) {
-                    desk.focusPicker.current = false;
-                    menu.focus({ preventScroll: true });
-                  }
-                }),
+            who || desk.following
+              ? letGo
+              : people && (() => set(open === "follow" ? undefined : "follow")),
+          ...Object.fromEntries(
+            ice.six.map((place, i) => [
+              `${i + 1}`,
+              people && !!place && !place.gone && (() => tap(place)),
+            ]),
+          ),
+          r: desk.playAgain,
+          t: pictures.trails?.mine && (() => pictures.trails?.turn("me")),
+          h: played && !desk.clip && turnShifts,
+          p: pictures.trails && (() => pictures.trails?.turn("puck")),
           f: desk.fullscreen,
           Escape: open
             ? shut
@@ -583,16 +653,20 @@ export function Room({
         };
     const pressed = key.length === 1 ? key.toLowerCase() : key;
     // What only moves or marks the film rests under another picture.
-    if (pictures.covered && "+=-0ams".includes(pressed)) return;
+    if (pictures.covered && "+=-0a".includes(pressed)) return;
     const action = does[pressed];
     if (!action) return;
     event.preventDefault();
     if (!heldSwitch(event)) action();
   }
-  // Nothing on the page has to hold the focus for its keys to work.
+  // Nothing on the page has to hold the focus for its keys to work. Safari hands it
+  // to whatever stands around a pressed button.
   const loose = useEffectEvent((event: KeyboardEvent) => {
+    const around = document.activeElement;
+    const page = document.querySelector(".hone-room");
     if (
-      document.activeElement === document.body &&
+      around !== page &&
+      around?.contains(page) &&
       !document.querySelector("dialog[open], [role=dialog]")
     )
       press(event);
@@ -661,7 +735,7 @@ export function Room({
       desk.grounded,
       desk.shirt ?? desk.picked?.number,
     )
-      ? filmClock(desk.report.seconds)
+      ? filmClock(played ? Math.round(iceTime(mine)) : desk.report.seconds)
       : undefined;
   const mapped = (way === "line" || way === "heat") && desk.showPlayer;
   const ways = heading && (
@@ -719,7 +793,11 @@ export function Room({
             scope={desk.range}
             log={desk.mapLog}
             paths={desk.paths}
-            showPuck={desk.showTrail && !state.loading && !state.ended}
+            showPuck={
+              (pictures.trails?.shown.puck ?? true) &&
+              !state.loading &&
+              !state.ended
+            }
             findPuck={desk.findPuck}
             shirt={desk.shirt}
             viewer={desk.viewer}
@@ -750,7 +828,7 @@ export function Room({
             }
             pick={(jump) => pick(jump, true)}
             iceTime={onIce}
-            slots={{ stage: ice, rest: below, word: zone }}
+            slots={{ stage, rest: below, word: zone }}
             shifts={way === "line" && <ShiftBar desk={desk} />}
             sightings={
               desk.selected !== undefined &&
@@ -850,6 +928,10 @@ export function Room({
               desk={desk}
               recenter={open === "settings"}
               kits={pictures.kits}
+              puck={pictures.puck}
+              trails={pictures.lines}
+              chase={pictures.chase}
+              choose={pictures.layers && people ? find : undefined}
             />
           </div>
           {pictures.over && (
@@ -863,7 +945,20 @@ export function Room({
               )}
             </div>
           )}
+          {reel && (
+            <ShiftsOver
+              reel={reel}
+              replay={() => desk.hopShift(0, true)}
+              leave={turnShifts}
+            />
+          )}
         </div>
+        <p className="sr-only" role="status">
+          {reelSaid(reel)}
+        </p>
+        <p className="sr-only" role="status">
+          {desk.again && "Again at half speed"}
+        </p>
         {/* biome-ignore lint/a11y/useSemanticElements: buttons, not a form */}
         <div
           className="hone-keys__console"
@@ -871,8 +966,30 @@ export function Room({
           aria-label="Playback"
           inert={drawn}
         >
-          {pictures.switch}
+          <PictureRow
+            desk={desk}
+            open={open}
+            set={set}
+            covered={pictures.covered}
+            on={
+              who
+                ? ice.out
+                  ? undefined
+                  : who
+                : desk.following && desk.followed
+                  ? {
+                      number:
+                        desk.followed.print === null
+                          ? null
+                          : printNumber(desk.followed.print),
+                    }
+                  : undefined
+            }
+          >
+            {pictures.switch}
+          </PictureRow>
           <FilmStrip
+            again={desk.again}
             range={range}
             now={now}
             id={desk.id}
@@ -912,16 +1029,62 @@ export function Room({
               hold={desk.hold}
               skip={skip}
               open={key}
+              mine={mine}
+              reel={reel}
+              hop={desk.hopShift}
             />
           )}
-          {open === "angle" && <Angles desk={desk} close={shut} />}
-          <Keys
-            desk={desk}
-            open={open}
-            set={set}
-            playerView={playerView}
-            covered={pictures.covered}
-          />
+          {open === "angle" && (
+            <Angles
+              desk={desk}
+              on={(!!who && !ice.out) || desk.following}
+              free={letGo}
+              close={shut}
+            />
+          )}
+          {open === "trails" && trails && (
+            <TrailsPanel trails={trails} close={() => set(undefined)} />
+          )}
+          {open === "follow" && people && (
+            <FollowList
+              people={team(
+                session?.skaters.map(({ number }) => number) ?? [],
+                ice.list,
+                me?.number,
+              )}
+              chosen={who}
+              me={me}
+              wide={desk.wide}
+              pick={(one) => {
+                follow(one);
+                shut();
+              }}
+              close={shut}
+            />
+          )}
+          <Keys desk={desk} open={open} set={set} trails={trails} />
+          {people && (
+            <div className="hone-ice-row">
+              <OnTheIce
+                six={ice.six}
+                chosen={who}
+                playing={state.playing}
+                press={tap}
+              />
+              <div className="hone-ice-row__line">
+                <WhoKey
+                  chosen={who}
+                  out={ice.out}
+                  me={me}
+                  open={open === "follow"}
+                  press={() => set(open === "follow" ? undefined : "follow")}
+                />
+                {played && !desk.clip && (
+                  <ShiftsKey on={!!reel} press={turnShifts} />
+                )}
+              </div>
+            </div>
+          )}
           {unmarked && <Missed what="Highlights" retry={unmarked} />}
         </div>
         {view === "answer" && (
@@ -938,11 +1101,11 @@ export function Room({
           </div>
         )}
         {aside && mapped && (
-          <div className="hone-rink__stage" data-mode={way} ref={setIce} />
+          <div className="hone-rink__stage" data-mode={way} ref={setStage} />
         )}
       </div>
       <div className="hone-room__block-body">
-        {open === "settings" && <Knobs desk={desk} playerView={playerView} />}
+        {open === "settings" && <Knobs desk={desk} />}
         {/* Upright, the ways to watch stand right under the film. */}
         {!aside && ways}
         <section

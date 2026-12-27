@@ -6,8 +6,10 @@ import { tryIn } from "../../../../../src/core/game-clock";
 import {
   MINUTE,
   maxId,
+  type PathRow,
   RATE,
   type SentHead,
+  type Shift,
   unpackPart,
   validSentHead,
 } from "../../../../../src/team/coaching/record/form";
@@ -17,6 +19,7 @@ import {
 } from "../../../../../src/team/coaching/record/judge";
 import { ApiError } from "../../../../client";
 import { type Asset, ReadContext, type ReadReplay } from "../context";
+import { layers } from "./layers";
 import { kitOf } from "./seen";
 import type { Look, Whose } from "./view";
 
@@ -35,9 +38,23 @@ export type Game = {
   paths: unknown;
   figures: Whose;
   today: Whose;
+  /** The paths of the viewer's own sweater, whatever else they may see. */
+  own: number[];
+  /** The sweaters of ours that two wear at once. */
+  twice: [color: number, number: number][];
+  /** From this moment on a path is in other hands. */
+  cuts: [path: number, moment: number][];
+  /** The viewer's own, for staff the team's; none where they were not read. */
+  shifts: Shift[];
 };
 /** No `numbers` when they did not come: that minute's sweaters are blank. */
-type Minute = { places: unknown; movement?: unknown; numbers?: NumberRow[] };
+type Minute = {
+  places: unknown;
+  movement?: unknown;
+  numbers?: NumberRow[];
+  /** Not held when it did not come: asked for again. */
+  puck?: unknown;
+};
 export type Minutes = Map<number, Minute>;
 
 type Answer = { [key: string]: unknown };
@@ -85,7 +102,7 @@ function whose(v: unknown): Whose {
 async function ask(
   read: ReadReplay,
   id: string,
-  query: { record: string; minute?: number },
+  query: { record: string; minute?: number; more?: 1 },
   signal: AbortSignal,
 ) {
   const answer = await read(id, query as unknown as Asset, signal);
@@ -93,25 +110,49 @@ async function ask(
   return answer;
 }
 
-/** The head and the paths. Throws on anything out of form. */
+/** The shifts this viewer is given, read once. A failure leaves none, never the
+ * page. */
+async function ownShifts(
+  read: ReadReplay,
+  id: string,
+  head: SentHead,
+  signal: AbortSignal,
+): Promise<Shift[]> {
+  if (!head.parts.shifts) return [];
+  try {
+    const file = await ask(read, id, { record: "shifts", more: 1 }, signal);
+    const found = await unpackPart("shifts", await file.arrayBuffer(), head);
+    return found as Shift[];
+  } catch {
+    return [];
+  }
+}
+
+/** The head, the paths and the viewer's shifts. Throws on a head or paths out of form. */
 export async function loadGame(
   read: ReadReplay,
   id: string,
   signal: AbortSignal,
 ): Promise<Game> {
   const answer: unknown = await (
-    await ask(read, id, { record: "head" }, signal)
+    await ask(read, id, { record: "head", more: 1 }, signal)
   ).json();
   if (!answer || typeof answer !== "object") throw new Error("No record");
-  const { figures, today, ...head } = answer as Answer;
+  const { figures, today, own, twice, cuts, ...head } = answer as Answer;
   if (!validSentHead(head)) throw new Error("No record");
   const file = await ask(read, id, { record: "paths" }, signal);
   const paths = await unpackPart("paths", await file.arrayBuffer(), head);
+  const some = whose(own);
+  const mine = some === "all" ? [] : some;
   return {
     head,
     paths,
     figures: whose(figures),
     today: whose(today),
+    own: mine,
+    twice: Array.isArray(twice) ? (twice as Game["twice"]) : [],
+    cuts: Array.isArray(cuts) ? (cuts as Game["cuts"]) : [],
+    shifts: await ownShifts(read, id, head, signal),
   };
 }
 
@@ -124,11 +165,15 @@ function around(game: Game, at: number): number[] {
   );
 }
 
+/** Nothing of the minute is left to ask for. */
+const complete = (head: SentHead, one: Minute) =>
+  !!one.numbers && (!head.parts.puck || one.puck !== undefined);
+
 /** The minute at hand, the one before and the next one; the rest is let go.
  * The one before stays for what still shows of it: the trail, a player lost
  * over the edge, going back a few seconds. A neighbour that fails is left out;
- * the minute at hand failing throws. Numbers that fail are left out alone and
- * asked for again. Movement only for a reader who may have somebody's
+ * the minute at hand failing throws. Numbers or a puck that fail are left out
+ * alone and asked for again. Movement only for a reader who may have somebody's
  * figures. */
 export async function loadMinutes(
   read: ReadReplay,
@@ -142,7 +187,7 @@ export async function loadMinutes(
   const wanted = around(game, at);
   const moving =
     head.parts.movement && (figures === "all" || figures.length > 0);
-  const part = async (name: "places" | "movement", minute: number) =>
+  const part = async (name: "places" | "movement" | "puck", minute: number) =>
     unpackPart(
       name,
       await (
@@ -159,16 +204,24 @@ export async function loadMinutes(
       return undefined;
     }
   };
+  const puck = async (minute: number) => {
+    try {
+      return head.parts.puck && (await part("puck", minute));
+    } catch {
+      return undefined;
+    }
+  };
   const found = await Promise.allSettled(
     wanted.map(async (minute) => {
       const kept = held.get(minute);
-      if (kept?.numbers) return kept;
-      const [numbers, places, movement] = await Promise.all([
-        worn(minute),
+      if (kept && complete(head, kept)) return kept;
+      const [numbers, places, movement, dot] = await Promise.all([
+        kept?.numbers ?? worn(minute),
         kept ? kept.places : part("places", minute),
         kept ? kept.movement : moving ? part("movement", minute) : undefined,
+        kept?.puck ?? puck(minute),
       ]);
-      return { places, movement, numbers };
+      return { places, movement, numbers, ...(dot ? { puck: dot } : {}) };
     }),
   );
   if (found[0]?.status !== "fulfilled") throw found[0]?.reason;
@@ -185,13 +238,16 @@ export async function loadMinutes(
 export function open(game: Game, held: Minutes): GameRecord {
   const places: { [minute: number]: unknown } = {};
   const movement: { [minute: number]: unknown } = {};
+  const puck: { [minute: number]: unknown } = {};
   for (const [minute, one] of held) {
     places[minute] = one.places;
     if (one.movement) movement[minute] = one.movement;
+    if (one.puck) puck[minute] = one.puck;
   }
   return openRecord(game.head, {
     places,
     ...(Object.keys(movement).length > 0 && { movement }),
+    ...(Object.keys(puck).length > 0 && { puck }),
     paths: { 0: game.paths },
   });
 }
@@ -294,7 +350,7 @@ export function useRecord(id: string, now: number, playing = false) {
   const [loaded, setLoaded] = useState<{
     id: string;
     record: GameRecord;
-    minutes: number[];
+    held: Minutes;
     numbers: NumberRow[];
   }>();
   // The latest ask brought nothing for the moment at hand, or was refused.
@@ -363,12 +419,12 @@ export function useRecord(id: string, now: number, playing = false) {
           const { held, record } = fitting(mine, at, found);
           kept.current = held;
           const numbers = [...held.values()].flatMap((m) => m.numbers ?? []);
-          setLoaded(
-            record && { id, record, numbers, minutes: [...held.keys()] },
-          );
+          setLoaded(record && { id, record, numbers, held });
           fail(!record);
-          const blank = [...held.values()].some((m) => !m.numbers);
-          if (blank || held.size < around(mine, at).length) again();
+          const partial = [...held.values()].some(
+            (m) => !complete(mine.head, m),
+          );
+          if (partial || held.size < around(mine, at).length) again();
         })
         .catch((error) => {
           if (stop.signal.aborted) return;
@@ -404,7 +460,25 @@ export function useRecord(id: string, now: number, playing = false) {
     () => (mine ? looks(mine, ready?.numbers ?? []) : nothing),
     [mine, ready],
   );
+  const drawn = useMemo(
+    () =>
+      mine &&
+      ready &&
+      layers({
+        record: ready.record,
+        head: mine.head,
+        paths: mine.paths as PathRow[],
+        held: ready.held,
+        mine: mine.own,
+        twice: mine.twice,
+        cuts: mine.cuts,
+        shifts: mine.shifts,
+      }),
+    [mine, ready],
+  );
   return {
+    /** What the player draws from: trail, on, myShifts, held and puck. */
+    layers: drawn,
     record: ready?.record,
     head: ready ? mine?.head : undefined,
     figures: mine?.figures ?? nobody,
@@ -414,9 +488,7 @@ export function useRecord(id: string, now: number, playing = false) {
     known:
       !!ready &&
       !!mine &&
-      ready.minutes.includes(
-        Math.min(minute, mine.head.parts.places.files - 1),
-      ),
+      ready.held.has(Math.min(minute, mine.head.parts.places.files - 1)),
     failed: !!failed,
     /** Why the last ask brought nothing, where there are words for it. */
     refused: refused && tryIn(refused.retryAfter),
