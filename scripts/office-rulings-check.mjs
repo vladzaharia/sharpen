@@ -304,7 +304,13 @@ export async function checkRulings({
       suspensions: [],
       warnings: [],
     });
-    await button(page, "Try again").click();
+    // What is refused offers the way back, not another try.
+    await page
+      .getByRole("alert")
+      .getByRole("link", { name: "My apps", exact: true })
+      .waitFor();
+    assert.equal(await button(page, "Try again").count(), 0);
+    await page.reload();
     await page.getByText("Nobody is suspended", { exact: true }).waitFor();
     await screenshot("discipline-empty");
   } finally {
