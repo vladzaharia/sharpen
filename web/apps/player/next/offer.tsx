@@ -223,7 +223,7 @@ export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
             offer.hollowId ?? read.data.saved?.id ?? read.data.current?.id ?? ""
           }
           onSkates={read.data.current?.id ?? null}
-          timeZone={read.data.timeZone}
+          timeZone={zone}
           onReserved={(slot) =>
             keep(job.id, { ...job, ended: "reserved", slot })
           }
