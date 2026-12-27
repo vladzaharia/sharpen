@@ -224,7 +224,7 @@ export async function run(h, size) {
       .waitFor();
     await p
       .locator(".gd-decision")
-      .getByText(/^Dana Cruz ·/)
+      .getByText(/^Dana Cruz,/)
       .waitFor();
     await p.getByText(/8 minutes left to ask/).waitFor();
     await shot(t, "urgent-roll");

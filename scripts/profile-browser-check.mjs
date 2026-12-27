@@ -3725,7 +3725,7 @@ try {
       await screenshot("season-running");
       seasonState = seasonStates.archived;
       await page.goto(`${origin}/league/seasons/77?guild=${guildId}`);
-      await page.getByText(/^Past · /).waitFor();
+      await page.getByText(/^Past, /).waitFor();
       assert.equal(
         await page.getByRole("button", { name: "Start season" }).count(),
         0,
