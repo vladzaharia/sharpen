@@ -3356,10 +3356,7 @@ try {
         .waitFor();
       await page
         .getByText(
-          asSaid(
-            "The league site doesn’t allow reading game pages.",
-            true,
-          ),
+          asSaid("The league site doesn’t allow reading game pages.", true),
         )
         .waitFor();
       await screenshot("league-stopped");
