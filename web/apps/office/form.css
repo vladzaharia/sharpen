@@ -239,6 +239,22 @@
     gap: 8px;
   }
 
+  /* Beside "days after sharpening" the number itself had no room, also on a tablet. */
+  @container office-form (inline-size <= 600px) {
+    .office-form__row-suffix {
+      display: none;
+    }
+    .office-form__row-unit {
+      display: inline;
+    }
+    .office-form__row-unit + span::before {
+      content: ", ";
+    }
+    .office-form__row-unit + span {
+      text-transform: lowercase;
+    }
+  }
+
   @container office-form (inline-size <= 480px) {
     /* A phone sets the value beneath the name. */
     .office-form__row.office-form__row[data-opens] {
@@ -276,18 +292,6 @@
     .office-form__row[data-shape="text"]:not(:has(input[type="time"])) {
       grid-template-columns: minmax(0, 1fr);
       gap: 8px;
-    }
-    .office-form__row-suffix {
-      display: none;
-    }
-    .office-form__row-unit {
-      display: inline;
-    }
-    .office-form__row-unit + span::before {
-      content: ", ";
-    }
-    .office-form__row-unit + span {
-      text-transform: lowercase;
     }
     .office-form__row[data-row="dutiesOn"] .office-form__checks {
       grid-template-columns: repeat(auto-fill, minmax(min(9.25rem, 100%), 1fr));

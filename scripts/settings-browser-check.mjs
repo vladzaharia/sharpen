@@ -1237,7 +1237,7 @@ try {
       saved = await written(() =>
         page
           .locator(".office-messages__row")
-          .filter({ hasText: "Who's in card" })
+          .filter({ hasText: "Who’s in card" })
           .getByRole("radio", { name: "3 days", exact: true })
           .check(),
       );

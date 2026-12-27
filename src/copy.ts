@@ -600,7 +600,7 @@ export const REVIEW_MESSAGES_SAY =
   "Your best clip the morning after, and one reminder";
 export const DISCORD_MESSAGES_SEEN = "Teammates see a Message button.";
 export const MESSAGE_CHOICE = {
-  openDays: "Who's in card",
+  openDays: "Who’s in card",
   pingRole: "Mention team roles",
   nudge: "No-reply nudge",
   gameday: "Game-day reminder",
@@ -616,7 +616,7 @@ export const MESSAGE_CHOICE = {
 /** Who gets each of those messages. */
 export const MESSAGE_FOR = {
   openDays: "Everyone on the team",
-  nudge: "Players who haven't answered",
+  nudge: "Players who haven’t answered",
   gameday: "Players who are in",
   lineup: "Everyone on the team",
   lineupByHand: "A Captain or Alternate posts it",

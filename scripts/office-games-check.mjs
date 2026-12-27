@@ -483,7 +483,7 @@ const parts = {
     await link.waitFor();
     await screenshot("team-messages");
     const days = page.getByRole("group", {
-      name: "Who's in card",
+      name: "Who’s in card",
     });
     const saved = page.waitForResponse("**/api/team/action*");
     await days.getByRole("radio", { name: /^3 / }).check();
@@ -539,7 +539,7 @@ const parts = {
       ["No-reply nudge", "2 days", "nudge", "to answer"],
       ["Game-day reminder", "Off", "reminder", "dressed by"],
       ["Lineup", "2 hours", "lineup", "Line 2"],
-      ["Who's in card", "3 days", "card", "5 in:"],
+      ["Who’s in card", "3 days", "card", "5 in:"],
     ]) {
       await pick(group, choice);
       await post.getByText(asSaid(words)).waitFor();
