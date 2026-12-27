@@ -142,11 +142,14 @@
   .rally-roll__left > .rally-roll__meanwhile > .button {
     flex: none;
   }
-  /* The one who is next stands in a double line. */
-  .rally-roll__board [data-next] .ui-board__plate {
-    outline: 3px solid var(--ink, currentColor);
-    outline-offset: 3px;
-    border-radius: 9px;
+  /* The one who is next stands in a double line, for a mouse and for keys. After a
+     finger it would read as one that is still pressed. */
+  @media (hover: hover) and (pointer: fine) {
+    .rally-roll__board [data-next] .ui-board__plate {
+      outline: 3px solid var(--ink, currentColor);
+      outline-offset: 3px;
+      border-radius: 9px;
+    }
   }
   /* On the way: a clock in the plate's own ink, opposite the letter. The colors of
      the marks stay free for the marks. */
@@ -213,7 +216,7 @@
   }
   /* The page's own ground, as wide as the page: the rows end at its slanted edge. */
   .rally-roll__foot--marks {
-    margin: calc(var(--rise, 0px) + 2px) calc(var(--pad-r) * -1) 0
+    margin: calc(var(--rise, 0px) + 10px) calc(var(--pad-r) * -1) 0
       calc(var(--pad) * -1);
     padding: 8px var(--pad-r) 0 var(--pad);
     background: var(--block);
@@ -281,9 +284,52 @@
       padding-block-end: 0;
     }
   }
+  /* Upright and with room, the numbers grow with the window, to be read from the bench. */
+  @media (min-width: 37.5em) and (min-height: 45em) {
+    .rally-roll__board .ui-board[data-size="big"] {
+      --plate: clamp(4.25rem, min(14cqi, 7.6svh), 8rem);
+      --tick: calc(var(--plate) * 0.34);
+      gap: 14px 8px;
+    }
+    .rally-roll__board .ui-board[data-size="big"] .ui-board__slot {
+      font-size: clamp(
+        var(--t-small, 0.875rem),
+        2.4cqi,
+        var(--t-lead, 1.125rem)
+      );
+    }
+  }
   @keyframes rally-roll-up {
     to {
       translate: 0 calc(var(--head-own, 52px) * -1);
+    }
+  }
+  /* On a phone the rows stand close: three whole ones above the bar. */
+  @media (max-width: 47.99em) {
+    .rally-roll__left {
+      min-block-size: max(48px, calc(2.24 * min(var(--t-title), 4.7cqi)));
+    }
+    .rally-roll__left + .rally-roll__board {
+      margin-block-start: -6px;
+    }
+    .rally-roll__board .ui-board[data-size="big"] .ui-board__places {
+      row-gap: 3px;
+    }
+    .rally-roll__board .ui-board[data-size="big"] .ui-board__slot {
+      gap: 4px;
+      padding-block: 4px 2px;
+    }
+    /* The four answers over the page end above its Done: the finger that chose one
+       has the next one's answers under it, never the end of roll call. */
+    .rally-roll__one {
+      margin-block-start: 22px;
+      padding-block-end: 22px;
+    }
+  }
+  @media (max-width: 47.99em) and (min-height: 55em) {
+    .rally-roll__one {
+      margin-block-start: 30px;
+      padding-block-end: 40px;
     }
   }
   /* A small phone: two whole rows stand above the bar. */

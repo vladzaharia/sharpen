@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Slab } from "../../../packages/ui/src/slab";
 import {
   issueWords,
@@ -77,6 +77,40 @@ export function useRollRows({ game, ops, live }: ScreenProps) {
   return { lineup, others, ids, rows, marks, statusOf, missing };
 }
 
+/** The page stands where it was while a sheet lies over it, and after: what takes the
+    focus in there scrolls the page behind it, and another button would come under the finger. */
+function useKeptPlace(open: boolean) {
+  useLayoutEffect(() => {
+    // Beside the page nothing lies over it, and it may be scrolled meanwhile.
+    if (!open || matchMedia("(min-width: 68.75em)").matches) return;
+    const top = scrollY;
+    const back = () => {
+      if (Math.abs(scrollY - top) > 1) scrollTo({ top, behavior: "instant" });
+    };
+    addEventListener("scroll", back);
+    // The second press of a double tap falls on the page: it is no press of its own.
+    let last = { x: -99, y: -99 };
+    const press = (event: PointerEvent) => {
+      last = { x: event.clientX, y: event.clientY };
+    };
+    const second = (event: MouseEvent) => {
+      if (Math.hypot(event.clientX - last.x, event.clientY - last.y) > 32)
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    addEventListener("pointerdown", press, true);
+    return () => {
+      removeEventListener("scroll", back);
+      removeEventListener("pointerdown", press, true);
+      back();
+      // The press that closed it is still on its way.
+      setTimeout(() => addEventListener("click", second, true));
+      setTimeout(() => removeEventListener("click", second, true), 350);
+    };
+  }, [open]);
+}
+
 export function useAttendance(props: ScreenProps) {
   const { game, send, online, step } = props;
   const [editing, setEditing] = useState<string | null>(null);
@@ -104,6 +138,7 @@ export function useAttendance(props: ScreenProps) {
   const rowFor = (id: string) => rows.find((row) => row.person.id === id);
   // Resolve IDs on each render, so a sheet opened before a poll uses the latest issues.
   const more = editing && rowFor(editing);
+  useKeptPlace(finding || !!more);
   const edit = (row: RollRow, list?: "Find player" | "Players") => {
     setFinding(false);
     setFrom(list);
@@ -239,7 +274,7 @@ export function useAttendance(props: ScreenProps) {
             value={statusOf(more.person.id)}
             onChange={(value) => request(more, value)}
           />
-          <div className="more-actions__foot">
+          <div className="more-actions__foot rally-roll__one">
             {step === "roll" && (
               <ApprovedControl
                 game={game}
