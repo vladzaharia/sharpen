@@ -131,6 +131,11 @@
     gap: 6px;
     margin: 8px 0 0;
   }
+  .stride-settings__error.stride-settings__error > svg {
+    /* As tall as the line it takes the place of. */
+    margin-block: -4px;
+    margin-inline-end: 0;
+  }
   .stride-settings__error:is(.stride-positions > *) {
     min-block-size: 1.4em;
   }

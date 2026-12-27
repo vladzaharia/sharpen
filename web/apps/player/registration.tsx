@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   Button,
   Crest,
@@ -37,8 +37,8 @@ const NONE = "none";
 export const FORM = "player-register";
 const listOf = new Intl.ListFormat("en", { type: "conjunction" });
 /** The fields that can be refused, by this page or by the server. */
-type Fault = "number" | "name" | "customTeam";
-const FAULTS: string[] = ["number", "name", "customTeam"] satisfies Fault[];
+type Fault = "name" | "number" | "customTeam" | "hollow";
+const FAULTS: Fault[] = ["name", "number", "customTeam", "hollow"];
 
 /** Locked numbers are checked against the current roster by the same transaction as the save. */
 export function useRegistration(
@@ -98,6 +98,28 @@ export function useRegistration(
     setFaults((was) => (was[field] ? { ...was, [field]: undefined } : was));
   const nameField = useRef<HTMLInputElement>(null);
   const numberField = useRef<HTMLInputElement>(null);
+  const teamField = useRef<HTMLInputElement>(null);
+  const line = useId();
+  /** The first field that lacks something: its words stand in the line under the fields. */
+  const fault = FAULTS.find((field) => faults[field]);
+  // The field is asked for once per press, never while somebody types in another.
+  const [pressed, setPressed] = useState(0);
+  const at = useRef(fault);
+  at.current = fault;
+  useEffect(() => {
+    if (!pressed || !at.current || at.current === "hollow") return;
+    ({ name: nameField, number: numberField, customTeam: teamField })[
+      at.current
+    ].current?.focus();
+  }, [pressed]);
+  const refuse = (next: typeof faults) => {
+    setFaults(next);
+    setPressed((n) => n + 1);
+  };
+  const wrongAt = (field: Fault) =>
+    faults[field]
+      ? { "aria-invalid": true, "aria-describedby": line }
+      : undefined;
   const working = busy !== null || refreshing;
   const teams = profileTeams(me);
   // A hollow is saved with the name and number, so what they still lack is asked for with it.
@@ -123,11 +145,28 @@ export function useRegistration(
       ? { customTeam: "Enter a team name" }
       : {}),
   });
+  /** What differs from what is saved, in the words of its field. */
+  const changed = [
+    { field: "name", word: "Name", is: name !== saved.name },
+    { field: "number", word: "Number", is: number !== saved.number },
+    {
+      field: "customTeam",
+      word: "Team",
+      is: team !== first || custom !== saved.customTeam,
+    },
+    { field: "hollow", word: "Hollow", is: hollow !== (saved.hollow ?? NONE) },
+    {
+      field: "discordMessages",
+      word: DISCORD_MESSAGES,
+      is: asksMessages && messages !== savedMessages,
+    },
+  ].filter(({ is }) => is);
   /** Sends what was typed. What says so, when it took. */
   const save = async () => {
     if (working || stale || gone || Object.keys(wrong()).length) return;
     setFailure(undefined);
     setSent(true);
+    const news = changed;
     const outcome = await write(
       "register",
       "register",
@@ -159,9 +198,7 @@ export function useRegistration(
         outcome.notify(
           !me.registered
             ? "Registered"
-            : part === "hollow"
-              ? "Hollow saved"
-              : "Name saved",
+            : `${news.length === 1 ? news[0]?.word : news.length === 2 && news.every(({ field }) => field === "name" || field === "number") ? "Name and number" : "Profile"} saved`,
         );
     if (outcome.kind === "failed" && outcome.field === "expectedMemberships") {
       setReviewed("");
@@ -171,12 +208,18 @@ export function useRegistration(
       } finally {
         setRefreshing(false);
       }
-    } else if (
+      return;
+    }
+    // A "no" without a field is about the one that was changed.
+    const refused =
       outcome.kind === "failed" &&
-      outcome.field &&
-      FAULTS.includes(outcome.field)
-    )
-      setFaults({ [outcome.field]: outcome.message });
+      (FAULTS.find((field) => field === outcome.field) ??
+        (outcome.status &&
+        [400, 409, 422].includes(outcome.status) &&
+        news.length === 1
+          ? FAULTS.find((field) => field === news[0]?.field)
+          : undefined));
+    if (refused) refuse({ [refused]: outcome.message });
     else setFailure(outcome.message);
   };
 
@@ -194,7 +237,7 @@ export function useRegistration(
         inputMode="numeric"
         maxLength={2}
         aria-required
-        error={faults.number}
+        {...wrongAt("number")}
         disabled={working}
         value={number}
         onChange={(event) => {
@@ -206,6 +249,21 @@ export function useRegistration(
   );
   const identity = (
     <>
+      <TextField
+        label="Name"
+        ref={nameField}
+        name="name"
+        autoComplete="name"
+        maxLength={80}
+        aria-required
+        {...wrongAt("name")}
+        disabled={working}
+        value={name}
+        onChange={(event) => {
+          clear("name");
+          setName(event.target.value);
+        }}
+      />
       {needsTeam && !teamOn ? (
         numberInput
       ) : needsTeam ? (
@@ -252,21 +310,6 @@ export function useRegistration(
           {needsNumber && numberInput}
         </div>
       )}
-      <TextField
-        label="Name"
-        ref={nameField}
-        name="name"
-        autoComplete="name"
-        maxLength={80}
-        aria-required
-        error={faults.name}
-        disabled={working}
-        value={name}
-        onChange={(event) => {
-          clear("name");
-          setName(event.target.value);
-        }}
-      />
       {gone && (
         <p className="field-error" role="alert">
           <CircleAlert size={15} aria-hidden />
@@ -279,7 +322,8 @@ export function useRegistration(
           name="customTeam"
           maxLength={80}
           aria-required={!me.registered}
-          error={faults.customTeam}
+          ref={teamField}
+          {...wrongAt("customTeam")}
           value={custom}
           disabled={working}
           onChange={(event) => {
@@ -316,8 +360,12 @@ export function useRegistration(
           }),
         ]}
         value={hollow}
+        error={part === "hollow" ? faults.hollow : undefined}
         disabled={working}
-        onValueChange={setHollow}
+        onValueChange={(next) => {
+          clear("hollow");
+          setHollow(next);
+        }}
       />
     ),
     sharpening,
@@ -329,14 +377,22 @@ export function useRegistration(
       : teamOn
         ? "Teammates see your name and number. Sharpeners see your hollow."
         : "Sharpeners see your name, number and hollow.",
-    failure,
-    unsaved:
-      name !== saved.name ||
-      number !== saved.number ||
-      team !== first ||
-      custom !== saved.customTeam ||
-      hollow !== (saved.hollow ?? NONE) ||
-      (asksMessages && messages !== savedMessages),
+    /** The line under the fields: who sees them, or in its place what is wrong, so nothing moves. */
+    line: (seen: string) => {
+      const said = (fault && faults[fault]) || failure;
+      if (part === "hollow" && faults.hollow) return null;
+      return said ? (
+        <p key="wrong" id={line} className="field-error" role="alert">
+          <CircleAlert size={15} aria-hidden />
+          {said}
+        </p>
+      ) : (
+        <p key="seen" className="field-hint">
+          {seen}
+        </p>
+      );
+    },
+    unsaved: changed.length > 0,
     discordMessages: asksMessages && (
       <div>
         <Switch
@@ -353,7 +409,7 @@ export function useRegistration(
     noSignal,
     review,
     /** Marks every field that lacks something, before the form is sent. */
-    check: () => setFaults(wrong()),
+    check: () => refuse(wrong()),
     save,
   };
 }
@@ -362,10 +418,13 @@ export function useRegistration(
 export function RegistrationFoot({
   form,
   label,
+  saved = false,
   busy = false,
 }: {
   form: ReturnType<typeof useRegistration>;
   label: string;
+  /** It stands already: there is something to save once it was changed. */
+  saved?: boolean;
   busy?: boolean;
 }) {
   return form.stale ? (
@@ -384,7 +443,6 @@ export function RegistrationFoot({
     </>
   ) : (
     <>
-      {form.failure && <Refusal>{form.failure}</Refusal>}
       <Button
         key="save"
         type="submit"
@@ -394,7 +452,7 @@ export function RegistrationFoot({
         wide
         blocked={form.noSignal}
         working={form.working}
-        disabled={busy}
+        disabled={busy || (saved && !form.unsaved && !form.working)}
       >
         {label}
       </Button>
@@ -447,7 +505,7 @@ export function RegisterTask({
           {form.identity}
           <div>
             {form.hollow}
-            <p className="field-hint">{form.seen}</p>
+            {form.line(form.seen)}
           </div>
         </Form>
       )}
