@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import {
-  adultLeagueGame,
   type Game,
+  isListed,
+  mayBeSaved,
   PURPOSES,
   type Purpose,
   SAVES_FROM,
@@ -17,6 +18,7 @@ import {
   KINDS,
   MAX_BYTES,
   OPEN_REASONS,
+  OPENS_FOR,
   oneOf,
   PLACES,
   REMOVE_REASONS,
@@ -74,6 +76,31 @@ export type ServerRemoved = {
 };
 type Answer = { status: number; body: unknown };
 
+const FILMS_TABLE = `
+  CREATE TABLE films (
+    id TEXT PRIMARY KEY,
+    game TEXT NOT NULL UNIQUE,
+    league TEXT NOT NULL,
+    division TEXT NOT NULL,
+    season TEXT NOT NULL,
+    sheet INTEGER NOT NULL,
+    starts_at TEXT NOT NULL,
+    ends_at TEXT NOT NULL,
+    home_id INTEGER NOT NULL,
+    home TEXT NOT NULL,
+    away_id INTEGER NOT NULL,
+    away TEXT NOT NULL,
+    purpose TEXT NOT NULL CHECK (purpose IN ('training', 'test', 'scouting')),
+    asked_at INTEGER NOT NULL,
+    basis TEXT NOT NULL,
+    server TEXT CHECK ((server IS NULL) = (basis = 'allow-list')),
+    adult INTEGER NOT NULL CHECK (adult = 1),
+    state TEXT NOT NULL CHECK (state IN ('saving', 'saved', 'withdrawn', 'expired')),
+    saved_at INTEGER,
+    expires_at INTEGER NOT NULL
+  ) STRICT
+`;
+
 const FILM = "id, game, home, away, starts_at, purpose, state, expires_at";
 
 /** R2's own words for an upload that is over or was sent wrong. Every other error may pass by itself. */
@@ -104,29 +131,8 @@ export class HoneLab extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    this.makeFilms();
     this.sql.exec(`
-      CREATE TABLE IF NOT EXISTS films (
-        id TEXT PRIMARY KEY,
-        game TEXT NOT NULL UNIQUE,
-        league TEXT NOT NULL,
-        division TEXT NOT NULL,
-        season TEXT NOT NULL,
-        sheet INTEGER NOT NULL,
-        starts_at TEXT NOT NULL,
-        ends_at TEXT NOT NULL,
-        home_id INTEGER NOT NULL,
-        home TEXT NOT NULL,
-        away_id INTEGER NOT NULL,
-        away TEXT NOT NULL,
-        purpose TEXT NOT NULL CHECK (purpose IN ('training', 'test')),
-        asked_at INTEGER NOT NULL,
-        basis TEXT NOT NULL,
-        server TEXT CHECK ((server IS NULL) = (basis = 'allow-list')),
-        adult INTEGER NOT NULL CHECK (adult = 1),
-        state TEXT NOT NULL CHECK (state IN ('saving', 'saved', 'withdrawn', 'expired')),
-        saved_at INTEGER,
-        expires_at INTEGER NOT NULL
-      ) STRICT;
       CREATE TABLE IF NOT EXISTS files (
         id TEXT PRIMARY KEY,
         film_id TEXT NOT NULL REFERENCES films (id),
@@ -155,6 +161,27 @@ export class HoneLab extends DurableObject<Env> {
         files INTEGER
       ) STRICT;
     `);
+  }
+
+  private makeFilms() {
+    const [made] = this.sql
+      .exec<{ sql: string }>(
+        `SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'films'`,
+      )
+      .toArray();
+    if (!made) this.sql.exec(FILMS_TABLE);
+    // The first table knew no scouting, and a check cannot be changed in place: the table is made again with its rows.
+    else if (!made.sql.includes("'scouting'"))
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`
+          PRAGMA defer_foreign_keys = ON;
+          CREATE TABLE films_before AS SELECT * FROM films;
+          DROP TABLE films;
+          ${FILMS_TABLE};
+          INSERT INTO films SELECT * FROM films_before;
+          DROP TABLE films_before;
+        `);
+      });
   }
 
   /** The one way in. A refusal comes back as its fixed word. */
@@ -273,7 +300,7 @@ export class HoneLab extends DurableObject<Env> {
 
   /** Why this game may not be saved, or null. */
   private refusal(wanted: Game): string | null {
-    if (!adultLeagueGame(wanted)) return "not_allowed";
+    if (!mayBeSaved(wanted)) return "not_allowed";
     if (this.isLeftOut(wanted.home.name, wanted.away.name, wanted.start))
       return "left_out";
     const [known] = this.sql
@@ -534,11 +561,7 @@ export class HoneLab extends DurableObject<Env> {
     const reason = oneOf(found.reason, OPEN_REASONS);
     const purpose = oneOf(found.purpose, PURPOSES);
     const film = this.live(id(found.film));
-    if (
-      film.purpose !== purpose ||
-      (reason === "train" && purpose !== "training") ||
-      (reason === "test" && purpose !== "test")
-    )
+    if (film.purpose !== purpose || !OPENS_FOR[purpose].includes(reason))
       throw new Refusal("wrong_purpose");
     const row = this.fileOf(film.id, id(found.file));
     if (row.place !== "bucket" || !row.stored_at)
@@ -554,6 +577,9 @@ export class HoneLab extends DurableObject<Env> {
     const film = this.live(id(found.film));
     if (film.state !== "saved") throw new Refusal("wrong_state");
     if (film.purpose === purpose) throw new Refusal("same_purpose");
+    if (film.purpose === "scouting") throw new Refusal("wrong_purpose");
+    if (purpose === "scouting" && !isListed(film.game))
+      throw new Refusal("not_allowed");
     // A model may have learned from a film that was opened, so it can no longer be a fair test.
     if (purpose === "test" && this.wasOpened(film.id))
       throw new Refusal("opened");
