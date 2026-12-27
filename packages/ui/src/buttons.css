@@ -28,7 +28,9 @@
     touch-action: manipulation;
     transition:
       scale var(--time-fade) var(--ease),
-      background-color var(--time-fade);
+      background-color var(--time-fade),
+      border-color var(--time-fade),
+      color var(--time-fade);
   }
   .button--danger {
     --button: var(--tone-error);
