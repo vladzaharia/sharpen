@@ -561,6 +561,10 @@
   .parts-rulebook__rule[data-signalled] {
     padding-block-start: 20px;
   }
+  /* A book's count stays beside its title, which wraps instead. */
+  .parts-rulebook__found .ui-climb__words {
+    flex-wrap: nowrap;
+  }
   .parts-rulebook__rule[data-played] {
     padding-block-start: 34px;
   }
