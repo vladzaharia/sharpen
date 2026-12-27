@@ -28,32 +28,36 @@ export function MonthPicker({
   Parameters<typeof CalendarMonth>[0],
   "range" | "byDay" | "choose" | "go" | "marked" | "every"
 >) {
-  const at = Temporal.PlainDate.from(range.day);
-  const turn = (months: number) => choose(at.add({ months }).toString());
   return (
     <Group
       name={monthWords(range.day, range.today)}
-      action={
-        <span className="calendar-schedule__month-turn">
-          <IconButton
-            label="Previous month"
-            variant="quiet"
-            onClick={() => turn(-1)}
-          >
-            <ChevronLeft size={24} aria-hidden />
-          </IconButton>
-          <IconButton
-            label="Next month"
-            variant="quiet"
-            onClick={() => turn(1)}
-          >
-            <ChevronRight size={24} aria-hidden />
-          </IconButton>
-        </span>
-      }
+      action={<MonthTurn {...{ range, choose }} />}
     >
       <CalendarMonth {...{ range, choose, go }} {...month} small />
     </Group>
+  );
+}
+
+/** To the month before and the one after. */
+export function MonthTurn({
+  range,
+  choose,
+}: Pick<Parameters<typeof CalendarMonth>[0], "range" | "choose">) {
+  const at = Temporal.PlainDate.from(range.day);
+  const turn = (months: number) => choose(at.add({ months }).toString());
+  return (
+    <span className="calendar-schedule__month-turn">
+      <IconButton
+        label="Previous month"
+        variant="quiet"
+        onClick={() => turn(-1)}
+      >
+        <ChevronLeft size={24} aria-hidden />
+      </IconButton>
+      <IconButton label="Next month" variant="quiet" onClick={() => turn(1)}>
+        <ChevronRight size={24} aria-hidden />
+      </IconButton>
+    </span>
   );
 }
 
