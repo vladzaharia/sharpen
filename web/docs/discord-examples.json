@@ -386,9 +386,7 @@
   },
   "calledOff": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "### Cancelled: Thu 9:30 PM vs Northshore"
-    ],
+    "lines": ["### Cancelled: Thu 9:30 PM vs Northshore"],
     "rows": [
       [
         {
@@ -421,9 +419,7 @@
   },
   "thread": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "**Ice Owls: Captains' messages are in #captains now**"
-    ],
+    "lines": ["**Ice Owls: Captains' messages are in #captains now**"],
     "rows": [
       [
         {
@@ -465,9 +461,7 @@
   },
   "started": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "**Winter 2026 has started**"
-    ],
+    "lines": ["**Winter 2026 has started**"],
     "rows": [
       [
         {
@@ -591,9 +585,7 @@
   },
   "testDm": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "**Messages from your teams reach you here**"
-    ],
+    "lines": ["**Messages from your teams reach you here**"],
     "rows": [
       [
         {
@@ -723,9 +715,7 @@
   },
   "duty": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "{{e:duty_pucks}} **Ice Owls: pucks are on you Thu 9:30 PM**"
-    ],
+    "lines": ["{{e:duty_pucks}} **Ice Owls: pucks are on you Thu 9:30 PM**"],
     "rows": [
       [
         {
@@ -882,9 +872,7 @@
   },
   "claimLinked": {
     "sent": "Dec 9, 4:00 PM",
-    "lines": [
-      "**Ice Owls: you are Dunlop, number 7**"
-    ],
+    "lines": ["**Ice Owls: you are Dunlop, number 7**"],
     "rows": [
       [
         {
@@ -896,9 +884,7 @@
   },
   "claimDeclined": {
     "sent": "Dec 9, 4:00 PM",
-    "lines": [
-      "**Ice Owls: you are not Dunlop, number 7**"
-    ],
+    "lines": ["**Ice Owls: you are not Dunlop, number 7**"],
     "rows": [
       [
         {
@@ -910,9 +896,7 @@
   },
   "claimPassed": {
     "sent": "Dec 9, 4:00 PM",
-    "lines": [
-      "**Ice Owls: Dunlop, number 7 is somebody else**"
-    ],
+    "lines": ["**Ice Owls: Dunlop, number 7 is somebody else**"],
     "rows": [
       [
         {
@@ -1107,9 +1091,7 @@
   },
   "hollowAvailable": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": [
-      "### 3/8″ is here. Next sharpening tomorrow at 8:00 PM"
-    ],
+    "lines": ["### 3/8″ is here. Next sharpening tomorrow at 8:00 PM"],
     "rows": [
       [
         {
@@ -1144,9 +1126,7 @@
   },
   "notSharpened": {
     "sent": "Dec 17, 8:10 PM",
-    "lines": [
-      "### Your skates were not sharpened. Ask @Hollander why"
-    ],
+    "lines": ["### Your skates were not sharpened. Ask @Hollander why"],
     "rows": [
       [
         {
@@ -1162,9 +1142,7 @@
   },
   "requestDone": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": [
-      "{{e:complete}} **Your request for 7/16″ is done**"
-    ],
+    "lines": ["{{e:complete}} **Your request for 7/16″ is done**"],
     "rows": [
       [
         {
@@ -1180,9 +1158,7 @@
   },
   "requestDismissed": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": [
-      "**Your request for 5/8″ FIRE was dismissed**"
-    ],
+    "lines": ["**Your request for 5/8″ FIRE was dismissed**"],
     "rows": [
       [
         {
