@@ -72,14 +72,19 @@
       return;
     }
     root.style.setProperty("--keys", `${keys}px`);
-    const first = now.closest(".auth-code") ?? now.labels?.[0] ?? now;
+    const field = now.closest(".auth-code") ?? now;
     const last = [...now.form.elements].find((one) => one.type === "submit");
     // Boxes are counted from the window or from what is seen of it, as the browser does.
     const from = view.pageTop - scrollY;
-    const top = first.getBoundingClientRect().top - from - 12;
-    const end = (last ?? now).getBoundingClientRect().bottom - from;
-    const low = Math.min(top, Math.max(end + 12 - view.height, 0));
-    const by = top < 0 ? top : low;
+    const box = (one) => one.getBoundingClientRect();
+    const head = field === now ? (now.labels?.[0] ?? now) : field;
+    const top = box(head).top - from - 12;
+    const foot = box(field).bottom - from;
+    const end = Math.max(foot, last ? box(last).bottom - from : foot) + 12;
+    // A phone on its side keeps one line above its keyboard: there it is the field's own.
+    let by = (box(field).top - from + foot - view.height) / 2;
+    if (end - top <= view.height)
+      by = top < 0 ? top : Math.max(end - view.height, 0);
     if (Math.abs(by) > 1)
       scrollBy({ top: by, behavior: calm.matches ? "instant" : "smooth" });
   };
