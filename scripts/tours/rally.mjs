@@ -44,7 +44,11 @@ const final = () => game("g1", { startsAt: now - 7200, status: "final" });
 async function mockRally(page, origin) {
   const club = { guildId, name: "Ice Owls", icon: null, context: "" };
   await mockPlayer(page, origin, {
-    apps: [{ id: "gameday", route: "/apps/gameday", servers: [club] }],
+    // Two, since one app has no menu, and the tours are asked for in the menu.
+    apps: [
+      { id: "gameday", route: "/apps/gameday", servers: [club] },
+      { id: "player", route: "/apps/player", servers: [club] },
+    ],
     enabledModules: ["team"],
   });
   const bench = subServer({ origin, guildId, now });
