@@ -68,6 +68,8 @@ export default defineConfig(({ mode }) => ({
           HONE_OPENAI_API_KEY: "",
           HONE_LIVEBARN_EMAIL: "",
           HONE_LIVEBARN_PASSWORD: "",
+          HONE_OWN_KEY_HASH: "",
+          HONE_PACKAGE: "a".repeat(64),
           RALLY_ACTIVITY_KEY: "",
           LEAGUE_LINK_KEYS: "",
           LEAGUE_URL_SERVERS: "100000000000000001 100000000000000002",

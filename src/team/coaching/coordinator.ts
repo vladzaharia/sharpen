@@ -3,6 +3,8 @@ import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
 import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
+import { type Choosing, Places } from "./places/choose";
+import type { WorkState } from "./places/doors";
 import { within } from "./record/store";
 
 export const processorSlots = 2;
@@ -82,12 +84,23 @@ const untilExpiry = 181 * 86400000;
  * serializes balance changes across all teams. Only opaque attempt ids and
  * hashes of each team's provider blocks are retained here. No footage and no
  * readable team identity. */
-export class HoneCoordinator extends DurableObject<Env> {
+export class HoneCoordinator extends DurableObject<Env> implements Choosing {
+  private places: Places;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.places = new Places(ctx.storage, env.HONE_PACKAGE);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS blocks(
       hash TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS blocks_expiry ON blocks(expires)`);
+  }
+  work(said: { state: WorkState; package: string | null }) {
+    return this.places.work(said);
+  }
+  choose(...job: Parameters<Choosing["choose"]>) {
+    return this.places.choose(...job);
+  }
+  free(token: string) {
+    this.places.free(token);
   }
   private leases() {
     const now = Date.now();
@@ -249,6 +262,7 @@ export class HoneCoordinator extends DurableObject<Env> {
     const slot = leases[token];
     const { storage } = this.ctx;
     if (finished) {
+      this.places.free(token);
       const now = Date.now();
       const ended = Object.entries(
         storage.kv.get<Record<string, number>>("ended") ?? {},
