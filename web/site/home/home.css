@@ -2441,6 +2441,7 @@ html:has(.site) {
   padding-top: 12px;
 }
 .h-pic {
+  --row: 54px;
   position: relative;
 }
 .moves {
@@ -2461,11 +2462,20 @@ html:has(.site) {
   --icon-stroke: 2.5;
   --icon-size: 20px;
 }
+/* A row of its own under the picture, on every scene. */
 .h-pic > .moves {
-  position: absolute;
-  z-index: 4;
-  right: var(--in, 16px);
-  bottom: var(--up, 16px);
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.h-last {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.faceoff__say .h-last {
+  margin-top: 10px;
 }
 .reply .moves button {
   background: none;
@@ -2483,6 +2493,9 @@ html:has(.site) {
 @media (prefers-reduced-motion: reduce) {
   .moves {
     display: none;
+  }
+  .h-pic {
+    --row: 0px;
   }
 }
 .chapters {
@@ -3872,12 +3885,9 @@ html:has(.site) {
   gap: 22px;
 }
 .h-ring__ring {
-  --in: 0px;
-  --up: 0px;
   width: 100%;
   max-width: 460px;
   justify-self: center;
-  padding-bottom: 56px;
 }
 .h-ring__ring s-blade {
   inline-size: 100%;
@@ -4961,11 +4971,6 @@ html:has(.site) {
     max-width: 38em;
   }
 }
-.h-pic--days {
-  --in: 0px;
-  --up: 0px;
-  padding-bottom: 16px;
-}
 .half .h-pic {
   margin-block: 6px;
   max-width: 480px;
@@ -4974,25 +4979,17 @@ html:has(.site) {
 .night {
   margin: 0;
   max-width: none;
-  padding-bottom: 72px;
 }
 .night {
-  padding: 22px 22px 72px;
+  padding: 22px;
   background: #0a1d33;
   border-radius: 26px;
 }
 .night__bar {
   background: #1d3a5e;
 }
-.h-moved .h-pic {
-  --in: 0px;
-  --up: 0px;
-  padding-bottom: 58px;
-}
 .h-pic--net {
   --under: calc(var(--rise) * 0.6 + 14px);
-  --in: calc(28% + max(13px, 2.3%) + 12px);
-  --up: calc(var(--rise) + var(--under) + 16px);
   align-self: stretch;
   margin-bottom: calc(var(--under) * -1);
 }
@@ -5003,14 +5000,6 @@ html:has(.site) {
 }
 .h-pic--rink {
   display: flow-root;
-  --up: calc(var(--rise) * 0.2 + 16px);
-}
-.faceoff .h-rink,
-.zam {
-  --up: calc(var(--rise) + 16px);
-}
-.h-pic--four {
-  --up: calc(var(--rise) + 16px);
 }
 @media (max-width: 767px) {
   .h-pic--net {
@@ -5021,9 +5010,6 @@ html:has(.site) {
   .h-net__remy {
     top: 47%;
   }
-}
-.four li:last-child p {
-  padding-right: 56px;
 }
 @media (min-width: 1100px) {
   .h-pic--four {
@@ -5062,36 +5048,36 @@ html:has(.site) {
   .locker__plan s-sweater {
     inline-size: 92px;
     right: 2px;
-    bottom: 74px;
+    bottom: calc(var(--row) + 10px);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .pocket {
-    padding-bottom: 16px;
-  }
-  .night {
-    padding-bottom: 22px;
-  }
-  .h-moved .h-pic,
-  .h-pic--days {
-    padding-bottom: 0;
-  }
-  .four li:last-child p {
-    padding-right: 0;
-  }
-}
-[data-noscript] .pocket {
-  padding-bottom: 16px;
-}
-[data-noscript] .night {
-  padding-bottom: 22px;
-}
-[data-noscript] .h-moved .h-pic {
-  padding-bottom: 0;
+[data-noscript] .h-pic {
+  --row: 0px;
 }
 .h-start {
   padding-bottom: 0;
+}
+@media (max-width: 767px) {
+  .h-start {
+    padding-bottom: calc(100cqi * var(--tan) + 14px);
+  }
+}
+/* Its picture reaches the edge of the page, the row under it does not. */
+.locker__plan > .moves {
+  padding-right: calc(var(--side) - var(--safe-side));
+}
+@media (min-width: 1100px) {
+  .locker__plan > .moves {
+    padding-right: var(--side);
+  }
+  /* The last step stands highest: the row goes in the corner under it. */
+  .h-pic--four > .moves {
+    margin-top: calc(10px - 75cqi * var(--tan));
+  }
+  .h-start {
+    padding-bottom: calc(100cqi * var(--tan) + 14px);
+  }
 }
 @media (min-width: 768px) and (max-width: 1099px) {
   .h-start {
@@ -5104,11 +5090,6 @@ html:has(.site) {
 @media (min-width: 768px) {
   .asks {
     padding-top: 96px;
-  }
-}
-@media (min-width: 768px) and (max-width: 1099px) {
-  .h-pic--four {
-    --up: 16px;
   }
 }
 .half {
