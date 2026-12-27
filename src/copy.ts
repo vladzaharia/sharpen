@@ -1190,7 +1190,7 @@ export const SUB_REQUEST_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
 };
 export const SUB_AT_ANY = "Sub at any position.";
 export const SUB_AVAILABLE = "Available to sub";
-export const SUB_BEFORE = "Puck drop before";
+export const SUB_BEFORE = "Until";
 export function subAudience(
   scope: "teams" | "any",
   active: boolean,

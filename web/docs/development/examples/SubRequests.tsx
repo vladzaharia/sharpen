@@ -15,7 +15,7 @@ export default function SubRequests() {
     <div>
       <SwitchBlock name="Available to sub" value={on} onChange={setOn}>
         <SwitchBlockValue
-          label="Puck drop before"
+          label="Until"
           value={time}
           open={open}
           onOpen={() => setOpen(!open)}
