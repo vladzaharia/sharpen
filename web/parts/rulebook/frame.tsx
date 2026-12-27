@@ -1,7 +1,7 @@
 import { useLocation } from "@tanstack/react-router";
 import { ArrowLeft, ChevronDown, Search, X } from "lucide-react";
 import { type ComponentType, type ReactNode, type Ref, useId } from "react";
-import { Failure, Net, Poster } from "../../../packages/ui/src";
+import { Net, Poster } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { FIND_RULE, RULEBOOK } from "../../../src/copy";
@@ -40,7 +40,7 @@ export function BookFrame({
 }: {
   /** The page of the app it stands in. */
   Frame: ComponentType<{ paint: Paint; children: ReactNode }>;
-  view: "book" | "topics" | "list" | "rule" | "none";
+  view: "book" | "topics" | "list" | "rule" | "none" | "failed";
   paint: Paint;
   seek?: Seek;
   /** Leads back to the whole book. */
@@ -134,7 +134,12 @@ export function BookFrame({
             )}
           </div>
         </div>
-        {children && (
+        {view === "failed" && (
+          <div className="parts-rulebook__failed" {...paintProps(paint)}>
+            {children}
+          </div>
+        )}
+        {view !== "failed" && children && (
           <div
             className="stride-season__hero"
             {...paintProps(paint)}
@@ -178,20 +183,17 @@ export const Sheet = ({ children }: { children?: ReactNode }) => (
 export function Nothing({
   lines,
   says,
-  trouble,
   action,
   plain = false,
 }: {
   lines?: string[];
   says?: string;
-  trouble?: string;
   action?: { name: string; act: () => void };
   /** Under a search the words stand alone. */
   plain?: boolean;
 }) {
   return (
     <>
-      {trouble && <Failure error={trouble} />}
       {!plain && (
         <Sheet>
           <Net>{null}</Net>

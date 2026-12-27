@@ -25,6 +25,27 @@
   .calendar-schedule__top > .calendar-week-board {
     margin-inline: var(--pad) var(--pad-r);
   }
+  /* Nothing could be read: the failed page takes all that the head leaves. */
+  .calendar-schedule[data-lost] {
+    min-block-size: calc(
+      100dvh -
+      var(--head, 0px) -
+      var(--safe-top, 0px) -
+      var(--nav, 0px) -
+      var(--safe-bottom, 0px)
+    );
+  }
+  .calendar-schedule[data-lost] .calendar-schedule__top {
+    padding-block-end: 0;
+  }
+  .calendar-schedule[data-lost] .calendar-schedule__days {
+    display: none;
+  }
+  @media (min-width: 68.75em) {
+    .player-page > .calendar-schedule[data-lost] {
+      min-block-size: calc(100dvh - 16px);
+    }
+  }
   /* With the height for both, the week stays while its items pass under it. */
   @media (min-height: 1100px), (min-height: 860px) and (min-width: 68.75em) {
     .calendar-schedule[data-board] .calendar-schedule__top {

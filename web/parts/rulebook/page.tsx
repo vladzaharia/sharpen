@@ -12,7 +12,6 @@ import { Poster } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import {
   RULEBOOK,
-  RULES_OFFLINE,
   ruleTopicName,
   SIGNALS_TITLE,
 } from "../../../src/copy";
@@ -20,6 +19,7 @@ import { ruleKey } from "../../../src/mobile/model";
 import { searchRules } from "../../../src/team/rules/search";
 import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
 import { ApiError } from "../../client";
+import { Failed, useFailedPaint } from "../../shell/failed";
 import { Task } from "../../shell/side";
 import { useLinkedEntries, type useRuleLink } from "../../team/rule-link";
 import { Pending } from "../../ui";
@@ -52,6 +52,7 @@ export function RulebookPage({
   data,
   online,
   back,
+  broken = "unread",
   Frame,
 }: {
   link: ReturnType<typeof useRuleLink>;
@@ -63,10 +64,13 @@ export function RulebookPage({
   online: boolean;
   /** The way back to the game it was opened from, where the header has none. */
   back?: ReactNode;
+  /** The app's own thing that broke, where the book could not be read. */
+  broken?: "broke" | "unread";
   /** The page of the app it stands in. The same one at every render, or the search loses the keys. */
   Frame: ComponentType<{ paint: Paint; children: ReactNode }>;
 }) {
   const pane = useBeside();
+  const lost = useFailedPaint();
   const { target, clear, select, text, topic, signals, asked } = link;
   const field = useRef<HTMLInputElement>(null);
   const picker = usePageDetail("detail");
@@ -148,17 +152,13 @@ export function RulebookPage({
         </BookFrame>
       );
     return (
-      <BookFrame {...stand} view="none" paint="steel">
-        <Nothing
-          lines={[RULEBOOK]}
-          trouble={
-            !online || !(error instanceof ApiError)
-              ? RULES_OFFLINE
-              : error.status >= 500
-                ? "Couldn’t load the rulebook."
-                : error.message
-          }
-          action={{ name: "Try again", act: () => void read.refetch() }}
+      <BookFrame {...stand} view="failed" paint={lost}>
+        <Failed
+          under
+          scene={broken}
+          what="the rulebook"
+          error={error}
+          retry={() => void read.refetch()}
         />
       </BookFrame>
     );

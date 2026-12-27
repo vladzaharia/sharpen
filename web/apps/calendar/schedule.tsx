@@ -82,6 +82,8 @@ export type CalendarProps = Choices & {
   busy?: boolean;
   unavailable?: boolean;
   notice?: ReactNode;
+  /** The plans could not be read. It takes the days' place while there is nothing else to show. */
+  failed?: ReactNode;
   /** What stands beside the days while none is open, after the month. */
   beside?: ReactNode;
   onChange: (selection: Search, teamId?: string, replace?: boolean) => void;
@@ -102,7 +104,8 @@ export function Calendar({
   busy,
   unavailable,
   notice,
-  beside,
+  failed,
+  beside: besides,
   ...choices
 }: CalendarProps) {
   const { ice, teamId } = choices;
@@ -122,6 +125,9 @@ export function Calendar({
   const finds = finder?.on ? finder : undefined;
   const { visible, byDay } = finds ?? listing;
   const pending = finds ? finds.pending : listing.pending;
+  // Nothing at all could be read: the page is that, with neither a week nor a month of nothing.
+  const lost = !!failed && !finds && !pending && !visible.length;
+  const beside = lost ? undefined : besides;
   // Find ice stays on while its days and filters change.
   const kept: Search = finds ? { preference: "ice" } : {};
   // A failed or pending feed cannot tell us which of its filters are still
@@ -259,7 +265,7 @@ export function Calendar({
   const [open, setOpen, openPlan] = useOpenDay(visible);
   useBoardFold(position.ref, open, `${week} ${only} ${pending}`);
   // Narrower than this, the month would squeeze the days: its button opens it.
-  const monthBeside = useMedia("(min-width: 80em)");
+  const monthBeside = useMedia("(min-width: 80em)") && !lost;
   const { pane } = useFrame();
   // What the opened row touches stands under the month, which stays.
   const [under, setUnder] = useState<HTMLElement | null>(null);
@@ -315,7 +321,7 @@ export function Calendar({
     !gone &&
     !visible.some(({ item }) => item.key === asked);
 
-  const hasBoard = view === "agenda" && !finds?.shut;
+  const hasBoard = view === "agenda" && !finds?.shut && !lost;
 
   return (
     <FindsIce value={!!finder?.can && ice.types.length > 0}>
@@ -325,6 +331,7 @@ export function Calendar({
           {...position}
           data-open={open ? "" : undefined}
           data-board={hasBoard ? "" : undefined}
+          data-lost={lost ? "" : undefined}
         >
           <Styles href={styles} />
           <Styles href={opened} />
@@ -401,7 +408,7 @@ export function Calendar({
               />
             )}
           </div>
-          {(notice || iceNotice || gone || unfit) && (
+          {!lost && (notice || iceNotice || gone || unfit) && (
             <div className="calendar-schedule__notices">
               {notice}
               {iceNotice}
@@ -409,7 +416,8 @@ export function Calendar({
               {unfit && <p role="status">That session doesn’t fit</p>}
             </div>
           )}
-          {view === "month" && (
+          {lost && failed}
+          {view === "month" && !lost && (
             <CalendarMonth
               range={range}
               byDay={byDay}
