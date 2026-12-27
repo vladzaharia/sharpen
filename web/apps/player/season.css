@@ -453,9 +453,10 @@
     padding-block-start: 10px;
   }
   .stride-season__card-log {
-    flex: 1 1 auto;
+    /* A few games keep their own height; the rest of the card stands empty. */
+    flex: none;
+    margin-block-end: auto;
     inline-size: 100%;
-    max-block-size: 760px;
     border-collapse: collapse;
     font-variant-numeric: tabular-nums;
   }
@@ -519,19 +520,6 @@
   }
   .stride-season__card-log [data-zero] {
     opacity: 0.55;
-  }
-  .stride-season__card-log tr[data-best] {
-    background: var(--best, var(--accent));
-    color: var(--best-ink, var(--on-accent));
-  }
-  .stride-season__card-log [data-best] th {
-    box-shadow: -28px 0 0 var(--best, var(--accent));
-  }
-  .stride-season__card-log [data-best] td:last-child {
-    box-shadow:
-      28px 0 0 var(--best, var(--accent)),
-      56px 0 0 var(--best, var(--accent)),
-      84px 0 0 var(--best, var(--accent));
   }
   .stride-season__card-log tfoot :is(th, td) {
     block-size: 42px;
