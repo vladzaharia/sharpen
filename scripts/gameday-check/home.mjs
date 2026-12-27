@@ -555,6 +555,10 @@ async function today(h, size) {
       s.games = [game("g1", { nudgeable: [], startsAt: now - 60 })];
     });
     await t.page.goto(url());
+    // From the puck drop the score is first, and roll call is the job under it.
+    await t.page
+      .getByRole("button", { name: /^Roll call \d+ of \d+$/ })
+      .click();
     const board = t.page.getByRole("group", { name: "Roll call" });
     await board.getByRole("button").first().click();
     await t.page.waitForURL(/\/g1\?.*tab=roll.*#roll-p\d$/);

@@ -64,7 +64,7 @@ export async function run(h, size) {
     await details(t.page);
     await t.page
       .locator(".rally-day__pane")
-      .getByText(/^Puck drop/)
+      .getByText(/^Rink 2/)
       .first()
       .waitFor();
     assert.equal(await t.page.getByText(heading).count(), 0);
