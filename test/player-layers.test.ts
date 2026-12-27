@@ -88,6 +88,24 @@ describe("a key", () => {
   });
 });
 
+describe("a player of a team with Hone+", () => {
+  // The route gives a teammate's shift without sureness or mark, and no speeds.
+  const sent = shifts.map((s) => (s.mine ? s : { ...s, sure: [] }));
+  const player = layers({
+    ...given,
+    record: openRecord(head, { places: { 0: drawn.places["0"] } }),
+    shifts: sent,
+  });
+
+  it("follows a teammate over a gap onto their next path, without speeds", () => {
+    const line = player.trail("a 23 p7", 9, 14);
+    expect(line).toEqual(
+      of.trail("a 23 p7", 9, 14).map((p) => ({ ...p, speed: null })),
+    );
+    expect(line.map((p) => p.as)).not.toContain("none");
+  });
+});
+
 describe("a trail", () => {
   it("has ten points a second, all of them, oldest first", () => {
     const points = of.trail(me, 1, 3);

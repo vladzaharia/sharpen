@@ -39,6 +39,11 @@ export type RecordGrant = {
   own: Figures;
   /** The heat map, the skate line and the time by zone. */
   today: "all" | Figures;
+  /**
+   * A player: the lines of everybody on our side are theirs to see, and nothing counted on them. That takes Hone+, without
+   * which no film is granted at all (`replayLocation`).
+   */
+  mates?: true;
 };
 
 /** Both teams' colors in a game as staff set them. */
@@ -223,6 +228,7 @@ export function recordGrant(
     ours,
     figures: viewer.staff ? ours : own,
     own,
+    ...(!viewer.staff && { mates: true as const }),
     // Without a record a chart follows the map's own digits: nothing else keeps a player from one opponent.
     today: game && !numbers && !viewer.staff ? ours : "all",
   };
