@@ -1904,6 +1904,15 @@ class ScoutingTest(Drawn):
                 self.take(barn, self.FIRST, self.SECOND)
             self.assertEqual((barn.quote.call_count, barn.spent), (asked, []))
 
+    def test_a_camera_whose_clock_is_a_little_off_is_saved(self):
+        for late in (-15_230, -4_181, 900):
+            self.setUp()
+            barn = Barn(late=late)
+            with self.subTest(late), simple():
+                self.take(barn, self.FIRST)
+            self.assertEqual((barn.spent, self.unsaved), ([30] * len(barn.spent), {}))
+            self.assertTrue(barn.spent)
+
     def test_a_recording_whose_clock_is_wrong_is_refused(self):
         for late in (-180_000, 180_000):
             barn = Barn(late=late)

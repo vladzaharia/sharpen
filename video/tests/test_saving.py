@@ -80,16 +80,20 @@ class Barn:
         self.after: Callable[[], None] | None = None
         self.before: LiveBarnError | None = None
         self.seen: Callable[[str], None] = lambda _: None
+        # So many milliseconds before the half hour the camera's clock begins it.
+        self.early = 0
 
     def quote(self, venue, surface, start, end, *, view):
-        assert view == "pano" and end - start == HALF * 1000
-        self.quoted.append(start // 1000)
-        # As LiveBarn lists them: not quite on the half hour.
+        half = start // 1000 // HALF * HALF
+        # What is asked for lies well inside one recording.
+        assert view == "pano" and half * 1000 + 20_000 < start < end < (half + HALF) * 1000 - 20_000
+        self.quoted.append(half)
+        begins = half * 1000 - self.early
         return Quote(
             venue,
             surface,
             view,
-            (Block(start, end + 500, 0, end - start),),
+            (Block(begins, begins + HALF * 1000 + 500, start - begins, end - begins),),
             500,
             start,
             end,
@@ -105,12 +109,13 @@ class Barn:
                 self.before.uncertain,
             )
             raise self.before
-        self.bought.append(block.start_ms // 1000)
+        half = (block.start_ms + self.early) // 1000
+        self.bought.append(half)
         self.charged_minutes = max_minutes
         charged(max_minutes)
         self.seen("after")
         path = Path(tempfile.mkdtemp(dir=directory)) / "1.mp4"
-        shutil.copy(self.films["early" if block.start_ms // 1000 == at("16:00") else "plain"], path)
+        shutil.copy(self.films["early" if half == at("16:00") else "plain"], path)
         if self.after:
             self.after()
         return (Recording(path, block, path.stat().st_size, "", max_minutes),)
@@ -259,6 +264,16 @@ class Job(unittest.TestCase):
         self.assertEqual((ending["at"], ending["offset"]), (at("17:30"), 70 * 60.0))
         self.assertEqual((second["film"]["start"], second["offset"]), (at("17:30"), 0.0))
         self.login.assert_called_once_with(*LOGIN.values())
+
+    def test_a_camera_whose_clock_is_early_loses_nothing(self) -> None:
+        self.barn.early = 15_230
+        taken: list[Record] = []
+        result = self.run_job(order(half("16:00", FIRST)), lambda s: taken.extend(s["pieces"]))
+        self.assertEqual((result["state"], self.states(result)), ("complete", ["stored"]))
+        (piece,) = taken
+        # From 16:20, or the first whole picture after it, to the recording's end 14.7 seconds before 16:30.
+        self.assertEqual(piece["at"], at("16:00"))
+        self.assertAlmostEqual(piece["offset"] + piece["length"], 600 - 14.7, delta=2)
 
     def test_what_the_runner_reads_at_each_step(self) -> None:
         during: dict[str, list[str]] = {}
