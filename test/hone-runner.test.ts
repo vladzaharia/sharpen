@@ -834,6 +834,12 @@ async function launch(h: Harness) {
   expect(h.posts()).toHaveLength(1);
 }
 
+// As a job that an older app started, whose questions were not counted here.
+const forgetLedger = (h: Harness) =>
+  runInDurableObject(h.stub, (_, { storage }) => {
+    storage.kv.delete("asks");
+  });
+
 // Gives every live model file as one byte of the stated size.
 function weightStore() {
   const list = liveWeights();
@@ -2644,9 +2650,7 @@ describe("Hone+ timeline screening", () => {
   it("ends a job that an older app started, with the bill of its own container", async () => {
     const h = await setup();
     await launch(h);
-    await runInDurableObject(h.stub, (_, { storage }) => {
-      storage.kv.delete("asks");
-    });
+    await forgetLedger(h);
     h.host.status = complete();
     await h.step();
     expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
@@ -3157,7 +3161,7 @@ describe("One failed call to the Workshop", () => {
     await waits(h);
     await h.step();
     expect(await h.job()).toMatchObject({
-      state: "uncertain",
+      state: "failed",
       replayOnly: true,
     });
     await closed(h);
@@ -3220,9 +3224,10 @@ describe("One failed call to the Workshop", () => {
     },
   );
 
-  it("holds the money once the time to hand a review in is over", async () => {
+  it("settles what was paid here once the time to hand a review in is over", async () => {
     const { h } = await launchedUpload(request("medium"));
-    h.host.status = complete();
+    const result = complete();
+    h.host.status = result;
     const metered = breakCalls(h, "meter", Number.POSITIVE_INFINITY);
     for (const ms of [5000, 10000, 20000]) {
       await h.step();
@@ -3234,9 +3239,9 @@ describe("One failed call to the Workshop", () => {
     vi.setSystemTime((run as { deadline: number }).deadline);
     await h.step();
     expect(metered()).toHaveLength(3);
-    expect(await h.job()).toMatchObject({
-      state: "uncertain",
-      heldMicros: h.quote.totalMicros,
+    expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+    expect((await balance()).spent).toMatchObject({
+      openaiMicros: result.openaiMicros,
     });
     await closed(h);
   });
@@ -3725,6 +3730,7 @@ describe("Early team recording", () => {
   it("does not restore a withdrawn mapped replay when the uncertain receipt returns after eviction", async () => {
     const h = await setup();
     await launch(h);
+    await forgetLedger(h);
     await stageMaster(h, manifest(false, 2));
     offerReplay(h, manifest(true, 2), failedReview(true));
     h.host.loseAck = true;
@@ -4118,16 +4124,18 @@ describe("Early team recording", () => {
       await launch(h);
       const master = await stageMaster(h);
       const prefix = ownPrefix(h);
-      const uncertain = reason !== "model failure";
+      const lost = reason !== "model failure";
+      h.host.paid = 1200;
       await evictDurableObject(h.stub);
       if (reason === "deadline")
         vi.setSystemTime(now * 1000 + processingWindow(h.quote));
-      else h.host.status = failedReview(uncertain);
+      else h.host.status = failedReview(lost);
       h.host.loseAck = true;
       await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
       const receipt = {
         action: "failed",
-        uncertain,
+        uncertain: false,
+        error: lost ? "delivery" : "processing_failed",
         archive: { parts: 9, mapped: false, master: true },
       };
       expect((await h.snapshot()).run).toMatchObject({ receipt });
@@ -4138,19 +4146,19 @@ describe("Early team recording", () => {
       expect(h.updates.at(-1)).toMatchObject(receipt);
       expect(h.posts()).toHaveLength(1);
       expect(await balance()).toEqual(billed);
-      const state = uncertain ? "uncertain" : "failed";
-      const heldMicros = uncertain ? h.quote.totalMicros : 0;
-      const spentMicros = uncertain
-        ? 0
-        : h.quote.processingMicros +
-          h.quote.attemptMicros +
-          h.quote.recordingMicros +
-          1200;
+      const state = "failed";
+      const heldMicros = 0;
+      const spentMicros =
+        h.quote.processingMicros +
+        h.quote.attemptMicros +
+        h.quote.recordingMicros +
+        // The deadline passed before the job said or asked anything.
+        (reason === "deadline" ? 0 : 1200);
       expect(billed).toMatchObject({ heldMicros, spentMicros });
       expect(await h.job()).toMatchObject({
         state,
         heldMicros,
-        paidMicros: uncertain ? null : spentMicros,
+        paidMicros: spentMicros,
         replayOnly: true,
         clips: 0,
         seen: 0,
@@ -6468,15 +6476,17 @@ describe("Hone+ processing costs", () => {
 describe("Hone+ interrupted submissions", () => {
   for (const withReplay of [false, true]) {
     it.each([undefined, null, 0, "", "false", true, false])(
-      `settles a terminal failure only for explicit false ${withReplay ? "with" : "without"} replay (uncertain=%j)`,
+      `takes the bill of a terminal failure only for explicit false ${withReplay ? "with" : "without"} replay (uncertain=%j)`,
       async (value) => {
         const h = await setup();
         await launch(h);
         const failure = failedReview();
+        const confirmed = value === false;
+        h.host.held = confirmed ? 0 : 300;
         h.host.status = { ...failure, uncertain: value };
         if (withReplay) {
           // A replay spans two alarms. Restoring its transfer must not turn
-          // an unconfirmed debit into a known one.
+          // an unconfirmed bill into a known one.
           h.host.status.replay = manifest(false, 5);
           await h.step();
           expect((await h.snapshot()).run).toMatchObject({
@@ -6485,25 +6495,24 @@ describe("Hone+ interrupted submissions", () => {
           await evictDurableObject(h.stub);
         }
         await h.step();
-        const confirmed = value === false;
-        const heldMicros = confirmed ? 0 : h.quote.totalMicros;
-        const spentMicros = confirmed
-          ? h.quote.processingMicros +
-            h.quote.attemptMicros +
-            h.quote.recordingMicros +
-            failure.openaiMicros
-          : 0;
-        expect(await balance()).toMatchObject({ heldMicros, spentMicros });
+        const spentMicros =
+          h.quote.processingMicros +
+          h.quote.attemptMicros +
+          h.quote.recordingMicros +
+          failure.openaiMicros +
+          h.host.held;
+        expect(await balance()).toMatchObject({ heldMicros: 0, spentMicros });
         expect(await h.job()).toMatchObject({
-          state: confirmed ? "failed" : "uncertain",
-          heldMicros,
-          paidMicros: confirmed ? spentMicros : null,
+          state: "failed",
+          heldMicros: 0,
+          paidMicros: spentMicros,
           clips: 0,
           seen: 0,
         });
         expect(h.updates.at(-1)).toMatchObject({
           action: "failed",
-          uncertain: !confirmed,
+          uncertain: false,
+          error: confirmed ? failure.error : "delivery",
         });
         expect(!!(await film.head(`${ownPrefix(h)}index.json`))).toBe(
           withReplay,
@@ -7057,7 +7066,7 @@ describe("Recording balance and media delivery", () => {
     ["before the last deploy", undefined, "complete"],
     ["of the form before", filmProtocol - 1, "complete"],
     ["of this form", filmProtocol, "complete"],
-    ["of an unknown form", filmProtocol + 1, "uncertain"],
+    ["of an unknown form", filmProtocol + 1, "failed"],
   ])("collects a finished answer %s", async (_, protocol, state) => {
     const h = await setup();
     await launch(h);
