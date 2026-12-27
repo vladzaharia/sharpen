@@ -578,7 +578,7 @@
     flex-direction: column;
     padding: 4px 0 calc(var(--rise) + 20px);
   }
-  .stride-season__rail > :is(.ui-poster, .parts-season-waits) {
+  .stride-season__rail > :is(.ui-poster, .parts-waits) {
     margin-inline: var(--pad) var(--pad-r);
   }
   .stride-season__rail-rack {
@@ -660,76 +660,51 @@
     margin-block-start: 26px;
     margin-inline-start: -12px;
   }
-  .stride-season__record {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    inline-size: 100%;
-    min-block-size: 60px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    text-align: start;
-    cursor: pointer;
-  }
-  .stride-season__record > svg {
-    flex: none;
-    inline-size: 22px;
-    block-size: 22px;
-  }
-  .stride-season__facts {
-    margin: 0;
-  }
-  .stride-season__facts > div {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    min-block-size: 76px;
-  }
-  .stride-season__facts > div + div {
-    border-block-start: 1px solid var(--rule);
-  }
-  .stride-season__facts dt {
-    min-inline-size: 0;
-    font: 800 var(--t-lead) / 1.1 var(--heading);
-    font-stretch: 80%;
-  }
-  .stride-season__facts dd {
-    flex: none;
-    margin: 0;
-    font: 900 4rem / 1 var(--heading);
-    font-stretch: 72%;
-    font-variant-numeric: tabular-nums;
-  }
-  .stride-season__facts small {
-    font-size: 1.75rem;
-  }
   .stride-season__figures {
     display: grid;
-    flex: 1;
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
     grid-template-rows: auto auto;
     gap: 5px 12px;
     margin: 0;
+    padding-block: 10px;
   }
-  .stride-season__figures > span {
+  .stride-season__figures > :is(div, span) {
     display: grid;
     grid-row: span 2;
     grid-template-rows: subgrid;
   }
-  .stride-season__figures small {
+  .stride-season__figures :is(dt, small) {
     align-self: end;
+    font: 600 var(--t-small) / 1.15 var(--body);
   }
-  .stride-season__figures b {
+  .stride-season__figures :is(dd, b) {
+    margin: 0;
     font: 850 1.5rem / 1 var(--heading);
     font-stretch: 74%;
     font-variant-numeric: tabular-nums;
   }
-  .stride-season__figures small {
-    font: 600 var(--t-small) / 1.15 var(--body);
+  .stride-season__held {
+    margin: 0;
+  }
+  .stride-season__held > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-block-size: 44px;
+    border-block-start: 1px solid var(--rule);
+  }
+  .stride-season__held dt {
+    min-inline-size: 0;
+    font: 600 var(--t-small) / 1.25 var(--body);
+  }
+  .stride-season__held dd {
+    flex: none;
+    margin: 0;
+    font: 850 1.25rem / 1 var(--heading);
+    font-stretch: 74%;
+    font-variant-numeric: tabular-nums;
   }
   .stride-season__best {
     display: block;

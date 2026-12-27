@@ -20,6 +20,7 @@ import {
 import { FilmSeason } from "../../parts/season/film";
 import { bestAt, figureOf } from "../../parts/season/log";
 import { type Look, lookOf } from "../../parts/season/look";
+import { Stall } from "../../parts/season/pictures";
 import { SeasonNone } from "../../parts/season/season-none";
 import { CardWaits } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
@@ -38,7 +39,7 @@ import {
 } from "./season-goals";
 import { type MySeason, useMySeason, useSeasonPlace } from "./season-read";
 import { ShareSeason } from "./season-share";
-import { PickTask, RecordTask } from "./season-tasks";
+import { PickTask } from "./season-tasks";
 import { TeamFailed, TeamRail, TeamWaits, useMates } from "./season-team";
 import { clubSearch, useNow } from "./shared";
 import { SuspendedStrip, useSuspension } from "./suspension";
@@ -91,7 +92,7 @@ const ShareButton = (props: { disabled?: boolean; onClick?: () => void }) => (
   </Button>
 );
 
-type Task = "pick" | "record" | "share";
+type Task = "pick" | "share";
 
 function Ready({
   person,
@@ -198,7 +199,6 @@ function Ready({
       person={person}
       suspension={suspension}
       best={best}
-      onRecord={() => setTask("record")}
       film={
         filmed &&
         goalsOf && (
@@ -256,7 +256,7 @@ function Ready({
         action={
           !inTeam &&
           !season.season &&
-          !((fresh && (!person.personId || !line)) || lone) && (
+          !(fresh && !person.registered && !line) && (
             <Link to={playerPaths.me} search={clubSearch(place.guild)}>
               <SquarePen aria-hidden />{" "}
               {person.registered ? "Edit" : "Register"}
@@ -266,7 +266,11 @@ function Ready({
       >
         {inTeam ? (
           bare ? (
-            <SeasonNone team={team.name} lines={["No games", "yet"]}>
+            <SeasonNone
+              team={team.name}
+              lines={["No games", "yet"]}
+              art={<Stall />}
+            >
               <Link
                 to={playerPaths.schedule}
                 search={clubSearch(guild)}
@@ -350,9 +354,6 @@ function Ready({
         )}
       </SeasonFrame>
       {suspension.dialog}
-      {task === "record" && (
-        <RecordTask person={person} suspension={suspension} onClose={close} />
-      )}
       {task === "pick" && (
         <PickTask
           teams={teams}
@@ -531,22 +532,12 @@ function None({
         >
           {season.seasons[0]?.name}
         </Button>
-      ) : lone || fresh ? (
-        <>
-          {calendar("Calendar")}
-          <Button onClick={onEdit}>Edit profile</Button>
-        </>
       ) : (
-        <>
-          {calendar(
-            next
-              ? `Next, ${dayWord(next.startsAt, now, next.timeZone ?? DEFAULT_TIMEZONE)}`
-              : "Calendar",
-          )}
-          {season.team && (
-            <Button onClick={() => go({})}>{ALL_TEAMS.name}</Button>
-          )}
-        </>
+        calendar(
+          next && !lone && !fresh
+            ? `Next, ${dayWord(next.startsAt, now, next.timeZone ?? DEFAULT_TIMEZONE)}`
+            : "Calendar",
+        )
       )}
     </SeasonNone>
   );

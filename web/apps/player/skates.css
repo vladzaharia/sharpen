@@ -921,10 +921,6 @@
       display: none;
     }
   }
-  /* The button above adds the first pair already. */
-  .stride-skates__deck.is-first ~ .stride-skates__page .stride-skates__pairs {
-    display: none;
-  }
   .stride-skates__page:not(:has(> :not(.stride-skates__rest))) {
     padding-top: 14px;
   }

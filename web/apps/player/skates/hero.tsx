@@ -161,7 +161,7 @@ export function Hero({ asking }: { asking: string }) {
     blades = [{ hollow: FLAT, word: "No pair", kind: "ask" }];
     ice = {
       say: sessions.length
-        ? "No pair in the log"
+        ? ""
         : available.length
           ? "No sessions open"
           : "No hollows",
@@ -199,15 +199,17 @@ export function Hero({ asking }: { asking: string }) {
           label={aria}
           blades={blades}
         />
-        <p
-          {...paintProps(
-            due && !both && (atHome || reserving) ? "warning" : "snow",
-          )}
-          className={`stride-skates__ice${both ? " is-two is-chosen" : ""}`}
-        >
-          <span>{ice.say}</span>
-          {ice.by && (both ? <span>{ice.by}</span> : <small>{ice.by}</small>)}
-        </p>
+        {ice.say && (
+          <p
+            {...paintProps(
+              due && !both && (atHome || reserving) ? "warning" : "snow",
+            )}
+            className={`stride-skates__ice${both ? " is-two is-chosen" : ""}`}
+          >
+            <span>{ice.say}</span>
+            {ice.by && (both ? <span>{ice.by}</span> : <small>{ice.by}</small>)}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -228,7 +230,11 @@ export const HeroWaits = () => (
           <span>My skates</span>
         </button>
       </div>
-      <Blade className="" label="" blades={[{ hollow: FLAT }]} />
+      <Blade
+        className=""
+        label=""
+        blades={[{ hollow: FLAT, word: "\u00a0" }]}
+      />
       <p {...paintProps("snow")} className="stride-skates__ice">
         <span>{"\u00a0"}</span>
       </p>
