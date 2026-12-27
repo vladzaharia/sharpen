@@ -146,8 +146,17 @@ ready() {
     git -C "$WORK" add -A
     sed -i '' 's/        wrong = \["trial"\]$/&\n        __import__("traceback").print_exc(file=open("\/tmp\/walls-diag", "a"))/' "$WORK/video/places/walls.py"
     grep -n walls-diag "$WORK/video/places/walls.py"
-    sed -i '' 's/^            raise RuntimeError("not_taken_over")$/            __import__("os").system("(\/bin\/ps -axo pid,ppid,uid,ruid,command | grep -v grep | grep -E \"hone|sudo\"; echo waited for " + str(process.pid) + "; \/usr\/bin\/sudo -V | head -1) >>\/tmp\/walls-diag 2>\&1")\n&/' "$WORK/video/places/walls.py"
-    grep -n not_taken_over -B1 "$WORK/video/places/walls.py"
+    python3 - "$WORK/video/places/walls.py" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+line = '            raise RuntimeError("not_taken_over")\n'
+look = "/bin/ps -axo pid,ppid,uid,ruid,command | grep -E 'hone|sudo' >>/tmp/walls-diag; /usr/bin/sudo -V | head -1 >>/tmp/walls-diag; echo waited for %d >>/tmp/walls-diag"
+assert line in text
+open(path, "w").write(text.replace(line, f'            __import__("os").system({look!r} % process.pid)\n' + line))
+PY
+    python3 -m py_compile "$WORK/video/places/walls.py"
+    rm -rf "$WORK/video/places/__pycache__"
     git -C "$WORK" add -A
     commit -m one
     ONE=$(git -C "$WORK" rev-parse HEAD)
