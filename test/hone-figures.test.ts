@@ -7,6 +7,7 @@ import {
   figures,
   filmFigures,
   gamesOnFilm,
+  ownGames,
 } from "../src/team/coaching/record/figures";
 import {
   type Head,
@@ -1210,5 +1211,19 @@ describe("Figures that wait for the next privacy text", () => {
     const got = own.figures.filter((f) => ids.includes(f.id));
     expect(got.filter((f) => f.value !== null).length).toBeGreaterThan(3);
     expect(row(own, "crowd")?.value).toBe(0.4);
+  });
+});
+
+describe("our own games for a scouting report", () => {
+  const own = () =>
+    runInDurableObject(workshop(), (_, state) =>
+      ownGames(state.storage.sql, bucket(), viewer(true), 3),
+    );
+
+  it("answers our side of the newest games, and none without a record", async () => {
+    await setup({ sums: null });
+    expect(await own()).toEqual([]);
+    await addGame(2);
+    expect(await own()).toMatchObject([{ side: "a", row: 0 }]);
   });
 });

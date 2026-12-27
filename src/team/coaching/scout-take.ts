@@ -8,8 +8,8 @@ import {
   unpackPart,
   validHead,
 } from "./record/form";
+import type { ScoutRecord } from "./record/scout";
 import { within } from "./record/store";
-import type { ScoutRecord } from "./scout-rows";
 
 /** Beside the record, and removed with its folder: the numbers read on the film
  * and what was counted of both sides. */
@@ -33,18 +33,13 @@ export async function takeScoutRecord(
   const numbers = await get(files.numbers);
   const tally = await get(files.tally);
   if (!validHead(head) || !numbers || !tally) return;
-  async function part(name: PartName, n = 0) {
+  async function part(name: PartName) {
     const made = head.parts[name];
     if (!made) return;
-    const data = await get(recordKey(prefix, name, made.make, n, made.files));
+    const data = await get(recordKey(prefix, name, made.make, 0, made.files));
     return data
       ? unpackPart(name, await within(data.arrayBuffer()), head)
       : undefined;
-  }
-  const puck: ScoutRecord["puck"][number][] = [];
-  for (let n = 0; n < (head.parts.puck?.files ?? 0); n++) {
-    const minute = await part("puck", n);
-    if (minute) puck.push(minute as ScoutRecord["puck"][number]);
   }
   return {
     sides: head.sides,
@@ -55,7 +50,5 @@ export async function takeScoutRecord(
       head,
     )) as ScoutRecord["tally"],
     clock: ((await part("clock")) ?? null) as ScoutRecord["clock"],
-    plays: ((await part("plays")) ?? []) as ScoutRecord["plays"],
-    puck,
   };
 }

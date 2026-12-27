@@ -7,11 +7,11 @@ import { scoutLimitAll, scoutMonth } from "../src/team/coaching/auto-scout";
 import { headKey, recordKey } from "../src/team/coaching/record/form";
 import { archivePrefix } from "../src/team/coaching/replays";
 import { scoutResponse } from "../src/team/coaching/scout";
+import { scoutReports } from "../src/team/coaching/scout-report";
 import {
   autoScoutResponse,
   autoScoutWake,
   runAutoScout,
-  scoutReports,
   sheetWait,
 } from "../src/team/coaching/scout-run";
 import { scoutFiles } from "../src/team/coaching/scout-take";
@@ -160,7 +160,19 @@ function harness(storage: DurableObjectStorage) {
       sql
         .exec<{ id: string; state: string }>("SELECT id,state FROM hone_jobs")
         .toArray(),
-    report: () => scoutReports(sql, "t")[0],
+    report: () => {
+      const [row] = sql
+        .exec<{
+          opponent: string;
+          rows: string | null;
+          reason: string | null;
+        }>(
+          "SELECT opponent,rows,reason FROM hone_scout_reads WHERE team_id='t'",
+        )
+        .toArray();
+      return row && { ...row, rows: row.rows && JSON.parse(row.rows) };
+    },
+    page: () => scoutReports(sql, "t"),
   };
 }
 type Context = ReturnType<typeof harness>;
@@ -267,7 +279,16 @@ describe("scouting by itself", () => {
       ctx.core.storage.kv.put(`hone-scout:numbers:${job}`, sheet);
       await runAutoScout(ctx.core, now + 900);
       await runAutoScout(ctx.core, now + 1800);
-      expect(ctx.report()).toMatchObject({ rows: [], reason: null });
+      expect(ctx.report()).toMatchObject({
+        rows: { theirs: [] },
+        reason: null,
+      });
+      expect(ctx.page()).toMatchObject([
+        { state: "figures", game: { vs: expect.any(String) }, theirs: [] },
+      ]);
+      // Nothing by player or number is in what a page gets.
+      expect(JSON.stringify(ctx.page())).not.toMatch(/skaters|number|goalie/);
+      expect(scoutReports(ctx.sql, "u")).toEqual([]);
       expect(await stored(ctx.env, job)).toEqual([]);
       expect([
         ...ctx.core.storage.kv.list({ prefix: "hone-scout:numbers" }),
@@ -282,6 +303,7 @@ describe("scouting by itself", () => {
       ctx.core.storage.kv.put(`hone-scout:numbers:${job}`, sheet);
       await runAutoScout(ctx.core, now + 900);
       expect(ctx.report()).toMatchObject({ rows: null, reason: "side" });
+      expect(ctx.page()).toMatchObject([{ state: "sides" }]);
       expect(await stored(ctx.env, job)).toEqual([]);
     }));
 

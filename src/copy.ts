@@ -2590,13 +2590,8 @@ export const FILM_WORK = {
 /** What a scouting report says of a whole team, read from film. */
 export const SCOUT_FIGURES = {
   shift: "Shift length",
-  spread: "Spread",
-  length: "Length",
-  width: "Width",
-  gap: "Gap between lines",
-  ready: "Set at the faceoff",
-  faceoffsOwn: "Defensive-zone faceoffs",
-  faceoffsNeutral: "Neutral-zone faceoffs",
-  faceoffsAttack: "Offensive-zone faceoffs",
+  gap: "Forwards to defense",
+  length: "Up and down the ice",
+  width: "Side to side",
+  faceoffs: "Faceoffs taken",
 } as const;
-export const NOT_TOLD = "Not told";

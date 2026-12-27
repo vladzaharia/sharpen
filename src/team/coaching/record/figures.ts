@@ -29,6 +29,7 @@ import {
 } from "./grant";
 import { openRecord } from "./judge";
 import type { Places } from "./places";
+import type { SideOf } from "./scout";
 import list from "./stats.json" with { type: "json" };
 import { storedTally } from "./store";
 import {
@@ -852,6 +853,29 @@ export function gamesOnFilm(
         (who === undefined || onRows(sql, viewer, newest, who))
       );
     }).length;
+}
+
+/** Our side of our newest games that have a counted record, newest first, one film each. */
+export async function ownGames(
+  sql: Sql,
+  bucket: R2Bucket,
+  viewer: Viewer,
+  most: number,
+): Promise<SideOf[]> {
+  const out: SideOf[] = [];
+  const season = currentSeason(sql, viewer.teamId);
+  for (const films of seasonFilms(sql, viewer, season).slice(0, maxGames)) {
+    for (const id of films) {
+      const one = await files(sql, bucket, viewer, id);
+      if (!one?.tally || !one.clock) continue;
+      // Stored, our own side is shift 0 whichever it wore.
+      const side = one.head.sides.a === one.own ? "a" : "b";
+      out.push({ tally: one.tally, clock: one.clock, side, row: 0 });
+      break;
+    }
+    if (out.length === most) break;
+  }
+  return out;
 }
 
 /** All that one film's sums stand on and that can change while the other films are read. */

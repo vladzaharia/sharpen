@@ -16,10 +16,11 @@ import {
   scoutReadingMicros,
 } from "./auto-scout";
 import { runner } from "./jobs";
+import { ownGames } from "./record/figures";
+import { type Figure, scout } from "./record/scout";
 import { clearRecord } from "./record/store";
 import { archivePrefix } from "./replays";
 import { ScoutError, type ScoutGame, scoutSchedule } from "./scout";
-import { type ScoutRow, scout } from "./scout-rows";
 import {
   type ScoutSheet,
   scoutSheetNumbers,
@@ -40,6 +41,8 @@ const LATER = 6 * 3600;
 export const sheetWait = 48 * 3600;
 /** How long one question to the league may go unanswered. */
 const unanswered = 15 * minute;
+/** Our own newest games that stand beside theirs. */
+const ownCount = 3;
 
 const ready = (sql: Sql) =>
   sql
@@ -56,6 +59,9 @@ const teams = (sql: Sql) =>
     )
     .toArray()
     .map((r) => r.teamId);
+
+/** What `rows` keeps of a reading that told something. */
+export type Kept = { theirs: Figure[]; ours?: Figure[] };
 
 type Read = {
   job: string;
@@ -186,7 +192,7 @@ async function finish(core: Core, guildId: string, row: Read, now: number) {
   const { sql, kv } = storage;
   if (!env) return;
   const prefix = archivePrefix(guildId, row.teamId, row.job, false);
-  const settle = (reason: string | null, rows: ScoutRow[] | null = null) => {
+  const settle = (reason: string | null, rows: Kept | null = null) => {
     sql.exec(
       "UPDATE hone_scout_reads SET reason=?,rows=?,read_at=? WHERE job=? AND rows IS NULL AND reason IS NULL",
       reason,
@@ -227,8 +233,28 @@ async function finish(core: Core, guildId: string, row: Read, now: number) {
             numbers[home ? "home" : "away"],
             numbers[home ? "away" : "home"],
           );
-          if (side) settle(null, scout(record, side));
-          else settle("side");
+          if (side) {
+            const ours = scout(
+              await ownGames(
+                sql,
+                env.HONE_FILM,
+                {
+                  guildId,
+                  teamId: row.teamId,
+                  admin: false,
+                  review: false,
+                  staff: true,
+                  now,
+                },
+                ownCount,
+              ),
+              true,
+            );
+            settle(null, {
+              theirs: scout([{ ...record, side }]),
+              ...(ours.length && { ours }),
+            });
+          } else settle("side");
         }
       }
     }
@@ -414,28 +440,4 @@ async function order(core: Core, guildId: string, teamId: string, now: number) {
   const ticket = { guildId, teamId, id: dispatch.id };
   await runner(env, ticket).start(ticket);
   return true;
-}
-
-/** What a page reads: the figures of an opponent's whole team, or why there are none. */
-export function scoutReports(sql: Sql, teamId: string) {
-  return sql
-    .exec<{
-      opponent: string;
-      game: string;
-      rows: string | null;
-      reason: string | null;
-      readAt: number | null;
-    }>(
-      `SELECT opponent,game,rows,reason,read_at readAt FROM hone_scout_reads
-       WHERE team_id=? ORDER BY at DESC,job`,
-      teamId,
-    )
-    .toArray()
-    .map(({ opponent, game, rows, reason, readAt }) => ({
-      opponent,
-      game: JSON.parse(game) as ScoutGame,
-      rows: rows ? (JSON.parse(rows) as ScoutRow[]) : null,
-      reason,
-      readAt,
-    }));
 }
