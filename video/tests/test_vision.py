@@ -14,7 +14,7 @@ from unittest.mock import patch
 import cv2 as cv
 import numpy as np
 from vision import VisionError, process
-from vision.media import Image, decode, media_env, probe, render
+from vision.media import Image, Record, decode, media_env, probe, render
 
 COLORS = {
     "home": {"primary": "#b41414", "secondary": "#f0f0f0"},
@@ -382,6 +382,23 @@ class VisionTests(unittest.TestCase):
         result = process([{**self.source, "path": str(path)}], self.out, self.options)
         self.assertEqual(result["clips"], [])
         self.assertEqual(list(self.out.iterdir()), [path])
+
+    def test_an_order_for_advice_sees_the_same_and_cuts_no_clip(self) -> None:
+        def search(**more: object) -> tuple[Record, list[object]]:
+            seen: list[object] = []
+            options = {**self.options, "level": "own", "numbers": [], **more}
+            options |= {"kind": "scrimmage", "gameSeconds": 4}
+            return process(
+                [self.source], self.out, options, observe=lambda *look: seen.append(look)
+            ), seen
+
+        advised, looks = search(advice=True)
+        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertGreater(len(looks), 0)
+        ordinary, same = search()
+        self.assertEqual(looks, same)
+        self.assertEqual(len(ordinary.pop("clips")), 1)
+        self.assertEqual(advised, {**ordinary, "clips": []})
 
     def test_budget_and_failure_clean_up_only_current_job(self) -> None:
         with patch("vision.probe", side_effect=AssertionError("unfunded decode")):

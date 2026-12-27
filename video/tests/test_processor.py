@@ -405,7 +405,7 @@ class HTTPTests(Offline):
     def test_an_order_for_advice_reads_no_clips(self) -> None:
         send = Mock(wraps=answer)
         self.review.side_effect = asking(review, send)
-        with self.service() as api:
+        with self.service() as api, patch("vision.render", wraps=vision.render) as render:
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
             self.assertEqual(api.run(request(advice=True)), 202)
             result = api.finish()
@@ -416,6 +416,7 @@ class HTTPTests(Offline):
             (0, [], [], 0),
         )
         send.assert_not_called()
+        render.assert_not_called()
 
     def test_a_failed_still_leaves_the_review_complete(self) -> None:
         with (
