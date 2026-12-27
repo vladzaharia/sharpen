@@ -188,6 +188,7 @@ import {
   type DepartureHold,
   DIRECTORY_ACTIONS,
   departed,
+  type FilmWorkLine,
   findServer,
   finishGeneration,
   HEARTBEAT_MS,
@@ -201,6 +202,7 @@ import {
   type PlatformSummary,
   pausedAt,
   recordDeletion,
+  recordFilmWork,
   recordGone,
   recordOperatorAction,
   recordOperatorAdmin,
@@ -1774,6 +1776,12 @@ export class Workshop extends DurableObject<Env> {
           `platform-action:${entry.operatorId}:${entry.action}:${entry.requestId}`,
           write,
         );
+  }
+  /** Directory side: an operator changed what the film machine may read. */
+  platformFilmWork(line: FilmWorkLine) {
+    this.directoryOnly();
+    if (!isSnowflake(line.operatorId)) throw new InputError("Unknown action.");
+    recordFilmWork(this.ctx.storage, line);
   }
   /** Directory side: an operator's first use of administrator access on a server. Idempotent. */
   recordOperatorAdmin(operatorId: string, guildId: string) {

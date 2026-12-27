@@ -1,3 +1,4 @@
+import type { FilmWorkLine } from "../../../core/platform";
 import { platformOperators } from "../../../core/platform-operators";
 import { discordRequest } from "../../../discord";
 import { press, sentence } from "../../../discord/parts";
@@ -35,6 +36,8 @@ export type MachineNow = {
   last?: Omit<Last, "origin">;
   tooOld: boolean;
   failures: { at: number; what: Trouble }[];
+  /** Since when a game is being read. Its numbers are not asked for until it ends. */
+  reading?: number;
 };
 
 /** The newest numbers of the place that asks for work, its failures, and who hears of them. */
@@ -48,8 +51,36 @@ export class MachineNotes {
   word(): StopWord {
     return this.#storage.kv.get<StopWord>("word") ?? "all";
   }
-  setWord(word: StopWord) {
-    this.#storage.kv.put("word", word);
+  /**
+   * Sets the word for an operator who saw `seen`, and in the same write the line the audit is told from.
+   * A word that already stands is left as it is.
+   */
+  setWord(
+    to: StopWord,
+    seen: StopWord,
+    operatorId: string,
+  ): "saved" | "changed" {
+    return this.#storage.transactionSync(() => {
+      const from = this.word();
+      if (from === to) return "saved";
+      if (from !== seen) return "changed";
+      this.#storage.kv.put("word", to);
+      this.#storage.kv.put("untold", [
+        ...this.untold(),
+        { id: crypto.randomUUID(), operatorId, at: Date.now(), from, to },
+      ]);
+      return "saved";
+    });
+  }
+  /** Changes the audit does not have yet. */
+  untold() {
+    return this.#storage.kv.get<FilmWorkLine[]>("untold") ?? [];
+  }
+  audited(id: string) {
+    this.#storage.kv.put(
+      "untold",
+      this.untold().filter((line) => line.id !== id),
+    );
   }
   /** The last hash listed is the new one; an hour after its first use the one before it is refused. */
   keyed(hash: string, listed: string[]): boolean {

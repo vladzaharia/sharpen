@@ -32,7 +32,8 @@ export const limits = {
 /** A courier below this is told it is too old and gets no games. */
 export const oldestCourier = 1;
 
-export type StopWord = "all" | "games" | "none";
+export const STOP_WORDS = ["all", "games", "none"] as const;
+export type StopWord = (typeof STOP_WORDS)[number];
 export type Report = {
   courier: number;
   macos?: number;

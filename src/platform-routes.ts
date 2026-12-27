@@ -39,10 +39,11 @@ import { promotion, releasedBuild } from "./promotion";
 import { jsonObject } from "./request-body";
 import { DELETE_AFTER_MS } from "./server-deletion";
 import type { Shown } from "./team/coaching/leave-out";
+import { STOP_WORDS } from "./team/coaching/places/report";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 
 const PAGE =
-  /^\/platform(?:\/promotion|\/apps|\/audit|\/accounts(?:\/\d{17,20})?|\/servers\/\d{17,20}(?:\/credits)?)?$/;
+  /^\/platform(?:\/promotion|\/apps|\/audit|\/film|\/accounts(?:\/\d{17,20})?|\/servers\/\d{17,20}(?:\/credits)?)?$/;
 const ACCOUNT =
   /^\/api\/platform\/accounts\/(\d{17,20})(\/sign-out|\/remove)?$/;
 const SEARCH_LIMIT = 100;
@@ -299,6 +300,18 @@ export async function platformRoute(
         ...(await directory.platformServers(after)),
       });
     }
+    if (url.pathname === "/api/platform/film") {
+      const machine =
+        await env.HONE_COORDINATOR.getByName("installation").machine();
+      return Response.json(
+        {
+          csrf: session.csrf,
+          // Never heard from: there is nothing to show or to stop.
+          machine: machine.last || machine.reading ? machine : null,
+        },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     if (url.pathname === "/api/platform/apps")
       return Response.json(
         { csrf: session.csrf, apps: await appVersions(env) },
@@ -475,6 +488,31 @@ export async function platformRoute(
       session.id,
       await jsonObject(request, 1024).catch(() => null),
     );
+  }
+  if (request.method === "POST" && url.pathname === "/api/platform/film") {
+    if (!(await validJsonWrite(request, env, session.csrf)))
+      return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+    const body = await jsonObject(request, 1024).catch(() => null);
+    const word = STOP_WORDS.find((one) => one === body?.word);
+    const seen = STOP_WORDS.find((one) => one === body?.seen);
+    if (!word || !seen) return refused("Choose what it may read.");
+    const result = await env.HONE_COORDINATOR.getByName(
+      "installation",
+    ).setStopWord(word, seen, session.id);
+    if (result === "changed")
+      return Response.json(
+        { error: "This changed since you opened it." },
+        { status: 409 },
+      );
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: session.id,
+        action: "film-word",
+        word,
+      }),
+    );
+    return json({ saved: true });
   }
   if (request.method === "POST" && url.pathname === "/api/platform/gone") {
     if (!(await validJsonWrite(request, env, session.csrf)))

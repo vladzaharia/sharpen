@@ -104,6 +104,12 @@ describe("what the courier says and hears", () => {
       const at = await storage.getAlarm();
       return at === null ? null : (at - Date.now()) / 60_000;
     });
+  const set = async (word: "all" | "games" | "none") =>
+    coordinator().setStopWord(
+      word,
+      (await coordinator().machine()).word,
+      "100000000000000900",
+    );
   const told = async () =>
     (await coordinator().machine()).failures.map(({ what }) => what);
 
@@ -158,7 +164,7 @@ describe("what the courier says and hears", () => {
   it("drops numbers it refuses and keeps the question", async () => {
     await ask();
     await queue();
-    await coordinator().setStopWord("games");
+    await set("games");
     const answer = await ask({ ...good, why: "Rink 2" });
     expect([answer.status, answer.headers.get("X-Word")]).toEqual([
       200,
@@ -227,9 +233,9 @@ describe("what the courier says and hears", () => {
     await ask();
     await queue();
     expect((await ask()).status).toBe(200);
-    await coordinator().setStopWord("games");
+    await set("games");
     expect(dropped).toEqual([]);
-    await coordinator().setStopWord("none");
+    await set("none");
     expect(dropped).toEqual([true]);
     const answer = await ask();
     expect([answer.status, answer.headers.get("X-Word")]).toEqual([
@@ -238,6 +244,26 @@ describe("what the courier says and hears", () => {
     ]);
     expect(await queue()).toEqual({ place: "container" });
     expect(await told()).toEqual([]);
+  });
+
+  it("saves the word while the game cannot be moved, and moves it later", async () => {
+    expectLogs("film_move_failed");
+    await ask();
+    await queue();
+    await ask();
+    const { drop } = HoneRunner.prototype as unknown as { drop: unknown };
+    Object.assign(HoneRunner.prototype, {
+      drop() {
+        throw new Error("down");
+      },
+    });
+    expect(await set("none")).toBe("saved");
+    expect((await coordinator().machine()).word).toBe("none");
+    expect(dropped).toEqual([]);
+    Object.assign(HoneRunner.prototype, { drop });
+    expect(await runDurableObjectAlarm(coordinator())).toBe(true);
+    expect(dropped).toEqual([true]);
+    expect(await queue()).toEqual({ place: "container" });
   });
 
   it("ends a lease at a question for work, and tells the operator once an hour", async () => {
