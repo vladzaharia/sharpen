@@ -114,8 +114,8 @@ def _looks_of(
     ]
 
 
-# Seconds the puck may take; then the record has none. 75 minutes take about 30.
-PUCK_SECONDS = 300
+# Seconds the puck may take; then the record has none. 75 minutes take some 80 on one core.
+PUCK_SECONDS = 480
 
 
 def _puck(
