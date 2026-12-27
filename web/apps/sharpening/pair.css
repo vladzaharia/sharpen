@@ -330,7 +330,8 @@
   }
 
   /* Beside the bench its own big button records the pair. */
-  .grind-pair--behind.shell-side--task .layer-footer {
+  .grind-pair--behind.shell-side--task
+    :is(.layer-footer, .grind-pair__group--passes) {
     display: none;
   }
   .grind-pair.shell-side--task .grind-pair__rings button {

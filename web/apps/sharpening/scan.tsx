@@ -316,6 +316,7 @@ export function ScanBody({
           </Said>
         ) : view.kind === "unassigned" ? (
           <Said
+            key="unassigned"
             lines={["Unassigned label"]}
             line={
               <code>

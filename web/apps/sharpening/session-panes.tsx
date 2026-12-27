@@ -85,7 +85,7 @@ export function DetailsPane({
   onClose,
 }: Common & {
   session: Session;
-  /** The page behind already says when it is, who is booked and leads to the bench. */
+  /** The page behind already says when it is and who is booked. */
   shown?: boolean;
   refusal?: string;
   onChange: (change: SessionChange) => void;
@@ -111,22 +111,20 @@ export function DetailsPane({
       onClose={onClose}
       busy={busy}
       footer={
-        (failed || (!shown && !session.cancelled)) && (
-          <>
-            {!shown && !session.cancelled && (
-              <OpenSession session={session} now={now} quiet={failed} />
-            )}
-            {failed && (
-              <Button
-                variant="primary"
-                disabled={busy}
-                onClick={() => onRepost(session)}
-              >
-                Repost
-              </Button>
-            )}
-          </>
-        )
+        <>
+          {!session.cancelled && (
+            <OpenSession session={session} now={now} quiet={failed} />
+          )}
+          {failed && (
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => onRepost(session)}
+            >
+              Repost
+            </Button>
+          )}
+        </>
       }
     >
       <div className="grind-sessions__pane" data-tour="grind-session">
