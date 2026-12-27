@@ -17,14 +17,14 @@ const esc = (s) =>
 const mark = (name) =>
   `<svg class="mark" viewBox="${markup(name).box}" aria-hidden="true" focusable="false"><use href="#mark-${name}"/></svg>`;
 
-/** The marks that a page shows, once each. */
 // A phone number and a hyphenated word stay on one line; tags and code are left as they are.
 const whole = (html) =>
   html.replace(
-    /(<(script|style|svg|code|pre|option)\b[\s\S]*?<\/\2>|<[^>]*>)|\+1 \(425\) 470-4773|\b(?:[Ww]rap-up|[Dd]rop-in|[Gg]ame-day)\b/g,
+    /(<(script|style|svg|code|pre|option)\b[\s\S]*?<\/\2>|<[^>]*>)|\+1 \(\d{3}\) \d{3}-\d{4}|\b(?:[Ww]rap-up|[Dd]rop-in|[Gg]ame-day)\b/g,
     (found, tag) => tag ?? `<span class="nb">${found}</span>`,
   );
 
+/** The marks that a page shows, once each. */
 export const marks = (html) =>
   [...new Set([...html.matchAll(/href="#mark-([\w-]+)"/g)].map((m) => m[1]))]
     .map((name) => markup(name).symbol)
