@@ -73,7 +73,9 @@ def film_seconds(data: bytes) -> float:
     """The length of the film a `/run` names, or 0."""
     film = parsed(data).get("film")
     blocks = film.get("blocks") if isinstance(film, dict) else None
-    found = [b.get("seconds") for b in blocks or [] if isinstance(b, dict)]
+    found = (
+        [b.get("seconds") for b in blocks if isinstance(b, dict)] if type(blocks) is list else []
+    )
     return sum(value for value in found if type(value) in (int, float) and 0 < value < 10**6)
 
 
@@ -104,6 +106,8 @@ class Job:
         self.token = ""
         self.heard = self.began = courier.now()  # When the app last answered.
         self.started = False  # Whether there is a program to pause.
+        self.wanted: bool | None = None  # The last signal sent, None before the first pause.
+        self.sent = 0.0
         self.watcher: threading.Thread | None = None
         # For the one line of numbers about the job.
         self.film = self.paused = self.others = 0.0
@@ -154,15 +158,26 @@ class Job:
             if found.sign == "end":
                 log("machine_full")
                 self.stop("busy")
-            elif found.sign and self.started:
-                self.pause(found.sign == "pause")
+            elif self.started:
+                on = self.wanted if found.sign is None else found.sign == "pause"
+                if on is not None:
+                    self.pause(on)
 
     def pause(self, on: bool) -> None:
+        """Sends the wanted signal, and again every few seconds: one may miss."""
         with self.lock:
             # After a stop no pause is sent: nothing may stay stopped.
-            if self.stopped.is_set() or on != self.running.is_set():
+            if self.stopped.is_set() or (self.wanted is None and not on):
                 return
-            self.courier.walls.pause(on)
+            now = self.courier.now()
+            if on == self.wanted and now - self.sent < settings.SIGNAL_AGAIN:
+                return
+            self.wanted, self.sent = on, now
+            try:
+                self.courier.walls.pause(on)
+            except Exception:  # noqa: BLE001 - not done, and sent again
+                log("pause_failed")
+                return
             if on:
                 self.running.clear()
             else:
@@ -223,16 +238,18 @@ class Job:
         self.stop(None if status in (404, 410) else "program")
 
     def run(self, package: str, program: Path) -> None:
+        # Before the trial, which takes a while: a stop word does not wait for it.
+        self.heard = self.courier.now()
+        watcher = threading.Thread(target=self.watch, name="watch", daemon=True)
+        watcher.start()
+        self.watcher = watcher  # Only a started one is waited for.
         if not self.courier.trial(program):
-            self.why = "walls"
-            self.stopped.set()
+            self.stop("walls")
+        if self.stopped.is_set():
             return
         # From here on there is something to end and to delete before the next `free`.
         self.courier.dirty = True
         folder = Path(tempfile.mkdtemp(dir=self.courier.jobs))
-        self.heard = self.courier.now()
-        self.watcher = threading.Thread(target=self.watch, name="watch", daemon=True)
-        self.watcher.start()
         with socket.socket() as listening:
             listening.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             listening.bind(self.courier.local)

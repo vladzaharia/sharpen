@@ -168,10 +168,14 @@ class Courier:
         ):
             log("work_malformed")
             return settings.ASK_EVERY
-        self.run_lease(lease, secret, package, self.packages.folder / package, until / 1000)
-        return 0
+        program = self.packages.folder / package
+        return self.run_lease(lease, secret, package, program, until / 1000)
 
-    def run_lease(self, lease: str, secret: str, package: str, program: Path, until: float) -> None:
+    def run_lease(
+        self, lease: str, secret: str, package: str, program: Path, until: float
+    ) -> float:
+        """Does the job. The seconds until the next ask."""
+        wait = 0.0
         job = Job(self, lease, secret, until)
         log("job_taken")
         try:
@@ -179,6 +183,7 @@ class Courier:
                 job.run(package, program)
             else:
                 log("test_stays")
+                wait = settings.ASK_EVERY  # A test that hangs must not burn lease after lease.
                 job.stop("busy")
         except Gone:
             job.stop(None)
@@ -198,10 +203,14 @@ class Courier:
             self.release()
             job.tell_end()
             log("job_over", *job.numbers())
+        return wait
 
 
-def stop_word(path: Path) -> str:
-    """`all`, `games` or `none`. No file is `all`; whatever cannot be read is `none`."""
+def stop_word(path: Path, again: bool = True) -> str:
+    """`all`, `games` or `none`. No file is `all`; whatever cannot be read is `none`.
+
+    Writers replace the file whole. An empty one may still be half written: read once more.
+    """
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
@@ -214,6 +223,9 @@ def stop_word(path: Path) -> str:
         return "all"
     except (OSError, UnicodeDecodeError):
         return "none"
+    if not said and again:
+        time.sleep(settings.STOP_AGAIN)
+        return stop_word(path, again=False)
     return said if said in ("all", "games", "none") else "none"
 
 

@@ -25,13 +25,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from places import courier, house, locks, machine, package, relay, settings
+from places import courier, house, job, locks, machine, package, relay, settings
 from places.link import Link, Refused, exchange
 
 FIXTURES = Path(__file__).parents[2] / "test/fixtures/places"
 VALUES = json.loads((FIXTURES / "values.json").read_text())
 NAMES = sorted(path.stem for path in FIXTURES.glob("*.json") if path.stem != "values")
 NOW = VALUES["until"] / 1000 - 1000
+START = threading.Thread.start
 
 
 def fixture(name: str) -> dict:
@@ -683,11 +684,10 @@ class Jobs(Leased):
         self.assertEqual(self.ends(), ["walls"])
 
     def test_a_fault_of_the_walls_still_sends_an_end(self) -> None:
-        def broken(on: bool) -> None:
-            raise OSError("pause")
+        def broken(*_) -> None:
+            raise OSError("start")
 
-        self.walls.pause = broken
-        self.free.busy_with_others = True
+        self.walls.start = broken
         self.courier.ask()
         self.assertEqual(self.ends(), ["program"])
         self.assert_clean()
@@ -739,7 +739,7 @@ class Jobs(Leased):
         self.courier.ask()
         states = {seen[2]["X-State"] for seen in self.app.seen if "calls?" in seen[1]}
         self.assertEqual(states, {"paused"})
-        self.assertEqual(self.walls.paused, [True])
+        self.assertEqual(set(self.walls.paused), {True})
 
     def test_a_call_the_program_may_not_be_asked(self) -> None:
         bad = {"id": VALUES["call"], "method": "GET", "path": "/ask?by=1", "type": "", "length": 0}
@@ -770,6 +770,96 @@ def watching() -> list[str]:
 
 class GivesWay(Leased):
     """The thread of a job, the two locks and the stop words."""
+
+    def test_a_pause_and_a_go_that_miss_are_sent_again(self) -> None:
+        missing = [True, False]
+
+        def pause(on: bool) -> None:
+            self.walls.paused.append(on)
+            if on in missing:
+                missing.remove(on)
+                raise OSError("missed")
+
+        self.walls.pause = pause
+        job = self.job()
+        job.started = True
+        working = []
+        signs = ("pause", None, None, "go", None)
+        for sign in signs:
+            job.look(lambda sign=sign: machine.Seen(sign))
+            working.append(job.running.is_set())
+            self.clock += settings.SIGNAL_AGAIN
+        # Paused is said only once it took, and working only once the go did.
+        self.assertEqual(self.walls.paused, [True, True, True, False, False])
+        self.assertEqual(working, [True, False, False, False, True])
+
+    def test_more_in_an_answer_changes_nothing_here(self) -> None:
+        extra = {"version": "9", "hash": "0" * 64, "host": "other.test", "address": "192.0.2.1"}
+        headers = {f"X-{name.title()}": value for name, value in extra.items()}
+
+        def files() -> dict:
+            found = sorted(self.home.rglob("*"))
+            return {str(path): path.read_bytes() if path.is_file() else None for path in found}
+
+        status, named, data = reply_of("work-job")
+        body = json.dumps({**json.loads(data), **extra}).encode()
+        named = {**named, **headers, "Content-Length": str(len(body))}
+        before = files()
+        for answer in (
+            (204, {**headers, "X-Package": VALUES["package"]}, b""),
+            (status, named, body),
+        ):
+            self.app.route = lambda seen, answer=answer: (
+                answer
+                if seen[1] == "/api/film/work"
+                else reply_of("ended")
+                if "calls?" in seen[1]
+                else self.route(seen)
+            )
+            self.courier.ask()
+            self.assertEqual(files(), before)
+        self.assertEqual(len(self.walls.programs), 1)
+        self.assertEqual({seen[2]["Host"] for seen in self.app.seen}, {settings.HOST})
+
+    def test_a_stop_word_does_not_wait_for_the_trial(self) -> None:
+        word = self.home / "word"
+        self.courier.stops = (word,)
+
+        def tried(*_) -> bool:
+            before = self.walls.sweeps
+            word.write_text("none")
+            return not until(lambda: self.walls.sweeps > before)
+
+        self.walls.tried = tried
+        self.courier.run_lease(
+            VALUES["lease"], VALUES["pass"], VALUES["package"], self.home, self.clock + 60
+        )
+        self.assertEqual((self.walls.programs, self.ends()), ([], ["busy"]))
+
+    def test_a_watch_that_does_not_start_still_ends_and_cleans(self) -> None:
+        with mock.patch.object(threading.Thread, "start", autospec=True) as start:
+
+            def refuse(thread) -> None:
+                if thread.name == "watch":
+                    raise RuntimeError("no thread")
+                START(thread)
+
+            start.side_effect = refuse
+            self.courier.ask()
+        self.assertEqual(self.ends(), ["program"])
+        self.assert_clean()
+
+    def test_an_empty_stop_file_is_read_again(self) -> None:
+        word = self.home / "word"
+        word.write_text("")
+        with mock.patch.object(courier.time, "sleep", lambda _: word.write_text("games")):
+            self.assertEqual(courier.stop_word(word), "games")
+        word.write_text("")
+        with mock.patch.object(courier.time, "sleep", lambda _: None):
+            self.assertEqual(courier.stop_word(word), "none")
+
+    def test_a_film_without_a_list_of_blocks(self) -> None:
+        self.assertEqual(job.film_seconds(b'{"film":{"blocks":5}}'), 0)
 
     def test_paused_and_ended_while_the_app_refuses(self) -> None:
         seen = []
@@ -896,9 +986,10 @@ class GivesWay(Leased):
     def test_a_test_of_ours_stays(self) -> None:
         self.a_test_of_ours()
         with mock.patch.object(self.walls, "tried") as tried:
-            self.courier.run_lease(
+            wait = self.courier.run_lease(
                 VALUES["lease"], VALUES["pass"], VALUES["package"], self.home, self.clock + 60
             )
+        self.assertEqual(wait, settings.ASK_EVERY)
         tried.assert_not_called()
         self.assertEqual((self.walls.programs, self.ends()), ([], ["busy"]))
         self.assertEqual(sum(self.slept), settings.TEST_WAIT)

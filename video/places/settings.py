@@ -52,5 +52,8 @@ TEST_WAIT = 15  # How long a test of ours has to end before a game goes back.
 TEST_STEP = 0.5
 # What on this machine counts as a conversion of a film: see `house.py`.
 HOUSE_FILE = SHARED / "house.json"
-# The stop words, `all`, `games` or `none`: one typed at the machine, one the app's.
+# The stop words, `all`, `games` or `none`: one typed at the machine, one the app's. A writer
+# replaces the file whole (writes beside it and renames).
+STOP_AGAIN = 0.1  # Before an empty stop file is believed.
+SIGNAL_AGAIN = 5  # Between two sendings of pause or go.
 STOP_FILES = (SHARED / "stop-here" / "word", SHARED / "stop-app" / "word")
