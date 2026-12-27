@@ -337,6 +337,10 @@ def _candidates(
             end -= _record_room(job, puck if pucks is not None else 0)
         return end
 
+    def is_kept() -> bool:
+        # From then on `until` waits for nothing.
+        return bool(kept) and kept[0].done() and kept[0].exception() is None
+
     hooks: Record = {"observe": observe, "ended": ended} if whole else {}
     hooks["cutting"] = cutting
     if deadline is not None:
@@ -351,12 +355,14 @@ def _candidates(
         def search_until(i: int) -> float:
             # As the search's own end, for the film before this half hour.
             before = inputs[i]["offset"] if "screenWindows" in job else 0
-            return latest - pace.ranking(min(options["gameSeconds"], before))
+            asked = screening.frames.asked if screening is not None else 0
+            return latest - pace.ranking(min(options["gameSeconds"], before) - asked)
 
         # Once the search's time is up it waits for no later half hour.
         coming = pieces.inputs(halves.order, None if deadline is None else search_until)
         hooks["arriving"] = islice(coming, present, None)
     receipt = None
+    screening: Screening | None = None
     wanted_s = options["gameSeconds"]
     pucks = _finders(job, inputs, pano, wanted_s, export_by, archive.rinks) if puck else None
     if pucks is not None:
@@ -373,9 +379,9 @@ def _candidates(
         try:
             if "screenWindows" in job:
                 screening = Screening(
-                    work, job, usage, options.get("providerStart"), until, ask=ask
+                    work, job, usage, options.get("providerStart"), until, ask, is_kept
                 )
-                with closing(screening.frames):
+                with closing(screening):
                     proposal = vision.process(
                         inputs, work, options, screening=screening, **hooks
                     )

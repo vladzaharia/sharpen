@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from os import SEEK_END
 from pathlib import Path
+from threading import Lock
 from typing import TYPE_CHECKING
 from weakref import finalize
 
@@ -69,6 +70,12 @@ class Frames:
         self._close = finalize(self, self._file.close)
         self._pictures: dict[int, _Picture] = {}
         self._protected: set[int] = set()
+        self._lock = Lock()  # Of the file: it is read for the ranking while the search writes.
+        self._settled = 0
+        self.final: list[int] = []  # Cells with pictures that stay as they are, not yet taken.
+        self.asked = 0  # Pictures, one a second, whose ranking is answered.
+        # Called at every look of the search, which waits for it.
+        self.looked: Callable[[], None] = lambda: None
 
     def close(self) -> None:
         self._close()
@@ -77,21 +84,28 @@ class Frames:
         """Exact accepted game timestamps in delivery order, without reading pixels."""
         return tuple(self._pictures[second].at_us for second in sorted(self._pictures))
 
-    def windows(self) -> Iterator[Window]:
+    def settle(self, cell: int) -> None:
+        """No camera changes anything before `cell` any more."""
+        for index in range(self._settled, cell):
+            first = index * _SECONDS
+            if any(second in self._pictures for second in range(first, first + _SECONDS)):
+                self.final.append(index)
+        self._settled = max(self._settled, cell)
+
+    def windows(self, begin: int = 0, stop: int | None = None) -> Iterator[Window]:
         """Read a window at a time. Missing time never renumbers a cell."""
-        for first in range(0, self.seconds, _SECONDS):
+        for first in range(0, self.seconds, _SECONDS)[begin:stop]:
             index = first // _SECONDS
             stills = []
             for second in range(first, first + _SECONDS):
                 picture = self._pictures.get(second)
                 if picture is None:
                     continue
-                self._file.seek(picture.offset)
-                jpeg = self._file.read(picture.size)
-                if len(jpeg) != picture.size:
-                    raise VisionError("media_io", picture.source)
-                action = self._file.read(picture.action_size)
-                if len(action) != picture.action_size:
+                with self._lock:
+                    self._file.seek(picture.offset)
+                    jpeg = self._file.read(picture.size)
+                    action = self._file.read(picture.action_size)
+                if len(jpeg) != picture.size or len(action) != picture.action_size:
                     raise VisionError("media_io", picture.source)
                 stills.append(
                     Still(picture.at_us, picture.source, picture.angle, jpeg, action or None)
@@ -109,19 +123,31 @@ class Frames:
 
 
 class Capture:
-    """Stage one source until the whole-feed visual duplicate check has passed."""
+    """Stage one source until the whole-feed visual duplicate check has passed.
 
-    def __init__(self, frames: Frames, src: Source, priority: tuple[bool, bool]) -> None:
+    Once it is `alone`, surely no copy, its cells are given on as they are done, up to
+    `rest_us`: from there on a camera still to be searched can change them.
+    """
+
+    def __init__(
+        self, frames: Frames, src: Source, priority: tuple[bool, bool], rest_us: int = 0
+    ) -> None:
         self.frames = frames
         self.src = src
         self.rank = (src.angle != "rink", *priority, src.index)
-        self.start = frames._file.seek(0, SEEK_END)
+        self.rest = rest_us // _CELL_US
+        self.alone = False
+        self.start = self._size()
         self.pictures: dict[int, _Picture] = {}
         self.protected: set[int] = set()
         self.last: int | None = None
         self.best: tuple[int, Image] | None = None
         self.pending: list[tuple[int, Image]] = []
         self.unstable: set[int] = set()
+
+    def _size(self) -> int:
+        with self.frames._lock:
+            return self.frames._file.seek(0, SEEK_END)
 
     def _flush(self) -> None:
         if self.best is None:
@@ -136,7 +162,7 @@ class Capture:
         src = self.src
         # Leave space for the wide timeline. The crop is an optional
         # alternative view of exactly the same pictures, never another call.
-        left = _MAX_BYTES - self.frames._file.seek(0, SEEK_END)
+        left = _MAX_BYTES - self._size()
         available = left - (self.frames.seconds - len(self.pictures)) * 74_000
         if (
             src.angle == "rink"
@@ -161,12 +187,13 @@ class Capture:
         ok, jpeg = cv.imencode(".jpg", wide, [cv.IMWRITE_JPEG_QUALITY, 92])
         if not ok or not jpeg.size:
             raise VisionError("vision_failed", self.src.index)
-        file = self.frames._file
-        offset = file.seek(0, SEEK_END)
-        if offset + jpeg.size + len(action) > _MAX_BYTES:
-            raise VisionError("output_limit", self.src.index)
-        file.write(jpeg.tobytes())
-        file.write(action)
+        with self.frames._lock:
+            file = self.frames._file
+            offset = file.seek(0, SEEK_END)
+            if offset + jpeg.size + len(action) > _MAX_BYTES:
+                raise VisionError("output_limit", self.src.index)
+            file.write(jpeg.tobytes())
+            file.write(action)
         self.pictures[at_us // US] = _Picture(
             at_us, self.rank, self.src.index, self.src.angle, offset, jpeg.size, len(action)
         )
@@ -205,6 +232,8 @@ class Capture:
             self.unstable.add(index)
         if self.pending and self.pending[0][0] // _CELL_US != index:
             self._write()
+        if self.alone and self.last is not None and index > self.last // _CELL_US:
+            self._give(index)
 
         # Veto a reset on *any* accepted angle, including activity between
         # JPEGs. A cut, missed cadence, fast pan, moving puck candidate or
@@ -236,12 +265,18 @@ class Capture:
         self.best = at, image.copy()
 
     def discard(self) -> None:
-        self.frames._file.truncate(self.start)
+        with self.frames._lock:
+            self.frames._file.truncate(self.start)
 
     def accept(self) -> None:
         self._flush()
         self._write()
         if self.last is not None and self.last % _CELL_US < _CELL_US - _MAX_STEP_US:
             self.protected.add(self.last // _CELL_US)
+        self._give(self.rest)
+
+    def _give(self, cell: int) -> None:
+        """What is written counts, and this source is done with every cell before `cell`."""
         self.frames._pictures.update(self.pictures)
         self.frames._protected.update(self.protected)
+        self.frames.settle(min(cell, self.rest))

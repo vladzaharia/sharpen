@@ -589,6 +589,7 @@ def process(
                     for raw in later
                 ],
                 arrivals(),
+                [raw["offset"] for raw in later],
             )
         pace = None
         if export_in is not None:

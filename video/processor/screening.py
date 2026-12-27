@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from itertools import batched
 from pathlib import Path
 from time import monotonic
@@ -26,6 +26,7 @@ from .report import coverage
 STRONG_SECONDS = 195
 MINIMUM_SECONDS = PAIR_SECONDS + STRONG_SECONDS
 _PARALLEL = 3
+_BATCH = 4
 
 
 def review_order(offered: list[Record]) -> list[Record]:
@@ -96,6 +97,10 @@ def _schedule(times: tuple[int, ...], report: Record) -> dict[int, tuple[int, ..
 
 
 class Screening:
+    """The ranking. Once `kept` says that the recording is, whole waves of what no camera
+    changes any more are ranked beside the search, and the rest after it: the same questions,
+    never more than one wave at once."""
+
     def __init__(
         self,
         root: Path,
@@ -104,27 +109,87 @@ class Screening:
         provider: int | None,
         ready: Callable[[], float | None],
         ask: Ask,
+        kept: Callable[[], bool] = lambda: False,
     ):
         self.ask = ask
         self.job = job
         self.usage = usage
         self.ready = ready
+        self.kept = kept
         self.until: float | None = None
         self.frames = Frames(root, job["endsAt"] - job["startsAt"], provider)
+        self.frames.looked = self._ahead
         self.receipt: Record | None = None
         self.started = False
         self.wide = 0
+        self.hints: dict[int, ScreenHint] = {}
+        # One for the wave beside the search, and one for each of its batches.
+        self._pool = ThreadPoolExecutor(max_workers=1 + _PARALLEL)
+        self._wave: Future[None] | None = None
+        self._asked: list[tuple[int, tuple[int, ...]]] = []  # Beside the search.
+        self._gate: ScreenGate | None = None
+        self._closed = False
+
+    def close(self) -> None:
+        """Nothing more is asked. What was asked is waited for and counted."""
+        self._closed = True
+        if self._gate is not None:
+            self._gate.stopped.set()
+        if self._wave is not None:
+            wait([self._wave])  # It still hands the pool its batches.
+        self._pool.shutdown()
+        self.frames.close()
+
+    def _late(self) -> bool:
+        return self.until is not None and monotonic() + MINIMUM_SECONDS > self.until
+
+    def _ahead(self) -> None:
+        """At a look of the search, which never waits for an answer here."""
+        if self._wave is not None:
+            if not self._wave.done():
+                return
+            self._answered(self._wave)
+        cells = self.frames.final[: _PARALLEL * _BATCH]
+        if (
+            len(cells) < _PARALLEL * _BATCH
+            or len(self._asked) + len(cells) > self.job["screenWindows"]
+            or not self.kept()
+        ):
+            return
+        self.until = self.ready()
+        if not self._late():
+            del self.frames.final[: len(cells)]
+            self._wave = self._pool.submit(self._beside, cells[0], cells[-1] + 1)
+
+    def _beside(self, begin: int, stop: int) -> None:
+        group = tuple(batched(self.frames.windows(begin, stop), _BATCH))
+        self._asked.extend((w.index, tuple(s.at_us for s in w.stills)) for b in group for w in b)
+        self._rank(self._pool, group)
+
+    def _answered(self, wave: Future[None]) -> None:
+        self._wave = None
+        wave.result()
+        self.frames.asked = sum(len(stamps) for _, stamps in self._asked)
+
+    def _rank(self, pool: ThreadPoolExecutor, group: tuple[tuple[Window, ...], ...]) -> None:
+        with times.span("wave"):
+            for chunk in self._run(pool, group):
+                self.hints.update(chunk)
 
     def rank(self, report: Record) -> dict[int, ScreenHint]:
         require(not self.started)
         self.started = True
+        if self._wave is not None:
+            self._answered(self._wave)
         self.until = self.ready()
         stamps = self.frames.times()
         schedule = _schedule(stamps, coverage(report, self.job))
         require(len(schedule) <= self.job["screenWindows"], "invalid_coverage")
-        hints: dict[int, ScreenHint] = {}
-        batches = batched(self.frames.windows(), 4)
-        with ThreadPoolExecutor(max_workers=_PARALLEL) as pool:
+        for index, taken in self._asked:
+            require(schedule.pop(index, None) == taken, "invalid_coverage")
+        rest = self._asked[-1][0] + 1 if self._asked else 0
+        batches = batched(self.frames.windows(rest), _BATCH)
+        with self._pool as pool:
             for group in batched(batches, _PARALLEL):
                 for batch in group:
                     for w in batch:
@@ -132,19 +197,17 @@ class Screening:
                             schedule.pop(w.index, None) == tuple(s.at_us for s in w.stills),
                             "invalid_coverage",
                         )
-                if self.until is not None and monotonic() + MINIMUM_SECONDS > self.until:
+                if self._late():
                     raise ReviewError("search_timeout")
-                with times.span("wave"):
-                    for chunk in self._run(pool, group):
-                        hints.update(chunk)
+                self._rank(pool, group)
         require(not schedule, "invalid_coverage")
         self.receipt = {
-            "windows": len(hints),
+            "windows": len(self.hints),
             "frames": len(stamps),
             "openaiMicros": self.usage.openai - self.usage.passes.micros,
             "wideMicros": self.wide,
         }
-        return hints
+        return self.hints
 
     def _run(
         self, pool: ThreadPoolExecutor, group: tuple[tuple[Window, ...], ...]
@@ -162,6 +225,9 @@ class Screening:
             "openaiMicros": action_limit + wide_limit,
         }
         gate = ScreenGate(None if self.until is None else self.until - STRONG_SECONDS, passes)
+        self._gate = gate
+        if self._closed:
+            gate.stopped.set()
 
         def send(batch: tuple[Window, ...]) -> tuple[dict[int, ScreenHint], int, int]:
             try:

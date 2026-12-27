@@ -22,8 +22,8 @@ _BESIDE = 0.65
 _MINUTES = 10  # The last film minutes tell the speed.
 # Ranking, as processor/screening.py does it: three calls of four windows of 8 s go at once.
 _WAVE_FILM = 3 * 4 * 8
-# One wave. None is ranked before the search ends, so there is none to measure. With 40,
-# waves of 45 s on average still leave every job its result, with 30 they do not.
+# One wave. Those answered beside the search are not measured for it. With 40, waves of 45 s
+# on average still leave every job its result, with 30 they do not.
 _WAVE = 40
 # Seconds a film minute that the recording beside it costs the search: on two processors,
 # on more.
@@ -41,7 +41,7 @@ def last(export_by: float, clips: int) -> float:
 
 def ranking(seconds: float) -> float:
     """The time to leave for ranking `seconds` of the game."""
-    return math.ceil(seconds / _WAVE_FILM) * _WAVE
+    return math.ceil(max(0, seconds) / _WAVE_FILM) * _WAVE
 
 
 class Pace:
@@ -67,6 +67,7 @@ class Pace:
         self.full = export_by - clips * CLIP_SECONDS  # Later than this, the search slows down.
         self.last = last(export_by, clips)
         self.ranked, self.done = ranked, 0.0  # `done`: film seconds searched.
+        self.asked = 0  # Seconds of the game whose ranking is already answered.
         self.seen = self.cut = False  # Some film was looked at; some was left out.
         self.beside = False  # The recording is being made: the looks are not judged.
         self._mark = clock(), 0.0
@@ -77,8 +78,8 @@ class Pace:
         return self.rate == RATES[-1]
 
     def _ranking(self, seconds: float) -> float:
-        """The time to leave for ranking what `seconds` of film hold."""
-        return ranking(min(self.ranked, seconds)) if self.ranked else 0
+        """The time to leave for what is still to be ranked of `seconds` of film."""
+        return ranking(min(self.ranked, seconds) - self.asked)
 
     def start(self, look: float | None, *, beside: int = 0) -> None:
         """Before the film. `look`: seconds a blank look took with every finder busy.

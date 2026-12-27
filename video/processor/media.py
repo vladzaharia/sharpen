@@ -100,9 +100,11 @@ class Usage:
 
     def debited(self, minutes: int, limit: int, uncertain: bool = False) -> None:
         # Never round a partial or unconfirmed debit down and release its hold.
-        self.committed = type(minutes) is int and minutes > 0
+        paid = type(minutes) is int and minutes > 0
+        if paid:
+            self.committed = True
         # LiveBarn may round a half hour to 29 or 31 minutes.
-        files = (minutes + 15) // 30 if self.committed else 0
+        files = (minutes + 15) // 30 if paid else 0
         limit -= self.handed
         require(
             integer(minutes, limit * 31) and files <= limit and abs(minutes - files * 30) <= files,
@@ -115,7 +117,8 @@ class Usage:
         # A failed later stage cannot erase any earlier provider receipts.
         require(integer(amount, job["openaiMicros"] - self.openai), "usage_exceeded")
         self.openai += amount
-        self.committed |= bool(amount)
+        if amount:  # Set, never read: film can be bought at the same moment.
+            self.committed = True
         self.asking = uncertain
 
 
