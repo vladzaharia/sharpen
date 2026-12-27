@@ -257,8 +257,13 @@ function stuckUnder(viewport: HTMLElement, left: number, width: number) {
           node = node.parentElement
         )
           if (/sticky|fixed/.test(getComputedStyle(node).position)) {
-            // A column or a whole screen that stays put is no foot.
-            if (node.clientHeight < innerHeight * 0.4) found.add(node);
+            // A column or a whole screen that stays put is no foot, nor is the
+            // strip that a page keeps for the receipts.
+            if (
+              node.clientHeight < innerHeight * 0.4 &&
+              !node.querySelector(":scope > [data-receipts]")
+            )
+              found.add(node);
             break;
           }
       }

@@ -97,6 +97,8 @@ const notes = (pair: Waiting) =>
 
 /** Past this a name can reach over the time that stands under it on a phone. */
 const LONG_NAME = 12;
+/** Past this it takes two lines of smaller letters there. */
+const LONGER_NAME = 18;
 
 export function pairLook(event: EventRoster, pair: Waiting) {
   const sign = (
@@ -138,7 +140,13 @@ export function pairLook(event: EventRoster, pair: Waiting) {
       fact: (
         <span
           data-tour="grind-skater"
-          data-long={pair.name.length > LONG_NAME ? "" : undefined}
+          data-long={
+            pair.name.length > LONGER_NAME
+              ? "two"
+              : pair.name.length > LONG_NAME
+                ? "one"
+                : undefined
+          }
         >
           {face ? <Clock time={face.time} suffix={face.suffix} /> : WALK_IN}
         </span>
@@ -507,6 +515,19 @@ export function PairBody({
   const phone = !useMedia(media.side);
   // A phone on its side has no room for a fifth tool.
   const low = useMedia("(max-height: 30em)") && !phone;
+  const stop = trouble ? <Fault {...trouble} /> : bench.fault;
+  const needs = isChange && passes <= least;
+  const spent = short && ring && (
+    <ShortRing hollow={hollow} left={ring.remaining} needed={needed} />
+  );
+  const after = (
+    <p className="grind-bench__left" data-tour="grind-usage">
+      {left === undefined ? "\u00a0" : `${cycles(left)} left after`}
+    </p>
+  );
+  const { tell } = bench;
+  const told = short ? hollow : undefined;
+  useEffect(() => tell(told), [tell, told]);
   return (
     <div className="grind-bench__pair" data-tour-pane="" ref={body}>
       <div
@@ -548,8 +569,7 @@ export function PairBody({
         )}
       </div>
       <Blade hollow={hollow} struck={saved === "success"}>
-        {!trouble && bench.fault}
-        {trouble && <Fault {...trouble} />}
+        {!phone && stop}
         {notes(pair).map((note) => (
           <Jot key={note}>{note}</Jot>
         ))}
@@ -598,21 +618,28 @@ export function PairBody({
                 <Plus aria-hidden />
               </IconButton>
             </div>
-            {short && ring ? (
-              <ShortRing
-                hollow={hollow}
-                left={ring.remaining}
-                needed={needed}
-              />
+            {phone ? (
+              // One place for whatever must be said before the button is
+              // pressed, so that the button never moves.
+              <div className="grind-bench__slot">
+                {stop || spent || (
+                  <>
+                    {after}
+                    {needs && (
+                      <p className="grind-bench__left">{HOLLOW_CHANGE_NEEDS}</p>
+                    )}
+                  </>
+                )}
+              </div>
             ) : (
-              <p className="grind-bench__left" data-tour="grind-usage">
-                {left === undefined ? "\u00a0" : `${cycles(left)} left after`}
-              </p>
-            )}
-            {isChange && (
-              <p className="grind-bench__left">
-                {passes <= least ? HOLLOW_CHANGE_NEEDS : "\u00a0"}
-              </p>
+              <>
+                {spent || after}
+                {isChange && (
+                  <p className="grind-bench__left">
+                    {needs ? HOLLOW_CHANGE_NEEDS : "\u00a0"}
+                  </p>
+                )}
+              </>
             )}
             {unconfirmed ? (
               <Button
@@ -751,7 +778,7 @@ export function PairBody({
             )}
           </Glove>
         </div>
-        <Evening event={event} told={short ? hollow : undefined} />
+        {!phone && <Evening event={event} told={told} />}
       </Blade>
       {layer === "more" && (
         <Task title={pair.name} onClose={() => setLayer(undefined)}>
