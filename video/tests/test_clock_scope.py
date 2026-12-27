@@ -328,7 +328,7 @@ class ClockScopeTests(unittest.TestCase):
                 self.review.assert_not_called()
                 self.assertFalse((self.run_root / "out").exists())
 
-    def test_mux_overrun_fails_before_review_and_preserves_the_early_master(self) -> None:
+    def test_mux_overrun_fails_the_review_and_preserves_the_early_master(self) -> None:
         run = media._run
 
         def overrun(command: list[str], index: int, code: str, timeout: int) -> bytes:
@@ -342,8 +342,9 @@ class ClockScopeTests(unittest.TestCase):
         with patch("vision.media._run", side_effect=overrun):
             result = self.run_job(job, self.film)
         self.assertEqual(result.get("error"), "render_failed", result)
-        self.assertEqual((result["openaiMicros"], result["uncertain"]), (0, False))
-        self.packet.assert_not_called()
+        # A movie is made only for a clip that will be shown, so its reading is paid by then.
+        self.assertEqual((result["openaiMicros"], result["uncertain"]), (5700, False))
+        self.packet.assert_called_once()
         self.assertEqual(result["replay"]["parts"], [{"start": 0.05, "seconds": 1.95}])
         out = self.run_root / "out"
         self.assertEqual(list(out.iterdir()), [out / "replay"])
