@@ -16,8 +16,8 @@ import { nameKey } from "../src/stick-puck/groups";
 import { withdrawalWake, withdrawInterest } from "../src/stick-puck/interest";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { PACKS, SEATTLE } from "../src/stick-puck/packs/index";
-import { arenaWeekOf } from "../src/stick-puck/posts";
-import { arenaMessage } from "../src/stick-puck/render";
+import { arenaWeekOf, iceWeeks } from "../src/stick-puck/posts";
+import { iceMessage } from "../src/stick-puck/render";
 import { STICK_PUCK_MIGRATIONS } from "../src/stick-puck/schema";
 import { iceStore } from "../src/stick-puck/section";
 import {
@@ -634,7 +634,7 @@ describe("interest", () => {
         rinkId,
         Date.now(),
       );
-      return JSON.stringify(week && arenaMessage(week));
+      return JSON.stringify(week && iceMessage([week]));
     };
 
     it("tells the feed what the server follows, and shows a rink the feed has not loaded as not available", async () => {
@@ -657,17 +657,17 @@ describe("interest", () => {
         expect(asked[0]).toMatchObject({ serverId: "ws-1", rinks: ids(1) });
         await drainScale(START + 2 * HOUR);
         await stickPuckTick(core);
-        expect(message(core, "r01")).not.toContain("can't be read right now");
+        expect(message(core, "r01")).not.toContain("Couldn't be read");
       });
       await configure(ids(1, 4));
       await runInDurableObject(workshop(), async (_i, state) => {
         const core = { storage: state.storage, rinks: port } as Core;
         await stickPuckTick(core);
-        expect(message(core, "r04")).toContain("can't be read right now");
+        expect(message(core, "r04")).toContain("Couldn't be read");
         expect(message(core, "r04")).not.toContain("No Stick and Puck");
         await drainScale(Date.now() + 5 * MINUTE);
         await stickPuckTick(core);
-        expect(message(core, "r04")).not.toContain("can't be read right now");
+        expect(message(core, "r04")).not.toContain("Couldn't be read");
       });
     });
 
@@ -741,8 +741,19 @@ describe("interest", () => {
           )
           .toArray(),
       );
-    const rowsOf = async (rink: string) =>
-      (await arenaPosts()).filter((p) => p.id.endsWith(`:${rink}`));
+    /** The week's post, once the rink is in it. */
+    const rowsOf = async (rink: string) => {
+      const shown = await runInDurableObject(workshop(), (_i, state) =>
+        iceWeeks(
+          { storage: state.storage } as Core,
+          "scale" as never,
+          MONDAY,
+          "stick-puck",
+          Date.now(),
+        ).some((week) => week.rink.id === rink),
+      );
+      return shown ? arenaPosts() : [];
+    };
     const tick = (serverId = "ws-1") =>
       runInDurableObject(workshop(), (_i, state) =>
         stickPuckTick({ storage: state.storage, rinks: port(serverId) }),
@@ -777,6 +788,9 @@ describe("interest", () => {
           vi.setSystemTime(START + 2 * HOUR);
           await drainScale(START + 2 * HOUR);
           await tick();
+          await drainScale(Date.now() + 5 * MINUTE);
+          await tick();
+          expect(await messageOf("r01")).not.toContain("Couldn't be read");
           const existing = await rowsOf("r01");
           expect(existing).toHaveLength(1);
           // The pack grows between pulls. No one edits the server settings.
@@ -791,9 +805,7 @@ describe("interest", () => {
           await drainScale(Date.now() + 5 * MINUTE);
           await tick();
           expect(await rowsOf("r04")).toHaveLength(1);
-          expect(await messageOf("r04")).not.toContain(
-            "can't be read right now",
-          );
+          expect(await messageOf("r04")).not.toContain("Couldn't be read");
           expect(await rowsOf("r01")).toEqual(existing);
         } finally {
           Object.assign(PACKS, { scale: SCALE });
@@ -807,6 +819,9 @@ describe("interest", () => {
         vi.setSystemTime(START + 2 * HOUR);
         await drainScale(START + 2 * HOUR);
         await tick();
+        await drainScale(Date.now() + 5 * MINUTE);
+        await tick();
+        expect(await messageOf("r01")).not.toContain("Couldn't be read");
         const first = await rowsOf("r01");
         expect(first).toHaveLength(1);
         // The save syncs arena posts against the week it holds, where r04 has no status.
@@ -820,7 +835,7 @@ describe("interest", () => {
         const rows = await rowsOf("r04");
         expect(rows).toHaveLength(1);
         expect(rows[0]?.revision).toBe(first[0]?.revision);
-        expect(await messageOf("r04")).not.toContain("can't be read right now");
+        expect(await messageOf("r04")).not.toContain("Couldn't be read");
         await tick();
         expect(await rowsOf("r04")).toEqual(rows);
       });
@@ -841,7 +856,7 @@ describe("interest", () => {
         await tick();
         const rows = await rowsOf("r04");
         expect(rows).toHaveLength(1);
-        expect(await messageOf("r04")).toContain("can't be read right now");
+        expect(await messageOf("r04")).toContain("Couldn't be read");
         await tick();
         expect(await rowsOf("r04")).toEqual(rows);
       });
@@ -868,7 +883,7 @@ describe("interest", () => {
         await drainScale(Date.now() + 5 * MINUTE);
         await tick();
         expect(await rowsOf("r04")).toHaveLength(1);
-        expect(await messageOf("r04")).not.toContain("can't be read right now");
+        expect(await messageOf("r04")).not.toContain("Couldn't be read");
       });
 
       it("changes nothing for a server whose follows did not change", async () => {

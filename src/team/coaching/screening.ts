@@ -9,7 +9,13 @@ import {
   verificationPacket,
 } from "./budget-pricing";
 import { expectVideo } from "./evidence";
-import type { AnalysisResult, Coverage, VideoDispatch } from "./video-api";
+import type { FilmProfile } from "./film-limits";
+import type {
+  AnalysisResult,
+  Coverage,
+  PassedOver,
+  VideoDispatch,
+} from "./video-api";
 
 const us = 1_000_000;
 const count = (value: unknown, min: number, max: number): value is number =>
@@ -176,6 +182,41 @@ function reviewedTime(
   );
 }
 
+/** What questions without an answer cost, bounded by how many there were. A late
+ * answer can have cost less than the film program held for it. */
+function lostMicros(
+  p: PassedOver,
+  reviewed: number,
+  crossChecks: number,
+  batches: number,
+  profile?: FilmProfile,
+) {
+  const { lost } = p;
+  expectVideo(
+    lost &&
+      typeof lost === "object" &&
+      count(p.action, 0, batches) &&
+      count(p.wide, 0, batches) &&
+      // Each is asked at most twice.
+      count(lost.action, 0, batches + p.action) &&
+      count(lost.wide, 0, batches + p.wide) &&
+      count(lost.read, 0, reviewed + 2 * p.plays) &&
+      count(lost.check, 0, crossChecks + 2 * p.plays),
+  );
+  const rates = screenRates(profile);
+  expectVideo(
+    count(
+      p.micros,
+      0,
+      lost.action * rates.action +
+        lost.wide * rates.wide +
+        lost.read * openaiPacket +
+        lost.check * verificationPacket,
+    ) && count(p.heldMicros, 0, p.micros),
+  );
+  return p.micros;
+}
+
 // Recheck both at delivery (before authorizing any clip/sidecar) and in the
 // Workshop transaction. Neither screening nor a lone detailed review
 // authorizes publication of a clip.
@@ -187,13 +228,33 @@ export function checkedScreening(
   request: VideoDispatch["request"] | undefined,
 ): Coverage["screening"] {
   const { screening: s, reviewed, crossChecks = reviewed, coverage } = result;
+  const { passedOver } = result;
   const limit = quote.screenWindows;
   const current = quote.protocol === filmProtocol;
+  if (passedOver !== undefined)
+    expectVideo(
+      current &&
+        passedOver &&
+        typeof passedOver === "object" &&
+        count(reviewed, 0, quote.clips) &&
+        count(passedOver.plays, 0, quote.clips - reviewed) &&
+        (!passedOver.plays ||
+          count(result.offered, reviewed + passedOver.plays, quote.clips)),
+    );
   if (current) {
     // Both models draw from a single balance. Validate the split before
     // using the clips or markers, including a zero-check abstention.
     const check = result.verificationMicros;
     const screen = s === undefined ? 0 : s?.openaiMicros;
+    const lost = passedOver
+      ? lostMicros(
+          passedOver,
+          reviewed,
+          crossChecks,
+          s ? Math.ceil(s.windows / 4) : 0,
+          quote.profile,
+        )
+      : 0;
     expectVideo(
       (limit !== undefined || quote.upgrade) &&
         quote.anthropicMicros === 0 &&
@@ -205,10 +266,11 @@ export function checkedScreening(
         Array.isArray(result.clips) &&
         result.clips.length <= crossChecks &&
         count(check, crossChecks, verificationPacket * crossChecks) &&
+        // A film program from before read with the dearer one.
         count(
-          total.openaiMicros - screen - check,
+          total.openaiMicros - screen - check - lost,
           reviewed,
-          openaiPacket * reviewed,
+          verificationPacket * reviewed,
         ),
     );
   } else {
@@ -272,9 +334,11 @@ export function checkedScreening(
   const batches = Math.ceil(s.windows / 4);
   if (current) {
     const rates = screenRates(quote.profile);
+    const wide = batches - (passedOver?.wide ?? 0);
+    const action = batches - (passedOver?.action ?? 0);
     expectVideo(
-      count(s.wideMicros, batches, batches * rates.wide) &&
-        count(s.openaiMicros - s.wideMicros, batches, batches * rates.action),
+      count(s.wideMicros, wide, wide * rates.wide) &&
+        count(s.openaiMicros - s.wideMicros, action, action * rates.action),
     );
   } else {
     for (const key of ["openaiMicros", "anthropicMicros"] as const) {

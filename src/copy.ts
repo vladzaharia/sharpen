@@ -783,6 +783,8 @@ export const REQUEST_OUT_OF_DATE = "This request is out of date.";
 export const IM_GOING = "I’m going";
 export const WENT = "Went";
 export const I_WENT = "I went";
+/** A time the club skates while the arena still has a goalie's place. */
+export const GOALIE_NEEDED = "Goalie needed";
 /** Opens the ice of today and before, to say who was there. */
 export const TIMES_I_WENT_TO = "Times I went to";
 /** The way back from there. */

@@ -550,10 +550,9 @@ async function today(h, size) {
   }
 
   // A player on the roll call board opens roll call at that player.
-  // Until the puck drops it stands first; then the score does.
   {
     const t = await open(size, (s) => {
-      s.games = [game("g1", { nudgeable: [], startsAt: now + 600 })];
+      s.games = [game("g1", { nudgeable: [], startsAt: now - 60 })];
     });
     await t.page.goto(url());
     // From the puck drop the score is first, and roll call is the job under it.

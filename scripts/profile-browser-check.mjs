@@ -2037,7 +2037,7 @@ try {
           .getByRole("button", { name: `Actions for ${team.name}` })
           .click();
         const gameDay = await page
-          .getByRole("menuitem", { name: "Rally", exact: true })
+          .getByRole("menuitem", { name: "Open in Rally", exact: true })
           .evaluate((link) => link.href);
         const teamGameDay = publicUrl(
           `/apps/gameday?guild=${guildId}&team=${team.id}`,
@@ -2744,7 +2744,7 @@ try {
         .getByRole("button", { name: "Jane Doe", exact: true })
         .waitFor();
       await playerSearch.fill("No matching player");
-      await page.getByRole("button", { name: "Clear filters" }).click();
+      await page.getByRole("button", { name: "Clear search" }).click();
       await playerRows.nth(playersFixture.players.length - 1).waitFor();
       assert.equal(await playerRows.count(), playersFixture.players.length);
       await page.getByRole("button", { name: "Review", exact: true }).click();

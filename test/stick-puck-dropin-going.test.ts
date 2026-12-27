@@ -17,6 +17,7 @@ import { setModule } from "../src/core/module-registry";
 import type { Interaction } from "../src/protocol";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs/index";
+import { weekPostId } from "../src/stick-puck/posts";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick } from "../src/stick-puck/tick";
 import { zonedEpoch } from "../src/stick-puck/time";
@@ -247,7 +248,7 @@ describe("I'm going for drop-ins", () => {
 
   it("a drop-in pick edits only the drop-in message of that arena", async () => {
     const key = sessionKey(first(dropIns()));
-    const target = await urlOf(`di:${WEEK}:kraken`);
+    const target = await urlOf(weekPostId("drop-in", WEEK));
     const reply = await handled(press(PICK, MAYA, [key]));
     expect(reply.type).toBe(7);
     expect(words(reply)).toContain("You're going");
@@ -256,12 +257,9 @@ describe("I'm going for drop-ins", () => {
     await pass();
     expect(patches()).toHaveLength(1);
     expect(patches()[0]?.url).toContain(target);
-    expect(JSON.stringify(patches()[0]?.body)).toContain("Skater skates");
+    expect(JSON.stringify(patches()[0]?.body)).toContain("Going: Skater");
     expect(calls.filter((c) => c.method !== "PATCH")).toEqual([]);
-    expect(await revs()).toEqual([
-      { kind: "drop-in", going_rev: 1 },
-      { kind: "stick-puck", going_rev: 0 },
-    ]);
+    expect(await revs()).toEqual([{ kind: "drop-in", going_rev: 1 }]);
   });
 
   it("a Stick and Puck pick and a drop-in pick at the same time and sheet stay separate", async () => {
@@ -274,16 +272,16 @@ describe("I'm going for drop-ins", () => {
     const spKey = sessionKey(stick);
     const diKey = sessionKey(drop);
     expect(spKey).not.toBe(diKey);
-    let spUrl = await urlOf(`sp:${WEEK}:kraken`);
-    let diUrl = await urlOf(`di:${WEEK}:kraken`);
+    let spUrl = await urlOf(weekPostId("stick-puck", WEEK));
+    let diUrl = await urlOf(weekPostId("drop-in", WEEK));
     await handled(press(SP_PICK, MAYA, [spKey]));
     await pass();
     expect(patches().map((c) => c.url)).toEqual([
       expect.stringContaining(spUrl),
     ]);
     calls.length = 0;
-    spUrl = await urlOf(`sp:${WEEK}:kraken`);
-    diUrl = await urlOf(`di:${WEEK}:kraken`);
+    spUrl = await urlOf(weekPostId("stick-puck", WEEK));
+    diUrl = await urlOf(weekPostId("drop-in", WEEK));
     await handled(press(PICK, MAYA, [diKey]));
     await pass();
     expect(patches().map((c) => c.url)).toEqual([
@@ -291,7 +289,7 @@ describe("I'm going for drop-ins", () => {
     ]);
     expect((await rows()).map((r) => r.session_key)).toEqual([spKey, diKey]);
     calls.length = 0;
-    diUrl = await urlOf(`di:${WEEK}:kraken`);
+    diUrl = await urlOf(weekPostId("drop-in", WEEK));
     const reply = await handled(press(PICK, MAYA, []));
     await pass();
     expect(words(reply)).toContain("You're not going");
@@ -356,10 +354,7 @@ describe("I'm going for drop-ins", () => {
     expect(words(again)).toEqual(words(was));
     expect(await rows()).toEqual([{ session_key: key, user_id: MAYA }]);
     await pass();
-    expect(await revs()).toEqual([
-      { kind: "drop-in", going_rev: 1 },
-      { kind: "stick-puck", going_rev: 0 },
-    ]);
+    expect(await revs()).toEqual([{ kind: "drop-in", going_rev: 1 }]);
     expect(calls).toEqual([]);
   });
 

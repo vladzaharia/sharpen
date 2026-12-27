@@ -1045,6 +1045,11 @@
       position: sticky;
       inset-block-end: 0;
       z-index: 1;
+      /* Only the paint takes a press: above the lean the strip before it shows. */
+      pointer-events: none;
+    }
+    .grind-bench__told > .grind-bench__evening {
+      pointer-events: auto;
     }
   }
   /* A short phone: every part keeps its place and takes less of it. */

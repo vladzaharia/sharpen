@@ -70,10 +70,10 @@
       display: block;
       font-size: var(--t-small);
     }
-    /* A finger's height without moving a line. The row itself opens the person. */
+    /* Taller to the finger without moving a line, and short of the name in the next row. */
     .office-person__name .office-person__word {
-      margin-block: -4px -21px;
-      padding-block: 4px 21px;
+      margin-block: -4px;
+      padding-block: 4px;
     }
   }
   .office-person__who {

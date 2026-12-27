@@ -137,7 +137,7 @@ function drawn(
 ): string {
   switch (spec.face) {
     case "week":
-      return week({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
+      return week(spec.data, spec.alt);
     case "rack":
       return rack(spec.data, spec.alt);
     case "pair":

@@ -129,7 +129,7 @@ class PacketTests(Offline):
             "clips": [],
             "reviewed": 1,
             "openaiMicros": 5700,
-            "verificationMicros": 1900,
+            "verificationMicros": 3800,
         }
         self.medium(cached=False)
 
@@ -154,7 +154,7 @@ class PacketTests(Offline):
             self.assertEqual(state["state"], "complete", state)
             self.assertEqual(state["downloads"], 0)
             self.assertEqual(state["reviewed"], 1)
-            self.assertEqual((state["openaiMicros"], state["verificationMicros"]), (5700, 1900))
+            self.assertEqual((state["openaiMicros"], state["verificationMicros"]), (5700, 3800))
             self.assertNotIn("screening", state)
             self.assertNotIn("crossChecks", state)
             self.assertEqual(state["clips"][0]["id"], "extra-1")
@@ -203,7 +203,7 @@ class PacketTests(Offline):
                 self.assertEqual(state["reviewed"], 40)
                 self.assertNotIn("crossChecks", state)
                 self.assertEqual(state["openaiMicros"], 40 * 5700)
-                self.assertEqual(state["verificationMicros"], 40 * 1900)
+                self.assertEqual(state["verificationMicros"], 40 * 3800)
                 self.assertEqual(
                     [c["id"] for c in state["clips"]], [f"extra-{i}" for i in range(1, 41)]
                 )

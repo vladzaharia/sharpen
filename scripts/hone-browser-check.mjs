@@ -2379,6 +2379,8 @@ async function whichWay(t) {
   const times = page.locator(".hone-rink__zones");
   /** Where the times stand, once every word of them can be seen. */
   const whole = async () => {
+    // A sheet on its way out lies over the words for a moment.
+    await page.waitForFunction(() => !document.querySelector(".layer-leaving"));
     await times.scrollIntoViewIfNeeded();
     const cut = await times.locator("span").evaluateAll((words) =>
       words

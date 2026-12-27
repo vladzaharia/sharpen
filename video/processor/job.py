@@ -17,6 +17,7 @@ import vision
 from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
+from reviewer.passes import Passes
 from reviewer.providers import Ask, unasked
 from vision import numbers, pace, times
 from vision.joins import End
@@ -96,7 +97,7 @@ def _record(
     if not own_replay(job) or "lens" not in replay:
         return
     # Never time that delivery, or keep seconds of later work, will need.
-    until = monotonic() + game_record.SECONDS
+    until = monotonic() + game_record.seconds(job)
     if deadline is not None:
         until = min(until, deadline - _DELIVERY - keep)
     if until <= monotonic():
@@ -208,7 +209,7 @@ def _candidates(
         end = _review_until(job, deadline, archive, job["maxClips"])
         # The record is made between the screening and the review.
         if end is not None and (late or archive.index) and pano:
-            end -= game_record.SECONDS
+            end -= game_record.seconds(job)
         return end
 
     hooks: Record = {"observe": observe, "ended": ended} if whole else {}
@@ -261,7 +262,7 @@ def _run(
         # recordings. A full own-game master is staged before model calls.
         needed = MINIMUM_SECONDS + _DELIVERY
         if scope.level == "own":
-            needed += game_record.SECONDS
+            needed += game_record.seconds(job)
         else:
             needed += 2 * min(180, job["endsAt"] - job["startsAt"])
         require(job["windowSeconds"] >= needed, "timeout")
@@ -279,17 +280,16 @@ def _run(
         # them is left as it is: the review says so itself if it cannot run.
         until = _review_until(job, deadline, archive, job["maxClips"])
         screened = "screenWindows" in job
-        held = until - game_record.SECONDS - STRONG_SECONDS - screened * MINIMUM_SECONDS
+        recorded = game_record.seconds(job)
+        held = until - recorded - STRONG_SECONDS - screened * MINIMUM_SECONDS
         # A window with little room: the record gives way, then the search, never
         # the review's pair, nor the ranking's room before it.
-        latest = until - (
-            MINIMUM_SECONDS + game_record.SECONDS if screened else STRONG_SECONDS
-        )
-        end = max(held, min(latest, monotonic() + game_record.SECONDS))
+        latest = until - (MINIMUM_SECONDS + recorded if screened else STRONG_SECONDS)
+        end = max(held, min(latest, monotonic() + recorded))
         if end > monotonic():
             export_by = end
         # The last wave needs its room ahead of it. Once it is ranked, clips can use it.
-        overtime = max(0, until - game_record.SECONDS - _AFTER_RECORD - export_by)
+        overtime = max(0, until - recorded - _AFTER_RECORD - export_by)
     # The search of the film comes first, then its ranking: reading numbers gives way.
     ranked = pace.ranking(job["endsAt"] - job["startsAt"]) if "screenWindows" in job else 0
     numbers.finish_by(pace.last(export_by, job["maxClips"]) - ranked)
@@ -338,6 +338,8 @@ def _run(
     offered = candidates[:limit]
     options = {k: job[k] for k in REVIEW_FIELDS if k in job}
     options["keepAnswers"] = True
+    if usage.passes.on:
+        options["passes"] = usage.passes
     if receipt is not None:
         offered = review_order(offered)
         options["measureReview"] = True
@@ -420,6 +422,7 @@ def _run(
         **archive.record,
         **({"stills": pictured} if pictured else {}),
         **kept,
+        **usage.passes.receipt(),
         **usage.counters(),
     }
 
@@ -427,7 +430,7 @@ def _run(
 def execute(
     root: Path, job: Record, gate: RecordingGate | None = None, ask: Ask = unasked
 ) -> Record:
-    usage = Usage()
+    usage = Usage(passes=Passes(on="passOver" in job))
     archive = OwnArchive(root / "out" / "replay")
     weights.forget()
     numbers.forget()
@@ -468,6 +471,7 @@ def execute(
         "committed": usage.committed,
         **({"replay": archive.index} if archive.index else {}),
         **(archive.record if archive.index else {}),
-        "uncertain": usage.uncertain,
+        # A question that nobody confirmed keeps its hold, whatever ended the job.
+        "uncertain": usage.uncertain or usage.passes.held > 0,
         **usage.counters(),
     }

@@ -972,11 +972,16 @@ try {
             ],
           );
           await (await officeLink(page, "Settings")).click();
+          // A module that is off holds nothing here for a manager, who cannot switch it on.
           await page
-            .getByRole("region", { name: "Sharpening", exact: true })
-            .locator(".office-settings__locked")
-            .getByText("Off", { exact: true })
+            .getByRole("region", { name: "Server", exact: true })
             .waitFor();
+          assert.equal(
+            await page
+              .getByRole("region", { name: "Sharpening", exact: true })
+              .count(),
+            0,
+          );
           await (await officeLink(page, "This week")).click();
           await page
             .getByRole("heading", { name: "This week", exact: true })
@@ -1077,13 +1082,14 @@ try {
         await page
           .locator(".office-settings__group[data-module] h2")
           .allTextContents(),
-        ["Teams", "Sharpening", "Ice Times"],
+        // Ice Times has nothing here but its switch, which is not the manager's.
+        ["Teams", "Sharpening"],
       );
       // Only an administrator switches a module; a manager reads its state.
       assert.equal(await page.getByRole("switch").count(), 0);
       assert.deepEqual(
         await page.locator(".office-settings__locked").allTextContents(),
-        ["On", "On", "On"],
+        ["On", "On"],
         `${size}: manager reads each module's state`,
       );
       await shot("settings");
@@ -1470,12 +1476,16 @@ try {
           .getByRole("main")
           .getByRole("link", { name: "Settings", exact: true })
           .click();
-        // A manager reads each module's state and cannot change it.
+        // A module that is off holds nothing here for a manager, who cannot switch it on.
         await page
-          .getByRole("region", { name: "Sharpening", exact: true })
-          .locator(".office-settings__locked")
-          .getByText("Off", { exact: true })
+          .getByRole("region", { name: "Server", exact: true })
           .waitFor();
+        assert.equal(
+          await page
+            .getByRole("region", { name: "Sharpening", exact: true })
+            .count(),
+          0,
+        );
         assert.equal(
           await page.getByRole("main").getByRole("switch").count(),
           0,

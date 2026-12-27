@@ -9,6 +9,9 @@ import type { DoneWorkout, Drill, ExerciseSet } from "./faces/training";
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
 const ART_VERSION = 6;
 export const PICTURE_FILE = "ticket.png";
+/** The file of a message's first, second, … picture. */
+export const pictureFile = (at: number) =>
+  at ? `ticket-${at + 1}.png` : PICTURE_FILE;
 /** What the picture says to a reader who cannot see it, as long as Discord takes it. */
 export const described = (spec: { alt: string }) => spec.alt.slice(0, 1024);
 export const MOVING_FILE = "ticket.gif";
@@ -60,13 +63,16 @@ export type GamePicture = {
   theirs?: number;
   how?: "overtime" | "shootout";
 };
-type IcePicture = { us: PictureClub; kind: "stick-puck" | "drop-in" };
-export type WeekPicture = IcePicture & {
-  /** Seven days: open ice, the club goes, it goes without a goalie, every time full, over, or no ice. */
+export type DayPart = "morning" | "afternoon" | "evening";
+export type WeekPicture = {
+  kind: "stick-puck" | "drop-in";
+  /** Seven days: the next with ice, another with ice, over, or none to go to. */
   days: {
     day: string;
     date: string;
-    ice: "open" | "club" | "hole" | "full" | "over" | "none";
+    ice: "next" | "open" | "over" | "none";
+    /** When there is ice that day, each part once, in the day's order. */
+    parts: DayPart[];
   }[];
 };
 /** The faces of one game. */
@@ -144,49 +150,60 @@ export async function pictureKey(spec: PictureSpec): Promise<string> {
   return hex(new Uint8Array(digest));
 }
 
-/** The payload Discord gets: no specs, and no gallery that names a file which does not go with it. */
+type Parts = NonNullable<Message["components"]>;
+/** The payload Discord gets: no specs, and no gallery that names a file which does not go with it, in a card neither. */
 export function outgoing(
   message: Message,
-  drawn: boolean,
-  /** The name the picture's file goes under. */
-  name = PICTURE_FILE,
+  /** The names of the files that go; true is the first picture alone. */
+  files: boolean | readonly string[],
 ): Message {
   const { pictures, ...payload } = message;
-  if (pictures && drawn && name !== PICTURE_FILE)
-    return {
-      ...payload,
-      components: payload.components?.map((part) =>
-        part.type === 12
-          ? {
-              ...part,
-              items: part.items.map((item) =>
-                item.media.url === `attachment://${PICTURE_FILE}`
-                  ? { ...item, media: { url: `attachment://${name}` } }
-                  : item,
-              ),
-            }
-          : part,
-      ),
-    };
-  if (!pictures || drawn || !((payload.flags ?? 0) & COMPONENTS_V2))
-    return payload;
-  const file = `attachment://${PICTURE_FILE}`;
-  return {
-    ...payload,
-    components: payload.components?.flatMap((part) => {
-      if (
-        part.type === 12 &&
-        part.items.some(({ media }) => media.url === file)
-      )
-        return [];
+  if (!pictures || !((payload.flags ?? 0) & COMPONENTS_V2)) return payload;
+  const sent = files === true ? [PICTURE_FILE] : files || [];
+  const missing = new Set(
+    pictures
+      .map((_, at) => pictureFile(at))
+      .filter((name) => !sent.includes(name))
+      .map((name) => `attachment://${name}`),
+  );
+  const still = `attachment://${PICTURE_FILE}`;
+  // The moving picture stands where the first one would.
+  const moving = sent.includes(MOVING_FILE);
+  if (moving) missing.delete(still);
+  const shown = (parts: Parts): Parts =>
+    parts.flatMap((part): Parts => {
+      if (part.type === 17)
+        return [
+          {
+            ...part,
+            components: shown(part.components as Parts),
+          } as typeof part,
+        ];
+      if (part.type === 12) {
+        if (part.items.some(({ media }) => missing.has(media.url))) return [];
+        if (!moving) return [part];
+        return [
+          {
+            ...part,
+            items: part.items.map((item) =>
+              item.media.url === still
+                ? { ...item, media: { url: `attachment://${MOVING_FILE}` } }
+                : item,
+            ),
+          },
+        ];
+      }
       // Words beside a picture stay without it.
       if (
         part.type === 9 &&
         part.accessory.type === 11 &&
-        part.accessory.media.url === file
+        missing.has(part.accessory.media.url)
       )
         return part.components;
       return [part];
-    }),
+    });
+  return {
+    ...payload,
+    components: payload.components && shown(payload.components),
   };
 }

@@ -586,9 +586,16 @@ try {
   const walk = await signed.newPage();
   await walk.goto(`${origin}/signin?next=${encodeURIComponent(NEXT)}`);
   await walk.getByRole("textbox", { name: "Email" }).fill(walker);
+  // On a slow line, or filled in by a phone, the code can be there before the page's script is.
+  const script = Promise.withResolvers();
+  await walk.route("**/entry/sign-in.js", async (route) => {
+    await script.promise;
+    await route.continue();
+  });
   await walk.getByRole("button", { name: "Continue", exact: true }).click();
   const walkCode = /\b\d{8}\b/.exec(await delivered(walker, 1))[0];
   await walk.getByRole("textbox", { name: "Code" }).fill(walkCode);
+  script.resolve();
   await walk.waitForURL((url) => !url.pathname.startsWith("/signin"), {
     waitUntil: "commit",
   });

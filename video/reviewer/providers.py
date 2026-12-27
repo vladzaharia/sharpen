@@ -8,17 +8,23 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Lock
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-from .contract import Record, ReviewError
+from .contract import PassedOver, Record, ReviewError
 from .packet import INPUT_LIMIT, Packet, encode
+
+if TYPE_CHECKING:
+    from .passes import Passes
 
 # The app's models and the most each question can cost there, in millionths of
 # a dollar. Both programs' tests read test/fixtures/asks/example.json.
-READER = "gpt-6.2-sol"
-CHECKER = "gpt-6.1-terra"
-OPENAI_LIMIT = 46_000
-VERIFICATION_LIMIT = 23_000
+# Every clip goes to the reader, only one where it found something to the checker.
+READER = "gpt-6.1-terra"
+CHECKER = "gpt-6.2-sol"
+OPENAI_LIMIT = 23_000
+VERIFICATION_LIMIT = 46_000
+# An app from before asks the dearer of the two first, so either may cost this.
+ANSWER_LIMIT = max(OPENAI_LIMIT, VERIFICATION_LIMIT)
 # The plays read at once, and the bytes of all their questions. The app has no
 # more questions in hand: one more would wait there while its time runs.
 TOGETHER = 6
@@ -91,6 +97,8 @@ class Meters:
         ask: Callable[[Question, Step], Paid],
         remaining: Callable[[int], None],
         candidate: Callable[[Record], bool],
+        passes: Passes,
+        pause: Callable[[int], None],
     ) -> tuple[Record | None, Record | None]:
         most = OPENAI_LIMIT + VERIFICATION_LIMIT
         with self.lock:
@@ -101,28 +109,62 @@ class Meters:
             raise ReviewError("packet_limit")
         frames = [*packet.frames, *([packet.strip] if packet.strip else [])]
         pictures = [frame.jpeg for frame in frames]
+        checks: list[int] = []
 
-        def read(question: Question, seconds: int, limit: int) -> Record | None:
+        def read(name: Literal["read", "check"], text: str, seconds: int) -> Paid:
+            question = Question(name, packet.form, text, pictures)
             ask(question, "count")
             # A timeout before generation is a known partial charge.
             remaining(seconds)
             paid = ask(question, "answer")
             with self.lock:
-                self.held -= limit
                 self.openai += paid.micros
-                if question.name == "check":
+                if name == "check":
+                    checks.append(paid.micros)
                     self.verification += paid.micros
                     self.checks += 1
-            if paid.micros > limit:
+            if paid.micros > ANSWER_LIMIT:
                 raise ReviewError("usage_exceeded", uncertain=True)
-            return said(paid)
+            return paid
 
-        primary = read(Question("read", packet.form, packet.prompt, pictures), 162, OPENAI_LIMIT)
-        # Neither reader sees routing votes or the other reader's answer.
-        if primary is None or not candidate(primary):
+        share = most
+        asked = False
+        try:
+            text = packet.prompt + packet.checks
+            paid, primary = passes.put(
+                "read", OPENAI_LIMIT, lambda: read("read", text, 162), lambda: pause(195)
+            )
+            # What the check may still cost, the two never more than was held.
+            rest = min(VERIFICATION_LIMIT, most - paid.micros)
             with self.lock:
-                self.held -= VERIFICATION_LIMIT
-            return primary, None
-        remaining(98)
-        second = Question("check", packet.form, packet.prompt + packet.checks, pictures)
-        return primary, read(second, 65, VERIFICATION_LIMIT)
+                self.held -= most - rest
+            share = rest
+            # Neither reader sees routing votes or the other reader's answer.
+            if primary is None or not candidate(primary):
+                return primary, None
+            remaining(98)
+            asked = True
+            try:
+                _, second = passes.put(
+                    "check",
+                    VERIFICATION_LIMIT,
+                    lambda: read("check", packet.prompt, 65),
+                    lambda: pause(98),
+                )
+            except PassedOver:
+                passes.drop("read", paid)
+                self._useless(checks)
+                raise
+            self._useless(checks[:-1])
+            return primary, second
+        finally:
+            with self.lock:
+                self.held -= share
+            if not asked:
+                passes.give(VERIFICATION_LIMIT)
+
+    def _useless(self, checks: list[int]) -> None:
+        """Paid, but without a word in it: `Passes` has them instead."""
+        with self.lock:
+            self.verification -= sum(checks)
+            self.checks -= len(checks)

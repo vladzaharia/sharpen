@@ -13,10 +13,10 @@ export function gameNotice(page) {
     async shows(text) {
       await region.getByText(asSaid(text, true), { exact: true }).waitFor();
       await dismiss.waitFor();
-      // A closed sheet or menu goes away over the page: the line is under it.
-      await page
-        .locator("body:not(:has(.layer-leaving))")
-        .waitFor({ state: "attached" });
+      // A sheet on its way out still takes every touch for a moment.
+      await page.waitForFunction(
+        () => !document.querySelector(".layer-leaving"),
+      );
       // A Playwright click would auto-scroll a misplaced action. The line and
       // Dismiss are in sight, in the page's flow and over nothing.
       const visible = await region.evaluate((card) => {

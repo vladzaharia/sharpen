@@ -194,4 +194,24 @@
       block-size: 58px;
     }
   }
+  /* A turned phone: the map stays at the left and the list runs beside it. */
+  @media (orientation: landscape) and (max-height: 30em) and (min-width: 36em) {
+    .rinks-all {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      grid-template-rows: auto 1fr;
+      align-items: start;
+    }
+    .rinks-all > .rinks-guide__plan {
+      position: sticky;
+      inset-block-start: 0;
+      grid-area: 1 / 1 / span 2;
+      block-size: calc(100svh - var(--bar, var(--head)));
+      min-block-size: 0;
+      padding-block-start: 0;
+    }
+    .rinks-all > :is(.rinks-guide__blocks, .rinks-all__page) {
+      grid-column: 2;
+    }
+  }
 }

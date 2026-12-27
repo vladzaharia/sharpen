@@ -5,6 +5,7 @@ import {
 } from "cloudflare:test";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -12,14 +13,17 @@ import {
   it,
   vi,
 } from "vitest";
-import type { Core } from "../src/core/module";
+import type { Core, Post, PostKind } from "../src/core/module";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { PACKS } from "../src/stick-puck/packs/index";
-import { snapshotIndexBuilds } from "../src/stick-puck/posts";
+import { DI_KIND, SP_KIND, snapshotIndexBuilds } from "../src/stick-puck/posts";
+import { iceMessage } from "../src/stick-puck/render";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick } from "../src/stick-puck/tick";
-import { addDays, zonedEpoch } from "../src/stick-puck/time";
+import { addDays, localDate, zonedEpoch } from "../src/stick-puck/time";
 import {
+  type Rink,
+  type RinkStatus,
   SESSION_KINDS,
   type Session,
   type SessionKind,
@@ -33,6 +37,7 @@ import {
   verifyStored,
   workshop,
 } from "./helpers";
+import { messageViolations } from "./message-rules";
 import { expectLogs, outbound } from "./setup";
 import { fakeRinks } from "./stick-puck-fixtures";
 import { fakeDrawing } from "./support/drawing";
@@ -129,6 +134,7 @@ type Call = {
   channel: string;
   at: number;
   rink: string;
+  body: Record<string, unknown>;
   id: string;
   status: number;
   pass: number;
@@ -175,6 +181,7 @@ function installDiscord() {
         id: "",
         pass: discord.pass,
         rink: "",
+        body: {},
       });
       return Response.json(
         { retry_after: wait, global: false },
@@ -186,8 +193,10 @@ function installDiscord() {
         ? new Response(null, { status: 204 })
         : Response.json({ id: nextId() });
     const now = Date.now();
+    const body = sentJson(init?.body) as Record<string, unknown>;
     const call = (status: number, id = ""): Call => {
       const made = {
+        body,
         method,
         channel,
         at: now,
@@ -195,9 +204,7 @@ function installDiscord() {
         id,
         pass: discord.pass,
         rink:
-          /Scale rink (\d+)\b/.exec(
-            JSON.stringify(sentJson(init?.body)),
-          )?.[1] ??
+          /Scale rink (\d+)\b/.exec(JSON.stringify(body))?.[1] ??
           discord.rinkOf.get(path.split("/").pop() ?? "") ??
           "",
       };
@@ -359,15 +366,73 @@ const holdOf = (channel: string) =>
       state.storage.kv.get<number>(`channelHold:${channel}`) ?? 0,
   );
 
+/** The week of the rink and kind that a post of the burst is about, from the feed. */
+const weekOf = (post: Post) => {
+  const [rinkId, kind] = post.id.split(":") as [string, SessionKind];
+  const { sessions, rinks } = feed.snapshot;
+  const now = Date.now();
+  return {
+    pack: SCALE,
+    rink: SCALE.rinks.find((r) => r.id === rinkId) as Rink,
+    kind,
+    monday: WEEK,
+    today: localDate(Math.floor(now / 1000), SCALE.timeZone),
+    now,
+    sessions: sessions.filter((s) => s.rinkId === rinkId && s.kind === kind),
+    status: rinks.find((r) => r.id === rinkId && r.kind === kind) as RinkStatus,
+    going: new Map(),
+    goalies: new Map(),
+  };
+};
+let ownPictures = false;
+const burstKind: PostKind = {
+  ring: "ice.week",
+  render: (_core, post) => {
+    const message = iceMessage([weekOf(post)], { people: new Map() });
+    return ownPictures
+      ? {
+          ...message,
+          pictures: message.pictures?.map((spec) =>
+            spec.face === "week"
+              ? {
+                  ...spec,
+                  data: {
+                    ...spec.data,
+                    days: spec.data.days.map((day) => ({
+                      ...day,
+                      date: post.id,
+                    })),
+                  },
+                }
+              : spec,
+          ),
+        }
+      : message;
+  },
+  phase: () => "week",
+  edges: () => [],
+};
+/** Many posts at once in two channels, one for each rink and kind: ice times themselves need one a channel. */
+const burst = async ({ storage }: Core) => {
+  storage.transactionSync(() => {
+    for (const rink of followed)
+      for (const kind of SESSION_KINDS)
+        storage.sql.exec(
+          `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject)
+           VALUES (?, ?, ?, ?, ?, 0, 'stick-puck', ?) ON CONFLICT(id) DO NOTHING`,
+          `${rink}:${kind}`,
+          kind === "drop-in" ? DI_KIND : SP_KIND,
+          CHANNELS[kind],
+          Date.now() + 30 * 86_400_000,
+          Date.now(),
+          WEEK,
+        );
+  });
+};
+
 let restore = () => {};
 let removeKit = () => {};
-beforeAll(() => {
-  restore = swapModule({
-    ...stickPuckModule,
-    tick: (core: Core) => stickPuckTick({ ...core, rinks }),
-  });
-});
-afterAll(() => restore());
+afterEach(() => restore());
 
 describe("a server following many rinks", () => {
   useScale();
@@ -381,10 +446,24 @@ describe("a server following many rinks", () => {
   afterAll(() => removeKit());
   beforeEach(() => {
     fakeDrawing();
+    ownPictures = false;
     reset();
     vi.setSystemTime(Date.parse(PINNED));
     installDiscord();
+    restore = swapModule({
+      ...stickPuckModule,
+      posts: { [SP_KIND]: burstKind, [DI_KIND]: burstKind },
+      tick: burst,
+    });
   });
+  /** The module as it is, with one post for all rinks of a kind. */
+  const real = () => {
+    restore();
+    restore = swapModule({
+      ...stickPuckModule,
+      tick: (core: Core) => stickPuckTick({ ...core, rinks }),
+    });
+  };
   /** The server follows these rinks, with the first week of them in the feed. */
   const follow = async (rinkIds: string[]) => {
     followed = rinkIds;
@@ -465,6 +544,8 @@ describe("a server following many rinks", () => {
 
   it("draws at most eight pictures a pass", async () => {
     await follow(firstRinks(MANY));
+    // The same week looks the same at every rink and is drawn once: here each has its own.
+    ownPictures = true;
     feed.snapshot = snapshotOf("v1", undefined, FULL);
     discord.limit = false;
     await start();
@@ -665,10 +746,36 @@ describe("a server following many rinks", () => {
     );
   });
 
-  it("indexes each parse once, and a spots change edits only the messages it touches", async () => {
+  it("puts nine rinks in one message a kind, within Discord's limits, and posts it once through two alarms and a restart", async () => {
+    real();
+    await follow(firstRinks(9));
+    feed.snapshot = snapshotOf("v1", undefined, FULL);
+    await start();
+    await Promise.all([
+      runDurableObjectAlarm(workshop()),
+      runDurableObjectAlarm(workshop()),
+    ]);
+    await evictDurableObject(workshop());
+    installDiscord();
+    await settle();
+    expect(posted().map((c) => c.channel)).toEqual(Object.values(CHANNELS));
+    for (const { body } of posted()) {
+      expect(messageViolations(body as never)).toEqual([]);
+      const files = (body.attachments ?? []) as { filename: string }[];
+      expect(files).toHaveLength(9);
+      const said = JSON.stringify(body);
+      for (const { filename } of files)
+        expect(said).toContain(`attachment://${filename}`);
+      for (const rink of followedRinks()) expect(said).toContain(rink.name);
+    }
+  });
+
+  it("indexes each parse once, and a spots change edits only the message of its kind", async () => {
+    real();
     await follow([...firstRinks(4), "r07", "r31"]);
     await start();
     await settle();
+    expect(posted()).toHaveLength(2);
     const builds = snapshotIndexBuilds.count;
     expect(builds).toBeGreaterThan(0);
     const before = calls.length;
@@ -678,18 +785,12 @@ describe("a server following many rinks", () => {
     expect(calls.length).toBe(before);
     expect(snapshotIndexBuilds.count).toBe(builds);
 
-    feed.snapshot = snapshotOf("v2", {
-      "r07:stick-puck": 0,
-      "r31:drop-in": 0,
-    });
+    feed.snapshot = snapshotOf("v2", { "r31:drop-in": 0 });
     vi.setSystemTime(Date.now() + 2 * 60 * 60_000);
     await start();
     await settle();
-    expect(posted()).toHaveLength(total());
-    const changed = edited();
-    expect(changed.map((c) => `${c.channel}:${Number(c.rink)}`).sort()).toEqual(
-      [`${CHANNELS["stick-puck"]}:7`, `${CHANNELS["drop-in"]}:31`].sort(),
-    );
+    expect(posted()).toHaveLength(2);
+    expect(edited().map((c) => c.channel)).toEqual([CHANNELS["drop-in"]]);
     expect(rejected()).toHaveLength(0);
   });
 });
