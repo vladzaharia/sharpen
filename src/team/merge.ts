@@ -11,7 +11,7 @@ import { namesOf, numbersOf } from "../people/facts";
 import { repointProfile } from "../profiles";
 import { moveSeats } from "./captain/first-evening";
 import { dropSelfHandovers } from "./captain/handover-store";
-import { inFilm } from "./coaching/forget";
+import { inFilm, leftOut } from "./coaching/forget";
 import {
   checkReviewJerseys,
   filmReceipt,
@@ -1103,7 +1103,7 @@ function mergePeople(
   );
   if (discordId) repointProfile(sql, discordId, personId);
   onMerged(sql, from, personId, now);
-  readFixedAgain(sql, now);
+  if (leftOut(sql, personId)) readFixedAgain(sql, now);
   for (const row of recountMoved(sql, from, personId, now))
     dropped.push({ table: "discipline_events", row });
   for (const teamId of scrimmageTeams) refreshHone(sql, now, teamId);
@@ -1168,6 +1168,8 @@ export function unlinkAccount(
     const kind = KIND_OF[table];
     if (kind && count) lost[kind] = (lost[kind] ?? 0) + count;
   };
+  // Asked while the two are still one.
+  const hidden = leftOut(sql, to);
   sql.exec(
     "UPDATE people SET merged_into = NULL, merged_at = NULL WHERE id = ?",
     from,
@@ -1325,7 +1327,7 @@ export function unlinkAccount(
     sql.exec(replaceReleased("=?1"), to);
   }
   onUnmerged(sql, to, from, now);
-  readFixedAgain(sql, now);
+  if (hidden) readFixedAgain(sql, now);
   recountMoved(sql, from, to, now, set);
   for (const teamId of scrimmageTeams) refreshHone(sql, now, teamId);
   sql.exec(

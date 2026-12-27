@@ -1981,6 +1981,30 @@ describe("a wrong number, put right by hand", () => {
     });
   });
 
+  it("leaves a study alone when a join and its undoing leave nobody out", async () => {
+    await filmed();
+    await change(to(19));
+    await db((sql) => {
+      const account = "100000000000000078";
+      for (const id of ["old", "kept"])
+        sql.exec(
+          "INSERT INTO people(id,name,number) VALUES (?,?,'7')",
+          id,
+          `Player ${id}`,
+        );
+      sql.exec(
+        "INSERT INTO profiles(discord_id,person_id,roles) VALUES (?,'old','[]')",
+        account,
+      );
+      studied(sql);
+      const before = study(sql);
+      linkAccount(sql, account, "kept", DEFAULT_CHOICES, "test", now);
+      expect(study(sql)).toEqual(before);
+      unlinkAccount(sql, account, "test", now + 1);
+      expect(study(sql)).toEqual(before);
+    });
+  });
+
   it("forgets and reads where the table of changes was never made", async () => {
     await filmed();
     await db((sql) => {
