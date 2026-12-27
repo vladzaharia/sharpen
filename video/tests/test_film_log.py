@@ -40,6 +40,7 @@ LINES = (
     r"missing_run_token",
     r"media_tools_unavailable",
     r"film_fault",
+    r"replay_decoded",
     r"film_times \{.*\}",  # Its keys and values are checked below.
     r"bodies_done pieces=\d+ skipped=\d+ looks=\d+ files=\d+ off_chip=\d+ seconds=\d+",
     r"bodies_failed [a-z_]+ seconds=\d+",
@@ -56,6 +57,7 @@ WRITES = Counter(
         ("processor/job.py", 'print("record_failed", file=sys.stderr)'): 1,
         ("processor/job.py", 'print("record_no_puck", file=sys.stderr)'): 1,
         ("processor/media.py", 'print(f"livebarn_refused_{error.step}", file=sys.stderr)'): 1,
+        ("processor/replay.py", 'print("replay_decoded", file=sys.stderr)'): 1,
         ("processor/saving.py", 'print(f"livebarn_refused_{error.step}", file=sys.stderr)'): 1,
         ("livebarn/signin.py", 'print("sign_in_browser_without_sandbox", file=sys.stderr)'): 1,
         ("vision/__init__.py", 'print("clip_no_movie", file=sys.stderr)'): 1,
