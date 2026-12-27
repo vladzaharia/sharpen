@@ -846,7 +846,7 @@ async function nextPage(browser) {
   await main.getByText("Running late", { exact: true }).waitFor();
   await main.getByText("Ice Hogs").first().waitFor();
   await page
-    .getByText(/^No signal\. Saved at/)
+    .getByText(/^No signal Saved at/)
     .first()
     .waitFor();
   assert.equal(await main.getByRole("alert").count(), 0, "no failure shown");
