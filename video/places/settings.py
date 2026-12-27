@@ -6,7 +6,7 @@ from pathlib import Path
 HOST = "sharpen.here"
 # Where the film program listens: the courier opens it and hands it over.
 LOCAL = ("127.0.0.1", 8787)
-# The courier's own folder: the key, the packages, the kept weights and the job folders.
+# The courier's own folder: the key and the kept weights.
 HOME = Path.home() / ".hone-courier"
 KEY_FILE = HOME / "key"
 # What the film's user has to reach: the packages and the job folders. HOME stays closed to it.

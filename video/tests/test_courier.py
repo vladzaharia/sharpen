@@ -37,7 +37,8 @@ def fixture(name: str) -> dict:
 
 def reply_of(name: str) -> tuple[int, dict, bytes]:
     answer = fixture(name)["answer"]
-    body = json.dumps(answer["json"]).encode() if "json" in answer else b""
+    compact = (",", ":")  # As the app writes it: the examples' lengths are of this.
+    body = json.dumps(answer["json"], separators=compact).encode() if "json" in answer else b""
     return answer["status"], answer["headers"], body or answer.get("text", "").encode()
 
 
@@ -249,6 +250,7 @@ CALLS = [
     "calls-more",
     "calls-drop",
     "calls-paused",
+    "calls-asked",
     "calls-before-begin",
     "ended",
     "ended-foreign-pass",
@@ -259,6 +261,7 @@ CALLS = [
     "unavailable",
 ]
 BODIES = ["call-body", "call-body-gone", "call-body-none"]
+POSTED = ["call-body-run", "call-body-authorize", "call-body-answer"]
 ANSWERS = [
     "answer",
     "answer-again",
@@ -271,6 +274,13 @@ ANSWERS = [
     "answer-first-piece",
     "answer-last-piece",
     "answer-other-count",
+    "answer-other-status",
+    "answer-other-type",
+    "answer-other-headers",
+    "answer-other-program",
+    "answer-broke-off",
+    "answer-run",
+    "answer-ask-none",
     "ended-answer",
 ]
 ENDS = [
@@ -309,6 +319,7 @@ NEVER = [
     "refused-no-pass",
     "refused-origin",
     "refused-path",
+    "refused-unknown-host",
 ]
 # The app's requests to a card. The courier gets what is in their body.
 STARTS = ["start", "start-no-room", "start-other-package", "start-wrong-token"]
@@ -354,7 +365,7 @@ def own_form(request: dict) -> bool:
 
 class Examples(Case):
     def test_every_example_has_a_place(self) -> None:
-        listed = [*WORK, *BEGIN, *CALLS, *BODIES, *ANSWERS, *ENDS, *NEVER, *STARTS]
+        listed = [*WORK, *BEGIN, *CALLS, *BODIES, *POSTED, *ANSWERS, *ENDS, *NEVER, *STARTS]
         self.assertEqual(sorted(listed), NAMES)
         self.assertEqual(settings.HOST, VALUES["host"])
 
@@ -414,6 +425,12 @@ class Examples(Case):
                     self.assertEqual(found[1].headers["X-Hone-Part"], "finder")
                 if name == "calls-more":
                     self.assertEqual([call.id for call in found], [VALUES["other"]])
+                if name == "calls-asked":
+                    asked = fixture(name)["answer"]["json"]["calls"]
+                    self.assertEqual(
+                        [(c.id, c.method, c.path, c.type, c.length) for c in found],
+                        [tuple(about.values()) for about in asked],
+                    )
                 if name == "calls-drop":
                     self.assertNotIn(VALUES["gone"], job.have)
 
@@ -434,17 +451,27 @@ class Examples(Case):
                 else:
                     self.assertIsNone(path)
 
+    def test_posted_bodies(self) -> None:
+        asked = fixture("calls-asked")["answer"]["json"]["calls"]
+        for name in POSTED:
+            with self.subTest(name):
+                called = fixture(name)["request"]["path"].rsplit("/", 1)[1]
+                call = relay.call_of(next(about for about in asked if about["id"] == called))
+                self.app.queue = [reply_of(name)]
+                job = self.job()
+                path = job.body(call, self.courier.calls / "body")
+                self.assert_asked(name, self.app.seen[-1])
+                self.assertEqual(path.read_bytes(), reply_of(name)[2])
+                self.assertEqual(path.stat().st_size, call.length)
+
     def test_answers(self) -> None:
-        program = {"X-Hone-Program": VALUES["program"]}
         for name in ANSWERS:
             with self.subTest(name):
                 wanted = fixture(name)["request"]
                 called = wanted["path"].split("/calls/")[1].split("?")[0]
                 data = wanted.get("text", "").encode()
-                status = int(wanted["headers"]["X-Status"])
-                said = relay.Said(status, "application/json", len(data), program)
-                if status == 599:
-                    said = relay.Said()
+                about = dict(wanted["headers"])
+                del about["Authorization"], about["Content-Length"]
                 (self.courier.calls / "answer").write_bytes(data)
                 before = len(self.app.seen)
                 self.app.queue = [reply_of(name)]
@@ -453,9 +480,14 @@ class Examples(Case):
                     k, of = (
                         int(part.split("=")[1]) for part in wanted["path"].split("?")[1].split("&")
                     )
-                    about = {"X-Status": "200", "Content-Type": "application/json", **program}
                     job.piece(called, k, of, about, data, len(data))
                 else:
+                    status = int(about.pop("X-Status"))
+                    kind = about.pop("Content-Type", "")
+                    said = relay.Said(status, kind, len(data), about)
+                    if status == 599:
+                        self.assertEqual((kind, data, about), ("", b"", {}))
+                        said = relay.Said()
                     job.upload(called, said, self.courier.calls / "answer")
                 self.assert_asked(name, self.app.seen[before])
                 if fixture(name)["answer"]["status"] == 410:
@@ -572,6 +604,42 @@ class Jobs(Case):
         self.courier.ask()
         self.assertFalse([seen for seen in self.app.seen if "/calls/f" in seen[1] and not seen[3]])
 
+    def test_post_calls_to_the_program_and_back(self) -> None:
+        asked = fixture("calls-asked")["answer"]["json"]["calls"]
+        ids = {about["id"]: about for about in asked}
+        bodies = {fixture(n)["request"]["path"].rsplit("/", 1)[1]: reply_of(n) for n in POSTED}
+        self.calls = [asked]
+
+        def route(seen):
+            method, path = seen[:2]
+            if method == "GET" and path.rsplit("/", 1)[1] in bodies:
+                return bodies[path.rsplit("/", 1)[1]]
+            if "calls?have=" in path and not self.calls:
+                return reply_of("ended") if len(self.answered()) == 4 else (204, {}, b"")
+            return self.route(seen)
+
+        def program(seen):
+            own = {"X-Hone-Program": VALUES["program"]}
+            if seen[1] == "/run":
+                return 202, own, b""
+            if seen[1].startswith("/ask?"):
+                return 204, own, b""
+            return running(seen)
+
+        self.app.route = route
+        self.walls.answer = program
+        self.courier.ask()
+        got = {seen[1]: seen for seen in self.walls.programs[0].asked}
+        for called, reply in bodies.items():
+            method, _, headers, body = got[ids[called]["path"]]
+            self.assertEqual((method, body), ("POST", reply[2]))
+            self.assertEqual(headers["Content-Type"], ids[called]["type"])
+        self.assertEqual(got[ids[VALUES["fourth"]]["path"]][0], "GET")
+        sent = {seen[1]: seen for seen in self.answered()}
+        for name in ("answer-run", "answer-ask-none"):
+            self.assert_asked(name, sent[fixture(name)["request"]["path"]])
+        self.assert_clean()
+
     def test_a_program_that_dies(self) -> None:
         self.calls = []
         self.on_calls = lambda: self.walls.programs[-1].die()
@@ -593,6 +661,16 @@ class Jobs(Case):
         )
         self.assertEqual(self.walls.programs, [])
         self.assertEqual(self.ends(), ["walls"])
+
+    def test_a_fault_of_the_walls_still_sends_an_end(self) -> None:
+        def broken(on: bool) -> None:
+            raise OSError("pause")
+
+        self.walls.pause = broken
+        self.free.busy_with_others = True
+        self.courier.ask()
+        self.assertEqual(self.ends(), ["program"])
+        self.assert_clean()
 
     def test_told_to_stop(self) -> None:
         def stop() -> None:
@@ -1057,6 +1135,12 @@ class Unpacking(Case):
         (shared / "scratch-old" / "gone").mkdir(parents=True)
         self.new_courier()
         self.assertEqual(list(shared.glob("scratch-*")), [])
+
+    def test_a_package_that_recurses(self) -> None:
+        data = tarball({"a": b"1"})
+        self.app.route = lambda seen: (200, {}, data)
+        with mock.patch.object(package, "unpack", side_effect=RecursionError):
+            self.assertFalse(self.courier.packages.fetch(hashlib.sha256(data).hexdigest()))
 
     def test_tried_again_later(self) -> None:
         data = tarball({"a": b"1"})

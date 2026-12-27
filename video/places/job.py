@@ -215,7 +215,8 @@ class Job:
                             pool.submit(self.answer, call)
             except BaseException as error:
                 # The workers are waited for below, so they are told first.
-                self.stop("stopped" if isinstance(error, KeyboardInterrupt) else None)
+                why = "stopped" if isinstance(error, KeyboardInterrupt) else "program"
+                self.stop(None if isinstance(error, Gone) else why)
                 raise
 
     def pausing(self) -> bool:

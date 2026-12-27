@@ -10,12 +10,11 @@ import shutil
 import tarfile
 import tempfile
 import time
-import zlib
 from collections.abc import Callable
 from pathlib import Path
 
 from . import settings
-from .link import Full, Gone, Link, Refused
+from .link import Link, Refused
 
 HASH = re.compile(r"[0-9a-f]{64}")
 # What a package needs installed beside Python. The set-up writes its own copy into HOME.
@@ -165,7 +164,7 @@ class Packages:
                 if reply.status != 200 or digest(archive) != name:
                     return False
                 unpack(archive, unpacked)
-            except (Gone, Full, Refused, OSError, tarfile.TarError, EOFError, zlib.error):
+            except Exception:  # noqa: BLE001 - nested headers recurse: refused, whatever it is
                 return False
             unpacked.replace(self.folder / name)
         return True

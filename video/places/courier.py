@@ -1,6 +1,7 @@
 """Takes a film job from the app, runs the film program inside walls and repeats the app's calls.
 
-`python3 -m places.courier` asks for work with the lasting key. The log holds fixed words and numbers, never a key, a pass, an address or a name.
+`python3 -m places.courier` asks for work with the lasting key. The log holds fixed words and
+numbers, never a key, a pass, an address or a name.
 """
 
 from __future__ import annotations
