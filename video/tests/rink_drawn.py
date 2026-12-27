@@ -7,6 +7,7 @@ film, no real rink. The drawing shares only the lens with the program it examine
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from math import atan2, hypot, pi
 
 import cv2 as cv
@@ -127,11 +128,16 @@ def _pick(rng: np.random.Generator, *colors: tuple[int, int, int]) -> Floats:
     return (np.array(colors[rng.integers(len(colors))]) + rng.normal(0, 10, 3)).astype(np.float32)
 
 
-def draw(seed: int, trap: str | None = None, kind: str | None = None) -> Drawn:
+def draw(
+    seed: int, trap: str | None = None, kind: str | None = None, *, snow: bool = False
+) -> Drawn:
     """One sheet. trap: a picture that must give no map ("odd", "half", "bare", "worn").
 
     "harsh" is no trap: a third of the paint, three times the lens's fault.
+    snow: what real film showed. A twentieth to a sixth of the paint is left, the hall is
+    nearly as bright and as gray as the ice, and glass stands in front of its near part.
     """
+    hall = np.random.default_rng([seed, 1])  # Its own, so that the other drawings stay as they are.
     rng = np.random.default_rng(seed)
     drawn = ("standard", "standard", "between", "between", "metric")[rng.integers(5)]
     kind = kind or drawn
@@ -169,21 +175,27 @@ def draw(seed: int, trap: str | None = None, kind: str | None = None) -> Drawn:
             out, (int(u0), int(v0)), (int(u0 + rng.uniform(40, 500)), int(v0 + 90)),
             color.tolist(), -1,
         )  # fmt: skip
+    if snow:
+        out = 0.12 * out + hall.uniform(130, 165)
     ice = (reach > near) & (reach < far) & (drop > 0)
     cream = np.array([235, 232, 228], np.float32) + rng.normal(0, 6, 3).astype(np.float32)
     top, bottom = np.nonzero(ice.any(1))[0][[0, -1]]
     rows = slice(int(top), int(bottom) + 1)
-    out[rows] = _ice(rng, out[rows], ice[rows], x[rows], y[rows], sheet, cream, trap)
+    out[rows] = _ice(rng, out[rows], ice[rows], x[rows], y[rows], sheet, cream, trap,
+                     float(hall.uniform(0.05, 0.16)) if snow else 1.0)  # fmt: skip
     _boards(rng, out, camera, drop, reach, near, far, x, y, ray, flat, cream, sheet)
     for goal in (-1, 1) if trap != "bare" else ():
         _net(out, camera, goal * sheet.goal, -goal)
-    _ghosts(rng, out, camera, sheet)
+    if snow:
+        _glass(hall, out, camera, sheet)
+    else:
+        _ghosts(rng, out, camera, sheet)
     return Drawn(_light(rng, out), camera, sheet, trap or kind, bend)
 
 
 def _ice(
     rng: np.random.Generator, under: Floats, ice: NDArray[np.bool_], x: Floats, y: Floats,
-    sheet: Layout, cream: Floats, trap: str | None,
+    sheet: Layout, cream: Floats, trap: str | None, left: float,
 ) -> Floats:  # fmt: skip
     out = np.where(ice[..., None], cream, under)
     # How many feet one pixel covers, so that a thin line fades as it does on film.
@@ -199,7 +211,7 @@ def _ice(
     pale = _pick(rng, (235, 205, 150), (240, 215, 175))
 
     def put(color: Floats, share: Floats, full: bool = False) -> None:
-        share = np.where(ice, share if full else share * strong, 0)[..., None]
+        share = np.where(ice, (share if full else share * strong) * left, 0)[..., None]
         np.copyto(out, out * (1 - share) + color * share)
 
     def band(s: Floats, half: float, f: Floats) -> Floats:
@@ -311,6 +323,23 @@ def _net(out: Floats, camera: Camera, goal: float, inward: int) -> None:
     np.copyto(out, 0.5 * out + 0.5 * shade)
     frame = np.array([at(goal, -3, 0), at(goal, -3, 4), at(goal, 3, 4), at(goal, 3, 0)])
     cv.polylines(out, [frame], False, (40, 40, 200), 3, cv.LINE_AA)
+
+
+def _glass(rng: np.random.Generator, out: Floats, camera: Camera, sheet: Layout) -> None:
+    """Panes in front of the near ice: a dark edge along their top, and posts."""
+    y = -sheet.width / 2
+    ends = np.linspace(-0.4, 0.4, int(rng.integers(7, 14))) * sheet.length
+    turn, tops = camera._turn(), min(8.0, camera.height - 4)
+
+    def at(x: float, z: float) -> tuple[int, int]:
+        a, b, c = turn.T @ np.array([x - camera.x, camera.height - z, y - camera.y])
+        u = atan2(a, c) / camera.pixel + camera.column
+        return round(u), round(atan2(b, hypot(a, c)) / camera.pixel + camera.row)
+
+    for a, b in pairwise(ends):
+        line = np.array([at(x, tops) for x in np.linspace(a, b, 9)])
+        cv.polylines(out, [line], False, (40, 45, 40), 3, cv.LINE_AA)
+        cv.line(out, at(b, tops), at(b, 0), (90, 95, 90), int(rng.integers(3, 16)), cv.LINE_AA)
 
 
 def _ghosts(rng: np.random.Generator, out: Floats, camera: Camera, sheet: Layout) -> None:

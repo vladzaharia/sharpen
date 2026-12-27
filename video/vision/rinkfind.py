@@ -30,24 +30,33 @@ _RED, _BLUE, _THIN, _ICE, _OUT = 0, 1, 2, 3, 4
 # ---- Paint ---------------------------------------------------------------------
 
 
-def paint(picture: Image) -> tuple[Image, Image, Image]:
+_FAINT_COLOR, _FAINT_THIN = 5.5, 2.5  # How much more a snowed-over sheet's paint is raised.
+
+
+def paint(picture: Image, faint: bool = False) -> tuple[Image, Image, Image]:
     """How red and how blue each pixel is against the ice around it, and how much of a
-    thin dark line: film keeps no color of a line less than a pixel wide. 0 to 255."""
+    thin dark line: film keeps no color of a line less than a pixel wide. 0 to 255.
+
+    faint: under snow the paint keeps a twentieth of its color. It is raised after
+    the grain is taken out."""
     high, wide = picture.shape[:2]
+    more, line = (_FAINT_COLOR, _FAINT_THIN) if faint else (1.0, 1.0)
+    green = cv.GaussianBlur(picture[..., 1], (0, 0), 1)
     small = cv.resize(picture, (_SMALL, round(high * _SMALL / wide)), interpolation=cv.INTER_AREA)
     around = cv.resize(cv.medianBlur(small, 41), (wide, high), interpolation=cv.INTER_LINEAR)
     red, blue = np.empty((high, wide), np.uint8), np.empty((high, wide), np.uint8)
+    if faint:
+        picture = cv.GaussianBlur(picture, (0, 0), 2)
     # In bands, so that the wide numbers are never held for the whole picture.
     for top in range(0, high, 128):
         rows = slice(top, top + 128)
         ice = around[rows].astype(np.float32) + 12
         b, g, r = np.moveaxis((picture[rows] + np.float32(12)) / ice, 2, 0)
-        red[rows] = np.clip((np.minimum(r - g, r - b)) * 400, 0, 255)
-        blue[rows] = np.clip((b - r) * 400, 0, 255)
-    green = cv.GaussianBlur(picture[..., 1], (0, 0), 1)
+        red[rows] = np.clip(np.minimum(r - g, r - b) * 400 * more, 0, 255)
+        blue[rows] = np.clip((b - r) * 400 * more, 0, 255)
     round_ = cv.getStructuringElement(cv.MORPH_ELLIPSE, (11, 11))
     dip = cv.morphologyEx(green, cv.MORPH_BLACKHAT, round_).astype(np.float32)
-    thin = np.clip(dip / (around[..., 1] + np.float32(12)) * 1000, 0, 255).astype(np.uint8)
+    thin = np.clip(dip / (around[..., 1] + np.float32(12)) * 1000 * line, 0, 255).astype(np.uint8)
     return red, blue, thin
 
 
@@ -63,6 +72,11 @@ def _ice(small: Image) -> Image:
     plain = bright & (np.hypot(*(lab[..., 1:] - tint).transpose(2, 0, 1)) < 14)
     by = small.shape[1] // 160
     mask = cv.morphologyEx(plain.astype(np.uint8), cv.MORPH_OPEN, np.ones((by, by), np.uint8))
+    return _filled(mask, by)
+
+
+def _filled(mask: Image, by: int) -> Image:
+    """The largest part of a mask, its gaps closed and its holes filled."""
     round_ = cv.getStructuringElement(cv.MORPH_ELLIPSE, (4 * by + 1, 4 * by + 1))
     # Closed with room at the picture's edge, or it would grow a frame.
     room = cv.copyMakeBorder(mask, 40, 40, 40, 40, cv.BORDER_CONSTANT)
@@ -72,6 +86,27 @@ def _ice(small: Image) -> Image:
     if outlines:
         cv.drawContours(out, [max(outlines, key=cv.contourArea)], -1, 1, -1)
     return out
+
+
+def _walled(small: Image) -> Image:
+    """Where the sheet is when what is around it is as bright and as gray: the largest
+    part that no edge crosses. Only faint paint lets it be one part."""
+    lab = cv.medianBlur(cv.cvtColor(small, cv.COLOR_BGR2LAB), 3).astype(np.float32)
+    bright = lab[..., 0] > 0.75 * np.percentile(lab[..., 0], 85)
+    if not bright.any():
+        return np.zeros(small.shape[:2], np.uint8)
+    tint = np.median(lab[bright][:, 1:], axis=0)
+    plain = bright & (np.hypot(*(lab[..., 1:] - tint).transpose(2, 0, 1)) < 14)
+    slopes = [cv.Sobel(lab, cv.CV_32F, *way, scale=1 / 8) for way in ((1, 0), (0, 1))]
+    flat = np.sqrt(sum((slope**2).sum(2) for slope in slopes)) < 7
+    mask = cv.morphologyEx(
+        (plain & flat).astype(np.uint8), cv.MORPH_OPEN, np.ones((3, 3), np.uint8)
+    )
+    count, parts, sizes, _ = cv.connectedComponentsWithStats(mask, connectivity=4)
+    if count < 2:
+        return np.zeros_like(mask)
+    one = (parts == 1 + sizes[1:, cv.CC_STAT_AREA].argmax()).astype(np.uint8)
+    return _filled(one, small.shape[1] // 160)
 
 
 # ---- The sheet's paint as points -------------------------------------------------
@@ -268,11 +303,13 @@ def _away(layers: Sequence[Image], least: int) -> Floats:
     )
 
 
-def cameras(picture: Image, paints: Sequence[Image], seed: int = 0) -> tuple[Floats, Image]:
+def cameras(
+    picture: Image, paints: Sequence[Image], seed: int = 0, faint: bool = False
+) -> tuple[Floats, Image]:
     """The cameras that explain the paint best, best first, and where the ice is."""
     size = _SMALL, round(picture.shape[0] * _SMALL / picture.shape[1])
     small = cv.resize(picture, size, interpolation=cv.INTER_AREA)
-    ice = _ice(small)
+    ice = _walled(small) if faint else _ice(small)
     # A thin line fades as the picture shrinks, so the strongest pixel stands for its square.
     by = max(1, round(picture.shape[1] / _SMALL))
     less = [
@@ -403,8 +440,48 @@ def _line(
     return _peak(got[:, fourth:-fourth].mean(1), step, half, reach)
 
 
+def _dot(picture: Image, camera: Camera, x: float, y: float) -> tuple[float, float] | None:
+    """Feet from a place to the one dark dot within reach. Far away film keeps no red of a
+    dot, and under snow little anywhere: only the green it takes from the ice is left."""
+    step, reach = 0.1, 1.5
+    n = round((reach + 2) / step)
+    along = np.arange(-n, n + 1) * step
+    gx, gy = np.meshgrid(x + along, y + along)
+    at = _at(picture, camera, gx, gy)[..., 1] + 12
+    dark = 100 * (1 - at / np.median(at)).clip(-0.2, 0.2)
+    m = round(1.9 / step)
+    around = np.arange(-m, m + 1) * step
+    ax, ay = np.meshgrid(around, around)
+    off, way = np.hypot(ax, ay), np.arctan2(ay, ax)
+
+    def mean(some: NDArray[np.bool_]) -> Floats:
+        core = some / some.sum()
+        return cv.matchTemplate(dark.astype(np.float32), core.astype(np.float32), cv.TM_CCORR)
+
+    # Darker than the ice on every side: a line or a letter runs on to one of them.
+    ring = (off > 1.25) & (off < 1.8)
+    sides = [ring & (np.abs((way - k * pi / 3 + pi) % (2 * pi) - pi) < pi / 6) for k in range(6)]
+    score = mean(off <= 0.9) - np.max([mean(side) for side in sides], axis=0)
+    j, i = (int(k) for k in np.unravel_index(score.argmax(), score.shape))
+    if score[j, i] < 1.0 or i in (0, len(score) - 1) or j in (0, len(score) - 1):
+        return None
+    gx, gy = np.meshgrid(np.arange(len(score)) - i, np.arange(len(score)) - j)
+    if score[np.hypot(gx, gy) > 1.2 / step].max(initial=0) > 0.6 * score[j, i]:
+        return None
+    # The middle of the disc by its weight, steadier than the peak.
+    c = len(score) // 2
+    fine = mean(off <= 0.9) - mean(ring)
+
+    def peak(a: float, b: float, c: float) -> float:
+        bend = a - 2 * b + c
+        return float(np.clip(0.5 * (a - c) / bend, -1, 1)) if bend < 0 else 0.0
+
+    dx, dy = peak(*fine[j, i - 1 : i + 2]), peak(*fine[j - 1 : j + 2, i])
+    return (i - c + dx) * step, (j - c + dy) * step
+
+
 def _marks(
-    picture: Image, red: Image, blue: Image, camera: Camera, sheet: Sheet
+    picture: Image, red: Image, blue: Image, camera: Camera, sheet: Sheet, faint: bool = False
 ) -> tuple[list[Mark], float | None]:
     """Every painted mark found within reach of where this camera has it."""
     found = []
@@ -424,6 +501,12 @@ def _marks(
             if change[i] >= 0.02:
                 u, v = camera.picture(np.array([x]), np.array([y[i]]))
                 found.append(Mark(name, float(u[0]), float(v[0])))
+            continue
+        if across is not None and faint:
+            by = _dot(picture, camera, x, across)
+            if by is not None:
+                u, v = camera.picture(np.array([x + by[0]]), np.array([across + by[1]]))
+                found.append(Mark(name, float(u[0]), float(v[0]), True))
             continue
         if across is not None:
             u, v = camera.picture(np.array([x]), np.array([across]))
@@ -481,13 +564,14 @@ class Found:
 
 
 def _propose(
-    p: Floats, score: float, book: Sheet, picture: Image, red: Image, blue: Image, sheet_id: str
-) -> Found:
+    p: Floats, score: float, book: Sheet, picture: Image, red: Image, blue: Image, sheet_id: str,
+    faint: bool = False,
+) -> Found:  # fmt: skip
     size = picture.shape[1], picture.shape[0]
     camera, sheet = _unpack(p, size, book)
     rink = None
     for _ in range(5):
-        marks, side = _marks(picture, red, blue, camera, sheet)
+        marks, side = _marks(picture, red, blue, camera, sheet, faint)
         if side is not None:
             sheet = replace(sheet, width=2 * side)
         try:
@@ -515,7 +599,8 @@ _MIDDLE = 1920  # The width at which the best few are pulled on.
 _DISTINCT = 0.01  # Of the picture's width: two cameras that differ by this are two answers.
 # What a map nobody marked must show before it is believed. Narrower than for a person's marks.
 MOST = {"middle": 0.25, "ends": 0.45}
-CIRCLES, CIRCLE_FT = 3, 0.15
+# A real lens is a little off its own rule: on film the circles of a right map lie 0.18 off.
+CIRCLES, CIRCLE_FT = 3, 0.25
 # Paint of another book, laid a tenth larger, can look like this one. No full sheet is so.
 SIZES = {"length": (183.0, 207.0), "width": (78.0, 104.0)}
 CLEAR = 1.3  # The next best must be this much worse.
@@ -534,12 +619,14 @@ def _apart(p: Floats, count: int) -> list[int]:
     return kept
 
 
-def proposals(picture: Image, sheet_id: str = "new", seed: int = 0) -> list[Found]:
+def proposals(
+    picture: Image, sheet_id: str = "new", seed: int = 0, faint: bool = False
+) -> list[Found]:
     """Every different way to lay a sheet on this picture that was worth measuring."""
     if picture.ndim != 3 or min(picture.shape[:2]) < 320:
         raise ValueError("Needs a color picture")
-    paints = red, blue, _ = paint(picture)
-    p, room = cameras(picture, paints, seed)
+    paints = red, blue, _ = paint(picture, faint)
+    p, room = cameras(picture, paints, seed, faint)
     size = _MIDDLE, round(picture.shape[0] * _MIDDLE / picture.shape[1])
     room = cv.resize(room, size, interpolation=cv.INTER_NEAREST)
     less = [
@@ -557,7 +644,7 @@ def proposals(picture: Image, sheet_id: str = "new", seed: int = 0) -> list[Foun
         layers = np.exp(-((away / 1.5) ** 2) / 2)
         good = _score(q, paint_only, layers, size)
         for i in _apart(q, len(q)):
-            out.append(_propose(q[i], float(good[i]), book, picture, red, blue, sheet_id))
+            out.append(_propose(q[i], float(good[i]), book, picture, red, blue, sheet_id, faint))
     return out
 
 
@@ -602,4 +689,9 @@ def choose(found: Sequence[Found]) -> tuple[Rink | None, str | None]:
 
 def discover(picture: Image, sheet_id: str) -> tuple[Rink | None, str | None]:
     """The map of a sheet met for the first time, or none and why."""
-    return choose(proposals(picture, sheet_id))
+    found = proposals(picture, sheet_id)
+    rink, why = choose(found)
+    if rink is None:
+        # Fresh paint is not there. Snow may lie on it, and all are weighed together.
+        rink, why = choose([*found, *proposals(picture, sheet_id, faint=True)])
+    return rink, why

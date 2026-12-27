@@ -37,8 +37,16 @@ class RinkFindTests(unittest.TestCase):
         self.assertLess(_off(drawn, rink), 0.5)
         self.assertEqual(read(rink.write()), rink)
 
+    def test_a_sheet_under_snow_behind_glass_is_found(self) -> None:
+        drawn = draw(9001, snow=True)
+        rink, why = discover(drawn.image, "new")
+        self.assertIsNone(why)
+        assert rink is not None
+        self.assertLess(_off(drawn, rink), 0.5)
+
     def test_paint_of_no_book_gives_no_map(self) -> None:
-        self.assertIsNone(discover(draw(3000, "odd").image, "new")[0])
+        for snow in (False, True):
+            self.assertIsNone(discover(draw(3000, "odd", snow=snow).image, "new")[0])
 
     def test_a_picture_without_ice_gives_no_map(self) -> None:
         for picture in (np.zeros((480, 960, 3), np.uint8), np.full((480, 960, 3), 230, np.uint8)):
