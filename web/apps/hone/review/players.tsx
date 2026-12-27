@@ -364,7 +364,7 @@ export function Players({
         </ul>
       </Band>
       <Beside of={HEAD}>
-        {shared.length > 0 && (
+        {shared.length ? (
           <Units title="Work on it together" units={shared} practice={practice}>
             {visit && (
               <Button
@@ -377,6 +377,8 @@ export function Players({
               </Button>
             )}
           </Units>
+        ) : (
+          <Units title="Drills" units={firstDrills()} practice={practice} />
         )}
       </Beside>
     </div>

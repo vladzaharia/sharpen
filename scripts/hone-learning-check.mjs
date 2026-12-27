@@ -345,7 +345,7 @@ export function checkLearning(capture) {
       await heading(focus);
     }
     const drill = screen
-      .locator(".hf-training")
+      .locator(".hone-frame__drill")
       .getByRole("button", { name: /^Start /, exact: false })
       .first();
     const title = (await drill.textContent())?.slice("Start ".length);
