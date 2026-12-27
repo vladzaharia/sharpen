@@ -5,7 +5,7 @@ import { Group } from "../../../packages/ui/src";
 import plus from "../../apps/hone/film/plus.css?url";
 import { PlusMark } from "../../apps/hone/mark";
 import mark from "../../apps/hone/mark.css?url";
-import { get, workspaceKey } from "../../client";
+import { ApiError, get, workspaceKey } from "../../client";
 import { read } from "../../offline/read";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -78,7 +78,10 @@ export function FilmSeason({
       ...(person && { person }),
       ...(season && { season }),
     }),
-    retry: false,
+    // No place free on the server is no failure yet: the places stay and it is asked again when the server says.
+    retry: (failed, error) =>
+      error instanceof ApiError && error.status === 503 && failed < 3,
+    retryDelay: (_, error) => (error as ApiError).retryAfter ?? 10_000,
     enabled: held && !waiting,
   });
   const { data } = query;

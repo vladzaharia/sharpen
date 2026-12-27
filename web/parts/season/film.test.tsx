@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../client";
 import { FilmSeason, type SeasonAnswer } from "./film";
 
 const state = vi.hoisted(() => ({
@@ -8,9 +9,11 @@ const state = vi.hoisted(() => ({
   isPaused: false,
   keys: [] as unknown[][],
   asked: [] as boolean[],
+  again: undefined as unknown,
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (query: { queryKey: unknown[]; enabled: boolean }) => {
+    state.again = query;
     state.keys.push(query.queryKey);
     state.asked.push(query.enabled);
     return {
@@ -166,6 +169,22 @@ describe("From film over a season", () => {
   it("has fewer places with fewer figures", () => {
     const html = draw(unseen(answer("player", 5), "rest", "late", "ice"));
     expect(tiles(html)).toEqual(["shift", "still", "crowd", "sprints"]);
+  });
+
+  it("asks again quietly when the server has no place free", () => {
+    draw(undefined);
+    const { retry, retryDelay } = state.again as {
+      retry: (failed: number, error: Error) => boolean;
+      retryDelay: (failed: number, error: Error) => number;
+    };
+    const full = new ApiError("Busy", 503, 7_000);
+    // Until it gives up the query is not failed, so the places stand.
+    expect([0, 1, 2, 3].map((failed) => retry(failed, full))).toEqual([
+      ...[true, true, true, false],
+    ]);
+    expect(retryDelay(0, full)).toBe(7_000);
+    for (const status of [403, 404, 500])
+      expect(retry(0, new ApiError("No", status))).toBe(false);
   });
 
   it("calls the dots Faceoffs in the section", () => {
