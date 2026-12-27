@@ -275,7 +275,7 @@ export function honeEntry(
         ? { page: section, detail }
         : { page: section, game };
     default:
-      return section && /^\d{1,3}$/.test(section)
+      return section && /^\d{1,9}$/.test(section)
         ? { page: Number(section), detail }
         : { page: "hub" };
   }
