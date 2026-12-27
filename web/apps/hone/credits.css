@@ -171,6 +171,8 @@
   }
   .hone-credits__key {
     display: flex;
+    flex-wrap: wrap;
+    row-gap: 10px;
     margin: 12px var(--lean, 12px) 0 0;
     padding: 0;
     font: 650 var(--t-small) / 1.15 var(--body);
@@ -183,8 +185,8 @@
   .hone-credits__key > li:has(+ li:not([data-part="extra"])) {
     padding-inline-end: 0.5rem;
   }
-  .hone-credits__key > li[data-part="extra"]:not(:first-child) {
-    margin-inline-start: 0.75rem;
+  .hone-credits__key > li:has(+ li[data-part="extra"]) {
+    padding-inline-end: 0.75rem;
   }
   .hone-credits__key b {
     display: block;
