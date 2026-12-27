@@ -680,9 +680,11 @@ function blocks(page, html) {
 
   // A pair shares one height: each figure grows by its picture's shape.
   html = html.replace(
-    /<figure class="shot([^"]*)">(?=\s*(?:<picture>\s*<source\b[^>]*>\s*)?<img\b[^>]*\swidth="(\d+)"[^>]*\sheight="(\d+)")/g,
-    (_, rest, w, h) =>
-      `<figure class="shot${rest}" style="--r:${(w / h).toFixed(4)}">`,
+    /<figure class="shot([^"]*)">(?=\s*(?:<picture>\s*<source\b[^>]*\swidth="(\d+)" height="(\d+)">\s*)?<img\b[^>]*\swidth="(\d+)"[^>]*\sheight="(\d+)")/g,
+    (_, rest, tight, tall, w, h) => {
+      const phone = tight ? `;--phone:${(tight / tall).toFixed(4)}` : "";
+      return `<figure class="shot${rest}" style="--r:${(w / h).toFixed(4)}${phone}">`;
+    },
   );
   // A screenshot opens full size: a link to the file, and a lightbox with JavaScript.
   html = html.replace(/<figure class="shot[\s\S]*?<\/figure>/g, (figure) =>
