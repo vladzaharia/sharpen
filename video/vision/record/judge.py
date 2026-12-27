@@ -14,6 +14,7 @@ from typing import Any, Literal, NamedTuple
 
 from .form import (
     MINUTE,
+    PARTS,
     RATE,
     Head,
     Kind,
@@ -181,7 +182,9 @@ class GameRecord:
 
 
 def open_record(head: Head, parts: Loaded) -> GameRecord:
-    """Throws a ValueError on anything out of form."""
+    """Throws a ValueError on anything out of form, and on a part only a drawing opens."""
+    if any(name in PARTS and PARTS[name].drawing for name in parts):
+        raise ValueError("Only a drawing opens this part")
     return GameRecord(head, parts)
 
 

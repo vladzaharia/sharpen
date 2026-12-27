@@ -1,6 +1,7 @@
 // The form of a game's record, and the checks every file of it passes.
 // video/vision/record/form.py holds the same types, limits and checks. A change
 // goes into both, and into the made-up record both are tested on.
+import { BODIES, bodyFits, bodyMoments, maxBodyMoments } from "./body";
 
 export type Side = "a" | "b" | null;
 /** other: a coach on the ice. */
@@ -179,7 +180,14 @@ export type StatList = {
 };
 /** Each has a line in PARTS. */
 export type PartName =
-  "places" | "movement" | "paths" | "shifts" | "clock" | "plays" | "tally";
+  | "places"
+  | "body"
+  | "movement"
+  | "paths"
+  | "shifts"
+  | "clock"
+  | "plays"
+  | "tally";
 /** A part's files by minute, one file at 0. Unknown on purpose: ask openRecord. */
 export type Loaded = Partial<Record<PartName, Record<number, unknown>>>;
 
@@ -324,7 +332,8 @@ function parts(v: unknown, seconds: number) {
       (one.files === filesOf(name, seconds) &&
         Object.entries(one.from).every(
           ([k, make]) => Object.hasOwn(all, k) && all[k]?.make === make,
-        )),
+        ) &&
+        (PARTS[name].needs ?? []).every((k) => Object.hasOwn(one.from, k))),
   );
 }
 
@@ -409,9 +418,14 @@ export function validHead(v: unknown): v is Head {
   );
 }
 
-/** The tally is for the figures made here. Nobody gets it as a file, or is told of it. */
-export const isSent = (name: unknown): name is Exclude<PartName, "tally"> =>
-  isPart(name) && name !== "tally";
+/**
+ * The tally is for the figures made here, and only a drawing opens bodies.
+ * The page gets neither as a file, and is not told of them.
+ */
+export const isSent = (
+  name: unknown,
+): name is Exclude<PartName, "tally" | "body"> =>
+  isPart(name) && name !== "tally" && !PARTS[name].drawing;
 
 export function sentHead(head: Head): SentHead {
   const { parts, prior: _, ...rest } = head;
@@ -438,16 +452,24 @@ export function validSentHead(v: unknown): v is SentHead {
   );
 }
 
-/** Counts before content: how many paths, how many moments, how many at once. */
-function pathsOfMinute(v: unknown, first: string): v is Row[] {
+/**
+ * Counts before content: how many paths, how many moments, how many at once.
+ * `first` gives a list of a row that has a value for every moment.
+ */
+function pathsOfMinute(
+  v: unknown,
+  first: (row: Row) => unknown,
+  moments = MINUTE,
+  most = maxValues,
+): v is Row[] {
   if (!list(v, maxInMinute)) return false;
   let total = 0;
-  const change = new Array<number>(MINUTE + 1).fill(0);
+  const change = new Array<number>(moments + 1).fill(0);
   for (const one of v) {
-    if (!row(one) || !int(one.id, 1, maxId) || !int(one.from, 0, MINUTE - 1))
+    if (!row(one) || !int(one.id, 1, maxId) || !int(one.from, 0, moments - 1))
       return false;
-    const values = one[first];
-    if (!list(values, MINUTE - one.from) || !values.length) return false;
+    const values = first(one);
+    if (!list(values, moments - one.from) || !values.length) return false;
     total += values.length;
     const end = one.from + values.length;
     change[one.from] = (change[one.from] ?? 0) + 1;
@@ -455,7 +477,7 @@ function pathsOfMinute(v: unknown, first: string): v is Row[] {
   }
   let here = 0;
   return (
-    total <= maxValues &&
+    total <= most &&
     change.every((n) => {
       here += n;
       return here <= maxAtOnce;
@@ -478,7 +500,7 @@ function steps(v: unknown, size: number, feet: number) {
 }
 
 const places = (v: unknown, head: AnyHead) =>
-  pathsOfMinute(v, "x") &&
+  pathsOfMinute(v, (one) => one.x) &&
   v.every((one) => {
     const size = (one.x as unknown[]).length;
     return (
@@ -515,7 +537,7 @@ const pair = (
   );
 
 const movement = (v: unknown) =>
-  pathsOfMinute(v, "speed") &&
+  pathsOfMinute(v, (one) => one.speed) &&
   v.every((one) => {
     const size = (one.speed as unknown[]).length;
     return (
@@ -760,18 +782,46 @@ export const isStoredTally = (v: unknown): v is Tally =>
   tally(v) &&
   [...(v as Tally).rows, ...(v as Tally).bins].every(([shift]) => shift >= 0);
 
+const firstBody = (one: Row) =>
+  Array.isArray(one.body) ? (one.body[0] as unknown) : undefined;
+
+/** The envelope and the counts. What a version's rows hold is body.ts's. */
+function body(v: unknown) {
+  if (!fields(v, "v", "rows") || typeof v.v !== "number") return false;
+  const good = Object.hasOwn(BODIES, v.v) ? BODIES[v.v] : undefined;
+  return (
+    !!good &&
+    pathsOfMinute(v.rows, firstBody, bodyMoments, maxBodyMoments) &&
+    v.rows.every(good)
+  );
+}
+
 type Part = {
   /** One file a minute, or one for the game. */
   minutes: boolean;
   good: (v: unknown, head: AnyHead) => boolean;
   /** All its files against the other parts, once each has passed by itself. */
   fits?: (files: Record<number, unknown>, parts: Loaded) => boolean;
+  /** Only a drawing opens it: nothing that judges, counts or moves is handed it. */
+  drawing?: true;
+  /** The most bytes of a file, where not the usual. */
+  bytes?: { packed: number; unpacked: number };
+  /** Parts its make must name. */
+  needs?: PartName[];
 };
 /** A new part is a name above, a line here and a line in form.py. */
 export const PARTS: Record<PartName, Part> = {
   places: { minutes: true, good: places },
   movement: { minutes: true, good: movement, fits: movementFits },
   paths: { minutes: false, good: paths },
+  body: {
+    minutes: true,
+    good: body,
+    fits: bodyFits,
+    drawing: true,
+    bytes: { packed: 320 * 1024, unpacked: 1536 * 1024 },
+    needs: ["places", "paths"],
+  },
   shifts: { minutes: false, good: shifts, fits: shiftsFit },
   clock: { minutes: false, good: clock },
   plays: { minutes: false, good: plays },
@@ -782,9 +832,10 @@ export const isPart = (name: unknown): name is PartName =>
   typeof name === "string" && Object.hasOwn(PARTS, name);
 /** The most bytes of one file. */
 export const partBytes = (name: PartName) =>
-  PARTS[name].minutes
+  PARTS[name].bytes ??
+  (PARTS[name].minutes
     ? { packed: 128 * 1024, unpacked: 512 * 1024 }
-    : { packed: 512 * 1024, unpacked: 2 * 1024 ** 2 };
+    : { packed: 512 * 1024, unpacked: 2 * 1024 ** 2 });
 
 export function validPart(name: PartName, v: unknown, head: AnyHead): boolean {
   return isPart(name) && PARTS[name].good(v, head);
