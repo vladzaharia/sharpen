@@ -8688,6 +8688,55 @@ describe("Hone+ growing film index", () => {
     expect(h.posts().at(-1).film.blocks).toHaveLength(1);
   });
 
+  it("settles a job that began again at what was paid, above the bill", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    await lose(h);
+    await hand(h, 1);
+    const result = complete();
+    // More than one clip can cost: the cap is for the program's own bill.
+    const paid = result.openaiMicros + openaiPacket;
+    h.host.paid = paid;
+    offerReplay(h, whole, result);
+    for (let i = 0; i < 5 && !(await h.snapshot()).closed; i++) await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(h.updates.at(-1)).toMatchObject({
+      action: "complete",
+      result: {
+        billed: result.openaiMicros,
+        usage: { openaiMicros: paid },
+      },
+    });
+  });
+
+  it("leaves no ledger for a job stopped while its stored film is read", async () => {
+    const h = await setup();
+    await firstHalf(h);
+    h.container.running = false;
+    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    await h.step();
+    let instance: { stop(): Promise<void> } | undefined;
+    await runInDurableObject(h.stub, (i) => {
+      instance = i as unknown as typeof instance;
+    });
+    let stopped: Promise<void> | undefined;
+    h.host.film = {
+      get: async (key: string) => {
+        stopped ??= instance?.stop();
+        await stopped;
+        return film.get(key);
+      },
+      put: film.put.bind(film),
+      delete: film.delete.bind(film),
+    } as unknown as R2Bucket;
+    for (let i = 0; i < 3 && !stopped; i++) await h.step();
+    expect(stopped).toBeDefined();
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      expect(storage.kv.get("asks")).toBeUndefined();
+    });
+    expect(h.posts()).toHaveLength(1);
+  });
+
   it("begins again once: a second lost container ends the job and leaves no film", async () => {
     const h = await setup();
     await firstHalf(h);
