@@ -578,6 +578,24 @@
   .hone-workout__map svg {
     block-size: 100%;
   }
+  .hone-workout__map path {
+    pointer-events: none;
+  }
+  .hone-workout__map [data-part] {
+    pointer-events: auto;
+    cursor: pointer;
+    color: var(--line-strong);
+    fill: currentColor;
+    transition: color 140ms;
+  }
+  .hone-workout__map [data-part][data-on] {
+    color: var(--paint-edge);
+  }
+  @media (hover: hover) {
+    .hone-workout__map [data-part]:not([data-on]):hover {
+      color: var(--film-ink);
+    }
+  }
   .hone-workout__steps {
     margin: 0;
     padding-inline-start: 1.3em;

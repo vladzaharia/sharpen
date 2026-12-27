@@ -557,22 +557,21 @@
     inline-size: 100%;
     block-size: calc(100% - 74px);
   }
-  :is(.hone-workouts__map, .hone-workout__map) path {
+  .hone-workouts__map path {
     pointer-events: none;
   }
-  :is(.hone-workouts__map, .hone-workout__map) [data-part] {
+  .hone-workouts__map [data-part] {
     pointer-events: auto;
     cursor: pointer;
     color: var(--line-strong);
     fill: currentColor;
     transition: color 140ms;
   }
-  :is(.hone-workouts__map, .hone-workout__map) [data-part][data-on] {
+  .hone-workouts__map [data-part][data-on] {
     color: var(--paint-edge);
   }
   @media (hover: hover) {
-    :is(.hone-workouts__map, .hone-workout__map)
-      [data-part]:not([data-on]):hover {
+    .hone-workouts__map [data-part]:not([data-on]):hover {
       color: var(--film-ink);
     }
   }

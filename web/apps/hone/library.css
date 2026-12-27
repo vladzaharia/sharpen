@@ -484,6 +484,9 @@
   /* It starts under the header by itself, as every page of training does. */
   .hone-library--unread {
     --band-top: calc(var(--head) + var(--safe-top) + 4px);
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(100dvh - var(--nav) - var(--safe-bottom));
     margin-block-start: calc((var(--head) + var(--safe-top)) * -1);
   }
   @media (min-width: 68.75em) {
@@ -752,13 +755,12 @@
   /* The largest text: a name has the whole line, its picture and minutes stand in the one
      below, with what is pressed at its end. */
   @container (inline-size < 16rem) {
-    .hone-library__drl,
-    .hone-plan__row {
+    .hone-library__drl {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 0;
     }
-    :is(.hone-library__drl, .hone-plan__row) > .hone-library__row {
+    .hone-library__drl > .hone-library__row {
       display: grid;
       grid-area: 1 / 1 / 2 / 3;
       grid-template-columns: auto minmax(0, 1fr);
@@ -773,7 +775,7 @@
       padding-inline-end: 48px;
       white-space: normal;
     }
-    :is(.hone-library__drl, .hone-plan__row) > :not(.hone-library__row) {
+    .hone-library__drl > :not(.hone-library__row) {
       z-index: 1;
       grid-area: 1 / 2;
       align-self: end;
