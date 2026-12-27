@@ -417,6 +417,7 @@ function Workspace(props: Props) {
         if (!session)
           return (
             <GonePage
+              name={TRAINING_TITLES.onice}
               title="Session not found"
               sign={tabs.sessions.sign}
               action="All sessions"
@@ -500,6 +501,7 @@ function Workspace(props: Props) {
           }}
           gone={
             <GonePage
+              name={TRAINING_TITLES.onice}
               title="Session not found"
               sign={tabs.sessions.sign}
               action="My plan"
