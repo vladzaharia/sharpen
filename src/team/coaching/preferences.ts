@@ -49,12 +49,11 @@ export function chooseFactors(
   );
   if (JSON.stringify(before.disabled) === JSON.stringify(disabled)) return;
   sql.exec(
-    `INSERT INTO hone_options(team_id,data,revision,updated,actor) VALUES(?,?,?,?,?)
-    ON CONFLICT(team_id) DO UPDATE SET data=excluded.data,revision=excluded.revision,updated=excluded.updated,actor=excluded.actor`,
+    `INSERT INTO hone_options(team_id,data,revision,actor) VALUES(?,?,?,?)
+    ON CONFLICT(team_id) DO UPDATE SET data=excluded.data,revision=excluded.revision,actor=excluded.actor`,
     teamId,
     JSON.stringify({ disabled }),
     before.revision + 1,
-    now,
     by,
   );
   sql.exec(

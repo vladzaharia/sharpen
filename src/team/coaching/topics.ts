@@ -33,8 +33,6 @@ export function teaching(key: Metric, matched: boolean) {
 }
 
 export type Side = "home" | "away";
-export const reverse = (side: Side): Side =>
-  side === "home" ? "away" : "home";
 export type Angle = "rink" | "goalie";
 /** Agreed source frame times in game seconds, around this read's decision at `at`. */
 export type ReviewedSequence = { before: number; after: number };
