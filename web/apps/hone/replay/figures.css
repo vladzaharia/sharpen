@@ -12,14 +12,11 @@
     margin: 0;
     font-size: var(--t-title);
   }
-  .hone-figures__six,
-  .hone-figures__list {
+  /* One panel: the dividers are the gaps, and a short last row fills it. */
+  .hone-figures__six {
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-  /* One panel: the dividers are the gaps, and a short last row fills it. */
-  .hone-figures__six {
     display: flex;
     flex-wrap: wrap;
     gap: 1px;
@@ -33,9 +30,11 @@
     flex: 1 1 30%;
     min-width: 0;
     background: var(--surface);
+    /* On the room's paint the words around it are dark. These are not. */
+    --ink: var(--snow);
+    color: var(--ink);
   }
   .hone-figures__cell,
-  .hone-figures__row,
   .hone-figures__all,
   .hone-figures__back {
     border: 0;
@@ -53,9 +52,14 @@
     overflow-wrap: normal;
     font-size: var(--text-xl);
   }
-  /* A number is a cell for each character: it must not break between two. */
-  .hone-figures__cell .ui-metric .ui-roll__cells {
-    flex-wrap: nowrap;
+  /* Beside another page a number with its word still has to fit on one line. */
+  @container (max-width: 20rem) {
+    .hone-figures__cell {
+      padding: var(--space-sm);
+    }
+    .hone-figures__cell .ui-metric > strong:not([data-missing]) {
+      font-size: var(--text-lg);
+    }
   }
   /* Words stand as tall as a number, so the labels of a row share a line. */
   .hone-figures__cell .ui-metric > strong {
@@ -63,35 +67,45 @@
     align-content: end;
     min-height: 2.25rem;
   }
-  .hone-figures__cell small,
-  .hone-figures__row small {
+  .hone-figures__cell small {
     font-size: var(--t-small);
     font-weight: normal;
     color: var(--muted);
   }
-  button:is(.hone-figures__cell, .hone-figures__row),
+  .hone-figures__cell:is(button) {
+    position: relative;
+  }
+  .hone-figures__cell:is(button),
   .hone-figures__all,
   .hone-figures__back {
     cursor: pointer;
   }
-  button.hone-figures__cell .ui-metric > span:not(.ui-roll),
-  button.hone-figures__row > span:first-child {
+  .hone-figures__cell:is(button) .ui-metric > span:not(.ui-roll) {
     text-decoration: underline;
     text-decoration-color: var(--accent);
     text-decoration-thickness: 2px;
     text-underline-offset: 0.25em;
   }
-  button:is(.hone-figures__cell, .hone-figures__row):hover {
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  /* The accent, thinly, over what can be pressed. */
+  .hone-figures__cell:is(button)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    opacity: 0;
+    pointer-events: none;
   }
-  button:is(.hone-figures__cell, .hone-figures__row):active {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+  .hone-figures__cell:is(button):hover::after {
+    opacity: 0.1;
   }
-  button:is(.hone-figures__cell, .hone-figures__row):focus-visible {
+  .hone-figures__cell:is(button):active::after {
+    opacity: 0.18;
+  }
+  .hone-figures__cell:is(button):focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
-  button.hone-figures__cell[aria-pressed="true"] {
+  .hone-figures__cell:is(button)[aria-pressed="true"] {
     box-shadow: inset 0 0 0 2px var(--accent);
   }
   .hone-figures__all,
@@ -106,94 +120,9 @@
     border-radius: var(--radius-md);
     font-weight: var(--weight-strong);
   }
-  /* As high as a row of the shared lists, which stand among these. */
-  .hone-figures__list {
-    --figure-row: max(56px, var(--control-height) + 8px);
-  }
-  .hone-figures__list > li + li {
-    border-top: 1px solid var(--rule);
-  }
-  .hone-figures__head {
-    margin: 0;
-    padding: calc(var(--space-md) + var(--space-xs)) var(--space-sm) 0;
-    font-size: var(--t-body);
-    font-weight: var(--weight-strong);
-  }
-  .hone-figures__row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-md);
-    width: 100%;
-    min-height: var(--figure-row);
-    padding: var(--space-sm);
-    text-align: start;
-  }
-  .hone-figures__row > span {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .hone-figures__row > span:last-child {
-    display: grid;
-    justify-items: end;
-    text-align: end;
-    font-variant-numeric: tabular-nums;
-  }
-  .hone-figures__row > span[data-missing] {
-    color: var(--muted);
-  }
-  .hone-figures__bands,
-  .hone-figures__rink {
-    padding-inline: var(--space-sm);
-  }
-  .hone-figures__bands {
-    display: grid;
-    margin: 0;
-    font-variant-numeric: tabular-nums;
-  }
-  .hone-figures__bands > div {
-    display: grid;
-    grid-template: 1fr 4px / minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: var(--space-md);
-    min-height: var(--figure-row);
-  }
-  /* The share again, as a length. The words carry it for a screen reader. */
-  .hone-figures__bands > div::before,
-  .hone-figures__bands > div::after {
-    content: "";
-    grid-area: 2 / 1 / auto / -1;
-    align-self: stretch;
-    background: var(--line);
-  }
-  .hone-figures__bands > div::after {
-    width: var(--share);
-    background: var(--muted);
-  }
-  .hone-figures__bands dd {
-    margin: 0;
-    font-weight: var(--weight-strong);
-  }
-  .hone-figures__rink {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    margin-bottom: var(--space-md);
-  }
-  .hone-figures__rink .hone-rink__lines {
-    --crease: var(--sheet-crease);
-    --board: var(--sheet-board);
-  }
-  .hone-figures__rink > g:not(.hone-rink__lines) circle {
-    fill: var(--film-ice);
-    stroke: var(--sheet-ink);
-  }
-  .hone-figures__rink text {
-    fill: var(--sheet-ink);
-    font-size: 12px;
-    font-weight: 700;
-    text-anchor: middle;
-    dominant-baseline: central;
+  /* A number is a cell for each character: it must not break between two. */
+  .hone-figures__cell .ui-metric .ui-roll__cells {
+    flex-wrap: nowrap;
   }
   /* Last, or the sizes above would win. */
   @container (max-width: 30rem) {

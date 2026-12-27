@@ -17,6 +17,7 @@ import {
   TurnButton,
   useTurn,
 } from "../../parts/season/card";
+import { FilmSeason } from "../../parts/season/film";
 import { bestAt, figureOf } from "../../parts/season/log";
 import { type Look, lookOf } from "../../parts/season/look";
 import { SeasonNone } from "../../parts/season/season-none";
@@ -125,6 +126,8 @@ function Ready({
     inTeam || teams.length === 1 ? team?.id : (season.team ?? undefined);
   const older = inTeam ? undefined : season.season;
   const goals = useSeasonGoals(inGoals ? undefined : goalsOf, older);
+  // Of one team, never of all of them together.
+  const filmed = teams.find(({ id }) => id === goalsOf)?.hone === "plus";
   const mates = useMates(inTeam ? team.id : undefined);
   const look = lookOf(team, true);
   const { line, games } = season;
@@ -151,7 +154,8 @@ function Ready({
     !inTeam &&
     !inGoals &&
     !!person.personId &&
-    ((!line && season.waiting) || goals.waiting);
+    // With Hone+ the same read says whether figures from film have a place.
+    (((!line || filmed) && season.waiting) || goals.waiting);
   if (!drawn && !quiet) setDrawn(true);
   if (quiet)
     return (
@@ -199,6 +203,20 @@ function Ready({
       suspension={suspension}
       best={best}
       onRecord={() => setTask("record")}
+      film={
+        filmed &&
+        goalsOf && (
+          <FilmSeason
+            key={`${goalsOf}/${older}`}
+            app="player"
+            about="player"
+            guild={guild}
+            team={goalsOf}
+            season={older}
+            onFilm={season.onFilm}
+          />
+        )
+      }
     />
   );
   return (

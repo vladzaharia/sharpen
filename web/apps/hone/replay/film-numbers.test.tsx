@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { pickSix } from "./figures";
-import { AllFigures, AllFiguresSide, FilmNumbers } from "./film-numbers";
+import { AllFigures } from "../../../parts/season/figure-list";
+import { pickSix } from "../../../parts/season/figures";
+import { AllFiguresSide, FilmNumbers } from "./film-numbers";
 
 vi.mock("../../../shell/side", () => ({
   Task: ({ title }: { title: string }) => <aside>{title}</aside>,

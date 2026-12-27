@@ -14,6 +14,7 @@ import type { Paint } from "../../../../packages/ui/src/paint";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ListRow, RowList } from "../../../../packages/ui/src/rows";
 import { filmClock } from "../../../../src/team/film-facts";
+import listStyles from "../../../parts/season/figures.css?url";
 import { PageBack } from "../../../shell/back";
 import { Task } from "../../../shell/side";
 import { useTop } from "../../../shell/stage";
@@ -102,6 +103,7 @@ const sheets = [
   standStyles,
   roomStyles,
   figuresStyles,
+  listStyles,
   glassStyles,
   keysStyles,
   gameLineStyles,

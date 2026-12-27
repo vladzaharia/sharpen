@@ -23,8 +23,6 @@ export type Figure = {
   /** The value in words, or what stands in its place. */
   text: string;
   range?: string;
-  /** Parts of a number with several. */
-  parts?: string[];
   counts?: number[];
   /** Time at each speed, slowest first. */
   bands?: [band: string, share: string][];
@@ -152,11 +150,9 @@ export function readFigures(shown: Shown[]): Figure[] {
       const text = bands.map((band) => band.join(" ")).join(", ");
       return [{ ...base, value: one, text, bands }];
     }
-    const parts =
-      id === "long_wide"
-        ? [`${say("feet", one)} long`, `${say("feet", numbers[1] ?? 0)} wide`]
-        : numbers.map((n) => say(unit, n));
-    return [{ ...base, value: one, text: parts.join(", "), parts }];
+    // What is left with two values: the length and the width.
+    const text = `${Math.round(one)} by ${say(unit, numbers[1] ?? 0)}`;
+    return [{ ...base, value: one, text }];
   });
 }
 
@@ -206,7 +202,8 @@ const TEAM = [
   "faceoffs", // which dots come up most
 ];
 
-export function pickSix(answer: FiguresAnswer) {
+/** With `seen`, a figure without a number leaves its place to the next one. */
+export function pickSix(answer: FiguresAnswer, seen?: boolean) {
   const goalie =
     answer.about === "player" &&
     answer.figures.some((row) => row.id === "goalie" && row.why !== "unseen");
@@ -219,6 +216,21 @@ export function pickSix(answer: FiguresAnswer) {
   const order = answer.about === "team" ? TEAM : goalie ? GOALIE : SKATER;
   const six = order
     .flatMap((id) => all.find((figure) => figure.id === id) ?? [])
+    .filter((figure) => !seen || figure.value !== null)
     .slice(0, 6);
   return { six, rest: all.filter((figure) => !six.includes(figure)) };
+}
+
+const single = (figure: Figure) =>
+  !figure.counts && !figure.mates && !figure.bands;
+
+/** What the six leave out, the single figures first. The dots have no room in the six, so they are here as well. */
+export function inSide(picked?: ReturnType<typeof pickSix>) {
+  if (!picked) return [];
+  const { six, rest } = picked;
+  return [
+    ...rest.filter(single),
+    ...six.filter((figure) => figure.counts),
+    ...rest.filter((figure) => !single(figure)),
+  ];
 }

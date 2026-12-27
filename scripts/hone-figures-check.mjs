@@ -186,7 +186,7 @@ async function allFigures(page, look) {
   await all.click();
   await list.getByRole("listitem").first().waitFor();
   await look(list);
-  await fits(page, ".hone-figures__list");
+  await fits(page, ".parts-figures__list");
   await page.keyboard.press("Escape");
   await list.waitFor({ state: "hidden" });
   await focused(all);

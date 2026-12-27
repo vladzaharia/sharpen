@@ -1,0 +1,94 @@
+@layer screens {
+  /* Under a team's record, above its games. At a side, the side gives the room. */
+  .parts-film:where(.calendar-results > *) {
+    padding: 16px var(--pad-r) 8px var(--pad);
+  }
+  /* The form of "Record": label above, figure below, open on the ground. */
+  .parts-film__open {
+    container-type: inline-size;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    inline-size: 100%;
+    /* Under its heading by as much as the one row of "Record" is. */
+    padding: 8px 0 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .parts-film__open > svg {
+    flex: none;
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  .parts-film__six {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+  .parts-film[data-beside] .parts-film__six {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .parts-film__six > span {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 5px;
+  }
+  .parts-film__six small {
+    align-self: end;
+    font: 600 var(--t-small) / 1.15 var(--body);
+  }
+  .parts-film__six b {
+    font: 850 1.5rem / 1 var(--heading);
+    font-stretch: 74%;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Three a row are narrow on a phone: two lines for every name, so none moves what is under it. */
+  @container (max-width: 30rem) {
+    .parts-film:where(:not([data-beside])) .parts-film__six small {
+      display: grid;
+      align-content: end;
+      min-block-size: 2lh;
+    }
+  }
+  /* Waiting: the places at their final height, breathing as a read of these pages does. */
+  .parts-film__open[aria-busy] {
+    cursor: default;
+  }
+  .parts-film__open[aria-busy] > svg {
+    visibility: hidden;
+  }
+  .parts-film__open[aria-busy] b {
+    inline-size: 3ch;
+    background: currentcolor;
+    opacity: 0.14;
+  }
+  @media (hover: hover) {
+    .parts-film__open:where(button):hover small {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .parts-film[data-late] button.parts-film__open {
+      animation: parts-film__in 240ms var(--ease);
+    }
+    .parts-film__open[aria-busy] b {
+      animation: parts-film__breathe 1.1s ease-in-out infinite alternate;
+    }
+  }
+  @keyframes parts-film__breathe {
+    to {
+      opacity: 0.06;
+    }
+  }
+  @keyframes parts-film__in {
+    from {
+      opacity: 0;
+    }
+  }
+}

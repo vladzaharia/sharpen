@@ -1,15 +1,5 @@
-import {
-  type CSSProperties,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { ICE } from "../../../../packages/ui/src/ice";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Metric } from "../../../../packages/ui/src/metrics";
-import { Plate } from "../../../../packages/ui/src/plate";
-import { ListRow, RowList } from "../../../../packages/ui/src/rows";
-import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import {
   printColor,
   printLabel,
@@ -17,13 +7,16 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import type { Film } from "../../../../src/team/film-types";
+import { AllFigures } from "../../../parts/season/figure-list";
+import {
+  type Figure,
+  type FiguresAnswer,
+  inSide,
+  pickSix,
+} from "../../../parts/season/figures";
 import { Task } from "../../../shell/side";
-import { FilmStyles } from "../film/styles";
 import type { Narrowed } from "./clips-list";
 import { ReadContext } from "./context";
-import { type Figure, type FiguresAnswer, pickSix } from "./figures";
-import { Ice } from "./ice-map";
-import rink from "./rink.css?url";
 import type { Desk } from "./use-desk";
 
 /** The numbers for whoever is picked, or the team's. Nothing is kept. */
@@ -120,10 +113,6 @@ export function useFilmNumbers(desk: Desk, way: string, studying: unknown) {
 }
 type FilmFigures = ReturnType<typeof useFilmNumbers>;
 
-// The dots have no room in the six, so they are in the side as well.
-const inSide = (shown: FilmFigures["shown"]) =>
-  shown ? [...shown.six.filter((figure) => figure.counts), ...shown.rest] : [];
-
 export function FilmNumbers({
   figures,
   report,
@@ -209,18 +198,14 @@ function Tile({
   pressed: boolean;
   select: (id: string) => void;
 }) {
-  // Several values do not fit a tile: the first leads, the rest follow.
-  const [lead = figure.text, ...others] = figure.parts ?? [];
   const metric = (
     <Metric
       label={figure.name}
       value={figure.value}
       missing={figure.text}
-      formatValue={() => lead}
+      formatValue={() => figure.text}
     >
-      {(figure.range || others.length > 0) && (
-        <small>{figure.range ?? others.join(", ")}</small>
-      )}
+      {figure.range && <small>{figure.range}</small>}
     </Metric>
   );
   if (!figure.moments)
@@ -235,129 +220,5 @@ function Tile({
     >
       {metric}
     </button>
-  );
-}
-
-export function AllFigures({
-  figures,
-  select,
-}: {
-  figures: Figure[];
-  select: (id: string) => void;
-}) {
-  return (
-    <ul className="hone-figures__list">
-      {figures.some((figure) => figure.counts) && <FilmStyles href={rink} />}
-      {figures.map((figure) => {
-        const row = (
-          <>
-            <span>{figure.name}</span>
-            <span data-missing={figure.value === null || undefined}>
-              {(figure.parts ?? [figure.text]).map((part) => (
-                <b key={part}>{part}</b>
-              ))}
-              {figure.range && <small>{figure.range}</small>}
-            </span>
-          </>
-        );
-        return (
-          <li key={figure.id}>
-            {figure.bands || figure.mates ? (
-              <h3 className="hone-figures__head">{figure.name}</h3>
-            ) : figure.moments ? (
-              <button
-                type="button"
-                className="hone-figures__row"
-                onClick={() => select(figure.id)}
-              >
-                {row}
-              </button>
-            ) : (
-              <div className="hone-figures__row">{row}</div>
-            )}
-            {figure.bands && (
-              <dl className="hone-figures__bands">
-                {figure.bands.map(([band, share]) => (
-                  <div key={band} style={{ "--share": share } as CSSProperties}>
-                    <dt>{band}</dt>
-                    <dd>{share}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {figure.mates && <Mates name={figure.name} mates={figure.mates} />}
-            {figure.counts && <Dots counts={figure.counts} />}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function Mates({
-  name,
-  mates,
-}: {
-  name: string;
-  mates: NonNullable<Figure["mates"]>;
-}) {
-  const names = mates.flatMap((mate) => mate.name ?? []);
-  return (
-    <RowList label={name} cells={{ lead: true, fact: true }}>
-      {mates.map((mate) => (
-        <ListRow
-          key={mate.number}
-          item={mate.number}
-          lead={
-            <Plate
-              number={mate.number}
-              size={32}
-              label={mate.name ? undefined : `Number ${mate.number}`}
-            />
-          }
-          name={mate.name ? sweaterNameAmong(mate.name, names) : ""}
-          fact={mate.time}
-        />
-      ))}
-    </RowList>
-  );
-}
-
-// The nine dots in the record's order, on a 200 by 85 foot sheet whose y the
-// record counts from the near boards.
-const DOTS = [31, 31, 80, 80, 100, 120, 120, 169, 169].map((x, i) => ({
-  x,
-  y: i === 4 ? 42.5 : (i < 4 ? i % 2 === 0 : i % 2 === 1) ? 64.5 : 20.5,
-}));
-
-// The ice is the same colours in every theme.
-const sheet = {
-  "--film-ice": ICE.sheet,
-  "--film-red": ICE.red,
-  "--film-blue": ICE.blue,
-  "--sheet-crease": ICE.crease,
-  "--sheet-board": ICE.boards,
-  "--sheet-ink": ICE.ink,
-} as CSSProperties;
-
-function Dots({ counts }: { counts: number[] }) {
-  return (
-    <svg
-      style={sheet}
-      className="hone-figures__rink"
-      viewBox="0 0 200 85"
-      role="img"
-      aria-label={`Faceoffs by dot: ${counts.join(", ")}`}
-    >
-      <Ice />
-      {DOTS.map((dot, i) => (
-        <g key={`${dot.x}-${dot.y}`}>
-          <circle cx={dot.x} cy={dot.y} r="11" />
-          <text x={dot.x} y={dot.y}>
-            {counts[i] ?? 0}
-          </text>
-        </g>
-      ))}
-    </svg>
   );
 }
