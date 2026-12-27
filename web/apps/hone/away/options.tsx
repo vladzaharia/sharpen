@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { PersonStanding, Plus } from "lucide-react";
 import { useState } from "react";
 import {
   Button,
@@ -12,7 +12,10 @@ import {
   TextField,
 } from "../../../../packages/ui/src";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
-import { exerciseLabel } from "../../../../src/training/away/positions";
+import {
+  exerciseLabel,
+  forPosition,
+} from "../../../../src/training/away/positions";
 import {
   equipmentLabel,
   selectExercises,
@@ -24,6 +27,7 @@ import {
   movementFor,
   type Workout,
 } from "../../../../src/training/away/workout";
+import type { Position } from "../../../../src/training/platform";
 import { Task } from "../../../shell/side";
 import { Demo, usePlayer } from "../workouts/demo";
 import { MUSCLES, PRESSED } from "../workouts/model";
@@ -32,15 +36,21 @@ import { BodyMap } from "./moving";
 import type { Apply } from "./sets";
 
 type Form = { sheet: Workout; busy: boolean; apply: Apply; close: () => void };
+/** A dose is one word: it never breaks after its ×. */
+const whole = (dose: string) => dose.replaceAll(" ", "\u00a0");
 export function PickExercise({
   sheet,
+  role,
   busy,
   apply,
   close,
   replace,
-}: { replace?: ExerciseId } & Form) {
+}: { replace?: ExerciseId; role?: Position } & Form) {
   const [query, search] = useState("");
   const [muscle, choose] = useState<string>();
+  // The keyboard takes half the phone: the answers get the other half. A button
+  // brings the figure back, so nothing moves under a thumb that adds one.
+  const [aside, stepAside] = useState(false);
   const free = selectExercises({ query }).filter((x) =>
     sheet.lines.every((line) => line.id !== x.id),
   );
@@ -79,25 +89,37 @@ export function PickExercise({
           placeholder="Find an exercise"
           value={query}
           onChange={(e) => search(e.currentTarget.value)}
+          onFocus={() =>
+            stepAside(window.matchMedia("(pointer: coarse)").matches)
+          }
         />
-        <div className="hone-workout__map">
-          <BodyMap
-            chosen={chosen}
-            press={(part) =>
-              choose(PRESSED[part] === muscle ? undefined : PRESSED[part])
-            }
-          />
-        </div>
-        <Chips
-          label="Muscle"
-          single
-          options={[
-            { value: "Any", label: "Any" },
-            ...MUSCLES.map((value) => ({ value, label: value })),
-          ]}
-          value={[muscle ?? "Any"]}
-          onChange={([to]) => choose(to === "Any" ? undefined : to)}
-        />
+        {aside ? (
+          <Button onClick={() => stepAside(false)}>
+            <PersonStanding aria-hidden />
+            {muscle ?? "Any muscle"}
+          </Button>
+        ) : (
+          <>
+            <div className="hone-workout__map">
+              <BodyMap
+                chosen={chosen}
+                press={(part) =>
+                  choose(PRESSED[part] === muscle ? undefined : PRESSED[part])
+                }
+              />
+            </div>
+            <Chips
+              label="Muscle"
+              single
+              options={[
+                { value: "Any", label: "Any" },
+                ...MUSCLES.map((value) => ({ value, label: value })),
+              ]}
+              value={[muscle ?? "Any"]}
+              onChange={([to]) => choose(to === "Any" ? undefined : to)}
+            />
+          </>
+        )}
         {moves.length ? (
           <RowList
             label="Available exercises"
@@ -110,8 +132,8 @@ export function PickExercise({
                 name={x.title}
                 lead={<Pic id={x.id} />}
                 meta={[
-                  exerciseLabel(x),
-                  workload(x),
+                  exerciseLabel(forPosition(x, role) ?? x),
+                  whole(workload(x)),
                   equipmentLabel(x.equipment),
                 ].join(" · ")}
                 action={
@@ -275,12 +297,15 @@ export function WorkoutName({ sheet, busy, apply, close }: Form) {
 
 export function ViewExercise({
   id,
+  role,
   close,
 }: {
   id: ExerciseId;
+  role?: Position;
   close: () => void;
 }) {
-  const x = movementFor(id);
+  const move = movementFor(id);
+  const x = forPosition(move, role) ?? move;
   const player = usePlayer();
   return (
     <Task title={x.title} paint="plus" onClose={close} unsaved={false}>

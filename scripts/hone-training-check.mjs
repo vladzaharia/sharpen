@@ -1084,7 +1084,11 @@ export function checkWorkout(capture) {
     const field = (/** @type {string} */ name) =>
       page.getByRole("textbox", { name, exact: true });
     const row = "Set 1 · Bodyweight squat · ";
+    // An exercise without equipment has its weight in the set, not on the page.
+    assert.equal(await field(`${row}lb`).count(), 0);
+    await setTile(page, 1, "Bodyweight squat").click();
     await field(`${row}lb`).fill("14.5");
+    await button("Save").click();
     await field(`${row}reps`).fill("9");
     await reached(page, "running");
     const place = await mainPlace(page);
@@ -1122,7 +1126,7 @@ export function checkWorkout(capture) {
     await field("Exercise note").fill("Feet planted");
     await field("Rest (seconds)").fill("20");
     await button("Save").click();
-    await button("Rest 20s").waitFor();
+    await button("Rest 20 s").waitFor();
     await capture(t, "workout-edited");
     await inMore(page, "Finish workout");
     await page
