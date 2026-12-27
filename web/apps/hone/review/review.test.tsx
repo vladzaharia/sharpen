@@ -1,10 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import {
-  briefing,
-  goalieCounters,
-  unitOf,
-} from "../../../../src/team/coaching/reads";
+import { briefing, goalieCounters } from "../../../../src/team/coaching/reads";
 import {
   type Finding,
   type Metric,

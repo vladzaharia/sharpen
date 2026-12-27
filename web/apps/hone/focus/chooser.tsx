@@ -2,39 +2,28 @@ import { useState } from "react";
 import {
   Button,
   Empty,
-  Field,
   ListRow,
-  Options,
   RowList,
   SearchField,
 } from "../../../../packages/ui/src";
-import { Slab } from "../../../../packages/ui/src/slab";
 import type { Opportunity } from "../../../../src/team/coaching/learning-types";
 import { count } from "../../../../src/team/coaching/reads";
 import { positionName } from "../../../../src/training/platform";
 import { plural, stamp } from "../../../team/format";
 import { clubDates } from "../club-zone";
+import { Choose } from "../find";
 import { replayClock } from "../replay/clock";
 import { examples, type Filters, kind, sources } from "./model";
 import { type Moment, Still } from "./moments";
 
 export type Scope = "personal" | "team" | "recap";
-const scopes: Record<Scope, string> = {
-  personal: "Mine",
-  team: "Team",
-  recap: "Recap",
-};
 
 type Props = {
   cards: Opportunity[];
   current?: string;
   initial: Filters;
-  /** Whose focus can be shown, and which one is. */
-  views: Scope[];
-  view: Scope | null;
   busy: boolean;
   still: (card: Opportunity, recording?: string) => Moment | undefined;
-  onView: (view: Scope) => void;
   onPick: (id: string, filters: Filters) => void;
 };
 
@@ -42,11 +31,8 @@ export function Finder({
   cards,
   current,
   initial,
-  views,
-  view,
   busy,
   still,
-  onView,
   onPick,
 }: Props) {
   const [filters, set] = useState(initial);
@@ -65,57 +51,20 @@ export function Finder({
   function filter(
     key: keyof Filters,
     label: string,
-    options: { id: string; name: string }[],
+    options: { value: string; label: string }[],
   ) {
     if (options.length < 2 && !filters[key]) return null;
     return (
-      <Field label={label}>
-        <Options
-          empty="Any"
-          value={filters[key] ?? ""}
-          options={options}
-          onChange={(e) => set({ ...filters, [key]: e.currentTarget.value })}
-        />
-      </Field>
+      <Choose
+        label={label}
+        options={["Any", ...options]}
+        value={filters[key]}
+        set={(value) => set({ ...filters, [key]: value })}
+      />
     );
   }
   return (
     <div className="hf-finder">
-      {views.length > 0 && (
-        <Slab
-          label="Focus"
-          buttons
-          options={views.map((value) => ({ value, label: scopes[value] }))}
-          value={view}
-          disabled={busy}
-          onChange={onView}
-        />
-      )}
-      <div className="hf-filters">
-        {filter(
-          "recording",
-          "Recording",
-          recordings.map((s) => ({
-            id: s.game,
-            name: `${stamp(s.startsAt, Date.now() / 1000)} · ${s.title}`,
-          })),
-        )}
-        {filter(
-          "source",
-          "Source",
-          source.map((id) => ({ id, name: sources[id] })),
-        )}
-        {filter(
-          "kind",
-          "Kind",
-          kinds.map((id) => ({ id, name: id })),
-        )}
-        {filter(
-          "role",
-          "Role",
-          roles.map((id) => ({ id, name: positionName(id) })),
-        )}
-      </div>
       <SearchField
         label="Find a play"
         hideLabel
@@ -123,6 +72,31 @@ export function Finder({
         value={filters.query ?? ""}
         onChange={(e) => set({ ...filters, query: e.currentTarget.value })}
       />
+      <div className="hf-filters">
+        {filter(
+          "recording",
+          "Recording",
+          recordings.map((s) => ({
+            value: s.game,
+            label: `${stamp(s.startsAt, Date.now() / 1000)} · ${s.title}`,
+          })),
+        )}
+        {filter(
+          "source",
+          "Source",
+          source.map((id) => ({ value: id, label: sources[id] })),
+        )}
+        {filter(
+          "kind",
+          "Kind",
+          kinds.map((id) => ({ value: id, label: id })),
+        )}
+        {filter(
+          "role",
+          "Role",
+          roles.map((id) => ({ value: id, label: positionName(id) })),
+        )}
+      </div>
       <div className="hf-line">
         <strong role="status">{plural(results.length, "example")}</strong>
         <Button
@@ -178,7 +152,7 @@ export function Finder({
           })}
         </RowList>
       ) : (
-        <Empty>No matching examples.</Empty>
+        <Empty>No matching examples</Empty>
       )}
     </div>
   );

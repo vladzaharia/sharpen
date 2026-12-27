@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Trophy } from "lucide-react";
+import { NotebookPen } from "lucide-react";
 import { useState } from "react";
 import { Actions, AddButton, Facts, Foot } from "../../../../packages/ui/src";
 import { Floor } from "../../../shell/floor";
@@ -45,7 +45,7 @@ export function Clear() {
         <Actions>
           {last?.wrapUp && (
             <Link className={ACTION} {...open("after")}>
-              {inAction(<Trophy aria-hidden />, "Wrap-up")}
+              {inAction(<NotebookPen aria-hidden />, "Wrap-up")}
             </Link>
           )}
           <CalendarAction />

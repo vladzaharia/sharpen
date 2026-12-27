@@ -113,14 +113,13 @@ const Row = memo(function Row({
   const router = useRouter();
   const { show } = useLayer(entry.sheet ?? "");
   const { name, fact, sign, sheet } = entry;
+  const game = !id && entry.group === "games" && sign.startsWith("crest:");
+  const when = game && fact ? WHEN.exec(fact.text) : null;
   return (
     <li
       role={id && "presentation"}
       data-wear={wearOf(name)}
-      data-game={
-        (!id && entry.group === "games" && sign.startsWith("crest:")) ||
-        undefined
-      }
+      data-game={game || undefined}
     >
       <a
         {...(id && { id, role: "option", tabIndex: -1, "aria-selected": top })}
@@ -145,15 +144,29 @@ const Row = memo(function Row({
           <span className="shell-everything__within"> in {within}</span>
         )}
         {fact && (
-          <span className="shell-everything__fact" data-tone={fact.tone}>
+          <span
+            className="shell-everything__fact"
+            data-tone={fact.tone}
+            data-when={when ? "" : undefined}
+          >
             {" "}
-            {fact.text}
+            {when ? (
+              <>
+                <span>{when[1]} </span>
+                <span>{when[2]}</span>
+              </>
+            ) : (
+              fact.text
+            )}
           </span>
         )}
       </a>
     </li>
   );
 });
+
+/** A day and a time: on one line with the name, the day goes first. */
+const WHEN = /^(.*\S)\s(\d{1,2}:\d\d\s[AP]M)$/;
 
 /** The guides are pages of their own, outside the router: the browser follows them. */
 const guide = (path: string) => ownerOf(path.split(/[?#]/)[0] ?? "") === "docs";

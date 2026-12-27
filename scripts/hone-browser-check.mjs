@@ -969,7 +969,7 @@ async function finalReview(t, traffic) {
   await page.getByRole("dialog", { name: "Wrong jersey?" }).waitFor();
   assert.equal(traffic.writes.length, 0);
   await button(page, "Hide observations").click();
-  await page.getByText(/No clear\s*observations/).waitFor();
+  await page.getByText(/Nothing from\s*this game yet/).waitFor();
   assert.equal(
     await page.getByRole("heading", { name: "Video estimates" }).count(),
     0,

@@ -127,12 +127,12 @@ public class GameAlertsTest {
         assertNotNull(change);
         String body = change.extras.getCharSequence(Notification.EXTRA_TEXT).toString();
         Plan now = store.read().snapshot().plans().get(GAME);
-        assertEquals(GameTime.noticeWhen(now, now.start()) + ", West", body);
+        assertEquals(GameTime.noticeWhen(now, now.start()) + ", West, Owls at Blue", body);
         String title = change.extras.getCharSequence(Notification.EXTRA_TITLE).toString();
         assertEquals("Game moved", title);
         String expanded = change.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
-        assertTrue(expanded.startsWith(body + "\nWas "));
-        assertTrue(expanded.split("\n")[1].endsWith(", East"));
+        assertTrue(expanded.startsWith(body.replace(", Owls", "\nOwls") + "\nWas "));
+        assertTrue(expanded.split("\n")[2].endsWith(", East"));
         assertFalse(expanded.contains("·"));
         assertEquals(stride, expanded.contains("\nLeave "));
         assertEquals(Notification.VISIBILITY_PRIVATE, change.visibility);
@@ -197,7 +197,7 @@ public class GameAlertsTest {
             save(current.put("roll", counts(11, true)), NOW + 1, null);
             Notification next = notification(GameNotifications.FOLLOW);
             String text = next.extras.getCharSequence(Notification.EXTRA_TEXT).toString();
-            assertTrue(text.contains("11/12") && !text.contains("Owls"));
+            assertTrue(text.contains("11 of 12") && !text.contains("Owls"));
             save(current.put("roll", counts(12, false)), NOW + 2, null);
         } else {
             assertFalse(ongoing.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
@@ -238,8 +238,8 @@ public class GameAlertsTest {
             quiet(n.publicVersion.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString());
             // A Captain is never told a locker room.
             assertFalse(n.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Room"));
-            assertEquals(Build.VERSION.SDK_INT >= 36 ? Notification.ProgressStyle.class.getName()
-                    : Notification.BigTextStyle.class.getName(), n.extras.getString(Notification.EXTRA_TEMPLATE));
+            // No bar: under a count it would be read as the count.
+            assertEquals(Notification.BigTextStyle.class.getName(), n.extras.getString(Notification.EXTRA_TEMPLATE));
             assertFalse(n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
         } else assertEquals(n.actions[actions.length - 1].actionIntent, n.deleteIntent);
         assertTrue(NotificationCompat.getShortCriticalText(n).length() < 7);
@@ -451,7 +451,7 @@ public class GameAlertsTest {
         alerts.receive(stale, dismiss);
         Notification retained = followed("Puck drop ", "Check arrivals", "Roll call", "Unpin");
         assertFalse(NotificationCompat.isRequestPromotedOngoing(retained));
-        assertFalse(retained.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("8/12"));
+        assertFalse(retained.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("8 of 12"));
         assertEquals(GAME, alerts.followedTrip());
         Sample refreshed = save(captain(), rink + 6 * minute, null);
         followed("Here 8 of 12", "as of ", "Roll call", "Unpin");

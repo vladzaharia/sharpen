@@ -1760,7 +1760,7 @@ export const EVENT_CANCELLED_BADGE = "Cancelled";
 export const EVENT_ADDED = "Event added.";
 export const EVENT_SAVED = "Event saved.";
 export const EVENT_CANCEL_DONE = "Event cancelled.";
-export const EVENT_TO_SEND = "To send";
+export const EVENT_TO_SEND = "Sending";
 export const eventTimeGap = (day: string) =>
   `That time doesn’t exist on ${day}.`;
 export const eventTimeFold = (day: string) =>
@@ -1973,11 +1973,10 @@ export const linkEmailTitle = (address: string, name: string) =>
 export const providerNotLinked = (label: string) =>
   `This ${label} account isn’t linked yet`;
 export const linkProviderTitle = (label: string, name: string) =>
-  `Link ${label} to ${name}?`;
+  `Add ${label} to ${name}?`;
 export const PROVIDER_TAKEN = "This sign-in is on another account";
 export const PROVIDER_ALREADY = "Your account already has this sign-in";
-export const LINK_CHOICE = "Link";
-export const linkPhoneTitle = (label: string) => `Link ${label}?`;
+export const linkPhoneTitle = (label: string) => `Add ${label}?`;
 export const LINK_CANCEL = "Cancel";
 // Sign-in page, link pages and sign-in methods.
 export const EMAIL_INVALID = "Enter an email address.";

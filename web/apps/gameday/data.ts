@@ -79,6 +79,15 @@ export function useToday(guild: string, enabled = true) {
 export type CalendarRead = GamedayCalendar &
   Pick<Game, "timeZone" | "csrf" | "viewer" | "guildId" | "serverClock">;
 
+/** Every read of a team's calendar by this reader, whatever its dates. */
+export const calendarKey = (guild: string, team: string, viewer: Viewer) => [
+  ...todayKey(guild),
+  "calendar",
+  team,
+  viewer.discordId,
+  viewer.personId,
+];
+
 /** Home is intentionally short. Calendar reads every game in the selected club dates. */
 export function useCalendarGames(
   guild: string,
@@ -88,15 +97,7 @@ export function useCalendarGames(
   openGame?: string,
 ) {
   return useQuery({
-    queryKey: [
-      ...todayKey(guild),
-      "calendar",
-      team,
-      viewer.discordId,
-      viewer.personId,
-      from,
-      to,
-    ],
+    queryKey: [...calendarKey(guild, team, viewer), from, to],
     queryFn: async (query) => {
       const stamp = clockForRead(query);
       const data = await get<CalendarRead>("/api/gameday/calendar", {

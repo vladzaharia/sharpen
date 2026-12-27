@@ -487,7 +487,7 @@
       gap: 14px;
     }
     .rally-game__facts .facts-row {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(3, auto);
     }
     .rally-game__start .rally-game__figures {
       justify-content: flex-start;

@@ -15,6 +15,8 @@
     .rally-roster .parts-season-switch__row > .rally-roster__counts {
       flex-basis: 100%;
       order: 3;
+      /* All four positions stay on the line, also with very large text. */
+      font-size: min(var(--t-body), 4.8cqi);
       min-block-size: 24px;
       margin-block-start: -4px;
     }
@@ -37,11 +39,15 @@
   }
   /* The goals say their numbers here too: each puck with what it is held against. */
   .rally-roster .parts-goals__strip {
-    --h: 104px;
+    --h: calc(8px + 6rem);
+  }
+  /* Its name begins where they begin. */
+  .rally-roster .parts-goals__strip > .parts-goals__strip-name {
+    inset-inline-start: var(--pad);
   }
   .rally-roster .parts-goals__strip > .rally-roster__goals {
     inset-inline: var(--pad) 18%;
-    inset-block-start: calc(var(--rise) + 40px);
+    inset-block-start: calc(var(--rise) + 8px + 2rem);
     display: grid;
     grid-template-columns: repeat(var(--n), minmax(0, 1fr));
     gap: 10px;
@@ -72,8 +78,16 @@
       inset-inline-end: 8px;
       gap: 6px;
     }
+    /* Three share a phone's width: the page behind the strip has them in the reader's size. */
     .rally-roster__goals[data-many] > .rally-roster__goal {
       gap: 6px;
+      font-size: min(var(--t-small), 3.9cqi);
+    }
+    .rally-roster__goals[data-many] b {
+      font-size: min(var(--t-lead), 5.4cqi);
+    }
+    .rally-roster__goals[data-many] .parts-goals__strip-puck {
+      font-size: min(1.125rem, 20px);
     }
     .rally-roster
       .parts-goals__strip:has(> .rally-roster__goals[data-many])
@@ -83,7 +97,19 @@
   }
   /* ---------- the season's goals on a phone ---------- */
   .rally-roster__aims {
-    padding: 8px var(--pad-r) 20px var(--pad);
+    /* The page's foot is cut: the last row stands clear of it. */
+    padding: 8px var(--pad-r) calc(20px + var(--rise)) var(--pad);
+  }
+  .rally-roster__aims .list-row__text {
+    min-inline-size: min-content;
+    overflow-wrap: normal;
+  }
+  .rally-roster__aims .list-row__name {
+    overflow-wrap: normal;
+  }
+  .rally-roster__aims .list-row__fact {
+    min-inline-size: min-content;
+    overflow-wrap: normal;
   }
   .rally-roster__aims .list-row {
     display: flex;
@@ -91,14 +117,29 @@
     gap: 14px;
   }
   .rally-roster__aims .list-row > :last-child {
+    flex: none;
     margin-inline-start: auto;
   }
   .rally-roster .parts-goals__head {
     padding-block-start: 10px;
   }
   @media (max-width: 767px) {
+    /* Over the net there is room for so much: the list below says it in the reader's own size. */
     .rally-roster .parts-goals__aim {
       max-inline-size: min(100% - 10px, 6.5rem);
+      font-size: min(1rem, 21px);
+    }
+    .rally-roster .parts-goals__aim b {
+      font-size: min(2.5rem, 48px);
+    }
+    .rally-roster .parts-goals__aim small {
+      font-size: min(1rem, 21px);
+    }
+    .rally-roster .parts-goals__puck {
+      font-size: min(1.75rem, 32px);
+    }
+    .rally-roster .parts-goals__count {
+      font-size: min(1.0625rem, 20px);
     }
   }
   /* The strip stays dark on a light team, so its words stay light. */
@@ -108,9 +149,13 @@
   /* A first name keeps one line under its sweater: a long one is set smaller. */
   .rally-roster .stride-season__rail-rack b {
     font-size: max(
-      0.8125rem,
+      13px,
       min(1.0625rem, calc(92cqi / var(--n) / (var(--long, 6) * 0.5)))
     );
+    white-space: nowrap;
+  }
+  .rally-roster .stride-season__rail-rack small {
+    font-size: min(var(--t-small), calc(92cqi / var(--n) / 4.9));
     white-space: nowrap;
   }
   /* Beside an open pane the last sweater hangs clear of the cut. */
@@ -273,7 +318,15 @@
 @layer screens {
   /* ---------- how to reach them ---------- */
   .rally-roster__reach {
+    /* A shade of the field they stand on, in every look. */
+    --reach: color-mix(in oklab, var(--ink) 20%, var(--block));
     margin-block-start: 4px;
+  }
+  .rally-roster__reach .ui-actions-row__item.ui-actions-row__item {
+    min-block-size: 60px;
+    border-radius: 6px;
+    background: var(--reach);
+    color: var(--ink);
   }
   .rally-roster__reach .rally-contact {
     gap: 4px;
@@ -284,8 +337,8 @@
     min-block-size: 60px;
     padding-inline: 6px;
     border-radius: 6px;
-    background: var(--black);
-    color: var(--white);
+    background: var(--reach);
+    color: var(--ink);
     font: 800 var(--t-lead) / 1 var(--heading);
     font-stretch: 82%;
   }
@@ -297,7 +350,7 @@
     opacity: 0.45;
   }
   .rally-roster__reach .rally-contact__action:not(:disabled):hover {
-    background: var(--black);
+    background: var(--reach);
     filter: brightness(1.12);
   }
   .rally-roster__reach .rally-contact__action:first-child:not(:disabled):hover {
@@ -331,9 +384,11 @@
     }
   }
   /* The player whose card is open at the side. */
-  .rally-roster .stride-season__rail-rack a[aria-current] {
-    background: var(--block);
-    box-shadow: inset 0 -4px 0 var(--accent);
+  .rally-roster .stride-season__rail-rack a[aria-current] b {
+    padding: 2px 9px;
+    background: var(--accent);
+    color: var(--on-accent);
+    clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
   }
 }
 
@@ -349,8 +404,9 @@
       min-block-size: 0;
       margin-inline: calc(var(--layer-start, 0px) * -1)
         calc(var(--layer-end, 0px) * -1);
-      margin-block-start: calc(var(--rise) * -1 - 18px);
-      padding-block-start: var(--rise);
+      margin-block-start: calc(var(--rise) * -1 - 30px);
+      padding-block-start: calc(var(--rise) + 12px);
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     }
     /* The season and what keeps them off the ice stand under the field. */
     &:has(> .rally-roster__season) {

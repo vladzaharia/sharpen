@@ -329,7 +329,7 @@ export async function run(h, size) {
   await late.getByRole("button", { name: "Add event" }).click();
   await late.waitFor({ state: "hidden" });
   const waiting = row(t, "Pizza after");
-  await waiting.getByText("To send").waitFor();
+  await waiting.getByText("Sending").waitFor();
   assert.equal(t.posts.filter((p) => p.title === "Pizza after").length, 0);
   await noOverflow(t, "event offline");
   await shot(t, "event-offline");
@@ -342,7 +342,7 @@ export async function run(h, size) {
   );
   await t.context.setOffline(false);
   await replayed;
-  await waiting.getByText("To send").waitFor({ state: "hidden" });
+  await waiting.getByText("Sending").waitFor({ state: "hidden" });
 
   // A queued edit that meets a change: the form comes back with what was typed.
   await editEvent(t, "Team dinner", true);
@@ -350,7 +350,7 @@ export async function run(h, size) {
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await edit.waitFor({ state: "hidden" });
   await back(t);
-  await row(t, "Queued edit").getByText("To send").waitFor();
+  await row(t, "Queued edit").getByText("Sending").waitFor();
   state.conflict = true;
   await t.context.setOffline(false);
   await edit
@@ -390,7 +390,7 @@ export async function run(h, size) {
   await twice.getByRole("button", { name: "Add event" }).click();
   await twice.waitFor({ state: "hidden" });
   await row(t, "Twice")
-    .getByText("To send")
+    .getByText("Sending")
     .waitFor({ state: "hidden", timeout: 20_000 });
   const sends = t.posts.filter((p) => p.title === "Twice");
   assert.ok(sends.length >= 2, "the add was not sent again");

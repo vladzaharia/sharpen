@@ -1,69 +1,16 @@
 @layer shell {
-  .shell-account {
-    --layer-width: 390px;
-  }
   .shell-account.sheet {
     padding: 0;
-    background: none;
-    clip-path: none;
   }
-  .shell-account > .layer-heading {
-    position: absolute;
-    z-index: 3;
-    inset: 12px 8px auto auto;
-    min-height: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    transform: none;
-    clip-path: none;
-    color: var(--paint-ink);
-  }
-  .shell-account > .layer-heading::after {
-    content: none;
-  }
-  .shell-account > .layer-heading h2 {
-    position: absolute;
-    overflow: hidden;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .shell-account > .layer-heading button {
-    margin: 0;
-    min-width: 44px;
-    min-height: 44px;
-    border: 0;
-    /* A long rack scrolls under it. */
-    background: var(--paint);
-    color: inherit;
-  }
-  /* The sweater stays whole in a tall window, so its neckline needs no patch. */
-  @media (min-height: 40em) {
-    .shell-account > .layer-heading button {
-      background: none;
-    }
-  }
-  .shell-account > .layer-heading svg {
-    width: 25px;
-    height: 25px;
-  }
+  /* The sweater goes up behind the climbing edge of the head. */
   .shell-account .layer-body {
-    margin: 0;
     padding: 0;
-    background: none;
   }
-  /* The slanted top belongs to the window that scrolls, so it stays while a long rack moves. */
-  @media (max-width: 47.99em) {
-    .shell-account.sheet {
-      container-type: inline-size;
-    }
-    .shell-account.sheet .layer-body {
-      --rise: calc(100cqi * var(--tan));
-      clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  /* Turned, the sweater needs the height. */
+  @media (max-height: 30em) {
+    .shell-account > .layer-heading {
+      --head-pad: 4px;
+      min-block-size: 52px;
     }
   }
   .shell-account__room {
@@ -74,7 +21,7 @@
     --start: var(--pad);
     --foot: calc(env(safe-area-inset-bottom, 0px) + 10px);
     padding-bottom: var(--foot);
-    background: var(--ground);
+    background: var(--surface);
     color: var(--snow);
   }
   .shell-account__you {
@@ -145,8 +92,8 @@
   .shell-account__bar {
     position: absolute;
     z-index: 1;
-    top: calc(var(--rise) * 0 + 12px);
-    right: 54px;
+    top: 12px;
+    right: 6px;
     display: flex;
   }
   .shell-account__bar button {
@@ -275,15 +222,19 @@
   @media (min-width: 48em) {
     .shell-account.sheet {
       --layer-width: 408px;
+      --layer-start: var(--pad);
+      --layer-end: var(--pad);
       position: fixed;
       inset: 0 0 auto auto;
       width: var(--layer-width);
       min-width: 0;
       max-height: 100dvh;
       margin: 0;
-      background: var(--ground);
       box-shadow: none;
       clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+    }
+    .shell-account > .layer-heading::after {
+      content: none;
     }
     .shell-account.sheet::after {
       position: absolute;
@@ -299,16 +250,8 @@
     .shell-account.sheet .shell-account__panel {
       --foot: calc(var(--rise) + 12px);
     }
-    /* The name has room over it, and the neckline passes under the close cross. */
-    .shell-account.sheet .shell-account__you {
-      padding-top: 26px;
-    }
-    .shell-account.sheet .shell-account__yoke {
-      height: 112px;
-    }
     .shell-account.sheet:where([data-volume="calm"] *) {
       --layer-width: 360px;
-      background: var(--surface);
       border-radius: 0 0 0 10px;
       clip-path: inset(0 round 0 0 0 10px);
     }

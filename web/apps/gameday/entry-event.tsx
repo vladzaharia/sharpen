@@ -9,12 +9,13 @@ import { EVENT_PLACE_LABEL, EVENT_WHO } from "../../../src/copy";
 import { fieldZone } from "../../team/format";
 import { Pair } from "./entry-parts";
 import { fixtureLabel, safeDate, type useEventForm } from "./event-form";
+import { RinkField } from "./rink-field";
 
 type EventForm = ReturnType<typeof useEventForm>;
 
-/** The hour an event ends, and its day once that is another one. */
+/** The hour an event ends, its day once that is another one, and where it is. */
 function Ends({ form, zone }: { form: EventForm; zone: string }) {
-  const { fields, set, on } = form;
+  const { fields, set, on, guild } = form;
   const [other, setOther] = useState(false);
   const endDate = fields.endDate ?? fields.date;
   return (
@@ -29,33 +30,33 @@ function Ends({ form, zone }: { form: EventForm; zone: string }) {
           value={fields.end}
           onChange={set("end")}
         />
-        <TextField
-          label={EVENT_PLACE_LABEL}
-          error={on("place")}
-          maxLength={80}
-          autoComplete="off"
-          value={fields.place}
-          onChange={set("place")}
-        />
+        {other || endDate !== fields.date || on("endDate") ? (
+          <TextField
+            label="End date"
+            error={on("endDate")}
+            type="date"
+            required
+            value={endDate}
+            onChange={set("endDate")}
+          />
+        ) : (
+          <Button
+            variant="quiet"
+            className="rally-entry__more"
+            onClick={() => setOther(true)}
+          >
+            Ends another day
+          </Button>
+        )}
       </Pair>
-      {other || endDate !== fields.date || on("endDate") ? (
-        <TextField
-          label="End date"
-          error={on("endDate")}
-          type="date"
-          required
-          value={endDate}
-          onChange={set("endDate")}
-        />
-      ) : (
-        <Button
-          variant="quiet"
-          className="rally-entry__more"
-          onClick={() => setOther(true)}
-        >
-          Ends another day
-        </Button>
-      )}
+      <RinkField
+        label={EVENT_PLACE_LABEL}
+        guild={guild}
+        max={80}
+        error={on("place")}
+        value={fields.place}
+        onValue={(value) => set("place")({ target: { value } })}
+      />
     </>
   );
 }

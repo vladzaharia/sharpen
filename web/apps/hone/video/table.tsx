@@ -97,6 +97,50 @@ function Tape({ strand, style }: { strand: Strand; style: CSSProperties }) {
   );
 }
 
+/** Games end to end on one strip, as long as their film. Before one is chosen
+ * the strip is bare. */
+export function Reel({
+  games,
+}: {
+  games: { key: string; name: string; seconds: number }[];
+}) {
+  return (
+    <div className="lt lt--reel" data-night="" aria-hidden>
+      <div className="lt__in">
+        {games.length ? (
+          <ul className="lt__reel">
+            {games.map(({ key, name, seconds }) => (
+              <li key={key} style={{ flexGrow: seconds }}>
+                <b>{name}</b>
+                <span className="lt-tape">
+                  <Frames />
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Blank />
+        )}
+      </div>
+    </div>
+  );
+}
+
+const Blank = () => (
+  <ul className="lt__lanes">
+    <li className="lt-strand" data-blank aria-hidden>
+      <span className="lt-tape" data-blank>
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+      </span>
+    </li>
+  </ul>
+);
+
 /** Every recording of a game, laid on one clock. */
 export function Table({
   startsAt,
@@ -147,10 +191,12 @@ export function Table({
   return (
     <div
       className="lt"
+      data-night=""
       data-form={form}
       data-near={view ? true : undefined}
       data-running={running || undefined}
       data-many={strands.length > 3 || undefined}
+      data-one={strands.length === 1 || undefined}
     >
       <div className="lt__in">
         <div className="lt__rule" aria-hidden>
@@ -181,9 +227,9 @@ export function Table({
             </>
           )}
         </div>
-        <ul className="lt__lanes">
-          {strands.length ? (
-            strands.map((strand) => {
+        {strands.length ? (
+          <ul className="lt__lanes">
+            {strands.map((strand) => {
               const left = at(strand.start, from, to);
               const right = at(
                 strand.start + (strand.seconds ?? span * 0.68),
@@ -205,20 +251,11 @@ export function Table({
                   />
                 </li>
               );
-            })
-          ) : (
-            <li className="lt-strand" data-blank aria-hidden>
-              <span className="lt-tape" data-blank>
-                <i />
-                <i />
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
-            </li>
-          )}
-        </ul>
+            })}
+          </ul>
+        ) : (
+          <Blank />
+        )}
         {known && (
           <>
             <span

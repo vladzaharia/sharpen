@@ -16,7 +16,7 @@ const own: Sides =
     : {
         account: {
           title: "Account",
-          paint: "steel",
+          paint: "snow",
           Side: sidePart(async () => (await account()).AccountSide),
         },
       };

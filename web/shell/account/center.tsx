@@ -39,7 +39,7 @@ import {
 import { thisDevice } from "./doors";
 import { Patch, Tray } from "./parts";
 import { PhoneRows } from "./phone";
-import { kitStyle, SweaterHead, yokeOf } from "./sweater-head";
+import { kitStyle, SweaterHead } from "./sweater-head";
 import { ThemeTray } from "./theme";
 import themeStyles from "./theme.css?url";
 import { teamSweater } from "./words";
@@ -269,20 +269,17 @@ function Panel({
 }
 
 function Holder({
-  team,
   onClose,
   children,
 }: {
-  team?: Club;
   onClose: () => void;
   children: ReactNode;
 }) {
-  const light = useContext(AccountTheme)?.choice === "team-light";
   return (
     <Sheet
       title={ACCOUNT_TITLE}
       className="shell-account"
-      paint={{ team: yokeOf(teamSweater(team, light)) }}
+      paint="snow"
       onClose={onClose}
     >
       {children}
@@ -298,7 +295,7 @@ export function AccountCenter(props: AccountOptions) {
   const menu = door?.menu ?? ownMenu;
   const open = menu.active === ACCOUNT_TITLE;
   const panel = open && (
-    <Holder team={props.teams?.current ?? props.team} onClose={menu.close}>
+    <Holder onClose={menu.close}>
       <Panel {...props} />
     </Holder>
   );

@@ -450,7 +450,7 @@ describe("Findings and coaching from team film", () => {
       /Opponents skate|TrainAway|Matching speed|Your positioning/,
     );
     p.filters.game = "missing";
-    expect(words(html(p))).toContain("Recording unavailable");
+    expect(words(html(p))).toContain("Film not found");
   });
 
   it("compares authored plays once per date, only for the same focus and drill", () => {
@@ -669,7 +669,7 @@ describe("Findings and coaching from team film", () => {
       expect(html(p)).not.toMatch(/Team film|Watch|7 teaching plays/);
     }
     p.data.reviews = [recap(s)];
-    expect(words(html(p))).toContain("Recording unavailable");
+    expect(words(html(p))).toContain("Film not found");
     p.filters = {};
     p.detail = "goalie";
     p.page = "coaching";
@@ -704,7 +704,7 @@ describe("Findings and coaching from team film", () => {
     expect(all).toContain("30:54");
     expect(all).not.toMatch(/1:20|Scrimmage|Next shift|Shift chart|Jersey 0/);
     p.filters = { game: r.gameId };
-    expect(words(html(p))).toContain("Recording unavailable");
+    expect(words(html(p))).toContain("Film not found");
     p.filters = { game: "net" };
     const selected = html(p);
     expect(selected).toContain("Jersey 12");
@@ -886,7 +886,7 @@ describe("Findings and coaching from team film", () => {
       scouts: [],
       matchups: [],
     };
-    expect(html(p)).toContain("1 finding");
+    expect(html(p)).toContain("2 of 3");
     expect(html(p)).not.toContain("7 teaching plays");
     p.page = "coaching";
     expect(html(p)).toMatch(/Start [A-Z][^<]*</);

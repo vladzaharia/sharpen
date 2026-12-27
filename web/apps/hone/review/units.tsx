@@ -1,6 +1,5 @@
 import { type ReactNode, useContext } from "react";
 import { Button, Plate } from "../../../../packages/ui/src";
-import { paintProps } from "../../../../packages/ui/src/paint";
 import type { Metric } from "../../../../src/team/coaching/topics";
 import { PaneContext } from "../../../shell/frame";
 import { Touches } from "../../../shell/side";
@@ -105,8 +104,6 @@ export function Beside({
       {side}
     </Touches>
   ) : (
-    <div className="hone-frame__below" {...paintProps("black")}>
-      {side}
-    </div>
+    <div className="hone-frame__below">{side}</div>
   );
 }

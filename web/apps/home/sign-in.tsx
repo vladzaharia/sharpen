@@ -24,7 +24,6 @@ import {
   EMAIL_LABEL,
   EMAIL_REMOVED,
   LINK_CANCEL,
-  LINK_CHOICE,
   LINK_EXPIRED,
   linkPhoneTitle,
   METHODS_WHO_SEES,
@@ -80,7 +79,7 @@ export const accountMethods = {
 };
 
 /** The words of a read that did not arrive. */
-export const METHODS_LOST = "Couldn’t load sign-in methods";
+const METHODS_LOST = "Couldn’t load sign-in methods";
 
 const HELD = [
   ["discord", "Discord"],
@@ -129,7 +128,10 @@ export function MySignInMethods() {
     return (
       <section className="staff-section">
         <h2>{SIGN_IN_METHODS_HEADING}</h2>
-        <Failure error={METHODS_LOST} retry={() => void read.refetch()} />
+        <Failure
+          error={read.error instanceof TypeError ? "No signal" : METHODS_LOST}
+          retry={() => void read.refetch()}
+        />
       </section>
     );
   if (read.isPending || !read.data.methods.length) return null;
@@ -143,7 +145,7 @@ export function Panel({ data }: { data: OwnMethods }) {
   const locked = !data.canChange;
   const client = nativeClient(navigator.userAgent);
   // An old shell can still manage a linked account, but a bare provider
-  // label without a Link action would look like an existing sign-in.
+  // label without an Add action would look like an existing sign-in.
   const methods =
     client && !client.multipleMethods
       ? data.methods.filter(
@@ -297,7 +299,7 @@ function LinkProvider({
   csrf: string;
   disabled: boolean;
 }) {
-  const label = `${LINK_CHOICE} ${method.label}`;
+  const label = `${ADD} ${method.label}`;
   if (app) {
     const here = new URL(location.href);
     // A phone app has no way back to Home, so from there its Settings link.
@@ -310,9 +312,9 @@ function LinkProvider({
           className={buttonClass({})}
           href={publicUrl(`${APP_SETTINGS[app]}?${query}`, here.origin)}
           aria-label={label}
-          onClick={needsSignal("Linking needs a signal")}
+          onClick={needsSignal("Adding needs a signal")}
         >
-          {LINK_CHOICE}
+          {ADD}
         </a>
       );
     }
@@ -337,9 +339,9 @@ function LinkProvider({
         className={buttonClass({})}
         href={`${accountHref(here.searchParams.get("guild") ?? "")}#method-${method.id}`}
         aria-label={label}
-        onClick={needsSignal("Linking needs a signal")}
+        onClick={needsSignal("Adding needs a signal")}
       >
-        {LINK_CHOICE}
+        {ADD}
       </a>
     );
   const next = internalPath(here) + here.search;
@@ -348,7 +350,7 @@ function LinkProvider({
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="next" value={next} />
       <Button type="submit" aria-label={label} disabled={disabled}>
-        {LINK_CHOICE}
+        {ADD}
       </Button>
     </form>
   );
@@ -419,11 +421,11 @@ function PhoneLink({
   return (
     <>
       <Button
-        aria-label={`${LINK_CHOICE} ${method.label}`}
+        aria-label={`${ADD} ${method.label}`}
         disabled={disabled || start.isPending}
         onClick={ask}
       >
-        {LINK_CHOICE}
+        {ADD}
       </Button>
       {!disabled && !start.isIdle && (
         <Modal title={linkPhoneTitle(method.label)} onClose={start.reset}>
@@ -569,7 +571,8 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
       setCode("");
     },
   });
-  // The first place is chosen when the code is asked for, and after one that was wrong.
+  // The first place is chosen when the code is asked for. One that was wrong stays to be
+  // compared with the letter, and the next digit typed takes its place.
   const place = useRef<HTMLInputElement>(null);
   const verify = useMutation({
     mutationFn: (id: string) =>
@@ -579,12 +582,13 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
       toast(EMAIL_ADDED);
       await client.invalidateQueries({ queryKey: ACCOUNT_METHODS_KEY });
     },
-    onError: () => setCode(""),
   });
   const busy = send.isPending || verify.isPending;
   const codeStep = request !== null;
   useEffect(() => {
-    if (codeStep && !busy) place.current?.focus();
+    if (!codeStep || busy) return;
+    place.current?.focus();
+    place.current?.select();
   }, [codeStep, busy]);
   const submit = () => {
     if (busy) return;
@@ -594,19 +598,19 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
   return (
     <Task
       title={ADD_EMAIL}
-      back={{ to: "Account", onClick: onClose }}
       className="my-email-side"
       onClose={onClose}
       busy={busy}
       footer={
-        <>
-          <Button disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" type="submit" form={form} disabled={busy}>
-            {codeStep ? ADD : SEND_CODE}
-          </Button>
-        </>
+        <Button
+          variant="primary"
+          wide
+          type="submit"
+          form={form}
+          disabled={busy}
+        >
+          {codeStep ? ADD : SEND_CODE}
+        </Button>
       }
     >
       <Styles href={placesCss} />
@@ -655,6 +659,8 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
               />
             </Field>
             <Button
+              variant="quiet"
+              className="my-code-again"
               disabled={busy}
               onClick={() => {
                 verify.reset();

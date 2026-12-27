@@ -1,7 +1,6 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import { filmPlans } from "../src/team/coaching/film-limits.ts";
 import { keyOf } from "../src/team/coaching/report-key.ts";
 import {
   awayGame,
@@ -186,15 +185,9 @@ async function depth(ctx, desk) {
   assert.equal(await medium.isEnabled(), desk.enabled);
   assert.equal(await deep.isEnabled(), desk.enabled);
   const says = [
-    [quick, "Free. Reports you already have."],
-    [
-      medium,
-      `3 credits per game. Breakouts, zone entries and forechecks, up to ${filmPlans.medium.clips} clips.`,
-    ],
-    [
-      deep,
-      `7 credits per game. Movement away from the puck too, up to ${filmPlans.deep.clips} clips.`,
-    ],
+    [quick, "Free"],
+    [medium, "3 credits per game"],
+    [deep, "7 credits per game"],
   ];
   const chosen = desk.enabled ? medium : quick;
   for (const [radio, line] of desk.enabled ? says : says.slice(0, 1)) {
@@ -334,24 +327,20 @@ async function openDesk(ctx, desk) {
   assert.equal(target.searchParams.get("team"), "t1");
   const past = video.getByRole("button", { name: /^Analysis history/ });
   if (await past.isVisible()) await past.click();
-  await video.getByText("1:23 sampled · 2 clips · 3 observations").waitFor();
-  await video
-    .getByText("7 additional clips reviewed · 4 observations")
-    .waitFor();
-  const screened = video
-    .getByRole("listitem")
-    .filter({ hasText: "West Coast" });
-  await screened.getByText("75 min screened").waitFor();
-  await screened
-    .getByText("60 clips reviewed (7:19) · 17 observations")
-    .waitFor();
-  await screened.scrollIntoViewIfNeeded();
-  const withdraw = await button(screened, "Withdraw").boundingBox();
-  const legacy = await button(
-    video.getByRole("listitem").filter({ hasText: "Last meeting" }),
-    "Withdraw",
-  ).boundingBox();
-  assert.ok(withdraw && legacy && Math.abs(withdraw.x - legacy.x) < 1);
+  // A row says the game, its day and the depth. Withdraw stands behind its More.
+  const rows = video.getByRole("listitem");
+  for (const title of ["West Coast", "Last meeting", "Return game"]) {
+    const row = rows.filter({ hasText: title });
+    assert.doesNotMatch(
+      (await row.textContent()) ?? "",
+      /sampled|screened|reviewed \(|observations?/,
+    );
+    const more = row.getByRole("button", { name: `More for ${title}` });
+    await more.scrollIntoViewIfNeeded();
+    await more.click();
+    await page.getByRole("menuitem", { name: "Withdraw" }).waitFor();
+    await page.keyboard.press("Escape");
+  }
   await capture(ctx, "coverage");
   const cancelled = video
     .getByRole("listitem")
@@ -366,8 +355,8 @@ async function openDesk(ctx, desk) {
   await depth(ctx, desk);
   assert.equal(desk.previews.length, 0);
   desk.enabled = true;
+  await page.reload();
   if (await past.isVisible()) await past.click();
-  await button(video, "Refresh").click();
   await video.getByRole("button", { name: /^Check video/ }).waitFor();
   const picker = await gamesSheet(page);
   assert.ok(await picker.getByRole("radio", { name: "Team film" }).isChecked());
@@ -656,7 +645,7 @@ async function chooseGames(ctx, desk) {
   );
   await video.getByText("3 games · 210 min", { exact: true }).waitFor();
   const middle = list.getByRole("checkbox", {
-    name: /Cranes vs Kites, Sat Dec 5, .* PT, Paper Lake Arena · North, 90 min/,
+    name: /Cranes vs Kites, Sat Dec 5, .*, Paper Lake Arena · North, 90 min/,
   });
   await middle.press("Space");
   const chosen = games.filter((_, i) => i !== 1);
@@ -763,8 +752,8 @@ async function scout(ctx, desk) {
         s.replaceAll("\u00a0", " "),
       ),
       [
-        "Cranes vs Kites · Sun Dec 6, 12:00 PM PT",
-        "Kites vs Cranes · Fri Dec 4, 12:00 PM PT",
+        "Cranes vs Kites · Sun Dec 6, 12:00 PM",
+        "Kites vs Cranes · Fri Dec 4, 12:00 PM",
       ],
     );
   };
@@ -817,9 +806,11 @@ async function scout(ctx, desk) {
         r.request().method() === "GET" &&
         new URL(r.url()).pathname === "/api/gameday/hone/video",
     ),
-    button(video, "Refresh").click(),
+    // Coming back to the window reads the list again.
+    page.evaluate(() => {
+      window.dispatchEvent(new Event("visibilitychange"));
+    }),
   ]);
-  await button(video, "Refresh").waitFor();
   await check.click();
   await titles();
   assert.deepEqual(await facts(), ["Already requested", "7"]);

@@ -68,6 +68,28 @@
     overflow-wrap: break-word;
     margin-block: 10px;
   }
+  /* The strip of every other sheet, which has a body of white under it. */
+  .choice-dialog:has(> .layer-heading) {
+    --pad: var(--choice-gap);
+    background: var(--surface);
+  }
+  .choice-heading.layer-heading {
+    justify-content: normal;
+    padding-inline: var(--start) 8px;
+    background: var(--block);
+  }
+  .choice-heading.layer-heading > h1 {
+    margin: 0 auto 0 0;
+    font: 850 min(var(--t-title), 11dvw) / 1 var(--heading);
+    font-stretch: 76%;
+    letter-spacing: -0.018em;
+  }
+  .choice-heading.layer-heading > h1:focus-visible {
+    outline: 0;
+  }
+  .choice-heading.layer-heading::after {
+    content: none;
+  }
   .choice-dialog:has(> .theme-form) {
     --choice-gap: var(--space);
     --choice-row: max(54px, var(--control-height));
@@ -76,11 +98,7 @@
     row-gap: var(--space-sm);
   }
   .choice-heading:has(+ .theme-form) {
-    min-block-size: var(--control-height);
-    padding-inline: 0;
-  }
-  .choice-heading:where(:has(+ .theme-form)) h1 {
-    margin-block: 0;
+    margin-inline: calc(var(--start) * -1) calc(var(--end) * -1);
   }
   /* Keep Back and Close within reach while focus moves through long lists. */
   .choice-dialog:modal:has(> .choice-list, > .theme-form) {
@@ -94,7 +112,7 @@
     margin-block-start: calc(var(--rise) * -1);
     padding-block-start: var(--rise);
   }
-  .choice-heading:has(+ .choice-list) {
+  .choice-heading:has(+ .choice-list):not(.layer-heading) {
     z-index: 1;
     background: var(--ground);
   }
@@ -172,8 +190,8 @@
     flex-direction: column;
   }
   .theme-options {
-    padding-inline: 4px;
-    margin-inline: -4px;
+    padding-inline: 6px;
+    margin-inline: -6px;
     scrollbar-width: thin;
   }
   @media (min-width: 44rem) and (height > 29rem) {

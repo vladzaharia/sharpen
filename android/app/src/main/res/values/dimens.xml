@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="recovery_side">20dp</dimen>
+    <!-- As wide as the system draws a start page's picture. -->
+    <dimen name="start_mark">288dp</dimen>
+</resources>

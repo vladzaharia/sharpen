@@ -2,7 +2,7 @@ import { MessageSquareReply, Plus } from "lucide-react";
 import { ListRow, Plate, RowList } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
-import { onIce, sameSpot, slotKind } from "../../../src/team/lineup-slots";
+import { sameSpot, slotKind } from "../../../src/team/lineup-slots";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { clock } from "../../team/format";
@@ -16,12 +16,7 @@ import { standOf, withMarks } from "./board/stand";
 import { firstName, markLetter } from "./day/words";
 import { DisciplineLine } from "./discipline-line";
 import type { ScreenProps } from "./frame";
-import {
-  type AnswerState,
-  answerWord,
-  type LineupGroup,
-  slotTitle,
-} from "./lineup-model";
+import { type AnswerState, answerWord, type LineupGroup } from "./lineup-model";
 import { MARKED } from "./marks";
 import {
   type AnswerStatus,
@@ -210,7 +205,7 @@ export function PlayerSheet({
     <Task
       {...(addressed && SHARED)}
       title={person.name}
-      fact={late ?? (slot && onIce(slot) ? slotTitle(slot) : undefined)}
+      fact={late ?? undefined}
       paint={paint}
       onClose={onClose}
     >

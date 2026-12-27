@@ -5,7 +5,7 @@ import { eventItem } from "./calendar-day";
 const zone = "America/Los_Angeles";
 const at = (iso: string) => Date.parse(`${iso}-08:00`) / 1000;
 
-it("says the day of an event that is still to send", () => {
+it("says the day of an event that still waits to be sent", () => {
   const item = eventItem(
     {
       event: {
@@ -28,5 +28,5 @@ it("says the day of an event that is still to send", () => {
   const body = item.body as ReactNode;
   const lede = isValidElement<{ lede?: string }>(body) ? body.props.lede : "";
   expect(lede).toMatch(/Thu|24/);
-  expect(lede).toContain("to send");
+  expect(lede).toContain("sending");
 });

@@ -5,7 +5,6 @@ import {
   CODE_LABEL,
   CODE_SENT_TO,
   EMAIL_LABEL,
-  LINK_CHOICE,
   METHODS_WHO_SEES,
   REMOVE,
   REMOVE_BODY,
@@ -162,7 +161,7 @@ function methodRow(
     change =
       id === "email"
         ? `<button class="button button--secondary" type="button" ${named(ADD)} data-turn="add"${off}>${ADD}</button>`
-        : `<form method="post" action="/auth/link/${id}">${csrfField(person.csrf)}<input type="hidden" name="next" value="${escapeHtml(withGuild("/apps?from=app&side=account", person.account?.guild))}"><button class="button button--secondary" type="submit" ${named(LINK_CHOICE)}${off}>${LINK_CHOICE}</button></form>`;
+        : `<form method="post" action="/auth/link/${id}">${csrfField(person.csrf)}<input type="hidden" name="next" value="${escapeHtml(withGuild("/apps?from=app&side=account", person.account?.guild))}"><button class="button button--secondary" type="submit" ${named(ADD)}${off}>${ADD}</button></form>`;
   const landing = id === "discord" ? "" : ` id="method-${id}" tabindex="-1"`;
   return `<li class="me-row" data-method="${id}"${landing}><span class="me-sign" data-provider="${id}" aria-hidden="true">${mark}</span><div><b>${escapeHtml(label)}</b>${identity ? `<small><bdi title="${escapeHtml(identity)}">${escapeHtml(identity)}</bdi></small>` : ""}</div>${change}</li>`;
 }

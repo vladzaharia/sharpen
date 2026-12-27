@@ -127,7 +127,7 @@ export function clearOf(
 }
 
 /** What a page or a dialog keeps at its foot: it stays there while the rest scrolls. */
-function kept(node: Element, floor: number, within: Element) {
+function kept(node: Element, floor: number, within: Element, room: number) {
   for (
     let el: Element | null = node;
     el && el !== within && within.contains(el);
@@ -136,7 +136,7 @@ function kept(node: Element, floor: number, within: Element) {
     const style = getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     if (
-      rect.width > innerWidth * 0.6 &&
+      rect.width > room * 0.6 &&
       rect.height < innerHeight * 0.4 &&
       Math.abs(rect.bottom - floor) < 12 &&
       (/fixed|sticky/.test(style.position) ||
@@ -152,7 +152,7 @@ function kept(node: Element, floor: number, within: Element) {
 }
 
 /** Where a strip at the foot stands: on the bar of the app and on the buttons the page keeps there. */
-export function footing(strip: Element, dialog?: Element | null) {
+export function footing(strip: Element, dialog?: Element | null, left = 0) {
   const viewport = window.visualViewport;
   let floor = Math.min(
     innerHeight,
@@ -171,9 +171,12 @@ export function footing(strip: Element, dialog?: Element | null) {
       )
         floor = Math.min(floor, rect.top);
     }
-  for (const node of document.elementsFromPoint(innerWidth / 2, floor - 8)) {
+  for (const node of document.elementsFromPoint(
+    (left + innerWidth) / 2,
+    floor - 8,
+  )) {
     if (strip.contains(node)) continue;
-    const own = kept(node, floor, dialog ?? document.body);
+    const own = kept(node, floor, dialog ?? document.body, innerWidth - left);
     if (own) return own.top;
   }
   return floor;

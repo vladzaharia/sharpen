@@ -186,6 +186,13 @@ export function placeName(app: Product, path: string): string {
   );
 }
 
+/** What a wait calls the place. Training goes without: a team with Hone+ has another word for it,
+ * and the address does not tell. */
+export function waitName(app: Product, path: string): string {
+  const name = placeName(app, path);
+  return name === "Training" ? "" : name;
+}
+
 /** The sides of Home, which take a part of a wide page. The first frame leaves them their room, so
  * that the banner does not become narrower once the scripts are in. */
 const HOME_SIDES = ["account"];

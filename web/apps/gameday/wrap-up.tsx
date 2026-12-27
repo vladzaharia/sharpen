@@ -762,9 +762,11 @@ export function WrapUp(props: ScreenProps) {
     );
   const team = paintOf(props);
   const penalties = game.penalties.rows.length;
-  const facts = score && (
+  const said = score && words(score, decidedIn);
+  // The opened block says it, at its score: a closed one beneath does not repeat it.
+  const facts = said && (
     <>
-      {words(score, decidedIn)}
+      {said}
       {saved?.unofficial && !queued && <small>{UNOFFICIAL}</small>}
     </>
   );
@@ -782,7 +784,7 @@ export function WrapUp(props: ScreenProps) {
       paint: "black",
       Icon: Tally5,
       name: "Final score",
-      fact: facts,
+      fact: said,
       opened: lineOf(props, {
         name: "Final score",
         fact: playedOn(game),
@@ -827,7 +829,7 @@ export function WrapUp(props: ScreenProps) {
       paint: practice ? "black" : team,
       Icon: Flag,
       name: practice ? "Practice" : "Final",
-      fact: practice ? came : facts,
+      fact: practice ? came : said,
       opened: lineOf(props, {
         name: practice ? undefined : against(game),
         fact: (

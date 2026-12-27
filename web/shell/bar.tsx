@@ -5,17 +5,9 @@ import type { Level } from "../../src/shell/level";
 import { trainingName } from "../../src/shell/level";
 import type { Bar as Places } from "../../src/shell/places";
 import { HoneMark } from "../apps/hone/mark";
+import { recalledTraining } from "./recalled";
 import { PlaceSign } from "./sign";
 import type { Tally } from "./stage";
-
-/** What the training place showed here last, as `public/asset-guard.js` or this page noted it. */
-export function recalledTraining(): Level | undefined {
-  const kept =
-    typeof document === "undefined"
-      ? undefined
-      : document.documentElement.dataset.training;
-  return kept === "plus" ? "plus" : kept === "training" ? "basic" : undefined;
-}
 
 /** Above this number a count is easier to read than slats. */
 const MOST = 6;

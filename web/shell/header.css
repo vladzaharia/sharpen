@@ -226,6 +226,8 @@
       --ink: var(--snow);
       --block: var(--ground);
       --focus: var(--ink);
+      /* The light edge of a crest is for the team's paint, not for the directory. */
+      --crest-edge: none;
 
       flex: none;
       /* Its ends stand over those of the field under it. */
@@ -252,6 +254,17 @@
     }
     .shell-header__app {
       display: block;
+    }
+  }
+  /* Here the whole page moves and the directory stays: so does the end over it. */
+  @media (min-width: 48em) and (max-width: 68.74em) {
+    .shell-header__side:not(.shell-header__side--right) {
+      position: fixed;
+      inset-block-start: var(--safe-top);
+      block-size: var(--head-own);
+    }
+    .shell-header__side--right {
+      margin-inline-start: auto;
     }
   }
 

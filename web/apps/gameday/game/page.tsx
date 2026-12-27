@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
   MessageCircle,
-  Trophy,
+  NotebookPen,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -176,7 +176,7 @@ export function GameDetails(props: ScreenProps) {
       id: "night",
       paint: "black",
       shut: {
-        sign: <Trophy aria-hidden />,
+        sign: <NotebookPen aria-hidden />,
         name: "Wrap-up",
         fact: own.goalRows?.length
           ? plural(own.goalRows.length, "goal")

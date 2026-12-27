@@ -26,16 +26,15 @@ import {
   type BlockProps,
   Button,
   ConfirmDialog,
-  DescriptionList,
   Facts,
   Form,
-  KeyValue,
   Segmented,
 } from "../../../../packages/ui/src";
 import { fileSize } from "../../../../packages/ui/src/upload-list";
-import { dayLabel } from "../../../../src/core/game-clock";
+import { dayLabel, shortDay } from "../../../../src/core/game-clock";
 import { features } from "../../../../src/credits/catalog";
 import type { Side } from "../../../../src/team/coaching/topics";
+import { outcome as resultLabel } from "../../../../src/team/coaching/video-status";
 import { useSignal } from "../../../offline/signal";
 import { plural } from "../../../team/format";
 import { scopedSearch } from "../../../workspace";
@@ -54,11 +53,12 @@ import {
   whenOf,
 } from "./film";
 import { DeskStack, Say, Trouble, Under } from "./frame";
-import { placeOfJob } from "./history";
+import { inProgress, placeOfJob } from "./history";
 import { Manual } from "./manual";
 import {
   type Draft,
   type Edit,
+  gameTitle,
   initial,
   internal,
   liveBarn,
@@ -67,11 +67,34 @@ import {
 } from "./model";
 import { useOrder } from "./order";
 import { StayUntilUp } from "./stay";
-import { Table } from "./table";
-import { fieldOf, known, PlayerLinks, Uniforms, worn } from "./uniforms";
+import { type Strand, Table } from "./table";
+import { known, PlayerLinks, Uniforms, worn } from "./uniforms";
 
 type Review = { target: Target; draft: Draft };
 type Job = "game" | "film" | "jerseys" | "numbers";
+/** One game as it was sent, for the strip of the end. */
+type Sent = {
+  id: string;
+  name: string;
+  startsAt?: number;
+  seconds: number;
+  strands: Strand[];
+  facts: ReturnType<typeof factsOf>;
+};
+
+/** What goes with an order, and what went. */
+const factsOf = ({ sources, recording, side, players }: Draft) => [
+  {
+    icon: Film,
+    text: plural(sources.length + Number(!!recording), "recording"),
+  },
+  ...(side
+    ? [{ icon: Shirt, text: `${side === "home" ? "Home" : "Away"} jerseys` }]
+    : []),
+  ...(players.length
+    ? [{ icon: Hash, text: plural(players.length, "number") }]
+    : []),
+];
 
 const wrongStart = ({ offset }: Draft["sources"][number]) =>
   !/^-?\d+$/.test(offset.trim()) || Number(offset) < -1800;
@@ -186,6 +209,7 @@ export function Editor({
     targets.some((t) => t.game || t.recent) ? "film" : "game",
   );
   const [aligning, align] = useState<File>();
+  const [sent, keep] = useState<Sent[]>([]);
   const [barn, setBarn] = useState<number>();
   const [kit, setKit] = useState<{ at: number; side: Side }>();
   const [player, setPlayer] = useState<number>();
@@ -545,27 +569,75 @@ export function Editor({
   const side = first.draft.side;
   const numbers = first.draft.players.length;
   const when = whenOf(first.target, first.draft);
-  const sending = outcomes.length ? (
+  /** The order takes the drafts with it, so their strips are kept for the end. */
+  const order = () => {
+    keep(
+      reviews.map(({ id, target, draft }) => {
+        const when = whenOf(target, draft);
+        const { game, recent } = target;
+        return {
+          id,
+          name: game
+            ? gameTitle(game)
+            : recent
+              ? `${recent.homeName} vs ${recent.awayName}`
+              : `${draft.home.trim()} vs ${draft.away.trim()}`,
+          startsAt: when.startsAt,
+          seconds: when.seconds,
+          strands: strandsOf({ draft, when, lengths, waiting: [] }),
+          facts: factsOf(draft),
+        };
+      }),
+    );
+    return run();
+  };
+  const ends = outcomes.map(({ id, duplicate }) => {
+    const job = options.jobs.find((j) => j.id === id);
+    const over = !!job && !inProgress(job);
+    return {
+      ...sent.find((game) => game.id === id),
+      id,
+      running: !duplicate && !over,
+      word: over
+        ? resultLabel(job.state, job)
+        : duplicate
+          ? "Already requested"
+          : "Started",
+    };
+  });
+  const [end] = ends;
+  const ended = end && (wish === "send" || wish === under?.id);
+  const sending = end ? (
     <div className="hv-order">
-      <div className="hv-done" role="status">
-        {outcomes.length === 1 ? (
-          <Say
-            lines={[outcomes[0]?.duplicate ? "Already requested" : "Started"]}
-            aside={outcomes[0]?.title}
-          />
-        ) : (
-          <DescriptionList>
-            {outcomes.map((result) => (
-              <KeyValue key={result.id} label={result.title}>
-                {result.duplicate ? "Already requested" : "Started"}
-              </KeyValue>
-            ))}
-          </DescriptionList>
+      <div className="hv-done" role="status" data-many={!!ends[1] || undefined}>
+        {ends.map((game) => (
+          <Fragment key={game.id}>
+            {ends[1] && (
+              <h2 className="hv-versus">
+                {game.name}
+                {game.startsAt !== undefined && (
+                  <time>{shortDay(game.startsAt)}</time>
+                )}
+                <span>{game.word}</span>
+              </h2>
+            )}
+            <Table
+              startsAt={ends[1] ? undefined : game.startsAt}
+              seconds={game.seconds}
+              strands={game.strands}
+              running={game.running}
+            />
+          </Fragment>
+        ))}
+        {!ends[1] && (
+          <>
+            <Say lines={[end.word]} />
+            {end.facts && <Facts items={end.facts} />}
+          </>
         )}
       </div>
       <div className="hv-go">
         <Button
-          variant="primary"
           size="big"
           disabled={busy}
           onClick={() => {
@@ -580,7 +652,7 @@ export function Editor({
   ) : (
     <>
       {single && films > 0 && (
-        <div className="hv-low">
+        <div>
           <Table
             startsAt={when.startsAt}
             seconds={when.seconds}
@@ -616,25 +688,7 @@ export function Editor({
                   : `${total} min`,
         ]}
       />
-      {films > 0 && (
-        <Facts
-          items={[
-            { icon: Film, text: plural(films, "recording") },
-            { icon: Clock, text: `${total} min` },
-            ...(side
-              ? [
-                  {
-                    icon: Shirt,
-                    text: `${side === "home" ? "Home" : "Away"} jerseys`,
-                  },
-                ]
-              : []),
-            ...(numbers
-              ? [{ icon: Hash, text: plural(numbers, "number") }]
-              : []),
-          ]}
-        />
-      )}
+      {single && films > 0 && <Facts items={factsOf(single.draft)} />}
       {checking ? (
         <div className="hv-go">
           <p className="sr-only" role="status">
@@ -652,12 +706,12 @@ export function Editor({
   );
 
   const blocks: BlockProps[] = [];
-  if (lead) blocks.push(lead);
-  if (!only) {
+  if (lead && !ended) blocks.push(lead);
+  if (!only && !ended) {
     if (single && !single.target.game && !single.target.recent)
       blocks.push({
         id: "game",
-        paint: "snow",
+        paint: "black",
         shut: {
           sign: <Pencil />,
           name: "Game",
@@ -686,15 +740,15 @@ export function Editor({
       });
     blocks.push({
       id: "film",
-      paint: "plus",
+      paint: "black",
       shut: { sign: <Film />, name, fact },
-      opened: { sign: <PlusMark tag />, name: title, fact },
+      opened: { sign: <PlusMark />, name: title, fact },
       children: wrap("film", film()),
     });
     if (!internal(first.target.game))
       blocks.push({
         id: "jerseys",
-        paint: fieldOf(options.colors),
+        paint: "black",
         shut: {
           sign: <Shirt />,
           name: "Jerseys",
@@ -754,7 +808,7 @@ export function Editor({
     if (game && roster.length)
       blocks.push({
         id: "numbers",
-        paint: "accent",
+        paint: "black",
         shut: {
           sign: <Hash />,
           name: "Numbers",
@@ -771,29 +825,41 @@ export function Editor({
                 game={game}
                 open={player}
                 onOpen={setPlayer}
+                main={
+                  <div className="hv-go">
+                    {wrong}
+                    {unknown >= 0 ? (
+                      <Button
+                        variant="primary"
+                        size="big"
+                        onClick={() => setPlayer(unknown)}
+                      >
+                        <Shirt aria-hidden />
+                        Set sweater color
+                      </Button>
+                    ) : (
+                      next("numbers")
+                    )}
+                  </div>
+                }
               />
-            </div>
-            <div className="hv-go">
-              {wrong}
-              {unknown >= 0 ? (
-                <Button
-                  variant="primary"
-                  size="big"
-                  onClick={() => setPlayer(unknown)}
-                >
-                  <Shirt aria-hidden />
-                  Set sweater color
-                </Button>
-              ) : (
-                next("numbers")
-              )}
             </div>
           </>,
         ),
       });
+  }
+  if (ended)
     blocks.push({
       id: "send",
-      paint: "snow",
+      paint: "black",
+      shut: { sign: <Film />, name, fact },
+      opened: { sign: <PlusMark />, name: title, fact },
+      children: sending,
+    });
+  else if (!only)
+    blocks.push({
+      id: "send",
+      paint: "black",
       shut: {
         sign: upload ? <Upload /> : <Clapperboard />,
         name: upload ? "Upload" : "Check video",
@@ -806,7 +872,6 @@ export function Editor({
       },
       children: sending,
     });
-  }
   // One game asked for before: its finished analysis, if this page can open it.
   const [asked, ...rest] = analysis?.items ?? [];
   const before =
@@ -830,6 +895,7 @@ export function Editor({
           if (stage) return;
           align(undefined);
           if (id) return show(id);
+          if (ended && wish === "send") return onTitle();
           if (wish === "film" && lead) show(lead.id);
           else if (wish === "film" || wish === lead?.id) onTitle();
           else show("film");
@@ -863,7 +929,7 @@ export function Editor({
           analysis={analysis}
           busy={busy}
           close={close}
-          run={run}
+          run={order}
           account={account}
           offline={!on}
           club={club}

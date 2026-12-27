@@ -79,7 +79,7 @@ internal class WorkoutHealth(private val activity: MainActivity) : DeviceBridge.
             typeface = figures
             text = DateFormat.getTimeFormat(activity).format(start)
         }
-        return AlertDialog.Builder(activity, R.style.WorkoutDialog)
+        return AlertDialog.Builder(activity, R.style.AppDialog)
             .setTitle(R.string.workout_health)
             .setView(facts)
             .setNegativeButton(android.R.string.cancel) { _, _ -> done.accept("cancelled") }

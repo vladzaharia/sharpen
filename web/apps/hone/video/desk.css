@@ -15,6 +15,16 @@
     .hv-fixtures .ui-strip[data-form="shut"]:not([data-lit]) .ui-strip__sign {
       color: var(--snow);
     }
+    /* One ground from the first step to the end, and Hone's teal on the one
+       button that leads on. */
+    .hv-fixtures [data-paint="black"] {
+      --on: var(--hone);
+      --on-ink: var(--hone-ink);
+    }
+    /* What is read on the black keeps its light inks in a light theme. */
+    .hv-night {
+      display: contents;
+    }
     .hv-fixtures .ui-strip__name > svg {
       inline-size: 1.25em;
       block-size: 1.25em;
@@ -74,6 +84,9 @@
       margin-block-start: 16px;
       padding-inline: var(--pad) var(--pad-r);
     }
+    .hv-say:has(> .ui-poster) {
+      margin-block-start: 28px;
+    }
     .hv-total {
       margin: 0;
       font-family: var(--heading);
@@ -114,9 +127,6 @@
       margin: 14px 0 0;
       padding-inline: var(--pad) var(--pad-r);
     }
-    .hv-done > :not(.hv-say) {
-      padding: 18px var(--pad-r) 0 var(--pad);
-    }
     /* Which game the pair under it wore, on the slant of that pair. */
     .hv-versus {
       margin: 14px 0 0;
@@ -132,6 +142,18 @@
         white-space: nowrap;
       }
     }
+    .hv-versus > span {
+      float: inline-end;
+      font-weight: 800;
+    }
+    .hv-done[data-many] {
+      display: grid;
+      gap: 6px;
+      padding-block-start: 6px;
+    }
+    .hv-done[data-many] .lt__rule {
+      display: none;
+    }
     .hone-kits + .hv-versus {
       margin-block-start: 28px;
     }
@@ -143,6 +165,9 @@
     }
     .hv-form > * {
       min-inline-size: 0;
+    }
+    .hv-form .hv-go {
+      padding: 0;
     }
     .hv-form:last-child {
       padding-block-end: 22px;
@@ -442,9 +467,46 @@
       content: "";
       pointer-events: none;
     }
-    .hv-low .lt,
-    .lt[data-many] {
+    /* One recording has the room to itself. */
+    .lt[data-one] {
+      --lane: clamp(52px, 10dvh, 96px);
+    }
+    .lt[data-many],
+    .hv-done[data-many] .lt {
       --lane: 34px;
+    }
+    .lt__reel {
+      display: flex;
+      gap: 6px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .lt__reel > li {
+      flex: 1 1 0;
+      min-inline-size: 0;
+    }
+    .lt__reel b {
+      display: block;
+      padding: 8px 4px 6px var(--pad);
+      overflow: hidden;
+      font: 800 1rem / 1.1 var(--heading);
+      font-stretch: 86%;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .lt__reel > li + li b {
+      padding-inline-start: 6px;
+    }
+    .lt__reel .lt-tape {
+      position: relative;
+    }
+    .lt--reel {
+      --lane: 64px;
+    }
+    /* Bare or full, the strip takes the same room, so nothing under it moves. */
+    .lt--reel .lt-strand[data-blank] {
+      --lane: calc(64px + 1.1rem + 14px);
     }
     @container light (width < 640px) {
       .lt__rule b[data-fine] {
@@ -634,9 +696,6 @@
       .lt {
         --lane: 64px;
       }
-      .hv-low .lt {
-        --lane: 48px;
-      }
       .hv-align .lt {
         --lane: 56px;
       }
@@ -658,8 +717,8 @@
       .lt {
         --lane: 82px;
       }
-      .hv-low .lt {
-        --lane: 62px;
+      .lt[data-one] {
+        --lane: clamp(88px, 15dvh, 170px);
       }
       .lt-strand[data-blank] {
         --lane: 250px;
@@ -700,8 +759,8 @@
       .lt {
         --lane: 70px;
       }
-      .hv-low .lt {
-        --lane: 62px;
+      .lt[data-one] {
+        --lane: clamp(88px, 17dvh, 180px);
       }
       /* The acts go under the button where the two don't fit side by side. */
       .hv-go:has(> .hv-main + .ui-actions-row) {

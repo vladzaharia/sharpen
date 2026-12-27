@@ -221,7 +221,7 @@ export async function run(h, size) {
   await button(add, "Add event").click();
   await add.waitFor(closure);
   await section.getByText("Post-game drinks").waitFor();
-  await section.getByText("To send").waitFor(closure);
+  await section.getByText("Sending").waitFor(closure);
   assert.equal(writes.at(-1).endDate, tomorrow);
   assert.equal(writes.at(-1).gameId, game.id);
   await section.getByText("11:45 PM, Rink café").waitFor();
@@ -320,10 +320,10 @@ export async function run(h, size) {
   await edit.waitFor(closure);
   await back();
   await dinner.waitFor(closure);
-  await section.getByText("Event link · To send").waitFor();
+  await section.getByText("Event link · Sending").waitFor();
   assert.equal(same.gameId, "g1");
   await t.context.setOffline(false);
-  await section.getByText("Event link · To send").waitFor(closure);
+  await section.getByText("Event link · Sending").waitFor(closure);
   for (let left = 100; left && writes.at(-1).gameId !== null; left--)
     await page.waitForTimeout(100);
   assert.equal(writes.at(-1).gameId, null);

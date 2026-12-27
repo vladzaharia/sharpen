@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntConsumer;
 
 public final class WidgetTeam extends Activity {
     private boolean lock;
@@ -52,10 +53,7 @@ public final class WidgetTeam extends Activity {
         setTitle(R.string.widget_lock_choose);
         List<String> titles = new ArrayList<>();
         for (WidgetKind kind : WidgetKind.values()) titles.add(getString(kind.label));
-        ListView list = new ListView(this);
-        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, titles));
-        list.setOnItemClickListener((parent, view, position, row) -> choose(id, WidgetKind.values()[position], sample));
-        setContentView(list);
+        offer(titles, -1, position -> choose(id, WidgetKind.values()[position], sample));
     }
 
     private void choose(int id, WidgetKind kind, Sample sample) {
@@ -90,11 +88,8 @@ public final class WidgetTeam extends Activity {
             selected(id, kind, sample, prefix, keys.get(0));
             return;
         }
-        ListView list = new ListView(this);
-        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1,
-                new ArrayList<>(options.values())));
-        list.setOnItemClickListener((parent, view, position, row) -> selected(id, kind, sample, prefix, keys.get(position)));
-        setContentView(list);
+        offer(new ArrayList<>(options.values()), lock ? -1 : keys.indexOf(GameWidget.teams(this)
+                .getString(String.valueOf(id), null)), position -> selected(id, kind, sample, prefix, keys.get(position)));
     }
 
     private void selected(int id, WidgetKind kind, Sample sample, String prefix, String team) {
@@ -124,10 +119,20 @@ public final class WidgetTeam extends Activity {
             modes.add(mode);
             titles.add(getString(mode.label));
         }
-        ListView list = new ListView(this);
-        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, titles));
-        list.setOnItemClickListener((parent, view, position, row) -> save(id, team, modes.get(position)));
-        setContentView(list);
+        String chosen = GameWidget.teams(this).getString("training:" + id, null);
+        int current = -1;
+        for (int i = 0; i < modes.size(); i++) if (modes.get(i).key.equals(chosen)) current = i;
+        offer(titles, current, position -> save(id, team, modes.get(position)));
+    }
+
+    /** One list to choose from, with what the widget shows now marked and a way out. */
+    private void offer(List<String> names, int current, IntConsumer pick) {
+        setContentView(R.layout.widget_choice);
+        ListView list = findViewById(R.id.results);
+        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_single_choice, names));
+        if (current >= 0) list.setItemChecked(current, true);
+        list.setOnItemClickListener((parent, view, position, row) -> pick.accept(position));
+        findViewById(R.id.cancel).setOnClickListener(view -> finish());
     }
 
     private void enableLock(int id, WidgetKind kind, String scope, String team) {

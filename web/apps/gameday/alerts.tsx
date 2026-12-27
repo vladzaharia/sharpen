@@ -22,6 +22,7 @@ import {
   pendingKeys,
   receipt,
   type Snapshot,
+  settledWords,
 } from "./alerts-model";
 import { AlertRow, Notices, noticesSide } from "./alerts-sheet";
 import type { ScreenProps } from "./frame";
@@ -145,17 +146,18 @@ export function useGameAlerts({
         <li key={need.key} data-wear={wearOf(need.key)}>
           <AlertRow
             sign={need.sign}
-            title={need.title}
-            note={
-              done ??
-              (pending
-                ? !online
-                  ? ALERT_NOT_SAVED
-                  : need.error
-                    ? POST_RETRYING
-                    : LEAGUE_DECIDING
-                : need.note)
-            }
+            {...(done === null
+              ? {
+                  title: need.title,
+                  note: !pending
+                    ? need.note
+                    : !online
+                      ? ALERT_NOT_SAVED
+                      : need.error
+                        ? POST_RETRYING
+                        : LEAGUE_DECIDING,
+                }
+              : settledWords(need, done))}
             dealt={done !== null}
             onDismiss={done !== null ? () => needs.dismiss(need) : undefined}
           >
@@ -284,8 +286,12 @@ export function NeedRows({
       <li key={need.key}>
         <AlertRow
           sign={need.sign}
-          title={need.title}
-          note={done ?? (busy && need.error ? POST_RETRYING : need.note)}
+          {...(done === null
+            ? {
+                title: need.title,
+                note: busy && need.error ? POST_RETRYING : need.note,
+              }
+            : settledWords(need, done))}
           dealt={done !== null}
           onDismiss={done !== null ? () => needs.dismiss(need) : undefined}
         >

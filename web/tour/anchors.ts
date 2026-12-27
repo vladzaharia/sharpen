@@ -57,10 +57,16 @@ export const over = (anchor: Element | null) => {
 const LOADING = ".pending, [aria-busy=true]:not(.coach)";
 export const loading = () => !!document.querySelector(LOADING);
 
+/** The menu where it takes the place of the page, not where it stands beside it. */
+const PLACES = '.shell-everything:is([data-view="page"], [data-view="wide"])';
+
 /** Whether an invitation would be in the way. A layer that holds its anchor is where the person
  * is, and a chosen option is not typing. */
 export const interrupted = (anchor: Element | null = null) =>
   over(anchor) ||
+  [...document.querySelectorAll(PLACES)].some(
+    (menu) => menu.getClientRects().length > 0,
+  ) ||
   Boolean(
     document.querySelector(
       `${POPUP}, [data-tour-silent], video[autoplay], .gd-roll, ${LOADING}`,

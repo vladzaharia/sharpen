@@ -124,11 +124,15 @@ public class GameSurfacesTest {
     }
 
     private RemoteViews widgetViews(Sample copy, int height, int host, int width) {
+        return widgetViews(WidgetKind.NEXT, copy, height, host, width);
+    }
+
+    private RemoteViews widgetViews(WidgetKind kind, Sample copy, int height, int host, int width) {
         Bundle options = new Bundle();
         options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, width);
         options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, height);
         options.putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, host);
-        return GameWidget.view(context, WIDGET, copy, options);
+        return GameWidget.view(context, WIDGET, kind, copy, options);
     }
 
     private static String spoken(View root) {
@@ -173,14 +177,13 @@ public class GameSurfacesTest {
             View live = widget(saved, 190, home);
             View preview = new WidgetSurface(context, 0, WidgetPreview.sample(context, WidgetKind.NEXT), true)
                     .fit(276, 202).apply(context, new FrameLayout(context));
-            assertEquals("Sample game", text(preview, R.id.widget_name));
+            assertTrue(spoken(preview).contains("Sample game"));
             assertFalse(preview.hasOnClickListeners());
             assertFalse(preview.findViewById(R.id.widget_primary).hasOnClickListeners());
-            assertEquals(stride ? "Directions" : "Team", text(preview, R.id.widget_primary));
-            assertTrue(spoken(preview).contains(stride ? "Dark jersey" : "1 goalie"));
-            assertEquals(stride ? "Leave by" : "Expected", text(preview, R.id.widget_label));
-            // Rally's Next game is shown before roll call opens, so the picker does not hold two roll calls.
-            if (!stride) assertEquals("12 of 13", text(preview, R.id.widget_number));
+            assertEquals(stride ? "Directions" : "Lineup", text(preview, R.id.widget_primary));
+            if (stride) assertTrue(spoken(preview).contains("Dark jersey"));
+            // Rally's Next game leads with the game, so the picker does not hold two roll calls.
+            assertEquals(stride ? "Leave" : "Puck drop", text(preview, R.id.widget_label));
             assertFalse(spoken(preview).contains(text(live, R.id.widget_name)));
             assertFalse(text(widget(null, 190, home), R.id.widget_name).contains("Sample game"));
             if (Build.VERSION.SDK_INT >= 35) {
@@ -202,27 +205,24 @@ public class GameSurfacesTest {
             }
             GameWidget.teams(context).edit().putString(String.valueOf(WIDGET), filter).apply();
             View rich = widget(copy, 190, home);
-            assertEquals("Owls at Green", text(rich, R.id.widget_name));
             assertTrue(spoken(rich).contains("Owls at Green"));
             if (stride) {
-                assertEquals("Leave by", text(rich, R.id.widget_label));
+                assertEquals("Leave", text(rich, R.id.widget_label));
                 assertEquals("12:45 AM", text(rich, R.id.widget_number));
                 assertTrue(spoken(rich).contains("Dark jersey"));
                 assertTrue(spoken(rich).contains("Pucks"));
                 View wide = widget(copy, 190, home, 600);
-                assertEquals("Pack 12:10 AM", text(wide, R.id.widget_note));
+                assertTrue(spoken(wide).contains("Pack 12:10 AM"));
                 assertEquals("12:45 AM", text(wide, R.id.widget_number));
-                assertEquals("Dark jersey", text(wide, R.id.widget_focus));
-                assertEquals(View.VISIBLE, wide.findViewById(R.id.widget_focus_sign).getVisibility());
+                assertTrue(spoken(wide).contains("Dark jersey"));
             } else {
-                assertEquals("10 of 12 here", text(rich, R.id.widget_number).replace('\n', ' '));
-                assertTrue(spoken(rich).contains("Updated"));
+                assertTrue(spoken(rich), spoken(rich).contains("Puck drop"));
+                assertEquals("1:50 AM", text(rich, R.id.widget_number));
             }
             assertFalse(text(rich, R.id.widget_focus).contains("Kelly"));
             assertFalse(spoken(rich).contains("Kelly"));
             assertEquals(View.VISIBLE, rich.findViewById(R.id.widget_primary).getVisibility());
             assertEquals(stride ? "Directions" : "Roll call", text(rich, R.id.widget_primary));
-            if (!stride) assertTrue(spoken(rich).contains("1 goalie"));
             View compact = widget(copy, 78, home);
             assertTrue(spoken(compact).contains("Owls at Green"));
             View locked = widget(copy, 190, AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD);
@@ -257,8 +257,8 @@ public class GameSurfacesTest {
         Sample copy = store.accept(DeviceMessage.snapshot(data, routes));
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             View wide = widget(copy, 190, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, 600);
-            assertEquals("Pack Thu 11:45 PM", text(wide, R.id.widget_note));
-            assertEquals("Leave by", text(wide, R.id.widget_label));
+            assertTrue(spoken(wide), spoken(wide).contains("Pack Thu 11:45 PM"));
+            assertEquals("Leave", text(wide, R.id.widget_label));
             assertEquals("12:00 AM", text(wide, R.id.widget_number));
         });
         try (ActivityScenario<GameLookupActivity> scenario = ActivityScenario.launch(shortcut("game"))) {
@@ -312,20 +312,20 @@ public class GameSurfacesTest {
         long window = GameDay.opens(plan);
         assertDeadline(plan, window - 1, "Puck drop", plan.start());
         assertEquals(0, WidgetCard.at(context, plan, window - 1, NOW).action());
-        assertDeadline(plan, window, "Leave by", plan.leave());
+        assertDeadline(plan, window, "Leave", plan.leave());
         assertTrue(WidgetCard.at(context, plan, window, NOW).hint().startsWith("Pack "));
-        assertDeadline(plan, plan.pack(), "Leave by", plan.leave());
+        assertDeadline(plan, plan.pack(), "Leave", plan.leave());
         assertEquals("Time to pack", WidgetCard.at(context, plan, plan.pack(), NOW).hint());
-        assertDeadline(plan, plan.leave(), "Arrive by", plan.arrive());
+        assertDeadline(plan, plan.leave(), "Arrive", plan.arrive());
         assertEquals(plan.place(), WidgetCard.at(context, plan, plan.leave(), NOW).hint());
         assertEquals(R.string.directions, WidgetCard.at(context, plan, plan.arrive() - 1, NOW).action());
         assertEquals(R.string.rink_details, WidgetCard.at(context, plan, plan.arrive(), NOW).action());
         Intent rink = GameLookupActivity.widgetRink(context, HockeyLink.hash(SCOPE + ":" + plan.id()));
         assertFalse(rink.toUri(0).contains(plan.id()));
         assertFalse(rink.toUri(0).contains("West"));
-        assertDeadline(plan, plan.arrive(), "Dressed by", plan.dress());
+        assertDeadline(plan, plan.arrive(), "Dressed", plan.dress());
         assertDeadline(plan, plan.dress(), "Puck drop", plan.start());
-        assertDeadline(plan, plan.start(), "Scheduled end", plan.end());
+        assertDeadline(plan, plan.start(), "Ends", plan.end());
     }
 
     private void measureWidget(View view, int width, int height) {
@@ -360,11 +360,10 @@ public class GameSurfacesTest {
                 View view = widget(copy, size[1], AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, size[0]);
                 measureWidget(view, size[0], size[1]);
                 if (stride) {
-                    assertEquals("Leave by", text(view, R.id.widget_label));
+                    assertTrue(spoken(view), spoken(view).contains("Leave"));
                     assertTrue(spoken(view).contains("Pack "));
                 } else {
-                    assertTrue(spoken(view).contains("No goalie confirmed"));
-                    assertTrue(spoken(view).contains("As of "));
+                    assertEquals("Puck drop", text(view, R.id.widget_label));
                     assertEquals(View.GONE, view.findViewById(R.id.widget_meter).getVisibility());
                 }
             }
@@ -400,25 +399,29 @@ public class GameSurfacesTest {
         Sample stale = new Sample(fresh.snapshot(), fresh.elapsed() - limit, fresh.wall(), fresh.boot());
         int home = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN;
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
-            View wide = widget(fresh, 190, home, 600);
-            assertEquals("10 / 12", text(wide, R.id.widget_number));
+            View wide = widgetViews(WidgetKind.TEAM, fresh, 190, home, 600).apply(context, new FrameLayout(context));
+            assertEquals("10 of 12", text(wide, R.id.widget_number));
             assertEquals("Here", text(wide, R.id.widget_label));
-            assertEquals("Goalie unmarked", text(wide, R.id.widget_focus));
-            assertTrue(text(wide, R.id.widget_note).startsWith("As of "));
+            assertTrue(spoken(wide), spoken(wide).contains("Goalie unmarked"));
+            assertTrue(spoken(wide), spoken(wide).contains("As of "));
             ImageView bar = wide.findViewById(R.id.widget_meter);
             assertEquals(View.VISIBLE, bar.getVisibility());
             assertNotNull(bar.getDrawable());
             assertEquals("Roll call", text(wide, R.id.widget_primary));
-            View small = widget(fresh, 78, home);
-            assertEquals("10 / 12", text(small, R.id.widget_number));
+            View small = widgetViews(WidgetKind.TEAM, fresh, 78, home, 150).apply(context, new FrameLayout(context));
+            assertEquals("10 of 12", text(small, R.id.widget_number));
             assertTrue(spoken(small).contains("As of "));
-            widgetViews(stale, 190, home, 600).reapply(context, wide);
+            widgetViews(WidgetKind.TEAM, stale, 190, home, 600).reapply(context, wide);
             assertEquals("Check arrivals", text(wide, R.id.widget_number).replace('\n', ' '));
             assertNull(bar.getDrawable());
-            assertEquals("", text(wide, R.id.widget_note));
+            assertFalse(spoken(wide).contains("As of "));
             assertEquals(View.GONE, wide.findViewById(R.id.widget_meter).getVisibility());
-            assertFalse(spoken(wide).contains("10 / 12"));
+            assertFalse(spoken(wide).contains("10 of 12"));
             assertEquals("Roll call", text(wide, R.id.widget_primary));
+            // The next game's own widget leads with the game, and still opens roll call.
+            View next = widget(fresh, 190, home, 600);
+            assertEquals("1:30 AM", text(next, R.id.widget_number));
+            assertEquals("Roll call", text(next, R.id.widget_primary));
         });
         try (ActivityScenario<GameLookupActivity> scenario = ActivityScenario.launch(shortcut("game"))) {
             drain();

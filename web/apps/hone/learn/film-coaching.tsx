@@ -54,7 +54,11 @@ export function FilmCoaching({
     return recap ? (
       <RecapHabit {...page} {...recap} />
     ) : (
-      <Bare {...page} props={props} says="No clear observations" />
+      <Bare
+        {...page}
+        props={props}
+        says={session ? "Nothing from this session yet" : "Nothing yet"}
+      />
     );
   const { ice, cue } = card.lesson;
   return (

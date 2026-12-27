@@ -258,10 +258,28 @@
   .rally-day__board :is(.ui-score-entry__name, .ui-score-entry__by) {
     display: none;
   }
-  /* A place is longer than a time: it has the row, and stays on one line. */
+  /* A place is longer than a time: it has the row. */
   .rally-day .facts-row__item:has(> .lucide-map-pin) {
     grid-column: 1 / -1;
-    white-space: nowrap;
+    text-wrap: balance;
+  }
+  /* The rest stand two in a line after it, and an odd last one has the row. */
+  .rally-day
+    .facts-row:has(> :first-child > .lucide-map-pin)
+    > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  .rally-day
+    .facts-row:has(> :first-child > .lucide-map-pin)
+    > :last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+  /* Two in a line only where a time is not broken: enlarged, each has its own. */
+  .rally-day .facts-row {
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, max(9.4rem, 34%)), 1fr)
+      );
   }
   .rally-day__line {
     display: grid;

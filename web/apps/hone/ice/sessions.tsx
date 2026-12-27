@@ -1,4 +1,4 @@
-import { RotateCw } from "lucide-react";
+import { Play, RotateCw } from "lucide-react";
 import { useState } from "react";
 import {
   Button,
@@ -82,13 +82,17 @@ export function Sessions({
         name={own ? kind : time}
         meta={own ? `${time}, ${rink}` : `${kind}, ${rink}`}
         fact={
-          state && (
-            <span
-              className="hone-ice__word"
-              data-failed={state === "Failed" ? "" : undefined}
-            >
-              {state}
-            </span>
+          state === "Reviewed" ? (
+            <Play className="hone-ice__reviewed" aria-hidden />
+          ) : (
+            state && (
+              <span
+                className="hone-ice__word"
+                data-failed={state === "Failed" ? "" : undefined}
+              >
+                {state}
+              </span>
+            )
           )
         }
         open={

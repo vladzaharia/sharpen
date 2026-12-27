@@ -152,7 +152,8 @@ export function ReviewSheet({
               />
             </div>
             {length === "games" && (
-              <Field label={DISC_GAMES}>
+              // The lever above has the word already.
+              <Field label={<span className="sr-only">{DISC_GAMES}</span>}>
                 <input
                   name="games"
                   type="number"

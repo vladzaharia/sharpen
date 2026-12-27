@@ -184,6 +184,16 @@
       min-inline-size: 0;
     }
     .kt-none {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      align-items: center;
+      gap: 14px;
+    }
+    .kt-none > .ui-sweater {
+      --sweater: min(100%, 240px);
+      justify-self: center;
+    }
+    .kt-none > p {
       margin: 0;
       font-family: var(--heading);
       font-size: clamp(2.5rem, 14cqi, 5.5rem);
@@ -233,6 +243,13 @@
     }
     .kt-wall .ui-sweater {
       --sweater: min(100%, 84px);
+    }
+    /* A few hang larger. */
+    .kt-wall:has(> :nth-child(-n + 3):last-child) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .kt-wall:has(> :nth-child(-n + 3):last-child) .ui-sweater {
+      --sweater: min(100%, 210px);
     }
     .kt-wall b {
       font: inherit;

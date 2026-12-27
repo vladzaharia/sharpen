@@ -1,8 +1,8 @@
-// Lays the built Discord messages beside the drawn ones, phone width, dark and light, one page for each page of the
-// design, outside the repository.
+// Lays the built Discord messages beside the drawn ones, phone width, dark and light, and the built one once more at
+// desktop width, one page for each page of the design, outside the repository.
 // npm run discord:preview -- --design <the design's final folder> [--out <folder>] [--only 04]
 //   --list            names every drawn scene, a name drawn twice with its section before it, and stops
-//   --shots <folder>  also writes one PNG a scene: drawn left, built right, dark and then light
+//   --shots <folder>  also writes one PNG a scene: drawn left, built right, dark and then light, built on desktop last
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -177,6 +177,14 @@ function compare(scenes, art) {
           frame: scene.lock ? "phone" : "none",
         });
       }
+    const desktop = add(row, "figure");
+    desktop.className = "desktop";
+    add(desktop, "figcaption", "Built, desktop");
+    Kit.draw(add(desktop, "div"), {
+      ...sides.Built,
+      theme: "dark",
+      frame: "none",
+    });
   }
 }
 
@@ -185,7 +193,7 @@ const style = `<style id="bench">
   body { margin: 0; }
   .bench { inline-size: max-content; color: #e6e7ea; font: 15px/21px system-ui, sans-serif; }
   .bench > section { padding: 16px; }
-  .bench > section > .row { display: grid; grid-template-columns: repeat(4, 390px); gap: 16px; align-items: start; }
+  .bench > section > .row { display: grid; grid-template-columns: repeat(4, 390px) 660px; gap: 16px; align-items: start; }
   .bench > section > .row > figure { margin: 0; min-inline-size: 0; }
   .bench > section > h2 { margin: 0 0 8px; font: 600 20px/26px system-ui, sans-serif; }
   .bench > section > pre { margin: 0 0 8px; white-space: pre-wrap; color: #ffb4a9; }
@@ -246,7 +254,7 @@ try {
       continue;
     }
     const tab = await browser.newPage({
-      viewport: { width: 1656, height: 1000 },
+      viewport: { width: 2332, height: 1000 },
     });
     // A page's last scripts may look for what Page.draw left out here; that costs no scene.
     const faults = [];

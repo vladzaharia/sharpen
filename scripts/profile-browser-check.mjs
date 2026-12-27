@@ -1983,6 +1983,11 @@ try {
             );
             assert.equal(retried.action, "team-logo-retry");
             assert.equal(retried.teamId, team.id);
+            // A side stays open until its save is through.
+            await tileDialog
+              .getByRole("button", { name: "Retry", exact: true })
+              .and(page.locator(":enabled"))
+              .waitFor();
           }
         }
         const sourced = await written(() =>
@@ -2113,7 +2118,7 @@ try {
         // What has just left the page still takes the touches for a moment, and a
         // forced click does not wait for that.
         const free = () =>
-          page.locator(".layer-leaving").waitFor({ state: "detached" });
+          page.waitForFunction(() => !document.querySelector(".layer-leaving"));
         // The team's views share one row; the Hone+ one is named by its mark.
         const view = async (name) => {
           const option = teamPane
@@ -2475,6 +2480,7 @@ try {
         await page.getByText("No suspensions", { exact: true }).waitFor();
         await page
           .getByRole("button", { name: "Add suspension", exact: true })
+          .and(page.locator(".office-discipline__wide"))
           .waitFor();
         // The pane says she sits out while games are owed, with the change to decide.
         await page.goto(suspensions("p4"));

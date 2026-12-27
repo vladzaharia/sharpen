@@ -18,7 +18,7 @@ import {
   shirtColors,
   validColor,
 } from "../../../../src/team/coaching/replay-print";
-import { stamp } from "../../../team/format";
+import { when } from "../../../ui";
 import { SideTask } from "../../step";
 import type { HubData } from "../data";
 
@@ -79,7 +79,7 @@ export function colorReview(
 }
 
 function gameLabel(row: StudyKits) {
-  return `${row.title || "Game"} · ${stamp(row.startsAt, Date.now() / 1000)} PT`;
+  return `${row.title || "Game"} · ${when(row.startsAt)}`;
 }
 
 export function ReplayColors({
@@ -133,8 +133,7 @@ export function ReplayColors({
               meta={
                 <>
                   <span>
-                    {stamp(row.startsAt, Date.now() / 1000)} PT · We’re{" "}
-                    {row.ourSide}
+                    {when(row.startsAt)} · We’re {row.ourSide}
                   </span>
                   {pair && <span>{pair}</span>}
                 </>

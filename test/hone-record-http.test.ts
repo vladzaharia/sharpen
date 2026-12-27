@@ -587,6 +587,12 @@ describe("What each viewer gets of a record", () => {
     // Paths 8 and 9 are 22's, path 11 is of the one in both teams. Nothing of 30's path 5 or of 31's path 6, and no name or
     // number beside a line.
     expect(await sent()).toEqual(lines(8, 9));
+    // Names are the team's own in both colors, never the guest's or the other team's.
+    const names = () => json<unknown[]>(ask("record=names"));
+    expect(await names()).toEqual([
+      ["a", 22, "mate"],
+      ["b", 10, "both"],
+    ]);
     // Somebody left out is nowhere, also not as a gap in the ids.
     await db((sql) =>
       sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('both',1)"),
@@ -603,6 +609,118 @@ describe("What each viewer gets of a record", () => {
       );
     });
     expect(await sent()).toEqual(lines(5, 6, 8));
+  });
+
+  it("names our numbers that are one person's, and nobody else", async () => {
+    const { ask, as, wear } = await setup();
+    const names = (app = "player") =>
+      json<unknown[]>(ask("record=names", full, "t", app));
+    const link = (id: string, number: number, name: string) =>
+      db((sql) => {
+        sql.exec("INSERT INTO people(id,name) VALUES (?,?)", id, name);
+        sql.exec(
+          "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES (?,?,?,0)",
+          ...[job, number, id],
+        );
+      });
+    await wear(9);
+    await link("dolo", 22, "Dolo");
+    await link("hitch", 30, "Hitch");
+    const all = [
+      ["a", 9, "Skater"],
+      ["a", 22, "Dolo"],
+      ["a", 30, "Hitch"],
+    ];
+    expect(await names()).toEqual(all);
+    as(member, alternate);
+    expect(await names("gameday")).toHaveLength(3);
+    as(member);
+    // Somebody left out has no name, and nothing says why.
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('dolo',1)"),
+    );
+    expect(await names()).toEqual([
+      ["a", 9, "Skater"],
+      ["a", 30, "Hitch"],
+    ]);
+    // Two wear 9 at once in the film.
+    await writeRows([
+      ...read.filter((row) => row[0] !== 2),
+      [2, 9, 1, 20, 94, 20, 300],
+    ]);
+    expect(await names()).toEqual([["a", 30, "Hitch"]]);
+    as(other);
+    await missing(ask("record=names"));
+    as(member);
+    await missing(ask("record=names", full, "u"));
+    await missing(ask("record=names&minute=0"));
+    await db((sql) => sql.exec("UPDATE team_hone SET plus_enabled=0"));
+    await missing(ask("record=names"));
+  });
+
+  it("lists a teammate's shifts to who may see their line, and to nobody else anything", async () => {
+    const { ask, as, wear } = await setup();
+    const of = (number: number, side = "a", app = "player") =>
+      json<unknown[]>(
+        ask(`record=mate&side=${side}&number=${number}`, full, "t", app),
+      );
+    await wear(99);
+    // The goalie's and 22's, by the ids of the shifts that are sent.
+    const thirty = [{ shift: 1, from: 0, to: 69.8 }];
+    const mate = [{ shift: 2, from: 0, to: 46 }];
+    expect(await of(30)).toEqual(thirty);
+    expect(await of(22)).toEqual(mate);
+    // Nobody wears it, their side, and their number in our color's place.
+    for (const [number, side] of [
+      [99, "a"],
+      [22, "b"],
+      [10, "b"],
+    ] as const)
+      expect(await of(number, side)).toEqual([]);
+    as(member, alternate);
+    expect(await of(22, "a", "gameday")).toEqual(mate);
+    expect(await of(99, "a", "gameday")).toEqual([]);
+    as(member);
+    // Somebody left out has none.
+    await db((sql) => {
+      sql.exec("INSERT INTO people(id,name) VALUES ('q','Dolo')");
+      sql.exec(
+        "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES (?,22,'q',0)",
+        job,
+      );
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('q',1)");
+    });
+    expect(await of(22)).toEqual([]);
+    expect(await of(30)).toEqual(thirty);
+    // Two in one sweater at once are nobody.
+    await writeRows([
+      ...read.filter((row) => row[0] !== 2),
+      [2, 30, 1, 20, 94, 20, 300],
+    ]);
+    expect(await of(30)).toEqual([]);
+    // A sweater not said as one, another team's film, and another team's member.
+    for (const query of ["number=30", "side=c&number=30", "side=a&number=030"])
+      await missing(ask(`record=mate&${query}`), query);
+    await missing(ask("record=shifts&side=a&number=30"));
+    await missing(ask("record=mate&side=a&number=30", full, "u"));
+    as(other);
+    await missing(ask("record=mate&side=a&number=30"));
+    await missing(ask("record=mate&side=a&number=99"));
+    as(member);
+    // A record without its shifts has none to tell.
+    await film().delete(
+      recordKey(
+        prefix,
+        "shifts",
+        head.parts.shifts?.make ?? "",
+        0,
+        head.parts.shifts?.files ?? 0,
+      ),
+    );
+    expect(await of(30)).toEqual([]);
+    expect(await json(ask("record=names"))).toEqual([]);
+    await db((sql) => sql.exec("UPDATE team_hone SET plus_enabled=0"));
+    await missing(ask("record=mate&side=a&number=30"));
   });
 
   it("gives a play about one player to them and the Captain, and the team's plays without names", async () => {
@@ -762,6 +880,21 @@ describe("Who gets nothing of a record", () => {
         ),
       );
     expect(looked).toEqual([headKey(prefix), headKey(prefix)]);
+  });
+
+  it("has no names for a record the film has moved on from", async () => {
+    await setup();
+    const grant = await grantFor(true);
+    const names = (of: string) =>
+      recordResponse(
+        film(),
+        grant,
+        new URLSearchParams("record=names"),
+        noBodies,
+        () => ({ prefix: of, named: [] }),
+      );
+    await good(names(prefix));
+    await missing(names(`${prefix}again/`));
   });
 
   it("refuses the record's words beside a movie or a map", async () => {

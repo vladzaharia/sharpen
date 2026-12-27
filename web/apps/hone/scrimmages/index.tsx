@@ -1,9 +1,9 @@
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Block, Button } from "../../../../packages/ui/src";
+import { Block, Button, Poster } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { media } from "../../../../packages/ui/src/tokens";
-import { REVIEWS } from "../../../../src/copy";
+import { MANAGE_FILM, REVIEWS, TRAINING_TITLES } from "../../../../src/copy";
 import {
   printKey,
   printLabel,
@@ -27,10 +27,12 @@ import { useMedia } from "../../../shell/standing";
 import { Styles } from "../../../shell/styles";
 import { clubDay } from "../club-zone";
 
+import { plusPaint } from "../film";
 import { PlusMark } from "../mark";
 import { useHonePages } from "../pages";
-import { Nothing } from "../prep-rink";
+import { broken } from "../replay/answer";
 import { type Origin, useOrigin } from "../return";
+import { Band, Rink } from "../review/band";
 import { JerseyDispute } from "../review/jersey-dispute";
 import type { PersonalGame, ReviewProps } from "../review/model";
 import { ByDate, Dates } from "./dates";
@@ -191,28 +193,47 @@ function Workspace({
   );
   if (!session)
     return (
-      <div className="hone-scrim" ref={root} tabIndex={-1}>
-        <Styles href={styles} />
+      <div className="hone-frame" ref={root} tabIndex={-1}>
         {back}
-        <Nothing
-          name="Scrimmages"
-          lines={
-            sessions.length
-              ? ["Scrimmage", "unavailable"]
-              : ["No scrimmage", "on film yet"]
-          }
+        <Band
+          head={{ id: "hone.scrimmages", title: "Scrimmages" }}
+          paint="plus"
         >
-          {sessions.length > 0 && (
-            <Button
-              variant="primary"
-              size="big"
-              disabled={busy}
-              onClick={() => setOpen("dates")}
-            >
-              <CalendarDays aria-hidden /> Other dates
-            </Button>
-          )}
-        </Nothing>
+          <Rink />
+          <Poster
+            lines={broken(
+              sessions.length
+                ? "Scrimmage unavailable"
+                : "No scrimmage on film yet",
+            )}
+            cap={0.16}
+          />
+          <Button
+            variant="primary"
+            size="big"
+            className="hone-frame__act"
+            disabled={busy}
+            onClick={() =>
+              sessions.length
+                ? setOpen("dates")
+                : pages?.open(
+                    staff ? { page: "video" } : { page: "onice" },
+                    {},
+                    {},
+                  )
+            }
+          >
+            {sessions.length ? (
+              <>
+                <CalendarDays aria-hidden /> Other dates
+              </>
+            ) : staff ? (
+              MANAGE_FILM
+            ) : (
+              TRAINING_TITLES.onice
+            )}
+          </Button>
+        </Band>
         {dates}
       </div>
     );

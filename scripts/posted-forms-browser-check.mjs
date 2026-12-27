@@ -214,7 +214,7 @@ try {
     const { context, page } = member;
     await signIn(context);
     await page.goto(at("auth", "/signin"));
-    const name = id === "google" ? "Link Google" : "Link Apple";
+    const name = id === "google" ? "Add Google" : "Add Apple";
     await leads(
       member,
       page.getByRole("button", { name, exact: true }),
@@ -236,7 +236,7 @@ try {
     await page.goto(at("home", "/?from=app&side=account"));
     await leads(
       member,
-      page.getByRole("link", { name: "Link Google", exact: true }),
+      page.getByRole("link", { name: "Add Google", exact: true }),
       "auth.sharpen.localhost",
       "/",
       "Link on Home",
@@ -246,10 +246,10 @@ try {
       .inputValue();
     await leads(
       member,
-      page.getByRole("button", { name: "Link Google", exact: true }),
+      page.getByRole("button", { name: "Add Google", exact: true }),
       "accounts.google.com",
       "/o/oauth2/v2/auth",
-      "Link Google from Home",
+      "Add Google from Home",
     );
     assert.ok(
       next.startsWith("/apps?from=app&side=account"),
@@ -257,9 +257,7 @@ try {
     );
     // Where Auth sends the person afterwards opens that side on Home again.
     await page.goto(at("auth", next));
-    await page
-      .getByRole("link", { name: "Link Google", exact: true })
-      .waitFor();
+    await page.getByRole("link", { name: "Add Google", exact: true }).waitFor();
     assert.equal(new URL(page.url()).hostname, "home.sharpen.localhost");
   }
 

@@ -17,11 +17,19 @@
       background: var(--ground);
     }
   }
-  /* What helps stands 8 px under what it speaks of, in every small form. */
-  .stride-register__form .field-hint {
+  /* What helps stands 8 px under what it speaks of, in every small form. What is wrong takes
+     its place, as tall as it was: the sheet stays where it is. */
+  .stride-register__form :is(.field-hint, .field-error) {
     margin-block-start: 8px;
+    line-height: 1.5;
   }
-  .stride-register__form > .field-hint {
+  .stride-register__form .field > .field-error {
+    margin-block: calc(8px - var(--field-gap, 0.375rem)) 0;
+  }
+  .stride-register__form .field-error > svg {
+    margin-block: -4px;
+  }
+  .stride-register__form > :is(.field-hint, .field-error) {
     margin-block-start: -8px;
   }
   /* A phone's first window holds the line about who sees the name, whole and above the button. */
@@ -29,7 +37,7 @@
     .stride-register__form {
       gap: 10px;
     }
-    .stride-register__form > .field-hint {
+    .stride-register__form > :is(.field-hint, .field-error) {
       margin-block-start: -2px;
     }
     .stride-register__foot {

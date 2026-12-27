@@ -58,8 +58,9 @@ final class GameTime {
                 ? noticeClock(plan, millis) : noticeWhen(plan, millis);
     }
 
-    static String when(Plan plan, long millis) {
-        return format(plan, millis, "EEE, MMM d · h:mm a z");
+    /** A time as a widget writes it. The zone is named only where it is not the phone's. */
+    static String clock(Plan plan, long millis, boolean use24) {
+        return format(plan, millis, (use24 ? "H:mm" : "h:mm a") + (away(plan, millis) ? " z" : ""));
     }
 
     /** A day as a widget writes it. The zone is named only where it is not the phone's. */

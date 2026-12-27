@@ -32,7 +32,7 @@ export const desk = (
     ? [
         {
           name: "Scouting",
-          sign: "search",
+          sign: "scouting",
           go: data.evidence?.scouts.length
             ? ["scouting"]
             : ["video", "scouting"],
@@ -120,7 +120,7 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
               },
             {
               name: "Hone+ guide",
-              sign: "brief",
+              sign: "guide",
               doc: `/docs/hone+/${staff ? "captain" : "player"}`,
             },
           ]

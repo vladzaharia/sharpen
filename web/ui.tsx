@@ -17,26 +17,22 @@ import {
   Failure as UiFailure,
   Pending as UiPending,
 } from "../packages/ui/src";
+import { quietly } from "../packages/ui/src/focus-guards";
 import { media } from "../packages/ui/src/tokens";
-import { unseenFor, waitSays } from "../packages/ui/src/wait";
-import {
-  CANT_ADD,
-  NO_THREAD,
-  POST_FAILED_LABEL,
-  SCENES,
-  TRAINING,
-} from "../src/copy";
+import { unseenFor } from "../packages/ui/src/wait";
+import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, SCENES } from "../src/copy";
 import { awayZone, dayAndTime } from "../src/core/game-clock";
 import { entryApp } from "../src/core/sweater";
 import { hollowLabel } from "../src/hollows";
 import { hostRole, internalPath } from "../src/hosts";
 import { type Level, trainingName } from "../src/shell/level";
-import { placeBeside, placeName } from "../src/shell/place-names";
+import { placeBeside, waitName } from "../src/shell/place-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
 import { Onward } from "./onward";
 import { FrameContext } from "./shell/frame";
 import { onSignalBack, useOnline } from "./shell/online";
+import { recalledTraining } from "./shell/recalled";
 import { Scene } from "./shell/scene";
 import { useTop } from "./shell/stage";
 import { useMedia } from "./shell/standing";
@@ -82,11 +78,11 @@ function here() {
   return [app, path] as const;
 }
 function placeHere(level: Level | undefined) {
-  const name = placeName(...here());
-  // A wait that began before the team was known keeps the name it began with.
-  return name === TRAINING && level && !waitSays()?.endsWith(TRAINING)
-    ? trainingName(level)
-    : name;
+  const name = waitName(...here());
+  if (name) return name;
+  // Before the team is known it is what stood here last, and has no name where that is not known.
+  const known = level ?? recalledTraining();
+  return known ? trainingName(known) : "";
 }
 /** Whether the address opens a side of Home beside the page. */
 export const sideHere = () => placeBeside(...here());
@@ -353,10 +349,13 @@ export function HollowSelect({
 }
 
 /** WebKit can leave the underlying page inert until the dismissed dialog leaves the top layer. */
-export function focusAfterDialog(current: () => HTMLElement | null) {
+export function focusAfterDialog(
+  current: () => HTMLElement | null,
+  options?: FocusOptions,
+) {
   const target = current();
   if (!target) return;
-  target.focus();
+  quietly(target).focus(options);
   if (document.activeElement !== document.body) return;
   const frame = requestAnimationFrame(() => {
     if (
@@ -368,7 +367,7 @@ export function focusAfterDialog(current: () => HTMLElement | null) {
         opacityProperty: true,
       })
     )
-      target.focus();
+      target.focus(options);
   });
   return () => cancelAnimationFrame(frame);
 }

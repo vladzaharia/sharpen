@@ -1,10 +1,10 @@
 import {
-  ClipboardList,
-  Crosshair,
+  Binoculars,
   Film,
   ListChecks,
   Swords,
   TrafficCone,
+  Tv,
 } from "lucide-react";
 import {
   Action,
@@ -183,7 +183,7 @@ function Sheet({
       actions={
         <>
           <Action
-            sign={<ClipboardList />}
+            sign={<Film />}
             onClick={() =>
               open({ name: "team", game: after ? game.id : undefined })
             }
@@ -192,7 +192,7 @@ function Sheet({
           </Action>
           {surface.visit && (
             <Action
-              sign={<Film />}
+              sign={<Tv />}
               onClick={() => surface.visit?.({ page: "replays" })}
             >
               Game replays
@@ -229,7 +229,7 @@ function Sheet({
       {side && (
         <Strip
           paint="black"
-          sign={<Crosshair />}
+          sign={<Binoculars />}
           name="Scouting"
           fact={plural(side.findings.length, "habit")}
           onPress={() =>
@@ -306,11 +306,14 @@ function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
         </RowList>
       )}
       <Actions>
-        <Action sign={<Crosshair />} onClick={() => open({ name: "scouting" })}>
+        <Action
+          sign={<Binoculars />}
+          onClick={() => open({ name: "scouting" })}
+        >
           Opponents
         </Action>
         {visit && (
-          <Action sign={<Film />} onClick={() => visit({ page: "replays" })}>
+          <Action sign={<Tv />} onClick={() => visit({ page: "replays" })}>
             Game replays
           </Action>
         )}

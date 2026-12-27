@@ -86,6 +86,7 @@ export function ServerChoice({
       {open && (
         <ChoiceDialog
           title="Switch server"
+          paint="snow"
           anchor={chooser?.anchor ?? button}
           end={!chooser}
           onClose={close}

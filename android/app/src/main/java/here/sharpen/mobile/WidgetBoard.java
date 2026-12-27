@@ -160,11 +160,10 @@ final class WidgetBoard {
     /** The line below the edge: a sign and a name, or as many times as fit. */
     static Lettering foot(Context context, List<Row> pieces, float size, int paint, int words, float space, boolean slanted) {
         float density = density(context), room = space * density;
-        List<Row> kept = new ArrayList<>(pieces);
+        List<Row> kept = kept(context, pieces, size, space);
         TextPaint pen = pen(context, false, size * density), value = pen(context, true, size * 1.4f * density);
         pen.setColor(words);
         value.setColor(paint);
-        while (kept.size() > 1 && foot(null, context, kept, pen, value, 0, room) > room) kept.remove(kept.size() - 1);
         while (pen.getTextSize() > 9 * density && foot(null, context, kept, pen, value, 0, Float.MAX_VALUE) > room) {
             pen.setTextSize(pen.getTextSize() * 0.95f);
             value.setTextSize(value.getTextSize() * 0.95f);
@@ -178,6 +177,41 @@ final class WidgetBoard {
         if (slanted) canvas.skew(0, -SLOPE);
         foot(canvas, context, kept, pen, value, rise + above, room);
         return new Lettering(image, below);
+    }
+
+    /** As many of these as one line holds. */
+    static List<Row> kept(Context context, List<Row> pieces, float size, float space) {
+        float density = density(context), room = space * density;
+        List<Row> kept = new ArrayList<>(pieces);
+        TextPaint pen = pen(context, false, size * density), value = pen(context, true, size * 1.4f * density);
+        while (kept.size() > 1 && foot(null, context, kept, pen, value, 0, Float.MAX_VALUE) > room) kept.remove(kept.size() - 1);
+        return kept;
+    }
+
+    /** The same line in one column: the name over its time. */
+    static Lettering stacked(Context context, Row piece, float size, int paint, int words, float space) {
+        float density = density(context), room = space * density;
+        boolean timed = !piece.value().isEmpty();
+        TextPaint name = pen(context, false, size * density), value = pen(context, true, size * 1.6f * density);
+        name.setTextSize(Math.max(9 * density, Math.min(name.getTextSize(), size * 0.96f * space / largestLine(context, piece.title(), size) * density)));
+        if (timed) value.setTextSize(Math.min(value.getTextSize(), value.getTextSize() * room / line(null, value, piece.value(), 0, 0)));
+        name.setColor(words);
+        value.setColor(paint);
+        CharSequence title = TextUtils.ellipsize(piece.title(), name, room, TextUtils.TruncateAt.END);
+        float step = timed ? value.getTextSize() * 0.72f + 5 * density : 0;
+        int rise = (int) Math.ceil(room * SLOPE), above = (int) Math.ceil(name.getTextSize() * 0.8f + step);
+        int below = (int) Math.ceil(name.getTextSize() * 0.3f);
+        Bitmap image = Bitmap.createBitmap((int) Math.ceil(room) + 2, above + below + rise, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(image);
+        image.setDensity(context.getResources().getDisplayMetrics().densityDpi);
+        canvas.skew(0, -SLOPE);
+        line(canvas, name, title, 0, rise + above - step);
+        if (timed) line(canvas, value, piece.value(), 0, rise + above);
+        return new Lettering(image, below);
+    }
+
+    private static float largestLine(Context context, String value, float size) {
+        return Math.max(1, line(null, pen(context, false, size), value, 0, 0));
     }
 
     private static float foot(Canvas canvas, Context context, List<Row> pieces, TextPaint pen, TextPaint value, float y, float room) {
@@ -238,6 +272,44 @@ final class WidgetBoard {
                 sign.draw(canvas);
             }
             x += wide + gap;
+        }
+        return image;
+    }
+
+    /** An evening: each slat with its sign, and its name and time under the place where it starts. */
+    static Bitmap slats(Context context, Bar bar, int width, int height, float grown, int paint) {
+        float density = density(context), gap = 3 * density, bars = 22 * density, all = width * density;
+        Bitmap image = Bitmap.createBitmap(Math.round(all), Math.round(height * density), Bitmap.Config.ARGB_8888);
+        image.setDensity(context.getResources().getDisplayMetrics().densityDpi);
+        Canvas canvas = new Canvas(image);
+        canvas.setDensity(Bitmap.DENSITY_NONE);
+        Bitmap over = bar(context, bar, width, 22, paint, false);
+        over.setDensity(Bitmap.DENSITY_NONE);
+        canvas.drawBitmap(over, 0, 0, null);
+        int total = 0, count = bar.parts().length;
+        for (int part : bar.parts()) total += part;
+        float room = all - bars * LEAN - gap * (count - 1), x = 0;
+        TextPaint name = pen(context, false, 13 * grown * density), time = pen(context, true, 20 * grown * density);
+        float[] starts = new float[count], wides = new float[count];
+        for (int i = 0; i < count; ++i) {
+            starts[i] = x;
+            wides[i] = room * bar.parts()[i] / total;
+            x += wides[i] + gap;
+            Row row = bar.times().get(i);
+            float free = wides[i] - (i == count - 1 ? 0 : 3 * density);
+            name.setTextSize(Math.min(name.getTextSize(), name.getTextSize() * free / line(null, name, row.title(), 0, 0)));
+            time.setTextSize(Math.min(time.getTextSize(), time.getTextSize() * free / line(null, time, row.value(), 0, 0)));
+        }
+        for (int i = 0; i < count; ++i) {
+            Row row = bar.times().get(i);
+            boolean lit = i >= bar.from() && i < bar.to();
+            float first = bars + 7 * density + name.getTextSize() * 0.75f, second = first + 7 * density + time.getTextSize() * 0.7f;
+            name.setColor(context.getColor(R.color.widget_soft));
+            time.setColor(lit ? paint : context.getColor(R.color.widget_snow));
+            // The last one ends with its slat.
+            boolean last = i == count - 1;
+            line(canvas, name, row.title(), last ? all - line(null, name, row.title(), 0, 0) - 1 : starts[i], first);
+            line(canvas, time, row.value(), last ? all - line(null, time, row.value(), 0, 0) - 1 : starts[i], second);
         }
         return image;
     }

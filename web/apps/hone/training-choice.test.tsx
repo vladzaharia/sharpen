@@ -210,7 +210,7 @@ describe("Training home", () => {
     ]) {
       const page = video(filter);
       expect(page).not.toContain("Watch 0:15");
-      expect(page.replace(/<[^>]*>/g, "")).toContain("Recording unavailable");
+      expect(page.replace(/<[^>]*>/g, "")).toContain("Film not found");
       expect(page).toContain("Show recordings");
     }
   });

@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
 import {
   lazy,
   Suspense,
@@ -11,9 +10,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { Action, Actions, Button, toast } from "../../../packages/ui/src";
+import { toast } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
-import { TRAINING } from "../../../src/copy";
+import { REVIEWS, TRAINING } from "../../../src/copy";
 import { trainingName } from "../../../src/shell/level";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
@@ -27,7 +26,6 @@ import { keyOf } from "../../../src/team/coaching/report-key";
 import { isMetric } from "../../../src/team/coaching/topics";
 import { ApiError, endpoint, post, request } from "../../client";
 import { useSignal } from "../../offline/signal";
-import { PageBack } from "../../shell/back";
 
 import { clock } from "../../team/format";
 import { Failure, Pending } from "../../ui";
@@ -38,7 +36,6 @@ import { setClubZone } from "./club-zone";
 import { type HubData, honeQuery, type Screen } from "./data";
 import { type FilmTrouble, troubleOf } from "./film/playhead";
 import { Hub } from "./hub";
-import { Standing } from "./hub/states";
 import { draftExample, learningVisit } from "./learning";
 import { TrainingUnread } from "./library-unread";
 import { filmLink, viewPosition } from "./links";
@@ -48,7 +45,12 @@ import { ReplayAccess } from "./replay/access";
 import { readReplayFile } from "./replay/media";
 import { FilmSides } from "./replay/sides";
 import type { FilmExample, ReviewProps } from "./review/model";
-import { FindingsUnread, FindingsWaiting, findingsAt } from "./review/waiting";
+import {
+  ClipGone,
+  FindingsUnread,
+  FindingsWaiting,
+  findingsAt,
+} from "./review/waiting";
 import { WatchTraining } from "./watch";
 
 const Focus = lazy(async () => ({
@@ -395,7 +397,9 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
           ? { phase: visit.phase, key: isMetric(detail) ? detail : undefined }
           : page === "team"
             ? { key: isMetric(detail) ? detail : undefined }
-            : undefined
+            : start === "team" && isMetric(filters?.topic)
+              ? { key: filters.topic }
+              : undefined
       }
       busy={busy}
       offline={!signal.on}
@@ -684,24 +688,22 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             : example;
       if ((page === "example" || visit.film !== undefined) && !selected)
         return (
-          <Standing lines={["Clip", "unavailable"]}>
-            {clipSources(data, staff).length > 0 && (
-              <Button
-                variant="primary"
-                size="big"
-                onClick={() => select({ page: "review" }, "replace")}
-              >
-                View remaining clips
-              </Button>
-            )}
-            <PageBack onBack={back}>
-              <Actions>
-                <Action sign={<ChevronLeft />} onClick={back}>
-                  Back
-                </Action>
-              </Actions>
-            </PageBack>
-          </Standing>
+          <ClipGone
+            onBack={back}
+            act={
+              clipSources(data, staff).length > 0
+                ? {
+                    label: "View remaining clips",
+                    go: () => select({ page: "review" }, "replace"),
+                  }
+                : data.replays?.length
+                  ? { label: "Game replays", go: () => go("replays") }
+                  : {
+                      label: REVIEWS,
+                      go: () => go(staff ? "team" : "findings"),
+                    }
+            }
+          />
         );
       return review(
         {

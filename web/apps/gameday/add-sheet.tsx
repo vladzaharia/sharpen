@@ -26,6 +26,7 @@ import {
 } from "./entry-parts";
 import { type EventFormProps, safeDate, useEventForm } from "./event-form";
 import { useOnline } from "./gameday";
+import { RinkField } from "./rink-field";
 import { useSyncNow } from "./team-ops";
 
 type Team = { id: string; name: string; logo: string | null; color?: string };
@@ -284,13 +285,13 @@ export function AddSheet({
               />
             )}
             {own ? (
-              <Pair>
-                <TextField
+              <>
+                <RinkField
                   label="Rink"
-                  maxLength={RINK_MAX}
-                  autoComplete="off"
+                  guild={guild}
+                  max={RINK_MAX}
                   value={entry.rink}
-                  onChange={(change) => put({ rink: change.target.value })}
+                  onValue={(rink) => put({ rink })}
                 />
                 <MinutesField
                   label="Length"
@@ -300,7 +301,7 @@ export function AddSheet({
                   value={entry.minutes}
                   onChange={(change) => put({ minutes: change.target.value })}
                 />
-              </Pair>
+              </>
             ) : (
               <EventRest form={event} zone={zone} today={today} />
             )}

@@ -228,9 +228,9 @@ function Habit({
   const line = !counted && (filmed || !rows) && (
     <p className="hone-prep__sample">
       {filmed && <strong>{topics[finding.key].name}</strong>}{" "}
-      <b>{count(finding)}</b>
+      <b>{count(finding)}</b>{" "}
+      <span className="hone-prep__of">{unitOf(finding.key, finding.seen)}</span>{" "}
       {sums && <small>{sampleLabel(finding)}</small>}
-      <span className="hone-prep__of">{unitOf(finding.key, finding.seen)}</span>
     </p>
   );
   const under = (
@@ -553,7 +553,7 @@ function Links({
           aria-label={`Practice · ${drill.x.title}`}
           onClick={() => surface.practice(drill.i, drill.detail)}
         >
-          Practice · {drill.x.title}
+          Practice
         </Action>
       )}
       {goalie && (
@@ -562,7 +562,7 @@ function Links({
           aria-label={`Goalie drill · ${goalie.x.title}`}
           onClick={() => surface.practice(goalie.i, goalie.detail)}
         >
-          {goalie.x.title}
+          Goalie drill
         </Action>
       )}
       {!none && card && surface.learn && (

@@ -18,7 +18,7 @@ import {
   ownerOf,
 } from "./hosts";
 import { pageLook } from "./shell/look";
-import { placeBeside, placeName } from "./shell/place-names";
+import { placeBeside, waitName } from "./shell/place-names";
 import { themeLink } from "./shell/theme-sheet";
 import { volumeOf } from "./shell/volume";
 import { dashboardPage } from "./web-routes";
@@ -152,7 +152,7 @@ export async function appDocument(
 ) {
   const url = new URL(request.url);
   const path = internalPath(url) + url.search;
-  const name = placeName(id, path);
+  const name = waitName(id, path);
   const look = pageLook(id, volumeOf(id, path), readWorn(request));
   const { ground } = look;
   const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));

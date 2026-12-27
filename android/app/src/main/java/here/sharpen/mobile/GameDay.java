@@ -80,17 +80,17 @@ record GameDay(List<Step> steps, int completed, int start, boolean directions) {
         return steps.subList(next, Math.min(limit, next + 2));
     }
 
-    /** The progress rail ends at the scheduled finish. The trip home is an ordinary update. */
+    /** The steps up to puck drop. The game and the trip home have no bar. */
     int milestones() {
-        return start + 2;
+        return start + 1;
     }
 
     boolean showProgress() {
-        return completed > 0 && completed < milestones();
+        return completed < milestones();
     }
 
     boolean promote(long now) {
-        return showProgress() || completed == 0 && target().time() - now <= IMMINENT;
+        return completed > 0 ? completed < start + 2 : target().time() - now <= IMMINENT;
     }
 
     Task task(boolean skates) {
