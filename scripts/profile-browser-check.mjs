@@ -2700,9 +2700,10 @@ try {
       });
       await selectPlayers.focus();
       await page.keyboard.press("Space");
-      for (const action of device === "phone"
-        ? ["Accept", "Hide", "More actions"]
-        : ["Accept", "Different people", "Hide"])
+      // A list with less than 640 pixels keeps its bar on one line.
+      for (const action of device === "desktop"
+        ? ["Accept", "Different people", "Hide"]
+        : ["Accept", "Hide", "More actions"])
         await page.getByRole("button", { name: action, exact: true }).waitFor();
       await page.getByRole("button", { name: "Clear selection" }).click();
       const playerSearch = page.getByRole("searchbox", {
@@ -4784,7 +4785,9 @@ try {
           { times: 1 },
         );
         await page.goto(`${origin}/games?guild=${guildId}`);
-        const scheduled = page.locator(".office-games__list tbody tr[data-row]");
+        const scheduled = page.locator(
+          ".office-games__list tbody tr[data-row]",
+        );
         await scheduled.waitFor();
         const search = page.getByRole("searchbox", { name: "Find a game" });
         await search.fill("Fog");
