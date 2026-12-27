@@ -212,6 +212,15 @@ function deliver(sql: SqlStorage) {
 }
 
 describe("film assignments after a schedule merge", () => {
+  it("has the surviving game's films named again", () =>
+    run((sql) => {
+      job(sql, "old");
+      merge(sql);
+      expect(sql.exec("SELECT game_id FROM hone_sheet_news").toArray()).toEqual(
+        [{ game_id: "keep" }],
+      );
+    }));
+
   it.each(["practice", "scrimmage"])(
     "allows both #85 sweaters when the %s report has an explicit, confirmed owner",
     (kind) =>

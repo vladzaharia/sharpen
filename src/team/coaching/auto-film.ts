@@ -63,11 +63,12 @@ export function autoFilmWake(
   held?: Span,
 ): number[] {
   if (!ready(sql)) return [];
-  if (sheetNews(sql)) return [Math.max(now, ran + 1) * 1000];
+  // News that failed to name its films waits like any other pass.
+  const news = sheetNews(sql) ? [Math.max(now, ran + PASS) * 1000] : [];
   const due = open(sql, now, held).map((g) => g.due);
-  if (!due.length) return [];
+  if (!due.length) return news;
   const next = Math.min(...due);
-  return [(next > now ? next : Math.max(now, ran + PASS)) * 1000];
+  return [...news, (next > now ? next : Math.max(now, ran + PASS)) * 1000];
 }
 
 export async function runAutoFilm(core: Core, now: number) {

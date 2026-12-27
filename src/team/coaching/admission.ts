@@ -204,7 +204,7 @@ type CameraLink = {
   side: string;
   disputed: number;
 };
-const cameraLinks = (sql: Sql, teamId: string, gameId: string) =>
+export const cameraLinks = (sql: Sql, teamId: string, gameId: string) =>
   sql
     .exec<CameraLink>(
       `SELECT n.person_id person,n.number,n.color,j.our_side side,n.disputed
@@ -215,7 +215,7 @@ const cameraLinks = (sql: Sql, teamId: string, gameId: string) =>
       teamId,
     )
     .toArray();
-function agrees(p: CameraLink, n: Assignment["numbers"][number]) {
+export function agrees(p: CameraLink, n: Assignment["numbers"][number]) {
   const same = n.number === p.number && (n.color ?? 0) === p.color;
   return n.personId === p.person ? same && n.goalie && !p.disputed : !same;
 }

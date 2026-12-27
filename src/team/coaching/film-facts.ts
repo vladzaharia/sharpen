@@ -134,27 +134,23 @@ export function sheetJerseys(sql: Sql, g: GameRow) {
   return { listed: !!listed.length, numbers };
 }
 
-/** At the order: what the sheet named already, else our lineup's numbers as hints. */
+/** At the order: what the sheet named already, else our linked numbers as hints. */
 export function prepareNames(sql: Sql, game: GameRow, order: VideoDispatch) {
   const job = order.id;
-  const { numbers } = sheetJerseys(sql, game);
   const { assignment } = order.request;
-  for (const n of numbers)
-    if (assignment.numbers.some((a) => a.number === n.number))
-      sql.exec(
-        "INSERT OR IGNORE INTO hone_sheet_names(job,person_id,number) VALUES(?,?,?)",
-        job,
-        n.personId,
-        n.number,
-      );
+  // An automatic order links nobody but from the sheet.
+  sql.exec("UPDATE hone_numbers SET sheet=1 WHERE job=?", job);
   if (sheetJerseys(sql, game).listed) return;
-  const lineup =
-    gameJerseys(sql, { teamId: game.team_id, userId: "auto" }, [game.id]).get(
-      game.id,
-    ) ?? [];
-  for (const { player } of lineup) {
-    const number = Number(player.number ?? Number.NaN);
-    if (!Number.isInteger(number) || number < 0) continue;
+  const linked =
+    gameJerseys(
+      sql,
+      { teamId: game.team_id, userId: "auto" },
+      [game.id],
+      true,
+    ).get(game.id) ?? [];
+  for (const { player } of linked) {
+    if (assignment.numbers.length >= 50) break;
+    const number = Number(player.number);
     if (assignment.numbers.some((a) => a.number === number)) continue;
     const goalie = player.role === "goalie";
     hint(sql, job, number, goalie);

@@ -1,5 +1,6 @@
 import { onGameMerged } from "../league/game-merged";
 import { attendanceAgrees, filmDateAgrees } from "../smartmatch/evidence";
+import { noteSheet } from "./film-hints";
 import { sessionSweater } from "./scrimmage-conflicts";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -347,6 +348,8 @@ onGameMerged(
   "coaching",
   (sql, from, to) => {
     sql.exec("UPDATE hone_jobs SET game_id=? WHERE game_id=?", to, from);
+    // The survivor's sheet may be stored already.
+    noteSheet(sql, to);
     // The marks of forgotten players are the game's.
     sql.exec(
       "UPDATE OR REPLACE hone_forgotten SET film='game-'||? WHERE film='game-'||?",

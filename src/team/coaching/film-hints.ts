@@ -7,13 +7,31 @@ const news = (game: string) =>
   `INSERT OR IGNORE INTO hone_sheet_news(game_id)
    SELECT ${game} WHERE EXISTS(SELECT 1 FROM hone_jobs WHERE game_id=${game});`;
 
+/** A game whose films may need their names again, as after a merge. */
+export const noteSheet = (sql: Sql, gameId: string) =>
+  sql.exec(news("?1"), gameId);
+
+const gamesOfRow = (row: "old" | "new") =>
+  `FROM hone_jobs j JOIN games g ON g.id=j.game_id WHERE ${sheetRowOf(row, "g")}`;
+
+/** The games a player's link can change: those their sheet lines or film names are in. */
+const gamesOfLink = (row: "old" | "new") =>
+  `INSERT OR IGNORE INTO hone_sheet_news(game_id)
+   SELECT j.game_id FROM hone_jobs j JOIN games g ON g.id=j.game_id
+   JOIN game_player_stats s ON ${sheetRowOf("s", "g")}
+   WHERE j.owner='auto' AND g.provider=${row}.provider AND g.league_ref=${row}.league_ref
+     AND s.player_ref=${row}.player_ref;
+   INSERT OR IGNORE INTO hone_sheet_news(game_id)
+   SELECT j.game_id FROM hone_numbers n JOIN hone_jobs j ON j.id=n.job
+   WHERE n.person_id=${row}.person_id AND j.owner='auto' AND j.game_id IS NOT NULL;`;
+
 export function initFilmNames(sql: Sql) {
   sql.exec(
     `CREATE TABLE IF NOT EXISTS hone_film_hints(job TEXT NOT NULL,number INTEGER NOT NULL,goalie INTEGER NOT NULL,PRIMARY KEY(job,number));
-     CREATE TABLE IF NOT EXISTS hone_sheet_names(job TEXT NOT NULL,person_id TEXT NOT NULL,number INTEGER NOT NULL,PRIMARY KEY(job,person_id));
      CREATE TABLE IF NOT EXISTS hone_sheet_news(game_id TEXT PRIMARY KEY)`,
   ); // Run again when the migration records are lost.
   for (const [table, column, type] of [
+    ["hone_numbers", "sheet", "INTEGER NOT NULL DEFAULT 0"],
     ["hone_reads", "unnamed", "INTEGER"],
     ["hone_reads", "unnamed_unit", "TEXT"],
     ["hone_path_films", "checked", "INTEGER NOT NULL DEFAULT 0"],
@@ -25,25 +43,43 @@ export function initFilmNames(sql: Sql) {
     )
       sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 
-  for (const on of ["INSERT", "UPDATE"])
+  const trigger = (name: string, on: string, table: string, body: string) =>
     sql.exec(
-      `CREATE TRIGGER IF NOT EXISTS hone_sheet_stat_${on} AFTER ${on} ON game_player_stats BEGIN
-       INSERT OR IGNORE INTO hone_sheet_news(game_id)
-       SELECT j.game_id FROM hone_jobs j JOIN games g ON g.id=j.game_id
-       WHERE ${sheetRowOf("new", "g")};
-       END`,
+      `CREATE TRIGGER IF NOT EXISTS ${name} AFTER ${on} ON ${table} BEGIN ${body} END`,
+    );
+  for (const [on, row] of [
+    ["INSERT", "new"],
+    ["UPDATE", "new"],
+    ["DELETE", "old"],
+  ] as const)
+    trigger(
+      `hone_sheet_stat_${on}`,
+      on,
+      "game_player_stats",
+      `INSERT OR IGNORE INTO hone_sheet_news(game_id) SELECT j.game_id ${gamesOfRow(row)};`,
+    );
+  // A sheet that was corrected is counted against its film again.
+  for (const [name, on, row] of [
+    ["INSERT", "INSERT", "new"],
+    ["UPDATE", "UPDATE OF sheet_number", "new"],
+    ["DELETE", "DELETE", "old"],
+  ] as const)
+    trigger(
+      `hone_sheet_recount_${name}`,
+      on,
+      "game_player_stats",
+      `UPDATE hone_path_films SET checked=0 WHERE job IN (SELECT j.id ${gamesOfRow(row)});`,
     );
   sql.exec(
     `CREATE TRIGGER IF NOT EXISTS hone_sheet_review AFTER UPDATE ON league_review WHEN new.kind='sheet'
      BEGIN ${news("new.subject")} END`,
   );
-  for (const on of ["INSERT", "UPDATE"])
-    sql.exec(
-      `CREATE TRIGGER IF NOT EXISTS hone_sheet_link_${on} AFTER ${on} ON player_league_links BEGIN
-       INSERT OR IGNORE INTO hone_sheet_news(game_id)
-       SELECT DISTINCT game_id FROM hone_jobs WHERE game_id IS NOT NULL AND owner='auto';
-       END`,
-    );
+  for (const [on, body] of [
+    ["INSERT", gamesOfLink("new")],
+    ["UPDATE", gamesOfLink("old") + gamesOfLink("new")],
+    ["DELETE", gamesOfLink("old")],
+  ] as const)
+    trigger(`hone_sheet_link_${on}`, on, "player_league_links", body);
 }
 
 export const filmHints = (sql: Sql, job: string) =>

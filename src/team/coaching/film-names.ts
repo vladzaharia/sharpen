@@ -2,10 +2,12 @@
 
 import type { GameRow } from "../games";
 import { refreshHone } from "../hone";
+import { agrees, cameraLinks } from "./admission";
 import { playPlaces } from "./evidence";
 import { sheetJerseys } from "./film-facts";
 import { hint } from "./film-hints";
 import { checkLate } from "./record/numbers";
+import { withdrawnFilm } from "./storage";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -15,11 +17,14 @@ export const sheetNews = (sql: Sql) =>
 
 /** Makes a job's links what the sheet says, and its reads what the links say. */
 function nameJob(sql: Sql, game: GameRow, job: string, now: number) {
-  const { listed, numbers } = sheetJerseys(sql, game);
-  if (!listed) return;
+  // A goalie camera review may disagree with the sheet: leave that player out.
+  const cameras = cameraLinks(sql, game.team_id, game.id);
+  const numbers = sheetJerseys(sql, game).numbers.filter((n) =>
+    cameras.every((p) => agrees(p, n)),
+  );
   const records = sql
     .exec<{ person_id: string; number: number }>(
-      "SELECT person_id,number FROM hone_sheet_names WHERE job=?",
+      "SELECT person_id,number FROM hone_numbers WHERE job=? AND sheet=1",
       job,
     )
     .toArray();
@@ -31,17 +36,12 @@ function nameJob(sql: Sql, game: GameRow, job: string, now: number) {
       continue;
     const [link] = sql
       .exec<{ goalie: number }>(
-        "DELETE FROM hone_numbers WHERE job=? AND person_id=? AND number=? AND color=0 AND disputed=0 RETURNING goalie",
+        "DELETE FROM hone_numbers WHERE job=? AND person_id=? AND number=? AND sheet=1 AND color=0 AND disputed=0 RETURNING goalie",
         job,
         person_id,
         number,
       )
       .toArray();
-    sql.exec(
-      "DELETE FROM hone_sheet_names WHERE job=? AND person_id=?",
-      job,
-      person_id,
-    );
     if (!link) continue;
     // A read of this number is still a read, of nobody.
     hint(sql, job, number, !!link.goalie);
@@ -61,17 +61,11 @@ function nameJob(sql: Sql, game: GameRow, job: string, now: number) {
     )
       continue;
     sql.exec(
-      "INSERT INTO hone_numbers(job,person_id,number,goalie) VALUES(?,?,?,?)",
+      "INSERT INTO hone_numbers(job,person_id,number,goalie,sheet) VALUES(?,?,?,?,1)",
       job,
       personId,
       number,
       Number(!!goalie),
-    );
-    sql.exec(
-      "INSERT OR REPLACE INTO hone_sheet_names(job,person_id,number) VALUES(?,?,?)",
-      job,
-      personId,
-      number,
     );
     changed = true;
   }
@@ -82,8 +76,7 @@ function nameJob(sql: Sql, game: GameRow, job: string, now: number) {
 
 function moveReads(sql: Sql, job: string, gone: number[]) {
   const clips = "clip IN (SELECT id FROM hone_clips WHERE job=?1)";
-  const linked =
-    "(SELECT number FROM hone_numbers WHERE job=?1 AND color=0 AND disputed=0)";
+  const linked = "hone_numbers WHERE job=?1 AND color=0 AND disputed=0";
   const taken = "(SELECT value FROM json_each(?2))";
   const list = JSON.stringify(gone);
   sql.exec(
@@ -99,13 +92,15 @@ function moveReads(sql: Sql, job: string, gone: number[]) {
     list,
   );
   sql.exec(
-    `UPDATE hone_reads SET jersey=unnamed,unnamed=NULL WHERE ${clips} AND unnamed IN ${linked}`,
+    // A goalie's read names only a goalie, a skater's only a skater.
+    `UPDATE hone_reads SET jersey=unnamed,unnamed=NULL WHERE ${clips}
+       AND EXISTS(SELECT 1 FROM ${linked} AND number=hone_reads.unnamed AND goalie=(hone_reads.role='goalie'))`,
     job,
   );
   sql.exec(
     `UPDATE hone_reads SET unit=unnamed_unit,unnamed_unit=NULL
      WHERE ${clips} AND unnamed_unit IS NOT NULL
-       AND NOT EXISTS(SELECT 1 FROM json_each(unnamed_unit) WHERE value NOT IN ${linked})`,
+       AND NOT EXISTS(SELECT 1 FROM json_each(unnamed_unit) WHERE value NOT IN (SELECT number FROM ${linked} AND goalie=0))`,
     job,
   );
   for (const [number, role] of playPlaces(sql, job).roles)
@@ -135,7 +130,8 @@ export function nameFilms(storage: DurableObjectStorage, now: number) {
         if (!game || game.kind === "scrimmage") return;
         for (const { id, team_id } of sql
           .exec<{ id: string; team_id: string }>(
-            "SELECT id,team_id FROM hone_jobs WHERE game_id=? AND owner='auto' AND level='own'",
+            `SELECT id,team_id FROM hone_jobs j WHERE game_id=? AND owner='auto' AND level='own'
+             AND state<>'cancelled' AND NOT ${withdrawnFilm("j")}`,
             game_id,
           )
           .toArray()) {

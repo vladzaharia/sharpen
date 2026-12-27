@@ -19,6 +19,7 @@ import {
   likelyRinkFilmMinutes,
   rinkFilmMinutes,
 } from "../src/team/coaching/budget-pricing";
+import { saveEvidence } from "../src/team/coaching/evidence";
 import { nameFilms } from "../src/team/coaching/film-names";
 import { deliverReserved, lifecycle } from "../src/team/coaching/jobs";
 import type { Runtime } from "../src/team/coaching/resources";
@@ -294,6 +295,104 @@ it("names nobody who was forgotten before the sheet came", () =>
     sheet(sql, "a", "9");
     nameFilms(storage, now);
     expect(links(sql)).toEqual([]);
+  }));
+
+const news = (sql: SqlStorage) => rows(sql, "SELECT 1 FROM hone_sheet_news");
+
+it("takes names back when the sheet line or the league link is removed", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    sql.exec("DELETE FROM game_player_stats");
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([]);
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    expect(links(sql)).toHaveLength(1);
+    sql.exec("DELETE FROM player_league_links WHERE person_id='t-a'");
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([]);
+  }));
+
+it("hints the linked numbers when no lineup was published", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec("DELETE FROM rosters");
+    const result = order(storage, now - 26 * HOUR + FILM_DELAY);
+    expect(
+      result?.dispatch?.request.assignment.numbers
+        .map((n) => n.number)
+        .sort((a, b) => a - b),
+    ).toEqual([9, 31]);
+    expect(links(sql)).toEqual([]);
+  }));
+
+it("waits for the next pass when naming failed", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sheet(sql, "a", "9");
+    expect(autoFilmWake(sql, now, now)).toEqual([(now + 600) * 1000]);
+  }));
+
+it("names nobody on a film that was withdrawn", () =>
+  run((storage) => {
+    const { sql } = storage;
+    order(storage);
+    sql.exec("UPDATE hone_jobs SET state='withdrawn'");
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    expect(links(sql)).toEqual([]);
+    expect(news(sql)).toEqual([]);
+  }));
+
+it("puts the name on what is read after the sheet came during the reading", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const job = order(storage)?.dispatch?.id as string;
+    end(storage, job, { action: "begin" });
+    sheet(sql, "a", "9");
+    nameFilms(storage, now);
+    const read = {
+      at: 4,
+      observed: true,
+      confidence: 0.99,
+      sideConfidence: 0.99,
+      metric: "touch" as const,
+      side: "home" as const,
+      number: 9,
+      numberConfidence: 0.99,
+    };
+    saveEvidence(
+      sql,
+      { job, maxClips: 3, seconds: 3600, skatersOnly: false, side: "home" },
+      {
+        clips: [
+          {
+            id: "clip",
+            start: 0,
+            end: 8,
+            at: 4,
+            score: 90,
+            angle: "rink",
+            reads: [read],
+          },
+        ],
+        reviewed: 1,
+        usage: emptyUsage(),
+        coverage: {
+          complete: false,
+          mode: "clips",
+          seconds: 8,
+          sampledFrames: 40,
+          intervals: [{ start: 0, end: 8 }],
+        },
+      },
+      now,
+    );
+    expect(reads(sql)).toEqual([{ jersey: 9, unnamed: null }]);
   }));
 
 it("orders at once when the sheet is in, and a scrimmage without colors", () =>
