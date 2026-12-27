@@ -154,13 +154,13 @@ export function RinkList({
           </ul>
         ) : (
           <div className="rinks-all__none">
+            <p>No rinks found</p>
+            <Button onClick={() => want("")}>Clear search</Button>
             <div
               className="rinks-all__scene"
               // biome-ignore lint/security/noDangerouslySetInnerHtml: the still picture, fixed in this repository
               dangerouslySetInnerHTML={{ __html: SCENE_ART.missing }}
             />
-            <p>No rinks found</p>
-            <Button onClick={() => want("")}>Clear search</Button>
           </div>
         )}
         {rinks.some(({ id }) => id === "iceplex") && (
