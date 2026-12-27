@@ -23,6 +23,7 @@ import { playerPaths } from "../../../src/core/player-paths";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { clubCrest } from "../../brand/crest";
 import { appHref, embedded, framed } from "../../client";
+import { hollowWords } from "../../hollows/blade";
 import { keptOf } from "../../parts/season/log";
 import { positionWords } from "../../parts/season/person";
 import { showPhone } from "../../profile-phone";
@@ -383,7 +384,7 @@ export function Groups({
   const { registration } = me;
   const ring = HOLLOW_CATALOG.find(({ id }) => id === registration.hollow);
   const hollow =
-    ring?.label ??
+    (ring && hollowWords(ring.label)) ??
     registration.hollows.find(({ id }) => id === registration.hollow)?.label;
   const own = !registration.memberships?.length && registration.number;
   const parts: {
