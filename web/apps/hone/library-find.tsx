@@ -1,5 +1,5 @@
 import { SlidersHorizontal } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Button, IconButton, SearchField } from "../../../packages/ui/src";
 import { sortOptions } from "../../../src/training/platform";
 import { plural } from "../../team/format";
@@ -40,12 +40,16 @@ export function Find({
   const { item, total, query, setQuery, sort, setSort, picks, narrow, clear } =
     find;
   const [filtering, filter] = useState(false);
+  const top = useRef<HTMLElement>(null);
   const words = query.trim();
   const order = sort ?? sortOptions[0];
   const count = plural(total, item);
   return (
-    <div className="hone-library__list">
-      <search aria-label={`Find a ${item}`}>
+    <div
+      className="hone-library__list"
+      data-finding={!!words || narrow > 0 || undefined}
+    >
+      <search ref={top} aria-label={`Find a ${item}`}>
         <div className="hone-library__seek">
           <SearchField
             label={`Find a ${item}`}
@@ -56,6 +60,13 @@ export function Find({
             spellCheck={false}
             value={query}
             onChange={(event) => setQuery(event.currentTarget.value)}
+            // The keyboard takes the lower half: the answer stands in the upper one.
+            onFocus={() => {
+              if (matchMedia("(pointer: coarse)").matches)
+                requestAnimationFrame(() =>
+                  top.current?.scrollIntoView({ block: "start" }),
+                );
+            }}
           />
           <IconButton
             label={narrow ? `Filters, ${narrow} on` : "Filters"}
@@ -64,22 +75,18 @@ export function Find({
             onClick={() => filter(true)}
           >
             <SlidersHorizontal size={20} aria-hidden />
+            {narrow > 0 && (
+              <b className="hone-library__on" aria-hidden>
+                {narrow}
+              </b>
+            )}
           </IconButton>
         </div>
         <div className="hone-library__chips">{chips}</div>
       </search>
-      {!(none && !total) && (
+      {total > 0 && (
         <div className="hone-library__count">
           <h2>{count}</h2>
-          {(words || narrow > 0) && (
-            <Button
-              variant="quiet"
-              className="hone-library__clear"
-              onClick={() => clear()}
-            >
-              Clear
-            </Button>
-          )}
           <SortMenu sort={order} options={sortOptions} setSort={setSort} />
           <span className="sr-only" role="status">
             {`Sorted by ${order}, ${count}`}
@@ -91,13 +98,18 @@ export function Find({
       ) : (
         <div className="hone-library__none">
           {none && <DimRink />}
-          <p>
+          <p role="status">
             {none ??
               (words ? `No ${item} by that name` : `No ${item} like that`)}
           </p>
-          <Button variant="primary" onClick={() => clear()}>
-            {none ? `All ${item}s` : narrow ? "Clear filters" : "Clear search"}
-          </Button>
+          {(none || narrow > 0) && (
+            <Button
+              variant="primary"
+              onClick={() => (none ? clear() : clear(query))}
+            >
+              {none ? `All ${item}s` : "Clear filters"}
+            </Button>
+          )}
           {!none && closest}
         </div>
       )}

@@ -535,7 +535,7 @@ async function practice(t, traffic) {
   await openDoor(page, "Basics");
   await heading(page, "OnIce Training");
   await drillRow(page, "Three-point handles").waitFor();
-  await button(page, "Clear").click();
+  await button(page, "Basics").click();
   await heading(page, "36 drills");
   await page
     .getByRole("searchbox", { name: "Find a drill" })
