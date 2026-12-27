@@ -36,6 +36,7 @@ import {
   type Attempt,
   type BenchJob,
   benchJobs,
+  DONE_JOB,
   type Draft,
   dropAttempts,
   finishedWork,
@@ -230,15 +231,18 @@ export function BenchView({
         edition,
       }}
     >
-      <BenchTours
-        event={event}
-        adding={adding || !event}
-        first={first}
-        quiet={resting || !!error || !canWork}
-      />
       <div className={lead ? "grind-bench grind-scan__bench" : "grind-bench"}>
         <Next
           jobs={jobs}
+          beside={(job) => (
+            <BenchTours
+              event={event}
+              adding={adding || !event}
+              first={first}
+              reviewing={job?.id === DONE_JOB}
+              quiet={resting || !!error || !canWork}
+            />
+          )}
           render={{
             lead: (job) => (
               <Block
@@ -376,11 +380,14 @@ function BenchTours({
   event,
   adding,
   first,
+  reviewing,
   quiet,
 }: {
   event?: EventRoster;
   adding: boolean;
   first?: string;
+  /** What is done stands open, so its tour begins inside. */
+  reviewing: boolean;
   quiet: boolean;
 }) {
   const onBench = useLocation({
@@ -435,7 +442,7 @@ function BenchTours({
         ],
         offer: false,
       }}
-      receipt={receiptFrom("grind-done")}
+      receipt={receiptFrom(reviewing ? "grind-reviewed-filter" : "grind-done")}
       finish={{
         subject,
         steps: [

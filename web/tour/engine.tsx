@@ -189,6 +189,8 @@ function headingOf(anchor: HTMLElement) {
 const focusable =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const PRESSED = "a[href], button";
+
 const actionOf = (anchor: HTMLElement | null | undefined) =>
   anchor?.matches(focusable)
     ? anchor
@@ -197,7 +199,20 @@ const actionOf = (anchor: HTMLElement | null | undefined) =>
         "input[type=radio]:checked:not(:disabled)",
       ) ??
       anchor?.querySelector<HTMLElement>(focusable) ??
-      anchor?.closest("label")?.control);
+      anchor?.closest("label")?.control ??
+      // The words of a strip: the strip is what is pressed.
+      anchor?.closest<HTMLElement>(PRESSED));
+
+/** Whether a step may press this for somebody: a way in, never a field, a choice or a button
+ * that sends a form. */
+const opens = (control: HTMLElement | null | undefined) =>
+  !!control?.matches(PRESSED) &&
+  !control.matches("[role], [aria-pressed], [aria-checked], [type=submit]") &&
+  !(
+    control instanceof HTMLButtonElement &&
+    control.type !== "button" &&
+    control.form
+  );
 
 /** What a step's button says: the page's own word for the act. A row of several facts, or a
  * control without words, is only opened. */
@@ -518,7 +533,10 @@ export default function TourEngine({
         // A press on a control that is off does nothing, so the step stays.
         !event.target.closest(":disabled, [aria-disabled=true]") &&
         // A way through to the anchor, such as the button of its sheet, is not its use.
-        event.target.closest(selector)?.matches(":not([data-tour-through])")
+        (
+          event.target.closest(selector) ??
+          event.target.closest(PRESSED)?.querySelector(selector)
+        )?.matches(":not([data-tour-through])")
       )
         dispatch({ type: "used" });
     };
@@ -984,14 +1002,18 @@ export default function TourEngine({
             </Button>
           )}
           {view.step.kind === "do" ? (
-            // It presses the page's own control, under that control's name. Every do step
-            // opens something; none of them saves.
+            // It presses the page's own control, under that control's name, and only one that
+            // opens something. To any other it leads the keys, and the person presses it.
             <Button
               className="tour-card__act--go"
               disabled={busy}
               onClick={() => {
                 if (tour.overview) dispatch({ type: "skip" });
-                else actionOf(anchorOf(tour, state.index))?.click();
+                else {
+                  const control = actionOf(anchorOf(tour, state.index));
+                  if (opens(control)) control?.click();
+                  else control?.focus({ preventScroll: true });
+                }
               }}
             >
               {tour.overview

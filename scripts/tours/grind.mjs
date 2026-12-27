@@ -716,7 +716,8 @@ export async function grind({
 
     await chooseTour(page, "Review a receipt");
     await step("done", "1 of 4", null);
-    await target(page, "grind-done").click();
+    // The card presses the strip for them, though the step stands on its words.
+    await cue.locator(".tour-card__act--go").click();
     await step("open-receipt", "2 of 4", null);
     await target(page, "grind-open-receipt").click();
     await step("receipt", "3 of 4", null);
