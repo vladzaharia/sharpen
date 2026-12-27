@@ -134,6 +134,18 @@
     // Nothing kept: the cloth is nobody's until the page knows.
   }
 })();
+// Which of two the bar's third place showed here last, so that the first picture can say it again.
+// Kept by web/shell/shell.tsx.
+(() => {
+  const root = document.documentElement;
+  if (root.dataset.app !== "player" && root.dataset.app !== "gameday") return;
+  try {
+    const kept = localStorage.getItem("sharpen-training");
+    if (kept === "training" || kept === "plus") root.dataset.training = kept;
+  } catch {
+    // Nothing kept: the place waits until the page knows.
+  }
+})();
 // A window of an iPad that is not the whole screen has the system's three dots at its corner, and
 // nothing tells the page of them. The narrowest iPad is 744; its own `screen` never turns.
 (() => {

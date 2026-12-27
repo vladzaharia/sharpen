@@ -1,6 +1,5 @@
 import { ListTodo, Search } from "lucide-react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
-import { TRAINING } from "../../src/copy";
 import type { Entry } from "../../src/shell/directory";
 import type { Level } from "../../src/shell/level";
 import { trainingName } from "../../src/shell/level";
@@ -8,6 +7,15 @@ import type { Bar as Places } from "../../src/shell/places";
 import { HoneMark } from "../apps/hone/mark";
 import { PlaceSign } from "./sign";
 import type { Tally } from "./stage";
+
+/** What the training place showed here last, as `public/asset-guard.js` or this page noted it. */
+export function recalledTraining(): Level | undefined {
+  const kept =
+    typeof document === "undefined"
+      ? undefined
+      : document.documentElement.dataset.training;
+  return kept === "plus" ? "plus" : kept === "training" ? "basic" : undefined;
+}
 
 /** Above this number a count is easier to read than slats. */
 const MOST = 6;
@@ -76,6 +84,7 @@ export function Bar({
     "everything",
   ];
   const index = at ? all.indexOf(at) : -1;
+  const drawn = level ?? recalledTraining();
   return (
     <nav
       className="shell-bar"
@@ -107,18 +116,22 @@ export function Bar({
             "Next",
           )}
       {main ? entry("main", main) : <span className="shell-bar__place" />}
-      {/* Until the team is known it is Training, as in the first frame. */}
+      {/* Until the team is known it is what was here last, as in the first frame. */}
       {training &&
-        link(
-          "training",
-          training.to,
-          level === "plus" ? (
-            <HoneMark plus size={24} />
-          ) : (
-            <PlaceSign sign={training.sign} name={training.name} />
-          ),
-          level ? trainingName(level) : TRAINING,
-        )}
+        (drawn ? (
+          link(
+            "training",
+            training.to,
+            drawn === "plus" ? (
+              <HoneMark plus size={24} />
+            ) : (
+              <PlaceSign sign={training.sign} name={training.name} />
+            ),
+            trainingName(drawn),
+          )
+        ) : (
+          <span className="shell-bar__place" />
+        ))}
       <button
         type="button"
         className="shell-bar__place"
