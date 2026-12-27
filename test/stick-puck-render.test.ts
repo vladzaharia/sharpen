@@ -43,6 +43,7 @@ const texts = (message: Message): string[] => {
 };
 const LA = "America/Los_Angeles";
 const SP = ["stick-puck"] as const;
+const CLOCK = /\b\d{1,2}:\d{2}\b/g;
 const json = (value: unknown) => JSON.stringify(value);
 const ids = (message: Message) =>
   [...json(message).matchAll(/"custom_id":"([^"]+)"/g)].map((m) => m[1]);
@@ -101,16 +102,22 @@ describe("dates", () => {
 });
 
 describe("one arena's post", () => {
-  it("draws every time, links the arena and offers the first one", () => {
+  it("shows the days, says the times, links the arena and offers the first one", () => {
     const week = kraken();
     const message = all(week);
     expectRich(message);
-    const drawn = pictured(week).days.flatMap(({ times }) => times);
-    expect(drawn.map(({ at }) => at)).toEqual(
-      timesOf(week).map(({ at }) => at),
+    const other = arenaWeek("lynnwood", 0);
+    expect(
+      pictured(other).days.filter(({ ice }) => ice === "open").length,
+    ).toBe(new Set(timesOf(other).map(({ date }) => date)).size);
+    expect(json(message.pictures)).not.toMatch(CLOCK);
+    // The words say the next times and count the others, all of them once.
+    const words = said(week);
+    expect(words.split("\n").length).toBeLessThanOrEqual(3);
+    const [, rest = "0"] = /(\d+) more time/.exec(words) ?? [];
+    expect([...words.matchAll(CLOCK)].length + Number(rest)).toBe(
+      timesOf(week).length,
     );
-    // The picture has the times, so the words do not.
-    expect(said(week).split("\n").length).toBeLessThanOrEqual(3);
     expect(json(message)).toContain(SEATTLE.rinks[0]?.url as string);
     const [first] = timesOf(week);
     if (!first) throw new Error("fixture");
@@ -339,13 +346,41 @@ describe("one arena's post", () => {
       }
   });
 
-  it("counts the times of each day past ten, with the next one large", () => {
-    const week = arenaWeek("snoking-renton", 3, 97);
-    const times = timesOf(week);
-    expect(times.length).toBeGreaterThan(10);
-    const { days, soon } = pictured(week);
-    expect(days.flatMap((day) => day.times)).toHaveLength(times.length);
-    expect(soon).toContain(times[0]?.clock as string);
+  it("puts one day beside the words when three times are left, or all are on one day", () => {
+    const faces = (week: ArenaWeek) => {
+      const message = all(week);
+      expectRich(message);
+      return [
+        message.pictures?.[0]?.face,
+        json(message).includes('"type":12'),
+        json(message).includes('"type":9'),
+      ];
+    };
+    const full = arenaWeek("lynnwood", 0);
+    const [first] = timesOf(full);
+    if (!first) throw new Error("fixture");
+    const few = { ...full, sessions: full.sessions.slice(0, 3) };
+    expect(faces(full)).toEqual(["week", true, false]);
+    expect(faces(few)).toEqual(["day", false, true]);
+    expect(json(all(few).pictures)).not.toMatch(CLOCK);
+    const day = {
+      ...full,
+      sessions: Array.from({ length: 9 }, (_, i) => ({
+        ...first.session,
+        ref: `day-${i}`,
+        startsAt: first.session.startsAt + i * 60,
+        endsAt: first.session.endsAt + i * 60,
+      })),
+    };
+    expect(faces(day)).toEqual(["day", false, true]);
+    expect(said(day)).toMatch(/\. \d more times/);
+  });
+
+  it("says for how long once, without each when one time is left", () => {
+    const week = arenaWeek("lynnwood", 0);
+    const one = { ...week, sessions: week.sessions.slice(0, 1) };
+    expect(said(week)).toContain(" each");
+    expect(said(one)).not.toContain(" each");
   });
 });
 
@@ -370,7 +405,7 @@ describe("spots", () => {
   it("offers no press on a week that is full", () => {
     const week = withSpots(0);
     expect(said(week)).toContain("is full this week");
-    expect(pictured(week).out).toBe(true);
+    expect(all(week).pictures).toBeUndefined();
     expect(ids(all(week))).toEqual([]);
   });
 

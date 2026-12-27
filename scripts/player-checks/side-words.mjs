@@ -31,6 +31,8 @@ const WAYS = {
   Back: {
     press: (page) => page.evaluate(() => history.back()),
     after: null,
+    // A panel that a row of Settings opened goes back to Settings.
+    listed: "settings",
   },
   Notices: {
     press: (page) =>
@@ -255,7 +257,7 @@ export default async function ({ browser, origin, output }) {
           await until(
             page,
             way.place ?? path,
-            stays ? opened : way.after,
+            stays ? opened : ((listed ? way.listed : null) ?? way.after),
             `${said}: after it`,
           );
           await page.waitForLoadState("networkidle");

@@ -1324,6 +1324,7 @@
     "sent": "Dec 14, 12:00 AM",
     "lines": [
       "### Hollander and Germaine skate today at 7:00 AM",
+      "{{e:clock}} Today 5:00 AM, 9:00 AM",
       "{{e:rink}} Sno-King Kirkland. 1 h 45 min each"
     ],
     "rows": [
@@ -1347,7 +1348,8 @@
     "sent": "Dec 14, 12:00 AM",
     "lines": [
       "### Hollander skates today at 7:00 AM. Goalie?",
-      "{{e:rink}} Lunch hockey. Sno-King Kirkland. 1 h 45 min each"
+      "{{e:rink}} Lunch hockey. Sno-King Kirkland. 1 h 45 min each",
+      "{{e:clock}} Today 5:00 AM, 9:00 AM"
     ],
     "rows": [
       [

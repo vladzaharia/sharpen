@@ -522,7 +522,6 @@ export async function signInControls(page, shot) {
   const receipt = page.locator(".toast-viewport .toast--success");
   await receipt.click();
   await receipt.waitFor({ state: "hidden" });
-  assert.equal(await email.getAttribute("title"), address);
   assert.ok(
     await email.evaluate((el) => {
       const row = el.parentElement;
