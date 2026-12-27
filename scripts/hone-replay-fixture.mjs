@@ -136,10 +136,12 @@ async function sentCookies(req) {
   return (await context.cookies(req.url())).map((c) => `${c.name}=${c.value}`);
 }
 
+/** Mine in the made-up record, and on the profile of these pages. */
+const recordMine = 17;
+const profileMine = 19;
 /** Our people in the made-up record, by number. Number 23 has no shifts to give. */
 const recordNames = [
   ["a", 9, "Dolo"],
-  ["a", 17, "Moreau"],
   ["a", 23, "Germaine"],
   ["a", 44, "Hitch"],
 ];
@@ -152,8 +154,8 @@ const recordMates = {
 };
 
 /** The made-up game's record, answered as the server answers it.
- * @param {import("playwright").Route} route @param {URLSearchParams} params */
-function serveRecord(route, params) {
+ * @param {import("playwright").Route} route @param {URLSearchParams} params @param {number} worn my number in the film */
+function serveRecord(route, params, worn) {
   const made = JSON.parse(
     readFileSync(
       new URL("../test/fixtures/record/player-layers.json", import.meta.url),
@@ -195,13 +197,22 @@ function serveRecord(route, params) {
     assert.equal(params.get("side"), "a");
     return json(recordMates[Number(params.get("number"))] ?? []);
   }
-  if (what === "numbers") return json(made.numbers[minute] ?? []);
+  if (what === "numbers")
+    return json(
+      (made.numbers[minute] ?? []).map(
+        (/** @type {number[]} */ [path, number, ...rest]) => [
+          path,
+          number === recordMine ? worn : number,
+          ...rest,
+        ],
+      ),
+    );
   if (what === "paths" || what === "shifts") return packed(made[what]);
   assert.ok(["places", "movement", "puck"].includes(what), what);
   return packed(made[what][minute]);
 }
 
-/** @param {import("playwright").Route} route @param {Hub} data @param {ReplayRead[]} log @param {typeof import("./hone-drawn-fixture.mjs").drawn} [drawn] @param {boolean} [record] the film has a record */
+/** @param {import("playwright").Route} route @param {Hub} data @param {ReplayRead[]} log @param {typeof import("./hone-drawn-fixture.mjs").drawn} [drawn] @param {boolean | number} [record] the film has a record; a number: I wear that one in it */
 export async function serveReplay(route, data, log, drawn, record) {
   const req = route.request();
   const params = new URL(req.url()).searchParams;
@@ -242,7 +253,11 @@ export async function serveReplay(route, data, log, drawn, record) {
   assert.ok(seconds && seconds % partSeconds === 0, "Unlisted replay");
   if (params.has("record") && record) {
     log.push({ id, kind: "record" });
-    return serveRecord(route, params);
+    return serveRecord(
+      route,
+      params,
+      typeof record === "number" ? record : profileMine,
+    );
   }
   if (params.has("record")) {
     // No film of this server has a record: the page asks once and goes on as it is.
