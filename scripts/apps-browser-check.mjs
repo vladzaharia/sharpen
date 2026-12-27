@@ -1173,7 +1173,10 @@ async function checkHomeSide(size, viewport) {
   await page.goto(home);
   await playerName(page, "Kim", "19").waitFor();
   await openMore(page);
+  // The side's code comes ahead of the press. Without it there is no account to say anything.
+  const code = page.waitForResponse((got) => /\/account-side/.test(got.url()));
   await headerLink(page, "Account").focus();
+  await code;
   await page.waitForLoadState("networkidle");
   await context.setOffline(true);
   await page.route(`${origin}/api/**`, noSignal);
