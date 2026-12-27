@@ -17,6 +17,7 @@ import vision
 from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
+from reviewer.providers import Ask, unasked
 from vision import numbers, pace, times
 from vision.joins import End
 
@@ -120,6 +121,7 @@ def _record(
         archive.hints,
         archive.reads,
         until,
+        worn=archive.cloth.worn,
     )
 
 
@@ -137,6 +139,7 @@ def _candidates(
     deadline: float | None,
     export_by: float,
     overtime: float,
+    ask: Ask,
 ) -> tuple[Record, list[Record], Record | None]:
     if job["upgrade"]:
         require(list(raw.iterdir()) == [raw / "cache"], "invalid_cache")
@@ -188,6 +191,8 @@ def _candidates(
         for end in ends if index in pano else ():
             for at, number, sure in end.numbers:
                 archive.heard.setdefault((index, end.path), {})[at] = number, sure
+            for at, name, trunk in end.cloth:
+                archive.cloth.seen.setdefault((index, end.path), {})[at] = name, trunk
 
     def until() -> float | None:
         # The recording is kept, and its room in the window known, before any model call.
@@ -219,7 +224,9 @@ def _candidates(
             record()
         try:
             if "screenWindows" in job:
-                screening = Screening(work, job, usage, options.get("providerStart"), until)
+                screening = Screening(
+                    work, job, usage, options.get("providerStart"), until, ask=ask
+                )
                 with closing(screening.frames):
                     proposal = vision.process(
                         inputs, work, options, screening=screening, **hooks
@@ -240,7 +247,12 @@ def _candidates(
 
 
 def _run(
-    root: Path, job: Record, usage: Usage, gate: RecordingGate | None, archive: OwnArchive
+    root: Path,
+    job: Record,
+    usage: Usage,
+    gate: RecordingGate | None,
+    archive: OwnArchive,
+    ask: Ask,
 ) -> Record:
     scope = validate(job)
     deadline = monotonic() + job["windowSeconds"] if "windowSeconds" in job else None
@@ -295,6 +307,7 @@ def _run(
         deadline,
         export_by,
         overtime,
+        ask,
     )
     archive.direct(pano, observations)
     # Before the review, so that one that fails or runs to its limit keeps it.
@@ -341,7 +354,7 @@ def _run(
             options["reviewUntil"] = _review_until(job, deadline, archive, len(offered))
     usage.uncertain = True
     try:
-        result = reviewer.review(offered, work, options)
+        result = reviewer.review(offered, work, options, ask=ask)
     except reviewer.ReviewError as exc:
         usage.add_models(job, exc.openaiMicros, exc.uncertain)
         raise
@@ -363,6 +376,7 @@ def _run(
             archive.hints,
             archive.heard,
             archive.reads,
+            archive.cloth,
         )
         if replay is not None:
             _record(job, archive, replay, sources, inputs, pano, deadline)
@@ -410,7 +424,9 @@ def _run(
     }
 
 
-def execute(root: Path, job: Record, gate: RecordingGate | None = None) -> Record:
+def execute(
+    root: Path, job: Record, gate: RecordingGate | None = None, ask: Ask = unasked
+) -> Record:
     usage = Usage()
     archive = OwnArchive(root / "out" / "replay")
     weights.forget()
@@ -418,7 +434,7 @@ def execute(root: Path, job: Record, gate: RecordingGate | None = None) -> Recor
     times.forget()
     os.environ["HONE_MODELS"] = str(root / "weights")
     try:
-        return _run(root, job, usage, gate, archive)
+        return _run(root, job, usage, gate, archive, ask)
     except (JobError, LiveBarnError, reviewer.ReviewError, vision.VisionError) as failure:
         code = failure.code
     except Exception:  # noqa: BLE001 - seal third-party errors at the HTTP boundary

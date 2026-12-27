@@ -4,6 +4,7 @@ import {
   sentHead,
 } from "../../../../../src/team/coaching/record/form";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
+import { ApiError } from "../../../../client";
 import {
   loadGame,
   loadMinutes,
@@ -288,6 +289,18 @@ describe("the record in the page", () => {
     expect(look(7, 1)).toMatchObject({ kind: "official", color: null });
     expect(look(999, 1)).toMatchObject({ kind: "unknown", side: null });
   });
+
+  it("gives a sweater the film's true color of its color code", async () => {
+    const { read } = route();
+    const game = await loadGame(read, "r", signal);
+    const held = await loadMinutes(read, "r", game, 0, new Map(), signal);
+    const rows = [...held.values()].flatMap((one) => one.numbers ?? []);
+    const worn = { ...game.head, kits: { a: "#4d8bba" } };
+    const look = looks({ ...game, head: worn }, rows);
+    expect(look(1, 10)).toMatchObject({ color: 1, kit: "#4d8bba" });
+    expect(look(3, 10).kit).toBeUndefined();
+    expect(look(7, 1).kit).toBeUndefined();
+  });
 });
 
 describe("a minute that fails", () => {
@@ -431,6 +444,87 @@ describe("a minute that fails", () => {
     state.broken = false;
     render(0).retry();
     await vi.waitFor(() => expect(render(0).known).toBe(true));
+  });
+
+  /** A game of 90 minutes, of which only the first two have files. */
+  function long() {
+    const sent = structuredClone(head);
+    sent.seconds = 5400;
+    sent.parts.places.files = 90;
+    if (sent.parts.movement) sent.parts.movement.files = 90;
+    const made = route({
+      head: JSON.stringify({ ...sent, figures: [1], today: "all" }),
+    });
+    hooks.read = made.read;
+    const render = (at: number, playing = false) => {
+      hooks.next = 0;
+      return useRecord("r", at, playing);
+    };
+    const minutes = () => [
+      ...new Set(made.asked.map((one) => Number(one.replace(/\D/g, "")))),
+    ];
+    return { render, asked: made.asked, minutes };
+  }
+
+  it("asks for the last place only of 200 seeks in a drag", async () => {
+    const { render, asked, minutes } = long();
+    await vi.waitFor(() => expect(render(0).known).toBe(true));
+    asked.length = 0;
+    vi.useFakeTimers();
+    try {
+      // To the far end and back, a move every frame.
+      for (let i = 0; i < 200; i++) {
+        render((i < 100 ? i * 53 : (199 - i) * 53) + (i === 199 ? 2400 : 0));
+        await vi.advanceTimersByTimeAsync(16);
+      }
+      expect(asked).toEqual([]);
+      render(2400);
+      await vi.advanceTimersByTimeAsync(250);
+      render(2400);
+    } finally {
+      vi.useRealTimers();
+    }
+    await vi.waitFor(() => expect(minutes().sort()).toEqual([39, 40, 41]));
+  });
+
+  it("asks at once for the next minute of film that plays on", async () => {
+    const { render, asked, minutes } = long();
+    await vi.waitFor(() => expect(render(0, true).known).toBe(true));
+    asked.length = 0;
+    render(60, true);
+    expect(minutes()).toContain(2);
+  });
+
+  it("says how long to wait when told it asked too often", async () => {
+    hooks.read = async (id: string, asset: unknown) => {
+      if ((asset as Query).record === "places")
+        throw new ApiError("Wait", 429, 1_800_000);
+      return route().read(id, asset);
+    };
+    const render = () => {
+      hooks.next = 0;
+      // biome-ignore lint/correctness/useHookAtTopLevel: one call a render
+      return useRecord("r", 0);
+    };
+    vi.useFakeTimers();
+    try {
+      await vi.waitFor(() =>
+        expect(render()).toMatchObject({
+          failed: true,
+          refused: "Try again in 30 min.",
+        }),
+      );
+      expect(render().waiting).toBe(true);
+      // The page asks again by itself, and each answer says the wait anew.
+      for (const wait of [2_000, 8_000, 30_000]) {
+        await vi.advanceTimersByTimeAsync(wait);
+        render();
+      }
+      await vi.advanceTimersByTimeAsync(1_800_000);
+      expect(render().waiting).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("knows only the minutes it holds", async () => {

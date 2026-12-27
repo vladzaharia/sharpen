@@ -426,7 +426,7 @@ export async function run(h, size) {
   assert.deepEqual(params(page), selection);
 
   await filter.click();
-  await sheet.getByRole("checkbox", { name: "Evergreens" }).check();
+  await sheet.getByRole("button", { name: "Evergreens" }).click();
   await sheet.getByRole("button", { name: /^Show \d+$/ }).click();
   await strip(row(page, "game-g2")).getByText("South Sound").waitFor();
   assert.deepEqual(params(page), { ...selection, team: "t2" });

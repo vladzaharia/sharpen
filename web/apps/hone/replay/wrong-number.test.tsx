@@ -33,5 +33,11 @@ describe("a wrong number put right", () => {
       "Film changed. Try again.",
     );
     expect(refusal(new TypeError("offline"))).toBe("No answer. Try again.");
+    expect(refusal(new ApiError("Wait", 429, 2_400_000))).toBe(
+      "Try again in 40 min.",
+    );
+    expect(refusal(new ApiError("Busy", 429, 2_000))).toBe(
+      "Try again in a moment.",
+    );
   });
 });

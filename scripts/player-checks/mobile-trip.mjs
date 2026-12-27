@@ -728,7 +728,11 @@ async function bagAndRink(t) {
   await task(page, "Bag and rink tags")
     .getByRole("link", { name: "See the rink" })
     .click();
-  await page.getByText("Line 2, left wing", { exact: true }).waitFor();
+  // The page behind it says the same of the game.
+  await page
+    .getByRole("region", { name: "At the rink" })
+    .getByText("Line 2, left wing", { exact: true })
+    .waitFor();
   await page.getByText("Pucks", { exact: true }).waitFor();
   await page.getByText("Locker room", { exact: true }).waitFor();
   await page.getByText("Dark jersey", { exact: true }).first().waitFor();

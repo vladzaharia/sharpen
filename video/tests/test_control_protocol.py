@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import unittest
 
+from app import SOL, TERRA
 from reviewer.contract import SWEATERS, settings, topics
 from reviewer.evidence import tracks
 from reviewer.frames import frames
-from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, packet
-from reviewer.providers import OPENAI_LIMIT, SOL, TERRA, VERIFICATION_LIMIT
+from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, _schema, packet
+from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT
 from test_control import calls, fixture
 from test_reviewer import read, vote
 from vision.sweater import Color
@@ -68,8 +69,8 @@ class ProtocolTests(unittest.TestCase):
                 )
                 self.assertEqual(question.frames, images)
                 self.assertLessEqual(question.input_bound(), 15000)
-                row = question.schema["properties"]["reads"]["items"]
-                control = question.schema["properties"]["control"]
+                row = _schema(question.form)["properties"]["reads"]["items"]
+                control = _schema(question.form)["properties"]["control"]
                 self.assertEqual("sweater" in control["required"], scope.session)
                 self.assertEqual("sweater" in control["properties"], scope.session)
                 self.assertEqual("sweater" in row["required"], scope.session)
@@ -79,7 +80,7 @@ class ProtocolTests(unittest.TestCase):
                         row["properties"]["sweater"],
                         {"type": "integer", "enum": list(range(17))},
                     )
-                    labels = question.schema["properties"]["control"]["properties"]["state"]
+                    labels = _schema(question.form)["properties"]["control"]["properties"]["state"]
                     self.assertEqual(
                         labels["items"]["enum"], ["session", "loose", "contested", "unknown"]
                     )

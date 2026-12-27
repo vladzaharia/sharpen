@@ -1,6 +1,15 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
+import {
+  answerAsks,
+  askedFor,
+  askedMost,
+  asksVersion,
+  clearAsks,
+  openAsks,
+  validKey,
+} from "./asks";
 import type { BudgetUsage } from "./budget";
 import {
   emptyUsage,
@@ -104,7 +113,7 @@ type Complete = Debits & {
   numbers?: unknown;
 };
 type Status =
-  | { state: "empty"; protocol?: number }
+  | { state: "empty"; protocol?: number; asks?: number }
   | { state: "running"; downloads?: number; master?: ReplayManifest }
   | RecordingQuote
   | Complete
@@ -341,7 +350,6 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
     footageMinutes,
     downloads,
     upgrade,
-    openaiKey: env.HONE_OPENAI_API_KEY,
     ...provider,
   };
 }
@@ -405,6 +413,7 @@ export class HoneRunner extends DurableObject<Env> {
     storage.kv.delete("numbers");
     storage.kv.delete("held");
     storage.kv.delete("writing");
+    clearAsks(storage);
     const late = storage.kv.get<Late>("late");
     if (late) storage.kv.put<Late>("late", { ...late, stopped: true });
     await storage.deleteAlarm();
@@ -546,11 +555,31 @@ export class HoneRunner extends DurableObject<Env> {
     return true;
   }
   private async finish(run: Run, receipt: Update) {
+    // No question leaves once its cost can no longer be told.
+    this.stopping.abort();
     if (receipt.action === "failed" && receipt.uncertain && run.known)
       receipt = {
         action: "failed",
         uncertain: false,
         usage: run.known,
+        error: "delivery",
+      };
+    // Lost, but its questions were counted here: no more than this was spent.
+    const openaiMicros = askedMost(this.ctx.storage);
+    if (
+      receipt.action === "failed" &&
+      receipt.uncertain &&
+      run.job &&
+      openaiMicros !== undefined
+    )
+      receipt = {
+        action: "failed",
+        uncertain: false,
+        usage: meter(run.job, {
+          openaiMicros,
+          anthropicMicros: 0,
+          downloads: run.job.quote.downloads,
+        }),
         error: "delivery",
       };
     if (receipt.action === "failed" && run.job?.level === "own") {
@@ -675,6 +704,7 @@ export class HoneRunner extends DurableObject<Env> {
     this.ctx.storage.kv.delete("run");
     this.ctx.storage.kv.delete("numbers");
     this.ctx.storage.kv.delete("writing");
+    clearAsks(this.ctx.storage);
     if (record) this.ctx.storage.kv.put("held", held);
     else if (!this.ctx.storage.kv.get("late"))
       return this.ctx.storage.deleteAlarm();
@@ -820,6 +850,24 @@ export class HoneRunner extends DurableObject<Env> {
       });
     };
   }
+  private asking?: Promise<void>;
+  /** Beside the alarm, which may be hours into a transfer when a question comes. */
+  private answer(
+    job: Dispatch,
+    container: (path: string) => Promise<Response>,
+  ) {
+    const key = this.env.HONE_OPENAI_API_KEY;
+    if (!this.ctx.storage.kv.get("asks") || !validKey(key)) return;
+    this.asking ??= answerAsks({
+      storage: this.ctx.storage,
+      quote: job.quote,
+      key,
+      container,
+      signal: this.stopping.signal,
+    }).finally(() => {
+      this.asking = undefined;
+    });
+  }
   private async progress(run: Run, job: Dispatch, container: Container) {
     const fetch = this.fetcher(run, container);
     // A body that is cut off is a failed call like any other.
@@ -839,9 +887,12 @@ export class HoneRunner extends DurableObject<Env> {
       // private film or a cache for a job that image cannot process.
       if (
         result.protocol !== filmProtocol ||
+        result.asks !== asksVersion ||
         job.quote.protocol !== filmProtocol
       )
         return this.finish(run, preflight(run, "incompatible"));
+      if (!validKey(this.env.HONE_OPENAI_API_KEY))
+        return this.finish(run, preflight(run, "missing_key"));
       const paths = job.previous
         ? [cachePath(job.guildId, job.teamId, job.previous)]
         : sources(job);
@@ -906,6 +957,7 @@ export class HoneRunner extends DurableObject<Env> {
       if (remaining < minimumRunSeconds(job.quote))
         return this.finish(run, preflight(run, "expired"));
       run.launched = true;
+      openAsks(this.ctx.storage);
       await this.next(run, 15000);
       const accepted = await fetch("/run", {
         method: "POST",
@@ -913,8 +965,11 @@ export class HoneRunner extends DurableObject<Env> {
         body: JSON.stringify(envelope(job, this.env, remaining)),
       });
       if (accepted.status !== 202) return this.finish(run, unconfirmed);
+      this.answer(job, fetch);
       return this.next(run, 5000);
     }
+    if (result.state === "recording" || result.state === "running")
+      this.answer(job, fetch);
     if (result.state === "recording") {
       const blocks = canonicalBlocks(job, result);
       let allowed = false;
@@ -1019,6 +1074,11 @@ export class HoneRunner extends DurableObject<Env> {
     // The processor has already reported the transfer. A reset or stale
     // terminal response cannot lower that checkpoint, even after eviction.
     expectVideo(result.state === "complete" || result.state === "failed");
+    if (
+      (result.state === "complete" || result.uncertain === false) &&
+      !askedFor(this.ctx.storage, result.openaiMicros)
+    )
+      return this.finish(run, unconfirmed);
     // What is finished is not lost to the job's own time. Once only, so that a
     // restart gets no second window.
     if (!run.done) {

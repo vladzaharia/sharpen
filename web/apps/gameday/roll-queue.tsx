@@ -6,15 +6,20 @@ import { gameKey } from "./data";
 import type { ScreenProps } from "./frame";
 import { useRallyQueues } from "./queues";
 
+const isMark = ({ payload }: ScreenProps["ops"][number]) =>
+  (payload as { action?: string }).action?.startsWith("attendance-");
+
+/** On Wrap-up a result or a goal can wait for a signal too, and no number has a sign for it. */
+export const othersWait = ({ ops, online, conflicts, held }: ScreenProps) =>
+  !online && !conflicts.length && !held && !ops.every(isMark);
+
 /** The server did not take the marks: the page is read anew and they go out again. */
 function Refused({ props, message }: { props: ScreenProps; message: string }) {
   const { game, guild, ops, online, discard } = props;
   const client = useQueryClient();
   const { replay } = useRallyQueues().game.offline.queue;
   const [busy, setBusy] = useState(false);
-  const marks = ops.every(({ payload }) =>
-    (payload as { action?: string }).action?.startsWith("attendance-"),
-  );
+  const marks = ops.every(isMark);
   const reload = async () => {
     setBusy(true);
     try {

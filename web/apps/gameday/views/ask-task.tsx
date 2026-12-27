@@ -215,7 +215,8 @@ export function AskTask(props: Props) {
   return (
     <Task
       title={props.title}
-      paint={nobody || winner ? fieldPaint(dress) : "trouble"}
+      // One color from the first frame on, until somebody says yes.
+      paint={winner ? fieldPaint(dress) : "trouble"}
       fact={fact}
       onClose={onClose}
       footer={foot}

@@ -244,7 +244,7 @@ async function answers(browser, origin) {
   const ask = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   await press("Maybe");
   await ask.getByText(asSaid("Your spot on Line 2 opens up.")).waitFor();
-  await ask.getByRole("button", { name: "Go back" }).click();
+  await ask.getByRole("button", { name: "Keep spot" }).click();
   await ask.waitFor({ state: "detached" });
   assert.equal(state.actions.length, 0, "nothing is sent before the yes");
 
@@ -687,7 +687,8 @@ async function nobody(browser, origin) {
     mock: { meFail: true },
   });
   const failure = main.getByRole("alert");
-  await failure.getByText(asSaid("Couldn’t load that.")).waitFor();
+  // A broken server's words are not for a person.
+  await failure.getByText("Couldn’t load", { exact: true }).waitFor();
   await main.getByText("Running late", { exact: true }).waitFor();
   await assertFits(page, "person unread");
   state.meFail = false;

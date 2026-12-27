@@ -474,7 +474,7 @@ const arenaKind = (kind: SessionKind): PostKind => ({
     const started = week.sessions.filter(
       (x) => x.startsAt * 1000 <= now,
     ).length;
-    return `ticket:${arenaHash(week)}:${arena.going_rev}:${week.today}:${started}`;
+    return `strip:${arenaHash(week)}:${arena.going_rev}:${week.today}:${started}`;
   },
   edges(core: Core, post: Post): number[] {
     const id = parseArenaPostId(post.id);

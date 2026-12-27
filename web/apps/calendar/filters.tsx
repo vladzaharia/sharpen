@@ -168,7 +168,6 @@ export function CalendarFilter({
           </Button>
           <Button
             variant="primary"
-            disabled={count === 0}
             onClick={() => {
               close();
               finder?.setRole(role);
