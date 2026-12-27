@@ -49,6 +49,8 @@ import {
   videoJobs,
   withdraw,
 } from "../src/team/coaching/jobs";
+import type { Choice } from "../src/team/coaching/places/choose";
+import type { Lease, Message } from "../src/team/coaching/places/lease";
 import { mapReader } from "../src/team/coaching/record/feet";
 import { type Head, headKey } from "../src/team/coaching/record/form";
 import type { RecordGrant } from "../src/team/coaching/record/grant";
@@ -309,7 +311,8 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
           redirect: init.redirect,
           body,
         });
-        if (path === "/authorize") return new Response(null, { status: 204 });
+        if (path === "/authorize" || path === "/read")
+          return new Response(null, { status: 204 });
         const respond = host.responses.get(path);
         if (respond) return respond();
         if (path === "/status") {
@@ -401,8 +404,11 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
       closed: storage.kv.get("closed"),
     }));
   const start = () => stub.start(ticket);
+  // The word that it reads after all is no submission.
   const posts = () =>
-    traffic.filter((r) => r.method === "POST").map((r) => JSON.parse(r.body));
+    traffic
+      .filter((r) => r.method === "POST" && r.path !== "/read")
+      .map((r) => JSON.parse(r.body));
   const job = () =>
     db((sql) => jobs(sql, teamId).find((j) => j.id === ticket.id));
   return {
@@ -2624,7 +2630,7 @@ describe("Hone+ timeline screening", () => {
   });
 
   it("lets no question leave once the job ends", async () => {
-    const h = await setup();
+    const h = await setup(request("medium"));
     let ended: AbortSignal | undefined;
     h.host.ask = (signal) => {
       ended = signal;
@@ -8000,6 +8006,7 @@ describe("Open ice runner", () => {
           level: "own",
           openIce: true,
           archiveFirst: true,
+          fetch: true,
           startsAt: event.startsAt,
           endsAt: event.endsAt,
           windowSeconds: processingWindow(h.quote) / 1000,
@@ -8907,5 +8914,524 @@ describe("Hone+ growing film index", () => {
     await h.step();
     expect(stopped).toBe(true);
     expect((await h.snapshot()).run).toBeUndefined();
+  });
+});
+
+describe("Hone+ a game at another place", () => {
+  const minute = 60_000;
+  const times = [
+    { offset: 0, seconds: 80.5 },
+    { offset: 80.5, seconds: 54.04 },
+  ];
+  const ends = [5, 9];
+  const whole = manifest(false);
+  const program = "0123456789abcdef";
+  const loading = (n: number, more: object = {}) => ({
+    state: "running",
+    downloads: 2,
+    halves: times,
+    fetched: ends.slice(0, n),
+    ...(n && {
+      master: { ...whole, parts: whole.parts.slice(0, ends[n - 1]) },
+    }),
+    ...more,
+  });
+  const files = (h: Harness, path: RegExp) =>
+    h.traffic.filter((r) => path.test(r.path)).map((r) => r.path);
+  const runs = (h: Harness) =>
+    h.traffic.filter((r) => r.path === "/run").map((r) => JSON.parse(r.body));
+  const leases = (h: Harness) =>
+    runInDurableObject(
+      h.stub,
+      (_, { storage }) => storage.kv.get<Lease[]>("leases") ?? [],
+    );
+  type Kept = { away?: number; parked?: true; deadline: number };
+  const kept = async (h: Harness) => (await h.snapshot()).run as Kept;
+
+  /** The real coordinator, but for the choice, and with a call that can fail. */
+  function choosing(h: Harness, ...choices: Choice[]) {
+    const real = () => (env as Env).HONE_COORDINATOR.getByName("installation");
+    const calls: string[] = [];
+    const told = { calls, fails: "" };
+    const note = (name: string) => {
+      calls.push(name);
+      if (told.fails !== name) return;
+      told.fails = "";
+      throw new Error("Network connection lost.");
+    };
+    h.host.coordinator = {
+      getByName: () => ({
+        choose: async () => {
+          note("choose");
+          return choices.length > 1 ? choices.shift() : choices[0];
+        },
+        free: async (token: string) => {
+          note("free");
+          await real().free(token);
+        },
+        leave: async (token: string) => {
+          note("leave");
+          await real().leave(token);
+        },
+        enter: async (...args: [string, boolean, number]) => {
+          note("enter");
+          return real().enter(...args);
+        },
+        authorize: async (token: string, blocks: string[]) =>
+          real().authorize(token, blocks),
+        release: async (...args: [string, number | null, boolean]) =>
+          real().release(...args),
+      }),
+    } as unknown as Env["HONE_COORDINATOR"];
+    return told;
+  }
+  const own: Choice = { place: "own", package: "package" };
+
+  /** The film program and its courier at the other place. */
+  async function place(h: Harness) {
+    const { pass = "" } = (await h.stub.hand("own")) ?? {};
+    const hash = sha256Hex(new TextEncoder().encode(pass));
+    const say = (message: Message) => h.stub.lease(1, hash, message);
+    const at = {
+      say,
+      pass,
+      /** Said once it was told to run. */
+      status: undefined as Record<string, unknown> | undefined,
+      run: undefined as Record<string, unknown> | undefined,
+      film: [] as number[],
+      asked: [] as string[],
+      /** Takes no more parts than these, and says nothing about the next. */
+      parts: 9,
+      questions: [] as Uint8Array<ArrayBuffer>[],
+      answers: [] as Record<string, unknown>[],
+      begin: (id = program) =>
+        say({ do: "begin", package: "package", program: id, walls: true }),
+      step: async () => {
+        let over = false;
+        const pump = (async () => {
+          while (!over) {
+            const { status, json } = await say({
+              do: "calls",
+              have: [],
+              paused: false,
+            });
+            if (status === 410) return;
+            const { calls = [] } = (json ?? {}) as { calls?: About[] };
+            await Promise.all(calls.map(serve));
+          }
+        })();
+        await h.step();
+        over = true;
+        // Something it does not have: this is answered at once, and the call before it with nothing.
+        await say({ do: "calls", have: ["none"], paused: false });
+        await pump;
+      },
+    };
+    type About = { id: string; method: string; path: string; length: number };
+    const reply = async (path: string, body: string): Promise<Response> => {
+      const none = new Response(null, { status: 204 });
+      if (path === "/status") {
+        if (!at.run)
+          return Response.json({ state: "empty", protocol: 3, asks: 1 });
+        const { openaiMicros } = at.status ?? {};
+        if (typeof openaiMicros === "number")
+          await runInDurableObject(h.stub, (_, { storage: { kv } }) => {
+            const asks = kv.get<{ paid: number }>("asks");
+            if (asks)
+              kv.put("asks", {
+                ...asks,
+                paid: Math.max(asks.paid, openaiMicros),
+              });
+          });
+        let have = 0;
+        while (at.film.includes(have)) have++;
+        return Response.json(
+          at.status ?? {
+            state: "running",
+            downloads: 2,
+            film: { have },
+            fetched: [],
+          },
+        );
+      }
+      if (path === "/run") {
+        at.run = JSON.parse(body);
+        return new Response(null, { status: 202 });
+      }
+      const [, part] = path.match(/^\/film\/(\d+)$/) ?? [];
+      if (part) {
+        if (at.film.length >= at.parts)
+          return new Response(null, { status: 503 });
+        at.film.push(Number(part));
+        return none;
+      }
+      if (path.startsWith("/ask")) {
+        const next = at.questions.shift();
+        return next
+          ? new Response(next, {
+              headers: { "Content-Length": String(next.length) },
+            })
+          : new Response(null, { status: 409 });
+      }
+      if (path === "/answer") {
+        at.answers.push(JSON.parse(body));
+        return none;
+      }
+      return h.host.responses.get(path)?.() ?? new Response(path);
+    };
+    const serve = async ({ id, method, path, length }: About) => {
+      at.asked.push(`${method} ${path}`);
+      const body = length
+        ? await new Response(
+            (await say({ do: "body", id })).body as ReadableStream,
+          ).text()
+        : "";
+      const answer = await reply(path, body);
+      const bytes = new Uint8Array(await answer.arrayBuffer());
+      const piece = {
+        k: 0,
+        of: 1,
+        size: bytes.length,
+        status: answer.status,
+        type: answer.headers.get("Content-Type") ?? "",
+        headers: {},
+      };
+      await say({ do: "piece", id, piece });
+      const held = { mark: "mark", bytes };
+      // The same piece twice: the second changes nothing.
+      await say({ do: "landed", id, piece, held });
+      await say({ do: "landed", id, piece, held });
+    };
+    return at;
+  }
+  /** The first half hour is in R2 and the other place has the job. */
+  async function away(h: Harness, ...choices: Choice[]) {
+    const told = choosing(h, ...(choices.length ? choices : [own]));
+    await launch(h);
+    expect(runs(h)[0].fetch).toBe(true);
+    h.host.status = loading(1);
+    await until(h.step, () => told.calls.includes("choose"));
+    return told;
+  }
+  const until = async (
+    step: () => Promise<unknown>,
+    done: () => Promise<unknown> | unknown,
+  ) => {
+    for (let i = 0; i < 25 && !(await done()); i++) await step();
+    expect(await done()).toBeTruthy();
+  };
+  /** The container was told to read, or began again with the film, and ends the job. */
+  async function endsAtContainer(h: Harness) {
+    h.host.status = loading(2, { film: { have: 9 } });
+    await until(h.step, async () => {
+      const master = await film.get(`${ownPrefix(h)}master.json`);
+      return master && !("more" in ((await master.json()) as object));
+    });
+    offerReplay(h, whole, complete());
+    await until(h.step, async () => (await h.snapshot()).closed);
+    expect(await h.job()).toMatchObject({ state: "complete" });
+    expect(await (await film.get(`${ownPrefix(h)}index.json`))?.json()).toEqual(
+      whole,
+    );
+    const { objects } = await film.list({ prefix: `lease/${h.stub.id}/` });
+    expect(objects).toEqual([]);
+  }
+
+  it("is read there while the container downloads on, and the container goes", async () => {
+    const h = await setup();
+    const { calls } = await away(h);
+    expect(await kept(h)).toMatchObject({ away: 1 });
+    expect(await leases(h)).toMatchObject([{ n: 1, place: "own" }]);
+    const at = await place(h);
+    // Not taken yet: the container stays.
+    h.host.status = loading(1);
+    await h.step();
+    expect(h.container.running).toBe(true);
+    await at.begin();
+    await until(at.step, () => at.film.length === 5);
+    // It is told all half hours before the second is cut, and signs in nowhere.
+    expect(at.run?.film).toEqual({ blocks: times });
+    for (const name of ["fetch", "livebarnEmail", "livebarnPassword"])
+      expect(at.run).not.toHaveProperty(name);
+    expect(h.container.running).toBe(true);
+    h.host.status = loading(2);
+    await until(at.step, () => at.film.length === 9);
+    await until(at.step, () => !h.container.running);
+    expect(calls.filter((name) => name === "leave")).toHaveLength(1);
+    expect(at.film.toSorted()).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    at.status = { ...complete(), replay: whole };
+    await until(at.step, async () => (await h.snapshot()).closed);
+    expect(await h.job()).toMatchObject({ state: "complete" });
+    expect(await leases(h)).toMatchObject([
+      { ended: { why: "done" }, step: 3 },
+    ]);
+    // Each file left the container once, and the container never read.
+    expect(files(h, /^\/replay\//)).toEqual(
+      whole.parts.map((_, n) => `/replay/${n}.mp4`),
+    );
+    expect(files(h, /^\/read$/)).toEqual([]);
+    expect(runs(h)).toHaveLength(1);
+    expect(calls.filter((name) => name === "choose")).toHaveLength(1);
+    expect((await at.begin()).status).toBe(410);
+  });
+
+  it("waits for a place while the download goes on, then reads here", async () => {
+    const h = await setup();
+    const wait: Choice = { place: "wait" };
+    const { calls } = await away(h, wait, wait, { place: "container" });
+    expect(files(h, /^\/read$/)).toEqual([]);
+    h.host.status = loading(2);
+    await h.step();
+    await h.step();
+    expect(files(h, /^\/replay\//)).toHaveLength(9);
+    // Asked every 15 seconds, not at every look.
+    expect(calls.filter((name) => name === "choose")).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 15_000);
+    await h.step();
+    expect(files(h, /^\/read$/)).toEqual([]);
+    vi.setSystemTime(Date.now() + 15_000);
+    await h.step();
+    await h.step();
+    expect(files(h, /^\/read$/)).toHaveLength(1);
+    expect(await leases(h)).toEqual([]);
+    await endsAtContainer(h);
+  });
+
+  it("ends at its deadline while it waits for a place", async () => {
+    const h = await setup();
+    await away(h, { place: "wait" });
+    vi.setSystemTime((await kept(h)).deadline);
+    await until(h.step, async () => (await h.snapshot()).closed);
+    expect(await h.job()).toMatchObject({ state: "failed" });
+    expect(h.container.running).toBe(false);
+  });
+
+  it("moves on in the middle of a half hour when the place falls silent", async () => {
+    const h = await setup();
+    const { calls } = await away(h);
+    const at = await place(h);
+    await at.begin();
+    at.parts = 2;
+    await until(at.step, () => at.film.length === 2);
+    expect(await film.head(`${ownPrefix(h)}8.mp4`)).toBeNull();
+    vi.setSystemTime(Date.now() + 6 * minute);
+    h.host.status = loading(1);
+    await until(h.step, () => files(h, /^\/read$/).length);
+    expect(await leases(h)).toMatchObject([
+      { place: "own", ended: { why: "silent" }, step: 3 },
+      { place: "container" },
+    ]);
+    expect((await kept(h)).away).toBeUndefined();
+    expect(calls).toContain("free");
+    // What it sends now is of a lease that is over.
+    const piece = { k: 0, of: 1, size: 0, status: 204, type: "", headers: {} };
+    expect(await at.say({ do: "piece", id: "0", piece })).toEqual({
+      status: 410,
+    });
+    await endsAtContainer(h);
+    expect(runs(h)).toHaveLength(1);
+    expect(files(h, /^\/replay\//)).toHaveLength(9);
+    expect(calls.filter((name) => name === "choose")).toHaveLength(1);
+  });
+
+  it.each(["ended", "calls gone", "folder deleted", "next lease"])(
+    "goes on after a restart in the middle of moving on: %s",
+    async (step) => {
+      const h = await setup();
+      const told = await away(h);
+      const at = await place(h);
+      await at.begin();
+      await until(at.step, () => at.film.length === 5);
+      const list = env.HONE_FILM.list.bind(env.HONE_FILM);
+      let failed = false;
+      if (step === "calls gone")
+        vi.spyOn(env.HONE_FILM, "list").mockImplementation(async (options) => {
+          if (failed || !options?.prefix?.startsWith("lease/"))
+            return list(options);
+          failed = true;
+          throw new Error("Unavailable");
+        });
+      if (step === "folder deleted") told.fails = "free";
+      expect(await h.stub.drop("own")).toBe(true);
+      if (step !== "ended") await h.step();
+      const all = await leases(h);
+      expect(all.map((lease) => lease.step)).toEqual(
+        {
+          ended: [1],
+          "calls gone": [2],
+          "folder deleted": [3],
+          "next lease": [3, undefined],
+        }[step],
+      );
+      await evictDurableObject(h.stub);
+      await until(h.step, () => files(h, /^\/read$/).length);
+      expect(await leases(h)).toMatchObject([
+        { ended: { why: "stopped" }, step: 3 },
+        { n: 2, place: "container" },
+      ]);
+      await endsAtContainer(h);
+      expect(files(h, /^\/read$/)).toHaveLength(1);
+      expect(runs(h)).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["began anew", "again"],
+    ["says that it failed", "program"],
+    ["lost the job", "program"],
+  ])("moves on when the program there %s", async (what, why) => {
+    const h = await setup();
+    await away(h);
+    const at = await place(h);
+    await at.begin();
+    await until(at.step, () => at.film.length === 5);
+    if (why === "again")
+      expect((await at.begin("fedcba9876543210")).status).toBe(410);
+    else if (what === "lost the job") at.run = undefined;
+    else at.status = failedReview();
+    await at.step();
+    await until(h.step, () => files(h, /^\/read$/).length);
+    expect(await leases(h)).toMatchObject([{ ended: { why } }, { n: 2 }]);
+    await endsAtContainer(h);
+  });
+
+  it("starts a container once more, in a place of its own, when all film was in R2", async () => {
+    const h = await setup();
+    const { calls } = await away(h);
+    const at = await place(h);
+    await at.begin();
+    h.host.status = loading(2);
+    await until(at.step, () => at.film.length === 9);
+    const { deadline } = await kept(h);
+    vi.setSystemTime(Date.now() + 6 * minute);
+    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    await until(h.step, () => runs(h).length === 2);
+    expect(calls.filter((name) => name === "enter")).toHaveLength(2);
+    expect(h.container.start).toHaveBeenCalledTimes(2);
+    expect((await kept(h)).deadline).toBe(deadline);
+    const [, again] = runs(h);
+    expect(again.film.blocks).toHaveLength(2);
+    expect(again).not.toHaveProperty("fetch");
+    expect(again).not.toHaveProperty("livebarnEmail");
+    await endsAtContainer(h);
+  });
+
+  it("goes back to a container that begins again when it is lost in its download", async () => {
+    const h = await setup();
+    await away(h);
+    const at = await place(h);
+    await at.begin();
+    await until(at.step, () => at.film.length === 5);
+    h.container.running = false;
+    h.host.status = { state: "empty", protocol: 3, asks: 1 };
+    await until(at.step, () => runs(h).length === 2);
+    expect(await leases(h)).toMatchObject([
+      { ended: { why: "stopped" } },
+      { n: 2, place: "container" },
+    ]);
+    expect(runs(h)[1].film.blocks).toHaveLength(1);
+    await endsAtContainer(h);
+  });
+
+  it("opens to one of two that ask at once", async () => {
+    const h = await setup();
+    await away(h);
+    const both = await Promise.all([place(h), place(h)]);
+    const begun = await Promise.all(both.map((at) => at.begin()));
+    expect(begun.map(({ status }) => status).toSorted()).toEqual([200, 404]);
+  });
+
+  it("pays an answer once, whichever place asks for it", async () => {
+    const question = (step: string) => {
+      const words = new TextEncoder().encode("What?");
+      const header = new TextEncoder().encode(
+        JSON.stringify({
+          id: 1,
+          step,
+          question: "action",
+          form: null,
+          text: words.length,
+          pictures: [4],
+        }),
+      );
+      const size = new Uint8Array(4);
+      new DataView(size.buffer).setUint32(0, header.length);
+      return Uint8Array.of(...size, ...header, ...words, 0xff, 0xd8, 0xff, 1);
+    };
+    const paid = vi.fn(async (url: string, init: RequestInit) =>
+      Response.json(
+        url.endsWith("/input_tokens")
+          ? { input_tokens: 9 }
+          : {
+              model: JSON.parse(String(init.body)).model,
+              status: "completed",
+              output: [
+                {
+                  type: "message",
+                  status: "completed",
+                  content: [{ type: "output_text", text: '{"windows":[]}' }],
+                },
+              ],
+              usage: { input_tokens: 9, output_tokens: 9 },
+            },
+      ),
+    );
+    vi.stubGlobal("fetch", paid);
+    try {
+      const h = await setup();
+      await away(h);
+      const at = await place(h);
+      await at.begin();
+      at.questions.push(question("count"), question("answer"));
+      await until(at.step, () => at.answers.length === 2);
+      const text = '{"windows":[]}';
+      expect(at.answers[1]).toMatchObject({ id: 1, text });
+      const before = paid.mock.calls.filter(([url]) =>
+        url.endsWith("/responses"),
+      );
+      expect(before).toHaveLength(1);
+      await h.stub.drop("own");
+      const here = [question("count"), question("answer")];
+      const answers: Record<string, unknown>[] = [];
+      h.host.ask = async () => {
+        const next = here.shift();
+        return next
+          ? new Response(next, {
+              headers: { "Content-Length": String(next.length) },
+            })
+          : new Response(null, { status: 409 });
+      };
+      h.host.responses.set("/answer", () => {
+        const { body } = h.traffic.at(-1) ?? {};
+        answers.push(JSON.parse(String(body)));
+        return new Response(null, { status: 204 });
+      });
+      h.host.status = loading(1);
+      await until(h.step, () => answers.length === 2);
+      expect(answers[1]).toMatchObject({ id: 1, text });
+      expect(
+        paid.mock.calls.filter(([url]) => url.endsWith("/responses")),
+      ).toEqual(before);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("never leaves the container with a film somebody uploaded", async () => {
+    const req = request();
+    delete req.recording;
+    await upload(req, "rink");
+    const h = await setup(req);
+    const { calls } = choosing(h, own);
+    await h.start();
+    await until(h.step, () => runs(h).length);
+    expect(runs(h)[0]).not.toHaveProperty("fetch");
+    h.host.status = loading(1, { downloads: 0 });
+    delete (h.host.status as { master?: unknown }).master;
+    await h.step();
+    await h.step();
+    expect(calls).not.toContain("choose");
+    expect(await leases(h)).toEqual([]);
+    expect(await h.stub.hand("own")).toBeNull();
   });
 });

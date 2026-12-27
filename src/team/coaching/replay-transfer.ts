@@ -392,7 +392,7 @@ export async function rewindMaster(
   return true;
 }
 
-/** Hands stored parts to a film program that begins again: at most four a call, from the first it lacks. */
+/** Hands stored parts to a film program that begins again: at most four a call and at once, from the first it lacks. */
 export async function sendFilm(
   bucket: R2Bucket,
   fetch: (path: string, init?: Ask) => Promise<Response>,
@@ -404,7 +404,7 @@ export async function sendFilm(
   const index = await storedMaster(bucket, job, given);
   expectVideo(index);
   const prefix = archivePrefix(job.guildId, job.teamId, job.id, true);
-  for (let n = have; n < Math.min(given, have + 4); n++) {
+  const send = async (n: number) => {
     const part = index.parts[n];
     const half = halves.findIndex((end) => n < end);
     const key = `${prefix}${n}.mp4`;
@@ -428,7 +428,11 @@ export async function sendFilm(
     // 409 is also the answer while the program still takes this part.
     if (r.status >= 500 || r.status === 409) throw new DeliveryError();
     expectVideo(r.status === 204);
-  }
+  };
+  const sent = await Promise.allSettled(
+    Array.from({ length: Math.min(4, given - have) }, (_, i) => send(have + i)),
+  );
+  for (const one of sent) if (one.status === "rejected") throw one.reason;
 }
 
 /** Where each half hour of the stored parts lies in the game. */

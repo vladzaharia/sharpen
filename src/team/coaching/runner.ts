@@ -33,8 +33,17 @@ import {
   type Ticket,
   type Update,
 } from "./jobs";
+import type { Choice } from "./places/choose";
 import type { LeaseRunner } from "./places/doors";
-import { type Ask, Leases, type Message, opened, stored } from "./places/lease";
+import {
+  type Ask,
+  type Lease,
+  Leases,
+  leaves,
+  type Message,
+  opened,
+  stored,
+} from "./places/lease";
 import type { BodyJob } from "./record/bodies";
 import { BodyWork } from "./record/body-work";
 import type { NumberRow } from "./record/carry";
@@ -127,6 +136,8 @@ type Status =
       downloads?: number;
       master?: ReplayManifest & { more?: true };
       fetched?: number[];
+      /** Where every half hour of the recording lies, also those not yet cut. */
+      halves?: FilmBlock[];
       film?: { have: number };
     }
   | RecordingQuote
@@ -140,6 +151,7 @@ type Status =
       record?: unknown;
       numbers?: unknown;
     });
+type FilmBlock = { offset: number; seconds: number };
 type Run = {
   ticket: Ticket;
   token: string;
@@ -155,6 +167,22 @@ type Run = {
   /** The parts a film program is handed from R2, and how many it has. */
   given?: number;
   fed?: number;
+  /** The container downloads and cuts, and reads only once it is told: `said`, then `heard`. */
+  stands?: true;
+  reads?: "said" | "heard";
+  /** No place was free: when to ask again. */
+  chooseAt?: number;
+  /** All half hours, as the container named them. */
+  halves?: FilmBlock[];
+  /** The lease of the place that reads instead of the container. What is said here
+   * of a film program is then about the one there. */
+  away?: number;
+  /** Such a place had the job, whether or not it still has. */
+  moved?: true;
+  /** The container is stopped and its place given up: all of the film is in R2. */
+  parked?: true;
+  /** Files of a place that no longer reads: a write of one can still land. */
+  left?: string[];
   // The sends in a row after which the program had no more parts than before.
   stalls?: number;
   // The model files already tried, and until when more may be.
@@ -209,6 +237,11 @@ const SECOND = 1000;
 // The longest wait between tries and one unanswered call < this < the 60 seconds
 // budget-pricing.ts keeps for the end of a job.
 const IDLE = 45 * SECOND;
+/** The same for a container that only downloads: calls to the other place come between. */
+const IDLE_BESIDE = 5 * 60 * SECOND;
+const chooseWait = 15 * SECOND;
+/** Between looks at an offer that is not taken yet. */
+const offerLook = 3 * SECOND;
 /** How long a game's record may take, and what is left of the job's time for
  * the review to go out after it. */
 const recordWindow = 5 * 60 * SECOND;
@@ -267,10 +300,30 @@ function written(run: Run, j: Dispatch) {
   const prefix = archivePrefix(j.guildId, j.teamId, j.id, own);
   return [
     ...run.stored,
+    ...(run.left ?? []),
     ...keysForMaster(prefix, run.master),
     ...keysForReplay(prefix, run.replay),
   ];
 }
+/** How many parts lie in R2 as whole half hours, under an index that names them. */
+function wholeParts({ quote }: Dispatch, master?: Transfer) {
+  if (master?.published) return master.parts;
+  return (
+    master?.halves
+      ?.filter((end, i) => end <= master.next && i + 1 < quote.downloads)
+      .at(-1) ?? 0
+  );
+}
+/** The times of all half hours, if the container names them all. */
+const allHalves = ({ quote }: Dispatch, halves?: FilmBlock[]) =>
+  Array.isArray(halves) &&
+  halves.length === quote.downloads &&
+  halves.every(
+    (h) =>
+      Number.isFinite(h?.offset) && Number.isFinite(h.seconds) && h.seconds > 0,
+  )
+    ? halves.map(({ offset, seconds }) => ({ offset, seconds }))
+    : undefined;
 /** What a finished review staged and never shows: stills of a clip that goes
  * out without them, and evidence that was not all stored. */
 function unused(run: Run, j: Dispatch, receipt: Update) {
@@ -327,7 +380,7 @@ export function envelope(
   env: Runtime,
   windowSeconds?: number,
   // The half hours that come from R2 and are not recorded again.
-  film?: { offset: number; seconds: number }[],
+  film?: FilmBlock[],
 ) {
   const { assignment, feeds } = j.request;
   let { recording } = j.request;
@@ -396,9 +449,9 @@ export function envelope(
   };
 }
 const unconfirmed: Update = { action: "failed", uncertain: true };
-// A job that began again has recorded and asked already: its cost is not nothing.
+// A job that began again or moved on has recorded and asked already: its cost is not nothing.
 const preflight = (run: Run, error: string): Update =>
-  run.restarted
+  run.restarted || run.moved
     ? unconfirmed
     : {
         action: "failed",
@@ -429,7 +482,10 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     });
     if (ctx.container?.running)
       ctx.blockConcurrencyWhile(
-        () => ctx.container?.setInactivityTimeout(IDLE) ?? Promise.resolve(),
+        () =>
+          ctx.container?.setInactivityTimeout(
+            ctx.storage.kv.get<Run>("run")?.away ? IDLE_BESIDE : IDLE,
+          ) ?? Promise.resolve(),
       );
     this.dropTally(true);
   }
@@ -479,6 +535,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   async stop(): Promise<void> {
     const { storage } = this.ctx;
     const run = storage.kv.get<Run>("run");
+    this.leases.end("stopped");
     storage.kv.put("closed", true);
     this.dropTally();
     // A write under way can land after the server's folders were cleared.
@@ -499,6 +556,8 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     if (late) storage.kv.put<Late>("late", { ...late, stopped: true });
     await storage.deleteAlarm();
     await this.sweep();
+    // Last, and a failure is the caller's too: only this clears the lease's folder.
+    await this.leases.settle();
   }
   private writes = new Set<Promise<unknown>>();
   /** The film bucket, counting the writes that have not ended. One given up, or
@@ -611,10 +670,13 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   // Longer after each failure in a row, and never past the deadline. A finished
   // review that waits on its record has no deadline left to keep to.
   private again(run: Run) {
+    return this.next(run, this.pause(run));
+  }
+  private pause(run: Run) {
     const wait = 5000 * 2 ** ((run.unanswered?.times ?? 1) - 1);
     const left = run.review ? LONGEST_WAIT : (run.deadline ?? 0) - Date.now();
     const longest = run.done ? HAND_IN : LONGEST_WAIT;
-    return this.next(run, Math.max(1, Math.min(wait, longest, left)));
+    return Math.max(1, Math.min(wait, longest, left));
   }
   private async next(run: Run, delay: number) {
     this.open();
@@ -641,6 +703,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   private async finish(run: Run, receipt: Update) {
     // No question leaves once its cost can no longer be told.
     this.stopping.abort();
+    this.leases.end("done");
     if (receipt.action === "failed" && receipt.uncertain && run.known)
       receipt = {
         action: "failed",
@@ -758,6 +821,10 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       paths.push(
         cachePath(run.ticket.guildId, run.ticket.teamId, run.job.previous),
       );
+    if (run.left) {
+      const now = new Set(run.job && written({ ...run, left: [] }, run.job));
+      paths.push(...run.left.filter((key) => !now.has(key)));
+    }
     // Read before the clearing: a write that ends after this is cleared again.
     const unsettled = this.unsettled();
     if (paths.length) await clearFilm(this.env.HONE_FILM, paths);
@@ -784,6 +851,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       const again = paths.filter((key) => mine.has(key));
       if (again.length || numbered) this.clearLater(again, numbered);
     }
+    await this.leases.settle();
     this.ctx.storage.kv.put("closed", true);
     this.ctx.storage.kv.delete("run");
     this.ctx.storage.kv.delete("numbers");
@@ -851,6 +919,13 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     const check = await this.ask(run, { action: "check", delivery: true });
     const state = run.record;
     const container = this.ctx.container;
+    // The place may have fallen silent since.
+    if (run.away) await this.leases.settle().catch(() => {});
+    const from = run.away
+      ? this.leases.current()?.n
+      : container?.running
+        ? container
+        : undefined;
     const left = (state?.until ?? 0) - Date.now();
     // A server that does not answer is asked again only while the record has
     // time. After that the container and the place are not held for it.
@@ -860,8 +935,8 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       state?.head &&
       state.next !== "done" &&
       left > 0 &&
-      container?.running &&
-      !(await this.takeRecord(run, state.head, container, left))
+      from &&
+      !(await this.takeRecord(run, state.head, from, left))
     ) {
       return this.next(run, 1);
     }
@@ -878,7 +953,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   private async takeRecord(
     run: Run,
     head: Head,
-    container: Container,
+    from: Container | number,
     left: number,
   ) {
     const { job, record } = run;
@@ -889,7 +964,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     try {
       const next = await transferRecord(
         this.env.HONE_FILM,
-        this.fetcher(run, container),
+        this.fetcher(run, from),
         prefix,
         head,
         record.next,
@@ -917,12 +992,21 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
    * film, so none of them is recorded twice. True when that is under way. */
   private async beginAgain(run: Run) {
     const { job, master } = run;
-    if (!job || !master || !run.launched || run.done || run.restarted)
+    if (
+      !job ||
+      !master ||
+      !run.launched ||
+      run.done ||
+      run.restarted ||
+      run.away
+    )
       return false;
     if (!(await rewindMaster(timed(this.film()), job, master))) return false;
     this.open();
     Object.assign(run, { restarted: true, given: master.parts, staged: 0 });
     delete run.launched;
+    delete run.stands;
+    delete run.reads;
     // A container still up is not started again: its wait for an answer begins now.
     if (this.ctx.container?.running) run.started = Date.now();
     else delete run.started;
@@ -932,8 +1016,10 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     return true;
   }
   /** Where a new film program gets its film: the half hours named here from R2, and
-   * the rest, or with nothing named everything, from the recording. */
+   * the rest, or with nothing named everything, from the recording. A place that is
+   * not the container cannot sign in: it is told all of them, also those to come. */
   private async filmSource(run: Run, job: Dispatch) {
+    if (run.away) return run.halves;
     const halves = run.master?.halves;
     return run.given && halves
       ? filmBlocks(this.env.HONE_FILM, job, halves)
@@ -970,41 +1056,352 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       });
     };
   }
-  private asking?: Promise<void>;
+  /** For each place, so that the next one's begins while the last answers come in. */
+  private asking = new Map<number, Promise<void>>();
   /** Beside the alarm, which may be hours into a transfer when a question comes. */
   private answer(
     job: Dispatch,
     container: (path: string) => Promise<Response>,
+    place: number,
   ) {
     const key = this.env.HONE_OPENAI_API_KEY;
     if (!this.ctx.storage.kv.get("asks") || !validKey(key)) return;
-    this.asking ??= answerAsks({
+    if (this.asking.has(place)) return;
+    const work = answerAsks({
       storage: this.ctx.storage,
       quote: job.quote,
       key,
       container,
       signal: this.stopping.signal,
-    }).finally(() => {
-      this.asking = undefined;
-    });
+    }).finally(() => this.asking.delete(place));
+    this.asking.set(place, work);
   }
-  private async progress(run: Run, job: Dispatch, container: Container) {
-    const fetch = this.fetcher(run, container);
+  /** One place failed: the next one reads, and with none left the job ends so. */
+  private fail(run: Run, receipt: Update) {
+    return run.away ? this.leave(run) : this.finish(run, receipt);
+  }
+  private leave(run: Run) {
+    this.leases.end("program");
+    return this.next(run, 1);
+  }
+  /** Who reads the film, once its first half hour is in R2. The container downloads on
+   * in any case. A number is how long until this is asked again, before anything else. */
+  private async settleReader(
+    run: Run,
+    job: Dispatch,
+    fetch: (path: string, init?: Ask) => Promise<Response>,
+    halves?: FilmBlock[],
+  ): Promise<number | undefined> {
+    if (!run.reads) {
+      if (!wholeParts(job, run.master) || Date.now() < (run.chooseAt ?? 0))
+        return;
+      const id = this.ctx.id.toString();
+      const all = allHalves(job, halves);
+      const { deadline = 0 } = run;
+      const choice =
+        run.moved || !all
+          ? { place: "container" as const }
+          : await this.tried(
+              run,
+              "choose",
+              this.answered<Choice>(
+                this.coordinator().choose(id, job, deadline) as Promise<Choice>,
+              ),
+            );
+      if (!choice) return this.pause(run);
+      if (choice.place === "wait") {
+        run.chooseAt = Date.now() + chooseWait;
+        return;
+      }
+      this.open();
+      if (choice.place === "own") {
+        const opened = await this.tried(
+          run,
+          "lease",
+          this.leases.open(
+            "own",
+            job,
+            { package: choice.package, deadline },
+            () => this.handOver(run, all),
+          ),
+        );
+        if (!opened) return this.pause(run);
+        await this.ctx.container
+          ?.setInactivityTimeout(IDLE_BESIDE)
+          .catch(() => {});
+        return 1;
+      }
+      run.reads = "said";
+      this.ctx.storage.kv.put("run", run);
+    }
+    if (run.reads === "heard") return;
+    const told = await this.tried(
+      run,
+      "read",
+      fetch("/read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      }),
+    );
+    if (!told) return this.pause(run);
+    // 409: the film program has ended, and its next status says how.
+    if (told.status === 409) return SECOND;
+    expectVideo(told.status === 204);
+    run.reads = "heard";
+    this.answer(job, fetch, 0);
+  }
+  /** Status and transfers of the reading from zero. What the container downloaded stays. */
+  private anew(run: Run) {
+    for (const key of [
+      "launched",
+      "given",
+      "fed",
+      "stalls",
+      "weights",
+      "pictured",
+      "unpictured",
+      "replay",
+      "revision",
+      "record",
+      "deliveryRetries",
+      "triedAt",
+      "unanswered",
+      "resultVersion",
+      "evidenceVersion",
+      "done",
+      "billed",
+      "partial",
+      "known",
+      "reads",
+      "chooseAt",
+      "away",
+    ] as const)
+      delete run[key];
+    Object.assign(run, { staged: 0, received: 0, stored: [] });
+  }
+  /** In the same write as the new lease. */
+  private handOver(run: Run, halves?: FilmBlock[]) {
+    this.open();
+    this.anew(run);
+    const { kv } = this.ctx.storage;
+    Object.assign(run, {
+      moved: true,
+      halves,
+      away: kv.get<Lease[]>("leases")?.length,
+    });
+    kv.put("run", run);
+  }
+  /** Back to the container, with nothing of the last place left. */
+  private async moveOn(run: Run, job: Dispatch): Promise<void> {
+    const freed = await this.tried(
+      run,
+      "free",
+      this.answered(this.coordinator().free(this.ctx.id.toString())).then(
+        () => true,
+      ),
+    );
+    if (!freed) return this.again(run);
+    const prefix = archivePrefix(job.guildId, job.teamId, job.id, true);
+    const film = new Set(keysForMaster(prefix, run.master));
+    const left = [...run.stored, ...keysForReplay(prefix, run.replay)].filter(
+      (key) => !film.has(key),
+    );
+    const { container, storage } = this.ctx;
+    const up = !!container?.running && !run.parked;
+    const opened = await this.tried(
+      run,
+      "lease",
+      clearFilm(this.env.HONE_FILM, left).then(() =>
+        this.leases.open(
+          "container",
+          job,
+          { deadline: run.deadline ?? 0 },
+          () => {
+            this.open();
+            this.anew(run);
+            run.left = [...new Set([...(run.left ?? []), ...left])];
+            if (!up && run.master?.published) {
+              // It starts once more, in a place of its own, and gets all of the film.
+              run.given = run.master.parts;
+              delete run.stands;
+              delete run.started;
+              delete run.parked;
+              run.admitted = false;
+            } else {
+              // It stands by and is told to read, or was lost and begins again.
+              run.launched = true;
+              openAsks(storage);
+            }
+            storage.kv.put("run", run);
+          },
+        ),
+      ),
+    );
+    if (!opened) return this.again(run);
+    if (up) await container.setInactivityTimeout(IDLE).catch(() => {});
+    return this.next(run, 1);
+  }
+  /** One step of a job another place reads: the container's download, then the reading. */
+  private async beside(run: Run, job: Dispatch, container: Container) {
+    const settled = await this.tried(
+      run,
+      "settle",
+      this.leases.settle().then(() => true),
+    );
+    if (!settled) return this.again(run);
+    if (this.leases.current()?.n !== run.away) return this.moveOn(run, job);
+    const held = run.parked
+      ? undefined
+      : await this.download(run, job, container);
+    if (typeof held === "object") return this.finish(run, held);
+    const lease = this.leases.current();
+    if (!run.away || lease?.n !== run.away) return this.next(run, 1);
+    if (!lease.program)
+      return this.next(run, Math.min(held ?? offerLook, offerLook));
+    run.given = wholeParts(job, run.master);
+    await this.progress(run, job, run.away);
+    if (held === undefined || run.receipt || run.review) return;
+    // The download may be due before the reading is.
+    const { storage } = this.ctx;
+    const due = Date.now() + held;
+    if (storage.kv.get("run") && ((await storage.getAlarm()) ?? 0) > due)
+      await storage.setAlarm(due);
+  }
+  /** The download of a container that does not read. It is stopped once all of it is in R2 and the other place began. */
+  private async download(
+    run: Run,
+    job: Dispatch,
+    container: Container,
+  ): Promise<number | Update | undefined> {
+    // Once more after the last part: only then are its hours given free.
+    const loaded = () => run.master?.published && run.recorded !== undefined;
+    if (!run.master?.published || (!loaded() && container.running)) {
+      const fetch = this.fetcher(run, container);
+      const result = container.running
+        ? await fetch("/status")
+            .then((r) => (r.ok ? r.json<Status>() : null))
+            .catch(() => null)
+        : undefined;
+      if (result === null) return 5000;
+      // Lost with film still to come: the container has to read it from R2 and buy the rest.
+      if (result?.state !== "running") {
+        this.leases.end("stopped");
+        return;
+      }
+      const held = await this.load(run, job, fetch, result);
+      if (held !== undefined) return held;
+      if (!loaded()) return run.master?.published ? SECOND : 9000;
+    }
+    if (!this.leases.current()?.program) return;
+    await container.destroy().catch(() => {});
+    const gone = await this.tried(
+      run,
+      "leave",
+      this.answered(this.coordinator().leave(this.ctx.id.toString())).then(
+        () => true,
+      ),
+    );
+    if (!gone) return this.pause(run);
+    run.parked = true;
+    this.ctx.storage.kv.put("run", run);
+  }
+  /** What the container downloaded and cut goes to R2. A number is how long until the
+   * next step, an update the end of the job. */
+  private async load(
+    run: Run,
+    job: Dispatch,
+    fetch: (path: string, init?: Ask) => Promise<Response>,
+    result: Extract<Status, { state: "running" }>,
+  ): Promise<number | Update | undefined> {
+    if (
+      job.quote.downloads > 0 &&
+      result.downloads === job.quote.downloads &&
+      run.recorded === undefined &&
+      // A half hour not yet in R2 may have to be recorded again.
+      (!result.fetched || run.master?.published)
+    ) {
+      const usage = meter(job, {
+        downloads: result.downloads,
+        openaiMicros: 0,
+        anthropicMicros: 0,
+      });
+      if (!(await this.checkpoint(run, usage))) return this.pause(run);
+      const released = await this.tried(
+        run,
+        "release",
+        this.answered(
+          this.coordinator().release(
+            this.ctx.id.toString(),
+            result.downloads,
+            false,
+          ),
+        ).then(() => true),
+      );
+      if (!released) return this.pause(run);
+      run.recorded = result.downloads;
+    }
+    const { fetched } = result;
+    // A program that began again may not yet name all that it was handed.
+    const behind =
+      fetched && fetched.length < (run.master?.halves?.length ?? 0);
+    if (result.master && !behind) {
+      const { more: _, ...index } = result.master;
+      expectVideo(
+        job.level === "own" &&
+          !job.request.goalieCamera &&
+          (fetched
+            ? typeof result.downloads === "number" &&
+              result.downloads >= fetched.length &&
+              result.downloads <= job.quote.downloads
+            : result.downloads === job.quote.downloads) &&
+          !index.lens,
+      );
+      const master = fetched
+        ? growTransfer(job, index, fetched, run.master)
+        : startTransfer(job, { replay: index, clips: [] }, run.master);
+      expectVideo(master);
+      // Saved before any write: cleanup goes by what is saved.
+      master.master = true;
+      run.master = master;
+      // A stop during the calls above has removed the run: it stays removed.
+      this.open();
+      this.ctx.storage.kv.put("run", run);
+      if (!master.published) {
+        const check = await this.ask(run, {
+          action: "check",
+          delivery: true,
+        });
+        if (!check) return this.pause(run);
+        if (!check.allowed) return unconfirmed;
+        if (
+          !(await transferParts(timed(this.film()), fetch, job, index, master))
+        )
+          return 1;
+      }
+    }
+  }
+  private async progress(
+    run: Run,
+    job: Dispatch,
+    from: Container | number,
+  ): Promise<void> {
+    const fetch = this.fetcher(run, from);
     // A body that is cut off is a failed call like any other.
     const result = await fetch("/status")
       .then((r) => (r.ok ? r.json<Status>() : null))
       .catch(() => null);
     if (!result) {
-      if (Date.now() - (run.started ?? 0) < 90000 || run.launched)
+      if (run.away || run.launched || Date.now() - (run.started ?? 0) < 90000)
         return this.next(run, 5000);
       return this.finish(run, preflight(run, "expired"));
     }
     if (!run.launched && result.state !== "empty")
-      return this.finish(run, preflight(run, "incompatible"));
+      return this.fail(run, preflight(run, "incompatible"));
     if (result.state === "empty") {
       if (run.launched) {
         if (await this.beginAgain(run)) return;
-        return this.finish(run, unconfirmed);
+        return this.fail(run, unconfirmed);
       }
       // A rolling release can briefly serve the previous image. Never stage
       // private film or a cache for a job that image cannot process.
@@ -1013,7 +1410,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         result.asks !== asksVersion ||
         job.quote.protocol !== filmProtocol
       )
-        return this.finish(run, preflight(run, "incompatible"));
+        return this.fail(run, preflight(run, "incompatible"));
       if (!validKey(this.env.HONE_OPENAI_API_KEY))
         return this.finish(run, preflight(run, "missing_key"));
       const paths = job.previous
@@ -1022,7 +1419,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       const key = paths[run.staged];
       if (key) {
         const file = await delivery(() => this.env.HONE_FILM.get(key));
-        if (!file) return this.finish(run, preflight(run, "input"));
+        if (!file) return this.fail(run, preflight(run, "input"));
         const objectId = sha256Hex(
           new TextEncoder().encode(
             JSON.stringify([key, file.version, file.etag, file.size]),
@@ -1043,7 +1440,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
           await r.body?.cancel();
           throw new DeliveryError();
         }
-        if (r.status !== 204) return this.finish(run, preflight(run, "input"));
+        if (r.status !== 204) return this.fail(run, preflight(run, "input"));
         run.staged++;
         return this.next(run, 1);
       }
@@ -1077,10 +1474,22 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
             ),
         );
       }
-      const remaining = Math.floor(((run.deadline ?? 0) - Date.now()) / SECOND);
+      const until = Math.min(
+        run.deadline ?? 0,
+        (run.away && this.leases.current()?.until) || Number.POSITIVE_INFINITY,
+      );
+      const remaining = Math.floor((until - Date.now()) / SECOND);
       if (remaining < minimumRunSeconds(job.quote))
-        return this.finish(run, preflight(run, "expired"));
+        return this.fail(run, preflight(run, "expired"));
       const film = await this.filmSource(run, job);
+      const body = envelope(job, this.env, remaining, film);
+      // Another place may read what the container still has to download.
+      const stands =
+        !run.away &&
+        leaves(job) &&
+        body.archiveFirst &&
+        (film?.length ?? 0) < job.quote.downloads;
+      if (stands) run.stands = true;
       run.launched = true;
       // A job stopped meanwhile keeps its ledger cleared.
       this.open();
@@ -1089,15 +1498,20 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       const accepted = await fetch("/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(envelope(job, this.env, remaining, film)),
+        body: JSON.stringify({ ...body, ...(stands && { fetch: true }) }),
       });
-      if (accepted.status !== 202) return this.finish(run, unconfirmed);
-      this.answer(job, fetch);
+      if (accepted.status !== 202) return this.fail(run, unconfirmed);
+      if (!stands) this.answer(job, fetch, run.away ?? 0);
       return this.next(run, 5000);
     }
-    if (result.state === "recording" || result.state === "running")
-      this.answer(job, fetch);
+    if (
+      (result.state === "recording" || result.state === "running") &&
+      (run.away || !run.stands || run.reads)
+    )
+      this.answer(job, fetch, run.away ?? 0);
     if (result.state === "recording") {
+      // Only the container signs in.
+      if (run.away) return this.leave(run);
       const blocks = canonicalBlocks(job, result);
       let allowed = false;
       if (run.launched === true && blocks.length > 0) {
@@ -1131,7 +1545,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         expectVideo(typeof have === "number" && Number.isSafeInteger(have));
         if (have < run.given) {
           const tries = have > (run.fed ?? -1) ? 0 : (run.stalls ?? 0) + 1;
-          if (tries >= 3) return this.finish(run, unconfirmed);
+          if (tries >= 3) return this.fail(run, unconfirmed);
           const check = await this.ask(run, {
             action: "check",
             delivery: true,
@@ -1152,80 +1566,16 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
           return this.next(run, tries ? SECOND * 2 ** tries : 1);
         }
         run.fed = have;
+        // More may come. The first send of those is not one without progress.
+        run.stalls = -1;
       }
-      if (
-        job.quote.downloads > 0 &&
-        result.downloads === job.quote.downloads &&
-        run.recorded === undefined &&
-        // A half hour not yet in R2 may have to be recorded again.
-        (!result.fetched || run.master?.published)
-      ) {
-        const usage = meter(job, {
-          downloads: result.downloads,
-          openaiMicros: 0,
-          anthropicMicros: 0,
-        });
-        if (!(await this.checkpoint(run, usage))) return this.again(run);
-        const released = await this.tried(
-          run,
-          "release",
-          this.answered(
-            this.coordinator().release(
-              this.ctx.id.toString(),
-              result.downloads,
-              false,
-            ),
-          ).then(() => true),
-        );
-        if (!released) return this.again(run);
-        run.recorded = result.downloads;
-      }
-      const { fetched } = result;
-      // A program that began again may not yet name all that it was handed.
-      const behind =
-        fetched && fetched.length < (run.master?.halves?.length ?? 0);
-      if (result.master && !behind) {
-        const { more: _, ...index } = result.master;
-        expectVideo(
-          job.level === "own" &&
-            !job.request.goalieCamera &&
-            (fetched
-              ? typeof result.downloads === "number" &&
-                result.downloads >= fetched.length &&
-                result.downloads <= job.quote.downloads
-              : result.downloads === job.quote.downloads) &&
-            !index.lens,
-        );
-        const master = fetched
-          ? growTransfer(job, index, fetched, run.master)
-          : startTransfer(job, { replay: index, clips: [] }, run.master);
-        expectVideo(master);
-        // Saved before any write: cleanup goes by what is saved.
-        master.master = true;
-        run.master = master;
-        // A stop during the calls above has removed the run: it stays removed.
-        this.open();
-        this.ctx.storage.kv.put("run", run);
-        if (!master.published) {
-          const check = await this.ask(run, {
-            action: "check",
-            delivery: true,
-          });
-          if (!check) return this.again(run);
-          if (!check.allowed) return this.finish(run, unconfirmed);
-          if (
-            !(await transferParts(
-              timed(this.film()),
-              fetch,
-              job,
-              index,
-              master,
-            ))
-          )
-            return this.next(run, 1);
-        }
-      }
-      return this.next(run, 9000);
+      if (run.away) return this.next(run, 9000);
+      const chosen =
+        run.stands && (await this.settleReader(run, job, fetch, result.halves));
+      if (typeof chosen === "number") return this.next(run, chosen);
+      const held = await this.load(run, job, fetch, result);
+      if (typeof held === "object") return this.finish(run, held);
+      return this.next(run, held ?? 9000);
     }
     // A finished answer can come from a container that started before the last
     // deploy: its form is the one before this one, which can carry no number.
@@ -1235,13 +1585,17 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       result.protocol !== filmProtocol &&
       result.protocol !== filmProtocol - 1
     )
-      return this.finish(run, unconfirmed);
+      return this.fail(run, unconfirmed);
     // The processor has already reported the transfer. A reset or stale
     // terminal response cannot lower that checkpoint, even after eviction.
     expectVideo(result.state === "complete" || result.state === "failed");
     const certain = result.state === "complete" || result.uncertain === false;
-    if (certain && !askedFor(this.ctx.storage, result.openaiMicros))
-      return this.finish(run, unconfirmed);
+    // Whatever failed there, the container reads the film as it always does.
+    if (
+      (run.away && result.state === "failed") ||
+      (certain && !askedFor(this.ctx.storage, result.openaiMicros))
+    )
+      return this.fail(run, unconfirmed);
     // What is finished is not lost to the job's own time. Once only, so that a
     // restart gets no second window.
     if (!run.done) {
@@ -1268,7 +1622,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       // Conflicting terminal replies invalidate the final debit. Workshop
       // retains its last accepted checkpoint for reconciliation.
       delete run.known;
-      return this.finish(run, unconfirmed);
+      return this.fail(run, unconfirmed);
     }
     if (run.recorded !== undefined)
       expectVideo(result.downloads === run.recorded);
@@ -1280,7 +1634,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
           other >= (run.partial.anthropicMicros ?? 0),
       );
     // A new program's bill can leave out what was paid before it began.
-    if (certain && run.restarted && !run.billed) {
+    if (certain && (run.restarted || run.moved) && !run.billed) {
       this.open();
       run.billed = {
         program: result.openaiMicros,
@@ -1725,12 +2079,13 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       const reserved = await this.answered(
         this.coordinator().enter(
           this.ctx.id.toString(),
-          run.job.quote.downloads > 0,
+          run.job.quote.downloads > 0 && !run.master?.published,
           run.deadline,
         ),
       );
       if (!reserved) {
-        run.deadline = undefined;
+        // One that comes back keeps the time it has left.
+        if (!run.moved) run.deadline = undefined;
         if (!run.waiting) {
           await this.call(run, { action: "wait", waiting: true });
           run.waiting = true;
@@ -1752,6 +2107,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     await this.next(run, 30000);
     const began = Date.now();
     try {
+      if (run.away) return await this.beside(run, run.job, container);
       if (!container.running) {
         if (run.started && (await this.beginAgain(run))) return;
         if (run.started)
@@ -1778,6 +2134,9 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       let error = thrown;
       if (this.ctx.storage.kv.get("closed")) return;
       if (run.receipt || run.review) throw error;
+      // What failed may be the end of the lease.
+      if (run.away && this.leases.current()?.n !== run.away)
+        return this.next(run, 1);
       // What failed may be the container's end.
       if (!container.running)
         try {
@@ -1803,7 +2162,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
           return this.next(run, delay);
         }
       }
-      await this.finish(
+      await this.fail(
         run,
         run.launched ? unconfirmed : preflight(run, "input"),
       );

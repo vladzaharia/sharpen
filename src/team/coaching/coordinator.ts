@@ -287,6 +287,12 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     });
     return true;
   }
+  /** A job goes on without its container. It keeps the blocks it claimed and may enter again. */
+  leave(token: string) {
+    const leases = this.leases();
+    delete leases[token];
+    this.ctx.storage.kv.put("leases", leases);
+  }
   /** Only an explicit, confirmed unbilled suffix may be reused. A lost
    * acknowledgement leaves all blocks claimed, including after lease expiry. */
   release(token: string, downloads: number | null, finished: boolean) {
