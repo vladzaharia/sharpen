@@ -877,7 +877,7 @@ def _listed_large(session: Session, surface_id: int) -> bool:
     An answer that fails or makes no sense says no. The film itself is checked again.
     """
     try:
-        venues = Transport(session, ()).api("/staticdata/venues")
+        venues = Transport(session).api("/staticdata/venues")
     except LiveBarnError:
         return False
     sizes = [
