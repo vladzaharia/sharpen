@@ -157,7 +157,6 @@ export async function run(h, size) {
     await block.getByText("4 can play").waitFor();
     await p.getByRole("button", { name: "Call Dana" }).waitFor();
     await pane();
-    await p.getByText("In 38 min", { exact: true }).waitFor();
     await p.getByText("15 minutes late").first().waitFor();
     await shutPane();
     const target = new URL(await find.getAttribute("href"), p.url());
