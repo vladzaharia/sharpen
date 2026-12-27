@@ -216,9 +216,13 @@ export function expand(html, sprite, emojis, states = HOME_STATES) {
   for (const name of states.icons) icon(name);
   for (const name of states.glyphs) drawn("glyph", name);
   for (const worn of states.sweaters) cloth(worn);
+  // Only an old Internet Explorer stopped at a drawing with the Tab key.
+  const light = (markup) => markup.replaceAll(' focusable="false"', "");
   return {
-    body,
-    symbols: `${emojiDefs(states.emojis, emojis)}${sprite.cloths()}${[...defs.values()].join("")}`,
+    body: light(body),
+    symbols: light(
+      `${emojiDefs(states.emojis, emojis)}${sprite.cloths()}${[...defs.values()].join("")}`,
+    ),
   };
 }
 
