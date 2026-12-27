@@ -29,8 +29,11 @@ _FT = 3.28084
 _HIP, _THIGH, _SHANK, _TRUNK = 0.11 * _FT, 0.45 * _FT, 0.44 * _FT, 0.47 * _FT
 _SHOULDER, _DROP, _NECK, _HEAD = 0.20 * _FT, 0.02 * _FT, 0.10 * _FT, 0.29 * _FT
 _UPPER, _FORE = 0.30 * _FT, 0.27 * _FT
-_STICK, _GRIP = 1.44 * _FT, 0.13  # Butt to heel; how far under the butt the upper hand is.
-_G_STICK, _G_GRIP = 1.30 * _FT, 1.95  # A goalie holds it at the paddle.
+ARM = (_UPPER + _FORE) * 0.985  # How far a hand reaches for the shaft.
+STICK, GRIP = 1.44 * _FT, 0.13  # Butt to heel; how far under the butt the upper hand is.
+G_STICK, G_GRIP = 1.30 * _FT, 1.95  # A goalie holds it at the paddle.
+SLIDE = 0.5  # So much farther down the shaft the upper hand may hold it, in feet.
+LOWER = 0.3, 2.6  # Feet under the butt, where the lower hand may hold it.
 _GRAVITY = 32.2
 
 # The stance: how the hips are turned and stand, the trunk, the head, both feet, how the
@@ -102,12 +105,18 @@ def _at_height(a: Floats, b: Floats, length: float, z: Floats | float) -> Floats
 
 
 def figure(
-    stances: Floats, spots: Floats, hand: int, goalie: bool, held: Floats | None = None
+    stances: Floats,
+    spots: Floats,
+    hand: int,
+    goalie: bool,
+    held: Floats | None = None,
+    stick: Floats | None = None,
 ) -> Floats:
     """The 17 points of every stance at its spot on the ice.
 
     hand is 1 where the blade is on the right and -1 on the left. held is 1 where the
-    lower hand is kept on the shaft.
+    lower hand is kept on the shaft. stick is n x 2 x 3, where butt and heel lie: then the
+    hands go to it as far as the arms reach. Without it, it goes where the upper hand is.
     """
     n = len(stances)
     out = np.zeros((n, 17, 3))
@@ -163,29 +172,38 @@ def figure(
         aside, forth = right2 * of(arm + "wx"), ahead2 * of(arm + "wy")
         reach(arm, base + aside + forth + up * of(arm + "wz"))
 
+    def on_shaft(arm: str, t: Floats, low: float, high: float) -> Floats:
+        """The place t under the butt, or the nearest one that the arm reaches."""
+        off = out[:, arms[arm][3]] - out[:, 14]
+        along = _dot(off, shaft)
+        far = ARM**2 - _dot(off, off) + along**2
+        far = np.sqrt(np.maximum(far, 0))
+        return out[:, 14] + shaft * np.clip(np.clip(t, along - far, along + far), low, high)
+
     # The stick, from the upper hand to the ice.
     upper, lower = ("l", "r") if hand > 0 else ("r", "l")
-    length, grip = (_G_STICK, _G_GRIP) if goalie else (_STICK, _GRIP)
-    top, rest = out[:, arms[upper][1]], length - grip
-    dz = np.clip(_soft(of("hz"), 0.0, 0.03) - top[:, 2:], -rest * 0.98, rest * 0.98)
-    way = of("yaw") - of("az")
-    flat = np.concatenate((np.cos(way), np.sin(way), zero), 1)
-    shaft = (flat * np.sqrt(rest**2 - dz**2) + up * dz) / rest
-    out[:, 14], out[:, 15] = top - shaft * grip, top + shaft * rest
+    length, grip = (G_STICK, G_GRIP) if goalie else (STICK, GRIP)
+    if stick is None:
+        top, rest = out[:, arms[upper][1]], length - grip
+        dz = np.clip(_soft(of("hz"), 0.0, 0.03) - top[:, 2:], -rest * 0.98, rest * 0.98)
+        way = of("yaw") - of("az")
+        flat = np.concatenate((np.cos(way), np.sin(way), zero), 1)
+        shaft = (flat * np.sqrt(rest**2 - dz**2) + up * dz) / rest
+        out[:, 14], out[:, 15] = top - shaft * grip, top + shaft * rest
+    else:
+        out[:, 14], out[:, 15] = stick[:, 0], stick[:, 1]
+        shaft = unit(out[:, 15] - out[:, 14])
+        reach(upper, on_shaft(upper, np.full((n, 1), grip), grip, grip + SLIDE))
     blade = unit(shaft * 0.7071 + unit(up - shaft * shaft[:, 2:] + 1e-6) * 0.7071)
     bz = np.maximum(blade[:, 2:], -np.maximum(out[:, 15, 2:] - 0.02, 0) / BLADE)
     level = unit(blade * [1, 1, 0])[:, :2] * np.sqrt(np.maximum(1 - bz**2, 0))
     out[:, 16] = out[:, 15] + np.concatenate((level, bz), 1) * BLADE
 
     if held is not None and not goalie:
-        _, wrist, _, shoulder = arms[lower]
-        free = out[:, wrist].copy()
+        free = out[:, arms[lower][1]].copy()
         t = np.clip(_dot(free - out[:, 14], shaft), 0.55, 2.6)
-        for _ in range(12):  # The hand slides up the shaft until the arm reaches it.
-            apart = np.linalg.norm(out[:, 14] + shaft * t - out[:, shoulder], axis=1, keepdims=True)
-            t = np.where(apart > (_UPPER + _FORE) * 0.985, np.maximum(t - 0.17, 0.3), t)
         k = held[:, None]
-        reach(lower, free * (1 - k) + (out[:, 14] + shaft * t) * k)
+        reach(lower, free * (1 - k) + on_shaft(lower, t, *LOWER) * k)
     return out
 
 

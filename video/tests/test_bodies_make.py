@@ -23,7 +23,21 @@ from vision.record.bodies.fill import Body, fill
 from vision.record.bodies.join import join, kept
 from vision.record.bodies.make import Bodies, _clear
 from vision.record.bodies.read import Look, Use
-from vision.record.bodies.space import HEEL, TOE, USUAL_FILE, Floats, beat, figure, film, usual
+from vision.record.bodies.space import (
+    _FORE,
+    _UPPER,
+    G_STICK,
+    HEEL,
+    STICK,
+    TOE,
+    USUAL_FILE,
+    Floats,
+    beat,
+    figure,
+    film,
+    unit,
+    usual,
+)
 from vision.record.bodies.write import Written, write
 from vision.record.body import ANKLE, STEP_A_FOOT
 from vision.record.form import check_parts, unpack
@@ -34,7 +48,7 @@ HEAD, PARTS = made_up()
 CAMERA = Camera(0, 0, 0, 0, 0, 0, 0.0008, 960, 1920)  # Where it hangs is the head's.
 RINK = replace(maps()[0], sheet_id="made-up", version=1, camera=CAMERA)
 CLOSED = 4
-USE = Use(256, 0.6)
+USE = Use(256, 0.6, 0.4)
 
 
 def stood(n: int, kind: str = "skater") -> tuple[Floats, Floats, Floats]:
@@ -45,11 +59,11 @@ def stood(n: int, kind: str = "skater") -> tuple[Floats, Floats, Floats]:
     return spots, way, points_at(spots, way, kind)
 
 
-def points_at(spots: Floats, way: Floats, kind: str) -> Floats:
-    n = len(spots)
+def points_at(spots: Floats, way: Floats, kind: str, stick: Floats | None = None) -> Floats:
+    n, hand = len(spots), -1 if kind == "goalie" else 1
     speed, still, one = np.full(n, 14.0), np.zeros(n), np.ones(n)
-    stance = usual(speed, still, still, np.cumsum(beat(speed)) / 10, one, 1, kind, still, way)
-    return figure(stance, spots, 1, kind == "goalie", one)
+    stance = usual(speed, still, still, np.cumsum(beat(speed)) / 10, one, hand, kind, still, way)
+    return figure(stance, spots, hand, kind == "goalie", one, stick)
 
 
 def looks_at(
@@ -71,7 +85,7 @@ def looks_at(
         turn = np.degrees(way[i] - toward - np.pi)
         ways = np.tile([turn, 0.9], (4, 1))
         at = (first + i) / 10
-        out.append(Look(path, at, np.column_stack((there, chance)), ways))  # type: ignore[arg-type]
+        out.append(Look(path, at, np.column_stack((there, chance)), ways, 0.95))  # type: ignore[arg-type]
     return out
 
 
@@ -146,9 +160,7 @@ class Filling(unittest.TestCase):
     def filled(self, keep: slice | list[int], kind: str = "skater") -> tuple[Body, Floats]:
         spots, way, points = stood(120, kind)
         looks = np.array([kept(k) for k in looks_at(1, 0, points, spots, way, self.camera)])
-        body = fill(
-            join(kind, 0, spots, looks[keep], self.camera, USE.seen), self.camera, (100, 42.5)
-        )
+        body = fill(join(kind, 0, spots, looks[keep], self.camera, USE), self.camera, (100, 42.5))
         assert body is not None
         return body, points
 
@@ -165,7 +177,7 @@ class Filling(unittest.TestCase):
             away = spots - (self.camera.x, self.camera.y)
             away /= np.linalg.norm(away, axis=1)[:, None]
             told = np.array([kept(look) for look in looks])
-            seen = join(kind, 0, spots + far * away, told, self.camera, USE.seen)
+            seen = join(kind, 0, spots + far * away, told, self.camera, USE)
             body = fill(seen, self.camera, (100, 42.5))
             assert body is not None
             middle = (body.points - points)[:, [0, 2, 3, 5], :2].mean(1)
@@ -180,9 +192,7 @@ class Filling(unittest.TestCase):
             front[50:60, :, :2] -= feet * away[50:60, None]
             looks = looks_at(1, 0, front, spots, way, self.camera)
             told = np.array([kept(look) for look in looks])
-            body = fill(
-                join("skater", 0, spots, told, self.camera, USE.seen), self.camera, (100, 42.5)
-            )
+            body = fill(join("skater", 0, spots, told, self.camera, USE), self.camera, (100, 42.5))
             assert body is not None
             middle = (body.points - points)[:, [0, 2, 3, 5], :2].mean(1)
             self.assertLess(np.linalg.norm(middle, axis=1).max(), 2.4)
@@ -205,7 +215,7 @@ class Filling(unittest.TestCase):
         spots, _, _ = stood(50)
         self.assertIsNone(
             fill(
-                join("skater", 0, spots, np.zeros((0, 72)), self.camera, USE.seen),
+                join("skater", 0, spots, np.zeros((0, 73)), self.camera, USE),
                 self.camera,
                 (100, 42.5),
             )
@@ -218,6 +228,117 @@ class Filling(unittest.TestCase):
         for size in (0.98, 1.02):
             own = body._replace(points=level + (body.points - level) * size)
             self.assertIsNone(write(0, spots, np.ones(120, bool), "skater", own))
+
+
+class Sticks(unittest.TestCase):
+    """A stick that is held elsewhere than the body alone would have it, and its line seen."""
+
+    camera = Camera(100, -20, 25, 0, -0.45, 0, 0.0008, 960, 1920)
+    arms = ((10, 9, 8), (11, 12, 13))
+
+    def told(self, kind: str = "skater") -> tuple[list[Look], Floats]:
+        """Looks whose butt and heel are too unsure to build the body with, and the truth."""
+        spots, way, points = stood(120, kind)
+        t = np.arange(120) / 10
+        length = G_STICK if kind == "goalie" else STICK
+        stick = points[:, 14:16].copy()
+        stick[:, 1, :2] += 0.5 * np.stack((np.sin(t), np.cos(1.3 * t)), 1)
+        stick[:, 1, 2] = 0.1
+        stick[:, 0] = stick[:, 1] + unit(stick[:, 0] - stick[:, 1]) * length
+        points = points_at(spots, way, kind, stick)
+        looks = looks_at(1, 0, points, spots, way, self.camera)
+        for look in looks:
+            look.points[21:, 2] = 0.5
+        return looks, points
+
+    def built(self, looks: list[Look], kind: str = "skater") -> Body:
+        spots, _, _ = stood(120, kind)
+        rows = np.array([kept(look) for look in looks])
+        body = fill(join(kind, 0, spots, rows, self.camera, USE), self.camera, (100, 42.5))
+        assert body is not None
+        return body
+
+    def off_shaft(self, points: Floats, wrist: int) -> Floats:
+        shaft = unit(points[:, 15] - points[:, 14])
+        return np.linalg.norm(np.cross(points[:, wrist] - points[:, 14], shaft), axis=1)
+
+    def test_the_stick_goes_back_to_its_line_and_the_hands_with_it(self) -> None:
+        for kind, length in (("skater", STICK), ("goalie", G_STICK)):
+            looks, truth = self.told(kind)
+            body = self.built(looks, kind)
+            alone = self.built([look._replace(line=0.0) for look in looks], kind)
+            put = body.chance[:, 17] > 0
+            hands = (8,) if kind == "goalie" else (13, 8)
+            hold = np.max([self.off_shaft(truth, hand) for hand in hands], 0) < 0.05
+            self.assertGreater(put[::2][hold[::2]].mean(), 0.9)
+            self.assertFalse(put[1::2].any())
+            # On film: butt and heel of the stick are on the line that was seen.
+            seen, made = film(self.camera, truth[put, 14:16]), film(self.camera, body.points[put])
+            along = seen[:, 0] - seen[:, 1]
+            across = unit(along[:, ::-1] * (1, -1))
+            for end in (14, 15):
+                away = ((made[:, end] - seen[:, 1]) * across).sum(1)
+                self.assertLess(np.abs(away).max(), 0.2)
+            heel = np.linalg.norm(body.points[:, 15] - truth[:, 15], axis=1) * 12
+            before = np.linalg.norm(alone.points[:, 15] - truth[:, 15], axis=1) * 12
+            self.assertLess(np.median(heel), 1)
+            self.assertGreater(np.median(before), 3)
+            np.testing.assert_allclose(
+                np.linalg.norm(body.points[:, 14] - body.points[:, 15], axis=1), length, atol=1e-6
+            )
+            for hand in hands:
+                self.assertLess(self.off_shaft(body.points[put], hand).max(), 0.1)
+
+    def test_arms_keep_their_length_and_their_way_and_nothing_jumps(self) -> None:
+        looks, truth = self.told()
+        body = self.built(looks)
+        alone = self.built([look._replace(line=0.0) for look in looks])
+        for shoulder, elbow, wrist in self.arms:
+            for a, b, long in ((shoulder, elbow, _UPPER), (elbow, wrist, _FORE)):
+                bone = np.linalg.norm(body.points[:, a] - body.points[:, b], axis=1)
+                self.assertLess(np.abs(bone - long).max(), 0.04)
+            # The elbow is on the side of the arm on which the body had it.
+            sides = []
+            for points in (body.points, alone.points):
+                line = unit(points[:, wrist] - points[:, shoulder])
+                out = points[:, elbow] - points[:, shoulder]
+                sides.append(unit(out - line * (out * line).sum(1)[:, None]))
+            self.assertGreater((sides[0] * sides[1]).sum(1).min(), 0)
+        for mark in (8, 13, 14, 15, 16):
+            steps = np.linalg.norm(np.diff(body.points[:, mark], axis=0), axis=1)
+            usual = np.linalg.norm(np.diff(truth[:, mark], axis=0), axis=1)
+            self.assertLess(steps.max(), usual.max() + 0.5, mark)
+
+    def test_between_looks_the_stick_is_carried_and_then_is_the_bodys_own(self) -> None:
+        looks, _ = self.told()
+        faint = [look._replace(line=0.39) if 20 <= n < 50 else look for n, look in enumerate(looks)]
+        body, alone = self.built(faint), self.built([k._replace(line=0.0) for k in looks])
+        self.assertFalse((body.chance[40:99, 17:] > 0).any())
+        away = np.linalg.norm(body.points[:, 15] - alone.points[:, 15], axis=1)
+        self.assertGreater(away[:39].max(), 0.3)
+        self.assertLess(np.abs(np.diff(away[38:80])).max(), 0.05)
+        self.assertLess(away[60:80].max(), 0.01)
+
+    def test_a_blade_with_no_place_leaves_the_bodys_own_stick_unsure(self) -> None:
+        looks, _ = self.told()
+        alone = self.built([look._replace(line=0.0) for look in looks])
+        for u, v in ((0, 0), (900, 0)):  # The heel up in the stands, or far off on the ice.
+            for look in looks:
+                look.points[22, :2] = look.points[21, :2] + (u, v or -2000)
+            body = self.built(looks)
+            np.testing.assert_allclose(body.points[:, 14:], alone.points[:, 14:])
+            self.assertFalse((body.chance[:, 17:] > 0).any() or body.worked[:, 17:].any())
+            self.assertLessEqual(body.likely[::2, 17:].max(), 0.4)
+            spots, _, _ = stood(120)
+            rows = write(0, spots, np.ones(120, bool), "skater", body)
+            assert rows is not None
+            self.assertEqual(set(rows.how[:, 17].tobytes().decode()), {"f"})
+
+    def test_a_skater_without_a_stick_has_none(self) -> None:
+        looks, _ = self.told()
+        body = self.built([look._replace(line=0.1) for look in looks])
+        self.assertFalse(body.stick)
+        self.assertTrue(self.built(looks).stick)
 
 
 class Game(unittest.TestCase):
@@ -313,7 +434,7 @@ class Game(unittest.TestCase):
         self.assertEqual(three[:2], one[:2])
         self.assertEqual(len(one[1]), 50)
         self.assertEqual(one[2], [1] * 6)
-        self.assertEqual(max(three[2]), 3)
+        self.assertEqual(max(three[2]), 5)
 
     def test_another_least_chance_is_another_make(self) -> None:
         with game(1) as one, game(1, use=USE._replace(seen=0.7)) as two:

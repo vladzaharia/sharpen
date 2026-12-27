@@ -123,11 +123,12 @@
         "file": "bodynet-s.onnx",
         "side": 256,
         "seen": 0.6,
+        "line": 0.4,
         "reads": "nx3x256x256 RGB, 0 to 255: a cut-out of one player",
         "writes": "nx24x3: 24 points there and their chances; n: the stick's line; nx4x36: the ways of chest, skates and head",
         "chip": {
-          "sha256": "0c127dcb25c99ae5de551203609cd4fc8e8cb866355000b0ad55fd44b6c77561",
-          "bytes": 19657299
+          "sha256": "8d7859be4754a059ad01bc8c205995a79bee2bb3317faa32c05f5c1e89885390",
+          "bytes": 19739095
         }
       }
     }

@@ -65,11 +65,11 @@ class _Path(NamedTuple):
     looks: Floats
     camera: Camera
     middle: tuple[float, float]
-    least: float  # The chance from which something counts as seen.
+    use: Use
 
 
 def _written(path: _Path) -> Written | None:
-    seen = join(path.kind, path.first, path.spots, path.looks, path.camera, path.least)
+    seen = join(path.kind, path.first, path.spots, path.looks, path.camera, path.use)
     body = fill(seen, path.camera, path.middle)
     return body and write(path.first, path.spots, path.there, path.kind, body)
 
@@ -251,7 +251,7 @@ class Bodies:
         for (ident, (first, spots, there, _)), looks in zip(found.items(), theirs, strict=True):
             looks = _clear(minutes[ident], rows[ident], looks)
             kind = "skater" if self.kinds[ident] == "unknown" else self.kinds[ident]
-            yield _Path(ident, kind, first, spots, there, looks, self.camera, middle, self.use.seen)
+            yield _Path(ident, kind, first, spots, there, looks, self.camera, middle, self.use)
 
     def _files(self, done: dict[int, Written], order: list[int]) -> dict[int, bytes]:
         """Whole paths only, as many as the form's limits take."""

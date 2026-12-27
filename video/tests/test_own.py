@@ -60,10 +60,10 @@ class OwnTests(unittest.TestCase):
         np.testing.assert_array_equal(back, np.delete(self.back, 10, axis=0))
 
     def test_a_path_without_looks_or_alone_changes_nothing(self) -> None:
-        none = np.zeros((0, 72))
+        none = np.zeros((0, 73))
         front, back = self.own(self.front, none)
         np.testing.assert_array_equal(front, self.front)
-        self.assertEqual(back.shape, (0, 72))
+        self.assertEqual(back.shape, (0, 73))
 
 
 if __name__ == "__main__":
