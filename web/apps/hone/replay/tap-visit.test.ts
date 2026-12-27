@@ -103,6 +103,9 @@ describe("the words", () => {
   it("say the shift, its place in the film and what an answer did", () => {
     expect(askedShift(shift(5, 522))).toBe("Shift 5 of 6, 8:42 into the film");
     expect(answeredShift(shift(5, 522))).toBe("Shift 5, 8:42");
+    const late = { ...shift(5, 520), clip: { from: 522.9, to: 534 } };
+    expect(askedShift(late)).toBe("Shift 5 of 6, 8:42 into the film");
+    expect(answeredShift(late)).toBe("Shift 5, 8:42");
     expect(shiftCount(1)).toBe("1 shift");
     expect(shiftCount(3)).toBe("3 shifts");
     expect(notice(me)).toBe("Added to My shifts");

@@ -594,7 +594,7 @@ export function Room({
   // A question does at every width, and Settings stand before it.
   const asking = tap.open && !(aside && setting) && (
     <div className="hone-room__panel hone-room__panel--asked">
-      <IsYouQuestion tap={tap} />
+      <IsYouQuestion tap={tap} under={!aside} />
     </div>
   );
   const view: View =

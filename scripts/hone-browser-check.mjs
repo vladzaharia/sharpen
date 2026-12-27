@@ -63,6 +63,7 @@ import {
   checkSessions,
   checkSharing,
 } from "./hone-session-check.mjs";
+import { checkTaps } from "./hone-taps-check.mjs";
 import {
   checkAway,
   checkCoaching,
@@ -2648,6 +2649,8 @@ async function runChecks() {
     for (const staff of size === sizes[1] ? [true] : [true, false])
       await check(size, { tier: "plus", drawn: true, staff }, checkNumbers);
   if (process.argv.includes("--figures")) return;
+  for (const size of sizes)
+    await check(size, { tier: "plus", drawn: true, record: true }, checkTaps);
   await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
   await parts.run("Hone Stride watch", () => checkWatch(false));
   await parts.run("Hone Rally watch", () => checkWatch(true));

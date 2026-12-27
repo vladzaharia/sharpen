@@ -27,6 +27,7 @@ import {
   answeredShift,
   askedShift,
   asks,
+  into,
   kept,
   notice,
   outdated,
@@ -45,11 +46,9 @@ const answers = [
   { value: "not", label: words.not },
 ] as const;
 
-const drawn = (selector: string) => {
-  const found = document.querySelector<HTMLElement>(selector);
-  found?.focus({ preventScroll: true });
-  found?.scrollIntoView({ block: "nearest", behavior: "instant" });
-};
+/** What had the focus is gone. Safari gives it to the page, not to a pressed button. */
+const adrift = () =>
+  !document.activeElement || document.activeElement.matches("body, main");
 
 /** The reader's open shifts of one film, and the film while one is asked about.
  * `whole`: the film stands on its own page, and is not a clip. */
@@ -64,6 +63,8 @@ export function useIsYou(desk: Desk, whole: boolean) {
   const [answered, count] = useState(0);
   const [seen, see] = useState<readonly TapShift[]>([]);
   const [asked, askAgain] = useState(0);
+  /** How far the page was rolled when the question was opened. */
+  const rolled = useRef(0);
   const alive = useRef(id);
   useEffect(() => {
     alive.current = id;
@@ -121,8 +122,15 @@ export function useIsYou(desk: Desk, whole: boolean) {
     show();
   }, [shift]);
 
-  const send = async (press: TapPress) => {
-    if (!api || pending) return;
+  const sending = useRef<Promise<void>>(undefined);
+  const send = (press: TapPress) => {
+    if (sending.current) return;
+    sending.current = put(press).finally(() => {
+      sending.current = undefined;
+    });
+  };
+  const put = async (press: TapPress) => {
+    if (!api) return;
     wait(press);
     update((now) => ({ ...now, said: undefined }));
     try {
@@ -135,7 +143,7 @@ export function useIsYou(desk: Desk, whole: boolean) {
       if (word)
         toast(word, "success", {
           scope: "hone-is-you",
-          undo: () => void again({ shift: press.shift, answer: null }),
+          undo: () => again({ shift: press.shift, answer: null }),
         });
     } catch (error) {
       if (alive.current !== id) return;
@@ -148,12 +156,16 @@ export function useIsYou(desk: Desk, whole: boolean) {
       wait(undefined);
     }
   };
-  // Undo is pressed later: it must not send what the page was then.
+  // Undo is pressed later: it must not send what the page was then, and it waits for a press still
+  // on its way.
   const latest = useRef(send);
   useLayoutEffect(() => {
     latest.current = send;
   });
-  const again = (press: TapPress) => latest.current(press);
+  const again = async (press: TapPress) => {
+    await sending.current;
+    latest.current(press);
+  };
 
   return {
     now,
@@ -175,14 +187,25 @@ export function useIsYou(desk: Desk, whole: boolean) {
     },
     show: () => {
       update(({ taps }) => visit(taps));
+      rolled.current = window.scrollY;
       set(true);
+    },
+    /** The row has the focus again, where it stood. */
+    settle: () => {
+      if (!adrift()) return;
+      const row = document.querySelector<HTMLElement>(
+        ".hone-is-you__row button",
+      );
+      if (!row) return;
+      window.scrollTo({ top: rolled.current, behavior: "instant" });
+      row.focus({ preventScroll: true });
+      // Beside the film the panel rolls on its own.
+      row.scrollIntoView({ block: "nearest", behavior: "instant" });
     },
     close: () => set(false),
   };
 }
 export type IsYou = ReturnType<typeof useIsYou>;
-
-const row = ".hone-is-you__row button";
 
 /** Under the reader's own figures: the way to the question. */
 export function IsYouRow({ tap }: { tap: IsYou }) {
@@ -204,15 +227,28 @@ export function IsYouRow({ tap }: { tap: IsYou }) {
   );
 }
 
-/** What the last press was refused with, at one place whatever stands there. */
-function Said({ tap, online }: { tap: IsYou; online: boolean }) {
+/** The line over the answer: what the last press was refused with, or else `children`. */
+function Line({
+  tap,
+  online,
+  children,
+}: {
+  tap: IsYou;
+  online: boolean;
+  children?: string;
+}) {
   const said = tap.now?.said;
   const again = said?.again;
+  if (!said && !children) return null;
   return (
-    <div className="hone-is-you__said">
-      {said && <Refusal>{said.words}</Refusal>}
+    <div className="hone-is-you__line">
+      {said ? (
+        <Refusal>{said.words}</Refusal>
+      ) : (
+        <p aria-live="polite">{children}</p>
+      )}
       {again && (
-        <Button disabled={!online} onClick={() => void tap.press(again)}>
+        <Button disabled={!online} onClick={() => tap.press(again)}>
           Try again
         </Button>
       )}
@@ -220,23 +256,29 @@ function Said({ tap, online }: { tap: IsYou; online: boolean }) {
   );
 }
 
-/** One shift, Me or Not me; under it what was answered. */
-export function IsYouQuestion({ tap }: { tap: IsYou }) {
+/** One shift, Me or Not me; under it what was answered. `under`: it stands below the film. */
+export function IsYouQuestion({ tap, under }: { tap: IsYou; under: boolean }) {
   const online = useSignal().on;
   const title = useRef<HTMLHeadingElement>(null);
+  const last = useRef<HTMLDivElement>(null);
   const { now, question, pending } = tap;
+  // As much of the film as fits is seen above the whole question.
+  const enter = useEffectEvent(() => {
+    title.current?.focus({ preventScroll: true });
+    last.current?.scrollIntoView({
+      block: under ? "end" : "nearest",
+      behavior: "instant",
+    });
+  });
+  const settle = useEffectEvent(tap.settle);
   useEffect(() => {
-    drawn(".hone-is-you__title");
+    enter();
     // The row comes back with what stands under the film, a moment later.
-    return () =>
-      void setTimeout(() => {
-        if (document.activeElement === document.body) drawn(row);
-      });
+    return () => void setTimeout(settle);
   }, []);
   // The pressed answer went with the last question.
   useEffect(() => {
-    if (!question && document.activeElement === document.body)
-      title.current?.focus({ preventScroll: true });
+    if (!question && adrift()) title.current?.focus({ preventScroll: true });
   }, [question]);
   if (!now) return null;
   const { taps } = now;
@@ -256,11 +298,15 @@ export function IsYouQuestion({ tap }: { tap: IsYou }) {
         </h3>
         {question && <span>{turn(now)}</span>}
       </header>
-      {question ? (
+      <Line tap={tap} online={online}>
+        {question
+          ? askedShift(question)
+          : taps.ask.length
+            ? undefined
+            : "Nothing left to check"}
+      </Line>
+      {question && (
         <>
-          <p className="hone-is-you__shift" aria-live="polite">
-            {askedShift(question)}
-          </p>
           <AnswerControl
             label="Is this you?"
             options={answers}
@@ -268,13 +314,13 @@ export function IsYouQuestion({ tap }: { tap: IsYou }) {
             pending={pending?.shift === question.shift ? pending.answer : null}
             disabled={!online}
             onChange={(answer) =>
-              void tap.press({
+              tap.press({
                 shift: question.shift,
                 answer: answer as TapAnswer,
               })
             }
           />
-          <div className="hone-is-you__less">
+          <div className="hone-is-you__less" ref={last}>
             <Button variant="quiet" onClick={tap.play}>
               Play again
             </Button>
@@ -283,35 +329,26 @@ export function IsYouQuestion({ tap }: { tap: IsYou }) {
             </Button>
           </div>
         </>
-      ) : (
-        !taps.ask.length && (
-          <p className="hone-is-you__shift" role="status">
-            Nothing left to check
-          </p>
-        )
       )}
-      {(question || now.said) && <Said tap={tap} online={online} />}
       {!!taps.answered.length && (
         <RowList
           label="Your answers"
-          cells={{ fact: true, action: true }}
+          cells={{ action: true }}
           className="hone-is-you__answers"
         >
           {taps.answered.map((one) => (
             <ListRow
               key={one.shift}
               name={answeredShift(one)}
-              fact={words[one.answer]}
+              meta={words[one.answer]}
               action={
                 <Button
-                  aria-label={`Take back ${words[one.answer]}, ${answeredShift(one)}`}
+                  aria-label={`Take back ${words[one.answer].toLowerCase()}, ${into(one)}`}
                   disabled={!online}
                   working={
                     pending?.shift === one.shift && pending.answer === null
                   }
-                  onClick={() =>
-                    void tap.press({ shift: one.shift, answer: null })
-                  }
+                  onClick={() => tap.press({ shift: one.shift, answer: null })}
                 >
                   Take back
                 </Button>

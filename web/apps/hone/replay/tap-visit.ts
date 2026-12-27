@@ -79,11 +79,15 @@ export const notice = ({ answer }: TapPress) =>
 export const shiftCount = (count: number) =>
   count === 1 ? "1 shift" : `${count} shifts`;
 
-export const askedShift = ({ number, of, from }: TapShift) =>
-  `Shift ${number} of ${of}, ${replayClock(from)} into the film`;
+/** What a player saw when asked, and so the time by which they know the shift. */
+type Seen = TapShift & { clip?: { from: number } };
+export const into = ({ from, clip }: Seen) => replayClock(clip?.from ?? from);
 
-export const answeredShift = ({ number, from }: TapShift) =>
-  `Shift ${number}, ${replayClock(from)}`;
+export const askedShift = (shift: Seen) =>
+  `Shift ${shift.number} of ${shift.of}, ${into(shift)} into the film`;
+
+export const answeredShift = (shift: Seen) =>
+  `Shift ${shift.number}, ${into(shift)}`;
 
 type Span = { from: number; to: number };
 

@@ -167,7 +167,7 @@ export function usePictures({
     layers,
     record,
     head,
-    look,
+    look: worn,
     figures,
     known,
     failed,
@@ -190,6 +190,17 @@ export function usePictures({
   // A teammate's key ends with the shift, and the lines are read anew with the next.
   const theirs = who && !who.mine ? who.key : undefined;
   const path = question?.path;
+  // Who that is, is the question: a number would answer it.
+  const look = useMemo<typeof worn>(
+    () =>
+      path === undefined
+        ? worn
+        : (id, now) => ({
+            ...worn(id, now),
+            ...(id === path && { number: null }),
+          }),
+    [worn, path],
+  );
   const chase = useMemo(
     () =>
       path !== undefined
