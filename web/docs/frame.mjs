@@ -165,7 +165,7 @@ export function frame({
 }) {
   const look = paint(page.group, page.path);
   return shell(
-    `${bar()}<main id="main" tabindex="-1">${top({
+    `${bar(true)}<main id="main" tabindex="-1">${top({
       title: page.title,
       crumb: [
         { title: "Guides", path: "/docs" },

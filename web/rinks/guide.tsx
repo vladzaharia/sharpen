@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import {
   Action,
@@ -13,7 +14,11 @@ import {
 } from "../../packages/ui/src";
 import type { Paint } from "../../packages/ui/src/paint";
 import { Slab } from "../../packages/ui/src/slab";
-import type { RinkGuide, RinkGuideId } from "../../src/core/rink-guides";
+import {
+  publicRinkPath,
+  type RinkGuide,
+  type RinkGuideId,
+} from "../../src/core/rink-guides";
 import { publicUrl } from "../../src/hosts";
 import { useFrame } from "../shell/frame";
 import { Touches } from "../shell/side";
@@ -386,12 +391,22 @@ export function Guide({
       shut={rinkName}
       opened={{
         sign: <RinkSign name="door" />,
-        // Beside a page the head already names the rink.
-        name: `${words.over && !side ? `${words.over}, ` : ""}${door.name}`,
+        // Beside a page the head already names the rink. Elsewhere the big
+        // name does, and this line shows only the number of rinks.
+        name: side ? door.name : guide.name,
         fact: rinkCount(guide),
       }}
     >
       <div className="rinks-guide__goto">
+        {!side && foot && (
+          <a
+            className="rinks-guide__back"
+            href={publicUrl(publicRinkPath(), location.origin)}
+            aria-label="All rinks"
+          >
+            <ArrowLeft aria-hidden="true" />
+          </a>
+        )}
         {!side && <Poster lines={words.poster} cap={0.1} width={0.5} />}
         <Button variant="primary" size="big" onClick={way.arrive}>
           Parking and directions
@@ -410,7 +425,9 @@ export function Guide({
               onClick={() => copyAddress(guide)}
             >
               <RinkSign name="copy" />
-              <span>{street}</span>
+              <span>
+                {street}, {door.name}
+              </span>
             </button>
           </div>
           <Actions>
@@ -594,6 +611,9 @@ export function Guide({
         guide={guide}
         survey={survey}
         arrival={arrival}
+        entrance={door.name}
+        // The block under a wide map has the button already.
+        once={wide && !game && !arrival}
         onPanel={turn}
         onArrive={() => {
           open(undefined);

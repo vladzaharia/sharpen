@@ -267,6 +267,7 @@
     color: transparent;
   }
   .rinks-plan__pin[data-kind="rink"] {
+    container-type: inline-size;
     z-index: 0;
     padding: 0 4px;
     overflow-wrap: normal;
@@ -280,7 +281,10 @@
     outline-offset: -5px;
   }
   .rinks-plan__pin[data-kind="rink"] b {
-    font: 850 max(calc(34 * var(--u)), min(1.0625rem, 19px)) / 1 var(--heading);
+    /* A name is never wider than its ice. */
+    font:
+      850 min(max(calc(34 * var(--u)), min(1.0625rem, 19px)), 19cqi) / 1
+      var(--heading);
     font-stretch: 72%;
   }
   .rinks-plan__map[data-portrait] .rinks-plan__pin[data-kind="rink"] {
@@ -290,7 +294,7 @@
   .rinks-plan__map[data-portrait]
     .rinks-plan__pin[data-kind="rink"]
     b:not([data-digit]) {
-    font-size: max(calc(30 * var(--u)), min(0.875rem, 16px));
+    font-size: min(max(calc(30 * var(--u)), min(0.875rem, 16px)), 19cqi);
     font-stretch: 62%;
   }
   .rinks-plan__pin[data-kind="rink"] b[data-digit] {
@@ -299,6 +303,13 @@
   .rinks-plan__pin[data-kind="rink"] small {
     white-space: nowrap;
     font-size: max(calc(19 * var(--u)), min(0.75rem, 14px));
+  }
+  /* A turned phone draws the building so small that the signs beside the rooms
+     would stand on their numbers; the line about check-in still names the screens. */
+  @media (orientation: landscape) and (max-height: 30em) {
+    .rinks-plan__pin:is([data-pin="roomArea"], [data-kind="hall"]) {
+      display: none;
+    }
   }
   .rinks-plan__pin[data-kind="callout"] {
     min-height: 36px;

@@ -63,7 +63,8 @@ function Row({
             <em>{fact.what}</em>
           </span>
         ) : (
-          !reader?.reading && <em>{rinkCount(guide)}</em>
+          !reader?.reading &&
+          guide.sheets.length > 1 && <em>{rinkCount(guide)}</em>
         )}
       </a>
     </li>

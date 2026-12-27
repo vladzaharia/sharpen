@@ -1973,6 +1973,12 @@ html:has(.site) {
   word-spacing: 0.12em;
   white-space: nowrap;
 }
+.h-bar__link[aria-current] {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+}
 .h-bar .btn {
   min-height: 44px;
   margin-inline-start: 6px;
