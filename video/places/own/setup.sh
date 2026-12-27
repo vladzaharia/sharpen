@@ -266,6 +266,12 @@ only_macos() { # account
     done
 }
 
+# The folders macOS keeps for an account's temporary files, which stay when the account goes: two
+# levels down, and only those the account owns. `find` follows no link.
+temporary_of() { # an account's number
+    find "$ROOT/private/var/folders" -mindepth 2 -maxdepth 2 -type d -user "$1" 2>/dev/null
+}
+
 # Every process of our two accounts, so that nothing of theirs changes a folder under root.
 end_ours() {
     for name in "$COURIER_ACCOUNT" "$FILM_ACCOUNT"; do
@@ -332,6 +338,7 @@ undo() {
         # macOS starts helpers of its own (lsd) for an account for as long as there is one.
         case $uid in '' | *[!0-9]*) ;; *) pkill -9 -U "$uid" >/dev/null 2>&1 || true ;; esac
         ;;
+    folders:*) temporary_of "${1#folders:}" | while IFS= read -r folder; do rm -rf "$folder"; done ;;
     shared) rm -rf "$ROOT$SHARED" ;;
     exclusion) as "$COURIER_ACCOUNT" tmutil removeexclusion "$ROOT$SHARED" >/dev/null 2>&1 ;;
     sleep=*) pmset -c sleep "${1#sleep=}" ;;
@@ -357,6 +364,7 @@ there() {
     case $1 in
     group:*) dscl . -read "/Groups/${1#group:}" RecordName >/dev/null 2>&1 ;;
     user:*) dscl . -read "/Users/${1#user:}" RecordName >/dev/null 2>&1 ;;
+    folders:*) [ -n "$(temporary_of "${1#folders:}")" ] ;;
     shared) taken "$SHARED" ;;
     exclusion)
         taken "$SHARED" || return 1
@@ -721,6 +729,8 @@ account() {
     name=$1
     number=$( (dscl . -read "/Groups/$name" PrimaryGroupID 2>/dev/null || true) | awk '{ print $2 }')
     [ -n "$number" ] || number=$(free_number) || die "No number is free for an account."
+    # Written before the account: `remove` goes backwards, and the account has to be gone first.
+    note "folders:$number"
     note "group:$name"
     dscl . -create "/Groups/$name" PrimaryGroupID "$number" || refused "Making an account"
     dscl . -create "/Groups/$name" Password '*' || refused "Making an account"
