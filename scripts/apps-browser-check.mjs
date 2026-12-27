@@ -662,7 +662,7 @@ try {
     );
     await page.goto(`${origin}/apps`);
     await page
-      .getByRole("heading", { name: "Your apps didn’t load" })
+      .getByRole("heading", { name: "Couldn’t load your apps" })
       .waitFor();
     await page.getByRole("alert").getByText("Sharpen is unavailable").waitFor();
     await page.getByRole("button", { name: "Try again" }).waitFor();

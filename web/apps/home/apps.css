@@ -219,6 +219,27 @@
       }
     }
   }
+  /* A long name has all the room up to the menu, and on a phone a second line. */
+  .home-apps.home-apps[data-long] .shell-door__name {
+    max-inline-size: none;
+  }
+  @media (max-width: 47.99em) {
+    .home-apps[data-long="two"] .shell-door__server {
+      block-size: 2.3em;
+    }
+    .home-apps[data-long="two"] .shell-door__server > button {
+      margin-block: calc(1.15em - 22px);
+    }
+    .home-apps[data-long="two"] .server-current > :last-child {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+      text-wrap: pretty;
+      text-align: start;
+      line-height: 1.12;
+    }
+  }
   .home-apps:has(.home-apps__me) .shell-door__head {
     padding-inline-end: calc(
       max(8px, env(safe-area-inset-right)) +
@@ -579,7 +600,7 @@
   }
   /* Marked out in the apps' own colours, before anything is sewn on. */
   .home-apps .home-apps__hem[data-stitched] .home-apps__stripe {
-    --edge: color-mix(in oklab, var(--own) 16%, transparent);
+    --edge: color-mix(in oklab, var(--paint) 16%, transparent);
 
     background: var(--edge);
   }
@@ -588,7 +609,7 @@
     content: "";
     position: absolute;
     inset: 1px 0 auto;
-    --edge: color-mix(in oklab, var(--own) 55%, var(--thread-ink));
+    --edge: color-mix(in oklab, var(--paint) 55%, var(--thread-ink));
 
     border-block-start: 2px dashed var(--edge);
     opacity: 0.55;
@@ -795,6 +816,10 @@
     .home-apps .shell-door__actions > .home-apps__narrow {
       display: none;
     }
+    /* Here they are words in the bar, not a menu over the page. */
+    .home-apps .shell-door__actions[popover] {
+      box-shadow: none;
+    }
     /* The one column above would leave what is open beside Home no room. */
     .home-apps[data-pane-held] .shell-door,
     .home-apps:has(.home-me):has(.shell-door__side > *) .shell-door {
@@ -901,18 +926,18 @@
       stroke: var(--soft);
       opacity: 1;
     }
-    /* Nothing to open: the words, what to do about it, and the bare hem, one under the other. */
+    /* Two empty places over the stripes say nothing. */
+    .home-apps__you .home-apps__empty,
     .home-apps__blank {
-      justify-self: end;
-      inline-size: 42%;
-      margin-block-end: 210px;
+      display: none;
     }
+    /* Nothing to open: the words, what to do about it, and the bare hem, one under the other. */
     .home-apps__plane:has(> .home-apps__blank) {
       grid-template-rows: minmax(0, 1fr);
     }
     .home-apps__says {
-      inline-size: 60%;
-      padding: 0 48px 350px;
+      inline-size: 74%;
+      padding: 0 48px 378px;
     }
     .home-apps__foot {
       position: absolute;
@@ -923,6 +948,16 @@
     }
     .home-apps__foot[data-why] {
       inset-block-end: 250px;
+    }
+    /* Here they stand on the cloth, whatever its color. */
+    .home-apps__why,
+    .home-apps__acts > * {
+      color: var(--thread-ink);
+    }
+    .home-apps[data-look="edition"][data-look] .home-apps__foot > .button {
+      border-color: transparent;
+      background: var(--thread-ink);
+      color: var(--cloth);
     }
     .home-apps__why {
       font-size: 1.125rem;
@@ -1021,7 +1056,7 @@
       inset-block-end: 190px;
     }
     .home-apps[data-state="none"] .home-apps__says {
-      padding-block-end: 306px;
+      padding-block-end: 330px;
     }
   }
   @media (min-width: 1100px) and (max-height: 780px) {

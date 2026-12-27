@@ -4,7 +4,8 @@
    (`public/asset-guard.js`), those of a special theme, and nobody's. */
 @layer screens {
   .home-cloth {
-    --yoke-h: 134px;
+    /* Larger text takes the yoke down with it. */
+    --yoke-h: max(134px, 7.4rem);
     --high: calc(var(--yoke-h) + var(--room, 0px));
     /* The collar hangs from the top edge over the number, and gives way to the name in the bar. */
     --axis: 50cqi;
@@ -91,6 +92,16 @@
     stroke: var(--black);
     stroke-width: 1.6;
     opacity: 0.35;
+  }
+  /* What the browser kept is an ordinary theme's: a special one that came since says its own. */
+  [data-worn] .home-cloth {
+    --kept-cloth: initial;
+    --kept-yoke: initial;
+    --kept-pipe: initial;
+  }
+  /* A long name takes the collar's room. */
+  .home-apps[data-long] .cloth-collar {
+    display: none;
   }
   /* No room between the name and the menu. */
   @media (max-width: 22.4em) {
