@@ -6,6 +6,7 @@ import unittest
 from itertools import accumulate, pairwise
 
 import record_made_up
+from vision.record.form import MINUTE, RATE
 from vision.record.judge import Present, calm, counts_as, open_record
 
 
@@ -32,6 +33,38 @@ def nonsense(parts):
                     ):
                         move[k][i] = value
     return parts
+
+
+def _puck(said):
+    """A puck part from runs of (how, sure, moments), cut at gaps and at each minute's end."""
+    out, run = {}, None
+    every = (pair for how, sure, n in said for pair in [(how, sure)] * n)
+    for m, (how, sure) in enumerate(every):
+        n, i = divmod(m, MINUTE)
+        minute = out.setdefault(n, {"runs": [], "who": [], "bends": []})
+        if how == "-" or not i:
+            run = None
+        if how == "-":
+            continue
+        if run is None:
+            run = {
+                "from": i,
+                "x": [500],
+                "y": [400],
+                "how": "",
+                "sure": [],
+                "speed": [],
+                "free": [],
+            }
+            minute["runs"].append(run)
+        else:
+            run["x"].append(0)
+            run["y"].append(0)
+        run["how"] += how
+        run["sure"].append(sure)
+        run["speed"].append(None)
+        run["free"].append(0)
+    return out
 
 
 class JudgeTest(unittest.TestCase):
@@ -70,6 +103,16 @@ class JudgeTest(unittest.TestCase):
         sure = [s for s in (0.9, 0.76, 0.74, 0.8, 0.86) for _ in range(10)]
         self.assertEqual(calm("w" * 50, sure)[::10], [True, True, False, False, True])
         self.assertEqual(calm("ww", [0.55, 0.55], 0.5), [True, True])
+
+    def test_the_puck_is_there_as_in_the_other_language(self):
+        cases = json.loads((record_made_up.FOLDER / "puck-there.json").read_text())
+        for case in cases:
+            with self.subTest(case["name"]):
+                expected = [as_ for as_, n in case["there"] for _ in range(n)]
+                record = open_record(self.head, {"puck": _puck(case["puck"])})
+                said = [record.puck(m / RATE) for m in range(len(expected))]
+                self.assertEqual([one and one.as_ for one in said], expected)
+        self.assertIsNone(open_record(self.head, {}).puck(0))
 
     def test_between_two_looks_in_a_row_is_seen(self):
         for at in (5, 5.1, 5.2):

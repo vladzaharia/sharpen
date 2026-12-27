@@ -9,6 +9,7 @@ import {
   MINUTE,
   type MoveMinute,
   type PathMinute,
+  type PuckMinute,
   RATE,
   type SentHead,
   validHead,
@@ -35,6 +36,8 @@ export type Spot = { x: number; y: number; off: number };
 export type Known = "seen" | "worked" | "hollow";
 /** From how sure on a player's place is there. Bodies and the puck give their own. */
 export const PLAYER = 0.85;
+/** And the puck's. */
+export const PUCK = 0.75;
 /** Once there, it stays until it falls this far under the limit. */
 const UNDER = 0.1;
 
@@ -86,6 +89,8 @@ export interface GameRecord {
   movement(id: number, at: number): Movement | null;
   /** Everybody we have a place for. Past their end: hollow, for a second. */
   show(id: number, at: number): (Spot & { as: Known }) | null;
+  /** The puck where it has a place: there, or worked out and unsure. */
+  puck(at: number): { x: number; y: number; as: "seen" | "worked" } | null;
   /** Whom to show, and how many of them were seen at this moment. */
   present(at: number): { ids: number[]; seen: number };
 }
@@ -138,6 +143,24 @@ function settle(ways: Map<number, Map<number, Way>>) {
   for (const run of runs.values()) done(run);
 }
 
+/** The puck's places by moment of the game, its short changes calmed as a player's. */
+function puckWay(minutes: Record<number, unknown>, end: number) {
+  const how = Array<string>(end).fill("-");
+  const sure = Array<number | undefined>(end);
+  const at: [x: number, y: number][] = [];
+  for (const [n, minute] of Object.entries(minutes))
+    for (const run of (minute as PuckMinute).runs) {
+      const [x, y] = [sum(run.x), sum(run.y)];
+      x.forEach((one, i) => {
+        const m = Number(n) * MINUTE + run.from + i;
+        how[m] = run.how[i] as string;
+        sure[m] = (run.sure[i] as number) / 100;
+        at[m] = [one / 10, (y[i] as number) / 10];
+      });
+    }
+  return { at, there: calm(how.join(""), sure, PUCK) };
+}
+
 function spot(way: Way, i: number): Spot {
   const [x, y, off] = [way.x[i], way.y[i], way.off[i]] as [
     number,
@@ -172,6 +195,7 @@ export function openRecord(head: Head | SentHead, parts: Loaded): GameRecord {
       ),
     );
   settle(ways);
+  const puck = puckWay(parts.puck ?? {}, end);
   const moves = new Map<number, Map<number, MoveMinute>>();
   for (const [n, rows] of Object.entries(parts.movement ?? {}))
     moves.set(Number(n), new Map((rows as MoveMinute[]).map((r) => [r.id, r])));
@@ -252,6 +276,13 @@ export function openRecord(head: Head | SentHead, parts: Loaded): GameRecord {
       };
     },
     show,
+    puck(at) {
+      const m = moment(at);
+      const found = m === undefined ? undefined : puck.at[m];
+      if (m === undefined || !found) return null;
+      const [x, y] = found;
+      return { x, y, as: puck.there[m] ? "seen" : "worked" };
+    },
     present(at) {
       const m = moment(at);
       if (m === undefined) return { ids: [], seen: 0 };
