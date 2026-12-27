@@ -562,7 +562,8 @@
   }
   .rally-roll__foot--beside > .button {
     min-block-size: 60px;
-    font-size: var(--t-lead, 1.125rem);
+    /* With very large text "Share the recap" still ends inside a phone. */
+    font-size: min(var(--t-lead, 1.125rem), 9vw);
     font-weight: 750;
   }
   /* The time that no longer holds is struck through; the day under it stays. */

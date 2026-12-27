@@ -140,7 +140,8 @@ export default function Goals({ team, guild, today }: ViewProps) {
         title={title}
         paint={hero}
         of={told?.kind}
-        line={line}
+        // Without a goal the page itself says so.
+        line={goals.length || trying ? line : undefined}
         action={
           canEdit &&
           goals.length > 0 &&
@@ -190,7 +191,8 @@ export default function Goals({ team, guild, today }: ViewProps) {
                   key={goal.kind}
                   item={goal.kind}
                   name={SEASON_GOAL_NAMES[goal.kind]}
-                  fact={`${nowWords(goal.kind, goal.now)} ${aimWords(goal)}`}
+                  // Where the line is too short, "max 2.5" stays together.
+                  fact={`${nowWords(goal.kind, goal.now)} ${aimWords(goal).replace(" ", "\u00a0")}`}
                   action={
                     canEdit && (
                       <Button

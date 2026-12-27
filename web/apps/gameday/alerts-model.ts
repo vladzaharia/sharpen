@@ -181,6 +181,12 @@ export const receipt = (need: Need, payload: AlertOp, certain = true) => {
   return label ? `${label}.` : LEAGUE_DECIDED;
 };
 
+/** A settled need says what came of it: a post that went out no longer says it failed. */
+export const settledWords = (need: Need, done: string) =>
+  need.key === "post"
+    ? { title: done.replace(/\.$/, "") }
+    : { title: need.title, note: done };
+
 /** The needs whose answer is waiting in the queue, by need key. */
 export function pendingKeys(ops: { payload: object }[], gameId: string) {
   const keys = new Set<string>();

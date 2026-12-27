@@ -161,23 +161,31 @@ export type GamedayHome = {
   leagueLinked: boolean;
   /** Games of this Monday-to-Sunday week that are not called off, played ones included. */
   weekGames: number;
-  /** Wins, losses (overtime and shootout ones included) and ties of the season's games, as "7–3–1"; null before the first result. */
+  /** Wins and losses of the season's games, then ties and overtime losses where there are any, as "7–3–1"; null before the first result. */
   record: string | null;
 };
 
 export function seasonRecord(sql: Sql, teamId: string): string | null {
   const season = currentSeason(sql, teamId);
   const row = sql
-    .exec<{ games: number; wins: number; ties: number }>(
-      `SELECT COUNT(*) AS games, COALESCE(SUM(result = 'W'), 0) AS wins, COALESCE(SUM(result = 'T'), 0) AS ties
+    .exec<{ wins: number; losses: number; ties: number; overtime: number }>(
+      `SELECT COALESCE(SUM(result = 'W'), 0) AS wins, COALESCE(SUM(result = 'L'), 0) AS losses,
+              COALESCE(SUM(result = 'T'), 0) AS ties, COALESCE(SUM(result IN ('OTL', 'SOL')), 0) AS overtime
          FROM games WHERE team_id = ?1 AND kind = 'game' AND result IS NOT NULL
            AND (?2 = '' OR provider || ':' || league_ref || ':' || season_ref = ?2)`,
       teamId,
       season,
     )
     .one();
-  const { games, wins, ties } = row;
-  return games ? `${wins}–${games - wins - ties}–${ties}` : null;
+  const { wins, losses, ties, overtime } = row;
+  if (!(wins + losses + ties + overtime)) return null;
+  // The same digits as the season's page, web/apps/calendar/record.ts.
+  return [
+    wins,
+    losses,
+    ...(ties ? [ties] : []),
+    ...(overtime ? [overtime] : []),
+  ].join("–");
 }
 
 type GameRow = Record<string, SqlStorageValue> &

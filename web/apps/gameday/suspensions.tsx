@@ -620,7 +620,7 @@ export function Suspensions({ team, guild }: ViewProps) {
             <p className="rally-suspensions__line">
               <span>Since {weekDate(shown.onDate)}</span>
               {sending ? (
-                <span>Appeal waits to send</span>
+                <span>Sending appeal</span>
               ) : (
                 appeal && (
                   <span data-paint={appeal.soon ? "warning" : undefined}>

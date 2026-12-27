@@ -239,6 +239,7 @@ export function useEventForm({
   }
 
   return {
+    guild,
     base,
     /** Anything on the sheet differs from how it opened. A draft brought back already does. */
     dirty:

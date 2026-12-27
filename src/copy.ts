@@ -1755,7 +1755,7 @@ export const EVENT_CANCELLED_BADGE = "Cancelled";
 export const EVENT_ADDED = "Event added.";
 export const EVENT_SAVED = "Event saved.";
 export const EVENT_CANCEL_DONE = "Event cancelled.";
-export const EVENT_TO_SEND = "To send";
+export const EVENT_TO_SEND = "Sending";
 export const eventTimeGap = (day: string) =>
   `That time doesn’t exist on ${day}.`;
 export const eventTimeFold = (day: string) =>
