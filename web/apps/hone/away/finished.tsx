@@ -1,11 +1,14 @@
-import { Check } from "lucide-react";
+import { BookmarkPlus, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, Poster, toast } from "../../../../packages/ui/src";
 import {
+  DEFAULT_LOAD_UNIT,
+  type Movement,
   measure,
   movementFor,
   setCount,
   type Workout,
+  weightText,
 } from "../../../../src/training/away/workout";
 import { useTop } from "../../../shell/stage";
 import { focusAfterDialog } from "../../../ui";
@@ -26,15 +29,35 @@ function said(done: number, total: number) {
   return [`All ${WORDS[total] ?? total} sets`];
 }
 
+/** The sets that were done, and the weight they were done with. */
+function what(line: Movement, unit: "kg" | "lb") {
+  const did = line.sets.filter((s) => s.order);
+  if (!did.length) return { sets: undefined };
+  const s = measure(movementFor(line.id)).timed ? " s" : "";
+  const values = did.map((d) => d.value);
+  const loads = did.flatMap((d) => d.grams ?? []);
+  const least = weightText(Math.min(...loads), unit);
+  const most = weightText(Math.max(...loads), unit);
+  return {
+    sets: values.every((v) => v === values[0])
+      ? `${did.length} × ${values[0]}${s}`
+      : `${values.join(", ")}${s}`,
+    load: loads.length
+      ? `${least === most ? most : `${least}–${most}`} ${unit}`
+      : undefined,
+  };
+}
+
 /** What was just done, with the way on and the way to keep it. */
 export function Finished({
   ending: { sheet, seconds },
+  state,
   busy,
   send,
   browse,
   back,
   done,
-}: Pick<Room, "busy" | "send" | "browse" | "back"> & {
+}: Pick<Room, "state" | "busy" | "send" | "browse" | "back"> & {
   ending: Ending;
   done: () => void;
 }) {
@@ -61,18 +84,18 @@ export function Finished({
         {...{ back, browse, busy }}
         field={
           <div className="hone-workout__over">
-            {minutes !== undefined && <p>{minutes} min</p>}
             <Poster
               as="h2"
               lines={said(count.length, setCount(sheet))}
-              cap={0.14}
+              cap={0.12}
             />
+            {minutes !== undefined && <p>{minutes} min</p>}
             <ul className="hone-workout__did" aria-label="Exercises">
               {sheet.lines.map((l) => {
                 const x = movementFor(l.id);
-                const did = l.sets.filter((s) => s.order);
+                const did = what(l, state.unit ?? DEFAULT_LOAD_UNIT);
                 return (
-                  <li key={l.id}>
+                  <li key={l.id} data-left={!did.sets || undefined}>
                     <Pic id={l.id} />
                     <b>{x.title}</b>
                     <span className="hone-workout__ticks" aria-hidden>
@@ -82,19 +105,20 @@ export function Finished({
                       ))}
                     </span>
                     <strong>
-                      {`${did.length} × ${(did[0] ?? l.sets[0])?.value}${measure(x).timed ? " s" : ""}`}
+                      {did.sets ?? "Not done"}
+                      {did.load && <small>{did.load}</small>}
                     </strong>
                   </li>
                 );
               })}
             </ul>
             <div ref={foot} className="hone-workout__foot">
-              <Button variant="primary" size="big" wide onClick={done}>
+              <Button variant="primary" size="big" onClick={done}>
                 <Check aria-hidden />
                 Done
               </Button>
               <Button
-                variant="quiet"
+                size="big"
                 disabled={busy || kept}
                 onClick={async () => {
                   if (
@@ -105,6 +129,7 @@ export function Finished({
                   }
                 }}
               >
+                <BookmarkPlus aria-hidden />
                 Save routine
               </Button>
             </div>
