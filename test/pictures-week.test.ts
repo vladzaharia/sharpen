@@ -1,36 +1,47 @@
 import { expect, it } from "vitest";
-import { STUB_X } from "../src/pictures/draw";
-import { week } from "../src/pictures/faces/week";
+import { day, week } from "../src/pictures/faces/week";
+import type { WeekPicture } from "../src/pictures/spec";
 
-const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(
-  (day, i) => ({
-    day,
-    date: String(14 + i),
-    times: [{ at: "4:00", pm: true }],
-  }),
-);
+const us = { name: "Ice Owls", short: "IO", primary: "#14532d" };
+const size = (svg: string) =>
+  /viewBox="0 0 (\d+) (\d+)"/.exec(svg)?.slice(1).map(Number) as [
+    number,
+    number,
+  ];
+const strip = (ice: WeekPicture["days"][number]["ice"], rink = "Iceplex") =>
+  week(
+    {
+      us,
+      kind: "drop-in",
+      rink,
+      days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, i) => ({
+        day,
+        date: String(14 + i),
+        ice: i === 2 ? ice : "none",
+      })),
+    },
+    "Drop-in",
+  );
 
-it("keeps the empty net on the ticket, beside those who go, on every day", () => {
-  for (const on of days.keys())
-    for (const numbers of [["19"], ["19", "9"], ["19", "9", "17"]]) {
-      const svg = week(
-        {
-          us: { name: "Ice Owls", short: "IO", primary: "#14532d" },
-          kind: "drop-in",
-          rink: "Iceplex",
-          days,
-          meet: [{ on, time: 0, numbers, hole: true }],
-          next: { day: "Sat", date: "19" },
-        },
-        "Drop-in",
-      );
-      // The rim in the body and the cut in the mask, at one place and 92 high.
-      const [rim, cut, ...rest] = [
-        ...svg.matchAll(/translate\(([\d.-]+) 304\) scale\(0\.8846\)/g),
-      ].map((found) => Number(found[1]));
-      expect(rest).toEqual([]);
-      expect(cut).toBe(rim);
-      expect(rim).toBeGreaterThanOrEqual(0);
-      expect((rim as number) + (140 * 92) / 104).toBeLessThan(STUB_X);
-    }
+it("draws a week no higher than a quarter of its width", () => {
+  const [wide, high] = size(strip("open"));
+  expect(high * 4).toBeLessThanOrEqual(wide);
+  expect(
+    size(strip("open", "Doug Mitchell Thunderbird Sports Centre")),
+  ).toEqual([wide, high]);
+});
+
+it("tells the days apart by their ice", () => {
+  const all = (["none", "open", "club", "hole", "full", "over"] as const).map(
+    (ice) => strip(ice),
+  );
+  expect(new Set(all).size).toBe(all.length);
+});
+
+it("draws one day square, in another colour while the goalie is missing", () => {
+  const one = (hole: boolean) =>
+    day({ us, kind: "drop-in", day: "Sat", date: "19", hole }, "Drop-in");
+  const [wide, high] = size(one(false));
+  expect(wide).toBe(high);
+  expect(one(true)).not.toBe(one(false));
 });

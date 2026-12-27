@@ -631,7 +631,7 @@ export const PLACES: Record<string, Place> = {
     kind: "film",
     gone: "actor",
     inside: "data",
-    plain: "team_id revision updated",
+    plain: "team_id revision",
   },
   hone_scrimmages: {
     kind: "film",
@@ -704,7 +704,7 @@ export const PLACES: Record<string, Place> = {
     plain:
       "team_id job_id month fixture_id level held created_at metered actual completed settled_at unfinished",
   },
-  hone_budget_months: { kind: "film", plain: "team_id month config" },
+  hone_budget_months: { kind: "film", plain: "team_id month" },
   hone_budget_staging: {
     kind: "film",
     plain: "id team_id month request_id level micros state",

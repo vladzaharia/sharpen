@@ -2,11 +2,9 @@ import type { BudgetQuote, BudgetUsage } from "./budget";
 import {
   anthropicPacket,
   filmProtocol,
-  legacyFilmHold,
   openaiPacket,
   originalBatch,
   originalPacket,
-  previousPacket,
   screenRates,
   verificationPacket,
 } from "./budget-pricing";
@@ -221,7 +219,6 @@ export function checkedScreening(
   if (result.crossChecks !== undefined) {
     expectVideo(
       (limit !== undefined || quote.upgrade) &&
-        !legacyFilmHold(quote) &&
         count(crossChecks, 0, reviewed) &&
         Array.isArray(result.clips) &&
         result.clips.length <= crossChecks,
@@ -237,13 +234,16 @@ export function checkedScreening(
     if (!current && quote.upgrade) {
       // Cached work has no new routing calls or synthesis. Its total is
       // bounded by the number actually reviewed, even on a partial delivery.
-      const rate = legacyFilmHold(quote) ? previousPacket : anthropicPacket;
       expectVideo(
         count(reviewed, 0, quote.clips) &&
           Array.isArray(result.clips) &&
           result.clips.length <= crossChecks &&
           count(total.openaiMicros, reviewed, reviewed * originalPacket) &&
-          count(total.anthropicMicros, crossChecks, crossChecks * rate),
+          count(
+            total.anthropicMicros,
+            crossChecks,
+            crossChecks * anthropicPacket,
+          ),
       );
     }
     return;

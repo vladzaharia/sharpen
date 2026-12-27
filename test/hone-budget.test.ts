@@ -76,28 +76,13 @@ describe("Hone+ monthly commitments", () => {
       ).toBe(0);
     }));
 
-  it("opens a month the release before can read, and ignores its prices", () =>
+  it("opens one month for a team and keeps its hold on a retry", () =>
     run((sql) => {
       const receipt = holdBudget(sql, job, now, true);
       expect(receipt).toMatchObject({ state: "held" });
-      // What that release asks of a team without prices of its own.
-      expect(
-        JSON.parse(
-          String(
-            sql.exec("SELECT config FROM hone_budget_months").one().config,
-          ),
-        ),
-      ).toEqual({
-        teamId,
-        month: "2030-01",
-        verified: false,
-        source: "provider",
-        perDownloadMicros: 0,
-      });
-      sql.exec(
-        "UPDATE hone_budget_months SET config=?",
-        JSON.stringify({ month: "2030-01", verified: true, fixedMicros: 1 }),
-      );
+      expect(sql.exec("SELECT * FROM hone_budget_months").toArray()).toEqual([
+        { team_id: teamId, month: "2030-01" },
+      ]);
       expect(holdBudget(sql, job, now)).toEqual({
         ...receipt,
         duplicate: true,
