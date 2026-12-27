@@ -42,8 +42,10 @@
     max-width: 30rem;
     color: var(--ink);
   }
+  /* On paint the bar is black in every look, and the chosen one white. */
   .hone-frame__games > .ui-slab {
-    --thumb-fill: var(--snow);
+    --thumb-fill: var(--solid-ink);
+    --thumb-ink: var(--solid);
   }
 
   /* The place of the choice, before the games are known */
@@ -55,8 +57,9 @@
 
   /* The result */
   .hone-frame__rate {
-    width: min(100%, 23rem);
-    margin-top: calc(100cqi * var(--tan) * 0.4);
+    --measure: min(100cqi - var(--pad) * 2, 23rem);
+    width: var(--measure);
+    margin-top: calc(var(--measure) * var(--tan) + 10px);
   }
   .hone-frame__skill {
     display: inline-flex;
@@ -263,6 +266,9 @@
     padding: 8px var(--pad) calc(var(--pad) * 1.5);
   }
   .hone-frame__side {
+    /* Its main button has the paint of the page it stands beside. */
+    --on: var(--hone);
+    --on-ink: var(--hone-ink);
     display: grid;
     gap: 28px;
     min-width: 0;
@@ -310,7 +316,7 @@
   }
   .hone-frame__clips .ui-slab {
     --thumb-fill: var(--hone);
-    --thumb-ink: var(--black);
+    --thumb-ink: var(--hone-ink);
   }
   .hone-frame__clips-still {
     --ratio: 1.45;
