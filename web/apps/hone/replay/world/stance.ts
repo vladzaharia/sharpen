@@ -15,6 +15,7 @@ import {
   type XY,
 } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
+import usual from "../../../../../video/vision/record/bodies/usual.json";
 import { placeAt } from "./place";
 
 /** 0 seen, 1 worked out, 2 filled in, 3 none. */
@@ -53,88 +54,13 @@ const newStance = (): Stance => ({
   head: { turn: 0, tip: 0, as: NONE, sure: 0 },
 });
 
-// The usual skate, from our own drawn figure (run/body/src/draw.py): set by
-// hand, no person and no outside data. Feet from under the ankle.
-const HEEL = 0.09 * 3.28084;
-const TOE = 0.19 * 3.28084;
-
-// The usual stances. Where they come from: our own rules of how skating works
-// (run/fill/src/usual.py and frame.py), written by hand, no film, no person, no
-// outside data, so no outside licence. Each is 17 points (the 14, butt, heel,
-// toe), x ahead, y to the left, z up, in hundredths of a foot. Striding is one
-// stride in eight steps.
-const STANDING = [
-  [
-    0, -60, 42, 59, -59, 174, -10, -36, 302, -10, 36, 302, 59, 59, 174, 0, 60,
-    42, 20, 0, 487, 32, 0, 581, 123, 39, 346, 67, -22, 378, 13, -66, 448, 13,
-    66, 448, 47, 102, 363, 115, 45, 358, 108, 49, 368, 372, -95, 3, 455, -141,
-    2,
-  ],
-];
-const STRIDING = [
-  [
-    42, -18, 42, 114, -41, 165, 2, -34, 261, 2, 39, 261, 39, 114, 140, -67, 108,
-    42, 109, 0, 414, 136, -1, 506, 200, 25, 274, 140, -29, 308, 85, -65, 382,
-    88, 66, 382, 126, 93, 295, 190, 33, 283, 181, 38, 291, 507, -153, 8, 588,
-    -201, 22,
-  ],
-  [
-    30, -28, 42, 106, -44, 164, 2, -25, 268, 2, 47, 268, -13, 130, 147, -112,
-    145, 43, 109, -1, 421, 136, -3, 512, 207, 16, 281, 142, -30, 319, 80, -64,
-    388, 93, 67, 389, 138, 89, 304, 199, 26, 289, 190, 32, 297, 494, -190, 11,
-    570, -246, 24,
-  ],
-  [
-    6, -48, 42, 91, -58, 158, 2, -23, 271, 2, 49, 271, 48, 129, 156, -70, 111,
-    75, 109, -1, 423, 135, -4, 515, 209, 13, 285, 143, -31, 324, 79, -63, 391,
-    94, 67, 391, 142, 87, 308, 202, 24, 292, 194, 30, 300, 490, -199, 12, 565,
-    -256, 24,
-  ],
-  [
-    -27, -75, 42, 72, -84, 147, 2, -29, 264, 2, 43, 264, 110, 74, 168, 3, 50,
-    74, 109, 0, 417, 136, -2, 509, 207, 19, 278, 143, -29, 316, 82, -64, 385,
-    91, 67, 385, 136, 90, 300, 198, 29, 286, 189, 35, 294, 503, -176, 10, 582,
-    -228, 23,
-  ],
-  [
-    -67, -108, 42, 39, -114, 140, 2, -39, 261, 2, 34, 261, 114, 41, 165, 42, 18,
-    42, 109, 0, 414, 136, 1, 506, 199, 30, 274, 141, -28, 309, 88, -66, 382, 85,
-    65, 382, 122, 94, 295, 188, 37, 283, 179, 42, 291, 515, -129, 6, 599, -172,
-    20,
-  ],
-  [
-    -112, -145, 43, -13, -130, 147, 2, -47, 268, 2, 25, 268, 106, 44, 164, 30,
-    28, 42, 109, 1, 421, 136, 3, 512, 192, 36, 277, 140, -27, 312, 93, -67, 389,
-    80, 64, 388, 108, 96, 300, 178, 42, 289, 168, 46, 297, 514, -87, 4, 602,
-    -121, 15,
-  ],
-  [
-    -70, -111, 75, 48, -129, 156, 2, -49, 271, 2, 23, 271, 91, 58, 158, 6, 48,
-    42, 109, 1, 423, 135, 4, 515, 190, 37, 279, 139, -27, 313, 94, -67, 391, 79,
-    63, 391, 103, 96, 302, 174, 43, 292, 164, 47, 300, 510, -77, 3, 600, -108,
-    13,
-  ],
-  [
-    3, -50, 74, 110, -74, 168, 2, -43, 264, 2, 29, 264, 72, 84, 147, -27, 75,
-    42, 109, 0, 417, 136, 2, 509, 194, 32, 273, 140, -28, 309, 91, -67, 385, 82,
-    64, 385, 111, 96, 296, 179, 40, 286, 170, 44, 294, 513, -105, 5, 599, -142,
-    17,
-  ],
-];
-const GOALIE = [
-  [
-    5, -105, 42, 95, -83, 153, -25, -36, 225, -25, 36, 225, 95, 83, 153, 5, 105,
-    42, 74, 0, 384, 106, 0, 473, 148, -95, 245, 71, -127, 276, 53, -66, 350, 53,
-    66, 350, 63, 148, 298, 148, 135, 275, 113, 118, 467, 189, 155, 49, 264, 191,
-    2,
-  ],
-];
-/** Feet a second from which a skater strides in full. */
-const STRIDE = 16;
-/** Whole strides a second. */
-const CADENCE = 1;
-/** Feet a second each second. */
-const GRAVITY = 32.2;
+// The usual skate and stances, the same file the bodies are made with. Where they
+// come from: our own rules of how skating works, written by hand, no film, no
+// person, no outside data, so no outside licence. A stance is 17 points (the 14,
+// butt, heel, toe), x ahead, y to the left, z up, in hundredths of a foot.
+// Striding is one stride in eight steps. The skate: feet ahead of the ankle.
+// Stride: feet a second from which a skater strides in full. Cadence: whole
+// strides a second. Gravity: feet a second each second.
 
 /** The value of one axis of one point of a usual stance, in feet. */
 function usualValue(
@@ -143,13 +69,13 @@ function usualValue(
   beat: number,
   n: number,
 ): number {
-  if (kind === "goalie") return (GOALIE[0]?.[n] ?? 0) / 100;
-  const step = (((beat % 1) + 1) % 1) * STRIDING.length;
-  const i = Math.floor(step) % STRIDING.length;
+  if (kind === "goalie") return (usual.goalie[n] ?? 0) / 100;
+  const step = (((beat % 1) + 1) % 1) * usual.striding.length;
+  const i = Math.floor(step) % usual.striding.length;
   const part = step - Math.floor(step);
-  const a = STRIDING[i]?.[n] ?? 0;
-  const b = STRIDING[(i + 1) % STRIDING.length]?.[n] ?? 0;
-  const still = STANDING[0]?.[n] ?? 0;
+  const a = usual.striding[i]?.[n] ?? 0;
+  const b = usual.striding[(i + 1) % usual.striding.length]?.[n] ?? 0;
+  const still = usual.standing[n] ?? 0;
   return (still + (a + (b - a) * part - still) * striding) / 100;
 }
 
@@ -163,7 +89,7 @@ function skate(points: Float32Array, to: number, turn: number, tip: number) {
   ];
   const t = (turn * Math.PI) / 180;
   const p = (tip * Math.PI) / 180;
-  for (const [i, along] of [-HEEL, TOE].entries()) {
+  for (const [i, along] of [usual.heel, usual.toe].entries()) {
     const ahead = along * Math.cos(p) + ANKLE * Math.sin(p);
     const up = along * Math.sin(p) - ANKLE * Math.cos(p);
     points[3 * (to + i)] = x + ahead * Math.cos(t);
@@ -190,10 +116,10 @@ export function usualStance(
   beat: number,
   into: Stance = newStance(),
 ): Stance {
-  const striding = Math.max(0, Math.min(1, speed / STRIDE));
+  const striding = Math.max(0, Math.min(1, speed / usual.stride));
   // Into the turn, the whole body as one, so that no bone changes its length.
   const lean = Math.atan(
-    0.75 * Math.max(-0.55, Math.min(0.55, (speed * turn) / GRAVITY)),
+    0.75 * Math.max(-0.55, Math.min(0.55, (speed * turn) / usual.gravity)),
   );
   const [cos, sin] = [Math.cos(lean), Math.sin(lean)];
   const { points } = into;
@@ -546,7 +472,7 @@ export function openBodies(
       }
       const { speed, heading, turn } = going(record, path, at);
       // The stride by the clock, not in step with the next path.
-      const beat = at * CADENCE + path * 0.37;
+      const beat = at * usual.cadence + path * 0.37;
       usualStance(kindOf(path), speed, turn, beat, into);
       return placed(into, place.at, heading);
     },
