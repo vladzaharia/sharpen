@@ -139,8 +139,16 @@ export async function coachingRoute(
       (await workshop.honeRecord(actor, surface, team, id)).result as
         | RecordGrant
         | undefined;
-    if (readsRecord)
-      return workshop.honeRecordAnswer(actor, surface, team, id, url.search);
+    if (readsRecord) {
+      const answer = await workshop.honeRecordAnswer(
+        actor,
+        surface,
+        team,
+        id,
+        url.search,
+      );
+      return answer instanceof Response ? answer : missing();
+    }
     const reply = await workshop.honeMedia(actor, surface, team, {
       kind: "replay",
       id,

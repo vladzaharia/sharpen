@@ -3600,8 +3600,9 @@ export class Workshop extends DurableObject<Env> {
     search: string,
   ) {
     const ask = this.honeActor(actor, surface, team);
-    // The roles of the request are stored before any wait.
-    this.recordFor(ask, id);
+    // The roles of the request are stored before any wait, and a refusal takes no place.
+    const first = this.recordFor(ask, id);
+    if (first.error !== undefined) return first;
     try {
       return await this.figurePlaces.film(() =>
         // Asked once there is a place: what it grants may have changed while waiting.
