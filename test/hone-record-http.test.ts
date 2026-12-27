@@ -32,6 +32,7 @@ import type {
 } from "../src/team/coaching/replay-format";
 import type { MotionPage } from "../src/team/coaching/replay-motion";
 import { archivePrefix } from "../src/team/coaching/replays";
+import { scoutTeams } from "../src/team/coaching/scout";
 import { teamModule } from "../src/team/module";
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, userId, workshop } from "./helpers";
@@ -1611,5 +1612,149 @@ describe("What one person may read of records in an hour", () => {
     timers.mockRestore();
     get.mockRestore();
     await good(ask("record=head"));
+  });
+});
+
+describe("A rank that goes while a request is on its way", () => {
+  type Server = {
+    env: Env;
+    figurePlaces: { film<T>(work: () => Promise<T>): Promise<T> };
+    honeRecordAnswer(...all: unknown[]): Promise<Response>;
+    honeNumber(...all: unknown[]): Promise<object>;
+    honeMedia(...all: unknown[]): Promise<object>;
+    honeVideo(...all: unknown[]): Promise<object>;
+  };
+  const captain = {
+    id: userId,
+    name: "Skater",
+    roles: [member, alternate],
+    permissions: "0",
+  };
+  const lost = JSON.stringify([member]);
+  const lose = (sql: SqlStorage) =>
+    sql.exec("UPDATE profiles SET roles=? WHERE discord_id=?", lost, userId);
+  const roles = () =>
+    db(
+      (sql) =>
+        sql
+          .exec<{ roles: string }>(
+            "SELECT roles FROM profiles WHERE discord_id=?",
+            userId,
+          )
+          .one().roles,
+    );
+  const fixes = () =>
+    db((sql) => sql.exec("SELECT * FROM hone_number_fixes").toArray().length);
+  const change = { path: 1, at: 10, was: 9, number: 44 };
+  /** All four places are taken; the request waits; the rank goes; the places come free. */
+  const waiting = <T>(ask: (server: Server) => Promise<T>) =>
+    runInDurableObject(workshop(), async (instance, state) => {
+      const server = instance as unknown as Server;
+      let open = () => {};
+      const gate = new Promise<void>((done) => {
+        open = done;
+      });
+      const held = [1, 2, 3, 4].map(() => server.figurePlaces.film(() => gate));
+      const answer = ask(server);
+      await scheduler.wait(20);
+      lose(state.storage.sql);
+      open();
+      await Promise.all(held);
+      return answer;
+    });
+  /** The rank goes right after the request is made: before what it awaits comes back. */
+  const meanwhile = (ask: (server: Server) => Promise<object>) =>
+    runInDurableObject(workshop(), async (instance, state) => {
+      const answer = ask(instance as unknown as Server);
+      lose(state.storage.sql);
+      return answer;
+    });
+
+  it("is not brought back by a record answer that waited for a place", async () => {
+    await setup();
+    const status = await waiting(async (server) => {
+      const answer = await server.honeRecordAnswer(
+        captain,
+        "gameday",
+        "t",
+        full,
+        "?record=head",
+      );
+      await answer.arrayBuffer();
+      return answer.status;
+    });
+    expect(status).not.toBe(200);
+    expect(await roles()).toBe(lost);
+  });
+
+  it("saves no change that waited for a place", async () => {
+    await setup();
+    await waiting((server) =>
+      server.honeNumber(captain, "gameday", "t", full, change),
+    );
+    expect([await fixes(), await roles()]).toEqual([0, lost]);
+  });
+
+  it("saves no change when it goes while the store is read", async () => {
+    await setup();
+    await runInDurableObject(workshop(), async (instance, state) => {
+      const server = instance as unknown as Server;
+      const had = server.env;
+      const bucket = had.HONE_FILM;
+      server.env = {
+        ...had,
+        HONE_FILM: {
+          head: (key: string) => bucket.head(key),
+          put: (key: string, value: string) => bucket.put(key, value),
+          list: (options: R2ListOptions) => bucket.list(options),
+          delete: (key: string) => bucket.delete(key),
+          get: (key: string) => {
+            lose(state.storage.sql);
+            return bucket.get(key);
+          },
+        } as unknown as R2Bucket,
+      };
+      try {
+        await server.honeNumber(captain, "gameday", "t", full, change);
+      } finally {
+        server.env = had;
+      }
+    });
+    expect([await fixes(), await roles()]).toEqual([0, lost]);
+  });
+
+  it("is not brought back by finishing a goalie film", async () => {
+    await setup();
+    const upload = "20000000-0000-4000-8000-000000000002";
+    await db((sql) => {
+      const now = Math.floor(Date.now() / 1000);
+      sql.exec(
+        `INSERT INTO hone_uploads(id,team_id,owner,bytes,created,completed,goalie_camera)
+          VALUES (?1,'t',?2,4096,?3,?3,?4)`,
+        upload,
+        userId,
+        now,
+        JSON.stringify({ staff: true }),
+      );
+    });
+    const reply = await meanwhile((server) =>
+      server.honeMedia(captain, "gameday", "t", {
+        kind: "goalie",
+        body: { action: "finish", id: upload },
+      }),
+    );
+    expect(reply).toMatchObject({ error: "Team unavailable." });
+    expect(await roles()).toBe(lost);
+  });
+
+  it("is not brought back by a look at the other team's schedule", async () => {
+    await setup();
+    // A club from the team's own games: nothing public is read for it.
+    const rival = await db((sql) => scoutTeams(sql, "t")[0]?.id);
+    const reply = await meanwhile((server) =>
+      server.honeVideo(captain, "t", undefined, rival),
+    );
+    expect(reply).toMatchObject({ error: "Team unavailable." });
+    expect(await roles()).toBe(lost);
   });
 });
