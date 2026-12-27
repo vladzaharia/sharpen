@@ -35,7 +35,6 @@ import {
   Poster,
   RowList,
 } from "../../../../packages/ui/src";
-import { paintProps } from "../../../../packages/ui/src/paint";
 import {
   MANAGE_FILM,
   REVIEWS,
@@ -213,7 +212,7 @@ function Page({
         </Touches>
       ) : (
         beside && (
-          <div className="hone-frame__below" {...paintProps("black")}>
+          <div className="hone-frame__below">
             <div className="hone-frame__side hone-clips__side">{beside}</div>
           </div>
         )

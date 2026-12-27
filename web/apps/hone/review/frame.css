@@ -302,7 +302,7 @@
     padding: 0;
     list-style: none;
   }
-  .hone-frame__clips button {
+  .hone-frame__clips > ul button {
     display: grid;
     gap: 6px;
     width: 100%;

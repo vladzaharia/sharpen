@@ -16,7 +16,6 @@ import {
   MenuItem,
   Poster,
 } from "../../../../packages/ui/src";
-import { paintProps } from "../../../../packages/ui/src/paint";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { count, type DateRow } from "../../../../src/team/coaching/reads";
 import {
@@ -295,22 +294,24 @@ export type Also = {
   name: string;
   sign: LucideIcon;
   fact?: ReactNode;
+  /** The whole of it for a screen reader, where name and fact do not read as one. */
+  label?: string;
 } & ({ go: () => void } | { body: ReactNode });
 
 export function AlsoRows({
   rows,
-  own,
+  title,
   busy,
 }: {
   rows: Also[];
-  own: boolean;
+  title: string;
   busy?: boolean;
 }) {
   if (!rows.length) return null;
   return (
     <section className="hone-frame__also">
-      <h2>{own ? "Also from your film" : "Also from film"}</h2>
-      {rows.map(({ name, sign: Sign, fact, ...row }) => {
+      <h2>{title}</h2>
+      {rows.map(({ name, sign: Sign, fact, label, ...row }) => {
         const line = (
           <>
             <Sign size={20} aria-hidden />
@@ -319,7 +320,13 @@ export function AlsoRows({
           </>
         );
         return "go" in row ? (
-          <button key={name} type="button" disabled={busy} onClick={row.go}>
+          <button
+            key={name}
+            type="button"
+            aria-label={label}
+            disabled={busy}
+            onClick={row.go}
+          >
             {line}
             <ChevronRight size={18} aria-hidden />
           </button>
@@ -416,7 +423,13 @@ export function ReviewFrame({
           {drill(focus)}
         </section>
       )}
-      <AlsoRows rows={also} own={head === MINE && !picker} busy={busy} />
+      <AlsoRows
+        rows={also}
+        title={
+          head === MINE && !picker ? "Also from your film" : "Also from film"
+        }
+        busy={busy}
+      />
     </div>
   );
   return (
@@ -475,9 +488,7 @@ export function ReviewFrame({
           {side}
         </Touches>
       ) : (
-        <div className="hone-frame__below" {...paintProps("black")}>
-          {side}
-        </div>
+        <div className="hone-frame__below">{side}</div>
       )}
     </div>
   );
