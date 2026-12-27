@@ -677,6 +677,8 @@
     .grind-bench__passes {
       grid-template-columns: 84px minmax(0, 1fr) 84px;
       block-size: var(--count);
+      /* The frames of its buttons stand 3px outside them. */
+      margin-block-end: 5px;
     }
     .grind-bench__passes button {
       min-block-size: 0;
@@ -1046,7 +1048,7 @@
   @media (max-width: 47.99em) and (max-height: 739px) {
     .grind-bench__stand {
       --slot: 38px;
-      --count: 48px;
+      --count: 44px;
       --big: 56px;
       --tool: 48px;
       gap: 4px;
