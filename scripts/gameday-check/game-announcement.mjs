@@ -40,6 +40,11 @@ export async function run(h, size) {
     for (const client of clients) client.server.revision++;
   };
 
+  const wroteLast = (by) => {
+    game.announcements[0].by = by;
+    changed();
+  };
+
   async function device(by, personId, home) {
     const dismissed = new Map();
     const setup = (s) => {
@@ -152,7 +157,7 @@ export async function run(h, size) {
     );
     return t;
   }
-  const captain = await device("Sam Ortiz", "p1", true);
+  const captain = await device("Sam Ortiz", "p2", true);
   const { page } = captain;
   const notice = gameNotice(page);
   // Home's list is beside the page, or behind Details below the desktop width.
@@ -220,10 +225,11 @@ export async function run(h, size) {
   await add.waitFor({ state: "hidden" });
   await listed(page, first).waitFor();
   await away();
-  await notice.shows(first);
-  assert.equal(await page.getByText(asSaid("Announcement posted.")).count(), 0);
+  // Who wrote it has read it: only a mate's words come as a notice.
+  assert.equal(await notice.region.isVisible(), false);
   await h.shot(captain, "announcement-home");
   // A team switch must hide private text without acknowledging it.
+  wroteLast("Kim Lee");
   await pickTeam(page, /Red Team/, "Blue Team");
   await page.waitForURL(/team=t2/);
   await page.getByText("vs Hawks").first().waitFor();
@@ -245,10 +251,11 @@ export async function run(h, size) {
     },
   ]);
   captain.dismissed.set(original.id, original.version);
+  wroteLast("Sam Ortiz");
   await pane();
   await listed(page, first).waitFor();
   await away();
-  const alternate = await device("Kim Lee", "p2", false);
+  const alternate = await device("Kim Lee", "p1", false);
   const other = alternate.page;
   const account = await openAccount(other);
   await (multipleServers
@@ -293,7 +300,7 @@ export async function run(h, size) {
   await button(mine, "Save").click();
   await mine.waitFor({ state: "hidden" });
   await away();
-  await notice.shows(newer);
+  assert.equal(await notice.region.isVisible(), false);
   await button(old, "Save").click();
   await old.getByText("Sam Ortiz changed this").waitFor();
   await old.getByText(newer, { exact: true }).waitFor();
@@ -308,9 +315,7 @@ export async function run(h, size) {
   await theirPane(other);
   await section.getByText("Kim Lee").waitFor();
   await menu(other, draft).waitFor();
-  await theirAway(other);
-  await otherNotice.shows(draft);
-  await theirPane(other);
+  assert.equal(await otherNotice.region.isVisible(), false);
 
   // Lose the receipt once. The retry must keep the UUID.
   alternate.drop = true;
@@ -332,7 +337,6 @@ export async function run(h, size) {
   );
   await h.shot(alternate, "announcement-details");
   await theirAway(other);
-  await otherNotice.shows(second);
   await page.reload();
   await notice.shows(second);
   await pane();
@@ -352,6 +356,8 @@ export async function run(h, size) {
   await button(remove, "Remove announcement").click();
   await remove.waitFor({ state: "hidden" });
   await theirAway(other);
+  wroteLast("Sam Ortiz");
+  await alternate.advance(11000);
   await otherNotice.shows(draft);
   // The alternate dismissed this version on another device. A same-revision
   // poll must clear the popover while preserving the editable row.
@@ -363,6 +369,7 @@ export async function run(h, size) {
   ]);
   assert.equal((await poll.json()).unchanged, true);
   await otherNotice.region.waitFor({ state: "hidden" });
+  wroteLast("Kim Lee");
   await theirPane(other);
   await menu(other, draft).waitFor();
   await theirAway(other);
@@ -395,7 +402,7 @@ export async function run(h, size) {
   await page
     .getByRole("listitem")
     .filter({ hasText: "Room 5 after all" })
-    .getByText("To send")
+    .getByText("Sending")
     .waitFor();
   await captain.context.setOffline(false);
   await listed(page, "Room 5 after all.").waitFor();
@@ -473,7 +480,8 @@ export async function run(h, size) {
   await button(more, "Announce").click();
   await more.waitFor({ state: "hidden" });
   await theirAway(other);
-  await otherNotice.shows("Use the west stairs.");
+  // Kim's own words are no news to Kim; Sam's change is.
+  await otherNotice.shows("Use the south door.");
   await theirPane(other);
   await button(other, "Announce").click();
   await more.getByRole("textbox").fill("Must be refused");

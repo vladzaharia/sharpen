@@ -305,7 +305,7 @@ export function Composer({
               sign={<TriangleAlert aria-hidden />}
               answers={[{ label: "Try again", onClick: () => void submit() }]}
             >
-              Not saved.
+              {adding ? "Not sent" : "Not saved"}
               <small>{failure.message}</small>
             </Line>
           )

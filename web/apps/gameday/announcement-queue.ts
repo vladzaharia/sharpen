@@ -106,10 +106,10 @@ export function useAnnouncementQueue(session: QueueSession) {
           }
           toast(
             change.action === "announcement-remove"
-              ? "Announcement removed."
+              ? "Announcement removed"
               : change.action === "announcement-edit"
-                ? "Announcement saved."
-                : "Announcement posted.",
+                ? "Announcement saved"
+                : "Sent to the team",
             "success",
             receipt(change),
           );
