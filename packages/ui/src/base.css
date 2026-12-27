@@ -21,7 +21,6 @@
     background: var(--background);
     color: var(--ink);
     font: var(--weight-regular) 100% / var(--leading) var(--body);
-    font-variant-numeric: tabular-nums;
     letter-spacing: var(--body-tracking);
     /* A permanent toast allowance can push the top of a large focused
        control behind a fixed header on short screens. */
@@ -48,6 +47,24 @@
   }
   :where(button, input, select, textarea) {
     letter-spacing: inherit;
+  }
+  /* The font's own digits, so that "Drop-in" keeps its hyphen: the one-width
+     figures widen it too. One width only where digits stand under each other
+     or change in place; a part that needs it says so in its own sheet. */
+  :where(
+    table,
+    time,
+    output,
+    [role="timer"],
+    input:is(
+      [type="number"],
+      [type="time"],
+      [type="date"],
+      [type="datetime-local"],
+      [inputmode="numeric"],
+      [inputmode="decimal"]
+    )
+  ) {
     font-variant-numeric: tabular-nums;
   }
   #root {

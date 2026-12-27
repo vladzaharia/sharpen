@@ -20,7 +20,6 @@
     background: var(--button);
     color: var(--button-ink);
     font: 700 var(--t-body) / var(--control-leading) var(--body);
-    font-variant-numeric: tabular-nums;
     letter-spacing: var(--body-tracking);
     text-align: center;
     text-decoration: none;
