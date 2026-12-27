@@ -62,8 +62,11 @@
   }
   .rally-player-sheet__put[aria-current] {
     --plate: 3.125rem;
-    --plate-face: var(--accent);
-    --plate-ink: var(--on-accent);
+  }
+  /* His own number keeps its color whatever roll call says: the mark sits on it. */
+  .rally-player-sheet__put[aria-current] .ui-plate {
+    --face: var(--accent);
+    --text: var(--on-accent);
   }
   .rally-player-sheet__where > .rally-player-sheet__off {
     grid-column: 1 / -1;

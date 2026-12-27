@@ -93,20 +93,37 @@ function useKeptPlace(open: boolean) {
     const press = (event: PointerEvent) => {
       last = { x: event.clientX, y: event.clientY };
     };
+    const again = (event: MouseEvent) =>
+      Math.hypot(event.clientX - last.x, event.clientY - last.y) <= 32;
     const second = (event: MouseEvent) => {
-      if (Math.hypot(event.clientX - last.x, event.clientY - last.y) > 32)
-        return;
+      if (!again(event)) return;
       event.preventDefault();
       event.stopPropagation();
     };
     addEventListener("pointerdown", press, true);
     return () => {
-      removeEventListener("scroll", back);
       removeEventListener("pointerdown", press, true);
       back();
+      // The focus goes back to its button a moment later, and scrolls once more. Whoever
+      // scrolls or presses elsewhere is let go at once.
+      const free = () => {
+        clearTimeout(start);
+        clearTimeout(end);
+        removeEventListener("scroll", back);
+        removeEventListener("wheel", free);
+        removeEventListener("touchmove", free);
+        removeEventListener("pointerdown", elsewhere, true);
+        removeEventListener("click", second, true);
+      };
+      const elsewhere = (event: PointerEvent) => {
+        if (!again(event)) free();
+      };
+      addEventListener("wheel", free, { passive: true });
+      addEventListener("touchmove", free, { passive: true });
+      addEventListener("pointerdown", elsewhere, true);
       // The press that closed it is still on its way.
-      setTimeout(() => addEventListener("click", second, true));
-      setTimeout(() => removeEventListener("click", second, true), 350);
+      const start = setTimeout(() => addEventListener("click", second, true));
+      const end = setTimeout(free, 350);
     };
   }, [open]);
 }

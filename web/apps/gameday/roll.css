@@ -287,16 +287,12 @@
   /* Upright and with room, the numbers grow with the window, to be read from the bench. */
   @media (min-width: 37.5em) and (min-height: 45em) {
     .rally-roll__board .ui-board[data-size="big"] {
-      --plate: clamp(4.25rem, min(14cqi, 7.6svh), 8rem);
+      --plate: clamp(4.25rem, min(17cqi, 8svh), 8rem);
       --tick: calc(var(--plate) * 0.34);
       gap: 14px 8px;
     }
     .rally-roll__board .ui-board[data-size="big"] .ui-board__slot {
-      font-size: clamp(
-        var(--t-small, 0.875rem),
-        2.4cqi,
-        var(--t-lead, 1.125rem)
-      );
+      font-size: clamp(var(--t-body, 1rem), 2.4cqi, var(--t-lead, 1.125rem));
     }
   }
   @keyframes rally-roll-up {
