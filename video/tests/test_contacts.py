@@ -122,8 +122,8 @@ class ContactsTests(unittest.TestCase):
         self.assertEqual(
             self.detector.find(native, 0.125),
             [
-                ((300, 330, 60, 120), 0.5, "person", False),
-                ((100, 330, 60, 120), 0.25, "person", False),
+                ((300, 330, 60, 120), 0.5, "person", False, ()),
+                ((100, 330, 60, 120), 0.25, "person", False, ()),
             ],
         )
         self.assertEqual([one.score for one in self.detector.find(native, 0.375)], [0.5])

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import fixed, garment, joins, numbers, panorama, roles, sweater
+from . import fixed, garment, hidden, joins, numbers, panorama, roles, sweater
 from .contacts import Contact
 from .crossings import link
 from .detection import Box, Player
@@ -376,6 +376,7 @@ class Segment:
         by_tick = _screen_paths(rows)
         found = joins.extend(by_tick, rows, self.size[0])
         joined = {j.after.point for j in found if j.outcome == "sure"}
+        hidden.fill(by_tick, _LIMIT)
         for frame in self.frames[self.first : stop]:
             row = []
             proof: dict[int, int] = {}
@@ -587,6 +588,9 @@ class ReplayTracker:
                 immediate[c.box] = evidence
             point = ContactPoint(self.tick, c.box, c.score, c.ice, shirt, gear, evidence)
             point.hint = hints[i]
+            point.behind = tuple(
+                ContactPoint(self.tick, box, 0.0, False, (), ()) for box in c.behind
+            )
             points.append(point)
         if self.numbers:
             clear = {

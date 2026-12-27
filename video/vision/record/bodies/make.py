@@ -19,6 +19,7 @@ import numpy as np
 from processor.weights import Model
 
 from vision.media import VisionError
+from vision.record.bodies import own
 from vision.record.bodies.cut import cuts
 from vision.record.bodies.fill import fill
 from vision.record.bodies.join import KEPT, join, kept
@@ -43,7 +44,7 @@ from vision.rinkmap import Camera, Rink, read
 from vision.rinks import MAPS
 
 _MOST = 24 * 1024 * 1024  # Bytes, packed: all files of a game.
-_FILL = ("chances.json", "fill.py", "join.py", "space.py", "write.py")
+_FILL = ("chances.json", "fill.py", "join.py", "own.py", "space.py", "write.py")
 # Each path is worked out by one thread, so that it is the same however many there are.
 _ONE_THREAD = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
 
@@ -174,6 +175,7 @@ class Bodies:
                 minutes[one["id"]].append(minute)
         rink = self.head["rink"]
         middle = (rink["length"] / 2, rink["width"] / 2)
+        found = {}
         for ident in sorted(self.looks):
             if ident not in rows:
                 continue
@@ -182,6 +184,11 @@ class Bodies:
                 continue
             looks = np.array(self.looks[ident]).reshape(-1, KEPT)
             looks = looks[np.argsort(looks[:, 0], kind="stable")]
+            found[ident] = first, spots, there, looks
+        # Everybody is needed at once here: a look may show whoever stood in front.
+        seen = [own.Path(first, spots, looks) for first, spots, _, looks in found.values()]
+        theirs = own.own(seen, self.camera, self.use.seen)
+        for (ident, (first, spots, there, _)), looks in zip(found.items(), theirs, strict=True):
             kind = "skater" if self.kinds[ident] == "unknown" else self.kinds[ident]
             yield _Path(ident, kind, first, spots, there, looks, self.camera, middle, self.use.seen)
 
