@@ -1,12 +1,7 @@
-import { Link } from "@tanstack/react-router";
-import { CalendarDays } from "lucide-react";
 import type { ReactNode } from "react";
 import { Foot, Poster } from "../../../packages/ui/src";
-import { buttonClass } from "../../../packages/ui/src/buttons";
 import type { KitKind } from "../../../src/core/kit-tags";
-import { playerPaths } from "../../routes";
-import { useWorkspace } from "../../workspace";
-import { clubSearch } from "../player/shared";
+import { CalendarWay } from "./trip-alone";
 
 /** No game to pack for: the bag lies shut, or the door to the ice stands open. */
 export function BagNight({
@@ -16,11 +11,10 @@ export function BagNight({
   cap,
 }: {
   kind: KitKind;
-  lede: string;
+  lede?: string;
   lines: [string, ...string[]];
   cap: number;
 }) {
-  const { guild } = useWorkspace();
   return (
     <>
       <div className="device-night">
@@ -30,18 +24,7 @@ export function BagNight({
         </div>
       </div>
       <Foot>
-        <Link
-          className={buttonClass({
-            variant: "primary",
-            size: "big",
-            wide: true,
-          })}
-          to={playerPaths.schedule}
-          search={clubSearch(guild)}
-        >
-          <CalendarDays aria-hidden />
-          Calendar
-        </Link>
+        <CalendarWay />
       </Foot>
     </>
   );

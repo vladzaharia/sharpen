@@ -16,9 +16,12 @@ import {
   clock,
   dateShort,
   dayKey,
+  dayNumber,
+  monthName,
   opponentTeam,
   plural,
   useWrite,
+  weekday,
 } from "./shared";
 import styles from "./skip-games.css?url";
 
@@ -85,7 +88,7 @@ export function SkipGames({
       setFailed(outcome.message);
     }
     if (outcome.ok) {
-      outcome.notify(`Skipped ${plural(outcome.data.skipped, "game")}.`);
+      outcome.notify(`Skipped ${plural(outcome.data.skipped, "game")}`);
       onClose();
     } else if (outcome.kind === "changed" || outcome.kind === "confirm") {
       setAsking(null);
@@ -94,7 +97,7 @@ export function SkipGames({
     }
   };
   const when = (game: SkipGame) =>
-    `${dateShort(game.startsAt, game.timeZone)} · ${clock(game.startsAt, game.timeZone)}`;
+    `${dateShort(game.startsAt, game.timeZone)}, ${clock(game.startsAt, game.timeZone)}`;
   if (asking) {
     const published = asking.filter((game) => game.published);
     return (
@@ -112,7 +115,7 @@ export function SkipGames({
       >
         {published.map((game) => (
           <p key={game.id}>
-            {matchupName(game.teamName, game)} · {when(game)}
+            {matchupName(game.teamName, game)}, {when(game)}
           </p>
         ))}
       </ConfirmDialog>
@@ -180,6 +183,13 @@ export function SkipGames({
               const club = teams.find(({ id }) => id === game.teamId);
               return (
                 <label key={game.id} data-away={game.away || undefined}>
+                  <time dateTime={dayKey(game.startsAt, game.timeZone)}>
+                    {dayNumber(game.startsAt, game.timeZone)}
+                    <small>
+                      {weekday(game.startsAt, game.timeZone)}{" "}
+                      {monthName(game.startsAt, game.timeZone)}
+                    </small>
+                  </time>
                   <Crest
                     team={
                       practice
@@ -188,7 +198,7 @@ export function SkipGames({
                           ? opponentTeam(row)
                           : { name: opponent }
                     }
-                    size={28}
+                    size={32}
                     decorative
                   />
                   <span>
@@ -196,12 +206,12 @@ export function SkipGames({
                       {practice ? matchupName(game.teamName, game) : opponent}
                     </b>
                     <small>
-                      {several && !practice ? `${game.teamName} · ` : ""}
-                      {when(game)}
+                      {clock(game.startsAt, game.timeZone)}
+                      {several && !practice ? `, ${game.teamName}` : ""}
                       {game.away
-                        ? " · Already skipped"
+                        ? ", already skipped"
                         : game.published
-                          ? " · In the lineup"
+                          ? ", in the lineup"
                           : ""}
                     </small>
                   </span>

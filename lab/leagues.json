@@ -204,10 +204,274 @@
       "surface": 893
     },
     {
+      "id": 9,
+      "name": "Everett main arena",
+      "venue": 1033,
+      "surface": 1686
+    },
+    {
       "id": 10,
       "name": "Everett Community Ice Rink",
       "venue": 1033,
       "surface": 1687
+    }
+  ],
+  "sessions": [
+    {
+      "id": 3082,
+      "season": 771,
+      "name": "Adult Learn to Play (Fall 26)",
+      "bornBy": "2008-09-27",
+      "teams": [13310, 13311]
+    },
+    {
+      "id": 3294,
+      "season": 819,
+      "name": "Adult Learn to Play (Winter 27)",
+      "bornBy": "2009-01-10",
+      "teams": [14300, 14301]
+    }
+  ],
+  "scouting": [
+    {
+      "game": 399135,
+      "type": "g",
+      "sheet": 6,
+      "start": "2026-11-29T15:45:00",
+      "end": "2026-11-29T17:00:00",
+      "home": { "id": 13628, "name": "Banana Blades", "division": 3238 },
+      "away": { "id": 13594, "name": "Beer Dragons", "division": 3238 }
+    },
+    {
+      "game": 375395,
+      "type": "c",
+      "sheet": 3,
+      "start": "2026-11-29T16:20:00",
+      "end": "2026-11-29T17:32:00",
+      "listed": {
+        "start": "2026-11-29T16:20:00",
+        "end": "2026-11-29T17:20:00"
+      },
+      "home": { "id": 13310, "name": "Blue", "division": 3082 },
+      "away": { "id": 13310, "name": "Purple", "division": 3082 }
+    },
+    {
+      "game": 398907,
+      "type": "g",
+      "sheet": 9,
+      "start": "2026-11-29T17:20:00",
+      "end": "2026-11-29T18:35:00",
+      "home": { "id": 13578, "name": "Maelstrom", "division": 3239 },
+      "away": { "id": 13546, "name": "Puckleberries HC", "division": 3239 }
+    },
+    {
+      "game": 375419,
+      "type": "c",
+      "sheet": 3,
+      "start": "2026-11-29T17:32:00",
+      "end": "2026-11-29T18:38:00",
+      "listed": {
+        "start": "2026-11-29T17:30:00",
+        "end": "2026-11-29T18:30:00"
+      },
+      "home": { "id": 13311, "name": "White", "division": 3082 },
+      "away": { "id": 13311, "name": "Red", "division": 3082 }
+    },
+    {
+      "game": 398906,
+      "type": "g",
+      "sheet": 9,
+      "start": "2026-11-29T21:35:00",
+      "end": "2026-11-29T22:50:00",
+      "home": { "id": 13409, "name": "Galactic Penguins", "division": 3239 },
+      "away": { "id": 13914, "name": "Sound Check", "division": 3239 }
+    },
+    {
+      "game": 398908,
+      "type": "g",
+      "sheet": 1,
+      "start": "2026-11-29T21:45:00",
+      "end": "2026-11-29T23:00:00",
+      "home": { "id": 13895, "name": "Mad Hat Tricks", "division": 3239 },
+      "away": { "id": 13654, "name": "Redrum", "division": 3239 }
+    },
+    {
+      "game": 375397,
+      "type": "c",
+      "sheet": 3,
+      "start": "2026-12-06T16:20:00",
+      "end": "2026-12-06T17:32:00",
+      "listed": {
+        "start": "2026-12-06T16:20:00",
+        "end": "2026-12-06T17:20:00"
+      },
+      "home": { "id": 13310, "name": "Blue", "division": 3082 },
+      "away": { "id": 13310, "name": "Purple", "division": 3082 }
+    },
+    {
+      "game": 375421,
+      "type": "c",
+      "sheet": 3,
+      "start": "2026-12-06T17:32:00",
+      "end": "2026-12-06T18:38:00",
+      "listed": {
+        "start": "2026-12-06T17:30:00",
+        "end": "2026-12-06T18:30:00"
+      },
+      "home": { "id": 13311, "name": "White", "division": 3082 },
+      "away": { "id": 13311, "name": "Red", "division": 3082 }
+    },
+    {
+      "game": 398912,
+      "type": "g",
+      "sheet": 2,
+      "start": "2026-12-06T18:15:00",
+      "end": "2026-12-06T19:30:00",
+      "home": { "id": 13914, "name": "Sound Check", "division": 3239 },
+      "away": { "id": 13654, "name": "Redrum", "division": 3239 }
+    },
+    {
+      "game": 398910,
+      "type": "g",
+      "sheet": 6,
+      "start": "2026-12-06T18:35:00",
+      "end": "2026-12-06T19:50:00",
+      "home": { "id": 13895, "name": "Mad Hat Tricks", "division": 3239 },
+      "away": { "id": 13578, "name": "Maelstrom", "division": 3239 }
+    },
+    {
+      "game": 398909,
+      "type": "g",
+      "sheet": 2,
+      "start": "2026-12-06T19:40:00",
+      "end": "2026-12-06T20:55:00",
+      "home": { "id": 13409, "name": "Galactic Penguins", "division": 3239 },
+      "away": { "id": 13913, "name": "Salish Stellers", "division": 3239 }
+    },
+    {
+      "game": 398911,
+      "type": "g",
+      "sheet": 2,
+      "start": "2026-12-06T21:05:00",
+      "end": "2026-12-06T22:20:00",
+      "home": { "id": 13595, "name": "Ice Breakers", "division": 3239 },
+      "away": { "id": 13546, "name": "Puckleberries HC", "division": 3239 }
+    },
+    {
+      "game": 399137,
+      "type": "g",
+      "sheet": 6,
+      "start": "2026-12-06T22:50:00",
+      "end": "2026-12-07T00:05:00",
+      "home": { "id": 13594, "name": "Beer Dragons", "division": 3238 },
+      "away": { "id": 13540, "name": "The Axolotls", "division": 3238 }
+    },
+    {
+      "game": 375399,
+      "type": "c",
+      "sheet": 3,
+      "start": "2026-12-13T16:20:00",
+      "end": "2026-12-13T17:32:00",
+      "listed": {
+        "start": "2026-12-13T16:20:00",
+        "end": "2026-12-13T17:20:00"
+      },
+      "home": { "id": 13310, "name": "Blue", "division": 3082 },
+      "away": { "id": 13310, "name": "Purple", "division": 3082 }
+    },
+    {
+      "game": 398916,
+      "type": "g",
+      "sheet": 1,
+      "start": "2026-12-13T17:20:00",
+      "end": "2026-12-13T18:35:00",
+      "home": { "id": 13595, "name": "Ice Breakers", "division": 3239 },
+      "away": { "id": 13895, "name": "Mad Hat Tricks", "division": 3239 }
+    },
+    {
+      "game": 375423,
+      "type": "c",
+      "sheet": 3,
+      "start": "2026-12-13T17:32:00",
+      "end": "2026-12-13T18:38:00",
+      "listed": {
+        "start": "2026-12-13T17:30:00",
+        "end": "2026-12-13T18:30:00"
+      },
+      "home": { "id": 13311, "name": "White", "division": 3082 },
+      "away": { "id": 13311, "name": "Red", "division": 3082 }
+    },
+    {
+      "game": 398915,
+      "type": "g",
+      "sheet": 2,
+      "start": "2026-12-13T18:15:00",
+      "end": "2026-12-13T19:30:00",
+      "home": { "id": 13914, "name": "Sound Check", "division": 3239 },
+      "away": { "id": 13578, "name": "Maelstrom", "division": 3239 }
+    },
+    {
+      "game": 398914,
+      "type": "g",
+      "sheet": 6,
+      "start": "2026-12-13T18:35:00",
+      "end": "2026-12-13T19:50:00",
+      "home": { "id": 13654, "name": "Redrum", "division": 3239 },
+      "away": { "id": 13409, "name": "Galactic Penguins", "division": 3239 }
+    },
+    {
+      "game": 398913,
+      "type": "g",
+      "sheet": 1,
+      "start": "2026-12-13T18:45:00",
+      "end": "2026-12-13T20:00:00",
+      "home": { "id": 13913, "name": "Salish Stellers", "division": 3239 },
+      "away": { "id": 13546, "name": "Puckleberries HC", "division": 3239 }
+    },
+    {
+      "game": 399142,
+      "type": "g",
+      "sheet": 1,
+      "start": "2026-12-13T20:10:00",
+      "end": "2026-12-13T21:25:00",
+      "home": { "id": 13594, "name": "Beer Dragons", "division": 3238 },
+      "away": { "id": 13417, "name": "Purple Puck Eaters", "division": 3238 }
+    },
+    {
+      "game": 398917,
+      "type": "g",
+      "sheet": 3,
+      "start": "2026-12-19T22:10:00",
+      "end": "2026-12-19T23:25:00",
+      "home": { "id": 13654, "name": "Redrum", "division": 3239 },
+      "away": { "id": 13578, "name": "Maelstrom", "division": 3239 }
+    },
+    {
+      "game": 398918,
+      "type": "g",
+      "sheet": 7,
+      "start": "2026-12-19T22:45:00",
+      "end": "2026-12-20T00:00:00",
+      "home": { "id": 13913, "name": "Salish Stellers", "division": 3239 },
+      "away": { "id": 13895, "name": "Mad Hat Tricks", "division": 3239 }
+    },
+    {
+      "game": 399145,
+      "type": "g",
+      "sheet": 7,
+      "start": "2026-12-20T17:00:00",
+      "end": "2026-12-20T18:15:00",
+      "home": { "id": 13555, "name": "Thursday Cryptids", "division": 3238 },
+      "away": { "id": 13594, "name": "Beer Dragons", "division": 3238 }
+    },
+    {
+      "game": 398919,
+      "type": "g",
+      "sheet": 7,
+      "start": "2026-12-20T23:00:00",
+      "end": "2026-12-21T00:15:00",
+      "home": { "id": 13546, "name": "Puckleberries HC", "division": 3239 },
+      "away": { "id": 13409, "name": "Galactic Penguins", "division": 3239 }
     }
   ]
 }

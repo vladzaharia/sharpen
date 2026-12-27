@@ -1,9 +1,12 @@
+import multiprocessing
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from multiprocessing import resource_tracker
 from pathlib import Path
 from unittest.mock import patch
 
@@ -53,6 +56,34 @@ class ConfinedToolTests(unittest.TestCase):
         if os.getuid() == 0:
             self.skipTest("root reads any process")
         subprocess.run([sys.executable, "-c", code], cwd=VIDEO, check=True, timeout=30)
+
+    @unittest.skipUnless(os.environ.get("HONE_BROWSER_PATH"), "The image closes its Python")
+    def test_helpers_are_closed_from_their_first_moment(self) -> None:
+        def environment(pid: int) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                ["cat", f"/proc/{pid}/environ"],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+
+        # Any other program of this user is open, so a refusal below is not the machine's own.
+        with subprocess.Popen(["sleep", "30"]) as other:
+            self.addCleanup(other.kill)
+            self.assertEqual(environment(other.pid).returncode, 0)
+            other.kill()
+        helper = multiprocessing.get_context("spawn").Process(target=time.sleep, args=(30,))
+        helper.start()
+        self.addCleanup(helper.join)
+        self.addCleanup(helper.kill)
+        tracker = resource_tracker._resource_tracker._pid  # type: ignore[attr-defined]
+        for name, pid in {"helper": helper.pid, "tracker": tracker}.items():
+            with self.subTest(name):
+                assert pid is not None
+                read = environment(pid)
+                self.assertEqual(read.stdout, "")
+                self.assertIn("Permission denied", read.stderr)
 
 
 class CodecTests(unittest.TestCase):

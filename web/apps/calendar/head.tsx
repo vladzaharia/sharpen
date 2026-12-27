@@ -8,11 +8,11 @@ import {
   LocateFixed,
   SlidersHorizontal,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
-import { Button, Field, Form, IconButton } from "../../../packages/ui/src";
+import { type ReactNode, useState } from "react";
+import { Button, IconButton } from "../../../packages/ui/src";
 import { Task } from "../../shell/side";
-import type { CalendarRange, CalendarView } from "./model";
-import { calendarDate } from "./search";
+import type { CalendarItem, CalendarRange, CalendarView } from "./model";
+import { MonthPicker } from "./month";
 import { rangeWords } from "./words";
 
 /** The name of the days, the way to other days, and the ways to look at them. */
@@ -27,8 +27,16 @@ export function CalendarHead({
   slab,
   action,
   hours,
+  byDay,
+  every,
+  beside,
 }: {
   range: CalendarRange;
+  /** What the days of the month hold, for the month that the name opens. */
+  byDay: Map<string, CalendarItem[]>;
+  every?: boolean;
+  /** The month stands beside the days, so the name leads to no other. */
+  beside: boolean;
   choose(day: string): void;
   show(view: CalendarView): void;
   /** How many filters are set. */
@@ -53,7 +61,7 @@ export function CalendarHead({
     choose(
       at.add(view === "month" ? { months: way } : { days: way * 7 }).toString(),
     );
-  const words = rangeWords(range);
+  const words = rangeWords(range, beside);
   const tools = (
     <>
       {hours && (
@@ -85,18 +93,20 @@ export function CalendarHead({
   return (
     <div className="calendar-schedule__head">
       <div className="calendar-schedule__head-days">
-        <button
-          type="button"
-          className="calendar-schedule__head-name"
-          data-long={/\d/.test(words) || undefined}
-          aria-haspopup="dialog"
-          aria-label={`${words}, go to date`}
-          onClick={() => setJumping(true)}
-        >
-          {/* A day stays with its month where the name takes two lines. */}
-          {words.replace(/([a-z]{3}) (?=\d)/g, "$1\u00a0")}
-          <ChevronDown size={18} aria-hidden />
-        </button>
+        {beside || view === "month" ? (
+          <h2 className="calendar-schedule__head-name">{words}</h2>
+        ) : (
+          <button
+            type="button"
+            className="calendar-schedule__head-name"
+            aria-haspopup="dialog"
+            aria-label={`${words}, go to date`}
+            onClick={() => setJumping(true)}
+          >
+            {words}
+            <ChevronDown size={18} aria-hidden />
+          </button>
+        )}
         {day !== today && (
           <Button
             variant="quiet"
@@ -139,54 +149,23 @@ export function CalendarHead({
         </div>
       )}
       {jumping && (
-        <JumpToDate day={day} choose={choose} close={() => setJumping(false)} />
+        <Task
+          title="Go to date"
+          paint="black"
+          onClose={() => setJumping(false)}
+        >
+          <MonthPicker
+            range={range}
+            byDay={byDay}
+            every={every}
+            choose={choose}
+            go={(next) => {
+              setJumping(false);
+              choose(next);
+            }}
+          />
+        </Task>
       )}
     </div>
-  );
-}
-
-export function JumpToDate({
-  day,
-  choose,
-  close,
-}: {
-  day: string;
-  choose(day: string): void;
-  close(): void;
-}) {
-  const id = useId();
-  const [value, setValue] = useState(day);
-  return (
-    <Task
-      title="Go to date"
-      paint="snow"
-      onClose={close}
-      footer={
-        <Button type="submit" variant="primary" form={id}>
-          Go to date
-        </Button>
-      }
-    >
-      <Form
-        id={id}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!calendarDate(value)) return;
-          close();
-          choose(value);
-        }}
-      >
-        <Field label="Date">
-          <input
-            type="date"
-            required
-            min="0001-01-01"
-            max="9999-12-31"
-            value={value}
-            onChange={(event) => setValue(event.currentTarget.value)}
-          />
-        </Field>
-      </Form>
-    </Task>
   );
 }

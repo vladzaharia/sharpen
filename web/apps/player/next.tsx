@@ -153,10 +153,12 @@ function Loaded({
     !stream.length &&
     !Object.keys(kept).length &&
     (me ? !me.registered || !me.teams.length : !data.teams.length);
+  // Registering ends with the sweater: the page under it goes on once that is closed.
+  const [registering, setRegistering] = useState(false);
   const person = !!me || !isLoading;
   const made = useOpening({
     person,
-    join,
+    join: join || registering,
     busy,
     training: !on || (person && !me) ? null : trainingOf(film, drill),
   });
@@ -168,8 +170,12 @@ function Loaded({
           <Failure error={failed} retry={retry} />
         </div>
       )}
-      {made.person && join ? (
-        <Join teams={data.teams} />
+      {made.person && (join || registering) ? (
+        <Join
+          teams={data.teams}
+          registering={registering}
+          register={setRegistering}
+        />
       ) : (
         <>
           <StrideNext

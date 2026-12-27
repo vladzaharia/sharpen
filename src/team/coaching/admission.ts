@@ -369,8 +369,6 @@ type Decision = {
   charge?: CreditCharge;
   dispatch?: VideoDispatch;
   game?: Fixture;
-  /** The film may not finish. */
-  tight?: boolean;
 };
 /** The caller pairs admission and the hold in a single transaction. */
 export function admit(
@@ -878,8 +876,7 @@ function consider(
     recording ? seconds : 0,
   );
   const likely = likelyRinkFilmMinutes * 60;
-  const tight = rinkFilm > likely;
-  const long = rinkFilm > rinkFilmMinutes * 60 || (auto && tight);
+  const long = rinkFilm > rinkFilmMinutes * 60;
   // Here film from every camera counts, and a rink upload need not be marked:
   // it may be the whole rink.
   const limited = duration > likely && filmLimited(sql, a);
@@ -899,7 +896,7 @@ function consider(
     sessionKind: ice?.kind,
     payer,
   });
-  if (!commit) return { quote, game, charge, tight };
+  if (!commit) return { quote, game, charge };
   expectVideo(quote.state === "held");
   expectVideo(
     camera ||

@@ -190,11 +190,13 @@ export async function run(h, size) {
     );
     await page.goto(`${url("/team/games")}&team=t1`);
     const failurePanel = page.locator(".failure");
-    await failurePanel.getByText("Couldn’t load games").waitFor();
+    // Without games there is no calendar: the page is what failed.
+    const lost = page.getByRole("heading", { name: "Couldn’t load games" });
+    await lost.waitFor();
     await noOverflow(t, "games unavailable");
     await shot(t, "scope-games-unavailable");
     failure = "";
-    await failurePanel.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
     await days(page)
       .getByRole("heading", { level: 2, name: /Wolves/ })
       .waitFor();

@@ -410,7 +410,13 @@ describe("What each viewer gets of a record", () => {
       const shift = all.find((s) => s.id === id) as Shift;
       const [on, off] = [parts[0]?.[1] ?? 0, parts.at(-1)?.[2] ?? 0];
       const sure: Shift["sure"] = [[90, off - on + 1]];
-      return { ...shift, on, off, parts, sure, fill: [] };
+      // A shift has a way over every moment between its paths.
+      const fill = parts.slice(1).map(([, first], i) => {
+        const from = (parts[i]?.[2] ?? 0) + 1;
+        const still = Array(first - from - 1).fill(0);
+        return { from, x: [500, ...still], y: [300, ...still] };
+      });
+      return { ...shift, on, off, parts, sure, fill };
     };
     // Path 2 of ours and path 3 of theirs pass to a second shift; the end of
     // path 9 of ours is nobody's before the 300th moment.

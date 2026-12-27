@@ -28,10 +28,11 @@ from .contract import JobError, require
 
 CLIP_BYTES = 64 * 1024**2
 # Seconds of the job's window for each second of film that must be shrunk. An estimate for
-# the slowest machine seen, on four processors: 2.4 to encode it and 3.4 to search it at the
-# slower pace beside the recording. 60 minutes, the longest that may be ordered, then fit
-# six hours, or the search ends a few minutes before the film does. Longer film is refused.
-_SHRINK_SECONDS = 5.8
+# the slowest chip seen, on eight processors: 2.4 to encode it and 2.3 to search it at the
+# slower pace beside the recording, which was 3.4 on four. 75 minutes, the longest that may
+# be ordered, then fit six hours, or the search ends a few minutes before the film does.
+# Longer film is refused.
+_SHRINK_SECONDS = 4.7
 # A head encoded anew carries its parameter sets under this id, apart from a camera's.
 _HEAD_SETS = 7
 # The profiles of a film a newly encoded head can be written in.

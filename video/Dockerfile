@@ -29,6 +29,9 @@ COPY video/processor processor
 # The kept log holds fixed words and numbers only: no warning or OpenCV text. After the build steps.
 ENV OPENCV_LOG_LEVEL=SILENT PYTHONWARNINGS=ignore
 RUN useradd --system --create-home hone
+# A program its own user cannot read is closed from its first moment: no other process of that user reads
+# its environment or memory. `private` closes this one too late for the helpers, and Python's own never call it.
+RUN chmod 0711 "$(readlink -f /usr/local/bin/python3)"
 USER hone
 EXPOSE 8080
 CMD ["python3", "-m", "processor"]

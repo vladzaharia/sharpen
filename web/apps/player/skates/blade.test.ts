@@ -41,7 +41,7 @@ describe("the hollow on the blade", () => {
     expect(sense('5/8"', '5/8"')).toBe("Same as now");
     expect(sense('5/8"', '1/2"')).toBe("Deeper");
     expect(sense('1/2"', '5/8"')).toBe("Shallower");
-    expect(sense('1/2"', '1/2" FIRE')).toBe("Flat in the middle");
+    expect(sense('1/2"', '1/2" FIRE')).toBe("Flat middle");
     expect(sense('1/2" FIRE', '1/2"')).toBe("Round again");
   });
 

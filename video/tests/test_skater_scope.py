@@ -162,7 +162,7 @@ class SkaterScopeTests(unittest.TestCase):
             observe = Mock()
             tracker = replay.return_value
             # Deliberately collide with the primary review track ID.
-            tracker.add.side_effect = lambda _im, _gray, _c, _p, at, cut: observe(
+            tracker.add.side_effect = lambda _im, _gray, _c, _p, at, cut, _told: observe(
                 src.index, at, [[1, 480, 384, 240, 672, 1, 1, 37, 2]], cut
             )
             actual = list(scan(src, detector, None, observe))
@@ -178,7 +178,7 @@ class SkaterScopeTests(unittest.TestCase):
                 self.assertIs(call.args[0], frames[i][1])
                 self.assertEqual(call.args[1].shape, (80, 160))
                 self.assertEqual(
-                    call.args[2:], ([extra], [p], src.observed_at(i * 200), i == 12)
+                    call.args[2:], ([extra], [p], src.observed_at(i * 200), i == 12, None)
                 )
                 self.assertEqual(masks.call_args_list[i].args[1], [post.box, p.box])
 

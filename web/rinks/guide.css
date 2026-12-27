@@ -402,7 +402,7 @@
   }
   .rinks-guide--side > .rinks-guide__plan {
     flex: none;
-    block-size: calc(360px + var(--rise));
+    block-size: calc(344px + var(--rise));
     /* Clear of the head, which cuts into it. */
     padding-block-start: calc(var(--rise) + 8px);
   }
@@ -416,6 +416,30 @@
       grid-auto-flow: row;
       transform-origin: 100% 100%;
     }
+  }
+  /* Beneath a map that lies down is room for its buttons, so no street runs
+     under them. */
+  @media (max-width: 68.74em) {
+    .rinks-guide--side .rinks-plan:has([data-kind]):not(:has([data-portrait])) {
+      margin-block-end: 40px;
+    }
+    .rinks-guide--side
+      .rinks-plan:has([data-kind]):not(:has([data-portrait]))
+      .rinks-plan__zoom {
+      inset-block-end: calc(100cqi * var(--tan) - 40px);
+    }
+  }
+  /* The guide runs to the edge of the glass, with the room at its own end. */
+  .rinks-guide__pane {
+    padding-block-end: 0;
+  }
+  .rinks-guide__pane .layer-body {
+    padding-block-end: 0;
+  }
+  .rinks-guide--side::after {
+    flex: none;
+    block-size: calc(20px + env(safe-area-inset-bottom, 0px));
+    content: "";
   }
   .rinks-guide__about {
     display: grid;
