@@ -19,6 +19,7 @@ SHARED=/Users/Shared/hone-courier
 LIVE=/opt/hone/live
 SAID=$TMP/said
 NOTE=
+READING=
 STEP=start
 UIDS=
 
@@ -49,9 +50,18 @@ step() { # name, function
 }
 
 # Runs the set-up as a person does, with sudo from the everyday account. All it says is shown.
+# A courier that just started holds the game lock while it cleans up, and the set-up then says a
+# game is being read. It is asked again, as it says to, except where a game is what is rehearsed.
 setup() {
-    local status=0
-    (cd / && sudo sh "$TMP/setup.sh" "$@") </dev/null >"$SAID" 2>&1 || status=$?
+    local status left=30
+    while :; do
+        status=0
+        (cd / && sudo sh "$TMP/setup.sh" "$@") </dev/null >"$SAID" 2>&1 || status=$?
+        [ -z "$READING" ] && [ "$left" -gt 0 ] && said "A game is being read" || break
+        echo "setup.sh $*: the courier holds the game lock, asked again"
+        sleep 2
+        left=$((left - 1))
+    done
     echo "::group::setup.sh $*"
     cat "$SAID"
     echo "::endgroup::"
@@ -368,7 +378,9 @@ game_being_read() {
     (cd / && exec sudo -n -u hone-courier lockf -k "$SHARED/locks/game" sleep 45) &
     reader=$!
     sleep 3
+    READING=1
     refuses "A game is being read" update "$TWO"
+    READING=
     [ "$(installed)" = "$TWO" ]
     wait "$reader"
     as_courier rmdir "$SHARED/jobs/one"
