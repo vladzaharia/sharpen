@@ -389,10 +389,13 @@
       background: var(--over);
     }
   }
-  @media (min-width: 48em) {
+  /* One line only where the film itself has the room: the menu and the list take theirs. */
+  @container (min-width: 660px) {
     .hone-keys__console:has(.hone-ice-row) {
       --rows: 56px;
     }
+  }
+  @media (min-width: 48em) {
     .hone-keys__tape {
       --k-play-strip: 56px;
     }
@@ -571,7 +574,7 @@
   /* Beside the pane at its narrowest, every key gives a little, so that the last
    * one keeps its distance from the slant. */
   @media (min-width: 68.75em) {
-    @container (max-width: 22em) {
+    @container (max-width: 27em) {
       .hone-keys button:is(.hone-keys *) {
         min-width: 38px;
       }
@@ -581,6 +584,16 @@
       .hone-keys__clock:is(.hone-keys *) {
         margin-left: 4px;
         font-size: 1.125rem;
+      }
+      .hone-keys__again:is(.hone-keys *) {
+        padding: 0 4px;
+        margin-right: 0;
+      }
+      .hone-keys__trails:is(.hone-keys *):is(button) {
+        padding-inline: 0;
+      }
+      .hone-keys__trails span:is(.hone-keys *) {
+        display: none;
       }
     }
   }
@@ -607,6 +620,14 @@
   @media (max-width: 379px) {
     .hone-keys__clock {
       font-size: min(1.125rem, 18px);
+    }
+    .hone-keys .hone-keys__again {
+      padding: 0 4px;
+    }
+  }
+  @media (max-width: 349px) {
+    .hone-keys__clock {
+      display: none;
     }
   }
   @media (min-width: 48em) {
