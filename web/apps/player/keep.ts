@@ -208,6 +208,7 @@ const ice = (value: IceSession): IceSession => ({
     "as",
     "state",
     "canGo",
+    "wentUntil",
     "goingAs",
     "defaultAs",
   ]),

@@ -59,7 +59,7 @@ const ASK = [
   ...under("game", ROW),
 ];
 const ICE = [
-  ..."key kind kindName title rinkId rinkName monday startsAt endsAt surface lockerRooms gear name group spots goingCount goingSkaters goingGoalies mine as state canGo goingAs defaultAs source.url source.areaName source.timeZone".split(
+  ..."key kind kindName title rinkId rinkName monday startsAt endsAt surface lockerRooms gear name group spots goingCount goingSkaters goingGoalies mine as state canGo wentUntil goingAs defaultAs source.url source.areaName source.timeZone".split(
     " ",
   ),
 ];
@@ -512,6 +512,7 @@ const session = {
   as: "skater",
   state: "open",
   canGo: true,
+  wentUntil: now,
   goingAs: ["skater"],
   defaultAs: "skater",
   source: { url: "https://x.example", areaName: "Seattle", timeZone: "UTC" },

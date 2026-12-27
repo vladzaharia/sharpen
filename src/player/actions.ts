@@ -177,6 +177,8 @@ export type PlayerAction =
       key: string;
       going: boolean;
       as?: "skater" | "goalie";
+      /** "I went", said of a time that has begun. */
+      went?: boolean;
     }
   | { action: "cancel-reservation"; sessionId: string; slot?: number }
   | { action: "request-hollow"; hollow: string; note: string }
@@ -529,6 +531,8 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         throw new InputError(REQUEST_OUT_OF_DATE, "going");
       if (body.as !== undefined && body.as !== "skater" && body.as !== "goalie")
         throw new InputError(REQUEST_OUT_OF_DATE, "as");
+      if (body.went !== undefined && typeof body.went !== "boolean")
+        throw new InputError(REQUEST_OUT_OF_DATE, "went");
       return {
         action: name,
         kind: text(body.kind, "kind"),
@@ -537,6 +541,7 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         key: text(body.key, "key"),
         going: body.going,
         ...(body.as === undefined ? {} : { as: body.as }),
+        ...(body.went ? { went: true } : {}),
       };
     }
     case "cancel-reservation":

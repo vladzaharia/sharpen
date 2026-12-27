@@ -210,12 +210,21 @@ describe("one arena's post", () => {
     const later = { ...week, now: first.session.startsAt * 1000 };
     expect(ids(all(later))).not.toContain(timeId("go", later, first));
     expect(ids(all(later))).toContain(timeId("go", later, second));
-    for (const over of [
-      { ...week, now: Number.MAX_SAFE_INTEGER },
-      { ...week, today: "2026-12-21" },
-    ]) {
+    // Until the last day is over, who was there can still say so.
+    const last = timesOf(week)
+      .filter(({ date }) => date === week.today)
+      .at(-1);
+    if (!last) throw new Error("fixture");
+    const evening = { ...week, now: Number.MAX_SAFE_INTEGER };
+    for (const [over, left] of [
+      [
+        evening,
+        [timeId("went", evening, last), goingButtonId(week.monday, "lynnwood")],
+      ],
+      [{ ...week, today: "2026-12-21" }, []],
+    ] as const) {
       expect(said(over)).toContain("is over for this week");
-      expect(ids(all(over))).toEqual([]);
+      expect(ids(all(over))).toEqual(left);
       expect(json(all(over))).toContain(week.rink.url);
     }
   });

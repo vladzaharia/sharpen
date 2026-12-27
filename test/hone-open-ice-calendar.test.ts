@@ -375,7 +375,7 @@ describe("ended open ice from the Workshop schedule", () => {
 });
 
 describe("Ice times rollover", () => {
-  it("keeps the last corrected week across the real Monday pull and eviction without carrying anyone's picks", async () => {
+  it("keeps the last corrected week across the real Monday pull and eviction and carries the picks for one more week", async () => {
     const old = session({ ref: "original" });
     const corrected = session({
       ref: "final-private-ref",
@@ -406,31 +406,29 @@ describe("Ice times rollover", () => {
     const before = await read();
     expect(before).toMatchObject([{ endsAt: corrected.endsAt, going: true }]);
     expect(before[0]?.calendarKey).toBe(sessionKey(corrected));
-    const after = before.map((item) => ({ ...item, going: false }));
-    expect(await read(midnight, other)).toEqual(after);
+    expect(await read(midnight, other)).toEqual(before);
     await tick(midnight, rinks);
     expect(pulls).toEqual([week, next, next]);
-    expect(await read(midnight)).toEqual(after);
-    await run(({ storage }) => {
-      for (const table of ["sp_going", "sp_arenas"])
-        expect(
+    expect(await read(midnight)).toEqual(before);
+    const kept = (table: string) =>
+      run(
+        ({ storage }) =>
           storage.sql
             .exec(`SELECT 1 FROM ${table} WHERE week_start=?`, week)
-            .toArray(),
-        ).toEqual([]);
-      expect(
-        storage.sql
-          .exec("SELECT 1 FROM sp_weeks WHERE week_start=?", week)
-          .toArray(),
-      ).toHaveLength(1);
-    });
+            .toArray().length,
+      );
+    expect(await kept("sp_going")).toBe(2);
+    expect(await kept("sp_weeks")).toBe(1);
     await Promise.all([tick(midnight + 1), tick(midnight + 1)]);
     await evictDurableObject(workshop());
-    expect(await read(midnight + 1, other)).toEqual(after);
+    expect(await read(midnight + 1, other)).toEqual(before);
     expect((await read(fresh.endsAt)).map((x) => x.endsAt)).toEqual([
       fresh.endsAt,
       corrected.endsAt,
     ]);
+    await tick(midnight + 7 * 24 * hour, rinks);
+    for (const table of ["sp_going", "sp_arenas"])
+      expect(await kept(table)).toBe(0);
   });
 
   it("uses the last confirmed sheet when Sunday's pull finishes on Monday", async () => {
@@ -657,6 +655,7 @@ describe("Ice times rollover", () => {
     expect(await read()).toEqual([]);
     await tick();
     expect(await read(midnight)).toEqual([]);
+    await tick(midnight + 7 * 24 * hour);
     expect(
       await run((core) =>
         core.storage.sql.exec("SELECT * FROM sp_going").toArray(),
