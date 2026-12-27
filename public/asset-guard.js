@@ -134,6 +134,22 @@
     // Nothing kept: the cloth is nobody's until the page knows.
   }
 })();
+// A window of an iPad that is not the whole screen has the system's three dots at its corner, and
+// nothing tells the page of them. The narrowest iPad is 744; its own `screen` never turns.
+(() => {
+  const app = /\bSharpenNative\/\S+ iOS\b/.test(
+    globalThis.navigator?.userAgent,
+  );
+  const { width, height } = globalThis.screen ?? {};
+  if (!app || !(Math.min(width, height) >= 744)) return;
+  const look = () =>
+    document.documentElement.toggleAttribute(
+      "data-window-dots",
+      innerWidth !== width && innerWidth !== height,
+    );
+  look();
+  addEventListener("resize", look);
+})();
 // A folded phone's app tells the page of the column beside the camera only once the page stands. The
 // column it told last for a window of this size is here from the first picture on; the app corrects it.
 (() => {
