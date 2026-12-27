@@ -207,9 +207,9 @@ async function landscape(
   t,
   step,
   [frame, demo, steps] = [
-    ".hone-board",
-    ".hone-board > svg",
-    ".hone-board .hone-tools",
+    ".hone-drill-page__beats",
+    ".hone-drill-page__rink",
+    ".hone-drill-page__beats",
   ],
 ) {
   if (t.size[0] !== "phone") return;
@@ -728,11 +728,7 @@ export function checkNet(capture) {
       staff ? "G" : "19",
     );
     await capture(t, `${id}-save`);
-    await landscape(t, 1, [
-      ".hone-drill-page__beats",
-      ".hone-drill-page__rink",
-      ".hone-drill-page__beats",
-    ]);
+    await landscape(t, 1);
     await back("What to practice");
     assert.equal(await habit.isChecked(), true);
     await back("Reviews");

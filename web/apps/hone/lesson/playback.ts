@@ -43,7 +43,6 @@ export function usePlayback(
   const position = useRef(0);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [path, setPath] = useState(false);
   const reduced = useReducedMotion();
   const show = useCallback((percent: number) => {
     if (!Number.isFinite(percent)) return;
@@ -124,10 +123,6 @@ export function usePlayback(
     stopPlayback();
     show(next);
   }
-  function togglePath() {
-    stopPlayback();
-    setPath(playing || !path);
-  }
   return {
     stage,
     time,
@@ -135,7 +130,5 @@ export function usePlayback(
     play,
     pause,
     seek,
-    path: path && !playing,
-    togglePath,
   };
 }

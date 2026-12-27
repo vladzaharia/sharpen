@@ -1,42 +1,5 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .hone-lesson,
-  .hone-board,
-  .hone-titles,
-  .hone-cue {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-inline-size: 0;
-    gap: var(--space-sm);
-    overflow-wrap: anywhere;
-  }
-
-  .hone-lesson {
-    container: hone-lesson / inline-size;
-    inline-size: 100%;
-  }
-  .hone-titles {
-    font-size: var(--text-lg);
-    line-height: 1.25;
-  }
-
-  .hone-options :where(.segmented) > .button {
-    flex: 1 1 0;
-    padding-inline: var(--space-xs);
-  }
-
-  /* Keep controls steady as the title or cue wraps on a different frame. */
-  .hone-titles > *,
-  .hone-cue > * {
-    margin: 0;
-    grid-area: 1 / 1;
-    color: var(--ink);
-  }
-  .hone-titles > [aria-hidden="true"],
-  .hone-cue > [aria-hidden="true"] {
-    visibility: hidden;
-  }
-
   .hone-legend,
   .hone-legend > div {
     display: flex;
@@ -100,144 +63,6 @@
     font-family: var(--body);
     letter-spacing: normal;
     overflow: hidden;
-  }
-
-  .hone-controls,
-  .hone-tools,
-  .hone-steps {
-    display: grid;
-    align-items: stretch;
-    min-inline-size: 0;
-    gap: var(--space-xs);
-  }
-  .hone-controls {
-    /* Keep the slider's SVG from painting over Setup in Android WebView. */
-    isolation: isolate;
-    grid-template-columns: var(--control-height) minmax(0, 1fr) auto;
-    align-items: center;
-  }
-  .hone-time {
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
-    color: var(--muted);
-    text-align: end;
-    min-inline-size: 4.5rem;
-    white-space: nowrap;
-  }
-  .hone-tools {
-    grid-template-columns: minmax(0, 1fr) repeat(
-        2,
-        max(var(--control-height), 3.2rem)
-      );
-  }
-  .hone-steps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    padding: 0;
-    border: 0;
-    margin: 0;
-    gap: 0;
-    border-radius: var(--radius-control);
-    background: var(--raised);
-  }
-  .hone-tools .button--quiet,
-  .hone-steps .button {
-    min-inline-size: 0;
-    padding-inline: var(--space-xs);
-    font-size: var(--text-sm);
-    color: var(--accent);
-  }
-  .hone-steps .button {
-    background-color: transparent;
-    color: var(--muted);
-  }
-  .hone-tools .button[aria-pressed="true"],
-  .hone-steps .button[aria-current] {
-    color: var(--accent);
-    background: var(--selected);
-    border-block-end: 2px solid currentColor;
-  }
-
-  .hone-seek {
-    --thumb: 20px;
-    position: relative;
-    display: grid;
-    align-items: center;
-    min-inline-size: 0;
-  }
-  .hone-seek svg {
-    position: absolute;
-    inset-inline-start: calc(var(--thumb) / 2);
-    inline-size: calc(100% - var(--thumb));
-    block-size: 12px;
-    pointer-events: none;
-  }
-  .hone-seek input {
-    position: relative;
-    appearance: none;
-    margin: 0;
-    padding: 0;
-    inline-size: 100%;
-    min-inline-size: 0;
-    block-size: var(--control-height);
-    cursor: pointer;
-    border: none;
-    background: transparent;
-    accent-color: var(--accent);
-  }
-  .hone-seek input:focus-visible {
-    outline-offset: -2px;
-  }
-  .hone-seek input::-webkit-slider-thumb {
-    appearance: none;
-    block-size: var(--thumb);
-    inline-size: var(--thumb);
-    border-radius: 50%;
-    border: 1px solid var(--ground);
-    background: var(--accent);
-  }
-  .hone-seek input::-moz-range-thumb {
-    block-size: var(--thumb);
-    inline-size: var(--thumb);
-    border-radius: 50%;
-    border: 1px solid var(--ground);
-    background: var(--accent);
-  }
-
-  /* Keep the movement beside its controls and cue when height is scarce. */
-  @media screen and (orientation: landscape) and (max-height: 30rem) {
-    @container hone-lesson (inline-size >= 29rem) {
-      .hone-board {
-        grid-template-columns: minmax(0, 1fr) minmax(17rem, 1.05fr);
-        column-gap: var(--space);
-      }
-      .hone-legend {
-        grid-column: 1 / -1;
-      }
-      .hone-board > svg {
-        grid-column: 1;
-        grid-row: span 3;
-        max-block-size: min(46svh, 13rem);
-        align-self: start;
-      }
-    }
-  }
-  @container hone-lesson (inline-size < 16.5rem) {
-    .hone-tools {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .hone-steps {
-      grid-column: 1 / -1;
-    }
-  }
-  @container hone-lesson (inline-size < 12rem) {
-    .hone-time {
-      display: none;
-    }
-  }
-  @container hone-lesson (inline-size < 10rem) {
-    .hone-steps {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 
   .hone-references,
@@ -308,11 +133,6 @@
     font-variant-numeric: tabular-nums;
   }
   @media (hover: hover) {
-    .hone-steps .button:hover,
-    .hone-tools .button--quiet:hover {
-      background-color: var(--selected-hover);
-      color: var(--accent);
-    }
     .hone-shortcut:hover,
     .hone-reference a:hover strong,
     .hone-references summary:hover {
@@ -325,26 +145,13 @@
     .hone-legend i {
       forced-color-adjust: none;
     }
-    .hone-steps .button[aria-current],
-    .hone-tools .button[aria-pressed="true"] {
-      outline: 2px solid Highlight;
-      outline-offset: -3px;
-    }
-    .hone-seek input {
-      appearance: auto;
-    }
-    .hone-seek svg {
-      display: none;
-    }
   }
 }
 
 @layer print {
   @media print {
     .hone-shortcut,
-    .hone-references details,
-    .hone-controls,
-    .hone-tools {
+    .hone-references details {
       display: none;
     }
     .hone-reference small,

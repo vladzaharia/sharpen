@@ -1,17 +1,26 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { motion, variants } from "../../../../src/training/motion";
+import { motion, type Pair, variants } from "../../../../src/training/motion";
 import { at, layout, sizeOf, trace } from "./geometry";
 import { DrillJerseys, markerNumber } from "./jersey";
-import { Lesson } from "./lesson";
+import { Legend } from "./lesson";
+import { Rink } from "./rink";
 
 vi.mock("./lesson.css?url", () => ({ default: "/lesson.css" }));
 
-it("opens each comparison on its own routes with playback stopped", () => {
+const Board = ({ pair: { show } }: { pair: Pair }) => (
+  <>
+    <Rink scene={show} time={0} path calls />
+    <Legend scene={show} />
+  </>
+);
+
+it("draws the right way and the wrong one on their own routes, the wrong one crossed", () => {
   for (const pair of [...Object.values(motion), ...Object.values(variants)]) {
     for (const [side, scene] of [pair.show, pair.avoid].entries()) {
-      const html = renderToStaticMarkup(<Lesson pair={pair} remember={side} />);
-      expect(html, scene.asset).toContain('aria-label="Play"');
+      const html = renderToStaticMarkup(
+        <Rink scene={scene} time={0} path calls wrong={side === 1} />,
+      );
       expect(html, scene.asset).toContain("<desc>");
       const { actors, box } = layout(scene);
       for (const { id, frames } of actors) {
@@ -26,7 +35,7 @@ it("opens each comparison on its own routes with playback stopped", () => {
 it("shows the receiver and the outbound leg of a return off the boards", () => {
   const pair = motion.d14;
   if (!pair) throw new Error("Missing bank pass");
-  const html = renderToStaticMarkup(<Lesson pair={pair} />);
+  const html = renderToStaticMarkup(<Board pair={pair} />);
   expect(html).toContain('data-jersey="focus"');
   expect(html).toContain(">A</text>");
   expect(html).toContain("Receiver");
@@ -42,7 +51,7 @@ it("uses the viewer's jersey including zero, with a letter on unassigned sweater
   const view = (self: string) =>
     renderToStaticMarkup(
       <DrillJerseys.Provider value={{ self, you: true }}>
-        <Lesson pair={pair} />
+        <Board pair={pair} />
       </DrillJerseys.Provider>,
     );
   for (const self of ["0", "19", "00", "123"]) {
@@ -56,7 +65,7 @@ it("uses the viewer's jersey including zero, with a letter on unassigned sweater
   expect(view("unknown")).toContain(">A</text>");
   const html = renderToStaticMarkup(
     <DrillJerseys.Provider value={{ self: "35", you: true }}>
-      <Lesson pair={net} />
+      <Board pair={net} />
     </DrillJerseys.Provider>,
   );
   expect(html).toContain("You wear number 35.");

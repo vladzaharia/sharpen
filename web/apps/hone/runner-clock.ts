@@ -21,6 +21,8 @@ export type Run = {
   missed?: boolean;
   /** When it last ran, for a clock that is held. */
   stood?: number;
+  /** The drills behind it that were skated, by their place in the session. */
+  did?: number[];
 };
 
 const count = (step: number, rest: boolean, total: number, now: number) => ({
@@ -47,6 +49,16 @@ export const resume = (run: Run, now: number): Run =>
     ? run
     : { ...run, end: now + run.left, stood: undefined };
 
+/** What was skated so far. The drill on the ice counts once half its time has
+ * run, or when the person says so by going on from its end. */
+export function skated(run: Run, left: number, sure = false): number[] {
+  const { step, rest, total, missed, did = [] } = run;
+  const counts = !rest && (sure || (!missed && left * 2 <= total));
+  return counts && !did.includes(step)
+    ? [...did, step].sort((a, b) => a - b)
+    : did;
+}
+
 /** One more minute. A clock on zero runs again, a held one stays held. */
 export function more(run: Run, now: number): Run {
   const before = leftOf(run, now);
@@ -64,9 +76,10 @@ export function more(run: Run, now: number): Run {
  * for the press that ends the session. */
 export function turn(run: Run, minutes: readonly number[], now: number): Run {
   if (run.end === undefined || leftOf(run, now)) return run;
-  const { step, rest } = run;
-  if (rest) return skate(step, minutes[step] ?? 0, now);
-  if (step + 1 < minutes.length) return count(step + 1, true, REST, now);
+  const { step, rest, did } = run;
+  if (rest) return { ...skate(step, minutes[step] ?? 0, now), did };
+  if (step + 1 < minutes.length)
+    return { ...count(step + 1, true, REST, now), did: skated(run, 0) };
   return { ...run, left: 0, end: undefined, stood: run.end };
 }
 
@@ -82,7 +95,7 @@ export function settle(run: Run, minutes: readonly number[], now: number): Run {
   if (!run.rest)
     return { ...run, left: 0, end: undefined, stood, missed: true };
   const due = skate(run.step, minutes[run.step] ?? 0, now);
-  return { ...due, end: undefined, stood };
+  return { ...due, end: undefined, stood, did: run.did };
 }
 
 /** The clock of a session. It starts by itself: Start was pressed before. While

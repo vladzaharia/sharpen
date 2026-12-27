@@ -56,8 +56,8 @@ type Page =
   | "shared"
   | "missing"
   | DrillChoice
-  /** A session, or once it is logged its minutes and how many drills. */
-  | (Skate & { finished?: number; done?: number });
+  /** A session, or once it is logged its minutes and which drills. */
+  | (Skate & { finished?: number; done?: number[] });
 
 export type PracticeView = { page: Page; top?: number; focus?: string };
 
