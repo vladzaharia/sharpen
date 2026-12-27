@@ -250,6 +250,7 @@ export function Example({
   out,
   below,
   heading,
+  rowsOpen,
   fallback = null,
 }: {
   values: Record<string, string>;
@@ -265,6 +266,8 @@ export function Example({
   fallback?: ReactNode;
   /** Names the post in the pane, where the form is about nothing else. A sheet has its title. */
   heading?: boolean;
+  /** Each row of the page opens its own post, so the page needs no button for it. */
+  rowsOpen?: boolean;
   /** Stands after the times. */
   below?: ReactNode;
 }) {
@@ -288,7 +291,12 @@ export function Example({
   const to = channel || data?.post?.channelId;
   const name = channels?.find((one) => one.id === to)?.name;
   return (
-    <Touches of={POST_EXAMPLE.title} title={POST_EXAMPLE.title}>
+    <Touches
+      of={POST_EXAMPLE.title}
+      title={POST_EXAMPLE.title}
+      opener={POST_EXAMPLE.look}
+      beside={rowsOpen}
+    >
       <Styles href={css} />
       <div className="office-post-example">
         {data?.post && (

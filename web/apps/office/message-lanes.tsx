@@ -7,9 +7,9 @@ import type { TeamData } from "./team-data";
 
 const DAYS = [7, 6, 5, 4, 3, 2, 1, 0];
 const MARKS = {
-  card: { label: "Who’s in", Icon: ClipboardCheck },
-  nudge: { label: "Nudge", Icon: BellRing },
-  reminder: { label: "Game-day reminder", Icon: Bell },
+  card: { label: MESSAGE_CHOICE.openDays, Icon: ClipboardCheck },
+  nudge: { label: MESSAGE_CHOICE.nudge, Icon: BellRing },
+  reminder: { label: MESSAGE_CHOICE.gameday, Icon: Bell },
 };
 type Mark = keyof typeof MARKS;
 
