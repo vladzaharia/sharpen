@@ -5116,6 +5116,10 @@ html:has(.site) {
 }
 .adds > .demo {
   flex: 1 1 100%;
+  padding-block: 8px;
+}
+.nb {
+  white-space: nowrap;
 }
 @media (min-width: 768px) {
   .hero__go {
@@ -5782,5 +5786,13 @@ html:has(.site) {
   }
   .seven__what {
     font-size: 1.45cqi;
+  }
+}
+/* Two steps wide, the fourth fills the corner: the buttons take their own row. */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .h-pic--four > .moves {
+    position: static;
+    min-height: 44px;
+    padding-inline: var(--side);
   }
 }

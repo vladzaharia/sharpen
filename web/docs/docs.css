@@ -267,3 +267,6 @@ html:not([data-live]) :is(.seek38, .cp, .code38__copy, .h-bar__more) { display: 
 @media (max-width: 1099px) { body:has(.foot-bar:not([hidden])) { padding-bottom: calc(58px + var(--safe-bottom)); } }
 /* The pages for developers: one quiet line at the foot of the guides. */
 .devs > summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--dim); font-size: 0.9375rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .devs > summary::-webkit-details-marker { display: none; } #who-works-where > .devs { padding: 0 var(--side) 32px; } #who-works-where > .devs a { display: inline-flex; align-items: center; min-height: 44px; color: var(--dim); font-size: 0.9375rem; }
+.nb { white-space: nowrap; }
+.prose ul:not([class]) > li:has(> a.alone:only-child)::before { top: calc(22px - 0.28em); }
+@media (min-width: 768px) { .prose tbody :is(th, td):first-child { width: 10rem; } }

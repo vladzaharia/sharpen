@@ -283,6 +283,10 @@
     inline-size: 100%;
     border-radius: 4px;
   }
+  .rinks-panels__credit a {
+    display: inline-block;
+    padding-block: 4px;
+  }
   .rinks-panels__shot .rinks-panels__credit {
     display: block;
     color: var(--muted);
