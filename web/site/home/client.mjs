@@ -199,7 +199,7 @@ function card() {
       "aria-label",
       `${DAYS[i]}. ${i === 7 ? "The lines are out" : `${n} skaters in`}`,
     );
-    button.style.setProperty("--v", n / 11);
+    button.style.setProperty("--v", n / 12);
     if (i < 7) $("b", button).textContent = n;
     button.classList.toggle("is-ahead", playing && i > day);
   });

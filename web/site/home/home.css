@@ -2870,7 +2870,7 @@ html:has(.site) {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 4px;
-  margin-top: calc(100cqi * 0.03 + 26px);
+  margin-top: calc(100cqi * 0.045 + 20px);
   transform: skewY(var(--cut));
   transform-origin: 0 100%;
 }
@@ -2882,16 +2882,26 @@ html:has(.site) {
   width: 100%;
   outline-offset: 3px;
 }
+/* The whole lineup stands behind each day, so an early one shows what is left. */
+.days button::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--h);
+  background: #151d22;
+}
 .days button > i {
   position: absolute;
   inset: auto 0 auto;
   bottom: calc(100% - var(--h));
   height: calc(var(--v) * var(--h));
-  min-height: 10px;
+  /* Never lower than its number. */
+  min-height: calc(min(1.375rem, 7cqi) + 16px);
   background: #2d3b45;
   transform-origin: 50% 100%;
   transition:
     height 380ms var(--ease),
+    min-height 380ms var(--ease),
     background-color 160ms;
 }
 .days button > b {
@@ -2928,7 +2938,8 @@ html:has(.site) {
   color: var(--snow);
 }
 .days button.is-ahead > i {
-  height: 10px;
+  height: 0;
+  min-height: 0;
 }
 .days button.is-ahead > b {
   opacity: 0;
@@ -2939,7 +2950,7 @@ html:has(.site) {
   }
 }
 .week__card .discord__box {
-  min-height: 466px;
+  min-height: 34rem;
   align-content: start;
 }
 .discord__try {
@@ -4251,6 +4262,9 @@ html:has(.site) {
   .week__card {
     max-width: 640px;
   }
+  .week__card .discord__box {
+    min-height: 37rem;
+  }
   .h-pair {
     position: relative;
     display: grid;
@@ -4611,12 +4625,15 @@ html:has(.site) {
     grid-row: 1 / 3;
     max-width: none;
   }
+  .week__card .discord__box {
+    min-height: 34.5rem;
+  }
   .week > :is(.points, .h-goes) {
     grid-column: 1 / -1;
   }
   .days {
     --h: 230px;
-    margin-top: 66px;
+    margin-top: 60px;
   }
   .half {
     padding-block: calc(100cqi * var(--tan) + 20px)
@@ -4953,6 +4970,7 @@ html:has(.site) {
   .days {
     gap: 0;
   }
+  .days button::before,
   .days button > i {
     inset-inline: 2px;
   }
@@ -5226,6 +5244,12 @@ html:has(.site) {
   .days button > b {
     font-size: min(2rem, 4cqi);
   }
+  .days button > i {
+    min-height: calc(min(2rem, 4cqi) + 24px);
+  }
+  .days button.is-ahead > i {
+    min-height: 0;
+  }
 }
 @media (min-width: 1100px) {
   .night s-clock {
@@ -5294,6 +5318,9 @@ html:has(.site) {
 @media (max-width: 389px) {
   .days {
     margin-inline: -12px;
+  }
+  .week__card .discord__box {
+    min-height: 39rem;
   }
 }
 
