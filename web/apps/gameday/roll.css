@@ -92,6 +92,35 @@
     color: inherit;
     text-decoration: underline;
     text-underline-offset: 3px;
+    white-space: nowrap;
+  }
+  /* The two answers never part: the sentence gives way, and enlarged ones take the row under it. */
+  .rally-roll__meanwhile:has(> .button + .button) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .rally-roll__meanwhile:has(> svg + span + .button + .button) {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+  @container shell-main (max-width: 17rem) {
+    .rally-roll__meanwhile:has(> .button + .button) {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .rally-roll__meanwhile > span {
+      grid-column: 1 / -1;
+    }
+    .rally-roll__meanwhile > svg {
+      display: none;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .rally-roll__meanwhile:has(> .button + .button),
+    .rally-roll__meanwhile:has(> svg + span + .button + .button) {
+      justify-content: start;
+      grid-auto-flow: column;
+      grid-template-columns: none;
+      grid-auto-columns: auto;
+    }
   }
   /* The answers follow their sentence: the header's buttons float over the far corner. */
   @media (min-width: 68.75em) {
@@ -151,6 +180,19 @@
       outline-offset: 3px;
       border-radius: 9px;
     }
+  }
+  /* A long name shrinks to its place and breaks between its words alone. */
+  .rally-roll__board .ui-board__slot {
+    container-type: inline-size;
+  }
+  .rally-roll__board .ui-board__name.ui-board__name {
+    overflow-wrap: break-word;
+    hyphens: manual;
+  }
+  .rally-roll__board .ui-board__name[data-long] {
+    font-family: var(--heading);
+    font-size: clamp(9px, 100cqi / (var(--long) * 0.44), 1em);
+    font-stretch: 70%;
   }
   /* On the way: a clock in the plate's own ink, opposite the letter. The colors of
      the marks stay free for the marks. */
@@ -240,6 +282,14 @@
     inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
     padding-block-end: 8px;
     z-index: 1;
+  }
+  /* Enlarged text at a desk: the buttons end the list, no row lies under them. */
+  @media (min-width: 68.75em) {
+    @container shell-main (max-width: 40rem) {
+      .rally-roll__foot--choose {
+        position: static;
+      }
+    }
   }
   /* On a short screen the marks end the page, so a whole sweater can be seen. */
   @media (max-height: 30em) {
@@ -611,6 +661,12 @@
   @media (prefers-reduced-motion: reduce) {
     .rally-roll__rail > span > * {
       animation: none;
+    }
+  }
+  /* The last column stays clear of the page's slanted end. */
+  @media (min-width: 68.75em) {
+    .rally-roll__board {
+      padding-inline-end: 1.25rem;
     }
   }
   @media (min-width: 48em) {
