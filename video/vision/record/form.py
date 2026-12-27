@@ -785,6 +785,8 @@ def _puck(v: object, head: Head) -> bool:
             and _int(row[3], 20, 100)
             for row in v["who"]
         )
+        # All stretches together: a reader asks about every moment of each.
+        and sum(row[1] - row[0] + 1 for row in v["who"]) <= MAX_WHO
         and all(
             _rows(row, 5)
             and len(row) == 5

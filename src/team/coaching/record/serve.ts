@@ -160,15 +160,28 @@ async function movement(
   });
 }
 
-/** The shifts of those whose figures the viewer may see, counted anew: an id or a gap would tell of the others. */
-function ownShifts({ shifts, readers }: Worn, more: boolean): Shift[] {
-  const own = new Set(readers.players.flat());
+/**
+ * The shifts of those whose figures the viewer may see, counted anew: an id or a gap would tell of the others. With
+ * `mates` the readers are those of our whole side: of a teammate's shift only what draws its line is sent.
+ */
+function ownShifts(
+  { shifts, readers }: Worn,
+  more: boolean,
+  mates: boolean,
+): Shift[] {
+  const theirs = new Set(readers.players.flat());
+  const sent = (s: Shift) =>
+    mates
+      ? readers.mine.has(s.id) ||
+        (theirs.has(s.id) && (s.kind === "skater" || s.kind === "goalie"))
+      : theirs.has(s.id);
   return shifts
-    .filter((s) => own.has(s.id))
+    .filter(sent)
     .sort((a, b) => a.on - b.on)
     .map((s, i) => ({
       ...s,
       id: i + 1,
+      ...(mates && !readers.mine.has(s.id) && { sure: [] }),
       ...(more && readers.mine.has(s.id) && { mine: true as const }),
     }));
 }
@@ -251,9 +264,11 @@ export async function recordResponse(
     name === "puck"
   ) {
     const record = openRecord(head, {});
-    const all = await worn(bucket, grant, head, record);
     // A page from before these were sent refuses a field it does not know.
     const more = query.has("more");
+    const mates = name === "shifts" && more && grant.mates === true;
+    const whose = mates ? { ...grant, figures: grant.ours } : grant;
+    const all = await worn(bucket, whose, head, record);
     if (name === "head")
       return told({
         ...sentHead(head),
@@ -266,7 +281,7 @@ export async function recordResponse(
         today: all?.readers.today ?? (grant.today === "all" ? "all" : []),
       });
     if (name === "shifts")
-      return all ? packed(ownShifts(all, more)) : missing();
+      return all ? packed(ownShifts(all, more, mates)) : missing();
     if (name === "puck") {
       const puck = await recordPart(bucket, prefix, head, "puck", n);
       return puck ? packed(puckFor(all, puck as PuckMinute, n)) : missing();

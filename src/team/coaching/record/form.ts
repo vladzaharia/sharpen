@@ -898,6 +898,11 @@ function puck(v: unknown, head: AnyHead) {
         int(one[2], 1, maxId) &&
         int(one[3], 20, 100),
     ) &&
+    // All stretches together: a reader asks about every moment of each.
+    (v.who as number[][]).reduce(
+      (sum, [first = 0, last = 0]) => sum + last - first + 1,
+      0,
+    ) <= maxWho &&
     v.bends.every(
       (one) =>
         list(one, 5) &&
