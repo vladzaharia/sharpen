@@ -240,8 +240,8 @@ class Game(unittest.TestCase):
                 miss.append(apart.ravel() * 12)
         self.assertLess(np.median(np.concatenate(miss)), 3)
 
-    def test_a_record_without_shifts_clock_and_tally_gets_the_same_bodies(self) -> None:
-        few = ("places", "movement", "paths")
+    def test_a_record_without_clock_and_tally_gets_the_same_bodies(self) -> None:
+        few = ("places", "movement", "paths", "shifts")
         head = {**HEAD, "parts": {name: HEAD["parts"][name] for name in few}}
         with patch.multiple(__name__, HEAD=head, PARTS={name: PARTS[name] for name in few}):
             files = told(1)[0]

@@ -20,7 +20,6 @@ from .form import (
     Head,
     Made,
     RinkForm,
-    Shift,
     check_parts,
     made,
     pack,
@@ -40,6 +39,9 @@ from .tally import tally
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
 # Path to (film seconds, number read, how sure the reader is, 0 to 1).
 Reads = dict[int, list[tuple[float, int, float]]]
+# Seconds kept for the shifts, for each second of film: a drawn game of 75 minutes takes
+# 84 s on a quiet, fast processor, and the film's may be half as fast.
+_SHIFTS = 0.04
 
 
 def _rink(rink: Rink) -> RinkForm:
@@ -72,7 +74,7 @@ def build(
     reads: Reads,
     closed: Collection[int] = (),
     blind: Sequence[tuple[float, float]] = (),
-    check: Callable[[], None] = lambda: None,
+    check: Callable[[float], None] = lambda left: None,
     worn: Worn | None = None,
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
@@ -85,9 +87,10 @@ def build(
     spans of film with no places. worn is the skaters' trunk cloth, from which each
     side's color for drawing is taken.
 
-    check raises when the time is used up. Before the places are solved that ends the
-    record. After them the places, movement and paths are always written, and only the
-    parts not yet begun are left out, and the log names them: shifts, clock, tally.
+    check raises when less than so many seconds are left. That ends the record until the
+    shifts have begun: without them no number has a row, and the digits of the replay's
+    maps must stay. After the shifts only the clock and the tally are left out, if there
+    is no time to begin them, and the log names them.
     """
     of = dict(of)
     read = {"read": of.pop("read")} if "read" in of else {}
@@ -96,7 +99,7 @@ def build(
         (at, None if any(a <= at < b for a, b in blind) else spots)
         for at, spots in read_maps(index, folder)
     ]
-    check()
+    check(0)
     moments = solve(looks, rink, seconds, blind)
     if moments.dropped:
         print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)
@@ -109,7 +112,7 @@ def build(
     def begins(name: str) -> bool:
         """Whether there is time for this part, which the record can do without."""
         try:
-            check()
+            check(0)
         except TimeoutError:
             late.append(name)
         return name not in late
@@ -124,21 +127,17 @@ def build(
     after = {"places": parts["places"]["make"]}
     add("movement", move_rows(moments), after)
     length, width = rink.sheet.length, rink.sheet.width
-    whole: list[Shift] = []
-    numbers: list[NumberRow] = []
-    shifted = begins("shifts")
-    if shifted:
-        whole, numbers = shifts(looks, places, rows, reads, length, width, closed)
-        whole, rows = settle(
-            whole, rows, sides, looks, places, numbers, hints, worn or {}, length, width
-        )
+    check(seconds * _SHIFTS)  # Once begun they cannot be stopped.
+    whole, numbers = shifts(looks, places, rows, reads, length, width, closed)
+    whole, rows = settle(
+        whole, rows, sides, looks, places, numbers, hints, worn or {}, length, width
+    )
     # Other readings, or somebody forgotten, make other shifts, which judge the paths,
-    # and so does other trunk cloth. Without shifts nothing judged them.
-    asked = json.dumps([sorted(reads.items()), sorted(closed), sorted((worn or {}).items()), *late])
+    # and so does other trunk cloth.
+    asked = json.dumps([sorted(reads.items()), sorted(closed), sorted((worn or {}).items())])
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]
     add("paths", [rows], after, told=told)
-    if shifted:
-        add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
+    add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
     # puck: write "puck" here, after the clock.
     camera = rink.camera
     head: Head = {
@@ -176,7 +175,7 @@ def build(
             parts.pop("clock", None)
             packed.pop("clock", None)
             print("record_no_clock", file=sys.stderr)
-    if begins("tally") and shifted:
+    if begins("tally"):
         try:
             record = open_record(head, {k: written[k] for k in ("places", "movement")})
             times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None

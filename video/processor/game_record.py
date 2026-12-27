@@ -154,8 +154,8 @@ def write(
     if not rinks:
         return {"numbers": []}
 
-    def check() -> None:
-        if monotonic() > until:
+    def check(left: float) -> None:
+        if monotonic() + left > until:
             raise TimeoutError
 
     try:
