@@ -1,0 +1,186 @@
+"""The bodies' job as the runner leads it: the record, then one piece of film at a time, then the files.
+
+The record, the maps, the points and the files stay in memory. The one thing on the disk is
+the film of a single piece, deleted before the next is asked for. Every end that is not the
+files is one fixed word.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+from io import BufferedIOBase
+from threading import Thread
+from typing import TYPE_CHECKING
+
+from vision.bodies.make import Bodies
+from vision.media import VisionError
+from vision.record.form import PARTS, Head, check_parts, unpack
+
+from . import weights
+from .contract import FILM_BYTES, MAP_BYTES, Order
+
+if TYPE_CHECKING:
+    from .server import Server
+
+# The runner tries a step again for some minutes. After that nobody is coming.
+PIECE_WAIT = 300
+_CHUNK = 256 * 1024
+
+
+class BodiesJob:
+    """One per server, and nothing of it is used by a review."""
+
+    def __init__(self, server: Server) -> None:
+        self.server = server
+        self.started = False
+        self.record: dict[tuple[str, int], bytes] = {}
+        self.files: dict[int, bytes] = {}
+        self.film = server.root / "bodies.mp4"
+        self._wanted: int | None = None
+        self._map: bytes | None = None
+        self._taking = False
+        self._arrived = False
+
+    def put_record(self, part: str, n: int, size: int, body: BufferedIOBase) -> int:
+        if size > PARTS[part].packed:
+            return 413
+        data = body.read(size)
+        if len(data) != size:
+            return 400
+        with self.server.lock:
+            if self.server.worker or self.server.slots:
+                return 409
+            # The same file again: the runner's step was cut off.
+            return 204 if self.record.setdefault((part, n), data) == data else 409
+
+    def put_map(self, n: int, size: int, body: BufferedIOBase) -> int:
+        if size > MAP_BYTES:
+            return 413
+        data = body.read(size)
+        if len(data) != size:
+            return 400
+        with self.server.lock:
+            if n != self._wanted or self._taking or self._arrived:
+                return 409
+            self._map = data
+        return 204
+
+    def put_film(self, n: int, size: int, body: BufferedIOBase) -> int:
+        if size > FILM_BYTES:
+            return 413
+        with self.server.lock:
+            if n != self._wanted or self._map is None or self._taking or self._arrived:
+                return 409
+            self._taking = True
+        done = False
+        try:
+            remaining = size
+            with self.film.open("wb") as file:
+                while remaining and (chunk := body.read(min(remaining, _CHUNK))):
+                    file.write(chunk)
+                    remaining -= len(chunk)
+            done = not remaining
+        except OSError:
+            pass
+        finally:
+            with self.server.lock:
+                self._taking = False
+                # The job may have given up on this piece while it was on its way.
+                if done and n == self._wanted:
+                    self._arrived = True
+                    # Said before the answer: the runner must not be asked for it twice.
+                    self.server.status = {"state": "working"}
+                    self.server.lock.notify_all()
+                else:
+                    done = False
+                    self.film.unlink(missing_ok=True)
+        return 204 if done else 400
+
+    def start(self, order: Order) -> int:
+        with self.server.lock:
+            if self.started:
+                return 202
+            if self.server.worker or self.server.slots or self.server.closing:
+                return 409
+            self.started = True
+            self.server.status = {"state": "working"}
+            self.server.worker = Thread(target=self._run, args=(order,))
+            self.server.worker.start()
+        return 202
+
+    def _run(self, order: Order) -> None:
+        began = time.monotonic()
+        try:
+            status, said = self._make(order)
+        except Exception as error:  # noqa: BLE001 - its words can name a file or hold the film's text
+            if isinstance(error, VisionError):
+                code = error.code
+            else:
+                code = "failed"
+            status, said = {"state": "failed", "code": code}, f"bodies_failed {code}"
+        with self.server.lock:
+            self._wanted = self._map = None
+            self._arrived = False
+            self.record.clear()
+            self.film.unlink(missing_ok=True)
+            self.server.status = status
+        seconds = round(time.monotonic() - began)
+        print(f"{said} seconds={seconds}", file=sys.stderr, flush=True)
+
+    def _loaded(self, head: Head) -> dict:
+        try:
+            minutes = range(head["parts"]["places"]["files"])
+            wanted = {"paths": [0], "places": minutes}
+            if set(self.record) != {(part, n) for part, some in wanted.items() for n in some}:
+                raise VisionError("no_record")
+            loaded = {
+                part: {n: unpack(part, self.record.pop((part, n)), head) for n in some}
+                for part, some in wanted.items()
+            }
+            check_parts(loaded, head)
+        except ValueError:
+            raise VisionError("invalid_record") from None
+        return loaded
+
+    def _make(self, order: Order) -> tuple[dict, str]:
+        model = weights.ready(self.server.root, "bodies")
+        if model is None:
+            raise VisionError("invalid_model")
+        parts = self._loaded(order.head)
+        processors = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+        looks = 0
+        with Bodies(model, order.head, parts, order.closed, processors) as bodies:
+            for n, start in order.pieces:
+                looks += self._piece(bodies, n, start)
+            self._go_on()
+            files, made = bodies.finish()
+        self._go_on()
+        self.files = files
+        said = f"bodies_done pieces={len(order.pieces)} looks={looks} files={len(files)}"
+        return {"state": "done", "body": made}, said
+
+    def _go_on(self) -> None:
+        if self.server.closing:
+            raise VisionError("stopped")
+
+    def _piece(self, bodies: Bodies, n: int, start: float) -> int:
+        with self.server.lock:
+            self._go_on()
+            self._wanted = n
+            self.server.status = {"state": "film", "next": n}
+            self.server.lock.wait_for(
+                lambda: self._arrived or self.server.closing, timeout=PIECE_WAIT
+            )
+            self._go_on()
+            if not self._arrived:
+                self._wanted = None
+                raise VisionError("no_piece")
+            data = self._map or b""
+            self._wanted = self._map = None
+            self._arrived = False
+        try:
+            return bodies.look(n, start, self.film, data)
+        finally:
+            self.film.unlink(missing_ok=True)
