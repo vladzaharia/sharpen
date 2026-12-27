@@ -2,7 +2,7 @@
 @layer held {
   html:has(.rally-roll__foot--marks, .rally-wrap-up__choose) {
     /* Enlarged text never claims more of a short screen than the bars do. */
-    scroll-padding-block-end: min(8.5rem + var(--nav, 0px), 46vh);
+    scroll-padding-block-end: min(9.75rem + var(--nav, 0px), 46vh);
   }
   /* A screen too short for them holds no bar over a sweater. */
   @media (max-height: 30em) {
@@ -66,6 +66,10 @@
     .rally-roll__meanwhile > span {
       flex-grow: 0;
     }
+  }
+  /* One size for every count: the first who comes late moves nothing under it. */
+  .rally-roll__count .ui-poster__text.ui-poster__text {
+    --most: min(14cqi, 9svh, 6.5rem);
   }
   .rally-roll__left {
     position: relative;
@@ -169,11 +173,23 @@
   .rally-roll__foot--choose {
     background: var(--block);
   }
-  /* A floor as wide as the page: no sweater shows between two buttons. */
+  /* The page's own ground, as wide as the page: the rows end at its slanted edge. */
   .rally-roll__foot--marks {
-    margin: 6px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    margin: calc(var(--rise, 0px) + 2px) calc(var(--pad-r) * -1) 0
+      calc(var(--pad) * -1);
     padding: 8px var(--pad-r) 0 var(--pad);
     background: var(--block);
+  }
+  .rally-roll__foot--marks::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 auto;
+    block-size: 50%;
+    border-block-start: 2px solid var(--ink, currentColor);
+    background: var(--block);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    content: "";
   }
   .rally-roll__foot--marks,
   .rally-roll__foot--choose {
@@ -220,6 +236,30 @@
   }
   .rally-roll__main[aria-disabled] {
     opacity: 0.62;
+  }
+  /* A small phone: two whole rows stand above the bar. */
+  @media (max-height: 44em) and (max-width: 47.99em) {
+    .rally-roll__left {
+      min-block-size: 44px;
+    }
+    .rally-roll__left > .rally-day__rest {
+      min-block-size: 44px;
+    }
+    .rally-roll__foot--marks {
+      gap: 6px;
+      padding-block-start: 4px;
+    }
+    .rally-roll__foot--marks .rally-roll__row > .icon-button {
+      inline-size: 48px;
+      block-size: 48px;
+    }
+    .rally-roll__foot--marks .rally-roll__main.button {
+      min-block-size: 48px;
+    }
+    .rally-roll__board .ui-board .ui-board__slot {
+      min-block-size: 78px;
+      padding-block-start: 5px;
+    }
   }
   .rally-roll__side {
     display: grid;
