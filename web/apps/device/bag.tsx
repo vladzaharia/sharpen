@@ -93,7 +93,7 @@ export function BagSide({
   const task = (children: ReactNode) => (
     <Task
       title={choosing ? "Game or practice" : kitLabels[kind]}
-      paint={kind === "bag" ? "snow" : "accent"}
+      paint="accent"
       className="device-bag--side"
       back={
         choosing
