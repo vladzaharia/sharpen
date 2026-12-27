@@ -59,6 +59,15 @@
   .office-platform .platform-bar > :first-child {
     flex: 1 1 14rem;
   }
+  /* Four filters and their counts stay on one row of a phone. */
+  @media (width < 30em) {
+    .office-platform .platform-bar .ui-chips {
+      gap: 0 6px;
+    }
+    .office-platform .platform-bar .ui-chips__chip {
+      padding-inline: 10px;
+    }
+  }
   .office-platform .platform-faults,
   .office-platform .platform-log {
     margin: 0;
