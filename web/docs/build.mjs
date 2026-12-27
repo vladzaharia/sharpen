@@ -42,6 +42,7 @@ import {
 } from "../download-links.ts";
 import { emojiDefs } from "../site/emoji.mjs";
 import { icon as lineIcon } from "../site/home/parts.mjs";
+import { textSize } from "../site/text-size.mjs";
 import { buildDevelopment } from "./development/build.mjs";
 import { frame, guideCard, marks, paint, plain, start } from "./frame.mjs";
 import { headings } from "./headings.mjs";
@@ -878,7 +879,8 @@ for (const page of pages) {
       "css",
     ),
     script: compact(
-      page.bookmarks ? `if (!${page.bookmarks}) { ${script} }` : script,
+      textSize +
+        (page.bookmarks ? `if (!${page.bookmarks}) { ${script} }` : script),
       "js",
     ),
     sheet: page.sheet ? exampleStyles(page, page.sheet) : "",
@@ -1005,7 +1007,10 @@ for (const { name, title } of beside) {
     "css",
   );
   // Only the guides' own host has the offline worker.
-  const code = compact(script.replace(/navigator\.serviceWorker.*/, ""), "js");
+  const code = compact(
+    textSize + script.replace(/navigator\.serviceWorker.*/, ""),
+    "js",
+  );
   const fill = {
     title: `${title} · Sharpen`,
     canonical: publicUrl(page.path, CANONICAL_ORIGIN),
