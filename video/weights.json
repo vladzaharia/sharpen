@@ -83,5 +83,18 @@
         "writes": "1x29946x6: corners, surety, kind"
       }
     }
+  },
+  "bodies": {
+    "live": "0c436d92373cbf13d14a1c3d003210f430e699a00266942f818a8b3c1a6ba19e",
+    "previous": null,
+    "versions": {
+      "0c436d92373cbf13d14a1c3d003210f430e699a00266942f818a8b3c1a6ba19e": {
+        "format": "onnx",
+        "bytes": 19709046,
+        "file": "bodynet-s.onnx",
+        "reads": "nx3x256x256 RGB, 0 to 255: a cut-out of one player",
+        "writes": "nx24x3: 24 points there and their chances; n: the stick's line; nx4x36: the ways of chest, skates and head"
+      }
+    }
   }
 }
