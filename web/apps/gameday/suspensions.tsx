@@ -754,7 +754,7 @@ function Reach({
           disabled={!contact}
           onClick={onPlayer}
         >
-          Add number
+          Add phone
         </Action>
       )}
       {discord && (
