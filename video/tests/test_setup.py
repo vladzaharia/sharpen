@@ -549,6 +549,12 @@ class UpdateTests(MadeUpMac):
         self.assertNotEqual(self.run_script("update", TWO).returncode, 0)
         self.whole(TWO, old + "# newer\n")
 
+    def test_update_tries_again_what_a_cut_install_left_untried(self) -> None:
+        self.tell(cut="trial.plist")
+        self.assertLess(self.run_script("install", ONE).returncode, 0)
+        self.assertIn(f"installed {ONE}", self.done("update", ONE))
+        self.assertNotIn("untried", (self.root / "opt/hone/record").read_text())
+
     def test_a_courier_that_is_slow_to_end_is_waited_for(self) -> None:
         self.installed()
         self.tell(lingers=2)

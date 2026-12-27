@@ -979,6 +979,11 @@ update() {
     recover
     before=$(installed)
     newer=$1
+    # Installed and never passed its trial, as a cut `install` leaves it: that is done over.
+    if [ "$before" = "$newer" ] && has "untried:$before"; then
+        install "$newer"
+        return
+    fi
     [ "$before" != "$newer" ] || die "That commit is installed: nothing changed."
     trap swap_back EXIT
     trap 'exit 1' INT TERM HUP
