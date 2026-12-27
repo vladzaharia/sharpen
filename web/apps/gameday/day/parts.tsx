@@ -1,5 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import {
+  CalendarDays,
   ClipboardCheck,
   Clock3,
   type LucideIcon,
@@ -19,6 +20,7 @@ import { roomName } from "../../../../src/core/rink-words";
 import { Crest, clubCrest } from "../../../brand";
 import { serverNowMs } from "../../../session-clock";
 import { useTourPlan } from "../../../tour/context";
+import { scopedSearch } from "../../../workspace";
 import { ACTION, Face, inAction } from "../../player/next/parts";
 import type { Home } from "../data";
 import { gameLink, rallyPlaceLink } from "../game-links";
@@ -189,6 +191,22 @@ export function TabAction({
   );
 }
 
+/** To the calendar of the team, among the quiet actions. */
+export function CalendarAction() {
+  const { guild, home } = useDay();
+  const search = useSearch({ strict: false });
+  return (
+    <Link
+      className={ACTION}
+      to="/apps/gameday/team/$view"
+      params={{ view: "calendar" }}
+      search={scopedSearch(search, guild, { team: home.team.id })}
+    >
+      {inAction(<CalendarDays aria-hidden />, "Calendar")}
+    </Link>
+  );
+}
+
 /** A number is read for this one press and kept nowhere. Without one there is no call. */
 export function CallAction({
   person,
@@ -241,13 +259,15 @@ export function TroubleLine({
   );
 }
 
-const roomOf = (game: DayGame) =>
+/** Where a game is, today's and one of another day. */
+type Placed = Pick<Upcoming, "rink" | "lockerRoom" | "room" | "jersey">;
+const roomOf = (game: DayGame | Placed) =>
   roomName(String(game.lockerRoom ?? game.room?.label ?? ""));
-export const jerseyWords = (game: DayGame) =>
+export const jerseyWords = (game: DayGame | Placed) =>
   game.jersey ? (game.jersey === "dark" ? "Dark" : "Light") : null;
 
 /** Rink, room and sweater, painted on the ice under the net. */
-export function IceWords({ game }: { game: DayGame }) {
+export function IceWords({ game }: { game: DayGame | Placed }) {
   const rink = String(game.rink ?? "");
   const room = roomOf(game);
   const jersey = jerseyWords(game);
