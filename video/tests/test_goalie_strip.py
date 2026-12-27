@@ -53,6 +53,19 @@ class GoalieStripTests(unittest.TestCase):
         for n, sample in enumerate(self.item.frames):
             sample.goalies = [STANDS if n < 4 else DOWN, OTHER]
 
+    def strip(self) -> strips.Strip | None:
+        p, src = self.item, self.item.source
+        assert src.window is not None and src.panorama is not None
+        return plan(
+            [(s.pts, s.ms, s.goalies) for s in p.frames],
+            src.window.pts,
+            float(src.time_base) * 1_000_000,
+            src.panorama.size,
+            p.anchor.pts,
+            p.frames[0].pts,
+            p.end_pts,
+        )
+
     def moment(self, down: bool = True) -> dict:
         p, src = self.item, self.item.source
         assert src.window is not None and src.panorama is not None
@@ -112,6 +125,26 @@ class GoalieStripTests(unittest.TestCase):
         assert p.strip is not None
         self.assertGreaterEqual(min(p.strip.pts), p.frames[0].pts)
         self.assertIn("strip", self.evidence(p, "frozen"))
+
+    def test_pictures_first_give_the_same_strip_and_the_same_movie_later(self) -> None:
+        for skaters in (False, True):  # With the strip, and with the enlarged looks.
+            with self.subTest(skaters=skaters):
+                p = self.item if skaters else replace(self.item, strip=self.strip())
+                made = []
+                for movie in (True, False):
+                    out = self.root / f"{skaters}-{movie}"
+                    out.mkdir()
+                    clip, cut, later = vision._plan(
+                        Pick(p, 90, "ranked", None), out, None, skaters, movie
+                    )
+                    cut()
+                    folder = out / clip["id"]
+                    self.assertEqual((folder / "clip.mp4").exists(), movie)
+                    if not movie:
+                        later()
+                    made.append({f.name: f.read_bytes() for f in folder.iterdir()})
+                self.assertEqual("strip.jpg" in made[0], not skaters)
+                self.assertEqual(made[1], made[0])
 
     def test_nothing_that_goes_wrong_with_the_strip_ends_the_job(self) -> None:
         p = self.found()

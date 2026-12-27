@@ -541,8 +541,8 @@ def _run(
     made: dict[str, Record] = {}
     drawn: dict[str, list[list[Any]]] = {}
     drawing = stills.Allowance(deadline)
+    originals = {clip["id"]: clip for clip in offered}
     if index := archive.index:
-        originals = {clip["id"]: clip for clip in offered}
         batch, registry = batch_scope(scope, offered), topics()
 
         def record() -> None:
@@ -569,25 +569,34 @@ def _run(
             if not cutting.done():
                 return  # The job ends with the cut's failure.
             original = originals[row["id"]]
-            clip = publish_clip(row, original, work, out, batch, registry)
+            clip = publish_clip(row, original, work, out, batch, registry, cutting.movie)
+            if clip is None:
+                return
             with times.span("stills"):
                 drawn[clip["id"]] = stills.draw(
                     out, clip, original, index, archive.sources, pano, drawing
                 )
             made[clip["id"]] = clip
 
-        # A review that fails or runs to its limit keeps the record too.
-        with _Beside(record, keep) as beside:
-            options["kept"] = beside.kept
-            result = read()
-        beside.result()
     else:
+
+        def record() -> None:
+            pass  # It follows the replay, which is not made yet.
+
+        def keep(row: Record) -> None:
+            if cutting.done():  # The clip will be shown: its movie, while it is read.
+                cutting.movie(originals[row["id"]])
+
+    # A review that fails or runs to its limit keeps the record too.
+    with _Beside(record, keep) as beside:
+        options["kept"] = beside.kept
         result = read()
+    beside.result()
     # Those that the size limit left out were never offered.
     offered, candidates = ([c for c in rows if cutting.wait(c)] for rows in (offered, candidates))
     if receipt is not None:
         receipt.update(measured(result, offered))
-    clips = publish(result, offered, work, out, scope, made)
+    clips = publish(result, offered, work, out, scope, made, cutting.movie)
     replay: Record | None
     if archive.index:
         replay, sources = archive.index, archive.sources

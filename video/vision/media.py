@@ -855,17 +855,26 @@ def render(
     *,
     layout: closeups.Layout | None = None,
     strip: strips.Strip | None = None,
+    movie: bool = True,
 ) -> bool:
-    """Extract stills and a muted normal-speed H.264 view in one indexed seek."""
+    """Extract stills and a muted normal-speed H.264 view in one indexed seek.
+
+    Without `movie` only the pictures are made, the same ones. `render_movie` makes
+    the view later, for a clip that will be shown."""
     if strip and src.panorama and src.window:
         try:
-            return _extract(src, folder, start_pts, end_pts, pts, layout, strip)
+            return _extract(src, folder, start_pts, end_pts, pts, layout, strip, movie)
         except Exception:  # noqa: BLE001 - cut again without it, as if never planned
             for made in ("clip.mp4", "strip.raw", "strip.jpg", "detail.yuv"):
                 (folder / made).unlink(missing_ok=True)
             for still in folder.glob("frame-*.jpg"):
                 still.unlink()
-    return _extract(src, folder, start_pts, end_pts, pts, layout, None)
+    return _extract(src, folder, start_pts, end_pts, pts, layout, None, movie)
+
+
+def render_movie(src: Source, folder: Path, start_pts: int, end_pts: int, pts: list[int]) -> None:
+    """The view of a clip whose pictures are made. `pts` are those of its stills."""
+    _render(src, folder, start_pts, end_pts, pts, pictures=False)
 
 
 def _extract(
@@ -876,9 +885,10 @@ def _extract(
     pts: list[int],
     layout: closeups.Layout | None,
     strip: strips.Strip | None,
+    movie: bool,
 ) -> bool:
     if not layout:
-        _render(src, folder, start_pts, end_pts, pts, strip=strip)
+        _render(src, folder, start_pts, end_pts, pts, strip=strip, movie=movie)
         return False
     if (
         not src.review_prints
@@ -894,7 +904,7 @@ def _extract(
     # interruption. No crop or native still is sent to the replay archive.
     raw = folder / "detail.yuv"
     try:
-        _render(src, folder, start_pts, end_pts, pts, raw, strip)
+        _render(src, folder, start_pts, end_pts, pts, raw, strip, movie=movie)
         return closeups.stills(raw, src.panorama.size, (src.width, src.height), pts, layout)
     except (cv.error, OSError, ValueError):
         raise VisionError("render_failed", src.index) from None
@@ -910,6 +920,9 @@ def _render(
     pts: list[int],
     raw: Path | None = None,
     strip: strips.Strip | None = None,
+    *,
+    movie: bool = True,
+    pictures: bool = True,
 ) -> None:
     # Unindexed transport streams can seek forward to the next keyframe.
     # Seek before a known preceding keyframe and trim to exact source PTS.
@@ -947,24 +960,28 @@ def _render(
     # Negotiate the movie range explicitly before splitting. Otherwise
     # the MJPEG encoder can force a full-range detour on the H.264 stream.
     clip_scale = f"scale={src.width}:{src.height}:out_range=tv,format=yuv420p,setsar=1"
-    graph = (
-        f"[0:v:0]settb={src.time_base},trim=start_pts={start_pts}:end_pts={end_pts},"
-        f"{clip_scale},split=2[v][f];"
-        f"[v]{rebase}setpts=PTS-STARTPTS,format=yuv420p[clip];"
-        f"[f]select='{keep}',setpts=N/TB[frames]"
-    )
+    head = f"[0:v:0]settb={src.time_base},trim=start_pts={start_pts}:end_pts={end_pts},"
+    view = f"{rebase}setpts=PTS-STARTPTS,format=yuv420p[clip]"
+    chosen = f"select='{keep}',setpts=N/TB"
+    if not pictures:
+        graph = f"{head}{clip_scale},{view}"
+    elif not movie:
+        graph = f"{head}{chosen},{clip_scale}[frames]"
+    else:
+        graph = f"{head}{clip_scale},split=2[v][f];[v]{view};[f]{chosen}[frames]"
     still_args = ["-c:v", "mjpeg", "-q:v", "3", "-threads:v", "1", str(folder / "frame-%d.jpg")]
     if raw is not None and src.panorama:
         w, h = src.panorama.size
         # Split before downscaling. Decode once, preserving exact timestamps
         # and the same limited-range conversion used by the jersey reader.
-        graph = (
-            f"[0:v:0]settb={src.time_base},trim=start_pts={start_pts}:end_pts={end_pts},"
-            f"split=2[v][f];[v]{clip_scale},"
-            f"{rebase}setpts=PTS-STARTPTS,format=yuv420p[clip];"
-            f"[f]select='{keep}',setpts=N/TB,scale={w}:{h}:out_color_matrix=bt601:"
+        large = (
+            f"{chosen},scale={w}:{h}:out_color_matrix=bt601:"
             f"out_range=tv,format=yuv420p[frames]"
         )
+        if pictures:
+            graph = f"{head}{large}"
+            if movie:
+                graph = f"{head}split=2[v][f];[v]{clip_scale},{view};[f]{large}"
         still_args = [
             "-c:v",
             "rawvideo",
@@ -977,11 +994,12 @@ def _render(
             str(raw),
         ]
     cut: list[str] = []
-    if strip and src.panorama:
+    if not pictures:
+        still_args = []
+    if pictures and strip and src.panorama:
         # The same decode also cuts the net front from the camera's own pixels.
         pw, ph = src.panorama.size
         w, h, x, y = strip.crop
-        head = f"[0:v:0]settb={src.time_base},trim=start_pts={start_pts}:end_pts={end_pts},"
         looks = "+".join(f"eq(pts,{stamp})" for stamp in strip.pts)
         graph = (
             f"{head}split=2[m][s];[s]select='{looks}',setpts=N/TB,scale={pw}:{ph},"
@@ -990,17 +1008,7 @@ def _render(
         )
         cut = ["-map", "[strip]", "-fps_mode", "passthrough", "-c:v", "rawvideo"]
         cut += ["-f", "rawvideo", str(folder / "strip.raw")]
-    _run(
-        [
-            *_FFMPEG,
-            *src.local,
-            "-v",
-            "error",
-            *seek_args,
-            "-i",
-            str(src.path),
-            "-filter_complex",
-            graph,
+    film = [
             "-map",
             "[clip]",
             "-an",
@@ -1024,14 +1032,21 @@ def _render(
             "-movflags",
             "+faststart",
             str(folder / "clip.mp4"),
-            "-map",
-            "[frames]",
-            "-map_metadata",
-            "-1",
-            "-fps_mode",
-            "passthrough",
-            *still_args,
-            *cut,
+    ]
+    looked = ["-map", "[frames]", "-map_metadata", "-1", "-fps_mode", "passthrough"]
+    _run(
+        [
+            *_FFMPEG,
+            *src.local,
+            "-v",
+            "error",
+            *seek_args,
+            "-i",
+            str(src.path),
+            "-filter_complex",
+            graph,
+            *(film if movie else []),
+            *([*looked, *still_args, *cut] if pictures else []),
         ],
         src.index,
         "render_failed",
@@ -1046,10 +1061,11 @@ def _render(
             (folder / "strip.jpg").unlink(missing_ok=True)
         finally:
             (folder / "strip.raw").unlink(missing_ok=True)
-    if not (folder / "clip.mp4").stat().st_size or (
-        raw is None
+    if (movie and not (folder / "clip.mp4").stat().st_size) or (
+        pictures
+        and raw is None
         and any(not (folder / f"frame-{n}.jpg").is_file() for n in range(1, len(pts) + 1))
     ):
         raise VisionError("render_failed", src.index)
-    if times:
+    if movie and times:
         _verify_cut(src, folder / "clip.mp4", times)
