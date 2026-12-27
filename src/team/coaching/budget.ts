@@ -67,6 +67,8 @@ export type BudgetQuote = JobKey &
     clips: number;
     /** Only on a settled receipt where some primary reviews needed no check. */
     crossChecks?: number;
+    /** Only on a settled receipt: in openaiMicros, for no reviewed clip. */
+    passedOver?: { micros: number; heldMicros: number };
     /** Authorized timeline pass. Absent on legacy jobs, Quick and cache upgrades. */
     screenWindows?: number;
     summary: boolean;
@@ -82,6 +84,8 @@ export type BudgetSettlement = JobKey & {
   clips?: number;
   /** A cache-only review with no candidates can finish on the primary alone. */
   crossChecks?: number;
+  /** What questions without an answer cost, and how much of it is unconfirmed. */
+  passedOver?: { micros: number; heldMicros: number };
 };
 
 type Attribution = {
@@ -572,13 +576,21 @@ export function settleBudget(
     )
       throw new BudgetError("invalid");
   }
+  const { passedOver } = settlement;
+  if (passedOver) {
+    if (!completed || !settlement.actual || !hold.protocol)
+      throw new BudgetError("invalid");
+    checkNumber(passedOver.micros, usage.openaiMicros);
+    checkNumber(passedOver.heldMicros, passedOver.micros);
+  }
+  const answered = usage.openaiMicros - (passedOver?.micros ?? 0);
   const primaryOnly = hold.upgrade && crossChecks === 0;
   if (hold.protocol && completed && hold.upgrade) {
     const checked = crossChecks ?? clips;
     if (
-      usage.openaiMicros < clips + checked ||
+      answered < clips + checked ||
       // Either may be the dearer: a film program from before read with it.
-      usage.openaiMicros > (clips + checked) * verificationPacket
+      answered > (clips + checked) * verificationPacket
     )
       throw new BudgetError("invalid");
   }
@@ -595,6 +607,12 @@ export function settleBudget(
     summary: completed && hold.summary && usage.openaiMicros > 0,
     clips,
     ...(crossChecks !== undefined && crossChecks < clips && { crossChecks }),
+    ...(passedOver && {
+      passedOver: {
+        micros: passedOver.micros,
+        heldMicros: passedOver.heldMicros,
+      },
+    }),
     totalMicros: totalCost(usage),
     state: "settled",
   };
