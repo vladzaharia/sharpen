@@ -25,9 +25,9 @@ export async function openBeside(page) {
   const details = page.getByRole("button", { name: "Details", exact: true });
   const opened = page.locator("section.ui-stack__body");
   const more = opened.getByRole("button", { name: "More", exact: true });
-  await details.or(more).first().waitFor();
-  if (await opened.getByRole("link", { name: / details$/ }).count())
-    return page.locator("body");
+  const own = opened.getByRole("link", { name: / details$/ });
+  await details.or(more).or(own).first().waitFor();
+  if (await own.count()) return page.locator("body");
   if (await details.count()) await details.click();
   else {
     await more.click();
