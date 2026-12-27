@@ -109,6 +109,13 @@ describe("the Hone+ privacy addendum", () => {
     expect(await rows()).toEqual([{ person_id: "p", version: 1 }]);
   });
 
+  it("says in the approved words what is kept of how everyone moved", () => {
+    const kept = HONE_PRIVACY.parts.find((p) => p.title === "What we keep");
+    expect(kept?.lines).toContain(
+      "With each replay we keep how everyone on the ice, both teams, stood and moved, so the game can be shown in 3D. Everyone is kept at the same size. Everyone who can open the replay sees it. We never use it to recognize or compare anyone. If you ask to be left out, it is taken out too, and all of it goes when the replay goes.",
+    );
+  });
+
   it("answers Rally the same, to a Captain only", async () => {
     const { read, call, as } = await setup({ plus: true });
     await refused(await call(rally));
@@ -203,7 +210,7 @@ describe("the Hone+ privacy addendum", () => {
 
   it("takes no version that does not exist", async () => {
     const { call, rows } = await setup({ plus: true });
-    for (const version of [0, 4, 1.5, "1", null, undefined]) {
+    for (const version of [0, 5, 1.5, "1", null, undefined]) {
       const reply = await call(player, { version });
       expect(reply.status).toBe(400);
     }

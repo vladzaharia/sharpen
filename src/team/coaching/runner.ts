@@ -33,6 +33,8 @@ import {
   type Ticket,
   type Update,
 } from "./jobs";
+import type { BodyJob } from "./record/bodies";
+import { BodyWork } from "./record/body-work";
 import type { NumberRow } from "./record/carry";
 import { type Head, jobHead } from "./record/form";
 import {
@@ -84,7 +86,7 @@ import {
   validStills,
 } from "./stills";
 import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
-import { type Handover, handover, handWeights } from "./weights";
+import { type Handover, handover, handWeights, liveWeights } from "./weights";
 
 type Debits = {
   openaiMicros: number;
@@ -378,6 +380,17 @@ export class HoneRunner extends DurableObject<Env> {
     const { kv } = this.ctx.storage;
     if (late && (kv.get<Waiting>("tally")?.until ?? 0) > Date.now()) return;
     kv.delete("tally");
+  }
+  /** The bodies of a film are made in an object of their own, which never has a review. */
+  private bodies = new BodyWork(() => ({ ctx: this.ctx, env: this.env }));
+  startBody(job: BodyJob): Promise<void> {
+    return this.bodies.start(job);
+  }
+  yieldBody(): Promise<void> {
+    return this.bodies.yield();
+  }
+  stopBody(): Promise<void> {
+    return this.bodies.stop();
   }
   async start(ticket: Ticket): Promise<void> {
     const { storage } = this.ctx;
@@ -935,6 +948,7 @@ export class HoneRunner extends DurableObject<Env> {
           fetch,
           run.weights,
           () => this.ctx.storage.kv.put("run", run),
+          liveWeights("review"),
         );
         if (more) return this.next(run, 1);
       }
@@ -1497,6 +1511,7 @@ export class HoneRunner extends DurableObject<Env> {
     return this.publish(run, review, result);
   }
   async alarm(): Promise<void> {
+    if (await this.bodies.alarm()) return;
     this.dropTally(true);
     const run = this.ctx.storage.kv.get<Run>("run");
     // A closed job has nothing left but the second clearing. A step that was

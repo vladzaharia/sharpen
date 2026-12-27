@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import json
+import math
 import re
-from typing import Any
+from typing import Any, NamedTuple
 
 from reviewer.contract import Record, Scope, integer, settings, topics
 from reviewer.frames import numeric
 from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT
 from reviewer.screen_providers import limits
 from vision import MAX_INPUTS
+from vision.record.form import MAX_ID, MAX_PATHS, Head, check_head
 
 NAME = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 EXTRA = 40
@@ -65,6 +67,47 @@ def decode(body: bytes) -> Record:
     if not isinstance(result, dict):
         raise JobError("invalid_json")
     return result
+
+
+# The bodies' job, as `src/team/coaching/record/body-work.ts` asks for it. The replay's limits are
+# those of `replay-format.ts`, and `test/fixtures/bodies/calls.json` holds both sides to them.
+ORDER_BYTES = 512 * 1024
+FILM_BYTES = 64 * 1024**2
+MAP_BYTES = 512 * 1024
+MAX_PIECES = 1024
+MAX_SECONDS = 14400
+PIECE_SECONDS = 20.1
+
+
+class Order(NamedTuple):
+    head: Head
+    pieces: list[tuple[int, float]]  # Which piece, and where in the film it begins.
+    closed: frozenset[int]
+
+
+def _number(value: object, most: float) -> bool:
+    return type(value) in (int, float) and math.isfinite(value) and 0 <= value <= most
+
+
+def bodies_order(data: Record) -> Order:
+    require(data.keys() - {"lens"} == {"head", "pieces", "closed"})
+    pieces, closed = data["pieces"], data["closed"]
+    try:
+        head = check_head(data["head"])
+    except ValueError:
+        raise JobError("invalid_job") from None
+    require({"paths", "places"} <= head["parts"].keys())
+    require(isinstance(pieces, list) and 0 < len(pieces) <= MAX_PIECES)
+    before = -1
+    for piece in pieces:
+        require(isinstance(piece, dict) and piece.keys() == {"n", "start", "seconds"})
+        n = piece["n"]
+        require(integer(n, MAX_PIECES - 1) and n > before)
+        require(_number(piece["start"], MAX_SECONDS) and _number(piece["seconds"], PIECE_SECONDS))
+        before = n
+    require(isinstance(closed, list) and len(closed) <= MAX_PATHS)
+    require(all(integer(ident, MAX_ID) for ident in closed))
+    return Order(head, [(p["n"], p["start"]) for p in pieces], frozenset(closed))
 
 
 def own_replay(job: Record) -> bool:
