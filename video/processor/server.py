@@ -7,15 +7,18 @@ import json
 import re
 import secrets
 import shutil
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedIOBase
 from pathlib import Path
+from socket import socket
+from socketserver import BaseServer
 from threading import Condition, Thread
 from time import monotonic
 
 from livebarn import Quote
 from reviewer.contract import Record
-from vision.media import MAX_BYTES
+from vision.media import MAX_BYTES, VisionError
 from vision.record.form import MAX_MINUTES
 
 from . import weights
@@ -26,6 +29,9 @@ from .contract import NAME, ORDER_BYTES, JobError, bodies_order, decode
 from .evidence import listed
 from .game_record import record_path
 from .job import execute
+from .media import Halves
+from .pieces import Film, blocks
+from .saving import SaveJob
 
 RECORDING_TIMEOUT = 180
 PROGRAM = "X-Hone-Program"
@@ -34,7 +40,7 @@ PROGRAM = "X-Hone-Program"
 class Server(ThreadingHTTPServer):
     daemon_threads = False
 
-    def __init__(self, address: tuple[str, int], token: str, root: Path):
+    def __init__(self, address: tuple[str, int] | socket, token: str, root: Path):
         if not token or not token.isascii() or not token.isprintable() or " " in token:
             raise ValueError("missing_run_token")
         self.authorization = b"Bearer " + token.encode("ascii")
@@ -44,13 +50,16 @@ class Server(ThreadingHTTPServer):
         # Signal support for a single OpenAI allowance before any film is staged.
         # cheapFirst: the reader of every clip is asked with the checks, so an
         # app from before, which does not know the word, keeps its own order.
+        # saved: this image takes a job's recording from the store's pieces.
         # passOver: a job may ask for a review that outlasts a failed question.
         self.status: Record = {
             "state": "empty",
             "protocol": 3,
             "asks": 1,
+            "fetch": 1,
             "cheapFirst": True,
             "passOver": True,
+            "saved": True,
         }
         # In every answer: another one means that this program began anew and holds nothing.
         self.program = secrets.token_hex(8)
@@ -64,7 +73,19 @@ class Server(ThreadingHTTPServer):
         self.staging: set[str] = set()
         self.size = 0
         self.bodies = BodiesJob(self)
-        super().__init__(address, Handler)
+        self.saving = SaveJob(self)
+        # The film of a job that is handed it half hour by half hour, and does not fetch it.
+        self.film: Film | None = None
+        self.halves: Halves | None = None
+        # A caller that sends neither `fetch` nor `film` takes the replay only whole.
+        self._grows = False
+        # The caller of a job that stands by has said to go on.
+        self._go = False
+        if isinstance(address, socket):  # Already listening: behind walls none can be opened.
+            BaseServer.__init__(self, address.getsockname(), Handler)
+            self.socket = address
+        else:
+            super().__init__(address, Handler)
 
     @property
     def closing(self) -> bool:
@@ -79,6 +100,10 @@ class Server(ThreadingHTTPServer):
             self._closing = True
             self.asks.close()
             self.lock.notify_all()
+        if self.film:
+            self.film.fail(VisionError("incomplete"))
+        if self.halves:
+            self.halves.stop(VisionError("incomplete"))
         super().server_close()
         if self.worker:
             self.worker.join()
@@ -131,13 +156,42 @@ class Server(ThreadingHTTPServer):
             self.lock.notify_all()
             return 204
 
+    def buying(self, **said: object) -> None:
+        with self.lock:
+            self._running(**said)
+
     def downloaded(self, downloads: int) -> None:
         with self.lock:
-            self.status = {"state": "running", "downloads": downloads}
+            done = {"fetching": False} if "fetching" in self.status else {}
+            self._running(downloads=downloads, **done)
 
-    def master_ready(self, index: Record, downloads: int) -> None:
+    def master_ready(self, index: Record, downloads: int, **more: object) -> None:
+        if index.get("more") and not self._grows:
+            return
         with self.lock:
-            self.status = {"state": "running", "downloads": downloads, "master": index}
+            self._running(downloads=downloads, master=index, **more)
+
+    def _running(self, **more: object) -> None:
+        # The download and the replay report side by side: neither drops the other's.
+        old = self.status if self.status.get("state") == "running" else {}
+        self.status = {**old, "state": "running", **more}
+
+    def read(self) -> int:
+        with self.lock:
+            if self.worker is None or self._closing:
+                return 409
+            self._go = True
+            self.lock.notify_all()
+            return 204
+
+    def wake(self) -> None:
+        with self.lock:
+            self.lock.notify_all()
+
+    def stand_by(self, failed: Callable[[], bool], seconds: float) -> bool:
+        with self.lock:
+            self.lock.wait_for(lambda: self._go or self._closing or failed(), seconds)
+            return self._go
 
     def put(
         self, name: str, size: int, body: BufferedIOBase, object_id: str | None = None
@@ -206,20 +260,48 @@ class Server(ThreadingHTTPServer):
         return weights.take(self.root, body, size, digest, name, file)
 
     def start(self, job: Record) -> int:
+        fetch, film = job.pop("fetch", None), job.pop("film", None)
+        found = None if film is None else blocks(film)
+        if (
+            fetch not in (None, True)
+            or (film is not None and found is None)
+            # Both are for a team's own recording, whose replay is made from the start.
+            or ((fetch or film) and not (job.get("archiveFirst") and job.get("feeds") == []))
+            or ((fetch or film) and (not job.get("recording") or job.get("saved")))
+            # The half hours after those brought here are bought. With all here there is
+            # nothing to fetch.
+            or (
+                found is not None
+                and (
+                    type(n := job.get("downloads")) is not int
+                    or len(found) > n
+                    or (fetch and len(found) == n)
+                )
+            )
+        ):
+            return 400
+
         def process() -> None:
             # Newer Worker code can collect this answer after a deploy.
-            result = {**execute(self.root, job, self, self.asks), "protocol": 3}
+            result = {
+                **execute(self.root, job, self, self.asks, self.halves),
+                "protocol": 3,
+            }
             with self.lock:
                 self.status = result
                 self.asks.close()
                 self.lock.notify_all()
 
         with self.lock:
-            if self.staging or self.bodies.started:
+            if self.staging or self.bodies.started or self.saving.started:
                 return 409
             if self.worker is None:
                 self.status = {"state": "running"}
                 self.asks.running = True
+                if found:
+                    self.film = Film(found, self.root / "film")
+                self._grows = bool(fetch or film)
+                self.halves = Halves(self.film, fetch=bool(fetch))
                 self.worker = Thread(target=process)
                 self.worker.start()
             return 202
@@ -304,6 +386,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if piece := re.fullmatch(r"/(map|film)/(0|[1-9][0-9]{0,3})", self.path):
             if size := self._length():
+                film = self.server.film
+                if piece[1] == "film" and film:
+                    self._reply(film.put(int(piece[2]), self.headers, size, self.rfile))
+                    return
                 jobs = self.server.bodies
                 put = jobs.put_map if piece[1] == "map" else jobs.put_film
                 self._reply(put(int(piece[2]), size, self.rfile))
@@ -334,7 +420,10 @@ class Handler(BaseHTTPRequestHandler):
             "/run": 65536,
             "/authorize": 512,
             "/answer": ANSWER_BYTES,
+            "/read": 64,
             "/bodies": ORDER_BYTES,
+            "/save": 65536,
+            "/save/word": 512,
         }
         if self.path not in limits:
             self._reply(404)
@@ -355,8 +444,14 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(400)
         elif self.path == "/authorize":
             self._reply(self.server.authorize(data))
+        elif self.path == "/read":
+            self._reply(self.server.read() if data == {} else 400)
         elif self.path == "/answer":
             self._reply(self.server.asks.answer(data))
+        elif self.path == "/save":
+            self._reply(self.server.saving.start(data))
+        elif self.path == "/save/word":
+            self._reply(self.server.saving.word(data))
         elif self.path == "/bodies":
             try:
                 order = bodies_order(data)
@@ -376,7 +471,13 @@ class Handler(BaseHTTPRequestHandler):
         with self.server.lock:
             status = self.server.status
         if self.path == "/status":
+            film = self.server.film
+            if film and status["state"] == "running":
+                status = {**status, "film": {"have": film.have}}
             self._reply(200, status)
+            return
+        if self.server.saving.started:
+            self.server.saving.give(self)
             return
         if self.server.bodies.started:
             self._body_file()

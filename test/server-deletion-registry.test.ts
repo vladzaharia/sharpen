@@ -61,6 +61,8 @@ const PLACES: Record<string, Record<string, string>> = {
   // Known by the job's name; stopped, and released by the coordinator.
   HoneRunner: {},
   HoneCoordinator: {},
+  // Known by sheet and start: film of public games, and no server.
+  HoneSaver: {},
 };
 const SERVER_ID =
   /^(?:guild|server|owner_guild|source_guild|target_guild)_?id$/i;
@@ -98,6 +100,7 @@ it("names every table that holds a server's id", async () => {
     AskLedger: env.ASK_LEDGERS.getByName("registry"),
     HoneRunner: env.HONE_RUNNERS.getByName("registry"),
     HoneCoordinator: env.HONE_COORDINATOR.getByName("registry"),
+    HoneSaver: env.HONE_SAVER.getByName("registry"),
   };
   for (const [name, stub] of Object.entries(stubs))
     expect(await placesOf(stub), name).toEqual(
@@ -112,6 +115,13 @@ it("names every folder of the film bucket", () => {
     ),
   );
   expect([...folders].sort()).toEqual([...FILM_FOLDERS].sort());
+  // Known by the job's runner, not by the team: stopping the job ends its lease, and that deletes the folder.
+  const ofJobs = sources.flatMap(([, text]) =>
+    [...text.matchAll(/`([\w-]+)\/\$\{this\.#holder\.id\}/g)].map(
+      (match) => match[1],
+    ),
+  );
+  expect(ofJobs).toEqual(["lease"]);
   // Whoever uses the bucket writes under one of those folders.
   expect(
     sources
@@ -121,6 +131,7 @@ it("names every folder of the film bucket", () => {
   ).toEqual([
     "src/coaching-routes.ts",
     "src/server-deletion.ts",
+    "src/team/coaching/places/doors.ts",
     "src/team/coaching/record/body-work.ts",
     "src/team/coaching/runner.ts",
     "src/team/coaching/uploads.ts",

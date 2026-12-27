@@ -41,6 +41,31 @@ class Sheet:
     length: float = 200.0
     width: float = 85.0
     blue: float = 25.5
+    metric: bool = False  # Painted by the international book, in whole and half meters.
+
+    @property
+    def goal(self) -> float:
+        return self.length / 2 - (13.12 if self.metric else 11)
+
+    @property
+    def end_dot(self) -> float:
+        return self.goal - (19.69 if self.metric else 20)
+
+    @property
+    def neutral_dot(self) -> float:
+        return self.blue - (5.41 if self.metric else 5.5)
+
+    @property
+    def across(self) -> float:
+        """From the long middle of the sheet to the dots."""
+        return 22.97 if self.metric else 22.0
+
+    @property
+    def radius(self) -> float:
+        return 14.76 if self.metric else 15.0
+
+
+METRIC = Sheet(196.85, 98.43, 23.95, True)
 
 
 _RANGE = {"length": (170.0, 215.0), "width": (75.0, 105.0), "blue": (18.0, 34.0)}
@@ -57,11 +82,11 @@ def _spots() -> dict[str, Callable[[Sheet], tuple[float, float | None]]]:
     for name, a in (("left", -1), ("right", 1)):
         spots[f"{name}-blue-line-far-end"] = lambda s, a=a: (a * s.blue, s.width / 2)  # type: ignore[misc]
         for part in ("far", "near"):
-            b = 22.0 if part == "far" else -22.0
+            b = 1 if part == "far" else -1
             spots[f"{name}-blue-line-{part}"] = lambda s, a=a: (a * s.blue, None)  # type: ignore[misc]
-            spots[f"{name}-goal-line-{part}"] = lambda s, a=a: (a * (s.length / 2 - 11), None)  # type: ignore[misc]
-            spots[f"{name}-neutral-dot-{part}"] = lambda s, a=a, b=b: (a * (s.blue - 5.5), b)  # type: ignore[misc]
-            spots[f"{name}-end-dot-{part}"] = lambda s, a=a, b=b: (a * (s.length / 2 - 31), b)  # type: ignore[misc]
+            spots[f"{name}-goal-line-{part}"] = lambda s, a=a: (a * s.goal, None)  # type: ignore[misc]
+            spots[f"{name}-neutral-dot-{part}"] = lambda s, a=a, b=b: (a * s.neutral_dot, b * s.across)  # type: ignore[misc]
+            spots[f"{name}-end-dot-{part}"] = lambda s, a=a, b=b: (a * s.end_dot, b * s.across)  # type: ignore[misc]
     return spots
 
 
@@ -154,7 +179,10 @@ class Rink:
         return self.place(x + 0.5 * w, y + _FOOT * h)
 
     def write(self) -> str:
-        return json.dumps({"kind": "rink-map", **asdict(self)}, separators=(",", ":"))
+        raw = asdict(self)
+        if not self.sheet.metric:  # Said only where it is so.
+            del raw["sheet"]["metric"]
+        return json.dumps({"kind": "rink-map", **raw}, separators=(",", ":"))
 
 
 def _number(value: object, low: float, high: float) -> float:
@@ -189,7 +217,12 @@ def read(text: str | bytes) -> Rink:
             "row": (-high, 2 * high),
             "column": (0, wide),
         }
-        if set(raw["camera"]) != set(ranges) or set(raw["sheet"]) != set(_RANGE):
+        metric = raw["sheet"].pop("metric", False)
+        if (
+            type(metric) is not bool
+            or set(raw["camera"]) != set(ranges)
+            or set(raw["sheet"]) != set(_RANGE)
+        ):
             raise ValueError
         marks = []
         for one in raw["marks"]:
@@ -225,7 +258,7 @@ def read(text: str | bytes) -> Rink:
             raw["version"],
             (wide, high),
             Camera(**{k: _number(raw["camera"][k], *ranges[k]) for k in ranges}),
-            Sheet(**{k: _number(raw["sheet"][k], *_RANGE[k]) for k in _RANGE}),
+            Sheet(**{k: _number(raw["sheet"][k], *_RANGE[k]) for k in _RANGE}, metric=metric),
             tuple(marks),
             {k: None if e is None else _number(e, 0, 1e4) for k, e in raw["errors"].items()},
             texts[1],
@@ -337,11 +370,12 @@ def _fit(
     wide, high = picture
     column = (wide - 1) / 2
     snapped = any(m.snapped for m in marks)
+    usual = near[1] if near else Sheet()
 
     def unpack(p: Floats) -> tuple[Camera, Sheet]:
         x, y, height, yaw, pitch, roll, turn, row = map(float, p[:8])
         camera = Camera(x, y, height, yaw, pitch, roll, turn * pi / wide, row * high, column)
-        return camera, replace(Sheet(), **dict(zip(freed, map(float, p[8:]), strict=True)))
+        return camera, replace(usual, **dict(zip(freed, map(float, p[8:]), strict=True)))
 
     def miss(p: Floats, some: Sequence[Mark] = marks) -> Floats:
         if not (3 < p[2] < 100 and 0.2 < p[6] < 2):
@@ -501,8 +535,13 @@ def survey(
     *,
     version: int = 1,
     bench: str | None = None,
+    near: tuple[Camera, Sheet] | None = None,
 ) -> Rink:
-    """Fit a sheet. Every mark is judged by a fit that never saw it."""
+    """Fit a sheet. Every mark is judged by a fit that never saw it.
+
+    near is where a program that found the marks has the camera, and the sizes its
+    book has for the sheet.
+    """
     marks = list(marks)
     names = [m.name for m in marks]
     if len(set(names)) != len(names) or not set(names) <= set(SPOTS):
@@ -516,12 +555,13 @@ def survey(
         raise ValueError("Needs 16 marks, with three or more at each end")
 
     freed: tuple[str, ...] = ()
-    camera, sheet = _fit(marks, picture)
+    camera, sheet = _fit(marks, picture, (), near)
     # A sheet that is not 200 by 85 shows as a poor fit. Then its size is measured.
     for sizes in (("width",), ("width", "length", "blue")):
-        if _judge(marks, *_errors(camera, sheet, marks))[1] is None:
+        # A person's hand is a few pixels off, so only a poor fit says another size.
+        if near is None and _judge(marks, *_errors(camera, sheet, marks))[1] is None:
             break
-        trial = _fit(marks, picture, sizes)
+        trial = _fit(marks, picture, sizes, near)
         if _errors(*trial, marks)[0].mean() < 0.7 * _errors(camera, sheet, marks)[0].mean():
             (camera, sheet), freed = trial, sizes
     if image is not None:
@@ -543,7 +583,7 @@ def survey(
             held[i], pixels[i] = (float(e[0]) for e in _errors(*found, [marks[i]]))
     errors, refused = _judge(marks, held, pixels)
     if any(not low <= getattr(sheet, k) <= high for k, (low, high) in _RANGE.items()):
-        refused, sheet = "size off", Sheet()
+        refused, sheet = "size off", Sheet(metric=sheet.metric)
     marks = [replace(m, error_ft=round(float(e), 3)) for m, e in zip(marks, held, strict=True)]
     return Rink(
         sheet_id, version, picture, camera, sheet, tuple(marks), errors, refused, bench, freed

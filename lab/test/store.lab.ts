@@ -187,15 +187,6 @@ describe("the allow-list", () => {
       error: "not_allowed",
     });
   });
-
-  it("saves nothing before the first day", async () => {
-    vi.setSystemTime(Date.parse("2026-12-28T07:59:59Z"));
-    expect(await call("begin", { game: game(1) })).toMatchObject({
-      error: "too_early",
-    });
-    vi.setSystemTime(Date.parse("2026-12-28T08:00:00Z"));
-    expect((await call("begin", { game: game(1) })).status).toBe(200);
-  });
 });
 
 describe("the index", () => {

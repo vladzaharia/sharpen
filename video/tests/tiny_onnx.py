@@ -40,7 +40,7 @@ def tensor(name: str, kind: int, dims: list[int], values: list[float]) -> bytes:
     if kind == FLOAT:
         data = field(4, struct.pack(f"<{len(values)}f", *values))
     else:
-        data = field(7, b"".join(number(int(v)) for v in values))
+        data = field(7, b"".join(number(int(v) & 2**64 - 1) for v in values))
     return b"".join(field(1, d) for d in dims) + field(2, kind) + data + field(8, name)
 
 
@@ -80,8 +80,9 @@ def node(
 
 
 def info(name: str, kind: int, shape: list[int | str]) -> bytes:
-    """An input or output of a graph: its name, element type and shape. A name is any size."""
-    dims = b"".join(field(1, field(2 if isinstance(d, str) else 1, d)) for d in shape)
+    """An input or output of a graph: its name, element type and shape. A name in the
+    shape stands for any size."""
+    dims = b"".join(field(1, field(1 if isinstance(d, int) else 2, d)) for d in shape)
     return field(1, name) + field(2, field(1, field(1, kind) + field(2, dims)))
 
 

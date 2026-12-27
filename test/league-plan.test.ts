@@ -753,6 +753,7 @@ const V2 = {
       'logo:khl:9941:990002:wolves.png | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990002","file":"wolves.png"}',
       'preview:g4 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g4","gameRef":"880004"}',
       'preview:g5 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g5","gameRef":"880005"}',
+      'results:g1:1893524400:h1 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g1"}',
       'roster:t1:77:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
       'roster:t1:77:w2030-01-07 | 3 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
       'schedule-check:t1:77:pre:g3:1893614400 | 5 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
@@ -771,6 +772,7 @@ const V2 = {
       'logo:khl:9941:990002:wolves.png | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990002","file":"wolves.png"}',
       'preview:g4 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g4","gameRef":"880004"}',
       'preview:g5 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g5","gameRef":"880005"}',
+      'results:g1:1893524400:h2 | 5 | 1893531600 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g1"}',
       'roster:t1:77:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
       'roster:t1:77:w2030-01-07 | 3 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
       'schedule-check:t1:77:pre:g3:1893614400 | 5 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
@@ -788,6 +790,7 @@ const V2 = {
   schedule: [
     'logo:khl:9941:990001:owls.png | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","file":"owls.png"}',
     'logo:khl:9941:990002:wolves.png | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990002","file":"wolves.png"}',
+    'results:g1:1893524400:h1 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g1"}',
     'schedule-check:t1:77:pre:g3:1893614400 | 5 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
     'schedule-check:t1:77:w2030-01-07 | 5 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
     'season-import:t1:77:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
@@ -798,6 +801,7 @@ const V2 = {
   robots: [
     'preview:g4 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g4","gameRef":"880004"}',
     'preview:g5 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g5","gameRef":"880005"}',
+    'results:g1:1893524400:h1 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g1"}',
     'schedule-check:t1:77:pre:g3:1893614400 | 5 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
     'schedule-check:t1:77:w2030-01-07 | 5 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
     'season-import:t1:77:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
@@ -886,6 +890,7 @@ const V2_BRANCHES = {
     'suspensions:khl:9941:first:p1 | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"","pageNumber":1,"round":"first"}',
   ],
   chains: [
+    'results:g1:1893520800:h2 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","step":"ticker","gameId":"g1"}',
     "results:g1:1893520800:t1 | 5 | 0 | done | {}",
     "results:g1:1893520800:t2 | 5 | 0 | failed | {}",
     "results:g1:1893520800:t3 | 5 | 0 | skipped | {}",
@@ -923,6 +928,7 @@ const V2_BRANCHES = {
   barred: [
     'logo:khl:9941:990001:owls.png | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","file":"owls.png"}',
     'logo:khl:9941:990002:wolves.png | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990002","file":"wolves.png"}',
+    'results:g1:1893524400:h1 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g1"}',
     'roster:t1:77:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
     'roster:t1:77:w2030-01-07 | 3 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
     'sheet-backfill:g2:1893527900:scoresheet | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g2","gameRef":"880002","page":"scoresheet","round":"backfill"}',
@@ -2012,6 +2018,33 @@ describe("the Kraken Hockey League's jobs", () => {
         ]);
       }));
 
+    it.each([1, 2])(
+      "reads a sheet first whole at %i h once more at 12 hours",
+      (whole) =>
+        inServer((core, sql) => {
+          const short = ended(sql, 1);
+          // As long as a real id, which SQLite's pattern limit once refused.
+          const game = { ...short, id: crypto.randomUUID() };
+          sql.exec(
+            "UPDATE games SET id = ?, status = 'final', goals_for = 1, goals_against = 0, result_source = 'league' WHERE id = ?",
+            game.id,
+            short.id,
+          );
+          for (let hours = 1; hours <= whole; hours++)
+            plan(core, game.ends + hours * HOUR);
+          stage(core, refOf(short), ["summary", "scoresheet", "team-stats"]);
+          for (const hours of [whole + 1, 3])
+            plan(core, game.ends + hours * HOUR);
+          expect(ids(sql, `game-sheet:${game.id}:h12`)).toEqual([]);
+          plan(core, game.ends + 12 * HOUR);
+          expect(ids(sql, `game-sheet:${game.id}:h12`)).toEqual([
+            `game-sheet:${game.id}:h12:scoresheet | 4`,
+            `game-sheet:${game.id}:h12:summary | 4`,
+            `game-sheet:${game.id}:h12:team-stats | 4`,
+          ]);
+        }),
+    );
+
     it("reads the sheet pages for a Captain's score the league was asked about and the Captain kept, and only the pages missing", () =>
       inServer((core, sql) => {
         const game = ended(sql, 3);
@@ -2092,7 +2125,7 @@ describe("the Kraken Hockey League's jobs", () => {
       }));
 
     /** The requests one team plans over a week with one game, reading the plan hourly; `arrives` is what the league has by 3 h. */
-    const requestsInAWeek = (arrives: "all" | "score" | "nothing") =>
+    const requestsInAWeek = (arrives: "all" | "score" | "nothing", after = 3) =>
       inServer((core, sql) => {
         seed(sql, { provider: "khl", league: LEAGUE, season: SEASON });
         sql.exec("UPDATE team_league_links SET league_team_ref = ?", OURS);
@@ -2104,7 +2137,8 @@ describe("the Kraken Hockey League's jobs", () => {
           const now = NOW + hour * HOUR;
           plan(core, now);
           sendDue(sql, now);
-          if (arrives === "nothing" || now !== game.ends + 3 * HOUR) continue;
+          if (arrives === "nothing" || now !== game.ends + after * HOUR)
+            continue;
           // The ticker answered at 3 h with a final score, and the pages are in an hour later.
           sql.exec(
             "UPDATE games SET status = 'final', goals_for = 1, goals_against = 0, result_source = 'league' WHERE id = ?",
@@ -2122,13 +2156,15 @@ describe("the Kraken Hockey League's jobs", () => {
         return rows.length;
       });
 
-    it("plans six requests a week for a team when everything arrives at 3 h, and when the score never does", async () => {
-      expect(await requestsInAWeek("all")).toBe(6);
-      expect(await requestsInAWeek("nothing")).toBe(6);
+    it("plans eight requests a week for a team when everything arrives at 3 h, and when the score never does", async () => {
+      expect(await requestsInAWeek("all")).toBe(8);
+      expect(await requestsInAWeek("nothing")).toBe(8);
+      // A sheet in within the first hour is read once more, at 12 h: three pages.
+      expect(await requestsInAWeek("all", 1)).toBe(9);
     });
 
-    it("plans fifteen requests a week for a team when the score arrives and the sheet never does", async () => {
-      expect(await requestsInAWeek("score")).toBe(15);
+    it("plans seventeen requests a week for a team when the score arrives and the sheet never does", async () => {
+      expect(await requestsInAWeek("score")).toBe(17);
     });
 
     it("drops the old shapes still queued, the one already due too, and plans none again", () =>

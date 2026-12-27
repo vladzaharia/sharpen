@@ -721,6 +721,21 @@ describe("the queue", () => {
 describe("a review beside them", () => {
   const until = () => Date.now() + 5 * 3600_000;
 
+  it("keeps the place it came back to when its leaving arrives late", async () => {
+    const said = Date.now();
+    await coordinator().enter("review-1", false, until());
+    later(20);
+    await coordinator().enter("review-1", false, until());
+    const held = () =>
+      runInDurableObject(coordinator(), (_, { storage }) =>
+        Object.keys(storage.kv.get<object>("leases") ?? {}),
+      );
+    await coordinator().leave("review-1", said + 1000);
+    expect(await held()).toEqual(["review-1"]);
+    await coordinator().leave("review-1", Date.now());
+    expect(await held()).toEqual([]);
+  });
+
   it("gets its place as soon as their container has ended", async () => {
     await coordinator().enter("review-1", false, until());
     const m = await begun();

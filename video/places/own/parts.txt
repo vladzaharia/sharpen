@@ -1,0 +1,6 @@
+# The parts fetched from outside: name, version, SHA-256, address. The Python packages are in
+# requirements.txt, by their hashes.
+python 3.13.18+20261215 d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8 https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz
+ffmpeg 9.1 1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1 https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip
+ffprobe 9.1 6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffprobe.zip
+weights 2022nov c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063 https://media.githubusercontent.com/media/opencv/opencv_zoo/0b263e423d012606b83d1f81238d11c177da2b9c/models/object_detection_yolox/object_detection_yolox_2022nov.onnx

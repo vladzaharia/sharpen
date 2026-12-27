@@ -36,6 +36,7 @@
   "test_replay_encoder.py": 78,
   "test_replay_moments.py": 8,
   "test_review_sequence.py": 11,
+  "test_rinkfind.py": 105,
   "test_rinkmap.py": 14,
   "test_rinks.py": 8,
   "test_screen_frames.py": 18,

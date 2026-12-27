@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import json
 import tempfile
+import time
 from functools import partial
 from itertools import chain, repeat
 from pathlib import Path
@@ -16,12 +18,13 @@ from app import OPENAI, Transport, asking
 from livebarn import Quote, Recording
 from processor.contract import JobError
 from processor.director import Observation
+from processor.job import publish
 from processor.replay import _verify
 from processor.replay_delivery import OwnArchive
 from processor.replay_plan import Part
-from processor.report import publish
+from processor.report import publish_clip
 from reviewer import review
-from reviewer.contract import Record, Scope
+from reviewer.contract import Record
 from test_panorama import _movie
 from test_processor import (
     COUNT,
@@ -254,6 +257,8 @@ class ArchiveFirstTests(Offline):
             self.assertEqual(result["replay"], index)
             movie = self.assert_movie(api, seconds=2)
             running = {"state": "running", "master": index, "downloads": 1}
+            half = {"offset": 0, "seconds": 2}
+            running |= {"fetching": False, "fetched": [1], "halves": [half]}
             self.assertEqual(snapshots, [(running, (200, movie), (404, b""))])
             self.assertEqual(api.call("GET", MAP), (404, b""))
             self.assertEqual(decode(api.server.root / "out/replay/0.mp4"), list(range(10, 30)))
@@ -261,6 +266,36 @@ class ArchiveFirstTests(Offline):
             self.assertEqual(api.status(), result)
             self.client.return_value.download.assert_called_once()
             self.review.assert_not_called()
+
+    def test_a_movie_made_at_the_end_has_the_jobs_time(self) -> None:
+        job = request(archiveFirst=True, windowSeconds=2000)
+        with self.service() as api, patch("processor.job.publish", wraps=publish) as published:
+            self.use_transport()
+            result = self.upload(api, job, self.film)
+            self.assertEqual(result["state"], "complete", result)
+            self.assertIsNotNone(published.call_args.args[6].keywords["by"])
+
+    def test_a_review_that_has_no_movie_to_show_has_failed(self) -> None:
+        with self.service() as api, patch.object(vision.Cutting, "movie", return_value=False):
+            self.use_transport()
+            result = self.upload(api, request(archiveFirst=True), self.film)
+            self.assert_failed(api, result, "render_failed", total=5700)
+
+    def test_a_movie_that_does_not_fit_the_job_is_left_out(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, vision.Cutting() as cutting:
+            folder, given = Path(directory), []
+
+            def make(timeout: float) -> None:
+                given.append(timeout)
+                (folder / "clip.mp4").write_bytes(b"movie")
+
+            cutting.later("late", folder, make)
+            cutting.later("early", folder, make)
+            with patch("sys.stderr", new_callable=io.StringIO) as log:
+                self.assertFalse(cutting.movie({"id": "late"}, by=time.monotonic()))
+            self.assertEqual((log.getvalue(), given), ("clip_no_movie\n", []))
+            self.assertTrue(cutting.movie({"id": "early"}, by=time.monotonic() + 20))
+            self.assertTrue(0 < given[0] <= 20)
 
     def test_uploaded_pano_preserves_only_the_scheduled_exposures_without_findings(
         self,
@@ -347,16 +382,14 @@ class ArchiveFirstTests(Offline):
     def test_failed_publication_removes_already_written_clip(self) -> None:
         staged = []
 
-        def interrupt(
-            result: Record, offered: list[Record], root: Path, out: Path, scope: Scope
-        ) -> None:
-            (clip,) = publish(result, offered, root, out, scope)
+        def interrupt(row: Record, original: Record, root: Path, out: Path, *rest: Any) -> None:
+            clip = publish_clip(row, original, root, out, *rest)
             staged.append(
                 ((out / clip["id"]).is_file(), api.call("GET", "/clip/" + clip["id"]))
             )
             raise OSError("private publish error")
 
-        with self.service() as api, patch("processor.job.publish", side_effect=interrupt):
+        with self.service() as api, patch("processor.job.publish_clip", side_effect=interrupt):
             result = self.upload(api, request(archiveFirst=True), self.film)
             self.assertEqual(staged, [(True, (404, b""))])
             self.assert_failed(api, result, "processing_failed", total=5700)

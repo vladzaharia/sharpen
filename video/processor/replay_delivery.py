@@ -8,12 +8,14 @@ from pathlib import Path
 from reviewer.contract import Record
 from vision import times
 from vision.media import probe
+from vision.pucks import Pucks
 from vision.record.build import Reads
+from vision.rinkmap import Rink
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
 from .director import Cloth, Heard, Hints, Observation, direct_replay
-from .media import RecordingGate
-from .replay import build_replay
+from .media import Halves, RecordingGate
+from .replay import build_replay, grow_replay
 
 
 def cameras(job: Record, inputs: list[Record]) -> tuple[set[int], set[int]]:
@@ -110,6 +112,8 @@ class OwnArchive:
         self.sources: list[int] = []
         self.planes: frozenset[int] = frozenset()
         self.transits: object = None
+        self.pucks: Pucks | None = None
+        self.rinks: dict[int, Rink] = {}  # Found for the puck, so the record need not look again.
 
     def prepare(
         self,
@@ -118,13 +122,17 @@ class OwnArchive:
         gate: RecordingGate | None,
         downloads: int,
         deadline: float | None = None,
+        halves: Halves | None = None,
     ) -> None:
         if not job.get("archiveFirst"):
             return
         with times.span("rec"):
-            index = build_replay(
-                inputs, job, [], self.dest, sources=self.sources, deadline=deadline
-            )
+            if halves is None or halves.order is None:
+                index = build_replay(
+                    inputs, job, [], self.dest, sources=self.sources, deadline=deadline
+                )
+            else:
+                index = self._grow(inputs, job, gate, deadline, halves)
         if index is None:
             return
         self.index = index
@@ -132,7 +140,37 @@ class OwnArchive:
         if ready:
             # The base index is immutable. Lens and map publication happens
             # only after every corrected view has been rendered and checked.
-            ready(dict(index), downloads)
+            if halves is None or halves.order is None:
+                ready(dict(index), downloads)
+            else:
+                ready(dict(index), halves.held, **halves.said())
+
+    def _grow(
+        self,
+        inputs: list[Record],
+        job: Record,
+        gate: RecordingGate | None,
+        deadline: float | None,
+        halves: Halves,
+    ) -> Record | None:
+        ready = getattr(gate, "master_ready", None)
+
+        def published(index: Record) -> None:
+            halves.listed(len(index["parts"]))
+            # The finished one is published by the caller, once.
+            if ready and index.get("more") and halves.told():
+                ready(index, halves.held, **halves.said())
+
+        return grow_replay(
+            halves.records(inputs, deadline),
+            len(inputs),
+            job,
+            self.dest,
+            sources=self.sources,
+            deadline=deadline,
+            published=published,
+            handed=halves.handed,
+        )
 
     def direct(self, pano: set[int], observations: list[Observation]) -> None:
         if self.index:

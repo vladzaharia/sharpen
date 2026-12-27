@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pickle
 import unittest
 from dataclasses import replace as change
 from fractions import Fraction
@@ -388,6 +389,25 @@ class TrackerTests(ReplayTests):
         self.native: Image = np.zeros((320, 640, 3), np.uint8)
         self.gray: Image = np.zeros((160, 320), np.uint8)
         self.contact = Contact((100, 120, 40, 80), 0.99, True, True)
+
+    def test_dropped_boxes_reach_the_paths_from_a_helper_and_without_one(self) -> None:
+        # A helper looks for a finder on a chip. On processors the tracker looks itself.
+        dropped = (112, 120, 40, 80)
+        contact = change(self.contact, behind=(dropped,))
+        helper = object.__new__(crew._Helper)
+        helper.pictures, helper.small = self.native[None], self.gray.shape[1::-1]
+        helper.colors, helper.reader, helper.detector = None, None, Mock()
+        with patch.object(replay, "Reader", side_effect=ValueError):
+            tracker = ReplayTracker(self.source, self.observe)
+            helper.sight = replay.Sight()
+        with patch.object(contacts, "collect", return_value=([], [], [contact])):
+            look = pickle.loads(pickle.dumps(helper.look(0, None, None, [])))
+        with patch.object(Segment, "add") as added:
+            tracker.add(self.native, self.gray, [contact], [], 0.0, False)
+            tracker.add(self.native, self.gray, [contact], [], 0.2, False, look)
+        for tick, call in enumerate(added.call_args_list):
+            (point,) = call.args[2]
+            self.assertEqual([(p.tick, p.box) for p in point.behind], [(tick, dropped)])
 
     def test_flat_source_refused_before_loading_a_model(self) -> None:
         self.source.panorama = None

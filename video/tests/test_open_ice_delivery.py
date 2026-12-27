@@ -195,10 +195,10 @@ class DeliveryTests(Offline):
         master = {"version": 1, "seconds": 4, "parts": [{"start": 0, "seconds": 4}]}
         movie_response = api.call("GET", "/replay/0.mp4")
         self.assertEqual(movie_response[0], 200)
-        self.assertEqual(
-            snapshots,
-            [({"state": "running", "downloads": 1, "master": master}, movie_response)],
-        )
+        running = {"state": "running", "downloads": 1, "master": master}
+        half = {"offset": 0, "seconds": 4}
+        running |= {"fetching": False, "fetched": [1], "halves": [half]}
+        self.assertEqual(snapshots, [(running, movie_response)])
         self.assertEqual(result["replay"], dict(master, lens=result["replay"]["lens"]))
         (stream,) = inspect(api.server.root / "out/replay/0.mp4")["streams"]
         self.assertEqual(

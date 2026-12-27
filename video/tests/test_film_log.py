@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
@@ -10,10 +11,11 @@ import sys
 import tempfile
 import unittest
 from collections import Counter
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
-from vision import detection, times
+from vision import chip, detection, times
 
 VIDEO = Path(__file__).parents[1]
 MARKER = "MARKER_rink7_sweater_42"
@@ -27,16 +29,20 @@ LINES = (
     r"record_no_puck_figure",
     r"record_shifts_hurried",
     r"record_no_time",
-    r"record_out_of_time( clock)?( puck)? tally",
+    r"puck_finders_failed",
+    r"record_out_of_time(( clock)? tally( puck)?| puck)",
     r"record_failed",
+    r"clips_over_size_limit \d+",
+    r"clip_no_movie",
     r"record_paths_over_limit \d+",
     r"livebarn_refused_(sign_in_page|password|token|account)",
     r"sign_in_browser_without_sandbox",
     r"missing_run_token",
     r"media_tools_unavailable",
     r"film_fault",
+    r"replay_decoded",
     r"film_times \{.*\}",  # Its keys and values are checked below.
-    r"bodies_done pieces=\d+ skipped=\d+ looks=\d+ files=\d+ seconds=\d+",
+    r"bodies_done pieces=\d+ skipped=\d+ looks=\d+ files=\d+ off_chip=\d+ seconds=\d+",
     r"bodies_failed [a-z_]+ seconds=\d+",
 )
 # Every place in the program that can write to the log, as its source line stands.
@@ -47,8 +53,15 @@ WRITES = Counter(
         ("processor/bodies.py", 'print(f"{said} seconds={seconds}", file=sys.stderr, flush=True)'): 1,
         ("processor/game_record.py", 'print("record_no_rink", file=sys.stderr)'): 1,
         ("processor/game_record.py", "print(word, file=sys.stderr)"): 1,
+        ("processor/job.py", 'print("puck_finders_failed", file=sys.stderr)'): 1,
+        ("processor/job.py", 'print("record_failed", file=sys.stderr)'): 1,
+        ("processor/job.py", 'print("record_no_puck", file=sys.stderr)'): 1,
         ("processor/media.py", 'print(f"livebarn_refused_{error.step}", file=sys.stderr)'): 1,
+        ("processor/replay.py", 'print("replay_decoded", file=sys.stderr)'): 1,
+        ("processor/saving.py", 'print(f"livebarn_refused_{error.step}", file=sys.stderr)'): 1,
         ("livebarn/signin.py", 'print("sign_in_browser_without_sandbox", file=sys.stderr)'): 1,
+        ("vision/__init__.py", 'print("clip_no_movie", file=sys.stderr)'): 1,
+        ("vision/__init__.py", 'print(f"clips_over_size_limit {len(given) - len(clips)}", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_clock", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_out_of_time", *late, file=sys.stderr)'): 1,
@@ -89,7 +102,7 @@ class Deaf:
         pass
 
 
-def work(root, request, usage, gate, archive, ask):
+def work(root, request, usage, gate, archive, ask, halves, cutting):
     with patch.object(game_record, "_one_camera", fail):
         game_record.write({}, [], root, {0: None}, {}, None, None, float("inf"))
     fail()
@@ -211,6 +224,22 @@ if __name__ == "__main__":
         with patch("onnxruntime.InferenceSession") as session:
             detection._open(b"")
         self.assertEqual(session.call_args.args[1].log_severity_level, 4)
+
+    def test_a_network_that_leaves_the_chip_is_counted_in_the_line(self) -> None:
+        self.addCleanup(chip.forget)
+        self.addCleanup(setattr, times, "_job", None)
+        times.forget()
+        out = io.StringIO()
+        with (
+            patch.object(chip, "HERE", True),
+            patch.dict(os.environ, HONE_MODELS=MARKER),
+            redirect_stderr(out),
+        ):
+            chip.net(MARKER, lambda: detection)
+            times.end()
+        self.assertNotIn(MARKER, out.getvalue())
+        told = json.loads(out.getvalue().removeprefix("film_times "))
+        self.assertEqual(told["off_chip"], 1)
 
     def test_nothing_else_in_the_sources_writes_to_the_log(self) -> None:
         found = Counter(

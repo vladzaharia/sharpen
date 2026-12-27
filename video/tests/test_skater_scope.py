@@ -75,7 +75,7 @@ class SkaterScopeTests(unittest.TestCase):
                 vision.process(inputs, "unused", dict(opts, maxClips=1), observe=callback)
                 sources = collect.call_args.args[0]
                 self.assertEqual([s.index for s in sources if s.replay_tracking], allowed)
-                self.assertIs(collect.call_args.args[4], callback)
+                self.assertIs(collect.call_args.args[3], callback)
 
     def test_scan_rechecks_scope_and_preserves_legacy_rink_rows(self) -> None:
         image = np.full((80, 160, 3), 200, np.uint8)

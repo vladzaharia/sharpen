@@ -42,7 +42,9 @@ export function khlJobsFor(need: Need, ctx: PlanCtx): JobSpec[] {
     case "post": {
       const { game, round, missing } = need;
       const gameId = game.id;
-      // Nothing is posted for a game whose score is not in: the score first, from the ticker for 3 and 12 hours and from
+      // The first evening's reads: a film order waits for what they bring.
+      const soon = ["h1", "h2", "h3"].includes(round);
+      // Nothing is posted for a game whose score is not in: the score first, from the ticker for 1 to 12 hours and from
       // the schedule file after (the ticker's window rolls off), then the sheet pages.
       if (missing.includes("score")) {
         if (!allows(ctx.scope, "results")) return [];
@@ -50,12 +52,12 @@ export function khlJobsFor(need: Need, ctx: PlanCtx): JobSpec[] {
           {
             kind: "results",
             key: `${gameId}:${game.endsAt}`,
-            cls: round === "h3" ? 5 : round === "h12" ? 4 : 2,
+            cls: soon ? 5 : round === "h12" ? 4 : 2,
             payload: {
-              step: round === "h3" || round === "h12" ? "ticker" : "csv",
+              step: soon || round === "h12" ? "ticker" : "csv",
               gameId,
             },
-            ...(round === "h3" ? { reserve: true as const } : {}),
+            ...(round === "h1" ? { reserve: true as const } : {}),
           },
         ];
       }
@@ -65,14 +67,7 @@ export function khlJobsFor(need: Need, ctx: PlanCtx): JobSpec[] {
         kind: "game-sheet" as const,
         key: gameId,
         part: page,
-        cls:
-          round === "h3"
-            ? page === "team-stats"
-              ? 4
-              : 5
-            : round === "h12"
-              ? 4
-              : 2,
+        cls: soon ? (page === "team-stats" ? 4 : 5) : round === "h12" ? 4 : 2,
         payload: { gameId, gameRef: game.ref, page, round },
       }));
     }

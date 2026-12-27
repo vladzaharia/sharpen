@@ -177,9 +177,29 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends ffmpeg
           pip install --quiet --only-binary=:all: --require-hashes -r vision/requirements.txt
           python -B -m unittest lab.films.test_films
+          python -B -m unittest tests.test_film_package
       - uses: ./.github/actions/passed
         with:
           key: ${{ fromJSON(needs.changes.outputs.run).lab }}
+
+  # The set-up of our own film machine, really carried out on a Mac that is thrown away: no
+  # secret, and no call reaches the app.
+  film-house:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.run).film-house
+    # The generation the machine at home runs: from 26 on, walls refuse what 15 let pass.
+    runs-on: macos-26
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/ci/film-house-rehearsal.sh
+      - uses: ./.github/actions/passed
+        with:
+          key: ${{ fromJSON(needs.changes.outputs.run).film-house }}
 
   test:
     name: test (${{ matrix.mode }}, ${{ matrix.shard }})
@@ -321,7 +341,19 @@ jobs:
 
   # The required check: every job that had to run passed, and only the others were skipped.
   check:
-    needs: [changes, static, build, video, videos, lab, test, tests, browser]
+    needs:
+      [
+        changes,
+        static,
+        build,
+        video,
+        videos,
+        lab,
+        film-house,
+        test,
+        tests,
+        browser,
+      ]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -341,6 +373,7 @@ jobs:
               and was("video"; $run | has("video"))
               and was("videos"; $run | has("video"))
               and was("lab"; $run | has("lab"))
+              and was("film-house"; $run | has("film-house"))
               and was("test"; $run | has("tests"))
               and was("tests"; $run | has("tests"))
               and was("browser"; any($run | keys[]; startswith("browser ")))

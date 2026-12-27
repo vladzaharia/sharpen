@@ -1549,6 +1549,18 @@ export async function operatorReads(page) {
     ],
     [/\/servers$/, { servers, next: "second" }],
     [
+      /\/saved-film$/,
+      {
+        month: "2031-01",
+        saved: 14,
+        failed: 1,
+        minutes: 1320,
+        limit: 3600,
+        last: null,
+        unlisted: [],
+      },
+    ],
+    [
       /\/servers\/\d+$/,
       {
         server: servers[0],
@@ -1629,6 +1641,17 @@ export async function operatorReads(page) {
             discordId: account.discordId,
           },
         ],
+      },
+    ],
+    [
+      /\/platform\/film$/,
+      {
+        machine: {
+          word: "all",
+          tooOld: false,
+          failures: [],
+          reading: now - 3600 * 1000,
+        },
       },
     ],
     [

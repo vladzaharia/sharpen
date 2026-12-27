@@ -6,6 +6,7 @@ A passing file says one line. A failing one says everything.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -15,6 +16,8 @@ from pathlib import Path
 
 AT_ONCE = 4
 TESTS = Path(__file__).parent
+# With a file on every processor, numpy's own threads only wait for each other.
+ALONE = {**os.environ, "OPENBLAS_NUM_THREADS": "1"}
 
 
 def run(name: str) -> tuple[str, int, float, str]:
@@ -26,6 +29,7 @@ def run(name: str) -> tuple[str, int, float, str]:
         text=True,
         errors="replace",
         check=False,
+        env=ALONE,
     )
     return name, done.returncode, time.monotonic() - began, done.stdout
 
