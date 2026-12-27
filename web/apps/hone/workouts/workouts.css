@@ -14,6 +14,8 @@
     position: relative;
     min-inline-size: 0;
     overflow-x: clip;
+    /* Enlarged text is asked for in the width of the page in letters. */
+    container: hone-workouts / inline-size;
     --sweater: var(--film-ink);
     --stage-night: var(--film-ice);
   }
@@ -21,16 +23,11 @@
   .hone-workouts__page {
     --sweater: var(--film-ink);
   }
+  /* The title, 12 px, the tabs. What stands under them climbs to their foot. */
   .hone-workouts__tabs {
     position: relative;
-    /* Under the header, so its Back stays in reach. */
     z-index: 4;
-    padding: calc(var(--head, 56px) + var(--safe-top, 0px) + 4px) var(--pad-r) 0
-      var(--pad);
-    background: var(--hone);
-  }
-  .hone-workouts[data-tabs] > .hone-workouts__place > .ui-band__field {
-    padding-block-start: 10px;
+    margin-block: 12px calc(var(--rise) * 0.72 + 12px);
   }
   .hone-workouts__place > .ui-band__field {
     padding-block-start: calc(var(--head, 56px) + var(--safe-top, 0px) + 8px);
@@ -543,6 +540,12 @@
     white-space: nowrap;
   }
 
+  /* One size for every muscle, so the ones to choose from stay where they are. */
+  .hone-workouts__muscle .ui-poster__text {
+    --by-width: 16.5cqi;
+    --by-sum: 16.5cqi;
+    white-space: nowrap;
+  }
   /* The body */
   .hone-workouts__map {
     --stage: clamp(262px, 100dvh - 500px, 380px);
@@ -554,21 +557,22 @@
     inline-size: 100%;
     block-size: calc(100% - 74px);
   }
-  .hone-workouts__map path {
+  :is(.hone-workouts__map, .hone-workout__map) path {
     pointer-events: none;
   }
-  .hone-workouts__map [data-part] {
+  :is(.hone-workouts__map, .hone-workout__map) [data-part] {
     pointer-events: auto;
     cursor: pointer;
     color: var(--line-strong);
     fill: currentColor;
     transition: color 140ms;
   }
-  .hone-workouts__map [data-part][data-on] {
+  :is(.hone-workouts__map, .hone-workout__map) [data-part][data-on] {
     color: var(--paint-edge);
   }
   @media (hover: hover) {
-    .hone-workouts__map [data-part]:not([data-on]):hover {
+    :is(.hone-workouts__map, .hone-workout__map)
+      [data-part]:not([data-on]):hover {
       color: var(--film-ink);
     }
   }
@@ -1077,6 +1081,11 @@
       --stage: 250px;
     }
   }
+  @media (max-width: 767px) and (max-height: 680px) {
+    .hone-workouts__line {
+      --stage: 176px;
+    }
+  }
   @media (max-width: 380px) {
     .hone-workouts__deck-row button {
       padding-inline: 6px;
@@ -1134,9 +1143,6 @@
     }
   }
   @media (min-width: 68.75em) {
-    .hone-workouts__tabs {
-      padding-block-start: 24px;
-    }
     .hone-workouts__line,
     .hone-workouts__twin {
       --stage: clamp(340px, 100dvh - 470px, 520px);
@@ -1190,6 +1196,55 @@
   .hone-workouts__place .failure__line {
     background: var(--film);
     color: var(--film-ink);
+  }
+
+  /* Large text: the name over the whole width, then the picture, then the words. */
+  .hone-workouts__roll {
+    display: none;
+  }
+  @container hone-workouts (max-width: 17rem) {
+    .hone-workouts__place .ui-band__line,
+    .hone-workouts__place .ui-climb__words {
+      flex-wrap: wrap;
+    }
+    .hone-workouts__place .ui-band__fact {
+      white-space: normal;
+    }
+    .hone-workouts__place .ui-band__name {
+      font-size: min(var(--t-lead), 12cqi);
+    }
+    .hone-workouts__line {
+      --stage: 150px;
+      --more: 60px;
+      --room-foot: 24;
+      min-block-size: 0;
+    }
+    .hone-workouts__names {
+      visibility: hidden;
+    }
+    .hone-workouts__roll {
+      display: grid;
+      margin: 12px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .hone-workouts__roll button {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0 12px;
+      inline-size: 100%;
+      min-block-size: 48px;
+      padding: 8px 0;
+      border: 0;
+      border-block-end: 1px solid currentColor;
+      background: none;
+      color: inherit;
+      font: 750 1rem / 1.15 var(--heading);
+      font-stretch: 82%;
+      text-align: start;
+      cursor: pointer;
+    }
   }
 
   /* A phone on its side: the figure stays beside what moves it. */
