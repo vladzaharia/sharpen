@@ -275,6 +275,12 @@ class ArchiveFirstTests(Offline):
             self.assertEqual(result["state"], "complete", result)
             self.assertIsNotNone(published.call_args.args[6].keywords["by"])
 
+    def test_a_review_that_has_no_movie_to_show_has_failed(self) -> None:
+        with self.service() as api, patch.object(vision.Cutting, "movie", return_value=False):
+            self.use_transport()
+            result = self.upload(api, request(archiveFirst=True), self.film)
+            self.assert_failed(api, result, "render_failed", total=5700)
+
     def test_a_movie_that_does_not_fit_the_job_is_left_out(self) -> None:
         with tempfile.TemporaryDirectory() as directory, vision.Cutting() as cutting:
             folder, given = Path(directory), []

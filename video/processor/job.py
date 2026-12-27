@@ -618,6 +618,8 @@ def _run(
         by = _review_until(job, deadline, archive, len(offered)) + _DELIVERY // 2
     movie = partial(cutting.movie, by=by)
     clips = publish(result, offered, work, out, scope, made, movie)
+    # A clip or two may have no movie. A review that has none to show at all has failed.
+    require(bool(clips) or not result["clips"], "render_failed")
     replay: Record | None
     if archive.index:
         replay, sources = archive.index, archive.sources
