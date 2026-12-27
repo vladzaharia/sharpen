@@ -2996,27 +2996,27 @@ try {
       await accountPart(sheet);
       await sheet.getByRole("button", { name: "Link account" }).click();
       await pickAccount("Jamie H");
-      const linkDialog = task("Review join");
-      await linkDialog.waitFor();
-      assert.equal(await linkDialog.locator("fieldset").count(), 2);
+      const reviewDialog = task("Review join");
+      await reviewDialog.waitFor();
+      assert.equal(await reviewDialog.locator("fieldset").count(), 2);
       assert.equal(
-        await linkDialog
+        await reviewDialog
           .getByRole("radio", { name: "Jamie H", exact: true })
           .isChecked(),
         true,
       );
       assert.equal(
-        await linkDialog
+        await reviewDialog
           .getByRole("radio", { name: "Red Team", exact: true })
           .isChecked(),
         true,
       );
-      await linkDialog
+      await reviewDialog
         .getByRole("radio", { name: "Jamie Holt", exact: true })
         .check();
       await screenshot("players-merge");
       const merged = await written(() =>
-        linkDialog.getByRole("button", { name: "Join", exact: true }).click(),
+        reviewDialog.getByRole("button", { name: "Join", exact: true }).click(),
       );
       assert.deepEqual(merged, {
         ...merged,
@@ -3025,7 +3025,7 @@ try {
         discordId: "100000000000000407",
         fields: { name: "player", team: "account" },
       });
-      await linkDialog.waitFor({ state: "detached" });
+      await reviewDialog.waitFor({ state: "detached" });
       // The record joins the account's, and the side follows it.
       await page.waitForURL(
         (url) => url.searchParams.get("side") === "person/100000000000000407",
