@@ -582,7 +582,7 @@ async function went(browser, origin, output) {
     return opened(page);
   };
   let body = await open(/Drop-in.*Kraken/s);
-  await body.getByText(/^\d+ went$/).waitFor();
+  await body.getByText(/^\d+ skaters?, \d+ goalies? went$/).waitFor();
   assert.equal(await body.getByText(/going/i).count(), 0);
   await reply(page, button(body, "I was in goal"));
   const said = state.actions.at(-1);
