@@ -4784,7 +4784,7 @@ try {
           { times: 1 },
         );
         await page.goto(`${origin}/games?guild=${guildId}`);
-        const scheduled = page.locator(".office-games__list tbody tr");
+        const scheduled = page.locator(".office-games__list tbody tr[data-row]");
         await scheduled.waitFor();
         const search = page.getByRole("searchbox", { name: "Find a game" });
         await search.fill("Fog");
