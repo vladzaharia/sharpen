@@ -33,8 +33,11 @@ export function dealer([hand, hands], other) {
 }
 
 /** The names of one hand: the slowest first, each to the hand with the least to do. */
-export function deal(names, [hand, hands]) {
-  const cost = (name) => seconds[name] ?? 30;
+export function deal(
+  names,
+  [hand, hands],
+  cost = (name) => seconds[name] ?? 30,
+) {
   const loads = Array.from({ length: hands }, () => 0);
   const mine = [];
   for (const name of [...names].sort((a, b) => cost(b) - cost(a))) {
