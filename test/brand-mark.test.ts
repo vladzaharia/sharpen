@@ -40,6 +40,7 @@ import bot from "../web/generated/bot.html?raw";
 import emojis from "../web/generated/emojis.html?raw";
 import privacy from "../web/generated/privacy.html?raw";
 import terms from "../web/generated/terms.html?raw";
+import { ENTRY_SCRIPTS } from "./helpers";
 
 const GROUND = appGround("launcher");
 
@@ -189,10 +190,7 @@ describe("brand mark", () => {
         `rel="preload" href="/fonts/${font}-latin.woff2" as="font"`,
       );
     }
-    expect(html.match(/<script[^>]*>/g)).toEqual([
-      '<script defer src="/entry/sign-in.js">',
-      '<script defer src="/entry/theme.js">',
-    ]);
+    expect(html.match(/<script[^>]*>/g)).toEqual(ENTRY_SCRIPTS);
     expect(html).toContain(emblem({ app: "auth" }));
   });
   it("shares Sharpen's two accent colors only with Front Office", () => {
