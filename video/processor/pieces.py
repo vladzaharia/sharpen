@@ -5,8 +5,7 @@ is on its way. A half hour is handed in as a film, or arrives as the replay's pa
 put together again here.
 
 Every half hour stays on the disk until the job ends, about 2 GB each: the clips are cut
-from it. One that arrives in parts is there twice, joined and as parts, since the moments'
-pictures are cut from the parts.
+from it. The parts it arrived in go once they are joined.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ import re
 from collections.abc import Iterator
 from io import BufferedIOBase
 from pathlib import Path
-from threading import Condition
+from threading import Condition, Lock
 from time import monotonic
 from typing import NamedTuple
 
@@ -28,8 +27,12 @@ from vision.media import MAX_BYTES, VisionError, join
 
 from .contract import FILM_BYTES, MAX_PIECES, MAX_SECONDS, PIECE_SECONDS
 
-# The runner tries a step again for some minutes. After that nobody is coming.
-PART_WAIT = 300
+# The one limit on a pause in the parts: places.md section 2 allows 15 minutes, and a slow
+# download sends none meanwhile. After this long without a part nobody is coming.
+PART_WAIT = 20 * 60
+# A half hour that is bought and cut here has its own limits at every step. This is for
+# whoever waits, should one of them never say so: the longest shrink and more.
+HALF_WAIT = 3 * 3600
 # The schedule's half hour, and what a recording may hold past it.
 BLOCK_SECONDS = 1801
 _CHUNK = 256 * 1024
@@ -57,12 +60,15 @@ class Arrivals:
             self._failed = self._failed or error
             self._changed.notify_all()
 
-    def wait(self, i: int) -> Record:
+    def wait(self, i: int, until: float | None = None) -> Record:
+        """`until` is the monotonic time after which there is no use waiting."""
+        left = HALF_WAIT if until is None else min(HALF_WAIT, max(0.0, until - monotonic()))
         with self._changed:
-            self._changed.wait_for(lambda: i in self._there or self._failed is not None)
+            self._changed.wait_for(
+                lambda: i in self._there or self._failed is not None, left
+            )
             if i not in self._there:
-                assert self._failed is not None
-                raise self._failed
+                raise self._failed or VisionError("incomplete", i)
             return self._there[i]
 
 
@@ -130,6 +136,8 @@ class Film(Arrivals):
         self._have = 0
         self._patience = wait
         self._heard = monotonic()
+        # The search and the replay may both come for the same half hour.
+        self._joining = Lock()
 
     @property
     def have(self) -> int:
@@ -211,7 +219,7 @@ class Film(Arrivals):
                 return found
         return None
 
-    def wait(self, i: int) -> Record:
+    def wait(self, i: int, until: float | None = None) -> Record:
         with self._changed:
             if i in self._there:
                 return self._there[i]
@@ -220,18 +228,29 @@ class Film(Arrivals):
                 if self._failed:
                     raise self._failed
                 left = self._heard + self._patience - monotonic()
+                if until is not None:
+                    left = min(left, until - monotonic())
                 if left <= 0:
                     raise VisionError("incomplete", i)
                 self._changed.wait(left)
             parts = [(self.path(n), self.parts[n].at) for n in found]
+        with self._joining:
+            return self._join(i, parts)
+
+    def _join(self, i: int, parts: list[tuple[Path, float]]) -> Record:
+        with self._changed:
+            if i in self._there:
+                return self._there[i]
         target = self.folder / f"rink-{i}.mp4"
         join(parts, target, i)
+        for path, _ in parts:  # The half hour lies here once.
+            path.unlink()
         record = {"path": str(target), "offset": parts[0][1]}
         self.give(i, record)
         return record
 
 
-def inputs(order: Arrivals) -> Iterator[Record]:
+def inputs(order: Arrivals, until: float | None = None) -> Iterator[Record]:
     """Each half hour as {"path", "offset"}, in order, waiting for the one not yet here."""
     for i in range(order.count):
-        yield order.wait(i)
+        yield order.wait(i, until)

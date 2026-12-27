@@ -187,8 +187,15 @@ class LiveBarn:
         *,
         max_minutes: int,
         max_bytes: int | None = None,
+        each: Callable[[Recording], None] | None = None,
+        wanted: Callable[[], bool] | None = None,
     ) -> tuple[Recording, ...]:
-        """Spend a reserved allowance once. Return files only after the whole run verifies."""
+        """Spend a reserved allowance once. Return files only after the whole run verifies.
+
+        `each` is told of every file as soon as it has verified, and must not block. A file
+        it has had stays on the disk if a later one fails. Nothing more is bought once
+        `wanted` says no.
+        """
         with self._lock:
             self.charged_minutes = 0
             self.uncertain = False
@@ -221,10 +228,18 @@ class LiveBarn:
                 folder = Path(tempfile.mkdtemp(prefix="livebarn-", dir=directory))
             except (OSError, TypeError, ValueError):
                 raise LiveBarnError("storage") from None
+            handed: list[Recording] = []
+
+            def hand(item: Recording) -> None:
+                if each is not None:
+                    handed.append(item)
+                    each(item)
+
             try:
-                return self._transfer(offer, folder, probe, max_bytes)
+                return self._transfer(offer, folder, probe, max_bytes, hand, wanted)
             except BaseException:
-                shutil.rmtree(folder, ignore_errors=True)
+                if not handed:
+                    shutil.rmtree(folder, ignore_errors=True)
                 raise
 
     def _transfer(
@@ -233,6 +248,8 @@ class LiveBarn:
         folder: Path,
         probe: str,
         remaining_bytes: int,
+        hand: Callable[[Recording], None],
+        wanted: Callable[[], bool] | None,
     ) -> tuple[Recording, ...]:
         feed = FEEDS[offer.quote.view]
         files: list[Recording] = []
@@ -248,6 +265,8 @@ class LiveBarn:
             for index, item in enumerate(offer.media):
                 if remaining_bytes <= 0:
                     raise LiveBarnError("too_large")
+                if wanted is not None and not wanted():
+                    raise LiveBarnError("unavailable")
                 remaining = self._remaining()
                 if remaining < (len(offer.media) - index) * 30:
                     raise LiveBarnError("insufficient_allowance")
@@ -287,6 +306,7 @@ class LiveBarn:
                     raise LiveBarnError("ambiguous_media")
                 _verify(probe, target, item.block)
                 files.append(Recording(target, item.block, size, digest, debit))
+                hand(files[-1])
         except OSError:
             error = LiveBarnError("storage")
         except LiveBarnError as failure:

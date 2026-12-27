@@ -325,6 +325,16 @@ def plan(inputs: list[Record], job: Record, clips: list[Record]) -> tuple[float,
     if not windows or job.get("upgrade"):
         return seconds, []
     clocks = _clocks(inputs, job)
+    ranges = _ranges(clocks, windows)
+    parts = [part for c, lo, hi in ranges for part in _split(c, lo, hi)]
+    if len(parts) > MAX_PARTS:  # cuts at sparse key pictures make shorter parts
+        parts = [part for c, lo, hi in ranges for part in _split(c, lo, hi, keys=False)]
+    require(len(parts) <= MAX_PARTS, "output_limit")
+    return seconds, parts
+
+
+def _ranges(clocks: list[Clock], windows: list[Span]) -> list[tuple[Clock, int, int]]:
+    """Which camera shows each stretch of the windows. Earlier clocks come first."""
     # Preserve *every* access boundary, including inside an overlap. A viewer
     # with only one retained clip can then receive complete, independent files.
     edges = {t for span in windows for t in span}
@@ -340,8 +350,22 @@ def plan(inputs: list[Record], job: Record, clips: list[Record]) -> tuple[float,
                 ranges.append((clock, lo, hi))
                 require(len(ranges) <= MAX_PARTS, "output_limit")
                 break
+    return ranges
+
+
+def next_parts(
+    inputs: list[Record], job: Record, earlier: list[Clock], done: int
+) -> tuple[Clock, list[Part]]:
+    """The parts the last of `inputs` adds to the `done` parts of the half hours before.
+
+    The half hours come in order and each is planned once: no later one changes a part.
+    """
+    windows = _windows(job, [], job["endsAt"] - job["startsAt"])
+    last = len(inputs) - 1
+    (clock,) = _clocks([{}] * last + [inputs[last]], job)
+    ranges = [r for r in _ranges([*earlier, clock], windows) if r[0] is clock]
     parts = [part for c, lo, hi in ranges for part in _split(c, lo, hi)]
-    if len(parts) > MAX_PARTS:  # cuts at sparse key pictures make shorter parts
+    if done + len(parts) > MAX_PARTS:
         parts = [part for c, lo, hi in ranges for part in _split(c, lo, hi, keys=False)]
-    require(len(parts) <= MAX_PARTS, "output_limit")
-    return seconds, parts
+    require(done + len(parts) <= MAX_PARTS, "output_limit")
+    return clock, parts

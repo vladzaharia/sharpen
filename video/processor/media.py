@@ -7,10 +7,13 @@ import subprocess
 import sys
 import tempfile
 from bisect import bisect_left, bisect_right
+from collections.abc import Iterator
 from dataclasses import dataclass
 from fractions import Fraction
 from math import ceil, floor
 from pathlib import Path
+from queue import Empty, Queue
+from threading import Event, Thread
 from typing import BinaryIO, Protocol
 
 from livebarn import Block, LiveBarn, LiveBarnError, Quote, Recording, plan_blocks
@@ -24,7 +27,9 @@ from vision.confine import CODECS, confined
 from vision.media import MAX_BYTES, Source, VisionError, media_env, probe
 from vision.shape import MAX_PIXELS
 
+from . import pieces
 from .contract import JobError, require
+from .pieces import HALF_WAIT, Arrivals, Film
 
 CLIP_BYTES = 64 * 1024**2
 # Seconds of the job's window for each second of film that must be shrunk. An estimate for
@@ -893,9 +898,10 @@ def _listed_large(session: Session, surface_id: int) -> bool:
     return any(type(w) is int and type(h) is int and w * h > MAX_PIXELS for w, h in sizes)
 
 
-def _download(
-    job: Record, raw: Path, available: int, usage: Usage, gate: RecordingGate | None
-) -> tuple[Recording, ...]:
+def _authorize(
+    job: Record, available: int, gate: RecordingGate | None
+) -> tuple[LiveBarn, Quote]:
+    """Sign in, ask what the recording costs and have the caller allow it."""
     recording = job["recording"]
     start, end = job["startsAt"] * 1000, job["endsAt"] * 1000
     limit = job["downloads"]
@@ -929,6 +935,15 @@ def _download(
     _validate_blocks(quote.blocks, start, end)
     if gate is None or gate.request_recording(quote) is not True:
         raise JobError("recording_conflict")
+    return client, quote
+
+
+def _download(
+    job: Record, raw: Path, available: int, usage: Usage, gate: RecordingGate | None
+) -> tuple[Recording, ...]:
+    limit = job["downloads"]
+    client, quote = _authorize(job, available, gate)
+    assert gate is not None
     usage.uncertain = True
     try:
         with times.span("download"):
@@ -947,8 +962,189 @@ def _download(
     return files
 
 
-def acquire(job: Record, raw: Path, usage: Usage, gate: RecordingGate | None) -> list[Record]:
-    """ffprobe each local upload before requesting even a recording quote."""
+class Halves:
+    """The half hours of a recording with no upload beside it, handed on one by one.
+
+    They are bought and cut here, or `film` brings them from where that was done. `order`
+    stays None for a job that waits for all of its files.
+    """
+
+    def __init__(self, film: Film | None = None, *, fetch: bool = False) -> None:
+        self.film = film
+        # Download, cut and stand by.
+        self.fetch = fetch
+        self.order: Arrivals | None = None
+        self.bought = 0
+        self.fetching = False
+        self._blocks: list[Record] = []
+        self._listed: list[Record] = []
+        self._threads: list[Thread] = []
+        self._error: BaseException | None = None
+        self._unwanted = Event()
+
+    def records(self, inputs: list[Record]) -> Iterator[Record]:
+        """Each input as a file, in order, waiting for the ones not yet here."""
+        assert self.order is not None
+        for i, record in enumerate(pieces.inputs(self.order)):
+            yield {**inputs[i], **record}
+
+    def listed(self, parts: int) -> None:
+        """The replay now holds `parts` files, the next half hour's included."""
+        assert self.order is not None
+        i = len(self._listed)
+        offset = self.order.wait(i)["offset"]
+        self._listed.append(
+            {"offset": round(offset, 6), "seconds": self._blocks[i]["seconds"], "parts": parts}
+        )
+
+    def said(self) -> Record:
+        """What the status says of the half hours beside the replay's index."""
+        return {"fetching": self.fetching, "fetched": list(self._listed)}
+
+    def close(self) -> bool:
+        """Wait for the download and the cuts to end. False if one of them did not."""
+        for thread in self._threads:
+            thread.join(HALF_WAIT)
+        return not any(thread.is_alive() for thread in self._threads)
+
+    def check(self) -> None:
+        """Raise what went wrong after the last half hour was handed on."""
+        require(self.close(), "time_limit")
+        if self._error:
+            raise self._error
+
+    def arrived(self, job: Record) -> list[Record]:
+        """The inputs of a film that is brought here, once its first half hour is."""
+        assert self.film is not None
+        self.order = self.film
+        self._blocks = [
+            {"angle": "rink", "offset": b.offset, "seconds": b.seconds}
+            for b in self.film.halves
+        ]
+        return self._first()
+
+    def buy(
+        self,
+        job: Record,
+        raw: Path,
+        available: int,
+        usage: Usage,
+        gate: RecordingGate,
+        client: LiveBarn,
+        quote: Quote,
+    ) -> list[Record]:
+        """Buy and cut beside whatever follows. Returns once the first half hour is cut."""
+        start = job["startsAt"] * 1000
+        self.order = order = Arrivals(len(quote.blocks))
+        self._blocks = [
+            {
+                "angle": "rink",
+                "offset": (b.start_ms + b.trim_start_ms - start) / 1000,
+                "seconds": (b.trim_end_ms - b.trim_start_ms) / 1000,
+            }
+            for b in quote.blocks
+        ]
+        pano = job["recording"]["view"] == "pano"
+        shrink = _time_to_shrink(job)
+        limit = job["downloads"]
+        bought: Queue[Recording | BaseException] = Queue()
+
+        def each(item: Recording) -> None:
+            self.bought += 1
+            bought.put(item)
+
+        def download() -> None:
+            usage.uncertain = True
+            try:
+                try:
+                    with times.span("download"):
+                        files = client.download(
+                            quote,
+                            raw,
+                            max_minutes=limit * 30,
+                            max_bytes=available,
+                            each=each,
+                            wanted=lambda: not self._unwanted.is_set(),
+                        )
+                except LiveBarnError as error:
+                    usage.debited(error.charged_minutes, limit, error.uncertain)
+                    raise
+                usage.debited(sum(f.charged_minutes for f in files), limit)
+                require(
+                    tuple(f.block for f in files) == quote.blocks
+                    and len(files) == usage.downloads,
+                    "incomplete",
+                )
+                # A download that told of none of its files hands them on here.
+                for item in files[self.bought :]:
+                    each(item)
+                self.fetching = False
+                gate.downloaded(usage.downloads)
+            except BaseException as error:  # noqa: BLE001 - whoever waits must hear of it
+                self._error = self._error or error
+                bought.put(error)
+            finally:
+                self.fetching = False
+
+        def cut() -> None:
+            left = available
+            # Each file has its own room, which no later file changes.
+            share = available // len(quote.blocks)
+            first = None
+            try:
+                for i in range(len(quote.blocks)):
+                    item = bought.get(timeout=HALF_WAIT)
+                    if isinstance(item, BaseException):
+                        raise item
+                    size = item.path.stat().st_size
+                    target = raw / f"rink-{i}.mp4"
+                    with times.span("cut"):
+                        record = _trim(
+                            item,
+                            target,
+                            start,
+                            max(share, size + size // 8),
+                            pano=pano,
+                            shrink=shrink,
+                        )
+                    left -= target.stat().st_size
+                    require(left >= 0, "input_limit")
+                    # What the search was told of the first camera must hold for all.
+                    shape = probe(0, record, panorama=True, ordered=True).panorama if pano else None
+                    first = (shape and shape.projected) if i == 0 else first
+                    require(not pano or (shape and shape.projected) == first, "invalid_video")
+                    order.give(i, record)
+            except Empty:
+                self._unwanted.set()
+                order.fail(JobError("time_limit"))
+            except BaseException as error:  # noqa: BLE001 - whoever waits must hear of it
+                self._unwanted.set()
+                self._error = self._error or error
+                order.fail(error)
+
+        self.fetching = True
+        self._threads = [Thread(target=download), Thread(target=cut)]
+        for thread in self._threads:
+            thread.start()
+        return self._first()
+
+    def _first(self) -> list[Record]:
+        assert self.order is not None
+        return [{"angle": "rink", **self.order.wait(0)}, *map(dict, self._blocks[1:])]
+
+
+def acquire(
+    job: Record,
+    raw: Path,
+    usage: Usage,
+    gate: RecordingGate | None,
+    halves: Halves | None = None,
+) -> list[Record]:
+    """ffprobe each local upload before requesting even a recording quote.
+
+    With `halves`, a recording with no upload beside it is handed on half hour by half
+    hour: every input after the first may still be without a `path`.
+    """
     feeds = job["feeds"]
     require(set(raw.iterdir()) == {raw / str(i) for i in range(len(feeds))}, "invalid_input")
     inputs: list[Record] = []
@@ -964,6 +1160,15 @@ def acquire(job: Record, raw: Path, usage: Usage, gate: RecordingGate | None) ->
         available -= path.stat().st_size
         inputs.append(source)
     require(available >= 0 and duration <= job["footageMinutes"] * 60_000, "input_limit")
+    if job.get("recording") and halves is not None and not feeds:
+        if halves.film:
+            inputs = halves.arrived(job)
+        else:
+            client, quote = _authorize(job, available, gate)
+            assert gate is not None
+            inputs = halves.buy(job, raw, available, usage, gate, client, quote)
+        usage.committed = True
+        return inputs
     if job.get("recording"):
         pano = job["recording"]["view"] == "pano"
         files = _download(job, raw, available, usage, gate)

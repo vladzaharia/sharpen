@@ -9,6 +9,7 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import closing, suppress
 from functools import partial
+from itertools import islice
 from pathlib import Path
 from time import monotonic
 
@@ -21,7 +22,7 @@ from reviewer.providers import Ask, unasked
 from vision import numbers, pace, times
 from vision.joins import End
 
-from . import cache, evidence, game_record, stills, weights
+from . import cache, evidence, game_record, pieces, stills, weights
 from .citations import annotate
 from .contract import (
     EXTRA,
@@ -33,7 +34,7 @@ from .contract import (
     validate,
 )
 from .director import Observation
-from .media import RecordingGate, Usage, acquire
+from .media import Halves, RecordingGate, Usage, acquire
 from .moments import replay_moments
 from .puck_paths import PuckPath, puck_paths
 from .replay_delivery import OwnArchive, cameras, deliver
@@ -140,14 +141,20 @@ def _candidates(
     export_by: float,
     overtime: float,
     ask: Ask,
+    halves: Halves,
 ) -> tuple[Record, list[Record], Record | None]:
     if job["upgrade"]:
         require(list(raw.iterdir()) == [raw / "cache"], "invalid_cache")
         report, clips = cache.unpack(raw / "cache", work, job, scope)
         return report, clips, None
-    inputs.extend(acquire(job, raw, usage, gate))
+    inputs.extend(acquire(job, raw, usage, gate, halves))
     films = inputs
-    whole, lens = cameras(job, inputs)
+    present = next((i for i, raw in enumerate(inputs) if "path" not in raw), len(inputs))
+    whole, lens = cameras(job, inputs[:present])
+    # One provider camera made every half hour, so those still on their way are as the first.
+    later = set(range(present, len(inputs)))
+    whole |= later if 0 in whole else set()
+    lens |= later if 0 in lens else set()
     pano.update(lens)
     options = {k: job[k] for k in VISION_FIELDS if k in job}
     # The signed offset locates the first video exposure. Only the job's
@@ -175,7 +182,7 @@ def _candidates(
     def record(made: Callable[[], None] | None = None) -> Future[None]:
         """Start the recording beside the search, once. `made` is told when it is done."""
         if not kept:
-            args = films, job, gate, usage.downloads, deadline
+            args = films, job, gate, usage.downloads, deadline, halves
             kept.append(beside.submit(archive.prepare, *args))
         if made is not None:
             kept[0].add_done_callback(lambda _: made())
@@ -217,11 +224,18 @@ def _candidates(
         if job.get("archiveFirst"):
             # The search starts it, once it has timed its blank looks.
             hooks["recording"] = record
+    if present < len(inputs):
+        assert halves.order is not None
+        # Once the search's time is up it waits for no later half hour.
+        coming = pieces.inputs(halves.order, None if deadline is None else export_by)
+        hooks["arriving"] = islice(coming, present, None)
     receipt = None
     # Leaving waits for the recording, so it also survives a failed search.
     with ThreadPoolExecutor(max_workers=1) as beside:
         if "recording" not in hooks:
             record()
+        if halves.fetch:
+            _stand_by(gate, record(), deadline)
         try:
             if "screenWindows" in job:
                 screening = Screening(
@@ -238,12 +252,33 @@ def _candidates(
         finally:
             record()  # A search that failed before it started the recording leaves one too.
         record().result()
+    if halves.order is not None:
+        # What the search did not come to is filled in too: the replay reads this list.
+        for i, film in enumerate(halves.records(films)):
+            films[i].update(film)
+        halves.check()
     if pano and own_replay(job):
         planes = proposal.get("icePlanes")
         if isinstance(planes, list):
             archive.planes = frozenset(i for i in planes if type(i) is int and i in pano)
             archive.transits = proposal.get("transits")
     return coverage(proposal["coverage"], job), proposal["clips"], receipt
+
+
+def _stand_by(
+    gate: RecordingGate | None, recording: Future[None], deadline: float | None
+) -> None:
+    """Hold the search until the caller says to go on, or the recording fails."""
+    wake = getattr(gate, "wake", None)
+    require(wake is not None, "invalid_input")
+    recording.add_done_callback(lambda _: wake())
+    seconds = _RUNNER_SECONDS if deadline is None else deadline - _DELIVERY - monotonic()
+    read = gate.stand_by(
+        lambda: recording.done() and recording.exception() is not None, max(0, seconds)
+    )
+    if recording.done():
+        recording.result()
+    require(read, "time_limit")
 
 
 def _run(
@@ -253,6 +288,7 @@ def _run(
     gate: RecordingGate | None,
     archive: OwnArchive,
     ask: Ask,
+    halves: Halves,
 ) -> Record:
     scope = validate(job)
     deadline = monotonic() + job["windowSeconds"] if "windowSeconds" in job else None
@@ -308,6 +344,7 @@ def _run(
         export_by,
         overtime,
         ask,
+        halves,
     )
     archive.direct(pano, observations)
     # Before the review, so that one that fails or runs to its limit keeps it.
@@ -425,8 +462,13 @@ def _run(
 
 
 def execute(
-    root: Path, job: Record, gate: RecordingGate | None = None, ask: Ask = unasked
+    root: Path,
+    job: Record,
+    gate: RecordingGate | None = None,
+    ask: Ask = unasked,
+    halves: Halves | None = None,
 ) -> Record:
+    halves = halves or Halves()
     usage = Usage()
     archive = OwnArchive(root / "out" / "replay")
     weights.forget()
@@ -434,7 +476,7 @@ def execute(
     times.forget()
     os.environ["HONE_MODELS"] = str(root / "weights")
     try:
-        return _run(root, job, usage, gate, archive, ask)
+        return _run(root, job, usage, gate, archive, ask, halves)
     except (JobError, LiveBarnError, reviewer.ReviewError, vision.VisionError) as failure:
         code = failure.code
     except Exception:  # noqa: BLE001 - seal third-party errors at the HTTP boundary
@@ -442,9 +484,15 @@ def execute(
         # reach logs, tracebacks or the HTTP caller.
         code = "processing_failed"
     finally:
+        # A film still being brought is over: its parts are refused from here on.
+        if halves.film:
+            halves.film.fail(JobError("incomplete"))
+        # Nothing is counted or deleted while a half hour is still being bought or cut.
+        if not halves.close():
+            usage.uncertain = True
         times.end()
         job.clear()
-        for folder in ("raw", "work"):
+        for folder in ("raw", "work", "film"):
             shutil.rmtree(root / folder, ignore_errors=True)
     if archive.index is None:
         shutil.rmtree(root / "out", ignore_errors=True)

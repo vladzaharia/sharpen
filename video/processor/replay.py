@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import time
 from bisect import bisect_left
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from vision.media import _FFMPEG, Source, VisionError
 
 from .contract import JobError, require
 from .media import _LOCAL, CLIP_BYTES, _local
-from .replay_plan import US, Part, plan
+from .replay_plan import US, Clock, Part, next_parts, plan
 
 # Of 20 GB (18.6 GiB), half the container's disk: up to 8 GiB of inputs, 2 GiB of candidate
 # media and a 256 MiB upgrade cache. 6 GiB leaves 2.3 for the image, maps and muxing, and
@@ -354,17 +355,24 @@ def _verify(path: Path, part: Part) -> int:
     return size
 
 
-def _archive(parts: list[Part], folder: Path, until: float | None) -> None:
+def _archive(
+    parts: list[Part], folder: Path, until: float | None, share: tuple[int, int] | None = None
+) -> int:
+    """Make the files of `parts` and return their bytes. `share` is the rate and the room
+    of one half hour, where the others are not here to count."""
     groups = _batches(parts)
     seconds = sum(p.end - p.start for p in parts) / US
     # Beside the search an encode has no speed of its own to count on: only
     # the job's deadline ends it.
     deadline = time.monotonic() + min(6 * 3600, 120 + 2 * seconds) if until is None else until
     free = shutil.disk_usage(folder).free - 512 * 1024**2
-    available = min(ARCHIVE_BYTES, free)
-    # One second of VBV per invocation, plus ten percent for mux overhead.
-    rate = min(12_000_000, int(available * 0.9 * 8 / (seconds + len(groups))))
+    if share is None:
+        available = min(ARCHIVE_BYTES, free)
+        rate = _rate(available, seconds + len(groups))
+    else:
+        rate, available = share
     require(rate >= 1_000_000, "output_limit")
+    room = available
     groups = _batches(_copies(parts, rate, available, free))
     index = 0
 
@@ -402,6 +410,69 @@ def _archive(parts: list[Part], folder: Path, until: float | None) -> None:
         require(available >= 0, "output_limit")
         index += len(group)
     require(len(list(folder.iterdir())) == len(parts), "invalid_video")
+    return room - available
+
+
+def _rate(available: int, seconds: float) -> int:
+    # One second of VBV per invocation, plus ten percent for mux overhead.
+    return min(12_000_000, int(available * 0.9 * 8 / seconds))
+
+
+def grow_replay(
+    records: Iterable[Record],
+    halves: int,
+    job: Record,
+    dest: Path,
+    *,
+    sources: list[int],
+    deadline: float | None = None,
+    published: Callable[[Record], None],
+) -> Record | None:
+    """`build_replay` for a team's own recording, whose half hours arrive one by one.
+
+    Every half hour's files are in `dest` before `published` is told of the index so far,
+    which says `more` until the last. Files and entries that were published never change.
+    """
+    try:
+        seconds = job["endsAt"] - job["startsAt"]
+        dest = dest.absolute()
+        require(
+            not dest.is_symlink() and (not dest.exists() or not any(dest.iterdir())),
+            "invalid_input",
+        )
+        dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+        room = min(ARCHIVE_BYTES, shutil.disk_usage(dest).free - 512 * 1024**2)
+        # Every half hour may start some runs of parts, each with a second of its own.
+        rate = _rate(room, seconds + 4 * halves)
+        inputs: list[Record] = []
+        clocks: list[Clock] = []
+        manifest: list[Record] = []
+        for record in records:
+            inputs.append(record)
+            clock, parts = next_parts(inputs, job, clocks, len(manifest))
+            clocks.append(clock)
+            if parts:
+                with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".replay-") as stage:
+                    folder = Path(stage)
+                    length = sum(p.end - p.start for p in parts) / US
+                    share = int(rate * (length + len(_batches(parts))) / 8 / 0.9)
+                    room -= _archive(parts, folder, deadline, (rate, share))
+                    require(room >= 0, "output_limit")
+                    for i in range(len(parts)):
+                        (folder / f"{i}.mp4").replace(dest / f"{len(manifest) + i}.mp4")
+                sources.extend(p.clock.source.index for p in parts)
+                manifest += [p.manifest() for p in parts]
+            if manifest:
+                more = {"more": True} if len(inputs) < halves else {}
+                published(
+                    {"version": 1, "seconds": seconds, "parts": list(manifest), **more}
+                )
+        require(len(inputs) == halves, "incomplete")
+        return {"version": 1, "seconds": seconds, "parts": manifest} if manifest else None
+    except VisionError as error:
+        raise JobError(error.code) from None
+    except (OSError, ValueError, IndexError, TypeError, KeyError, ArithmeticError):
+        raise JobError("invalid_video") from None
 
 
 def build_replay(
