@@ -122,6 +122,7 @@ def reach(number: int) -> None:
             with suppress(ProcessLookupError, PermissionError):
                 os.kill(pid, number)
         reached |= new
+    raise SystemExit("more_appear")
 
 
 def loosen(folder: Path) -> None:

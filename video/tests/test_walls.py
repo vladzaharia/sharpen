@@ -14,7 +14,7 @@ import unittest
 from contextlib import suppress
 from importlib.util import find_spec
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from places import film, walls
 from vision.confine import confined, enclosed
@@ -352,6 +352,23 @@ class SweepTests(unittest.TestCase):
                 self.assertEqual(process.wait(timeout=10), -signal.SIGKILL)
                 process.stdout.close()
 
+    def test_a_pause_is_done_or_raises(self) -> None:
+        walls.pause(True)  # Nobody is there: nothing goes on.
+        process = self.left("import os, time; os.write(1, b'x'); time.sleep(3600)")
+        for on, state in ((True, b"T"), (False, b"S")):
+            walls.pause(on)
+            for _ in range(500):
+                status = Path(f"/proc/{process.pid}/status").read_bytes()
+                if b"State:\t" + state in status:
+                    break
+                time.sleep(0.01)
+            self.assertIn(b"State:\t" + state, status)
+        with patch.object(walls, "SPARE", "nobody"), self.assertRaises(RuntimeError):
+            walls.pause(True)
+        self.assertTrue(walls.sweep())
+        process.wait(timeout=10)
+        process.stdout.close()
+
     def test_one_that_was_stopped_or_starts_others_ends_too(self) -> None:
         chain = "import os\nos.write(1, b'x')\nwhile os.fork() == 0 or os._exit(0): pass"
         stopped = "import os, signal; os.write(1, b'x'); os.kill(0, signal.SIGSTOP)"
@@ -398,7 +415,7 @@ class ReachTests(unittest.TestCase):
         self.assertTrue(walls._ended(process.pid))
         process.wait()
         self.assertFalse(walls._ended(process.pid))
-        self.assertIsNotNone(walls._state(1))  # Another user's is seen too.
+        self.assertEqual(walls._about(1)[9], 0)  # Another user's is seen too.
 
     def test_a_signal_goes_to_all_that_appear_and_never_to_its_sender(self) -> None:
         own, sent = os.getpid(), []
@@ -461,6 +478,41 @@ class ReachTests(unittest.TestCase):
                 )
                 self.assertEqual(said, f"{sys.executable} ['a b', '$c'] 1\n")
 
+    def test_a_signal_that_was_not_sent_is_no_pause(self) -> None:
+        with patch.object(walls, "_signal", return_value=False):
+            for on in (True, False):
+                with self.assertRaises(RuntimeError):
+                    walls.pause(on)
+        with (
+            patch.object(film, "listed", side_effect=lambda _: {next(numbers)}),
+            patch.object(film.os, "kill"),
+            self.assertRaises(SystemExit),
+        ):
+            numbers = iter(range(-1, -1000, -1))
+            film.reach(signal.SIGSTOP)
+
+    def test_a_program_has_started_once_the_films_user_has_it(self) -> None:
+        own, process = os.getuid(), Mock(pid=1, **{"poll.return_value": None})
+        root, half, whole = [0] * 16, [0] * 16, [own] * 16
+        half[9] = own
+        seen = [None, root, half, whole]
+        with (
+            patch.object(walls, "FILM_USER", pwd.getpwuid(own).pw_name),
+            patch.object(walls, "_about", side_effect=seen) as about,
+            patch.object(walls.time, "sleep"),
+        ):
+            walls._taken_over(process)
+            self.assertEqual(about.call_count, 4)
+            about.side_effect = None
+            about.return_value = [own + 1] * 16
+            with (
+                patch.object(walls.time, "monotonic", side_effect=[0, 1, 31]),
+                self.assertRaises(RuntimeError),
+            ):
+                walls._taken_over(process)
+            process.poll.return_value = 1  # It ended: whoever asks the program sees that.
+            walls._taken_over(process)
+
     def test_a_pause_waits_for_a_sweep(self) -> None:
         order: list[str] = []
         pausing = threading.Thread(target=walls.pause, args=(True,))
@@ -473,7 +525,7 @@ class ReachTests(unittest.TestCase):
 
         with (
             patch.object(walls, "_alive", return_value=False),
-            patch.object(walls, "_signal", order.append),
+            patch.object(walls, "_signal", lambda what: not order.append(what)),
             patch.object(walls, "_loosen", loosen),
         ):
             self.assertTrue(walls.sweep())
