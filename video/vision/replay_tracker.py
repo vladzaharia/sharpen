@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_left
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import garment, joins, numbers, panorama, roles, sweater
+from . import fixed, garment, hidden, joins, numbers, panorama, roles, sweater
 from .contacts import Contact, legible
 from .crossings import link
 from .detection import PEOPLE, Box, Player, Point
@@ -289,6 +289,8 @@ class Segment:
     numbers: dict[int, list[tuple[float, int, float]]] = field(default_factory=dict)
     worn: dict[int, list[tuple[float, int, sweater.Trunk]]] = field(default_factory=dict)
     settle: Callable[[], None] | None = None  # Reads that still wait are done first.
+    # As they were found, to tell the things of the rink by.
+    found: deque[list[ContactPoint]] = field(default_factory=lambda: deque(maxlen=_BLOCK))
 
     def _shades(self) -> None:
         # A five-second local ice baseline with no state across cuts.
@@ -323,6 +325,7 @@ class Segment:
                     p.vote = None
                     break
         self.frames.append(_Row(at, cut, points))
+        self.found.append(points)
         if fabrics is not None:
             self.cloth.extend((p, f) for p, f in zip(points, fabrics, strict=True) if p.strong)
             if len(self.frames) % _ICE_BATCH == 0:
@@ -371,10 +374,14 @@ class Segment:
         if self.settle:
             self.settle()
         self._shades()
+        things = fixed.things(self.found, self.size[0])  # Told anew each time.
+        for frame in self.frames:
+            frame.points = fixed.without(frame.points, things, self.size[0])
         rows = [r.points for r in self.frames]
         by_tick = _screen_paths(rows)
         found = joins.extend(by_tick, rows, self.size[0])
         joined = {j.after.point for j in found if j.outcome == "sure"}
+        hidden.fill(by_tick, PEOPLE)
         for frame in self.frames[self.first : stop]:
             row = []
             proof: dict[int, int] = {}
@@ -503,6 +510,7 @@ class Segment:
             self.frames.clear()
             self.waiting.clear()
             self.names.clear()
+            self.found.clear()
             self.first = 0
 
 
@@ -544,6 +552,7 @@ class Sight:
                 evidence = vote(native, c.box, mark, guesses[i] if guesses else None)
             point = ContactPoint(0, c.box, c.score, c.ice, shirt, gear, evidence)
             point.hint = hints[i]
+            point.behind = tuple(ContactPoint(0, box, 0.0, False, (), ()) for box in c.behind)
             points.append(point)
         return points, fabrics
 
@@ -605,6 +614,8 @@ class ReplayTracker:
         )
         for c, point in zip(contacts, points, strict=True):
             point.tick = self.tick
+            for one in point.behind:
+                one.tick = self.tick
             if self.direct and c.primary and c.ice and c.score > 0.30 and point.vote:
                 immediate[c.box] = point.vote
         if self.numbers:

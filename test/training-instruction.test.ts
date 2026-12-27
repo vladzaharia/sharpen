@@ -95,7 +95,9 @@ describe("setup-specific instructions", () => {
       const solo = previewDrill(6, choice);
       expect(solo?.idKey).toBe("s6");
       expect(solo?.target).toContain("Score shot placement only.");
-      expect(solo?.fix).toBe(activity(6, 2, true).fix);
+      expect(solo?.fix).toContain("sweep through it in one motion");
+      // With a goalie in net it is the goalie who learns.
+      expect(activity(6, 2, true).fix).toContain("watch the puck");
     }
     for (const n of [2, 3]) {
       const pair = activity(2, n, false);

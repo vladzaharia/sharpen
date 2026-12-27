@@ -39,6 +39,57 @@
   [data-app="launcher"] .first-frame .shell-header__app {
     display: block !important;
   }
+  /* The list of rinks waits in the frame of its map, under its own name. */
+  [data-app="launcher"][data-rinks=""] .first-frame {
+    > .pending--page {
+      display: none !important;
+    }
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto;
+      block-size: calc(100vw * 1.25 + env(safe-area-inset-top));
+      background: var(--map-land);
+      clip-path: polygon(
+        0 0,
+        100% 0,
+        100% calc(100% - 100vw * var(--tan)),
+        0 100%
+      );
+    }
+    &::after {
+      content: "Rink guides";
+      position: absolute;
+      inset: calc(100vw * 1.25 + 32px) auto auto 16px;
+      color: var(--accent);
+      font: 900 4.5rem / 1 var(--heading);
+      font-stretch: 62%;
+      transform: skewY(var(--cut));
+    }
+    @media (orientation: landscape) and (max-height: 30em) {
+      &::before {
+        inset: 0 auto 0 0;
+        inline-size: 44%;
+        block-size: auto;
+        clip-path: none;
+      }
+      &::after {
+        inset: auto auto 24px 24px;
+      }
+    }
+    @media (min-width: 68.75em) {
+      &::before {
+        inset: 0 auto 200px 0;
+        inline-size: 42%;
+        block-size: auto;
+        clip-path: polygon(0 0, 100% 0, calc(100% - 5%) 100%, 0 100%);
+      }
+      &::after {
+        inset: auto auto 48px 48px;
+        font-size: 6rem;
+      }
+    }
+  }
   /* My apps hangs its sweater up at once, where the page has it (`home/cloth.css`). The rink guides
      are Sharpen's too, and wear none. */
   .first-frame__sweater {

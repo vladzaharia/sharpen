@@ -1,5 +1,5 @@
-import { lockerRoomName } from "../../../../src/copy";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
+import { roomName } from "../../../../src/core/rink-words";
 import { sideOfRink } from "../../../rinks/browse";
 import { EventRink } from "../../../rinks/event";
 import {
@@ -19,7 +19,7 @@ export function roomWords(
   context: RoomContext,
 ) {
   const label = displayRoom(context)?.label || lockerRoom;
-  if (label) return lockerRoomName(label);
+  if (label) return roomName(label);
   return displayRoom(context) || rinkGuideFor(rink) ? "Locker room" : undefined;
 }
 

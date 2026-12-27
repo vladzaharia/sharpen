@@ -26,8 +26,10 @@ LINES = (
     r"record_no_clock",
     r"record_no_tally",
     r"record_no_puck",
+    r"record_shifts_hurried",
     r"record_no_time",
     r"puck_finders_failed",
+    r"record_out_of_time(( clock)? tally( puck)?| puck)",
     r"record_failed",
     r"clips_over_size_limit \d+",
     r"record_paths_over_limit \d+",
@@ -56,8 +58,10 @@ WRITES = Counter(
         ("vision/__init__.py", 'print(f"clips_over_size_limit {len(given) - len(clips)}", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_clock", file=sys.stderr)'): 1,
+        ("vision/record/build.py", 'print("record_out_of_time", *late, file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_tally", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_puck", file=sys.stderr)'): 2,
+        ("vision/record/shifts.py", 'print("record_shifts_hurried", file=sys.stderr)'): 1,
         ("vision/times.py", "print(job.line(), file=sys.stderr, flush=True)"): 1,
     }
 )  # fmt: skip

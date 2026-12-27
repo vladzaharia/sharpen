@@ -163,6 +163,7 @@ export function MovingStage({
   slow,
   lit,
   other,
+  stands,
   move,
   press,
   opens,
@@ -178,6 +179,8 @@ export function MovingStage({
   lit?: string;
   /** From the other side, for the second arm or leg. */
   other?: boolean;
+  /** Between two sets: upright, whatever the exercise. */
+  stands?: boolean;
   move: (time: number) => void;
   press?: () => void;
   /** A press opens a page: one name, and nothing is held down. */
@@ -238,12 +241,13 @@ export function MovingStage({
 
   function drawn() {
     if (!W || !H) return null;
-    const p = pose(id, time);
-    const b = room(id, true);
+    const p = stands ? pose("squat", 0) : pose(id, time);
+    const b = room(stands ? "squat" : id, true);
     const { list, eye } = parts(p, cam, { lit: muscles });
     const free = rooms(root.current);
     const foot = free("--room-foot");
-    const across = W - free("--room-right");
+    // Upright it leaves the right of the field to the clock.
+    const across = W - (stands ? Math.min(W * 0.4, 320) : free("--room-right"));
     const half = Math.max(-b.left, b.right) + 8;
     const tall = Math.max(b.bottom - b.top, 118) + 6;
     const k = Math.min(

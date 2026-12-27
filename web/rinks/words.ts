@@ -248,7 +248,7 @@ export function addressLines(guide: RinkGuide): [string, string] {
   return [street, town.join(", ")];
 }
 export const rinkCount = ({ sheets: { length } }: RinkGuide) =>
-  length === 1 ? "1 rink" : `${length} rinks`;
+  length > 1 ? `${length} rinks` : "";
 /** Street and town, the way they stand under a name in a list. */
 export const shortAddress = (guide: RinkGuide) =>
   guide.address.split(", ").slice(0, 2).join(", ");

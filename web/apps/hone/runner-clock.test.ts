@@ -7,6 +7,7 @@ import {
   resume,
   settle,
   skate,
+  skated,
   turn,
 } from "./runner-clock";
 
@@ -94,4 +95,20 @@ test("going on forgets where End session? held it", () => {
   const on = resume(hold(skate(0, 20, 0), 5 * minute), 6 * minute);
   expect(on.stood).toBeUndefined();
   expect(hold(on, 10 * minute).stood).toBe(10 * minute);
+});
+
+test("a drill counts once half its time ran, or when one goes on from its end", () => {
+  const run = skate(1, 8, 0);
+  expect(skated(run, leftOf(run, minute))).toEqual([]);
+  expect(skated(run, leftOf(run, 4 * minute))).toEqual([1]);
+  const missed = settle(run, [5, 8, 6], 60 * minute);
+  expect(skated(missed, 0)).toEqual([]);
+  expect(skated(missed, 0, true)).toEqual([1]);
+  // What was skated stays through water and a drill passed over.
+  const water = turn({ ...run, did: [0] }, [5, 8, 6], 8 * minute);
+  expect(water.did).toEqual([0, 1]);
+  const next = turn(water, [5, 8, 6], 8 * minute + REST);
+  expect(next).toMatchObject({ step: 2, rest: false, did: [0, 1] });
+  expect(skated(next, 5 * minute)).toEqual([0, 1]);
+  expect(skated({ ...next, step: 0, did: [1] }, 0)).toEqual([0, 1]);
 });

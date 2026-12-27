@@ -25,7 +25,6 @@ import { usePhone } from "../device/context";
 import { tripsSide } from "../device/preference";
 import { Credits, useCreditsKnown, useCreditTeams } from "../hone/credits";
 import { PrivacyRow, usePrivacyKnown } from "../hone/privacy-ways";
-import { PageSheet } from "../page-actions";
 import { meQuery } from "../player/api";
 import { levelName, Reminders, SubRequests } from "../player/preferences";
 import { AccountBody, TripsBody } from "../player/settings-bodies";
@@ -272,8 +271,6 @@ export function Settings() {
       <SettingsPanel
         name="account"
         tall
-        // In the address, so its sheet has the Share link it covers in the header.
-        sheet={PageSheet}
         onBack={
           state.fromSettings &&
           (() =>

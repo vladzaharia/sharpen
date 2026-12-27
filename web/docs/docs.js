@@ -39,6 +39,8 @@
     const hits = $(".hits");
     const none = $(".nohits");
     const seen = new Set();
+    // Parts of the code answer its own readers; anyone else types a part's name whole.
+    const inside = location.pathname.includes("/development");
     const guides = $$("a[href]", lists)
       .filter((link) => {
         const group = link.closest("[data-group]");
@@ -75,7 +77,7 @@
       const apis = (
         exact.length
           ? exact
-          : packed.length < 3
+          : packed.length < 3 || !inside
             ? []
             : members.filter(
                 ({ term, alternatives }) =>
@@ -114,6 +116,7 @@
         }),
       );
       lists.hidden = Boolean(query);
+      form.closest(".top38")?.toggleAttribute("data-asked", Boolean(query));
       hits.hidden = !found.length;
       none.hidden = !query || found.length > 0;
       const room = hits.closest(".hits38");

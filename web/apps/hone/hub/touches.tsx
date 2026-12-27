@@ -149,12 +149,7 @@ export function HoneTouches({
   const { plan, log } = data.practice;
   const parts = plan ? planParts(plan.drills) : [];
   return (
-    <Touches
-      of="hone"
-      title={staff ? "Group plan" : "My plan"}
-      paint="steel"
-      fact={plan ? `${plan.minutes} min` : undefined}
-    >
+    <Touches of="hone" title="Details" paint="steel">
       <div className="hone-home__side" style={iceStyle}>
         {parts.length > 0 && (
           <>

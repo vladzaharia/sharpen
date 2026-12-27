@@ -75,7 +75,7 @@ export async function rinkPage(
   const painted = paintFirst(new HTMLRewriter(), look)
     .on("html", {
       element(root) {
-        root.setAttribute("data-rinks", "");
+        root.setAttribute("data-rinks", id ? "one" : "");
       },
     })
     .on('meta[name="theme-color"]', {

@@ -274,6 +274,10 @@ export async function run(h, size) {
     assert.match(t.page.url(), /tab=after/);
     // A receipt from the Lineup tab does not follow to After.
     await t.page.locator(".toast").waitFor({ state: "detached" });
+    // It is shut until the puck drops.
+    await t.page.getByText(/^Opens /).waitFor();
+    t.server.games[0].startsAt = now - 600;
+    await t.page.reload();
     // Who played: the counts stand over the list of players, behind "Details" below the desktop.
     await t.page.getByRole("button", { name: /^Who played\?/ }).click();
     const behind = size[0] !== "desktop";
@@ -323,14 +327,14 @@ export async function run(h, size) {
     if (behind) await t.page.keyboard.press("Escape");
     await t.page.getByRole("button", { name: "MVP", exact: true }).click();
     const picker = t.page.getByRole("group", { name: "MVP" });
-    // The candidates are the server's list, never a list the app builds.
+    // The candidates are the server's list, by number.
     assert.deepEqual(
       await picker
         .getByRole("button")
         .evaluateAll((buttons) =>
           buttons.map((b) => b.getAttribute("aria-label")?.split(",")[0]),
         ),
-      ["Lee", "Ortiz", "Park", "Wu", "Cruz"],
+      ["Cruz", "Ortiz", "Park", "Lee", "Wu"],
     );
     await picker.getByRole("button", { name: /^Lee, 19/ }).click();
     await shot(t, "after-mvp");

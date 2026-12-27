@@ -36,9 +36,11 @@ import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
 import { setClubZone } from "./club-zone";
 import { type HubData, honeQuery, type Screen } from "./data";
+import { type FilmTrouble, troubleOf } from "./film/playhead";
 import { Hub } from "./hub";
-import { Standing, Unread } from "./hub/states";
+import { Standing } from "./hub/states";
 import { draftExample, learningVisit } from "./learning";
+import { TrainingUnread } from "./library-unread";
 import { filmLink, viewPosition } from "./links";
 import { useHoneHistory } from "./navigation";
 import { HonePages } from "./pages";
@@ -85,6 +87,12 @@ const Privacy = lazy(async () => ({
 const Film = lazy(async () => ({
   default: (await import("./video")).VideoDesk,
 }));
+
+type Says = {
+  inlineFailure?: boolean;
+  /** `trouble` where the change never came to an answer. */
+  failed?: (message: string, trouble?: FilmTrouble) => void;
+};
 
 type Props = {
   guild: string;
@@ -254,14 +262,14 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       );
     if (page !== "away" || refused)
       return (
-        <Unread
+        <TrainingUnread
+          {...{ visit, staff, retry, back }}
           error={query.error}
-          name={
+          product={
             query.data
               ? trainingName(query.data.plus ? "plus" : "basic")
               : (name ?? TRAINING)
           }
-          retry={retry}
         />
       );
     return (
@@ -278,10 +286,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const write = async (
     body: object,
     requestId = crypto.randomUUID() as string,
-    {
-      inlineFailure = false,
-      failed,
-    }: { inlineFailure?: boolean; failed?: (message: string) => void } = {},
+    { inlineFailure = false, failed }: Says = {},
   ) => {
     if (locked.current) return false;
     locked.current = true;
@@ -296,23 +301,27 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       client.setQueryData(options.queryKey, saved);
       return true;
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Couldn’t save changes.";
+      // Only the server's own words are shown, never the browser's.
+      const refused = error instanceof ApiError && !error.foreign;
+      const trouble = refused ? undefined : troubleOf(error, navigator.onLine);
+      const message = refused
+        ? error.message
+        : trouble === "signal"
+          ? "No signal"
+          : "Couldn’t save changes";
       // A page that says it itself, with a way on, is not talked over.
-      if (failed) failed(message);
+      if (failed) failed(message, trouble);
       else if (!inlineFailure) toast(message, "error");
-      await query.refetch();
+      // Without a signal the read waits for one, and must not hold the page.
+      if (trouble) void query.refetch();
+      else await query.refetch();
       return false;
     } finally {
       locked.current = false;
       setBusy(false);
     }
   };
-  const send = async (
-    change: PracticeChange,
-    id?: string,
-    says?: { inlineFailure?: boolean; failed?: (message: string) => void },
-  ) => {
+  const send = async (change: PracticeChange, id?: string, says?: Says) => {
     const saved = await write(
       {
         action: "practice",

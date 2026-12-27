@@ -102,7 +102,7 @@ export function headOf(
       : any.played
         ? `Game ${any.played} of ${all}`
         : plural(all, "game");
-  if (!goals.length) return { lede: game, lines: SEASON_GOAL_HEADS.none };
+  if (!goals.length) return { lines: SEASON_GOAL_HEADS.none };
   if (over) {
     const met = goals.filter(({ state }) => state === "reached").length;
     return {

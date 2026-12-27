@@ -65,8 +65,17 @@ _USUALLY = {
     "az": (0.70, 0.6),
     "hz": (0.45, 0.25),
 }
-_ALL = SHAPE + 2  # Two more: how far the skates stand from the record's spot.
+# Two more: how far the skates stand from the record's spot, away from the camera and
+# to the side. The spot is from the foot of a box, and a pad, a shadow or somebody in
+# front moves that foot by feet along the way the camera looks, and hardly to the side.
+# So a spot may be far off along the sight, but only by as much as holds for seconds:
+# what a second of looks says may be the points of somebody else, nearer or farther.
+_ALL = SHAPE + 2
 _FAR = np.array([*(_USUALLY[name][0] for name in NAMES), 0.55, 0.55])
+_FIRST = 2.5  # Feet along the sight, before it is known what holds.
+_HOLD = 4.0  # Seconds before and after, in which it must be so for most looks.
+_REACH = 5.5  # Feet: the record holds no point beyond seven.
+_MOMENT = 1.2  # Feet, that a moment may differ from it.
 _LONG = 1.5 * np.array([*(_USUALLY[name][1] for name in NAMES), 1.5, 1.5])
 _SMOOTH = 0.25  # Seconds.
 _HEAD_FT = 0.31 * 3.28084  # A head: errors on film are measured in it.
@@ -176,7 +185,9 @@ class _Path:
         self.speed, self.way, turn, brake = _motion(seen.spots)
         self.turn, self.brake = 0.4 * turn, 0.4 * brake
         self.read = (seen.chance[:, :14] > 0).sum(1) >= _READ
-        self.size = 1.0
+        self.size, self.off = 1.0, np.zeros(self.n)
+        away = unit(seen.spots - (camera.x, camera.y))
+        self.sight = np.stack((away, np.stack((-away[:, 1], away[:, 0]), 1)), 1)
         self._face(middle)
         self.hand = self._hand()
         self._solve()
@@ -236,12 +247,29 @@ class _Path:
             self.speed, self.turn, self.brake, phase, amp,
             self.hand, self.seen.kind, back, self.yaw,
         )  # fmt: skip
-        return np.concatenate((stance, np.zeros((self.n, 2))), 1)
+        return np.column_stack((stance, self.off, np.zeros(self.n)))
+
+    def _holds(self, off: Floats) -> Floats:
+        """How far along the sight they stand from the spot for seconds, not for a look."""
+        i = np.flatnonzero(self.read)
+        at = np.arange(0, self.n + RATE, RATE)
+        out = np.zeros(len(at))
+        for k, (a, b) in enumerate(np.searchsorted(i, (at - _HOLD * RATE, at + _HOLD * RATE)).T):
+            if b > a:
+                known = ramp(np.array(2.0 * (b - a) / RATE), 1, 3)  # Two moments a look.
+                out[k] = np.median(off[i[a:b]]) * known
+        out = np.clip(out, -_REACH, _REACH)
+        return _smooth(np.interp(np.arange(self.n), at, out), RATE)
+
+    def _stand(self, c: Floats, part: slice) -> Floats:
+        """Where they stand on the ice."""
+        times = len(c) // len(self.speed[part])
+        off = np.einsum("nk,nkd->nd", c[:, SHAPE:], np.tile(self.sight[part], (times, 1, 1)))
+        return np.tile(self.seen.spots[part], (times, 1)) + off
 
     def _points(self, c: Floats, part: slice, size: float) -> Floats:
         """The figures of these moments, as large as they look on film."""
-        spots = np.tile(self.seen.spots[part], (len(c) // len(self.speed[part]), 1))
-        spots = spots + c[:, SHAPE:]
+        spots = self._stand(c, part)
         level = np.column_stack((spots, np.zeros(len(spots))))[:, None]
         return level + (figure(c[:, :SHAPE], spots, self.hand, self.goalie) - level) * size
 
@@ -277,13 +305,17 @@ class _Path:
         self.weights = weights
 
         k, style = self.read, np.zeros(_ALL)
+        loose = _FAR.copy()
+        loose[SHAPE] = _FIRST
         phase, amp = np.zeros(n), np.zeros(n)
         c = np.zeros((n, _ALL))
         for turn in range(3):
             mean = self._usual(phase, amp) + style
             c = np.where(k[:, None], c, mean + _spread_all(c - mean, k)) if turn else mean
-            c = self._newton(c, mean, 5 if turn else 7)
+            c = self._newton(c, mean, 5 if turn else 7, _FAR if turn else loose)
             if turn < 2:
+                self.off = self._holds(c[:, SHAPE])
+                c[:, SHAPE] = self.off
                 if not self.goalie and k.sum() >= 8:
                     phase, amp = self._stride(c)
                 rest = np.median((c - self._usual(phase, amp))[k], 0)
@@ -366,12 +398,12 @@ class _Path:
         bend, slope, _ = np.polyfit(_SIZES, cost, 2)
         self.size = float(np.clip(-slope / (2 * bend), 0.9, 1.1)) if bend > 0 else 1.0
 
-    def _newton(self, c: Floats, mean: Floats, rounds: int) -> Floats:
+    def _newton(self, c: Floats, mean: Floats, rounds: int, usually: Floats) -> Floats:
         n, dt, eps = self.n, 1 / RATE, 1e-3
-        pull = dt / (2 * _LONG * _FAR**2)
+        pull = dt / (2 * _LONG * usually**2)
         first = pull * (_LONG / dt) ** 2
-        second = (_SMOOTH / dt) ** 4 * dt / (2 * np.sqrt(2) * _SMOOTH * _FAR**2)
-        own = np.tile(pull + 1e-3 / _FAR**2, (n, 1))
+        second = (_SMOOTH / dt) ** 4 * dt / (2 * np.sqrt(2) * _SMOOTH * usually**2)
+        own = np.tile(pull + 1e-3 / usually**2, (n, 1))
         one, two = np.zeros((n, _ALL)), np.zeros((n, _ALL))
         if n >= 3:
             for part, times in ((slice(2, None), 1), (slice(1, -1), 4), (slice(-2), 1)):
@@ -434,10 +466,12 @@ class _Path:
         lean = 0.44 * np.hypot(1, c[:, AT["lean"]])
         c[:, AT["roll"]] = np.clip(c[:, AT["roll"]], -lean, lean)
         c[:, AT["twist"]] = np.clip(c[:, AT["twist"]], -1, 1)
-        c[:, SHAPE:] = np.clip(c[:, SHAPE:], -1.2, 1.2)
+        held = np.stack((self.off, np.zeros(self.n)), 1)
+        c[:, SHAPE:] = held + np.clip(c[:, SHAPE:] - held, -_MOMENT, _MOMENT)
+        c[:, SHAPE] = np.clip(c[:, SHAPE], -_REACH, _REACH)
         for name in ("px", "py"):
             c[:, AT[name]] = np.clip(c[:, AT[name]], -2.2, 2.2)
-        spots = self.seen.spots + c[:, SHAPE:]
+        spots = self._stand(c, slice(None))
         return c, figure(c[:, :SHAPE], spots, self.hand, self.goalie, self._held())
 
 

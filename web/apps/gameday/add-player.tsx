@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Slab } from "../../../packages/ui/src/slab";
 import {
   ADD_ANYWAY,
-  CHOOSE_POSITION,
   PHONE,
   PHONE_WHO_THEIRS,
   PLAYER_ADD,
@@ -18,7 +17,6 @@ import {
 import { ApiError, post } from "../../client";
 import { Task } from "../../shell/side";
 import { Button, Form, Notice, Refusal, TextField, toast } from "../../ui";
-import { SHARED } from "../page-actions";
 import { useTeamText } from "../team-text";
 import { todayKey } from "./game-actions";
 
@@ -54,13 +52,20 @@ export function AddPlayer({
   } | null>(null);
   // One request id for this form; a second tap after a lost answer replays rather than adds twice.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
-  const sharing = useTeamText();
+  const sharing = useTeamText("Accept and add");
+  // After the first try every field that is still empty says so, all at once.
+  const [tried, setTried] = useState(false);
+  const missing = {
+    name: tried && !name.trim(),
+    position: tried && kind === "skater" && !position,
+  };
   const on = (field: string) =>
     failure?.field === field ? failure.message : null;
 
   async function send(confirm: boolean) {
-    if (kind === "skater" && !position) {
-      setFailure({ message: CHOOSE_POSITION, field: "position" });
+    setTried(true);
+    if (!name.trim() || (kind === "skater" && !position)) {
+      setFailure(null);
       return;
     }
     if (!(await sharing.allow(name))) return;
@@ -100,7 +105,7 @@ export function AddPlayer({
   const typed = !!(name.trim() || jersey || phone);
   return (
     <Task
-      {...SHARED}
+      unshared
       title={PLAYER_ADD}
       paint="accent"
       busy={busy}
@@ -133,7 +138,7 @@ export function AddPlayer({
       >
         <TextField
           label={PLAYER_NAME_LABEL}
-          error={on("name")}
+          error={missing.name ? "Required." : on("name")}
           value={name}
           maxLength={PLAYER_NAME_MAX}
           autoComplete="off"
@@ -185,9 +190,10 @@ export function AddPlayer({
                 if (failure?.field === "position") setFailure(null);
               }}
             />
-            {on("position") && (
+            {(missing.position || on("position")) && (
               <p className="field-error" role="alert">
-                {on("position")}
+                <CircleAlert aria-hidden />
+                {missing.position ? "Required." : on("position")}
               </p>
             )}
           </div>
