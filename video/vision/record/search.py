@@ -79,7 +79,7 @@ def _spots(
     spot = i * wide + j
     keys = np.unique((spot * big + t)[np.fmax(at[:, 2], at[:, 3]) > -9])
     out, seen = np.zeros(len(t)), np.r_[0, np.cumsum(looked)]
-    hi = min(hi, moments)
+    lo, hi = min(lo, moments), min(hi, moments)  # A film of a few seconds.
 
     def count(c: Ints, a: Ints, b: Ints) -> Ints:
         upto = np.searchsorted(keys, c * big + np.maximum(np.minimum(b, moments), 0))
@@ -97,7 +97,7 @@ def _spots(
 
 
 def _speaks(
-    looks: Sequence[Floats | None], men: Sequence[Floats]
+    looks: Sequence[Floats | None], men: Sequence[Floats], stretches: Sequence[tuple[int, int]]
 ) -> tuple[Ints, Floats, Ints, Floats]:
     """Of every place of the film: its look, itself, how many its look has, and the numbers
     that speak for or against it."""
@@ -114,7 +114,10 @@ def _speaks(
             d = np.hypot(q[:, None, 0] - men[k][:, 0], q[:, None, 1] - men[k][:, 1])
             near[start[k] : start[k + 1]] = d.min(1)
     again = _spots(t, at, moments, looked, 30, moments, 0.6)
-    still = _spots(t, at, moments, looked, 3, 20, 0.4)
+    still = np.zeros(len(t))  # A matter of moments: nothing beyond a break counts.
+    for a, b in stretches:
+        one = slice(start[a], start[b])
+        still[one] = _spots(t[one] - a, at[one], b - a, looked[a:b], 3, 20, 0.4)
     two, own = np.nan_to_num(at[:, 2], nan=-4.0), np.nan_to_num(at[:, 3], nan=-3.5)
     best = np.full(moments, -9.0)
     np.maximum.at(best, t, two)
@@ -150,12 +153,16 @@ def chances(
     men: Sequence[Floats],
     judge: InferenceSession | None,
     check: Callable[[], None] = lambda: None,
+    stretches: Sequence[tuple[int, int]] | None = None,
 ) -> tuple[Floats, Floats, Floats]:
     """x, y and log-odds of the places kept of each look, surest first by their plain
-    chance. judge: None only where the search itself is tried out."""
+    chance. judge: None only where the search itself is tried out. stretches (from, to):
+    the film between its breaks, the whole of it by default."""
     weights, _, _ = _numbers()
     moments = len(looks)
-    t, at, n, features = _speaks(looks, men)
+    if stretches is None:
+        stretches = [(0, moments)]
+    t, at, n, features = _speaks(looks, men, stretches)
     check()
     plain = features @ weights
     order = np.lexsort((-plain, t))
@@ -169,13 +176,15 @@ def chances(
     x[row, rank], y[row, rank] = at[order, 0], at[order, 1]
     s[row, rank], z[row, rank] = plain[order], features[order]
     if judge is not None:
-        said = np.empty_like(s)
-        for a in range(0, moments, _JUDGED):
-            check()
-            u, v = max(0, a - _AROUND), min(moments, a + _JUDGED + _AROUND)
-            fed = {"x": x[u:v], "y": y[u:v], "s": s[u:v], "z": z[u:v]}
-            out: Any = judge.run(None, fed)[0]
-            said[a : a + _JUDGED] = out[a - u : a - u + _JUDGED]
+        said = s.copy()
+        for first, end in stretches:
+            for a in range(first, end, _JUDGED):
+                check()
+                u, v = max(first, a - _AROUND), min(end, a + _JUDGED + _AROUND)
+                fed = {"x": x[u:v], "y": y[u:v], "s": s[u:v], "z": z[u:v]}
+                out: Any = judge.run(None, fed)[0]
+                size = min(_JUDGED, end - a)
+                said[a : a + size] = out[a - u : a - u + size]
         s = np.where(s > -90, said, s)
     return x.astype(float), y.astype(float), s.astype(float)
 
@@ -354,7 +363,7 @@ def solve(
 ) -> tuple[Floats, Floats, Floats, NDArray[np.str_]]:
     """The place of each look of each stretch (from, to), and its honest chance. looks:
     joined lists, None where a finder did not look. men: the skaters' places."""
-    x, y, s = chances(looks, men, judge, check)
+    x, y, s = chances(looks, men, judge, check, stretches)
     raw, honest = _numbers()[2]
     px, py, chance = np.zeros(len(looks)), np.zeros(len(looks)), np.zeros(len(looks))
     how = np.full(len(looks), "-", "<U1")
