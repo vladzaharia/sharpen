@@ -574,13 +574,6 @@ function upgradeNameRef(run: Run, record: LeagueRosterRecord, season: string) {
     .toArray();
   if (!found.length) return;
   const at = { provider: run.provider, league: run.league };
-  // Hidden under the name, hidden under the id. The name's row stays for the sheets that keep it.
-  if (isHiddenPlayer(run.sql, { ...at, player: byName }))
-    hideLeaguePlayer(run.sql, {
-      provider: run.provider,
-      leagueRef: run.league,
-      playerRef: record.playerRef,
-    });
   const taken = run.sql
     .exec(
       "SELECT 1 FROM league_roster WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ? AND player_ref = ?",
@@ -591,7 +584,15 @@ function upgradeNameRef(run: Run, record: LeagueRosterRecord, season: string) {
       record.playerRef,
     )
     .toArray();
-  if (!taken.length)
+  // An id that already has its row was hidden or shown by itself.
+  if (!taken.length) {
+    // Hidden under the name, hidden under the id. The name's row stays for the sheets that keep it.
+    if (isHiddenPlayer(run.sql, { ...at, player: byName }))
+      hideLeaguePlayer(run.sql, {
+        provider: run.provider,
+        leagueRef: run.league,
+        playerRef: record.playerRef,
+      });
     run.sql.exec(
       "UPDATE league_roster SET player_ref = ? WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ? AND player_ref = ?",
       record.playerRef,
@@ -601,6 +602,7 @@ function upgradeNameRef(run: Run, record: LeagueRosterRecord, season: string) {
       record.leagueTeamRef,
       byName,
     );
+  }
   const linked = run.sql
     .exec(
       "SELECT 1 FROM player_league_links WHERE provider = ? AND league_ref = ? AND player_ref = ?",

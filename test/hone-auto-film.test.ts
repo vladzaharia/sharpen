@@ -502,6 +502,27 @@ it("keeps a hidden player hidden under the league's id", () =>
       );
   }));
 
+it("does not hide again a league id that has its own row", () =>
+  run((storage) => {
+    const { sql } = storage;
+    byNameOnly(sql);
+    takeId(storage);
+    // The name has its own row again beside the id's, and only the name is hidden.
+    sql.exec(
+      `INSERT INTO league_roster SELECT provider, league_ref, season_ref, league_team_ref, 'name:pat a',
+         roster_number, position, first_seen, last_seen, removed_at FROM league_roster WHERE player_ref='4411'`,
+    );
+    hideLeaguePlayer(sql, {
+      provider: "p",
+      leagueRef: "l",
+      playerRef: "name:pat a",
+    });
+    takeId(storage);
+    expect(
+      isHiddenPlayer(sql, { provider: "p", league: "l", player: "4411" }),
+    ).toBe(false);
+  }));
+
 it("moves no sheet line to a league id that another person holds", () =>
   run((storage) => {
     const { sql } = storage;
