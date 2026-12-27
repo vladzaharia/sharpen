@@ -512,6 +512,7 @@ export function PairBody({
     </Button>
   );
   const rings = context?.hollows ?? [];
+  const own = useLives(guild)(hollow);
   const phone = !useMedia(media.side);
   // A phone on its side has no room for a fifth tool.
   const low = useMedia("(max-height: 30em)") && !phone;
@@ -552,7 +553,7 @@ export function PairBody({
           </p>
         )}
         <figure data-tour="grind-up-next">
-          <Ring id={hollow} figures />
+          <Ring id={hollow} figures left={own && own.left / own.full} />
           <figcaption>
             {isFire(hollow) && "FIRE, "}
             {was ? "Changed" : isFire(hollow) ? "no change" : "No change"}
@@ -864,6 +865,15 @@ export function PairBody({
   );
 }
 
+/** The life of each ring, as the Hollows page counts it. */
+function useLives(guild: Parameters<typeof dashboardQuery>[0]) {
+  const { data } = useQuery(dashboardQuery(guild));
+  return (id: string) => {
+    const ring = data?.hollows.find((one) => one.id === id && one.enabled);
+    return ring && life(ring, data!.settings);
+  };
+}
+
 /** The quiet actions, large enough for a glove. */
 export const Glove = ({ children }: { children: ReactNode }) => (
   <Actions className="grind-bench__glove">{children}</Actions>
@@ -898,34 +908,32 @@ export function Picks({
   legend?: string;
 }): ReactElement {
   const { guild } = useWorkspace();
-  // The life of each ring, as the Hollows page counts it.
-  const { data: stock } = useQuery(dashboardQuery(guild));
-  const spent = (id: string) => {
-    const ring = stock?.hollows.find((one) => one.id === id && one.enabled);
-    return ring && life(ring, stock!.settings).status;
-  };
+  const lives = useLives(guild);
   const { owned, rest } = shelf(catalog, rings);
   const extra = rest.filter(({ id }) => id === booked || id === value);
   const others = rest.filter((item) => !extra.includes(item));
-  const tile = (item: Hollow) => (
-    <button
-      key={item.id}
-      type="button"
-      aria-pressed={item.id === value}
-      data-hollow={item.id}
-      data-tour={item.id === value ? tour : undefined}
-      onClick={() => onPick(item.id)}
-    >
-      <Ring id={item.id} />
-      {inches(item.id)}
-      {rest.includes(item) && <small>{NOT_ON_OFFER}</small>}
-      {spent(item.id) && (
-        <Badge fill={spent(item.id) === "empty" ? "danger" : "warning"}>
-          {spent(item.id) === "empty" ? "Empty" : "Low"}
-        </Badge>
-      )}
-    </button>
-  );
+  const tile = (item: Hollow) => {
+    const own = lives(item.id);
+    return (
+      <button
+        key={item.id}
+        type="button"
+        aria-pressed={item.id === value}
+        data-hollow={item.id}
+        data-tour={item.id === value ? tour : undefined}
+        onClick={() => onPick(item.id)}
+      >
+        <Ring id={item.id} left={own && own.left / own.full} />
+        {inches(item.id)}
+        {rest.includes(item) && <small>{NOT_ON_OFFER}</small>}
+        {own?.status && (
+          <Badge fill={own.status === "empty" ? "danger" : "warning"}>
+            {own.status === "empty" ? "Empty" : "Low"}
+          </Badge>
+        )}
+      </button>
+    );
+  };
   return (
     <>
       <fieldset
