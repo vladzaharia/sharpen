@@ -37,6 +37,14 @@ class ThingTests(unittest.TestCase):
         self.assertEqual(len(known), 1)
         self.assertEqual(sum(len(fixed.without(r, known, SIZE[0])) for r in rows), 0)
 
+    def test_a_thing_whose_box_is_not_always_as_large_is_a_thing(self) -> None:
+        rows = []
+        for i in range(LOOKS):
+            (x, y), (w, h) = self.rng.normal(0, 1.2, 2), self.rng.normal(0, 2.6, 2) + (34, 62)
+            x += 10 * (i % 8 == 0)  # Now and then the box lies a little beside it.
+            rows.append([spot(i, (3223 + x - w / 2, 891 + y - h / 2, w, h), 0.1)])
+        self.assertEqual(len(fixed.things(rows, SIZE[0])), 1)
+
     def test_seldom_or_for_a_short_time_is_not_enough(self) -> None:
         for every, of in ((1, 120), (1, LOOKS - 100), (12, LOOKS)):
             rows = [[goal(i, self.rng)] if i % every == 0 else [] for i in range(of)]

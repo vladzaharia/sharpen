@@ -56,8 +56,9 @@ def things(rows: Sequence[Sequence[ContactPoint]], width: int) -> list[Spot]:
             continue
         on = _on(spots, thing)
         same = int(on.sum())
-        about = int((np.abs(spots[:, :2] - thing[:2]).max(1) <= _ABOUT).sum())
-        if same < least or same < _MOST * about:
+        # Whoever sways does so in place. The size of a thing's box flickers too.
+        off = np.abs(spots[:, :2] - thing[:2]).max(1)
+        if same < least or (off <= _ALIKE).sum() < _MOST * (off <= _ABOUT).sum():
             continue
         parts = np.bincount(looks[on] * _PARTS // len(rows), minlength=_PARTS)
         if (parts >= same / _PARTS / 2).sum() >= _IN:
