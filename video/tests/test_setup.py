@@ -344,6 +344,12 @@ class InstallTests(MadeUpMac):
         words = "Defaults!/opt/hone/live/video/places/film !pam_session, !pam_setcred, !use_pty\n"
         self.assertIn(words, rule.read_text())
 
+    def test_the_couriers_log_is_there_and_its_own_before_it_is_started(self) -> None:
+        self.done("install", ONE)
+        log = self.root / "var/log/hone-courier/courier.log"
+        self.assertTrue(log.is_file())
+        self.assertIn(f"chown hone-courier {log}", self.calls())
+
     def test_each_step_that_fails_takes_back_all_of_the_run(self) -> None:
         before = self.machine()
         for fail in (

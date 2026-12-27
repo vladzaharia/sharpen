@@ -790,6 +790,9 @@ power_setting() { # name, wanted
 logs_and_words() {
     note logs
     folder "$LOGS" root:wheel 755
+    # launchd opens it as the courier, who can make no file here: without it the courier never starts.
+    : >>"$ROOT$LOGS/courier.log"
+    chown "$COURIER_ACCOUNT" "$ROOT$LOGS/courier.log"
     if ! taken /usr/local/bin; then
         note localbin
         mkdir -p "$ROOT/usr/local/bin"
