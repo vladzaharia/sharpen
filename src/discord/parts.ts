@@ -544,15 +544,14 @@ const factText = (given?: readonly Maybe<Fact>[]) => {
   const words = facts(given);
   return words ? text(words) : undefined;
 };
-const pic = (face: Face): Part => ({
-  type: 12,
-  items: [
-    {
-      media: { url: `attachment://${PICTURE_FILE}` },
-      description: described(face),
-    },
-  ],
+const attached = (face: Face): Thumb => ({
+  url: `attachment://${PICTURE_FILE}`,
+  description: described(face),
 });
+const pic = (face: Face): Part => {
+  const { url, description } = attached(face);
+  return { type: 12, items: [{ media: { url }, description }] };
+};
 const lined = (groups: readonly (readonly Part[])[]) =>
   groups.flatMap((group, at) => (at ? [line, ...group] : [...group]));
 function message(parts: readonly Maybe<Part>[], face?: Face): Message {
@@ -570,26 +569,35 @@ export const only = (shown: Message): Message => ({
 });
 
 /* ==== the kinds ==== */
-/** One big picture, the first line, the facts and the answers. */
+/** One picture, above the words or small beside them, the first line, the facts and the answers. */
 export const ticket = (
   given: Words & {
     face?: Face;
+    /** The picture stands beside the words. */
+    small?: boolean;
     facts?: readonly Maybe<Fact>[];
     buttons?: Rows;
     /** Parts that stand between the facts and the buttons. */
     above?: readonly Part[];
   },
-) =>
-  message(
+) => {
+  const { face, small } = given;
+  return message(
     [
-      given.face && pic(given.face),
-      head(given),
-      factText(given.facts),
+      ...(face && small
+        ? [
+            beside(
+              [headed(given), facts(given.facts)].filter(Boolean).join("\n"),
+              attached(face),
+            ),
+          ]
+        : [face && pic(face), head(given), factText(given.facts)]),
       ...(given.above ?? []),
       ...rows(given.buttons),
     ],
-    given.face,
+    face,
   );
+};
 
 /** Words with a small picture beside them. */
 const beside = (content: string, { url, description }: Thumb): Part => ({
@@ -701,12 +709,7 @@ export function view({
 }: Drawn & Shown): Message {
   const face = plate && "face" in plate ? plate.face : undefined;
   const thumb =
-    plate && "thumb" in plate
-      ? plate.thumb
-      : face && {
-          url: `attachment://${PICTURE_FILE}`,
-          description: described(face),
-        };
+    plate && "thumb" in plate ? plate.thumb : face && attached(face);
   return only(
     message(
       [

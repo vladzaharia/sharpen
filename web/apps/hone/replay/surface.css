@@ -24,8 +24,12 @@
     border: 0;
     background: transparent;
     cursor: pointer;
-    touch-action: none;
+    /* One finger scrolls the page until the picture is held by the viewer. */
+    touch-action: pan-y;
     -webkit-tap-highlight-color: transparent;
+  }
+  .hone-replay-surface > button[data-held] {
+    touch-action: none;
   }
   .hone-replay-surface > button:active {
     cursor: grabbing;

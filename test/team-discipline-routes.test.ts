@@ -1,5 +1,13 @@
 import { evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { Actor } from "../src/settings";
 import { addGame, type Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
@@ -92,6 +100,15 @@ async function server() {
     });
 }
 
+/** Each person signs in once a test: a new sign-in opens a new directory, a quarter of a second each. */
+const signIns = new Map<string, ReturnType<typeof signedIn>>();
+beforeEach(() => signIns.clear());
+const sessionOf = (who: Actor) => {
+  const known = signIns.get(who.id) ?? signedIn({ id: who.id, name: who.name });
+  signIns.set(who.id, known);
+  return known;
+};
+
 /** One request as `who`, through the Worker. */
 async function call(who: Actor, path: string, body?: Record<string, unknown>) {
   vi.setSystemTime(Date.now() + 61_000);
@@ -111,7 +128,7 @@ async function call(who: Actor, path: string, body?: Record<string, unknown>) {
       return Response.json({ owner_id: "100000000000000099" });
     throw new Error("Unexpected network request");
   });
-  const session = await signedIn({ id: who.id, name: who.name });
+  const session = await sessionOf(who);
   const response = await SELF.fetch(
     `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
     {
@@ -352,18 +369,19 @@ describe("discipline through the routes", () => {
       ).toEqual([[id, "active", 3]]);
     });
 
-  it("refuses the join preview and the list of records to everyone but a manager", async () => {
-    await server();
-    for (const who of [captain, alternate, player, outsider])
+  it.each([captain, alternate, player, outsider])(
+    "refuses the join preview and the list of records to $name",
+    async (who) => {
+      await server();
       for (const path of [
         "/api/team/players/join?keep=a&drop=b",
         "/api/team/players/join-people",
       ])
-        expect([who.name, path, (await call(who, path)).status]).toEqual([
-          who.name,
-          path,
-          403,
-        ]);
+        expect([path, (await call(who, path)).status]).toEqual([path, 403]);
+    },
+  );
+  it("shows the list of records to a manager", async () => {
+    await server();
     expect((await call(boss, "/api/team/players/join-people")).status).toBe(
       200,
     );

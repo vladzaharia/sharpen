@@ -878,6 +878,8 @@ async function checkPeopleDecisions(browser, origin, output) {
     assert.equal(await rows_.count(), 103);
     await search.fill("#00");
     await page.waitForURL((url) => url.searchParams.get("q") === "#00");
+    // Player 2 is in the whole list too: the narrowed one has no second row.
+    await rows_.nth(1).waitFor({ state: "detached" });
     await button(list, "Player 2").waitFor();
     assert.equal(await rows_.count(), 1);
     await page.reload();

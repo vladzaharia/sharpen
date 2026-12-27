@@ -487,7 +487,8 @@ describe("the private Going message", () => {
     // One backslash, written twice by JSON.
     expect(post).toContain("D\\\\_Kim");
     expect(post).not.toContain("D\\\\\\\\");
-    expect(post).toContain('"description":"D_Kim skates');
+    // The picture holds the days alone, so its description names nobody.
+    expect(/"description":"([^"]*)"/.exec(post)?.[1]).not.toContain("Kim");
     const open = await handled(press(BUTTON("kraken"), THEO));
     const notes = selects(open)[0]?.options?.map((o) => o.description) ?? [];
     expect(notes.join("\n")).toContain("D_Kim goes");
