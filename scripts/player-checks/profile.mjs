@@ -378,9 +378,12 @@ export default async function ({ browser, origin, output }) {
         // Nothing to show: no ruling.
         assert.equal(await page.getByText(/Suspended/).count(), 0);
       } else if (kind === "suspended") {
-        await page.getByText("Suspended 2 games").waitFor();
         const ruling = group(page, "Suspended");
         await ruling.getByText("2 games left").waitFor();
+        // Said once: the strip stands only where no ruling is beside the page.
+        const strip = page.getByText("Suspended 2 games");
+        if (page.viewportSize().width < 1100) await strip.waitFor();
+        else assert.equal(await strip.count(), 0);
         await ruling.getByText("Blue Team").waitFor();
         await ruling
           .getByText(`Appeal by ${dayLabel(isoDay(PINNED_NOW + 4 * DAY))}`)
