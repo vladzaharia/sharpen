@@ -298,7 +298,7 @@
     display: contents;
   }
   /* The ice starts under the clock and the bell: its line has a name to read. */
-  .shell-shell__side .rally-day__pane > .ui-iced:first-child {
+  .rally-day__pane:is(.shell-shell__side *) > .ui-iced:first-child {
     margin-block-start: 0;
   }
   /* A fact that is still being read keeps its room. */

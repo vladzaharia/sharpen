@@ -39,10 +39,18 @@
     --crest: min(18cqi, 76px);
     --wide: min(20cqi, 92px);
   }
-  /* The sweater behind a page that is still shut stands whole in a low window. */
+  /* The sweater behind a page that is still shut stands whole in a low window, and so do the
+     ways on under it. */
+  .rally-wrap-up .rally-roll__early {
+    min-block-size: min(60cqi, 50dvh);
+  }
   .rally-wrap-up .rally-roll__ghost {
     inset-block: auto 0;
     inline-size: min(64cqi, 360px, 34dvh);
+  }
+  /* The last waiting line is as tall as the others: its foot leans as theirs does. */
+  .rally-wrap-up .ui-stack__block[data-last][data-form="shut"] {
+    --edge-foot: var(--rise);
   }
   .rally-wrap-up__star {
     position: relative;
@@ -341,6 +349,10 @@
     }
     .rally-wrap-up__final:has(.ui-score-entry) > .rally-wrap-up__score {
       grid-row: span 2;
+    }
+    /* Five actions beside the button: two of their names never touch. */
+    .rally-wrap-up__final ~ .rally-roll__foot--beside:has(> :nth-child(2)) {
+      grid-template-columns: minmax(0, 1fr) minmax(25rem, 1fr);
     }
     .rally-wrap-up__final:has(.ui-score-entry) > .rally-wrap-up__sweater {
       position: static;

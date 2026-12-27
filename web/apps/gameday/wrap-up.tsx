@@ -748,14 +748,17 @@ export function WrapUp(props: ScreenProps) {
   const early = game.startsAt * 1000 > time.nowMs && !score;
   if (roll.closed || (early && !practice))
     return (
-      <BenchPage props={props} title="Wrap-up" paint="steel" full>
-        <ShutBlock
-          props={props}
-          name="Wrap-up"
-          opens={game.startsAt}
-          tour="gd-score-fields"
-        />
-      </BenchPage>
+      <div className="rally-wrap-up">
+        <Styles href={styles} />
+        <BenchPage props={props} title="Wrap-up" paint="steel" full>
+          <ShutBlock
+            props={props}
+            name="Wrap-up"
+            opens={game.startsAt}
+            tour="gd-score-fields"
+          />
+        </BenchPage>
+      </div>
     );
   const team = paintOf(props);
   const penalties = game.penalties.rows.length;
