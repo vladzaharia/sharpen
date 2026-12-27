@@ -31,7 +31,8 @@ export interface EmailRequest {
   expiresAt: number;
 }
 type Bound = { browser: string } | { accountId: string };
-export type Taken = { request: EmailRequest } | { error: "wrong" | "expired" };
+export type Taken =
+  { request: EmailRequest } | { error: "wrong" | "tries" | "expired" };
 
 const MINUTE_MS = 60_000;
 const LIMITS = {
@@ -418,7 +419,10 @@ export async function takeCode(
   ]);
   const row = spent?.results[0] as Row | undefined;
   if (row) return { request: requestOf(row) };
-  return missed?.results.length ? { error: "wrong" } : { error: "expired" };
+  const miss = missed?.results[0] as { attempts: number } | undefined;
+  if (!miss) return { error: "expired" };
+  // Only the miss that spends the request says so; every later try finds it spent.
+  return { error: miss.attempts >= CODE_ATTEMPTS ? "tries" : "wrong" };
 }
 
 /** Reads a link's request without spending it (for the GET page). */

@@ -573,29 +573,22 @@ export const only = (shown: Message): Message => ({
 });
 
 /* ==== the kinds ==== */
-/** One picture, above the words or small beside them, the first line, the facts and the answers. */
+/** One picture above the words, the first line, the facts and the answers. */
 export const ticket = (
   given: Words & {
     face?: Face;
-    /** The picture stands beside the words. */
-    small?: boolean;
     facts?: readonly Maybe<Fact>[];
     buttons?: Rows;
     /** Parts that stand between the facts and the buttons. */
     above?: readonly Part[];
   },
 ) => {
-  const { face, small } = given;
+  const { face } = given;
   return message(
     [
-      ...(face && small
-        ? [
-            beside(
-              [headed(given), facts(given.facts)].filter(Boolean).join("\n"),
-              attached(face),
-            ),
-          ]
-        : [face && pic(face), head(given), factText(given.facts)]),
+      face && pic(face),
+      head(given),
+      factText(given.facts),
       ...(given.above ?? []),
       ...rows(given.buttons),
     ],

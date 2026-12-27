@@ -842,7 +842,7 @@ const forgetLedger = (h: Harness) =>
 
 // Gives every live model file as one byte of the stated size.
 function weightStore() {
-  const list = liveWeights();
+  const list = liveWeights("review");
   const get = vi.fn(async (key: string) => ({
     size: list.find((w) => w.sha256 === key)?.bytes,
     body: new Response("x").body,
@@ -6750,7 +6750,7 @@ describe("Recording balance and media delivery", () => {
       const blocker = crypto.randomUUID();
       const origin = Date.now();
       const window = processingWindow(quote);
-      expect(window).toBe(1_889_000);
+      expect(window).toBe(914_000);
       expect(await gate().enter(blocker, true, origin + 6 * 3600000)).toBe(
         true,
       );

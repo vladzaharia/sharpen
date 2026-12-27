@@ -382,7 +382,7 @@ describe("email requests", () => {
           code: wrong(two.code, n),
           bound: { browser: B },
         }),
-      ).toEqual({ error: "wrong" });
+      ).toEqual({ error: n === CODE_ATTEMPTS ? "tries" : "wrong" });
     expect(
       await takeCode(testEnv, {
         id: second,
@@ -504,9 +504,10 @@ describe("email requests", () => {
     const guesses = await Promise.all(
       [1, 2, 3, 4, 5, 6, 7, 8].map((n) => take(fourth, wrong(four.code, n))),
     );
-    expect(
-      guesses.filter((r) => "error" in r && r.error === "wrong"),
-    ).toHaveLength(CODE_ATTEMPTS);
+    const told = (error: string) =>
+      guesses.filter((r) => "error" in r && r.error === error);
+    expect(told("wrong")).toHaveLength(CODE_ATTEMPTS - 1);
+    expect(told("tries")).toHaveLength(1);
     expect((await rowOf(fourth))?.attempts).toBe(CODE_ATTEMPTS);
     expect(await take(fourth, four.code)).toEqual({ error: "expired" });
   });

@@ -18,7 +18,7 @@ from .contract import JobError, require
 from .media import _LOCAL, CLIP_BYTES, _local
 from .replay_plan import US, Part, plan
 
-# Of the 20 GB (18.6 GiB) disk of a standard-4: up to 8 GiB of inputs, 2 GiB of candidate
+# Of 20 GB (18.6 GiB), half the container's disk: up to 8 GiB of inputs, 2 GiB of candidate
 # media and a 256 MiB upgrade cache. 6 GiB leaves 2.3 for the image, maps and muxing, and
 # holds 110 minutes of film copied at 7 Mbps. A longer one is encoded to fit, as is every
 # film that does not. The space really free bounds it too.

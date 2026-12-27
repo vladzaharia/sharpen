@@ -829,6 +829,8 @@ describe("a paused server", () => {
       if (name in QUIET) expect(outcome.text, name).toBe("null");
       else if (name === "honeLifecycle")
         expect(outcome.text, name).toBe(JSON.stringify({ state: "missing" }));
+      // The runner reads a plain no, and stops.
+      else if (name === "honeBodies") expect(outcome.text, name).toBe("false");
       else if (sessionOnly.includes(name))
         expect(outcome.text, name).toContain("Unknown action");
       else expect(outcome.text, name).toContain(SERVER_PAUSED);

@@ -17,8 +17,10 @@ from reviewer.contract import Record, ReviewError
 from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, _schema
 from reviewer.providers import (
     CHECKER,
+    HAND_BYTES,
     OPENAI_LIMIT,
     READER,
+    TOGETHER,
     VERIFICATION_LIMIT,
     Paid,
     Question,
@@ -65,8 +67,9 @@ class SharedForm(unittest.TestCase):
 
     def test_byte_limits_are_the_apps(self) -> None:
         caps = EXAMPLE["bytes"]
+        self.assertEqual(TOGETHER, EXAMPLE["together"])
         self.assertEqual(
-            (asks.HAND_BYTES, asks.QUESTION_BYTES, asks.PICTURE_BYTES, asks.TEXT_BYTES),
+            (HAND_BYTES, asks.QUESTION_BYTES, asks.PICTURE_BYTES, asks.TEXT_BYTES),
             (caps["hand"], caps["question"], caps["picture"], caps["text"]),
         )
         # Every byte of an answer's words can become six in JSON.
