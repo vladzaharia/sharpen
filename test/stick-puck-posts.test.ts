@@ -316,7 +316,7 @@ describe("weekly posts", () => {
     await configure({ postDay: 4 });
     feed.weeks.set(PAST, snapshotOf(PAST, [], "p1"));
     now("2026-12-16T20:00:00Z");
-    await pass();
+    await pass(3);
     const old = await messagesOf(WEEK);
     expect(old).toHaveLength(1);
     // Thursday 6:00 PM.
@@ -324,17 +324,17 @@ describe("weekly posts", () => {
     calls.length = 0;
     const last = Math.max(...fixtureSessions().map((s) => s.startsAt)) * 1000;
     expect(last).toBeGreaterThan(Date.now());
-    await pass();
+    await pass(3);
     expect(sent("POST")).toHaveLength(1);
     expect(sent("DELETE")).toHaveLength(0);
     await evictDurableObject(workshop());
     fakeDrawing();
     calls.length = 0;
-    await pass();
+    await pass(3);
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);
     vi.setSystemTime(last);
-    await pass();
+    await pass(3);
     expect(sent("POST")).toHaveLength(0);
     expect(deletedIds()).toEqual(old);
     expect((await spPosts()).filter((p) => p.active).map((p) => p.id)).toEqual([
@@ -404,7 +404,7 @@ describe("weekly posts", () => {
       );
       feed.weeks.set(WEEK, snapshotOf(WEEK, sessions, `spots-${left}`));
       now(time);
-      await pass();
+      await pass(3);
     };
     await spotted(20, "2026-12-14T02:00:00Z");
     const usual = outbound.getMockImplementation() as typeof fetch;

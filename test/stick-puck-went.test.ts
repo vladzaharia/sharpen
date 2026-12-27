@@ -375,7 +375,7 @@ describe("I went, in Discord", () => {
     expect(await rows()).toHaveLength(1);
   });
 
-  it("is asked by the post once a time has begun, and the press of an older post sends nothing to the channel", async () => {
+  it("is asked by the post once a time has begun, and the press of an older post adds the name to it, without a ping", async () => {
     const session = stick();
     const asks = `"sp:ice-went:sp:${WEEK}"`;
     during(session);
@@ -385,11 +385,13 @@ describe("I went, in Discord", () => {
     expect(JSON.stringify(edits[0]?.body)).toContain(asks);
     expect(edits[0]?.body.allowed_mentions).toMatchObject({ parse: [] });
     calls.length = 0;
-    // The post names who goes to the times ahead; who went is said in the private list.
     await handled(press(`sp:went:${idOf(session)}`, MAYA));
     await pass();
     expect(await rows()).toMatchObject([{ user_id: MAYA }]);
-    expect(calls).toEqual([]);
+    expect(calls.map(({ method }) => method)).toEqual(["PATCH"]);
+    const named = calls[0]?.body;
+    expect(JSON.stringify(named)).toMatch(/-# Went this week: [^\\"]+"/);
+    expect(named?.allowed_mentions).toMatchObject({ parse: [] });
   });
 
   it("the private list marks and unmarks the week's past times", async () => {

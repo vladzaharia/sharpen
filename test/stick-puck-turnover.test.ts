@@ -360,7 +360,7 @@ describe("the posts each rink had before", () => {
     return stood;
   };
 
-  it("go only after the post of all rinks stands, and never come back", async () => {
+  it("go only after the post of all rinks stands", async () => {
     const stood = await old();
     expectLogs("discord_delivery_retry");
     discord.refuses = THIS_WEEK;
@@ -379,6 +379,12 @@ describe("the posts each rink had before", () => {
     );
     expect(at("POST")).toBeLessThan(at("DELETE"));
     expect(count("PATCH")).toBe(0);
+  });
+
+  it("never come back after a restart", async () => {
+    await old();
+    await pass();
+    expect(about(OLD)).toEqual([]);
     await evictDurableObject(workshop());
     await twice();
     expect(channel.size).toBe(1);
