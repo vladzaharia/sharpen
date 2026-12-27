@@ -253,6 +253,28 @@
     .office-form__row-unit + span {
       text-transform: lowercase;
     }
+    /* "min before" says what the number counts, so it stays beside it. */
+    .office-form__row:is(
+      [data-row="bookingCloseMinutes"],
+      [data-row="cancellationCloseMinutes"]
+    ) {
+      .office-form__row-suffix {
+        display: inline;
+      }
+      .office-form__row-unit {
+        display: none;
+      }
+      .office-form__row-unit + span {
+        text-transform: none;
+        &::before {
+          content: none;
+        }
+      }
+      .office-form__row-control > .field {
+        flex-basis: 152px;
+        inline-size: 152px;
+      }
+    }
   }
 
   @container office-form (inline-size <= 480px) {
@@ -336,7 +358,7 @@
     flex: 1 1 auto;
     min-inline-size: 0;
   }
-  @container office-form (inline-size < 480px) {
+  @container office-form (inline-size < 600px) {
     .office-form__row:has(.ui-slab) {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -353,5 +375,15 @@
       align-items: center;
       gap: 0 16px;
     }
+  }
+  /* A row that opens a list lights up whole, as it is pressed whole. */
+  @media (hover: hover) {
+    .office-form__row[data-opens]:not([data-off]):hover {
+      background: var(--raised);
+    }
+  }
+  /* Choices stand side by side with each word on one line, or one over another. */
+  .office-form__row .ui-slab:not([data-tall]) .ui-slab__words > span {
+    white-space: nowrap;
   }
 }
