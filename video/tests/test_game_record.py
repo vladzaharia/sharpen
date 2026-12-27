@@ -13,6 +13,8 @@ from collections.abc import Callable
 from contextlib import redirect_stderr
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
+from threading import enumerate as enumerate_threads
 from time import monotonic
 from types import SimpleNamespace
 from typing import Any
@@ -180,13 +182,19 @@ class JobRecordTests(Offline):
 
     def test_a_review_that_runs_to_its_limit_has_a_record(self) -> None:
         passed = self.clock()
+        done, record = Event(), job_module._record
+
+        def made(*args: Any) -> None:
+            record(*args)
+            done.set()
 
         def to_the_limit(*_: object, **__: object) -> object:
+            self.assertTrue(done.wait(120))
             passed[0] += 10_000
             return DEFAULT
 
         self.review.side_effect = to_the_limit
-        with self.service() as api:
+        with patch("processor.job._record", made), self.service() as api:
             result = self.reviewed(api, archiveFirst=True, windowSeconds=1000)
             self.assertEqual(result["state"], "complete", result)
             self.served(api, check_head(result["record"]))
@@ -215,20 +223,66 @@ class JobRecordTests(Offline):
             self.assertIn("replay", result)
             self.review.assert_called_once()
 
-    def test_the_review_starts_at_most_120_s_after_the_clips(self) -> None:
-        passed = self.clock()
-        started: list[float] = []
+    def test_the_plays_are_read_and_drawn_beside_the_record(self) -> None:
+        """Neither waits for the other: each step here is held until the next has begun."""
+        reading, drawn, real = Event(), Event(), game_record.build
+        draw = job_module.stills.draw
 
-        def start(*_: object, **__: object) -> object:
-            started.append(passed[0])
+        def build(*args: Any, **kwargs: Any) -> Any:
+            self.assertTrue(drawn.wait(60))
+            return real(*args, **kwargs)
+
+        def begin(*_: object, **__: object) -> object:
+            reading.set()
             return DEFAULT
 
-        self.review.side_effect = start
-        with self.slow(passed), self.service() as api:
-            self.reviewed(api, archiveFirst=True, windowSeconds=1000)
-        self.assertEqual(len(started), 1)
-        self.assertGreater(started[0], 100)
-        self.assertLessEqual(started[0], 121)
+        def one(*args: Any) -> Any:
+            self.assertTrue(reading.is_set())
+            made = draw(*args)
+            drawn.set()
+            return made
+
+        self.review.side_effect = begin
+        with (
+            patch("processor.job._BESIDE_RECORD", 1),
+            patch("processor.game_record.build", build),
+            patch("processor.stills.draw", one),
+            self.service() as api,
+        ):
+            result = self.reviewed(api, archiveFirst=True, windowSeconds=1000)
+            self.assertEqual(result["state"], "complete", result)
+            self.served(api, check_head(result["record"]))
+        self.assertTrue(result["clips"])
+
+    def test_with_few_processors_the_stills_wait_for_the_record(self) -> None:
+        done, seen, real = Event(), [], job_module._record
+
+        def record(*args: Any) -> None:
+            real(*args)
+            done.set()
+
+        def one(*_: Any) -> list[Any]:
+            seen.append(done.is_set())
+            return []
+
+        with (
+            patch("processor.job._BESIDE_RECORD", 0),
+            patch("processor.job._record", record),
+            patch("processor.stills.draw", one),
+            self.service() as api,
+        ):
+            self.reviewed(api, archiveFirst=True)
+        self.assertEqual(set(seen), {True})
+
+    def test_a_record_step_that_fails_ends_the_job_with_its_answers_paid(self) -> None:
+        with patch("processor.job._record", side_effect=RuntimeError), self.service() as api:
+            result = self.reviewed(api, archiveFirst=True)
+            self.assertEqual((result["state"], result["uncertain"]), ("failed", False), result)
+            self.assertGreater(result["openaiMicros"], 0)
+            root = api.server.root
+            self.assertEqual({p.name for p in (root / "out").iterdir()}, {"replay"})
+            self.assertFalse((root / "work").exists())
+        self.assertFalse([t.name for t in enumerate_threads() if "ThreadPool" in t.name])
 
     def test_near_the_limit_the_record_leaves_the_review_its_pair(self) -> None:
         # 150 s for delivery: the first window has 50 s over a pair, the second none.

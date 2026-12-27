@@ -12,11 +12,13 @@ from contextlib import closing, suppress
 from functools import partial
 from pathlib import Path
 from time import monotonic
+from typing import Any, Self
 
 import reviewer
 import vision
 from livebarn import LiveBarnError
-from reviewer.contract import Record, Scope
+from reviewer.contract import Record, Scope, topics
+from reviewer.evidence import batch_scope
 from reviewer.frames import eligible
 from reviewer.providers import Ask, unasked
 from vision import chip, numbers, pace, times
@@ -42,7 +44,7 @@ from .moments import replay_moments
 from .puck_paths import PuckPath, puck_paths
 from .replay_delivery import OwnArchive, cameras, deliver
 from .replay_plan import context_seconds
-from .report import coverage, publish, timed_evidence, within
+from .report import coverage, publish, publish_clip, timed_evidence, within
 from .screening import (
     MINIMUM_SECONDS,
     STRONG_SECONDS,
@@ -56,9 +58,11 @@ _DELIVERY = 150
 _PUCK = "puck-b", "puck-c", "puck-judge"
 # What the runner gives a job that names no window of its own.
 _RUNNER_SECONDS = 6 * 3600
-# What a record made before the review leaves it: one pair, and room for the
+# What a record made beside the review leaves it: one pair, and room for the
 # stage the record may still be in when its time is up.
 _AFTER_RECORD = STRONG_SECONDS + 10
+# Movies drawn beside the record: each keeps two processors busy, and so may the record.
+_BESIDE_RECORD = min(chip.TOGETHER, (chip.cpus() - 2) // 2)
 
 
 def _review_until(
@@ -132,6 +136,37 @@ def _record(
         worn=archive.cloth.worn,
         sightings=sightings,
     )
+
+
+class _Beside:
+    """What is made while the plays are read: the record, and each kept clip with its
+    stills. Leaving waits for all that is under way, and after a failure begins no more.
+    """
+
+    def __init__(self, record: Callable[[], None], keep: Callable[[Record], None]) -> None:
+        self._keep = keep
+        self._pools = ThreadPoolExecutor(1), ThreadPoolExecutor(max(1, _BESIDE_RECORD))
+        self._record = self._pools[0].submit(record)
+        self._clips: list[Future[None]] = []
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, failure: type[BaseException] | None, *_: object) -> None:
+        for pool in reversed(self._pools):
+            pool.shutdown(cancel_futures=failure is not None)
+
+    def kept(self, row: Record) -> None:
+        self._clips.append(self._pools[1].submit(self._make, row))
+
+    def _make(self, row: Record) -> None:
+        if _BESIDE_RECORD < 1:
+            wait([self._record])  # Too few processors for both.
+        self._keep(row)
+
+    def result(self) -> None:
+        for made in (self._record, *self._clips):
+            made.result()
 
 
 def _puck_models(root: Path) -> list[weights.Model] | None:
@@ -382,18 +417,6 @@ def _run(
         ask,
     )
     archive.direct(pano, observations)
-    # Before the review, so that one that fails or runs to its limit keeps it.
-    if archive.index:
-        _record(
-            job,
-            archive,
-            archive.index,
-            archive.sources,
-            inputs,
-            pano,
-            deadline,
-            _AFTER_RECORD,
-        )
     seen = set()
     for clip in candidates:
         eligible(clip)  # validates id and clock, quality remains the reviewer's decision
@@ -414,8 +437,6 @@ def _run(
         offered = review_order(offered)
         options["measureReview"] = True
         options["openaiMicros"] -= usage.openai
-    # An unexpected adapter crash between dispatch and the final meter must
-    # leave the reservation held, even if the process can still answer /status.
     if deadline is not None:
         # Reserve time to deliver retained media, including the entire scout
         # context. Never borrow from that time to start another model pair.
@@ -424,16 +445,48 @@ def _run(
             options["scoutUntil"] = partial(_scout_until, fixture, deadline)
         else:
             options["reviewUntil"] = _review_until(job, deadline, archive, len(offered))
-    usage.uncertain = True
-    try:
-        result = reviewer.review(offered, work, options, ask=ask)
-    except reviewer.ReviewError as exc:
-        usage.add_models(job, exc.openaiMicros, exc.uncertain)
-        raise
-    usage.add_models(job, result["openaiMicros"])
+
+    def read() -> Record:
+        # An unexpected adapter crash between dispatch and the final meter must
+        # leave the reservation held, even if the process can still answer /status.
+        usage.uncertain = True
+        try:
+            with times.span("reading"):
+                result = reviewer.review(offered, work, options, ask=ask)
+        except reviewer.ReviewError as exc:
+            usage.add_models(job, exc.openaiMicros, exc.uncertain)
+            raise
+        usage.add_models(job, result["openaiMicros"])
+        return result
+
+    made: dict[str, Record] = {}
+    drawn: dict[str, list[list[Any]]] = {}
+    if index := archive.index:
+        originals = {clip["id"]: clip for clip in offered}
+        batch, registry = batch_scope(scope, offered), topics()
+
+        def keep(row: Record) -> None:
+            original = originals[row["id"]]
+            clip = publish_clip(row, original, work, out, batch, registry)
+            with times.span("stills"):
+                drawn[clip["id"]] = stills.draw(
+                    out, clip, original, index, archive.sources, pano, deadline
+                )
+            made[clip["id"]] = clip
+
+        record = partial(
+            _record, job, archive, index, archive.sources, inputs, pano, deadline, _AFTER_RECORD
+        )
+        # A review that fails or runs to its limit keeps the record too.
+        with _Beside(record, keep) as beside:
+            options["kept"] = beside.kept
+            result = read()
+        beside.result()
+    else:
+        result = read()
     if receipt is not None:
         receipt.update(measured(result, offered))
-    clips = publish(result, offered, work, out, scope)
+    clips = publish(result, offered, work, out, scope, made)
     replay: Record | None
     if archive.index:
         replay, sources = archive.index, archive.sources
@@ -468,9 +521,10 @@ def _run(
     if job["upgrade"] and not result["reviewed"]:
         pending = candidates
     cached = cache.pack(root / "packet", work, job, scope, report, pending) if pending else 0
-    pictured = stills.cut(
-        out, clips, offered, moments, replay, sources, pano, job["upgrade"], deadline
-    )
+    with times.span("stills"):
+        pictured = stills.cut(
+            out, clips, offered, moments, replay, sources, pano, job["upgrade"], deadline, drawn
+        )
     kept = evidence.record(out, job, result, offered, candidates, clips, observations)
     # A handed-over file that ran takes the place of the image's hash for its part.
     if "versions" in kept and not job["upgrade"]:

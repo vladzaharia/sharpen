@@ -210,12 +210,14 @@ def _draw(want: _Want, frame: Image) -> list[tuple[str, bytes]]:
     return drawn
 
 
-def _render(wants: list[_Want], until: float) -> None:
+def _render(wants: list[_Want], until: float, *, alone: bool = False) -> None:
     groups: dict[tuple[int, Path], list[_Want]] = {}
     for want in sorted(wants, key=lambda w: w.order):
         groups.setdefault((want.order, want.movie), []).append(want)
     # Frames arrive by time; the packs are filled in the order of the wants.
-    with closing(chip.each(partial(_pictures, until=until), groups.values())) as made:
+    draw = partial(_pictures, until=until)
+    each = (draw(group) for group in groups.values())
+    with closing(each if alone else chip.each(draw, groups.values())) as made:
         for group, drawn in zip(groups.values(), made, strict=True):
             for i, want in enumerate(group):
                 for size, data in drawn.get(i, []):
@@ -296,6 +298,30 @@ def _clip_wants(
     return wants
 
 
+def _until(deadline: float | None) -> float:
+    until = monotonic() + ALLOWANCE
+    return until if deadline is None else min(until, deadline - _MARGIN)
+
+
+def draw(
+    out: Path,
+    clip: Record,
+    original: Record,
+    replay: Record,
+    sources: list[int],
+    pano: set[int],
+    deadline: float | None,
+) -> list[list[Any]]:
+    """The stills of one published clip, one movie after the other."""
+    pack = _Pack(out / "stills" / "clip" / clip["id"], CLIP_PACK, [])
+    until = _until(deadline)
+    with suppress(Exception):
+        pack.path.parent.mkdir(parents=True, exist_ok=True)
+        film = _Film(out / "replay", replay, sources, pano)
+        _render(_clip_wants(out, clip, original, film, False, pack), until, alone=True)
+    return pack.entries
+
+
 def cut(
     out: Path,
     clips: list[Record],
@@ -306,19 +332,25 @@ def cut(
     pano: set[int],
     upgrade: bool,
     deadline: float | None,
+    drawn: dict[str, list[list[Any]]] | None = None,
 ) -> list[list[Any]]:
-    """Add `stills` to each pictured clip and return those of the highlights."""
-    until = monotonic() + ALLOWANCE
-    if deadline is not None:
-        until = min(until, deadline - _MARGIN)
+    """Add `stills` to each pictured clip and return those of the highlights. `drawn` has
+    those of the clips that were drawn with their answer."""
+    until = _until(deadline)
+    drawn = drawn or {}
     highlights: list[list[Any]] = []
     with suppress(Exception):
-        (out / "stills" / "clip").mkdir(parents=True)
+        for clip in clips:
+            if drawn.get(clip["id"]):
+                clip["stills"] = drawn[clip["id"]]
+        (out / "stills" / "clip").mkdir(parents=True, exist_ok=True)
         film = _Film(out / "replay", replay, sources, pano)
         originals = {row["id"]: row for row in offered}
         wants: list[_Want] = []
         packs: list[tuple[Record, _Pack]] = []
         for clip in clips:
+            if clip["id"] in drawn:
+                continue
             if monotonic() >= until:
                 break
             with suppress(Exception):

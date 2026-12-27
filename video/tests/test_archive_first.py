@@ -19,9 +19,9 @@ from processor.director import Observation
 from processor.replay import _verify
 from processor.replay_delivery import OwnArchive
 from processor.replay_plan import Part
-from processor.report import publish
+from processor.report import publish_clip
 from reviewer import review
-from reviewer.contract import Record, Scope
+from reviewer.contract import Record
 from test_panorama import _movie
 from test_processor import (
     COUNT,
@@ -347,16 +347,14 @@ class ArchiveFirstTests(Offline):
     def test_failed_publication_removes_already_written_clip(self) -> None:
         staged = []
 
-        def interrupt(
-            result: Record, offered: list[Record], root: Path, out: Path, scope: Scope
-        ) -> None:
-            (clip,) = publish(result, offered, root, out, scope)
+        def interrupt(row: Record, original: Record, root: Path, out: Path, *rest: Any) -> None:
+            clip = publish_clip(row, original, root, out, *rest)
             staged.append(
                 ((out / clip["id"]).is_file(), api.call("GET", "/clip/" + clip["id"]))
             )
             raise OSError("private publish error")
 
-        with self.service() as api, patch("processor.job.publish", side_effect=interrupt):
+        with self.service() as api, patch("processor.job.publish_clip", side_effect=interrupt):
             result = self.upload(api, request(archiveFirst=True), self.film)
             self.assertEqual(staged, [(True, (404, b""))])
             self.assert_failed(api, result, "processing_failed", total=5700)

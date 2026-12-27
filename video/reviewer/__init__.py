@@ -86,7 +86,8 @@ def review(
 
     reviewed counts primary reviews including abstentions. crossChecks, if
     different, counts paid independent reviews. With keepAnswers, answers holds
-    what both readers said about every reviewed clip, rejected or not. A ReviewError with
+    what both readers said about every reviewed clip, rejected or not. kept(clip) is told
+    of each kept clip with its answer, from the thread that read it. A ReviewError with
     uncertain=True must retain the reservation, even if one meter is known.
     """
     scope = settings(options)
@@ -127,6 +128,8 @@ def review(
                 "outcome": _outcome(answers, bool(agreed), bool(play.event)),
             }
             play.kept = agreed or None
+            if agreed and "kept" in options and not stopped.is_set():
+                options["kept"](agreed)
         except Exception as failure:  # noqa: BLE001 - raised below, when none is under way
             failed(failure)
 

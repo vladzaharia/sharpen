@@ -42,6 +42,8 @@ _KEYS = (
     "clips",
     "clip_s",
     "record",
+    "reading",  # All plays together, beside the record.
+    "stills",  # Drawn with the answers, and those after the last one.
     "plays",
     "play_mid",
     "play_max",
