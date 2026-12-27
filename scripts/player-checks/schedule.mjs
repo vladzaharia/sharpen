@@ -218,7 +218,7 @@ async function agenda(browser, origin, output, width) {
   else {
     // The month opens over the days, and a press on one goes there and closes it.
     await button(page, "December, go to date").click();
-    const jump = page.getByRole("dialog", { name: "Go to date" });
+    const jump = page.getByRole("dialog", { name: "December" });
     await jump.locator('[data-day="2026-12-18"]').click();
     await jump.waitFor({ state: "detached" });
     await expectDay(page, "2026-12-18");
@@ -963,7 +963,7 @@ async function gameOverview(browser, origin, output) {
     await (await details(page))
       .getByRole("link", { name: "Game details" })
       .click();
-    await dialog.getByRole("button", { name: "7", exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "Room 7", exact: true }).waitFor();
     await dialog.getByRole("link", { name: "Iceplex, Rink 2" }).click();
     // The guide stands beside the game and knows its room.
     const guide = page.locator(".rinks-guide");

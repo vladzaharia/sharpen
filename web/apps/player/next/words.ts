@@ -1,6 +1,6 @@
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { OPPONENT_FALLBACK } from "../../../../src/copy";
-import { dayWord } from "../../../../src/core/game-clock";
+import { daysAway, dayWord } from "../../../../src/core/game-clock";
 import { lateMark } from "../../../../src/core/results";
 import type { Hero, PlayerGameRow } from "../api";
 import {
@@ -20,11 +20,12 @@ export function timeParts(seconds: number, zone: string) {
   return { time, suffix: suffix as "AM" | "PM" | undefined };
 }
 
-/** "2 h 45 min", "12 min", "3 days". Rounded up, so it never says 0. */
-export function leftWords(seconds: number) {
+/** "2 h 45 min", "12 min", "3 days". Rounded up, so it never says 0. From two days on, the days
+ * are those of the calendar where the thing happens: Tuesday is three days from Saturday. */
+export function leftWords(seconds: number, now: number, zone: string) {
   const minutes = Math.max(1, Math.ceil(seconds / 60));
   const hours = Math.floor(minutes / 60);
-  if (hours >= 48) return plural(Math.floor(hours / 24), "day");
+  if (hours >= 48) return plural(daysAway(now + seconds, now, zone), "day");
   const rest = minutes % 60;
   return [hours && `${hours} h`, rest && `${rest} min`]
     .filter(Boolean)
@@ -32,8 +33,8 @@ export function leftWords(seconds: number) {
 }
 
 /** When to set off, the same on Next and on the game. */
-export const leaveWords = (leave: number, now: number) =>
-  leave > now ? `Leave in ${leftWords(leave - now)}` : "Leave now";
+export const leaveWords = (leave: number, now: number, zone: string) =>
+  leave > now ? `Leave in ${leftWords(leave - now, now, zone)}` : "Leave now";
 
 /** Whether the way to the rink is behind me: roll call has me, or it is past the time to arrive. */
 export const there = (game: PlayerGameRow, arrive: number, now: number) =>

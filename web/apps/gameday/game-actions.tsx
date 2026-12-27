@@ -17,6 +17,7 @@ import {
 } from "../../team/game-form";
 import { Button, ConfirmDialog, Failure, Pending, toast } from "../../ui";
 import { useAddGame } from "./add-game";
+import { wholeSides } from "./change-event";
 import { gameKey, readFailure, retryRead, todayKey } from "./data";
 import { gameTitle } from "./gameday";
 import { nudgeSent, nudgeWords } from "./nudge-words";
@@ -323,7 +324,7 @@ export function CancelGameDialog({
   ).toZonedDateTimeISO(game.timeZone);
   return (
     <ConfirmDialog
-      title={`Cancel ${gameTitle(game)}?`}
+      title={`Cancel ${wholeSides(gameTitle(game))}?`}
       confirm="Cancel game"
       cancel="Keep game"
       tone="danger"
@@ -463,7 +464,7 @@ export function useGameActions({
       )}
       {layer === "restore" && (
         <ConfirmDialog
-          title={`Restore ${gameTitle(game)}?`}
+          title={`Restore ${wholeSides(gameTitle(game))}?`}
           confirm="Restore game"
           cancel={
             game.status === "postponed" ? "Keep postponed" : "Keep cancelled"
@@ -473,7 +474,7 @@ export function useGameActions({
           onClose={close}
           onConfirm={() => act("game-restore")}
         >
-          <Told>Answers stand</Told>
+          <Told>Answers stand. No one is messaged</Told>
         </ConfirmDialog>
       )}
       {layer === "add" && (
@@ -557,7 +558,9 @@ export function RestoreButton({
       onClick={() => {
         setBusy(true);
         send({ action: "game-restore", gameId })
-          .then(() => toast("Game restored. Answers stand."))
+          .then(() =>
+            toast("Game restored. Answers stand. No one is messaged."),
+          )
           .catch((error: Error) => toast(error.message, "error"))
           .finally(() => setBusy(false));
       }}

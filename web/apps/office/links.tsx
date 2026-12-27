@@ -2,7 +2,6 @@ import {
   CircleMinus,
   ExternalLink,
   Link,
-  MessageCircle,
   Unlink,
   UserMinus,
   Users,
@@ -13,6 +12,7 @@ import { UNDO_MERGE, UNLINK_LEAGUE } from "../../../src/copy";
 import { dayLabel } from "../../../src/core/game-clock";
 import type { PlayerRow } from "../../../src/team/players";
 import { Crest, emojiCrest } from "../../brand";
+import { DiscordSign } from "../../parts/known-from";
 import { PersonField } from "../../shell/pick-person";
 import { Styles } from "../../shell/styles";
 import css from "./links.css?url";
@@ -150,7 +150,7 @@ export function MergePane({
         rows={[
           {
             key: "account",
-            sign: <MessageCircle aria-hidden size={20} />,
+            sign: <DiscordSign />,
             name: accountName(account),
             under: ["Discord account"],
             end: [account.name, account.number].filter(Boolean).join(" "),

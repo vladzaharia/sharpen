@@ -18,6 +18,7 @@ import { moduleOn } from "../../../src/core/module-registry";
 import { publicUrl } from "../../../src/hosts";
 import { type Dashboard, dashboardQuery } from "../../client";
 import { Ring as Drawn } from "../../hollows/ring";
+import { useSignal } from "../../offline/signal";
 import { accessRefused } from "../../query-client";
 import { grindPaths, isGrindPath } from "../../routes";
 import { SideArea, useSide } from "../../shell/area";
@@ -129,6 +130,7 @@ function Stock({ data }: { data: Dashboard }) {
   const grind = useGrind();
   const { choose, pane, stale, beside } = useStock(data, grind);
   const side = useSide();
+  const { on } = useSignal();
   const ringOpen = grind && side.name === "ring";
   /** One thing stands beside the page: a tool takes a ring's place, and a ring a tool's. */
   const use = (next: StockTask) => {
@@ -142,7 +144,6 @@ function Stock({ data }: { data: Dashboard }) {
   };
   const { settings } = data;
   const rings = onOffer(data.hollows, settings);
-  const faults = rings.filter((ring) => life(ring, settings).status);
   const empty = !rings.length;
   useTourPlan(
     "officeRing",
@@ -198,7 +199,7 @@ function Stock({ data }: { data: Dashboard }) {
             variant="primary"
             data-tour="hollows-record"
             aria-haspopup="dialog"
-            disabled={empty}
+            disabled={empty || !on}
             onClick={() => use({ kind: "usage" })}
           >
             <Plus size={18} aria-hidden />
@@ -229,9 +230,6 @@ function Stock({ data }: { data: Dashboard }) {
             </StockScene>
           </div>
         )}
-        {faults.length > 0 && (
-          <Faults rings={faults} settings={settings} choose={use} />
-        )}
         {!empty && (
           <ul
             className="grind-rings-page__rings"
@@ -246,6 +244,7 @@ function Stock({ data }: { data: Dashboard }) {
                 grind={grind}
                 settings={settings}
                 onOpen={() => openRing(ring)}
+                onReplace={() => use({ kind: "replace", ring })}
               />
             ))}
           </ul>
@@ -276,7 +275,7 @@ function Stock({ data }: { data: Dashboard }) {
         </div>
         <div className="grind-rings-page__twins">
           {data.ringHistory.length > 0 && (
-            <Group name="Replaced" action={history("All")}>
+            <Group name="Ring history" action={history("All")}>
               <Replaced data={data} count={3} />
             </Group>
           )}
@@ -306,61 +305,20 @@ function RequestsDoor({ count }: { count: number }) {
 
 type Settings = Dashboard["settings"];
 
-function Faults({
-  rings,
-  settings,
-  choose,
-}: {
-  rings: Ring[];
-  settings: Settings;
-  choose: (next: StockTask) => void;
-}) {
-  return (
-    <ul className="grind-rings-page__faults">
-      {rings.map((ring, index) => {
-        const { status, pairs } = life(ring, settings);
-        const kept = ring.reserved ? reserved(ring.reserved) : "";
-        return (
-          <li key={ring.id} data-wear={wearOf(ring.id)} data-status={status}>
-            <Drawn id={ring.id} />
-            <p>
-              <strong>
-                {cutWords(ring.id)} is {status}
-              </strong>
-              <span>
-                {status === "empty"
-                  ? kept || "None reserved"
-                  : [`${pairsLeft(pairs)} left`, kept]
-                      .filter(Boolean)
-                      .join(", ")}
-              </span>
-            </p>
-            <Button
-              variant={index ? "secondary" : "primary"}
-              aria-haspopup="dialog"
-              onClick={() => choose({ kind: "replace", ring })}
-            >
-              Replace ring
-            </Button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 function Row({
   ring,
   first,
   grind,
   settings,
   onOpen,
+  onReplace,
 }: {
   ring: Ring;
   first: boolean;
   grind: boolean;
   settings: Settings;
   onOpen: () => void;
+  onReplace: () => void;
 }) {
   const { left, full, held, pairs, status } = life(ring, settings);
   return (
@@ -396,6 +354,15 @@ function Row({
           {ring.reserved ? reserved(ring.reserved) : null}
         </span>
       </button>
+      {status && (
+        <Button
+          className="grind-rings-page__swapit"
+          aria-haspopup="dialog"
+          onClick={onReplace}
+        >
+          Replace ring
+        </Button>
+      )}
     </li>
   );
 }
@@ -461,25 +428,34 @@ function OfficeTable({
               ring.reserved ?? 0,
               ring.ring_uses ?? 0,
               ring.completed ?? 0,
-              <Menu
-                key="menu"
-                label={cutWords(ring.id)}
-                trigger={
-                  <IconButton
-                    variant="quiet"
-                    label={`Actions for ${cutWords(ring.id)}`}
+              <span key="menu" className="grind-rings-page__table-end">
+                {status && (
+                  <Button
+                    aria-haspopup="dialog"
+                    onClick={() => choose({ kind: "replace", ring })}
                   >
-                    <Ellipsis size={20} aria-hidden />
-                  </IconButton>
-                }
-              >
-                <MenuItem onClick={() => choose({ kind: "remaining", ring })}>
-                  Set remaining
-                </MenuItem>
-                <MenuItem onClick={() => choose({ kind: "replace", ring })}>
-                  Replace ring
-                </MenuItem>
-              </Menu>,
+                    Replace ring
+                  </Button>
+                )}
+                <Menu
+                  label={cutWords(ring.id)}
+                  trigger={
+                    <IconButton
+                      variant="quiet"
+                      label={`Actions for ${cutWords(ring.id)}`}
+                    >
+                      <Ellipsis size={20} aria-hidden />
+                    </IconButton>
+                  }
+                >
+                  <MenuItem onClick={() => choose({ kind: "remaining", ring })}>
+                    Set remaining
+                  </MenuItem>
+                  <MenuItem onClick={() => choose({ kind: "replace", ring })}>
+                    Replace ring
+                  </MenuItem>
+                </Menu>
+              </span>,
             ],
           };
         })}

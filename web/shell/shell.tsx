@@ -53,6 +53,8 @@ export type ShellProps = {
   entries: Entry[];
   /** What only a search finds. */
   answers?: Entry[];
+  /** The search is open or typed in: what only it answers with may be read. */
+  onSeek?: () => void;
   /** The entry that is marked, where the address alone does not tell; null marks none. */
   marked?: string | null;
   bar: Places;
@@ -90,6 +92,7 @@ export function Shell({
   level,
   entries,
   answers = NO_ANSWERS,
+  onSeek,
   marked,
   bar,
   jobs,
@@ -226,6 +229,7 @@ export function Shell({
       volume,
       entries,
       answers,
+      onSeek,
       bar,
       here,
       pane: three ? aside : null,
@@ -239,6 +243,7 @@ export function Shell({
       volume,
       entries,
       answers,
+      onSeek,
       bar,
       here,
       three,

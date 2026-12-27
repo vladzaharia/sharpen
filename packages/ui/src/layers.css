@@ -6,6 +6,12 @@
     position: fixed;
     z-index: 20;
   }
+  /* What stays of a layer on its way out: it takes the touches meant for it. */
+  .layer-leaving {
+    position: fixed;
+    z-index: 20;
+    inset: 0;
+  }
   .scrim {
     inset: 0;
     background: var(--scrim);

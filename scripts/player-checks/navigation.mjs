@@ -670,7 +670,7 @@ export default async function ({ browser, origin, output }) {
       );
     }
     assert.equal(await ice.getByText(/in 38 min/).count(), 1);
-    assert.equal((await ice.textContent()).match(/Locker room 3/g)?.length, 1);
+    assert.equal((await ice.textContent()).match(/Room 3/g)?.length, 1);
     await ice.getByText("Line 2, left wing", { exact: true }).waitFor();
     if (width >= 1100)
       await beside.getByRole("img", { name: /^Left wing, .*, you$/ }).waitFor();

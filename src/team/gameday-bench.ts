@@ -20,6 +20,7 @@ import {
   dutiesOn,
   dutyTurns,
   gameDuties,
+  mayHold,
   nextUp,
   seasonOf,
   setDuty,
@@ -299,6 +300,7 @@ export function duties(
     gameDuties(sql, game.id).map((row) => [row.duty, row.personId]),
   );
   const skipped = skippedDuties(sql, game.id);
+  const seats = seated(sql, game.id);
   const on = dutiesOn(sql, team);
   const season = seasonOf(sql, game.id);
   const turns = dutyTurns(sql, team, { season: season ?? undefined, now });
@@ -321,10 +323,11 @@ export function duties(
             : null,
       };
     }),
-    /** Who may be given a duty: players who are in and hold a seat. */
-    eligible: [...seated(sql, game.id)].map((personId) => ({
+    /** Who may be given a duty: players who are in and hold a seat; while nobody is, whoever has not answered. */
+    eligible: [...mayHold(sql, game.id)].map((personId) => ({
       personId,
       name: nameIn(personId),
+      in: seats.has(personId),
       /** They hear of it on Discord. */
       told: reached(sql, personId),
     })),

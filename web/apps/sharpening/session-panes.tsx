@@ -78,12 +78,15 @@ export function DetailsPane({
   now,
   busy,
   session,
+  shown,
   refusal,
   onChange,
   onRepost,
   onClose,
 }: Common & {
   session: Session;
+  /** The page behind already says when it is and who is booked. */
+  shown?: boolean;
   refusal?: string;
   onChange: (change: SessionChange) => void;
   onRepost: (session: Session) => void;
@@ -125,29 +128,34 @@ export function DetailsPane({
       }
     >
       <div className="grind-sessions__pane" data-tour="grind-session">
-        <div className="grind-sessions__when">
-          <p>
-            <strong>{dayName(session.startsAt, now, zone)}</strong>
-            <Clock time={hour12} suffix={period as "AM" | "PM"} />
-          </p>
-          <p>
-            {session.cancelled ? (
-              <>
-                <b>Cancelled</b>
-                {sharpened(session) > 0 && `${sharpened(session)} sharpened`}
-              </>
-            ) : (
-              <>
-                <b>
-                  {past ? sharpened(session) : session.reservations.length} of{" "}
-                  {past ? session.reservations.length : session.capacity}
-                </b>
-                {past ? "sharpened" : "booked"}
-              </>
-            )}
-          </p>
-        </div>
-        <Rack session={session} zone={zone} />
+        {!shown && (
+          <>
+            <div className="grind-sessions__when">
+              <p>
+                <strong>{dayName(session.startsAt, now, zone)}</strong>
+                <Clock time={hour12} suffix={period as "AM" | "PM"} />
+              </p>
+              <p>
+                {session.cancelled ? (
+                  <>
+                    <b>Cancelled</b>
+                    {sharpened(session) > 0 &&
+                      `${sharpened(session)} sharpened`}
+                  </>
+                ) : (
+                  <>
+                    <b>
+                      {past ? sharpened(session) : session.reservations.length}{" "}
+                      of {past ? session.reservations.length : session.capacity}
+                    </b>
+                    {past ? "sharpened" : "booked"}
+                  </>
+                )}
+              </p>
+            </div>
+            <Rack session={session} zone={zone} />
+          </>
+        )}
         <Facts
           items={[
             {
@@ -252,7 +260,7 @@ function fields(session: Session, zone: string) {
   };
 }
 
-const NO_CHANNEL = "Choose a Discord channel.";
+export const NO_CHANNEL = "Choose a Discord channel.";
 
 export function EditPane({
   data,

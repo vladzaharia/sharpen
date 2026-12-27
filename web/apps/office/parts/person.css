@@ -70,10 +70,19 @@
       display: block;
       font-size: var(--t-small);
     }
+    /* A finger's height without moving a line. The row itself opens the person. */
+    .office-person__name .office-person__word {
+      margin-block: -4px -21px;
+      padding-block: 4px 21px;
+    }
   }
   .office-person__who {
     display: flex;
     align-items: center;
     gap: 10px;
+  }
+  /* The ring around a name is rounded like every other. */
+  .office-person__name button:focus-visible {
+    border-radius: 6px;
   }
 }

@@ -166,7 +166,7 @@ export function GameDetails(props: ScreenProps) {
             : word.word
           : stand.kind === "on"
             ? "On now"
-            : untilLine(own.startsAt, now),
+            : untilLine(own.startsAt, now, own.timeZone),
       },
       children: <StartBody props={props} stand={stand} restore={restore} />,
     },

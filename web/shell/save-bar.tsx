@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { Button, InFlight, Refusal } from "../../packages/ui/src";
 import { buttonClass } from "../../packages/ui/src/buttons";
-import { counted, SAVE } from "../../src/copy";
+import { SAVE } from "../../src/copy";
 import { ApiError, embedded } from "../client";
 import { signInUrl } from "../workspace";
 import css from "./save-bar.css?url";
@@ -47,7 +47,7 @@ export function Changes({ diffs, most }: { diffs: Diff[]; most?: number }) {
       <Styles href={css} />
       {shown.map(({ id, label, was, now }) => (
         <li key={id}>
-          <span>{label}</span> <s>{was}</s> <b>{now}</b>
+          <span>{label}</span> {was && <s>{was}</s>} {now && <b>{now}</b>}
         </li>
       ))}
       {shown.length < diffs.length && (
@@ -96,7 +96,6 @@ export function SaveBar({
   reset,
   refresh,
   onDiscard,
-  counts,
 }: {
   diffs: Diff[];
   form: string;
@@ -106,8 +105,6 @@ export function SaveBar({
   reset: () => void;
   /** Reads again what the form was filled from. */
   refresh: () => Promise<unknown>;
-  /** Say how many changes wait instead of listing them: for long values. */
-  counts?: boolean;
   onDiscard: () => void;
 }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -185,15 +182,15 @@ export function SaveBar({
       ref={bar}
       className="shell-save-bar"
       aria-label="Changes not saved"
-      data-counts={counts || undefined}
     >
       <Styles href={css} />
       {failure && <Refusal>{refusal(failure)}</Refusal>}
       <div className="shell-save-bar__what">
         <Changes diffs={diffs} most={3} />
-        <span className="shell-save-bar__count">
-          {counted(diffs.length, "change")}
-        </span>
+        {/* A phone has the room for one of them. */}
+        {diffs.length > 1 && (
+          <span className="shell-save-bar__rest">{diffs.length - 1} more</span>
+        )}
       </div>
       <div className="shell-save-bar__do">
         <Button disabled={busy} onClick={onDiscard}>

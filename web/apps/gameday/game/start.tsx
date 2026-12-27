@@ -37,6 +37,7 @@ import {
 } from "../day/parts";
 import { isPractice } from "../day/words";
 import { rallyRoom, type ScreenProps } from "../frame";
+import { EditGameSheet } from "../game-actions";
 import { GameChanges } from "../game-changes";
 import { rallyPlaceLink } from "../game-links";
 import type { DayGame } from "../jobs";
@@ -89,12 +90,30 @@ function PlaceFacts({
   const { rollCall } = game;
   const played = stand === "played";
   const [asked, setAsked] = useState(false);
+  const [adding, setAdding] = useState(false);
   const room = roomWords(game, rallyRoom(game, guild));
   const jersey = jerseyWords(game as unknown as DayGame);
   const items: Fact[] = [
     ...(game.rink
       ? [{ icon: MapPin, text: rallyPlaceLink(game.rink) ?? game.rink }]
-      : []),
+      : stand === "ahead"
+        ? [
+            {
+              icon: MapPin,
+              text: (
+                <button
+                  type="button"
+                  className="rally-game__fact"
+                  aria-haspopup="dialog"
+                  disabled={!props.online}
+                  onClick={() => setAdding(true)}
+                >
+                  Add rink
+                </button>
+              ),
+            },
+          ]
+        : []),
     {
       icon: Hourglass,
       // The cover of a played game has the score, so its start is said here.
@@ -148,6 +167,13 @@ function PlaceFacts({
         visitorOnly
         className="rally-game__visitor"
       />
+      {adding && (
+        <EditGameSheet
+          game={game}
+          send={props.sendInOrder}
+          onClose={() => setAdding(false)}
+        />
+      )}
       {asked && <RoomTask props={props} onClose={() => setAsked(false)} />}
     </>
   );

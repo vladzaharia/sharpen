@@ -305,6 +305,10 @@
     .rally-roll__left {
       min-block-size: max(48px, calc(2.24 * min(var(--t-title), 4.7cqi)));
     }
+    /* What needs an answer is no taller than the words whose place it takes. */
+    .rally-roll__left > .rally-roll__meanwhile {
+      min-block-size: 48px;
+    }
     .rally-roll__left + .rally-roll__board {
       margin-block-start: -6px;
     }

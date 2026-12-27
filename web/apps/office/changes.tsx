@@ -361,7 +361,6 @@ function ChangePane({
       onClose={onClose}
       busy={locked && !refusal}
       unsaved={false}
-      refusal={refusal}
       footer={
         <>
           {row.tells && <p className="office-tells">{told(row.tells)}</p>}
@@ -384,6 +383,8 @@ function ChangePane({
       }
     >
       <div className="office-changes__pane">
+        {/* Above the two times: at the foot it would lie on them. */}
+        {refusal && <Refusal>{refusal}</Refusal>}
         <p className="office-changes__team">
           {team && <Crest team={emojiCrest(team)} size={36} decorative />}
           <span>

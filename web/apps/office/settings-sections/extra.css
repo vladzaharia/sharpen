@@ -128,26 +128,20 @@
     margin: 0;
     font-weight: 700;
   }
-  .office-extra__rack {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
-    gap: 8px 4px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    color: var(--muted);
-    font-size: 0.8125rem;
-    font-variant-numeric: tabular-nums;
-    text-align: center;
+  /* The bench of a session, as its list draws it: a mark for each slot. */
+  .office-extra__bench {
+    display: flex;
+    gap: 2px;
+    block-size: 14px;
   }
-  .office-extra__rack > li {
-    display: grid;
-    gap: 4px;
+  .office-extra__bench > i {
+    flex: 1;
+    max-inline-size: 28px;
+    border-radius: 1px;
+    background: var(--rule);
   }
-  .office-extra__rack > li > span {
-    block-size: 30px;
-    border-radius: 3px;
-    background: var(--raised);
+  .office-extra__bench > i[data-on] {
+    background: var(--ink);
   }
 
   .office-extra__panels {
@@ -175,7 +169,7 @@
   /* The index's row: sign, name, value beside it, arrow. */
   .office-extra__links > a {
     display: grid;
-    grid-template-columns: 21px 148px minmax(0, 1fr) 18px;
+    grid-template-columns: 21px 167px minmax(0, 1fr) 18px;
     align-items: center;
     gap: 2px 14px;
     min-block-size: 58px;
@@ -201,6 +195,7 @@
     }
     .office-extra__links span {
       grid-area: 2 / 2;
+      font-size: var(--t-small);
     }
     .office-extra__links > a > :is(:first-child, :last-child) {
       grid-row: 1 / span 2;
@@ -236,9 +231,8 @@
     align-items: center;
     gap: 12px;
     margin-block-end: 16px;
-    padding: 8px 8px 8px 16px;
-    border-inline-start: 3px solid var(--warning, var(--accent));
-    background: var(--surface);
+    padding-block: 10px;
+    border-block-start: 3px solid var(--warning);
   }
   .office-extra__noarea > svg {
     flex: none;
@@ -311,7 +305,6 @@
   .office-extra__answers {
     flex: 1 1 auto;
     min-inline-size: 0;
-    max-inline-size: 380px;
   }
   .office-extra__answers .ui-slab {
     inline-size: 100%;

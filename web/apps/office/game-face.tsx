@@ -12,7 +12,7 @@ import {
   Timer,
   TrafficCone,
 } from "lucide-react";
-import { Clock, Crest, Facts, WasNow } from "../../../packages/ui/src";
+import { Clock, Crest, Facts } from "../../../packages/ui/src";
 import { jerseyName, lockerRoomName } from "../../../src/copy";
 import { gameDateTime } from "../../../src/core/game-clock";
 import {
@@ -66,15 +66,15 @@ function Lead({ data, now }: { data: OpenGame; now: number }) {
     data.status === "scheduled" && data.previous_starts_at !== null
       ? clock(data.previous_starts_at, data.timeZone)
       : null;
-  if (was && was !== time)
-    return (
-      <p className="office-game__moved">
-        <WasNow was={was} now={time} />
-      </p>
-    );
   const [digits = time, suffix] = time.split(/\s/);
   return (
     <div className="office-game__clock" data-off={off ?? undefined}>
+      {was && was !== time && (
+        <s>
+          <span className="sr-only">Was </span>
+          {was}
+        </s>
+      )}
       <Clock
         time={digits}
         suffix={suffix as "AM" | "PM" | undefined}

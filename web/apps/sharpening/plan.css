@@ -106,6 +106,10 @@
     gap: 16px 10px;
     align-items: start;
   }
+  /* A date with its time needs a row to itself on a phone. */
+  .grind-plan__fold .grind-plan__two {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  }
   .grind-plan__post {
     display: flex;
     flex-wrap: wrap;
@@ -412,6 +416,10 @@
     }
   }
   @container plan (width > 960px) {
+    /* The account button stands over this corner. */
+    .grind-plan__month {
+      padding-inline-end: 52px;
+    }
     .grind-plan__form {
       row-gap: 18px;
     }

@@ -31,8 +31,10 @@ describe("the page of a game", () => {
     expect(dayLine({ startsAt, timeZone: zone }, now - 4 * 86400)).toBe(
       "Thu Dec 17",
     );
-    expect(untilLine(startsAt, now)).toBe("in 3 h 45 min");
-    expect(untilLine(startsAt, startsAt)).toBe("On now");
+    expect(untilLine(startsAt, now, "America/Los_Angeles")).toBe(
+      "in 3 h 45 min",
+    );
+    expect(untilLine(startsAt, startsAt, "America/Los_Angeles")).toBe("On now");
   });
   it("puts each pair with the line of the same place", () => {
     const seen = shifts({

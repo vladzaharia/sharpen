@@ -310,7 +310,6 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
     gap: 6px 14px;
     margin-block-start: 10px;
     font: 800 var(--t-body) / 1.1 var(--heading);
@@ -591,6 +590,10 @@
   .grind-bench__switch button[aria-current] .nr-day,
   .grind-bench__switch button[aria-current] .nr-day b {
     color: inherit;
+  }
+  /* Its one action keeps to the sheet's margins. */
+  .grind-bench__switch > .grind-bench__glove {
+    margin-inline: 0;
   }
   .grind-bench__switch {
     display: grid;

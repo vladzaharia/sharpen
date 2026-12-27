@@ -272,13 +272,13 @@ export function IceWords({ game }: { game: DayGame }) {
 
 /** How soon, where and in what: every job of a game says it. A short screen keeps its room for the job. */
 export function GameFacts({ game }: { game: DayGame }) {
-  const { now } = useDay();
+  const { now, zone } = useDay();
   const facts: Fact[] = [
     ...(now < game.startsAt
       ? [
           {
             icon: Clock3,
-            text: `In ${leftWords(game.startsAt - now)}`,
+            text: `In ${leftWords(game.startsAt - now, now, zone)}`,
           },
         ]
       : []),

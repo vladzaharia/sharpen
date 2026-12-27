@@ -1,9 +1,13 @@
+import { Link } from "@tanstack/react-router";
 import {
   Bell,
   Check,
   ClipboardCheck,
   Clock3,
+  CornerDownRight,
+  Ellipsis,
   Megaphone,
+  Rows3,
   X,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -15,6 +19,9 @@ import {
   Button,
   Facts,
   Foot,
+  Menu,
+  MenuItem,
+  MenuLink,
   Plate,
   Poster,
   Sweater,
@@ -48,8 +55,10 @@ import {
   LaterAction,
   ourDeepPaint,
   ourPaint,
+  TABS,
   TabAction,
   TheirCrest,
+  useGameLink,
   useReplyTour,
 } from "./parts";
 import { Tonight } from "./tonight";
@@ -123,7 +132,7 @@ function replyFacts(game: Reply["game"], person: Person | undefined, day: Day) {
         ...known,
         {
           icon: Clock3,
-          text: `In ${leftWords(game.startsAt - now)}`,
+          text: `In ${leftWords(game.startsAt - now, now, zone)}`,
         },
       ];
 }
@@ -152,6 +161,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
   const { mark } = useNight();
   const { game, people, count } = job;
   const { nudge, busy } = useNudge(game.id);
+  const open = useGameLink(game);
   useReplyTour(game, online, now);
   const one = alone(job);
   const [picked, setPicked] = useState<Unanswered>();
@@ -235,7 +245,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           />
         </div>
       )}
-      <Foot className="rally-day__foot">
+      <Foot className="rally-day__foot rally-day__foot--ways">
         <Button
           data-tour="gd-no-reply"
           variant="primary"
@@ -279,9 +289,28 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           >
             Mark out
           </Action>
-          <TabAction game={game} tab="lineup" />
-          <LaterAction {...turn} />
+          <span className="rally-day__spare">
+            <TabAction game={game} tab="lineup" />
+            <LaterAction {...turn} />
+          </span>
           <DetailsPlace />
+          <span className="rally-day__more">
+            <Menu
+              label="More"
+              trigger={<Action sign={<Ellipsis aria-hidden />}>More</Action>}
+            >
+              <MenuLink render={<Link {...open("lineup")} />}>
+                <Rows3 aria-hidden />
+                {game.lineupEnabled === false ? "Replies" : TABS.lineup.words}
+              </MenuLink>
+              {turn.later && (
+                <MenuItem onClick={turn.later}>
+                  <CornerDownRight aria-hidden />
+                  Later
+                </MenuItem>
+              )}
+            </Menu>
+          </span>
         </Actions>
       </Foot>
       <Tonight of={job.id} first="contact" person={chosen?.id} />

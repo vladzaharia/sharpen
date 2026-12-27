@@ -110,6 +110,7 @@ export async function open(
     // The teams the server lists; one means no team switch.
     teams: [{ id: "t1", name: "Blue Team", logo: logo("#2f6fed") }],
     canPlanTrips: true,
+    rules: true,
     action: null,
     attendance: new Map(),
     revision: 1,
@@ -201,6 +202,7 @@ export async function open(
           games: server.games.filter((item) => !calledOff(item)),
           calledOff: server.games.filter(calledOff),
           canPlanTrips: server.canPlanTrips,
+          rules: server.rules,
           teams: server.teams,
           timeZone: "America/Los_Angeles",
           csrf: server.csrf,
@@ -1314,12 +1316,10 @@ export const guide = async (t, name) => {
           node.closest(".auth-cloth") &&
           document.documentElement.scrollWidth <= width
         ) &&
-        // The jersey of a player card hangs off its side by design, the row of
-        // teammates scrolls by itself, and the page scrolls with neither.
+        // The jersey of a player card hangs off its side by design, and the page does not scroll.
         !(
-          node.closest(
-            ".stride-season__card-sweater, .stride-person__crew li",
-          ) && document.documentElement.scrollWidth <= width
+          node.closest(".stride-season__card-sweater") &&
+          document.documentElement.scrollWidth <= width
         ) &&
         getComputedStyle(node).position !== "fixed"
       )

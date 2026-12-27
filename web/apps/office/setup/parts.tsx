@@ -41,6 +41,7 @@ export function SetupPlace({
         title={title}
         paint="snow"
         low
+        wide
         sign={sign}
         fact={step}
       >

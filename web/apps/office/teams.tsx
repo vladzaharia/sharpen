@@ -376,6 +376,12 @@ function TeamList({
                 )
               ? "league"
               : undefined;
+    // What the row's button offers to link is not also said beside the name.
+    const said = badges.filter(
+      (badge) =>
+        !(missing === "channel" && badge.problem === "No channel") &&
+        !(missing === "roles" && badge.problem === "No roles"),
+    );
     const waiting = busy || threadCheck.isPending;
     const again = {
       disabled: waiting,
@@ -434,14 +440,6 @@ function TeamList({
         <RowMenuItem onClick={() => setDialog({ kind: "edit", team })}>
           Edit team
         </RowMenuItem>
-        {data.teamModule && (
-          <RowMenuItem
-            render={outside(
-              appHref(`/apps/gameday?guild=${guild}&team=${team.id}`),
-              APP_NAMES.gameday,
-            )}
-          />
-        )}
         {missing !== "roles" && (
           <RowMenuItem
             onClick={() =>
@@ -474,6 +472,14 @@ function TeamList({
         {reinstall && !reinstallFirst && (
           <RowMenuItem render={outside(reinstall, "Reinstall")} />
         )}
+        {data.teamModule && (
+          <RowMenuItem
+            render={outside(
+              appHref(`/apps/gameday?guild=${guild}&team=${team.id}`),
+              `Open in ${APP_NAMES.gameday}`,
+            )}
+          />
+        )}
       </RowMenu>
     );
     const game = games?.get(team.id);
@@ -492,8 +498,8 @@ function TeamList({
             <NameCell
               name={team.name}
               word={
-                badges.length
-                  ? { word: badges.map((badge) => badge.text).join(" · ") }
+                said.length
+                  ? { word: said.map((badge) => badge.text).join(" · ") }
                   : null
               }
               under={works ? undefined : channel()}

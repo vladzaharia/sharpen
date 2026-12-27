@@ -323,6 +323,17 @@
     color: var(--accent);
   }
 
+  /* With the keys up the way back stands over the words, above the keys. */
+  .shell-everything[data-view="page"]:is(:root[data-keyboard] *)
+    .empty--poster {
+    padding-block: 0;
+  }
+  .shell-everything[data-view="page"]:is(:root[data-keyboard] *)
+    .empty--poster
+    > .actions {
+    order: -1;
+  }
+
   /* The search across a wide screen. */
   .shell-everything[data-view="wide"] {
     position: fixed;

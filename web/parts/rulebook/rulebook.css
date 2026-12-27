@@ -67,51 +67,52 @@
     display: block;
     flex: 1 1 auto;
     inline-size: 100%;
-    min-block-size: clamp(140px, 26dvh, 460px);
-    background: var(--solid-ink);
+    min-block-size: clamp(260px, 44dvh, 560px);
+    background: var(--rink-ice);
     overflow: clip;
-    clip-path: polygon(
-      0 var(--rise),
-      100% 0,
-      100% calc(100% - var(--rise)),
-      0 100%
-    );
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+    forced-color-adjust: none;
   }
-  .parts-rulebook__ice::before {
-    content: "";
+  .parts-rulebook__ice > div {
     position: absolute;
-    inset-block-end: -14%;
-    inset-inline-start: 50%;
-    inline-size: 118%;
-    aspect-ratio: 3.1;
-    border: 7px solid var(--ice-red);
-    opacity: 0.4;
-    border-radius: 50%;
-    translate: -50% 0;
-  }
-  .parts-rulebook__ice::after {
-    content: "";
-    position: absolute;
-    inset-block-start: 34%;
-    inset-inline: -5%;
-    block-size: 15px;
-    background: var(--blue);
-    opacity: 0.5;
+    inset: 0;
     transform: skewY(var(--cut));
   }
-  .parts-rulebook__ice > .ui-net {
+  /* The goal line runs from edge to edge under the posts. */
+  .parts-rulebook__ice > div::before {
+    content: "";
     position: absolute;
-    z-index: 1;
-    inset-block-end: calc(var(--rise) * 0.5 + 8%);
+    inset-block-start: 62%;
+    inset-inline: -2%;
+    block-size: 7px;
+    background: var(--ice-red);
+  }
+  /* The crease in front of it, seen low. */
+  .parts-rulebook__ice > div > i {
+    position: absolute;
+    inset-block-start: calc(62% + 7px);
     inset-inline: 0;
-    inline-size: min(84%, 540px);
-    block-size: min(58%, 260px);
-    min-block-size: 0;
+    inline-size: min(88%, 700px);
+    block-size: min(26%, 190px);
     margin-inline: auto;
-    padding-block-end: 0;
+    border: 5px solid var(--ice-red);
+    border-block-start: 0;
+    border-radius: 0 0 50% 50% / 0 0 100% 100%;
+    background: var(--rink-crease);
+  }
+  .parts-rulebook__ice > div > .ui-net {
+    position: absolute;
+    inset-block: auto calc(38% - 7px);
+    inset-inline: 0;
+    inline-size: min(70%, 480px);
+    aspect-ratio: 1.45;
+    min-block-size: 0;
+    max-block-size: 46%;
+    margin-inline: auto;
+    padding: 0;
   }
   /* It stands on this ice, not on its own. */
-  .parts-rulebook__ice > .ui-net::before {
+  .parts-rulebook__ice > div > .ui-net::before {
     display: none;
   }
   /* The front without a number: the name, and a sweater giving a signal. */
@@ -450,52 +451,14 @@
       padding-block-start: 80px;
     }
   }
-  .parts-rulebook[data-view="none"] .parts-rulebook__ice {
-    margin-block-start: 12px;
-  }
-  .parts-rulebook[data-view="none"] .parts-rulebook__ice {
-    background: var(--off);
-  }
-  .parts-rulebook[data-view="none"] .parts-rulebook__ice::before {
-    border-color: var(--ink);
-    opacity: 0.2;
-  }
-  .parts-rulebook[data-view="none"] .parts-rulebook__ice::after {
-    background: var(--ink);
-    opacity: 0.3;
-  }
-  /* On the app's colour it is ice. */
-  .parts-rulebook[data-view="none"] [data-paint="accent"] .parts-rulebook__ice {
-    background: var(--snow);
-  }
-  .parts-rulebook[data-view="none"]
-    [data-paint="accent"]
-    .parts-rulebook__ice::before {
-    border-color: var(--ice-red);
-    opacity: 0.4;
-  }
-  .parts-rulebook[data-view="none"]
-    [data-paint="accent"]
-    .parts-rulebook__ice::after {
-    background: var(--blue);
-    opacity: 0.5;
-  }
   .parts-rulebook__nothing {
     display: grid;
     justify-items: start;
     gap: 18px;
-    margin-block-start: calc(var(--rise) * -1);
-    padding: calc(var(--rise) + 12px) var(--pad-r) 24px var(--pad);
-    background: var(--solid);
-    color: var(--solid-ink);
-    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+    padding: 12px var(--pad-r) 20px var(--pad);
   }
   .parts-rulebook__nothing[data-plain] {
-    margin: 0;
     padding: 24px 0;
-    background: none;
-    color: inherit;
-    clip-path: none;
   }
   .parts-rulebook__nothing > .ui-poster {
     inline-size: 100%;
@@ -508,8 +471,6 @@
   }
   .parts-rulebook__nothing > .button {
     inline-size: 100%;
-    background: var(--accent);
-    color: var(--on-accent);
   }
 
   /* ---------- from one view to the next ---------- */
@@ -568,16 +529,12 @@
     .parts-rulebook[data-view="list"] .stride-season__hero {
       clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     }
+    .parts-rulebook[data-view="none"] .stride-season__hero {
+      min-block-size: 100dvh;
+      clip-path: none;
+    }
     .parts-rulebook__topics .list-rows .list-row {
       min-block-size: 44px;
-    }
-    /* The page begins under the header, and the words end in its window. */
-    .parts-rulebook[data-view="none"] .stride-season__hero {
-      min-block-size: 0;
-    }
-    .parts-rulebook[data-view="none"] .parts-rulebook__ice {
-      block-size: 46dvh;
-      min-block-size: 180px;
     }
     .parts-rulebook__near a {
       min-block-size: 44px;
