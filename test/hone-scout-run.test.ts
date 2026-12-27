@@ -15,6 +15,7 @@ import {
   sheetWait,
 } from "../src/team/coaching/scout-run";
 import { scoutFiles } from "../src/team/coaching/scout-take";
+import { tellScout } from "../src/team/coaching/scout-tell";
 import { leagueSources } from "../src/team/league/source";
 import { teamModule } from "../src/team/module";
 import madeUp from "./fixtures/record/made-up.json";
@@ -228,6 +229,54 @@ const sheet = {
   home: { skaters: [4, 8, 15, 16, 23, 42], goalies: [30] },
   away: { skaters: [3, 7, 11, 19, 27, 55], goalies: [31] },
 };
+
+describe("the message about a scouting report", () => {
+  const notices = (sql: SqlStorage) =>
+    sql
+      .exec<{ id: string; message: string; ring: string }>(
+        "SELECT id,message,ring FROM notices WHERE id LIKE 'hone-scout:%'",
+      )
+      .toArray();
+  const captain = (sql: SqlStorage) => {
+    sql.exec("INSERT INTO people(id,name) VALUES ('p','Skater')");
+    sql.exec(
+      "INSERT INTO team_roles(team_id,role_id,confirmed_by,confirmed_at) VALUES ('t','r','test',0)",
+    );
+    sql.exec(
+      "INSERT INTO profiles(discord_id,person_id,roles) VALUES ('1','p','[\"r\"]')",
+    );
+    sql.exec(
+      "INSERT INTO team_rank_overrides(team_id,person_id,rank,set_by,set_at) VALUES ('t','p','captain','test',0)",
+    );
+  };
+  it("goes to the Captain once for each opponent", () =>
+    run(async (ctx) => {
+      captain(ctx.sql);
+      ctx.sql.exec("UPDATE games SET opponent='Owls' WHERE id='next'");
+      const one = { teamId: "t", opponent: "2" };
+      tellScout(ctx.core, one, now);
+      tellScout(ctx.core, one, now);
+      expect(notices(ctx.sql)).toMatchObject([
+        { id: "hone-scout:t:2:1", ring: "captain.today" },
+      ]);
+      const message = notices(ctx.sql)[0]?.message;
+      expect(message).toContain("Scouting report: Owls");
+      expect(message).toContain("Open in Rally");
+    }));
+
+  it("says nothing of a reading with too little in it", () =>
+    run(async (ctx) => {
+      captain(ctx.sql);
+      await ctx.order();
+      const job = await home(ctx, [
+        ...worn(1, [4, 8, 15]),
+        ...worn(6, [3, 7, 11]),
+      ]);
+      ctx.core.storage.kv.put(`hone-scout:numbers:${job}`, sheet);
+      await runAutoScout(ctx.core, now + 900);
+      expect(notices(ctx.sql)).toEqual([]);
+    }));
+});
 
 describe("scouting by itself", () => {
   it("orders one game of the next opponent once, however often it runs", () =>

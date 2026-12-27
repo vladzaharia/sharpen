@@ -29,6 +29,7 @@ import {
 import { scoutSide } from "./scout-side";
 import { takeScoutRecord } from "./scout-take";
 import { scoutOptions } from "./scout-teams";
+import { TOLD, tellScout } from "./scout-tell";
 import { signInHold } from "./sign-in-hold";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -192,8 +193,9 @@ async function finish(core: Core, guildId: string, row: Read, now: number) {
   const { sql, kv } = storage;
   if (!env) return;
   const prefix = archivePrefix(guildId, row.teamId, row.job, false);
+  /** Whether this was the run that settled it. */
   const settle = (reason: string | null, rows: Kept | null = null) => {
-    sql.exec(
+    const { rowsWritten } = sql.exec(
       "UPDATE hone_scout_reads SET reason=?,rows=?,read_at=? WHERE job=? AND rows IS NULL AND reason IS NULL",
       reason,
       rows && JSON.stringify(rows),
@@ -207,6 +209,7 @@ async function finish(core: Core, guildId: string, row: Read, now: number) {
         outcome: reason ?? "figures",
       }),
     );
+    return rowsWritten > 0;
   };
   if (!row.settled) {
     if (row.state !== "complete")
@@ -250,10 +253,12 @@ async function finish(core: Core, guildId: string, row: Read, now: number) {
               ),
               true,
             );
-            settle(null, {
-              theirs: scout([{ ...record, side }]),
+            const theirs = scout([{ ...record, side }]);
+            const first = settle(null, {
+              theirs,
               ...(ours.length && { ours }),
             });
+            if (first && theirs.length >= TOLD) tellScout(core, row, now);
           } else settle("side");
         }
       }
