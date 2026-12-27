@@ -119,5 +119,7 @@ def forward(
     bare = reply.status in (204, 205, 304)
     if not 200 <= reply.status <= 599 or (bare and named.get("content-length", "0") != "0"):
         return Said()
-    kind = named.get("content-type", "")[:128]
+    kind = named.get("content-type", "")
+    if len(kind) > 128 or not _VALUE.fullmatch(kind):
+        kind = ""
     return Said(reply.status, kind, reply.size, said_headers(reply.headers))

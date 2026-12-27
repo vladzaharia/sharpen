@@ -66,7 +66,8 @@ def unpack(archive: Path, folder: Path) -> None:
         tarfile.open(fileobj=_Capped(source), mode="r|", tarinfo=_Member) as tar,
     ):
         for count, member in enumerate(tar):
-            if count >= settings.MAX_MEMBERS or not (member.isreg() or member.isdir()):
+            plain = (member.isreg() or member.isdir()) and not member.issparse()
+            if count >= settings.MAX_MEMBERS or not plain:
                 raise Refused
             tar.extract(member, folder, filter="data")
 

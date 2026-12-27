@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import socket
 import sys
 import tempfile
@@ -107,6 +108,17 @@ class Job:
 
     def over(self, tries: int = 0) -> bool:
         return self.stopped.is_set() or self.courier.now() >= self.until
+
+    def crowded(self) -> bool:
+        """Ends the job when it has nearly filled the disk. True once the job is to end."""
+        try:
+            short = shutil.disk_usage(self.courier.jobs).free < settings.MIN_ROOM
+        except OSError:
+            short = True
+        if short and not self.stopped.is_set():
+            log("disk_full")
+            self.stop("busy")
+        return self.over()
 
     def clock(self, limit: float) -> Callable[[], bool]:
         """True after `limit` seconds in which the program was not paused."""
@@ -221,6 +233,7 @@ class Job:
 
     def pausing(self) -> bool:
         """Pauses the film program while the machine is wanted for something else."""
+        self.crowded()
         wanted = self.courier.machine.wanted() if self.courier.machine else False
         paused = not self.running.is_set() if wanted is None else wanted
         if paused == self.running.is_set():
@@ -236,7 +249,13 @@ class Job:
         asked = self.courier.now()
         have = ",".join(list(self.have))
         headers = {**bearer(self.secret), "X-State": "paused" if paused else "working"}
-        reply = self.send("GET", f"calls?have={have}", headers)
+        reply = self.send(
+            "GET",
+            f"calls?have={have}",
+            headers,
+            give_up=lambda _: self.crowded(),
+            over=self.crowded,
+        )
         if reply.status == 204:
             if self.courier.now() - asked < 1:
                 self.courier.link.sleep(1)
