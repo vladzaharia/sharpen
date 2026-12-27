@@ -2,7 +2,7 @@
 <!-- public/app-icons/gameday, whole in ink and leaning with the page's edge. Two turns and a stretch make the lean.
      It stays inside the circle that the system cuts from a start page. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="288dp" android:height="288dp"
+    android:width="200dp" android:height="200dp"
     android:viewportWidth="30" android:viewportHeight="30">
     <group android:translateX="6.48" android:translateY="6.76" android:pivotX="8.52" android:pivotY="8.24"
         android:rotation="-46.2525" android:scaleX="1.04471" android:scaleY="0.95721">

@@ -99,7 +99,7 @@ final class StartPage extends View {
         shape.close();
         canvas.drawPath(shape, paint);
         // It begins exactly where and as large as the system's own start page has it.
-        float size = mark.getIntrinsicWidth(), full = Math.min(width * SHARE, height * TALL) / INK;
+        float size = getResources().getDimension(R.dimen.start_mark), full = Math.min(width * SHARE, height * TALL) / INK;
         int half = Math.round(size + (Math.max(size, full) - size) * (float) grow.getAnimatedValue()) / 2;
         int x = getWidth() / 2, y = getHeight() / 2;
         mark.setBounds(x - half, y - half, x + half, y + half);

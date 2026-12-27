@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.stream.Collectors;
 
 /** Place one face on the board for one launcher size. All dimensions are dp unless marked sp. */
 final class WidgetLayout {
@@ -173,7 +174,7 @@ final class WidgetLayout {
                 for (Row time : bar.times()) for (Row row : page.rows()) if (row.title().equals(time.title())) said.add(row.words());
             }
             rows = dates ? page.rows().subList(1, page.rows().size())
-                    : page.rows().stream().filter(row -> !said.contains(row.words())).toList();
+                    : page.rows().stream().filter(row -> !said.contains(row.words())).collect(Collectors.toList());
             int columns = Math.min(4, (int) (width / grown / 78));
             while (wide && cells < Math.min(columns, rows.size()) && rows.get(cells).key().isEmpty()
                     && !rows.get(cells).value().isEmpty()) cells++;
@@ -198,13 +199,13 @@ final class WidgetLayout {
         List<Row> pieces = List.of();
         if ((sloped || aside) && (bar == null || column)) {
             List<Row> foot = dates && wide && page.rows().size() > 1 ? List.of(coming(page.rows().get(1))) : look.foot();
-            foot = foot.stream().filter(row -> !said.contains(row.words())).toList();
-            if (foot.isEmpty()) foot = page.facts().stream().filter(row -> !said.contains(row.words())).limit(1).toList();
+            foot = foot.stream().filter(row -> !said.contains(row.words())).collect(Collectors.toList());
+            if (foot.isEmpty()) foot = page.facts().stream().filter(row -> !said.contains(row.words())).limit(1).collect(Collectors.toList());
             pieces = column ? foot.subList(0, Math.min(1, foot.size())) : WidgetBoard.kept(context, foot, 15 * grown, wideBar);
         } else if (board && large) {
             // The strap over the ice names the drill.
             String drill = look.foot().get(0).title();
-            pieces = WidgetBoard.kept(context, page.facts().stream().filter(row -> !row.words().equals(drill)).limit(4).toList(),
+            pieces = WidgetBoard.kept(context, page.facts().stream().filter(row -> !row.words().equals(drill)).limit(4).collect(Collectors.toList()),
                     15 * grown, wideBar);
         }
         for (Row piece : pieces) said.add(piece.words());
