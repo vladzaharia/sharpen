@@ -29,11 +29,18 @@ function build() {
   const env = { ...buildEnv, SHARPEN_COMMIT: commit };
   // The package is a file of the same release that names it. A rollback's older commit has none.
   if (existsSync("scripts/ci/film-package.sh"))
-    env.HONE_PACKAGE = execFileSync(
-      "bash",
-      ["scripts/ci/film-package.sh", "public/film"],
-      { env: buildEnv, encoding: "utf8" },
-    ).trim();
+    try {
+      env.HONE_PACKAGE = execFileSync(
+        "bash",
+        ["scripts/ci/film-package.sh", "public/film"],
+        { env: buildEnv, encoding: "utf8" },
+      ).trim();
+    } catch {
+      // The app always goes out. Without a name our own place gets no job.
+      console.log(
+        "::warning::No film package. Our own place gets no job from this release.",
+      );
+    }
   run("cf", ["build"], env);
 }
 

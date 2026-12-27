@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Put } from "../src/team/coaching/places/lease";
 import { validVersions } from "../src/team/coaching/run-evidence";
 import {
@@ -176,6 +176,7 @@ describe("handing model files to the container", () => {
       { ...weight("numbers", "one", 5), chip: { sha256: "shape", bytes: 4 } },
       { ...weight("finder", "absent", 5), chip: { sha256: "none", bytes: 4 } },
     ];
+    const said = vi.spyOn(console, "log");
     const container_ = container();
     const there = run();
     while (await handWeights(bucket(), container_.fetch, there, saved, list));
@@ -205,6 +206,14 @@ describe("handing model files to the container", () => {
     // Every opening reads the store again.
     for (let n = 0; n < 2; n++)
       expect(await new Response(await put?.open()).text()).toBe("chip");
+    // The forms keep their own time when the networks' is used up.
+    const late = handover(-1);
+    while (await handWeights(bucket(), place, late, saved, list, true));
+    expect(late.tried).toEqual(["numbers.coreml", "finder.coreml"]);
+    // One that is missing is said in fixed words.
+    expect(said.mock.calls).toContainEqual([
+      "A form for the chip did not arrive.",
+    ]);
     // What the job may hand lists a form wherever weights.json does.
     const listed = liveWeights("review").filter((w) => w.chip);
     expect(listed.map((w) => w.part)).toEqual(["numbers-first", "numbers"]);

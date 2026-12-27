@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -20,6 +22,12 @@ sys.path.insert(0, str(VIDEO))
 sys.path.insert(0, str(VIDEO / "lab" / "weights"))
 
 from places import package
+
+
+def committed(name: str) -> bytes:
+    return subprocess.run(
+        ["git", "show", f"HEAD:{name}"], cwd=ROOT, check=True, capture_output=True
+    ).stdout
 
 
 # The film image holds neither the script nor a checkout.
@@ -51,7 +59,8 @@ class Package(unittest.TestCase):
             members = tar.getmembers()
         folders = [f"video/{name}" for name in ("livebarn", "vision", "reviewer", "processor")]
         wanted = subprocess.run(
-            ["git", "ls-files", *folders, "video/weights.json", "src/team/coaching/topics.json"],
+            ["git", "ls-tree", "-r", "--name-only", "HEAD", "--", *folders,
+             "video/weights.json", "src/team/coaching/topics.json"],
             cwd=ROOT,
             check=True,
             capture_output=True,
@@ -59,7 +68,11 @@ class Package(unittest.TestCase):
         ).stdout.splitlines()
         # A file more or less, or a folder the image newly takes, is seen here.
         self.assertEqual([m.name for m in members], sorted([*wanted, "needs.txt"]))
-        image = (VIDEO / "Dockerfile").read_text()
+        # As the commit holds them, whatever lies in the working tree.
+        with tarfile.open(self.build("one")) as tar:
+            for name in wanted[:3]:
+                self.assertEqual(tar.extractfile(name).read(), committed(name))
+        image = committed("video/Dockerfile").decode()
         copied = {
             line.split()[1]
             for line in image.splitlines()
@@ -81,7 +94,7 @@ class Package(unittest.TestCase):
         (packages.folder / name).mkdir()
         package.unpack(archive, packages.folder / name)
         (home / "current").write_text(name)
-        needs = (VIDEO / "places/own/requirements.txt").read_bytes()
+        needs = committed("video/places/own/requirements.txt")
         (home / "needs.txt").write_bytes(needs)
         self.assertEqual(packages.reported(), name)
         (home / "needs.txt").write_bytes(needs + b"\n")
@@ -94,13 +107,60 @@ class Package(unittest.TestCase):
             self.assertEqual(at, sorted(at), file)
 
         build = json.loads((ROOT / "package.json").read_text())["scripts"]["build"]
-        self.assertRegex(build, r"film-package\.sh public/film\) && export HONE_PACKAGE && cf build$")
+        self.assertRegex(build, r"film-package\.sh public/film\) .*export HONE_PACKAGE && cf build$")
         order("scripts/deploy.mjs", "scripts/ci/film-package.sh", 'run("cf", ["build"], env)')
         order(
             ".github/workflows/deploy.yml",
             "assets/film/$package.tar.gz",
             "Upload the prebuilt Worker",
         )
+
+
+@unittest.skipUnless((ROOT / "package.json").is_file(), "Needs the repository")
+class AFault(unittest.TestCase):
+    """A fault in the package never stops the app's release."""
+
+    def setUp(self) -> None:
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+
+    def file(self, name: str, text: str) -> Path:
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        path.chmod(0o755)
+        return path
+
+    def shell(self, script: str) -> str:
+        env = {"PATH": f"{self.folder / 'bin'}:{os.environ['PATH']}", "RUNNER_TEMP": str(self.folder)}
+        return subprocess.run(
+            ["bash", "-euo", "pipefail", "-c", script],
+            cwd=self.folder, env=env, check=True, capture_output=True, text=True,
+        ).stdout
+
+    def test_the_build_goes_on_and_names_no_package(self) -> None:
+        build = json.loads((ROOT / "package.json").read_text())["scripts"]["build"]
+        self.file("scripts/ci/film-package.sh", "echo half; exit 1\n")
+        self.file("bin/cf", '#!/bin/sh\necho "built [$HONE_PACKAGE]"\n')
+        said = self.shell(build)
+        self.assertIn("::warning::", said)
+        self.assertIn("built []", said)
+
+    def test_the_release_blanks_a_name_without_its_file_and_accepts_none(self) -> None:
+        workflow = (ROOT / ".github/workflows/deploy.yml").read_text()
+        step = workflow[workflow.index("# A Worker never goes out naming") :]
+        step = textwrap.dedent("          " + step[: step.index('          PATH="$PWD')])
+        worker = ".cloudflare/output/v1/workers/default"
+        data = b"package"
+        name = hashlib.sha256(data).hexdigest()
+        self.file(f"{worker}/assets/film/{name}.tar.gz", data.decode())
+        for given, kept, warned in ((name, name, False), ("", "", False), ("0" * 64, "", True)):
+            config = self.file(
+                f"{worker}/worker.config.json",
+                json.dumps({"env": {"HONE_PACKAGE": {"type": "text", "value": given}}}),
+            )
+            self.assertEqual("::warning::" in self.shell(step), warned)
+            self.assertEqual(json.loads(config.read_text())["env"]["HONE_PACKAGE"]["value"], kept)
 
 
 class Forms(unittest.TestCase):

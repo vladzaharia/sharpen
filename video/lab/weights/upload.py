@@ -42,7 +42,8 @@ def check_form(path: Path, data: bytes) -> None:
 
 def cf(*words: str) -> bytes:
     command = ["npx", "--no-install", "cf", "r2", "objects", *words, "--bucket-name", BUCKET]
-    return subprocess.run(command, check=True, capture_output=True).stdout
+    # A limit for one transfer of the largest file on a slow line.
+    return subprocess.run(command, check=True, capture_output=True, timeout=900).stdout
 
 
 def put(path: Path, digest: str) -> bool:
@@ -75,7 +76,7 @@ def main(arguments: list[str]) -> int:
     if arguments[1] == "--put":
         try:
             whole = put(path, digest)
-        except (OSError, subprocess.CalledProcessError):
+        except (OSError, subprocess.SubprocessError):
             whole = False
         print("in the bucket" if whole else "failed: the bucket does not hold these bytes")
         return 0 if whole else 1

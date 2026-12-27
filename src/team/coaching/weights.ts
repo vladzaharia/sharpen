@@ -20,8 +20,11 @@ export type Weight = {
 /** A place of our own takes `put`, which can be read again; the container takes `body`. */
 type HandInit = RequestInit & { put?: Put };
 type Send = (path: string, init: HandInit) => Promise<Response>;
-// The longest all the files together may take.
+// The longest all the networks together may take.
 const patience = 30_000;
+// A form for the chip has time of its own: its size at 40 Mbit/s, and a start.
+const perMs = 5_000;
+const start = 5_000;
 export type Handover = { until: number; tried: string[] };
 
 export function liveWeights(
@@ -51,7 +54,7 @@ async function send(
   { part, sha256, bytes, file }: Weight,
   signal: AbortSignal,
   own: boolean,
-) {
+): Promise<boolean> {
   const found = own ? bucket.head(sha256) : bucket.get(sha256);
   const late = new Promise<null>((resolve) =>
     signal.addEventListener("abort", () => resolve(null)),
@@ -62,10 +65,13 @@ async function send(
   if (!object) {
     // Let go of one that arrives after all.
     void found.then((o) => stream(o)?.cancel()).catch(() => {});
-    return;
+    return false;
   }
   const body = stream(object);
-  if (object.size !== bytes) return body?.cancel();
+  if (object.size !== bytes) {
+    await body?.cancel();
+    return false;
+  }
   const put: Put = {
     length: bytes,
     sha: sha256,
@@ -88,6 +94,7 @@ async function send(
     signal,
   });
   await reply.body?.cancel();
+  return reply.ok;
 }
 
 /** The networks' forms for the chip, each under its part. */
@@ -95,9 +102,9 @@ const forms = (list: Weight[]): Weight[] =>
   list.flatMap(({ part, chip }) =>
     chip ? [{ part, ...chip, file: `${chip.sha256}.coreml` }] : [],
   );
+const isForm = ({ file }: Weight) => file.endsWith(".coreml");
 // What `tried` keeps: a part's network and its form are sent once each.
-const sent = ({ part, file }: Weight) =>
-  file.endsWith(".coreml") ? `${part}.coreml` : part;
+const sent = (w: Weight) => (isForm(w) ? `${w.part}.coreml` : w.part);
 
 /**
  * Hands the film program one more model file, and says whether to come back for
@@ -116,14 +123,25 @@ export async function handWeights(
 ): Promise<boolean> {
   const left = state.until - Date.now();
   const all = own ? [...list, ...forms(list)] : list;
-  const next = all.find((w) => !state.tried.includes(sent(w)));
-  if (!bucket || !next || left <= 0) return false;
+  // With the networks' time used up, the forms still have theirs.
+  const next = all.find(
+    (w) => !state.tried.includes(sent(w)) && (isForm(w) || left > 0),
+  );
+  if (!bucket || !next) return false;
   state.tried.push(sent(next));
   await save();
+  const time = isForm(next) ? start + Math.ceil(next.bytes / perMs) : left;
+  let arrived = false;
   try {
-    await send(bucket, fetch, next, AbortSignal.timeout(left), own);
+    arrived = await send(bucket, fetch, next, AbortSignal.timeout(time), own);
   } catch {
     // The film program checks what it was given. Nothing here depends on it.
   }
+  if (!arrived)
+    console.log(
+      isForm(next)
+        ? "A form for the chip did not arrive."
+        : "A network did not arrive.",
+    );
   return true;
 }

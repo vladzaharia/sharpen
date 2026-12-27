@@ -169,14 +169,15 @@ jobs:
             exit 1
           fi
           # A Worker never goes out naming a film package that is not among its files.
-          if [ -f scripts/ci/film-package.sh ]; then
-            worker=.cloudflare/output/v1/workers/default
-            package=$(jq -r '.env.HONE_PACKAGE.value // ""' "$worker/worker.config.json")
-            if ! [[ "$package" =~ ^[0-9a-f]{64}$ ]] ||
-              ! echo "$package  $worker/assets/film/$package.tar.gz" | sha256sum -c --quiet -; then
-              echo "::error::The film package the Worker names is not among its files."
-              exit 1
-            fi
+          # It goes out naming none, and our own place then gets no job.
+          worker=.cloudflare/output/v1/workers/default
+          package=$(jq -r '.env.HONE_PACKAGE.value // ""' "$worker/worker.config.json")
+          if [ -n "$package" ] &&
+            ! { [[ "$package" =~ ^[0-9a-f]{64}$ ]] &&
+              echo "$package  $worker/assets/film/$package.tar.gz" | sha256sum -c --quiet -; }; then
+            echo "::warning::The film package the Worker names is not among its files. It goes out naming none."
+            jq '.env.HONE_PACKAGE.value = ""' "$worker/worker.config.json" >"$RUNNER_TEMP/worker.config.json"
+            cp "$RUNNER_TEMP/worker.config.json" "$worker/worker.config.json"
           fi
           PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --carry-only
           npx cf deploy --prebuilt --dry-run
