@@ -22,6 +22,7 @@ import {
   CODE_LABEL,
   CODE_SENT_AGAIN,
   CODE_SENT_TO,
+  CODE_TRIES,
   CODE_WRONG,
   CONTINUE,
   EMAIL_ALREADY,
@@ -464,7 +465,7 @@ const providerButton = (method: SignInMethod, next: string, sheet?: string) =>
 export type SignInStep =
   | {
       kind: "email";
-      error?: "invalid" | "limited" | "expired";
+      error?: "invalid" | "limited" | "expired" | "tries";
       /** What was typed, so that nobody types it twice. */
       typed?: string;
     }
@@ -492,6 +493,7 @@ const stepError = (id: string, message: string | undefined) =>
 const STEP_ERRORS = {
   invalid: EMAIL_INVALID,
   expired: CODE_EXPIRED,
+  tries: CODE_TRIES,
   wrong: CODE_WRONG,
 } as const;
 
@@ -549,7 +551,7 @@ function emailForm(
         <input id="sign-in-email" type="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="go"${step.typed ? ` value="${escapeHtml(step.typed.slice(0, 254))}"` : ""}${failed ? ' autofocus aria-describedby="sign-in-error"' : ""}${step.error === "invalid" ? ' aria-invalid="true"' : ""} required>
         ${field ? error("sign-in-error") : ""}
       </div>`,
-    step.error === "expired" ? SEND_CODE : CONTINUE,
+    step.error === "expired" || step.error === "tries" ? SEND_CODE : CONTINUE,
     hidden("step", "email"),
     "secondary",
   );

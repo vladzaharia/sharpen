@@ -14,6 +14,7 @@ import {
   CANNOT_REMOVE,
   CHANGE_NEEDS_DISCORD,
   CODE_EXPIRED,
+  CODE_TRIES,
   CODE_WRONG,
   EMAIL_ALREADY,
   EMAIL_INVALID,
@@ -52,6 +53,12 @@ const BODY_LIMIT = 4096;
 const FORM_LIMIT = 8192;
 /** Where the address came to be added from: the account beside Home. */
 const ACCOUNT_SIDE = "/apps?from=app&side=account";
+
+const CODE_ERRORS = {
+  wrong: CODE_WRONG,
+  tries: CODE_TRIES,
+  expired: CODE_EXPIRED,
+} as const;
 
 const refuse = (error: string, status: number) =>
   Response.json(
@@ -268,8 +275,7 @@ export async function selfAccountRoute(
       code: plainCode(body.code),
       bound: { accountId },
     });
-    if ("error" in taken)
-      return refuse(taken.error === "wrong" ? CODE_WRONG : CODE_EXPIRED, 400);
+    if ("error" in taken) return refuse(CODE_ERRORS[taken.error], 400);
     if (!taken.request.address) return refuse(CODE_EXPIRED, 400);
     const added = await addEmail(env, accountId, taken.request.address);
     if (added === "taken") return refuse(EMAIL_TAKEN, 409);
