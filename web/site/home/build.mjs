@@ -255,7 +255,7 @@ export async function buildHome(emojis, metadata) {
 ${metadata.replace("{{theme}}", appGround("launcher"))}
 ${fonts.map((name) => `<link rel="preload" href="/fonts/${name}.woff2" as="font" type="font/woff2" crossorigin>`).join("")}
 <style>${css.trim()}</style>
-<script>document.documentElement.removeAttribute("data-noscript")</script>
+<script>{const d=document.documentElement;d.removeAttribute("data-noscript");if(!location.hash&&!matchMedia("(prefers-reduced-motion: reduce)").matches){d.dataset.opening="";setTimeout(()=>delete d.dataset.opening,4000)}}</script>
 ${asset.tag}</head>${body.replace(/^<body[^>]*>/, (tag) => `${tag}<svg class="sprite" aria-hidden="true"><defs>${symbols}</defs></svg>`)}</html>`;
   const leftover = page
     .replaceAll(

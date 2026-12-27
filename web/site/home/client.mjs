@@ -86,7 +86,7 @@ function answer(value, by = "press") {
   if (by === "press") {
     bench.yield();
     // The card has the answer too, unless its week has still to begin.
-    if (week.state !== "over") week.finish();
+    if (week.seen && week.state !== "over") week.finish();
     if (value === "in" && was !== "in") {
       move(
         $(".is-cloth", hook),
