@@ -66,6 +66,10 @@
     :is([data-part="snow"], [data-part="cloth"], [data-part="floor"]) {
     fill: var(--paint-ink);
   }
+  .rally-team-field__art [data-part="glass"] {
+    fill: var(--paint-ink);
+    opacity: 0.22;
+  }
   .rally-team-field__art [data-part="cloth"] {
     stroke: var(--paint);
     stroke-width: 5;

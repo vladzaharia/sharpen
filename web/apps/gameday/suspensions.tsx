@@ -84,6 +84,7 @@ import {
 } from "./suspension-words";
 import styles from "./suspensions.css?url";
 import { RallyTells } from "./tells";
+import { fieldPaint, TeamField } from "./views/team-field";
 
 type Suspension = TeamDiscipline["open"][number];
 type Match = Suspension["matches"][number];
@@ -296,32 +297,31 @@ export function Suspensions({ team, guild }: ViewProps) {
     seated.find(({ id }) => id === seat.value) ??
     (freed && !seat.value ? freed.row : seated[0]);
 
-  if (!shown) {
-    return page(
-      <>
-        <div className="rally-suspensions__zero" aria-hidden>
-          <Clock time="0:00" />
-        </div>
-        <div
-          {...snow}
-          className="rally-suspensions__boards rally-suspensions__boards--none"
+  if (!shown)
+    return (
+      <div className="rally-suspensions">
+        <Styles href={styles} />
+        <TopPaint paint={fieldPaint(team)} />
+        <TeamField
+          page
+          team={team}
+          as="h2"
+          line="No open suspensions"
+          art="box"
         >
-          <i
-            className="rally-suspensions__kick"
-            data-paint="warning"
-            aria-hidden
-          />
-          <Poster as="h2" lines={["No open", "suspensions"]} cap={0.2} />
           <Link
             {...view("players")}
-            className={`${buttonClass({ variant: "primary", size: "big", wide: true })} rally-suspensions__main`}
+            className={buttonClass({
+              variant: "primary",
+              size: "big",
+              wide: true,
+            })}
           >
             <Users aria-hidden /> Players
           </Link>
-        </div>
-      </>,
+        </TeamField>
+      </div>
     );
-  }
 
   const free = shown.id === freed?.row.id;
   const plays = free || isServed(shown);
