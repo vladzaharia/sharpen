@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+import socket
+import threading
+import time
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnection
 from pathlib import Path
@@ -24,6 +28,18 @@ class Gone(Exception):
     """Nobody waits for this any more."""
 
 
+class Full(Exception):
+    """The disk takes no more. Not a connection that broke: asking again only fetches it again."""
+
+
+@contextmanager
+def on_disk() -> Iterator[None]:
+    try:
+        yield
+    except OSError as error:
+        raise Full from error
+
+
 @dataclass
 class Reply:
     status: int
@@ -36,6 +52,21 @@ def app() -> HTTPConnection:
     return HTTPSConnection(settings.HOST, timeout=settings.APP_TIMEOUT)
 
 
+def _watch(
+    sock: socket.socket,
+    over: Callable[[], bool],
+    done: threading.Event,
+    cut: threading.Event,
+) -> None:
+    while not done.wait(settings.TICK):
+        if over():
+            cut.set()
+            # The plain socket's: a TLS socket's own would pull the TLS out from under the reader.
+            with suppress(OSError):
+                socket.socket.shutdown(sock, socket.SHUT_RDWR)
+            return
+
+
 def exchange(
     connect: Connect,
     method: str,
@@ -45,17 +76,36 @@ def exchange(
     *,
     limit: int = settings.MAX_JSON,
     sink: Path | None = None,
+    over: Callable[[], bool] | None = None,
+    patient: bool = False,
 ) -> Reply:
-    """One request and its whole answer. Raises OSError or HTTPException when it breaks off."""
+    """One request and its whole answer. Raises OSError or HTTPException when it breaks off.
+
+    `over` ends it from outside, also while bytes drip. `patient` leaves silence to `over`.
+    """
     connection = connect()
     source = body() if callable(body) else body
+    done, cut = threading.Event(), threading.Event()
     try:
+        if over:
+            connection.connect()
+            if patient:
+                connection.sock.settimeout(None)
+            watched = (connection.sock, over, done, cut)
+            threading.Thread(target=_watch, args=watched, daemon=True).start()
         connection.request(method, path, body=source, headers=dict(headers))
         response = connection.getresponse()
         named = dict(response.getheaders())
-        data, size = _read(response, limit, sink if response.status < 300 else None)
+        data, size = _read(response, limit, sink)
+        if cut.is_set():
+            raise HTTPException("cut_off")
         return Reply(response.status, named, data, size)
+    except Exception:
+        if cut.is_set():
+            raise HTTPException("cut_off") from None
+        raise
     finally:
+        done.set()
         if source is not None and not isinstance(source, bytes):
             source.close()
         connection.close()
@@ -66,19 +116,22 @@ def _read(response: HTTPResponse, limit: int, sink: Path | None) -> tuple[bytes,
         raise Refused
     parts: list[bytes] = []
     size = 0
-    file = sink.open("wb") if sink else None
+    with on_disk():
+        file = sink.open("wb") if sink else None
     try:
         while chunk := response.read(CHUNK):
             size += len(chunk)
             if size > limit:
                 raise Refused
             if file:
-                file.write(chunk)
+                with on_disk():
+                    file.write(chunk)
             else:
                 parts.append(chunk)
     finally:
         if file:
-            file.close()
+            with on_disk():
+                file.close()
     # `read` with a size says nothing when the connection closes early.
     if response.length:
         raise HTTPException("broken_off")
@@ -92,9 +145,15 @@ def wait_for(tries: int) -> int:
 class Link:
     """The app, asked again after 5xx or no connection until somebody gives up."""
 
-    def __init__(self, sleep: Callable[[float], None], connect: Connect = app):
+    def __init__(
+        self,
+        sleep: Callable[[float], None],
+        connect: Connect = app,
+        now: Callable[[], float] = time.monotonic,
+    ):
         self.sleep = sleep
         self.connect = connect
+        self.now = now
 
     def once(
         self,
@@ -105,7 +164,9 @@ class Link:
         *,
         limit: int = settings.MAX_JSON,
         sink: Path | None = None,
+        over: Callable[[], bool] | None = None,
     ) -> Reply | None:
+        deadline = self.now() + settings.APP_TOTAL
         try:
             reply = exchange(
                 self.connect,
@@ -115,6 +176,7 @@ class Link:
                 body,
                 limit=limit,
                 sink=sink,
+                over=lambda: self.now() >= deadline or bool(over and over()),
             )
         except (OSError, HTTPException):
             return None
@@ -130,10 +192,11 @@ class Link:
         give_up: Callable[[int], bool],
         limit: int = settings.MAX_JSON,
         sink: Path | None = None,
+        over: Callable[[], bool] | None = None,
     ) -> Reply:
         tries = 0
         while not give_up(tries):
-            reply = self.once(method, path, headers, body, limit=limit, sink=sink)
+            reply = self.once(method, path, headers, body, limit=limit, sink=sink, over=over)
             if reply:
                 return reply
             self.sleep(wait_for(tries))

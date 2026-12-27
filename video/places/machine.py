@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import pwd
 import re
 import shutil
 import subprocess
@@ -31,23 +32,42 @@ def _memory() -> int:
     return int(page[1]) * sum(map(int, pages)) if page else 0
 
 
+def _film_uid() -> int | None:
+    try:
+        return pwd.getpwnam(settings.FILM_USER).pw_uid
+    except KeyError:
+        return None
+
+
 class Machine:
     def __init__(self, home: Path):
         self.home = home
 
-    def wanted(self) -> bool:
-        """An ffmpeg that is not the film's is running."""
-        every = set(_said("pgrep", "-x", "ffmpeg").split())
-        ours = set(_said("pgrep", "-u", settings.FILM_USER, "-x", "ffmpeg").split())
-        return bool(every - ours)
+    def wanted(self) -> bool | None:
+        """An ffmpeg that is not the film's is running. None when that cannot be told."""
+        try:
+            # One listing: a process that comes or goes between two would look like a stranger's.
+            listed = _said("/bin/ps", "-A", "-o", "uid=,comm=")
+        except (OSError, subprocess.SubprocessError):
+            return None
+        ours = _film_uid()
+        for line in listed.splitlines():
+            uid, _, command = line.strip().partition(" ")
+            if Path(command.strip()).name == "ffmpeg" and uid != str(ours):
+                return True
+        return False
 
     def state(self) -> State:
-        if self.wanted():
+        wanted = self.wanted()
+        if wanted:
             return "paused"
-        if (
-            os.getloadavg()[0] > settings.MAX_LOAD
-            or _memory() < settings.MIN_MEMORY
-            or shutil.disk_usage(self.home).free < settings.MIN_DISK
-        ):
-            return "busy"
-        return "free"
+        try:
+            short = (
+                wanted is None
+                or os.getloadavg()[0] > settings.MAX_LOAD
+                or _memory() < settings.MIN_MEMORY
+                or shutil.disk_usage(self.home).free < settings.MIN_DISK
+            )
+        except (OSError, subprocess.SubprocessError):
+            short = True
+        return "busy" if short else "free"

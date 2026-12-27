@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from . import settings
-from .link import Body, Gone, Refused, Reply, slice_of, wait_for
+from .link import Body, Full, Gone, Refused, Reply, slice_of, wait_for
 from .machine import State
 from .package import digest
 from .relay import ID, Call, Said, call_of, forward
@@ -50,7 +50,7 @@ class Walls(Protocol):
 class Free(Protocol):
     def state(self) -> State: ...
 
-    def wanted(self) -> bool: ...
+    def wanted(self) -> bool | None: ...
 
 
 def log(word: str, *numbers: int) -> None:
@@ -103,10 +103,24 @@ class Job:
             self.why = why
             self.stopped.set()
             self.running.set()
-        self.courier.walls.sweep()
+        self.courier.sweep()
 
-    def over(self, tries: int) -> bool:
+    def over(self, tries: int = 0) -> bool:
         return self.stopped.is_set() or self.courier.now() >= self.until
+
+    def clock(self, limit: float) -> Callable[[], bool]:
+        """True after `limit` seconds in which the program was not paused."""
+        spent, last = 0.0, self.courier.now()
+
+        def spent_up() -> bool:
+            nonlocal spent, last
+            now = self.courier.now()
+            if self.running.is_set():
+                spent += now - last
+            last = now
+            return spent >= limit
+
+        return spent_up
 
     def send(
         self,
@@ -118,6 +132,7 @@ class Job:
         give_up: Callable[[int], bool] | None = None,
         limit: int = settings.MAX_JSON,
         sink: Path | None = None,
+        over: Callable[[], bool] | None = None,
     ) -> Reply:
         return self.courier.link.send(
             method,
@@ -127,6 +142,7 @@ class Job:
             give_up=give_up or self.over,
             limit=limit,
             sink=sink,
+            over=over or self.over,
         )
 
     def refused(self, status: int) -> None:
@@ -139,6 +155,8 @@ class Job:
             self.why = "walls"
             self.stopped.set()
             return
+        # From here on there is something to end and to delete before the next `free`.
+        self.courier.dirty = True
         folder = Path(tempfile.mkdtemp(dir=self.courier.jobs))
         with socket.socket() as listening:
             listening.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -156,11 +174,15 @@ class Job:
 
     def mark(self, process: Process) -> str:
         """The program's own mark, from the first answer it gives."""
-        deadline = self.courier.now() + settings.PROGRAM_START
+        deadline = min(self.courier.now() + settings.PROGRAM_START, self.until)
+
+        def late() -> bool:
+            return self.stopped.is_set() or self.courier.now() >= deadline
+
         status = Call("0" * 16, "GET", "/status", "", 0)
         answer = self.courier.calls / "status"
-        while process.poll() is None and self.courier.now() < deadline:
-            said = forward(self.address, self.token, status, None, answer)
+        while process.poll() is None and not late():
+            said = forward(self.address, self.token, status, None, answer, late)
             if said.status == 200:
                 named = {name.lower(): value for name, value in said.headers.items()}
                 mark = named.get("x-hone-program", "")
@@ -189,16 +211,17 @@ class Job:
                     elif self.courier.now() >= self.until:
                         self.stop(None)
                     else:
-                        for call in self.next_calls(self.house()):
+                        for call in self.next_calls(self.pausing()):
                             pool.submit(self.answer, call)
             except BaseException as error:
                 # The workers are waited for below, so they are told first.
                 self.stop("stopped" if isinstance(error, KeyboardInterrupt) else None)
                 raise
 
-    def house(self) -> bool:
+    def pausing(self) -> bool:
         """Pauses the film program while the machine is wanted for something else."""
-        paused = bool(self.courier.machine and self.courier.machine.wanted())
+        wanted = self.courier.machine.wanted() if self.courier.machine else False
+        paused = not self.running.is_set() if wanted is None else wanted
         if paused == self.running.is_set():
             self.courier.walls.pause(paused)
             if paused:
@@ -241,23 +264,42 @@ class Job:
     def answer(self, call: Call) -> None:
         body = self.courier.calls / f"{call.id}.body"
         answer = self.courier.calls / f"{call.id}.answer"
+
+        def dropped() -> bool:
+            """Nobody waits for it: what runs for it ends, and its place is free."""
+            return self.over() or call.id not in self.have
+
         try:
             source = None
             if call.method and call.length:
-                source = self.body(call, body)
+                source = self.body(call, body, dropped)
                 if not source:
                     return
-            self.running.wait()
-            if self.stopped.is_set() or call.id not in self.have:
+            while not self.running.wait(settings.TICK):
+                if dropped():
+                    return
+            if dropped():
                 return
             said = Said()
             if call.method:
-                said = forward(self.address, self.token, call, source, answer)
+                spent = self.clock(settings.PROGRAM_TIMEOUT)
+                said = forward(
+                    self.address,
+                    self.token,
+                    call,
+                    source,
+                    answer,
+                    lambda: dropped() or spent(),
+                )
             else:
                 log("call_refused")
-            self.upload(call.id, said, answer)
+            if not dropped():
+                self.upload(call.id, said, answer, dropped)
         except Gone:
             pass
+        except Full:
+            log("disk_full")
+            self.stop("busy")
         except Exception:  # noqa: BLE001 - a worker thread must not lose a fault
             log("call_failed")
             self.stop("program")
@@ -266,7 +308,9 @@ class Job:
             body.unlink(missing_ok=True)
             answer.unlink(missing_ok=True)
 
-    def body(self, call: Call, path: Path) -> Path | None:
+    def body(
+        self, call: Call, path: Path, dropped: Callable[[], bool] | None = None
+    ) -> Path | None:
         """The bytes to put in: a kept copy by hash, else from the app."""
         kept = self.courier.weights / call.sha if call.sha else None
         if kept and kept.is_file():
@@ -283,6 +327,8 @@ class Job:
                     bearer(self.secret),
                     limit=settings.MAX_PUT,
                     sink=path,
+                    give_up=lambda _: (dropped or self.over)(),
+                    over=dropped,
                 )
             except Refused:
                 self.refused(413)
@@ -295,7 +341,7 @@ class Job:
             if reply.size == call.length and (not call.sha or digest(path) == call.sha):
                 break
             log("body_wrong")
-            if self.over(tries):
+            if (dropped or self.over)():
                 return None
             self.courier.link.sleep(wait_for(tries))
             tries += 1
@@ -310,11 +356,12 @@ class Job:
         for old in kept[: -settings.WEIGHTS_KEPT]:
             old.unlink(missing_ok=True)
 
-    def upload(self, name: str, said: Said, answer: Path) -> None:
+    def upload(
+        self, name: str, said: Said, answer: Path, dropped: Callable[[], bool] | None = None
+    ) -> None:
         """The answer in pieces, every one with the same count, status, type and headers."""
         of = max(1, -(-said.size // settings.PIECE))
         same = {
-            **bearer(self.secret),
             "X-Status": str(said.status),
             **({"Content-Type": said.type} if said.type else {}),
             **said.headers,
@@ -323,27 +370,52 @@ class Job:
             offset = (k - 1) * settings.PIECE
             size = min(settings.PIECE, said.size - offset)
             body = slice_of(answer, offset, size) if size else b""
-            headers = {**same, "Content-Length": str(size)}
-            reply = self.send("PUT", f"calls/{name}?piece={k}&of={of}", headers, body)
+            reply = self.piece(name, k, of, same, body, size, dropped)
             # 409: the app dropped the call, or holds this piece already with other content.
             if reply.status == 409:
                 return
             # The door will never take it. The app is told that there is no answer, once.
             if reply.status in (400, 413) and said.status != 599:
                 log("answer_refused", reply.status)
-                self.upload(name, Said(), answer)
+                self.upload(name, Said(), answer, dropped)
                 return
             if reply.status != 204:
                 self.refused(reply.status)
                 return
+
+    def piece(
+        self,
+        name: str,
+        k: int,
+        of: int,
+        said: dict[str, str],
+        body: Body,
+        size: int,
+        dropped: Callable[[], bool] | None = None,
+    ) -> Reply:
+        return self.send(
+            "PUT",
+            f"calls/{name}?piece={k}&of={of}",
+            {**bearer(self.secret), **said, "Content-Length": str(size)},
+            body,
+            give_up=lambda _: (dropped or self.over)(),
+            over=dropped,
+        )
 
     def tell_end(self) -> None:
         if not self.why:
             return
         body = packed({"why": self.why})
 
-        def give_up(tries: int) -> bool:
-            return tries >= settings.END_TRIES or self.courier.now() >= self.until
+        def late() -> bool:
+            return self.courier.now() >= self.until
 
         with suppress(Gone):
-            self.send("POST", "end", sent_json(self.secret, body), body, give_up=give_up)
+            self.send(
+                "POST",
+                "end",
+                sent_json(self.secret, body),
+                body,
+                give_up=lambda tries: tries >= settings.END_TRIES or late(),
+                over=late,
+            )

@@ -10,7 +10,9 @@ import gzip
 import hashlib
 import io
 import json
+import re
 import socket
+import subprocess
 import tarfile
 import tempfile
 import threading
@@ -21,7 +23,7 @@ from pathlib import Path
 from unittest import mock
 
 from places import courier, machine, package, relay, settings
-from places.link import Link, Refused
+from places.link import Link, Refused, exchange
 
 FIXTURES = Path(__file__).parents[2] / "test/fixtures/places"
 VALUES = json.loads((FIXTURES / "values.json").read_text())
@@ -172,6 +174,9 @@ def tarball(files: dict[str, bytes], links: dict[str, str] | None = None) -> byt
 
 class Case(unittest.TestCase):
     def setUp(self) -> None:
+        tick = mock.patch.object(settings, "TICK", 0.005)
+        tick.start()
+        self.addCleanup(tick.stop)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name) / "home"
@@ -191,7 +196,7 @@ class Case(unittest.TestCase):
     def new_courier(self, key: str = VALUES["key"]) -> courier.Courier:
         return courier.Courier(
             self.home,
-            Link(self.sleep, self.app.connect),
+            Link(self.sleep, self.app.connect, lambda: self.clock),
             self.walls,
             self.free,
             key=key,
@@ -265,6 +270,7 @@ ANSWERS = [
     "answer-same-piece",
     "answer-first-piece",
     "answer-last-piece",
+    "answer-other-count",
     "ended-answer",
 ]
 ENDS = [
@@ -284,7 +290,6 @@ NEVER = [
     "answer-fifth-piece",
     "answer-malformed",
     "answer-no-length",
-    "answer-other-count",
     "answer-status-high",
     "answer-status-low",
     "answer-status-word",
@@ -307,6 +312,44 @@ NEVER = [
 ]
 # The app's requests to a card. The courier gets what is in their body.
 STARTS = ["start", "start-no-room", "start-other-package", "start-wrong-token"]
+
+
+def own_form(request: dict) -> bool:
+    """Whether the courier, holding the right secrets or wrong ones, could send this."""
+    headers, path, method = dict(request["headers"]), request["path"], request["method"]
+    secret = headers.pop("Authorization", "").removeprefix("Bearer ")
+    if request["host"] != settings.HOST or not courier.SECRET.fullmatch(secret):
+        return False
+    if {"Cookie", "Origin"} & set(headers):
+        return False
+    size = int(headers.get("Content-Length", -1))
+    body = request.get("json")
+    if path == "/api/film/work":
+        return method == "POST" and body["state"] in ("free", "busy", "paused") and size <= 200
+    found = re.fullmatch(r"/api/film/leases/([^/]+)/(.*)", path)
+    if not found or not courier.LEASE.fullmatch(found[1]):
+        return False
+    door = found[2]
+    if method == "GET":
+        ids = r"([0-9a-f]{16}(,[0-9a-f]{16})*)?"
+        if re.fullmatch(f"calls\\?have={ids}", door):
+            return headers.get("X-State") in ("working", "paused")
+        return bool(re.fullmatch(r"calls/[0-9a-f]{16}", door))
+    if method == "POST" and door == "begin":
+        keys = {"protocol", "asks", "package", "program", "walls"}
+        return 0 <= size <= 200 and set(body) == keys and body["walls"] is True
+    if method == "POST" and door == "end":
+        return size >= 0 and body["why"] in ("walls", "busy", "program", "stopped")
+    piece = re.fullmatch(r"calls/[0-9a-f]{16}\?piece=(\d)&of=(\d)", door)
+    if method != "PUT" or not piece:
+        return False
+    status = headers.get("X-Status", "")
+    return (
+        1 <= int(piece[1]) <= int(piece[2]) <= settings.PIECES
+        and status.isdigit()
+        and 200 <= int(status) <= 599
+        and 0 <= size <= settings.PIECE
+    )
 
 
 class Examples(Case):
@@ -393,39 +436,28 @@ class Examples(Case):
 
     def test_answers(self) -> None:
         program = {"X-Hone-Program": VALUES["program"]}
-        whole = b'{"state":"running"}'
         for name in ANSWERS:
             with self.subTest(name):
                 wanted = fixture(name)["request"]
                 called = wanted["path"].split("/calls/")[1].split("?")[0]
-                data, size = wanted.get("text", "").encode(), settings.PIECE
+                data = wanted.get("text", "").encode()
                 status = int(wanted["headers"]["X-Status"])
-                if name in ("answer-first-piece", "answer-same-piece", "answer-last-piece"):
-                    data, size = whole, 10  # The same two pieces, one byte apart.
-                elif name == "answer-other-piece":
-                    data, size = data + b" " * 7, len(data)
                 said = relay.Said(status, "application/json", len(data), program)
                 if status == 599:
                     said = relay.Said()
                 (self.courier.calls / "answer").write_bytes(data)
                 before = len(self.app.seen)
                 self.app.queue = [reply_of(name)]
-                if name == "answer-last-piece":
-                    self.app.queue.insert(0, reply_of("answer-first-piece"))
-                elif size == 10:
-                    self.app.queue.append((204, {}, b""))
                 job = self.job()
-                with mock.patch.object(settings, "PIECE", size):
-                    job.upload(called, said, self.courier.calls / "answer")
-                at = before + (name == "answer-last-piece")
-                if size == 10:
-                    method, path, headers, body = self.app.seen[at]
-                    self.assertEqual((method, path), (wanted["method"], wanted["path"]))
-                    for key in ("Authorization", "X-Status", "Content-Type", "X-Hone-Program"):
-                        self.assertEqual(headers[key], wanted["headers"][key])
-                    self.assertEqual(headers["Content-Length"], str(len(body)))
+                if not wanted["path"].endswith("&of=1"):
+                    k, of = (
+                        int(part.split("=")[1]) for part in wanted["path"].split("?")[1].split("&")
+                    )
+                    about = {"X-Status": "200", "Content-Type": "application/json", **program}
+                    job.piece(called, k, of, about, data, len(data))
                 else:
-                    self.assert_asked(name, self.app.seen[at])
+                    job.upload(called, said, self.courier.calls / "answer")
+                self.assert_asked(name, self.app.seen[before])
                 if fixture(name)["answer"]["status"] == 410:
                     self.assertEqual((job.stopped.is_set(), job.why), (True, None))
                 else:
@@ -444,6 +476,13 @@ class Examples(Case):
                 self.assert_asked(name, self.app.seen[before])
                 self.assertEqual(len(self.app.seen), before + 1)
 
+    def test_what_is_never_sent(self) -> None:
+        for name in NAMES:
+            if name in STARTS:
+                continue
+            with self.subTest(name):
+                self.assertEqual(own_form(fixture(name)["request"]), name not in NEVER)
+
     def test_answers_to_what_is_never_sent(self) -> None:
         for name in NEVER:
             status = fixture(name)["answer"]["status"]
@@ -460,6 +499,11 @@ class Examples(Case):
 
     def test_a_start_has_what_one_job_takes(self) -> None:
         for name in STARTS:
+            with mock.patch.object(self.courier, "run_lease") as run:
+                self.courier.take(
+                    fixture(name)["request"]["json"] | {"until": 1}, VALUES["package"]
+                )
+            self.assertEqual(run.call_args.args[:2], (VALUES["lease"], VALUES["pass"]))
             body = fixture(name)["request"]["json"]
             self.assertTrue(courier.LEASE.fullmatch(body["lease"]))
             self.assertTrue(courier.SECRET.fullmatch(body["pass"]))
@@ -554,8 +598,8 @@ class Jobs(Case):
         def stop() -> None:
             raise KeyboardInterrupt
 
-        house = mock.patch.object(courier.Job, "house", lambda _: stop())
-        with house, self.assertRaises(KeyboardInterrupt):
+        patched = mock.patch.object(courier.Job, "pausing", lambda _: stop())
+        with patched, self.assertRaises(KeyboardInterrupt):
             self.courier.ask()
         self.assertEqual(self.ends(), ["stopped"])
         self.assert_clean()
@@ -726,7 +770,8 @@ class Answers(Case):
         self.addCleanup(program.die)
         address = program.server.server_address
         call = relay.Call(VALUES["call"], "GET", path, "", 0)
-        return relay.forward(address, program.token, call, None, self.courier.calls / "answer")
+        answer = self.courier.calls / "answer"
+        return relay.forward(address, program.token, call, None, answer, lambda: False)
 
     def test_a_status_without_a_body_that_has_one(self) -> None:
         said = self.forward(lambda seen: (204, {"Content-Length": "5"}, b"hello"))
@@ -742,7 +787,8 @@ class Answers(Case):
         call = relay.Call(VALUES["call"], "GET", "/status", "", 0)
         with socket.create_server(("127.0.0.1", 0)) as free:
             address = free.getsockname()
-        said = relay.forward(address, "t", call, None, self.courier.calls / "answer")
+        answer = self.courier.calls / "answer"
+        said = relay.forward(address, "t", call, None, answer, lambda: False)
         self.assertEqual(said.status, 599)
 
 
@@ -813,15 +859,215 @@ class Packages(Case):
 
 
 class Room(unittest.TestCase):
-    def test_wanted_is_another_users_ffmpeg(self) -> None:
-        def said(*command: str) -> str:
-            return "7\n" if "-u" in command else said.every
+    def state(self, listed: str) -> str:
+        with (
+            mock.patch.object(machine, "_said", lambda *_: listed),
+            mock.patch.object(machine, "_film_uid", lambda: 500),
+            mock.patch.object(machine, "_memory", lambda: 2**40),
+            mock.patch.object(settings, "MAX_LOAD", 10**9),
+            mock.patch.object(settings, "MIN_DISK", 0),
+        ):
+            return machine.Machine(Path()).state()
 
-        said.every = "7\n"
-        with mock.patch.object(machine, "_said", said):
-            self.assertFalse(machine.Machine(Path()).wanted())
-            said.every = "7\n8\n"
-            self.assertEqual(machine.Machine(Path()).state(), "paused")
+    def test_wanted_is_another_users_ffmpeg(self) -> None:
+        self.assertEqual(self.state("  500 /usr/bin/ffmpeg\n  7 /bin/zsh\n"), "free")
+        self.assertEqual(self.state("  500 ffmpeg\n  7 /opt/bin/ffmpeg\n"), "paused")
+
+
+class Hard(Case):
+    """What the review of the first courier found."""
+
+    def test_not_free_after_a_sweep_that_failed(self) -> None:
+        self.install()
+        self.assertEqual(self.courier.ask(), settings.ASK_EVERY)
+
+        def broken() -> bool:
+            raise subprocess.TimeoutExpired("kill", 1)
+
+        self.walls.sweep, sweep = broken, self.walls.sweep
+        self.addCleanup(sweep)
+        self.courier.run_lease(
+            VALUES["lease"], VALUES["pass"], VALUES["package"], self.home, self.clock + 60
+        )
+        self.assertTrue(self.courier.dirty)
+        self.courier.ask()
+        self.assertEqual(json.loads(self.app.seen[-1][3])["state"], "busy")
+        self.assertFalse(self.courier.trial(self.home))
+        self.walls.sweep = sweep
+        self.assertTrue(self.courier.trial(self.home))
+
+    def test_dirty_as_soon_as_a_job_starts(self) -> None:
+        dirty = []
+        start = self.walls.start
+
+        def started(*args):
+            dirty.append(self.courier.dirty)
+            return start(*args)
+
+        self.walls.start = started
+        self.courier.dirty = False
+        self.app.route = lambda seen: (410, {}, b"")
+        self.job().run(VALUES["package"], self.home)
+        self.assertEqual(dirty, [True])
+
+    def test_a_program_that_drips(self) -> None:
+        def drip(listening: socket.socket) -> None:
+            with listening, contextlib.suppress(OSError):
+                connection, _ = listening.accept()
+                with connection:
+                    for byte in b"HTTP/1.0 200 OK\r\nX: " + b"x" * 5000:
+                        connection.send(bytes([byte]))
+                        self.clock += 1
+                        threading.Event().wait(0.001)
+
+        class Process:
+            token = "t"
+
+            def poll(self) -> None:
+                return None
+
+        def start(program: Path, job: Path, listening: socket.socket) -> Process:
+            threading.Thread(target=drip, args=(listening.dup(),), daemon=True).start()
+            return Process()
+
+        self.walls.start = start
+        job = self.job()
+        job.until = self.clock + 30  # Sooner than PROGRAM_START.
+        job.run(VALUES["package"], self.home)
+        self.assertEqual(job.why, "program")
+        self.assertLess(self.clock, NOW + settings.PROGRAM_START)
+
+    def test_an_app_that_never_ends_its_answer(self) -> None:
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def held(seen):
+            self.clock += settings.APP_TOTAL
+            release.wait(5)
+            return 204, {}, b""
+
+        self.app.route = held
+        self.assertIsNone(self.courier.work("free", None))
+        self.assertFalse(release.is_set())
+
+    def test_a_process_list_that_takes_too_long(self) -> None:
+        def slow(*_: str) -> str:
+            raise subprocess.TimeoutExpired("ps", 10)
+
+        with mock.patch.object(machine, "_said", slow):
+            self.courier.machine = machine.Machine(self.home)
+            self.assertEqual(self.courier.machine.state(), "busy")
+            job = self.job()
+            self.assertFalse(job.pausing())
+            job.running.clear()
+            self.assertTrue(job.pausing())
+        self.assertEqual(self.walls.paused, [])
+
+    def test_a_full_disk_ends_the_job(self) -> None:
+        (self.courier.calls / f"{VALUES['other']}.body").mkdir()  # It cannot be written.
+        self.app.queue = [reply_of("call-body")]
+        job = self.job()
+        job.have = {VALUES["other"]: None}
+        with mock.patch.object(Path, "unlink"):
+            job.answer(relay.Call(VALUES["other"], "PUT", "/input/a", "", 7))
+        self.assertEqual((job.why, len(self.app.seen), self.slept), ("busy", 1, []))
+
+    def test_a_refusal_goes_to_the_file_too(self) -> None:
+        self.app.queue = [(404, {}, b"x" * 100)]
+        sink = self.home / "sink"
+        reply = exchange(self.app.connect, "GET", "/", {}, limit=100, sink=sink)
+        self.assertEqual((reply.data, reply.size, sink.stat().st_size), (b"", 100, 100))
+
+    def test_a_dropped_call_frees_its_place(self) -> None:
+        asked, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+
+        def held(seen):
+            asked.set()
+            release.wait(10)
+            return 200, {}, b""
+
+        listening = socket.create_server(("127.0.0.1", 0))
+        program = Program(listening, held)
+        listening.close()
+        self.addCleanup(program.die)
+        job = self.job()
+        job.address, job.token = program.server.server_address, program.token
+        job.have = {VALUES["call"]: None}
+        call = relay.Call(VALUES["call"], "GET", "/status", "", 0)
+        worker = threading.Thread(target=job.answer, args=(call,), daemon=True)
+        worker.start()
+        self.assertTrue(asked.wait(5))
+        job.have.pop(VALUES["call"])
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertFalse(release.is_set())
+        self.assertEqual((self.app.seen, job.why), ([], None))
+
+    def test_the_clock_of_a_call_stands_while_paused(self) -> None:
+        job = self.job()
+        spent = job.clock(settings.PROGRAM_TIMEOUT)
+        job.running.clear()
+        self.clock += 900
+        self.assertFalse(spent())
+        job.running.set()
+        self.clock += settings.PROGRAM_TIMEOUT - 1
+        self.assertFalse(spent())
+        self.clock += 1
+        self.assertTrue(spent())
+
+    def test_silence_alone_does_not_end_a_call(self) -> None:
+        def late(seen):
+            threading.Event().wait(0.1)
+            return 200, {}, b"ok"
+
+        listening = socket.create_server(("127.0.0.1", 0))
+        program = Program(listening, late)
+        listening.close()
+        self.addCleanup(program.die)
+        call = relay.Call(VALUES["call"], "GET", "/status", "", 0)
+        address, answer = program.server.server_address, self.courier.calls / "answer"
+        with mock.patch.object(settings, "PROGRAM_TIMEOUT", 0.02):
+            said = relay.forward(address, program.token, call, None, answer, lambda: False)
+        self.assertEqual(said.status, 200)
+
+
+class Unpacking(Case):
+    def refused(self, raw: bytes) -> None:
+        archive = self.home / "package"
+        archive.write_bytes(gzip.compress(raw))
+        folder = Path(tempfile.mkdtemp(dir=self.home))
+        with self.assertRaises(Refused):
+            package.unpack(archive, folder)
+
+    def test_a_long_header(self) -> None:
+        for kind in (tarfile.PAX_FORMAT, tarfile.GNU_FORMAT):
+            raw = io.BytesIO()
+            with tarfile.open(fileobj=raw, mode="w", format=kind) as tar:
+                tar.addfile(tarfile.TarInfo("a" * (settings.MAX_HEADER + 1)))
+            self.refused(raw.getvalue())
+
+    def test_headers_count_as_unpacked_bytes(self) -> None:
+        raw = gzip.decompress(tarball({str(number): b"" for number in range(100)}))
+        with mock.patch.object(settings, "MAX_UNPACKED", 100 * 500):
+            self.refused(raw)
+
+    def test_what_a_stopped_courier_left(self) -> None:
+        shared = self.courier.packages.shared
+        (shared / "scratch-old" / "gone").mkdir(parents=True)
+        self.new_courier()
+        self.assertEqual(list(shared.glob("scratch-*")), [])
+
+    def test_tried_again_later(self) -> None:
+        data = tarball({"a": b"1"})
+        name = hashlib.sha256(data).hexdigest()
+        self.app.route = lambda seen: (200, {}, data)
+        self.walls.good = False
+        self.assertFalse(self.courier.packages.fetch(name))
+        self.walls.good = True
+        self.assertFalse(self.courier.packages.fetch(name))
+        self.clock += settings.TRY_AGAIN
+        self.assertTrue(self.courier.packages.fetch(name))
 
 
 if __name__ == "__main__":

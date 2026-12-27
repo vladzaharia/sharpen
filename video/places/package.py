@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
+import io
 import re
 import shutil
 import tarfile
 import tempfile
+import time
+import zlib
 from collections.abc import Callable
 from pathlib import Path
 
 from . import settings
-from .link import Gone, Link, Refused
+from .link import Full, Gone, Link, Refused
 
 HASH = re.compile(r"[0-9a-f]{64}")
 # What a package needs installed beside Python. The set-up writes its own copy into HOME.
@@ -23,32 +27,81 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+class _Capped(io.RawIOBase):
+    """The unpacked bytes, headers included, up to the limit."""
+
+    def __init__(self, source: gzip.GzipFile):
+        self.source = source
+        self.total = 0
+
+    def read(self, size: int = -1) -> bytes:
+        data = self.source.read(size)
+        self.total += len(data)
+        if self.total > settings.MAX_UNPACKED:
+            raise Refused
+        return data
+
+
+class _Member(tarfile.TarInfo):
+    """`tarfile` reads a long name or a pax header whole into memory, so its size comes first."""
+
+    def _proc_member(self, tar: tarfile.TarFile) -> tarfile.TarInfo:
+        extended = (
+            tarfile.XHDTYPE,
+            tarfile.XGLTYPE,
+            tarfile.SOLARIS_XHDTYPE,
+            tarfile.GNUTYPE_LONGNAME,
+            tarfile.GNUTYPE_LONGLINK,
+        )
+        if self.type == tarfile.GNUTYPE_SPARSE or (
+            self.type in extended and self.size > settings.MAX_HEADER
+        ):
+            raise Refused
+        return super()._proc_member(tar)  # type: ignore[misc]
+
+
 def unpack(archive: Path, folder: Path) -> None:
-    """Into an empty folder, after the sizes are known. Only files and folders."""
-    total = 0
-    with tarfile.open(archive, "r:gz") as tar:
-        members = []
-        for member in tar:
-            total += member.size
-            members.append(member)
-            if total > settings.MAX_UNPACKED or len(members) > settings.MAX_MEMBERS:
+    """Into an empty folder, as it streams. Only files and folders."""
+    with (
+        gzip.open(archive) as source,
+        tarfile.open(fileobj=_Capped(source), mode="r|", tarinfo=_Member) as tar,
+    ):
+        for count, member in enumerate(tar):
+            if count >= settings.MAX_MEMBERS or not (member.isreg() or member.isdir()):
                 raise Refused
-            if not (member.isreg() or member.isdir()):
-                raise Refused
-        tar.extractall(folder, members=members, filter="data")
+            tar.extract(member, folder, filter="data")
 
 
 class Packages:
     """`trial` tries the walls around a package's folder."""
 
-    def __init__(self, home: Path, link: Link, trial: Callable[[Path], bool]):
+    def __init__(
+        self,
+        home: Path,
+        shared: Path,
+        link: Link,
+        trial: Callable[[Path], bool],
+        now: Callable[[], float] = time.time,
+    ):
         self.home = home
-        self.folder = home / "packages"
+        self.shared = shared
+        self.folder = shared / "packages"
         self.link = link
         self.trial = trial
+        self.now = now
         self.tried: set[str] = set()
-        self.failed: set[str] = set()
-        self.folder.mkdir(mode=0o755, parents=True, exist_ok=True)
+        self.failed: dict[str, float] = {}
+        self.folder.mkdir(exist_ok=True)
+        self.folder.chmod(0o755)
+        # What a courier stopped in a download or a deletion left.
+        for left in shared.glob("scratch-*"):
+            shutil.rmtree(left, ignore_errors=True)
+
+    def _remove(self, folder: Path) -> None:
+        """Out of its name first, so that half a package is never taken for one."""
+        aside = Path(tempfile.mkdtemp(prefix="scratch-", dir=self.shared))
+        folder.replace(aside / "gone")
+        shutil.rmtree(aside, ignore_errors=True)
 
     def current(self) -> str | None:
         try:
@@ -77,15 +130,16 @@ class Packages:
 
     def fetch(self, name: str) -> bool:
         """Makes `name` the current package. The one before stays beside it."""
-        if not HASH.fullmatch(name) or name in self.failed or name == self.current():
+        barred = self.now() < self.failed.get(name, 0)
+        if not HASH.fullmatch(name) or barred or name == self.current():
             return False
         before = self.current()
         if not (self.folder / name).is_dir() and not self._download(name):
             return False
         if self._installed(name):
             if not self.trial(self.folder / name):
-                self.failed.add(name)
-                shutil.rmtree(self.folder / name, ignore_errors=True)
+                self.failed[name] = self.now() + settings.TRY_AGAIN
+                self._remove(self.folder / name)
                 return False
             self.tried.add(name)
         (self.home / "current.new").write_text(name)
@@ -94,10 +148,11 @@ class Packages:
         return True
 
     def _download(self, name: str) -> bool:
-        with tempfile.TemporaryDirectory(dir=self.home) as scratch:
+        with tempfile.TemporaryDirectory(prefix="scratch-", dir=self.shared) as scratch:
             archive = Path(scratch) / "package"
             unpacked = Path(scratch) / "unpacked"
-            unpacked.mkdir(mode=0o755)
+            unpacked.mkdir()
+            unpacked.chmod(0o755)
             try:
                 reply = self.link.send(
                     "GET",
@@ -110,7 +165,7 @@ class Packages:
                 if reply.status != 200 or digest(archive) != name:
                     return False
                 unpack(archive, unpacked)
-            except (Gone, Refused, OSError, tarfile.TarError, EOFError):
+            except (Gone, Full, Refused, OSError, tarfile.TarError, EOFError, zlib.error):
                 return False
             unpacked.replace(self.folder / name)
         return True
@@ -119,4 +174,4 @@ class Packages:
         kept = [name for name in keep if name][: settings.PACKAGES_KEPT]
         for folder in self.folder.iterdir():
             if folder.name not in kept:
-                shutil.rmtree(folder, ignore_errors=True)
+                self._remove(folder)

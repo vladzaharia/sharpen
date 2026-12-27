@@ -1,14 +1,15 @@
 """Takes a film job from the app, runs the film program inside walls and repeats the app's calls.
 
-`python3 -m places.courier` asks for work with the lasting key. `run_one` reads one job with its
-pass. The log holds fixed words and numbers, never a key, a pass, an address or a name.
+`python3 -m places.courier` asks for work with the lasting key. The log holds fixed words and numbers, never a key, a pass, an address or a name.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import signal
+import stat
 import sys
 import tempfile
 import threading
@@ -21,7 +22,7 @@ from pathlib import Path
 
 from . import settings
 from .job import Free, Job, Walls, log, packed, parsed, sent_json
-from .link import Gone, Link, Refused, Reply, wait_for
+from .link import Full, Gone, Link, Refused, Reply, wait_for
 from .machine import Machine, State
 from .package import Packages
 
@@ -39,39 +40,57 @@ class Courier:
     key_file: Path | None = None
     now: Callable[[], float] = time.time
     local: tuple[str, int] = settings.LOCAL
+    shared: Path | None = None
 
     def __post_init__(self) -> None:
-        self.jobs = self.home / "jobs"
         self.calls = self.home / "calls"
         self.weights = self.home / "weights"
         for folder in (self.home, self.calls, self.weights):
             folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self.jobs.mkdir(mode=0o711, exist_ok=True)
-        self.packages = Packages(self.home, self.link, self.trial)
+        shared = shared_folder(self.shared or self.home / "shared")
+        self.jobs = shared / "jobs"
+        self.jobs.mkdir(exist_ok=True)
+        self.jobs.chmod(0o711)
+        self.packages = Packages(self.home, shared, self.link, self.trial, self.now)
         self.dirty = True  # A courier stopped in a job left processes and folders.
         self.failures = 0
 
     def cleanup(self) -> bool:
         """Ends the film's processes and deletes what a job wrote. Until both held, not free."""
-        ended = self.walls.sweep()
+        self.dirty = True
+        ended = self.sweep()
         for folder in (self.jobs, self.calls):
             for item in folder.iterdir():
                 if item.is_dir() and not item.is_symlink():
                     shutil.rmtree(item, ignore_errors=True)
                 else:
-                    item.unlink(missing_ok=True)
+                    with suppress(OSError):
+                        item.unlink()
         left = any(self.jobs.iterdir()) or any(self.calls.iterdir())
         self.dirty = left or not ended
         if self.dirty:
             log("unclean")
         return not self.dirty
 
-    def trial(self, program: Path) -> bool:
-        job = Path(tempfile.mkdtemp(dir=self.jobs))
+    def sweep(self) -> bool:
         try:
-            return self.walls.tried(program, job, self.key_file)
+            return self.walls.sweep()
+        except Exception:  # noqa: BLE001 - not ended, whatever the walls say
+            log("sweep_failed")
+            return False
+
+    def trial(self, program: Path) -> bool:
+        """Whether the walls hold around this program and nothing of the trial is left."""
+        self.dirty = True
+        job = Path(tempfile.mkdtemp(dir=self.jobs))
+        held = False
+        try:
+            held = self.walls.tried(program, job, self.key_file)
+        except Exception:  # noqa: BLE001 - walls that cannot be tried do not hold
+            log("trial_failed")
         finally:
-            self.cleanup()
+            clean = self.cleanup()
+        return held and clean
 
     def work(self, state: State, package: str | None) -> Reply | None:
         body = packed({"protocol": 3, "state": state, "package": package})
@@ -82,7 +101,7 @@ class Courier:
         assert self.machine
         clean = not self.dirty or self.cleanup()
         package = self.packages.reported()
-        state = self.machine.state() if clean else "busy"
+        state = self.machine.state() if clean and not self.dirty else "busy"
         reply = self.work(state, package)
         if not reply:
             self.failures += 1
@@ -123,6 +142,9 @@ class Courier:
         except KeyboardInterrupt:
             job.stop("stopped")
             raise
+        except Full:
+            log("disk_full")
+            job.stop("busy")
         except Exception:  # noqa: BLE001 - whatever it was, the job ends and a word says so
             log("job_failed")
             job.stop("program")
@@ -131,6 +153,17 @@ class Courier:
             self.cleanup()
             job.tell_end()
             log("job_over")
+
+
+def shared_folder(path: Path) -> Path:
+    """The courier's own, passed through by others and written by none: its parent may be open."""
+    with suppress(FileExistsError):
+        path.mkdir()
+    found = path.lstat()
+    if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.getuid():
+        raise SystemExit("shared_folder_foreign")
+    path.chmod(0o711)
+    return path
 
 
 def read_key(path: Path) -> str:
@@ -157,22 +190,11 @@ def quiet() -> None:
     signal.signal(signal.SIGTERM, end)
 
 
-def run_one(lease: str, secret: str, package: str, program: Path, home: Path) -> None:
-    """One job with its pass, where the program comes with the image: no key, no free check."""
-    from . import walls
-
-    quiet()
-    if not LEASE.fullmatch(lease) or not SECRET.fullmatch(secret):
-        raise SystemExit("job_malformed")
-    courier = Courier(home, Link(time.sleep), walls, None)
-    courier.cleanup()
-    courier.run_lease(lease, secret, package, program, time.time() + settings.BEGIN_WITHIN)
-
-
 def main() -> None:
     from . import walls
 
     quiet()
+    os.umask(0o022)  # What is unpacked has to be readable by the film's user.
     courier = Courier(
         settings.HOME,
         Link(time.sleep),
@@ -180,6 +202,7 @@ def main() -> None:
         Machine(settings.HOME),
         key=read_key(settings.KEY_FILE),
         key_file=settings.KEY_FILE,
+        shared=settings.SHARED,
     )
     try:
         while True:

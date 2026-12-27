@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
@@ -88,7 +88,12 @@ class Said:
 
 
 def forward(
-    address: tuple[str, int], token: str, call: Call, body: Path | None, answer: Path
+    address: tuple[str, int],
+    token: str,
+    call: Call,
+    body: Path | None,
+    answer: Path,
+    over: Callable[[], bool],
 ) -> Said:
     headers = {"Authorization": f"Bearer {token}", **call.headers}
     if call.type:
@@ -104,6 +109,8 @@ def forward(
             slice_of(body, 0, call.length) if body else None,
             limit=settings.PIECE * settings.PIECES,
             sink=answer,
+            over=over,
+            patient=True,
         )
     except (OSError, HTTPException, Refused):
         return Said()
@@ -112,8 +119,5 @@ def forward(
     bare = reply.status in (204, 205, 304)
     if not 200 <= reply.status <= 599 or (bare and named.get("content-length", "0") != "0"):
         return Said()
-    # A refusal's body is not kept in the file.
-    if reply.status >= 300:
-        answer.write_bytes(reply.data)
     kind = named.get("content-type", "")[:128]
     return Said(reply.status, kind, reply.size, said_headers(reply.headers))
