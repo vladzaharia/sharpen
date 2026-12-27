@@ -332,7 +332,7 @@ describe("one week taking over from the last", () => {
     await pass();
     oneMessage(THIS_WEEK);
     const [said] = [...channel.values()];
-    expect(said).toContain("All Stick and Puck is done for the week");
+    expect(said).toContain("All Stick and Puck times are done for the week");
     expect(said).toContain(`"sp:ice-went:sp:${WEEK}"`);
     expect(said).not.toContain(`"sp:ice-going:sp:${WEEK}"`);
   });
