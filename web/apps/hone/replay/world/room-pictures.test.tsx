@@ -20,7 +20,7 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
       const child = props?.children as { key?: string } | undefined;
       if (child?.key === "ways")
         seen.wrapped.push(
-          ...Object.keys(props ?? {}).filter((name) => name.startsWith("on")),
+          ...Object.keys(props ?? {}).filter((name) => /^on[A-Z]/.test(name)),
         );
       return real.jsxDEV(...args);
     },
