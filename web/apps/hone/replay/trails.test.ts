@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   keepTrails,
   type Layers,
+  lineOf,
   readTrails,
   type Shape,
   shownBy,
@@ -134,6 +135,27 @@ describe("the lines", () => {
     expect(lay(waiting, 10)).toEqual([]);
     expect(reach(lay(waiting, 10.6), "puck")).toBeDefined();
     expect(reach(lay(waiting, 13.6), "me")).toBeDefined();
+  });
+  test("somebody else's line is read by their key, and ends with it", () => {
+    const layers = film({ shifts: [] });
+    const asked: unknown[] = [];
+    const { trail } = layers;
+    layers.trail = (who, from, to) => {
+      if (who !== "puck") asked.push(who);
+      return trail(who, from, to).map((point) =>
+        who === "a 18 p5" && point.at > 8
+          ? { ...point, as: "none", ice: null, film: null }
+          : point,
+      );
+    };
+    const line = trailsOf(layers, lineOf(layers, "a 18 p5"));
+    const at = (at: number) =>
+      line.lay({ at, shown: both, fine: () => 0.05, still: false });
+    expect(line.mine).toBe(true);
+    expect(reach(at(6), "me")?.[0]).toBeCloseTo(20);
+    // Four seconds after the end nothing of it is left, and nobody else's.
+    expect(reach(at(12.2), "me")).toBeUndefined();
+    expect(new Set(asked)).toEqual(new Set(["a 18 p5"]));
   });
   test("less motion is one tone", () => {
     const tones = lay(film(), 10, {

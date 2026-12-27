@@ -235,8 +235,15 @@ export type Whose = {
   read(from: number, to: number): Point[];
 };
 
-/** Mine, from one shift into the next. */
-export function mineOf(layers: Layers): Whose {
+/** Whose line this is: of the key the record says for somebody, and mine without
+ * one. A key that ends has nothing more to draw, and never becomes another's. */
+export const lineOf = (layers: Layers, key?: string): Whose =>
+  key === undefined
+    ? mineOf(layers)
+    : { known: true, read: (from, to) => layers.trail(key, from, to) };
+
+/** Mine, from one shift into the next: those the server marked as mine. */
+function mineOf(layers: Layers): Whose {
   const shifts = layers.myShifts();
   return {
     known: shifts.length > 0,
@@ -253,7 +260,7 @@ export function mineOf(layers: Layers): Whose {
 }
 
 /** Everything that lies on the ice at one moment, in the order it is drawn. */
-export function trailsOf(layers: Layers, whose: Whose = mineOf(layers)) {
+export function trailsOf(layers: Layers, whose: Whose = lineOf(layers)) {
   // Ten times a second something new is known; the picture is drawn more often.
   let kept: { key: string; me?: Point[]; puck?: Point[] } = { key: "" };
   const read = (at: number, back: number) => {
