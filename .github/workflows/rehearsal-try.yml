@@ -1,0 +1,16 @@
+name: Rehearsal try
+on:
+  push:
+    branches: [hone/places-rehearsal]
+permissions: {}
+jobs:
+  film-house:
+    runs-on: macos-15
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/ci/film-house-rehearsal.sh
