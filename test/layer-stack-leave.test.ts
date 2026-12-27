@@ -15,10 +15,10 @@ class Fake {
   get parentNode() {
     return this.parentElement;
   }
-  get firstChild() {
+  get firstChild(): Fake | null {
     return this.children[0] ?? null;
   }
-  get nextSibling() {
+  get nextSibling(): Fake | null {
     const all = this.parentElement?.children ?? [];
     return all[all.indexOf(this) + 1] ?? null;
   }
