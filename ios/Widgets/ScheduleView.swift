@@ -141,13 +141,9 @@ struct ScheduleView: View {
     /// The only game has room for its whole day.
     @ViewBuilder private func alone(_ game: GlanceGame) -> some View {
         if layout.form == .tall {
-            let state = game.state
-            let steps = Array(GameDay.remaining(state, at: entry.displayDate).filter { $0.target != .pack && $0.target != .headHome }.prefix(4))
-            let shown = steps.isEmpty
-                ? [GameDay.Step(target: .start, time: state.start), GameDay.Step(target: .end, time: state.end)] : steps
             FaceRows(
-                rows: shown.map {
-                    FaceRow(title: $0.target.label(practice: state.practice), value: state.time($0.time))
+                rows: steps(game, dressed: true).map {
+                    FaceRow(title: $0.0, value: game.state.time($0.1))
                 }, layout: layout, most: 58)
         } else {
             times(clocks(game)).frame(maxHeight: .infinity)
@@ -155,21 +151,23 @@ struct ScheduleView: View {
     }
 
     /// The puck drop stands over the day already.
-    private func clocks(_ game: GlanceGame) -> [Clock] {
+    private func steps(_ game: GlanceGame, dressed: Bool) -> [(String, Date)] {
         let state = game.state
         let captain = state.captain == true
         let steps: [(String, Date?)] = [
             (GameDay.Target.leave.label(practice: false), state.leave),
             (GameDay.Target.arrive.label(practice: false), state.arrive),
             ("Roll call", captain ? state.rollCall : nil),
-            (GameDay.Target.dress.label(practice: false), captain ? state.dress : nil),
+            (GameDay.Target.dress.label(practice: false), captain || dressed ? state.dress : nil),
         ]
         let ahead = steps.compactMap { label, time in
             time.flatMap { entry.displayDate < $0 && $0 < state.start ? (label, $0) : nil }
         }
-        return (ahead + [(GameDay.Target.end.label(practice: false), state.end)]).map {
-            Clock(label: $0.0, value: Phrase(state, $0.1, period: false))
-        }
+        return ahead + [(GameDay.Target.end.label(practice: false), state.end)]
+    }
+
+    private func clocks(_ game: GlanceGame) -> [Clock] {
+        steps(game, dressed: false).map { Clock(label: $0.0, value: Phrase(game.state, $0.1, period: false)) }
     }
 
     private func times(_ clocks: [Clock]) -> some View {
