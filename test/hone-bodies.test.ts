@@ -746,13 +746,13 @@ describe("a review beside them", () => {
     const m = await begun();
     for (let n = 1; n <= 6; n++) {
       await m.go((body) => body.stage === "film" && !!m.host.posts.length);
-      await coordinator().enter("review-2", false, until());
+      await coordinator().enter(`evening-${n}`, false, until());
       await m.go(ended);
       expect(await row()).toMatchObject({
         state: n < 6 ? "waiting" : "without",
         tries: n,
       });
-      await coordinator().release("review-2", null, true);
+      await coordinator().release(`evening-${n}`, null, true);
       m.host.posts = [];
       await m.go();
       later(900);

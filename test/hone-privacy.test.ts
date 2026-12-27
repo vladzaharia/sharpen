@@ -210,7 +210,7 @@ describe("the Hone+ privacy addendum", () => {
 
   it("takes no version that does not exist", async () => {
     const { call, rows } = await setup({ plus: true });
-    for (const version of [0, 4, 1.5, "1", null, undefined]) {
+    for (const version of [0, 5, 1.5, "1", null, undefined]) {
       const reply = await call(player, { version });
       expect(reply.status).toBe(400);
     }
