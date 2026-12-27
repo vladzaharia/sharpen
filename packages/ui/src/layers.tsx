@@ -16,7 +16,12 @@ import {
 import { flushSync } from "react-dom";
 import { Button, IconButton } from "./buttons.js";
 import { drag } from "./drag.js";
-import { holdTab, layerOpener, nameFocusGuards } from "./focus-guards.js";
+import {
+  holdTab,
+  layerOpener,
+  nameFocusGuards,
+  quietly,
+} from "./focus-guards.js";
 import { focusInvalidControl, revealFieldError } from "./form-focus.js";
 import {
   addLayer,
@@ -585,9 +590,10 @@ function Panel({
               return target ?? false;
             }}
             className={`${kind === "sheet" ? "sheet" : "modal"} ${confirm ? "modal--confirm" : ""} ${wide && kind === "modal" ? "modal--wide" : ""} ${className}`}
-            initialFocus={(type) =>
-              firstTarget(body.current, type, initialFocus)
-            }
+            initialFocus={(type) => {
+              const target = firstTarget(body.current, type, initialFocus);
+              return target === true ? target : quietly(target);
+            }}
           >
             {confirm ? (
               <header className="layer-heading">{heading}</header>
