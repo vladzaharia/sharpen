@@ -32,6 +32,7 @@ export const suites = [
   "shell-history-check",
   "layer-check",
   "motion-parts-check",
+  "side-motion-check",
   "offline-browser-check",
   "parts-shots --check",
   "no-flash-check",
