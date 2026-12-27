@@ -994,6 +994,8 @@ update() {
     forget "untried:$newer"
     forget "old:$before"
     ! has_key || start_courier
+    # What is deleted now is the old code: a signal from here on must not put it back.
+    trap - EXIT INT TERM HUP
     rm -rf "$NEW"
     echo "updated to $1"
 }

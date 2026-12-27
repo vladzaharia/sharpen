@@ -535,6 +535,20 @@ class UpdateTests(MadeUpMac):
         self.assertEqual(program.read_text(), old + "# newer\n")
         self.whole(TWO, old + "# newer\n")
 
+    def test_a_signal_while_the_old_code_is_deleted_leaves_the_new_in_use(self) -> None:
+        self.installed()
+        _, old = self.newer()
+        new = self.root / "opt/hone/new"
+        # `rm` of what the update leaves over, with the signal that Ctrl-C would be.
+        (self.top / "stubs/rm").write_text(
+            f'#!/bin/sh\nif [ "$*" = "-rf {new}" ] && grep -qx {TWO} {new.parent}/live/commit; then\n'
+            f'    /bin/rm -rf "{new}/live/video"\n    kill -TERM $PPID\n    exit 143\nfi\n'
+            'exec /bin/rm "$@"\n'
+        )
+        (self.top / "stubs/rm").chmod(0o755)
+        self.assertNotEqual(self.run_script("update", TWO).returncode, 0)
+        self.whole(TWO, old + "# newer\n")
+
     def test_a_courier_that_is_slow_to_end_is_waited_for(self) -> None:
         self.installed()
         self.tell(lingers=2)
