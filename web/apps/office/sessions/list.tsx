@@ -10,7 +10,7 @@ import {
   MenuLink,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { Chips } from "../../../../packages/ui/src/chips";
+import { Slab } from "../../../../packages/ui/src/slab";
 import {
   ADD_SESSIONS_FROM_FILE,
   postFailedIn,
@@ -56,7 +56,7 @@ function Ticks({ places, on }: { places: number; on: number }) {
 
 type Range = "upcoming" | "past" | "cancelled";
 
-const RANGES: readonly { value: Range; label: string }[] = [
+const RANGES: { value: Range; label: string }[] = [
   { value: "upcoming", label: UPCOMING },
   { value: "past", label: "Past" },
   { value: "cancelled", label: "Cancelled" },
@@ -413,27 +413,22 @@ export function SessionList({ data }: { data: Dashboard }) {
                   value={term}
                   onChange={(event) => setTerm(event.currentTarget.value)}
                 />
-                <Chips
-                  single
+                <Slab
+                  views
                   label="Session dates"
-                  options={RANGES.map((option) => ({
-                    ...option,
-                    count: sets[option.value].length,
-                  }))}
-                  value={[range]}
-                  onChange={([next]) => {
-                    // The chosen chip stays chosen.
-                    if (next)
-                      void navigate({
-                        to: "/sessions",
-                        search: scopedSearch(search, guild, {
-                          range: next,
-                          q: term || undefined,
-                          session: search.session,
-                        }),
-                        resetScroll: false,
-                      });
-                  }}
+                  options={RANGES}
+                  value={range}
+                  onChange={(next) =>
+                    void navigate({
+                      to: "/sessions",
+                      search: scopedSearch(search, guild, {
+                        range: next,
+                        q: term || undefined,
+                        session: search.session,
+                      }),
+                      resetScroll: false,
+                    })
+                  }
                 />
               </div>
               {rows.length === 0 ? (
