@@ -31,7 +31,11 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    min-block-size: calc(var(--screen, 100dvh) - var(--nav) - var(--safe-bottom));
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav) -
+      var(--safe-bottom)
+    );
     padding-block-start: var(--bar);
     background: var(--block);
     color: var(--ink);
