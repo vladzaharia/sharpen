@@ -60,32 +60,22 @@ export type GamePicture = {
   theirs?: number;
   how?: "overtime" | "shootout";
 };
-export type WeekPicture = {
-  us: PictureClub;
-  kind: "stick-puck" | "drop-in";
+type IcePicture = { us: PictureClub; kind: "stick-puck" | "drop-in" };
+export type WeekPicture = IcePicture & {
   rink: string;
-  /** Seven days. A day that is over keeps its place and shows no times. */
+  /** Seven days: open ice, the club goes, it goes without a goalie, every time full, over, or no ice. */
   days: {
     day: string;
     date: string;
-    today?: boolean;
-    over?: boolean;
-    times: { at: string; pm: boolean; full?: boolean; goalie?: boolean }[];
+    ice: "open" | "club" | "hole" | "full" | "over" | "none";
   }[];
-  /** Where two or more of the club go: the day, the time in it, their numbers, and whether the net is empty. */
-  meet: { on: number; time: number; numbers: string[]; hole?: boolean }[];
-  /** What the stub says. */
-  next: { day: string; date: string };
-  /** The next time, "Sat 12:30 PM", which stands large under a week with more times than fit. */
-  soon?: string;
-  /** Instead of the times, when there are none. */
-  word?: string;
-  /** The rink's times cannot be read. */
-  unread?: boolean;
-  /** The day under which an empty sweater hangs while no two go. */
-  wait?: number;
-  /** Every time is full. */
-  out?: boolean;
+};
+/** One day, beside the words of a week with few times left. */
+export type DayPicture = IcePicture & {
+  day: string;
+  date: string;
+  /** The club goes and nobody of it is in goal. */
+  hole?: boolean;
 };
 /** The faces of one game. */
 export type GameSpec = {
@@ -109,6 +99,7 @@ export type GameSpec = {
 export type PictureSpec =
   | GameSpec
   | { face: "week"; alt: string; data: WeekPicture }
+  | { face: "day"; alt: string; data: DayPicture }
   | { face: "rack"; alt: string; data: Rack }
   | { face: "pair"; alt: string; data: Pair }
   | { face: "swap"; alt: string; data: Swap }
