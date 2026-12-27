@@ -275,11 +275,19 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     row,
     plan: eventPlan({ ...row.event, teamName: team.name }, now),
   }));
-  const week = weekAhead(
-    plans.map(({ plan }) => plan),
-    now,
-    zone,
-  );
+  const ahead = plans.map(({ plan }) => plan);
+  // The board goes to the week of the event that is open under it.
+  const dayOf = (at: number, own?: string) => calendarDay(at, own ?? zone);
+  const first = weekAhead(ahead, now, zone);
+  const openDay = shown && dayOf(shown.event.startsAt);
+  const week =
+    openDay && first && openDay > (first.days.at(-1)?.day ?? openDay)
+      ? weekAhead(
+          ahead.filter((plan) => dayOf(plan.startsAt, plan.timeZone) >= openDay),
+          now,
+          zone,
+        )
+      : first;
   // One day of the week, chosen on the board. Another week or team starts whole.
   const [picked, setPicked] = useState({ of: "", day: "" });
   const pickedOf = `${team.id} ${week?.first}`;

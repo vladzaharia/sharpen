@@ -537,8 +537,8 @@
     --plate: 6rem;
     --tick: 30px;
   }
-  .rally-day__grown[data-few] > .ui-board .ui-board__line,
-  .rally-day__grown[data-few] > .ui-board .ui-board__places {
+  .rally-day__few.rally-day__grown > .ui-board .ui-board__line,
+  .rally-day__few.rally-day__grown > .ui-board .ui-board__places {
     grid-template-columns: repeat(auto-fit, minmax(max(6rem, 30%), 1fr));
   }
   @media (min-width: 48em) {
