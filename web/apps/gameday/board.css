@@ -350,6 +350,12 @@
     --paint-ink: var(--snow);
     flex-wrap: nowrap;
   }
+  @container (max-width: 15rem) {
+    .rally-board__bench--rest {
+      flex-wrap: wrap;
+      padding-block: 6px;
+    }
+  }
   .rally-board__bench::before {
     content: "";
     position: absolute;
@@ -534,8 +540,8 @@
     transform-origin: 0 100%;
   }
   .rally-board__posted > svg {
-    inline-size: 17px;
-    block-size: 17px;
+    inline-size: calc(17 * var(--icon));
+    block-size: calc(17 * var(--icon));
     stroke-width: 2.8;
     color: var(--muted);
   }

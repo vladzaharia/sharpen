@@ -12,7 +12,7 @@
   .rinks-guide__plan {
     position: relative;
     display: flex;
-    flex: 1 1 240px;
+    flex: 1 0 auto;
     flex-direction: column;
     min-block-size: calc(270px + var(--head) + var(--safe-top));
     padding-block-start: calc(var(--head) + var(--safe-top));
@@ -28,6 +28,18 @@
   .rinks-guide__plan > .rinks-plan {
     flex: 1 1 0;
     min-block-size: 0;
+  }
+  /* The rail takes a second row on a narrow phone and in large text. The plan
+     keeps its height, so its signs and names have their room. */
+  .rinks-guide:not(.rinks-guide--side) > .rinks-guide__plan > .rinks-plan {
+    min-block-size: 240px;
+  }
+  @media (min-height: 30.01em) {
+    .rinks-guide[data-tall]:not(.rinks-guide--side)
+      > .rinks-guide__plan
+      > .rinks-plan[data-kind="floor"] {
+      min-block-size: 300px;
+    }
   }
   .rinks-guide[data-view="region"] {
     --land: var(--raised);
@@ -428,7 +440,8 @@
     min-block-size: 0;
     margin: var(--under, calc(-15px - 100cqi * var(--tan)))
       calc(var(--layer-end) * -1) 0 calc(var(--layer-start) * -1);
-    container-type: inline-size;
+    /* Its rail measures the pane, as it measures the place elsewhere. */
+    container: shell-main / inline-size;
   }
   .rinks-guide--side .ui-strip__fact {
     margin-inline-start: auto;
@@ -582,6 +595,54 @@
     .rinks-guide:where(:not(.rinks-guide--side)) {
       .rinks-guide__steps > :not([data-state="now"]) small {
         display: none;
+      }
+    }
+  }
+  /* A phone that lies: the plan at the left keeps its place, the block with the
+     name, the address and the buttons stands at the right. */
+  @media (orientation: landscape) and (max-height: 30em) and (min-width: 35em) {
+    .rinks-guide:is(.rinks-alone__main > *) {
+      --half: 54%;
+      display: grid;
+      grid-template-columns: var(--half) minmax(0, 1fr);
+      align-items: start;
+      min-block-size: var(--screen);
+      margin: 0;
+
+      > .rinks-guide__plan {
+        position: sticky;
+        inset-block-start: var(--bar);
+        box-sizing: border-box;
+        block-size: var(--screen);
+        min-block-size: 0;
+        /* The rail and the cut of the plan measure this half. */
+        container: shell-main / inline-size;
+      }
+      > .rinks-guide__plan > .rinks-plan[data-kind] {
+        min-block-size: 0;
+      }
+      > .rinks-guide__blocks {
+        container: shell-main / inline-size;
+        margin: 0;
+        clip-path: none;
+      }
+      &[data-full] {
+        --half: 100%;
+      }
+      /* How many rinks there are stands in the corner and takes no line. */
+      [data-job="rink"] .ui-strip {
+        position: absolute;
+        inset-block-start: -22px;
+        inset-inline-end: 0;
+      }
+      > .rinks-guide__blocks > .ui-stack {
+        min-block-size: var(--screen);
+        > .ui-stack__block[data-first][data-form="open"] .ui-stack__inside {
+          padding-block-start: 26px;
+        }
+        > .ui-stack__block:last-of-type {
+          flex: 1 0 auto;
+        }
       }
     }
   }

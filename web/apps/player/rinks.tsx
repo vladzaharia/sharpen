@@ -2,7 +2,6 @@ import { Temporal } from "@js-temporal/polyfill";
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
-  Navigate,
   useNavigate,
   useParams,
   useRouter,
@@ -29,6 +28,7 @@ import { useRinkNavigation } from "../../rinks/section";
 import { RinkSide } from "../../rinks/side";
 import { playerPaths } from "../../routes";
 import type { SideProps } from "../../shell/area";
+import { Missing } from "../../shell/missing";
 import { Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay, calendarRange } from "../calendar/dates";
@@ -398,7 +398,21 @@ export function RinksPage() {
   const id = guideId(rink);
   const search = scopedSearch({}, guild, {});
   if (rink && (!id || !rinkGuide(id)))
-    return <Navigate to={playerPaths.rinks} search={search} replace />;
+    return (
+      <Missing
+        what="Rink"
+        action={
+          <Link
+            className="er__btn"
+            to={playerPaths.rinks}
+            search={search}
+            replace
+          >
+            All rinks
+          </Link>
+        }
+      />
+    );
   if (!reader) return <Pending page />;
   const place = (to?: RinkGuideId) =>
     to

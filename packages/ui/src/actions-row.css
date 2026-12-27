@@ -42,8 +42,8 @@
     white-space: nowrap;
   }
   .ui-actions-row__item > svg {
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
     stroke-width: 2.2;
   }
   .ui-actions-row__item:is(:disabled, [aria-disabled="true"]) {

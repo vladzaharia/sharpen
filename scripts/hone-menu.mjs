@@ -217,7 +217,7 @@ export const mainPlace = (page) =>
 export async function reached(page, state) {
   const size = page.viewportSize();
   // What was closed takes the touches until it is gone.
-  await page.locator(".layer-leaving").waitFor({ state: "detached" });
+  await page.waitForFunction(() => !document.querySelector(".layer-leaving"));
   const place = await mainPlace(page);
   await page.setViewportSize({ width: 360, height: 640 });
   // A sheet on its way out still takes every touch for a moment.

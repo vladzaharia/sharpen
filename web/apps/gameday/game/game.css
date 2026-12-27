@@ -217,6 +217,11 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 14px;
   }
+  @container (max-width: 15rem) {
+    .rally-game__facts .facts-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .rally-game__fact {
     min-block-size: 44px;
     padding: 0;
@@ -250,8 +255,8 @@
   }
   .rally-game__note > svg {
     flex: none;
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
   }
   .rally-game__figures {
     display: flex;
@@ -335,8 +340,8 @@
     font-weight: 750;
   }
   .rally-game__mvp p > span > svg {
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
   }
   .rally-game__mvp strong {
     font: 850 var(--t-title) / 1.05 var(--heading);
@@ -456,7 +461,7 @@
     overflow-wrap: anywhere;
   }
   .rally-game__room > b[data-short] {
-    font-size: 8rem;
+    font-size: calc(8 * var(--display-rem));
     line-height: 0.78;
     font-variant-numeric: lining-nums;
   }

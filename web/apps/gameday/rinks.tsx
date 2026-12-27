@@ -1,5 +1,5 @@
 import {
-  Navigate,
+  Link,
   useNavigate,
   useParams,
   useRouter,
@@ -16,6 +16,7 @@ import { useRinkNavigation } from "../../rinks/section";
 import { RinkSide } from "../../rinks/side";
 import { rallyRink, rallyRinks } from "../../routes";
 import type { SideProps } from "../../shell/area";
+import { Missing } from "../../shell/missing";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { useGameRead } from "./data";
 import { rallyRoom } from "./frame";
@@ -33,7 +34,16 @@ export function RinksPage() {
   const id = guideId(rink);
   const search = scopedSearch({}, guild, { team });
   if (rink && (!id || !rinkGuide(id)))
-    return <Navigate to={rallyRinks} search={search} replace />;
+    return (
+      <Missing
+        what="Rink"
+        action={
+          <Link className="er__btn" to={rallyRinks} search={search} replace>
+            All rinks
+          </Link>
+        }
+      />
+    );
   const place = (to?: RinkGuideId) =>
     to
       ? { to: rallyRink, params: { rink: to }, search }

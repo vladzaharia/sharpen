@@ -162,8 +162,8 @@
   }
   .player-game__states svg {
     flex: none;
-    inline-size: 16px;
-    block-size: 16px;
+    inline-size: calc(16 * var(--icon));
+    block-size: calc(16 * var(--icon));
   }
   .player-game__states [data-waits="answer"] {
     color: var(--warning);
@@ -231,7 +231,7 @@
       font-size: 1.75rem;
     }
     .player-game__when {
-      font-size: 2rem;
+      font-size: calc(2 * var(--display-rem));
     }
     .player-game__answer {
       grid-column: 5;

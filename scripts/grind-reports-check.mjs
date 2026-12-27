@@ -3,6 +3,40 @@ import { readFile } from "node:fs/promises";
 import { publicUrl } from "../src/hosts.ts";
 import { checkUnreadRefresh } from "./grind-stock-check.mjs";
 
+/** Every count is in view, no face touches a name and every bar starts on one line. */
+async function checkRows(page, said) {
+  const before = page.viewportSize();
+  for (const width of [320, 390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const faults = await page.locator("main table").evaluate((table) => {
+      const found = [];
+      const box = (element) => element.getBoundingClientRect();
+      const room = box(table.parentElement);
+      const bars = new Set();
+      for (const row of table.tBodies[0].rows) {
+        const [face, name] = [...row.cells[0].firstElementChild.children].map(
+          box,
+        );
+        const word = row.cells[0].querySelector("b").textContent;
+        if (name.left - face.right < 8) found.push(`${word} touches its face`);
+        const middle = (part) => part.top + part.height / 2;
+        if (Math.abs(middle(name) - middle(face)) > 2)
+          found.push(`${word} is off its line`);
+        const last = row.cells[3].querySelector("b");
+        if (!last.checkVisibility() || box(last).right > room.right + 1)
+          found.push(`${word} hides its count`);
+        bars.add(Math.round(box(row.cells[3].querySelector("i")).left));
+      }
+      if (bars.size > 1) found.push(`bars start at ${[...bars]}`);
+      if (table.scrollWidth > table.parentElement.clientWidth + 1)
+        found.push("the table is wider than its room");
+      return found;
+    });
+    assert.deepEqual(faults, [], `${said} at ${width}`);
+  }
+  await page.setViewportSize(before);
+}
+
 /** Both report entry points use the same grants, table and export. */
 export async function checkGrindReports({
   page,
@@ -42,6 +76,7 @@ export async function checkGrindReports({
     await page.goto(link);
     await people.waitFor();
     assert.equal(await page.locator("table").count(), 1);
+    await checkRows(page, "By person");
     const player = new URL(
       await people.getByRole("link").first().getAttribute("href"),
       link,
@@ -59,6 +94,7 @@ export async function checkGrindReports({
     await hollow.waitFor();
     assert.equal(await page.locator("table").count(), 1);
     assert.equal(new URL(page.url()).searchParams.get("by"), "hollow");
+    await checkRows(page, "By hollow");
     await page.reload();
     await hollow.waitFor();
     const aggregate = await csv("sharpen-hollows.csv");

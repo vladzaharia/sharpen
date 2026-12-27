@@ -78,30 +78,25 @@ function card(emoji, index) {
   });
   image.src = emoji.url;
   art.append(image);
-  const name = document.createElement("code");
-  // A long name breaks between its words.
-  name.append(
-    ...emoji.name
-      .split(/(?<=_)/)
-      .flatMap((word) => [word, document.createElement("wbr")]),
-  );
+  const name = document.createElement("p");
+  name.textContent = emoji.title;
   const actions = document.createElement("div");
   const download = document.createElement("a");
   download.className = "btn";
   download.href = emoji.url;
   download.download = `${emoji.name}.png`;
   download.textContent = "PNG";
-  download.setAttribute("aria-label", `Download ${emoji.name} PNG`);
+  download.setAttribute("aria-label", `Download ${emoji.title} PNG`);
   actions.append(download);
   if (navigator.clipboard) {
     const copy = parts.querySelector(".emos__copy").cloneNode(true);
     let done;
-    copy.setAttribute("aria-label", `Copy ${emoji.name} for Discord`);
+    copy.setAttribute("aria-label", `Copy ${emoji.title} for Discord`);
     copy.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(emoji.mention);
         copy.classList.add("is-done");
-        status.textContent = `Copied ${emoji.name}`;
+        status.textContent = `Copied ${emoji.title}`;
         clearTimeout(done);
         done = setTimeout(() => copy.classList.remove("is-done"), 2000);
       } catch {
@@ -118,10 +113,13 @@ function card(emoji, index) {
 }
 
 function render() {
-  const query = search.value.trim().toLowerCase().replaceAll(" ", "_");
+  // The words under a picture find it, and so does the code that Copy takes.
+  const query = search.value.trim().toLowerCase();
+  const code = query.replaceAll(" ", "_");
   const found = emojis.filter(
     (emoji) =>
-      emoji.name.toLowerCase().includes(query) &&
+      (emoji.title.toLowerCase().includes(query) ||
+        emoji.name.includes(code)) &&
       (group.value === "all" || category(emoji.name) === group.value),
   );
   let index = 0;
@@ -165,7 +163,7 @@ async function load() {
       item.className = "is-wait";
       item.append(
         parts.querySelector(".emos__art").cloneNode(),
-        document.createElement("code"),
+        document.createElement("p"),
       );
       return item;
     }),
@@ -201,5 +199,13 @@ clear.addEventListener("click", () => {
 document.addEventListener("click", ({ target }) =>
   open(target.closest?.(".emos li:not(.is-wait)")),
 );
+// A section named in the page's contents is there again, whatever the list was narrowed to.
+document.addEventListener("click", ({ target }) => {
+  const link = target.closest?.('a[href^="#emos-"]');
+  if (!link || !emojis.length || !$(link.hash).closest("[hidden]")) return;
+  search.value = "";
+  group.value = "all";
+  render();
+});
 prepareDiscord().catch((error) => say(error.message, "circle-alert"));
 load();

@@ -60,8 +60,8 @@
   }
   .gd-give__told svg {
     flex: none;
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
     vertical-align: -4px;
   }
   @media (hover: hover) {

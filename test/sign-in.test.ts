@@ -22,7 +22,7 @@ import type { Env } from "../src/env";
 import { signServer } from "../src/server-link";
 import { handoffPage, signInPage } from "../src/web-routes";
 import { fakeDiscord } from "./fakes/discord";
-import { namespace } from "./helpers";
+import { ENTRY_SCRIPTS, namespace } from "./helpers";
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 
@@ -557,10 +557,7 @@ describe("sign-in screen", () => {
     );
     expect(html).toContain(emblem({ app }));
     expect(html).not.toContain("sweater.svg");
-    expect(html.match(/<script[^>]*>/g)).toEqual([
-      '<script defer src="/entry/sign-in.js">',
-      '<script defer src="/entry/theme.js">',
-    ]);
+    expect(html.match(/<script[^>]*>/g)).toEqual(ENTRY_SCRIPTS);
   });
 
   it("wears the server's own colours until a theme is chosen", async () => {

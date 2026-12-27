@@ -220,7 +220,7 @@
   .stride-skates-rest__empty {
     margin: 12px 0 0;
     color: var(--muted);
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .stride-skates-rest__stickers {
     display: flex;
@@ -228,13 +228,13 @@
     gap: 8px;
     margin: 12px 0 0;
     color: var(--muted);
-    font-size: 14px;
+    font-size: 0.875rem;
     overflow-wrap: anywhere;
   }
   .stride-skates-rest__stickers svg {
     flex: none;
-    width: 16px;
-    height: 16px;
+    width: calc(16 * var(--icon));
+    height: calc(16 * var(--icon));
   }
   .stride-skates-rest__rows .hollows-ring,
   .stride-skates-rest__cutline .hollows-ring {

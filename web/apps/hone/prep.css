@@ -963,7 +963,7 @@
     margin: 0;
   }
   .hone-prep__counted b {
-    font: 900 3.5rem / 1 var(--heading);
+    font: 900 calc(3.5 * var(--display-rem)) / 1 var(--heading);
     font-stretch: 78%;
     font-variant-numeric: tabular-nums;
   }
@@ -1196,7 +1196,7 @@
       --reel: 380px;
     }
     .hone-prep__habit > .hone-prep__sample {
-      font-size: 2.25rem;
+      font-size: calc(2.25 * var(--display-rem));
     }
     .hone-prep__habits button {
       min-block-size: 52px;
@@ -1205,7 +1205,7 @@
       font-size: 1.75rem;
     }
     .hone-prep__call > p {
-      font-size: 2.125rem;
+      font-size: calc(2.125 * var(--display-rem));
     }
     .hone-prep__jobs .ui-slab__option {
       font-stretch: 78%;
@@ -1391,7 +1391,7 @@
       min-block-size: 72px;
     }
     .hone-prep__weigh b {
-      font-size: 2rem;
+      font-size: calc(2 * var(--display-rem));
     }
     .hone-prep__calls {
       grid-template:
@@ -1405,7 +1405,7 @@
         / minmax(0, 1.4fr) minmax(0, 1fr);
     }
     .hone-prep__call > p {
-      font-size: 2.5rem;
+      font-size: calc(2.5 * var(--display-rem));
     }
     .hone-prep__plates {
       grid-template-columns: none;

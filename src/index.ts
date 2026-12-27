@@ -896,6 +896,9 @@ async function route(
       const { emojiCatalogue } = await import("./emoji-gallery");
       return Response.json({ emojis: emojiCatalogue() });
     }
+    // The gallery stands on another host than the guides, and reads only from its own.
+    if (url.pathname === "/emojis/guides.json")
+      return (await import("./docs")).docsSearch(url.origin);
     if (url.pathname.startsWith("/emojis/"))
       return (await import("./emoji-gallery")).emojiFile(url.pathname);
   }

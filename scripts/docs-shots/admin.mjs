@@ -151,10 +151,10 @@ const benchTour = {
 const screens = [
   {
     name: "tour-access",
-    only: "desktop",
     path: "/settings",
-    setup: async (p) => {
-      await p.setViewportSize({ width: 1440, height: 1200 });
+    setup: async (p, kind) => {
+      if (kind === "desktop")
+        await p.setViewportSize({ width: 1440, height: 1200 });
       await mockTours(p, origin, ["officeAccess", "officeIce"]);
     },
     photo: { fit: true },
@@ -241,7 +241,8 @@ const screens = [
     name: "people",
     path: "/profiles",
     ready: (p) => p.getByRole("table", { name: "People" }).waitFor(),
-    photo: { full: true },
+    // A full page would set the phone's tab bar across the middle of the list.
+    photo: (_, kind) => (kind === "phone" ? {} : { full: true }),
   },
   {
     name: "games",

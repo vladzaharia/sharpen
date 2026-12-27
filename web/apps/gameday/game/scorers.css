@@ -78,7 +78,7 @@
     line-height: 1.25;
   }
   .rally-scorers__at {
-    font: 900 2.125rem / 1 var(--heading);
+    font: 900 calc(2.125 * var(--display-rem)) / 1 var(--heading);
     font-stretch: 70%;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -101,7 +101,7 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .rally-scorers__at {
-      font-size: 2.75rem;
+      font-size: calc(2.75 * var(--display-rem));
     }
   }
   /* The score and who made it stand beside each other. */
@@ -124,6 +124,13 @@
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
       gap: 40px;
       align-items: center;
+    }
+    /* Large text: the score stands over the goal. */
+    @container (max-width: 34em) {
+      .rally-scorers__pair {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+      }
     }
   }
   @media (prefers-reduced-motion: reduce) {

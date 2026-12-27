@@ -23,9 +23,10 @@ const onePage = async (response: Response, status: number, scene: string) => {
   expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
   expect(html).toContain(`data-scene="${scene}"`);
   expect(html).toContain('<meta name="robots" content="noindex">');
-  // Nothing inline: no style, no handler, and only the one script by its address.
+  // Nothing inline: no style, no handler, and only these two scripts by their address.
   expect(html).not.toMatch(/<style|\sstyle=|\son[a-z]+=/);
   expect(html.match(/<script[^>]*>/g)).toEqual([
+    '<script src="/text-size.js">',
     '<script defer src="/scenes.js">',
   ]);
   return html;
@@ -194,6 +195,9 @@ describe("error pages", () => {
       );
       expect(html).toContain(title);
       expect(html).toContain(`<a class="er__btn" href="${href}">${label}</a>`);
+      // The home page's own bar.
+      expect(html.match(/<header class="site-bar">/g)).toHaveLength(1);
+      expect(html).toContain('href="https://discord.com/oauth2/authorize?');
       // Nothing from the address is in the page.
       expect(html).not.toContain("nowhere");
     },
@@ -210,6 +214,7 @@ describe("error pages", () => {
     expect(html).toContain(
       '<a class="er__btn" href="https://stride.sharpen.here/">Next</a><div class="er__more"><a href="https://home.sharpen.here/">My apps</a>',
     );
+    expect(html).not.toContain("site-bar");
   });
 
   it("leads somebody lost inside Stride to its Next", async () => {
@@ -226,6 +231,7 @@ describe("error pages", () => {
     expect(html).toContain(
       '<a class="er__btn" href="https://stride.sharpen.here/">Next</a>',
     );
+    expect(html).not.toContain("site-bar");
   });
 
   it.each([

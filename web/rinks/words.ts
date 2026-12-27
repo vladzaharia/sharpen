@@ -13,6 +13,8 @@ type Short = {
   fact: string;
   /** The corner people know it by, which a search finds. */
   street?: string;
+  /** Its own door, where another rink has the same address. */
+  doors?: string;
   /** Initials the game listings call it, which a search finds. */
   listed?: string;
 };
@@ -32,7 +34,7 @@ const shorts: Record<RinkGuideId, Short> = {
   renton: {
     over: "Sno-King",
     poster: ["Renton"],
-    check: "Screens, or the window",
+    check: "Screens, or ask at the window",
     fact: "2 rinks",
   },
   snoqualmie: {
@@ -43,25 +45,27 @@ const shorts: Record<RinkGuideId, Short> = {
   },
   olympicview: {
     poster: ["Olympicview"],
-    check: "Screens, or arena staff",
+    check: "Screens, or ask arena staff",
     fact: "1 rink",
   },
   lynnwood: {
     poster: ["Lynnwood"],
-    check: "Screens, or the front desk",
+    check: "Screens, or ask at the front desk",
     fact: "1 rink",
   },
   everett: {
     poster: ["Everett"],
-    check: "Screens, or skate counter",
+    check: "Screens, or ask at the skate counter",
     fact: "1 rink",
     street: "Hewitt and Broadway, Everett",
+    doors: "Broadway\u00a0doors",
   },
   angel: {
     poster: ["Angel of", "the Winds"],
-    check: "Screens, or skate counter",
+    check: "Screens, or ask at the skate counter",
     fact: "1 rink",
     street: "Hewitt and Oakes, Everett",
+    doors: "Oakes\u00a0lobby",
   },
   "kent-valley": {
     poster: ["Kent Valley"],
@@ -70,7 +74,7 @@ const shorts: Record<RinkGuideId, Short> = {
   },
   showare: {
     poster: ["ShoWare"],
-    check: "Screens, or the organizer",
+    check: "Screens, or ask the organizer",
     fact: "1 rink",
   },
 };
@@ -249,9 +253,11 @@ export function addressLines(guide: RinkGuide): [string, string] {
 }
 export const rinkCount = ({ sheets: { length } }: RinkGuide) =>
   length > 1 ? `${length} rinks` : "";
-/** Street and town, the way they stand under a name in a list. */
+/** Street and town, the way they stand under a name in a list. Two rinks with one address add their doors. */
 export const shortAddress = (guide: RinkGuide) =>
-  guide.address.split(", ").slice(0, 2).join(", ");
+  [...guide.address.split(", ").slice(0, 2), shorts[guide.id].doors]
+    .filter(Boolean)
+    .join(", ");
 
 /** These rinks print their public hours nowhere; they have a schedule. */
 export const hoursWord = (id: RinkGuideId) =>

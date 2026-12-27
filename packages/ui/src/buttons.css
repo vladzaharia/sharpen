@@ -84,8 +84,8 @@
     font-stretch: 88%;
   }
   .button--big > svg {
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
     stroke-width: 2.6;
   }
   .button--wide {

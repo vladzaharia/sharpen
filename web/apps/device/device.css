@@ -319,8 +319,8 @@
       padding-block: var(--space-sm);
     }
     .preference-links .list-row__lead > svg {
-      inline-size: 24px;
-      block-size: 24px;
+      inline-size: calc(24 * var(--icon));
+      block-size: calc(24 * var(--icon));
     }
   }
   @container list-rows (inline-size >= 28rem) {

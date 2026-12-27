@@ -418,8 +418,8 @@
   }
   .device-bag__game > svg {
     flex: none;
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
   }
   .device-bag__alone {
     display: grid;

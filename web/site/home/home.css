@@ -547,8 +547,6 @@
     scale: 1.07;
   }
   .floor-pin:focus-visible {
-    outline: 2px solid #fff;
-    outline-offset: 2px;
     z-index: 4;
   }
   .floor-pin[data-kind="amenity"] {
@@ -602,9 +600,8 @@
     );
     scale: 1;
   }
-  .floor-pin[data-kind="rink"]:focus-visible {
-    outline-color: #006885;
-    outline-offset: -5px;
+  .floor-pin[data-kind="rink"] {
+    --focus: #000;
   }
   .floor-pin[data-kind="door"],
   .floor-pin[data-kind="word"] {
@@ -803,6 +800,7 @@
 }
 :root {
   --ground: #000;
+  --focus: var(--snow);
   --raised: #1f2427;
   --steel: #2d3438;
   --rule: #2a3034;
@@ -928,7 +926,7 @@ h3 {
   word-spacing: 0.1em;
 }
 :focus-visible {
-  outline: 3px solid var(--focus, var(--ink));
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 [data-pointer] :is(.strip, h1, h2):focus-visible {
@@ -1167,7 +1165,18 @@ hr {
   font-stretch: 90%;
   word-spacing: 0.14em;
   outline-offset: -4px;
-  transition: color 120ms;
+  transition:
+    scale 120ms var(--ease),
+    color 120ms;
+}
+/* An answer gives way under the finger, as every button does. */
+.slab--answer button:active:not(:disabled) {
+  scale: 0.97;
+}
+@media (hover: hover) {
+  .slab--answer button:hover:not([aria-pressed="true"], :disabled) {
+    color: var(--accent);
+  }
 }
 .slab__thumb {
   position: absolute;
@@ -1206,6 +1215,7 @@ hr {
 }
 .slab button[aria-pressed="true"] {
   color: #000;
+  --focus: #000;
 }
 .slab s-icon {
   --icon-stroke: 3;
@@ -1867,7 +1877,8 @@ dialog.confirm {
     env(safe-area-inset-right, 0px)
   );
   --side: max(16px, var(--safe-side));
-  --bar: 56px;
+  /* 56px, and taller with the text. */
+  --bar: calc(2.5rem + 16px);
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
@@ -1897,8 +1908,9 @@ html:has(.site) body {
 .site main:focus {
   outline: none;
 }
+/* The letter size of the root itself: Safari keeps an old one in its rem when the size changes. */
 html:has(.site) {
-  scroll-padding-top: calc(56px + var(--safe-top) + 12px);
+  scroll-padding-top: calc(2.5em + 16px + var(--safe-top) + 12px);
 }
 .jump {
   position: fixed;
@@ -2151,10 +2163,10 @@ html:has(.site) {
 @media (min-width: 768px) {
   .site {
     --side: max(28px, var(--safe-side));
-    --bar: 64px;
+    --bar: calc(2.5rem + 24px);
   }
   html:has(.site) {
-    scroll-padding-top: calc(64px + var(--safe-top) + 12px);
+    scroll-padding-top: calc(2.5em + 24px + var(--safe-top) + 12px);
   }
   .h-logo {
     --name: 1.375rem;
@@ -2224,7 +2236,7 @@ html:has(.site) {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: calc(56px + var(--safe-top));
+  min-height: calc(2.5rem + 16px + var(--safe-top));
   padding: var(--safe-top) 8px 0 var(--side, 16px);
 }
 .h-view__bar h2 {
@@ -2611,7 +2623,15 @@ html:has(.site) {
 .hangers {
   --rail: calc(var(--rise) + 14px);
   position: relative;
-  height: calc(var(--rail) + var(--pitch) * 1.24 - 100cqi * var(--tan) * 0.18);
+  height: calc(
+    var(--rail) +
+    var(--pitch) *
+    1.24 -
+    100cqi *
+    var(--tan) *
+    0.18 +
+    var(--clear, 0px)
+  );
   margin-inline: calc(var(--side) * -1);
 }
 .hangers__rail {
@@ -4305,6 +4325,10 @@ html:has(.site) {
   .hero .h-hook:nth-child(n + 11) {
     display: none;
   }
+  /* The lowest hem hangs over the first letter, and stays clear of it. */
+  .hero .hangers {
+    --clear: 20px;
+  }
   .hero .h-hook {
     --mid: 4;
   }
@@ -4543,10 +4567,11 @@ html:has(.site) {
   border-radius: 20px;
   background: #000;
   color: #fff;
-  font: 900 2.75rem / 1 var(--heading);
 }
-.four__server b {
-  font: inherit;
+.four__art .four__server .mark {
+  --mark-cut: #c9fa3d;
+  width: 48px;
+  height: 48px;
 }
 .four__server s-icon {
   --icon-stroke: 4;

@@ -66,6 +66,7 @@ beforeAll(async () => {
     "scenes.css",
     "scenes.js",
     "asset-scenes.js",
+    "text-size.js",
     "assets/shared-1.css",
     "fonts/inter.woff2",
     "app-icons/player/mark.svg",
@@ -103,6 +104,7 @@ describe("the offline list", () => {
       ),
     );
     expect(list.files).toContain("/asset-guard.js");
+    expect(list.files).toContain("/text-size.js");
     expect(list.files).toContain("/fonts/inter.woff2");
     expect(list.files).toContain("/app-icons/player/mark.svg");
     expect(list.files).not.toContain("/app-icons/player/512.png");

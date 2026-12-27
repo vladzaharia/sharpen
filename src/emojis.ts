@@ -181,7 +181,7 @@ const emojis = registered.emojis as Record<
   { id: string; name: string; animated?: boolean }
 >;
 // Jersey 7 is `number_07` and reads #7; jersey 00 reads #00. A score digit reads as the digit.
-const numberText = (key: string) => {
+export const numberText = (key: string) => {
   const digits = /^number_(\d+)$/.exec(key)?.[1];
   if (digits === undefined) return undefined;
   return digits.length === 1

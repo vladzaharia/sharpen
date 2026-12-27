@@ -130,8 +130,8 @@
   }
   .office-form__choose > svg {
     flex: none;
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
   }
   .office-form__choose:disabled {
     opacity: 0.55;
@@ -139,7 +139,7 @@
   }
   /* A row that opens a list: sign, name, the value at the end, all of it pressable. */
   .office-form__row.office-form__row[data-opens] {
-    grid-template-columns: 21px 167px minmax(0, 1fr);
+    grid-template-columns: calc(21 * var(--icon)) 167px minmax(0, 1fr);
     gap: 0 14px;
     min-block-size: 46px;
     padding-block: 8px;
@@ -225,8 +225,8 @@
   .office-form__stale > svg {
     color: var(--warning);
     flex: none;
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
   }
   .office-form__stale > strong {
     flex: 1 1 200px;
@@ -258,7 +258,7 @@
   @container office-form (inline-size <= 480px) {
     /* A phone sets the value beneath the name. */
     .office-form__row.office-form__row[data-opens] {
-      grid-template-columns: 21px minmax(0, 1fr);
+      grid-template-columns: calc(21 * var(--icon)) minmax(0, 1fr);
       gap: 2px 14px;
       min-block-size: 58px;
     }

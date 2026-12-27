@@ -140,7 +140,8 @@ export async function accountShots(browser, fresh) {
       await dialog.getByLabel("Code", { exact: true }).fill("48291537");
       await dialog.getByLabel("Code", { exact: true }).blur();
       await shot("add-email", modal);
-      await button(dialog, "Cancel").click();
+      await button(dialog, "Close").click();
+      await button(page, "Discard").click();
       await dialog.waitFor({ state: "hidden" });
       const account = page.locator(".account-settings");
       await account.scrollIntoViewIfNeeded();

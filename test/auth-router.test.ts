@@ -6,7 +6,7 @@ import { APP_NAMES } from "../src/core/app-names";
 import { setModule } from "../src/core/module-registry";
 import { Profiles } from "../src/profiles";
 import { signedInPage } from "../src/web-routes";
-import { guildId, userId, workshop } from "./helpers";
+import { ENTRY_SCRIPTS, guildId, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
 import { outbound } from "./setup";
 
@@ -514,10 +514,7 @@ describe("script-free theme picker", () => {
     expect(html).toMatch(/name="theme" value="pride"[^>]* checked/);
     expect(html).toContain('id="theme-picker"');
     expect(html).toContain("/auth/discord?next=%2Fapps%2Fgameday%3Fteam%3D109");
-    expect(html.match(/<script[^>]*>/g)).toEqual([
-      '<script defer src="/entry/sign-in.js">',
-      '<script defer src="/entry/theme.js">',
-    ]);
+    expect(html.match(/<script[^>]*>/g)).toEqual(ENTRY_SCRIPTS);
     expect(html).not.toMatch(/<style| style=/);
     const css = await SELF.fetch(`${origin}/access.css`);
     const cssWithCookie = await SELF.fetch(`${origin}/access.css`, {
@@ -578,10 +575,7 @@ describe("script-free theme picker", () => {
     );
     expect(html).toContain(emblem({ app: "gameday" }));
     expect(html).not.toContain("/app-icons/gameday/editions/");
-    expect(html.match(/<script[^>]*>/g)).toEqual([
-      '<script defer src="/entry/sign-in.js">',
-      '<script defer src="/entry/theme.js">',
-    ]);
+    expect(html.match(/<script[^>]*>/g)).toEqual(ENTRY_SCRIPTS);
     expect(html).not.toMatch(/<style| style=/);
   });
 });

@@ -129,6 +129,17 @@
     font-stretch: 76%;
     letter-spacing: -0.018em;
   }
+  /* Large text: the fact has a line under the title. */
+  @container (max-width: 17rem) {
+    .layer-heading:has(.layer-fact) {
+      flex-wrap: wrap;
+    }
+    .layer-heading > .layer-fact {
+      order: 1;
+      flex-basis: 100%;
+      max-inline-size: none;
+    }
+  }
   .layer-heading > h2.sr-only {
     flex: none;
   }
@@ -292,8 +303,14 @@
     );
   }
   .modal--confirm[data-paint="trouble"] {
-    /* Lifted off the dimmed page, lit along its top and its foot. */
+    /* Lifted off the dimmed page, lit along its top and its foot. The lifted ground is light in a
+       light look, so its words come from the page as well. */
     --block: var(--raised);
+    --ink: var(--snow);
+    --dim: var(--muted);
+    --off: var(--steel);
+    --off-ink: var(--snow);
+    --focus: var(--snow);
   }
   .modal--confirm > .layer-heading {
     min-block-size: 0;

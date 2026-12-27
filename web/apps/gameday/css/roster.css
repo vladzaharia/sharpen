@@ -111,6 +111,14 @@
     min-inline-size: min-content;
     overflow-wrap: normal;
   }
+  @container list-rows (max-width: 15rem) {
+    .rally-roster__aims .list-row {
+      flex-wrap: wrap;
+    }
+    .rally-roster__aims .list-row__text {
+      flex: 1 0 100%;
+    }
+  }
   .rally-roster__aims .list-row {
     display: flex;
     align-items: center;
