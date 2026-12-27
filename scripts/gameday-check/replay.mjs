@@ -321,8 +321,8 @@ async function suspensions(h, size) {
   assert.deepEqual(t.writes.slice(1), [{ ...next.payload, opId: next.opId }]);
   await openWaitlist();
   const ask = page.getByRole("dialog");
-  await ask.getByText("Skaters 2 of 1").waitFor();
-  await ask.getByText("Jo Park").waitFor();
+  await ask.getByText("That makes 2 skaters for 1 place").waitFor();
+  await ask.getByText("Move Jo in anyway?").waitFor();
   await h.shot(t, "replay-waitlist");
   await ask.getByRole("button", { name: "Cancel" }).click();
   await stored(page, 2, 1);
