@@ -314,9 +314,9 @@
       position: absolute;
       inset: calc(50cqi * var(--tan) + 12px) 12px
         calc(50cqi * var(--tan) + 12px) 40px;
-      border: 3px solid var(--snow, #f3f7f8);
+      border: 3px solid var(--white);
       /* A dark line beside the white one, for a white building. */
-      outline: 3px solid #000;
+      outline: 3px solid var(--black);
       transform: skewY(calc(atan(var(--tan)) * -1));
     }
   }

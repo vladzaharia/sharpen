@@ -601,7 +601,7 @@
   /* A phone that lies: the plan at the left keeps its place, the block with the
      name, the address and the buttons stands at the right. */
   @media (orientation: landscape) and (max-height: 30em) and (min-width: 35em) {
-    .rinks-alone__main > .rinks-guide {
+    .rinks-guide:is(.rinks-alone__main > *) {
       --half: 54%;
       display: grid;
       grid-template-columns: var(--half) minmax(0, 1fr);
