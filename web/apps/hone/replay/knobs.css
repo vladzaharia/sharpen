@@ -1,161 +1,184 @@
 @layer screens {
-  .hone-knobs:is(.hone-room__block-body *) .ui-slab {
-    background: var(--film-key);
-    color: var(--film-ink);
-  }
-  .hone-knobs:is(.hone-room__block-body *)
-    .ui-slab
-    button[aria-pressed="true"] {
-    color: var(--film);
-    --focus: var(--film);
-  }
-  .hone-knobs[data-docked] {
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: var(--film-off) var(--film);
-  }
-  /* The paint behind the room would make the track black on this black panel. */
   .hone-knobs {
-    --ink: var(--film-ink);
-    --dim: var(--film-dim);
-    --block: var(--film);
+    --line: 60px;
     --rule: var(--film-rule);
-    --muted: var(--film-dim);
     --focus: var(--film-ink);
-    --on: var(--hone);
-    --on-ink: var(--hone-ink);
-    --off: var(--film-off);
-    --off-ink: var(--film-ink);
-    background: var(--film);
-    color: var(--film-ink);
-    /* Far enough under the keys' slanted edge that nothing shows between. */
-    margin: calc(-26px - 100cqi * var(--tan)) calc(var(--pad) * -1) 0;
-    padding: calc(100cqi * var(--tan) + 24px) var(--pad) 18px;
-  }
-  .hone-knobs[hidden] {
-    display: none;
-  }
-  .hone-knobs__name {
-    margin: 0 0 12px;
-    font: 850 var(--t-title) / 1 var(--heading);
-    font-stretch: 74%;
-  }
-  .hone-knobs__set {
     display: grid;
-    column-gap: 32px;
+    align-content: start;
+    min-width: 0;
+    color: var(--film-ink);
   }
-  .hone-knobs__nudge {
+  .hone-knobs__head {
     display: flex;
     align-items: center;
-    gap: 6px;
-    width: 100%;
-    min-height: 50px;
-    text-align: left;
-    border-bottom: 1px solid var(--rule);
+    justify-content: space-between;
+    height: 44px;
   }
-  .hone-knobs__nudge > b {
-    flex: 1;
-    font-weight: 700;
+  .hone-knobs__head h3 {
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 78%;
   }
-  .hone-knobs__nudge > .ui-binary {
-    flex: 1;
-  }
-  .hone-knobs__nudge > div:not(.ui-binary, .ui-slab) {
-    display: grid;
-    grid-template-columns: 44px 58px 44px;
-    align-items: center;
-    text-align: center;
+  .hone-knobs__head button {
     margin-right: -10px;
-    font: 800 1.0625rem / 1 var(--heading);
-    font-stretch: 84%;
+  }
+  .hone-knobs__line {
+    display: flex;
+    align-items: center;
+    min-height: var(--line);
+  }
+  .hone-knobs__line + .hone-knobs__line {
+    border-top: 1px solid var(--rule);
+  }
+  .hone-knobs__line > b {
+    flex: 1;
+    padding-right: 12px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  .hone-knobs__line > button:last-child {
+    margin-right: -10px;
+  }
+  .hone-knobs__line > span {
+    min-width: 52px;
+    font-weight: 650;
     font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
   }
-  .hone-knobs__nudge button {
-    min-height: 44px;
-  }
-  .hone-knobs__nudge > div:not(.ui-slab) > button {
+  .hone-knobs :is(.hone-knobs__head, .hone-knobs__line) > button {
     display: grid;
     place-items: center;
+    min-width: 44px;
+    height: 44px;
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 82%;
     --icon-size: 22px;
-    --icon-stroke: 2.6;
+    --icon-stroke: 2.4;
   }
-  .hone-knobs__nudge > button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 10px;
-    font-weight: 700;
-    --icon-size: 18px;
-    --icon-stroke: 2.6;
-    font-variant-numeric: tabular-nums;
+  .hone-knobs__line > button:disabled {
+    color: var(--film-off);
+    opacity: 1;
   }
-  .hone-knobs__nudge > button:last-child {
-    margin-right: -10px;
+  .hone-knobs .ui-slab {
+    --slab: transparent;
+    --slab-ink: var(--film-ink);
+    --slab-edge: var(--film-ink);
+    --rim: 2px;
+    --thumb-fill: var(--film-ink);
+    --thumb-ink: var(--film);
+    --slab-height: 44px;
+    flex: 0 1 270px;
   }
-  .hone-knobs__nudge > button[hidden] {
-    display: none;
+  .hone-knobs__line[data-off] .ui-slab {
+    --slab-ink: var(--film-off);
+    --slab-edge: var(--film-off);
+    --thumb-fill: var(--film-key);
+    --thumb-ink: var(--film-off);
+    opacity: 1;
   }
-  .hone-knobs__nudge button:disabled {
-    opacity: 0.36;
+  .hone-knobs__line[data-off] .ui-slab__option {
+    opacity: 1;
+  }
+  .hone-knobs__line:last-child > .ui-slab {
+    flex-basis: 160px;
   }
   @media (hover: hover) {
-    .hone-knobs__nudge button:hover:not(:disabled),
-    .hone-knobs__nudge:is(button):hover {
+    .hone-knobs
+      :is(.hone-knobs__head, .hone-knobs__line)
+      > button:hover:not(:disabled) {
       background: var(--film-key);
     }
   }
-  .hone-knobs:is(.hone-room[data-full] *):not([hidden]) {
-    visibility: visible;
+  /* At the lower edge the film and its keys stay in sight and in reach. */
+  .hone-knobs[popover] {
+    --line: 52px;
+    --rule: color-mix(in srgb, var(--film-ink) 16%, var(--film-key));
+    --over: color-mix(in srgb, var(--film-ink) 12%, var(--film-key));
     position: fixed;
     z-index: 32;
-    inset: auto 0 calc(var(--under) + var(--safe-bottom)) auto;
-    width: min(100%, 400px);
-    max-height: calc(100dvh - var(--under) - 20px);
+    inset: auto 0 0;
+    box-sizing: border-box;
+    width: auto;
     height: auto;
+    max-width: none;
+    max-height: calc(100dvh - 120px);
     margin: 0;
-    padding: 16px 20px;
+    padding: 6px var(--pad) calc(10px + var(--safe-bottom));
+    border: 0;
     overflow-y: auto;
-    clip-path: none;
-    background: var(--film);
+    overscroll-behavior: contain;
+    background: var(--film-key);
+    box-shadow: var(--shadow-sheet);
+    visibility: visible;
   }
-  .hone-knobs__set:is(.hone-room[data-full] *) {
-    grid-template-columns: minmax(0, 1fr);
+  .hone-knobs[popover]
+    :is(.hone-knobs__head, .hone-knobs__line)
+    > button:hover:not(:disabled) {
+    background: var(--over);
   }
-  @media (orientation: portrait) {
-    .hone-knobs:is(.hone-room[data-full] *):not([hidden]) {
-      width: 100%;
-      max-height: 44dvh;
+  @media (orientation: landscape) {
+    .hone-knobs[popover]:is(.hone-room[data-full] *) {
+      --line: 54px;
+      --rule: var(--film-rule);
+      inset: 0 0 0 auto;
+      width: calc(380px + var(--safe-right));
+      max-height: none;
+      padding: calc(10px + var(--safe-top)) calc(20px + var(--safe-right))
+        calc(10px + var(--safe-bottom)) 20px;
+      background: var(--block);
+      box-shadow: none;
+    }
+    .hone-knobs[popover]:is(.hone-room[data-full] *) .ui-slab {
+      flex-basis: 240px;
+    }
+    .hone-knobs[popover]:is(.hone-room[data-full] *)
+      .hone-knobs__line:last-child
+      > .ui-slab {
+      flex-basis: 160px;
     }
   }
-  @media (max-height: 500px) {
-    .hone-knobs__name:is(.hone-room[data-full] *) {
-      display: none;
+  /* A wide page has room for two in a row. */
+  @container replay (min-width: 43.75em) {
+    .hone-knobs:not([popover]) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 40px;
     }
-  }
-  @media (min-width: 48em) {
-    .hone-knobs {
-      margin-top: calc(-30px - 100cqi * var(--tan));
-    }
-    .hone-knobs__set {
-      grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
-    }
-    .hone-knobs__set > :is(.ui-slab) {
+    .hone-knobs:not([popover]) .hone-knobs__head {
       grid-column: 1 / -1;
+    }
+    .hone-knobs:not([popover])
+      .hone-knobs__head
+      + .hone-knobs__line
+      + .hone-knobs__line {
+      border-top: 0;
     }
   }
   @media (min-width: 68.75em) {
-    .hone-knobs:is(.hone-room *) {
-      background: var(--film);
-    }
-    .hone-knobs__set:is(.hone-room *) {
+    .hone-knobs:not([popover]) {
       grid-template-columns: minmax(0, 1fr);
+      grid-area: 1 / 2 / 4 / 3;
+      z-index: 3;
+      padding: 78px 28px 28px 24px;
     }
-    .hone-knobs__name:is(.hone-room *) {
-      margin-bottom: 14px;
+    .hone-knobs:not([popover])
+      .hone-knobs__head
+      + .hone-knobs__line
+      + .hone-knobs__line {
+      border-top: 1px solid var(--rule);
     }
-    .hone-knobs__nudge {
-      min-height: 48px;
+    .hone-knobs:not([popover]) .ui-slab {
+      flex-basis: 250px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-knobs[popover] {
+      animation: hone-knobs-in 200ms var(--ease);
+    }
+  }
+  @keyframes hone-knobs-in {
+    from {
+      opacity: 0;
+      translate: 0 16px;
     }
   }
 }

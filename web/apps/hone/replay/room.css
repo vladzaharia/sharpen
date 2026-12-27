@@ -1,5 +1,7 @@
 @layer screens {
   .hone-room {
+    /* Lighter than the keys, so that their slanted edge shows. */
+    --block: color-mix(in srgb, var(--film-empty) 50%, var(--film));
     container-name: replay;
     align-content: start;
     gap: var(--space-sm);
@@ -252,10 +254,6 @@
     --soft: color-mix(in srgb, var(--ink) 74%, var(--block));
     color: var(--soft);
   }
-  .hone-room__panel:is(.hone-room[data-view="moment"] *) {
-    --accent: var(--ink);
-    --on-accent: var(--block);
-  }
   @media (max-width: 47.99em) {
     .hone-room__name-up:is(.hone-room *) {
       display: none;
@@ -271,7 +269,7 @@
   .hone-room__panel--live:is(.hone-room[data-clip] *) {
     display: none;
   }
-  .hone-room__block-body:is(.hone-room[data-clip]:not([data-set]) > *) {
+  .hone-room__block-body:is(.hone-room[data-clip] > *) {
     padding-top: 0;
   }
   .hone-room__panel:is(.hone-room[data-clip]:not([data-full]) *) {
@@ -491,12 +489,6 @@
   .hone-room__block-body:is(.hone-room[data-view="events"] > *) {
     padding-bottom: 24px;
   }
-  .hone-room__block-body:is(.hone-room[data-set] > *) {
-    padding-bottom: 0;
-  }
-  .hone-room__block-body:is(.hone-room[data-set] > *) > :not(.hone-knobs) {
-    display: none;
-  }
   .hone-room[data-full] {
     clip-path: none;
     overflow: visible;
@@ -533,7 +525,6 @@
     }
     .hone-room__view:is(
       .hone-room[data-full]:is([data-view="moment"], [data-view="answer"]):not(
-          [data-set],
           [data-playing]
         )
         > *
@@ -583,12 +574,12 @@
   }
   /* One height of film, so the ways to watch under it never move. */
   @media (max-width: 68.74em) {
-    .hone-room:not([data-clip], [data-full], [data-set], [data-view="empty"]) {
+    .hone-room:not([data-clip], [data-full], [data-view="empty"]) {
       --pic: clamp(200px, 100dvh - 568px, 420px);
     }
   }
   @media (min-width: 48em) and (max-width: 68.74em) {
-    .hone-room:not([data-clip], [data-full], [data-set], [data-view="empty"]) {
+    .hone-room:not([data-clip], [data-full], [data-view="empty"]) {
       --pic: clamp(380px, 100dvh - 760px, 600px);
     }
   }
@@ -602,9 +593,6 @@
     /* The film stands above the map: the rink is as low as it may be. */
     .hone-room[data-view="heat"] {
       --ice: 248px;
-    }
-    .hone-room[data-set] {
-      --pic: clamp(180px, 100dvh - 600px, 300px);
     }
   }
   @media (min-width: 68.75em) {
@@ -767,23 +755,6 @@
       --block: var(--film);
       color: var(--ink);
     }
-    .hone-room__modes:is(.hone-room[data-set] > .hone-room__block-body > *),
-    .hone-room__panel--live:is(
-      .hone-room[data-set] > .hone-room__block-body > *
-    ):not([hidden]) {
-      display: flex;
-    }
-    .hone-room__panel--live:is(
-      .hone-room[data-set] > .hone-room__block-body > *
-    ):not([hidden]) {
-      display: block;
-    }
-    .hone-room__modes:is(.hone-room[data-set] *) {
-      --ink: var(--film-ink);
-      --dim: var(--film-dim);
-      --block: var(--film);
-      color: var(--ink);
-    }
     .hone-room__panel--live:is(.hone-room *) {
       grid-area: 3 / 1;
       padding: 0 calc(var(--lean) + 24px) 0 28px;
@@ -853,7 +824,6 @@
   }
   .hone-room__panel--moment:is(
     .hone-room[data-full]:is([data-view="moment"], [data-view="answer"]):not(
-        [data-set],
         [data-playing]
       )
       *

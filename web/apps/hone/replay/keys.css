@@ -516,7 +516,6 @@
   }
   .hone-keys__console:is(
     .hone-room[data-full]:is([data-view="moment"], [data-view="answer"]):not(
-        [data-set],
         [data-playing]
       )
       *

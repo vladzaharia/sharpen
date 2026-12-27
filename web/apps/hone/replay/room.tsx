@@ -10,7 +10,6 @@ import {
 } from "react";
 import { Crest } from "../../../../packages/ui/src/crest";
 import { Group } from "../../../../packages/ui/src/group";
-import type { Paint } from "../../../../packages/ui/src/paint";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ListRow, RowList } from "../../../../packages/ui/src/rows";
 import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
@@ -170,31 +169,19 @@ const panels: Record<Way, string> = {
   events: "events",
 };
 
-const paintOf = (view: View, side: AnswerSide): [Paint, boolean] =>
-  view === "moment"
-    ? ["snow", false]
-    : view === "events"
-      ? ["black", false]
-      : [
-          "plus",
-          view === "follow" ||
-            view === "heat" ||
-            (view === "answer" && side === "film"),
-        ];
-
-function Top({ paint, quiet }: { paint: Paint; quiet: boolean }) {
-  useTop(paint, quiet);
+/** A film stands on black in every theme. */
+function Top() {
+  useTop("black", false);
   return null;
 }
 
-/** The page around a film: its paint, its name, and what stands below. */
+/** The page around a film: its ground, its name, and what stands below. */
 export function Frame({
   view,
   heading,
   children,
   room,
   desk,
-  open,
   side = "film",
   onKeyDown,
 }: {
@@ -206,10 +193,8 @@ export function Frame({
   children: ReactNode;
   room?: RefObject<HTMLElement | null>;
   desk?: Desk;
-  open?: Opened;
   onKeyDown?: (event: React.KeyboardEvent) => void;
 }) {
-  const [paint, quiet] = paintOf(view, side);
   const wide = useWide();
   const [choosing, choose] = useState(false);
   const goals = desk?.session?.goals;
@@ -217,7 +202,7 @@ export function Frame({
   const others = heading?.games.some((game) => game.id !== heading.game);
   const name = heading && (
     <>
-      <PlusMark label="Hone+" tag={!quiet && paint !== "black"} />
+      <PlusMark label="Hone+" tag={false} />
       <b>
         <span>{heading.name}</span>
         {others && <ChevronDown aria-hidden />}
@@ -227,14 +212,13 @@ export function Frame({
   );
   return (
     <section
-      {...paintProps(paint, quiet)}
+      {...paintProps("black")}
       className="hone-room hone-stand"
       aria-label="Film"
       ref={room}
       data-view={view}
       data-clip={heading ? undefined : ""}
       data-full={desk?.wide || undefined}
-      data-set={open === "settings" || undefined}
       data-playing={desk?.state.playing || undefined}
       data-off={desk ? undefined : ""}
       data-drawn={(view === "answer" && side === "do") || undefined}
@@ -247,7 +231,7 @@ export function Frame({
       ))}
       {heading && (
         <>
-          <Top paint={paint} quiet={quiet} />
+          <Top />
           <div className="hone-room__name">
             <h1 className="sr-only">{heading.name}</h1>
             {others ? (
@@ -528,6 +512,8 @@ export function Room({
     }
     setWay(next);
   }
+  // Beside the film Settings take the place of the ways and what they show.
+  const setting = open === "settings" && !desk.wide;
   const view: View =
     way === "question" && stop
       ? asked.taught || (desk.moment && asked.said !== undefined)
@@ -917,7 +903,6 @@ export function Room({
       heading={heading}
       room={desk.room}
       desk={desk}
-      open={open}
       side={asked.side}
       onKeyDown={press}
     >
@@ -1105,7 +1090,7 @@ export function Room({
         )}
       </div>
       <div className="hone-room__block-body">
-        {open === "settings" && <Knobs desk={desk} />}
+        {open === "settings" && <Knobs desk={desk} close={shut} />}
         {/* Upright, the ways to watch stand right under the film. */}
         {!aside && ways}
         <section
@@ -1143,8 +1128,8 @@ export function Room({
             </>
           )}
         </section>
-        {aside && ways}
-        {panel}
+        {aside && !setting && ways}
+        {!(aside && setting) && panel}
         {!aside && mapped && (
           <div
             className={`hone-room__panel hone-room__panel--${panels[way]} hone-rink__rest`}

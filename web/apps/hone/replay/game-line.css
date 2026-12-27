@@ -204,11 +204,6 @@
       margin: 6px 0 0 -11px;
     }
   }
-  @media (max-width: 47.99em) {
-    .hone-game-line__gamebar:is(.hone-room[data-set] *) {
-      display: none;
-    }
-  }
   @media (min-width: 68.75em) {
     .hone-game-line__gamebar {
       --out: calc(var(--from-cut) + var(--in));
