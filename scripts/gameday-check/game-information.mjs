@@ -298,7 +298,7 @@ export async function run(h, size) {
       ),
     );
     const marks = await openBlock(p, /^Roll call/);
-    await heading(p, /Roll call by Sam/).waitFor();
+    await heading(p, /^Roll call 1 of 6, Sam/).waitFor();
     assert.deepEqual(await counts(marks), [
       "Here 0",
       "Late 1",
@@ -309,7 +309,7 @@ export async function run(h, size) {
       .getByRole("listitem")
       .filter({ hasText: /Jo Park.*Late/ })
       .waitFor();
-    const night = await openBlock(p, /^Wrap-up/);
+    const night = await openBlock(p, /^Our goals/);
     await night.getByText("Kim Lee").first().waitFor();
     await night.getByText("MVP", { exact: true }).waitFor();
     const goals = night.getByRole("list", { name: "Our goals" });
@@ -342,8 +342,9 @@ export async function run(h, size) {
     await focused.waitFor();
     assert.deepEqual(params(p), opened);
     await openGame();
+    await openBlock(p, /lineup/i);
     await page(p)
-      .getByRole("link", { name: "Edit lineup", exact: true })
+      .getByRole("link", { name: "Open lineup", exact: true })
       .click();
     await openPlace(t, "lineup").waitFor();
     assert.deepEqual(params(p), {

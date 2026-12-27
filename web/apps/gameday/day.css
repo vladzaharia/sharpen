@@ -848,7 +848,7 @@
     min-block-size: 44px;
   }
   /* The strip of the lineup: each notice on its own, on the slope, with its sign on a tab. */
-  .gd-need-rows > li:nth-child(n) > .rally-alerts-sheet__row[class] {
+  .rally-day__needs > li:nth-child(n) > .rally-alerts-sheet__row[class] {
     --paint: var(--warning);
     margin-block-end: 6px;
     padding: 4px 12px 4px 0;
@@ -859,15 +859,15 @@
     color: var(--snow);
     transform: skewY(var(--cut));
   }
-  .gd-need-rows
+  .rally-day__needs
     > li:nth-child(n)
     > .rally-alerts-sheet__row[data-sign="failed"] {
     --paint: var(--danger);
   }
-  .gd-need-rows > li:nth-child(n) > .rally-alerts-sheet__row[data-dealt] {
+  .rally-day__needs > li:nth-child(n) > .rally-alerts-sheet__row[data-dealt] {
     --paint: var(--success);
   }
-  .gd-need-rows
+  .rally-day__needs
     > li:nth-child(n)
     > .rally-alerts-sheet__row
     > .rally-alerts-sheet__sign {
@@ -878,19 +878,19 @@
     clip-path: polygon(0 0, 100% 0, calc(100% - 9px * var(--lip)) 100%, 0 100%);
     color: var(--ground);
   }
-  .gd-need-rows
+  .rally-day__needs
     > li:nth-child(n)
     > .rally-alerts-sheet__row
     .rally-alerts-sheet__words
     small {
     color: inherit;
   }
-  .gd-need-rows
+  .rally-day__needs
     > li:nth-child(n)
     > .rally-alerts-sheet__row
     .rally-alerts-sheet__answers
     > .button {
-    background: color-mix(in srgb, var(--snow) 14%, var(--waiting));
+    background: var(--steel);
     color: var(--snow);
   }
 }

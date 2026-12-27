@@ -78,7 +78,9 @@ export function AlertRow({
         <span
           className="rally-alerts-sheet__answers"
           onClickCapture={() =>
-            setHeld(root.current?.getBoundingClientRect().height)
+            // Its own height: the slope of a strip makes the box around it taller.
+            root.current &&
+            setHeld(Number.parseFloat(getComputedStyle(root.current).height))
           }
         >
           {children}

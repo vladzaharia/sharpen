@@ -120,7 +120,7 @@ export function Who({ nudged }: { nudged?: boolean }) {
   const toList = scopedSearch(search, guild, { team: home.team.id });
   return (
     <>
-      <ul className="gd-need-rows">
+      <ul className="gd-need-rows rally-day__needs">
         <NeedRows game={game} guild={guild} online={online} />
       </ul>
       <Group

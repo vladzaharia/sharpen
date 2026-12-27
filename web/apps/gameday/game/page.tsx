@@ -142,10 +142,11 @@ export function GameDetails(props: ScreenProps) {
   const lined =
     title &&
     (own.roster || (inside && (!off || Boolean(own.fallbackLineup?.length))));
-  /** How many came: before anybody is marked the roll call has nothing to say here. */
+  /** How many came: before anybody is marked or the call is closed it has nothing to say here. */
   const came =
     over &&
-    roll.ids.some((id) => roll.statusOf(id)) &&
+    roll.ids.length > 0 &&
+    (own.rollCall.at || roll.ids.some((id) => roll.statusOf(id))) &&
     String(
       roll.ids.filter((id) =>
         ["here", "late"].includes(roll.statusOf(id) ?? ""),
