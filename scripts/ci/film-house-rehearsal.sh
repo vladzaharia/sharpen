@@ -20,6 +20,7 @@ LIVE=/opt/hone/live
 SAID=$TMP/said
 NOTE=
 STEP=start
+UIDS=
 
 report() {
     status=$?
@@ -110,6 +111,12 @@ nothing_left() {
         "/Library/LaunchDaemons/$LABEL.trial.plist"; do
         absent "$path"
     done
+    # By their numbers: a deleted account has no name left, but its processes would go on.
+    local uid
+    for uid in $UIDS; do
+        not pgrep -U "$uid"
+    done
+    not pgrep -f /opt/hone
     pmset -g custom | diff - "$TMP/power.before"
     backups | diff - "$TMP/backups.before"
 }
@@ -139,6 +146,8 @@ ready() {
     git -C "$WORK" add -A
     sed -i '' 's/        wrong = \["trial"\]$/&\n        __import__("traceback").print_exc(file=open("\/tmp\/walls-diag", "a"))/' "$WORK/video/places/walls.py"
     grep -n walls-diag "$WORK/video/places/walls.py"
+    sed -i '' 's/^            raise RuntimeError("not_taken_over")$/            __import__("os").system("(\/bin\/ps -axo pid,ppid,uid,ruid,command | grep -v grep | grep -E \"hone|sudo\"; echo waited for " + str(process.pid) + "; \/usr\/bin\/sudo -V | head -1) >>\/tmp\/walls-diag 2>\&1")\n&/' "$WORK/video/places/walls.py"
+    grep -n not_taken_over -B1 "$WORK/video/places/walls.py"
     git -C "$WORK" add -A
     commit -m one
     ONE=$(git -C "$WORK" rev-parse HEAD)
@@ -194,6 +203,7 @@ first_install() {
     not sudo launchctl print "system/$LABEL" >/dev/null 2>&1
     (cd / && sudo -u hone-film test ! -w "$LIVE")
     sudo visudo -c -q
+    UIDS="$(id -u hone-courier) $(id -u hone-film)"
     [ "$(pmset -g custom | awk '$1 == "sleep" { print $2; exit }')" = 0 ]
     NOTE="$(grep -E '^(exam|the chip answered|somebody signed in)' "$SAID" | paste -sd ';' -)"
 }
@@ -317,9 +327,46 @@ remove() {
     said "left: nothing"
 }
 
+# One file that root cannot delete: `remove` names it, keeps its record, and ends when it can.
+refused_deletion() {
+    sudo chflags schg /usr/local/bin/hone
+    refuses "left: word" remove
+    sudo test -f /opt/hone/record
+    sudo chflags noschg /usr/local/bin/hone
+    remove
+    nothing_left
+    NOTE="said 'left: word', then removed all"
+}
+
+# Killed with no chance to take anything back, while the trial's daemon is loaded.
+cut_run() {
+    local run left=600
+    (cd / && exec sudo sh "$TMP/setup.sh" install "$TWO") </dev/null >"$SAID" 2>&1 &
+    run=$!
+    until sudo test -e "/Library/LaunchDaemons/$LABEL.trial.plist"; do
+        kill -0 "$run"
+        [ "$left" -gt 0 ]
+        sleep 1
+        left=$((left - 1))
+    done
+    sudo pkill -9 -f "sh $TMP/setup.sh install"
+    not wait "$run"
+    not said "installed $TWO"
+    setup install "$TWO"
+    said "installed $TWO"
+    not sudo launchctl print "system/$LABEL.trial" >/dev/null 2>&1
+    UIDS="$UIDS $(id -u hone-courier) $(id -u hone-film)"
+    NOTE="the second run finished it"
+}
+
+# What the job itself put on the machine goes too.
 gone() {
     nothing_left
-    NOTE="accounts, daemons, files, sudo rule, logs, power and Time Machine settings as before"
+    sudo sed -i '' '/^127\.0\.0\.1 sharpen\.here$/d' /etc/hosts
+    not grep -q 'sharpen\.here' /etc/hosts
+    sudo rm -rf "$BARE"
+    absent "$BARE"
+    NOTE="accounts, groups, processes, both daemons, files, sudo rule, logs, power and Time Machine settings as before; the job's hosts line and repository gone"
 }
 
 step "a machine ready, and a repository of its own" ready
@@ -336,5 +383,7 @@ step "stop and go" stop_and_go
 step "a game being read" game_being_read
 step "a folder turned into a link" folder_as_link
 step "the walls' tests" walls_tests
+step "a refused deletion" refused_deletion
+step "a run cut in the middle, begun again" cut_run
 step "remove" remove
 step "nothing is left" gone
