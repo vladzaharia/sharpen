@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .answers import _Game, seen_at, spells_of
+from .answers import _Game, spells_of
 from .form import Head, PartName, record_file, unpack
 
 MOST = 96  # Questions a game.
@@ -78,8 +78,6 @@ class Record:
                 times = tuple(sorted({start - 3, start + 1, at + 1, middle + 2, u + 1, u + 5}))
                 key = 3
             else:
-                if seen_at(self.game, at) is None:
-                    continue
                 times, key, start = (at - 10, at, at + 20), 2, at
             if start not in self.game.left or times[0] < 0 or times[-1] >= self.game.end:
                 continue

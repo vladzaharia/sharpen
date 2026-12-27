@@ -2,6 +2,7 @@
 
 Each answer is yes, no or not told, about one player on one path. Only in play by the
 record's clock, and only where the puck and the places are sure enough: in doubt, not told.
+A wrong yes or no is worse than none, so each rule leaves out what a coach would argue about.
 No person has checked these answers on film. They name a path and a shift, never a sweater: who
 that is is read through the film's numbers when it is shown, so that somebody forgotten, left out
 or corrected is right everywhere. A first pass out hangs on who has the puck, a
@@ -17,13 +18,23 @@ from math import hypot
 from typing import Any
 
 from .form import MAX_ANSWERS, MINUTE, Answer, Head, PathRow, Shift
+from .judge import counts_as
 
 SURE = 60  # The puck's own sureness, of 100, below which nothing hangs on it.
 _SIDE = 80  # How sure a path's side is before it counts.
 _OFF = 30  # Tenths of a foot a place may be off and still be judged.
 _LINE = 5.0  # Nobody nearer a blue line than this is judged, in feet.
+_IN = 3.0  # How far past a line the puck is before it went over: as far as it may be off.
 _FAR = 30.0  # Farther back than this is not part of an entry.
-_HAS = 30  # The record's chance, of 100, from which the nearest skater has the puck.
+_HAS = 30  # The record's chance, of 100, from which the nearest skater may have the puck.
+_CLEAR = 50  # And from which he has it, with no opponent this near it, in feet.
+_NEAR = 4.0
+_CREASE = 12.0  # Whoever is this near a net may be its goalie.
+_WAIT = 20  # Moments before and after a line within which the side with the puck has it.
+_FRESH = 30  # Just on the ice, or about to go off it: so many moments are not judged.
+# Players line up some seconds after the whistle, and the clock only sees the line-up. The
+# moments before one that may be after the whistle: as the tally's margin_s.
+_WHISTLE = 150
 
 
 class _Game:
@@ -63,13 +74,17 @@ class _Game:
             for t in range(p["from"], min(p["to"] + 1, self.end))
         }
         for stop in clock["stops"]:
-            for t in range(stop["from"] - 10, stop["to"] + 1):
+            for t in range(stop["from"] - _WHISTLE, stop["to"] + 1):
                 self.left.pop(t, None)
-        self.has = self._has(who)
+        # Who may have the puck, with the chance, and who clearly has it, by moment.
+        self.has: dict[int, tuple[int, int]] = {}
+        self.clear: dict[int, int] = {}
+        self._has(who)
 
     def side(self, path: int) -> str | None:
+        """The side of a skater. None: not sure of it, or no skater."""
         r = self.paths.get(path)
-        return r[3] if r and r[4] >= _SIDE and r[1] in ("skater", "unknown") else None
+        return r[3] if r and r[4] >= _SIDE and counts_as(r[1], r[2]) == "skater" else None
 
     def up(self, side: str, t: int) -> int:
         """The way a side attacks: 1 to the right."""
@@ -86,13 +101,21 @@ class _Game:
     def ice(self, t: int, side: str) -> dict[int, tuple[float, float, bool, int]]:
         return {p: v for p, v in self.pos.get(t, {}).items() if self.side(p) == side}
 
+    def anybody(self, t: int) -> dict[int, tuple[float, float, bool, int]]:
+        """Who may be a skater of either side: his side or what he is is not sure."""
+        return {
+            p: v
+            for p, v in self.pos.get(t, {}).items()
+            if self.side(p) is None
+            and not (p in self.paths and self.paths[p][1] in ("goalie", "official", "other"))
+        }
+
     def sure(self, *moments: int) -> int:
         """The least the puck is sure of over these moments; 0 where it has no place."""
         return min(self.puck[t][2] if t in self.puck else 0 for t in moments)
 
-    def _has(self, who: dict[int, list[tuple[int, int]]]) -> dict[int, tuple[int, int]]:
-        """Moment to (path, chance): the record's likeliest, when he is also the nearest."""
-        out = {}
+    def _has(self, who: dict[int, list[tuple[int, int]]]) -> None:
+        """The record's likeliest at each moment, when he is also the nearest."""
         for t in sorted(self.puck):
             chances: Counter[int] = Counter()
             for u in range(t - 3, t + 4):
@@ -103,52 +126,103 @@ class _Game:
             path, chance = chances.most_common(1)[0]
             x, y, _ = self.puck[t]
             near = {p: hypot(v[0] - x, v[1] - y) for p, v in self.pos.get(t, {}).items()}
-            if chance < _HAS or not self.side(path) or path not in near:
+            side = self.side(path)
+            if chance < _HAS or path not in near:
                 continue
-            if near[path] <= 6 and near[path] <= min(near.values()):
-                out[t] = (path, round(chance))
-        return out
+            if near[path] > 6 or near[path] > min(near.values()):
+                continue
+            self.has[t] = path, round(chance)
+            others = (d for p, d in near.items() if p != path and self.side(p) != side)
+            if side and chance >= _CLEAR and min(others, default=_NEAR) >= _NEAR:
+                self.clear[t] = path
 
-    def holder(self, t: int, back: int, ahead: int = 0) -> tuple[str | None, int | None]:
-        """Who had the puck last, or had it next: the side and the path."""
-        for u in [*range(t, t - back - 1, -1), *range(t + 1, t + ahead + 1)]:
-            if u in self.has:
-                path = self.has[u][0]
-                return self.side(path), path
-        return None, None
+    def carries(self, side: str, t: int) -> tuple[int, int] | None:
+        """The last moment to t and the first after it at which the side clearly has the
+        puck, with nobody of the other side at it in between."""
+        first = next((u for u in range(t, t - _WAIT - 1, -1) if u in self.clear), None)
+        last = next((u for u in range(t + 1, t + _WAIT + 1) if u in self.clear), None)
+        if first is None or last is None or self.touched(side, first, last):
+            return None
+        return first, last
+
+    def touched(self, side: str, first: int, last: int) -> bool:
+        """Did anybody but a skater of this side have the puck, or perhaps have it?"""
+        return any(
+            u in self.has and self.side(self.has[u][0]) != side for u in range(first, last + 1)
+        )
+
+    def over(self, t: int, up: int, line: float) -> int:
+        """How sure the puck goes over a line at t: from well before it to well past it, and
+        not back in between. 0: it does not, or it only shakes there."""
+        least = 100
+        for inside, feet, moments in (
+            (True, _IN, range(t, t + _WAIT + 1)),
+            (False, _LINE, range(t - 1, t - _WAIT - 2, -1)),
+        ):
+            for u in moments:
+                if u not in self.left or self.sure(u) < SURE:
+                    return 0
+                d = up * (self.puck[u][0] - line)
+                if (d >= 0) != inside:
+                    return 0
+                least = min(least, self.puck[u][2])
+                if abs(d) >= feet:
+                    break
+            else:
+                return 0
+        return least
+
+
+class _Shifts:
+    """Whose shift each stretch of a path is."""
+
+    def __init__(self, shifts: Iterable[Shift]) -> None:
+        self.of: dict[int, list[tuple[int, int, Shift]]] = defaultdict(list)
+        for shift in shifts:
+            for path, first, last in shift["parts"]:
+                self.of[path].append((first, last, shift))
+
+    def at(self, path: int, t: int) -> int | None:
+        return next((s["id"] for first, last, s in self.of[path] if first <= t <= last), None)
+
+    def on(self, path: int, first: int, last: int) -> bool:
+        """On the ice all the while, seen as one, not just on it and not about to go off."""
+        return any(
+            a <= first and last <= b and s["on"] <= first - _FRESH and s["off"] >= last + _FRESH
+            for a, b, s in self.of[path]
+        )
 
 
 # A moment, path, answer, how sure and its facts.
 _Found = tuple[int, int, int | None, int, dict[str, int]]
 
 
-def _entries(game: _Game) -> Iterator[_Found]:
-    """On time: behind the blue line as the puck crosses it into the attacked end."""
+def _entries(game: _Game, shifts: _Shifts) -> Iterator[_Found]:
+    """On time: behind the blue line as the puck crosses it into the attacked end.
+
+    Early is only who is still inside when his side has the puck there: whoever goes back
+    out before that was let off, and a puck the other side gets was no entry."""
     for t in sorted(game.puck):
-        around = (t - 4, t - 2, t - 1, t, t + 2, t + 4)
-        if t not in game.left or any(u not in game.puck for u in around):
-            continue
-        sure = game.sure(t - 2, t - 1, t, t + 2)
-        if sure < SURE:
+        if t not in game.left:
             continue
         for side in "ab":
             up, line = game.up(side, t), game.line(side, t)
-            d = [up * (game.puck[u][0] - line) for u in around]
-            if not (d[2] < 0 <= d[3] and max(d[:3]) < 0 and min(d[3:]) >= 0):
+            sure = game.over(t, up, line)
+            had = game.carries(side, t) if sure else None
+            if had is None:
                 continue
-            of, lead = game.holder(t, 20)
-            if of is None:
-                of, lead = game.holder(t, 0, 20)
-            if of != side:
-                continue
-            for path in game.ice(t, side):
+            for path, now in game.ice(t, side).items():
                 moments = [game.pos.get(u, {}).get(path) for u in (t - 5, t - 2, t, t + 2)]
-                if path == lead or None in moments:
+                if path == game.clear[had[0]] or None in moments:
                     continue
                 over = [up * (v[0] - line) for v in moments if v]
-                now = game.pos[t][path]
-                clear = now[2] and now[3] <= _OFF
-                if clear and min(over) >= _LINE:
+                clear = now[2] and all(v[3] <= _OFF for v in moments if v)
+                clear = clear and shifts.on(path, t - 5, max(t + 2, had[1]))
+                still = game.pos[had[1]].get(path)
+                early = still and still[3] <= _OFF and up * (still[0] - line) >= _LINE
+                # The man with the puck may skate backwards over the line ahead of it.
+                early = early and _far(now, game.puck[t]) >= 8
+                if clear and early and min(over) >= _LINE:
                     yield t, path, 0, sure, {"feet": round(min(over))}
                 elif clear and -_FAR <= max(over) <= -_LINE:
                     yield t, path, 1, sure, {"feet": round(-max(over))}
@@ -156,34 +230,32 @@ def _entries(game: _Game) -> Iterator[_Found]:
                     yield t, path, None, 0, {"feet": round(abs(over[2]))}
 
 
-def _recoveries(game: _Game) -> Iterator[_Found]:
-    """Skating back: did he get between the late attacker and the net?"""
+def _recoveries(game: _Game, shifts: _Shifts) -> Iterator[_Found]:
+    """Skating back: did he get between the late attacker and the net?
+
+    Told by the third second after the puck went by, all of it: inside for a moment and
+    then beaten is no, and neither is told of one who turns it around soon after."""
     seen: set[tuple[int, int]] = set()
     for t in sorted(game.puck):
-        if t not in game.left or t - 6 not in game.puck or t + 6 not in game.puck:
-            continue
-        sure = game.sure(t - 6, t, t + 6)
-        if sure < SURE:
+        if t not in game.left:
             continue
         for att, own in (("a", "b"), ("b", "a")):
             up = game.up(att, t)
-            crossed = any(
-                up * (game.puck[t - 6][0] - at) < 0 <= up * (game.puck[t + 6][0] - at)
-                for at in (game.length / 2, game.line(att, t))
-            )
-            if not crossed or game.holder(t, 15, 15)[0] == own:
+            sure = max(game.over(t, up, at) for at in (game.length / 2, game.line(att, t)))
+            if not sure or game.carries(att, t) is None or game.touched(att, t, t + 30):
                 continue
-            net = game.net(own, t)
-            for path in game.ice(t, own):
-                now, later = game.pos[t], game.pos.get(t + 20, {})
+            if any(u not in game.left for u in range(t, t + 31)):
+                continue
+            for path, me in game.ice(t, own).items():
                 before = game.pos.get(t - 5, {}).get(path)
+                after = game.pos.get(t + 10, {}).get(path)
                 if (path, t // 40) in seen or (path, t // 40 - 1) in seen:
                     continue
-                if path not in later or before is None:
+                if before is None or after is None:
                     continue
-                speed = up * (game.pos.get(t + 10, {}).get(path, later[path])[0] - before[0]) / 1.5
-                if speed < 8 or up * (now[path][0] - game.puck[t][0]) > 8:
+                if up * (after[0] - before[0]) / 1.5 < 8 or up * (me[0] - game.puck[t][0]) > 8:
                     continue
+                later = game.pos.get(t + 20, {})
                 late = [
                     o
                     for o, v in game.ice(t, att).items()
@@ -193,32 +265,61 @@ def _recoveries(game: _Game) -> Iterator[_Found]:
                 ]
                 if not late:
                     continue
-                o = min(
-                    late,
-                    key=lambda o: hypot(later[o][0] - later[path][0], later[o][1] - later[path][1]),
-                )
-                after = []  # How much nearer the net, how far off the way, and the moment.
-                for u in range(t + 5, t + 31):
-                    me, him = game.pos.get(u, {}).get(path), game.pos.get(u, {}).get(o)
-                    if me and him:
-                        nearer = _far(him, net) - _far(me, net)
-                        after.append((nearer, _off_way(him, net, me), u))
-                if len(after) < 15:
-                    continue
                 seen.add((path, t // 40))
-                between = [(n, u) for n, off, u in after if n >= 4 and off <= 6]
-                beaten = sum(n <= -4 or off >= 14 for n, off, _ in after)
-                if len(between) >= 5:
-                    n, u = between[0]
-                    yield u, path, 1, sure, {"feet": round(n), "took": u - t}
-                elif beaten >= len(after) - 3:
-                    n, _, u = after[len(after) // 2]
-                    yield u, path, 0, sure, {"feet": round(-n), "took": u - t}
-                else:
-                    yield after[len(after) // 2][2], path, None, 0, {}
+                yield _back(game, shifts, t, path, late, sure)
 
 
-def _far(a: tuple[float, ...], b: list[float]) -> float:
+def _back(
+    game: _Game, shifts: _Shifts, t: int, path: int, late: list[int], sure: int
+) -> tuple[int, int, int | None, int, dict[str, int]]:
+    side = game.side(path)
+    assert side
+    net = game.net(side, t)
+
+    def ways(o: int, first: int, last: int) -> dict[int, tuple[float, float]]:
+        """By moment: how much nearer the net he is than o, how far off o's way to it."""
+        out = {}
+        for u in range(t + first, t + last + 1):
+            me, him = game.pos.get(u, {}).get(path), game.pos.get(u, {}).get(o)
+            if not me or not him or max(me[3], him[3]) > _OFF:
+                continue
+            # Behind the goal line there is no way to the net to be on.
+            if game.goals[0][0] < min(me[0], him[0]) and max(me[0], him[0]) < game.goals[1][0]:
+                out[u] = _far(him, net) - _far(me, net), _off_way(him, net, me)
+        return out
+
+    def inside(way: tuple[float, float]) -> bool:
+        return way[0] >= 4 and way[1] <= 6
+
+    middle = t + 25
+    nobody = middle, path, None, 0, {}
+    if not all(shifts.on(p, t - 5, t + 30) for p in (path, *late)):
+        return nobody
+    end = {o: ways(o, 21, 30) for o in late}
+    if any(len(way) < 8 for way in end.values()):
+        return nobody
+    soon = {o: ways(o, 31, 50).values() for o in late}
+    for o in late:
+        if all(map(inside, end[o].values())) and all(n > -4 for n, _ in soon[o]):
+            whole = ways(o, 5, 30)
+            out = max((u for u, way in whole.items() if not inside(way)), default=t)
+            u = min(u for u in whole if u > out)
+            return u, path, 1, sure, {"feet": round(whole[u][0]), "took": u - t}
+    if any(n > -4 for way in end.values() for n, _ in way.values()):
+        return nobody
+    if any(inside(way) for ways_ in soon.values() for way in ways_):
+        return nobody
+    # Whoever is at the puck by then has the man with it.
+    if any(
+        u in game.puck and path in game.pos[u] and _far(game.pos[u][path], game.puck[u]) < 10
+        for u in range(t + 21, t + 31)
+    ):
+        return nobody
+    least = min(-n for way in end.values() for n, _ in way.values())
+    return middle, path, 0, sure, {"feet": round(least), "took": middle - t}
+
+
+def _far(a: tuple[float, ...], b: list[float] | tuple[float, ...]) -> float:
     return hypot(a[0] - b[0], a[1] - b[1])
 
 
@@ -229,49 +330,72 @@ def _off_way(a: tuple[float, ...], b: list[float], q: tuple[float, ...]) -> floa
     return hypot(a[0] + k * dx - q[0], a[1] + k * dy - q[1])
 
 
-def _changes(game: _Game, shifts: Iterable[Shift]) -> Iterator[_Found]:
-    """A change at the boards: were enough of the side between the puck and its net?"""
+def _changes(game: _Game, shifts: Iterable[Shift], whose: _Shifts) -> Iterator[_Found]:
+    """A change at the boards: was it covered, from the one off or on to two seconds after
+    the new one is on?
 
-    def door(shift: Shift, path: int, t: int) -> bool:
+    Yes: the puck well inside the other end, or two back between it and the net and not
+    fewer than come at them. No: the other side has it, all five are seen and nobody is
+    back. With the puck in the own end, or not seen, it is not told."""
+
+    def door(path: int, t: int) -> bool:
         v = game.pos.get(t, {}).get(path)
         return v is not None and (v[1] <= 7 or v[1] >= game.width - 7)
 
     long = [s for s in shifts if s["kind"] != "official" and s["off"] - s["on"] >= 100]
-    went = [s for s in long if door(s, s["parts"][-1][0], s["parts"][-1][2])]
+    went = [s for s in long if door(s["parts"][-1][0], s["parts"][-1][2])]
     for s in long:
         t, side, path = s["on"], s["side"], s["parts"][0][0]
-        if not side or t not in game.left or not door(s, path, s["parts"][0][1]):
+        if not side or t not in game.left or not door(path, s["parts"][0][1]):
             continue
         gone = [o for o in went if o["side"] == side and abs(o["off"] - t) <= 60]
         if not gone or game.side(path) != side:
             continue
-        took = {"took": t - min(gone, key=lambda o: abs(o["off"] - t))["off"]}
-        # Where the play was: the puck, when it is seen. Otherwise the skater of the other side
-        # who is nearest this side's net.
-        u = seen_at(game, t)
-        seen, u = u is not None, t if u is None else u
-        up = game.up(side, u)
-        theirs = [v[0] for v in game.ice(u, "b" if side == "a" else "a").values()]
-        if not seen and not theirs:
+        off = min(gone, key=lambda o: abs(o["off"] - t))["off"]
+        took = {"took": t - off}
+        all_ = range(min(t, off), t + 20)
+        moments = [u for u in all_ if game.sure(u) >= SURE]
+        seen = sum(u >= t for u in moments) >= 10 and 2 * len(moments) >= len(all_)
+        if not seen or any(u not in game.left for u in all_):
             yield t, path, None, 0, took
             continue
-        x = game.puck[u][0] if seen else min(theirs, key=lambda x: up * x)
-        back = sum(p != path and up * (v[0] - x) <= -3 for p, v in game.ice(u, side).items())
-        deep = up * (x - game.length / 2) > 0
-        says = 1 if back >= 2 or deep else 0 if back == 0 else None
-        sure = 0 if says is None else game.sure(u) if seen else SURE
-        yield t, path, says, sure, took | {"back": back}
-
-
-def seen_at(game: _Game, t: int) -> int | None:
-    """When the puck of a change at t was seen: the first sure moment of play after it."""
-    return next((u for u in range(t, t + 15) if u in game.left and game.sure(u) >= SURE), None)
+        other = "b" if side == "a" else "a"
+        up, net = game.up(side, t), game.net(side, t)
+        far, near = game.line(side, t), game.line(other, t)
+        backs, covered, bare = [], True, True
+        for u in moments:
+            x = game.puck[u][0]
+            mates = {
+                p: v for p, v in game.ice(u, side).items() if p != path and _far(v, net) > _CREASE
+            }
+            loose = {p: v for p, v in game.anybody(u).items() if _far(v, net) > _CREASE}
+            # Whoever changes too is not yet back, or not any more.
+            there = [v for p, v in mates.items() if whose.on(p, u, u) and v[3] <= _OFF]
+            back = sum(up * (v[0] - x) <= -5 for v in there)
+            coming = [*game.ice(u, other).values(), *loose.values()]
+            rush = sum(up * (v[0] - x) <= 10 for v in coming)
+            level = [
+                p
+                for p, v in (mates | loose).items()
+                if up * (v[0] - x) < 5 and (whose.on(p, u, u) or not door(p, u))
+            ]
+            home = up * (x - near) < _LINE
+            deep = up * (x - far) >= _LINE
+            backs.append(back)
+            enough = back >= max(2, rush) and len(coming) >= 4
+            covered = covered and not home and (deep or enough)
+            bare = bare and not home and not deep and not level and len(there) >= 4
+        bare = bare and any(u in game.clear for u in all_)
+        bare = bare and not game.touched(other, all_[0], all_[-1])
+        says = 1 if covered else 0 if bare else None
+        sure = 0 if says is None else game.sure(*moments)
+        yield t, path, says, sure, took | {"back": min(backs)}
 
 
 def spells_of(game: _Game) -> list[list[int]]:
-    """Who had the puck, one after the other: path, first and last moment, moments."""
-    spells: list[list[int]] = []  # Path, first, last, moments.
-    for t, (path, _) in game.has.items():
+    """Who clearly had the puck, one after the other: path, first, last, moments."""
+    spells: list[list[int]] = []
+    for t, path in game.clear.items():
         if spells and spells[-1][0] == path and t - spells[-1][2] <= 8:
             spells[-1][2:] = t, spells[-1][3] + 1
         else:
@@ -285,33 +409,42 @@ def _passes(game: _Game) -> Iterator[_Found]:
     for i, (path, first, last, _) in enumerate(spells):
         side = game.side(path)
         assert side  # Nobody without one has the puck.
-        up = game.up(side, first)
-        if up * (game.puck[first][0] - game.line("b" if side == "a" else "a", first)) > 0:
+        other = "b" if side == "a" else "a"
+        up, line = game.up(side, first), game.line(other, first)
+        if up * (game.puck[first][0] - line) > 0:
             continue
         before = spells[i - 1] if i else None
         if before and game.side(before[0]) == side and first - before[2] < 40:
             continue
-        next_ = next((s for s in spells[i + 1 :] if s[0] != path and s[1] - last <= 40), None)
-        gap = range(last, last + 40)
-        if next_ is None or sum(t not in game.left or t not in game.puck for t in gap) >= 15:
-            yield last, path, None, 0, {"took": last - first}
-            continue
-        sure = min(game.has[last][1], game.has[next_[1]][1])
-        yield last, path, int(game.side(next_[0]) == side), sure, {"took": last - first}
+        says, sure = None, 0
+        # A puck he carries out, or that is taken off him where he stands, was not passed.
+        if i + 1 < len(spells) and up * (game.puck[last][0] - line) <= 0:
+            to, got, *_ = spells[i + 1]
+            gap = range(last, got + 1)
+            if (
+                to != path
+                and got - last <= 40
+                and sum(t not in game.puck for t in gap) < 15
+                and _far(game.puck[last], game.puck[got]) >= 10
+            ):
+                kept = game.side(to) == side
+                between = (game.has[t][0] for t in gap if t in game.has)
+                alone = all(p == path or game.side(p) == game.side(to) for p in between)
+                # A man short, away with it is what he is there for.
+                short = len(game.ice(last, side)) < len(game.ice(last, other))
+                if alone and (kept or not short):
+                    says, sure = int(kept), min(game.has[last][1], game.has[got][1])
+        yield last, path, says, sure, {"took": last - first}
 
 
 def answers(head: Head, parts: dict[str, Any], shifts: list[Shift]) -> list[Answer]:
     """parts are the record's places, paths, clock and puck, checked and unpacked."""
-    game = _Game(head, parts)
-    of: dict[int, list[tuple[int, int, int]]] = defaultdict(list)  # Path to first, last, shift.
-    for shift in shifts:
-        for path, first, last in shift["parts"]:
-            of[path].append((first, last, shift["id"]))
+    game, whose = _Game(head, parts), _Shifts(shifts)
     out: list[Answer] = []
     for kind, found in (
-        ("onTime", _entries(game)),
-        ("recovery", _recoveries(game)),
-        ("change", _changes(game, shifts)),
+        ("onTime", _entries(game, whose)),
+        ("recovery", _recoveries(game, whose)),
+        ("change", _changes(game, shifts, whose)),
         ("pass", _passes(game)),
     ):
         for t, path, says, sure, facts in found:
@@ -320,7 +453,7 @@ def answers(head: Head, parts: dict[str, Any], shifts: list[Shift]) -> list[Answ
                     "kind": kind,
                     "at": t,
                     "path": path,
-                    "shift": next((i for first, last, i in of[path] if first <= t <= last), None),
+                    "shift": whose.at(path, t),
                     "says": says,
                     "sure": sure,
                     "weak": kind == "pass",

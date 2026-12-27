@@ -178,7 +178,7 @@ def stand_in(places: dict, puck: dict, answers: list) -> Record:
     """A record with one skater of the side that defends the left end."""
     record = Record.__new__(Record)
     record.game = SimpleNamespace(
-        pos=places, puck=puck, left=dict.fromkeys(range(2000), "a"), end=2000, has={},
+        pos=places, puck=puck, left=dict.fromkeys(range(2000), "a"), end=2000, has={}, clear={},
         side=lambda _: "a",
     )  # fmt: skip
     record.answers, record.players = answers, {}
