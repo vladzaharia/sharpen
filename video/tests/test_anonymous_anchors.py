@@ -6,11 +6,11 @@ import unittest
 from dataclasses import replace
 from unittest.mock import patch
 
+from app import bodies
 from reviewer.contract import Record, ReviewError, Scope, topics
 from reviewer.evidence import batch_scope, consensus, paired, tracks
 from reviewer.frames import Frame
 from reviewer.packet import INPUT_LIMIT, Packet, packet
-from reviewer.providers import _requests
 from test_control import calls
 from test_reviewer import read, vote
 
@@ -59,7 +59,7 @@ class AnonymousAnchors(unittest.TestCase):
         q = self.question()
         sent = [f.at for f in q.frames]
         self.assertLessEqual({0, 2, 3, 4, 6, 7}, set(sent))
-        blind, second = _requests(q)
+        blind, second = bodies(q)
         first = blind["input"][0]["content"]
         other = second["input"][0]["content"]
         self.assertNotIn("#0", first[0]["text"])

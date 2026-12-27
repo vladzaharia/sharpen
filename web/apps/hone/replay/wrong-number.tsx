@@ -10,6 +10,7 @@ import {
   TextField,
   toast,
 } from "../../../../packages/ui/src";
+import { tryIn } from "../../../../src/core/game-clock";
 import {
   printColor,
   printNumber,
@@ -46,6 +47,7 @@ const said = "hone-number";
 export function refusal(error: unknown) {
   if (!(error instanceof ApiError) || error.status >= 500)
     return "No answer. Try again.";
+  if (error.status === 429) return tryIn(error.retryAfter);
   return error.status === 409 || error.message === "Film changed. Try again."
     ? "Film changed. Try again."
     : refused;

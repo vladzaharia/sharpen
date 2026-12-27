@@ -47,11 +47,13 @@ export const missing = () =>
   );
 
 /** No room to work figures out just now: the page then shows none. */
-const busy = () =>
+const busy = (status = 503, seconds = 10) =>
   Response.json(
     { error: "Replay unavailable." },
-    { status: 503, headers: { ...privateHeaders, "Retry-After": "10" } },
+    { status, headers: { ...privateHeaders, "Retry-After": `${seconds}` } },
   );
+/** No place to read a record just now: the page asks again. */
+export const crowded = () => busy(429, 2);
 
 /**
  * A film's counted numbers: with `number` and `color` that player's where the viewer may see them, else the team's.
@@ -78,7 +80,7 @@ export async function figuresResponse(
       ? undefined
       : { number: Number(number), color: Number(color) },
   );
-  if (answer === "busy") return busy();
+  if (answer === "busy") return crowded();
   return answer
     ? Response.json(answer, { headers: privateHeaders })
     : missing();

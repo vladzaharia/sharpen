@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import unittest
 
+from app import OPENAI
+from reviewer.contract import Record
 from test_control import calls, fixture
 from test_reviewer import read, vote
-
-from reviewer.contract import Record
-from reviewer.providers import OPENAI
 
 
 class OpportunityTests(unittest.TestCase):

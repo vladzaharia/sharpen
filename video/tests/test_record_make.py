@@ -305,6 +305,36 @@ class FormTests(unittest.TestCase):
         self.assertEqual(places([], _rink(), 61), [[], []])
         self.assertEqual(movement([(0.0, []), (0.2, None)], _rink(), 1), [[]])
 
+    def test_the_drawing_colors_change_nothing_else_of_a_record(self) -> None:
+        paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(12)}
+        looks = _draw(paths, _times(20))
+        for _, spots in looks:
+            for spot in spots or ():
+                spot[8] = 14 if spot[0] <= 6 else 11
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in looks]
+        index = {"version": 1, "seconds": 19.9, "parts": [{"start": 0, "seconds": 20}]}
+        trunk = {14: (0.2, 0.4, 0.6), 11: (0.1, 0.05, 0.2)}
+        worn = {i: [(14 if i <= 6 else 11, trunk[14 if i <= 6 else 11])] for i in paths}
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "0.json").write_text(json.dumps(ticks))
+
+            def made(**worn_by: Any) -> tuple[Any, ...]:
+                shutil.rmtree(folder / "record", ignore_errors=True)
+                of = {"map": "drawn.1", "rules": "1"}
+                head, numbers = build(index, folder, _rink(), of, {}, {}, **worn_by)
+                out = folder / "record"
+                files = {f.name: f.read_bytes() for f in out.rglob("*.gz")}
+                self.assertEqual(json.loads((out / "head.json").read_bytes()), head)
+                return head, numbers, files
+
+            head, numbers, files = made()
+            self.assertNotIn("kits", head)
+            self.assertEqual(set(head["sides"].values()), {11, 14})
+            colored, same_numbers, same_files = made(worn=worn)
+            self.assertEqual(set(colored.pop("kits")), {"a", "b"})
+            self.assertEqual((colored, same_numbers, same_files), (head, numbers, files))
+
     def test_build_writes_the_record_beside_the_maps(self) -> None:
         paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(12)}
         # One is out of sight for half a minute and comes back over a minute's end.

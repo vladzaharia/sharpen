@@ -11,6 +11,7 @@ from typing import Any
 from unittest.mock import DEFAULT, Mock, patch
 
 import vision
+from app import OPENAI, Transport, asking
 from livebarn import Quote, Recording
 from processor.contract import JobError
 from processor.director import Observation
@@ -20,7 +21,6 @@ from processor.replay_plan import Part
 from processor.report import publish
 from reviewer import review
 from reviewer.contract import Record, Scope
-from reviewer.providers import OPENAI, Transport
 from test_panorama import _movie
 from test_processor import (
     COUNT,
@@ -86,7 +86,7 @@ class ArchiveFirstTests(Offline):
 
     def use_transport(self, response: Transport = answer) -> Mock:
         transport = Mock(side_effect=response)
-        self.review.side_effect = partial(review, transport=transport)
+        self.review.side_effect = asking(review, transport)
         return transport
 
     def assert_movie(self, api: Local, seconds: int = 4) -> bytes:

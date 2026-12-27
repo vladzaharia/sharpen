@@ -6,7 +6,7 @@ import {
   MeshBasicMaterial,
   SRGBColorSpace,
 } from "three";
-import { cloth, inkOn } from "./seen";
+import { cloth, inkOn, inkOnKit } from "./seen";
 
 // The sweater itself: its cloth and what is printed on it. It is the redesign
 // drawing's: rounded shoulders, long bent sleeves, a neck and a hem, built of
@@ -195,6 +195,7 @@ export function body(shape: Shape): BufferGeometry {
 
 export type Print = {
   color: number;
+  kit?: string;
   number: number;
   faint: boolean;
 };
@@ -211,7 +212,7 @@ function art(p: Print): HTMLCanvasElement | null {
   if (!g) return null;
   // Always black or white in full. A number not read surely is told by the
   // broken line under it, never by a paler ink.
-  g.fillStyle = inkOn(cloth(p.color));
+  g.fillStyle = p.kit ? inkOnKit(p.kit) : inkOn(cloth(p.color));
   if (p.faint) for (const x of [40, 104, 168]) g.fillRect(x, 236, 48, 18);
   g.translate(128, p.faint ? 116 : 132);
   g.scale(0.74, 1);

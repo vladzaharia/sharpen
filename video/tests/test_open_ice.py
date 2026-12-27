@@ -7,16 +7,15 @@ import unittest
 from copy import deepcopy
 from unittest.mock import patch
 
-from test_control import calls, fixture
-from test_processor import FEED, START
-from test_processor_charges import recording
-from test_reviewer import PAIR_LIMIT, read, vote
-
+from app import SOL, TERRA, through
 from processor.contract import JobError, validate
 from processor.report import publish
 from reviewer import ReviewError, review
 from reviewer.contract import Record, settings
-from reviewer.providers import SOL, TERRA
+from test_control import calls, fixture
+from test_processor import FEED, START
+from test_processor_charges import recording
+from test_reviewer import PAIR_LIMIT, read, vote
 
 
 def order(kind: str = "practice") -> Record:
@@ -283,7 +282,7 @@ class PrintTests(unittest.TestCase):
         self.result()
         options = dict(v.options, maxClips=2, openaiMicros=PAIR_LIMIT * 2)
         for items in ([v.clip, other], [other, v.clip]):
-            result = review(items, v.root, options, transport=v.send)
+            result = review(items, v.root, options, ask=through(v.send))
             self.assertEqual(result["reviewed"], 2)
             for clip in result["clips"]:
                 self.assertNotIn("number", clip["reads"][0])
