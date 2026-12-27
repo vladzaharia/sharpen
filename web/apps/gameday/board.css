@@ -1,25 +1,8 @@
 /* The ice is the page: the line that is up stands on it, the others wait on their benches. */
 @layer held {
-  /* What was just said stands above the bar and its receipt, not on them. */
   @media (width < 48em) {
-    .toast-viewport:where(:root:has(.rally-board__bar) *) {
-      --app-nav-clearance: calc(
-        var(--nav, 0px) +
-        env(safe-area-inset-bottom) +
-        var(--thumb) +
-        2.25rem +
-        100vw *
-        var(--tan)
-      );
-    }
     .shell-shell__main:has(.rally-board__bar)::after {
       content: none;
-    }
-  }
-  @media (min-width: 37.5em) and (max-width: 47.99em) and (max-height: 30em) {
-    .toast-viewport:where(:root:has(.rally-board__bar) *) {
-      --app-nav-clearance: 0px;
-      margin-inline-end: 228px;
     }
   }
 }

@@ -25,6 +25,7 @@ type Receipt = {
   undo?: () => void;
   action?: Action;
   sign?: ReactElement;
+  heard?: boolean;
 };
 const toastManager = Toast.createToastManager<Receipt>();
 let receiptOrder = 0;
@@ -46,6 +47,10 @@ export type ToastOptions = {
   sign?: ReactElement;
   /** The way back to what the receipt is about. */
   action?: Action;
+  /** The page itself shows it: the words are only read out, and `undo` has its button
+   * on the page until `onClose`. */
+  heard?: boolean;
+  onClose?: () => void;
 };
 
 /** A receipt is a line, not a sentence: it ends without a period. */
@@ -62,6 +67,8 @@ export function toast(
     undo,
     sign,
     action,
+    heard,
+    onClose,
   } = typeof options === "string" ? { scope: options } : options;
   const title = line(words);
   const id = receiptId(scope);
@@ -71,7 +78,8 @@ export function toast(
       id,
       title,
       type: tone,
-      data: { order, undo, sign, action },
+      data: { order, undo, sign, action, heard },
+      onClose,
       timeout: tone === "error" ? 0 : undo ? STAYS.undo : STAYS.said,
     });
   };
@@ -94,39 +102,9 @@ export function toast(
   );
 }
 
-/* What a screen reader hears where the change itself is in view. */
-let heard = { words: "", order: 0 };
-const heardListeners = new Set<() => void>();
-
 /** Says it to a screen reader only: the pressed control shows it already. */
-export function hear(words: string, scope?: string) {
-  // An older refusal of the same thing is over.
-  if (scope !== undefined) clearToasts(scope);
-  heard = { words: line(words), order: heard.order + 1 };
-  for (const listener of heardListeners) listener();
-}
-
-function Heard() {
-  const { words, order } = useSyncExternalStore(
-    (listener) => {
-      heardListeners.add(listener);
-      return () => heardListeners.delete(listener);
-    },
-    () => heard,
-    () => heard,
-  );
-  const [over, setOver] = useState(0);
-  useEffect(() => {
-    if (!order) return;
-    const timer = setTimeout(() => setOver(order), STAYS.said);
-    return () => clearTimeout(timer);
-  }, [order]);
-  return over === order ? null : (
-    <span key={order} className="sr-only">
-      {words}
-    </span>
-  );
-}
+export const hear = (words: string, scope?: string) =>
+  toast(words, "success", { scope, heard: true });
 
 /** Clear one resolved operation, or every queued and visible receipt on exit. */
 export function clearToasts(scope?: string) {
@@ -202,6 +180,7 @@ const viewportOf = (node: Element) =>
 /** Where it comes from and goes to: along the slope on a phone. */
 function away(node: HTMLElement) {
   if (!phone()) return "-110% 0";
+  if (viewportOf(node)?.hasAttribute("data-head")) return "0 -104%";
   const rise = Number.parseFloat(
     getComputedStyle(node).getPropertyValue("--tan"),
   );
@@ -404,13 +383,39 @@ function inKeptStrip({ top, bottom, height }: DOMRect) {
   });
 }
 
-/** One place for every receipt. With a sheet or dialog in that place it stands
- * right on top of it, or above its buttons where there is no room. */
-function seat(viewport: HTMLElement) {
+/** A page with a dock at its foot: what a thumb needs next stands there, right above
+ * the bar of the app, and stays there. */
+const docked = () =>
+  [...document.querySelectorAll<HTMLElement>("main *")].some((node) => {
+    // The cheap question first: most of a page is not that wide at that height.
+    const box = node.getBoundingClientRect();
+    if (
+      !box.height ||
+      box.height > innerHeight * 0.4 ||
+      box.width < innerWidth * 0.5 ||
+      box.bottom < innerHeight * 0.7 ||
+      box.top > innerHeight
+    )
+      return false;
+    const { position, bottom } = getComputedStyle(node);
+    return position === "sticky" && bottom !== "auto";
+  });
+
+/** Whether the receipt that is up lies over the header, and since where on which page: a
+ * button that is scrolled under it does not send it from one end to the other. */
+let over:
+  | { order: number; page: string; from: number; head: boolean }
+  | undefined;
+
+/** One place for every receipt. On a phone it lies right above the bar of the app, and
+ * over the header where the page has its dock or its button there. With a sheet or dialog in that place
+ * it stands right on top of it, or above its buttons where there is no room. */
+function seat(viewport: HTMLElement, order = 0) {
   const receipt = viewport.querySelector<HTMLElement>(".toast");
   if (!receipt) return;
   viewport.style.removeProperty("inset-block-end");
   viewport.removeAttribute("data-above");
+  viewport.removeAttribute("data-head");
   let reserved = 0;
   // The viewport stands still while the receipt in it moves.
   const rest = viewport.getBoundingClientRect();
@@ -461,7 +466,23 @@ function seat(viewport: HTMLElement) {
     }
   }
   reserve(layer, reserved);
-  if (!layer && !inKeptStrip(rest)) {
+  const free = !layer && !inKeptStrip(rest);
+  if (free && phone()) {
+    const page = location.pathname + location.search;
+    if (over?.order !== order || over.page !== page)
+      over = { order, page, from: scrollY, head: false };
+    over.head ||=
+      docked() ||
+      (over.from === scrollY && clearOfFoot(viewport, rest, bottom) < bottom);
+    viewport.style.removeProperty("inset-block-end");
+  }
+  if (free && phone() && over?.head) {
+    give(document.documentElement, 0);
+    viewport.setAttribute("data-head", "");
+    const head = viewport.getBoundingClientRect();
+    ({ bottom } = head);
+    rest.height = head.height;
+  } else if (free) {
     bottom = clearOfFoot(viewport, rest, bottom);
     const top = bottom - rest.height;
     const { left, right } = rest;
@@ -501,9 +522,14 @@ function ToastRegion() {
   // Base UI updates an existing id in its old array slot, so the newest is
   // found by its number. Failures behind it wait until they are resolved or
   // dismissed. What was only said gives way to the next.
-  const current = toasts
+  const standing = toasts
     .filter((item) => item.transitionStatus !== "ending" && !repeated(item))
-    .sort((a, b) => (b.data?.order ?? 0) - (a.data?.order ?? 0))[0];
+    .sort((a, b) => (b.data?.order ?? 0) - (a.data?.order ?? 0));
+  // What is only read out takes the place of an older receipt, but not of a failure.
+  const heard = standing[0]?.data?.heard ? standing[0] : undefined;
+  const current = heard
+    ? standing.find(({ type, data }) => type === "error" && !data?.heard)
+    : standing[0];
   const showing = !!current;
   useEffect(() => {
     for (const item of toasts)
@@ -576,10 +602,14 @@ function ToastRegion() {
     return () => document.removeEventListener("click", onPress, true);
   }, [said]);
 
+  const order = current?.data?.order;
+  const newest = useRef(order);
+  newest.current = order;
   const [arrive] = useState(() => (node: HTMLDivElement | null) => {
     const viewport = node && viewportOf(node);
     if (!node || !viewport) return;
-    const place = () => seat(viewport);
+    const order = newest.current;
+    const place = () => seat(viewport, order);
     place();
     const out = away(node);
     move(
@@ -696,7 +726,11 @@ function ToastRegion() {
         )}
         <div role="status">
           {undone && <span className="sr-only">Undone</span>}
-          <Heard />
+          {heard && (
+            <span key={heard.data?.order} className="sr-only">
+              {heard.title}
+            </span>
+          )}
           {current?.type !== "error" && receipt}
         </div>
         {current?.type === "error" && receipt}

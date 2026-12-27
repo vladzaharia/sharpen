@@ -94,6 +94,8 @@ export function useMarking(props: ScreenProps, roll: Roll) {
   const [mode, setMode] = useState<Attendance>("here");
   const [begun, setBegun] = useState(false);
   const [late, setLate] = useState(false);
+  /** Takes back everybody marked at once, for as long as that is offered. */
+  const [together, setTogether] = useState<(() => void) | null>(null);
   const board = useRef<HTMLDivElement>(null);
   const rowOf = (id: string) => rows.find((row) => row.person.id === id);
   const seen = useRef<Changes | null>(null);
@@ -138,12 +140,14 @@ export function useMarking(props: ScreenProps, roll: Roll) {
       rows.map((row) => row.person.name),
     );
   // Every short message of the roll call has one place, and Undo takes back what it names.
-  const say = (one: Receipt) =>
+  const say = (one: Receipt) => {
+    setTogether(null);
     toast(
       `${called(one.id)} ${one.status ? markPhrase(one.status) : "cleared"}`,
       one.status === "here" ? "success" : "neutral",
       { scope: "roll", undo: () => latest.current(one) },
     );
+  };
   const tell = useRef(say);
   useLayoutEffect(() => {
     tell.current = say;
@@ -205,12 +209,18 @@ export function useMarking(props: ScreenProps, roll: Roll) {
         ? [{ id: row.person.id, deviceAt, status: "here", undo: null }]
         : [];
     });
+    const undo = () => {
+      setTogether(null);
+      for (const one of made) latest.current(one);
+    };
+    // The count and the board say it, so it is only read out.
     toast(`${made.length} marked here`, "success", {
       scope: "roll",
-      undo: () => {
-        for (const one of made) latest.current(one);
-      },
+      heard: true,
+      undo,
+      onClose: () => setTogether(null),
     });
+    setTogether(() => undo);
   };
   const stop = () => {
     setLate(true);
@@ -253,6 +263,7 @@ export function useMarking(props: ScreenProps, roll: Roll) {
     press,
     plain: plain.length,
     all,
+    together,
     stop,
     mode,
     setMode,
@@ -327,7 +338,7 @@ export function RollMarks({
         toast(ALERT_NOT_SAVED, "neutral", { scope: "roll" });
       else {
         feel("success");
-        toast(total, "success", { scope: "roll" });
+        toast(total, "success", { scope: "roll", heard: true });
       }
       onDone?.();
     } finally {
@@ -371,6 +382,15 @@ export function RollMarks({
           </button>
         ) : (
           <Climb as="p">Everyone is marked</Climb>
+        )}
+        {mark.together && !queue && (
+          <Button
+            variant="quiet"
+            className="rally-roll__undo"
+            onClick={mark.together}
+          >
+            Undo
+          </Button>
         )}
       </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears the focus of the sweaters inside. */}

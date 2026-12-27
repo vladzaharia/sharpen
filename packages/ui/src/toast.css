@@ -48,6 +48,34 @@
       0 100%
     );
   }
+  /* Over the header, in its height and level with it: the page keeps its dock, and what
+     stands under the header stays in sight. */
+  .toast-viewport[data-head] {
+    inset-block: 0 auto;
+    margin: 0;
+    animation: none;
+  }
+  [data-head] > * > .toast,
+  [data-head] > .toast {
+    overflow: clip;
+    padding-block: var(--safe-top, 0px) 0;
+    background: var(--block);
+    clip-path: none;
+  }
+  [data-head] .toast::before {
+    content: none;
+  }
+  [data-head] .toast-line {
+    min-block-size: var(--head-own, 52px);
+    transform: none;
+    font-size: min(var(--t-lead), 5vw);
+  }
+  [data-head] .toast-title {
+    max-block-size: calc(2lh + 4px);
+    padding-block: 2px;
+    font-size: min(var(--t-lead), 4.6vw);
+    line-height: 1.05;
+  }
   .toast[data-dark] {
     --block: var(--waiting);
     --ink: var(--snow);
