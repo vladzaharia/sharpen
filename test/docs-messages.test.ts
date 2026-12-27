@@ -10,7 +10,7 @@ import type { Message } from "../src/protocol";
 import { ICE_OWLS, player } from "../src/review/cast";
 import { renderSession } from "../src/sharpening/discord-session";
 import { renderPanel } from "../src/sharpening/discord-slot";
-import { arenaMessage } from "../src/stick-puck/render";
+import { iceMessage } from "../src/stick-puck/render";
 import { ALERT_POSTS, type AlertKind, alertMessage } from "../src/team/alerts";
 import { changeAnnouncement } from "../src/team/announcements";
 import { calledOffStatus, versus } from "../src/team/card";
@@ -687,7 +687,7 @@ function iceTimes() {
         { name: index ? "Germaine" : "Hollander", number: "" },
       ]),
     );
-    return guideMessage(arenaMessage(week, { people }), week.now / 1000);
+    return guideMessage(iceMessage([week], { people }), week.now / 1000);
   };
   return {
     stick: example(arenaWeek("snoking-kirkland", 2)),

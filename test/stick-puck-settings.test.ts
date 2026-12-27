@@ -33,6 +33,7 @@ import {
   channelId,
   guildId,
   nextId,
+  sentJson,
   verifyStored,
   workshop,
 } from "./helpers";
@@ -105,13 +106,17 @@ const stored = () =>
 const sql = <T>(run: (sql: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_instance, state) => run(state.storage.sql));
 
-type Call = { method: string; url: string };
+type Call = { method: string; url: string; body: string };
 const calls: Call[] = [];
 /** Discord, faked: posts and edits answer `status`, everything else succeeds. */
 function discord(status = 200) {
   calls.length = 0;
   outbound.mockImplementation(async (url, init) => {
-    const call = { method: String(init?.method), url: String(url) };
+    const call = {
+      method: String(init?.method),
+      url: String(url),
+      body: init?.body ? JSON.stringify(sentJson(init.body)) : "",
+    };
     calls.push(call);
     if (
       call.method === "POST" &&
@@ -391,7 +396,7 @@ describe("what a save starts", () => {
     discord();
     expect((await save(FULL)).error).toBe("");
     await pass();
-    expect(posts()).toHaveLength(RINKS.length);
+    expect(posts()).toHaveLength(1);
   });
 
   it("arms the alarm for the posts it creates", async () => {
@@ -540,9 +545,9 @@ describe("what a save starts", () => {
     discord(403);
     await save(FULL);
     await pass();
-    expect(posts()).toHaveLength(RINKS.length);
+    expect(posts()).toHaveLength(1);
     await pass(3);
-    expect(posts()).toHaveLength(RINKS.length);
+    expect(posts()).toHaveLength(1);
     expect(
       await sql((db) =>
         db
@@ -551,7 +556,7 @@ describe("what a save starts", () => {
           )
           .one(),
       ),
-    ).toEqual({ n: RINKS.length });
+    ).toEqual({ n: 1 });
     discord();
     await save({ postHour: 19 });
     await pass();
@@ -562,7 +567,7 @@ describe("what a save starts", () => {
         )
         .toArray(),
     );
-    expect(rows).toHaveLength(RINKS.length);
+    expect(rows).toHaveLength(1);
     expect(rows.every((r) => r.active === 1 && r.message_id)).toBe(true);
   });
 
@@ -578,15 +583,15 @@ describe("what a save starts", () => {
     // Sunday 6 PM in New York is 23:00 UTC.
     vi.setSystemTime(new Date("2026-12-13T22:59:00Z"));
     await pass(2);
-    expect(posts()).toHaveLength(RINKS.length);
+    expect(posts()).toHaveLength(1);
     calls.length = 0;
     vi.setSystemTime(new Date("2026-12-13T23:00:00Z"));
     await pass(2);
-    expect(posts()).toHaveLength(RINKS.length);
+    expect(posts()).toHaveLength(1);
   });
 
   it("saves when one arena's week cannot be laid out, and posts the others", async () => {
-    expectLogs("post_render_failed");
+    expectLogs("sp_arena_sync_failed");
     discord();
     const sessions = RINKS.flatMap((id) => arenaWeek(id, 0).sessions);
     const base = sessions.find((x) => x.rinkId === "snoking-renton") as Session;
@@ -597,15 +602,10 @@ describe("what a save starts", () => {
     ];
     expect((await save(FULL)).error).toBe("");
     await pass();
-    const rows = await sql((db) =>
-      db
-        .exec<{ id: string }>(
-          "SELECT id FROM posts WHERE module = 'stick-puck' AND message_id IS NULL",
-        )
-        .toArray(),
-    );
-    expect(rows).toEqual([{ id: "sp:2026-12-07:snoking-renton" }]);
-    expect(posts()).toHaveLength(RINKS.length - 1);
+    expect(posts()).toHaveLength(1);
+    const post = posts()[0]?.body ?? "";
+    for (const { id, name } of SEATTLE.rinks)
+      expect(post.includes(name)).toBe(id !== "snoking-renton");
   });
 
   it("keeps what the domain saver stores when called directly", async () => {

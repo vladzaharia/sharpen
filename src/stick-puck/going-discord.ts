@@ -48,14 +48,17 @@ import {
 } from "./going";
 import { postedGear } from "./labels";
 import { PACKS } from "./packs/index";
-import { arenaPostId, arenaWeekOf } from "./posts";
+import { arenaWeekOf, rinksOf, weekPostId } from "./posts";
 import {
   arenaVenues,
   dayLabel,
   goingButtonId,
+  goingWeekId,
   namesSheet,
+  pastButtonId,
   siteOf,
   timeId,
+  wentWeekId,
 } from "./render";
 import { kindChannel, spSettings } from "./settings";
 import { addDays, localDate, mondayOf } from "./time";
@@ -85,13 +88,17 @@ import type { SessionKind } from "./types";
 /** Discord's most options in one select. */
 const MOST = 25;
 const PICKER =
-  /^sp:(going|going-day|going-pick|dropin|dropin-day|dropin-pick|dropin-goalie|dropin-past|going-went|dropin-went|dropin-wentgoal):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d{4}-\d{2}-\d{2}))?(?::t([0-9a-z]{1,12}))?$/;
+  /^sp:(going|going-day|going-pick|dropin|dropin-day|dropin-pick|dropin-goalie|dropin-past|going-past|going-went|dropin-went|dropin-wentgoal):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d{4}-\d{2}-\d{2}))?(?::t([0-9a-z]{1,12}))?$/;
 const ONE =
   /^sp:(go|goal|off|went|wasgoal):(sp|di):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+):([0-9a-f]+)$/;
+/** The two buttons of a week's post and the "Which rink?" each may open. */
+const WEEK = /^sp:ice-(going|went)(-rink2?)?:(sp|di):(\d{4}-\d{2}-\d{2})$/;
 
 /** Every going control of either kind: the post's buttons, the day select and the time selects. */
 export const isGoingId = (customId: string) =>
-  /^sp:(?:(?:going|dropin)[-:]|(?:go|goal|off|went|wasgoal):)/.test(customId);
+  /^sp:(?:(?:going|dropin)[-:]|ice-(?:going|went)[-:]|(?:go|goal|off|went|wasgoal):)/.test(
+    customId,
+  );
 
 /** The id prefix of a kind's pickers. */
 const PREFIX: Record<SessionKind, string> = {
@@ -108,16 +115,9 @@ const another = (week: ArenaWeek, label?: string) =>
   press("another", goingButtonId(week.monday, week.rink.id, week.kind), {
     label,
   });
-/** The times that were. A drop-in keeps them in a list of their own: four at once are too many. */
-const pastId = ({ monday, rink, kind }: ArenaWeek) =>
-  kind === "drop-in"
-    ? `sp:${PREFIX[kind]}-past:${monday}:${rink.id}`
-    : goingButtonId(monday, rink.id, kind);
 /** After "I went" the way on leads to the other times that were. */
 const anotherPast = (week: ArenaWeek) =>
-  week.kind === "drop-in" || !timesOf(week).some(({ started }) => !started)
-    ? press("another", pastId(week), { label: TIMES_I_WENT_TO })
-    : another(week);
+  press("another", pastButtonId(week), { label: TIMES_I_WENT_TO });
 const site = (week: ArenaWeek) => press("site", siteOf(week));
 /** The rink's guide, where there is one. */
 function guide(week: ArenaWeek, times: IceTime[]): Button[] {
@@ -389,7 +389,7 @@ function closed(
     const post = core.storage.sql
       .exec<{ channel_id: string; message_id: string }>(
         "SELECT channel_id, message_id FROM posts WHERE id = ? AND active = 1 AND message_id IS NOT NULL",
-        arenaPostId(kind, monday, rink.id),
+        weekPostId(kind, monday),
       )
       .toArray()[0];
     return refusal({
@@ -419,7 +419,7 @@ const gearOf = (times: IceTime[]) => {
   return asked.size === 1 && gear ? gear.replaceAll(" · ", ". ") : undefined;
 };
 
-/** The private list of times: the day first when there are more than one select holds. A drop-in's times that were are a view of their own. */
+/** The private list of times: the day first when there are more than one select holds. The times that were are a view of their own. */
 function picker(
   side: Side,
   week: ArenaWeek,
@@ -500,17 +500,16 @@ function picker(
     "past" in last && last.past.length
       ? [press("lastweek", goingButtonId(before, rink.id, kind))]
       : [];
-  // Times that were stand under those ahead, or for a drop-in behind a button.
-  const split = kind === "drop-in" && begun.length > 0;
-  const below = split ? [] : went;
+  // The times that were are a list of their own, behind a button.
+  const split = begun.length > 0;
   const more = split
-    ? [press("another", pastId(week), { label: TIMES_I_WENT_TO })]
+    ? [press("another", pastButtonId(week), { label: TIMES_I_WENT_TO })]
     : earlier;
   if (back && split && times.length)
     return own(
       side,
       ticket({
-        say: "Which Drop-in did you go to?",
+        say: `Which ${kindName(kind)} did you go to?`,
         note: seen(side, week),
         above: [
           ...went,
@@ -561,7 +560,6 @@ function picker(
               };
             }),
           ),
-          ...below,
           {
             type: 1,
             components: [...more, site(week), ...guide(week, times)],
@@ -660,7 +658,6 @@ function picker(
           : []),
         ...skate,
         ...(goal.length ? [text(`**${GOING} in goal**`), ...goal] : []),
-        ...(chosen ? [] : below),
         {
           type: 1,
           components: [
@@ -880,14 +877,150 @@ function pressList(
       );
 }
 
+/** "3 times, next today 6:00 AM" of a rink: its times ahead that the member can take or has. */
+function ahead(side: Side, week: ArenaWeek, options: SessionOption[]) {
+  const offers = new Map(options.map((option) => [option.key, option]));
+  const times = timesOf(week).filter(
+    (time) => offers.get(time.key)?.roles.length || goes(time, side.user),
+  );
+  const open = times.filter(({ started }) => !started);
+  const [next] = open;
+  return (
+    next && {
+      week,
+      at: next.session.startsAt,
+      note: `${plural(open.length, "time")}, next ${brief(whenAt(next, week.today))}`,
+    }
+  );
+}
+/** "2 past times, last Wed 10:15 AM" of a rink: its times that can be marked. */
+function behind(side: Side, week: ArenaWeek) {
+  const times = pastShown(week, side.now);
+  const last = times.at(-1);
+  return (
+    last && {
+      week,
+      at: -last.session.startsAt,
+      note: `${plural(times.length, "past time")}, last ${brief(wentAt(last, week.today))}`,
+    }
+  );
+}
+const brief = (when: string) => when.replace(/\sat\s/, " ");
+
+/** The week's own buttons: which rink, or the one rink's list at once. */
+function pressWeek(
+  side: Side,
+  kind: SessionKind,
+  monday: string,
+  went: boolean,
+): Message {
+  const { core, now } = side;
+  const { area } = spSettings(core.storage.sql);
+  const rinks = area ? rinksOf(core, PACKS[area], kind) : [];
+  const gates = (week: string) =>
+    rinks.map(({ id }) => ({ id, gate: goingGate(core, week, id, kind, now) }));
+  const all = gates(monday);
+  const open = all.flatMap(({ gate }) => ("week" in gate ? [gate] : []));
+  const found = {
+    going: open.flatMap(
+      ({ week, options }) => ahead(side, week, options) ?? [],
+    ),
+    went: open.flatMap(({ week }) => behind(side, week) ?? []),
+  };
+  // A week with nothing ahead is asked what was, and the other way round; one that is only full says so.
+  const full =
+    !went &&
+    !found.going.length &&
+    open.find(({ week }) => timesOf(week).some(({ started }) => !started));
+  if (full) return picker(side, full.week, full.options);
+  const past = went ? found.went.length > 0 : !found.going.length;
+  const fits = (past ? found.went : found.going).sort((a, b) => a.at - b.at);
+  const [only] = fits;
+  if (!only) {
+    const why = [
+      GOING_NO_SESSIONS,
+      SCHEDULE_NOT_AVAILABLE,
+      GOING_WEEK_ENDED,
+    ].flatMap(
+      (refusal) =>
+        all.find(({ gate }) => "refusal" in gate && gate.refusal === refusal) ??
+        [],
+    )[0];
+    return closed(
+      side,
+      why && "refusal" in why.gate ? why.gate.refusal : GOING_EXPIRED,
+      why?.id,
+      kind,
+      (went ? wentWeekId : goingWeekId)(kind, monday),
+    );
+  }
+  if (fits.length === 1) {
+    const gate = open.find(({ week }) => week === only.week);
+    return picker(side, only.week, gate?.options ?? [], undefined, past);
+  }
+  const before = addDays(monday, -7);
+  const other = past ? found.going.length : found.went.length;
+  const buttons = [
+    ...(other
+      ? [
+          press("another", (past ? goingWeekId : wentWeekId)(kind, monday), {
+            label: past ? TIMES_AHEAD : TIMES_I_WENT_TO,
+          }),
+        ]
+      : []),
+    // As in one rink's list: last week is a step behind the times that were.
+    ...((past || !other) &&
+    gates(before).some(({ gate }) => "past" in gate && gate.past.length)
+      ? [press("lastweek", wentWeekId(kind, before))]
+      : []),
+  ];
+  return own(
+    side,
+    ticket({
+      say: "Which rink?",
+      above: [
+        // Vancouver has more rinks than one select holds.
+        ...["", "2"].flatMap((more, at) => {
+          const some = fits.slice(at * MOST, (at + 1) * MOST);
+          return some.length
+            ? [
+                pick(
+                  `sp:ice-${past ? "went" : "going"}-rink${more}:${kind === "drop-in" ? "di" : "sp"}:${monday}`,
+                  more ? "More rinks" : "Pick a rink",
+                  some.map(({ week: { rink }, note }) => ({
+                    label: rink.name,
+                    value: rink.id,
+                    note,
+                  })),
+                ),
+              ]
+            : [];
+        }),
+        ...(buttons.length ? [{ type: 1 as const, components: buttons }] : []),
+      ],
+    }),
+  );
+}
+
 /** Answers a going control: one press saves one time, the lists save theirs, and the rest only show. */
 export function routeGoing(core: Core, i: Interaction, user: string): object {
-  const custom = i.data?.custom_id ?? "";
+  const pressed = i.data?.custom_id ?? "";
   const side: Side = { core, i, user, now: Date.now() };
   const answer = (message: Message) =>
     message.pictures && core.respond
       ? core.respond(message)
       : privateMessage(message, i);
+  const [, view, rink, short, week = ""] = WEEK.exec(pressed) ?? [];
+  const weekKind: SessionKind = short === "di" ? "drop-in" : "stick-puck";
+  if (view && !rink)
+    return answer(pressWeek(side, weekKind, week, view === "went"));
+  // A chosen rink opens the list that its own button opens.
+  const chosen = { monday: week, rink: { id: i.data?.values?.[0] ?? "" } };
+  const custom = !view
+    ? pressed
+    : view === "went"
+      ? pastButtonId({ ...chosen, kind: weekKind } as ArenaWeek)
+      : goingButtonId(week, chosen.rink.id, weekKind);
   const one = ONE.exec(custom);
   const listed = PICKER.exec(custom);
   if (!one && !listed) return refuse(i, GOING_EXPIRED);
@@ -922,7 +1055,7 @@ export function routeGoing(core: Core, i: Interaction, user: string): object {
     const { week, options, past } = gate;
     if (one)
       return answer(pressOne(side, week, options, past, action, one[5] ?? ""));
-    const values = i.data?.values ?? [];
+    const values = view ? [] : (i.data?.values ?? []);
     if (/-went(goal)?$/.test(action))
       return answer(
         pressWent(
@@ -933,7 +1066,7 @@ export function routeGoing(core: Core, i: Interaction, user: string): object {
           listed?.[5],
         ),
       );
-    if (action === "dropin-past")
+    if (action.endsWith("-past"))
       return answer(picker(side, week, options, undefined, true));
     return answer(
       save

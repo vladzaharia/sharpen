@@ -1,4 +1,5 @@
-import { stored } from "./bench";
+import { sessionKey } from "../../src/stick-puck/types";
+import { clock, stored } from "./bench";
 import { club, iceTimes } from "./club";
 import type { Scene } from "./scene";
 
@@ -14,7 +15,14 @@ const scenes: Scene[] = [
       async (bench) => {
         bench.at("2026-12-15T12:22");
         await bench.alarm();
-        await bench.press("sp:go", "Averman");
+        await bench.press("sp:ice-going", "Averman");
+        await bench.press("sp:going-pick", "Averman", [
+          sessionKey({
+            rinkId: "kraken",
+            surface: "Rink 3",
+            startsAt: clock("2026-12-16T12:15"),
+          }),
+        ]);
       },
     ),
   },
@@ -49,7 +57,7 @@ const scenes: Scene[] = [
       async (bench) => {
         bench.at("2026-12-15T12:22");
         await bench.alarm();
-        await bench.press("sp:going", "Averman");
+        await bench.press("sp:ice-going", "Averman");
       },
     ),
   },
