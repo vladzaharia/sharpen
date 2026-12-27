@@ -4,18 +4,19 @@ import {
   Clock3,
   type LucideIcon,
   MapPin,
+  NotebookPen,
   Phone,
   Rows3,
   Shirt,
   TrafficCone,
   TriangleAlert,
-  Trophy,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Action, type Fact, Facts } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { contrast } from "../../../../packages/ui/src/palette";
 import { Crest, clubCrest } from "../../../brand";
+import { serverNowMs } from "../../../session-clock";
 import { useTourPlan } from "../../../tour/context";
 import { ACTION, Face, inAction } from "../../player/next/parts";
 import type { Home } from "../data";
@@ -26,6 +27,7 @@ import { type GameStep, stepAnchor } from "../steps";
 import { useDay } from "./context";
 import {
   against,
+  dayWord,
   firstName,
   isPractice,
   leftWords,
@@ -108,6 +110,15 @@ export const gameTime = (face: ReactNode) => (
   </span>
 );
 
+/** What the time in the head stands for: the puck drop, and the day when that is not today. */
+function timeWord(game: Match, home: Home) {
+  const now = serverNowMs(home.serverClock) / 1000;
+  const day = dayWord(game.startsAt, now, home.timeZone);
+  if (day !== "Today" && day !== "Tonight") return day;
+  if (now >= game.startsAt) return "Started";
+  return isPractice(game) ? "On the ice" : "Puck drop";
+}
+
 /** An open game: who plays, and when the puck drops. */
 export const gameLine = (
   game: Match,
@@ -131,7 +142,7 @@ export const gameLine = (
       <Face
         at={game.startsAt}
         zone={home.timeZone}
-        word={isPractice(game) ? "On the ice" : "Puck drop"}
+        word={timeWord(game, home)}
       />,
     ),
 });
@@ -146,7 +157,7 @@ export const useGameLink = (game: { id: string; teamId?: string }) => {
 export const TABS: Record<GameStep, { Icon: LucideIcon; words: string }> = {
   lineup: { Icon: Rows3, words: "Lineup" },
   roll: { Icon: ClipboardCheck, words: "Roll call" },
-  after: { Icon: Trophy, words: "Wrap-up" },
+  after: { Icon: NotebookPen, words: "Wrap-up" },
 };
 /** To another page of the game, among the quiet actions. */
 export function TabAction({
@@ -266,7 +277,7 @@ export function GameFacts({ game }: { game: DayGame }) {
       ? [
           {
             icon: Clock3,
-            text: `Puck drop in ${leftWords(game.startsAt - now)}`,
+            text: `In ${leftWords(game.startsAt - now)}`,
           },
         ]
       : []),
@@ -284,7 +295,7 @@ export function placeFacts(game: DayGame): Fact[] {
   const place = [game.rink, roomOf(game)].filter(Boolean).join(", ");
   const jersey = jerseyWords(game);
   return [
-    ...(place ? [{ icon: MapPin, text: place }] : []),
     ...(jersey ? [{ icon: Shirt, text: `${jersey} jersey` }] : []),
+    ...(place ? [{ icon: MapPin, text: place }] : []),
   ];
 }

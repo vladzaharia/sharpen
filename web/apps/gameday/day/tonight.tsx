@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Clock3, MapPin, Rows3, Shirt, StickyNote } from "lucide-react";
+import { MapPin, Rows3, Shirt, StickyNote } from "lucide-react";
 import type { ReactNode } from "react";
 import { Actions, Group, ListRow, RowList } from "../../../../packages/ui/src";
 import { nightWord } from "../../../../src/core/game-clock";
@@ -14,7 +14,7 @@ import { Contact, Duties, Players, Watch, Who } from "./groups";
 import { LinePicker } from "./line";
 import { DirectionsAction, jerseyWords, useGameLink } from "./parts";
 import { Said, SaidActions } from "./said";
-import { leftWords, titleOf } from "./words";
+import { titleOf } from "./words";
 
 const ROW = { lead: true, last: true };
 const FACT = { lead: true, fact: true };
@@ -81,7 +81,6 @@ export function Tonight({
 
 /** Where and when, and what changes the game itself. */
 function TheGame({ children }: { children: ReactNode }) {
-  const { zone, now } = useDay();
   const { game, acts } = useNight();
   const open = useGameLink(game);
   const jersey = jerseyWords(game);
@@ -94,15 +93,6 @@ function TheGame({ children }: { children: ReactNode }) {
     <Group name={titleOf(game)}>
       <RowList label={titleOf(game)} cells={FACT}>
         {rink && <ListRow lead={<MapPin aria-hidden />} name={guide ?? rink} />}
-        <ListRow
-          lead={<Clock3 aria-hidden />}
-          name={
-            now < game.startsAt
-              ? `Puck drop in ${leftWords(game.startsAt - now)}`
-              : "Puck drop"
-          }
-          fact={clock(game.startsAt, zone)}
-        />
         {jersey && (
           <ListRow lead={<Shirt aria-hidden />} name="Jersey" fact={jersey} />
         )}
