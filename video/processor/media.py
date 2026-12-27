@@ -242,7 +242,9 @@ def _video(source: Source) -> _Video:
                 clean &= row[2] == b"h264" and row[7] == str(count).encode()
                 # A separate edge encode can join only the first track, in
                 # its original pixel format and on a known decode clock.
-                if row[1] != b"0" or row[5] != b"yuv420p" or len(dts) != count:
+                # FFmpeg calls film with the full range of levels yuvj420p.
+                known = row[5] in (b"yuv420p", b"yuvj420p")
+                if row[1] != b"0" or not known or len(dts) != count:
                     dts.clear()
     except (ValueError, IndexError):
         raise JobError("invalid_video") from None

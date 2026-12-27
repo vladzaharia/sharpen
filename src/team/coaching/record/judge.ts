@@ -31,7 +31,46 @@ export const countsAs = (kind: Kind, sure: number): Kind =>
 
 /** Feet. The true place lies within `off` two times out of three. */
 export type Spot = { x: number; y: number; off: number };
+/** "seen": it is there. Looked at, or worked out and sure enough to draw the same. */
 export type Known = "seen" | "worked" | "hollow";
+/** From how sure on a player's place is there. Bodies and the puck give their own. */
+export const PLAYER = 0.85;
+/** Once there, it stays until it falls this far under the limit. */
+const UNDER = 0.1;
+
+/** Turns stretches of `value` shorter than `least`, with a neighbor on both sides. */
+function drop(list: (boolean | null)[], value: boolean, least: number) {
+  for (let i = 0, j = 0; i < list.length; i = j) {
+    while (j < list.length && list[j] === list[i]) j++;
+    const both = (list[i - 1] ?? null) !== null && (list[j] ?? null) !== null;
+    if (list[i] === value && j - i < least && both) list.fill(!value, i, j);
+  }
+  return list;
+}
+
+/**
+ * Whether it is there, moment by moment, null where there is no place. It does
+ * not change back soon: nothing unsure under a second, nothing there under half.
+ * how: "s" seen, "w" worked out, "f" filled in, "-" nothing. Without a sureness
+ * of its own, a place worked out is sure and one filled in is not.
+ */
+export function calm(
+  how: string,
+  sure?: readonly (number | undefined)[],
+  high = PLAYER,
+) {
+  let on: boolean | null = null;
+  const out = Array.from(how, (letter, i) => {
+    if (letter === "-") {
+      on = null;
+      return on;
+    }
+    const s = letter === "s" ? 1 : (sure?.[i] ?? (letter === "f" ? 0 : 1));
+    on = s >= high || (on !== false && s >= high - UNDER);
+    return on;
+  });
+  return drop(drop(out, false, RATE), true, RATE / 2);
+}
 /** Feet a second, and feet a second each second. Judge only what was seen. */
 export type Movement = {
   speed: number;
@@ -57,6 +96,8 @@ type Way = {
   y: number[];
   how: string;
   off: number[];
+  /** Moment by moment, once the record is open. */
+  there: (boolean | null)[];
 };
 // Moments a skater is still shown after their path ends.
 const hollow = RATE;
@@ -67,6 +108,34 @@ function sum(steps: number[]) {
     at += step;
     return at;
   });
+}
+
+/** A path's minutes that follow each other are calmed as one. */
+function settle(ways: Map<number, Map<number, Way>>) {
+  const runs = new Map<number, { end: number; ways: Way[] }>();
+  const done = (run?: { ways: Way[] }) => {
+    if (!run) return;
+    const there = calm(run.ways.map((way) => way.how).join(""));
+    let i = 0;
+    for (const way of run.ways) {
+      way.there = there.slice(i, i + way.x.length);
+      i += way.x.length;
+    }
+  };
+  for (const n of [...ways.keys()].sort((a, b) => a - b))
+    for (const [id, way] of ways.get(n) ?? []) {
+      const first = n * MINUTE + way.from;
+      const end = first + way.x.length;
+      const run = runs.get(id);
+      if (run?.end === first) {
+        run.ways.push(way);
+        run.end = end;
+      } else {
+        done(run);
+        runs.set(id, { end, ways: [way] });
+      }
+    }
+  for (const run of runs.values()) done(run);
 }
 
 function spot(way: Way, i: number): Spot {
@@ -91,10 +160,18 @@ export function openRecord(head: Head | SentHead, parts: Loaded): GameRecord {
       new Map(
         (rows as PathMinute[]).map((r) => [
           r.id,
-          { from: r.from, x: sum(r.x), y: sum(r.y), how: r.how, off: r.off },
+          {
+            from: r.from,
+            x: sum(r.x),
+            y: sum(r.y),
+            how: r.how,
+            off: r.off,
+            there: [],
+          },
         ]),
       ),
     );
+  settle(ways);
   const moves = new Map<number, Map<number, MoveMinute>>();
   for (const [n, rows] of Object.entries(parts.movement ?? {}))
     moves.set(Number(n), new Map((rows as MoveMinute[]).map((r) => [r.id, r])));
@@ -127,8 +204,11 @@ export function openRecord(head: Head | SentHead, parts: Loaded): GameRecord {
     if (m <= last) {
       const how = way.how[m - first];
       if (how === "-") return null;
-      const as: Known =
-        how === "s" ? "seen" : how === "w" ? "worked" : "hollow";
+      const as: Known = way.there[m - first]
+        ? "seen"
+        : how === "w"
+          ? "worked"
+          : "hollow";
       return { ...spot(way, m - first), as };
     }
     if (m - last > hollow || way.how.endsWith("-")) return null;
@@ -186,7 +266,8 @@ export function openRecord(head: Head | SentHead, parts: Loaded): GameRecord {
         const spot = show(id, at);
         if (!spot) continue;
         ids.push(id);
-        if (spot.as === "seen") seen++;
+        const found = here(id, at);
+        if (found?.way.how[found.i] === "s") seen++;
       }
       return { ids, seen };
     },
