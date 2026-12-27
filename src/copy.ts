@@ -600,20 +600,27 @@ export const REVIEW_MESSAGES_SAY =
   "Your best clip the morning after, and one reminder";
 export const DISCORD_MESSAGES_SEEN = "Teammates see a Message button.";
 export const MESSAGE_CHOICE = {
-  openDays: "Players get the Who's in card",
-  pingRole: "Mention team roles in the game post",
-  nudge: "Nudge players who haven't answered",
-  gameday: "Players who are in get their ticket",
-  lineup: "Players get the lineup",
+  openDays: "Who’s in card",
+  pingRole: "Mention team roles",
+  nudge: "No-reply nudge",
+  gameday: "Game-day reminder",
+  lineup: "Lineup",
   lineupByHand: "By Captain or Alternate",
+  lineupHand: "By hand",
   minimum: "Players needed to play",
   lineupGroup: "Lineup",
   timedGroup: "Before a game",
   messagesGroup: "Messages",
 } as const;
 
-/** By a choice for all teams: the teams it does not reach. */
-export const OWN_VALUE = "Keep their own";
+/** Who gets each of those messages. */
+export const MESSAGE_FOR = {
+  openDays: "Everyone on the team",
+  nudge: "Players who haven’t answered",
+  gameday: "Players who are in",
+  lineup: "Everyone on the team",
+  lineupByHand: "A Captain or Alternate posts it",
+} as const;
 
 /** Team page: the one rank menu on a member. */
 export const CHANGE_RANK = "Change rank";
@@ -851,7 +858,7 @@ export const LEAGUE_FIELD = "League";
 export const LEAGUE_TEAM_LINK = "Team link";
 export const LEAGUE_STOP = "Stop syncing";
 export const LEAGUE_SAVE = "Save";
-export const LEAGUE_NO_TEAMS = "No teams";
+export const LEAGUE_NO_TEAMS = "No teams yet";
 export const LEAGUE_STOPPED = "Syncing stopped.";
 export const LEAGUE_SAVED = "League saved.";
 export const LEAGUE_CHOOSE = "Choose a league.";
@@ -2026,6 +2033,7 @@ export const OPEN_WHERE_ASKED = "Open the link where you asked to sign in.";
 /** The names round the next post shown beside what sets it. */
 export const POST_EXAMPLE = {
   title: "The post",
+  look: "See the message",
   name: "Example of the post",
   out: "Goes out",
   sample: "Example",

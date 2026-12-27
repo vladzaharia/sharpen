@@ -414,7 +414,7 @@
     .form-grid
     > :is(:has(input[type="date"]), :has(input[type="time"])),
   .office-games__form
-    #add-game
+    :is(#add-game, #edit-game)
     .form-grid:has(input[type="date"])
     > :not(.field--wide) {
     grid-column: auto;

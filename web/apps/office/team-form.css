@@ -15,6 +15,15 @@
   .office-team-form__pair input[type="color"] {
     inline-size: 100%;
   }
+  /* An emoji is its picture and a long name: it takes a line of its own. */
+  .office-team-form__pair > :nth-child(2) {
+    grid-column: 1 / -1;
+  }
+  .office-team-form__emoji {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
   /* The last row of the form, on the edge of the fields above it. */
   .office-team-form > .office-team-form__delete {
     justify-content: start;

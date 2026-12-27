@@ -6,6 +6,11 @@
   .office-league > h2 {
     margin: 0 0 10px;
   }
+  .office-league .empty {
+    margin-block-start: 12px;
+    color: var(--ink);
+    font-size: var(--text-md);
+  }
   .office-league__rows {
     list-style: none;
     margin: 0;
@@ -26,7 +31,7 @@
   }
   .office-league__sign {
     display: grid;
-    place-items: center;
+    place-items: center start;
     inline-size: 28px;
     color: var(--muted);
   }
@@ -50,12 +55,13 @@
   /* The index's row: what is chosen stands beside the name, beneath it on a phone. */
   @container (inline-size >= 30rem) {
     .office-league__who {
-      grid-template-columns: 176px minmax(0, 1fr);
+      grid-template-columns: 162px minmax(0, 1fr);
       gap: 0 14px;
-      align-items: baseline;
+      align-items: center;
     }
     .office-league__who small {
       grid-column: 2;
+      font-size: inherit;
     }
   }
   .office-league__found {

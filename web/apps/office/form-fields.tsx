@@ -7,12 +7,13 @@ import {
   Fieldset,
   NumberField,
   Options,
+  Refusal,
   Segmented,
   SelectField,
   Switch,
   TextField,
 } from "../../../packages/ui/src";
-import { hourName, WEEKDAY_NAMES } from "../../../src/copy";
+import { hourName, SAVE, WEEKDAY_NAMES } from "../../../src/copy";
 import type { SectionField } from "../../../src/core/sections";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { DiscordPicker, discordValue } from "../../settings/controls";
@@ -73,10 +74,18 @@ export function problemOf(field: SectionField, draft: unknown) {
   if (isTime(field) && !value) return "Choose a time";
 }
 
-function Chooser(props: ControlProps) {
+/** Saves a choice made at the side; it throws what the server refused. */
+type Settle = (draft: unknown) => Promise<void>;
+
+function Chooser({ settle, ...props }: ControlProps & { settle: Settle }) {
   const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<string>();
   const id = useId();
-  const close = () => setOpen(false);
+  const close = () => {
+    setOpen(false);
+    setRefusal(undefined);
+  };
   return (
     <>
       <button
@@ -100,10 +109,24 @@ function Chooser(props: ControlProps) {
         <DiscordPicker
           {...props}
           close={close}
-          error={undefined}
-          commit={(value) => {
-            props.onChange(value);
-            close();
+          action={SAVE}
+          busy={busy}
+          error={refusal && <Refusal>{refusal}</Refusal>}
+          commit={async (value) => {
+            if (busy) return;
+            if (value === props.draft) return close();
+            setBusy(true);
+            setRefusal(undefined);
+            try {
+              await settle(value);
+              close();
+            } catch (error) {
+              setRefusal(
+                error instanceof Error ? error.message : "Unable to save.",
+              );
+            } finally {
+              setBusy(false);
+            }
           }}
         />
       )}
@@ -190,13 +213,15 @@ function Pick({
 function Control({
   props,
   renderer,
+  settle,
 }: {
   props: ControlProps;
   renderer: Renderer;
+  settle: Settle;
 }) {
   const { field, label, draft, onChange, disabled, error } = props;
   const native = { label, hideLabel: true, name: field.id, disabled, error };
-  if (field.slot) return <Chooser {...props} />;
+  if (field.slot) return <Chooser {...props} settle={settle} />;
   const own = sectionControl(props);
   if (own) return own;
   if (isNumber(field))
@@ -334,8 +359,10 @@ export function SettingRow({
   row,
   error,
   onBlur,
+  settle,
 }: {
   row: RowView;
+  settle: Settle;
   error?: string;
   onBlur: () => void;
 }) {
@@ -358,7 +385,7 @@ export function SettingRow({
   // A channel, a role and the zone open a list: the whole row is the way in.
   const opens = !!field.slot || field.id === "timeZone";
   const control: ReactNode = (
-    <Control props={{ ...props, error }} renderer={renderer} />
+    <Control props={{ ...props, error }} renderer={renderer} settle={settle} />
   );
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: leaving any control of the row checks what was typed

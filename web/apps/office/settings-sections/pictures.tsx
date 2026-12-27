@@ -199,22 +199,15 @@ function Bookings({ values }: { values: Values }) {
       />
       {!!length && !!slots && slots <= 60 && (
         <>
-          <ol className="office-extra__rack" aria-label="Slots">
+          <span className="office-extra__bench" aria-hidden="true">
             {Array.from({ length: slots }, (_, slot) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: slots differ only by place
-              <li key={slot}>
-                <span aria-hidden />
-                {next
-                  ? clock(next.startsAt + slot * length * 60, zone).replace(
-                      /\s?[AP]M$/,
-                      "",
-                    )
-                  : slot
-                    ? `+${slot * length}`
-                    : "Start"}
-              </li>
+              <i
+                // biome-ignore lint/suspicious/noArrayIndexKey: slots differ only by place
+                key={slot}
+                data-on={slot < (next?.reservations.length ?? 0) || undefined}
+              />
             ))}
-          </ol>
+          </span>
           <dl className="office-extra__facts">
             {next && (
               <div>
@@ -329,7 +322,7 @@ export function sectionPicture(
           body: <Where data={data} values={values} />,
         }
       : "quietStart" in values
-        ? { title: "Quiet hours", body: <Quiet values={values} /> }
+        ? { title: "Overnight", body: <Quiet values={values} /> }
         : "slotMinutes" in values
           ? { title: "A session", body: <Bookings values={values} /> }
           : "offerHoldDays" in values
@@ -368,6 +361,7 @@ export function sectionPicture(
     ),
   };
   if (!("postDay" in values)) return drawn;
+  const area = !!ownOf(data)["ice-times"]?.area;
   return {
     ...drawn,
     instead: (
@@ -380,8 +374,10 @@ export function sectionPicture(
         }}
         saved={ownOf(data)}
         channels={data.channels}
-        below={drawn.body}
-        fallback={<Beside {...drawn} />}
+        // Without an area nothing goes out, so no day is named.
+        out={area ? undefined : false}
+        below={area && drawn.body}
+        fallback={area ? <Beside {...drawn} /> : null}
       />
     ),
   };

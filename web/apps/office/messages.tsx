@@ -1,15 +1,28 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Minus, Plus } from "lucide-react";
+import {
+  AtSign,
+  Bell,
+  BellRing,
+  ClipboardCheck,
+  ClipboardList,
+  type LucideIcon,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Refusal, Segmented, Switch } from "../../../packages/ui/src";
+import {
+  NumberField,
+  Refusal,
+  Segmented,
+  Switch,
+} from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import {
   DEFENSE_PAIRS,
   FORWARD_LINES,
   MESSAGE_CHOICE,
+  MESSAGE_FOR,
   OPEN_IN_DISCORD,
-  OWN_VALUE,
+  POST_EXAMPLE,
   SKATER_LINES,
 } from "../../../src/copy";
 import type { ExampleKind } from "../../../src/post-example";
@@ -18,6 +31,8 @@ import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { Crest, clubCrest, emojiCrest } from "../../brand";
 import { ApiError, get, settingsQuery, workspaceKey } from "../../client";
 import type { PageData } from "../../settings/data";
+import { useFrame } from "../../shell/frame";
+import { useLayer } from "../../shell/layers";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
@@ -36,13 +51,18 @@ import { type TeamData, useNextGames } from "./team-data";
 import { useTeams } from "./teams-data";
 
 /** The post a choice is about; the rest are about the Who’s in card. */
-const KIND_OF: Partial<Record<Key, ExampleKind | "none">> = {
+const KIND_OF: Partial<Record<Key, ExampleKind>> = {
   nudge: "nudge",
   gameday: "reminder",
   roster: "lineup",
-  // Read only by lineups still to be built, which have no post to show.
-  max_lines: "none",
-  max_pairs: "none",
+};
+
+/** The sign of a message, as the week over the choices shows it. */
+const SIGN_OF: Partial<Record<Key, LucideIcon>> = {
+  open_days: ClipboardCheck,
+  nudge: BellRing,
+  gameday: Bell,
+  roster: ClipboardList,
 };
 
 type Flags = { lineupEnabled?: boolean; matchPositions?: boolean };
@@ -68,7 +88,7 @@ function word(key: Key, value: string) {
   if (key === "nudge") return value === "off" ? "Off" : span(Number(value));
   if (key === "gameday") return GAMEDAY[value] ?? value;
   if (key === "roster")
-    return value === "hand" ? "Captain" : span(Number(value));
+    return value === "hand" ? MESSAGE_CHOICE.lineupHand : span(Number(value));
   if (key === "ping_role") return value === "yes" ? "On" : "Off";
   return value;
 }
@@ -90,21 +110,26 @@ function choices(settings: GameSettings, flags: Required<Flags>) {
   const rows: {
     key: Key;
     label: string;
+    /** Who gets it. */
+    who?: string;
     options: { value: string; label: string }[];
   }[] = [
     {
       key: "open_days",
       label: MESSAGE_CHOICE.openDays,
+      who: MESSAGE_FOR.openDays,
       options: offered("open_days", ["3", "5", "6", "7"], now.open_days),
     },
     {
       key: "nudge",
       label: MESSAGE_CHOICE.nudge,
+      who: MESSAGE_FOR.nudge,
       options: [...nudges, { value: "off", label: "Off" }],
     },
     {
       key: "gameday",
       label: MESSAGE_CHOICE.gameday,
+      who: MESSAGE_FOR.gameday,
       options: [now.gameday === "3h" ? "3h" : "noon", "off"].map((value) => ({
         value,
         label: word("gameday", value),
@@ -116,6 +141,7 @@ function choices(settings: GameSettings, flags: Required<Flags>) {
   rows.push({
     key: "roster",
     label: MESSAGE_CHOICE.lineup,
+    who: now.roster === "hand" ? MESSAGE_FOR.lineupByHand : MESSAGE_FOR.lineup,
     options: [
       ...offered(
         "roster",
@@ -148,6 +174,39 @@ type Save = (
   base: GameSettings,
 ) => Promise<unknown>;
 
+/** How many must answer: 1 to 40. What is typed and is no such number goes back when it is left. */
+function Needed({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  const [typed, setTyped] = useState<string>();
+  return (
+    <NumberField
+      label={MESSAGE_CHOICE.minimum}
+      hideLabel
+      inputMode="numeric"
+      min={1}
+      max={40}
+      required
+      disabled={disabled}
+      value={typed ?? value}
+      onChange={(event) => {
+        const next = event.currentTarget.value;
+        const count = Number(next);
+        const fits = Number.isInteger(count) && count >= 1 && count <= 40;
+        setTyped(fits ? undefined : next);
+        if (fits) onChange(String(count));
+      }}
+      onBlur={() => setTyped(undefined)}
+    />
+  );
+}
+
 /** The choices of one team or of the server. Each saves as it is made. */
 function Choices({
   settings,
@@ -161,12 +220,18 @@ function Choices({
   held,
   underWeek,
   beside,
+  seen,
+  onLook,
 }: {
   settings: GameSettings;
   /** The week over the choices bears their heading for both. */
   underWeek?: boolean;
   /** At the side, where the X already puts a refused pick away. */
   beside?: boolean;
+  /** The message whose post stands beside the choices. */
+  seen?: ExampleKind;
+  /** Shows a message as Discord gets it; without it no post can be seen here. */
+  onLook?: (kind: ExampleKind) => void;
   /** What is sent stands on Messages; who plays on Team defaults and a team's Lineups. */
   part?: "posts" | "lineup";
   saved?: string;
@@ -225,21 +290,76 @@ function Choices({
   };
   const pick = (key: Key) => (value: string) =>
     void put({ ...picks, [key]: value });
-  const row = ({ key, label, options }: (typeof posts)[number]) => (
-    <div className="office-messages__row" key={key}>
-      <Segmented
-        label={label}
-        value={shown[key]}
-        onValueChange={pick(key)}
-        disabled={!editable || busy}
-        options={options}
-      />
-      {note(key)}
-    </div>
-  );
-  const needed = Number(shown.min_dressed);
-  const step = (by: number) => () =>
-    void put({ ...picks, min_dressed: String(needed + by) });
+  const locked = !editable || busy;
+  const row = ({ key, label, who, options }: (typeof posts)[number]) => {
+    const Sign = SIGN_OF[key];
+    const kind = KIND_OF[key] ?? "card";
+    return (
+      <div className="office-messages__row" key={key}>
+        <span className="office-messages__sign">
+          {Sign && <Sign aria-hidden="true" />}
+        </span>
+        <span className="office-messages__name">
+          <strong aria-hidden="true">{label}</strong>
+          <small>{who}</small>
+        </span>
+        <div className="office-messages__when">
+          <Segmented
+            label={label}
+            hideLabel
+            value={shown[key]}
+            onValueChange={pick(key)}
+            disabled={locked}
+            options={options}
+          />
+        </div>
+        {onLook && (
+          <button
+            type="button"
+            className="office-messages__look"
+            aria-pressed={seen && seen === kind}
+            aria-haspopup={seen ? undefined : "dialog"}
+            aria-label={`${POST_EXAMPLE.look}: ${label}`}
+            onClick={() => onLook(kind)}
+          >
+            {POST_EXAMPLE.look}
+          </button>
+        )}
+        {note(key)}
+      </div>
+    );
+  };
+  // Who plays is a row of the form it stands in.
+  const formRow = (
+    key: Key,
+    label: string,
+    shape: "pick" | "number",
+    control: ReactNode,
+  ) => {
+    const was = toValues(settings)[key];
+    const changed = shown[key] !== was;
+    return (
+      <div
+        className="office-form__row"
+        key={key}
+        data-shape={shape}
+        data-changed={changed || undefined}
+      >
+        <span className="office-form__row-name" aria-hidden="true">
+          <strong>{label}</strong>
+          {changed && (
+            <small>
+              <span>Was {was}</span>
+            </small>
+          )}
+        </span>
+        <div className="office-form__row-control office-messages__count">
+          {control}
+          {note(key)}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -266,26 +386,29 @@ function Choices({
       )}
       {part !== "lineup" && (
         <>
-          {/* The three that go out on a clock, in the order they go. */}
+          {/* In the order they go. */}
           <section
             className="office-messages__panel"
             aria-label={MESSAGE_CHOICE.timedGroup}
           >
             {!underWeek && <h2>{MESSAGE_CHOICE.timedGroup}</h2>}
-            {posts.filter(({ key }) => key !== "roster").map(row)}
-          </section>
-          <section
-            className="office-messages__panel"
-            aria-label={MESSAGE_CHOICE.messagesGroup}
-          >
-            {posts.filter(({ key }) => key === "roster").map(row)}
-            <div className="office-messages__row">
-              <Switch
-                label={MESSAGE_CHOICE.pingRole}
-                checked={shown.ping_role === "yes"}
-                disabled={!editable || busy}
-                onCheckedChange={(on) => pick("ping_role")(on ? "yes" : "no")}
-              />
+            {posts.map(row)}
+            <div className="office-messages__row" data-shape="switch">
+              <span className="office-messages__sign">
+                <AtSign aria-hidden="true" />
+              </span>
+              <span className="office-messages__name">
+                <strong>{MESSAGE_CHOICE.pingRole}</strong>
+              </span>
+              <div className="office-messages__when">
+                <Switch
+                  label={MESSAGE_CHOICE.pingRole}
+                  hideLabel
+                  checked={shown.ping_role === "yes"}
+                  disabled={locked}
+                  onCheckedChange={(on) => pick("ping_role")(on ? "yes" : "no")}
+                />
+              </div>
               {note("ping_role")}
             </div>
           </section>
@@ -296,35 +419,31 @@ function Choices({
           <h2>
             {all.lineupEnabled ? MESSAGE_CHOICE.lineupGroup : "Attendance"}
           </h2>
-          {lineup.map(row)}
-          <div className="office-messages__row">
-            {/* biome-ignore lint/a11y/useSemanticElements: a fieldset cannot lay its legend beside the control. */}
-            <div
-              className="office-messages__step"
-              role="group"
-              aria-label={MESSAGE_CHOICE.minimum}
-            >
-              <span aria-hidden="true">{MESSAGE_CHOICE.minimum}</span>
-              <div>
-                <Button
-                  aria-label="One fewer"
-                  disabled={!editable || busy || needed <= 1}
-                  onClick={step(-1)}
-                >
-                  <Minus aria-hidden="true" />
-                </Button>
-                <output>{needed}</output>
-                <Button
-                  aria-label="One more"
-                  disabled={!editable || busy || needed >= 40}
-                  onClick={step(1)}
-                >
-                  <Plus aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
-            {note("min_dressed")}
-          </div>
+          {lineup.map(({ key, label, options }) =>
+            formRow(
+              key,
+              label,
+              "pick",
+              <Segmented
+                label={label}
+                hideLabel
+                value={shown[key]}
+                onValueChange={pick(key)}
+                disabled={locked}
+                options={options}
+              />,
+            ),
+          )}
+          {formRow(
+            "min_dressed",
+            MESSAGE_CHOICE.minimum,
+            "number",
+            <Needed
+              value={shown.min_dressed}
+              disabled={locked}
+              onChange={pick("min_dressed")}
+            />,
+          )}
         </section>
       )}
     </>
@@ -342,6 +461,7 @@ export function TeamMessages({
   editable,
   kind,
   onTouch,
+  onLook,
   channels,
   beside,
 }: {
@@ -352,11 +472,13 @@ export function TeamMessages({
   /** With it the post stands beside the choices; a team's own page shows none. */
   kind?: ExampleKind;
   onTouch?: (key: Key) => void;
+  onLook?: (kind: ExampleKind) => void;
   channels?: PageData["channels"];
 }) {
   const { guild } = useWorkspace();
   const client = useQueryClient();
   const write = useWrite(guild, data.csrf, "team");
+  const { pane } = useFrame();
   const [resetting, setResetting] = useState(false);
   const games = useNextGames(Boolean(data.messages?.next));
   const { messages } = data;
@@ -459,9 +581,12 @@ export function TeamMessages({
         note={note}
         save={save}
         onTouch={onTouch}
+        seen={pane ? kind : undefined}
+        onLook={onLook}
       />
       {kind ? (
         <Example
+          rowsOpen
           values={{ example: kind, team: teamId }}
           otherwise={{ example: "card", team: teamId }}
           saved={settings}
@@ -558,7 +683,6 @@ function useServerChoices(data: ServerData, pick: (teamId: string) => void) {
     });
     return differing.length ? (
       <p className="office-messages__note">
-        <span>{OWN_VALUE}</span>
         {differing.map(({ team, own }) => (
           <button
             type="button"
@@ -657,10 +781,13 @@ export function MessagesPage({
   notice?: ReactNode;
 }) {
   const [chosen, setChosen] = useState("");
-  const [kind, setKind] = useState<ExampleKind | undefined>("card");
-  const touch = (key: Key) => {
-    const next = KIND_OF[key] ?? "card";
-    setKind(next === "none" ? undefined : next);
+  const [kind, setKind] = useState<ExampleKind>("card");
+  const touch = (key: Key) => setKind(KIND_OF[key] ?? "card");
+  const { pane } = useFrame();
+  const sheet = useLayer("details");
+  const look = (next: ExampleKind) => {
+    setKind(next);
+    if (!pane) sheet.show();
   };
   const current = data.messageDefaults;
   const { list, teams, pages, save, note } = useServerChoices(data, setChosen);
@@ -715,25 +842,22 @@ export function MessagesPage({
                 note={note}
                 save={save}
                 onTouch={touch}
+                seen={pane ? kind : undefined}
+                onLook={look}
               />
             </div>
-            {kind ? (
-              <Example
-                values={{ example: kind }}
-                otherwise={{ example: "card" }}
-                saved={current}
-                channels={data.channels}
-                out={
-                  loaded.some((page) => page.messages?.next) && (
-                    <GoesOut pages={loaded} />
-                  )
-                }
-              />
-            ) : (
-              loaded.some((page) => page.messages?.next) && (
-                <GoesOut pages={loaded} />
-              )
-            )}
+            <Example
+              rowsOpen
+              values={{ example: kind }}
+              otherwise={{ example: "card" }}
+              saved={current}
+              channels={data.channels}
+              out={
+                loaded.some((page) => page.messages?.next) && (
+                  <GoesOut pages={loaded} />
+                )
+              }
+            />
           </div>
         </div>
       ) : team?.data?.messages ? (
@@ -743,6 +867,7 @@ export function MessagesPage({
           editable={team.data.manager && team.data.administrator}
           kind={kind}
           onTouch={touch}
+          onLook={look}
           channels={data.channels}
         />
       ) : (

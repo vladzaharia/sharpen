@@ -48,6 +48,14 @@
   .office-teams__act .button {
     white-space: nowrap;
   }
+  /* The chosen row has the button's colour, so the button keeps its plate. */
+  .office-teams tr[aria-current] .office-teams__act .button--secondary {
+    background: var(--surface);
+  }
+  /* The row cuts a ring that stands outside the button. */
+  .office-teams__act .button:focus-visible {
+    outline-offset: -2px;
+  }
   /* Without games the channel stands under the name when its column is gone. */
   @container data-table (inline-size < 40rem) {
     .office-teams__table:not([data-games]) .office-person__name > small {

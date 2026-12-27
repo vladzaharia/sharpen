@@ -448,7 +448,7 @@ function Rules({
       )}
       {mark && (
         <div className="office-rules-page__note">
-          <b>{`Draft ${editionWords((replaced?.league ?? draft).revision_label)}`}</b>
+          <b>{`Draft ${editionWords(mark.revision_label)}`}</b>
           <span>Only administrators see it</span>
         </div>
       )}

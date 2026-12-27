@@ -80,6 +80,16 @@
     }
   }
 
+  /* Beside a rule the search takes a line, so what narrows the list keeps one row
+     whether "Changed" stands among it or not. */
+  .office-rules-page search:has(.office-rules-page__books) {
+    container: rules-tools / inline-size;
+  }
+  @container rules-tools (inline-size < 46rem) {
+    .office-rules-page :has(> .office-rules-page__books) > :first-child {
+      flex-basis: 100%;
+    }
+  }
   .office-rules-page__books:has(input) {
     flex: 0 1 auto;
   }

@@ -403,7 +403,7 @@ export function Fixes({
           name: counted(job.count, "hollow request"),
           since:
             job.names && job.since
-              ? `${named(job.names)} · since ${dayLabel(job.since / 1000, Date.now() / 1000, zone)}`
+              ? `${named(job.names)} · since\u00a0${dayLabel(job.since / 1000, Date.now() / 1000, zone).replaceAll(" ", "\u00a0")}`
               : undefined,
           sign: <Inbox />,
           action: go("Answer", <Link to="/requests" search={link} />, first),

@@ -7,7 +7,6 @@ import {
   EyeOff,
   Link2,
   List,
-  MessageCircle,
   Pin,
   Replace,
   Shield,
@@ -39,6 +38,7 @@ import type { PeopleState } from "../../../src/people/index";
 import type { PlayerRow } from "../../../src/team/players";
 import { Crest, emojiCrest } from "../../brand";
 import { ApiError } from "../../client";
+import { DiscordSign } from "../../parts/known-from";
 import { useSide } from "../../shell/area";
 import { type BadgeState, ConfirmDialog, StatusBadge } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -792,7 +792,7 @@ export function PersonPane({
       ? [
           {
             key: "discord",
-            sign: <MessageCircle aria-hidden size={18} />,
+            sign: <DiscordSign />,
             name: OPEN_IN_DISCORD,
             end: discord.name,
             href: `https://discord.com/users/${discord.id}`,

@@ -14,7 +14,8 @@ export async function run(h, size) {
       });
   // After, offline then back online: the receipt leaves After's content clear.
   {
-    const t = await open(size);
+    // Wrap-up opens with the puck drop.
+    const t = await open(size, (s) => (s.games[0].startsAt = now - 600));
     await t.page.goto(`${url("/g1")}&tab=after`);
     await t.page.getByRole("button", { name: /^Who played\?/ }).click();
     await h.sweater(t, "Kim Lee").waitFor();
@@ -119,9 +120,10 @@ export async function run(h, size) {
   // The MVP someone else chose: Keep leaves theirs.
   {
     const t = await open(size, (s) => {
-      const seen = lineupGame();
+      const seen = lineupGame({ startsAt: now - 2 * 3600 });
       s.games = [
         lineupGame({
+          startsAt: now - 2 * 3600,
           mvp: {
             personId: "p3",
             by: "Sam",

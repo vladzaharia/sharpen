@@ -320,7 +320,7 @@ function Game({
   );
   if (search.part === "roster")
     return inner(
-      played ? "Who played" : "Who's in",
+      played ? "Who played" : "Who’s in",
       <PeopleByAnswer data={data} />,
     );
   if (search.part === "lineup" && data.lineup)
@@ -393,7 +393,7 @@ function Game({
       <GameFace data={data} now={now} />
       <Group
         heading="h3"
-        name={played ? "Played" : "Who's in"}
+        name={played ? "Played" : "Who’s in"}
         none={roster.length === 0 && "Nobody on the roster"}
         className="office-game__group"
       >
@@ -402,7 +402,7 @@ function Game({
         )}
         <ul
           className="office-game__lines"
-          aria-label={played ? "Played" : "Who's in"}
+          aria-label={played ? "Played" : "Who’s in"}
         >
           {roster.length > 0 && (
             <GameLine
@@ -559,7 +559,7 @@ function Game({
           }
         >
           <p>{start}</p>
-          <p>Who's in opens again with the answers kept.</p>
+          <p>Who’s in opens again with the answers kept.</p>
         </ConfirmDialog>
       )}
       {dialog === "cancel" && live && (

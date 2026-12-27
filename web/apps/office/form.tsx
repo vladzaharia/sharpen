@@ -283,6 +283,37 @@ export function SettingsForm({
       setBusy(false);
     }
   };
+  /** A choice made at the side is saved as it is made; its notice takes it back. */
+  const settle = async (row: FormRow, draft: unknown) => {
+    const { field, props, renderer } = row;
+    const wire = (value: unknown) => valueOfDraft(value, renderer, env);
+    const put = (value: unknown, base: unknown) =>
+      write.mutateAsync({
+        action: "settings-section",
+        section: row.section,
+        values: { [field.id]: value },
+        base: { [field.id]: base },
+      });
+    const before = wire(row.saved);
+    try {
+      await put(wire(draft), row.stored ?? "");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) {
+        // The row may be gone after this read: what was picked is then said over the form.
+        change(field.id, { draft, base: row.stored });
+        await queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
+      } else await refetch();
+      throw error;
+    }
+    await refetch();
+    toast(`${props.label}: ${fieldSummary({ ...props, draft })}`, "success", {
+      undo: () => {
+        void put(before, wire(draft))
+          .catch((error: Error) => toast(error.message, "error"))
+          .then(refetch);
+      },
+    });
+  };
   const editable = open.size > 0 || pool.editable || !!more?.editable;
   useEffect(() => {
     if (!editable) return;
@@ -416,6 +447,7 @@ export function SettingsForm({
                   <SettingRow
                     key={id}
                     row={row}
+                    settle={(draft) => settle(row, draft)}
                     error={
                       (seen.has(id) && problems.get(id)) ||
                       (refused === id && !stale ? failure?.message : undefined)
@@ -457,11 +489,10 @@ export function SettingsForm({
       {drawn && <Beside {...drawn} />}
       {(dirty || busy) && (
         <SaveBar
-          diffs={diffs}
+          diffs={diffs.map(namedBy(changed))}
           form={formId}
           busy={busy}
           stale={!!stale}
-          counts={section.id === "ice-times"}
           failure={busy || stale ? undefined : failure}
           reset={edited}
           refresh={refresh}
