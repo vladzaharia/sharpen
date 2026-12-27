@@ -222,6 +222,7 @@ describe("emoji carry meaning", () => {
         "sp:dropin",
         "sp:dropin-day",
         "sp:dropin-goalie",
+        "sp:dropin-past",
         "sp:dropin-pick",
         "sp:dropin-went",
         "sp:dropin-wentgoal",
