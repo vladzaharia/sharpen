@@ -95,6 +95,8 @@ import {
   type Way,
 } from "./way";
 import { Ways } from "./ways";
+import passingStyles from "./world/passing.css?url";
+import { PassingPanel } from "./world/passing-panel";
 import { putBack, usePictures } from "./world/pictures";
 import spaceStyles from "./world/space.css?url";
 import worldStyles from "./world/world.css?url";
@@ -146,6 +148,7 @@ const sheets = [
   jerseyStyles,
   stillStyles,
   worldStyles,
+  passingStyles,
   spaceStyles,
 ];
 
@@ -380,16 +383,32 @@ export function NoFilm({
 }
 
 /** The way back after a move. */
-function Back({ back, id }: { back(): void; id?: number }) {
+function Back({
+  field,
+}: {
+  field: NonNullable<ReturnType<typeof usePictures>["field"]>;
+}) {
+  const { compare, original, id, back } = field;
   return (
-    <button
-      type="button"
-      className="hone-room__back"
-      aria-label="Put back everybody"
-      onClick={(event) => putBack(event, id, back)}
-    >
-      Put back
-    </button>
+    <div className="hone-room__step">
+      {compare && (
+        <button
+          type="button"
+          className="hone-room__back"
+          onClick={() => compare(!original)}
+        >
+          {original ? "Moved" : "As played"}
+        </button>
+      )}
+      <button
+        type="button"
+        className="hone-room__back"
+        aria-label="Put back everybody"
+        onClick={(event) => putBack(event, id, back)}
+      >
+        Put back
+      </button>
+    </div>
   );
 }
 
@@ -427,9 +446,13 @@ export function Room({
     id: heading ? desk.id : "",
     now,
     playing: state.playing,
-    wearing: who?.number ?? desk.selected,
+    seek: desk.seekNumber,
+    sample: () => desk.deck.current?.betweenFrames(),
+    unavailable: desk.unavailable,
+    review: way === "question",
+    lesson: way === "question" && asked.side === "do",
     who,
-    away: way !== "film",
+    away: way !== "film" && way !== "question",
     // A picture is chosen from the film, so anything else closes.
     leave: () => {
       if (way !== "film") go("film");
@@ -495,6 +518,7 @@ export function Room({
     if (desk.following) desk.image.current?.reset();
   };
   const [open, set] = useState<Opened>();
+  if (open === "passing" && !pictures.passing) set(undefined);
   // Whatever opens a question, a row, the line or another page, shows it.
   const stop = desk.moment ?? desk.study?.play ?? desk.highlight;
   const key = stopKey(desk.moment, desk.study?.play, desk.highlight);
@@ -591,7 +615,7 @@ export function Room({
     // keeps its own Escape.
     if (
       key === "Escape" &&
-      open === "settings" &&
+      (open === "settings" || open === "passing") &&
       !target.closest("select, option, dialog, [role=dialog]")
     ) {
       event.preventDefault();
@@ -781,6 +805,7 @@ export function Room({
         <Question
           desk={desk}
           asked={asked}
+          three={pictures.three}
           slots={{ strip: steps, names, row }}
           embedded={!heading}
         />
@@ -926,6 +951,7 @@ export function Room({
           <div inert={pictures.covered}>
             <Stage
               desk={desk}
+              covered={pictures.covered}
               recenter={open === "settings"}
               kits={pictures.kits}
               puck={pictures.puck}
@@ -934,13 +960,20 @@ export function Room({
               choose={pictures.layers && people ? find : undefined}
             />
           </div>
+          {pictures.beneath && (
+            <div className="hone-room__over">{pictures.beneath}</div>
+          )}
           {pictures.over && (
-            <div className="hone-room__over">
+            <div
+              className="hone-room__over"
+              inert={pictures.pending}
+              style={pictures.pending ? { visibility: "hidden" } : undefined}
+            >
               {pictures.over}
               {desk.wide && pictures.field && (
                 <div className="hone-room__moved">
                   <p className="hone-room__live-who">{pictures.field.text}</p>
-                  <Back back={pictures.field.back} id={pictures.field.id} />
+                  <Back field={pictures.field} />
                 </div>
               )}
             </div>
@@ -988,52 +1021,54 @@ export function Room({
           >
             {pictures.switch}
           </PictureRow>
-          <FilmStrip
-            again={desk.again}
-            range={range}
-            now={now}
-            id={desk.id}
-            log={log}
-            highlights={desk.highlights}
-            more={more}
-            passed={desk.passed}
-            seek={desk.go}
-            hold={desk.hold}
-            clip={
-              heading
-                ? undefined
-                : {
-                    spans: desk.spans,
-                    controls: desk.clockLog.controls,
-                    cuts: net?.cuts ?? [],
-                    sightings: desk.times ?? [],
-                  }
-            }
-          />
-          {heading && (
-            <GameLine
-              seconds={index.seconds}
-              spans={desk.windows}
-              log={desk.clockLog}
+          <div className="hone-room__timing" inert={open === "passing"}>
+            <FilmStrip
+              again={desk.again}
+              range={range}
               now={now}
-              cuts={net?.cuts}
-              sightings={desk.times}
-              of={
-                desk.times?.length
-                  ? "sight"
-                  : way === "events"
-                    ? marked(desk.eventFilter)
-                    : undefined
-              }
-              seek={desk.leave}
+              id={desk.id}
+              log={log}
+              highlights={desk.highlights}
+              more={more}
+              passed={desk.passed}
+              seek={desk.go}
               hold={desk.hold}
-              skip={skip}
-              open={key}
-              mine={mine}
-              reel={reel}
-              hop={desk.hopShift}
+              clip={
+                heading
+                  ? undefined
+                  : {
+                      spans: desk.spans,
+                      controls: desk.clockLog.controls,
+                      cuts: net?.cuts ?? [],
+                      sightings: desk.times ?? [],
+                    }
+              }
             />
-          )}
+            {heading && (
+              <GameLine
+                seconds={index.seconds}
+                spans={desk.windows}
+                log={desk.clockLog}
+                now={now}
+                cuts={net?.cuts}
+                sightings={desk.times}
+                of={
+                  desk.times?.length
+                    ? "sight"
+                    : way === "events"
+                      ? marked(desk.eventFilter)
+                      : undefined
+                }
+                seek={desk.leave}
+                hold={desk.hold}
+                skip={skip}
+                open={key}
+                mine={mine}
+                reel={reel}
+                hop={desk.hopShift}
+              />
+            )}
+          </div>
           {open === "angle" && (
             <Angles
               desk={desk}
@@ -1041,6 +1076,9 @@ export function Room({
               free={letGo}
               close={shut}
             />
+          )}
+          {open === "passing" && pictures.passing && (
+            <PassingPanel passing={pictures.passing} close={shut} />
           )}
           {open === "trails" && trails && (
             <TrailsPanel trails={trails} close={() => set(undefined)} />
@@ -1062,7 +1100,13 @@ export function Room({
               close={shut}
             />
           )}
-          <Keys desk={desk} open={open} set={set} trails={trails} />
+          <Keys
+            desk={desk}
+            open={open}
+            set={set}
+            trails={trails}
+            passing={!!pictures.passing}
+          />
           {people && (
             <div className="hone-ice-row">
               <OnTheIce
@@ -1122,7 +1166,7 @@ export function Room({
               >
                 {pictures.field.text}
               </p>
-              <Back back={pictures.field.back} id={pictures.field.id} />
+              <Back field={pictures.field} />
             </>
           ) : aside && mapped && way === "heat" ? (
             <div className="hone-rink__live" ref={setZone} />

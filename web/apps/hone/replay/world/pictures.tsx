@@ -18,7 +18,8 @@ import {
 } from "../trails";
 import { Above } from "./above";
 import { kitsOf, useRecord } from "./load";
-import { moves } from "./move";
+import { usePassing } from "./passing";
+import { type Cuts, placeAt } from "./place";
 import { filmPuck, onFilm } from "./puck";
 import { nextSeen } from "./seen";
 import type { Space as SpaceView } from "./space";
@@ -40,7 +41,6 @@ function drawable() {
   return !!gl;
 }
 
-/** Feet a moved player stands from where the record has him. */
 /** The title after a move. */
 export const movedTitle = (number: number | null | undefined, far: number) =>
   number === null || number === undefined
@@ -66,10 +66,32 @@ export function putBack(
   )?.focus({ preventScroll: true });
 }
 
-export function movedBy(record: GameRecord, now: number, one: Moved) {
-  const spot = record.show(one.id, now);
+export function movedBy(
+  record: GameRecord,
+  now: number,
+  one: Moved,
+  cuts?: Cuts,
+) {
+  const spot = placeAt(record, one.id, now, cuts);
   if (spot)
-    return Math.round(Math.hypot(one.at[0] - spot.x, one.at[1] - spot.y));
+    return Math.round(
+      Math.hypot(one.at[0] - spot.at[0], one.at[1] - spot.at[1]),
+    );
+}
+
+// Intent can warm only the two public pieces. The first body request
+// belongs to an explicit 3D choice, never focus or a hovering pointer.
+function prepare() {
+  if (
+    document.visibilityState !== "visible" ||
+    ("connection" in navigator &&
+      (navigator.connection as { saveData?: boolean })?.saveData)
+  )
+    return;
+  import("./space").then((m) => m.load3d()).catch(() => {});
+  import("../../../../ice/assets")
+    .then((m) => m.loadAssets("pro", "base"))
+    .catch(() => {});
 }
 
 export function Switch({
@@ -104,6 +126,8 @@ export function Switch({
             aria-pressed={shown === one}
             aria-busy={(one === "space" && loading) || undefined}
             disabled={gap && one !== "film"}
+            onPointerEnter={one === "space" && !gap ? prepare : undefined}
+            onFocus={one === "space" && !gap ? prepare : undefined}
             onClick={() => pick(one)}
           >
             <span>{names[one]}</span>
@@ -128,7 +152,11 @@ export function usePictures({
   id,
   now,
   playing,
-  wearing,
+  seek = 0,
+  sample,
+  unavailable,
+  review = false,
+  lesson = false,
   who,
   away,
   leave,
@@ -139,8 +167,12 @@ export function usePictures({
   id: string;
   now: number;
   playing: boolean;
-  /** The number the film follows. */
-  wearing?: number;
+  seek?: number;
+  sample?(): number | undefined;
+  unavailable?(): void;
+  /** Keep the question open on the game side. The illustrated side has its own clock. */
+  review?: boolean;
+  lesson?: boolean;
   /** Whom the page follows. Nobody: the line is mine. */
   who?: Chosen;
   /** Something that is read on the film is open. */
@@ -152,18 +184,33 @@ export function usePictures({
   film?(): Camera | null | undefined;
 }) {
   const [start, from] = useState<Camera>();
+  const [wanted, want] = useState<Picture>("film");
+  const [presented, show] = useState(false);
+  const [loading, load] = useState(false);
+  const [rising, rise] = useState(false);
+  const [previous, returnTo] = useState<"film" | "above">("film");
   const {
     layers,
     record,
     head,
     look,
     figures,
+    cuts,
+    tracks,
+    mine,
+    ours,
     known,
     failed,
     refused,
     waiting,
     retry,
-  } = useRecord(id, now, playing);
+  } = useRecord(
+    id,
+    now,
+    playing,
+    (loading || rising || wanted === "space") && !away && !lesson,
+    unavailable,
+  );
   const kits = useMemo(() => head && kitsOf(head), [head]);
   const puck = useMemo(
     () => (record && head ? filmPuck(record, head) : undefined),
@@ -204,13 +251,9 @@ export function usePictures({
     setWord(next);
     keepTrails(next);
   };
-  const [wanted, want] = useState<Picture>("film");
   const [had, keep] = useState<string>();
-  const [chosen, choose] = useState<number>();
-  const [put, place] = useState<{ at: number; list: Moved[] }>();
   const [Space, hold] = useState<typeof SpaceView>();
-  const [loading, load] = useState(false);
-  const [rising, rise] = useState(false);
+
   const [three, has] = useState(drawable);
   const asked = useRef(0);
   // What the view on screen has to say: an outline, or nothing to draw.
@@ -222,44 +265,67 @@ export function usePictures({
   const gap = offered && known && !record?.present(now).ids.length;
   // Who is shown the film stays on it: nothing opens again unasked.
   if (gap && wanted !== "film") want("film");
-  const plain = gap || away || !known || !record || !head;
+  const plain = gap || away || lesson || !known || !record || !head;
   const shown = plain ? "film" : rising ? "space" : wanted;
   // A climb that is cut short has no more to show.
   if (rising && plain) rise(false);
-  const still =
-    !!put && !playing && shown !== "film" && Math.abs(put.at - now) < 0.05;
-  const moved = useMemo(() => (still && put ? put.list : []), [still, put]);
+  const follow = who?.mine
+    ? mine
+    : who
+      ? layers?.pathAt(who.key, now)
+      : undefined;
+  const { last, found, chosen, choose, move, moved, panel, draft, clear } =
+    usePassing({
+      head,
+      record,
+      now,
+      playing,
+      review,
+      active: shown !== "film",
+      seek,
+      look,
+      figures,
+      ours,
+      mine,
+      cuts,
+      roster: who?.key,
+      follow,
+    });
   useEffect(() => {
-    if (put && !still) place(undefined);
-  }, [put, still]);
+    if (shown !== "space") show(false);
+  }, [shown]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A pending import belongs to this replay.
+  useEffect(
+    () => () => {
+      asked.current++;
+    },
+    [id],
+  );
 
   function pick(next: Picture) {
     const mine = ++asked.current;
-    leave();
+    if (!review) leave();
+    if (next === shown && !rising && !loading && !failed) return;
     load(false);
     if (next !== "film" && failed) retry();
-    if (next !== "film" && record && wearing !== undefined) {
-      const same = record
-        .present(now)
-        .ids.filter((one) => look(one, now).number === wearing);
-      if (same.length === 1) choose(same[0]);
-    }
     if (next === "film") {
-      place(undefined);
+      clear();
       rise(false);
       want("film");
       return;
     }
     if (next === "above") {
-      // Out of 3D the camera climbs first, and the sweaters lie down.
-      if (shown === "space" && Space) rise(true);
+      // Rise to the overhead camera, then hand off to the diagram.
+      if (shown === "space" && presented && Space) rise(true);
       want("above");
       return;
     }
     rise(false);
     // 3D starts where the film looks; from above there is no such place.
     const open = () => {
+      returnTo(wanted === "above" ? "above" : "film");
       from((wanted === "film" && film?.()) || undefined);
+      show(false);
       want("space");
     };
     if (Space) {
@@ -294,16 +360,17 @@ export function usePictures({
           ? undefined
           : said;
 
-  const last = moved.at(-1);
-  const far = record && last ? movedBy(record, now, last) : undefined;
+  const far = record && last ? movedBy(record, now, last, cuts) : undefined;
   const number = last ? look(last.id, now).number : null;
   const field =
     far === undefined
       ? undefined
       : {
-          text: movedTitle(number, far),
+          text: draft?.original ? "As played" : movedTitle(number, far),
           id: last?.id,
-          back: () => place(undefined),
+          back: () => panel?.back(),
+          original: !!draft?.original,
+          compare: panel?.compare,
         };
 
   const view = record &&
@@ -317,41 +384,47 @@ export function usePictures({
       look,
       figures,
       moved,
-      move: (one?: Moved) => {
-        if (!playing) place({ at: now, list: moves(moved, one) });
-      },
+      move,
+      cuts,
+      found,
+      review,
+      readOnly: review || !!draft?.original,
+      comparing: !!draft,
     };
-  // A reader with figures of their own reads them as their side's.
-  const own = figures === "all" ? undefined : figures[0];
   const seen = view && {
     ...view,
-    ours: own === undefined ? undefined : look(own, now).side,
-    mine: own,
+    ours,
+    mine,
     say,
     toggle,
+    trails: review || moved.length ? undefined : drawn,
   };
   let over = null;
-  if (seen && shown === "above")
-    over = <Above {...seen} lens={film} trails={away ? undefined : drawn} />;
+  if (seen && shown === "above") over = <Above {...seen} lens={film} />;
   else if (seen && shown === "space" && Space)
     over = (
       <Space
         {...seen}
         film={start}
+        tracks={tracks}
+        sample={sample}
+        ready={() => show(true)}
         high={rising}
         settled={(high) => {
           if (high && rising) rise(false);
         }}
         failed={() => {
-          has(false);
+          has(drawable());
+          toast("3D did not open");
           rise(false);
-          want("film");
+          want(previous);
         }}
       />
     );
 
   // Refused before anything opened: the row says why all the same.
   const shut = !offered && !!id && !!refused;
+  const waitingAbove = shown === "space" && !presented && previous === "above";
 
   return {
     offered,
@@ -361,7 +434,12 @@ export function usePictures({
     film: at,
     /** Where the one the page follows is. */
     chase,
-    covered: shown !== "film",
+    covered:
+      shown === "above" || waitingAbove || (shown === "space" && presented),
+    beneath: waitingAbove && seen && <Above {...seen} lens={film} />,
+    pending: shown === "space" && !presented,
+    passing: panel,
+    three: wanted === "space" && three && !!id && !!record && known && !gap,
     kits,
     /** The lines on the ice, the same until one of them changes. */
     lines: drawn,
@@ -374,10 +452,10 @@ export function usePictures({
     switch:
       offered || shut ? (
         <Switch
-          shown={rising ? "above" : shown}
+          shown={rising || waitingAbove ? "above" : shown}
           gap={gap || shut}
           three={three}
-          loading={loading}
+          loading={loading || (shown === "space" && !presented)}
           line={shut ? refused : line}
           again={shut ? { waiting, press: retry } : undefined}
           pick={pick}

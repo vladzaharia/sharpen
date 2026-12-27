@@ -648,4 +648,49 @@
   .hone-keys__console:is(.hone-room[data-drawn] *) {
     visibility: hidden;
   }
+
+  .hone-keys button.hone-keys__passing {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-keys__passing span {
+    display: none;
+  }
+  @container (min-width: 680px) {
+    .hone-keys button.hone-keys__passing {
+      padding: 0 10px;
+    }
+    .hone-keys__passing span {
+      display: inline;
+    }
+  }
+  @container (max-width: 435px) {
+    .hone-keys:has([data-passing]) .hone-keys__clock {
+      font-size: 1.0625rem;
+      margin-left: 3px;
+    }
+    .hone-keys:has([data-passing]) .hone-keys__pace {
+      display: none;
+    }
+    .hone-keys:has([data-passing]) .hone-keys__again {
+      padding: 0 4px;
+      margin-right: 0;
+    }
+    .hone-keys:has([data-passing]) .hone-keys__play {
+      width: 48px;
+    }
+  }
+  @container (max-width: 395px) {
+    .hone-keys__console:has(.hone-room__pictures-clock) .hone-keys__clock {
+      display: none;
+    }
+    .hone-keys:has([data-passing]) button {
+      min-width: 40px;
+    }
+  }
 }

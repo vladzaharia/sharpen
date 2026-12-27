@@ -192,6 +192,7 @@ export function useDesk({
           ? `shift-${bookmark.shift}`
           : undefined),
   );
+  const [seek, setSeek] = useState(0);
   const [state, update] = useState<DeckState>({
     seconds: at,
     playing: false,
@@ -614,12 +615,13 @@ export function useDesk({
     setDrawn(false);
     const d = new Deck({
       index,
+      jumped: () => setSeek((n) => n + 1),
       completed: (start, end) => completed(start, end),
       movieUrl: (part) => load.movieUrl?.(id, part),
       load: (part, map, signal) =>
         load(id, { part, ...(map && { map: 1 as const }) }, signal),
       frame: (video, t, tick, join, skipped) => {
-        image.current?.frame(
+        const canvas = image.current?.frame(
           video,
           t,
           tick,
@@ -628,7 +630,7 @@ export function useDesk({
           skipped,
           d.preview,
         );
-        passed.take(picture.current?.querySelector("canvas"), t);
+        if (canvas) passed.take(canvas, t);
         setDrawn(true);
       },
       clear: (join) => image.current?.clear(join),
@@ -1179,6 +1181,8 @@ export function useDesk({
     moment,
     current,
     state,
+    seekNumber: seek,
+    unavailable,
     step,
     groups,
     windows,

@@ -5,7 +5,7 @@ import type { XY } from "../../../../src/team/coaching/record/form";
 import type { Point as Pixel } from "./lens";
 import type { layers, Point } from "./world/layers";
 
-export type Layers = ReturnType<typeof layers>;
+export type Layers = Omit<ReturnType<typeof layers>,"pathAt">;
 
 /** What this device keeps: one of four words. */
 const words = ["me", "puck", "both", "off"] as const;

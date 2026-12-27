@@ -311,7 +311,7 @@ function Tags({
     used.push(box);
     return (
       <g
-        key={`${tag.id}${tag.net ? "n" : ""}`}
+        key={`${tag.id}-${tag.net ? "net" : tag.unit}`}
         transform={`translate(${box.x} ${box.y})`}
         className="hone-world__tag"
         data-mine={tag.mine}
@@ -378,9 +378,10 @@ export function Above(props: AboveProps) {
   // How much the page's slants cover at the top and bottom, and at the right.
   const probe = useRef<HTMLDivElement>(null);
   const [safe, setSafe] = useState({ y: 0, x: 0 });
-  const { look, figures, ours, mine } = props;
+  const { look, figures, ours, mine, found: snapshot } = props;
   const found = useMemo(
     () =>
+      snapshot ??
       scene({
         record,
         head,
@@ -393,7 +394,19 @@ export function Above(props: AboveProps) {
         ours,
         mine,
       }),
-    [record, head, now, playing, chosen, look, figures, moved, ours, mine],
+    [
+      record,
+      head,
+      now,
+      playing,
+      chosen,
+      look,
+      figures,
+      moved,
+      ours,
+      mine,
+      snapshot,
+    ],
   );
 
   const { length, width } = head.rink;
@@ -534,7 +547,9 @@ export function Above(props: AboveProps) {
   if (
     !had ||
     (!holding.current &&
-      (playing || had.now !== now || had.moved !== moved || had.key !== key))
+      (playing ||
+        had.now !== now ||
+        (!props.comparing && (had.moved !== moved || had.key !== key))))
   ) {
     const play = playPart(found.skaters);
     const last = measured
@@ -824,7 +839,7 @@ export function Above(props: AboveProps) {
   const letGo = () => {
     if (!holding.current) return;
     holding.current = false;
-    reframe();
+    if (!live.current.props.comparing) reframe();
     setLetGo((was) => was + 1);
   };
   const put = ({ rink }: SentHead, id: number, x: number, y: number) =>
@@ -836,6 +851,7 @@ export function Above(props: AboveProps) {
       ],
     });
   const pick = (id: number) =>
+    !live.current.props.review &&
     live.current.props.choose(
       id === live.current.props.chosen ? undefined : id,
     );
@@ -855,7 +871,7 @@ export function Above(props: AboveProps) {
       drag(id, dx, dy) {
         const { found, ppf, props, spot } = live.current;
         const him = found.skaters.find((one) => one.id === id);
-        if (!him || props.playing) return;
+        if (!him || props.playing || props.readOnly) return;
         holding.current = true;
         if (taken.current?.id !== id) {
           // Taken where he is drawn, so he does not jump under the finger.
@@ -878,6 +894,7 @@ export function Above(props: AboveProps) {
       },
       tap(x, y, id) {
         const { found, screen, sweater, props, spot } = live.current;
+        if (props.readOnly) return;
         if (id !== undefined) return pick(id);
         const near = found.skaters
           .map((one) => {
@@ -992,13 +1009,16 @@ export function Above(props: AboveProps) {
     }) ?? [];
   // One line for one player: the chosen one's own gives way to mine.
   const older =
-    me &&
-    there.some(
-      (one) =>
-        one.chosen && Math.hypot(one.x - me[0], one.y - width + me[1]) < 2,
-    )
+    trails && !trails.shown.me
       ? []
-      : found.trail;
+      : me &&
+          there.some(
+            (one) =>
+              one.chosen &&
+              Math.hypot(one.x - me[0], one.y - width + me[1]) < 2,
+          )
+        ? []
+        : found.trail;
   const puck = puckAt(record, now, stillness());
   const flip = ([x, y]: XY) => screen(x, width - y);
   const drawn = puck && {
@@ -1124,6 +1144,7 @@ export function Above(props: AboveProps) {
                 key={lane.to}
                 className="hone-world__lane"
                 data-open={lane.open}
+                data-inspected={lane.inspected || undefined}
               >
                 <path d={d} />
                 <path
@@ -1196,6 +1217,7 @@ export function Above(props: AboveProps) {
         <div className="hone-world__hidden">{found.hidden} hidden</div>
       )}
       {!playing &&
+        !props.readOnly &&
         // Listed by player so the tab order holds; stacked as drawn.
         there.map((one) => {
           const [x, y] = screen(...spot(one));
@@ -1224,8 +1246,6 @@ export function Above(props: AboveProps) {
                 event.preventDefault();
                 const [fx, fy] = spot(one);
                 put(head, one.id, fx + by[0], fy + by[1]);
-                // The view widens to him, so he keeps his button and the focus.
-                reframe();
               }}
             />
           );

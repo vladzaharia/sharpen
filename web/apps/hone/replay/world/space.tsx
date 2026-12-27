@@ -1,3 +1,4 @@
+import { Crosshair, Focus } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { PuckSeen, SpaceProps, Stage, Tag } from "./floor";
 import { step } from "./move";
@@ -30,9 +31,10 @@ export function Tags({ tags }: { tags: Tag[] }): ReactNode {
 /** Whether nothing else in the picture changes what was found. */
 function useFound(props: SpaceProps) {
   const { record, head, now, playing, chosen } = props;
-  const { look, figures, moved, ours, mine } = props;
+  const { look, figures, moved, ours, mine, found } = props;
   return useMemo(
     () =>
+      found ??
       scene({
         record,
         head,
@@ -45,7 +47,19 @@ function useFound(props: SpaceProps) {
         ours,
         mine,
       }),
-    [record, head, now, playing, chosen, look, figures, moved, ours, mine],
+    [
+      record,
+      head,
+      now,
+      playing,
+      chosen,
+      look,
+      figures,
+      moved,
+      ours,
+      mine,
+      found,
+    ],
   );
 }
 
@@ -81,6 +95,7 @@ export function Words({
       )}
       {!props.playing &&
         !props.high &&
+        !props.readOnly &&
         // Listed by player, so the tab order holds.
         found.skaters.map((one) => {
           const at = places.find((place) => place.id === one.id);
@@ -116,6 +131,46 @@ export function Words({
   );
 }
 
+function sameLabels(a: Tag[], b: Tag[]) {
+  return (
+    a.length === b.length &&
+    a.every((p, i) => {
+      const q = b[i];
+      return (
+        q &&
+        p.key === q.key &&
+        p.kind === q.kind &&
+        p.text === q.text &&
+        p.x === q.x &&
+        p.y === q.y
+      );
+    })
+  );
+}
+function samePlaces(a: Place[], b: Place[]) {
+  return (
+    a.length === b.length &&
+    a.every((p, i) => {
+      const q = b[i];
+      return q && p.id === q.id && p.x === q.x && p.y === q.y;
+    })
+  );
+}
+function samePuck(a: PuckSeen | null, b: PuckSeen | null) {
+  if (!a || !b) return a === b;
+  return (
+    a.r === b.r &&
+    a.flat === b.flat &&
+    a.puck.at[0] === b.puck.at[0] &&
+    a.puck.at[1] === b.puck.at[1] &&
+    a.puck.solid === b.puck.solid &&
+    a.puck.tail.length === b.puck.tail.length &&
+    a.puck.tail.every(
+      ([x, y], i) => x === b.puck.tail[i]?.[0] && y === b.puck.tail[i]?.[1],
+    )
+  );
+}
+
 export function Space(props: SpaceProps) {
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
@@ -135,25 +190,20 @@ export function Space(props: SpaceProps) {
     let gone = false;
     // A canvas of its own each time: a freed context is never given out again.
     const canvas = document.createElement("canvas");
-    canvas.setAttribute("aria-label", "3D");
+    canvas.setAttribute("aria-label", "3D rink camera");
+    canvas.setAttribute("role", "application");
+    canvas.tabIndex = 0;
     holder.insertBefore(canvas, holder.firstChild);
     load3d().then(
       ({ open3d }) => {
         if (gone) return;
         stage.current = open3d(holder, canvas, latest.current, {
           tags: (next) =>
-            setTags((now) =>
-              JSON.stringify(now) === JSON.stringify(next) ? now : next,
-            ),
+            setTags((now) => (sameLabels(now, next) ? now : next)),
           places: (next) =>
-            setPlaces((now) =>
-              JSON.stringify(now) === JSON.stringify(next) ? now : next,
-            ),
+            setPlaces((now) => (samePlaces(now, next) ? now : next)),
           turned: setTurned,
-          puck: (next) =>
-            setPuck((now) =>
-              JSON.stringify(now) === JSON.stringify(next) ? now : next,
-            ),
+          puck: (next) => setPuck((now) => (samePuck(now, next) ? now : next)),
           settled: (high) => latest.current.settled?.(high),
           fail: () => {
             canvas.hidden = true;
@@ -164,7 +214,6 @@ export function Space(props: SpaceProps) {
             latest.current.failed?.();
           },
         });
-        if (stage.current) latest.current.ready?.();
       },
       () => {
         if (!gone) latest.current.failed?.();
@@ -182,8 +231,51 @@ export function Space(props: SpaceProps) {
     stage.current?.update(props);
   });
 
+  const person =
+    !props.high &&
+    !props.review &&
+    !props.comparing &&
+    props.chosen !== undefined
+      ? props.found?.skaters.find(
+          (s) =>
+            s.id === props.chosen &&
+            s.known !== "hollow" &&
+            (s.look.kind === "skater" || s.look.kind === "goalie"),
+        )
+      : undefined;
   return (
-    <div className="hone-space" ref={box} tabIndex={-1}>
+    <section
+      className="hone-space"
+      aria-label="3D rink"
+      ref={box}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (
+          (event.target !== event.currentTarget &&
+            !(event.target instanceof HTMLCanvasElement)) ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey
+        )
+          return;
+        const stageNow = stage.current;
+        if (!stageNow) return;
+        const step = event.shiftKey ? 80 : 28;
+        const actions: Record<string, () => void> = {
+          ArrowLeft: () => stageNow.turn(-step, 0),
+          ArrowRight: () => stageNow.turn(step, 0),
+          ArrowUp: () => stageNow.turn(0, step),
+          ArrowDown: () => stageNow.turn(0, -step),
+          "+": () => stageNow.turn(0, 0, 1.2),
+          "=": () => stageNow.turn(0, 0, 1.2),
+          "-": () => stageNow.turn(0, 0, 1 / 1.2),
+          "0": () => stageNow.home(),
+        };
+        if (!Object.hasOwn(actions, event.key)) return;
+        event.preventDefault();
+        actions[event.key]?.();
+      }}
+    >
       <div className="hone-space__safe" />
       <div className="hone-space__tags">
         <Tags tags={tags} />
@@ -198,19 +290,22 @@ export function Space(props: SpaceProps) {
         places={places}
         nudge={(id, by) => stage.current?.nudge(id, by)}
       />
-      {turned && !props.high && (
+      {!props.high && (turned || person) && (
         <button
           type="button"
           className="hone-space__home"
-          onClick={() => stage.current?.home()}
+          onClick={() =>
+            turned
+              ? stage.current?.home()
+              : person && stage.current?.follow(person.id)
+          }
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <circle cx="8" cy="8" r="5" />
-            <path d="M8 0v4M8 12v4M0 8h4M12 8h4" />
-          </svg>
-          Rink camera
+          {turned ? <Crosshair aria-hidden /> : <Focus aria-hidden />}
+          {turned
+            ? "Rink camera"
+            : `Follow${person?.look.number == null ? "" : " " + person.look.number}`}
         </button>
       )}
-    </div>
+    </section>
   );
 }

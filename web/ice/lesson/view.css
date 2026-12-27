@@ -1,0 +1,45 @@
+@layer screens {
+  .ice-view,
+  .ice-view > canvas,
+  .ice-view__surface {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .ice-view {
+    visibility: hidden;
+    z-index: 20;
+  }
+  .ice-view[data-shown] {
+    visibility: visible;
+  }
+  .ice-view__surface {
+    border: 0;
+    padding: 0;
+    background: none;
+    cursor: grab;
+    touch-action: pan-y;
+    outline-offset: -9px;
+  }
+  .ice-view__surface:active {
+    cursor: grabbing;
+  }
+  .ice-view__reset {
+    position: absolute;
+    inset-block-start: 10px;
+    inset-inline-end: 12px;
+    display: grid;
+    place-items: center;
+    block-size: var(--control-height);
+    aspect-ratio: 1;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--rink-us);
+    background: var(--rink-ice);
+    cursor: pointer;
+  }
+  .ice-view__reset > svg {
+    color: var(--rink-us);
+  }
+}

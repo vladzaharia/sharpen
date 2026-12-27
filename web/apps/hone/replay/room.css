@@ -1019,10 +1019,16 @@
   .hone-room__over:is(.hone-room[data-full] *) .hone-space__hidden {
     top: 8px;
   }
+  .hone-room__timing {
+    display: contents;
+  }
+  .hone-room__timing[inert] {
+    visibility: hidden;
+  }
   .hone-room__over > .hone-room__moved {
     position: absolute;
     left: var(--pad);
-    bottom: 8px;
+    top: max(var(--safe-top), 6px);
     padding: 6px 10px;
     background: var(--black);
     color: var(--white);
@@ -1037,7 +1043,18 @@
   }
   /* The title after a move starts where an event's title does, however tall
      the button beside it is. */
-  .hone-room__word:has(+ .hone-room__back),
+  .hone-room__step {
+    display: flex;
+    gap: 4px;
+    align-self: flex-start;
+  }
+  .hone-room__word:has(+ .hone-room__step) {
+    font-size: min(
+      var(--word, 5.75rem),
+      max(1rem, (100cqi - 234px) * 2.3 / var(--n, 5))
+    );
+  }
+  .hone-room__word:has(+ .hone-room__step),
   .hone-room__back {
     align-self: flex-start;
   }
@@ -1053,6 +1070,25 @@
     white-space: nowrap;
     cursor: pointer;
   }
+  .hone-room__step .hone-room__back {
+    padding: 0 10px;
+    font-size: min(1rem, 18px);
+  }
+  @container (max-width: 420px) {
+    .hone-room__step .hone-room__back {
+      padding-inline: 6px;
+      font-size: min(0.9375rem, 15px);
+    }
+    .hone-room__moved {
+      gap: 5px;
+    }
+    .hone-room__moved p {
+      font-size: min(1rem, 16px);
+    }
+    .hone-room__word:has(+ .hone-room__step) {
+      font-size: min(2.8rem, max(1rem, (100cqi - 180px) * 2.1 / var(--n, 5)));
+    }
+  }
   .hone-room__back:focus-visible {
     outline: 3px solid currentcolor;
     outline-offset: 2px;
@@ -1065,6 +1101,24 @@
     align-items: center;
     height: 48px;
     padding: 0 var(--edge) 0 calc(var(--pad) - 10px);
+  }
+  .hone-room__pictures-clock {
+    display: none;
+    margin-left: auto;
+    font: 850 1.0625rem / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+    padding-inline: 5px;
+  }
+  @container (max-width: 395px) {
+    .hone-room__pictures-clock {
+      display: block;
+    }
+    .hone-room__pictures
+      .hone-room__pictures-clock
+      + button.hone-room__pictures-angle {
+      display: none;
+    }
   }
   .hone-room__pictures > [role="group"] {
     display: flex;

@@ -33,6 +33,12 @@
     container-type: inline-size;
     min-inline-size: 0;
   }
+  /* Both perspectives keep the same room for the players and the ruler. */
+  @media (min-height: 30.01rem) {
+    .hone-drill-page__film[data-spatial] {
+      --reel: clamp(220px, 37dvh, 430px);
+    }
+  }
   .hone-drill-page__film:where([data-paint] *) {
     --tag: var(--solid);
     --tag-ink: var(--solid-ink);
@@ -64,6 +70,11 @@
   }
   .hone-drill-page__act > * + * {
     margin-block-start: 10px;
+  }
+  .hone-drill-page__way {
+    display: grid;
+    gap: 8px;
+    min-inline-size: 0;
   }
   .hone-drill-page__point {
     display: grid;
@@ -279,6 +290,9 @@
       grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
       column-gap: 20px;
       align-items: start;
+    }
+    .hone-drill-page__film[data-spatial] {
+      --reel: clamp(176px, 100dvh - 9rem, 300px);
     }
     /* The ice stays while the moments beside it are read. */
     .hone-drill-page__film > .hone-drill-page__rink {

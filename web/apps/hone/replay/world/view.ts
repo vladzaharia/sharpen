@@ -25,6 +25,14 @@ export type Whose = "all" | number[];
 
 /** From above and 3D take the same. Times are film time in seconds. */
 export type ViewProps = {
+  cuts?: import("./place").Cuts;
+  /** An active answer, or a comparison using the original places. */
+  readOnly?: boolean;
+  comparing?: boolean;
+  review?: boolean;
+  passing?: { pin?: number; receiver?: number; origin?: number };
+  /** One result for the picture, the passing panel and the spoken controls. */
+  found?: import("./seen").Scene;
   record: GameRecord;
   head: SentHead;
   now: number;

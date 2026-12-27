@@ -1,7 +1,8 @@
 import { X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Slab } from "../../../packages/ui/src/slab";
 import type { Pair } from "../../../src/training/motion";
+import { lessonColors, scriptFor } from "../../ice/lesson/plays";
 import { Styles } from "../../shell/styles";
 import css from "./drill-page.css?url";
 import { DrillReel, DrillRuler } from "./film";
@@ -19,6 +20,10 @@ export function useDrillFilm(pair: Pair) {
   const [way, set] = useState<Way>("show");
   const [slow, setSlow] = useState(false);
   const [path, setPath] = useState(true);
+  const spatial = useMemo(
+    () => !!scriptFor(pair.show) && !!scriptFor(pair.avoid),
+    [pair],
+  );
   const scene = pair[way];
   const playback = usePlayback(scene, slow);
   const turn = (next: Way) => {
@@ -27,7 +32,19 @@ export function useDrillFilm(pair: Pair) {
     set(next);
   };
   const wrong = way === "avoid";
-  return { way, wrong, turn, scene, playback, slow, setSlow, path, setPath };
+  return {
+    way,
+    wrong,
+    turn,
+    scene,
+    playback,
+    slow,
+    setSlow,
+    path,
+    setPath,
+    spatial,
+    other: pair[wrong ? "show" : "avoid"],
+  };
 }
 type Film = ReturnType<typeof useDrillFilm>;
 
@@ -47,6 +64,8 @@ export function DrillFilm({
   children?: ReactNode;
 }) {
   const { way, wrong, turn, scene, playback, path } = film;
+  const [view, setView] = useState<"above" | "three">("above");
+  const [shown, setShown] = useState(false);
   const kit = useJerseys();
   const title = rinkCue(scene.title, scene, kit);
   return (
@@ -54,12 +73,22 @@ export function DrillFilm({
       className="hone-drill-page__film"
       data-bleed={bleed || undefined}
       data-wrong={wrong || undefined}
+      data-spatial={film.spatial || undefined}
     >
       <Styles href={css} />
       <div className="hone-drill-page__rink">
         <DrillReel
           scene={scene}
           playback={playback}
+          three={
+            film.spatial && view === "three"
+              ? {
+                  other: film.other,
+                  onShown: setShown,
+                  failure: () => setView("above"),
+                }
+              : undefined
+          }
           path={path}
           wrong={wrong}
           bleed={bleed}
@@ -71,7 +100,7 @@ export function DrillFilm({
           label={`${name}, time`}
           bleed={bleed}
         />
-        <Legend scene={scene} />
+        <Legend scene={scene} colors={shown ? lessonColors : undefined} />
       </div>
       <div className="hone-drill-page__act">
         <h2 className="hone-drill-page__point">
@@ -96,6 +125,17 @@ export function DrillFilm({
             value={way}
             onChange={turn}
           />
+          {film.spatial && (
+            <Slab
+              label="Rink view"
+              options={[
+                { value: "above", label: "From above" },
+                { value: "three", label: "3D" },
+              ]}
+              value={view}
+              onChange={setView}
+            />
+          )}
         </div>
         <Beats film={film} />
         {children}

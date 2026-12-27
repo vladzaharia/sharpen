@@ -9,7 +9,7 @@ import type {
 
 // Reading or rendering a review doesn't require a browser. Only the
 // top-level provider constructs the authenticated request functions.
-export type Asset = {
+type FilmAsset = {
   part?: number;
   map?: 1;
   plays?: 1;
@@ -20,6 +20,17 @@ export type Asset = {
   jersey?: number;
   color?: number;
 };
+export type RecordAsset =
+  | { record: "head" | "shifts"; more?: 1; minute?: never }
+  | { record: "paths"; minute?: never; more?: never }
+  | {
+      record: "body" | "places" | "movement" | "puck" | "numbers";
+      minute: number;
+      more?: never;
+    };
+export type Asset =
+  | (FilmAsset & { record?: never; minute?: never; more?: never })
+  | (RecordAsset & { [K in keyof FilmAsset]?: never });
 export type ReadReplay = ((
   id: string,
   asset: Asset,

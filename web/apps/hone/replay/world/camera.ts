@@ -331,6 +331,26 @@ export function toward(from: View, to: View, part: number): View {
   return aimed(pos, sub(pos, back), from.fov + (to.fov - from.fov) * part);
 }
 
+/** A trailing camera, steered only by sustained travel across the ice.
+ * The target is the recorded anchor even during a paused comparison. */
+export function behind(
+  rink: Sheet,
+  at: XY,
+  bearing: number,
+  aspect: number,
+): View {
+  const [x, , z] = ofRink(at, rink);
+  const distance = Math.max(15.6, 12 / Math.max(0.3, aspect));
+  const dx = Math.cos(bearing),
+    dz = Math.sin(bearing);
+  // A little to the side to reveal the blade without suggesting handedness.
+  return aimed(
+    [x - distance * dx - 3 * dz, 8.4, z - distance * dz + 3 * dx],
+    [x + 1.4 * dx, 2.22, z + 1.4 * dz],
+    34,
+  );
+}
+
 /** The whole rink from straight above, the camera's side at the bottom. */
 export function topView(rink: Sheet, aspect: number): View {
   const fov = 30;

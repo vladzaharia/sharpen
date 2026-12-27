@@ -112,6 +112,12 @@
     stroke-width: 4px;
     stroke-dasharray: none;
   }
+  .hone-world__lane[data-inspected] path + path {
+    stroke-width: 6px;
+  }
+  .hone-world__lane[data-inspected][data-open="false"] path {
+    stroke: var(--rink-red);
+  }
   .hone-world__ghost[data-ghost] path:first-child {
     stroke: var(--black);
     stroke-width: 3.5px;

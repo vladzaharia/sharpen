@@ -6,6 +6,7 @@ import {
   Rewind,
   RotateCcw,
   SlidersHorizontal,
+  Waypoints,
 } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
 import { againLeft, againSpeed } from "./again";
@@ -38,7 +39,7 @@ function PlayKey({
 }
 
 /** What stands open over or under the keys. */
-export type Opened = "angle" | "trails" | "follow" | "settings";
+export type Opened = "passing" | "angle" | "trails" | "follow" | "settings";
 
 /** Everything the hand needs while the film runs, under the picture. */
 export function Keys({
@@ -46,12 +47,14 @@ export function Keys({
   open,
   set,
   trails,
+  passing,
 }: {
   desk: Desk;
   open?: Opened;
   set(open?: Opened): void;
   /** Only where there is a record of the game. */
   trails?: TrailsChoice;
+  passing?: boolean;
 }) {
   const { state, first, last, go, rate, again, playAgain } = desk;
   const pace = again ? `${againSpeed}` : rate;
@@ -105,6 +108,20 @@ export function Keys({
       >
         Again
       </button>
+      {passing && (
+        <button
+          type="button"
+          className="hone-keys__passing"
+          data-passing
+          aria-label="Passing"
+          title="Passing"
+          aria-expanded={open === "passing"}
+          onClick={() => set(open === "passing" ? undefined : "passing")}
+        >
+          <Waypoints aria-hidden />
+          <span>Passing</span>
+        </button>
+      )}
       {trails && (
         <TrailsKey
           trails={trails}

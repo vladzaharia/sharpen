@@ -32,6 +32,7 @@ import { runOf } from "../../../../packages/ui/src/poster-shape";
 import { Slab } from "../../../../packages/ui/src/slab";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import type { Scene } from "../../../../src/training/motion";
+import { LessonView } from "../../../ice/lesson/view";
 import type { Playhead } from "../film";
 import { FilmStyles } from "../film/styles";
 import href from "./answer.css?url";
@@ -40,6 +41,7 @@ import { cross, crossing, leaveCrossing, takePresses } from "./answer-cut";
 import { REST, stepAt, stepTimes, takeOver } from "./answer-ice";
 import type { AnswerSide, Clubs } from "./answer-paint";
 import { AnswerRink, cheer } from "./answer-rink";
+import { answerScene } from "./answer-scene";
 import { type AnswerWords, answerWords } from "./answer-words";
 import type { Moment } from "./moments";
 
@@ -93,6 +95,8 @@ type AnswerProps = {
   steady?: boolean;
   /** Upright, the switch heads its answer, above the app's bar. */
   heads?: boolean;
+  /** The full replay room requested this perspective. */
+  three?: boolean;
 };
 
 /** What happened, and what to do. Both answers keep the room of the taller
@@ -133,7 +137,7 @@ export function Answer(props: AnswerProps) {
     <>
       <FilmStyles href={href} />
       {drawn ? (
-        <Both {...props} drawn={drawn}>
+        <Both {...props} drawn={drawn} assigned={words.play?.numbers}>
           {film}
         </Both>
       ) : (
@@ -265,14 +269,23 @@ function Both({
   stacked,
   steady,
   heads,
+  three,
+  assigned,
   drawn,
   children,
 }: Omit<AnswerProps, "moment" | "goalie"> & {
   moment: Pick<Asked, "decision">;
   drawn: Drawn;
+  assigned?: Record<string, string>;
   children: ReactNode;
 }) {
   const { scene, steps } = drawn;
+  const lesson = useMemo(
+    () =>
+      three && side === "do" ? answerScene(scene, assigned, clubs) : undefined,
+    [three, side, scene, assigned, clubs],
+  );
+  const [covered, setCovered] = useState(false);
   const { still } = useMotion();
   const times = useMemo(() => stepTimes(scene), [scene]);
   const clock = useMemo(() => {
@@ -309,9 +322,10 @@ function Both({
   useEffect(() => tell.current?.(playing), [playing]);
   useEffect(() => clock.pause, [clock]);
 
-  // The film stands behind the edge at the same second.
+  // Follow only while the film edge is visible. A full 3D example owns its
+  // clock until apply() seeks the film once, relative to the decision.
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || covered) return;
     const follow = () => {
       // Turned to the film, the reader has it now.
       if (applied.current === "do" && film.state.shown && !film.state.trouble)
@@ -323,7 +337,7 @@ function Both({
       // The film stands there already, or somebody has taken it elsewhere.
       film.cancel();
     };
-  }, [playing, film, clock, moment, times]);
+  }, [playing, film, clock, moment, times, covered]);
 
   // It worked: ours lift their arms, once.
   const was = useRef(false);
@@ -416,11 +430,24 @@ function Both({
   useEffect(() => leaveCrossing, []);
 
   const shows = side === "do";
-  const own = drawn.numbers[scene.focus];
+  const own = covered ? assigned?.[scene.focus] : drawn.numbers[scene.focus];
   const kit = { ours: clubs?.ours, theirs: clubs?.theirs };
   const spoken = steps.map((text, i) => `${i + 1}. ${text}.`).join(" ");
   const label = playing ? "Pause" : place === "end" ? "Play again" : "Play";
   const Sign = playing ? Pause : place === "end" ? RotateCcw : Play;
+
+  const picture = (
+    <Picture bare={!!trouble}>
+      <div className="hone-answer__sheet" ref={ice}>
+        <AnswerRink play={drawn} clock={clock} {...kit} />
+        <button
+          type="button"
+          aria-label={`${label}: ${drawn.title}`}
+          onClick={start}
+        />
+      </div>
+    </Picture>
+  );
 
   const says = (
     <div className="hone-answer__says" key="says">
@@ -455,16 +482,19 @@ function Both({
       {shows &&
         stage &&
         createPortal(
-          <Picture bare={!!trouble}>
-            <div className="hone-answer__sheet" ref={ice}>
-              <AnswerRink play={drawn} clock={clock} {...kit} />
-              <button
-                type="button"
-                aria-label={`${label}: ${drawn.title}`}
-                onClick={start}
-              />
-            </div>
-          </Picture>,
+          lesson ? (
+            <LessonView
+              lesson={lesson}
+              clock={clock}
+              label={`${label}: ${drawn.title}`}
+              play={start}
+              onShown={setCovered}
+            >
+              {picture}
+            </LessonView>
+          ) : (
+            picture
+          ),
           stage,
         )}
       {shows &&

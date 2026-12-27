@@ -1,5 +1,6 @@
 import { ChevronDown, Maximize, Minimize } from "lucide-react";
 import type { ReactNode } from "react";
+import { replayClock } from "./clock";
 import { OnWhom } from "./ice-row";
 import type { Opened } from "./keys";
 import type { Desk } from "./use-desk";
@@ -36,6 +37,14 @@ export function PictureRow({
   return (
     <div className="hone-room__pictures">
       {children}
+      {covered && (
+        <time
+          className="hone-room__pictures-clock"
+          dateTime={`PT${desk.state.seconds.toFixed(3)}S`}
+        >
+          {replayClock(desk.state.seconds)}
+        </time>
+      )}
       {(desk.index.lens || desk.net || desk.fixed) && (
         <button
           type="button"
