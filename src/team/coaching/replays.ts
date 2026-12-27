@@ -24,11 +24,14 @@ export type ReplayLocation = {
 
 /** The full replay and nothing else: no window, no clip, no goalie camera alone. The one rule for who gets its record. */
 export const wholeReplay = (loc: ReplayLocation) =>
-  !!(loc.history || loc.fullGame) && !loc.master;
+  !!(loc.history || loc.fullGame) &&
+  !loc.master &&
+  !loc.window &&
+  !loc.required;
 
 /** Highlights belong to a whole reviewed recording, never to a cut of it. */
 export const showsHighlights = (loc: ReplayLocation) =>
-  wholeReplay(loc) && !loc.replayOnly && !loc.window && !loc.required;
+  wholeReplay(loc) && !loc.replayOnly;
 
 type Viewer = Pick<
   CoachingActor,
