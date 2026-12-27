@@ -332,8 +332,8 @@ test("an answer is sent only for the question that was counted", async () => {
 
 test("one picture counted is not nine pictures bought", async () => {
   await inObject(async (storage) => {
-    const jpeg = pictures[0] as Uint8Array;
-    const join = (...files: Uint8Array[]) => {
+    const jpeg = pictures[0] as Files[0];
+    const join = (...files: Files) => {
       const all = new Uint8Array(files.reduce((n, f) => n + f.length, 0));
       let at = 0;
       for (const file of files) {
@@ -342,7 +342,7 @@ test("one picture counted is not nine pictures bought", async () => {
       }
       return all;
     };
-    const step = (id: number, name: string, files: Uint8Array[]) =>
+    const step = (id: number, name: string, files: Files) =>
       pack({ id, step: name, question: "read" }, files);
     const nine = Array.from({ length: 9 }, () => jpeg);
     openAsks(storage);
