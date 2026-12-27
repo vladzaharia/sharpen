@@ -4,6 +4,14 @@
     --slab: var(--th-answer, var(--black));
     --slab-ink: var(--th-answer-ink, var(--white));
   }
+  /* "I was in goal" is longer than a role: beside the actions it gets its room. */
+  @media (min-width: 68.75em) {
+    @container (min-width: 36.25rem) {
+      .cal-foot:has(> [data-went] + *) {
+        grid-template-columns: minmax(min(100%, 20.75rem), 1.2fr) minmax(0, 1fr);
+      }
+    }
+  }
   .calendar-ice-beside__other {
     margin: 8px 0 0;
     color: inherit;

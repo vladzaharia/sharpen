@@ -17,7 +17,14 @@ import {
   Failure,
 } from "../../../packages/ui/src";
 import { colors } from "../../../packages/ui/src/tokens";
-import { FULL, IM_GOING } from "../../../src/copy";
+import {
+  DIDNT_GO,
+  FULL,
+  goingWord,
+  I_WENT,
+  IM_GOING,
+  IN_GOAL_THEN,
+} from "../../../src/copy";
 import { eventVenue, RinkPlace } from "../../rinks/event";
 import type { ServerClock } from "../../server-clock";
 import { DetailsPlace } from "../../shell/place";
@@ -31,7 +38,7 @@ import { clock } from "../player/shared";
 import { clockFrom } from "./dates";
 import { IceBeside } from "./ice-beside";
 import beside from "./ice-beside.css?url";
-import { iceExpired, useIceChoice, useIceOnline } from "./ice-choice";
+import { iceExpired, saysWent, useIceChoice, useIceOnline } from "./ice-choice";
 import {
   iceClock,
   iceLabels,
@@ -78,12 +85,17 @@ export function iceLook(
     sign: signOf(session, 32),
     paint: over ? "steel" : kind === "drop-in" ? "snow" : ICE,
     states: [
-      ...(iceExpired(session, now) === "In progress" ? [underway()] : []),
+      // The bright edge says that it runs: what I did has the room.
+      ...(!mine && iceExpired(session, now) === "In progress"
+        ? [underway()]
+        : []),
       ...(mine
         ? [
             {
               sign: <Check aria-hidden />,
-              text: as ? `Going, ${iceRole(as).toLowerCase()}` : "Going",
+              text: as
+                ? `${goingWord(now >= startsAt)}, ${iceRole(as).toLowerCase()}`
+                : goingWord(now >= startsAt),
             },
           ]
         : left && now < startsAt
@@ -119,10 +131,12 @@ export function IceDay({
   const noSignal = useNeedsSignal("Your pick needs a signal");
   const guide = useContext(IceGuide);
   const expired = iceExpired(session, now);
+  const went = saysWent(session, now);
   const { choices, current, pending, error, available, save } = useIceChoice(
     session,
     {
       expired,
+      went,
       offline,
       serverClock,
       // An answer stays on the open plan. A pick taken back leaves the list.
@@ -136,21 +150,29 @@ export function IceDay({
   const day = dayWord(startsAt, now, timeZone);
   const planned = useSkateTrip(session);
   const trip = found?.trip ?? planned;
-  const going =
-    mine &&
-    (session.as ? `going, ${iceRole(session.as).toLowerCase()}` : "going");
+  const word = goingWord(!!expired);
+  const role = session.as ? `, ${iceRole(session.as).toLowerCase()}` : "";
+  const going = mine && `, ${word.toLowerCase()}`;
   const place = icePlace(session);
   const roles = choices.flatMap((choice) =>
     choice === "going" ? [] : [choice],
   );
   // The usual role's times stand above; the other's are read before it is picked.
   const other =
-    !mine && kind === "drop-in" && roles.every(available)
+    !expired && !mine && kind === "drop-in" && roles.every(available)
       ? trip?.other
       : undefined;
   return (
     <Opened
-      lede={expired ?? (going ? `${day}, ${going}` : day)}
+      lede={
+        !going
+          ? (expired ?? day)
+          : !expired
+            ? `${day}${going}${role}`
+            : expired === "Ended"
+              ? `${word}${role}`
+              : `${expired}${going}`
+      }
       lines={[expired ? day : clock(startsAt, timeZone)]}
       width={expired ? 1 : 0.6}
       cap={found && !expired ? 0.125 : undefined}
@@ -187,7 +209,12 @@ export function IceDay({
       ]}
       who={
         session.goingCount > 0
-          ? [{ icon: Users, text: `${session.goingCount} going` }]
+          ? [
+              {
+                icon: Users,
+                text: `${session.goingCount} ${word.toLowerCase()}`,
+              },
+            ]
           : []
       }
       facts={[
@@ -211,18 +238,23 @@ export function IceDay({
               retry={() => void save(error.choice)}
             />
           )}
-          {!expired && (
+          {(!expired || went) && (
             <div
               className="calendar-ice-beside__answer"
+              data-went={went || undefined}
               data-tour={guide ? "player-ice-going" : undefined}
             >
               {kind === "drop-in" && roles.some(available) ? (
                 <Choice<"skater" | "goalie">
                   answer
-                  label={`Going to ${title}, ${day}`}
+                  label={`${goingWord(went)} to ${title}, ${day}`}
                   options={roles.map((role) => ({
                     value: role,
-                    label: iceRole(role),
+                    label: !went
+                      ? iceRole(role)
+                      : role === "goalie"
+                        ? IN_GOAL_THEN
+                        : I_WENT,
                     disabled: !available(role),
                   }))}
                   value={current === "going" ? null : current}
@@ -244,7 +276,7 @@ export function IceDay({
                     disabled={!available("going") || !!pending}
                     onClick={() => void save("going")}
                   >
-                    {IM_GOING}
+                    {went ? I_WENT : IM_GOING}
                   </Button>
                 )
               )}
@@ -261,13 +293,13 @@ export function IceDay({
       }
       actions={
         <>
-          {mine && !expired && (
+          {mine && (!expired || went) && (
             <Action
               sign={<CalendarX aria-hidden />}
               disabled={!!pending || offline}
               onClick={() => void save("remove")}
             >
-              Remove pick
+              {went ? DIDNT_GO : "Remove pick"}
             </Action>
           )}
           <DirectionsAction rink={venue.rink} />
