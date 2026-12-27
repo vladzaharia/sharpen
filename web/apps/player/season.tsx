@@ -222,7 +222,8 @@ function Ready({
         paint={teamLost ? lost : bare ? "steel" : look.hero}
         dress={bare}
         picked={season.team ?? (inTeam ? team.id : undefined)}
-        team={team}
+        // With all teams chosen the bar names no one of them.
+        team={inTeam || season.team || teams.length === 1 ? team : undefined}
         teamPicker={teamPicker(
           inTeam ? teams : [ALL_TEAMS, ...teams],
           inTeam ? "team" : undefined,
