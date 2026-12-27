@@ -101,10 +101,15 @@ def rink_of(
     # The fixed ice plane passes only for the camera r1 was surveyed
     # from (their paint columns agree within 3 pixels at 3840).
     if rink is None and plane:
-        rink = next((m for m in maps() if m.sheet_id == "r1"), None)
+        rink = own_rink()
     if rink is None:
         print("record_no_rink", file=sys.stderr)
     return rink
+
+
+def own_rink() -> Rink | None:
+    """The sheet surveyed by hand, its camera as it was that day."""
+    return next((m for m in maps() if m.sheet_id == "r1"), None)
 
 
 def _new_rink(picture: Image, stop: float, made: Collection[Rink]) -> Rink | None:
@@ -133,8 +138,15 @@ def find_rinks(
     until: float,
     known: dict[int, Rink] | None = None,
 ) -> dict[int, Rink]:
-    """The rink of each camera that has one, by its source. A known one is not looked for again."""
-    found = {i: rink for i, rink in (known or {}).items() if i in wanted}
+    """The rink of each camera that has one, by its source. A known one is not looked for again.
+
+    A map made before the ice plane was measured gives way where the plane names our own rink.
+    """
+    found = {
+        i: rink
+        for i, rink in (known or {}).items()
+        if i in wanted and not (i in planes and rink.sheet_id.startswith(_FOUND))
+    }
     # All searches for new sheets together: half the time there is. The rest is the record's.
     stop = (monotonic() + until) / 2
     for i in sorted(wanted - found.keys()):

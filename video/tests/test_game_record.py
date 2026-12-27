@@ -595,12 +595,25 @@ class CameraTests(Offline):
 
     def test_a_known_camera_is_not_searched_again(self) -> None:
         one, two = _rink(), _turned(_rink(), sheet_id="other")
-        with patch("processor.game_record.rink_of", lambda source, until, plane, made, stop: two) as _:
+        with patch("processor.game_record.rink_of", lambda *_: two):
             got = game_record.find_rinks(
                 {"feeds": []}, [{}] * 4, {0, 1}, frozenset(), monotonic() + 60, {0: one, 3: one}
             )
         self.assertEqual(got, {0: one, 1: two})
         self.assertEqual([c.args[0] for c in self.probe.call_args_list], [1])
+
+    def test_a_made_map_gives_way_where_the_ice_plane_names_our_own_rink(self) -> None:
+        made, ours = _turned(_rink(), sheet_id="found-1"), game_record.own_rink()
+        with patch("processor.game_record.rink_of", lambda *_: ours):
+            got = game_record.find_rinks(
+                {"feeds": []},
+                [{}] * 4,
+                {0, 1},
+                frozenset({0}),
+                monotonic() + 60,
+                {0: made, 1: made},
+            )
+        self.assertEqual(got, {0: ours, 1: made})
 
     def test_a_source_is_told_of_its_plane_and_of_the_maps_made_before_it(self) -> None:
         new = _turned(_rink(), 0.1, sheet_id="found-1")

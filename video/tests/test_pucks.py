@@ -278,19 +278,31 @@ class BesideTests(unittest.TestCase):
 class JobTests(unittest.TestCase):
     job: Record = {"level": "own", "kind": "game"}
 
-    def start(self, *, here: bool = True, left: float = 5000, **missing: object) -> tuple:
+    def start(
+        self,
+        *,
+        here: bool = True,
+        left: float = 5000,
+        found: dict[int, object] | None = None,
+        **missing: object,
+    ) -> tuple:
         made = {part: weights.Model(part.encode(), part) for part in job_module._PUCK} | missing
         with (
             patch.dict(os.environ, {"HONE_MODELS": "/none/models"}),
             patch.object(job_module.chip, "HERE", here),
             patch.object(job_module, "own_replay", return_value=True),
             patch.object(weights, "ready", side_effect=lambda _, part: made[part]),
-            patch.object(job_module.game_record, "find_rinks", return_value={0: 1}) as rinks,
+            patch.object(
+                job_module.game_record,
+                "find_rinks",
+                return_value={0: 1} if found is None else found,
+            ) as rinks,
             patch.object(job_module, "Pucks") as finders,
         ):
             films: list[Record] = [{"path": "0"}, {}, {}]
             until = time.monotonic() + left
-            got = job_module._finders(self.job, films, {0, 1, 2}, 3600, until, {})
+            self.known: dict[int, Rink] = {}
+            got = job_module._finders(self.job, films, {0, 1, 2}, 3600, until, self.known)
             return got, rinks, finders
 
     def test_they_run_on_the_chip_with_all_three_networks_and_room(self) -> None:
@@ -305,6 +317,14 @@ class JobTests(unittest.TestCase):
                 self.assertIsNone(got)
                 rinks.assert_not_called()
                 finders.assert_not_called()
+
+    def test_a_sheet_the_search_does_not_know_is_looked_at_as_ours(self) -> None:
+        got, _, finders = self.start(found={})
+        self.assertIs(got, finders.return_value)
+        self.assertEqual({i: r.sheet_id for i, r in finders.call_args.args[2].items()},
+                         {0: "r1", 1: "r1", 2: "r1"})  # fmt: skip
+        # Only a guess: the record still looks for the map itself.
+        self.assertEqual(self.known, {})
 
     def test_lists_that_are_missing_leave_a_record_without_a_puck(self) -> None:
         archive = OwnArchive(Path("/none"))
