@@ -563,6 +563,8 @@ export type Readers = {
   today: "all" | number[];
   /** The shifts of each such player whose number is carried from on to off. */
   players: number[][];
+  /** The same shifts by the sweater. */
+  sweaters: { number: number; color: number; shifts: number[] }[];
 };
 
 /** The one way from a grant to somebody's figures. Throws on numbers that do not fit the record. */
@@ -658,8 +660,11 @@ export function figuresOf(
       const same = worn.flatMap((w) =>
         w.path === null && w.shift !== null && !out.has(w) ? [w.shift] : [],
       );
-      return same.length && among(some, number, color) ? [same] : [];
+      return same.length && among(some, number, color)
+        ? [{ number, color, shifts: same }]
+        : [];
     });
+  const sweaters = shiftsOf(grant.figures);
 
   return {
     figure(shift, at) {
@@ -671,8 +676,9 @@ export function figuresOf(
     paths: paths(grant.figures),
     own: paths(grant.own),
     today: grant.today === "all" ? "all" : paths(grant.today),
-    players: shiftsOf(grant.figures),
-    mine: new Set(shiftsOf(grant.own).flat()),
+    players: sweaters.map((s) => s.shifts),
+    sweaters,
+    mine: new Set(shiftsOf(grant.own).flatMap((s) => s.shifts)),
     twice,
     cuts: cutsOf(shifts, ends, (path) =>
       open(grant.ours).some((s) => fits(path, s.color)),

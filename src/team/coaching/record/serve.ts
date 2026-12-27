@@ -27,6 +27,8 @@ import {
 import { type GameRecord, openRecord } from "./judge";
 
 const words = ["id", "team", "guild", "record", "minute", "more"];
+/** One sweater: with `record=mate` alone. */
+const sweaterWords = ["side", "number"];
 /** Speeds are smoothed over 0.6 seconds: this near to another number they are partly somebody else's. */
 const edge = 7;
 const told = (value: unknown) =>
@@ -183,29 +185,65 @@ async function movement(
 }
 
 /**
- * The shifts of those whose figures the viewer may see, counted anew: an id or a gap would tell of the others. With
- * `mates` the readers are those of our whole side: of a teammate's shift only what draws its line is sent.
+ * Whose lines a viewer gets: the one place that says it, for the shifts and for one teammate's list. They are those
+ * whose figures the viewer may see. A player on a team with Hone+ whose page asks `more` gets those of everybody on our
+ * side, of which only what draws the line is sent. Each comes with its own id, and as sent: counted anew, because an id
+ * or a gap would tell of the others. Nothing: nobody's can be told.
  */
-function ownShifts(
-  { shifts, readers }: Worn,
+async function linesOf(
+  bucket: R2Bucket,
+  grant: RecordGrant,
+  head: Head,
   more: boolean,
-  mates: boolean,
-): Shift[] {
+) {
+  const mates = more && grant.mates === true;
+  const all = await worn(
+    bucket,
+    mates ? { ...grant, figures: grant.ours } : grant,
+    head,
+    openRecord(head, {}),
+  );
+  if (!all) return;
+  const { shifts, readers } = all;
   const theirs = new Set(readers.players.flat());
   const sent = (s: Shift) =>
     mates
       ? readers.mine.has(s.id) ||
         (theirs.has(s.id) && (s.kind === "skater" || s.kind === "goalie"))
       : theirs.has(s.id);
-  return shifts
+  const lines = shifts
     .filter(sent)
     .sort((a, b) => a.on - b.on)
-    .map((s, i) => ({
-      ...s,
-      id: i + 1,
-      ...(mates && !readers.mine.has(s.id) && { sure: [] }),
-      ...(more && readers.mine.has(s.id) && { mine: true as const }),
-    }));
+    .map((s, i): [shift: number, sent: Shift] => [
+      s.id,
+      {
+        ...s,
+        id: i + 1,
+        ...(mates && !readers.mine.has(s.id) && { sure: [] }),
+        ...(more && readers.mine.has(s.id) && { mine: true as const }),
+      },
+    ]);
+  return { readers, lines };
+}
+
+/**
+ * When the one in a sweater of ours was on: of `linesOf`, so the same ids as `record=shifts&more=1`, in seconds, and
+ * nothing counted. Empty for a number that is nobody's to this viewer, and for one two wear at once.
+ */
+function shiftsIn(
+  all: Awaited<ReturnType<typeof linesOf>>,
+  color: number | null,
+  number: number,
+) {
+  if (!all || all.readers.twice.some(([c, n]) => c === color && n === number))
+    return [];
+  const sweater = all.readers.sweaters.find(
+    (s) => s.color === color && s.number === number,
+  );
+  const ids = new Set(sweater?.shifts);
+  return all.lines.flatMap(([shift, { id, on, off }]) =>
+    ids.has(shift) ? [{ shift: id, from: on / RATE, to: off / RATE }] : [],
+  );
 }
 
 /** A play about one player only to who may see their figures. In the team's plays everybody else has no name. */
@@ -242,7 +280,7 @@ function puckFor(all: Worn | undefined, puck: PuckMinute, n: number) {
 }
 
 /**
- * What a viewer gets of a game's record: `head`, `names`, a minute of `numbers` or `body`, or a file of a part in its packed form.
+ * What a viewer gets of a game's record: `head`, `names`, `mate`, a minute of `numbers` or `body`, or a file of a part in its packed form.
  * Everything is checked before a place in the storage is worked out, and nothing says how a part was made. `bodies` says
  * who is in the bodies this viewer gets, and is asked again after the last read; `named` who wears which number.
  */
@@ -261,10 +299,23 @@ export async function recordResponse(
     (isSent(name) && PARTS[name].minutes);
   if (
     !grant ||
-    !(name === "head" || name === "names" || byMinute || isSent(name)) ||
-    [...query.keys()].some(
-      (k) => !words.includes(k) || query.getAll(k).length > 1,
+    !(
+      name === "head" ||
+      name === "names" ||
+      name === "mate" ||
+      byMinute ||
+      isSent(name)
     ) ||
+    [...query.keys()].some(
+      (k) =>
+        !(name === "mate" && sweaterWords.includes(k)) && !words.includes(k),
+    ) ||
+    [...query.keys()].some((k) => query.getAll(k).length > 1) ||
+    (name === "mate" &&
+      !(
+        /^[ab]$/.test(query.get("side") ?? "") &&
+        /^(?:0|[1-9]\d?)$/.test(query.get("number") ?? "")
+      )) ||
     (byMinute ? !/^(?:0|[1-9]\d{0,2})$/.test(minute ?? "") : minute !== null)
   )
     return missing();
@@ -275,7 +326,10 @@ export async function recordResponse(
   const n = Number(minute ?? 0);
   const files =
     head.parts[
-      name === "head" || name === "names" || name === "numbers"
+      name === "head" ||
+      name === "names" ||
+      name === "mate" ||
+      name === "numbers"
         ? "places"
         : name
     ]?.files;
@@ -300,22 +354,29 @@ export async function recordResponse(
     const all = await worn(bucket, grant, head, openRecord(head, {}));
     return told(namesFor(all, named() ?? [], head.sides));
   }
+  if (name === "mate") {
+    const side = query.get("side") as "a" | "b";
+    return told(
+      shiftsIn(
+        await linesOf(bucket, grant, head, true),
+        head.sides[side],
+        Number(query.get("number")),
+      ),
+    );
+  }
+  if (name === "shifts") {
+    const all = await linesOf(bucket, grant, head, query.has("more"));
+    return all ? packed(all.lines.map(([, sent]) => sent)) : missing();
+  }
   if (name === "movement") {
     const rows = await movement(bucket, grant, head, n);
     return rows ? packed(rows) : missing();
   }
-  if (
-    name === "head" ||
-    name === "shifts" ||
-    name === "plays" ||
-    name === "puck"
-  ) {
+  if (name === "head" || name === "plays" || name === "puck") {
     const record = openRecord(head, {});
     // A page from before these were sent refuses a field it does not know.
     const more = query.has("more");
-    const mates = name === "shifts" && more && grant.mates === true;
-    const whose = mates ? { ...grant, figures: grant.ours } : grant;
-    const all = await worn(bucket, whose, head, record);
+    const all = await worn(bucket, grant, head, record);
     if (name === "head")
       return told({
         ...sentHead(head),
@@ -327,8 +388,6 @@ export async function recordResponse(
         }),
         today: all?.readers.today ?? (grant.today === "all" ? "all" : []),
       });
-    if (name === "shifts")
-      return all ? packed(ownShifts(all, more, mates)) : missing();
     if (name === "puck") {
       const puck = await recordPart(bucket, prefix, head, "puck", n);
       return puck ? packed(puckFor(all, puck as PuckMinute, n)) : missing();

@@ -658,6 +658,71 @@ describe("What each viewer gets of a record", () => {
     await missing(ask("record=names"));
   });
 
+  it("lists a teammate's shifts to who may see their line, and to nobody else anything", async () => {
+    const { ask, as, wear } = await setup();
+    const of = (number: number, side = "a", app = "player") =>
+      json<unknown[]>(
+        ask(`record=mate&side=${side}&number=${number}`, full, "t", app),
+      );
+    await wear(99);
+    // The goalie's and 22's, by the ids of the shifts that are sent.
+    const thirty = [{ shift: 1, from: 0, to: 69.8 }];
+    const mate = [{ shift: 2, from: 0, to: 46 }];
+    expect(await of(30)).toEqual(thirty);
+    expect(await of(22)).toEqual(mate);
+    // Nobody wears it, their side, and their number in our color's place.
+    for (const [number, side] of [
+      [99, "a"],
+      [22, "b"],
+      [10, "b"],
+    ] as const)
+      expect(await of(number, side)).toEqual([]);
+    as(member, alternate);
+    expect(await of(22, "a", "gameday")).toEqual(mate);
+    expect(await of(99, "a", "gameday")).toEqual([]);
+    as(member);
+    // Somebody left out has none.
+    await db((sql) => {
+      sql.exec("INSERT INTO people(id,name) VALUES ('q','Dolo')");
+      sql.exec(
+        "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES (?,22,'q',0)",
+        job,
+      );
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('q',1)");
+    });
+    expect(await of(22)).toEqual([]);
+    expect(await of(30)).toEqual(thirty);
+    // Two in one sweater at once are nobody.
+    await writeRows([
+      ...read.filter((row) => row[0] !== 2),
+      [2, 30, 1, 20, 94, 20, 300],
+    ]);
+    expect(await of(30)).toEqual([]);
+    // A sweater not said as one, another team's film, and another team's member.
+    for (const query of ["number=30", "side=c&number=30", "side=a&number=030"])
+      await missing(ask(`record=mate&${query}`), query);
+    await missing(ask("record=shifts&side=a&number=30"));
+    await missing(ask("record=mate&side=a&number=30", full, "u"));
+    as(other);
+    await missing(ask("record=mate&side=a&number=30"));
+    await missing(ask("record=mate&side=a&number=99"));
+    as(member);
+    // A record without its shifts has none to tell.
+    await film().delete(
+      recordKey(
+        prefix,
+        "shifts",
+        head.parts.shifts?.make ?? "",
+        0,
+        head.parts.shifts?.files ?? 0,
+      ),
+    );
+    expect(await of(30)).toEqual([]);
+    expect(await json(ask("record=names"))).toEqual([]);
+    await db((sql) => sql.exec("UPDATE team_hone SET plus_enabled=0"));
+    await missing(ask("record=mate&side=a&number=30"));
+  });
+
   it("gives a play about one player to them and the Captain, and the team's plays without names", async () => {
     const { ask, as, wear } = await setup();
     const [entry, back] = (await part<Play[]>("plays")) as [Play, Play];
