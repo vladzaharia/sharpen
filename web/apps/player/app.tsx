@@ -211,22 +211,29 @@ export function StrideFrame() {
     preferred ??
     (!onHone && header?.teams.length === 1 ? header.teams[0] : undefined);
   const memberships = header?.memberships ?? [];
+  const ownTeam = preference.preferred ?? header?.teams[0];
+  // Where no team is picked the person's own stands in the bar. A game names its own team.
+  const barTeam =
+    onHone || page === playerPaths.game
+      ? undefined
+      : (header?.teams.find((t) => t.id === current.team) ?? ownTeam);
   const number =
-    memberships.find((team) => team.id === honeTeam?.id)?.numeral ||
+    memberships.find((team) => team.id === (honeTeam ?? barTeam)?.id)
+      ?.numeral ||
     (header?.numeral &&
     !memberships.some((team) => team.numeral && team.numeral !== header.numeral)
       ? header.numeral
       : undefined);
   // Without a choice, training opens for the team that its page would take.
-  const training = honeTeam ?? preference.preferred ?? header?.teams[0];
+  const training = honeTeam ?? ownTeam;
   // Without a team its page is still a place of the menu, by its plain name.
   const level =
     levelOf(training) ??
     (onHone && header && !header.teams.length ? "basic" : undefined);
-  const shown = selected ?? preferred;
+  const shown = selected ?? preferred ?? barTeam;
   // The slot stays empty while registration decides between the team and its club.
   const named =
-    teamLoading || (identity.isLoading && !header)
+    (teamLoading && !barTeam) || (identity.isLoading && !header)
       ? undefined
       : (memberships.find((entry) => entry.id === shown?.id) ??
         shown ??
@@ -363,6 +370,8 @@ export function StrideFrame() {
       data: me,
       isLoading: identity.isLoading,
       preferredTeamId: preferred?.id,
+      ownTeam,
+      teams: header?.teams,
       failed: teamOn ? (identity.error ?? undefined) : undefined,
       retry: () => void identity.refetch(),
     }),
@@ -370,6 +379,8 @@ export function StrideFrame() {
       me,
       identity.isLoading,
       preferred?.id,
+      ownTeam,
+      header?.teams,
       teamOn,
       identity.error,
       identity.refetch,

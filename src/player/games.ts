@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { lockerRoomName, NO_SHOW } from "../copy";
+import { ALL_SEASONS, lockerRoomName, NO_SHOW } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import { numberOf } from "../people/facts";
@@ -685,6 +685,23 @@ export function heroFor(
 const SEASON_OF =
   " AND (games.provider || ':' || games.league_ref || ':' || games.season_ref) = ?";
 
+/** Each team's games of the season it plays now, and those outside a league since it began. */
+const THIS_SEASON = ` AND NOT EXISTS (SELECT 1 FROM json_each(?) now
+  WHERE now.value->>'team' = games.team_id AND (games.starts_at < now.value->>'since'
+    OR games.provider || ':' || games.league_ref || ':' || games.season_ref != now.value->>'season'))`;
+
+/** The season of each team's latest league game, as `currentSeason` has it, and when it began. */
+const thisSeasons = (sql: PlayerCtx["sql"]) =>
+  sql
+    .exec<{ team: string; season: string; since: number }>(
+      `WITH named AS (SELECT team_id, starts_at, provider || ':' || league_ref || ':' || season_ref AS season FROM games),
+         latest AS (SELECT team_id, season, MAX(starts_at) FROM named WHERE season IS NOT NULL GROUP BY team_id)
+       SELECT latest.team_id AS team, latest.season, MIN(named.starts_at) AS since
+       FROM latest JOIN named ON named.team_id = latest.team_id AND named.season = latest.season
+       GROUP BY latest.team_id`,
+    )
+    .toArray();
+
 type AppFacts = {
   teams: Map<string, { logo: string | null; color: string }>;
   dutyCounts: Map<string, { covered: number; total: number }>;
@@ -985,7 +1002,12 @@ function dividerAt(ctx: PlayerCtx): number {
 
 export function gamesView(
   ctx: PlayerCtx,
-  params: { team?: string; segment?: string; season?: string },
+  params: {
+    team?: string;
+    segment?: string;
+    season?: string;
+    surface?: string;
+  },
 ): PlayerGames {
   const segment = (params.segment ?? "upcoming") as PlayerGames["segment"];
   if (!SEGMENTS.includes(segment)) throw new InputError("Choose a list.");
@@ -1069,15 +1091,29 @@ export function gamesView(
     };
   }
   const seasons = seasonsFor(ctx, team ? [team.id] : teams.map((t) => t.id));
-  const season = seasons.find((s) => s.id === params.season)?.id ?? null;
+  const asked = seasons.find((s) => s.id === params.season)?.id;
+  // Rally starts with every season and says so.
+  const everything =
+    params.season === ALL_SEASONS || params.surface === "gameday";
+  const playing = asked || everything ? [] : thisSeasons(ctx.sql);
+  // Teams in different leagues play this season under different names.
+  const current = new Set(
+    playing.flatMap((now) =>
+      (team ? [team] : teams).some((t) => t.id === now.team)
+        ? [now.season]
+        : [],
+    ),
+  );
+  const season =
+    asked ?? (current.size === 1 ? ([...current][0] ?? null) : null);
   const rows = gamesOf(
     ctx,
     { teams, includeSubAsks: true },
     `(games.status IN ('final','forfeit')
-      OR (games.status IN ('postponed','cancelled') AND games.starts_at < ?))${only}${season ? SEASON_OF : ""} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
+      OR (games.status IN ('postponed','cancelled') AND games.starts_at < ?))${only}${asked ? SEASON_OF : everything ? "" : THIS_SEASON} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
     ctx.now,
     ...args,
-    ...(season ? [season] : []),
+    ...(asked ? [asked] : everything ? [] : [JSON.stringify(playing)]),
     LIMIT,
   );
   return {

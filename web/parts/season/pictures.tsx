@@ -53,6 +53,23 @@ export const Lamp = () => (
   </Picture>
 );
 
+/** The bell with its rope hanging still: nothing has been called out. */
+export const Bell = () => (
+  <Picture>
+    <path d="M34 12H206V40H34Z" />
+    <path data-line d="M52 26H188" />
+    <path d="M106 40H134V62H106Z" />
+    <path
+      data-tone="red"
+      d="M120 58C166 58 178 92 180 132L200 170H40L60 132C62 92 74 58 120 58Z"
+    />
+    <path data-glint d="M86 128c0-22 5-36 18-44" />
+    <path data-line d="M56 142H184" />
+    <circle data-tone="paper" cx="120" cy="184" r="15" />
+    <path data-line d="M120 199V228" />
+  </Picture>
+);
+
 /** A cup without a name on it: nobody leads. */
 export const Cup = () => (
   <Picture>

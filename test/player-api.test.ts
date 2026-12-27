@@ -1131,8 +1131,8 @@ describe("Player API reads", () => {
       });
     const { count, rows } = await queries(la("2026-12-15", "09:00"));
     expect(rows).toBe(60);
-    // Two of them ask whether a Captain named any goals, however many games there are.
-    expect(count).toBeLessThanOrEqual(14);
+    // Two of them ask whether a Captain named any goals and one which season is on, however many games there are.
+    expect(count).toBeLessThanOrEqual(15);
   });
 
   it("the game view lists duties with holders and lets the holder pass their own", async () => {
@@ -1501,6 +1501,7 @@ describe("Player app fields", () => {
     expect((await home(NOW)).lastGame?.myLine).toEqual(line);
     const results = (await read("games", NOW, undefined, {
       segment: "results",
+      season: "all",
     })) as PlayerGames;
     expect(results.games.map((g) => g.myLine?.points)).toEqual([3, 3]);
     const me = (await read("me", NOW)) as PlayerMe;
@@ -1947,15 +1948,32 @@ describe("Player app fields", () => {
     const obsolete = { team: "t1", season: "khl:L1:retired" };
     expect(
       await read("games", NOW, undefined, { segment: "results", ...obsolete }),
-    ).toMatchObject({
-      season: null,
-      games: [{ id: "sg1" }, { id: "sg0" }],
-    });
+    ).toMatchObject({ season: "khl:L1:S1", games: [{ id: "sg1" }] });
     expect(
       await read("games", NOW, undefined, { segment: "leaders", ...obsolete }),
     ).toMatchObject({
       season: "khl:L1:S1",
     });
+  });
+
+  it("Results start with the season of now, and say every season only when asked", async () => {
+    await stats();
+    const results = async (more: Record<string, string>) => {
+      const { season, games } = (await read("games", NOW, undefined, {
+        segment: "results",
+        ...more,
+      })) as PlayerGames;
+      return [season, games.map(({ id }) => id)];
+    };
+    expect(await results({})).toEqual(["khl:L1:S1", ["sg1"]]);
+    expect(await results({ season: "all" })).toEqual([null, ["sg1", "sg0"]]);
+    expect(await results({ surface: "gameday" })).toEqual([
+      null,
+      ["sg1", "sg0"],
+    ]);
+    // A game outside a league counts from the day the season began.
+    await addGame(NOW - 3600, "t1", { status: "final", goals: [3, 2] });
+    expect((await results({}))[1]).toHaveLength(2);
   });
 
   it("a game that clashes names the other game and the button that answers Out there, as Discord does", async () => {
@@ -2203,7 +2221,7 @@ describe("Player app fields", () => {
           zone: ZONE,
         },
         "games",
-        { segment: "results" },
+        { segment: "results", season: "all" },
       ) as PlayerGames;
       expect(list.games).toHaveLength(60);
       return calls;

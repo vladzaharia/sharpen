@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { offlineOf } from "./attached";
 
 export type SignalState = {
-  /** False after a failed or slow request, true after the next answer. */
+  /** False after a failed request, true after the next answer. */
   on: boolean;
   /** When what is on the screen was saved, in epoch ms: the oldest of the reads in view. Undefined while everything is fresh. */
   savedAt?: number;

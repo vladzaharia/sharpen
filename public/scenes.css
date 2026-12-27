@@ -24,7 +24,7 @@
 .er[data-scene="down"] { --field: #cfe2ec; --ink: #04182e; }
 .er[data-scene="limited"] { --accent: #4d8dff; --field: #4d8dff; }
 .er[data-scene="update"] { --accent: #24fa94; --field: #24fa94; }
-.er[data-scene="offline"] { --field: #0b0e10; --ink: #f3f7f8; --go: #c9fa3d; }
+.er[data-scene="offline"] { --field: #0b0e10; --ink: #f3f7f8; --go: var(--theme-paint, #c9fa3d); --on-go: var(--theme-paint-ink, #000); }
 .er[data-scene="denied"] { --accent: #14d6ff; --field: #14d6ff; }
 .er[data-scene="unread"] { --accent: #14d6ff; --field: #14d6ff; }
 .er[data-scene="label"] { --accent: #ffd31a; --field: #ffd31a; }

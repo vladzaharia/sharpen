@@ -7,7 +7,6 @@ import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintColors, paintProps } from "../../../packages/ui/src/paint";
 import { MY_SEASON } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { ApiError } from "../../client";
 import {
   Art,
   Foot,
@@ -20,10 +19,13 @@ import {
 import { FilmSeason } from "../../parts/season/film";
 import { bestAt, figureOf } from "../../parts/season/log";
 import { type Look, lookOf } from "../../parts/season/look";
+import { Stall } from "../../parts/season/pictures";
 import { SeasonNone } from "../../parts/season/season-none";
+import { CardWaits } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
-import { Failed, useFailedPaint } from "../../shell/failed";
+import { Failed, useFailedPaint, useNoSignal } from "../../shell/failed";
 import { meQuery, type PlayerMe, type Read } from "./api";
+import { usePlayerIdentity } from "./identity";
 import { dayWord } from "./next/words";
 import { ALL_TEAMS } from "./preferred-team";
 import { SeasonBack } from "./season-back";
@@ -36,18 +38,16 @@ import {
 } from "./season-goals";
 import { type MySeason, useMySeason, useSeasonPlace } from "./season-read";
 import { ShareSeason } from "./season-share";
-import { PickTask, RecordTask } from "./season-tasks";
-import { TeamFailed, TeamRail, useMates } from "./season-team";
+import { PickTask } from "./season-tasks";
+import { TeamFailed, TeamRail, TeamWaits, useMates } from "./season-team";
 import { clubSearch, useNow } from "./shared";
 import { SuspendedStrip, useSuspension } from "./suspension";
-
-const refused = (error: unknown) =>
-  error instanceof ApiError && [401, 403, 404].includes(error.status);
 
 export function SeasonPage() {
   const { guild, view } = useSeasonPlace();
   const me = useQuery(meQuery(guild));
   const lost = useFailedPaint();
+  const team = usePlayerIdentity().ownTeam;
   if (me.data)
     return (
       <Ready
@@ -56,24 +56,24 @@ export function SeasonPage() {
         failed={me.isError ? () => void me.refetch() : undefined}
       />
     );
+  const failed = me.isError || me.isPaused;
+  const look = lookOf(team, true);
   return (
     <SeasonFrame
       of="me"
       title={MY_SEASON}
       view={view === "team" ? "team" : "me"}
-      paint={me.isError || me.isPaused ? lost : undefined}
-      waits={!me.isError && !me.isPaused}
+      // Without a team's color only the read can say the ground.
+      paint={failed ? lost : team?.color ? look.hero : undefined}
+      waits={!failed}
     >
-      {me.isError && refused(me.error) ? (
+      {failed ? (
+        // Without a signal the read waits rather than fails.
         <SeasonFailed error={me.error} retry={() => void me.refetch()} />
+      ) : view === "team" ? (
+        <TeamWaits team={team} />
       ) : (
-        <Waits
-          error={me.error}
-          // Without a signal the read waits rather than fails.
-          retry={
-            me.isError || me.isPaused ? () => void me.refetch() : undefined
-          }
-        />
+        <CardWaits look={look} colors={look.dark} />
       )}
     </SeasonFrame>
   );
@@ -83,24 +83,13 @@ const SeasonFailed = (read: { error: unknown; retry: () => void }) => (
   <Failed under scene="unread" what="your season" {...read} />
 );
 
-/** Until it is known who, and what they played: nothing that could turn out wrong. */
-function Waits({ error, retry }: { error?: Error | null; retry?: () => void }) {
-  return retry ? (
-    <SeasonFailed error={error} retry={retry} />
-  ) : (
-    <span className="sr-only" role="status">
-      Loading
-    </span>
-  );
-}
-
 const ShareButton = (props: { disabled?: boolean; onClick?: () => void }) => (
   <Button variant="primary" size="big" wide {...props}>
     <Share2 aria-hidden /> Share my card
   </Button>
 );
 
-type Task = "pick" | "record" | "share";
+type Task = "pick" | "share";
 
 function Ready({
   person,
@@ -112,6 +101,7 @@ function Ready({
   const place = useSeasonPlace();
   const { guild } = place;
   const lost = useFailedPaint();
+  const silent = useNoSignal();
   const season = useMySeason(person, place);
   const suspension = useSuspension(person);
   const navigate = useNavigate();
@@ -163,10 +153,15 @@ function Ready({
         of="me"
         title={MY_SEASON}
         view="me"
-        paint={retry ? lost : undefined}
+        // Without a line the season may turn out empty, on another ground.
+        paint={retry ? lost : line ? look.hero : undefined}
         waits={!retry}
       >
-        <Waits retry={retry} />
+        {retry ? (
+          <SeasonFailed error={null} retry={retry} />
+        ) : (
+          <CardWaits look={look} colors={look.dark} />
+        )}
       </SeasonFrame>
     );
   const teamPicker = (
@@ -202,7 +197,6 @@ function Ready({
       person={person}
       suspension={suspension}
       best={best}
-      onRecord={() => setTask("record")}
       film={
         filmed &&
         goalsOf && (
@@ -238,29 +232,25 @@ function Ready({
         line={
           inTeam ||
           (fresh && (!person.personId || !line)) ||
-          lone ? undefined : (
-            <>
-              {several ? (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={() => setTask("pick")}
-                >
-                  <span>{season.name ?? "Season"}</span>
-                  <ChevronDown data-chevron aria-hidden />
-                </button>
-              ) : (
-                <p>
-                  <span>{season.name}</span>
-                </p>
-              )}
-            </>
+          lone ? undefined : several ? (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setTask("pick")}
+            >
+              <span>{season.name ?? "Season"}</span>
+              <ChevronDown data-chevron aria-hidden />
+            </button>
+          ) : (
+            <p>
+              <span>{season.name}</span>
+            </p>
           )
         }
         action={
           !inTeam &&
           !season.season &&
-          !((fresh && (!person.personId || !line)) || lone) && (
+          !(fresh && !person.registered && !line) && (
             <Link to={playerPaths.me} search={clubSearch(place.guild)}>
               <SquarePen aria-hidden />{" "}
               {person.registered ? "Edit" : "Register"}
@@ -270,7 +260,11 @@ function Ready({
       >
         {inTeam ? (
           bare ? (
-            <SeasonNone team={team.name} lines={["No games", "yet"]}>
+            <SeasonNone
+              team={team.name}
+              lines={["No games", "yet"]}
+              art={<Stall />}
+            >
               <Link
                 to={playerPaths.schedule}
                 search={clubSearch(guild)}
@@ -279,7 +273,9 @@ function Ready({
                 Calendar
               </Link>
             </SeasonNone>
-          ) : goals.waiting ? null : (
+          ) : goals.waiting || (mates.read.isLoading && !mates.read.data) ? (
+            <TeamWaits team={team} />
+          ) : (
             <>
               <SeasonGoalsLink goals={goals.goals} team={team.id} over="team" />
               {teamLost ? (
@@ -291,7 +287,7 @@ function Ready({
           )
         ) : (
           <>
-            {retry ? (
+            {retry && !silent ? (
               <Failure what="your season" retry={retry} />
             ) : (
               <SuspendedStrip mine={suspension} />
@@ -352,9 +348,6 @@ function Ready({
         )}
       </SeasonFrame>
       {suspension.dialog}
-      {task === "record" && (
-        <RecordTask person={person} suspension={suspension} onClose={close} />
-      )}
       {task === "pick" && (
         <PickTask
           teams={teams}
@@ -533,22 +526,16 @@ function None({
         >
           {season.seasons[0]?.name}
         </Button>
-      ) : lone || fresh ? (
-        <>
-          {calendar("Calendar")}
-          <Button onClick={onEdit}>Edit profile</Button>
-        </>
+      ) : season.team ? (
+        <Button variant="primary" onClick={() => go({})}>
+          {ALL_TEAMS.name}
+        </Button>
       ) : (
-        <>
-          {calendar(
-            next
-              ? `Next, ${dayWord(next.startsAt, now, next.timeZone ?? DEFAULT_TIMEZONE)}`
-              : "Calendar",
-          )}
-          {season.team && (
-            <Button onClick={() => go({})}>{ALL_TEAMS.name}</Button>
-          )}
-        </>
+        calendar(
+          next && !lone && !fresh
+            ? `Next, ${dayWord(next.startsAt, now, next.timeZone ?? DEFAULT_TIMEZONE)}`
+            : "Calendar",
+        )
       )}
     </SeasonNone>
   );
