@@ -133,9 +133,8 @@ def ground(rink: Rink) -> Ground | None:
         return None
     wide, high = rink.picture
     feet, sheet = rink.camera.feet, rink.sheet
-    x, y = feet(
-        *np.meshgrid(np.arange(_CELL // 2, wide, _CELL), np.arange(_CELL // 2, high, _CELL))
-    )
+    v, u = np.mgrid[_CELL // 2 : high : _CELL, _CELL // 2 : wide : _CELL].astype(float)
+    x, y = feet(u, v)
     dx = np.maximum(0, np.abs(x) - (sheet.length / 2 - _CORNER_FT))
     dy = np.maximum(0, np.abs(y) - (sheet.width / 2 - _CORNER_FT))
     ice = np.hypot(dx, dy) <= _CORNER_FT + _ICE_FT
@@ -188,8 +187,8 @@ def middle(pictures: Sequence[Image]) -> Image:
     of, count = list(pictures), len(pictures)
     for a, b in _exchanges(count):
         of[a], of[b] = cv.min(of[a], of[b]), cv.max(of[a], of[b])
-    a, b = of[(count - 1) // 2], of[count // 2]
-    return a if count % 2 else np.asarray((a & b) + ((a ^ b) >> 1), np.uint8)
+    low, top = of[(count - 1) // 2], of[count // 2]
+    return low if count % 2 else np.asarray((low & top) + ((low ^ top) >> 1), np.uint8)
 
 
 def _most(
@@ -332,7 +331,7 @@ class Looks:
         return out
 
     def two(self, pictures: Sequence[list[Image]]) -> Rows:
-        places = []
+        places: list[tuple[float, float, float]] = []
         for i, band in enumerate(self._of.bands):
             x = np.stack([p[i] for p in pictures])[None].astype(np.float32)
             sure, across, down = self._two[self._size(band)].run(None, {"x": x})[0][0]
@@ -460,7 +459,9 @@ def _live(
 ) -> None:
     """The finders' process. Whatever goes wrong ends it, and that closes its pipes."""
     # The log is kept, and an exception's words can name a file or an address.
-    sys.excepthook = threading.excepthook = sys.unraisablehook = lambda *_: None
+    sys.excepthook = lambda *_: None
+    threading.excepthook = lambda _: None
+    sys.unraisablehook = lambda _: None
     logging.disable(logging.CRITICAL)
     unit = 1 if sys.platform == "darwin" else 1024
 
