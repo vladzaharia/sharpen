@@ -7,7 +7,7 @@ import {
   RefreshCw,
   ScanLine,
   Server as ServerIcon,
-  Trash2,
+  UserMinus,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -457,7 +457,7 @@ export function Stop({
                 <LogOut aria-hidden /> Sign out
               </button>
               <a href={appHref(DELETE_ACCOUNT)} onClick={forgetForDeletion}>
-                <Trash2 aria-hidden /> Delete account
+                <UserMinus aria-hidden /> Delete account
               </a>
             </div>
           )}
