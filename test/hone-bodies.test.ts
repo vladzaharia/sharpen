@@ -621,7 +621,11 @@ describe("the queue", () => {
 
   it("waits a day, and counts no try, while the month has no room", async () => {
     await db((sql) =>
-      holdBody(sql, { teamId: "t", run: "others", micros: 20 * 650_000 }, now),
+      holdBody(
+        sql,
+        { teamId: "t", run: "others", micros: 20 * 1_000_000 },
+        now,
+      ),
     );
     const m = await begun();
     expect((await m.work()).body).toBeUndefined();

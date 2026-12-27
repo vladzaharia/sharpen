@@ -24,8 +24,9 @@ type Sql = Pick<SqlStorage, "exec">;
 /** How long a try may work, in seconds. */
 export const bodyLimit = 3 * 3600;
 const holdMicros = bodyLimit * computeMicrosPerSecond;
-/** What the bodies of one game cost at most, as a rule. A team's month has room for as many as it has reviews. */
-const gameMicros = 650_000;
+/** What a team's month keeps for bodies, for each review it has. A full game of 75 minutes takes about half as much
+ * again, so 20 reviews leave room for 12 of those. */
+const gameMicros = 1_000_000;
 /** By how the last one ended. A review and a change of the film may end more of them than a failure. */
 const maxTries = { failed: 3, form: 3, changed: 6, busy: 6 } as const;
 const day = 86_400;
