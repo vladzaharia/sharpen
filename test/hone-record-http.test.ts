@@ -1,5 +1,5 @@
 import { env, runInDurableObject, SELF } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { replayResponse } from "../src/replay-route";
 import { REVIEW_USER } from "../src/review/club";
@@ -36,7 +36,7 @@ import { teamModule } from "../src/team/module";
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -1527,5 +1527,86 @@ describe("The other team's number, on request", () => {
         ).rejects.toThrow("Player not found."),
       );
     expect(await marks()).toEqual([]);
+  });
+});
+
+describe("What one person may read of records in an hour", () => {
+  const count = (more = "") =>
+    (env as Env).ACCOUNTS.prepare(
+      `UPDATE "rateLimit" SET ${more} WHERE "key" = ?`,
+    )
+      .bind(`record:${userId}`)
+      .run();
+
+  it("counts every way of reading together, and nobody else", async () => {
+    const { ask, as } = await setup();
+    as(member, alternate);
+    const session = await signedIn({ id: userId });
+    const other = await signedIn({ id: "200000000000000001" });
+    const at = (path: string, cookie = session.cookie) =>
+      SELF.fetch(
+        `https://sharpen.example/api/gameday/hone/${path}?guild=${guildId}&team=t&id=${full}${path === "replay" ? "&record=head" : ""}`,
+        { headers: { Cookie: cookie } },
+      );
+    await good(ask("record=head"));
+    await count('"count" = 897');
+    expect((await at("figures")).status).toBe(200);
+    expect((await at("number")).status).toBe(200);
+    // The 900th, then the 901st in every way.
+    await good(ask("record=paths"));
+    for (const reply of [
+      ask("record=head"),
+      at("replay"),
+      at("figures"),
+      at("number"),
+    ]) {
+      const refused = await reply;
+      expect(refused.status).toBe(429);
+      const wait = Number(refused.headers.get("Retry-After"));
+      expect(wait).toBeGreaterThan(0);
+      expect(wait).toBeLessThanOrEqual(3600);
+    }
+    const before = outbound.getMockImplementation() as typeof fetch;
+    outbound.mockImplementation(async (input, init) =>
+      String(input).endsWith("/members/200000000000000001")
+        ? Response.json({ roles: [member], user: { username: "Other" } })
+        : before(input, init),
+    );
+    expect((await at("number", other.cookie)).status).not.toBe(429);
+    // The hour is over.
+    await count('"lastRequest" = "lastRequest" - 3600000');
+    await good(ask("record=head"));
+  });
+
+  it("gets every place back after reads that fail and reads that never end", async () => {
+    const { ask } = await setup();
+    const bucket = await runInDurableObject(
+      workshop(),
+      (instance) => (instance as unknown as { env: Env }).env.HONE_FILM,
+    );
+    const get = vi.spyOn(bucket, "get");
+    expectLogs("request_failed:internal");
+    get.mockRejectedValue(new Error("no storage"));
+    for (let i = 0; i < 5; i++)
+      expect((await ask("record=head")).status).toBeGreaterThanOrEqual(500);
+    get.mockClear();
+    get.mockImplementation(() => new Promise<never>(() => {}));
+    // The time a read may take is over at once. A timer of no length does not do: in the tests it never fires
+    // inside the server's object.
+    const later = setTimeout;
+    const timers = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+      run: () => void,
+      ms?: number,
+    ) => {
+      if (ms !== 30_000) return later(run, ms);
+      queueMicrotask(run);
+      return 0;
+    }) as typeof setTimeout);
+    for (let i = 0; i < 5; i++)
+      expect((await ask("record=head")).status).toBe(429);
+    expect(get).toHaveBeenCalledTimes(5);
+    timers.mockRestore();
+    get.mockRestore();
+    await good(ask("record=head"));
   });
 });

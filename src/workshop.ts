@@ -434,6 +434,7 @@ import {
   parseRepeat,
   type RepeatSchedule,
 } from "./recurrence";
+import { crowded } from "./replay-route";
 import { ringStatus } from "./ring-status";
 import {
   continueDeletion,
@@ -585,6 +586,7 @@ import {
 import { changeNumber, numberFixes } from "./team/coaching/record/fixes";
 import { recordGrant } from "./team/coaching/record/grant";
 import { Busy, Places } from "./team/coaching/record/places";
+import { recordResponse } from "./team/coaching/record/serve";
 import {
   drainReplayCleanup,
   replayCleanupWake,
@@ -3561,6 +3563,28 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
+  /** A file or a minute of a film's record, in one of the places for films. */
+  async honeRecordAnswer(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    id: string,
+    search: string,
+  ) {
+    try {
+      return await this.figurePlaces.film(() =>
+        // Asked once there is a place: what it grants may have changed while waiting.
+        recordResponse(
+          this.env.HONE_FILM,
+          this.honeRecord(actor, surface, team, id).result,
+          new URLSearchParams(search),
+        ),
+      );
+    } catch (error) {
+      if (error instanceof Busy) return crowded();
+      throw error;
+    }
+  }
   /**
    * A Captain's or Alternate's change of a number of a film, or with no body the list of them. Nothing: not theirs to
    * see, the same for everybody who may not.
@@ -3585,15 +3609,16 @@ export class Workshop extends DurableObject<Env> {
       access();
       const { storage } = this.ctx;
       const bucket = this.env.HONE_FILM;
-      if (!body)
-        return {
-          result: await numberFixes(storage.sql, bucket, access, id),
-        };
-      const result = await changeNumber(storage, bucket, access, id, body);
-      // The study of the film is due again.
-      if (result) await this.schedule();
+      const result = await this.figurePlaces.film(async () => {
+        if (!body) return numberFixes(storage.sql, bucket, access, id);
+        const changed = await changeNumber(storage, bucket, access, id, body);
+        // The study of the film is due again.
+        if (changed) await this.schedule();
+        return changed;
+      });
       return { result };
     } catch (error) {
+      if (error instanceof Busy) return { result: "busy" } as const;
       if (error instanceof InputError) return { error: error.message, denied };
       throw error;
     }

@@ -812,6 +812,21 @@ describe("Places for films", () => {
     await after;
   });
 
+  it("are given back by a read that never ends", async () => {
+    const places = new Places();
+    const never = () => new Promise<void>(() => {});
+    const stuck = Array.from({ length: 4 }, () =>
+      expect(places.film(never)).rejects.toBeInstanceOf(Busy),
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    await Promise.all(stuck);
+    const some = held();
+    const after = Array.from({ length: 4 }, () => places.film(some.work));
+    expect(some.running()).toBe(4);
+    await some.end();
+    await Promise.all(after);
+  });
+
   it("are freed by one who fails", async () => {
     const places = new Places();
     const fail = () => Promise.reject(new Error("no film"));

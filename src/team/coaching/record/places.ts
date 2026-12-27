@@ -6,12 +6,30 @@ export class Busy extends Error {}
 const atOnce = 4;
 const mostWaiting = 24;
 const longestWait_ms = 20_000;
+/** A read that never ends gives its place back. */
+const longestRead_ms = 30_000;
+/** What one person may read of the records of games in an hour. */
+export const readsAnHour = 900;
+
+async function inTime<T>(work: () => Promise<T>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work(),
+      new Promise<never>((_, stop) => {
+        timer = setTimeout(() => stop(new Busy()), longestRead_ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 type Turn = { of?: string; come: () => void; giveUp: () => void };
 type Line = { free: number; waiting: Turn[] };
 
 /**
- * Places for films, and one for a season's figures. Whoever finds none waits in order. Each server's object keeps its
+ * Places for films and whatever else reads a record, and one for a season's figures. Whoever finds none waits in order. Each server's object keeps its
  * own: a promise of one object may not be waited for by another. One person holds one waiting season, so that opening
  * it again and again does not fill the line for everybody else: the newest takes the place of the one before.
  */
@@ -20,7 +38,7 @@ export class Places {
   private readonly seasons: Line = { free: 1, waiting: [] };
 
   film<T>(work: () => Promise<T>) {
-    return this.take(this.films, work);
+    return this.take(this.films, () => inTime(work));
   }
 
   season<T>(of: string, work: () => Promise<T>) {

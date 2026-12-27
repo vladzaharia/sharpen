@@ -1,12 +1,15 @@
+import { waitInWindow } from "./accounts/rate";
 import {
   authenticate,
   secretMatches,
+  tooManyRequests,
   validJsonWrite,
   validOrigin,
 } from "./auth";
 import type { Env } from "./env";
 import { InputError } from "./errors";
 import {
+  crowded,
   figuresResponse,
   missing,
   movieResponse,
@@ -21,7 +24,7 @@ import type {
   SeasonAnswer,
 } from "./team/coaching/record/figures";
 import type { RecordGrant } from "./team/coaching/record/grant";
-import { recordResponse } from "./team/coaching/record/serve";
+import { readsAnHour } from "./team/coaching/record/places";
 import type { HoneSurface } from "./team/coaching/service";
 import { stillAsks } from "./team/coaching/stills";
 
@@ -116,6 +119,16 @@ export async function coachingRoute(
   const range = request.headers.has("If-Range")
     ? null
     : request.headers.get("Range");
+  const readsRecord =
+    resource === "figures" ||
+    resource === "number" ||
+    (resource === "replay" &&
+      (url.searchParams.has("record") || url.searchParams.has("minute")));
+  // Every way of reading a game's record counts together, by person.
+  const wait =
+    readsRecord &&
+    (await waitInWindow(env, `record:${actor.id}`, readsAnHour, 3_600_000));
+  if (wait) return tooManyRequests(wait);
   if (resource === "replay") {
     const query = url.searchParams;
     const id = query.get("id") ?? "";
@@ -124,8 +137,8 @@ export async function coachingRoute(
       (await workshop.honeRecord(actor, surface, team, id)).result as
         | RecordGrant
         | undefined;
-    if (query.has("record") || query.has("minute"))
-      return recordResponse(env.HONE_FILM, await granted(), query);
+    if (readsRecord)
+      return workshop.honeRecordAnswer(actor, surface, team, id, url.search);
     const reply = await workshop.honeMedia(actor, surface, team, {
       kind: "replay",
       id,
@@ -169,6 +182,7 @@ export async function coachingRoute(
   if (resource === "number") {
     const id = url.searchParams.get("id") ?? "";
     const reply = await workshop.honeNumber(actor, surface, team, id, body);
+    if (reply.result === "busy") return crowded();
     // Someone who may not ask is answered as if there were nothing there.
     if (reply.denied) return missing();
     if (reply.error) return bad(reply.error);
