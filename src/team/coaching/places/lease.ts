@@ -10,7 +10,7 @@ export const limits = {
   card: { begin: 5 * minute, silent: 2 * minute, read: 60 * minute },
 };
 /** An offer nobody takes: the place asks every 30 seconds, so it missed three. */
-const offerWait = 90_000;
+export const offerWait = 90_000;
 const pauseWait = 15 * minute;
 const holdWait = 25_000;
 /** Calls a place has in hand at once. */

@@ -1,14 +1,16 @@
 import type { Dispatch } from "../jobs";
 import type { WorkState } from "./doors";
-import { leaves, limits } from "./lease";
+import { leaves, limits, offerWait } from "./lease";
 
 const minute = 60_000;
 /** A place that has not asked for this long, three asks, is not there. */
 const gone = 90_000;
-/** A 75 minute film at Cloudflare. */
-const atContainer = 100 * minute;
+/** A 75 minute film at Cloudflare, with room: five minutes measured give 95 without the rest of a job. */
+const atContainer = 180 * minute;
 /** `own` is waited for when the game it reads has at most this long left, at this much for each minute of film. */
 const longestWait = 45 * minute;
+/** Nor once it is this far past its expected end. */
+const longestOverrun = 10 * minute;
 const ownPace = 0.65;
 
 export type Choice =
@@ -79,11 +81,15 @@ export class Places {
       const holder = Object.values(chosen).find(({ own }) => own);
       // Whether the container could still read the film after `own` failed to, `left` from now.
       const inTime = (left: number) =>
-        now + left + limits.own.read + atContainer <= deadline;
+        now + left + offerWait + limits.own.read + atContainer <= deadline;
       const may = leaves(job) && !this.#paused;
       if (may && holder) {
         const left = holder.film * ownPace - (now - holder.since);
-        if (left <= longestWait && inTime(Math.max(0, left)))
+        if (
+          left <= longestWait &&
+          left >= -longestOverrun &&
+          inTime(Math.max(0, left))
+        )
           return { place: "wait" };
       }
       const asked = this.#asked;

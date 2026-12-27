@@ -189,9 +189,9 @@ describe("choosing where a job is read", () => {
   });
 
   it.each([
-    [220, own],
-    [219, container],
-  ])("gives own with %i minutes left as that", async (left, choice) => {
+    [301.5, own],
+    [301, container],
+  ])("gives own with %d minutes left as that", async (left, choice) => {
     const c = newCoordinator();
     await c.ask();
     expect(
@@ -228,10 +228,21 @@ describe("choosing where a job is read", () => {
     const c = newCoordinator();
     await c.ask();
     await c.choose("first", film(60));
-    // 39 minutes left, then 120 at own and 100 at the container.
+    // 39 minutes left, then the hand-over, 120 at own and 180 at the container.
     const at = (left: number) => Date.now() + left * minute;
-    expect(await c.choose("second", recording, at(259))).toEqual(wait);
-    expect(await c.choose("third", recording, at(258))).toEqual(container);
+    expect(await c.choose("second", recording, at(340.5))).toEqual(wait);
+    expect(await c.choose("third", recording, at(340))).toEqual(container);
+  });
+
+  it("stops waiting for a game 10 minutes over, also with no free", async () => {
+    const c = newCoordinator();
+    await c.ask();
+    // Expected after 48 and three quarters; its runner never calls free.
+    await c.choose("first");
+    pass(58.75 * 60);
+    expect(await c.choose("second")).toEqual(wait);
+    pass(1);
+    expect(await c.choose("second")).toEqual(container);
   });
 
   it("does not wait for a paused place", async () => {
