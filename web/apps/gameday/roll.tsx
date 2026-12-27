@@ -26,15 +26,13 @@ import { Button, ConfirmDialog, IconButton } from "../../ui";
 import { usePageChange } from "../../use-page-search";
 import { RallyActions } from "../device/phone";
 import { clock } from "../player/shared";
-import { allHereWords, useAttendance } from "./attendance";
+import { allHereWords, type Receipt, useAttendance } from "./attendance";
 import {
   BenchPage,
   lineOf,
   OneBlock,
-  Queue,
   rollCallBy,
   ShutBlock,
-  Unsent,
   Ways,
 } from "./bench";
 import { markLetter } from "./day/words";
@@ -49,7 +47,13 @@ import {
   onTheWayWords,
   useClocks,
 } from "./marks";
-import { MARK_WORDS, type Mark, type RollRow, standsAsMade } from "./ops";
+import {
+  MARK_WORDS,
+  type Mark,
+  markPhrase,
+  type RollRow,
+  standsAsMade,
+} from "./ops";
 import {
   type Changes,
   changesSeen,
@@ -60,7 +64,9 @@ import {
   rollWords,
   shortBy,
   suspendedOf,
+  toldOf,
 } from "./roll-bar";
+import { rollQueue } from "./roll-queue";
 import { stepStarts } from "./steps";
 import { RinkPanel } from "./tactics";
 
@@ -84,7 +90,7 @@ const slotOf = (board: HTMLElement | null, id?: string) =>
 
 /** Everybody as a number: a press gives him the mark chosen under the board. */
 export function useMarking(props: ScreenProps, roll: Roll) {
-  const { ids, rows, statusOf, missing, request, edit } = roll;
+  const { ids, rows, statusOf, missing, request, edit, receipt } = roll;
   const [mode, setMode] = useState<Attendance>("here");
   const [begun, setBegun] = useState(false);
   const [late, setLate] = useState(false);
@@ -107,10 +113,12 @@ export function useMarking(props: ScreenProps, roll: Roll) {
     missing.includes(id),
   );
   // Read when Undo is pressed, which is renders after the toast was made.
-  const takeBack = (row: RollRow, deviceAt: number) => {
-    const made = { personId: row.person.id, status: "here" as const, deviceAt };
+  const takeBack = ({ id, deviceAt, status, undo }: Receipt) => {
+    const made = { personId: id, status, deviceAt };
+    const row = rowOf(id);
     const { marks } = roll;
     if (
+      row &&
       standsAsMade(
         made,
         marks.get(made.personId),
@@ -118,12 +126,34 @@ export function useMarking(props: ScreenProps, roll: Roll) {
         props.game.viewer.discordId,
       )
     )
-      request(row, null, true);
+      request(row, undo, true, true);
   };
   const latest = useRef(takeBack);
   useLayoutEffect(() => {
     latest.current = takeBack;
   });
+  const called = (id: string) =>
+    sweaterNameAmong(
+      rowOf(id)?.person.name ?? "",
+      rows.map((row) => row.person.name),
+    );
+  // Every short message of the roll call has one place, and Undo takes back what it names.
+  const say = (one: Receipt) =>
+    toast(
+      `${called(one.id)} ${one.status ? markPhrase(one.status) : "cleared"}`,
+      one.status === "here" ? "success" : "neutral",
+      { scope: "roll", undo: () => latest.current(one) },
+    );
+  const tell = useRef(say);
+  useLayoutEffect(() => {
+    tell.current = say;
+  });
+  const told = useRef<number>(undefined);
+  useEffect(() => {
+    if (!receipt || told.current === receipt.deviceAt) return;
+    told.current = receipt.deviceAt;
+    tell.current(receipt);
+  }, [receipt]);
   useLayoutEffect(() => {
     const slot = begun ? slotOf(board.current, next) : null;
     slot?.setAttribute("data-next", "");
@@ -135,13 +165,24 @@ export function useMarking(props: ScreenProps, roll: Roll) {
     const row = rowOf(id);
     if (!row) return;
     if (locked) return edit(row);
-    if (justChanged(seen.current, id, Date.now())) return;
+    // Somebody else marked him while the finger was on its way: that mark stands, and it is said.
+    const now = Date.now();
+    if (seen.current && justChanged(seen.current, id, now)) {
+      seen.current = toldOf(seen.current, id, now);
+      const theirs = attendance.find((mark) => mark.personId === id);
+      feel("light", slotOf(board.current, id) ?? undefined);
+      toast(
+        `${called(id)} ${markPhrase(statusOf(id))}${theirs?.by ? `, by ${theirs.by}` : ""}`,
+        "neutral",
+        { scope: "roll" },
+      );
+      return;
+    }
     feel("tick", slotOf(board.current, id) ?? undefined);
     setBegun(true);
     setLast(id);
     setLate(false);
     request(row, statusOf(id) === mode ? null : mode, true);
-    if (mode !== "here") setMode("here");
   };
   // Those who said no or may not play are asked about one by one.
   const plain = missing.flatMap((id): RollRow[] => {
@@ -158,14 +199,16 @@ export function useMarking(props: ScreenProps, roll: Roll) {
     feel("light");
     setBegun(true);
     setLate(false);
-    const made = marked.flatMap((row) => {
-      const deviceAt = request(row, "here", true);
-      return deviceAt ? [{ row, deviceAt }] : [];
+    const made = marked.flatMap((row): Receipt[] => {
+      const deviceAt = request(row, "here", true, true);
+      return deviceAt
+        ? [{ id: row.person.id, deviceAt, status: "here", undo: null }]
+        : [];
     });
-    toast(`${marked.length} marked here`, "success", {
+    toast(`${made.length} marked here`, "success", {
       scope: "roll",
       undo: () => {
-        for (const { row, deviceAt } of made) latest.current(row, deviceAt);
+        for (const one of made) latest.current(one);
       },
     });
   };
@@ -182,16 +225,18 @@ export function useMarking(props: ScreenProps, roll: Roll) {
     board,
     coming.map(({ id }) => id),
   );
+  useClocks(
+    board,
+    ids.filter((id) => roll.marks.get(id)?.queued),
+    "data-waits",
+  );
   const places = ids.flatMap((id): BoardPlace[] => {
     const person = rowOf(id)?.person;
     return person
       ? [
           {
             id,
-            name: sweaterNameAmong(
-              person.name,
-              rows.map((row) => row.person.name),
-            ),
+            name: called(id),
             number: person.number,
             letter: markLetter(person.mark),
             ...onBoard(
@@ -237,8 +282,10 @@ export function RollMarks({
   /** How many more players the game needs before it can start. */
   short?: number;
 }) {
-  const { game, send, ops, time } = props;
-  const { ids, statusOf, missing, confirmed, marks, receipt } = roll;
+  const { game, send, time } = props;
+  const { ids, statusOf, missing, confirmed } = roll;
+  // In the place of the words, so that it moves nobody under the finger.
+  const queue = rollQueue(props);
   const update = usePageChange();
   const details = useLayer("details");
   const mark = useMarking(props, roll);
@@ -291,16 +338,15 @@ export function RollMarks({
     update({ attendance: missing.length ? "missing" : undefined }, true);
     if (!matchMedia("(min-width: 68.75em)").matches) details.show();
   };
-  const waiting = ops.length
-    ? ids.filter((id) => marks.get(id)?.queued).length
-    : 0;
   return (
     <>
       <div className="rally-roll__count" data-tour="gd-roll-total">
         <Poster cap={0.1} lines={[total]} />
       </div>
       <div className="rally-roll__left">
-        {locked ? (
+        {queue ? (
+          queue
+        ) : locked ? (
           <button type="button" className="rally-day__rest" onClick={list}>
             <span>
               {rollCallBy(game.rollCall.by)}
@@ -326,18 +372,12 @@ export function RollMarks({
         ) : (
           <Climb as="p">Everyone is marked</Climb>
         )}
-        {receipt && (
-          <output className="rally-roll__saved">
-            <span>{receipt.text}</span>
-            {receipt.action}
-          </output>
-        )}
-        <Unsent count={waiting} online={props.online} />
       </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears the focus of the sweaters inside. */}
       <div
         className="rally-day__board rally-day__board--fill rally-day__grown rally-roll__board"
         data-few={fewOn(mark.places.length)}
+        data-online={props.online || undefined}
         ref={mark.board}
         // A focus does not scroll a sweater that is only partly in sight.
         onFocus={({ target }) => {
@@ -387,7 +427,7 @@ export function RollMarks({
               {/* Its place stays when there is nobody left to mark, so that Done
                   never comes under the finger that pressed here. */}
               <Button
-                className="rally-roll__main"
+                className="rally-roll__main rally-roll__all"
                 data-gone={!mark.plain || undefined}
                 disabled={!mark.plain}
                 aria-hidden={!mark.plain || undefined}
@@ -674,6 +714,7 @@ export function RollCall(props: ScreenProps) {
       title="Roll call"
       paint="snow"
       sideTitle="Players"
+      opener="List"
       side={
         <>
           {ids.length > 0 && <Players props={props} roll={roll} />}
@@ -697,7 +738,6 @@ export function RollCall(props: ScreenProps) {
             go: () => props.onStep("after"),
           }}
         >
-          <Queue props={props} />
           {ids.length ? (
             <RollMarks
               props={props}

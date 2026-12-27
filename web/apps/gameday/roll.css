@@ -68,8 +68,13 @@
     }
   }
   /* One size for every count: the first who comes late moves nothing under it. */
+  /* One size for every count, or the numbers under it move as the words grow. */
   .rally-roll__count .ui-poster__text.ui-poster__text {
     --most: min(14cqi, 9svh, 6.5rem);
+    --poster: min(var(--by-width), var(--most));
+    min-block-size: calc(var(--most) * var(--line));
+    /* The tail of a comma hangs in the room below. */
+    padding-block-end: 0;
   }
   .rally-roll__left {
     position: relative;
@@ -92,53 +97,19 @@
     text-align: start;
     cursor: pointer;
   }
-  .rally-roll__saved {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-inline-size: 0;
-    margin-inline-start: auto;
-    font-size: 1.0625rem;
-    font-weight: 700;
+  /* What needs an answer stands in the place of the words, as wide as the page. */
+  .rally-roll__left > .rally-roll__meanwhile {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 0 14px;
+    margin-block-end: 0;
+  }
+  .rally-roll__left > .rally-roll__meanwhile > span {
     line-height: 1.15;
-    text-align: end;
-  }
-  /* The words fold in their own height: the board under them does not move. */
-  .rally-roll__saved > span {
-    min-inline-size: 0;
-    max-inline-size: 11em;
     text-wrap: balance;
-    /* A long name ends in an ellipsis before it can grow the row. */
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
   }
-  .rally-roll__saved > .button {
+  .rally-roll__left > .rally-roll__meanwhile > .button {
     flex: none;
-  }
-  /* It comes and goes with every mark, so it takes no room. */
-  .rally-roll__unsent {
-    position: absolute;
-    inset-block-start: calc(100% - 10px);
-    font-size: min(0.8125rem, 4.2vw);
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 700;
-  }
-  /* With a signal it is said only once it takes a while. */
-  .rally-roll__unsent[data-online] {
-    animation: rally-roll-slow 1ms 1.5s both;
-  }
-  @keyframes rally-roll-slow {
-    from {
-      opacity: 0;
-    }
-  }
-  .rally-roll__unsent > svg {
-    inline-size: 20px;
-    block-size: 20px;
   }
   /* The one who is next stands in a double line. */
   .rally-roll__board [data-next] .ui-board__plate {
@@ -164,6 +135,36 @@
       var(--ink, currentColor);
     box-shadow: 0 0 0 2px var(--block, var(--ground));
     content: "";
+  }
+  /* Not sent yet: an arrow up, opposite the check. */
+  .rally-roll__board [data-waits] .ui-board__plate::before {
+    position: absolute;
+    z-index: 1;
+    inset: auto auto -1px -10px;
+    inline-size: var(--tick);
+    block-size: var(--tick);
+    border-radius: 50%;
+    background:
+      conic-gradient(
+        from 140deg at 50% 0,
+        var(--block, var(--ground)) 80deg,
+        transparent 0
+      )
+      50% 34% / 56% 34% no-repeat,
+      linear-gradient(var(--block, var(--ground)) 0 0) 50% 74% / 14% 36%
+      no-repeat,
+      var(--ink, currentColor);
+    box-shadow: 0 0 0 2px var(--block, var(--ground));
+    content: "";
+  }
+  /* With a signal it is gone in a moment: only a slow one is worth a sign. */
+  .rally-roll__board[data-online] [data-waits] .ui-board__plate::before {
+    animation: rally-roll-slow 1ms 1.5s both;
+  }
+  @keyframes rally-roll-slow {
+    from {
+      opacity: 0;
+    }
   }
   .rally-roll__foot {
     display: grid;
@@ -237,6 +238,46 @@
   .rally-roll__main[aria-disabled] {
     opacity: 0.62;
   }
+  /* One place for what was just done, under the head of the app: over the line that names
+     the game, never over a number, the marks or the way on. */
+  @media (max-width: 47.99em) {
+    :root:has(.rally-roll__foot--marks) .toast-viewport {
+      inset-block: calc(var(--safe-top, 0px) + var(--head-own, 52px)) auto;
+    }
+    /* The head goes with the page, and the message up with it. */
+    @supports (animation-timeline: scroll()) {
+      :root:has(.rally-roll__foot--marks) .toast-viewport {
+        animation: rally-roll-up linear both;
+        animation-timeline: scroll(root block);
+        animation-range: 0 52px;
+      }
+    }
+    :root:has(.rally-roll__foot--marks) .toast::before {
+      clip-path: polygon(
+        0 calc(var(--rise) + 5px),
+        100% 5px,
+        100% calc(100% - var(--rise) - 5px),
+        0 calc(100% - 5px)
+      );
+    }
+    :root:has(.rally-roll__foot--marks) .toast {
+      padding-block-end: 5px;
+      clip-path: polygon(
+        0 var(--rise),
+        100% 0,
+        100% calc(100% - var(--rise)),
+        0 100%
+      );
+    }
+    .rally-roll.rally-day:has(.rally-roll__foot--marks) {
+      padding-block-end: 0;
+    }
+  }
+  @keyframes rally-roll-up {
+    to {
+      translate: 0 calc(var(--head-own, 52px) * -1);
+    }
+  }
   /* A small phone: two whole rows stand above the bar. */
   @media (max-height: 44em) and (max-width: 47.99em) {
     .rally-roll__left {
@@ -261,9 +302,105 @@
       padding-block-start: 5px;
     }
   }
+  /* A phone on its side: the count and what is left in one line, the numbers under it, the
+     marks and the way on beside them. */
+  @media (orientation: landscape) and (max-width: 68.74em) and (
+      max-height: 30em
+    ) {
+    .rally-roll__page .ui-stack__body:has(> .rally-roll__foot--marks) {
+      display: grid;
+      grid-template-columns: 11rem minmax(0, 1fr) 188px;
+      grid-template-rows: auto 1fr auto;
+      gap: 0 16px;
+    }
+    .rally-roll__page .rally-roll__count {
+      grid-area: 1 / 1;
+    }
+    .rally-roll__page .rally-roll__left {
+      grid-area: 1 / 2 / auto / -1;
+    }
+    .rally-roll__page .rally-roll__left > .rally-day__rest {
+      font-size: var(--t-body, 1rem);
+    }
+    .rally-roll__page .rally-roll__left > .rally-roll__meanwhile {
+      padding-inline-start: 16px;
+      font-size: var(--t-small, 0.875rem);
+    }
+    .rally-roll__page .rally-roll__board {
+      grid-area: 2 / 1 / auto / span 2;
+    }
+    .rally-roll__page .rally-roll__foot--marks {
+      grid-area: 2 / 3 / span 2;
+      position: sticky;
+      inset-block: 10px auto;
+      gap: 8px;
+      align-self: start;
+      margin: 0;
+      padding: 0;
+      background: none;
+    }
+    .rally-roll__page .rally-roll__foot--marks::before {
+      content: none;
+    }
+    /* Two by two, as the four words are too wide for one line. */
+    .rally-roll__marks .ui-slab[data-tall] {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: 44px;
+    }
+    .rally-roll__marks .ui-slab[data-tall] > .ui-slab__thumb {
+      inline-size: 50%;
+      block-size: 50%;
+      translate: calc(mod(var(--i), 2) * 100%)
+        calc(round(down, var(--i) / 2, 1) * 100%);
+    }
+    .rally-roll__foot--marks .rally-roll__all.button {
+      flex-basis: 100%;
+      order: -1;
+    }
+    /* Beside the menu the head of the app is empty: the game stands in its line. */
+    @media (min-width: 48em) {
+      .rally-roll__page .ui-stack__block[data-first] .ui-strip:first-child {
+        margin-block: -52px -14px;
+      }
+      .rally-roll__page
+        .ui-stack__block[data-first]
+        .ui-strip:first-child
+        .ui-strip__line {
+        padding-inline-end: 56px;
+      }
+    }
+    .rally-roll__page .rally-ways {
+      grid-area: 3 / 1 / auto / span 2;
+    }
+    .rally-roll__page .rally-roll__count .ui-poster__text.ui-poster__text {
+      --most: 2.25rem;
+    }
+    .rally-roll__page .ui-board[data-size="big"] {
+      --plate: 3.375rem;
+      --tick: 22px;
+      gap: 10px 4px;
+    }
+    .rally-roll__page .ui-board[data-size="big"] .ui-board__slot {
+      min-block-size: 82px;
+      font-size: var(--t-small, 0.875rem);
+    }
+  }
   .rally-roll__side {
     display: grid;
     gap: 14px;
+  }
+  .rally-roll__find,
+  .rally-roll__find > section {
+    display: grid;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+  .rally-roll__find h3 {
+    margin: 12px 0 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+  }
+  .rally-roll__find .list-row {
+    min-block-size: 60px;
   }
   .rally-roll__none {
     margin: 0;
