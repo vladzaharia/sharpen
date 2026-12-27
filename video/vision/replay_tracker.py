@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_left
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -286,7 +286,8 @@ class Segment:
     numbers: dict[int, list[tuple[float, int, float]]] = field(default_factory=dict)
     worn: dict[int, list[tuple[float, int, sweater.Trunk]]] = field(default_factory=dict)
     settle: Callable[[], None] | None = None  # Reads that still wait are done first.
-    things: list[fixed.Spot] = field(default_factory=list)  # Of the rink, no persons.
+    # As they were found, to tell the things of the rink by.
+    found: deque[list[ContactPoint]] = field(default_factory=lambda: deque(maxlen=_BLOCK))
 
     def _shades(self) -> None:
         # A five-second local ice baseline with no state across cuts.
@@ -321,6 +322,7 @@ class Segment:
                     p.vote = None
                     break
         self.frames.append(_Row(at, cut, points))
+        self.found.append(points)
         if fabrics is not None:
             self.cloth.extend((p, f) for p, f in zip(points, fabrics, strict=True) if p.strong)
             if len(self.frames) % _ICE_BATCH == 0:
@@ -369,9 +371,9 @@ class Segment:
         if self.settle:
             self.settle()
         self._shades()
-        self.things += fixed.things([r.points for r in self.frames], self.size[0])
+        things = fixed.things(self.found, self.size[0])  # Told anew each time.
         for frame in self.frames:
-            frame.points = fixed.without(frame.points, self.things, self.size[0])
+            frame.points = fixed.without(frame.points, things, self.size[0])
         rows = [r.points for r in self.frames]
         by_tick = _screen_paths(rows)
         found = joins.extend(by_tick, rows, self.size[0])
@@ -504,7 +506,7 @@ class Segment:
             self.frames.clear()
             self.waiting.clear()
             self.names.clear()
-            self.things.clear()
+            self.found.clear()
             self.first = 0
 
 

@@ -4,7 +4,8 @@ A thing gives the same box in look after look, nearly always a weak one. Left al
 path whose skater has gone by stays with it. Somebody who stands still sways: their
 boxes lie about, however long they stay. So a spot is a thing only when most of the
 weak boxes about it are the same one, and are so from the first of many looks to the
-last: somebody may stand still for a minute or two. A sure box is never taken away.
+last: somebody may stand still for a minute or two. A sure box is never taken away, nor one
+of another size: whoever stands before a thing is not as large as it is.
 """
 
 from __future__ import annotations
@@ -15,15 +16,14 @@ import numpy as np
 
 from .paths import ContactPoint
 
-type Spot = tuple[float, float, float]  # The middle of a box and its height, in steps.
+type Spot = tuple[float, ...]  # The middle of a box, its width and height, in steps.
 
 _STEP = 1 / 1280  # Of the picture's width.
-_ALIKE = 1.5  # Steps from the middle one, across and up.
+_ALIKE = 1.5  # Steps from the usual one: middle, width and height.
 _ABOUT = 6.5
-_TALL = 0.2  # How much taller or shorter, as a share.
 _LOOKS = 150  # Half a minute.
-_LEAST = 1200  # Four minutes, or nothing is told.
-_PARTS = 10  # Of all looks, and in how many of them it is seen.
+_LEAST = 2400  # Eight minutes, or nothing is told.
+_PARTS = 10  # Of all looks, and in how many of them it is seen half as often as in all.
 _IN = 9
 _SHARE = 0.1  # Of all looks.
 _MOST = 0.8  # Of the weak boxes about it.
@@ -31,12 +31,11 @@ _MOST = 0.8  # Of the weak boxes about it.
 
 def _spots(points: Sequence[ContactPoint], width: int) -> np.ndarray:
     boxes = np.array([p.box for p in points], float).reshape(-1, 4) / (width * _STEP)
-    return np.column_stack((boxes[:, :2] + boxes[:, 2:] / 2, boxes[:, 3]))
+    return np.column_stack((boxes[:, :2] + boxes[:, 2:] / 2, boxes[:, 2:]))
 
 
 def _on(spots: np.ndarray, thing: Spot) -> np.ndarray:
-    off = np.abs(spots[:, :2] - thing[:2]).max(1)
-    return (off <= _ALIKE) & (np.abs(spots[:, 2] / thing[2] - 1) <= _TALL)
+    return np.abs(spots - thing).max(1) <= _ALIKE
 
 
 def things(rows: Sequence[Sequence[ContactPoint]], width: int) -> list[Spot]:
@@ -60,7 +59,8 @@ def things(rows: Sequence[Sequence[ContactPoint]], width: int) -> list[Spot]:
         about = int((np.abs(spots[:, :2] - thing[:2]).max(1) <= _ABOUT).sum())
         if same < least or same < _MOST * about:
             continue
-        if len(np.unique(looks[on] * _PARTS // len(rows))) >= _IN:
+        parts = np.bincount(looks[on] * _PARTS // len(rows), minlength=_PARTS)
+        if (parts >= same / _PARTS / 2).sum() >= _IN:
             out.append(thing)
     return out
 

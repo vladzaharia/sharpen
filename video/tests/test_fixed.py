@@ -13,7 +13,7 @@ from vision.paths import ContactPoint
 from vision.replay_tracker import Segment
 
 SIZE = (3840, 1920)
-LOOKS = 1200
+LOOKS = 2400  # Eight minutes: one block of the follower.
 
 
 def spot(tick: int, box: tuple[float, float, float, float], score: float) -> ContactPoint:
@@ -38,7 +38,9 @@ class ThingTests(unittest.TestCase):
         self.assertEqual(sum(len(fixed.without(r, known, SIZE[0])) for r in rows), 0)
 
     def test_seldom_or_for_a_short_time_is_not_enough(self) -> None:
-        self.assertEqual(fixed.things([[goal(i, self.rng)] for i in range(120)], SIZE[0]), [])
+        for every, of in ((1, 120), (1, LOOKS - 100), (12, LOOKS)):
+            rows = [[goal(i, self.rng)] if i % every == 0 else [] for i in range(of)]
+            self.assertEqual(fixed.things(rows, SIZE[0]), [], (every, of))
 
     def test_a_goalie_seen_weakly_who_sways_in_his_net_is_somebody(self) -> None:
         t = np.arange(LOOKS) / 5
@@ -55,10 +57,10 @@ class ThingTests(unittest.TestCase):
         ]
 
     def test_a_goalie_who_stands_still_for_a_minute_or_two_is_somebody(self) -> None:
-        for looks in (300, 600, 800):
+        for looks in (300, 900, 1800):  # Six minutes of eight are not enough either.
             for feet in (0.0, 0.05, 0.1, 0.2):
                 still = [[p] for p in self.still(looks, feet)]
-                for before, after in ((0, 0), (0, LOOKS), (900, 900), (LOOKS - looks, 0)):
+                for before, after in ((0, 0), (0, LOOKS), (900, 900), (230, LOOKS - looks - 230)):
                     rows = [[]] * before + still + [[]] * after
                     self.assertEqual(fixed.things(rows, SIZE[0]), [], (looks, feet, before))
 
@@ -82,6 +84,37 @@ class ThingTests(unittest.TestCase):
         self.assertEqual(
             fixed.without([sure, beside, goal(0, self.rng)], known, SIZE[0]), [sure, beside]
         )
+
+    def test_a_goalie_before_a_known_goal_stays(self) -> None:
+        known = fixed.things([[goal(i, self.rng)] for i in range(LOOKS)], SIZE[0])
+        for box in ((3203, 859, 40, 64), (3204, 855, 38, 72), (3200, 861, 46, 60)):
+            who = [spot(0, box, 0.12)]
+            self.assertEqual(fixed.without(who, known, SIZE[0]), who, box)
+
+    def shown(self, boxes: list[tuple[float, float, float, float] | None]) -> set[int]:
+        """The looks the follower shows somebody in. None is the goal."""
+        seen: set[int] = set()
+
+        def observe(_: int, at: float, row: list[list[int]], cut: bool) -> None:
+            seen.update(round(at * 5) for _ in row)
+
+        segment = Segment(0, SIZE, observe)
+        for i, box in enumerate(boxes):
+            sure = 0.4 if i % 5 == 0 else 0.12
+            segment.add(i / 5, i == 0, [spot(i, box, sure) if box else goal(i, self.rng)])
+        segment.finish()
+        return seen
+
+    def test_a_goal_that_was_there_must_be_there_still(self) -> None:
+        t = np.arange(LOOKS) / 5
+        x = 3206 + 9 * np.sin(t / 3) + 7 * np.sin(t / 17)
+        there = [(v, 860, 34, 62) for v in x]  # He sways where it was, and is as large.
+        seen = self.shown([None] * (LOOKS + 300) + there)
+        self.assertGreater(len([i for i in seen if i >= LOOKS + 300]), 0.99 * LOOKS)
+
+    def test_a_goal_is_known_past_the_end_of_a_block(self) -> None:
+        for looks in (LOOKS + 300, 2 * LOOKS + 100):
+            self.assertEqual(self.shown([None] * looks), set())
 
     def test_a_skater_who_goes_by_does_not_leave_his_path_on_the_goal(self) -> None:
         seen: list[tuple[int, int, int]] = []
