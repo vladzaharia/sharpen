@@ -156,6 +156,7 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends ffmpeg
           pip install --quiet --only-binary=:all: --require-hashes -r vision/requirements.txt
           python -B -m unittest lab.films.test_films
+          python -B -m unittest tests.test_film_package
       - uses: ./.github/actions/passed
         with:
           key: ${{ fromJSON(needs.changes.outputs.run).lab }}

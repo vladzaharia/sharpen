@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import type { Put } from "../src/team/coaching/places/lease";
 import { validVersions } from "../src/team/coaching/run-evidence";
 import {
   handover,
@@ -166,6 +167,47 @@ describe("handing model files to the container", () => {
     const lost = () => Promise.reject(new Error("lost"));
     expect(await handWeights(bucket(), lost, run(), saved, list)).toBe(true);
     expect(await handWeights(undefined, fetch, run(), saved, list)).toBe(false);
+  });
+
+  it("hands the forms for the chip to a place of our own only, after the networks", async () => {
+    await bucket().put("one", "first");
+    await bucket().put("shape", "chip");
+    const list = [
+      { ...weight("numbers", "one", 5), chip: { sha256: "shape", bytes: 4 } },
+      { ...weight("finder", "absent", 5), chip: { sha256: "none", bytes: 4 } },
+    ];
+    const container_ = container();
+    const there = run();
+    while (await handWeights(bucket(), container_.fetch, there, saved, list));
+    expect(container_.put.map((p) => p.path)).toEqual(["/weights/one"]);
+
+    const calls: { path: string; file: string; put?: Put }[] = [];
+    const place = async (path: string, init: { put?: Put } & RequestInit) => {
+      const file = new Headers(init.headers).get("X-Hone-File") ?? "";
+      expect(init.body).toBeUndefined();
+      calls.push({ path, file, put: init.put });
+      return new Response(null, { status: 204 });
+    };
+    const home = run();
+    while (await handWeights(bucket(), place, home, saved, list, true));
+    expect(home.tried).toEqual([
+      "numbers",
+      "finder",
+      "numbers.coreml",
+      "finder.coreml",
+    ]);
+    expect(calls.map((c) => [c.path, c.file])).toEqual([
+      ["/weights/one", "numbers.onnx"],
+      ["/weights/shape", "shape.coreml"],
+    ]);
+    const put = calls[1]?.put;
+    expect([put?.length, put?.sha]).toEqual([4, "shape"]);
+    // Every opening reads the store again.
+    for (let n = 0; n < 2; n++)
+      expect(await new Response(await put?.open()).text()).toBe("chip");
+    // What the job may hand lists a form wherever weights.json does.
+    const listed = liveWeights("review").filter((w) => w.chip);
+    expect(listed.map((w) => w.part)).toEqual(["numbers-first", "numbers"]);
   });
 
   it("keeps one short time limit, within what the job has to spare", async () => {
