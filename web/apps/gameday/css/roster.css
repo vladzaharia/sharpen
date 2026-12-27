@@ -397,9 +397,5 @@
     gap: 8px;
     margin: 0 0 12px;
     font-weight: 700;
-
-    > .rally-roster__tag {
-      margin-inline-start: auto;
-    }
   }
 }

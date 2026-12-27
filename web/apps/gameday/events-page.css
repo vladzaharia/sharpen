@@ -51,6 +51,16 @@
     margin-inline-start: auto;
     padding-inline: 0;
   }
+  /* No room for all three on a line, whatever the month: it stands under the name. */
+  @media (max-width: 27rem) {
+    .rally-events-page__head {
+      padding-block-end: 8px;
+    }
+    .rally-events-page__head > p {
+      flex-direction: column;
+      gap: 2px;
+    }
+  }
   .rally-events-page__day {
     scroll-margin-block-start: calc(var(--head, 0px) + var(--safe-top, 0px));
   }
