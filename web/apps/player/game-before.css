@@ -327,6 +327,21 @@
     flex: 1 1 auto;
     padding-inline: 2px;
   }
+  /* The narrowest phones: five signs share one row, a long one on two lines. */
+  @media (max-width: 22.4em) {
+    .stride-game-before__foot .ui-actions-row {
+      flex-wrap: nowrap;
+    }
+    .stride-game-before__foot .ui-actions-row__item {
+      min-inline-size: 0;
+      padding-inline: 1px;
+      font-family: var(--heading);
+      font-stretch: 78%;
+    }
+    .stride-game-before__foot .ui-actions-row__item > span {
+      white-space: normal;
+    }
+  }
   /* A short phone: smaller crests, so that the answer and its signs stand whole. */
   @media (orientation: portrait) and (max-width: 47.99em) and (max-height: 43em) {
     .stride-game-before__face > .ui-face-off {
