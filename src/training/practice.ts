@@ -79,11 +79,6 @@ export function groupFit(
   return !!d && d.id === drills[i]?.id && validSetup(i, n, goalie);
 }
 
-export function trainingLabel(i: number) {
-  const d = drillAt(i);
-  return minimum(i) < d.min ? "2–3 skaters" : d.players;
-}
-
 export function variantsFor(i: number) {
   return Object.keys(variants).filter((id) => Number(id.slice(1)) === i);
 }
