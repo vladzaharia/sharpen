@@ -522,6 +522,14 @@ export type SignInStep =
       error?: "wrong" | "limited";
     };
 
+// "to" never stands on a line of its own: a long name leaves it with the words before.
+function toName(head: string, name: string) {
+  const [first, ...rest] = breakLines(`to ${name}?`);
+  return first === "to"
+    ? [`${head} to`, ...rest]
+    : [head, first as string, ...rest];
+}
+
 const stepError = (id: string, message: string | undefined) =>
   message
     ? `<p class="field-error" id="${id}" role="alert">${sign("triangle-alert")}<span>${message}</span></p>`
@@ -964,7 +972,7 @@ export function linkConfirmPage(
   return confirmPage(
     linkEmailTitle(address, name),
     {
-      lines: ["Add this email", ...breakLines(`to ${name}?`)],
+      lines: toName("Add this email", name),
       emblem: joined("mail", "auth"),
       below: addressLine(address),
     },
@@ -988,7 +996,7 @@ export function linkProviderPage(
   return confirmPage(
     linkProviderTitle(label, name),
     {
-      lines: [`Add ${label}`, ...breakLines(`to ${name}?`)],
+      lines: toName(`Add ${label}`, name),
       emblem: joined(
         SIGN_IN_METHODS.find((method) => method.label === label)?.id ?? "auth",
         "auth",
