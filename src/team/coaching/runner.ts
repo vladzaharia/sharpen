@@ -148,6 +148,8 @@ type Run = {
   staged: number;
   /** The job began again in a new container: it does so once. */
   restarted?: true;
+  /** Then its final bill: the program's own, and what the job settles at. */
+  billed?: { program: number; settled: number };
   /** The parts a film program is handed from R2, and how many it has. */
   given?: number;
   fed?: number;
@@ -622,7 +624,7 @@ export class HoneRunner extends DurableObject<Env> {
         error: "delivery",
       };
     // Lost, but its questions were counted here: no more than this was spent.
-    const openaiMicros = askedMost(this.ctx.storage);
+    const openaiMicros = run.billed?.settled ?? askedMost(this.ctx.storage);
     if (
       receipt.action === "failed" &&
       receipt.uncertain &&
@@ -1045,6 +1047,8 @@ export class HoneRunner extends DurableObject<Env> {
         return this.finish(run, preflight(run, "expired"));
       const film = await this.filmSource(run, job);
       run.launched = true;
+      // A job stopped meanwhile keeps its ledger cleared.
+      this.open();
       openAsks(this.ctx.storage);
       await this.next(run, 15000);
       const accepted = await fetch("/run", {
@@ -1200,10 +1204,8 @@ export class HoneRunner extends DurableObject<Env> {
     // The processor has already reported the transfer. A reset or stale
     // terminal response cannot lower that checkpoint, even after eviction.
     expectVideo(result.state === "complete" || result.state === "failed");
-    if (
-      (result.state === "complete" || result.uncertain === false) &&
-      !askedFor(this.ctx.storage, result.openaiMicros)
-    )
+    const certain = result.state === "complete" || result.uncertain === false;
+    if (certain && !askedFor(this.ctx.storage, result.openaiMicros))
       return this.finish(run, unconfirmed);
     // What is finished is not lost to the job's own time. Once only, so that a
     // restart gets no second window.
@@ -1224,7 +1226,7 @@ export class HoneRunner extends DurableObject<Env> {
     if (
       prior &&
       (prior.downloads !== result.downloads ||
-        prior.openaiMicros !== result.openaiMicros ||
+        (run.billed?.program ?? prior.openaiMicros) !== result.openaiMicros ||
         prior.anthropicMicros !== other ||
         (result.state === "failed" && result.uncertain !== false))
     ) {
@@ -1242,6 +1244,21 @@ export class HoneRunner extends DurableObject<Env> {
           typeof other === "number" &&
           other >= (run.partial.anthropicMicros ?? 0),
       );
+    // A new program's bill can leave out what was paid before it began.
+    if (certain && run.restarted && !run.billed) {
+      this.open();
+      run.billed = {
+        program: result.openaiMicros,
+        settled: Math.max(
+          result.openaiMicros,
+          askedMost(this.ctx.storage) ?? 0,
+        ),
+      };
+      this.ctx.storage.kv.put("run", run);
+    }
+    const debits = run.billed
+      ? { ...result, openaiMicros: run.billed.settled }
+      : result;
     if (result.state === "failed") {
       if (result.uncertain === true) {
         const usage = meter(job, result);
@@ -1254,7 +1271,7 @@ export class HoneRunner extends DurableObject<Env> {
             !job.request.goalieCamera &&
             result.downloads === job.quote.downloads,
         );
-        const usage = meter(job, result);
+        const usage = meter(job, debits);
         if (result.uncertain === false && !run.known)
           if (!(await this.confirm(run, usage))) return this.again(run);
         const replay = startTransfer(
@@ -1298,13 +1315,13 @@ export class HoneRunner extends DurableObject<Env> {
           : {
               action: "failed",
               uncertain: false,
-              usage: meter(job, result),
+              usage: meter(job, debits),
               error: result.error,
             },
         result,
       );
     }
-    const usage = meter(job, result);
+    const usage = meter(job, debits);
     if (!run.known && !(await this.confirm(run, usage))) return this.again(run);
     expectVideo(
       job.quote.protocol !== filmProtocol ||
@@ -1334,10 +1351,11 @@ export class HoneRunner extends DurableObject<Env> {
         (job.quote.screenWindows === undefined ||
           result.clips.length <= result.reviewed),
     );
+    const billed = run.billed?.program;
     checkedScreening(
       job.quote,
       job.endsAt - job.startsAt,
-      result,
+      { ...result, billed },
       usage,
       job.request,
     );
@@ -1616,6 +1634,7 @@ export class HoneRunner extends DurableObject<Env> {
           crossChecks: result.crossChecks,
         }),
         ...(result.screening && { screening: result.screening }),
+        ...(billed !== undefined && { billed }),
         usage,
       },
     };

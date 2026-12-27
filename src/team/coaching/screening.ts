@@ -194,22 +194,21 @@ export function checkedScreening(
     // using the clips or markers, including a zero-check abstention.
     const check = result.verificationMicros;
     const screen = s === undefined ? 0 : s?.openaiMicros;
+    // The clips reviewed bound the program's bill, not what was paid before it.
+    const billed = result.billed ?? total.openaiMicros;
     expectVideo(
       (limit !== undefined || quote.upgrade) &&
         quote.anthropicMicros === 0 &&
         total.anthropicMicros === 0 &&
         count(total.openaiMicros, 0, quote.openaiMicros) &&
-        count(screen, 0, total.openaiMicros) &&
+        count(billed, 0, total.openaiMicros) &&
+        count(screen, 0, billed) &&
         count(reviewed, 0, quote.clips) &&
         count(crossChecks, 0, reviewed) &&
         Array.isArray(result.clips) &&
         result.clips.length <= crossChecks &&
         count(check, crossChecks, verificationPacket * crossChecks) &&
-        count(
-          total.openaiMicros - screen - check,
-          reviewed,
-          openaiPacket * reviewed,
-        ),
+        count(billed - screen - check, reviewed, openaiPacket * reviewed),
     );
   } else {
     expectVideo(
