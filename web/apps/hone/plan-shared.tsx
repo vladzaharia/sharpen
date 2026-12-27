@@ -31,7 +31,9 @@ import {
   type Editor,
   label,
   type OpenDrill,
+  planned,
   type Skate,
+  WARM_UP,
 } from "./practice/session";
 
 /** The sessions that name you, and the ones you share yourself. */
@@ -114,7 +116,7 @@ export function SharedPage({
           {state.shared.map((plan) => {
             const { id, owner, mine, at, people, goalie, minutes } = plan;
             const drills = drillsOf(plan.drills, plan);
-            const used = duration(plan.drills);
+            const free = minutes - planned(plan.drills);
             return (
               <li key={id} className="hone-plan__shared">
                 <h2>{mine ? "Shared by you" : `Shared by ${owner}`}</h2>
@@ -142,8 +144,8 @@ export function SharedPage({
                   )}
                   <span>{drills.map(({ x }) => x.title).join(", ")}</span>
                   <small>
-                    {used} min of drills · {minutes - used} min for warm-up and
-                    resets
+                    {duration(plan.drills)} min of drills · {WARM_UP} min for
+                    warm-up and resets{free > 0 && ` · ${free} min free`}
                   </small>
                   <small>{stamp(at, Date.now() / 1000)}</small>
                 </p>

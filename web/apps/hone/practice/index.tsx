@@ -1,6 +1,6 @@
 import { Layers, Route, TrendingUp } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ConfirmDialog, toast } from "../../../../packages/ui/src";
+import { ConfirmDialog, clearToasts, toast } from "../../../../packages/ui/src";
 import { DRILLS, GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
 import type {
   Learning,
@@ -47,7 +47,11 @@ import {
   type Skate,
   samePlan,
   toggleDrill,
+  WARM_UP,
 } from "./session";
+
+/** The place of what is said about a change to the plan. */
+const PLAN_SAID = "hone-plan";
 
 type Page =
   | TrainingPage
@@ -123,9 +127,10 @@ function firstPage({ start, state, detail, skills, staff }: Props): Page {
   if (start === "sessions" && detail !== undefined) {
     if (detail.startsWith("f")) return { preset: "focus" };
     const preset = Number(detail);
-    return String(preset) === detail && quickSessions[preset]
-      ? { preset }
-      : "sessions";
+    // A session that is not there says so.
+    return {
+      preset: String(preset) === detail && quickSessions[preset] ? preset : -1,
+    };
   }
   if (typeof start === "string") return start === "basics" ? "library" : start;
   const x =
@@ -304,8 +309,39 @@ function Workspace(props: Props) {
     }
   }
   const editor: Editor = { staff, state, send, busy };
+  /** What was not done, with the way to do it again. A refusal keeps the server's words. */
+  const unsaved = (words: string, again: () => void) => ({
+    failed: (message: string, trouble?: string) =>
+      toast(
+        !trouble
+          ? message
+          : trouble === "signal"
+            ? `No signal. ${words}`
+            : words,
+        "error",
+        {
+          scope: PLAN_SAID,
+          ...(trouble && {
+            action: {
+              label: "Try again",
+              run: () => {
+                clearToasts(PLAN_SAID);
+                again();
+              },
+            },
+          }),
+        },
+      ),
+  });
+  // What failed stays on its page.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another page has its own
+  useEffect(() => () => clearToasts(PLAN_SAID), [page]);
   /** `minutes` is the plan's length where the person has already agreed to it. */
-  function update(next: Draft, minutes = plan.setup.minutes) {
+  function update(
+    next: Draft,
+    minutes = plan.setup.minutes,
+    says = unsaved("Plan not saved", () => latest.current.update(next)),
+  ) {
     if (busy) return;
     const same = { ...plan, drills: next.drills };
     if (
@@ -316,15 +352,32 @@ function Workspace(props: Props) {
     ) {
       change(next);
       viewPlan();
-    } else void send(next);
+    } else {
+      clearToasts(PLAN_SAID);
+      void send(next, undefined, says);
+    }
   }
   const added = (choice: DrillChoice) =>
     toggleDrill(plan, choice, !dirty && !state.plan);
+  /** Adds a drill or takes it out. Asked again, it does the same once more, not the other. */
+  function put(choice: DrillChoice, minutes?: number) {
+    const had = plan.drills.includes(choice.i);
+    update(
+      added(choice),
+      minutes,
+      unsaved(had ? "Drill not removed" : "Drill not added", () => {
+        const { plan, put } = latest.current;
+        if (plan.drills.includes(choice.i) === had) put(choice, minutes);
+      }),
+    );
+  }
   function toggle(choice: DrillChoice) {
     const minutes = longer(plan, choice.i);
     if (minutes) ask({ choice, minutes });
-    else update(added(choice));
+    else put(choice);
   }
+  const latest = useRef({ plan, put, update });
+  latest.current = { plan, put, update };
   const full = (i: number) => (longer(plan, i) ?? 0) > 120;
   // Another page's "Work on it": added as a drill page adds, never taken out.
   const taking = useRef(() => {});
@@ -364,7 +417,8 @@ function Workspace(props: Props) {
         if (!session)
           return (
             <GonePage
-              title="Session unavailable"
+              name={TRAINING_TITLES.onice}
+              title="Session not found"
               sign={tabs.sessions.sign}
               action="All sessions"
               go={() => go("sessions")}
@@ -447,7 +501,8 @@ function Workspace(props: Props) {
           }}
           gone={
             <GonePage
-              title="Session unavailable"
+              name={TRAINING_TITLES.onice}
+              title="Session not found"
               sign={tabs.sessions.sign}
               action="My plan"
               go={() => go("plan")}
@@ -462,7 +517,7 @@ function Workspace(props: Props) {
     if (page === "missing")
       return (
         <GonePage
-          title="Drill unavailable"
+          title="Drill not found"
           sign={tabs.drills.sign}
           action={DRILLS}
           go={() => go("library")}
@@ -540,7 +595,7 @@ function Workspace(props: Props) {
         dirty={dirty}
         change={change}
         update={update}
-        save={() => void send(plan)}
+        save={(next = plan) => send(next)}
         reset={() => stage(undefined)}
         build={() =>
           send({
@@ -582,14 +637,14 @@ function Workspace(props: Props) {
           confirm={`Make it ${long.minutes} min`}
           onConfirm={() => {
             ask(undefined);
-            update(added(long.choice), long.minutes);
+            put(long.choice, long.minutes);
           }}
           onClose={() => ask(undefined)}
         >
           <p>
             {long.choice.x.title} takes {long.choice.x.minutes} min. Your plan
             is {plan.setup.minutes} min, with {duration(plan.drills)} planned
-            and 4 for warm-up and resets.
+            and {WARM_UP} for warm-up and resets.
           </p>
         </ConfirmDialog>
       )}

@@ -7,7 +7,7 @@ import { Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { Hone } from "../hone";
-import { Unread } from "../hone/hub/states";
+import { TrainingUnread } from "../hone/library-unread";
 import { meQuery } from "./api";
 import { PlayerPage } from "./app";
 import { preferredTeam } from "./preferred-team";
@@ -44,9 +44,11 @@ export function HonePage() {
       kind="own"
     >
       {!here ? null : identity.error || stuck ? (
-        <Unread
-          error={identity.error ?? new Error("No signal")}
-          name={title}
+        <TrainingUnread
+          visit={{ page: "hub" }}
+          staff={false}
+          product={title}
+          error={identity.error}
           retry={() => void identity.refetch()}
         />
       ) : identity.isPending ? (

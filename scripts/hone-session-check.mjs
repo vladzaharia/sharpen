@@ -200,14 +200,15 @@ export function checkSharing(capture) {
 
     await button("Share plan").click();
     const share = task("Share plan");
-    await share.getByText(asSaid("Name every player to share.")).waitFor();
     const send = share.getByRole("button", { name: "Share plan" });
-    assert.equal(await send.isDisabled(), true);
+    // Nothing is said before the press, then the empty hook has the focus.
+    assert.equal(await share.getByRole("alert").count(), 0);
+    await send.click();
+    await share.getByText(asSaid("Name every player to share.")).waitFor();
     await share
       .getByRole("combobox", { name: "Skater 2" })
       .selectOption({ index: 1 });
-    // What is shared is what is saved.
-    await share.getByRole("button", { name: "Save", exact: true }).click();
+    // What is shared is what is saved, with one press.
     await send.click();
     await share.getByRole("button", { name: "Stop sharing" }).waitFor();
     await capture(t, `${staff ? "rally" : "stride"}-shared`);
