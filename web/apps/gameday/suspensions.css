@@ -247,7 +247,7 @@
     margin-block-start: 0;
   }
   /* It keeps the edge of the page, clear of the button above it. */
-  .rally-suspensions__stand > .ui-actions-row {
+  .rally-suspensions__reach {
     margin-block-start: 16px;
     margin-inline: 0;
   }
@@ -371,7 +371,7 @@
     .rally-suspensions__stand > * {
       flex: 1;
     }
-    .rally-suspensions__stand > .ui-actions-row {
+    .rally-suspensions__reach {
       margin-block-start: 0;
     }
     .rally-suspensions__below {
