@@ -118,10 +118,21 @@ export const GhostStripes = () => (
   </div>
 );
 
-export function Doors({ children }: { children: ReactNode }) {
+export function Doors({
+  children,
+  even,
+}: {
+  children: ReactNode;
+  /** Equal columns, where there are more doors than one row holds. */
+  even?: boolean;
+}) {
   const alone = useContext(AccountDoor)?.alone;
   return (
-    <nav className="shell-account__doors" aria-label="Go to">
+    <nav
+      className="shell-account__doors"
+      aria-label="Go to"
+      data-even={even || undefined}
+    >
       {children}
       {alone && <AppsDoor />}
     </nav>

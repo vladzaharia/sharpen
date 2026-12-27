@@ -93,6 +93,16 @@ export const crestOf = (
   logoUrl: team?.logo_emoji_id ? `/team-logos/${team.logo_emoji_id}.png` : null,
 });
 
+/** An opponent's crest, the same in the table and in the game's side. */
+export const opponentCrest = (
+  team: Parameters<typeof crestOf>[0],
+  name: string,
+  logo: string | null | undefined,
+) => {
+  const own = crestOf(team, name);
+  return { ...own, logoUrl: own.logoUrl ?? logo ?? null };
+};
+
 export const opponentOf = (game: OpenGame) =>
   game.opponentTeam?.name || game.opponent || OPPONENT_FALLBACK;
 

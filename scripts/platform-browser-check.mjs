@@ -1131,9 +1131,9 @@ try {
       assert.ok(await find.isDisabled());
       await leaving.getByLabel("Discord ID or name").fill("sam reed");
       await find.click();
-      await leaving.getByRole("button", { name: /Sam Reed · #19/ }).waitFor();
+      await leaving.getByRole("button", { name: /Sam Reed, #19/ }).waitFor();
       await leaveShot("found");
-      await leaving.getByRole("button", { name: /Sam Reed · #7/ }).click();
+      await leaving.getByRole("button", { name: /Sam Reed, #7/ }).click();
       await leaving.getByText("Stays on Blue Team").waitFor();
       await leaveShot("chosen");
       await button("Leave out").click();
@@ -1189,7 +1189,7 @@ try {
         exact: true,
       });
       const choose = () =>
-        removing.getByRole("button", { name: /Sam Reed · #7/ }).click();
+        removing.getByRole("button", { name: /Sam Reed, #7/ }).click();
       await openRemoving("nobody");
       await removing.getByText("Nobody found").waitFor();
       await removeShot("nobody");
@@ -1197,7 +1197,7 @@ try {
 
       refused = "Their game is on. Try again after 9:40 PM.";
       await openRemoving("sam reed");
-      await removing.getByRole("button", { name: /Sam Reed · #19/ }).waitFor();
+      await removing.getByRole("button", { name: /Sam Reed, #19/ }).waitFor();
       await removeShot("found");
       await choose();
       await removing.getByText(asSaid(refused)).waitFor();
@@ -1244,13 +1244,13 @@ try {
       await removeShot("changed");
       await forGood.click();
       await removing.getByText("Finishing").waitFor();
-      await removing.getByText("79 records · 0 left").waitFor();
+      await removing.getByText("79 records, 0 left").waitFor();
       await removing.getByText("Their name is still in").waitFor();
       await removeShot("finishing");
       // Against the name above it: a sheet that stands at the bottom may move as a whole.
       const under = () =>
         removing
-          .getByText("79 records · 0 left")
+          .getByText("79 records, 0 left")
           .evaluate(
             (node) =>
               node.getBoundingClientRect().y -
@@ -1260,7 +1260,7 @@ try {
       removalStep = "proof";
       removalLeft = { sharpening: 2, settings: 1 };
       await removing
-        .getByText("79 records · 3 left: Sharpening, Settings and phone")
+        .getByText("79 records, 3 left: Sharpening, Settings and phone")
         .waitFor();
       await removeShot("left");
       removalStep = "done";

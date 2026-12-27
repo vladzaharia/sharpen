@@ -59,8 +59,8 @@ const all: Record<string, Props> = {
     error: new Error("Hollander changed this game."),
   },
   "Not yet possible": {
-    title: "Merge the players?",
-    confirm: "Merge",
+    title: "Join the players?",
+    confirm: "Join",
     cancel: "Cancel",
     disabled: true,
     children: "Choose a second player first.",

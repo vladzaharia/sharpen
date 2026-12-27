@@ -16,6 +16,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { dayCellCss, TimeCell } from "./day-cell";
 import {
   crestOf,
+  opponentCrest,
   type GamesView,
   type ListedGame,
   type ListedTeam,
@@ -93,7 +94,7 @@ function Opponent({
         <TrafficCone aria-hidden className="office-games__cone" />
       ) : (
         <Crest
-          team={{ ...crestOf(opponent, name), logoUrl: game.opponentLogo }}
+          team={opponentCrest(opponent, name, game.opponentLogo)}
           size={32}
           decorative
         />

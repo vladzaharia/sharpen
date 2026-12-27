@@ -372,7 +372,7 @@ function Rules({
                 params={{ section: "teams" }}
                 search={scopedSearch(search, guild, { part: "rulebooks" })}
               >
-                Rulebooks
+                Enable a rulebook
               </Link>
             )
           }
