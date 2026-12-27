@@ -179,19 +179,22 @@ describe("one week taking over from the last", () => {
 
   it("says a week is over while next week's is late", async () => {
     await pass();
-    // An arena whose times are all past says so already.
+    // An arena whose times are all past says so already, and still asks who went.
     const over = calls.filter((c) => c.body.includes("is over for this week"));
+    expect(over).toHaveLength(2);
+    for (const post of over) expect(post.body).toContain('"label":"I went');
     listed.failNext = true;
     vi.setSystemTime(Date.parse("2026-12-21T08:00:01Z"));
     calls.length = 0;
     await pass();
     expect(deleted()).toEqual([]);
     const edits = calls.filter((c) => c.method === "PATCH");
-    expect(edits).toHaveLength(RINKS.length - over.length);
+    expect(edits).toHaveLength(RINKS.length);
     for (const edit of edits) {
       expect(edit.body).toContain("is over for this week");
       expect(edit.body).toContain("Arena site");
       expect(edit.body).not.toContain("I'm going");
+      expect(edit.body).not.toContain("I went");
     }
   });
 });
