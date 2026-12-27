@@ -75,9 +75,6 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .office-form__row-unit {
-    display: none;
-  }
   .office-form__row-control {
     display: flex;
     align-items: center;
@@ -100,7 +97,19 @@
   .office-form__row-suffix {
     flex: none;
     color: var(--muted);
+    font-size: var(--t-small);
     white-space: nowrap;
+  }
+  .office-form__row-suffix:empty {
+    display: none;
+  }
+  /* In a panel with a unit, every number keeps the unit's room, so the steppers stand in one column. */
+  .office-form
+    :has(> .office-form__row .office-form__row-suffix:not(:empty))
+    > .office-form__row
+    .office-form__row-suffix {
+    display: block;
+    inline-size: 5.5rem;
   }
   .office-form__row[data-shape="switch"] {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -239,44 +248,6 @@
     gap: 8px;
   }
 
-  /* Beside "days after sharpening" the number itself had no room, also on a tablet. */
-  @container office-form (inline-size <= 600px) {
-    .office-form__row-suffix {
-      display: none;
-    }
-    .office-form__row-unit {
-      display: inline;
-    }
-    .office-form__row-unit + span::before {
-      content: ", ";
-    }
-    .office-form__row-unit + span {
-      text-transform: lowercase;
-    }
-    /* "min before" says what the number counts, so it stays beside it. */
-    .office-form__row:is(
-      [data-row="bookingCloseMinutes"],
-      [data-row="cancellationCloseMinutes"]
-    ) {
-      .office-form__row-suffix {
-        display: inline;
-      }
-      .office-form__row-unit {
-        display: none;
-      }
-      .office-form__row-unit + span {
-        text-transform: none;
-        &::before {
-          content: none;
-        }
-      }
-      .office-form__row-control > .field {
-        flex-basis: 152px;
-        inline-size: 152px;
-      }
-    }
-  }
-
   @container office-form (inline-size <= 480px) {
     /* A phone sets the value beneath the name. */
     .office-form__row.office-form__row[data-opens] {
@@ -306,6 +277,10 @@
     }
     .office-form__row[data-shape="number"] {
       grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .office-form__row[data-shape="number"] .office-form__row-control > .field {
+      flex-basis: 140px;
+      inline-size: 140px;
     }
     /* "Post time (Pacific time)" keeps one line. */
     .office-form__row[data-row="postHour"] {
