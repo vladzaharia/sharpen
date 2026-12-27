@@ -36,6 +36,7 @@ import {
 } from "../src/team/coaching/record/grant";
 import { openRecord } from "../src/team/coaching/record/judge";
 import {
+  checkLate,
   filmOf,
   filmRevision,
   initNumberFixes,
@@ -2241,6 +2242,35 @@ describe("the sure numbers against the official sheet", () => {
     expect(log).toHaveLength(1);
     return JSON.parse(log[0] as string);
   };
+
+  it("checks a sheet that comes after the film, once", async () => {
+    const drawn = await seed("game");
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await db((sql) => {
+        writeNumbers(sql, "t", "game-first", read, drawn);
+        for (const number of ["9", "17", "10", "30", "22"])
+          sql.exec(
+            `INSERT INTO game_player_stats(provider,league_ref,game_ref,player_ref,league_team_ref,sheet_name,sheet_number,goalie,source,sheet_hash,fetched_at)
+              VALUES('team','t','first',?,'t','Somebody Listed',?,0,'league','h',1)`,
+            `ref-${number}`,
+            number,
+          );
+        const { job } = sql
+          .exec<{ job: string }>(
+            "SELECT job FROM hone_path_films WHERE film='game-first'",
+          )
+          .one();
+        checkLate(sql, "t", job);
+        checkLate(sql, "t", job);
+      });
+      expect(
+        log.mock.calls.filter(([l]) => String(l).includes("film_sheet")),
+      ).toHaveLength(1);
+    } finally {
+      log.mockRestore();
+    }
+  });
 
   it("counts our sure stretches, all on the sheet, and says no number or name", async () => {
     const { log } = await checked(["9", "17", "10", "30", "22", "88"]);
