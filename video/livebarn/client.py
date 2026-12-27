@@ -112,14 +112,8 @@ def _verify(probe: str, path: Path, block: Block) -> None:
 class LiveBarn:
     """Use one client per authorized job. The caller owns the cross-job reservation."""
 
-    def __init__(
-        self,
-        session: Session,
-        *,
-        download_hosts: tuple[str, ...] = (),
-        limits: Limits = Limits(),
-    ):
-        self._http = Transport(session, download_hosts)
+    def __init__(self, session: Session, *, limits: Limits = Limits()):
+        self._http = Transport(session)
         self._limits = limits
         # The last download's debit, also after a stop that is no LiveBarnError.
         self.charged_minutes = 0

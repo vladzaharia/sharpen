@@ -25,7 +25,8 @@ from .planning import LiveBarnError
 API_HOST = "prod-watch-oktaapi.livebarn.com"
 API_BASE = "/api/v2.0.0"
 RETURN = "https://watch.livebarn.com/authorize"
-_HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
+# The one place LiveBarn hands its files out from, its own bucket. Never a whole shared domain.
+FILE_HOST = "livebarn-prod-vod-media.s3.amazonaws.com"
 _CREDENTIALS = {
     "accesstoken",
     "refreshtoken",
@@ -263,11 +264,10 @@ class Session:
 
 
 class Transport:
-    def __init__(self, session: Session, download_hosts: tuple[str, ...]):
+    def __init__(self, session: Session):
         if not isinstance(session, Session) or not session.signed_in:
             raise LiveBarnError("unauthorized")
         self._session = session
-        self._hosts = frozenset(download_hosts)
 
     def api(self, path: str, *, charge: bool = False) -> object:
         if self._session.reveals(path):
@@ -299,18 +299,12 @@ class Transport:
             raise LiveBarnError("unsafe_url")
         try:
             parsed = urlsplit(url)
-            host = parsed.hostname or ""
             fields = parse_qsl(parsed.query, keep_blank_values=True, max_num_fields=64)
         except ValueError:
             raise LiveBarnError("unsafe_url") from None
-        # External CDNs must be pinned to one hostname by the container owner.
-        # Never allow a whole multi-tenant domain such as cloudfront.net.
         if (
             parsed.scheme != "https"
-            or parsed.netloc.lower() not in (host, host + ":443")
-            or not _HOST.fullmatch(host)
-            or len(host) > 253
-            or not (host.endswith(".livebarn.com") or host in self._hosts)
+            or parsed.netloc not in (FILE_HOST, FILE_HOST + ":443")
             or parsed.fragment
             or not parsed.path.startswith("/")
             or parsed.path.startswith("//")
@@ -321,7 +315,7 @@ class Transport:
         route = unquote(parsed.path).casefold()
         if "amlst:" in route or route.endswith((".m3u8", ".m3u", ".mpd", ".ts", ".m4s")):
             raise LiveBarnError("unsupported")
-        return host, parsed.path + ("?" + parsed.query if parsed.query else "")
+        return FILE_HOST, parsed.path + ("?" + parsed.query if parsed.query else "")
 
     @staticmethod
     def save(

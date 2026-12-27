@@ -24,8 +24,11 @@ START = "2026-06-30T23:20"
 END = "2026-07-01T00:20"
 VENUE = "Test Arena"
 SURFACE = "North"
-CDN = "export.livebarn.com"
-LINK = f"https://{CDN}/test.mp4?Signature=private-link"
+CDN = "livebarn-prod-vod-media.s3.amazonaws.com"
+LINK = (
+    f"https://{CDN}/test.mp4?response-content-type=video%2Fmp4"
+    "&X-Amz-Security-Token=one-file&X-Amz-Signature=private-link"
+)
 ACCOUNT = "/user/getAccount"
 MEDIA = "/media/surfaceid/12/feedmodeid/5/begindate/2026-06-30T22:00/enddate/2026-07-01T01:30"
 
@@ -104,10 +107,10 @@ class LiveBarnTests(unittest.TestCase):
         self.assertNotIn(BEARER, path)
         self.assertNotIn("private-playback", path)
         if host != API_HOST:
-            self.assertIn(host, {CDN, "provider.example.com"})
+            self.assertEqual(host, CDN)
             self.assertEqual(set(headers), {"Accept"})
             self.assertEqual(method, "GET")
-            self.assertRegex(path, r"^/test-\d+.mp4\?Signature=private-link$")
+            self.assertRegex(path, r"^/test-\d+\.mp4\?response-.*&X-Amz-Signature=private-link$")
             self.log.append(("GET", "file"))
             self.file_count += 1
             if self.file_count == self.broken_file and self.file_response is not None:
@@ -193,9 +196,7 @@ class LiveBarnTests(unittest.TestCase):
         self.assertNotIn("https:", str(self.probe.call_args))
         self.assertNotIn(BEARER, str(self.probe.call_args))
 
-    def test_pano_view_and_explicit_cdn(self) -> None:
-        self.client = LiveBarn(signed_in(), download_hosts=("provider.example.com",))
-        self.link = LINK.replace(CDN, "provider.example.com")
+    def test_pano_view(self) -> None:
         quote = self.client.quote(1, 12, START, "2026-06-30T23:30", "pano")
         self.assertEqual(quote.required_minutes, 30)
         files = self.client.download(quote, self.folder, max_minutes=30)
@@ -350,17 +351,20 @@ class LiveBarnTests(unittest.TestCase):
 
     def test_link_validation_precedes_the_debit(self) -> None:
         for link in [
-            "http://export.livebarn.com/file",
-            "https://export.livebarn.com.bad.example/file",
-            "https://badlivebarn.com/file",
+            f"http://{CDN}/file",
+            f"https://{CDN}.bad.example/file",
+            "https://export.livebarn.com/file",
+            "https://other.s3.amazonaws.com/file",
+            "https://s3.amazonaws.com/livebarn-prod-vod-media/file",
+            "https://x" + CDN + "/file",
             "https://127.0.0.1/file",
             "https://[::1]/file",
-            "https://export.livebarn.com:444/file",
-            "https://user@export.livebarn.com/file",
-            "https://export.livebarn.com/path\n",
-            "https://example.com\\@export.livebarn.com/file",
+            f"https://{CDN}:444/file",
+            f"https://user@{CDN}/file",
+            f"https://{CDN}/path\n",
+            f"https://example.com\\@{CDN}/file",
             "https://unknown.cloudfront.net/file",
-            "https://export.livebarn.com//example.com",
+            f"https://{CDN}//example.com",
             LINK + "&password=test",
             LINK + "&access%5ftoken=test",
             LINK + "&other=" + BEARER,
@@ -536,7 +540,7 @@ class LiveBarnTests(unittest.TestCase):
 
     def test_every_link_must_be_valid_and_unique_before_spending(self) -> None:
         for link, code in [
-            ("https://export.livebarn.com/file.m3u8", "unsupported"),
+            (f"https://{CDN}/file.m3u8", "unsupported"),
             ("https://other.example/manifest", "unsafe_url"),
             (LINK.replace("test.mp4", "test-1.mp4"), "ambiguous_media"),
         ]:
