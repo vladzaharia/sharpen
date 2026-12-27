@@ -21,7 +21,8 @@ export const asksVersion = 1;
 /** A search asks this many at once, and so many plays are read at once. */
 export const together = 6;
 export const askLimits = {
-  /** All questions in hand: each is held up to four times over while it is sent. */
+  /** All questions in hand in this process, whose memory two jobs can share:
+   * each is held up to four times over while it is sent. */
   hand: 16 * 1024 ** 2,
   question: 8 * 1024 ** 2,
   picture: 2 * 1024 ** 2,
@@ -66,7 +67,8 @@ type Reply =
 type Row = {
   question: Question;
   digest: string;
-  state: "counting" | "counted" | "answering" | "done";
+  /** Refused: OpenAI did no work for it, and it was not sent again since. */
+  state: "counting" | "counted" | "answering" | "refused" | "done";
   /** Kept until the film program has it: a paid answer is not lost. */
   reply?: Reply;
 };
@@ -337,6 +339,13 @@ async function limited(response: Response, max: number) {
   return data.subarray(0, at);
 }
 
+const json = async (response: Response): Promise<unknown> =>
+  JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(
+      await limited(response, replyBytes),
+    ),
+  );
+
 function counted(value: unknown, model: string, max: number): Reply {
   if (
     !record(value) ||
@@ -481,7 +490,7 @@ function waitAfter({ headers }: Response, value: unknown, waits: number) {
 
 /** One question, sent at most once for each step, whatever happens to this object.
  * Only one that OpenAI refused as too many is sent again. */
-async function reply(work: Work, ask: Ask): Promise<Reply> {
+async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
   const { storage, quote, key, signal } = work;
   const { kv } = storage;
   const ledger = kv.get<Ledger>("asks");
@@ -506,6 +515,9 @@ async function reply(work: Work, ask: Ask): Promise<Reply> {
     if (row?.state !== "counted" || row.digest !== digest)
       return { error: "preflight_failed" };
   }
+  // It runs in the film program since it gave the question.
+  const time = since + (counting ? 30_000 : 60_000) - Date.now();
+  if (time <= 0) return { error: "preflight_failed" };
   const batches = Math.ceil((quote.screenWindows ?? 0) / 4);
   const most =
     question === "read" || question === "check" ? quote.clips : batches;
@@ -526,10 +538,14 @@ async function reply(work: Work, ask: Ask): Promise<Reply> {
   signal.throwIfAborted();
   const model = askModel(question, quote.profile);
   // The waits are part of the question's own time.
-  const until = AbortSignal.any([
-    signal,
-    AbortSignal.timeout(counting ? 30_000 : 60_000),
-  ]);
+  const until = AbortSignal.any([signal, AbortSignal.timeout(time)]);
+  const book = (held: number, micros = 0) => {
+    const now = kv.get<Ledger>("asks");
+    if (!now) return;
+    now.held += held;
+    now.paid += micros;
+    kv.put("asks", now);
+  };
   let value: unknown;
   try {
     for (let waits = 0; ; waits++) {
@@ -546,21 +562,34 @@ async function reply(work: Work, ask: Ask): Promise<Reply> {
           signal: until,
         },
       );
-      if (response.status !== 200 && response.status !== 429) throw new Error();
-      value = JSON.parse(
-        new TextDecoder("utf-8", { fatal: true }).decode(
-          await limited(response, replyBytes),
-        ),
+      if (response.status === 200) {
+        value = await json(response);
+        break;
+      }
+      if (response.status !== 429) throw new Error();
+      console.log(
+        JSON.stringify({ event: "openai_refused", step, try: waits + 1 }),
       );
-      if (response.status === 200) break;
-      const wait = waitAfter(response, value, waits);
+      // Free, so nothing is held for it while it waits.
+      if (!counting) {
+        book(-limit);
+        save("refused");
+      }
+      const why = await json(response).catch(() => null);
+      const wait = waitAfter(response, why, waits);
       if (!wait || waits === 3) throw new Error();
       await waitOut(wait, until);
+      if (counting) continue;
+      if ((askedMost(storage) ?? Infinity) + limit > quote.openaiMicros)
+        throw new Error();
+      book(limit);
+      save("answering");
+      await storage.sync();
+      until.throwIfAborted();
     }
   } catch {
-    return save("done", {
-      error: counting ? "preflight_failed" : "unknown_debit",
-    });
+    const free = counting || kv.get<Row>(rowKey(id))?.state === "refused";
+    return save("done", { error: free ? "preflight_failed" : "unknown_debit" });
   }
   if (counting) {
     const answer = counted(value, model, questions[question].input);
@@ -568,12 +597,7 @@ async function reply(work: Work, ask: Ask): Promise<Reply> {
   }
   const micros = askCost(value, question, model);
   if (typeof micros === "string") return save("done", { error: micros });
-  const now = kv.get<Ledger>("asks");
-  if (now) {
-    now.held -= limit;
-    now.paid += micros;
-    kv.put("asks", now);
-  }
+  book(-limit, micros);
   return save("done", {
     micros,
     text: askText(value as Record<string, unknown>),
@@ -594,16 +618,32 @@ const pause = (failures: number) =>
     setTimeout(resolve, Math.min(250 * 2 ** failures, 5_000));
   });
 
+/** After this long the film program has given up a question that it gave. */
+const given = 64_000;
+type InHand = { bytes: number; since: number };
+/** The questions of all jobs in this process, in the order they came. */
+const hand = new Set<InHand>();
+
+/** Whether it fits beside those before it. The first always does: the largest is
+ * half the room. One whose object went away is not counted for ever. */
+function fits(question: InHand) {
+  let before = 0;
+  for (const other of hand) {
+    if (other === question) break;
+    if (Date.now() - other.since > given) hand.delete(other);
+    else before += other.bytes;
+  }
+  return before + question.bytes <= askLimits.hand;
+}
+
 /** Answers a job's questions until it has none left. One call at a time asks for
  * the next, and what it brings is answered beside the others. */
 export async function answerAsks(work: Work) {
   const { storage, container, signal } = work;
   const { kv } = storage;
   const inHand = new Map<string, Promise<void>>();
-  let bytes = 0;
   // A question goes to one reader once. A new name asks for all that are open.
   let by = crypto.randomUUID();
-  // Longer than the film program holds a call that has no question for it.
   const soon = () => AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
   const deliver = async (id: number, step: Step, answer: Reply) => {
     const body = JSON.stringify({ id, step, ...answer });
@@ -630,19 +670,21 @@ export async function answerAsks(work: Work) {
   const handle = async (
     ask: Awaited<ReturnType<typeof readAsk>>,
     name: string,
-    size: number,
+    mine: InHand,
   ) => {
     try {
       await deliver(
         ask.id,
         ask.step,
-        "error" in ask ? { error: ask.error } : await reply(work, ask),
+        "error" in ask
+          ? { error: ask.error }
+          : await reply(work, ask, mine.since),
       );
     } catch {
       by = crypto.randomUUID();
     } finally {
       inHand.delete(name);
-      bytes -= size;
+      hand.delete(mine);
     }
   };
   let failures = 0;
@@ -651,26 +693,38 @@ export async function answerAsks(work: Work) {
       await Promise.race(inHand.values());
       continue;
     }
-    let size = 0;
+    const mine = { bytes: 0, since: 0 };
+    const late = new AbortController();
+    // Longer than the film program holds a call that has no question for it.
+    let end = setTimeout(() => late.abort(), 30_000);
+    const until = AbortSignal.any([signal, late.signal]);
     try {
-      const response = await container(`/ask?by=${by}`, { signal: soon() });
+      const response = await container(`/ask?by=${by}`, { signal: until });
       if (response.status === 409) break;
       if (response.status === 200) {
-        const said = askSize(response);
-        while (bytes + said > askLimits.hand)
-          await Promise.race(inHand.values());
-        size = said;
-        bytes += size;
-        const ask = await readAsk(await limited(response, size));
+        // It can wait for room as long as the film program waits for it.
+        clearTimeout(end);
+        end = setTimeout(() => late.abort(), given);
+        mine.bytes = askSize(response);
+        mine.since = Date.now();
+        hand.add(mine);
+        // Room made by another job is seen by looking again.
+        while (!fits(mine)) {
+          await Promise.race([...inHand.values(), pause(0)]);
+          until.throwIfAborted();
+        }
+        const ask = await readAsk(await limited(response, mine.bytes));
         const name = `${ask.id}:${ask.step}`;
-        if (inHand.has(name)) bytes -= size;
-        else inHand.set(name, handle(ask, name, size));
+        if (inHand.has(name)) hand.delete(mine);
+        else inHand.set(name, handle(ask, name, mine));
       } else if (response.status !== 204) throw new Error();
       failures = 0;
     } catch {
-      bytes -= size;
+      hand.delete(mine);
       by = crypto.randomUUID();
       await pause(failures++);
+    } finally {
+      clearTimeout(end);
     }
   }
   await Promise.all(inHand.values());

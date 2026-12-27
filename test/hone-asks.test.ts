@@ -81,7 +81,10 @@ type Sent = { url: string; init: RequestInit; body: Record<string, unknown> };
 let sent: Sent[] = [];
 let openai: (call: Sent) => Response | Promise<Response>;
 let logs: string[] = [];
+let hours = 0;
 beforeEach(() => {
+  // The process is the same for all: what an earlier test left open is long over.
+  vi.setSystemTime(Date.now() + ++hours * 3_600_000);
   sent = [];
   logs = [];
   openai = ({ url, body }) =>
@@ -532,6 +535,18 @@ const refusal = (
   error: object = { type: "requests", code: "rate_limit_exceeded" },
 ) => Response.json({ error }, { status: 429, headers });
 
+/** The log has a line for each refusal, with the number of the try and no more. */
+function logged(step: string, ...tries: number[]) {
+  expect(logs.splice(0)).toEqual(
+    tries.map((n) => `{"event":"openai_refused","step":"${step}","try":${n}}`),
+  );
+}
+
+/** Lets what is under way go on, without time passing. */
+async function until(done: () => boolean) {
+  while (!done()) await scheduler.wait(1);
+}
+
 /** Runs them with time passing, and says how long it was. */
 async function timed(answers: Promise<Record<string, unknown>[]>) {
   const start = Date.now();
@@ -547,11 +562,16 @@ test.each(["count", "answer"] as const)(
       if (step === "answer") await run(storage, [pack({ step: "count" })]);
       const before = sent.length;
       const usual = openai;
-      openai = (call) =>
-        sent.length === before + 1
+      openai = (call) => {
+        // Held before it leaves, each time.
+        const held = step === "count" ? 0 : 23_000;
+        expect(storage.kv.get("asks")).toMatchObject({ held, paid: 0 });
+        return sent.length === before + 1
           ? refusal({ "Retry-After": "7" })
           : usual(call);
+      };
       const { answers, ms } = await timed(run(storage, [pack({ step })]));
+      logged(step, 1);
       expect(answers).toMatchObject([
         step === "count" ? { tokens: 1_000 } : { micros: 1_500 },
       ]);
@@ -584,6 +604,7 @@ test.each<[Record<string, string>, number]>([
     openai = (call) => (sent.length === 1 ? refusal(headers) : usual(call));
     vi.setSystemTime(new Date("2030-01-01T12:00:00Z"));
     const { ms } = await timed(run(storage, [pack({ step: "count" })]));
+    logged("count", 1);
     expect(sent).toHaveLength(2);
     expect(ms).toBeGreaterThanOrEqual(least);
     expect(ms).toBeLessThanOrEqual(least + 1_000);
@@ -591,25 +612,45 @@ test.each<[Record<string, string>, number]>([
 });
 
 test.each([
-  ["count", "preflight_failed", 0],
-  ["answer", "unknown_debit", 23_000],
-] as const)(
-  "a %s refused four times in a row is not sent a fifth time",
-  async (step, error, held) => {
+  ["nothing", ""],
+  ["a page", "<html>Too many requests</html>"],
+  ["more than is read", "x".repeat(262_145)],
+])("a refusal that says %s is one all the same", async (_, body) => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    await run(storage, [pack({ step: "count" })]);
+    const usual = openai;
+    openai = (call) =>
+      sent.length === 2
+        ? new Response(body, { status: 429, headers: { "Retry-After": "1" } })
+        : usual(call);
+    const { answers, ms } = await timed(run(storage, [pack()]));
+    logged("answer", 1);
+    expect(answers).toMatchObject([{ micros: 1_500 }]);
+    expect(ms).toBeGreaterThanOrEqual(1_000);
+    expect(ms).toBeLessThanOrEqual(2_000);
+    expect(askedFor(storage, 1_500)).toBe(true);
+  });
+});
+
+test.each(["count", "answer"] as const)(
+  "a %s refused four times in a row is not sent a fifth time, and costs nothing",
+  async (step) => {
     await inObject(async (storage) => {
       openAsks(storage);
       if (step === "answer") await run(storage, [pack({ step: "count" })]);
       const before = sent.length;
       openai = () => refusal();
       const { answers } = await timed(run(storage, [pack({ step })]));
-      expect(answers).toEqual([{ id: 7, step, error }]);
+      logged(step, 1, 2, 3, 4);
+      expect(answers).toEqual([{ id: 7, step, error: "preflight_failed" }]);
       expect(sent).toHaveLength(before + 4);
-      expect(storage.kv.get("asks")).toMatchObject({ held, paid: 0 });
+      expect(askedFor(storage, 0)).toBe(true);
     });
   },
 );
 
-test.each<[string, () => Response]>([
+test.each<[string, () => Response, number?]>([
   [
     "no quota",
     () =>
@@ -624,8 +665,8 @@ test.each<[string, () => Response]>([
     () => refusal({}, { code: "organization_spend_limit_exceeded" }),
   ],
   ["a word not to", () => refusal({ "x-should-retry": "false" })],
-  ["an overload", () => Response.json({}, { status: 503 })],
-])("with %s nothing is sent again", async (_, answer) => {
+  ["an overload", () => Response.json({}, { status: 503 }), 23_000],
+])("with %s nothing is sent again", async (_, answer, held = 0) => {
   await inObject(async (storage) => {
     openAsks(storage);
     await run(storage, [pack({ step: "count" })]);
@@ -635,11 +676,15 @@ test.each<[string, () => Response]>([
       answers: [{ id: 8, step: "count", error: "preflight_failed" }],
       ms: 0,
     });
+    logged("count", ...(held ? [] : [1]));
+    const error = held ? "unknown_debit" : "preflight_failed";
     expect(await timed(run(storage, [pack()]))).toEqual({
-      answers: [{ id: 7, step: "answer", error: "unknown_debit" }],
+      answers: [{ id: 7, step: "answer", error }],
       ms: 0,
     });
+    logged("answer", ...(held ? [] : [1]));
     expect(sent).toHaveLength(3);
+    expect(storage.kv.get("asks")).toMatchObject({ held, paid: 0 });
   });
 });
 
@@ -659,20 +704,77 @@ test.each(["the job is cancelled", "the question's time ends"])(
       const { answers, container } = program([pack()]);
       const { signal } = job;
       const done = answerAsks({ storage, quote, key, container, signal });
-      await vi.advanceTimersByTimeAsync(5_000);
-      expect(sent).toHaveLength(2);
+      await until(() => logs.length > 0);
+      logged("answer", 1);
       (cancelled ? job : time).abort();
+      // The job's end reads its cost at once.
+      expect(askedMost(storage)).toBe(0);
       // No time passes any more: the wait ends by itself.
       await done;
       expect(vi.getTimerCount()).toBe(0);
       expect(sent).toHaveLength(2);
       expect(answers).toEqual(
-        cancelled ? [] : [{ id: 7, step: "answer", error: "unknown_debit" }],
+        cancelled ? [] : [{ id: 7, step: "answer", error: "preflight_failed" }],
       );
-      expect(storage.kv.get("asks")).toMatchObject({ held: 23_000, paid: 0 });
+      expect(askedFor(storage, 0)).toBe(true);
     });
   },
 );
+
+test.each([
+  ["while it waits", 2, "preflight_failed", 0],
+  ["once it was sent again", 3, "unknown_debit", 23_000],
+] as const)(
+  "a refused answer that a restart finds %s is not sent again",
+  async (_, calls, error, held) => {
+    await inObject(async (storage) => {
+      openAsks(storage);
+      await run(storage, [pack({ step: "count" })]);
+      openai = () =>
+        sent.length === 2 ? refusal() : new Promise<Response>(() => {});
+      void run(storage, [pack()]);
+      await until(() => logs.length > 0);
+      logged("answer", 1);
+      if (calls === 3) await vi.advanceTimersByTimeAsync(2_000);
+      await until(() => sent.length === calls);
+      expect(await run(storage, [pack()])).toEqual([
+        { id: 7, step: "answer", error },
+      ]);
+      expect(sent).toHaveLength(calls);
+      expect(storage.kv.get("asks")).toMatchObject({ held, paid: 0 });
+    });
+  },
+);
+
+test("money given back is taken again only when it is still there", async () => {
+  await inObject(async (storage) => {
+    openAsks(storage);
+    // Enough for one answer at a time.
+    const poor = { ...quote, openaiMicros: 24_000 };
+    const wave = (step: string) => [1, 2].map((id) => pack({ id, step }));
+    await run(storage, wave("count"), poor);
+    const [first, second] = wave("answer") as [Uint8Array, Uint8Array];
+    let answer = (_: Response) => {};
+    openai = () =>
+      sent.length === 3
+        ? refusal()
+        : new Promise<Response>((resolve) => {
+            answer = resolve;
+          });
+    const refused = run(storage, [first], poor);
+    await until(() => logs.length > 0);
+    logged("answer", 1);
+    const other = run(storage, [second], poor);
+    await until(() => sent.length === 4);
+    expect(await timed(refused)).toMatchObject({
+      answers: [{ id: 1, error: "preflight_failed" }],
+    });
+    answer(Response.json(paid(askModel("check"))));
+    expect(await other).toMatchObject([{ id: 2, micros: 1_500 }]);
+    expect(sent).toHaveLength(4);
+    expect(askedFor(storage, 1_500)).toBe(true);
+  });
+});
 
 test("six refused at once come back apart, with the same answers and money", async () => {
   const exact = { ...quote, openaiMicros: 6 * 69_000, clips: 6 };
@@ -701,6 +803,7 @@ test("six refused at once come back apart, with the same answers and money", asy
           );
         };
         const { answers } = await timed(run(storage, wave(step), exact));
+        logged(step, ...(refused ? Array(6).fill(1) : []));
         expect(sent.slice(before, before + 6).map(size)).toEqual([
           2, 3, 4, 5, 6, 7,
         ]);
@@ -715,22 +818,20 @@ test("six refused at once come back apart, with the same answers and money", asy
   expect(await play(true)).toEqual(await play(false));
 });
 
-test.each([
-  ["two of the largest", askLimits.question],
-  ["two that do not say their size", undefined],
-])("%s are in hand, and a third is not read before", async (_, size) => {
-  await inObject(async (storage) => {
+/** A job whose questions say this is their size. `early` has, for each one that
+ * was read, how many were then in hand. */
+function sized(ids: number[], size?: number) {
+  const list = ids.map((id) => pack({ id, step: "count" }));
+  const { answers, container } = program(list);
+  const early: number[] = [];
+  let given = 0;
+  const job = (storage: DurableObjectStorage, end = new AbortController()) => {
     openAsks(storage);
-    const most = atOnce(2);
-    let read = 0;
-    const early: number[] = [];
-    const list = [1, 2, 3, 4].map((id) => pack({ id, step: "count" }));
-    const { answers, container } = program(list);
-    await answerAsks({
+    return answerAsks({
       storage,
       quote: { ...quote, clips: 4 },
       key,
-      signal: new AbortController().signal,
+      signal: end.signal,
       container: async (path, init) => {
         const response = await container(path, init);
         if (path === "/answer" || response.status !== 200) return response;
@@ -738,7 +839,7 @@ test.each([
         const body = new ReadableStream(
           {
             pull(stream) {
-              early.push(++read - answers.length);
+              early.push(early.length + 1 - answers.length);
               stream.enqueue(data);
               stream.close();
             },
@@ -746,13 +847,120 @@ test.each([
           { highWaterMark: 0 },
         );
         const headers = size ? { "Content-Length": String(size) } : undefined;
+        given++;
         return new Response(body, { headers });
       },
     });
+  };
+  return { answers, early, given: () => given, job };
+}
+
+test.each([
+  ["two of the largest", askLimits.question],
+  ["two that do not say their size", undefined],
+])("%s are in hand, and a third is not read before", async (_, size) => {
+  await inObject(async (storage) => {
+    const most = atOnce(2);
+    const { answers, early, job } = sized([1, 2, 3, 4], size);
+    await job(storage);
     expect(answers).toHaveLength(4);
     expect(most()).toBe(2);
     expect(Math.max(...early)).toBe(2);
   });
+});
+
+type Sized = ReturnType<typeof sized>;
+/** One job with the room full, and another in the same process that wants in. */
+async function neighbours(
+  body: (
+    full: Sized,
+    next: Sized,
+    answer: (calls: number) => void,
+    end: AbortController,
+  ) => Promise<void>,
+) {
+  const full = sized([1, 2], askLimits.question);
+  const next = sized([3], askLimits.question);
+  let answered = 0;
+  // Each object looks for itself: one cannot wake the other.
+  openai = async () => {
+    const call = sent.length;
+    await until(() => answered >= call);
+    return Response.json({ input_tokens: 5 });
+  };
+  const first = inObject((storage) => full.job(storage));
+  await until(() => sent.length === 2);
+  await inObject(async (storage) => {
+    const end = new AbortController();
+    const second = next.job(storage, end);
+    await until(() => next.given() === 1);
+    const answer = (calls: number) => {
+      answered = calls;
+    };
+    await body(full, next, answer, end);
+    answer(3);
+    await second;
+  });
+  await first;
+}
+/** Until the job has looked again and read its question. */
+async function letIn(next: Sized) {
+  while (!next.early.length) await vi.advanceTimersByTimeAsync(250);
+}
+
+test("two jobs in one process share the room for questions", async () => {
+  await neighbours(async (full, next, answer) => {
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(next.early).toEqual([]);
+    expect(sent).toHaveLength(2);
+    answer(1);
+    await until(() => full.answers.length === 1);
+    await letIn(next);
+    await until(() => sent.length === 3);
+  });
+});
+
+test("a question that waited its whole time for room is not sent", async () => {
+  await neighbours(async (full, next, answer) => {
+    await vi.advanceTimersByTimeAsync(30_000);
+    answer(1);
+    await until(() => full.answers.length === 1);
+    await letIn(next);
+    await until(() => next.answers.length === 1);
+    expect(next.answers).toEqual([
+      { id: 3, step: "count", error: "preflight_failed" },
+    ]);
+    expect(sent).toHaveLength(2);
+  });
+});
+
+test("a job that ends does not go on waiting for room", async () => {
+  await neighbours(async (_, next, __, end) => {
+    end.abort();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(next.early).toEqual([]);
+    expect(sent).toHaveLength(2);
+  });
+});
+
+test("an object that went away with the room full does not keep it", async () => {
+  const start = Date.now();
+  openai = () => new Promise<Response>(() => {});
+  await inObject(async (storage) => {
+    void sized([1, 2], askLimits.question).job(storage);
+    await until(() => sent.length === 2);
+  });
+  openai = () => Response.json({ input_tokens: 5 });
+  await inObject(async (storage) => {
+    await vi.advanceTimersByTimeAsync(50_000);
+    const next = sized([3], askLimits.question);
+    const done = next.job(storage);
+    await letIn(next);
+    await done;
+    expect(next.answers).toEqual([{ id: 3, step: "count", tokens: 5 }]);
+  });
+  expect(Date.now() - start).toBeGreaterThan(64_000);
+  expect(Date.now() - start).toBeLessThan(66_000);
 });
 
 test("a question longer than the largest is not read", async () => {
