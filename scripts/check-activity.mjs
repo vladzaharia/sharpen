@@ -153,6 +153,7 @@ async function checkActivityAt(
             emojis: [
               {
                 name: "sharpen",
+                title: "Sharpen",
                 url: "/emojis/files/sharpen.png",
                 mention: "<:sharpen:100000000000000001>",
               },
