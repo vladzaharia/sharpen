@@ -235,6 +235,60 @@ final class SessionPrivacyTests: XCTestCase {
         }
     }
 
+    func testOnlyACookieThatWasThereAndIsGoneClears() {
+        let privacy = SessionPrivacy(folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: privacy.folder) }
+        var clears = 0
+        privacy.compare(cookie: false, readable: true) { clears += 1 }
+        XCTAssertFalse(privacy.hadSession)
+        XCTAssertEqual(clears, 0, "Never had one")
+        privacy.compare(cookie: true, readable: true) { clears += 1 }
+        privacy.compare(cookie: true, readable: true) { clears += 1 }
+        XCTAssertTrue(privacy.hadSession)
+        XCTAssertEqual(clears, 0, "Had one and has it")
+        privacy.compare(cookie: false, readable: false) { clears += 1 }
+        XCTAssertTrue(privacy.hadSession)
+        XCTAssertEqual(clears, 0, "Protected data is not available")
+        privacy.compare(cookie: false, readable: true) { clears += 1 }
+        privacy.compare(cookie: false, readable: true) { clears += 1 }
+        XCTAssertFalse(privacy.hadSession)
+        XCTAssertEqual(clears, 1, "Had one, has none")
+    }
+
+    func testAStopDuringTheClearFindsTheChangeAgain() {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        SessionPrivacy(folder: folder).compare(cookie: true, readable: true) {}
+        var clears = 0
+        SessionPrivacy(folder: folder).compare(cookie: false, readable: true) {
+            // What a start after an app ended here would read.
+            XCTAssertTrue(SessionPrivacy(folder: folder).hadSession)
+            SessionPrivacy(folder: folder).signedOut()
+            XCTAssertTrue(SessionPrivacy(folder: folder).hadSession)
+            clears += 1
+        }
+        XCTAssertEqual(clears, 1)
+        XCTAssertFalse(SessionPrivacy(folder: folder).hadSession)
+    }
+
+    func testASessionCookieIsThereByItsNameUntilItExpires() throws {
+        let host = Product.current.host
+        let endpoint = Product.current.home
+        func cookie(_ name: String, expires: Date) throws -> HTTPCookie {
+            try XCTUnwrap(HTTPCookie(properties: [
+                .name: name, .value: "sample", .domain: host, .path: "/", .secure: "TRUE", .expires: expires,
+            ]))
+        }
+        let now = Date()
+        let session = "__Secure-sharpen.session_token"
+        let there = try cookie(session, expires: now.addingTimeInterval(60))
+        XCTAssertTrue(SessionCookie.there([there], for: endpoint, at: now))
+        XCTAssertFalse(SessionCookie.there([], for: endpoint, at: now))
+        XCTAssertFalse(SessionCookie.there([there], for: endpoint, at: now.addingTimeInterval(120)))
+        let retired = try cookie("sharpen_session", expires: now.addingTimeInterval(60))
+        XCTAssertFalse(SessionCookie.there([retired], for: endpoint, at: now))
+    }
+
     func testAStartThatCannotConnectIsTriedOnceAgain() {
         let offline = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
         var retry = StartRetry()

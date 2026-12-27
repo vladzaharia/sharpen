@@ -21,6 +21,9 @@ final class AppController: UIViewController {
     private var signingOut = false
     private var hadCookie = false
     private var readingSession: Task<Void, Never>?
+    private var comparingSession: Task<Void, Never>?
+    /// Nothing loads until the start has compared the session's cookie with what it had.
+    private var starting = false
     private var restoredProcess = false
     private var startRetry = StartRetry()
     private var pendingRetry: Task<Void, Never>?
@@ -111,13 +114,14 @@ final class AppController: UIViewController {
                 barButtonSystemItem: .cancel, target: self, action: #selector(closeSheet)
             )
         }
-        if AppWebSession.owesClear {
+        starting = true
+        comparingSession = Task {
+            await compareSession()
+            // A session that has ended put a fresh controller in this one's place.
+            guard web.navigationDelegate != nil else { return }
             // Nothing loads until the owed clear has had another go.
-            Task {
-                await AppWebSession.wait(for: AppWebSession.clearSiteData())
-                load(retryURL)
-            }
-        } else {
+            if AppWebSession.owesClear { await AppWebSession.wait(for: AppWebSession.clearSiteData()) }
+            starting = false
             load(retryURL)
         }
     }
@@ -222,6 +226,7 @@ final class AppController: UIViewController {
         pendingRetry?.cancel()
         exchanging = false
         retryURL = url
+        if starting { return }
         if !cover.isHidden { cover.loading() }
         web.load(URLRequest(url: url))
     }
@@ -525,6 +530,8 @@ extension AppController: WKNavigationDelegate {
         edges?.document(eligible: eligible && !reauthentication)
         edges?.update(force: true)
         inspectSession()
+        comparingSession?.cancel()
+        comparingSession = Task { await compareSession() }
         cover.removeCard()
         cover.isHidden = true
     }
@@ -586,14 +593,44 @@ extension AppController: WKHTTPCookieStoreObserver {
             let list = await SessionCookie.read(cookies, for: product.home)
             guard let self, !Task.isCancelled, UIApplication.shared.isProtectedDataAvailable else { return }
             let present = SessionCookie.current(list, for: product.home, at: Date()) != nil
+            // Only a start or a new page reads a missing cookie as a sign-out.
+            if SessionCookie.there(list, for: product.home, at: Date()) {
+                SessionPrivacy.current.compare(cookie: true, readable: true) {}
+            }
             if present {
                 hadCookie = true
             } else if hadCookie || web.url?.secureHost == product.auth {
                 hadCookie = false
                 device.clear(signedOut: signingOut)
                 cover.removeCard()
-                if signingOut { signedOut() }
+                if signingOut {
+                    signedOut()
+                    SessionPrivacy.current.compare(cookie: false, readable: true) {}
+                }
             }
+        }
+    }
+
+    /// The same clearing as a sign-out, however the session ended: also when the app was ended
+    /// before it saw the cookie go.
+    private func compareSession() async {
+        guard !reauthentication else { return }
+        #if DEBUG && targetEnvironment(simulator)
+            if SimulatorPreview.enabled { return }
+        #endif
+        var there = false
+        // A cookie can reach the store a moment late, so a missing one is read again before it counts.
+        for attempt in 0..<3 {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(300)) }
+            let list = await SessionCookie.read(cookies, for: product.home)
+            there = SessionCookie.there(list, for: product.home, at: Date())
+            if there || !SessionPrivacy.current.hadSession { break }
+        }
+        guard !Task.isCancelled else { return }
+        SessionPrivacy.current.compare(cookie: there, readable: UIApplication.shared.isProtectedDataAvailable) {
+            device.clear(signedOut: true)
+            cover.removeCard()
+            signedOut()
         }
     }
 
@@ -610,6 +647,7 @@ extension AppController: WKHTTPCookieStoreObserver {
     func disconnect() {
         pendingRetry?.cancel()
         readingSession?.cancel()
+        comparingSession?.cancel()
         signIn.cancel()
         cookies.remove(self)
         web.navigationDelegate = nil
