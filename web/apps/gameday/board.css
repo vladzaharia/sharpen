@@ -87,7 +87,7 @@
     inline-size: 0;
     min-inline-size: 100%;
     text-align: end;
-    font: 800 var(--t-small) / 1.05 var(--heading);
+    font: 800 min(var(--t-small), 18px) / 1.05 var(--heading);
     font-stretch: 80%;
     text-wrap: balance;
     overflow-wrap: anywhere;
@@ -858,20 +858,6 @@
       --crest: 44px;
       font-size: min(2rem, 40px);
     }
-    /* The name beside its logo: the logo and the time stand clear of the ice. */
-    .rally-board__game {
-      grid-auto-flow: column;
-      align-items: center;
-      justify-content: end;
-      gap: 10px;
-    }
-    .rally-board__game > b {
-      order: -1;
-      inline-size: auto;
-      min-inline-size: 0;
-      max-inline-size: 9rem;
-      overflow-wrap: normal;
-    }
     .rally-board__ice .ui-iced__who {
       padding: 3px 9px;
       font-size: min(var(--t-lead), 4.6cqi);
@@ -914,6 +900,20 @@
     }
     .rally-board__when {
       --crest: 38px;
+    }
+    /* The name beside its logo: the logo and the time stand clear of the ice. */
+    .rally-board__game {
+      grid-auto-flow: column;
+      align-items: center;
+      justify-content: end;
+      gap: 8px;
+    }
+    .rally-board__game > b {
+      order: -1;
+      inline-size: auto;
+      min-inline-size: 0;
+      max-inline-size: 6.5rem;
+      overflow-wrap: normal;
     }
     /* The ice behind the net goes under the benches, never a sweater: its
        lowest name ends 0.77 of the width down, inside what --rest leaves. */
@@ -1000,7 +1000,7 @@
       display: grid;
       grid-template-columns: minmax(0, 1fr) var(--side);
       grid-template-rows:
-        calc(var(--top) + var(--safe-top)) auto auto
+        calc(var(--top) + 12px + var(--safe-top)) auto auto
         1fr;
     }
     .rally-board__all > .rally-board__queue {
@@ -1022,7 +1022,7 @@
       display: grid;
       align-content: center;
       block-size: var(--top);
-      margin: 0;
+      margin: 0 -50px 0 0;
       padding: 10px 8px 0 16px;
     }
     .rally-board__say .ui-poster {
@@ -1036,7 +1036,7 @@
     .rally-board__say .ui-poster__field {
       display: flex;
       align-items: center;
-      gap: 18px;
+      gap: 14px;
     }
     .rally-board__say .ui-poster .ui-poster__aside {
       position: static;
@@ -1047,7 +1047,7 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      font-size: 1.5rem;
+      font-size: min(1.5rem, 26px);
     }
     .rally-board__game {
       display: flex;
@@ -1056,7 +1056,6 @@
       inline-size: auto;
     }
     .rally-board__game > b {
-      order: 0;
       inline-size: auto;
       min-inline-size: 0;
       max-inline-size: 7.5rem;
@@ -1066,7 +1065,6 @@
     .rally-board__benches {
       grid-area: 4 / 2;
       align-self: start;
-      margin-block-start: 12px;
     }
     .rally-board__bench {
       padding-inline: 6px 0;
@@ -1160,7 +1158,7 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      font-size: 1.375rem;
+      font-size: min(1.375rem, 24px);
     }
     .rally-board__game {
       display: flex;
