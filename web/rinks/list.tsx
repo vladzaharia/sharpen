@@ -16,6 +16,12 @@ import { surveys } from "./maps/surveys";
 import type { Reader } from "./reader";
 import { foundRinks, rinkCount, shortAddress } from "./words";
 
+// A search has no score, so the net stands without its board.
+const net = SCENE_ART.missing.replace(
+  /<g data-p="board"[\s\S]*?(?=<g data-p="net")/,
+  "",
+);
+
 function Row({
   guide,
   reader,
@@ -63,7 +69,8 @@ function Row({
             <em>{fact.what}</em>
           </span>
         ) : (
-          !reader?.reading && <em>{rinkCount(guide)}</em>
+          !reader?.reading &&
+          guide.sheets.length > 1 && <em>{rinkCount(guide)}</em>
         )}
       </a>
     </li>
@@ -153,13 +160,13 @@ export function RinkList({
           </ul>
         ) : (
           <div className="rinks-all__none">
+            <p>No rinks found</p>
+            <Button onClick={() => want("")}>Clear search</Button>
             <div
               className="rinks-all__scene"
               // biome-ignore lint/security/noDangerouslySetInnerHtml: the still picture, fixed in this repository
-              dangerouslySetInnerHTML={{ __html: SCENE_ART.missing }}
+              dangerouslySetInnerHTML={{ __html: net }}
             />
-            <p>No rinks found</p>
-            <Button onClick={() => want("")}>Clear search</Button>
           </div>
         )}
         {rinks.some(({ id }) => id === "iceplex") && (

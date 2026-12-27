@@ -216,7 +216,13 @@ async function lineups(kinds, phone) {
       await go("/g1", "lineup");
       await page.getByRole("button", { name: /^Issues/ }).click();
       await page.getByText("Suspended · 2 of 3").waitFor();
-      await shot("eligibility");
+      // Cut to the list the guide speaks of, without the app's bars around it.
+      const from = await button(page, "Nudge 1 player").boundingBox();
+      const to = await page.getByText("Suspended · 1 of 1").boundingBox();
+      const top = from.y - 16;
+      await shot("eligibility", {
+        clip: { x: 0, y: top, width: 390, height: to.y + to.height + 8 - top },
+      });
       await button(page, "Publish lineup").click();
       await page.getByText("Publish anyway?").waitFor();
       await shot("eligibility-publish");

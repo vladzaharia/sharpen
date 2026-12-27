@@ -527,11 +527,12 @@ describe("the guides under /docs", () => {
       expect(html).not.toContain('class="ice-art"');
       expect(html).not.toContain("sharpenIce");
     }
-    for (const path of ["/docs/captain/lineups", "/docs/hone+/player"]) {
-      expect(pages[path]).toContain('<div class="rink-play">');
-      expect(pages[path]).toContain('class="ice__pass"');
-      expect(pages[path]).toContain('class="ice__done"');
-    }
+    const hone = pages["/docs/hone+/player"];
+    expect(hone).toContain('<div class="rink-play">');
+    expect(hone).toContain('class="ice__pass"');
+    expect(hone).toContain('class="ice__done"');
+    // Under "Publish" stands the lineup going out, not a play.
+    expect(pages["/docs/captain/lineups"]).not.toContain("rink-play");
   });
 
   it("ships interactive menu styles only with the component guide", async () => {

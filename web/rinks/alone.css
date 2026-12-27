@@ -151,6 +151,12 @@
     word-spacing: 0.1em;
     text-decoration: none;
   }
+  .rinks-alone__place[aria-current] {
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-decoration-thickness: 3px;
+    text-underline-offset: 6px;
+  }
   .rinks-alone__row[aria-current] {
     background: var(--paint-off);
   }
@@ -232,6 +238,10 @@
     }
     .rinks-alone__more:hover {
       background: var(--paint-off);
+    }
+    /* Lighter under the pointer, as the guides' button is. */
+    .rinks-alone__bar .rinks-alone__add:hover {
+      filter: brightness(1.08);
     }
   }
   @media (max-width: 68.74em) {
