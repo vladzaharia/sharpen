@@ -84,7 +84,7 @@
     }
   }
   .grind-rings-page__stock {
-    container-type: inline-size;
+    container: grind-stock / inline-size;
   }
   .grind-rings-page__stock .hollows-ring,
   .grind-rings-page__pane .hollows-ring,
@@ -176,7 +176,10 @@
     grid-template:
       "ring name left" auto
       "ring bar pairs" auto
-      "ring held pairs" 24px / 40px minmax(0, 1fr) minmax(98px, auto);
+      "ring held pairs" minmax(24px, auto) / 40px minmax(0, 1fr) minmax(
+        98px,
+        auto
+      );
     column-gap: 14px;
     align-items: center;
     inline-size: 100%;
@@ -248,30 +251,59 @@
     font-weight: 750;
   }
 
-  /* A ring that is low or empty is replaced where it stands, at the end of its last line. */
-  .grind-rings-page__rings li[data-status] {
-    display: grid;
-  }
-  .grind-rings-page__rings li[data-status] > button {
-    grid-area: 1 / 1;
+  /* A ring that is low or empty is replaced where it stands: under its words,
+   * or at the end of its last line where there is room beside them. */
+  .grind-rings-page__swapit {
+    margin: 0 0 12px 54px;
+    white-space: nowrap;
   }
   .grind-rings-page__rings li[data-status] > button:first-child {
-    grid-template-areas: "ring name left" "ring bar pairs" "ring held .";
-    grid-template-rows: auto 26px var(--control-height);
-    padding-block-end: 12px;
+    padding-block-end: 8px;
   }
-  .grind-rings-page__rings li[data-status] .grind-rings-page__bar {
-    align-self: start;
+  @container grind-stock (min-width: 21rem) {
+    .grind-rings-page__rings li[data-status] {
+      display: grid;
+    }
+    .grind-rings-page__rings li[data-status] > button {
+      grid-area: 1 / 1;
+    }
+    .grind-rings-page__rings li[data-status] > button:first-child {
+      grid-template-areas: "ring name left" "ring bar pairs" "ring held .";
+      grid-template-rows: auto minmax(26px, auto) var(--control-height);
+      padding-block-end: 12px;
+    }
+    .grind-rings-page__rings li[data-status] .grind-rings-page__bar {
+      align-self: start;
+    }
+    .grind-rings-page__rings li[data-status] .grind-rings-page__held {
+      align-self: center;
+      margin-block-start: 0;
+    }
+    .grind-rings-page__swapit {
+      align-self: end;
+      justify-self: end;
+      margin-inline-start: 0;
+    }
   }
-  .grind-rings-page__rings li[data-status] .grind-rings-page__held {
-    align-self: center;
-    margin-block-start: 0;
-  }
-  .grind-rings-page__swapit {
-    align-self: end;
-    justify-self: end;
-    white-space: nowrap;
-    margin-block-end: 12px;
+  /* In large text every fact has a line of its own. */
+  @container grind-stock (max-width: 15rem) {
+    .grind-rings-page__rings li > button:first-child {
+      grid-template: "ring name" "ring left" "ring bar" "ring pairs" "ring held" / 40px minmax(
+          0,
+          1fr
+        );
+      row-gap: 6px;
+    }
+    .grind-rings-page__rings
+      li
+      :is(.grind-rings-page__left, .grind-rings-page__pairs) {
+      text-align: start;
+    }
+    .grind-rings-page__rings .grind-rings-page__cut,
+    .grind-rings-page__held {
+      margin: 0;
+      padding: 0;
+    }
   }
   .grind-rings-page__table-end {
     display: flex;
@@ -778,95 +810,106 @@
     .grind-rings-page__twins {
       margin-block-start: 22px;
     }
-    .grind-rings-page__stock:not([data-office]) .grind-rings-page__rings {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr));
-      gap: 0 14px;
-    }
-    .grind-rings-page__stock:not([data-office]) .grind-rings-page__rings > li {
-      container-type: inline-size;
-      border: 0;
-    }
-    .grind-rings-page__stock:not([data-office])
-      .grind-rings-page__rings
-      li
-      > button:first-child {
-      display: grid;
-      grid-template: none;
-      grid-auto-flow: row;
-      justify-items: center;
-      align-content: start;
-      max-inline-size: 250px;
-      margin-inline: auto;
-      padding: 14px 0 18px;
-      text-align: center;
-    }
-    .grind-rings-page__stock:not([data-office])
-      .grind-rings-page__rings
-      li
-      > button:first-child
-      > * {
-      grid-area: auto;
-    }
-    .grind-rings-page__stock:not([data-office])
-      .grind-rings-page__rings
-      .grind-rings-page__bar {
-      position: absolute;
-      inline-size: 1px;
-      block-size: 1px;
-      clip-path: inset(50%);
-    }
-    .grind-rings-page__stock:not([data-office])
-      .grind-rings-page__rings
-      .grind-ring-life {
-      inline-size: 100%;
-      margin: 0 0 14px;
-    }
-    .grind-rings-page__stock:not([data-office])
-      .grind-ring-life
-      > svg:first-child {
-      display: block;
-    }
-    .grind-rings-page__stock:not([data-office])
-      .grind-rings-page__rings
-      .grind-ring-life
-      .hollows-ring.hollows-ring {
-      inline-size: 80%;
-    }
-    .grind-rings-page__stock:not([data-office])
-      .grind-rings-page__rings
-      :is(.grind-rings-page__cut, .grind-rings-page__left strong) {
-      font-size: clamp(1.375rem, 18cqi, 2.25rem);
-    }
-    .grind-rings-page__stock:not([data-office])
-      .grind-rings-page__rings
-      .grind-rings-page__cut {
-      padding: 0 0 14px;
-    }
-    .grind-rings-page__stock:not([data-office])
-      .grind-rings-page__rings
-      li
-      > button:first-child {
-      font-size: var(--t-body);
-    }
-    .grind-rings-page__stock:not([data-office]) .grind-rings-page__pairs {
-      justify-self: center;
-      margin-block-start: 6px;
-    }
-    .grind-rings-page__stock:not([data-office]) .grind-rings-page__held {
-      min-block-size: 1.2em;
-      margin-block-start: 12px;
-    }
-    .grind-rings-page__stock:not([data-office]) .grind-rings-page__swapit {
-      display: flex;
-      margin: 0 auto 12px;
-      inline-size: fit-content;
-    }
-    .grind-rings-page__stock[data-office] .grind-rings-page__rings {
-      display: none;
-    }
-    .grind-rings-page__table {
-      display: block;
+    /* With a task open beside the page the rings are the rows of the phone. */
+    @container grind-stock (min-width: 42.5rem) {
+      .grind-rings-page__stock:not([data-office]) .grind-rings-page__rings {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr));
+        gap: 0 14px;
+      }
+      .grind-rings-page__stock:not([data-office])
+        .grind-rings-page__rings
+        > li {
+        container-type: inline-size;
+        border: 0;
+      }
+      /* The way to a new ring stands under what the ring still cuts. */
+      .grind-rings-page__stock:not([data-office])
+        .grind-rings-page__rings
+        > li[data-status] {
+        display: block;
+      }
+      .grind-rings-page__stock:not([data-office])
+        .grind-rings-page__rings
+        li
+        > button:first-child {
+        display: grid;
+        grid-template: none;
+        grid-auto-flow: row;
+        justify-items: center;
+        align-content: start;
+        max-inline-size: 250px;
+        margin-inline: auto;
+        padding: 14px 0 18px;
+        text-align: center;
+      }
+      .grind-rings-page__stock:not([data-office])
+        .grind-rings-page__rings
+        li
+        > button:first-child
+        > * {
+        grid-area: auto;
+      }
+      .grind-rings-page__stock:not([data-office])
+        .grind-rings-page__rings
+        .grind-rings-page__bar {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        clip-path: inset(50%);
+      }
+      .grind-rings-page__stock:not([data-office])
+        .grind-rings-page__rings
+        .grind-ring-life {
+        inline-size: 100%;
+        margin: 0 0 14px;
+      }
+      .grind-rings-page__stock:not([data-office])
+        .grind-ring-life
+        > svg:first-child {
+        display: block;
+      }
+      .grind-rings-page__stock:not([data-office])
+        .grind-rings-page__rings
+        .grind-ring-life
+        .hollows-ring.hollows-ring {
+        inline-size: 80%;
+      }
+      .grind-rings-page__stock:not([data-office])
+        .grind-rings-page__rings
+        :is(.grind-rings-page__cut, .grind-rings-page__left strong) {
+        font-size: clamp(1.375rem, 18cqi, 2.25rem);
+      }
+      .grind-rings-page__stock:not([data-office])
+        .grind-rings-page__rings
+        .grind-rings-page__cut {
+        padding: 0 0 14px;
+      }
+      .grind-rings-page__stock:not([data-office])
+        .grind-rings-page__rings
+        li
+        > button:first-child {
+        font-size: var(--t-body);
+      }
+      .grind-rings-page__stock:not([data-office]) .grind-rings-page__pairs {
+        justify-self: center;
+        margin-block-start: 6px;
+      }
+      .grind-rings-page__stock:not([data-office]) .grind-rings-page__held {
+        min-block-size: 1.2em;
+        margin-block-start: 12px;
+      }
+      .grind-rings-page__stock:not([data-office]) .grind-rings-page__swapit {
+        display: flex;
+        margin: 0 auto 12px;
+        inline-size: fit-content;
+      }
+      .grind-rings-page__stock[data-office] .grind-rings-page__rings {
+        display: none;
+      }
+      .grind-rings-page__table {
+        display: block;
+      }
     }
     .grind-rings-page__table-name {
       display: flex;
