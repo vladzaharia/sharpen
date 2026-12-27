@@ -33,6 +33,8 @@ const day = 86_400;
 const again = { busy: 900, changed: 3600, failed: 3600, form: 3600 } as const;
 /** A start that was lost is sent again. The runner knows a try it already has. */
 const resend = 300;
+/** Films whose files go in one alarm. */
+const dropped = 5;
 
 /**
  * A film's bodies: whether they are still to be made, and how often that failed. The row goes with the film's numbers.
@@ -217,7 +219,7 @@ const staleRows = (sql: Sql) =>
   hasBodies(sql)
     ? sql
         .exec<Row & { state: string; next_at: number }>(
-          "SELECT team_id,film,run,state,next_at FROM hone_bodies WHERE stale=1",
+          "SELECT team_id,film,run,state,next_at FROM hone_bodies WHERE stale=1 ORDER BY next_at,film",
         )
         .toArray()
     : [];
@@ -225,19 +227,29 @@ const staleRows = (sql: Sql) =>
 export const holdsStale = (sql: Sql) => staleRows(sql).length > 0;
 
 export const staleWake = (sql: Sql) =>
-  staleRows(sql)
-    .filter((row) => row.state !== "running")
-    .map((row) => row.next_at * 1000);
+  staleRows(sql).map(
+    (row) => (row.next_at + (row.state === "running" ? bodyLimit : 0)) * 1000,
+  );
 
-/** Also in a server that is paused. What fails is tried again in some minutes. */
+/**
+ * Also in a server that is paused. What fails is tried again in some minutes. Returns whether more films are due: those go
+ * in the next alarm, which is at once.
+ */
 export async function dropStale(
   { sql }: DurableObjectStorage,
   bucket: R2Bucket,
   guild: string,
 ) {
   const now = Math.floor(Date.now() / 1000);
-  for (const row of staleRows(sql)) {
-    if (row.state === "running" || row.next_at > now) continue;
+  // Its start was lost, and a server that is paused does not send it again: no try works that long.
+  sql.exec(
+    "UPDATE hone_bodies SET state='waiting' WHERE stale=1 AND state='running' AND next_at<=?",
+    now - bodyLimit,
+  );
+  const due = staleRows(sql).filter(
+    (row) => row.state !== "running" && row.next_at <= now,
+  );
+  for (const row of due.slice(0, dropped)) {
     let left = 0;
     try {
       await tidyBodies(bucket, folderOf(guild, row));
@@ -250,6 +262,7 @@ export async function dropStale(
       ...[left, now + (left ? resend : again.changed), row.team_id, row.film],
     );
   }
+  return due.length > dropped;
 }
 
 export const bodyRunner = (

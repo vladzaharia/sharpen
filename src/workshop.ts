@@ -2265,6 +2265,8 @@ export class Workshop extends DurableObject<Env> {
       ),
     );
     if (!outcome) throw new InputError("Player not found.");
+    // The bodies they may be in leave in the alarm, even when the audit row fails.
+    await this.schedule();
     const guildId = this.serverId();
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
       { operatorId, action: "forget-other", guildId },
@@ -12930,13 +12932,18 @@ export class Workshop extends DurableObject<Env> {
     // A removal goes on whether the server is paused, left or without its team part.
     const serverId = this.serverIdOrNull();
     if (serverId) {
-      if (!this.review)
-        await dropStale(this.ctx.storage, this.env.HONE_FILM, serverId);
-      await continueRemovals({
-        storage: this.ctx.storage,
-        env: this.env,
-        serverId,
-      });
+      let more = false;
+      if (!this.review) {
+        outdateBodies(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+        more = await dropStale(this.ctx.storage, this.env.HONE_FILM, serverId);
+      }
+      // Its proof would fail and wait an hour while files are still to go.
+      if (!more)
+        await continueRemovals({
+          storage: this.ctx.storage,
+          env: this.env,
+          serverId,
+        });
     }
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
@@ -14533,7 +14540,6 @@ export class Workshop extends DurableObject<Env> {
     const cleanup = this.serverIdOrNull()
       ? replayCleanupWake(this.ctx.storage.sql)
       : undefined;
-    outdateBodies(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
     const stale = this.serverIdOrNull() ? staleWake(this.ctx.storage.sql) : [];
     if (halted(this.ctx.storage.kv)) {
       clearActivities(this.ctx.storage);

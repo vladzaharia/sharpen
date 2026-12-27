@@ -630,7 +630,8 @@ export const hasBodies = (sql: Sql) =>
 /**
  * Bodies in which somebody is who is left out by now are stale: `dropStale` takes them away, and they are made anew. Only
  * a path that was open when they were made counts, so letting somebody back in costs nothing. `seen` is what the closed
- * paths went by when they were last compared: the whole film is read only when that moved.
+ * paths went by when they were last compared: the whole film is read only when that moved. It runs where a mark, a fix or
+ * a color changes, and in each alarm for whatever else closes a path. A film that cannot be compared is stale as well.
  */
 export function outdateBodies(sql: Sql, now: number) {
   if (!hasBodies(sql)) return;
@@ -640,6 +641,13 @@ export function outdateBodies(sql: Sql, now: number) {
       "SELECT team_id team,film,shut,seen FROM hone_bodies WHERE state IN ('running','done')",
     )
     .toArray()) {
+    // A try that is under way finds the change by itself, and its files go when it has ended.
+    const outdate = (stamp: string | null, closed: string) =>
+      sql.exec(
+        `UPDATE hone_bodies SET stale=1,seen=?,shut=?,state=iif(state='done','waiting',state),
+          tries=iif(state='done',0,tries),next_at=iif(state='done',?,next_at) WHERE team_id=? AND film=?`,
+        ...[stamp, closed, now, team, film],
+      );
     try {
       const out = teams.get(team) ?? leftOutOf(sql, team);
       teams.set(team, out);
@@ -653,15 +661,10 @@ export function outdateBodies(sql: Sql, now: number) {
           "UPDATE hone_bodies SET seen=? WHERE team_id=? AND film=?",
           ...[stamp, team, film],
         );
-      // A try that is under way finds the change by itself, and its files go when it has ended.
-      else
-        sql.exec(
-          `UPDATE hone_bodies SET stale=1,seen=?,shut=?,state=iif(state='done','waiting',state),
-            tries=iif(state='done',0,tries),next_at=iif(state='done',?,next_at) WHERE team_id=? AND film=?`,
-          ...[stamp, JSON.stringify(closed), now, team, film],
-        );
+      else outdate(stamp, JSON.stringify(closed));
     } catch {
       console.error("hone-film-bodies-compare-failed");
+      outdate(null, shut);
     }
   }
 }

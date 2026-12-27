@@ -22,12 +22,15 @@ import { forgetFilm } from "../src/team/coaching/forget";
 import {
   type BodyJob,
   type BodyUpdate,
+  bodyLimit,
   bodyRunner,
   deliverBodies,
   dropStale,
   holdsStale,
+  staleWake,
 } from "../src/team/coaching/record/bodies";
 import type { NumberRow } from "../src/team/coaching/record/carry";
+import { changeNumber } from "../src/team/coaching/record/fixes";
 import {
   type Head,
   headKey,
@@ -54,6 +57,7 @@ import {
   replayPartLimit,
 } from "../src/team/coaching/replay-format";
 import { keyOf } from "../src/team/coaching/resources";
+import { kitChoices, updateKits } from "../src/team/coaching/study-library";
 import { liveWeights } from "../src/team/coaching/weights";
 import { teamModule } from "../src/team/module";
 import calls from "./fixtures/bodies/calls.json" with { type: "json" };
@@ -197,7 +201,7 @@ const row = (of = film) =>
         .toArray()[0],
   );
 const costs = () => db((sql) => bodyCosts(sql, "t", budgetMonth(seconds())));
-/** What the Workshop does each time it wakes. */
+/** What the Workshop's alarm does. */
 const tick = (over: Partial<typeof policy> = {}) =>
   runInDurableObject(workshop(), async (_, { storage }) => {
     outdateBodies(storage.sql, seconds());
@@ -1058,14 +1062,145 @@ describe("somebody who is left out once they are done", () => {
     await nothing();
   });
 
-  it("goes also in a server that is paused, by its own alarm", async () => {
-    await done();
-    await leaveOut();
-    await runInDurableObject(workshop(), async (instance, { storage }) => {
+  /** Pauses the server and sets its next alarm; returns when that is. */
+  const pause = () =>
+    runInDurableObject(workshop(), async (instance, { storage }) => {
       storage.kv.put("suspended", { at: 1 });
       await (instance as unknown as { schedule(): Promise<void> }).schedule();
+      return storage.getAlarm();
     });
+
+  it("goes also in a server that is paused, by its own alarm", async () => {
+    await done();
+    await ways["is forgotten"]?.();
+    expect(await pause()).toBeLessThanOrEqual(Date.now() + 100);
     await runDurableObjectAlarm(workshop());
+    await nothing();
+    expect(await db(holdsStale)).toBe(false);
+  });
+
+  it("is found by the alarm, whatever closed the path", async () => {
+    await done();
+    await leaveOut();
+    await pause();
+    // Nothing is compared each time the next alarm is set.
+    expect(await db(holdsStale)).toBe(false);
+    await db((_, { storage }) => storage.setAlarm(Date.now()));
+    await runDurableObjectAlarm(workshop());
+    await nothing();
+  });
+
+  const captain = {
+    ...{ teamId: "t", guildId, userId: "coach", personId: "t-c", now },
+    ...{ staff: true, admin: false, review: false },
+  };
+  const changes: Record<string, () => Promise<unknown>> = {
+    "a mark for the other team": () =>
+      workshop().platformForgetOther("t", "first", 4, "100000000000000900"),
+    "a number put right": () =>
+      runInDurableObject(workshop(), (_, { storage }) =>
+        changeNumber(storage, real.HONE_FILM, () => captain, film, {
+          ...{ path: 9, at: 31, was: 22, number: 17 },
+        }),
+      ),
+    "another color": () =>
+      db((sql) => {
+        sql.exec(
+          "UPDATE hone_studies SET status='ready',motion=? WHERE source=?",
+          JSON.stringify({
+            jerseys: [1, 6].map((color) => ({
+              ...{ number: 9, color, seconds: 90, at: 45 },
+            })),
+            pairs: [],
+          }),
+          film,
+        );
+        const [{ id, version } = {}] = kitChoices(sql, captain);
+        updateKits(sql, captain, { id, version, home: 6, away: 1 });
+      }),
+  };
+  it.each(Object.keys(changes))("is compared at once after %s", async (way) => {
+    await done();
+    // The mark itself is compared by its own change. The others find what nobody compared yet.
+    if (way !== "a mark for the other team") await leaveOut();
+    expect(await db(holdsStale)).toBe(false);
+    await changes[way]?.();
+    expect(await db(holdsStale)).toBe(true);
+    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+  });
+
+  it("holds the proof also where the film cannot be compared", async () => {
+    await done();
+    await db((sql) => sql.exec("UPDATE hone_bodies SET shut='no list'"));
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    await ways["is forgotten"]?.();
+    expect(said.mock.calls).toEqual([["hone-film-bodies-compare-failed"]]);
+    expect(await db(holdsStale)).toBe(true);
+    await tick();
+    await nothing();
+    expect(await db(holdsStale)).toBe(false);
+    // They are made anew, without them.
+    later(3600);
+    await tick();
+    const { state, shut } = (await row()) as Row;
+    expect(state).toBe("running");
+    expect(JSON.parse(shut)).toContain(1);
+  });
+
+  it("goes from five films in one alarm, and a removal waits for the rest", async () => {
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_bodies");
+      for (let n = 0; n < 7; n++) {
+        sql.exec(
+          "INSERT INTO hone_path_films(team_id,film,recording,parts) VALUES('t',?,'{}','[]')",
+          `game-${n}`,
+        );
+        sql.exec(
+          "INSERT INTO hone_bodies(team_id,film,state,next_at,stale) VALUES('t',?,'waiting',?,1)",
+          ...[`game-${n}`, seconds()],
+        );
+      }
+      sql.exec(
+        "INSERT INTO person_removals(id,operator,at,count,step,ids) VALUES('one','100000000000000900',0,0,'proof','[]')",
+      );
+    });
+    const left = () =>
+      db((sql, { storage }) => ({
+        films: sql.exec("SELECT 1 FROM hone_bodies WHERE stale=1").toArray()
+          .length,
+        step: sql.exec("SELECT step FROM person_removals").one().step,
+        waits: storage.kv.get("removal-wait:one"),
+      }));
+    await pause();
+    await runDurableObjectAlarm(workshop());
+    // No proof was tried: a failed one waits an hour.
+    expect(await left()).toEqual({ films: 2, step: "proof", waits: undefined });
+    expect(
+      await db((_, { storage }) => storage.getAlarm()),
+    ).toBeLessThanOrEqual(Date.now() + 100);
+    await runDurableObjectAlarm(workshop());
+    expect(await left()).toEqual({ films: 0, step: "done", waits: undefined });
+  });
+
+  it("goes in a paused server also where the start of a try was lost", async () => {
+    await done();
+    const sent = seconds() + 300;
+    await db((sql) =>
+      sql.exec("UPDATE hone_bodies SET state='running',next_at=?", sent),
+    );
+    await ways["is forgotten"]?.();
+    const ends = (sent + bodyLimit) * 1000;
+    expect(await db(staleWake)).toEqual([ends]);
+    await pause();
+    vi.setSystemTime(ends - 1000);
+    await runDurableObjectAlarm(workshop());
+    // It may still be at work.
+    expect(await row()).toMatchObject({ state: "running" });
+    await expect(bodies()).resolves.toHaveLength(2);
+    expect(await pause()).toBeLessThanOrEqual(ends);
+    vi.setSystemTime(ends);
+    await runDurableObjectAlarm(workshop());
+    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
     await nothing();
     expect(await db(holdsStale)).toBe(false);
   });

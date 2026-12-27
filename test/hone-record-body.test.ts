@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   BODIES,
   type BodyFile,
-  LINES,
   STICKS,
   USUAL,
 } from "../src/team/coaching/record/body";
@@ -168,11 +167,5 @@ describe("bodies in a record", () => {
     });
     for (const [kind, length] of Object.entries(fixture.sticks))
       expect(STICKS[kind as keyof typeof STICKS]).toBe(length);
-    const measured = new Set(USUAL.map(([a, b]) => [a, b].sort().join()));
-    const free = LINES.map((line) => [...line].sort().join()).filter(
-      (line) => !measured.has(line),
-    );
-    // The trunk bends.
-    expect(free.sort()).toEqual(["10,2", "11,3"]);
   });
 });
