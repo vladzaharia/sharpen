@@ -72,6 +72,7 @@ def _limits(source: Source) -> list[str]:
 class RecordingGate(Protocol):
     def request_recording(self, quote: Quote) -> bool: ...
 
+    def buying(self, **said: object) -> None: ...
     def downloaded(self, downloads: int) -> None: ...
 
 
@@ -998,6 +999,13 @@ def _download(
     return files
 
 
+def _lens(source: Source, pano: bool) -> bool | None:
+    """Which picture of the whole rink a film shows. A panorama must show one."""
+    shape = source.panorama if pano else None
+    require(not pano or shape, "invalid_video")
+    return shape.projected if shape else None
+
+
 class Halves:
     """The half hours of a recording with no upload beside it, handed on one by one.
 
@@ -1015,6 +1023,7 @@ class Halves:
         self.fetching = False
         self._blocks: list[Record] = []
         self._listed: list[int] = []
+        self._shown: bool | None = None  # The lens of all of them.
         self._threads: list[Thread] = []
         self._error: BaseException | None = None
         self._unwanted = Event()
@@ -1044,8 +1053,12 @@ class Halves:
         return len(self._listed) >= (len(self.film.halves) if self.film else 0)
 
     def said(self) -> Record:
-        """What the status says of the half hours beside the replay's index."""
-        return {"fetching": self.fetching, "fetched": list(self._listed)}
+        """What the status says of the half hours beside the replay's index.
+
+        `halves` are the times of all of them, as `/run` takes them in `film`.
+        """
+        halves = [{k: b[k] for k in ("offset", "seconds")} for b in self._blocks]
+        return {"fetching": self.fetching, "fetched": list(self._listed), "halves": halves}
 
     def close(self) -> bool:
         """Wait for the download and the cuts to end. False if one of them did not."""
@@ -1058,6 +1071,18 @@ class Halves:
         require(self.close(), "time_limit")
         if self._error:
             raise self._error
+
+    def examine(self, job: Record) -> None:
+        """Wait for all that is handed over and look at it, before anything is paid."""
+        pano = job["recording"]["view"] == "pano"
+        for i, half in enumerate(self.film.halves if self.film else []):
+            assert self.film is not None
+            record = {"angle": "rink", **self.film.wait(i)}
+            source = probe(i, record, panorama=pano, ordered=pano)
+            short = abs(source.duration_ms / 1000 - half.seconds) > _HANDED_APART
+            shown = _lens(source, pano)
+            require(not short and (i == 0 or shown == self._shown), "invalid_video")
+            self._shown = shown
 
     def arrived(self, job: Record) -> list[Record]:
         """The inputs of a film that is brought here, once its first half hour is."""
@@ -1092,6 +1117,9 @@ class Halves:
         if self._unwanted.is_set():
             order.fail(VisionError("incomplete"))
         self._blocks = _placed(quote, start)
+        self.fetching = here < count
+        # Before any count of downloads: the caller must know that half hours are to come.
+        gate.buying(**self.said())
         if here == count:
             gate.downloaded(here)
             return self._first()
@@ -1142,16 +1170,7 @@ class Halves:
             left = available
             # Each file has its own room, which no later file changes.
             share = available // count
-            first = None
-
-            def lens(record: Record) -> bool | None:
-                shape = probe(0, record, panorama=True, ordered=True).panorama if pano else None
-                require(not pano or shape, "invalid_video")
-                return shape.projected if shape else None
-
             try:
-                if here:
-                    first = lens({"angle": "rink", **order.wait(0)})
                 for i in range(here, count):
                     item = bought.get(timeout=HALF_WAIT)
                     if isinstance(item, BaseException):
@@ -1170,9 +1189,10 @@ class Halves:
                     left -= target.stat().st_size
                     require(left >= 0, "input_limit")
                     # What the search was told of the first camera must hold for all.
-                    shown = lens(record)
-                    first = shown if i == 0 else first
-                    require(shown == first, "invalid_video")
+                    if pano:
+                        shown = _lens(probe(0, record, panorama=True, ordered=True), pano)
+                        require(i == 0 or shown == self._shown, "invalid_video")
+                        self._shown = shown
                     order.give(i, record)
             except Empty:
                 self._error = self._error or JobError("time_limit")
@@ -1182,7 +1202,6 @@ class Halves:
                 self._error = self._error or error
                 order.fail(error)
 
-        self.fetching = True
         self._threads = [Thread(target=download), Thread(target=cut)]
         for thread in self._threads:
             thread.start()
@@ -1227,6 +1246,7 @@ def acquire(
         if len(brought) == job["downloads"]:
             inputs = halves.arrived(job)
         else:
+            halves.examine(job)
             client, quote = _authorize(job, available, gate, brought)
             assert gate is not None
             inputs = halves.buy(job, raw, available, usage, gate, client, quote)

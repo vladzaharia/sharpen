@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import tempfile
 import unittest
 from collections.abc import Iterator
 from pathlib import Path
 from threading import Event
 from time import monotonic
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from livebarn import LiveBarnError, Quote
 from livebarn.planning import Block, Recording
-from processor.media import Halves
+from processor.media import Halves, _trim
 from processor.pieces import Arrivals, Film, inputs
 from processor.pieces import Block as Half
 from processor.replay import build_replay, grow_replay
@@ -184,10 +185,10 @@ class BegunAgain(Offline):
         parts = result["replay"]["parts"]
         return result, [api.call("GET", f"/replay/{n}.mp4")[1] for n in range(len(parts))]
 
-    def published(self, api: Local) -> dict:
-        """The status once the replay can be read, while the job goes on."""
+    def published(self, api: Local, key: str = "master") -> dict:
+        """The status once the replay can be read, or has `key`, while the job goes on."""
         worker = api.server.worker
-        while "master" not in (status := api.status()):
+        while key not in (status := api.status()):
             self.assertTrue(worker and worker.is_alive(), status)
             worker.join(0.05)
         return status
@@ -235,17 +236,22 @@ class BegunAgain(Offline):
             lost.set()
             result = api.finish()
             self.assertEqual((result["error"], result["downloads"]), ("unavailable", 1))
-        for held in (1, 2):
-            with self.subTest(held=held), self.service() as api:
+        for held, fetch in ((1, False), (1, True), (2, False)):
+            with self.subTest(held=held, fetch=fetch), self.service() as api:
                 self.login.reset_mock()
                 adapter = self.sells(2)
                 again = {**job, "film": self.blocks(index, ends[:held])}
                 if held == 2:
                     again = {k: v for k, v in again.items() if not k.startswith("livebarn")}
+                if fetch:
+                    again["fetch"] = True
                 self.assertEqual(api.run(again), 202)
+                self.hand(api, index, files, ends[:held])
                 if held == 1:
                     self.assertEqual(authorize(api, pending(api)["key"], True), 204)
-                self.hand(api, index, files, ends[:held])
+                if fetch:
+                    self.published(api)
+                    self.assertEqual(api.call("POST", "/read", b"{}")[0], 204)
                 result, made = self.finish(api, False)
                 self.assertEqual(result["replay"], whole["replay"])
                 self.assertEqual(made, files)
@@ -256,14 +262,30 @@ class BegunAgain(Offline):
                     limits = adapter.download.call_args.kwargs
                     self.assertEqual((limits["skip"], limits["max_minutes"]), (1, 30))
 
-    def test_film_of_another_recording_buys_nothing(self) -> None:
+    def test_film_that_is_broken_or_another_recordings_buys_nothing(self) -> None:
         self.wanted = job = self.job(2)
-        with self.service() as api:
-            adapter = self.sells(2)
-            film = {"blocks": [{"offset": 20, "seconds": 40}]}
-            self.assertEqual(api.run({**job, "film": film}), 202)
-            self.assertEqual(api.finish()["error"], "invalid_interval")
-            adapter.download.assert_not_called()
+        with tempfile.TemporaryDirectory() as directory:
+            good, flat = Path(directory) / "good.mp4", Path(directory) / "flat.mp4"
+            film(good, seconds=20)
+            command = ["ffmpeg", "-nostdin", "-v", "error", "-i", str(good), "-an"]
+            subprocess.run([*command, "-vf", "scale=640:480", str(flat)], check=True)
+            whole, other = good.read_bytes(), flat.read_bytes()
+        broken = whole[:8] + bytes(1000)
+        for name, at, data, error in (
+            ("broken", 0, broken, "invalid_video"),
+            ("another lens", 0, other, "invalid_video"),
+            ("another recording", 20, whole, "invalid_interval"),
+        ):
+            with self.subTest(name), self.service() as api:
+                self.login.reset_mock()
+                adapter = self.sells(2)
+                parts = [{"start": at + 20 * i, "seconds": 20} for i in range(2)]
+                named = self.blocks({"parts": parts}, [2])
+                self.assertEqual(api.run({**job, "film": named}), 202)
+                self.hand(api, {"parts": parts}, [data] * 2, [2])
+                self.assertEqual(api.finish()["error"], error)
+                adapter.download.assert_not_called()
+                self.assertEqual(self.login.call_count, int(error == "invalid_interval"))
 
     def test_run_takes_a_fetch_or_a_film_of_at_most_all_half_hours(self) -> None:
         row = {"offset": 0, "seconds": 1800}
@@ -273,13 +295,33 @@ class BegunAgain(Offline):
             for wrong in (
                 {"film": {"blocks": rows}},
                 {"film": {"blocks": []}},
-                {"film": {"blocks": rows[:1]}, "fetch": True},
+                {"film": {"blocks": rows[:2]}, "fetch": True},
                 {"film": {"blocks": rows[:1]}, "downloads": None},
                 {"film": {"blocks": rows[:1]}, "recording": None},
                 {"fetch": False},
             ):
                 with self.subTest(wrong=wrong):
                     self.assertEqual(api.run({**self.job(2), **wrong}), 400)
+
+    def test_the_status_tells_of_half_hours_to_come_before_the_first_is_cut(self) -> None:
+        self.wanted = job = self.job(1)
+        cut = Event()
+
+        def slow(*args: object, **more: object) -> dict:
+            self.assertTrue(cut.wait(60))
+            return _trim(*args, **more)
+
+        with patch("processor.media._trim", side_effect=slow), self.service() as api:
+            self.addCleanup(cut.set)
+            self.sells(1)
+            self.assertEqual(api.run(dict(job)), 202)
+            self.assertEqual(authorize(api, pending(api)["key"], True), 204)
+            status = self.published(api, "downloads")
+            self.assertNotIn("master", status)
+            self.assertEqual((status["downloads"], status["fetched"]), (1, []))
+            self.assertEqual(status["halves"], [{"offset": 0, "seconds": 40}])
+            cut.set()
+            self.assertEqual(self.finish(api, False)[0]["downloads"], 1)
 
     def test_a_job_that_fetches_stands_by_until_it_is_told_to_read(self) -> None:
         self.wanted = job = self.job(1)
