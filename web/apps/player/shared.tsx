@@ -1079,10 +1079,14 @@ export function SubReply({
         return;
       }
       const { state } = outcome.data;
-      const day = weekdayLong(row.startsAt, row.timeZone);
+      const day = dayInWords(
+        row.startsAt,
+        Math.floor(Date.now() / 1000),
+        row.timeZone,
+      );
       const words = {
-        subbing: `Subbing ${day}.`,
-        passed: `Passed on ${day}.`,
+        subbing: `You’re in for ${day}.`,
+        passed: `You’re out for ${day}.`,
         taken: "Spot already filled.",
         closed: "Invitation closed.",
       };

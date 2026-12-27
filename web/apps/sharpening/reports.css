@@ -1,6 +1,8 @@
 @layer screens {
   .grind-reports__by {
     display: grid;
+    /* A field with a width of its own never widens the page in large text. */
+    grid-template-columns: minmax(0, 1fr);
     justify-items: start;
     gap: 8px;
   }
