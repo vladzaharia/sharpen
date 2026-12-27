@@ -72,6 +72,32 @@
   .shell-side--task ~ .shell-side--touches {
     visibility: hidden;
   }
+  /* One thing's side after another's: the old one is out before the new one is read. */
+  .shell-side--touches:has(~ .shell-side--touches) {
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .shell-side--touches:has(~ .shell-side--touches) {
+      animation: shell-side-out 120ms ease-in;
+    }
+    .shell-side--touches ~ .shell-side--touches {
+      animation: shell-side-in 160ms ease-out 120ms backwards;
+    }
+  }
+  @keyframes shell-side-out {
+    from {
+      visibility: visible;
+    }
+    to {
+      visibility: visible;
+      opacity: 0;
+    }
+  }
+  @keyframes shell-side-in {
+    from {
+      opacity: 0;
+    }
+  }
   .shell-side--task > .layer-heading {
     box-shadow: none;
     cursor: auto;
