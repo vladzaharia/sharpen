@@ -227,17 +227,24 @@ export function AskTask(props: Props) {
 
 /** The plate of a person, after his turn when they are asked in order. */
 const Lead = ({
+  name,
   number,
   turn,
   off,
 }: {
+  name: string;
   number?: string;
   turn?: number;
   off?: boolean;
 }) => (
   <span className="gd-ask-lead">
     {turn !== undefined && <b>{turn}</b>}
-    <Plate number={number} size={36} state={off ? "out" : undefined} />
+    <Plate
+      name={name}
+      number={number}
+      size={36}
+      state={off ? "out" : undefined}
+    />
   </span>
 );
 
@@ -320,6 +327,7 @@ function Pool({
         data-off={quiet || undefined}
         lead={
           <Lead
+            name={who.name}
             number={numeral.get(who.personId)}
             turn={ordered ? at + 1 : undefined}
             off={quiet}
@@ -405,7 +413,12 @@ function Answers({
           key={who.personId}
           item={who.personId}
           data-up={up(who) || undefined}
-          lead={<Lead number={who.numeral || numeral.get(who.personId)} />}
+          lead={
+            <Lead
+              name={who.name}
+              number={who.numeral || numeral.get(who.personId)}
+            />
+          }
           name={who.name}
           meta={[positionName(who.positions[0]), meta]
             .filter(Boolean)

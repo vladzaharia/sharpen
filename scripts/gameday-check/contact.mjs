@@ -71,14 +71,13 @@ function serve(
 const box = async (locator) =>
   locator.evaluate((n) => n.getBoundingClientRect().height);
 
-/** What the sheet's three buttons look like: labels, equal heights, which are enabled. */
+/** The ways that work, of equal height. One that does not is not drawn. */
 async function buttons(sheet) {
   const found = {};
   for (const label of ["Call", "Text", "Discord"]) {
     const control = sheet.locator(".rally-contact__action", { hasText: label });
-    assert.equal(await control.count(), 1, `${label} is one button`);
+    if (!(await control.count())) continue;
     found[label] = {
-      enabled: (await control.getAttribute("href")) !== null,
       href: await control.getAttribute("href"),
       height: await box(control),
       cursor: await control.evaluate((n) => getComputedStyle(n).cursor),
@@ -178,21 +177,21 @@ export async function run(h, size) {
     });
     await t.page.goBack();
     sheet = await reach(t, "Alex");
-    await sheet.getByRole("button", { name: "Call" }).waitFor();
+    await sheet.locator(".rally-contact").waitFor();
     assert.equal(await sheet.getByText("@kimmy").count(), 0);
-    assert.equal((await buttons(sheet)).Call.enabled, false);
+    assert.deepEqual(await buttons(sheet), {});
     release();
     await sheet.getByText("@alex", { exact: true }).waitFor();
     assert.equal((await buttons(sheet)).Call.href, `tel:${NUMBER}`);
     await shot(t, "contact-own");
     await t.page.goBack();
     sheet = await reach(t, "Ned");
-    await sheet.getByText("No number").waitFor();
+    await sheet.getByRole("button", { name: "Add number" }).waitFor();
     assert.equal(await sheet.getByText(/@(kimmy|alex)/).count(), 0);
     await t.context.close();
   }
 
-  // No number: Call and Text keep their labels and look disabled; the mention still shows.
+  // No number: only Discord, the mention, and the way to add one.
   {
     const contact = {
       current: {
@@ -206,19 +205,9 @@ export async function run(h, size) {
     await t.page.goto(url("/team/players"));
     const sheet = await reach(t, "Alex");
     await sheet.getByText("@alex", { exact: true }).waitFor();
-    await sheet.getByText("No number").waitFor();
+    await sheet.getByRole("button", { name: "Add number" }).waitFor();
     const found = await buttons(sheet);
-    assert.equal(found.Call.enabled, false);
-    assert.equal(found.Text.enabled, false);
-    assert.equal(found.Discord.enabled, true);
-    assert.ok(
-      found.Call.opacity < 1 && found.Text.opacity < 1,
-      "looks disabled",
-    );
-    assert.equal(
-      await sheet.getByRole("button", { name: "Call" }).isDisabled(),
-      true,
-    );
+    assert.deepEqual(Object.keys(found), ["Discord"]);
     await noOverflow(t, "contact no number");
     await shot(t, "contact-no-number");
     await t.context.close();

@@ -536,7 +536,7 @@ function Order({
                   {at + 1}
                 </button>
               }
-              lead={<Plate number={sub.numeral} />}
+              lead={<Plate name={sub.name} number={sub.numeral} />}
               name={sub.name}
               meta={facts.get(
                 `${position === "G" ? "goalie" : "skater"}:${sub.personId}`,

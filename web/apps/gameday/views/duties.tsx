@@ -609,6 +609,7 @@ function Turns({
               item={one.personId}
               lead={
                 <Plate
+                  name={one.name}
                   number={one.number}
                   letter={markLetter(
                     people.find(({ id }) => id === one.personId)?.mark,
@@ -729,7 +730,11 @@ function SeasonTable({
                           role="img"
                           aria-label={`${day}, ${dutyName(duty)}, ${had.name}`}
                         >
-                          <Plate number={had.number} size={34} />
+                          <Plate
+                            name={had.name}
+                            number={had.number}
+                            size={34}
+                          />
                         </span>
                       )}
                     </td>
@@ -797,6 +802,7 @@ function GameRow({
         const holder = row.holder ? all.nameOf(row.holder) : "";
         const cell = row.holder ? (
           <Plate
+            name={holder}
             number={people.find(({ id }) => id === row.holder)?.number}
             size={34}
           />
