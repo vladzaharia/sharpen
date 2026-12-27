@@ -7,7 +7,6 @@ import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintColors, paintProps } from "../../../packages/ui/src/paint";
 import { MY_SEASON } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { ApiError } from "../../client";
 import {
   Art,
   Foot,
@@ -43,9 +42,6 @@ import { PickTask } from "./season-tasks";
 import { TeamFailed, TeamRail, TeamWaits, useMates } from "./season-team";
 import { clubSearch, useNow } from "./shared";
 import { SuspendedStrip, useSuspension } from "./suspension";
-
-const refused = (error: unknown) =>
-  error instanceof ApiError && [401, 403, 404].includes(error.status);
 
 export function SeasonPage() {
   const { guild, view } = useSeasonPlace();
@@ -234,23 +230,19 @@ function Ready({
         line={
           inTeam ||
           (fresh && (!person.personId || !line)) ||
-          lone ? undefined : (
-            <>
-              {several ? (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={() => setTask("pick")}
-                >
-                  <span>{season.name ?? "Season"}</span>
-                  <ChevronDown data-chevron aria-hidden />
-                </button>
-              ) : (
-                <p>
-                  <span>{season.name}</span>
-                </p>
-              )}
-            </>
+          lone ? undefined : several ? (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setTask("pick")}
+            >
+              <span>{season.name ?? "Season"}</span>
+              <ChevronDown data-chevron aria-hidden />
+            </button>
+          ) : (
+            <p>
+              <span>{season.name}</span>
+            </p>
           )
         }
         action={
@@ -531,6 +523,10 @@ function None({
           onClick={() => go(season.team ? { team: season.team } : {})}
         >
           {season.seasons[0]?.name}
+        </Button>
+      ) : season.team ? (
+        <Button variant="primary" onClick={() => go({})}>
+          {ALL_TEAMS.name}
         </Button>
       ) : (
         calendar(

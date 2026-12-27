@@ -181,22 +181,19 @@ function Ready({
         picked={club?.id}
         team={kit}
         line={
-          (line || clubs.length > 1) && (
-            <>
-              {clubs.length > 1 ? (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={() => setPicking(true)}
-                >
-                  {team ? club?.name : "All teams"}
-                  <ChevronDown data-chevron aria-hidden />
-                </button>
-              ) : (
-                <p>{mates.season}</p>
-              )}
-            </>
-          )
+          (line || clubs.length > 1) &&
+          (clubs.length > 1 ? (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setPicking(true)}
+            >
+              {team ? club?.name : "All teams"}
+              <ChevronDown data-chevron aria-hidden />
+            </button>
+          ) : (
+            <p>{mates.season}</p>
+          ))
         }
         action={
           (line || clubs.length > 1) && (

@@ -62,7 +62,7 @@
   }
   /* The record's right end stands higher than its left: the room it climbs into is its own, so
      it never lies over the views above it. */
-  .calendar-results__kept > :is(.ui-poster, .parts-season-waits):first-child {
+  .calendar-results__kept > :is(.ui-poster, .parts-waits):first-child {
     margin-block-start: var(--rise);
   }
   .calendar-results__season {

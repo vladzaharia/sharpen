@@ -408,7 +408,7 @@ export default async function ({ browser, origin, output }) {
           .getByRole("heading", { name: "No games yet", level: 2 })
           .waitFor();
         await page.getByText("Rain City", { exact: true }).waitFor();
-        await page.getByRole("button", { name: "Edit profile" }).waitFor();
+        await page.getByRole("link", { name: "Edit", exact: true }).waitFor();
         assert.equal(await group(page, "Record").count(), 0);
       } else if (kind === "none") {
         await page
