@@ -369,10 +369,9 @@
     }
   }
 
-  /* Lying on its side, on a bench or a desk: the time at the left, all of the
-   * right is ice. */
-  @media (min-width: 62.5em) and (orientation: landscape),
-    (min-width: 40em) and (max-height: 520px) {
+  /* Lying on its side, on a bench or a desk, and on an open foldable either way
+   * up: the time at the left, all of the right is ice. */
+  @media (min-width: 40em) and (min-aspect-ratio: 4 / 5) {
     .hone-runner__in {
       position: relative;
       display: grid;
@@ -441,14 +440,73 @@
       grid-row: 6;
     }
   }
-  @media (min-width: 62.5em) and (min-height: 700px) and (
-      orientation: landscape
-    ) {
+  @media (min-width: 40em) and (min-height: 700px) and (min-aspect-ratio: 4 / 5) {
     .hone-runner__gloves > button {
       flex-basis: 96px;
     }
     .hone-runner__strip {
       margin-block-start: 9dvh;
+    }
+  }
+  /* The ice of an open foldable begins at its fold: what is said and pressed has
+     the width of a phone, and its sizes. */
+  @media (min-width: 40em) and (max-width: 62.49em) and (
+      min-height: 520.02px
+    ) and (min-aspect-ratio: 4 / 5) {
+    .hone-runner {
+      --pad: 16px;
+    }
+    .hone-runner__in {
+      column-gap: 24px;
+    }
+    .hone-runner__strip {
+      min-block-size: 56px;
+      margin-block-start: 4dvh;
+    }
+    .hone-runner__strip > .ui-climb {
+      font-size: 1.75rem;
+    }
+    .hone-runner__march {
+      block-size: 16px;
+      gap: 4px;
+    }
+    .hone-runner__time {
+      font-size: min(15cqi, 24dvh);
+    }
+    .hone-runner__now {
+      font-size: 2.25rem;
+    }
+    .hone-runner__who > li {
+      --plate: 44px;
+    }
+    .hone-runner__who b {
+      font-size: 1.125rem;
+    }
+    .hone-runner__who small {
+      font-size: 0.875rem;
+    }
+    .hone-runner__gloves > button {
+      min-block-size: 84px;
+      flex-basis: 72px;
+      font-size: 1.125rem;
+    }
+    .hone-runner__gloves > button[data-main] {
+      font-size: 1.625rem;
+    }
+    .hone-runner__gloves[data-water] > button:first-child {
+      flex-basis: 104px;
+    }
+    .hone-runner__gloves svg {
+      inline-size: 28px;
+      block-size: 28px;
+    }
+  }
+  /* On a field taller than wide the play stands higher, clear of an empty stand. */
+  @media (min-width: 40em) and (min-aspect-ratio: 4 / 5) and (
+      max-aspect-ratio: 1
+    ) {
+    .hone-runner__floor .hone-rink {
+      inset-block-start: -8dvh;
     }
   }
   /* A phone on its side has room for the time, the cue and the presses. */
