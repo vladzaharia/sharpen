@@ -78,12 +78,16 @@
   .stride-game-after__score
     .stride-game-after__board:has(> .stride-game-after__line)
     .ui-score-entry__board {
-    padding-bottom: calc(var(--rise) + max(50px, 3.125rem));
+    padding-bottom: calc(var(--rise) + max(48px, 3rem));
   }
   .stride-game-after__score .ui-score-entry__half {
     --crest: min(25cqi, 110px);
     --wide: min(25.6cqi, 150px);
     grid-row: span 3;
+  }
+  .stride-game-after__board:has(> .stride-game-after__line)
+    .ui-score-entry__half {
+    --crest: min(18cqi, 110px);
   }
   /* Nobody has won while the goals are playing. */
   .stride-game-after__board[data-playing] .ui-score-entry__board {
