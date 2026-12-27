@@ -521,10 +521,11 @@
     .hone-room[data-view] {
       --name: 58px;
       --under: 232px;
+      /* As tall as the room allows, never taller than three by two. */
       --pic: clamp(
         min(300px, 100dvh - 404px),
-        calc(100dvh - 380px - var(--rise)),
-        calc(var(--film-width) * 9 / 16)
+        calc(100dvh - 420px),
+        calc(var(--film-width) * 2 / 3)
       );
     }
     .hone-room__name:is(.hone-room > *) {
@@ -790,6 +791,12 @@
   .hone-room__over:is(.hone-room[data-full] *) .hone-world__hidden,
   .hone-room__over:is(.hone-room[data-full] *) .hone-space__hidden {
     top: 8px;
+  }
+  /* A turned phone: the drawn rink starts under Film, From above and 3D. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .hone-room__over:is(.hone-room[data-full] *) {
+      padding-top: calc(52px + var(--safe-top));
+    }
   }
   .hone-room__over > .hone-room__moved {
     position: absolute;
