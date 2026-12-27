@@ -308,6 +308,7 @@ class Publication(unittest.TestCase):
             *,
             observe: Observer | None = None,
             ended: object = None,
+            **_: object,
         ) -> Record:
             snapshots.append(status(server))
             if observe:

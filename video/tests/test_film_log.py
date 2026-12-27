@@ -26,9 +26,12 @@ LINES = (
     r"record_no_clock",
     r"record_no_tally",
     r"record_no_puck",
+    r"record_shifts_hurried",
     r"record_no_time",
     r"puck_finders_failed",
+    r"record_out_of_time(( clock)? tally( puck)?| puck)",
     r"record_failed",
+    r"clips_over_size_limit \d+",
     r"record_paths_over_limit \d+",
     r"livebarn_refused_(sign_in_page|password|token|account)",
     r"sign_in_browser_without_sandbox",
@@ -48,13 +51,17 @@ WRITES = Counter(
         ("processor/game_record.py", 'print("record_no_rink", file=sys.stderr)'): 1,
         ("processor/game_record.py", "print(word, file=sys.stderr)"): 1,
         ("processor/job.py", 'print("puck_finders_failed", file=sys.stderr)'): 1,
+        ("processor/job.py", 'print("record_failed", file=sys.stderr)'): 1,
         ("processor/job.py", 'print("record_no_puck", file=sys.stderr)'): 1,
         ("processor/media.py", 'print(f"livebarn_refused_{error.step}", file=sys.stderr)'): 1,
         ("livebarn/signin.py", 'print("sign_in_browser_without_sandbox", file=sys.stderr)'): 1,
+        ("vision/__init__.py", 'print(f"clips_over_size_limit {len(given) - len(clips)}", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_clock", file=sys.stderr)'): 1,
+        ("vision/record/build.py", 'print("record_out_of_time", *late, file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_tally", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_puck", file=sys.stderr)'): 2,
+        ("vision/record/shifts.py", 'print("record_shifts_hurried", file=sys.stderr)'): 1,
         ("vision/times.py", "print(job.line(), file=sys.stderr, flush=True)"): 1,
     }
 )  # fmt: skip
@@ -88,7 +95,7 @@ class Deaf:
         pass
 
 
-def work(root, request, usage, gate, archive, ask, halves):
+def work(root, request, usage, gate, archive, ask, halves, cutting):
     with patch.object(game_record, "_one_camera", fail):
         game_record.write({}, [], root, {0: None}, {}, None, None, float("inf"))
     fail()

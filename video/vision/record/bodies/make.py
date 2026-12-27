@@ -20,9 +20,10 @@ from processor.weights import Model
 
 from vision.crew import _Pool
 from vision.media import VisionError
+from vision.record.bodies import own
 from vision.record.bodies.cut import cuts
 from vision.record.bodies.fill import fill
-from vision.record.bodies.join import KEPT, join, kept
+from vision.record.bodies.join import KEPT, RATE, join, kept
 from vision.record.bodies.read import Reader, Use, use_of
 from vision.record.bodies.space import USUAL_FILE, Bools, Floats, camera_of
 from vision.record.bodies.write import Written, row, span, write
@@ -45,7 +46,8 @@ from vision.rinks import MAPS
 
 _MOST = 24 * 1024 * 1024  # Bytes, packed: all files of a game.
 _FILL = (
-    "chances.json", "cut.py", "fill.py", "join.py", "make.py", "read.py", "space.py", "write.py",
+    "chances.json", "cut.py", "fill.py", "join.py", "make.py", "own.py", "read.py", "space.py",
+    "write.py",
 )  # fmt: skip
 # Each path is worked out by one thread, so that it is the same however many there are.
 _ONE_THREAD = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
@@ -93,6 +95,21 @@ def _places(rows: list[dict[str, Any]], minutes: list[int]) -> tuple[int, Floats
     if there.any():
         spots = np.stack([np.interp(at, at[there], spots[there, k]) for k in (0, 1)], 1)
     return first, spots, there
+
+
+def _clear(minutes: list[int], rows: list[dict[str, Any]], looks: Floats) -> Floats:
+    """The looks at moments where their place was seen.
+
+    At the others somebody else stood before them, and a look may show that one.
+    """
+    seen = {
+        minute * MINUTE + one["from"] + i
+        for minute, one in zip(minutes, rows, strict=True)
+        for i, sign in enumerate(one["how"])
+        if sign == "s"
+    }
+    at = np.floor(looks[:, 0] * RATE + 0.5).astype(int)
+    return looks[np.array([int(moment) in seen for moment in at], bool)]
 
 
 class Bodies:
@@ -218,6 +235,7 @@ class Bodies:
                 minutes[one["id"]].append(minute)
         rink = self.head["rink"]
         middle = (rink["length"] / 2, rink["width"] / 2)
+        found = {}
         for ident in sorted(self.looks):
             if ident not in rows:
                 continue
@@ -226,6 +244,12 @@ class Bodies:
                 continue
             looks = np.array(self.looks[ident]).reshape(-1, KEPT)
             looks = looks[np.argsort(looks[:, 0], kind="stable")]
+            found[ident] = first, spots, there, looks
+        # Everybody is needed at once here: a look may show whoever stood in front.
+        seen = [own.Path(first, spots, looks) for first, spots, _, looks in found.values()]
+        theirs = own.own(seen, self.camera, self.use.seen)
+        for (ident, (first, spots, there, _)), looks in zip(found.items(), theirs, strict=True):
+            looks = _clear(minutes[ident], rows[ident], looks)
             kind = "skater" if self.kinds[ident] == "unknown" else self.kinds[ident]
             yield _Path(ident, kind, first, spots, there, looks, self.camera, middle, self.use.seen)
 

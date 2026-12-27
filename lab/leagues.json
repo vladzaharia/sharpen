@@ -265,6 +265,15 @@
       "away": { "id": 13546, "name": "Puckleberries HC", "division": 3239 }
     },
     {
+      "game": 398905,
+      "type": "g",
+      "sheet": 1,
+      "start": "2026-11-29T17:30:00",
+      "end": "2026-11-29T18:45:00",
+      "home": { "id": 13595, "name": "Ice Breakers", "division": 3239 },
+      "away": { "id": 13913, "name": "Salish Stellers", "division": 3239 }
+    },
+    {
       "game": 375419,
       "type": "c",
       "sheet": 3,
@@ -436,6 +445,15 @@
       "end": "2026-12-13T21:25:00",
       "home": { "id": 13594, "name": "Beer Dragons", "division": 3238 },
       "away": { "id": 13417, "name": "Purple Puck Eaters", "division": 3238 }
+    },
+    {
+      "game": 398920,
+      "type": "g",
+      "sheet": 7,
+      "start": "2026-12-19T21:15:00",
+      "end": "2026-12-19T22:30:00",
+      "home": { "id": 13914, "name": "Sound Check", "division": 3239 },
+      "away": { "id": 13595, "name": "Ice Breakers", "division": 3239 }
     },
     {
       "game": 398917,

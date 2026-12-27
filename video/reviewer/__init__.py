@@ -86,7 +86,9 @@ def review(
 
     reviewed counts primary reviews including abstentions. crossChecks, if
     different, counts paid independent reviews. With keepAnswers, answers holds
-    what both readers said about every reviewed clip, rejected or not. A ReviewError with
+    what both readers said about every reviewed clip, rejected or not. kept(clip) is told
+    of each kept clip with its answer, from the thread that read it. cut(clip) waits until
+    the clip's files are there, or says that it is left out. A ReviewError with
     uncertain=True must retain the reservation, even if one meter is known.
     """
     scope = settings(options)
@@ -129,6 +131,8 @@ def review(
                 "outcome": _outcome(answers, bool(agreed), bool(play.event)),
             }
             play.kept = agreed or None
+            if agreed and "kept" in options and not stopped.is_set():
+                options["kept"](agreed)
         except Exception as failure:  # noqa: BLE001 - raised below, when none is under way
             failed(failure)
 
@@ -148,6 +152,10 @@ def review(
                 or not any(repeated(actor.kit) for actor in actors)
             ):
                 continue
+            if "cut" in options and not options["cut"](clip):
+                continue
+            if stopped.is_set():
+                break
             sequence = frames(clip, root)
             if not scope.session and not any(
                 repeated(actor.kit & {frame.at for frame in sequence}) for actor in actors
@@ -175,8 +183,9 @@ def review(
                 break
             if late:
                 if plays:
-                    rest = {c["id"] for c in clips[place + 1 : maximum] if eligible(c)}
-                    return len(plays) + 1 + len(rest - seen)
+                    rest = {c["id"]: c for c in clips[place + 1 : maximum] if eligible(c)}
+                    there = options.get("cut", lambda _: True)  # Not left out by its size.
+                    return len(plays) + 1 + sum(there(rest[key]) for key in rest.keys() - seen)
                 raise ReviewError("timeout")
             if until is not None:
                 # What this play may need for its delivery, those under way must leave too.

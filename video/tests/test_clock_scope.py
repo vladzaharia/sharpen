@@ -307,7 +307,7 @@ class ClockScopeTests(unittest.TestCase):
         for case in ("early", "late", "frame", "track"):
 
             def invalid(
-                inputs: list[Record], root: Path, options: Record, case: str = case
+                inputs: list[Record], root: Path, options: Record, case: str = case, **_: object
             ) -> Record:
                 data = original(inputs, root, options)
                 report, clip = data["coverage"], data["clips"][0]
@@ -342,7 +342,8 @@ class ClockScopeTests(unittest.TestCase):
         with patch("vision.media._run", side_effect=overrun):
             result = self.run_job(job, self.film)
         self.assertEqual(result.get("error"), "render_failed", result)
-        self.review.assert_not_called()
+        self.assertEqual((result["openaiMicros"], result["uncertain"]), (0, False))
+        self.packet.assert_not_called()
         self.assertEqual(result["replay"]["parts"], [{"start": 0.05, "seconds": 1.95}])
         out = self.run_root / "out"
         self.assertEqual(list(out.iterdir()), [out / "replay"])

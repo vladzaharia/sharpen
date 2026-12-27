@@ -177,9 +177,10 @@ class BesideTests(unittest.TestCase):
     def test_finders_that_do_not_open_in_time_are_lost_and_the_search_goes_on(self) -> None:
         for open_in, own in ((0, _own()), (20, b"no network")):
             with self.subTest(open_in=open_in), patch.object(pucks.chip, "_OPEN", open_in):
+                src = self.source()  # First: on a busy machine the networks open meanwhile.
                 made = Pucks(own, _two(), {0: self.rink}, 60, here=False)
                 self.addCleanup(made.stop)
-                self.assertIsNone(made.begin(self.source()))
+                self.assertIsNone(made.begin(src))
                 made.end()
                 self.assertFalse(made.up)
                 self.assertTrue(made.lost)
@@ -291,12 +292,17 @@ class JobTests(unittest.TestCase):
             patch.object(job_module.game_record, "find_rinks", return_value={0: 1}) as rinks,
             patch.object(job_module, "Pucks") as finders,
         ):
-            got = job_module._finders(self.job, [{}], {0}, 3600, time.monotonic() + left)
+            films: list[Record] = [{"path": "0"}, {}, {}]
+            until = time.monotonic() + left
+            got = job_module._finders(self.job, films, {0, 1, 2}, 3600, until)
             return got, rinks, finders
 
     def test_they_run_on_the_chip_with_all_three_networks_and_room(self) -> None:
-        got, _, finders = self.start()
+        got, rinks, finders = self.start()
         self.assertIs(got, finders.return_value)
+        # The half hours still on their way are not waited for, and get the first one's map.
+        self.assertEqual(rinks.call_args.args[2], {0})
+        self.assertEqual(finders.call_args.args[2], {0: 1, 1: 1, 2: 1})
         for less in ({"here": False}, {"left": 3000}, *({p: None} for p in job_module._PUCK)):
             with self.subTest(less):
                 got, rinks, finders = self.start(**less)

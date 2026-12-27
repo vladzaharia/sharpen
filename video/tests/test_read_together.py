@@ -164,6 +164,25 @@ class Together(unittest.TestCase):
         self.assertEqual((desk.paid, desk.held), (alone.paid, 0))
         self.assertEqual(expected["openaiMicros"], desk.paid)
 
+    def test_a_play_is_read_as_soon_as_it_is_cut(self) -> None:
+        desk = self.desk(*[(SEEN, SEEN)] * 4)
+        names = [clip["id"] for clip in self.clips[:4]]
+        answered = threading.Event()
+
+        def cut(clip: Record) -> bool:
+            if clip["id"] == names[1]:
+                self.assertTrue(answered.wait(30))
+            return bool(clip["id"] != names[2])  # Left out by the size limit.
+
+        def before(me: Asked) -> None:
+            if me == (0, "check", "answer"):
+                answered.set()
+
+        desk.before = before
+        result = self.review(desk, cut=cut)
+        self.assertEqual([a["clip"] for a in result["answers"]], [names[0], names[1], names[3]])
+        self.assertEqual(result["openaiMicros"], 3 * (READ + CHECK))
+
     def test_a_check_does_not_wait_for_the_other_plays(self) -> None:
         desk = self.desk(*[(SEEN, SEEN)] * 8)
         checked = threading.Event()
@@ -276,6 +295,15 @@ class Together(unittest.TestCase):
             result = self.review(desk, reviewUntil=1000)
         self.assertEqual([a["clip"] for a in result["answers"]], [f"play-{i}" for i in range(6)])
         self.assertEqual((result["reviewed"], result["offered"]), (6, 10))
+        # Those that the size limit left out were never offered.
+        now[0] = 0
+        desk = self.desk(*[(NOTHING, None)] * 10)
+        desk.before = before
+        with patch("reviewer.monotonic", lambda: now[0]):
+            result = self.review(
+                desk, reviewUntil=1000, cut=lambda clip: clip["id"] not in ("play-8", "play-9")
+            )
+        self.assertEqual((result["reviewed"], result["offered"]), (6, 8))
 
     def test_a_play_under_way_counts_as_kept_until_it_is_read(self) -> None:
         words = [(SEEN, SEEN), (NOTHING, None), (NOTHING, None), *[(SEEN, SEEN)] * 5]

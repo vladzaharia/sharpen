@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import gzip
+import io
 import json
 import shutil
 import tempfile
 import unittest
 from unittest import mock
 from collections.abc import Callable
+from contextlib import redirect_stderr
 from math import pi
 from pathlib import Path
 from typing import Any
@@ -16,6 +18,8 @@ from typing import Any
 import numpy as np
 
 from record_made_up import map_spots
+from test_record_puck import judge
+from vision.record import build as record_build
 from vision.record import form
 from vision.record.build import build
 from vision.record.carry import carry
@@ -23,6 +27,7 @@ from vision.record.form import Look, check_head, record_file, unpack
 from vision.record.judge import open_record
 from vision.record.make import places
 from vision.record.movement import movement
+from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import Camera, Rink, Sheet
 
 PICTURE = (3840, 1920)
@@ -194,6 +199,58 @@ class GapTests(unittest.TestCase):
         off = {m: v[3] for m, v in _unpacked(rows)[1].items()}
         self.assertGreater(off[45], off[40] + 4)
 
+    def test_a_box_behind_another_is_left_out_of_the_way(self) -> None:
+        def passes(t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            return -9 + 3 * t, 1.5 + 0 * t
+
+        looks = _draw({1: passes, 2: lambda t: (0 * t, 0 * t)}, _times(6), shake=0)
+        # The finder sees what is left of them: the box is far too short.
+        for at, spots in looks:
+            if spots and 2.7 < at < 3.3:
+                cut = round(0.2 * spots[0][4])
+                spots[0][2] -= cut
+                spots[0][4] -= cut
+        record = _unpacked(places(looks, _rink(), 6))
+        t = np.arange(58) / 10
+        x = np.array([record[1][m][0] for m in range(58)])
+        self.assertLess(np.abs(x - passes(t)[0]).max(), 0.5)
+        self.assertLess(max(abs(record[1][m][1] - 1.5) for m in range(58)), 0.5)
+        self.assertNotIn("s", {record[1][m][2] for m in range(28, 33)})
+        self.assertEqual({at[2] for at in record[2].values()}, {"s"})
+
+    def test_somebody_who_stays_behind_another_keeps_their_boxes(self) -> None:
+        paths = {1: lambda t: (0 * t, 1.5 + 0 * t), 2: lambda t: (0 * t, 0 * t)}
+        record = _unpacked(places(_draw(paths, _times(6), shake=0), _rink(), 6))
+        self.assertEqual({at[2] for at in record[1].values()}, {"s"})
+
+    def test_a_short_gap_behind_another_tells_a_speed(self) -> None:
+        def told(
+            last: float, over: tuple[float, float] = (2.9, 9), behind: bool = True
+        ) -> tuple[set[str], list[int | None]]:
+            """Nothing of them between 2.9 and `last`; `over` is when the other hides them."""
+            at = lambda t: (-9 + 3 * t, 1.5 + 0 * t)
+            covers = lambda t: behind & (t > over[0]) & (t < min(over[1], last))
+            front = lambda t: (np.where(covers(t), at(t)[0], 60), 0 * t)
+            missed = lambda i, t: i == 1 and 2.9 < t < last and not covers(t)
+            looks = _draw({1: at, 2: front}, _times(8), shake=0, hidden=missed)
+            record = _unpacked(places(looks, _rink(), 8))[1]
+            speed = _moves(movement(looks, _rink(), 8))[1]
+            gap = range(30, round(last * 10))
+            return {record[m][2] for m in gap}, [speed[m] for m in gap]
+
+        how, speeds = told(3.5)
+        self.assertEqual(how, {"w"})
+        for v in speeds:
+            self.assertIsNotNone(v)
+            self.assertLess(abs(v - 3), 1)
+        # A longer gap is filled, and never called sure.
+        how, speeds = told(4.3)
+        self.assertIn("f", how)
+        self.assertIn(None, speeds)
+        # One covered look among those missed says nothing, and neither does none.
+        self.assertIn(None, told(3.5, over=(3.1, 3.3))[1])
+        self.assertIn(None, told(3.5, behind=False)[1])
+
     def test_speeds_are_counted_at_the_slower_pace(self) -> None:
         # 3.75 looks a second of film with 29.97 pictures: 8 pictures a look.
         times = np.arange(100) * 8 * 1001 / 30000
@@ -339,6 +396,50 @@ class FormTests(unittest.TestCase):
             colored["parts"] = head["parts"]
             self.assertEqual((colored, same_numbers, same_files), (head, numbers, files))
 
+    def test_a_puck_without_time_is_left_out_and_the_record_stands(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(20))
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in looks]
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        # A puck sliding past the one skater.
+        _, u, v = looks[0][1][0][:3]
+        finder = Finder([(0.0, 20.0)], [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(200)])
+        every = {"places", "movement", "paths", "shifts", "clock", "tally", "puck"}
+        needed = 20 * record_build._PUCK + record_build._AFTER_PUCK
+        # Time is asked for at the start, for the shifts, and before each part after them.
+        for stands, missing, word in (
+            (2, {"clock", "tally", "puck"}, "record_out_of_time clock tally puck\n"),
+            (3, {"tally", "puck"}, "record_out_of_time tally puck\n"),
+            (4, {"puck"}, "record_out_of_time puck\n"),
+            (5, set(), ""),
+        ):
+            asked: list[float] = []
+
+            def check(left: float, asked: list[float] = asked, stands: int = stands) -> None:
+                asked.append(left)
+                if len(asked) > stands:
+                    raise TimeoutError
+
+            log = io.StringIO()
+            with (
+                self.subTest(stands=stands),
+                tempfile.TemporaryDirectory() as temp,
+                redirect_stderr(log),
+            ):
+                folder = Path(temp)
+                (folder / "0.json").write_text(json.dumps(ticks))
+                of = {"map": "drawn.1", "rules": "1"}
+                seen = Sightings(finder, finder, judge())
+                head, _ = build(index, folder, _rink(), of, {}, {}, check=check, sightings=seen)
+                self.assertEqual(head["parts"].keys(), every - missing)
+                files = list((folder / "record").glob("puck-*"))
+                self.assertEqual(bool(files), "puck" not in missing)
+                self.assertEqual(log.getvalue(), word)
+        # The puck asks for the time it takes, which for 75 minutes is within what it may.
+        self.assertEqual(asked[-1], needed)
+        self.assertLessEqual(
+            75 * 60 * record_build._PUCK + record_build._AFTER_PUCK, record_build.PUCK_SECONDS
+        )
+
     def test_a_third_color_among_a_sides_shades_gets_that_side(self) -> None:
         paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(13)}
         # He, 13, comes on for 12.
@@ -418,7 +519,8 @@ class FormTests(unittest.TestCase):
                     file = out / record_file(name, part["make"], n, part["files"])
                     read[name][n] = unpack(name, file.read_bytes(), head)
             record = open_record(head, read)
-            self.assertEqual(record.present(10).seen, 12)
+            # At second 10 one of them is behind another.
+            self.assertEqual([record.present(at).seen for at in (10, 11)], [11, 12])
             self.assertIsNone(record.show(3, 59.9))
             self.assertIsNone(record.show(3, 60.0))
             self.assertIsNotNone(record.judge(3, 80, "him"))

@@ -13,6 +13,8 @@ from collections.abc import Callable
 from contextlib import redirect_stderr
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
+from threading import enumerate as enumerate_threads
 from time import monotonic
 from types import SimpleNamespace
 from typing import Any
@@ -23,7 +25,7 @@ from processor import evidence, game_record, replay_delivery
 from processor import job as job_module
 from processor.located import _places
 from processor.replay_delivery import OwnArchive
-from reviewer.contract import Record
+from reviewer.contract import Record, ReviewError
 from test_panorama import _movie
 from test_processor import FEED, Local, Offline, request
 from test_record_make import _draw, _skater, _times
@@ -31,11 +33,12 @@ from test_record_puck import judge
 from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
 from test_screen_clock import screened
+from vision import Cutting
 from vision.media import VisionError, probe
-from vision.record import build
+from vision.record import build as record_build
 from vision.record import form as record_form
 from vision.record import make as record_make
-from vision.record.form import check_head, unpack
+from vision.record.form import check_head, check_parts, unpack
 from vision.record.make import solve
 from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import Rink, survey
@@ -44,7 +47,7 @@ from vision.shape import CANVAS
 
 PANO = {**FEED, "panorama": True}
 SIZE = (2256, 864)
-OWN = {"level": "own", "kind": "game"}
+OWN = {"level": "own", "kind": "game", "startsAt": 0, "endsAt": 1800}
 
 
 def _rink(size: tuple[int, int] = CANVAS) -> Rink:
@@ -171,22 +174,29 @@ class JobRecordTests(Offline):
             self.assertIn("replay", result)
             self.assertEqual(api.call("GET", "/replay/0.mp4")[0], 200)
 
-    def clock(self) -> list[float]:
-        """Seconds the job and the record see as passed, beyond the real ones."""
-        passed = [0.0]
+    def clock(self, still: bool = False) -> list[float]:
+        """Seconds the job and the record see as passed, beyond the real ones or, if those
+        stand still, alone."""
+        passed, start = [0.0], monotonic()
         for name in ("processor.job.monotonic", "processor.game_record.monotonic"):
-            self.enterContext(patch(name, lambda: monotonic() + passed[0]))
+            self.enterContext(patch(name, lambda: (start if still else monotonic()) + passed[0]))
         return passed
 
     def test_a_review_that_runs_to_its_limit_has_a_record(self) -> None:
         passed = self.clock()
+        done, record = Event(), job_module._record
+
+        def made(*args: Any) -> None:
+            record(*args)
+            done.set()
 
         def to_the_limit(*_: object, **__: object) -> object:
+            self.assertTrue(done.wait(120))
             passed[0] += 10_000
             return DEFAULT
 
         self.review.side_effect = to_the_limit
-        with self.service() as api:
+        with patch("processor.job._record", made), self.service() as api:
             result = self.reviewed(api, archiveFirst=True, windowSeconds=1000)
             self.assertEqual(result["state"], "complete", result)
             self.served(api, check_head(result["record"]))
@@ -194,10 +204,10 @@ class JobRecordTests(Offline):
     def slow(self, passed: list[float]) -> Any:
         """A maker that takes a second at a time until it is stopped."""
 
-        def build(*_: object, check: Callable[[], None], **__: object) -> None:
+        def build(*_: object, check: Callable[[float], None], **__: object) -> None:
             for _ in range(1000):
                 passed[0] += 1
-                check()
+                check(0)
 
         return patch("processor.game_record.build", build)
 
@@ -205,7 +215,7 @@ class JobRecordTests(Offline):
         passed, real = self.clock(), game_record.build
 
         def late(*args: Any, **kwargs: Any) -> Any:
-            passed[0] += 121
+            passed[0] += 196
             return real(*args, **kwargs)
 
         with patch("processor.game_record.build", late), self.service() as api:
@@ -215,46 +225,145 @@ class JobRecordTests(Offline):
             self.assertIn("replay", result)
             self.review.assert_called_once()
 
-    def test_the_review_starts_at_most_120_s_after_the_clips(self) -> None:
-        passed = self.clock()
-        started: list[float] = []
+    def test_the_plays_are_read_and_drawn_beside_the_record(self) -> None:
+        """Neither waits for the other: each step here is held until the next has begun."""
+        reading, drawn, real = Event(), Event(), game_record.build
+        draw = job_module.stills.draw
 
-        def start(*_: object, **__: object) -> object:
-            started.append(passed[0])
+        def build(*args: Any, **kwargs: Any) -> Any:
+            self.assertTrue(drawn.wait(60))
+            return real(*args, **kwargs)
+
+        def begin(*_: object, **__: object) -> object:
+            reading.set()
             return DEFAULT
 
-        self.review.side_effect = start
-        with self.slow(passed), self.service() as api:
-            self.reviewed(api, archiveFirst=True, windowSeconds=1000)
-        self.assertEqual(len(started), 1)
-        self.assertGreater(started[0], 100)
-        self.assertLessEqual(started[0], 121)
+        def one(*args: Any) -> Any:
+            self.assertTrue(reading.is_set())
+            made = draw(*args)
+            drawn.set()
+            return made
 
-    def test_near_the_limit_the_record_leaves_the_review_its_pair(self) -> None:
-        # 150 s for delivery: the first window has 50 s over a pair, the second none.
-        for window, most in ((400, 46), (350, 0)):
+        self.review.side_effect = begin
+        with (
+            patch("processor.job._BESIDE_RECORD", 1),
+            patch("processor.game_record.build", build),
+            patch("processor.stills.draw", one),
+            self.service() as api,
+        ):
+            result = self.reviewed(api, archiveFirst=True, windowSeconds=1000)
+            self.assertEqual(result["state"], "complete", result)
+            self.served(api, check_head(result["record"]))
+        self.assertTrue(result["clips"])
+
+    def test_with_few_processors_the_stills_wait_for_the_record(self) -> None:
+        done, seen, real = Event(), [], job_module._record
+
+        def record(*args: Any) -> None:
+            real(*args)
+            done.set()
+
+        def one(*_: Any) -> list[Any]:
+            seen.append(done.is_set())
+            return []
+
+        with (
+            patch("processor.job._BESIDE_RECORD", 0),
+            patch("processor.job._record", record),
+            patch("processor.stills.draw", one),
+            self.service() as api,
+        ):
+            self.reviewed(api, archiveFirst=True)
+        self.assertEqual(set(seen), {True})
+
+    def test_a_record_step_that_fails_leaves_the_paid_review(self) -> None:
+        def fail(_: object, archive: Any, *__: object) -> None:
+            (archive.dest / "record").mkdir()
+            archive.record = {"record": {}}
+            raise RuntimeError
+
+        log = io.StringIO()
+        with patch("processor.job._record", fail), self.service() as api:
+            with redirect_stderr(log):
+                result = self.reviewed(api, archiveFirst=True)
+            self.assertEqual(result["state"], "complete", result)
+            self.assertGreater(result["openaiMicros"], 0)
+            self.assertTrue(result["clips"])
+            self.assertIn("replay", result)
+            self.assertNotIn("record", result)
+            self.assertFalse((api.server.root / "out" / "replay" / "record").exists())
+        self.assertEqual(log.getvalue().split().count("record_failed"), 1)
+        self.assertFalse([t.name for t in enumerate_threads() if "ThreadPool" in t.name])
+
+    def test_a_cut_that_fails_beside_the_reading_leaves_what_was_paid(self) -> None:
+        reading = Event()
+
+        def render(*_: object, **__: object) -> bool:
+            self.assertTrue(reading.wait(60))
+            raise VisionError("time_limit")
+
+        def paid(clips: list[Record], _: object, options: Record, **__: object) -> None:
+            reading.set()
+            try:
+                options["cut"](clips[0])
+            except ReviewError as failure:
+                failure.openaiMicros = 1900
+                raise
+
+        self.review.side_effect = paid
+        with patch("vision.render", render), self.service() as api:
+            result = self.reviewed(api, archiveFirst=True)
+            self.assertEqual((result["state"], result["error"]), ("failed", "time_limit"))
+            self.assertEqual((result["openaiMicros"], result["uncertain"]), (1900, False))
+            self.assertNotIn("record", result)
+            self.assertEqual({p.name for p in (api.server.root / "out").iterdir()}, {"replay"})
+
+    def test_a_failed_cut_is_named_before_its_missing_files(self) -> None:
+        """The files are gone before the cut has told of its failure."""
+        gone, read, rmtree = Event(), Event(), shutil.rmtree
+
+        def remove(path: Any, *args: Any, **kwargs: Any) -> None:
+            rmtree(path, *args, **kwargs)
+            if Path(path).name.startswith("vision-"):
+                gone.set()
+                self.assertTrue(read.wait(60))
+
+        def paid(*_: object, **__: object) -> None:
+            self.assertTrue(gone.wait(60))
+            raise ReviewError("invalid_clip")
+
+        stop = Cutting.stop
+
+        def stopped(cutting: Cutting) -> None:
+            if not read.is_set():
+                self.assertIsNone(cutting.failure)
+            stop(cutting)
+            read.set()
+
+        self.review.side_effect = paid
+        with (
+            patch("vision.render", side_effect=VisionError("time_limit")),
+            patch("vision.shutil.rmtree", remove),
+            patch.object(Cutting, "stop", stopped),
+            self.service() as api,
+        ):
+            result = self.reviewed(api, archiveFirst=True)
+        self.assertEqual((result["state"], result["error"]), ("failed", "time_limit"))
+
+    def test_near_the_limit_the_record_takes_nothing_from_the_review(self) -> None:
+        # A record that may take 480 s ends 150 s for delivery and 10 s before the window.
+        self.enterContext(patch("processor.game_record.seconds", return_value=480))
+        for window, most in ((400, 241), (350, 191)):
             with self.subTest(window=window):
-                passed = self.clock()
-                left: list[float] = []
-
-                def look(
-                    _: object,
-                    __: object,
-                    options: Record,
-                    left: list[float] = left,
-                    passed: list[float] = passed,
-                    **___: object,
-                ) -> object:
-                    left.append(options["reviewUntil"] - monotonic() - passed[0])
-                    return DEFAULT
-
-                self.review.side_effect = look
+                passed, start = self.clock(still=True), monotonic()
                 with self.slow(passed), self.service() as api:
                     result = self.reviewed(api, archiveFirst=True, windowSeconds=window)
                 self.assertEqual(result["state"], "complete", result)
                 self.assertNotIn("record", result)
+                self.assertGreaterEqual(passed[0], most - 2)
                 self.assertLessEqual(passed[0], most)
-                self.assertGreaterEqual(left[0], min(195, window - 150 - 5))
+                until = self.review.call_args.args[2]["reviewUntil"]
+                self.assertAlmostEqual(until - start, window - 150, delta=5)
 
     def test_a_window_with_little_room_ends_the_search_for_the_review(self) -> None:
         # 150 s for delivery leaves 250: the search and clips end 195 s before that.
@@ -279,13 +388,19 @@ class JobRecordTests(Offline):
             left.append(given[4]())
             raise RuntimeError
 
-        with (
-            patch("processor.job.monotonic", return_value=now),
-            patch("processor.job.Screening", look),
-            self.service() as api,
-        ):
-            self.reviewed(api, archiveFirst=True, **order)
-        self.assertEqual([round(until - now) for until in left], [10_000 - 150 - 120])
+        for kept in (120, 480):
+            with (
+                patch("processor.job.monotonic", return_value=now),
+                patch("processor.job.Screening", look),
+                patch("processor.game_record.seconds", return_value=kept),
+                self.service() as api,
+            ):
+                self.reviewed(api, archiveFirst=True, **order)
+        self.assertEqual(
+            # Beside one pair of 195 s, only the longer record needs more than a clip's time.
+            [round(until - now) for until in left],
+            [10_000 - 150 - 9, 10_000 - 150 - (480 - 195)],
+        )
 
     def test_a_replay_without_a_lens_gets_none(self) -> None:
         index = {"version": 1, "seconds": 1, "parts": []}
@@ -308,12 +423,44 @@ class JobRecordTests(Offline):
             with patch.object(archive, "pucks", object()), patch.object(job_module, "_sightings"):
                 job_module._record(OWN, archive, index, [], [], {0}, None)
             until = made.call_args.args[-1] - monotonic()
-            self.assertAlmostEqual(until, game_record.SECONDS + build.PUCK_SECONDS, delta=5)
+            self.assertAlmostEqual(until, game_record.SECONDS + record_build.PUCK_SECONDS, delta=5)
             job_module._record(OWN, archive, index, [], [], {0}, monotonic() + 160)
             self.assertAlmostEqual(made.call_args.args[-1] - monotonic(), 10, delta=5)
             made.reset_mock()
             job_module._record(OWN, archive, index, [], [], {0}, monotonic() + 100)
             made.assert_not_called()
+
+    def test_a_record_beside_the_review_gets_at_least_the_time_of_a_pair(self) -> None:
+        index = {"version": 1, "seconds": 1, "parts": [], "lens": {}}
+        job = {**OWN, "endsAt": 45 * 60, "windowSeconds": 45 * 60}
+        with patch("processor.game_record.record", return_value={}) as made:
+            for more, seconds in (({}, 135), ({"archiveFirst": True}, 195)):
+                archive = OwnArchive(Path("unused"))
+                job_module._record({**job, **more}, archive, index, [], [], {0}, None)
+                self.assertAlmostEqual(made.call_args.args[-1] - monotonic(), seconds, delta=5)
+
+    def test_a_longer_game_gets_more_time_unless_its_window_is_short(self) -> None:
+        for minutes, window, seconds in (
+            (1, None, 120),
+            (30, None, 120),
+            (75, None, 480),
+            (75, 6 * 3600, 480),
+            (75, 3000, 150),
+            (75, 1000, 120),
+            (75, 600, 120),
+        ):
+            with self.subTest(minutes=minutes, window=window):
+                job = {**OWN, "endsAt": minutes * 60}
+                if window is not None:
+                    job["windowSeconds"] = window
+                self.assertAlmostEqual(game_record.seconds(job), seconds)
+
+    def test_a_long_game_keeps_the_same_time_before_the_review_and_for_the_record(self) -> None:
+        index = {"version": 1, "seconds": 1, "parts": [], "lens": {}}
+        job = {**OWN, "endsAt": 75 * 60}
+        with patch("processor.game_record.record", return_value={}) as made:
+            job_module._record(job, OwnArchive(Path("unused")), index, [], [], {0}, None)
+            self.assertAlmostEqual(made.call_args.args[-1] - monotonic(), 480, delta=5)
 
     def test_the_hints_of_the_replay_reach_the_record(self) -> None:
         real = replay_delivery.direct_replay
@@ -563,6 +710,75 @@ class LongGameTests(Offline):
             minute = json.loads(gzip.decompress(file.read_bytes()))
             self.assertIn("s", "".join(run["how"] for run in minute["runs"]))
             self.assertEqual({row[2] for row in minute["who"]}, {1})
+
+    def made_slowly(self, folder: Path, step: str, takes: float) -> tuple[Record, str]:
+        """Two drawn minutes with 480 s for them, of which one step takes so many."""
+        looks = _draw({i: _skater(i, x) for i, x in enumerate((-20, 20), 1)}, _times(120))
+        parts = []
+        for n in range(2):
+            ticks = [[0, 0, 0, 0, spots] for _, spots in looks[n * 300 : (n + 1) * 300]]
+            (folder / f"{n}.json").write_text(json.dumps(ticks))
+            parts.append({"start": n * 60, "seconds": 60})
+        index = {"version": 1, "seconds": 120, "parts": parts}
+        real, passed, log = getattr(record_build, step), [0.0], io.StringIO()
+
+        def slow(*args: Any, **more: Any) -> Any:
+            passed[0] += takes
+            return real(*args, **more)
+
+        with (
+            patch("processor.game_record.monotonic", lambda: passed[0]),
+            patch.object(record_build, step, slow),
+            redirect_stderr(log),
+        ):
+            rinks = {0: _rink(), 1: _rink()}
+            made = game_record.write(index, [0, 1], folder, rinks, {}, {}, {}, 480)
+        return made, log.getvalue()
+
+    def test_without_time_for_the_shifts_the_replay_keeps_its_digits(self) -> None:
+        # Two minutes of film need 4.8 s for their shifts.
+        for takes, stands in ((475, True), (475.5, False), (1000, False)):
+            with self.subTest(takes=takes), tempfile.TemporaryDirectory() as directory:
+                made, log = self.made_slowly(Path(directory), "solve", takes)
+                self.assertEqual("record" in made, stands)
+                if not stands:
+                    # Rows of numbers, even none, would have the digits cleared.
+                    self.assertEqual((made, log), ({}, "record_no_time\n"))
+                    self.assertFalse((Path(directory) / "record").exists())
+
+    def test_a_record_too_late_for_its_shifts_is_not_begun(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(record_build, "solve", side_effect=AssertionError) as solved,
+        ):
+            made = self.made_slowly(Path(directory), "read_maps", 475.5)
+            self.assertEqual(made, ({}, "record_no_time\n"))
+            solved.assert_not_called()
+
+    def test_shifts_that_stand_when_the_time_is_over_are_written_and_served(self) -> None:
+        every = {"places", "movement", "paths", "shifts", "clock", "tally"}
+        # The step in which the time runs out, what is left out, and the word for it.
+        for step, missing, word in (
+            ("shifts", {"clock", "tally"}, "record_out_of_time clock tally\n"),
+            ("clock", {"tally"}, "record_out_of_time tally\n"),
+            ("tally", set(), ""),
+        ):
+            with self.subTest(step=step), tempfile.TemporaryDirectory() as directory:
+                folder = Path(directory)
+                made, log = self.made_slowly(folder, step, 1000)
+                self.assertEqual(log, word)
+                head = check_head(made["record"])
+                self.assertEqual(head["parts"].keys(), every - missing)
+                self.assertEqual(json.loads((folder / "record" / "head.json").read_text()), head)
+                status = {"state": "complete", "record": head}
+                loaded: dict[str, dict[int, Any]] = {}
+                for name, part in head["parts"].items():
+                    for n in range(part["files"]):
+                        path = game_record.record_path(status, name, n)
+                        self.assertIsNotNone(path)
+                        data = (folder / "record" / str(path)).read_bytes()
+                        loaded.setdefault(name, {})[n] = unpack(name, data, head)
+                check_parts(loaded, head)
 
     def test_15_minutes_stay_under_800_kb(self) -> None:
         looks = _draw({i: _skater(i, x) for i, x in enumerate(range(-66, 67, 12), 1)}, _times(900))
