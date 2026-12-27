@@ -26,6 +26,7 @@ from .contract import NAME, ORDER_BYTES, JobError, bodies_order, decode
 from .evidence import listed
 from .game_record import record_path
 from .job import execute
+from .saving import SaveJob
 
 RECORDING_TIMEOUT = 180
 PROGRAM = "X-Hone-Program"
@@ -55,6 +56,7 @@ class Server(ThreadingHTTPServer):
         self.staging: set[str] = set()
         self.size = 0
         self.bodies = BodiesJob(self)
+        self.saving = SaveJob(self)
         super().__init__(address, Handler)
 
     @property
@@ -206,7 +208,7 @@ class Server(ThreadingHTTPServer):
                 self.lock.notify_all()
 
         with self.lock:
-            if self.staging or self.bodies.started:
+            if self.staging or self.bodies.started or self.saving.started:
                 return 409
             if self.worker is None:
                 self.status = {"state": "running"}
@@ -326,6 +328,8 @@ class Handler(BaseHTTPRequestHandler):
             "/authorize": 512,
             "/answer": ANSWER_BYTES,
             "/bodies": ORDER_BYTES,
+            "/save": 65536,
+            "/save/word": 512,
         }
         if self.path not in limits:
             self._reply(404)
@@ -348,6 +352,10 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(self.server.authorize(data))
         elif self.path == "/answer":
             self._reply(self.server.asks.answer(data))
+        elif self.path == "/save":
+            self._reply(self.server.saving.start(data))
+        elif self.path == "/save/word":
+            self._reply(self.server.saving.word(data))
         elif self.path == "/bodies":
             try:
                 order = bodies_order(data)
@@ -368,6 +376,9 @@ class Handler(BaseHTTPRequestHandler):
             status = self.server.status
         if self.path == "/status":
             self._reply(200, status)
+            return
+        if self.server.saving.started:
+            self.server.saving.give(self)
             return
         if self.server.bodies.started:
             self._body_file()
