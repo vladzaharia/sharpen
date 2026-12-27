@@ -9,6 +9,7 @@ import { autoFilmWake, runAutoFilm } from "../src/team/coaching/auto-film";
 import {
   emptyUsage,
   likelyRinkFilmMinutes,
+  rinkFilmMinutes,
 } from "../src/team/coaching/budget-pricing";
 import { deliverReserved, lifecycle } from "../src/team/coaching/jobs";
 import type { Runtime } from "../src/team/coaching/resources";
@@ -415,13 +416,13 @@ it("says once that a game is too long, and asks again only when it is shorter", 
       sql.exec("UPDATE games SET starts_at=ends_at-?", minutes * 60);
     sheet(sql, "a", "9");
     expect(autoFilmWake(sql, now)).toHaveLength(1);
-    length(likelyRinkFilmMinutes + 1);
+    length(rinkFilmMinutes + 1);
     expect(order(storage)).toEqual({ reason: "long" });
     expect(auto(sql)).toMatchObject([{ job: null, reason: "long" }]);
     expect(jobs(sql)).toEqual([]);
     expect(spent(sql)).toBe(0);
     expect(autoFilmWake(sql, now)).toEqual([]);
-    length(likelyRinkFilmMinutes);
+    length(rinkFilmMinutes);
     expect(autoFilmWake(sql, now)).toHaveLength(1);
     expect(order(storage, now + 7 * HOUR)?.dispatch).toBeDefined();
   }));
@@ -1074,11 +1075,9 @@ it("says what an automatic order lacked until there is a review or the switch is
   run((storage) => {
     const { sql } = storage;
     const missing = () => {
-      const [game] = rows<Parameters<typeof filmView>[1] & SqlRow>(
-        sql,
-        "SELECT * FROM games WHERE id='game'",
-      );
-      return filmView(sql, game!, now, []).missing;
+      type Game = Parameters<typeof filmView>[1] & SqlRow;
+      const game = rows<Game>(sql, "SELECT * FROM games WHERE id='game'")[0];
+      return filmView(sql, game as Game, now, []).missing;
     };
     expect(missing()).toBeUndefined();
     sql.exec("UPDATE teams SET jerseys=NULL WHERE id='t'");

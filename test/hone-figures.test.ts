@@ -1073,7 +1073,7 @@ describe("What a season's figure is made of", () => {
 
   // Near the most one film's counts may be, sixty times.
   it("answers from sixty films of the largest size", async () => {
-    // 399 shifts of one moment each, of four sweaters; the team is shift 0: three periods of thirty sums each.
+    // 399 shifts of one moment each, of four sweaters; the team is shift 0: three periods of every sum each.
     const at = [
       [9, 300, 330],
       [2, 20, 300],
@@ -1091,20 +1091,27 @@ describe("What a season's figure is made of", () => {
       ] as (typeof at)[number];
       return shiftOf(i + 1, path, moment, moment);
     });
+    const sums = keys.length;
     const big: Tally = {
       ...tally(),
-      rows: Array.from({ length: 36_000 }, (_, i): Tally["rows"][number] => [
-        ...([Math.floor(i / 90), 1 + (i % 3), Math.floor(i / 3) % 30] as [
-          number,
-          number,
-          number,
-        ]),
-        ...([i % 90, 100] as [number, number]),
-      ]),
-      bins: Array.from({ length: 6_000 }, (_, i): Tally["bins"][number] => [
-        ...([Math.floor(i / 30), 1, i % 30] as [number, number, number]),
-        Array.from({ length: 16 }, (_, step) => (step === 4 ? 40 : 0)),
-      ]),
+      rows: Array.from(
+        { length: 400 * 3 * sums },
+        (_, i): Tally["rows"][number] => [
+          ...([
+            Math.floor(i / 3 / sums),
+            1 + (i % 3),
+            Math.floor(i / 3) % sums,
+          ] as [number, number, number]),
+          ...([i % 90, 100] as [number, number]),
+        ],
+      ),
+      bins: Array.from(
+        { length: 200 * sums },
+        (_, i): Tally["bins"][number] => [
+          ...([Math.floor(i / sums), 1, i % sums] as [number, number, number]),
+          Array.from({ length: 16 }, (_, step) => (step === 4 ? 40 : 0)),
+        ],
+      ),
     };
     for (let i = 1; i <= 60; i++) {
       await (i === 1 ? setup({ sums: big }) : addGame(i, { sums: big }));

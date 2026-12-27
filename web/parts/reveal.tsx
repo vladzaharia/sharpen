@@ -50,7 +50,7 @@ function InSheet() {
             onChange={setSub}
             note="For Captains and Alternates who list you as a sub"
           >
-            <Field label="Puck drop before">
+            <Field label="Until">
               <input type="time" defaultValue="20:00" />
             </Field>
           </SwitchBlock>

@@ -4,6 +4,7 @@ import type { Env } from "./env";
 import { isSnowflake } from "./protocol";
 import { PACKS } from "./stick-puck/packs/index";
 import { runner } from "./team/coaching/jobs";
+import { bodyRunner } from "./team/coaching/record/bodies";
 import { keyOf } from "./team/coaching/resources";
 import { teamBroken } from "./team/discord-controls";
 import { LEAGUE_SOURCE_IDS } from "./team/league/sources";
@@ -21,7 +22,10 @@ const RETRY_MS = 60 * 60_000;
 const FILM_PAGE = 500;
 const FILM_PAGES = 20;
 
-/** Every folder of the film bucket that holds a team's files, each followed by the team's key. */
+/**
+ * Every folder of the film bucket that holds a team's files, each followed by the team's key. `lease/` is followed by a
+ * job's runner instead and is cleared with the job: stopping it ends its lease, and that deletes the lease's folder.
+ */
 export const FILM_FOLDERS = ["replays", "clips", "candidates", "source"];
 
 /**
@@ -253,6 +257,16 @@ const RUN: Record<Exclude<Step, "store">, (work: Work) => Promise<boolean>> = {
         id: job.id,
       }).stop();
     }
+    for (const row of storage.sql
+      .exec<{ film: string; team_id: string }>(
+        "SELECT film, team_id FROM hone_bodies WHERE state='running'",
+      )
+      .toArray())
+      await bodyRunner(env, {
+        guildId: serverId,
+        teamId: row.team_id,
+        film: row.film,
+      }).stopBody();
     return true;
   },
   film: clearTeamFilm,

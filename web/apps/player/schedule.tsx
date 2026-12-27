@@ -210,23 +210,6 @@ function StrideCalendar({ home }: { home: boolean }) {
         busy={loading}
       />
     );
-  // Neither the plans nor the rinks' sessions could be read: no calendar is left to show.
-  if (
-    failed &&
-    !finder.on &&
-    (ice.unavailable === true || !moduleOn(scope, "stick-puck"))
-  )
-    return (
-      <Failed
-        scene="unread"
-        what="the calendar"
-        error={query.error}
-        retry={() => {
-          void query.refetch();
-          ice.retry?.();
-        }}
-      />
-    );
   return (
     <PlayerPage
       title={finder.on ? menu.ice : "Calendar"}
@@ -282,6 +265,20 @@ function StrideCalendar({ home }: { home: boolean }) {
           busy={loading || (!!clock && serverDay !== today)}
           unavailable={failed}
           notice={notice}
+          failed={
+            failed && (
+              <Failed
+                under
+                scene="unread"
+                what="the calendar"
+                error={query.error}
+                retry={() => {
+                  void query.refetch();
+                  if (ice.unavailable) ice.retry?.();
+                }}
+              />
+            )
+          }
           onChange={(selection, _, replace) =>
             void navigate({
               to: playerPaths.schedule,

@@ -33,6 +33,7 @@ import { BENCH_POST, benchPost, benchWakes, planBench } from "./captain-ticket";
 import { changeTick, changeWake } from "./change-notices";
 import { clipNoticeReady } from "./coaching/clip-sends";
 import { deliverReserved, reservedWake } from "./coaching/jobs";
+import { bodiesWake, deliverBodies } from "./coaching/record/bodies";
 import { scoutResponse } from "./coaching/scout";
 import {
   detectDiscipline,
@@ -211,6 +212,7 @@ export const teamModule: Module = {
       () => gamedayWake(core.storage.sql),
       () => eveningWake(core, Math.floor(Date.now() / 1000)),
       () => reservedWake(core.storage.sql),
+      () => bodiesWake(core.storage.sql),
       () => rinkWake(core),
       () => modelWake(core, Date.now()),
       () => {
@@ -282,6 +284,9 @@ export const teamModule: Module = {
     );
     await runModuleStep(core.storage, "team", "tick:coaching", () =>
       deliverReserved(core),
+    );
+    await runModuleStep(core.storage, "team", "tick:bodies", () =>
+      deliverBodies(core),
     );
     await runModuleStep(core.storage, "team", "tick:lineup-model", async () => {
       refreshModels(core, Date.now());

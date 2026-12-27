@@ -9,7 +9,7 @@ from typing import NamedTuple
 import cv2 as cv
 import numpy as np
 
-from .detection import ONE_BODY, Box, Detector, Found, Player, describe, strong
+from .detection import ONE_BODY, PEOPLE, Box, Detector, Found, Player, describe, strong
 from .jersey import Palette
 from .media import Image
 from .shape import CANVAS as PANO_SIZE
@@ -132,7 +132,7 @@ def _distinct(candidates: list[tuple[float, int, Box, bool]]) -> list[tuple[Box,
                 break
         else:
             kept[box] = shared
-    return list(kept.items())[:24]
+    return list(kept.items())[:PEOPLE]
 
 
 def players(

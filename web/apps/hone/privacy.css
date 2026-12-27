@@ -11,6 +11,10 @@
       var(--pad);
     overflow-wrap: anywhere;
   }
+  /* Beside a page the pane has the edges. */
+  .stride-settings > .hone-privacy {
+    padding: 0;
+  }
   .hone-privacy section {
     display: grid;
     gap: var(--space-sm);

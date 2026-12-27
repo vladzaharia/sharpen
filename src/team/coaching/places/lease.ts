@@ -5,18 +5,20 @@ import type { Dispatch } from "../jobs";
 
 const minute = 60_000;
 /** How long a place may take to begin, say nothing, and read. */
-const limits = {
+export const limits = {
   own: { begin: 2 * minute, silent: 6 * minute, read: 120 * minute },
   card: { begin: 5 * minute, silent: 2 * minute, read: 60 * minute },
 };
 /** An offer nobody takes: the place asks every 30 seconds, so it missed three. */
-const offerWait = 90_000;
+export const offerWait = 90_000;
 const pauseWait = 15 * minute;
 const holdWait = 25_000;
 /** Calls a place has in hand at once. */
 export const inHand = 6;
 export const maxPieces = 4;
 export const maxPiece = 64 * 1024 ** 2;
+/** A piece up to this size comes with its message, a larger one by way of R2. */
+export const maxInline = 1024 ** 2;
 const maxPut = 120_000_000;
 /** What the film program may say in a header of its answer, and at most how long. */
 export const saidHeaders = { "X-Hone-Program": 64 };
@@ -55,6 +57,8 @@ export type Lease = {
   until?: number;
   program?: string;
   seen?: number;
+  /** The runner started again in a silence, which is counted from here. */
+  restarted?: number;
   paused?: number;
   ended?: { why: Ending; at: number };
   /** The last finished step of moving on: 1 ended, 2 nothing under way, 3 its folder deleted. */
@@ -71,8 +75,7 @@ export type Message =
   | { do: "calls"; have: string[]; paused: boolean }
   | { do: "body"; id: string }
   | { do: "piece"; id: string; piece: Piece }
-  /** `mark` tells whether a repeated piece holds the same. */
-  | { do: "landed"; id: string; piece: Piece; key: string; mark: string }
+  | { do: "landed"; id: string; piece: Piece; held: Held }
   | { do: "end"; why: (typeof endings)[number] };
 export type Piece = {
   k: number;
@@ -82,7 +85,16 @@ export type Piece = {
   type: string;
   headers: Record<string, string>;
 };
-type Kept = Piece & { key: string; mark: string };
+/** Where a piece is, in R2 or here. `mark` tells whether a repeated one holds the same. */
+export type Held = {
+  mark: string;
+  key?: string;
+  bytes?: Uint8Array<ArrayBuffer>;
+};
+type Kept = Piece & Held;
+/** What all pieces of one answer have in common. */
+const common = ({ of, status, type, headers }: Piece) =>
+  JSON.stringify([of, status, type, headers]);
 export type Answer = {
   status: number;
   json?: object;
@@ -108,6 +120,8 @@ type Ask = {
   signal?: AbortSignal;
 };
 type Call = {
+  /** The lease it belongs to. */
+  n: number;
   about: { id: string; type: string };
   put?: Put;
   pieces: Map<number, Kept>;
@@ -128,7 +142,7 @@ export type Holder = {
 };
 
 /** Only the container opens a film somebody uploaded, or one read before, which may have been one. */
-const leaves = ({
+export const leaves = ({
   request,
   previous,
 }: Pick<Dispatch, "request" | "previous">) =>
@@ -143,7 +157,10 @@ function ends(lease: Lease): [number, Ending][] {
   return [
     [lease.until, "time"],
     lease.program
-      ? [(lease.seen ?? lease.handed) + silent, "silent"]
+      ? [
+          Math.max(lease.seen ?? lease.handed, lease.restarted ?? 0) + silent,
+          "silent",
+        ]
       : [lease.handed + begin, "start"],
     ...(lease.paused
       ? [[lease.paused + pauseWait, "busy"] as [number, Ending]]
@@ -168,6 +185,10 @@ export class Leases {
   #turn = 0;
   constructor(holder: Holder) {
     this.#holder = holder;
+    const lease = this.current();
+    // Once in a silence: an idle runner stops and starts too, and the place would never be given up.
+    if (lease?.seen && lease.seen > (lease.restarted ?? 0))
+      this.#save({ ...lease, restarted: Date.now() });
   }
 
   #all() {
@@ -188,9 +209,10 @@ export class Leases {
   had(): Place[] {
     return this.#all().map(({ place }) => place);
   }
-  /** When the current lease ends if nothing more is heard. */
+  /** When `settle` is due: the current lease ends if nothing more is heard, or an ended one has steps left. */
   due(): number | undefined {
-    const lease = this.current();
+    const lease = this.#all().at(-1);
+    if (lease?.ended) return lease.step === 3 ? undefined : lease.ended.at;
     const at = lease ? ends(lease).map(([when]) => when) : [];
     return at.length ? Math.min(...at) : undefined;
   }
@@ -223,14 +245,17 @@ export class Leases {
     return lease;
   }
 
-  /** The pass of the open lease, once. A lost one is not made again: the lease ends because nobody begins. */
-  hand(): Handed | null {
+  /**
+   * The pass of the open lease, once, and only for the place it was made for. A lost one is not made again: the lease
+   * ends because nobody begins.
+   */
+  hand(place: keyof typeof limits): Handed | null {
     this.#check();
     const lease = this.current();
-    if (!lease || lease.place === "container" || lease.pass) return null;
+    if (lease?.place !== place || lease.pass) return null;
     const pass = base64url(crypto.getRandomValues(new Uint8Array(32)));
     const handed = Date.now();
-    const until = Math.min(handed + limits[lease.place].read, lease.deadline);
+    const until = Math.min(handed + limits[place].read, lease.deadline);
     this.#save({
       ...lease,
       pass: sha256Hex(new TextEncoder().encode(pass)),
@@ -296,10 +321,11 @@ export class Leases {
     }
   }
 
-  /** Asks the film program at the place, as `fetch` asks the one in the container. */
-  ask(path: string, init: Ask = {}): Promise<Response> {
+  /** Asks the film program of lease `n`, as `fetch` asks the one in the container. No later lease hears of it. */
+  async ask(n: number, path: string, init: Ask = {}): Promise<Response> {
     const lease = this.current();
-    if (!lease?.program) throw new Error("No place reads this film");
+    if (lease?.n !== n || !lease.program)
+      throw new Error("The lease does not read this film");
     const { method = "GET", body } = init;
     const given = new Headers(init.headers);
     const put: Put | undefined =
@@ -330,6 +356,7 @@ export class Leases {
         ...(Object.keys(headers).length && { headers }),
       };
       const call: Call = {
+        n,
         about,
         put,
         pieces: new Map(),
@@ -349,11 +376,11 @@ export class Leases {
     });
   }
   async #remove({ pieces }: Pick<Call, "pieces">) {
-    const keys = [...pieces.values()].map(({ key }) => key);
+    const keys = [...pieces.values()].flatMap(({ key }) => key ?? []);
     // The folder is deleted with the lease in any case.
     if (keys.length) await this.#holder.film.delete(keys).catch(() => {});
   }
-  /** The whole answer, read from R2 as it is taken, and deleted behind it. */
+  /** The whole answer. What lies in R2 is read as it is taken, and deleted behind it. */
   #respond(call: Call) {
     const pieces = [...call.pieces.values()].sort((a, b) => a.k - b.k);
     const [{ status, type, headers }] = pieces as [Kept, ...Kept[]];
@@ -368,15 +395,17 @@ export class Leases {
     };
     if (!size) return new Response(null, init);
     const { readable, writable } = new FixedLengthStream(size);
-    const { signal } = call;
-    const n = this.current()?.n;
+    const response = new Response(readable, init);
+    const { n, signal } = call;
     const pass = async () => {
-      for (const { key, size } of pieces) {
+      for (const { key, bytes, size } of pieces) {
         if (!size) continue;
         if (this.current()?.n !== n) throw new Error("The lease ended");
-        const file = await this.#holder.film.get(key);
-        if (!file) throw new Error("A piece is gone");
-        await file.body.pipeTo(writable, { preventClose: true, signal });
+        const { body } = key
+          ? ((await this.#holder.film.get(key)) ?? {})
+          : new Response(bytes);
+        if (!body) throw new Error("A piece is gone");
+        await body.pipeTo(writable, { preventClose: true, signal });
       }
       await this.#remove(call);
       await writable.close();
@@ -385,7 +414,7 @@ export class Leases {
       await writable.abort(error).catch(() => {});
       await this.#remove(call);
     });
-    return new Response(readable, init);
+    return response;
   }
 
   #admit(n: number, hash: string): Lease | number {
@@ -434,32 +463,49 @@ export class Leases {
         body: await call.put.open(),
       };
     }
-    const pieces = call?.pieces ?? this.#answered.get(message.id);
+    const { id, piece } = message;
+    const program = piece.headers["X-Hone-Program"];
+    if (program && program !== lease.program) {
+      this.end("again");
+      return { status: 410 };
+    }
+    const pieces = call?.pieces ?? this.#answered.get(id);
     if (!pieces) return { status: 409 };
-    const { piece } = message;
+    // The program broke off in the middle of its answer: this stands for all of it.
+    const broke = call && piece.status === 599 && piece.of === 1 && !piece.size;
     const [other] = pieces.values();
-    if (other && other.of !== piece.of) return { status: 400 };
+    if (other && !broke && common(other) !== common(piece))
+      return { status: 400 };
     if (message.do === "piece") {
       const part = hex(crypto.getRandomValues(new Uint8Array(4)));
       return {
         status: 200,
-        key: `${this.#folder(n)}${message.id}/${piece.k}.${part}`,
+        key: `${this.#folder(n)}${id}/${piece.k}.${part}`,
       };
+    }
+    const { held } = message;
+    if (broke) {
+      void this.#remove(call);
+      pieces.clear();
     }
     // The first whole one stands. One that holds something else is told so.
     const first = pieces.get(piece.k);
-    if (first)
-      return {
-        status:
-          first.mark === message.mark && first.status === piece.status
-            ? 204
-            : 409,
-      };
-    pieces.set(piece.k, { ...piece, key: message.key, mark: message.mark });
+    if (first) return { status: first.mark === held.mark ? 204 : 409 };
+    pieces.set(piece.k, { ...piece, ...held });
     if (call && pieces.size === piece.of) {
-      this.#calls.delete(message.id);
-      this.#answered.set(message.id, pieces);
-      call.resolve(this.#respond(call));
+      this.#calls.delete(id);
+      this.#answered.set(
+        id,
+        new Map([...pieces].map(([k, p]) => [k, { ...p, bytes: undefined }])),
+      );
+      try {
+        call.resolve(this.#respond(call));
+      } catch (error) {
+        call.reject(error as Error);
+        void this.#remove(call);
+      }
+      // There is room in hand for the next.
+      this.#wake?.();
     }
     return { status: 204, kept: true };
   }

@@ -1490,7 +1490,8 @@ export default {
     }
     // Before anything that reads a session. The runner and the coordinator answer these doors.
     if (url.pathname.startsWith(doorPath))
-      return filmDoors(request, env as unknown as DoorEnv);
+      // The cast goes for the runners once `HoneRunner` has `hand` and `lease`.
+      return filmDoors(request, env as Env & Pick<DoorEnv, "HONE_RUNNERS">);
     if (!sourcesOffChecked) {
       sourcesOffChecked = true;
       const unknown = unknownSourcesOff(env);

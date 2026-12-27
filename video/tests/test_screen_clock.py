@@ -295,6 +295,7 @@ class ScreenClockTests(TestCase):
         # only if neither overlap nor abstention adds time. Either claim alone
         # would leave room for the last 70 seconds, but both together do not.
         last = DEADLINE - 150 - 2 * 200 - 195
+        clock = (ORIGIN + 5400, ORIGIN + 6000, last)
         for level, count in SCOUTS:
             calls.clear()
             with (
@@ -302,10 +303,9 @@ class ScreenClockTests(TestCase):
                 TemporaryDirectory() as folder,
                 patch("processor.job.monotonic", return_value=ORIGIN),
                 patch("processor.screening.monotonic", return_value=ORIGIN + 5400),
-                patch(
-                    "reviewer.monotonic",
-                    side_effect=[ORIGIN + 5400] * 4 + [ORIGIN + 6000] * 4 + [last] * 5,
-                ),
+                # Each play has four calls. One is read at a time.
+                patch("reviewer.monotonic", lambda: clock[min(len(calls) // 4, 2)]),
+                patch("reviewer.TOGETHER", 1),
                 patch("processor.job.acquire", return_value=[]),
                 patch("vision.process", side_effect=scan),
                 patch("reviewer.routing.screening_pair", return_value=(None, None, 1, 1)),

@@ -4,7 +4,7 @@ const video = defineContainer({
   name: "sharpen-hone-video",
   image: { dockerfile: "./video/Dockerfile", buildContext: "." },
   maxInstances: 2,
-  instanceType: "standard-4",
+  instanceType: { vcpu: 8, memoryMib: 24576, diskMb: 40000 },
   // A deploy replaces running containers. Leave one alone for longer than the
   // longest job, or every merge would end the game being reviewed.
   rollout: { activeGracePeriod: 7 * 3600 },
@@ -82,6 +82,10 @@ export default defineConfig({
         worker: "sharpen",
         exportName: "HoneRunner",
       }),
+      // The SHA-256 of the key `own` asks for work with. Empty: it gets none.
+      HONE_OWN_KEY_HASH: bindings.secret(),
+      // The SHA-256 of the film package of this release. Empty: `own` gets no job.
+      HONE_PACKAGE: bindings.text<string>(process.env.HONE_PACKAGE || ""),
       HONE_PROCESSING: bindings.text<string>(buildVideo ? "on" : "off"),
       HONE_OPENAI_API_KEY: bindings.secret(),
       HONE_LIVEBARN_EMAIL: bindings.secret(),

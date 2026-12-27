@@ -138,7 +138,22 @@ def start(program: Path, job: Path, listening: socket.socket) -> Program:
         stdin=listening.fileno(),
         stdout=subprocess.DEVNULL,
     )
+    if MAC:  # On a card it is the film's user from its first instruction.
+        _taken_over(process)
     return Program(token, process)
+
+
+def _taken_over(process: subprocess.Popen[bytes]) -> None:
+    """Waits until sudo has become the film's user: before that no signal reaches the program."""
+    user = pwd.getpwnam(FILM_USER).pw_uid
+    deadline = time.monotonic() + 30
+    while process.poll() is None:
+        about = _about(process.pid)
+        if about and {about[9], about[11], about[13]} == {user}:  # acting, real, saved
+            return
+        if time.monotonic() > deadline:
+            raise RuntimeError("not_taken_over")
+        time.sleep(0.01)
 
 
 def _close() -> None:
@@ -293,20 +308,20 @@ def _loosen() -> bool:
     return not jobs or _quietly(_film("loosen", *jobs))
 
 
-def _signal(what: str) -> None:
-    """To every process of the film's user, and only to those."""
+def _signal(what: str) -> bool:
+    """To every process of the film's user, and only to those. Whether that was done."""
     if MAC:
-        _quietly(_film(what))
-        return
+        return _quietly(_film(what))
     # Root starts it and it acts as the film's user, in one call that no fork escapes. Its two
     # other numbers are nobody's: so no process of that user can signal it or open its memory.
     user = pwd.getpwnam(FILM_USER)
     code = (
         f"import os; os.setgroups([]); os.setresgid({user.pw_gid}, {user.pw_gid}, {user.pw_gid});"
-        f"os.setresuid({SPARE}, {user.pw_uid}, {SPARE}); os.kill(-1, {int(film.SIGNALS[what])})"
+        f"os.setresuid({SPARE}, {user.pw_uid}, {SPARE})\n"
+        f"try: os.kill(-1, {int(film.SIGNALS[what])})\n"
+        "except ProcessLookupError: pass"  # Nobody is there.
     )
-    # It fails where nobody is left. Whether somebody is says `_alive`.
-    subprocess.run(
+    done = subprocess.run(
         [sys.executable, "-I", "-S", "-c", code],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -314,18 +329,20 @@ def _signal(what: str) -> None:
         check=False,
         timeout=60,
     )
+    return done.returncode == 0
 
 
-def _state(pid: int) -> int | None:
+def _about(pid: int) -> list[int] | None:
     """On macOS, of any user's process: the short form is the one that others may read."""
-    held = (ctypes.c_uint32 * 16)()  # proc_bsdshortinfo; its fourth number is the state.
+    held = (ctypes.c_uint32 * 16)()  # proc_bsdshortinfo: the state is 3, the users from 9 on.
     size = ctypes.CDLL(None).proc_pidinfo(pid, 13, ctypes.c_uint64(1), held, ctypes.sizeof(held))
-    return held[3] if size == ctypes.sizeof(held) else None
+    return list(held) if size == ctypes.sizeof(held) else None
 
 
 def _ended(pid: int) -> bool:
     """On macOS: whether a process that is still listed only waits for its parent."""
-    return _state(pid) == 5  # SZOMB
+    about = _about(pid)
+    return about is not None and about[3] == 5  # SZOMB
 
 
 def _thread_alive(status: Path, user: bytes) -> bool:
@@ -374,6 +391,10 @@ def sweep() -> bool:
 
 
 def pause(on: bool) -> None:
-    """Stops the film's processes while the machine is needed otherwise, or lets them go on."""
+    """Stops the film's processes while the machine is needed otherwise, or lets them go on.
+
+    Raises when that was not done.
+    """
     with _SIGNALLING:
-        _signal("stop" if on else "go")
+        if not _signal("stop" if on else "go"):
+            raise RuntimeError("not_signalled")

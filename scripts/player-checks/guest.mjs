@@ -231,7 +231,7 @@ export default async function ({ browser, origin, output }) {
     // Passing is for good, so it is asked about first. Back sends nothing.
     const dialog = page.getByRole("dialog");
     await button("Can’t play").tap();
-    await dialog.getByRole("button", { name: "Keep spot", exact: true }).tap();
+    await dialog.getByRole("button", { name: "Go back", exact: true }).tap();
     await dialog.waitFor({ state: "detached" });
     assert.equal(state.actions.length, 0);
     await button("Can’t play").tap();
@@ -489,7 +489,7 @@ export default async function ({ browser, origin, output }) {
     await goto("");
     await button("Can't play").tap();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Keep spot" }).tap();
+    await dialog.getByRole("button", { name: "Go back" }).tap();
     await dialog.waitFor({ state: "detached" });
     assert.equal(state.actions.length, 0);
     await button("Can't play").tap();
@@ -513,7 +513,9 @@ export default async function ({ browser, origin, output }) {
     await goto("");
     await page.getByText(/spot is still open/).waitFor();
     await button("I’m in").tap();
-    const lost = page.locator(".toast").getByText(asSaid("Try again."));
+    const lost = page
+      .locator(".toast")
+      .getByText(asSaid("Your answer was not sent"));
     await lost.first().waitFor();
     await button("I’m in").tap();
     await page.getByText(/You’re the starting goalie/).waitFor();

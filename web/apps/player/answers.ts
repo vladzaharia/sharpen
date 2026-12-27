@@ -45,7 +45,7 @@ const names = new Map<string, string>();
 /** What stands after a change that has not been sent. */
 export function withWaiting(row: PlayerGameRow, ops: readonly Op[]) {
   const mine = ops.map(said).filter(({ gameId }) => gameId === row.id);
-  if (!mine.length) return { row, pending: false };
+  if (!mine.length) return { row, pending: false, answering: false };
   let next: NonNullable<PlayerGameRow["mine"]> = row.mine ?? {
     status: "in",
     late: false,
@@ -70,7 +70,11 @@ export function withWaiting(row: PlayerGameRow, ops: readonly Op[]) {
       };
     else next = { ...next, late: false, runningLate: null };
   }
-  return { row: { ...row, mine: next, reconfirm }, pending: true };
+  // Being late or a note leaves the answer itself saved.
+  const answering = mine.some(
+    ({ action }) => action === "answer" || action === "still-in",
+  );
+  return { row: { ...row, mine: next, reconfirm }, pending: true, answering };
 }
 
 /** Home with what the person has said since. Next and the bar both count from it. */

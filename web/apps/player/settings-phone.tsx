@@ -74,7 +74,12 @@ export function usePhone(data: PlayerMe) {
   };
   /** Whether what is typed can be sent. Taking a number away is asked about first. */
   const check = (confirmed?: () => void) => {
-    if (value === saved) return true;
+    if (value === saved && saved) return true;
+    if (!saved && !value.trim()) {
+      setError(new Error("Enter a phone number"));
+      input.current?.focus();
+      return false;
+    }
     if (!value.trim()) {
       carryOn.current = confirmed;
       setClearing(true);

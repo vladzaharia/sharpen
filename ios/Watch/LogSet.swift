@@ -1,17 +1,27 @@
 import SwiftUI
 
+extension WatchOffer.Interval {
+    /// The target names a set that is not one of the usual kind.
+    var special: String? { ["Warm-up", "Drop"].first { target.contains(" · \($0) · ") } }
+}
+
+// One way to write an amount, on the field, in the row and in the plan.
+extension WristSet {
+    var load: String? {
+        grams == 0 ? nil : "\(weight.formatted(.number.precision(.fractionLength(0...2)))) \(unit.rawValue)"
+    }
+    var amount: String { timed ? "\(value) s" : Wrist.count(value, "rep") }
+}
+
 struct SetTarget: View {
     let run: WristRun
     let set: WristSet
     @ObservedObject var coach: Coach
     @State private var editing = false
 
-    /// The target names a set that is not one of the usual kind.
     private var load: String {
-        let weight = set.grams == 0
-            ? "No weight" : "\(set.weight.formatted(.number.precision(.fractionLength(0...2)))) \(set.unit.rawValue)"
-        let kind = ["Warm-up", "Drop"].first { run.interval.target.contains(" · \($0) · ") }
-        return kind.map { "\($0), \(set.grams == 0 ? "no weight" : weight)" } ?? weight
+        let weight = set.load ?? "No weight"
+        return run.interval.special.map { "\($0), \(set.load ?? "no weight")" } ?? weight
     }
 
     var body: some View {
@@ -22,12 +32,11 @@ struct SetTarget: View {
                 Image(systemName: "pencil").font(.system(size: 17 * Wrist.unit, weight: .semibold))
             }
             .foregroundStyle(FaceStyle.words)
-            .padding(.horizontal, 12 * Wrist.unit)
-            .frame(maxWidth: .infinity, minHeight: 44 * Wrist.unit, alignment: .leading)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 8 * Wrist.unit)
+            .frame(maxWidth: .infinity, minHeight: Wrist.slot, alignment: .leading)
+            .contentShape(Rectangle().inset(by: -4 * Wrist.unit))
         }
         .buttonStyle(.plain)
-        .padding(.top, -14 * Wrist.unit)
         .accessibilityLabel("Edit set, \(run.interval.target)")
         .sheet(isPresented: $editing) {
             SetEditor(set: set, eachSide: run.card.eachSide == true, last: run.last) { value, grams in
@@ -36,6 +45,8 @@ struct SetTarget: View {
                     guard session.run?.plan.id == run.plan.id, session.run?.done == run.done else {
                         throw TrainingProblem.invalid
                     }
+                    // A set corrected in a pause is logged at once, and the pause does not count.
+                    if session.run?.paused != nil { try session.pause(now) }
                     try session.advance(now, actual: (value, grams))
                 }
             }
@@ -87,7 +98,7 @@ private struct SetEditor: View {
 
     private var fields: some View {
         VStack(spacing: 15 * Wrist.unit) {
-            let name = set.timed ? "sec" : (value == 1 ? "rep" : "reps")
+            let name = set.timed ? "s" : (value == 1 ? "rep" : "reps")
             counter(.count, name + (eachSide ? "/side" : ""), $value, 1, most, 1)
             counter(.load, set.unit.rawValue, $weight, 0, heaviest, notch)
             Button(last ? "Finish" : "Log set") { submit(Int(value.rounded()), set.load(weight)) }

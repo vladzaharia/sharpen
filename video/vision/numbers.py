@@ -13,7 +13,7 @@ import threading
 import time
 import weakref
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -50,7 +50,18 @@ _until = math.inf
 
 Said = tuple[int, float]  # Number, and the chance that it is right.
 Tell = Callable[[Box, Said | None], None]
-_Waiting = tuple[Image, Box, list[Tell], float]  # The last: its film second.
+
+
+@dataclass(slots=True, eq=False)
+class Crop:
+    """A sweater that shows something to read."""
+
+    cut: Image
+    # What a helper that was asked says of it. None from there: it could not say.
+    said: Callable[[], NDArray[np.float32] | None] | None = None
+
+
+_Waiting = tuple[Crop, Box, list[Tell], float]  # The last: its film second.
 
 
 class Numbers:
@@ -75,6 +86,11 @@ class Numbers:
         self.stopped = False  # Past the time for reading: no more numbers are read.
         self.at = 0.0  # Film seconds of the look that is asked about.
         self.upto = math.inf  # The first film second that was left unread.
+        # Other processes that read, how many work side by side, and what one of them
+        # has cut out of the picture that is asked about. None there: nothing to read.
+        self.helper: Callable[[list[Crop]], None] | None = None
+        self.beside = FINDERS
+        self.told: dict[Box, Crop | None] = {}
         # Where the pace is measured from: the time, the film second, and what reading
         # had taken by then.
         self._began: tuple[float, float, float] | None = None
@@ -91,26 +107,58 @@ class Numbers:
             return
         self._turn(picture)
         everybody = list(others)
-        new = []
+        new: list[Box] = []
         for box in dict.fromkeys(box for box in boxes if not hidden(box, everybody)):
             if box in self._said:
                 tell(box, self._said[box])
             elif box in self._asked:
                 self._asked[box][2].append(tell)
             else:
-                new.append((box, _cut(picture, box)))
-        if new:
-            chances = self._chances(self._first, [cut for _, cut in new])
-            if chances is None:
-                return
-            for (box, cut), ink in zip(new, 1 - chances[:, 100], strict=True):
-                if ink >= _INK:
-                    self._asked[box] = cut, box, [self._said.__setitem__, tell], self.at
-                    self._queue.append(self._asked[box])
-                else:
-                    self._said[box] = None
-                    tell(box, None)
+                new.append(box)
+        crops = self.cut(picture, [box for box in new if box not in self.told])
+        if crops is None:
+            return
+        for box in new:
+            crop = crops[box] if box in crops else self.told[box]
+            if crop:
+                self._asked[box] = crop, box, [self._said.__setitem__, tell], self.at
+                self._queue.append(self._asked[box])
+            else:
+                self._said[box] = None
+                tell(box, None)
         self._drain(_BATCH)
+
+    def cut(self, picture: Image, boxes: Sequence[Box]) -> dict[Box, Crop | None] | None:
+        """The sweaters in these boxes. None for a box: nothing to read. None: the network
+        cannot say.
+        """
+        cuts = [_cut(picture, box) for box in boxes]
+        chances = self._chances(self._first, cuts) if cuts else np.empty((0, 101), np.float32)
+        if chances is None:
+            return None
+        return {
+            box: Crop(cut) if ink >= _INK else None
+            for box, cut, ink in zip(boxes, cuts, 1 - chances[:, 100], strict=True)
+        }
+
+    def read(self, cuts: list[Image]) -> NDArray[np.float32] | None:
+        """What the large network says of each. None: it cannot say."""
+        return self._chances(self._second, cuts)
+
+    def prepare(self, looks: Iterable[tuple[list[Crop], bool]]) -> None:
+        """Have helpers read what the next looks are going to ask for, in eights.
+        True: that look waits for its answers. This only saves time: no answer depends
+        on the others beside it, and each counts when it would have been read here.
+        """
+        ask = self.helper  # It is gone once a helper is lost.
+        if ask is None or self.failed or self.stopped:
+            return
+        left = [waiting[0] for waiting in self._queue if waiting[0].said is None]
+        for crops, due in looks:
+            left += [crop for crop in crops if crop.said is None]
+            while len(left) >= _BATCH or (due and left):
+                ask(left[:_BATCH])
+                left = left[_BATCH:]
 
     def flush(self) -> None:
         """Read whatever waits."""
@@ -147,7 +195,7 @@ class Numbers:
             if done - first < _MEASURED:
                 return
             # The finders go on while one of them would be reading.
-            alone = now - start - (self._spent - spent) / FINDERS
+            alone = now - start - (self._spent - spent) / self.beside
             if now + (film - done) * alone / (done - first) <= _until:
                 return
         self._stop()
@@ -187,7 +235,7 @@ class Numbers:
     def _drain(self, least: int) -> None:
         while not (self.failed or self.stopped) and len(self._queue) >= least:
             part = self._queue[:_BATCH]
-            chances = self._chances(self._second, [waiting[0] for waiting in part])
+            chances = self._answers([waiting[0] for waiting in part])
             if chances is None:
                 return
             self._answered = True
@@ -196,6 +244,17 @@ class Numbers:
                 said = _one(chance)
                 for tell in tells:
                     tell(box, said)
+
+    def _answers(self, crops: list[Crop]) -> list[NDArray[np.float32]] | None:
+        if self.helper and (new := [crop for crop in crops if crop.said is None]):
+            self.helper(new)
+        rows = [crop.said() if crop.said else None for crop in crops]
+        left = [crop.cut for crop, row in zip(crops, rows, strict=True) if row is None]
+        own = self.read(left) if left else ()
+        if own is None:
+            return None
+        rest = iter(own)
+        return [next(rest) if row is None else row for row in rows]
 
     def _chances(self, net: cv.dnn.Net, cuts: list[Image]) -> NDArray[np.float32] | None:
         if self.failed:
@@ -208,10 +267,14 @@ class Numbers:
             self._miss()
             self.failed, self._queue = True, []
             return None
-        self._spent += time.monotonic() - began
-        times.took("read", time.monotonic() - began)
-        self._ran = True
+        self.took(time.monotonic() - began)
         return out
+
+    def took(self, seconds: float) -> None:
+        """So long a network has read, here or in a helper."""
+        self._spent += seconds
+        times.took("read", seconds)
+        self._ran = True
 
 
 def _one(chance: NDArray[np.float32]) -> Said | None:
@@ -270,12 +333,7 @@ class Pace:
         reader.at = at
         if cut or not 0 < at - self._at <= 0.300001:
             self._last = {}
-        near = {box: [old for old in self._last if _overlap(box, old) >= _SAME] for box in boxes}
-        claims = Counter(old for olds in near.values() for old in olds)
-        seen: dict[Box, _Seen] = {}
-        for box, olds in near.items():
-            same = len(olds) == 1 and claims[olds[0]] == 1 and not hidden(box, others)
-            seen[box] = self._last[olds[0]] if same else _Seen()
+        seen = _follow(self._last, boxes, others)
         self._last, self._at = seen, at
         resting = [box for box in boxes if at < seen[box].due - 1e-6]
 
@@ -289,6 +347,27 @@ class Pace:
                 skater.due = max(skater.due, at + _REST)
 
         reader.ask(picture, [b for b in boxes if b not in resting], others, heard)
+
+    def awake(
+        self, looks: Iterable[tuple[float, Sequence[Box], Sequence[Box]]]
+    ) -> Iterator[list[Box]]:
+        """Whom the next looks will ask about, as far as is known now."""
+        last = self._last
+        for at, boxes, others in looks:
+            last = _follow(last, boxes, others)
+            yield [box for box in boxes if at >= last[box].due - 1e-6]
+
+
+def _follow(
+    last: dict[Box, _Seen], boxes: Sequence[Box], others: Sequence[Box]
+) -> dict[Box, _Seen]:
+    near = {box: [old for old in last if _overlap(box, old) >= _SAME] for box in boxes}
+    claims = Counter(old for olds in near.values() for old in olds)
+    seen: dict[Box, _Seen] = {}
+    for box, olds in near.items():
+        same = len(olds) == 1 and claims[olds[0]] == 1 and not hidden(box, others)
+        seen[box] = last[olds[0]] if same else _Seen()
+    return seen
 
 
 def _overlap(one: Box, other: Box) -> float:

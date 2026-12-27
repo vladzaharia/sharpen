@@ -3,6 +3,9 @@ import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
 import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
+import { type Choosing, Places } from "./places/choose";
+import type { WorkState } from "./places/doors";
+import { within } from "./record/store";
 
 export const processorSlots = 2;
 /** How long a finished review has to be taken, past the job's time if need be. */
@@ -71,18 +74,33 @@ export function canonicalBlocks(job: Dispatch, quote: RecordingQuote) {
 
 type Lease = { until: number; recording: boolean; blocks?: string[] };
 type Waiting = { recording: boolean; seen: number };
+/** The one body job of the installation. It takes a place only while no review needs it. */
+type Body = { token: string; until: number };
+/** Within a runner's wait for its answer. */
+const yieldWait = 8000;
 const untilExpiry = 181 * 86400000;
 
 /** The installation has one LiveBarn subscription. This private object
  * serializes balance changes across all teams. Only opaque attempt ids and
  * hashes of each team's provider blocks are retained here. No footage and no
  * readable team identity. */
-export class HoneCoordinator extends DurableObject<Env> {
+export class HoneCoordinator extends DurableObject<Env> implements Choosing {
+  private places: Places;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.places = new Places(ctx.storage, env.HONE_PACKAGE);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS blocks(
       hash TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS blocks_expiry ON blocks(expires)`);
+  }
+  work(said: { state: WorkState; package: string | null }) {
+    return this.places.work(said);
+  }
+  choose(...job: Parameters<Choosing["choose"]>) {
+    return this.places.choose(...job);
+  }
+  free(token: string) {
+    this.places.free(token);
   }
   private leases() {
     const now = Date.now();
@@ -92,7 +110,72 @@ export class HoneCoordinator extends DurableObject<Env> {
       if (l.until <= now) delete leases[key];
     return leases;
   }
-  enter(token: string, recording: boolean, deadline: number) {
+  private body() {
+    const body = this.ctx.storage.kv.get<Body>("body");
+    return body && body.until > Date.now() ? body : undefined;
+  }
+  /** A review that has its place still waits while the body job in it ends. */
+  enter(
+    token: string,
+    recording: boolean,
+    deadline: number,
+  ): boolean | Promise<boolean> {
+    if (!this.place(token, recording, deadline)) return false;
+    const body = this.body();
+    return body && Object.keys(this.leases()).length >= processorSlots
+      ? this.evict(body)
+      : true;
+  }
+  private async evict({ token, until }: Body) {
+    const { kv } = this.ctx.storage;
+    const runners = this.env.HONE_RUNNERS;
+    const mine = () => kv.get<Body>("body")?.token === token;
+    try {
+      await within(
+        Promise.resolve(runners.get(runners.idFromString(token)).yieldBody()),
+        AbortSignal.timeout(yieldWait),
+      );
+    } catch {
+      // The review asks again. A runner that never answers holds it for a minute.
+      if (mine())
+        kv.put<Body>("body", {
+          token,
+          until: Math.min(until, Date.now() + 60000),
+        });
+      return false;
+    }
+    if (mine()) kv.delete("body");
+    return true;
+  }
+  /** One body job in the installation, and none while a review waits. */
+  enterBody(token: string, until: number) {
+    const now = Date.now();
+    // `bodyLimit`, and a minute for the difference between two clocks.
+    if (
+      !Number.isSafeInteger(until) ||
+      until <= now ||
+      until > now + 3 * 3600000 + 60000
+    )
+      return false;
+    const { kv } = this.ctx.storage;
+    const body = this.body();
+    if (body) return body.token === token;
+    if (
+      Object.keys(this.leases()).length >= processorSlots ||
+      Object.values(kv.get<Record<string, Waiting>>("waiting") ?? {}).some(
+        (w) => w.seen > now - 120000,
+      )
+    )
+      return false;
+    // Outlive a stopped runner and its container, as a review's place does.
+    kv.put<Body>("body", { token, until: until + 120000 });
+    return true;
+  }
+  leaveBody(token: string) {
+    const { kv } = this.ctx.storage;
+    if (kv.get<Body>("body")?.token === token) kv.delete("body");
+  }
+  private place(token: string, recording: boolean, deadline: number) {
     const now = Date.now();
     if (
       !Number.isSafeInteger(deadline) ||
@@ -179,6 +262,7 @@ export class HoneCoordinator extends DurableObject<Env> {
     const slot = leases[token];
     const { storage } = this.ctx;
     if (finished) {
+      this.places.free(token);
       const now = Date.now();
       const ended = Object.entries(
         storage.kv.get<Record<string, number>>("ended") ?? {},

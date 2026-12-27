@@ -1,0 +1,52 @@
+{
+  "given": "asked",
+  "request": {
+    "host": "sharpen.here",
+    "method": "GET",
+    "path": "/api/film/leases/3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.1/calls?have=",
+    "headers": {
+      "Authorization": "Bearer ppppppppppppppppppppppppppppppppppppppppppA",
+      "X-State": "working"
+    }
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json"
+    },
+    "json": {
+      "calls": [
+        {
+          "id": "0123456789abcdef",
+          "method": "POST",
+          "path": "/run",
+          "type": "application/json",
+          "length": 62
+        },
+        {
+          "id": "fedcba9876543210",
+          "method": "POST",
+          "path": "/authorize",
+          "type": "application/json",
+          "length": 29
+        },
+        {
+          "id": "00112233445566aa",
+          "method": "POST",
+          "path": "/answer",
+          "type": "application/json",
+          "length": 43
+        },
+        {
+          "id": "aa66554433221100",
+          "method": "GET",
+          "path": "/ask?by=6f1c2d3e-4b5a-4978-8a6b-5c4d3e2f1a0b",
+          "type": "",
+          "length": 0
+        }
+      ],
+      "drop": []
+    }
+  }
+}
