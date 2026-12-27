@@ -1,4 +1,5 @@
 {
+ "together": 6,
  "models": {
   "read": "gpt-6.2-sol",
   "check": "gpt-6.1-terra",

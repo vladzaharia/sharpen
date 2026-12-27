@@ -112,7 +112,7 @@ describe("A logged session", () => {
         <RunnerDone
           skate={{ drills: [31, 7], goalie: true, people: 3, participants: [] }}
           finished={8}
-          done={1}
+          done={[0]}
           editor={editor}
           side={null}
           back={noop}

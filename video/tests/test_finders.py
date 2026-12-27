@@ -17,7 +17,7 @@ from unittest.mock import Mock, call, patch
 import cv2 as cv
 import numpy as np
 from processor import weights
-from vision import contacts, detection, index, replay_tracker, tracking
+from vision import contacts, crew, detection, index, replay_tracker, tracking
 from vision.detection import Box, Detector, Found
 from vision.media import Image, Source, VisionError, decode, probe
 
@@ -121,6 +121,8 @@ class FinderTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, HONE_YOLOX_PATH="", HONE_MODELS=""))
         self.enterContext(patch.object(replay_tracker, "Reader", side_effect=ValueError))
         self.enterContext(patch.object(Detector, "boxes", slow_finder))
+        # The finders of one process. `test_crew` has those of several.
+        self.enterContext(patch.object(crew, "size", return_value=1))
         self.threads = cv.getNumThreads()
         self.set = self.enterContext(patch.object(cv, "setNumThreads", wraps=cv.setNumThreads))
         self.sessions: dict[str, Session] = {}

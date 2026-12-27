@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+from vision.detection import PEOPLE
 from vision.record.build import Reads
 from vision.sweater import Trunk, Worn
 
@@ -22,7 +23,6 @@ STEP = US // HZ
 MIN_STEP_US = 100_000
 MAX_STEP_US = 300_000
 WIDTH, HEIGHT = 3840, 1920
-LIMIT = 24
 MAX_STEPS = 12
 MAX_LINK_US = 2_600_000
 MAX_PART_SECONDS = 20.1
@@ -182,7 +182,7 @@ def _timeline(
             continue
         _check(type(source) is int and source >= 0)
         _check(isinstance(tracks, list) and type(cut) is bool)
-        measured[part_no].append(_Frame(source, at, tracks[:LIMIT], cut))
+        measured[part_no].append(_Frame(source, at, tracks[:PEOPLE], cut))
 
     for scans in measured:
         scans.sort(key=lambda f: f.at)
@@ -541,7 +541,7 @@ def direct_replay(
             # A viewer knows this file's index and tick, but not the lengths or
             # detection counts of other clips. Reserve the same range per file.
             file = bisect_right(offsets, i) - 1
-            serial = (file * PART_TICKS + i - offsets[file]) * LIMIT
+            serial = (file * PART_TICKS + i - offsets[file]) * PEOPLE
         if frame is None:
             plan[i] = camera.yaw, camera.pitch, camera.wide, 0
             continue

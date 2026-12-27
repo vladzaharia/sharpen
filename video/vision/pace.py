@@ -129,6 +129,10 @@ class Pace:
         """Looks a second at a source of `fps` pictures."""
         return RATES[0] if fps < _SLOWS_FPS else self.rate
 
+    def up(self) -> bool:
+        """The search's time is up."""
+        return self.seen and self.clock() + self._ranking(self.done) >= self.last
+
     def looks(
         self, film: Iterator[tuple[int, Any]], tick: float, rates: tuple[float, ...]
     ) -> Iterator[tuple[int, Any]]:
@@ -140,7 +144,7 @@ class Pace:
         rate, start, prior = RATES[0], None, [-1] * len(RATES)
         taken = spare = None  # The last look, and the newest picture passed over.
         for pts, image in film:
-            if self.seen and self.clock() + self._ranking(self.done) >= self.last:
+            if self.up():
                 self.cut = True
                 return
             if slows:

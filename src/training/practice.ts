@@ -157,8 +157,8 @@ const adjustments: Record<
       "Start closer with an empty net. Aim for any low shot on target. Move back to the dot once the puck stays on the ice.",
   },
   g6: {
-    title: "Shoot on the goalie’s signal",
-    skill: "Shooting from a standstill",
+    title: "Set and call for the shot",
+    skill: "Setting before the shot",
   },
   s7: {
     title: "Pass to a cone",

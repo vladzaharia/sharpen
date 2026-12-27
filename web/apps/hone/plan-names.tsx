@@ -8,10 +8,13 @@ export function PlanNames({
   draft,
   editor,
   change,
+  own,
 }: {
   draft: Draft;
   editor: Editor;
   change: (next: Draft) => void;
+  /** Whose own plan it is: named already, and never taken out of it. */
+  own?: string;
 }) {
   const { participants } = draft;
   const { people, goalie } = draft.setup;
@@ -73,9 +76,10 @@ export function PlanNames({
                   change({ ...draft, participants: next });
                 }}
               >
-                {index >= participants.length - 1 && (
-                  <option value="">Unnamed</option>
-                )}
+                {index >= participants.length - 1 &&
+                  !(own && selected === own) && (
+                    <option value="">Unnamed</option>
+                  )}
                 {choices.map((p) => (
                   <option key={p.id} value={p.id}>
                     {label(p)}
@@ -87,7 +91,7 @@ export function PlanNames({
           );
         })}
       </fieldset>
-      {participants.length > 0 && (
+      {participants.some((id) => id !== own) && (
         <Button
           variant="quiet"
           disabled={busy}

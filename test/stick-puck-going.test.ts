@@ -384,7 +384,7 @@ describe("the private Going message", () => {
     expect(open.type).toBe(4);
     expect((open.data.flags as number) & 64).toBe(64);
     expect(messageViolations(open.data as never)).toEqual([]);
-    expect(words(open)).toContain("### Which times are you going to?");
+    expect(words(open)).toContain("### Which Stick and Puck?");
     expect(words(open)).toContain(
       `Everyone who can read <#${CHANNEL}> sees it`,
     );
@@ -520,7 +520,7 @@ describe("the private Going message", () => {
     expect(messageViolations(refused.data as never)).toEqual([]);
     expect(words(refused)).toContain("You were not added");
     expect(buttons(refused).map((b) => b.label)).toEqual([
-      "I went",
+      "I went Mon 5:00 AM",
       "Another time",
     ]);
     expect(await rows()).toEqual([{ session_key: a, user_id: MAYA }]);
@@ -865,8 +865,8 @@ describe("going end to end", () => {
     });
     // A post names people without telling them.
     expect(post).toContain('"parse":[]');
-    expect(post).toContain("Kim, Rae and 3 more");
-    expect(post).toContain("Also ");
+    expect(post).toContain("5 skate");
+    expect(post).toContain("Kim, Rae, Tay, Bo and Dee");
   });
 
   it("keeps a long arena's week in one message however many go", async () => {

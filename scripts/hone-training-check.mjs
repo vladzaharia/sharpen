@@ -100,7 +100,7 @@ export function checkPlan(capture) {
     await edit("Glute bridge", "Remove");
     await list.getByRole("listitem").nth(3).waitFor({ state: "detached" });
     await button("Add exercises").click();
-    await page.getByText("Press a muscle", { exact: true }).waitFor();
+    await page.getByText("Any muscle", { exact: true }).waitFor();
     await counted(page, "Exercises", 84);
     await page
       .getByRole("searchbox", { name: "Find an exercise" })
@@ -207,9 +207,9 @@ async function landscape(
   t,
   step,
   [frame, demo, steps] = [
-    ".hone-board",
-    ".hone-board > svg",
-    ".hone-board .hone-tools",
+    ".hone-drill-page__beats",
+    ".hone-drill-page__rink",
+    ".hone-drill-page__beats",
   ],
 ) {
   if (t.size[0] !== "phone") return;
@@ -728,11 +728,7 @@ export function checkNet(capture) {
       staff ? "G" : "19",
     );
     await capture(t, `${id}-save`);
-    await landscape(t, 1, [
-      ".hone-drill-page__beats",
-      ".hone-drill-page__rink",
-      ".hone-drill-page__beats",
-    ]);
+    await landscape(t, 1);
     await back("What to practice");
     assert.equal(await habit.isChecked(), true);
     await back("Reviews");
@@ -891,7 +887,7 @@ export function checkAway(capture) {
     await counted(page, "All skills", 13);
     assert.equal(await radio("Skills").isChecked(), true);
     await radio("Exercises").click();
-    await page.getByText("Press a muscle", { exact: true }).waitFor();
+    await page.getByText("Any muscle", { exact: true }).waitFor();
     await counted(page, "Exercises", 84);
     await capture(t, `${name}-exercises`);
     assert.equal(await button("Goalie").count(), 0);
@@ -1084,7 +1080,11 @@ export function checkWorkout(capture) {
     const field = (/** @type {string} */ name) =>
       page.getByRole("textbox", { name, exact: true });
     const row = "Set 1 · Bodyweight squat · ";
+    // An exercise without equipment has its weight in the set, not on the page.
+    assert.equal(await field(`${row}lb`).count(), 0);
+    await setTile(page, 1, "Bodyweight squat").click();
     await field(`${row}lb`).fill("14.5");
+    await button("Save").click();
     await field(`${row}reps`).fill("9");
     await reached(page, "running");
     const place = await mainPlace(page);
@@ -1122,7 +1122,7 @@ export function checkWorkout(capture) {
     await field("Exercise note").fill("Feet planted");
     await field("Rest (seconds)").fill("20");
     await button("Save").click();
-    await button("Rest 20s").waitFor();
+    await button("Rest 20 s").waitFor();
     await capture(t, "workout-edited");
     await inMore(page, "Finish workout");
     await page
@@ -1180,6 +1180,7 @@ export function checkWorkout(capture) {
     assert.deepEqual(moves, [
       "empty",
       "insert",
+      "update",
       "check",
       "extend-rest",
       "skip-rest",

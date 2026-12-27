@@ -85,6 +85,8 @@ class ReaderTests(Offline):
             patch.object(Detector, "__init__", lambda one: setattr(one, "net", object()))
         )
         self.enterContext(patch.object(Detector, "find", _red))
+        # This finder is not in a helper's process.
+        self.enterContext(patch("vision.crew.size", return_value=1))
 
     def reviewed(self, film: bytes, seconds: int, models: dict[str, bytes]) -> Record:
         with self.service() as api:

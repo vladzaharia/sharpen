@@ -19,6 +19,7 @@ const parts = [
   "plays",
   "places&minute=0",
   "movement&minute=12",
+  "body&minute=0",
 ];
 /** The apps' own source, by path. */
 const native = import.meta.glob<string>(

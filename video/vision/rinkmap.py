@@ -100,8 +100,10 @@ class Camera:
             @ np.array([[e, -f, 0], [f, e, 0], [0, 0, 1]])
         )
 
-    def picture(self, x: Floats, y: Floats) -> tuple[Floats, Floats]:
-        place = np.stack([x - self.x, np.full(np.shape(x), self.height), y - self.y])
+    def picture(self, x: Floats, y: Floats, z: Floats | float = 0.0) -> tuple[Floats, Floats]:
+        """Where a point in space, z above the ice, lies in the picture."""
+        under = np.broadcast_to(self.height - z, np.shape(x))
+        place = np.stack([x - self.x, under, y - self.y])
         a, b, c = np.tensordot(self._turn().T, place, 1)
         u = np.arctan2(a, c) / self.pixel + self.column
         return u, np.arctan2(b, np.hypot(a, c)) / self.pixel + self.row
