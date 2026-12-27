@@ -32,13 +32,18 @@ _KEYS = (
     "rate0",  # Looks a second, at the start and at the end.
     "rate1",
     "cut_at",  # Film second the search ended at, if cut.
+    "puck_open",  # The puck finders: the wait until open, and what they held back.
+    "puck_held",
     "read",
+    "off_chip",  # Networks not on the chip although there is one. None: there is none.
     "waves",
     "wave_mid",
     "wave_max",
     "clips",
     "clip_s",
     "record",
+    "reading",  # All plays together, beside the record.
+    "stills",  # Drawn with the answers, and those after the last one.
     "plays",
     "play_mid",
     "play_max",
@@ -79,6 +84,12 @@ class Times:
             if rate:
                 self._values.setdefault("rate0", rate)
                 self._values["rate1"] = rate
+
+    def waited(self, seconds: float) -> None:
+        """Film that was not yet here: no part of the seconds a film minute."""
+        with self._lock:
+            if self._looked:
+                self._looked = self._looked[0] + seconds, self._looked[1]
 
     def line(self) -> str:
         with self._lock:
@@ -147,6 +158,12 @@ def looked(done: float, beside: bool = False, rate: float | None = None) -> None
     with suppress(Exception):
         if _job:
             _job.looked(done, beside, rate)
+
+
+def waited(seconds: float) -> None:
+    with suppress(Exception):
+        if _job:
+            _job.waited(seconds)
 
 
 @contextmanager

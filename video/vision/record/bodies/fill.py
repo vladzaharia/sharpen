@@ -17,10 +17,17 @@ import numpy as np
 
 from vision.record.bodies.join import NEVER, RATE, Seen, near, spread, straight
 from vision.record.bodies.space import (
+    ARM,
     AT,
+    G_GRIP,
+    G_STICK,
+    GRIP,
     HEEL,
+    LOWER,
     NAMES,
     SHAPE,
+    SLIDE,
+    STICK,
     TOE,
     Bools,
     Floats,
@@ -83,6 +90,12 @@ _WINDOW, _OVER = 900, 40  # Moments solved at once, and beyond both ends.
 _SIZES = np.array([0.90, 0.94, 0.98, 1.02, 1.06, 1.10])
 _TIPS = np.radians(np.arange(-60, 61, 3))
 _READ = 6  # A look that found this many of the 14 points read the body.
+_ICE = 0.1  # Feet: the heel of a blade that is down.
+_AWAY = 4.0  # Feet: from the body's own blade to the one that was seen, or it is not theirs.
+_PART = 0.35, 1.9  # Of the stick that was seen, from its heel: where the butt may lie.
+_KEEPS = 0.6  # Seconds from a look, in which the stick goes back to the body's own.
+_ON = 0.1  # Feet: a hand this far from the shaft is on it.
+_UNSURE = 0.4  # At most, for a stick that was seen where the body cannot hold it.
 
 # The chance that a point that was not seen lies within half a head, learned from the
 # errors on drawn and public motion (run/fill/src/sure.py), no film of ours. A row for
@@ -90,7 +103,7 @@ _READ = 6  # A look that found this many of the 14 points read the body.
 _CHANCES = json.loads(Path(__file__).with_name("chances.json").read_text())
 _ENDS, _BETWEEN = np.array(_CHANCES["ends"]), np.array(_CHANCES["between"])
 # The row of each of the record's 20 marks. A skate's way counts as an ankle.
-_PART = (*(0, 1, 2, 2, 1, 0, 3, 4, 5, 6, 7, 7, 6, 5), *(0, 0, 4), *(8, 9, 10))
+_ROWS = (*(0, 1, 2, 2, 1, 0, 3, 4, 5, 6, 7, 7, 6, 5), *(0, 0, 4), *(8, 9, 10))
 
 
 class Body(NamedTuple):
@@ -190,6 +203,7 @@ class _Path:
         self.sight = np.stack((away, np.stack((-away[:, 1], away[:, 0]), 1)), 1)
         self._face(middle)
         self.hand = self._hand()
+        self.upper, self.lower = (13, 8) if self.hand > 0 else (8, 13)
         self._solve()
 
     def _face(self, middle: tuple[float, float]) -> None:
@@ -283,14 +297,13 @@ class _Path:
         down = 6 * (np.minimum(points[:, 0, 2:], points[:, 5, 2:]) - ANKLE * self.size)
         out = [apart.reshape(len(c), -1), down]
         if self.stick and not self.goalie:  # The lower hand is near the shaft.
-            q = self._off_shaft(points) / 0.3
+            q = self._off_shaft(points, self.lower) / 0.3
             m = np.linalg.norm(q, axis=1, keepdims=True)
             out.append(q / np.sqrt(1 + (m / 2) ** 2))
         return np.concatenate(out, 1)
 
-    def _off_shaft(self, points: Floats) -> Floats:
-        lower = 8 if self.hand > 0 else 13
-        return np.cross(points[:, lower] - points[:, 14], unit(points[:, 15] - points[:, 14]))
+    def _off_shaft(self, points: Floats, wrist: int) -> Floats:
+        return np.cross(points[:, wrist] - points[:, 14], unit(points[:, 15] - points[:, 14]))
 
     def _solve(self) -> None:
         seen, camera, n = self.seen, self.camera, self.n
@@ -450,18 +463,50 @@ class _Path:
         if not self.stick or self.goalie:
             return None
         points = self._points(self.stances, slice(None), 1.0)
-        lower = 8 if self.hand > 0 else 13
-        off = np.linalg.norm(self._off_shaft(points), axis=1)
+        off = np.linalg.norm(self._off_shaft(points, self.lower), axis=1)
         shaft = unit(points[:, 15] - points[:, 14])
-        down = ((points[:, lower] - points[:, 14]) * shaft).sum(1)
-        ok = self.read & (self.seen.chance[:, lower] > 0)
+        down = ((points[:, self.lower] - points[:, 14]) * shaft).sum(1)
+        ok = self.read & (self.seen.chance[:, self.lower] > 0)
         on = ((off < 0.75) & (down < 3.2)).astype(float)
         fade = np.exp(-((np.minimum(*near(ok)) / 12) ** 2))
         held = np.where(ok, on, spread(on, ok) * fade + (1 - fade))
         return _smooth((_smooth(held, 2) > 0.5).astype(float), 1.2)
 
-    def figures(self) -> tuple[Floats, Floats]:
-        """The stances and their points, in the usual size and inside the form's limits."""
+    def _put_back(self, points: Floats, held: Floats | None) -> tuple[Floats, Bools]:
+        """Butt and heel on the line that was seen, and the looks at which they are there.
+
+        points are the body's own. Between two looks the shift is carried on.
+        """
+        seen, own = self.seen, points[:, 14:16]
+        length, grip = (G_STICK, G_GRIP) if self.goalie else (STICK, GRIP)
+        shoulders = {8: points[:, 10], 13: points[:, 11]}
+        there, put = np.zeros(own.shape), seen.line > 0
+        arms = [_Arm(shoulders[self.upper][put], (grip, grip + SLIDE), np.ones(put.sum()))]
+        if held is not None and not self.goalie:
+            arms.insert(0, _Arm(shoulders[self.lower][put], LOWER, held[put]))
+        there[put] = _on_line(self.camera, seen.points[put, 14:16], own[put], length, arms)
+        put &= np.isfinite(there).all((1, 2))
+        shift = (there - own).reshape(-1, 6)
+        shift = np.stack([spread(shift[:, k], put) for k in range(6)], 1)
+        away = np.minimum(*near(put)) / RATE
+        stick = own + (shift * np.exp(-((away / _KEEPS) ** 2))[:, None]).reshape(-1, 2, 3)
+        stick[:, 1, 2] = np.maximum(stick[:, 1, 2], 0)
+        stick[:, 0] = stick[:, 1] + unit(stick[:, 0] - stick[:, 1]) * length
+        return stick, put
+
+    def _in_hand(self, points: Floats, held: Floats | None) -> Bools:
+        """Whether the hands that hold the stick reach it."""
+        on = np.linalg.norm(self._off_shaft(points, self.upper), axis=1) < _ON
+        if held is not None:
+            on &= (held < 0.99) | (
+                np.linalg.norm(self._off_shaft(points, self.lower), axis=1) < _ON
+            )
+        return on
+
+    def figures(self) -> tuple[Floats, Floats, Bools]:
+        """The stances and their points, in the usual size and inside the form's limits,
+        and at which moments the stick is where it was seen and in their hands.
+        """
         c = self.stances.copy()
         lean = 0.44 * np.hypot(1, c[:, AT["lean"]])
         c[:, AT["roll"]] = np.clip(c[:, AT["roll"]], -lean, lean)
@@ -471,8 +516,82 @@ class _Path:
         c[:, SHAPE] = np.clip(c[:, SHAPE], -_REACH, _REACH)
         for name in ("px", "py"):
             c[:, AT[name]] = np.clip(c[:, AT[name]], -2.2, 2.2)
-        spots = self._stand(c, slice(None))
-        return c, figure(c[:, :SHAPE], spots, self.hand, self.goalie, self._held())
+        spots, held = self._stand(c, slice(None)), self._held()
+        points = figure(c[:, :SHAPE], spots, self.hand, self.goalie, held)
+        if not self.stick:
+            return c, points, np.zeros(self.n, bool)
+        stick, put = self._put_back(points, held)
+        if put.any():
+            points = figure(c[:, :SHAPE], spots, self.hand, self.goalie, held, stick)
+        return c, points, put & self._in_hand(points, held)
+
+
+class _Arm(NamedTuple):
+    shoulder: Floats
+    at: tuple[float, float]  # Feet under the butt, where its hand may hold the stick.
+    held: Floats  # 1 where it holds it, 0 where it does not.
+
+
+def _to_hand(butt: Floats, heel: Floats, level: Floats, arm: _Arm) -> Floats:
+    """The butt, turned about the heel in the plane of the seen line until the arm reaches."""
+    stick = butt - heel
+    length = np.linalg.norm(stick, axis=1)
+    up, to = unit(stick), arm.shoulder - heel
+    hold = length - np.clip(length - (to * up).sum(1), *arm.at)
+    flat = to - level * (to * level).sum(1)[:, None]
+    n = np.linalg.norm(flat, axis=1)
+    near_ = (up * flat).sum(1) / n
+    may = ((to**2).sum(1) + hold**2 - ARM**2) / (2 * hold * n)
+    turn = np.arccos(np.clip(near_, -1, 1)) - np.arccos(np.clip(may, -1, 1))
+    turn = (np.maximum(turn, 0) * arm.held)[:, None]
+    aside = unit(flat / n[:, None] - up * near_[:, None])
+    return heel + length[:, None] * (up * np.cos(turn) + aside * np.sin(turn))
+
+
+def _on_line(camera: Camera, seen: Floats, own: Floats, length: float, arms: list[_Arm]) -> Floats:
+    """Where the sticks lie that show as these lines: m x 2 x 3, butt and heel.
+
+    seen is m x 2 x 2, butt and heel on the canvas; own the body's stick there. The heel is
+    where its sight meets the ice, or the height at which the body lifts it. The butt is on
+    the seen line, a stick's length away and next to the body's own, as far as the arms
+    reach it there. Not a number where there is no such place.
+    """
+    lens = np.array([camera.x, camera.y, camera.height])
+    along = seen[:, 0] - seen[:, 1]
+
+    def sight(part: float) -> Floats:
+        """The way from the camera to a place on the line: 0 the heel, 1 the butt."""
+        x, y = camera.feet(*(seen[:, 1] + part * along).T)
+        return unit(np.column_stack((x, y, np.zeros(len(x)))) - lens)
+
+    with np.errstate(invalid="ignore", divide="ignore"):
+        down, high = sight(0), own[:, 1, 2]
+        z = _ICE + (high - _ICE) * ramp(high, 0.3, 0.6)
+        heel = lens + down * ((z - camera.height) / down[:, 2])[:, None]
+        # The nearest butt in the plane that shows as the line, and both ends of what may be.
+        level = unit(np.cross(sight(1), down))
+        apart = own[:, 0] - heel
+        butts = [heel + length * unit(apart - level * (apart * level).sum(1)[:, None])]
+        for part in _PART:
+            way, back = sight(part), lens - heel
+            ahead = (way * back).sum(1)
+            aside = np.sqrt(ahead**2 - (back**2).sum(1) + length**2)
+            butts += [lens + way * (side * aside - ahead)[:, None] for side in (-1, 1)]
+        found = np.array(butts)
+        close = np.linalg.norm(heel - own[:, 1], axis=1) <= _AWAY
+
+        def good(butt: Floats) -> Bools:
+            part = ((film(camera, butt) - seen[:, 1]) * along).sum(-1) / (along**2).sum(1)
+            fits = (part > _PART[0] - 0.01) & (part < _PART[1] + 0.01)
+            return fits & (butt[..., 2] > 0.2) & (butt[..., 2] < 8) & close
+
+        miss = np.where(good(found), np.linalg.norm(found - own[:, 0], axis=-1), np.inf)
+        butt = found[miss.argmin(0), np.arange(len(own))]
+        butt[np.isinf(miss.min(0))] = np.nan
+        for arm in arms:
+            held = _to_hand(butt, heel, level, arm)
+            butt = np.where(good(held)[:, None], held, butt)
+    return np.stack((butt, heel), 1)
 
 
 def _turned(values: Floats, ok: Bools, base: Floats) -> Floats:
@@ -507,7 +626,7 @@ def _tip(seen: Seen, camera: Camera, ankle: Floats, side: int, turn: Floats) -> 
 def _likely(chance: Floats, before: Floats, after: Floats, speed: Floats) -> Floats:
     """The chance of every mark: what the look said, else by the time to the looks."""
     out = np.zeros(chance.shape)
-    for mark, part in enumerate(_PART):
+    for mark, part in enumerate(_ROWS):
         ok, w, holes = chance[:, mark] > 0, _ENDS[part], _BETWEEN[part]
         last, following = before[:, mark], after[:, mark]
         base = spread(chance[:, mark], ok)
@@ -536,7 +655,7 @@ def fill(seen: Seen, camera: Camera, middle: tuple[float, float]) -> Body | None
     if not ((seen.chance[:, :14] > 0).sum(1) >= _READ).any():
         return None
     path = _Path(seen, camera, middle)
-    stances, points = path.figures()
+    stances, points, put = path.figures()
     yaw = stances[:, AT["yaw"]]
     feet = seen.way_chance[:, 1:4] > 0
     turns = np.stack(
@@ -550,17 +669,26 @@ def fill(seen: Seen, camera: Camera, middle: tuple[float, float]) -> Body | None
     tips = np.zeros((len(points), 3))
     for side, ankle in enumerate((0, 5)):
         tips[:, side] = _tip(seen, camera, points[:, ankle], side, turns[:, side])
-    chance = np.concatenate((seen.chance[:, :14], seen.way_chance[:, 1:4], seen.chance[:, 14:]), 1)
+    stick = np.where(put, seen.line, 0)[:, None].repeat(3, 1)
+    chance = np.concatenate((seen.chance[:, :14], seen.way_chance[:, 1:4], stick), 1)
     before, after = (np.stack(v, 1) for v in zip(*(near(m > 0) for m in chance.T), strict=True))
     # Read for 6 s and more with next to no stick: they hold none.
     read = (seen.chance[:, :14] > 0).any(1).sum()
-    none = read >= 60 and (seen.chance[:, 14] > 0).sum() < 0.03 * read
+    none = read >= 60 and (seen.line > 0).sum() < 0.03 * read
+    worked = (before + after <= 0.8 * RATE) & (chance == 0)
+    likely = _likely(chance, before, after, path.speed)
+    # The stick was seen, but not where these hands could hold it. Every other moment is
+    # written, so the moments beside such a look say it too.
+    unsure = np.pad((seen.line > 0) & ~put, 1)
+    unsure = (unsure[:-2] | unsure[1:-1] | unsure[2:]) & ~put
+    worked[unsure, 17:] = False
+    likely[unsure, 17:] = np.minimum(likely[unsure, 17:], _UNSURE)
     return Body(
         points,
         turns,
         tips,
         path.stick and not none,
         chance,
-        (before + after <= 0.8 * RATE) & (chance == 0),
-        _likely(chance, before, after, path.speed),
+        worked,
+        likely,
     )

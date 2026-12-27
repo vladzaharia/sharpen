@@ -6,14 +6,13 @@ import unittest
 from fractions import Fraction
 from unittest.mock import patch
 
-from test_vision_evidence import proposal
-
 import vision
+from test_vision_evidence import proposal
 from vision import media
 from vision.end_motion import EndScan
 from vision.selection import _end_focus, select
-from vision.windows import Proposal
 from vision.shape import Shape
+from vision.windows import Proposal
 
 
 def _window(i: int) -> Proposal:
@@ -65,7 +64,7 @@ class EndSelectionTests(unittest.TestCase):
                     vision, "collect", return_value=({"complete": False, "intervals": []}, [])
                 ),
             ):
-                report = vision.process([{"offset": 0}], "unused", options)
+                report = vision.process([{"path": "film", "offset": 0}], "unused", options)
                 self.assertEqual(c.source.end_scan is not None, expected)
                 self.assertFalse(report["coverage"]["complete"])
                 self.assertEqual(report["clips"], [])

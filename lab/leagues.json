@@ -1,7 +1,41 @@
 {
-  "savesFrom": "2026-12-28",
   "calendar": "kraken",
   "type": "g",
+  "wanted": {
+    "from": "2026-12-21",
+    "leagues": [
+      { "id": 3239, "name": "Division 10A/B", "bornBy": "2008-09-20" }
+    ],
+    "teams": [13594],
+    "otherLeagues": [
+      { "id": 3238, "name": "Division 9B", "bornBy": "2008-09-20" }
+    ],
+    "sessions": [
+      {
+        "id": 3294,
+        "name": "Adult Learn to Play (Winter 27)",
+        "bornBy": "2009-01-10",
+        "type": "c",
+        "sheet": 3,
+        "team": 14300,
+        "listed": ["16:20", "17:20"],
+        "kept": ["16:20", "17:32"],
+        "colors": ["Blue", "Purple"]
+      },
+      {
+        "id": 3294,
+        "name": "Adult Learn to Play (Winter 27)",
+        "bornBy": "2009-01-10",
+        "type": "c",
+        "sheet": 3,
+        "team": 14301,
+        "listed": ["17:30", "18:30"],
+        "kept": ["17:32", "18:38"],
+        "colors": ["White", "Red"]
+      }
+    ],
+    "lookFor": ["Division 10", "Adult Learn to Play"]
+  },
   "divisions": [
     {
       "id": 3133,

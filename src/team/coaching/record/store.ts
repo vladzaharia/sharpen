@@ -316,7 +316,7 @@ const needs: Partial<Record<PartName, PartName>> = {
  */
 export async function transferRecord(
   bucket: R2Bucket,
-  fetch: (path: string, init?: RequestInit) => Promise<Response>,
+  fetch: (path: string, init?: { signal?: AbortSignal }) => Promise<Response>,
   prefix: string,
   head: Head,
   at: number,
@@ -451,7 +451,7 @@ export async function transferRecord(
 
 /** Null: more than a file may have, or none. Throws when nobody answered. */
 async function takeFile(
-  fetch: (path: string, init?: RequestInit) => Promise<Response>,
+  fetch: (path: string, init?: { signal?: AbortSignal }) => Promise<Response>,
   { part, n }: File,
   signal: AbortSignal,
 ) {
@@ -490,7 +490,7 @@ export function withBody(head: Head, body: Made): Head | undefined {
  */
 export async function transferBody(
   bucket: R2Bucket,
-  fetch: (path: string, init?: RequestInit) => Promise<Response>,
+  fetch: (path: string, init?: { signal?: AbortSignal }) => Promise<Response>,
   prefix: string,
   /** With the bodies in it, as `withBody` gives it. */
   head: Head,

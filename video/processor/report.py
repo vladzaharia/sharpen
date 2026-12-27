@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from reviewer.contract import SIDES, Record, Scope, integer, shirt_color, topics
@@ -268,9 +269,49 @@ def _samples(
     return result
 
 
+def publish_clip(
+    row: Record,
+    original: Record,
+    root: Path,
+    out: Path,
+    scope: Scope,
+    registry: dict[str, Record],
+    movie: Callable[[Record], bool] = lambda _: True,
+) -> Record | None:
+    """One kept clip, checked and moved. `scope` is that of its whole batch.
+    `movie` makes the clip's film if it has none yet. None: there is no film to show."""
+    require(
+        all(original[k] == row[k] for k in CLIP_FIELDS)
+        and integer(row["score"], 100)
+        and isinstance(row["reads"], list)
+        and 1 <= len(row["reads"]) <= 32,
+        "invalid_result",
+    )
+    clip = {k: original[k] for k in CLIP_FIELDS}
+    clip["score"] = row["score"]
+    clip["reads"] = [_read(r, original, scope, registry) for r in row["reads"]]
+    if "samples" in row:
+        spans = _samples(row["samples"], clip, original, scope, registry)
+        if spans:
+            clip["samples"] = spans
+    if not movie(original):
+        return None
+    source = source_path(root, original["path"])
+    check_clip(source, clip["end"] - clip["start"])
+    source.replace(out / original["id"])
+    return clip
+
+
 def publish(
-    result: Record, offered: list[Record], root: Path, out: Path, scope: Scope
+    result: Record,
+    offered: list[Record],
+    root: Path,
+    out: Path,
+    scope: Scope,
+    made: dict[str, Record] | None = None,
+    movie: Callable[[Record], bool] = lambda _: True,
 ) -> list[Record]:
+    """The kept clips in their order. `made` are those published with their own answer."""
     scope = batch_scope(scope, offered)
     sources = {clip["id"]: clip for clip in offered}
     rows = result["clips"]
@@ -290,22 +331,9 @@ def publish(
             isinstance(key, str) and NAME.fullmatch(key) and key in sources, "invalid_result"
         )
         original = sources.pop(key)
-        require(
-            all(original[k] == row[k] for k in CLIP_FIELDS)
-            and integer(row["score"], 100)
-            and isinstance(row["reads"], list)
-            and 1 <= len(row["reads"]) <= 32,
-            "invalid_result",
+        clip = (made or {}).get(key) or publish_clip(
+            row, original, root, out, scope, registry, movie
         )
-        clip = {k: original[k] for k in CLIP_FIELDS}
-        clip["score"] = row["score"]
-        clip["reads"] = [_read(r, original, scope, registry) for r in row["reads"]]
-        if "samples" in row:
-            spans = _samples(row["samples"], clip, original, scope, registry)
-            if spans:
-                clip["samples"] = spans
-        source = source_path(root, original["path"])
-        check_clip(source, clip["end"] - clip["start"])
-        source.replace(out / key)
-        clips.append(clip)
+        if clip:
+            clips.append(clip)
     return clips

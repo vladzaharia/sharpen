@@ -1,0 +1,322 @@
+{
+  "limits": {
+    "numbers": {
+      "courier": [
+        1,
+        9999
+      ],
+      "macos": [
+        0,
+        999999
+      ],
+      "up": [
+        0,
+        4102444800
+      ],
+      "disk": [
+        0,
+        100000
+      ],
+      "memory": [
+        0,
+        1024
+      ]
+    },
+    "words": {
+      "why": [
+        "none",
+        "house",
+        "memory",
+        "disk",
+        "heat",
+        "test",
+        "walls",
+        "unclean",
+        "stopped",
+        "unknown"
+      ],
+      "heat": [
+        "cool",
+        "hot",
+        "unknown"
+      ],
+      "ended": [
+        "app",
+        "walls",
+        "busy",
+        "program",
+        "stopped"
+      ]
+    },
+    "flags": [
+      "left"
+    ],
+    "last": {
+      "film": [
+        0,
+        600
+      ],
+      "took": [
+        0,
+        600
+      ],
+      "others": [
+        0,
+        1024
+      ]
+    }
+  },
+  "good": [
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "walls",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": true,
+      "last": {
+        "film": 75,
+        "took": 49,
+        "others": 2,
+        "ended": "app"
+      }
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 0,
+      "memory": 1024,
+      "heat": "cool",
+      "left": false,
+      "last": {
+        "film": 0,
+        "took": 600,
+        "others": 2,
+        "ended": "app"
+      }
+    }
+  ],
+  "bad": [
+    {
+      "courier": 0,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null
+    },
+    {
+      "courier": 10000,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null
+    },
+    {
+      "courier": "1",
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": -1,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 1.5,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": true,
+      "heat": "cool",
+      "left": false,
+      "last": null
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 1025,
+      "heat": "cool",
+      "left": false,
+      "last": null
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "Rink 2",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "",
+      "left": false,
+      "last": null
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": 0,
+      "last": null
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null,
+      "host": "name"
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": {}
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": {
+        "film": 601,
+        "took": 49,
+        "others": 2,
+        "ended": "app"
+      }
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": {
+        "film": 75,
+        "took": 49,
+        "others": 2,
+        "ended": "other"
+      }
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": {
+        "film": 75,
+        "took": 49,
+        "others": 2,
+        "ended": "app",
+        "team": "a"
+      }
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": []
+    },
+    null,
+    [],
+    "none"
+  ]
+}

@@ -112,11 +112,31 @@ class SignInBrowserTests(unittest.TestCase):
         self.assertEqual(result["error"], "password")
         self.assertEqual(str(result["seen"]).count(" password"), 1)
 
+    def test_a_blocked_account_is_a_refusal(self) -> None:
+        result = self.attempt("blocked")
+        self.assertEqual(result["error"], "password")
+        self.assertEqual(str(result["seen"]).count(" password"), 1)
+
+    def test_a_server_error_after_the_password_is_no_refusal(self) -> None:
+        result = self.attempt("down")
+        self.assertEqual(result["error"], "unanswered")
+        self.assertEqual(str(result["seen"]).count(" password"), 1)
+
+    def test_a_bare_answer_from_the_login_is_a_refusal(self) -> None:
+        result = self.attempt("bare")
+        self.assertEqual(result["error"], "password")
+        self.assertEqual(str(result["seen"]).count(" password"), 1)
+
+    def test_a_block_that_is_not_the_logins_own_is_no_refusal(self) -> None:
+        result = self.attempt("walled")
+        self.assertEqual(result["error"], "unanswered")
+        self.assertEqual(str(result["seen"]).count(" password"), 1)
+
     def test_a_token_or_code_from_another_address_is_not_taken(self) -> None:
         for name in ("own_token", "other_path", "other_host", "no_code"):
             with self.subTest(name=name):
                 result = self.attempt(name)
-                self.assertEqual(result["error"], "password")
+                self.assertEqual(result["error"], "unanswered")
                 self.assertNotIn("code", result)
                 self.assertNotIn("made-up-token", str(result))
 

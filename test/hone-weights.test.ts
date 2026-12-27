@@ -1,5 +1,11 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import {
+  type Ask,
+  opened,
+  type Put,
+  stored,
+} from "../src/team/coaching/places/lease";
 import { validVersions } from "../src/team/coaching/run-evidence";
 import {
   handover,
@@ -18,16 +24,25 @@ const bucket = () => env.HONE_WEIGHTS;
 
 function container(status = 204) {
   const put: { path: string; headers: Headers; body: string }[] = [];
-  const fetch = async (path: string, init: RequestInit) => {
+  const fetch = async (path: string, init: Ask) => {
     put.push({
       path,
       headers: new Headers(init.headers),
-      body: await new Response(init.body).text(),
+      body: await new Response((await opened(init)).body).text(),
     });
     return new Response(null, { status });
   };
   return { put, fetch };
 }
+
+it("reads a file anew for every try after the first", async () => {
+  await env.HONE_WEIGHTS.put("again", "x");
+  const file = (await env.HONE_WEIGHTS.get("again")) as R2ObjectBody;
+  const put = stored(env.HONE_WEIGHTS, "again", file);
+  await (await put.open()).cancel();
+  expect(await new Response(await put.open()).text()).toBe("x");
+  expect(await new Response(await put.open()).text()).toBe("x");
+});
 
 describe("handing model files to the container", () => {
   it("names a version that exists, and goes back by one line", () => {
@@ -41,7 +56,8 @@ describe("handing model files to the container", () => {
           expect(Object.keys(versions), part).toContain(named);
     }
     // Only what the job opens is fetched. For a review what every film needs
-    // comes first, then the finder that only a wide one opens.
+    // comes first, then the finder that only a wide one opens, then what only a
+    // place with Apple's chip has time for.
     const review = liveWeights("review");
     const bodies = liveWeights("bodies");
     expect(review.map((w) => w.part)).toEqual([
@@ -49,6 +65,10 @@ describe("handing model files to the container", () => {
       "numbers-first",
       "numbers",
       "finder-wide",
+      "puck-b",
+      "puck-c",
+      "puck-judge",
+      "ink",
     ]);
     expect(bodies.map((w) => w.part)).toEqual(["bodies"]);
     // A live network of no job would never be handed to anybody.
@@ -105,11 +125,9 @@ describe("handing model files to the container", () => {
     const state = run();
     while (await handWeights(partly, fetch, state, saved, list));
     expect(state.tried).toEqual(list.map((w) => w.part));
-    expect(put.map((p) => p.headers.get("X-Hone-Part"))).toEqual([
-      "finder",
-      "numbers-first",
-      "numbers",
-    ]);
+    expect(put.map((p) => p.headers.get("X-Hone-Part"))).toEqual(
+      list.map((w) => w.part).filter((part) => part !== "finder-wide"),
+    );
   });
 
   it("lets a review name the file that ran for any part, and no other", () => {
@@ -166,6 +184,68 @@ describe("handing model files to the container", () => {
     const lost = () => Promise.reject(new Error("lost"));
     expect(await handWeights(bucket(), lost, run(), saved, list)).toBe(true);
     expect(await handWeights(undefined, fetch, run(), saved, list)).toBe(false);
+  });
+
+  it("hands the forms for the chip to a place of our own only, after the networks", async () => {
+    await bucket().put("one", "first");
+    await bucket().put("shape", "chip");
+    const list = [
+      { ...weight("numbers", "one", 5), chip: { sha256: "shape", bytes: 4 } },
+      { ...weight("finder", "absent", 5), chip: { sha256: "none", bytes: 4 } },
+    ];
+    const said = vi.spyOn(console, "log");
+    const container_ = container();
+    const there = run();
+    while (await handWeights(bucket(), container_.fetch, there, saved, list));
+    expect(container_.put.map((p) => p.path)).toEqual(["/weights/one"]);
+
+    const calls: { path: string; file: string; put: Put }[] = [];
+    const place = async (path: string, init: Ask) => {
+      const file = new Headers(init.headers).get("X-Hone-File") ?? "";
+      calls.push({ path, file, put: init.body as Put });
+      return new Response(null, { status: 204 });
+    };
+    const home = run();
+    while (await handWeights(bucket(), place, home, saved, list, true));
+    expect(home.tried).toEqual([
+      "numbers",
+      "finder",
+      "numbers.coreml",
+      "finder.coreml",
+    ]);
+    expect(calls.map((c) => [c.path, c.file])).toEqual([
+      ["/weights/one", "numbers.onnx"],
+      ["/weights/shape", "shape.coreml"],
+    ]);
+    const put = calls[1]?.put;
+    expect([put?.length, put?.sha]).toEqual([4, "shape"]);
+    // Every opening reads the store again.
+    for (let n = 0; n < 2; n++)
+      expect(await new Response(await put?.open()).text()).toBe("chip");
+    // Here each file has its own time, as long as the job has some to spare.
+    const none = handover(-1);
+    expect(await handWeights(bucket(), place, none, saved, list, true)).toBe(
+      false,
+    );
+    const late = { ...handover(3_600_000), until: 0 };
+    while (await handWeights(bucket(), place, late, saved, list, true));
+    expect(late.tried).toEqual([
+      "numbers",
+      "finder",
+      "numbers.coreml",
+      "finder.coreml",
+    ]);
+    // One that is missing is said in fixed words.
+    expect(said.mock.calls).toContainEqual([
+      "A form for the chip did not arrive.",
+    ]);
+    // What the job may hand lists a form wherever weights.json does.
+    const listed = liveWeights("review").filter((w) => w.chip);
+    expect(listed.map((w) => w.part)).toEqual([
+      "numbers-first",
+      "numbers",
+      "ink",
+    ]);
   });
 
   it("keeps one short time limit, within what the job has to spare", async () => {

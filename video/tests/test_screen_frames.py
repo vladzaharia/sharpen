@@ -58,11 +58,9 @@ class ScreenFramesTests(unittest.TestCase):
 
         before: list[tuple[int, float, list[list[int]], bool]] = []
         after: list[tuple[int, float, list[list[int]], bool]] = []
-        limits: list[str] = []
-        original: list[str] = []
         with patch("vision.index.scan", wraps=scan) as legacy:
             baseline = collect(
-                [source()], None, True, original, lambda *row: before.append(row)
+                [source()], None, True, lambda *row: before.append(row)
             )
         self.assertEqual(legacy.call_args.kwargs, {})
         self.assertTrue(baseline[1])
@@ -72,11 +70,11 @@ class ScreenFramesTests(unittest.TestCase):
             patch("vision.screen.cv.imencode", wraps=cv.imencode) as encoded,
         ):
             result = collect(
-                [source()], None, True, limits, lambda *row: after.append(row), screen=frames
+                [source()], None, True, lambda *row: after.append(row), screen=frames
             )
         self.assertEqual(decoded.call_count, 1)
         self.assertEqual(encoded.call_count, 3)
-        self.assertEqual((result, limits, after), (baseline, original, before))
+        self.assertEqual((result, after), (baseline, before))
         self.assertEqual(frames.times(), (450_000, 1_450_000, 2_450_000))
         (window,) = frames.windows()
         self.assertTrue(window.protect)
@@ -101,7 +99,7 @@ class ScreenFramesTests(unittest.TestCase):
         src = probe(4, raw)
         src.restrict(6.125012, 25)
         frames = self.frames(25)
-        report, _ = collect([src], None, True, [], screen=frames)
+        report, _ = collect([src], None, True, screen=frames)
         self.assertEqual(len(report["intervals"]), 2)
         windows = list(frames.windows())
         self.assertEqual([w.index for w in windows], [0, 2, 3])
@@ -120,7 +118,6 @@ class ScreenFramesTests(unittest.TestCase):
             [src],
             None,
             True,
-            [],
             lambda _i, t, _r, _c: observed.append(round(t * US)),
             screen=frames,
         )
@@ -166,12 +163,10 @@ class ScreenFramesTests(unittest.TestCase):
             src = probe(i, {"path": str(path), "angle": "rink", "offset": offset})
             src.restrict(offset, 20)
             sources.append(src)
-        limits: list[str] = []
         frames = self.frames(20)
         with patch("vision.tracking.decode", wraps=decode) as decoded:
-            collect(sources, None, True, limits, screen=frames)
+            collect(sources, None, True, screen=frames)
         self.assertEqual(decoded.call_count, 2)
-        self.assertEqual(limits.count("A duplicate source was excluded."), 2)
         self.assertEqual(frames.times(), (400_000, 1_400_000, 2_400_000, 3_000_000))
         (window,) = frames.windows()
         self.assertEqual({s.source for s in window.stills}, {0})
@@ -192,7 +187,7 @@ class ScreenFramesTests(unittest.TestCase):
                 sources.reverse()
             frames = self.frames(12, None if reverse else 4)
             collect(
-                sources, None, False, [], provider_start=4 if reverse else None, screen=frames
+                sources, None, False, provider_start=4 if reverse else None, screen=frames
             )
             windows = list(frames.windows())
             self.assertEqual([len(w.stills) for w in windows], [8, 4])
@@ -207,7 +202,7 @@ class ScreenFramesTests(unittest.TestCase):
         item.update(offset=0, angle="goalie")
         legacy = self.frames(3)
         with patch("vision.index.scan", wraps=scan) as scanned:
-            collect([probe(0, item)], None, True, [], screen=legacy)
+            collect([probe(0, item)], None, True, screen=legacy)
         self.assertNotIn("screen", scanned.call_args.kwargs)
         self.assertEqual(legacy.times(), ())
 
@@ -344,7 +339,7 @@ class ScreenFramesTests(unittest.TestCase):
                 patch("vision.tracking.decode", return_value=decoded),
                 patch("vision.detection.Detector.players", side_effect=players),
             ):
-                collect([src], None, True, [], screen=frames)
+                collect([src], None, True, screen=frames)
                 (window,) = frames.windows()
                 self.assertIs(window.protect, collision)
 

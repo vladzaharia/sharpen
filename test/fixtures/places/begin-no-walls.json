@@ -1,0 +1,26 @@
+{
+  "given": "handed",
+  "request": {
+    "host": "sharpen.here",
+    "method": "POST",
+    "path": "/api/film/leases/3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.1/begin",
+    "headers": {
+      "Authorization": "Bearer ppppppppppppppppppppppppppppppppppppppppppA",
+      "Content-Type": "application/json",
+      "Content-Length": "159"
+    },
+    "json": {
+      "protocol": 3,
+      "asks": 1,
+      "package": "bc4a71180870f7945155fbb02f4b0a2e3faa2a62d6d31b7039013055ed19869a",
+      "program": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "walls": false
+    }
+  },
+  "answer": {
+    "status": 410,
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  }
+}

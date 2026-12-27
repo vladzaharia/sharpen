@@ -193,6 +193,8 @@ for (const [platform, unknown] of [
   ["/platform/audit", "/nothing-here"],
   ["/platform/apps", "/nothing-here"],
   ["/api/platform/apps", "/api/nothing-here"],
+  ["/platform/film", "/nothing-here"],
+  ["/api/platform/film", "/api/nothing-here"],
   ["/platform/promotion", "/nothing-here"],
   ["/api/platform/promotion?country=US", "/api/nothing-here"],
   ["/platform/accounts", "/nothing-here"],
@@ -219,7 +221,7 @@ for (const [platform, unknown] of [
   );
 }
 
-// `node scripts/platform-browser-check.mjs [servers|accounts|inboxes|promotions|update] [width name]`
+// `node scripts/platform-browser-check.mjs [servers|accounts|film|inboxes|promotions|update] [width name]`
 // runs one page's part alone; with nothing named, all of them at every width.
 const [only, atWidth] = process.argv.slice(2);
 assert.ok(
@@ -228,6 +230,7 @@ assert.ok(
     "all",
     "servers",
     "accounts",
+    "film",
     "inboxes",
     "promotions",
     "update",
@@ -303,6 +306,22 @@ try {
     };
     const filmPath = `/api/platform/servers/${servers[0].id}/film`;
     let filmReads = 0;
+    let savedFilm = {
+      month: "2027-01",
+      saved: 14,
+      failed: 1,
+      minutes: 1320,
+      limit: 3600,
+      last: {
+        why: "sign_in_unanswered",
+        start: Math.floor((now - 9 * day) / 1000),
+        first: Math.floor((now - hour) / 1000),
+        last: Math.floor((now - hour) / 1000),
+        times: 1,
+      },
+      unlisted: ["Division 10A", "Division 7B Northern Conference"],
+    };
+    let machine = null;
     let counted = false;
     const forgetPath = `/api/platform/servers/${servers[0].id}/forget`;
     const skater = (id, number, teams, account) => ({
@@ -389,6 +408,14 @@ try {
           status: refusal,
           json: { error: "Access changed." },
         });
+      if (path === "/api/platform/saved-film")
+        return route.fulfill(
+          savedFilm
+            ? { json: savedFilm }
+            : { status: 503, json: { error: "Couldn’t load" } },
+        );
+      if (path === "/api/platform/film")
+        return route.fulfill({ json: { csrf: "csrf-token", machine } });
       if (path === filmPath && request.method() === "GET") {
         filmReads++;
         return route.fulfill({
@@ -719,6 +746,8 @@ try {
       "Accounts",
       "Complaints",
       "Deletion requests",
+      "App versions",
+      "Film",
       "Audit",
       "Promotions",
     ];
@@ -1777,9 +1806,45 @@ try {
       await noOverflow("no account");
       await shot("missing");
     }
+    if (runs("film")) {
+      const film = page.getByRole("list", { name: "Film", exact: true });
+      const full = savedFilm;
+      const shows = async (state, text, count) => {
+        await page.goto(`${origin}/platform/film`);
+        await film.getByText(text).waitFor();
+        assert.equal(await film.getByRole("listitem").count(), count, state);
+        await noOverflow(`saved film, ${state}`);
+        await page.screenshot({
+          path: `${output}/saved-film-${state}-${name}.png`,
+        });
+      };
+      const filled = "Film in January: 14 saved, 1 failed, 1,320 of 3,600 min";
+      await shows("no-machine", filled, 3);
+      machine = {
+        word: "all",
+        tooOld: false,
+        failures: [],
+        reading: now - hour,
+      };
+      await shows("failed", filled, 3);
+      savedFilm = {
+        ...full,
+        saved: 0,
+        failed: 0,
+        minutes: 0,
+        last: null,
+        unlisted: [],
+      };
+      await shows("empty", "Film in January: 0 saved, 0 of 3,600 min", 2);
+      savedFilm = null;
+      await shows("unread", "Couldn’t load saved film", 2);
+      savedFilm = full;
+      await film.getByRole("button", { name: "Try again" }).click();
+      await film.getByText(filled).waitFor();
+    }
     if (runs("inboxes")) {
       await checkInboxes(page, { origin, output, name, noOverflow });
-      // Every page of the operator's is one of six places: one icon each, one marked.
+      // Every page of the operator's is one of eight places: one icon each, one marked.
       if (name === "desktop" || name === "tablet")
         for (const [path, here] of [
           ["/platform", "Servers"],
@@ -1788,6 +1853,7 @@ try {
           ["/platform/reports", "Complaints"],
           ["/platform/deletions", "Deletion requests"],
           ["/platform/apps", "App versions"],
+          ["/platform/film", "Film"],
           ["/platform/audit", "Audit"],
           ["/platform/promotion", "Promotions"],
         ]) {
@@ -1813,6 +1879,7 @@ try {
               "Complaints",
               "Deletion requests",
               "App versions",
+              "Film",
               "Audit",
               "Promotions",
             ].map((label) => [label, 1, label === here ? "page" : null]),

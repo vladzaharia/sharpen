@@ -1,11 +1,20 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
+import { FILM_KEPT } from "./admission";
+import type { Span } from "./film-standing";
 import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
+import { type Choosing, Places } from "./places/choose";
+import type { LeaseRunner, Said } from "./places/doors";
+import { MachineNotes, type MachineNow } from "./places/machine";
+import { oldestCourier, type StopWord } from "./places/report";
 import { within } from "./record/store";
+import { nextSignIn, signInDay, unansweredLimit } from "./sign-in-hold";
 
 export const processorSlots = 2;
+/** When the audit or a game being read is tried again. */
+const retryAfter = 60_000;
 /** How long a finished review has to be taken, past the job's time if need be. */
 export const handInWindow = 600_000;
 export type RecordingQuote = {
@@ -70,10 +79,18 @@ export function canonicalBlocks(job: Dispatch, quote: RecordingQuote) {
   );
 }
 
-type Lease = { until: number; recording: boolean; blocks?: string[] };
+type Lease = {
+  until: number;
+  recording: boolean;
+  blocks?: string[];
+  /** When it was last entered. */
+  since?: number;
+};
 type Waiting = { recording: boolean; seen: number };
 /** The one body job of the installation. It takes a place only while no review needs it. */
 type Body = { token: string; until: number };
+/** The one run that saves film. It takes a place and the sign-in, and only while no review needs them. */
+type Save = Body;
 /** Within a runner's wait for its answer. */
 const yieldWait = 8000;
 const untilExpiry = 181 * 86400000;
@@ -82,12 +99,92 @@ const untilExpiry = 181 * 86400000;
  * serializes balance changes across all teams. Only opaque attempt ids and
  * hashes of each team's provider blocks are retained here. No footage and no
  * readable team identity. */
-export class HoneCoordinator extends DurableObject<Env> {
+export class HoneCoordinator extends DurableObject<Env> implements Choosing {
+  private places: Places;
+  private notes: MachineNotes;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.places = new Places(ctx.storage, env.HONE_PACKAGE);
+    this.notes = new MachineNotes(ctx.storage, env);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS blocks(
       hash TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS blocks_expiry ON blocks(expires)`);
+  }
+  async work({ report, origin = "", ...said }: Said) {
+    const word = this.notes.word();
+    const old = !!report && report.courier < oldestCourier;
+    const found = this.places.work(said, old || word === "none");
+    await this.notes.note(said.state, report, origin);
+    if ("runner" in found) this.notes.taken();
+    return { ...found, ...(word !== "all" && { word }) };
+  }
+  keyed(hash: string, listed: string[]) {
+    return this.notes.keyed(hash, listed);
+  }
+  lost() {
+    return this.notes.tell("lease");
+  }
+  /** The newest numbers of the place and its last failures, for the operator. */
+  machine(): MachineNow {
+    const reading = this.places.reading();
+    return { ...this.notes.now(), ...(reading && { reading }) };
+  }
+  /** The operator's stop word. Under `none` a game being read ends at once and goes on elsewhere. */
+  async setStopWord(to: StopWord, seen: StopWord, operatorId: string) {
+    const result = this.notes.setWord(to, seen, operatorId);
+    if (result === "saved") {
+      // Before anything is tried: what is left undone is found again.
+      await this.soon();
+      await this.follow();
+    }
+    return result;
+  }
+  async alarm() {
+    await this.notes.alarm();
+    await this.follow();
+  }
+  /** What follows from the stored word and its lines: the audit, and a game moved away. */
+  private async follow() {
+    let left = false;
+    const failed = (event: string) => {
+      left = true;
+      console.error(JSON.stringify({ event }));
+    };
+    const directory = this.env.WORKSHOPS.getByName("member-directory");
+    for (const line of this.notes.untold())
+      try {
+        await directory.platformFilmWork(line);
+        this.notes.audited(line.id);
+      } catch {
+        failed("film_audit_failed");
+      }
+    const holder = this.notes.word() === "none" && this.places.holder();
+    if (holder)
+      try {
+        const runners = this.env
+          .HONE_RUNNERS as unknown as DurableObjectNamespace<LeaseRunner>;
+        await within(
+          Promise.resolve(
+            runners.get(runners.idFromString(holder)).drop("own", true),
+          ),
+          AbortSignal.timeout(yieldWait),
+        );
+        this.places.free(holder);
+      } catch {
+        failed("film_move_failed");
+      }
+    if (left) await this.soon();
+  }
+  private async soon() {
+    const at = Date.now() + retryAfter;
+    const set = await this.ctx.storage.getAlarm();
+    if (set === null || set > at) await this.ctx.storage.setAlarm(at);
+  }
+  choose(...job: Parameters<Choosing["choose"]>) {
+    return this.places.choose(...job);
+  }
+  free(token: string) {
+    this.places.free(token);
   }
   private leases() {
     const now = Date.now();
@@ -101,13 +198,64 @@ export class HoneCoordinator extends DurableObject<Env> {
     const body = this.ctx.storage.kv.get<Body>("body");
     return body && body.until > Date.now() ? body : undefined;
   }
+  private save() {
+    const save = this.ctx.storage.kv.get<Save>("save");
+    return save && save.until > Date.now() ? save : undefined;
+  }
+  /** Only when no body job works, no review waits and none records. */
+  enterSave(token: string, until: number) {
+    const now = Date.now();
+    // Six hours, and a minute for the difference between two clocks.
+    if (
+      !Number.isSafeInteger(until) ||
+      until <= now ||
+      until > now + 6 * 3600000 + 60000
+    )
+      return false;
+    const { kv } = this.ctx.storage;
+    const save = this.save();
+    if (save) return save.token === token;
+    const leases = Object.values(this.leases());
+    if (
+      this.body() ||
+      leases.length >= processorSlots ||
+      leases.some((l) => l.recording) ||
+      Object.values(kv.get<Record<string, Waiting>>("waiting") ?? {}).some(
+        (w) => w.seen > now - 120000,
+      )
+    )
+      return false;
+    // As long as its container may outlive it.
+    kv.put<Save>("save", { token, until: until + 1200000 });
+    return true;
+  }
+  leaveSave(token: string) {
+    const { kv } = this.ctx.storage;
+    if (kv.get<Save>("save")?.token === token) kv.delete("save");
+  }
+  /** The half hour it has paid for is stored first. The review asks again meanwhile. */
+  private async askSave({ token }: Save) {
+    const runners = this.env.HONE_RUNNERS;
+    try {
+      await within(
+        Promise.resolve(runners.get(runners.idFromString(token)).yieldSave()),
+        AbortSignal.timeout(yieldWait),
+      );
+    } catch {
+      // The next question asks it again.
+    }
+    return false;
+  }
   /** A review that has its place still waits while the body job in it ends. */
   enter(
     token: string,
     recording: boolean,
     deadline: number,
   ): boolean | Promise<boolean> {
-    if (!this.place(token, recording, deadline)) return false;
+    const placed = this.place(token, recording, deadline);
+    const save = this.save();
+    if (placed === "save" && save) return this.askSave(save);
+    if (placed !== true) return false;
     const body = this.body();
     return body && Object.keys(this.leases()).length >= processorSlots
       ? this.evict(body)
@@ -148,6 +296,7 @@ export class HoneCoordinator extends DurableObject<Env> {
     const body = this.body();
     if (body) return body.token === token;
     if (
+      this.save() ||
       Object.keys(this.leases()).length >= processorSlots ||
       Object.values(kv.get<Record<string, Waiting>>("waiting") ?? {}).some(
         (w) => w.seen > now - 120000,
@@ -162,7 +311,12 @@ export class HoneCoordinator extends DurableObject<Env> {
     const { kv } = this.ctx.storage;
     if (kv.get<Body>("body")?.token === token) kv.delete("body");
   }
-  private place(token: string, recording: boolean, deadline: number) {
+  /** "save": only the run that saves film is in the way. */
+  private place(
+    token: string,
+    recording: boolean,
+    deadline: number,
+  ): boolean | "save" {
     const now = Date.now();
     if (
       !Number.isSafeInteger(deadline) ||
@@ -174,14 +328,20 @@ export class HoneCoordinator extends DurableObject<Env> {
     // A request can arrive after its job has ended.
     if (kv.get<Record<string, number>>("ended")?.[token]) return false;
     const leases = this.leases();
-    if (leases[token]) return true;
+    const mine = leases[token];
+    if (mine) {
+      mine.since = now;
+      kv.put("leases", leases);
+      return true;
+    }
     // A runner asks every 15 seconds. One that stopped asking loses its place.
     const waiting = Object.entries(
       kv.get<Record<string, Waiting>>("waiting") ?? {},
     ).filter(([, w]) => w.seen > now - 120000);
-    const blocked = (r: boolean) =>
-      Object.keys(leases).length >= processorSlots ||
-      (r && Object.values(leases).some((l) => l.recording));
+    const save = this.save();
+    const blocked = (r: boolean, saves = !!save) =>
+      Object.keys(leases).length + (saves ? 1 : 0) >= processorSlots ||
+      (r && (saves || Object.values(leases).some((l) => l.recording)));
     // Oldest first, but nobody waits behind a job that could not start itself.
     const place = waiting.findIndex(([key]) => key === token);
     const before = place < 0 ? waiting : waiting.slice(0, place);
@@ -194,14 +354,18 @@ export class HoneCoordinator extends DurableObject<Env> {
           ...(place < 0 ? [] : waiting.slice(place + 1)),
         ]),
       );
-      return false;
+      return blocked(recording) && !blocked(recording, false) ? "save" : false;
     }
     kv.put(
       "waiting",
       Object.fromEntries(waiting.filter(([key]) => key !== token)),
     );
     // Outlive a stopped runner and its last container inactivity window.
-    leases[token] = { until: deadline + handInWindow + 120000, recording };
+    leases[token] = {
+      until: deadline + handInWindow + 120000,
+      recording,
+      since: now,
+    };
     this.ctx.storage.sql.exec("DELETE FROM blocks WHERE expires<=?", now);
     kv.put("leases", leases);
     return true;
@@ -240,7 +404,18 @@ export class HoneCoordinator extends DurableObject<Env> {
       slot.blocks = blocks;
       storage.kv.put("leases", leases);
     });
+    // A new claim: a container asks for its recording only after it has signed
+    // in. A claim heard again says nothing about now.
+    this.signedIn();
     return true;
+  }
+  /** A job goes on without its container, or gives its place back before it claimed anything. It keeps
+   * the blocks it claimed and may enter again. One said before it did is late: a call given up can still arrive. */
+  leave(token: string, said: number) {
+    const leases = this.leases();
+    if ((leases[token]?.since ?? 0) > said) return;
+    delete leases[token];
+    this.ctx.storage.kv.put("leases", leases);
   }
   /** Only an explicit, confirmed unbilled suffix may be reused. A lost
    * acknowledgement leaves all blocks claimed, including after lease expiry. */
@@ -249,6 +424,7 @@ export class HoneCoordinator extends DurableObject<Env> {
     const slot = leases[token];
     const { storage } = this.ctx;
     if (finished) {
+      this.places.free(token);
       const now = Date.now();
       const ended = Object.entries(
         storage.kv.get<Record<string, number>>("ended") ?? {},
@@ -285,6 +461,55 @@ export class HoneCoordinator extends DurableObject<Env> {
       if (finished) delete leases[token];
       else slot.recording = false;
       storage.kv.put("leases", leases);
+    });
+  }
+  /** A sign-in that worked ends a hold at once. */
+  private signedIn() {
+    const { kv } = this.ctx.storage;
+    const held = kv.get<Span>("sign-in-held");
+    if (held && held.until > Date.now())
+      kv.put("sign-in-held", { from: held.from, until: Date.now() });
+    kv.delete("sign-in-unanswered");
+  }
+  /** When sign-in was last held, in milliseconds. */
+  signInHold() {
+    return this.ctx.storage.kv.get<Span>("sign-in-held") ?? null;
+  }
+  /** False while a refused sign-in still holds. */
+  maySignIn() {
+    return (this.signInHold()?.until ?? 0) <= Date.now();
+  }
+  /** A password that got neither yes nor no. Each job counts once. */
+  unansweredSignIn(job: string) {
+    this.ctx.storage.transactionSync(() => {
+      const day = signInDay(Date.now());
+      const kept = this.ctx.storage.kv.get<{ day: string; jobs: string[] }>(
+        "sign-in-unanswered",
+      );
+      const jobs = new Set(kept?.day === day ? kept.jobs : []).add(job);
+      this.ctx.storage.kv.put("sign-in-unanswered", { day, jobs: [...jobs] });
+      if (jobs.size >= unansweredLimit) this.refuseSignIn();
+    });
+  }
+  /** LiveBarn refused our sign-in. The operator reads of it once, not per job. */
+  refuseSignIn() {
+    const { storage } = this.ctx;
+    storage.transactionSync(() => {
+      const now = Date.now();
+      const held = this.maySignIn() ? null : this.signInHold();
+      if (!held)
+        console.error(JSON.stringify({ event: "livebarn_sign_in_refused" }));
+      // Holds add up: an earlier one that a waiting game may have sat through
+      // moves the start back by as long as it lasted.
+      const last = this.signInHold();
+      const before =
+        last && now - last.until < FILM_KEPT * 1000
+          ? last.until - last.from
+          : 0;
+      storage.kv.put("sign-in-held", {
+        from: held?.from ?? now - before,
+        until: nextSignIn(now),
+      });
     });
   }
 }

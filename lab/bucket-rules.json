@@ -9,6 +9,17 @@
       }
     },
     {
+      "id": "film is in the cheaper class after 30 days",
+      "enabled": true,
+      "conditions": { "prefix": "" },
+      "storageClassTransitions": [
+        {
+          "condition": { "type": "Age", "maxAge": 2592000 },
+          "storageClass": "InfrequentAccess"
+        }
+      ]
+    },
+    {
       "id": "unfinished uploads end after a day",
       "enabled": true,
       "conditions": { "prefix": "" },

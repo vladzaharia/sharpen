@@ -62,7 +62,7 @@ class PacketTests(Offline):
     ) -> bytes:
         process = vision.process
 
-        def scan(inputs: list[Record], root: Path, options: Record) -> Record:
+        def scan(inputs: list[Record], root: Path, options: Record, **_: object) -> Record:
             self.assertEqual(options["maxClips"], 41)
             self.assertEqual(options["reviewClips"], 1)
             data = process(inputs, root, options)

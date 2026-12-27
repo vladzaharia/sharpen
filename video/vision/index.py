@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Iterator
+import math
+import time
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
 from fractions import Fraction
+from typing import NamedTuple
 
 from . import numbers, times
 from .continuity import Context
@@ -23,12 +26,14 @@ from .media import (
 from .numbers import Numbers
 from .pace import Pace
 from .screen import Capture, Frames
-from .selection import similar
+from .selection import differs, similar
 from .tracking import Ended, Observer, Sample, scan
 from .windows import WINDOW_MS, Proposal, propose
 
 # Starts the recording beside the search, and calls what it is given once it is made.
 Recording = Callable[[Callable[[], None]], object]
+# A half hour that comes later begins at most so many seconds before its planned start.
+_EARLY = 2
 
 
 def _index(
@@ -41,8 +46,10 @@ def _index(
     *,
     ended: Ended | None = None,
     screen: Capture | None = None,
+    alike: Sequence[bytes] = (),
     searched: Callable[[float], None] | None = None,
 ) -> tuple[int, bytes]:
+    """`alike`: the marks of the earlier sources that this one can be a copy of."""
     window: list[Sample] = []
     begin = src.offset_ms * 1000
     first = src.offset_ms
@@ -73,6 +80,8 @@ def _index(
             # This catches shifted re-encodes even when metadata and digests differ.
             if len(marks) < 7 and sample.ms - first >= (len(marks) + 0.5) * duration / 7:
                 marks.append(sample.signature)
+                if screen is not None and not screen.alone:
+                    screen.alone = all(differs(b"".join(marks), prior) for prior in alike)
             if window:
                 last = window[-1]
                 gap = src.gaps.get(sample.pts)
@@ -109,7 +118,7 @@ def _coverage_us(spans: list[tuple[int, int]], full: bool, count: int) -> Record
         elif end > start:
             intervals.append((start, end))
     # The receiving evidence ledger accepts at most 32 disjoint intervals.
-    # Never bridge a gap to fit it, or spend review fees on an unusable report.
+    # Never bridge a gap to fit it. What was ranked beside the search is paid by then, and counted.
     elapsed = sum(end - start for start, end in intervals)
     if len(intervals) > 32 or elapsed > MAX_FEED_MS * 1000:
         raise VisionError("coverage_limit")
@@ -153,11 +162,19 @@ def _scan_order(
             yield digest, src
 
 
+class Coming(NamedTuple):
+    """Cameras not here yet: the film each should hold, its source once it is here, and
+    the second of the game each should begin at."""
+
+    seconds: list[float]
+    sources: Iterator[Source]
+    starts: Sequence[float] = ()
+
+
 def collect(
     sources: list[Source],
     colors: Palette | None,
     full: bool,
-    limits: list[str],
     observe: Observer | None = None,
     *,
     ended: Ended | None = None,
@@ -165,9 +182,67 @@ def collect(
     screen: Frames | None = None,
     pace: Pace | None = None,
     recording: Recording | None = None,
+    coming: Coming | None = None,
 ) -> tuple[Record, list[Proposal]]:
-    if sum(s.duration_ms for s in sources) > MAX_FEED_MS:
+    """Search every camera in turn. What `coming` brings is added to `sources`."""
+    present = list(sources)
+    expected = list(coming.seconds) if coming else []
+    many = len(present) + len(expected) > 1
+    film = sum(s.duration_ms for s in present) / 1000 + sum(expected)
+    if film * 1000 > MAX_FEED_MS:
         raise VisionError("input_limit")
+
+    def arrive() -> bool:
+        nonlocal film
+        if coming is None:
+            return False
+        clock = pace.clock if pace else time.monotonic
+        began = clock()
+        src = next(coming.sources, None)
+        waited = clock() - began
+        for one in (pace, reading, times):
+            if one is not None:
+                one.waited(waited)
+        if src is None:
+            return False
+        sources.append(src)
+        film += src.duration_ms / 1000 - expected.pop(0)
+        if sum(s.duration_ms for s in sources) > MAX_FEED_MS:
+            raise VisionError("input_limit")
+        if pace is not None:
+            pace.film = film
+        return True
+
+    def in_turn() -> Iterator[tuple[bytes, Source]]:
+        yield from _scan_order(present, provider_start)
+        i = len(present)
+        # What comes later is one camera's next half hour. It is no copy of an earlier one,
+        # which is all that their order and the opening's check below are for.
+        while i < len(sources) or (
+            not (pace is not None and (pace.cut or pace.up())) and arrive()
+        ):
+            src, i = sources[i], i + 1
+            if src.window and src.window.first >= src.window.stop:
+                continue
+            with src.path.open("rb") as file:
+                yield hashlib.file_digest(file, "sha256").digest(), src
+        if expected and pace is not None and not pace.cut:
+            # The time ran out between two half hours.
+            pace.cut = True
+            unseen.append((False, max((end for _, end in spans), default=0)))
+
+    def untouched_us(screen: Frames) -> int:
+        """Until when in the game no camera still to be searched changes a ranked picture."""
+        starts = [
+            src.measured_us(src.origin + src.window.first)
+            for src in sources
+            if src.index not in begun and src.window and src.window.first < src.window.stop
+        ]
+        if coming is not None and expected:
+            first = min(coming.starts[-len(expected) :], default=0)
+            starts.append(math.floor((first - _EARLY) * US))
+        return min(starts, default=screen.seconds * US)
+
     context = Context()
 
     def record(index: int, at: float, rows: list[list[int]], cut: bool) -> None:
@@ -177,20 +252,21 @@ def collect(
 
     included: list[Source] = []
     detector = Detector()
-    if detector.net is None:
-        limits.append("Silhouette tracking can miss players or include rink markings.")
     spans: list[tuple[int, int]] = []
     proposals: list[Proposal] = []
     count = 0
     seen = set()
+    begun: set[int] = set()
     sequences: list[tuple[int, bytes]] = []
     reading = numbers.reader()
-    film = sum(s.duration_ms for s in sources) / 1000
     looked = 0.0
     times.put("film", film / 60)
     # The cameras the time ran out on: the rink's before others, seen up to when.
     unseen: list[tuple[bool, int]] = []
     if pace is not None:
+        if not any(s.angle == "rink" for s in sources):
+            # The looks are timed on the rink camera's picture: the first one there.
+            arrive()
         rink = next((s for s in sources if s.angle == "rink" and s.panorama), None)
         # Timed first: the recording then takes a share of the processors.
         with times.span("blank"):
@@ -199,13 +275,13 @@ def collect(
         if recording is not None:
             recording(pace.recorded)
     times.looked(0, pace is not None and pace.beside, pace and pace.rate)
-    for digest, src in _scan_order(sources, provider_start):
+    for digest, src in in_turn():
         src.pace = pace
-        if len(sources) > 1:
+        begun.add(src.index)
+        if many:
             # Conflicting clocks are not additional footage. Keep the first
             # clock with actual samples and never transplant observations.
             if digest in seen:
-                limits.append("A duplicate source was excluded.")
                 continue
             # A constant-rate transcode can pad the opening to cover an earlier
             # audio start. Align only a verified one-frame repeat. The marks
@@ -227,12 +303,21 @@ def collect(
             hook["ended"] = ended
         if screen is not None and src.window is not None and src.angle in ("rink", "goalie"):
             provider = screen.provider_start if provider_start is None else provider_start
-            hook["screen"] = Capture(screen, src, master_priority(src, provider))
-        if reading is not None or pace is not None:
+            alike = [m for ms, m in sequences if abs(src.duration_ms - ms) <= 200]
+            capture = Capture(
+                screen, src, master_priority(src, provider), untouched_us(screen)
+            )
+            capture.alone = not alike
+            hook |= {"screen": capture, "alike": alike}
+        if reading is not None or pace is not None or screen is not None:
 
             def searched(
                 seconds: float, before: float = looked, one: Numbers | None = reading
             ) -> None:
+                if screen is not None:
+                    screen.looked()
+                    if pace is not None:
+                        pace.asked = screen.asked
                 if one is not None:
                     # The pace goes down before numbers are given up, and film searched
                     # beside the recording says nothing of the rest.
@@ -250,7 +335,7 @@ def collect(
             unseen.append((src.angle != "rink", seen_to))
         if not scanned:
             continue
-        if len(sources) > 1:
+        if many:
             seen.add(digest)
         count += scanned
         if any(
@@ -259,7 +344,6 @@ def collect(
         ):
             if "screen" in hook:
                 hook["screen"].discard()
-            limits.append("A duplicate source was excluded.")
             continue
         if "screen" in hook:
             hook["screen"].accept()

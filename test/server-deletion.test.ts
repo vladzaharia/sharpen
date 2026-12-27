@@ -14,6 +14,9 @@ import {
   storeMayGo,
   TEACHING_STORES,
 } from "../src/server-deletion";
+import { sha256Hex } from "../src/sha256";
+import type { Lease, Leases, Message } from "../src/team/coaching/places/lease";
+import type { HoneRunner } from "../src/team/coaching/runner";
 import { Workshop } from "../src/workshop";
 import { interaction, namespace } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -705,9 +708,8 @@ describe("the deletion", () => {
     ).toBe(2 * FILM_FOLDERS.length - 1);
   });
 
-  it("stops the film jobs still at work", async () => {
-    await server();
-    await runInDurableObject(
+  const reading = () =>
+    runInDurableObject(
       namespace().getByName(left),
       (_, { storage: { sql } }) => {
         sql.exec(
@@ -717,18 +719,89 @@ describe("the deletion", () => {
         );
       },
     );
+  const reader = () =>
+    env.HONE_RUNNERS.getByName(
+      `${filmPrefix("x", left, "team-now").split("/")[1]}:job`,
+    );
+
+  it("stops the film jobs still at work", async () => {
+    await server();
+    await reading();
     await due();
     await alarm();
     expect(await gone()).toBe(true);
-    const job = env.HONE_RUNNERS.getByName(
-      `${filmPrefix("x", left, "team-now").split("/")[1]}:job`,
-    );
+    const job = reader();
     expect(
       await runInDurableObject(job, async (_, { storage }) => [
         storage.kv.get("closed"),
         await storage.getAlarm(),
       ]),
     ).toEqual([true, null]);
+  });
+
+  it("ends the lease of a job still at work, and nothing stays of its pieces", async () => {
+    await server();
+    await reading();
+    await due();
+    const job = reader();
+    const leasesOf = (instance: HoneRunner) =>
+      (instance as unknown as { leases: Leases }).leases;
+    await runInDurableObject(job, async (instance: HoneRunner) => {
+      const film = { request: { recording: "recording", feeds: [] } };
+      await leasesOf(instance).open(
+        "own",
+        film as unknown as Parameters<Leases["open"]>[1],
+        { package: "package", deadline: Date.now() + DAY },
+        () => {},
+      );
+    });
+    const { pass = "" } = (await job.hand("own")) ?? {};
+    const say = (message: Message) =>
+      job.lease(1, sha256Hex(new TextEncoder().encode(pass)), message);
+    const program = "0123456789abcdef";
+    await say({ do: "begin", package: "package", program, walls: true });
+    await runInDurableObject(job, (instance: HoneRunner) => {
+      leasesOf(instance)
+        .ask(1, "/clip/1")
+        .catch(() => {});
+    });
+    const { json } = await say({ do: "calls", have: [], paused: false });
+    const { id } = (json as { calls: [{ id: string }] }).calls[0];
+    const piece = { k: 1, of: 2, size: 4, status: 200, type: "", headers: {} };
+    const { key = "" } = await say({ do: "piece", id, piece });
+    await env.HONE_FILM.put(key, "film");
+    const held = { mark: "mark", key };
+    expect(await say({ do: "landed", id, piece, held })).toMatchObject({
+      kept: true,
+    });
+    const folder = async () =>
+      (await env.HONE_FILM.list({ prefix: "lease/" })).objects.length;
+    expect(await folder()).toBe(1);
+
+    // The lease's folder cannot be deleted once: the server waits, and the job is stopped again.
+    const remove = env.HONE_FILM.delete.bind(env.HONE_FILM);
+    let failed = false;
+    vi.spyOn(env.HONE_FILM, "delete").mockImplementation(async (keys) => {
+      if (!failed && [keys].flat().some((k) => k.startsWith("lease/"))) {
+        failed = true;
+        throw new Error("Unavailable");
+      }
+      return remove(keys);
+    });
+    expectLogs("server_deletion_waits");
+    await alarm();
+    expect(failed).toBe(true);
+    expect(await folder()).toBe(1);
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await alarm();
+    expect(await gone()).toBe(true);
+    expect(await folder()).toBe(0);
+    expect(await say({ do: "piece", id, piece })).toEqual({ status: 410 });
+    const [lease] = await runInDurableObject(
+      job,
+      (_, { storage }) => storage.kv.get<Lease[]>("leases") ?? [],
+    );
+    expect(lease).toMatchObject({ ended: { why: "stopped" }, step: 3 });
   });
 
   it("waits when the team records did not start", async () => {

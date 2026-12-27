@@ -688,6 +688,7 @@ describe("a paused server", () => {
     forgetLabels: "label routing lives in the label object, not a server",
     reportSummary: "platform: the directory's write",
     recordPlatformAction: "platform: the directory's write",
+    platformFilmWork: "platform: the directory's write",
     recordOperatorAdmin: "platform: the directory's write",
     platformSummary: "platform: read",
     platformPeople: "platform: read of counts, no names",

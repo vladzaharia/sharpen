@@ -168,8 +168,48 @@ jobs:
             echo "::error::The Worker does not report the selected commit $SHA."
             exit 1
           fi
+          # A Worker never goes out naming a film package that is not among its files.
+          # It goes out naming none, and our own place then gets no job.
+          worker=.cloudflare/output/v1/workers/default
+          package=$(jq -r '.env.HONE_PACKAGE.value // ""' "$worker/worker.config.json")
+          if [ -n "$package" ] &&
+            ! { [[ "$package" =~ ^[0-9a-f]{64}$ ]] &&
+              echo "$package  $worker/assets/film/$package.tar.gz" | sha256sum -c --quiet -; }; then
+            echo "::warning::The film package the Worker names is not among its files. It goes out naming none."
+            jq '.env.HONE_PACKAGE.value = ""' "$worker/worker.config.json" >"$RUNNER_TEMP/worker.config.json"
+            cp "$RUNNER_TEMP/worker.config.json" "$worker/worker.config.json"
+          fi
           PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --carry-only
           npx cf deploy --prebuilt --dry-run
+      # The private film store is its own Worker and goes out first, so that it is there when the app calls.
+      # It goes only when lab/ is not the version online, and a rollback of the app leaves it alone.
+      # A failure does not hold the app back: it asks an older store again later. The last step turns the run red.
+      - name: Upload the film store when lab/ changed
+        id: store
+        continue-on-error: true
+        timeout-minutes: 4
+        if: steps.current.outputs.action == 'deploy' && github.event_name == 'push'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          # Without its credential the store says only which version of lab/ it is.
+          online() { curl -sS --max-time 20 -o /dev/null -D - https://hone-lab.sharpen.here/ | tr -d '\r' | awk -F': ' 'tolower($1) == "lab-version" { print $2 }'; }
+          wanted=$(git rev-parse HEAD:lab)
+          if [ "$(online || true)" = "$wanted" ]; then
+            echo "The film store online is this version."
+            exit 0
+          fi
+          : "${CLOUDFLARE_API_TOKEN:?Missing production Cloudflare token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing production Cloudflare account ID}"
+          (cd lab && PATH="$GITHUB_WORKSPACE/node_modules/.bin:$PATH" cf deploy)
+          for _ in $(seq 1 20); do
+            [ "$(online || true)" = "$wanted" ] && exit 0
+            sleep 3
+          done
+          echo "::error::The film store does not report version $wanted."
+          exit 1
       - name: Upload the prebuilt Worker
         if: steps.current.outputs.action == 'deploy'
         env:
@@ -184,6 +224,7 @@ jobs:
           HONE_OPENAI_API_KEY: ${{ secrets.HONE_OPENAI_API_KEY }}
           HONE_LIVEBARN_EMAIL: ${{ secrets.HONE_LIVEBARN_EMAIL }}
           HONE_LIVEBARN_PASSWORD: ${{ secrets.HONE_LIVEBARN_PASSWORD }}
+          HONE_OWN_KEY_HASH: ${{ secrets.HONE_OWN_KEY_HASH }}
           LEAGUE_LINK_KEY: ${{ secrets.LEAGUE_LINK_KEY }}
           LEAGUE_LINK_KEYS: ${{ secrets.LEAGUE_LINK_KEYS }}
           LEAGUE_URL_SERVERS: ${{ secrets.LEAGUE_URL_SERVERS }}
@@ -201,6 +242,7 @@ jobs:
           [ -n "$HONE_OPENAI_API_KEY" ] || unset HONE_OPENAI_API_KEY
           [ -n "$HONE_LIVEBARN_EMAIL" ] || unset HONE_LIVEBARN_EMAIL
           [ -n "$HONE_LIVEBARN_PASSWORD" ] || unset HONE_LIVEBARN_PASSWORD
+          [ -n "$HONE_OWN_KEY_HASH" ] || unset HONE_OWN_KEY_HASH
           [ -n "$LEAGUE_LINK_KEY" ] || unset LEAGUE_LINK_KEY
           [ -n "$LEAGUE_LINK_KEYS" ] || unset LEAGUE_LINK_KEYS
           [ -n "$LEAGUE_URL_SERVERS" ] || unset LEAGUE_URL_SERVERS
@@ -244,4 +286,20 @@ jobs:
             sleep 3
           done
           echo "::error::/health did not report ok for $SHA before the verification deadline on: ${pending[*]}"
+          exit 1
+      # The app is out by now. A red run is how a missing film package gets seen.
+      - name: Require a film package
+        if: steps.current.outputs.action == 'deploy'
+        run: |
+          set -euo pipefail
+          [ -f scripts/ci/film-package.sh ] || exit 0
+          if [ -z "$(jq -r '.env.HONE_PACKAGE.value // ""' .cloudflare/output/v1/workers/default/worker.config.json)" ]; then
+            echo "::error::The app is live, but without a film package, so our own place gets no job."
+            exit 1
+          fi
+      # The app is out by now. A red run is how a store that did not go out gets seen.
+      - name: Require the film store
+        if: steps.store.outcome == 'failure'
+        run: |
+          echo "::error::The app is live, but the film store did not go out. Its step says why."
           exit 1

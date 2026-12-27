@@ -314,6 +314,18 @@ class NumberTests(unittest.TestCase):
         # The search alone is too long already.
         self.assertAlmostEqual(self.reads(600, 0.5, 0.1).read_upto() or 0, 10.2)
 
+    def test_waiting_for_film_takes_no_time_from_reading(self) -> None:
+        self.addCleanup(numbers.finish_by, numbers.math.inf)
+        numbers.finish_by(1000)
+        reader = numbers.Numbers(net(chance(37, 0.99)), net(chance(37, 0.99)))
+        clock = Mock(return_value=0)
+        with patch.object(numbers, "time", Mock(monotonic=clock)):
+            reader.searched(0, 600)
+            clock.return_value = 340  # 240 of it waiting.
+            reader.waited(240)
+            reader.searched(100, 600)
+            self.assertFalse(reader.stopped)
+
     def test_a_rested_skater_is_still_read_for_the_review(self) -> None:
         both = numbers.Numbers(net(chance(37, 0.999)), net(chance(37, 0.999)))
         pace = numbers.Pace()

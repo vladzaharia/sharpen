@@ -134,6 +134,19 @@ function missingParts(
   return [...missing, ...stagedMissing(p.kv, link, source, game.game_ref)];
 }
 
+/** Was the sheet read one or two hours after the end, and never after that? */
+const onlyEarly = (sql: Planner["sql"], gameId: string) =>
+  sql
+    .exec<{ early: number | null; later: number | null }>(
+      // Not GLOB: the pattern limit is 50 bytes and a league game id is longer.
+      "SELECT max(instr(id, ?) = 1 OR instr(id, ?) = 1) early,max(instr(id, ?) = 1) later FROM league_jobs WHERE kind='game-sheet'",
+      `game-sheet:${gameId}:h1:`,
+      `game-sheet:${gameId}:h2:`,
+      `game-sheet:${gameId}:h3:`,
+    )
+    .toArray()
+    .some((read) => read.early === 1 && !read.later);
+
 /** The sheet pages a game's staged record still lacks, in the order they are asked for. */
 export function stagedMissing(
   kv: Pick<Planner["kv"], "get">,
@@ -500,6 +513,10 @@ export function planLink(
     if (round === undefined || now > game.ends_at + last * HOUR_S + POST_GRACE)
       continue;
     const missing = missingParts(p, link, source, game, readSheet);
+    // A sheet that looked whole within two hours may still have been corrected: read once more.
+    if (round === 12 && readSheet && onlyEarly(p.sql, game.id))
+      for (const page of ["summary", "scoresheet", "team-stats"] as const)
+        if (!missing.includes(page)) missing.push(page);
     if (!missing.length) continue;
     const post = (hours: number, parts: PostPart[]) =>
       resolve({

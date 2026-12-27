@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -172,7 +172,9 @@ def _net(p: dict[str, Any], X: Floats, Y: Floats, on: NDArray, Q: Floats, A: Flo
     return chance, centres, np.maximum(spread, 0.5), t @ p["n"]
 
 
-def _hills(P: Floats, side: NDArray, z: NDArray, o: Floats, net: float) -> list[Floats]:
+def _hills(
+    P: Floats, side: NDArray, z: NDArray, o: Floats, net: float, check: Callable[[], None]
+) -> list[Floats]:
     """Windows of 19 s, joined: each look from the window it lies deepest in. Hill
     chances, centres, spreads, and who has it (each skater, last nobody)."""
     numbers, _ = _settings()
@@ -182,6 +184,7 @@ def _hills(P: Floats, side: NDArray, z: NDArray, o: Floats, net: float) -> list[
         starts.append(n - _WINDOW)
     deep, out = np.zeros(n), []
     for a in starts:
+        check()
         b = min(n, a + _WINDOW)
         w, c, s, no = _net(numbers, *_feed(P[a:b], side[a:b], z[a:b], o[a:b], net))
         r = [_chances(w), c, s, _chances(np.concatenate([w[:, :_ROWS], no[:, None]], 1))]
@@ -276,7 +279,9 @@ def _held(q: Floats, seen: NDArray[np.bool_]) -> Floats:
     return q
 
 
-def _stretch(P: Floats, side: NDArray, z: NDArray, o: Floats, net: float) -> tuple:
+def _stretch(
+    P: Floats, side: NDArray, z: NDArray, o: Floats, net: float, check: Callable[[], None]
+) -> tuple:
     """One stretch of play: place, chance within six feet, and who has it, ten a second."""
     T = len(z)
     half = T // 2
@@ -286,7 +291,7 @@ def _stretch(P: Floats, side: NDArray, z: NDArray, o: Floats, net: float) -> tup
     up = np.array([rank[b] > rank[a] for a, b in zip(z[::2][:half], z[1::2][:half], strict=True)])
     z2[:half][up] = z[1::2][:half][up]
     o2[:half][up] = o[1::2][:half][up]
-    w, c, s, who = _hills(P[::2], side[::2], z2, o2, net)
+    w, c, s, who = _hills(P[::2], side[::2], z2, o2, net, check)
     q = _way(w, c, s, np.where((z2 == "s")[:, None], o2, np.nan))
     t, t5 = np.arange(T), np.arange(len(z2)) * 2
     q = np.stack([np.interp(t, t5, q[:, k]) for k in (0, 1)], 1)
@@ -367,10 +372,14 @@ def play(tracks: Sequence[Track], T: int, rink: RinkForm) -> tuple[NDArray, list
 
 
 def everywhere(
-    way: Sequence[Moment | None], tracks: Sequence[Track], rink: RinkForm
+    way: Sequence[Moment | None],
+    tracks: Sequence[Track],
+    rink: RinkForm,
+    check: Callable[[], None] = lambda: None,
 ) -> list[Moment | None]:
     """way: the finders' path, ten a second, feet from the center dot; only what is seen
-    (s) and hinted at (h) is taken from it. tracks: the skaters.
+    (s) and hinted at (h) is taken from it. tracks: the skaters. check raises when the
+    time is up.
 
     Back: at every moment of play one place, seen (s) as it was, else worked out (w) with
     the chance that the puck is within six feet. Nothing between plays unless seen."""
@@ -400,7 +409,7 @@ def everywhere(
         if b - a < 4:
             continue
         net = rink["length"] / 2 - 11
-        q, chance, has = _stretch(P[a:b].astype(np.float32), side[a:b], z2[a:b], o[a:b], net)
+        q, chance, has = _stretch(P[a:b].astype(np.float32), side[a:b], z2[a:b], o[a:b], net, check)
         q = q - [100, 42.5]
         for t in range(a, b):
             was, (x, y) = out[t], q[t - a]

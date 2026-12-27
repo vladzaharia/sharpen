@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import fixed, garment, joins, numbers, panorama, roles, sweater
+from . import fixed, garment, hidden, joins, numbers, panorama, roles, sweater
 from .contacts import Contact, legible
 from .crossings import link
 from .detection import PEOPLE, Box, Player, Point
@@ -381,6 +381,7 @@ class Segment:
         by_tick = _screen_paths(rows)
         found = joins.extend(by_tick, rows, self.size[0])
         joined = {j.after.point for j in found if j.outcome == "sure"}
+        hidden.fill(by_tick, PEOPLE)
         for frame in self.frames[self.first : stop]:
             row = []
             proof: dict[int, int] = {}
@@ -551,6 +552,7 @@ class Sight:
                 evidence = vote(native, c.box, mark, guesses[i] if guesses else None)
             point = ContactPoint(0, c.box, c.score, c.ice, shirt, gear, evidence)
             point.hint = hints[i]
+            point.behind = tuple(ContactPoint(0, box, 0.0, False, (), ()) for box in c.behind)
             points.append(point)
         return points, fabrics
 
@@ -612,6 +614,8 @@ class ReplayTracker:
         )
         for c, point in zip(contacts, points, strict=True):
             point.tick = self.tick
+            for one in point.behind:
+                one.tick = self.tick
             if self.direct and c.primary and c.ice and c.score > 0.30 and point.vote:
                 immediate[c.box] = point.vote
         if self.numbers:
