@@ -57,6 +57,7 @@ export function strideSides(team: boolean): Sides {
         "trips",
         "credits",
         "blocked",
+        "hone-privacy",
       ),
       messages: {
         title: "Notices",

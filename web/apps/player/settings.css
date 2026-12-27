@@ -69,6 +69,21 @@
     border-block-end: 1px solid var(--rule);
     font-weight: 600;
   }
+  .stride-settings__until {
+    margin-block-start: 14px;
+  }
+  .stride-settings__until .ui-slab {
+    margin-block: 4px 2px;
+  }
+  .stride-settings__time {
+    display: grid;
+    justify-items: center;
+    line-height: 1.1;
+  }
+  .stride-settings__time small {
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
   .stride-settings__ranks {
     margin: 6px 0 0;
     padding: 0;
