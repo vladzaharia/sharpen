@@ -30,6 +30,7 @@ import {
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
 import { recordResponse } from "../src/team/coaching/record/serve";
+import type { Taps } from "../src/team/coaching/record/tap-types";
 import type {
   ReplayManifest,
   ReplaySpot,
@@ -218,8 +219,23 @@ async function setup({ record = true, rows = true } = {}) {
       `https://sharpen.example/api/${app}/hone/replay?guild=${guildId}&team=${team}&id=${encodeURIComponent(id)}&${query}`,
       { headers: { Cookie: session.cookie } },
     );
+  const taps = (body?: object, id = full, team = "t") =>
+    SELF.fetch(
+      `https://sharpen.example/api/player/hone/taps?guild=${guildId}&team=${team}&id=${id}`,
+      {
+        method: body ? "POST" : "GET",
+        headers: {
+          Cookie: session.cookie,
+          Origin: "https://sharpen.example",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": session.csrf,
+        },
+        body: body && JSON.stringify(body),
+      },
+    );
   return {
     ask,
+    taps,
     as: (...next: string[]) => {
       roles = next;
     },
@@ -781,6 +797,68 @@ describe("What each viewer gets of a record", () => {
 });
 
 describe("Who gets nothing of a record", () => {
+  it("answers Is this you? only to who has a skater's sweater in the film", async () => {
+    const { taps, as, wear } = await setup({ rows: false });
+    // Nothing read of 9 or 17, so both shifts may be either's.
+    await writeRows(read.filter((r) => r[0] > 2));
+    await wear(9);
+    const asked = await json<Taps>(taps());
+    expect(asked.ask.map((q) => q.shift)).toContain("2.0");
+    const said = { shift: "2.0", answer: "me" };
+    expect(await json<Taps>(taps(said))).toMatchObject({
+      answered: [{ shift: "2.0", answer: "me" }],
+    });
+    const refused = await taps({ shift: "1.50", answer: "me" });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({
+      error: "Overlaps another of your shifts",
+    });
+
+    const none = async (why: string, id = full, team = "t") => {
+      for (const body of [undefined, said])
+        await missing(taps(body, id, team), `${why} ${body ? "POST" : "GET"}`);
+    };
+    await none("another team", full, "u");
+    await none("no film", "game-none");
+    const goalie = (is: number) =>
+      db((sql) => {
+        sql.exec("UPDATE hone_numbers SET goalie=?", is);
+      });
+    await goalie(1);
+    await none("a goalie");
+    await goalie(0);
+    await db((sql) => {
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('p',1)");
+    });
+    await none("left out");
+    await db((sql) => {
+      sql.exec("DELETE FROM lineup_excluded");
+    });
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_numbers");
+    });
+    // Also a Captain, who sees the whole film, has nothing to be asked.
+    for (const roles of [[member], [member, alternate], [member, admin]]) {
+      as(...roles);
+      await none(`no sweater ${roles}`);
+    }
+    as(member);
+    await wear(9);
+    await db((sql) => forgetFilm(sql, "p", Math.floor(Date.now() / 1000)));
+    await none("forgotten");
+  });
+
+  it("has no question about a film that was withdrawn", async () => {
+    const { taps, wear } = await setup();
+    await wear(9);
+    expect((await taps()).status).toBe(200);
+    await db((sql) => {
+      sql.exec("UPDATE hone_jobs SET state='withdrawn'");
+    });
+    await missing(taps());
+    await missing(taps({ shift: "2.0", answer: "me" }));
+  });
+
   it("refuses other teams, clips and unknown films", async () => {
     const { ask, as } = await setup();
     const clip = "20000000-0000-4000-8000-000000000004";

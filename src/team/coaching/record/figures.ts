@@ -228,9 +228,9 @@ function film(
   const onPath = new Map<number, ReturnType<typeof sidedRows>>();
   for (const row of sidedRows(grant, head.sides, paths))
     onPath.set(row[0], [...(onPath.get(row[0]) ?? []), row]);
-  const read = (some: RecordGrant["figures"]) => {
+  const read = (some: RecordGrant["figures"], taps?: RecordGrant["taps"]) => {
     const { sweaters } = figuresOf(
-      { ...grant, figures: some },
+      { ...grant, figures: some, taps },
       openRecord(head, {}),
       shifts,
       head.sides,
@@ -252,13 +252,22 @@ function film(
     return all;
   };
   try {
+    // The team's are by the readings alone: what a viewer says is about their own sweater and nobody else's.
     const ours = read(grant.ours);
+    let mine = ours;
+    if (!viewer.staff) mine = read(grant.figures, grant.taps);
+    // Staff are given the same, so it is read once, with their own sweaters put over it.
+    else if (grant.taps) {
+      mine = new Map(ours);
+      for (const key of read(grant.own).keys()) mine.delete(key);
+      for (const [key, value] of read(grant.own, grant.taps))
+        mine.set(key, value);
+    }
     return {
       parts: head.parts,
       shifts: byId,
       ours,
-      // Staff are given the same, so it is read once.
-      mine: viewer.staff ? ours : read(grant.figures),
+      mine,
       periods: clock?.periods,
       // Nor are the counts of a side that was corrected while they were read.
       tally:
@@ -279,7 +288,10 @@ function subject(game: Film, about: About): Sweater[] | undefined {
   // Two are open to those two, and to who sees all of ours.
   if (!who.some((k) => game.mine.has(k)) || new Set(who).size < who.length)
     return;
-  const found = goodOf(who.map((k) => game.ours.get(k)));
+  // The first is whom it is about, who is read with their own answers if it is the viewer.
+  const found = goodOf(
+    who.map((k, i) => (i ? undefined : game.mine.get(k)) ?? game.ours.get(k)),
+  );
   return found.length === who.length ? found : undefined;
 }
 
@@ -868,7 +880,7 @@ function reduce(
   const as = stood(sql, viewer, one.id);
   if (!early?.tally || !as) return;
   const game = byPerson(early);
-  const me = asked && game.mine.has(asked) ? game.ours.get(asked) : undefined;
+  const me = asked ? game.mine.get(asked) : undefined;
   const all = [...game.ours];
   const kept: Kept = new Map();
   for (const stat of (list as StatList).stats) {
@@ -876,7 +888,7 @@ function reduce(
     const whos = !asked
       ? [[theTeam]]
       : stat.about !== "pair"
-        ? all.map(([, who]) => [who])
+        ? [...all.map(([, who]) => [who]), ...(me ? [[me]] : [])]
         : me
           ? all.filter(([key]) => key !== asked).map(([, who]) => [me, who])
           : [];
