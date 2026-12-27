@@ -23,8 +23,8 @@ const name = (title: string) => {
   document.title = `${title} · ${NAME}`;
 };
 
-/** The frame of the pages outside an app: the Sharpen mark, the server under it, up to three
- * actions, the page and its footer. Neither bar nor places. `Place` stands in it as in `Shell`.
+/** The frame of the pages outside an app: the Sharpen mark, the server at the far end, up
+ * to three actions, the page and its footer. Neither bar nor places. `Place` stands in it as in `Shell`.
  * From 1100 px what is open stands beside them all, in a pane of its own. */
 export function Door({
   switcher,
@@ -122,10 +122,8 @@ export function Door({
             ) : (
               mark
             )}
-            <div className="shell-door__name">
-              <b>{NAME}</b>
-              {server && <div className="shell-door__server">{server}</div>}
-            </div>
+            <b className="shell-door__name">{NAME}</b>
+            {server && <div className="shell-door__server">{server}</div>}
             {actions && (
               <>
                 <button
@@ -160,7 +158,7 @@ export function Door({
             shown={strip.shown}
             where="head"
             onLeft={strip.left}
-            raised={!top || !!top.quiet}
+            raised={false}
           />
           <main ref={main} className="shell-door__main" tabIndex={-1}>
             {children}
