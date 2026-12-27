@@ -294,7 +294,11 @@ export function WrongNumberSides({ numbers }: { numbers: WrongNumber }) {
           paint="plus"
           onClose={() => numbers.list(false)}
         >
-          <RowList label="Changed numbers" cells={{ lead: true, action: true }}>
+          <RowList
+            label="Changed numbers"
+            cells={{ lead: true, action: true }}
+            className="hone-wrong-number__changed"
+          >
             {numbers.changes.map((change) => (
               <ListRow
                 key={`${change.path}-${change.at}`}

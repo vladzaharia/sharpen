@@ -1,6 +1,7 @@
 @layer screens {
-  /* The words start where the panel above does. */
-  .hone-wrong-number__rows {
+  /* The words start where the panel above does, and a sheet's row on its heading's edge. */
+  .hone-wrong-number__rows,
+  .hone-wrong-number__changed {
     --list-inset: 0px;
   }
   .hone-wrong-number__rows .list-row__open:disabled {
