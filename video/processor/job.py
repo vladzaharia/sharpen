@@ -495,6 +495,8 @@ def execute(
         # A film still being brought is over: its parts are refused from here on.
         if halves.film:
             halves.film.fail(JobError("incomplete"))
+        # Nor is anything more bought for a job that failed.
+        halves.stop(JobError("incomplete"))
         # Nothing is counted or deleted while a half hour is still being bought or cut.
         if not halves.close():
             usage.uncertain = True

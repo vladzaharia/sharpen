@@ -5,7 +5,7 @@ is on its way. A half hour is handed in as a film, or arrives as the replay's pa
 put together again here.
 
 Every half hour stays on the disk until the job ends, about 2 GB each: the clips are cut
-from it. The parts it arrived in go once they are joined.
+from it. The parts it arrived in stay beside it, for the replay takes them as they are.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ class Arrivals:
     def __init__(self, count: int) -> None:
         self.count = count
         self._there: dict[int, Record] = {}
-        self._failed: Exception | None = None
+        self._failed: BaseException | None = None
         self._changed = Condition()
 
     def give(self, i: int, record: Record) -> None:
@@ -68,7 +68,7 @@ class Arrivals:
             self._there[i] = record
             self._changed.notify_all()
 
-    def fail(self, error: Exception) -> None:
+    def fail(self, error: BaseException) -> None:
         """What is not here yet never will be. Whoever waits for it gets this."""
         with self._changed:
             self._failed = self._failed or error
@@ -91,7 +91,7 @@ class Block(NamedTuple):
     seconds: float
 
 
-class _Part(NamedTuple):
+class Piece(NamedTuple):
     block: int
     at: float
     seconds: float
@@ -135,7 +135,10 @@ def _number(text: str, most: float) -> float | None:
 
 
 class Film(Arrivals):
-    """Half hours that arrive as the replay's parts, numbered through the whole game."""
+    """Half hours that arrive as the replay's parts, numbered through the whole game.
+
+    With a `count` above theirs, the later ones are bought and given whole.
+    """
 
     def __init__(
         self, halves: list[Block], folder: Path, wait: float = PART_WAIT
@@ -144,7 +147,7 @@ class Film(Arrivals):
         self.halves = halves
         self.folder = folder
         folder.mkdir(mode=0o700, exist_ok=True)
-        self.parts: dict[int, _Part] = {}
+        self.parts: dict[int, Piece] = {}
         self._size = 0
         self._have = 0
         self._patience = wait
@@ -164,7 +167,7 @@ class Film(Arrivals):
     def put(
         self, n: int, headers: Mapping[str, str], size: int, body: BufferedIOBase
     ) -> int:
-        block = _number(headers.get("X-Hone-Block", ""), self.count - 1)
+        block = _number(headers.get("X-Hone-Block", ""), len(self.halves) - 1)
         at = _number(headers.get("X-Hone-At", ""), MAX_SECONDS)
         seconds = _number(headers.get("X-Hone-Seconds", ""), PIECE_SECONDS)
         last = headers.get("X-Hone-Last")
@@ -200,7 +203,7 @@ class Film(Arrivals):
                     remaining -= len(chunk)
             if remaining:
                 return 400
-            part = _Part(int(block), at, seconds, last == "1", size, hashed.digest())
+            part = Piece(int(block), at, seconds, last == "1", size, hashed.digest())
             with self._changed:
                 # A part that is here stays as it is. The same one again is only compared.
                 if n in self.parts:
@@ -226,7 +229,7 @@ class Film(Arrivals):
                 if path:
                     path.unlink(missing_ok=True)
 
-    def _fits(self, n: int, part: _Part) -> bool:
+    def _fits(self, n: int, part: Piece) -> bool:
         """Whether a part lies where its half hour and the parts beside it leave room."""
         half = self.halves[part.block]
         end, stop = part.at + part.seconds, half.offset + half.seconds
@@ -240,10 +243,10 @@ class Film(Arrivals):
             and (after is None or self._follows(part, after))
         )
 
-    def _opens(self, part: _Part) -> bool:
+    def _opens(self, part: Piece) -> bool:
         return part.block == 0 and part.at <= self.halves[0].offset + _EDGE
 
-    def _follows(self, one: _Part, two: _Part) -> bool:
+    def _follows(self, one: Piece, two: Piece) -> bool:
         if not one.last:
             return two.block == one.block and two.at >= one.at + one.seconds - _ROUNDED
         return (
@@ -262,7 +265,14 @@ class Film(Arrivals):
                 return found
         return None
 
+    def handed(self, i: int) -> list[tuple[Path, Piece]]:
+        """The parts of a half hour that is there, as they came. None for a bought one."""
+        with self._changed:
+            return [(self.path(n), self.parts[n]) for n in self._of(i) or ()]
+
     def wait(self, i: int, until: float | None = None) -> Record:
+        if i >= len(self.halves):
+            return super().wait(i, until)
         with self._changed:
             if i in self._there:
                 return self._there[i]
@@ -297,8 +307,6 @@ class Film(Arrivals):
             broken = error if isinstance(error, VisionError) else VisionError("media_io", i)
             self.fail(broken)
             raise broken from None
-        for path, _ in parts:  # The half hour lies here once.
-            path.unlink()
         record = {"path": str(target), "offset": parts[0][1]}
         self.give(i, record)
         return record

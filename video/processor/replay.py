@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import shutil
 import tempfile
 import time
@@ -17,7 +18,8 @@ from vision.media import _FFMPEG, Source, VisionError
 
 from .contract import JobError, require
 from .media import _LOCAL, CLIP_BYTES, _local
-from .replay_plan import US, Clock, Part, next_parts, plan
+from .pieces import Piece
+from .replay_plan import MAX_PARTS, US, Clock, Part, handed_clock, next_parts, plan
 
 # Of 20 GB (18.6 GiB), half the container's disk: up to 8 GiB of inputs, 2 GiB of candidate
 # media and a 256 MiB upgrade cache. 6 GiB leaves 2.3 for the image, maps and muxing, and
@@ -427,11 +429,13 @@ def grow_replay(
     sources: list[int],
     deadline: float | None = None,
     published: Callable[[Record], None],
+    handed: Callable[[int], list[tuple[Path, Piece]]] = lambda _: [],
 ) -> Record | None:
     """`build_replay` for a team's own recording, whose half hours arrive one by one.
 
     Every half hour's files are in `dest` before `published` is told of the index so far,
     which says `more` until the last. Files and entries that were published never change.
+    A half hour that was `handed` over as such files keeps them: nothing is made for it.
     """
     try:
         seconds = job["endsAt"] - job["startsAt"]
@@ -449,8 +453,19 @@ def grow_replay(
         manifest: list[Record] = []
         for record in records:
             inputs.append(record)
-            clock, parts = next_parts(inputs, job, clocks, len(manifest))
-            clocks.append(clock)
+            if kept := handed(len(inputs) - 1):
+                rows = [{"start": part.at, "seconds": part.seconds} for _, part in kept]
+                clocks.append(handed_clock(inputs, job, rows))
+                for path, _ in kept:
+                    room -= path.stat().st_size
+                    os.link(path, dest / f"{len(manifest)}.mp4")
+                    sources.append(len(inputs) - 1)
+                    manifest.append(rows.pop(0))
+                require(room >= 0 and len(manifest) <= MAX_PARTS, "output_limit")
+                parts: list[Part] = []
+            else:
+                clock, parts = next_parts(inputs, job, clocks, len(manifest))
+                clocks.append(clock)
             if parts:
                 with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".replay-") as stage:
                     folder = Path(stage)

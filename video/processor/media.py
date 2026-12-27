@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 from bisect import bisect_left, bisect_right
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from math import ceil, floor
@@ -28,7 +28,8 @@ from vision.media import MAX_BYTES, Source, VisionError, media_env, probe
 from vision.shape import MAX_PIXELS
 
 from .contract import JobError, require
-from .pieces import HALF_WAIT, Arrivals, Film
+from .pieces import HALF_WAIT, Arrivals, Film, Piece
+from .pieces import Block as Half
 
 CLIP_BYTES = 64 * 1024**2
 # Seconds of the job's window for each second of film that must be shrunk. An estimate for
@@ -37,6 +38,9 @@ CLIP_BYTES = 64 * 1024**2
 # be ordered, then fit six hours, or the search ends a few minutes before the film does.
 # Longer film is refused.
 _SHRINK_SECONDS = 4.7
+# How far a half hour that was handed over may be from the recording's: its film can be a
+# little shorter at either end.
+_HANDED_APART = 2.0
 # A head encoded anew carries its parameter sets under this id, apart from a camera's.
 _HEAD_SETS = 7
 # The profiles of a film a newly encoded head can be written in.
@@ -74,6 +78,7 @@ class RecordingGate(Protocol):
 @dataclass(slots=True)
 class Usage:
     downloads: int = 0
+    handed: int = 0  # Of them, those that were brought here and cost nothing.
     openai: int = 0
     committed: bool = False
     uncertain: bool = False
@@ -89,11 +94,12 @@ class Usage:
         self.committed = type(minutes) is int and minutes > 0
         # LiveBarn may round a half hour to 29 or 31 minutes.
         files = (minutes + 15) // 30 if self.committed else 0
+        limit -= self.handed
         require(
             integer(minutes, limit * 31) and files <= limit and abs(minutes - files * 30) <= files,
             "charge_unconfirmed",
         )
-        self.downloads = files
+        self.downloads = self.handed + files
         self.uncertain = uncertain
 
     def add_models(self, job: Record, amount: int, uncertain: bool = False) -> None:
@@ -897,10 +903,28 @@ def _listed_large(session: Session, surface_id: int) -> bool:
     return any(type(w) is int and type(h) is int and w * h > MAX_PIXELS for w, h in sizes)
 
 
+def _placed(quote: Quote, start: int) -> list[Record]:
+    """Where each half hour of the recording lies in the game, which starts at `start`."""
+    return [
+        {
+            "angle": "rink",
+            "offset": (b.start_ms + b.trim_start_ms - start) / 1000,
+            "seconds": (b.trim_end_ms - b.trim_start_ms) / 1000,
+        }
+        for b in quote.blocks
+    ]
+
+
 def _authorize(
-    job: Record, available: int, gate: RecordingGate | None
+    job: Record,
+    available: int,
+    gate: RecordingGate | None,
+    handed: Sequence[Half] = (),
 ) -> tuple[LiveBarn, Quote]:
-    """Sign in, ask what the recording costs and have the caller allow it."""
+    """Sign in, ask what the recording costs and have the caller allow it.
+
+    The half hours that were `handed` over are the recording's first and are not paid.
+    """
     recording = job["recording"]
     start, end = job["startsAt"] * 1000, job["endsAt"] * 1000
     limit = job["downloads"]
@@ -926,12 +950,25 @@ def _authorize(
         raise
     require(not large, "too_long")
     require(
-        quote.affordable and quote.required_minutes <= limit * 30,
+        quote.remaining_minutes >= (len(quote.blocks) - len(handed)) * 30
+        and quote.required_minutes <= limit * 30,
         "insufficient_allowance",
     )
     require((quote.game_start_ms, quote.game_end_ms) == (start, end), "invalid_interval")
     require(quote.view == recording["view"], "invalid_location")
     _validate_blocks(quote.blocks, start, end)
+    # What was handed over must be this recording's film, not another's.
+    placed = _placed(quote, start)[: len(handed)]
+    require(
+        len(placed) == len(handed)
+        and all(
+            abs(half.offset - row["offset"]) <= _HANDED_APART
+            and abs(half.offset + half.seconds - row["offset"] - row["seconds"])
+            <= _HANDED_APART
+            for half, row in zip(handed, placed, strict=True)
+        ),
+        "invalid_interval",
+    )
     if gate is None or gate.request_recording(quote) is not True:
         raise JobError("recording_conflict")
     return client, quote
@@ -964,7 +1001,8 @@ def _download(
 class Halves:
     """The half hours of a recording with no upload beside it, handed on one by one.
 
-    They are bought and cut here, or `film` brings them from where that was done. `order`
+    They are bought and cut here, or `film` brings them from where that was done: all, or
+    the first of them and the rest is bought. `order`
     stays None for a job that waits for all of its files.
     """
 
@@ -973,7 +1011,7 @@ class Halves:
         # Download, cut and stand by.
         self.fetch = fetch
         self.order: Arrivals | None = None
-        self.bought = 0
+        self.held = 0  # Handed over or bought.
         self.fetching = False
         self._blocks: list[Record] = []
         self._listed: list[int] = []
@@ -987,7 +1025,7 @@ class Halves:
         for i in range(self.order.count):
             yield {**inputs[i], **self.order.wait(i, until)}
 
-    def stop(self, error: Exception) -> None:
+    def stop(self, error: BaseException) -> None:
         """Nobody wants the rest: no more is bought, and whoever waits gets `error`."""
         self._unwanted.set()
         if self.order is not None:
@@ -996,6 +1034,14 @@ class Halves:
     def listed(self, parts: int) -> None:
         """The replay now holds `parts` files, the next half hour's included."""
         self._listed.append(parts)
+
+    def handed(self, i: int) -> list[tuple[Path, Piece]]:
+        """The replay's parts of a half hour that came as such. None for a bought one."""
+        return self.film.handed(i) if self.film else []
+
+    def told(self) -> bool:
+        """Whether the replay is past what was handed over: the caller knows all that."""
+        return len(self._listed) >= (len(self.film.halves) if self.film else 0)
 
     def said(self) -> Record:
         """What the status says of the half hours beside the replay's index."""
@@ -1021,7 +1067,7 @@ class Halves:
             {"angle": "rink", "offset": b.offset, "seconds": b.seconds}
             for b in self.film.halves
         ]
-        self.bought = len(self._blocks)
+        self.held = len(self._blocks)
         return self._first()
 
     def buy(
@@ -1034,26 +1080,28 @@ class Halves:
         client: LiveBarn,
         quote: Quote,
     ) -> list[Record]:
-        """Buy and cut beside whatever follows. Returns once the first half hour is cut."""
+        """Buy and cut beside whatever follows. Returns once the first half hour is there.
+
+        Those the film brings are not bought.
+        """
         start = job["startsAt"] * 1000
-        self.order = order = Arrivals(len(quote.blocks))
+        count = len(quote.blocks)
+        self.order = order = self.film or Arrivals(count)
+        order.count = count
+        self.held = here = len(self.film.halves) if self.film else 0
         if self._unwanted.is_set():
             order.fail(VisionError("incomplete"))
-        self._blocks = [
-            {
-                "angle": "rink",
-                "offset": (b.start_ms + b.trim_start_ms - start) / 1000,
-                "seconds": (b.trim_end_ms - b.trim_start_ms) / 1000,
-            }
-            for b in quote.blocks
-        ]
+        self._blocks = _placed(quote, start)
+        if here == count:
+            gate.downloaded(here)
+            return self._first()
         pano = job["recording"]["view"] == "pano"
         shrink = _time_to_shrink(job)
         limit = job["downloads"]
         bought: Queue[Recording | BaseException] = Queue()
 
         def each(item: Recording) -> None:
-            self.bought += 1
+            self.held += 1
             bought.put(item)
 
         def download() -> None:
@@ -1064,22 +1112,23 @@ class Halves:
                         files = client.download(
                             quote,
                             raw,
-                            max_minutes=limit * 30,
+                            max_minutes=(limit - here) * 30,
                             max_bytes=available,
                             each=each,
                             wanted=lambda: not self._unwanted.is_set(),
+                            skip=here,
                         )
                 except LiveBarnError as error:
                     usage.debited(error.charged_minutes, limit, error.uncertain)
                     raise
                 usage.debited(sum(f.charged_minutes for f in files), limit)
                 require(
-                    tuple(f.block for f in files) == quote.blocks
-                    and len(files) == usage.downloads,
+                    tuple(f.block for f in files) == quote.blocks[here:]
+                    and here + len(files) == usage.downloads,
                     "incomplete",
                 )
                 # A download that told of none of its files hands them on here.
-                for item in files[self.bought :]:
+                for item in files[self.held - here :]:
                     each(item)
                 self.fetching = False
                 gate.downloaded(usage.downloads)
@@ -1092,10 +1141,18 @@ class Halves:
         def cut() -> None:
             left = available
             # Each file has its own room, which no later file changes.
-            share = available // len(quote.blocks)
+            share = available // count
             first = None
+
+            def lens(record: Record) -> bool | None:
+                shape = probe(0, record, panorama=True, ordered=True).panorama if pano else None
+                require(not pano or shape, "invalid_video")
+                return shape.projected if shape else None
+
             try:
-                for i in range(len(quote.blocks)):
+                if here:
+                    first = lens({"angle": "rink", **order.wait(0)})
+                for i in range(here, count):
                     item = bought.get(timeout=HALF_WAIT)
                     if isinstance(item, BaseException):
                         raise item
@@ -1113,9 +1170,9 @@ class Halves:
                     left -= target.stat().st_size
                     require(left >= 0, "input_limit")
                     # What the search was told of the first camera must hold for all.
-                    shape = probe(0, record, panorama=True, ordered=True).panorama if pano else None
-                    first = (shape and shape.projected) if i == 0 else first
-                    require(not pano or (shape and shape.projected) == first, "invalid_video")
+                    shown = lens(record)
+                    first = shown if i == 0 else first
+                    require(shown == first, "invalid_video")
                     order.give(i, record)
             except Empty:
                 self._error = self._error or JobError("time_limit")
@@ -1164,12 +1221,13 @@ def acquire(
         inputs.append(source)
     require(available >= 0 and duration <= job["footageMinutes"] * 60_000, "input_limit")
     if job.get("recording") and halves is not None and not feeds:
-        if halves.film:
+        brought = halves.film.halves if halves.film else []
+        # Held, though not bought here: nothing is committed for them.
+        usage.downloads = usage.handed = len(brought)
+        if len(brought) == job["downloads"]:
             inputs = halves.arrived(job)
-            # Held, though none was bought here: nothing is committed for them.
-            usage.downloads = halves.bought
         else:
-            client, quote = _authorize(job, available, gate)
+            client, quote = _authorize(job, available, gate, brought)
             assert gate is not None
             inputs = halves.buy(job, raw, available, usage, gate, client, quote)
         usage.committed = True

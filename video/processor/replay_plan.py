@@ -353,6 +353,20 @@ def _ranges(clocks: list[Clock], windows: list[Span]) -> list[tuple[Clock, int, 
     return ranges
 
 
+def handed_clock(inputs: list[Record], job: Record, parts: list[Record]) -> Clock:
+    """The last of `inputs`, whose `parts` are made: it shows what they show, no more."""
+    (clock,) = _clocks([{}] * (len(inputs) - 1) + [inputs[-1]], job)
+    spans: list[Span] = []
+    for part in parts:
+        start = round(part["start"] * US)
+        end = start + round(part["seconds"] * US)
+        if spans and start <= spans[-1][1]:
+            start = spans.pop()[0]
+        spans.append((start, end))
+    clock.coverage = spans
+    return clock
+
+
 def next_parts(
     inputs: list[Record], job: Record, earlier: list[Clock], done: int
 ) -> tuple[Clock, list[Part]]:

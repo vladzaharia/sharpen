@@ -185,20 +185,21 @@ class Search(unittest.TestCase):
         }
         self.options |= {"jerseyColors": COLORS, "providerStart": 0, "coverage": "full"}
 
-    def search(self, present: int | None, name: str) -> tuple[dict, list, list]:
+    def search(self, count: int, present: int | None, name: str) -> tuple:
         rows: list = []
         asked: list[int] = []
+        paths = self.paths[:count]
         inputs = [
             {"path": str(path), "angle": "rink", "offset": 10.0 * i}
             if present is None or i < present
             else {"angle": "rink", "offset": 10.0 * i, "seconds": 3.2}
-            for i, path in enumerate(self.paths)
+            for i, path in enumerate(paths)
         ]
 
         def arriving():
-            for i in range(present or 0, 3):
+            for i in range(present or 0, count):
                 asked.append(sum(1 for row in rows if row[0] == i - 1))
-                yield {"path": str(self.paths[i]), "offset": 10.0 * i}
+                yield {"path": str(paths[i]), "offset": 10.0 * i}
 
         result = process(
             inputs,
@@ -208,21 +209,24 @@ class Search(unittest.TestCase):
             export_in=3000,
             **({} if present is None else {"arriving": arriving()}),
         )
-        self.assertEqual([x["path"] for x in inputs], [str(p) for p in self.paths])
-        return result, rows, asked
+        self.assertEqual([x["path"] for x in inputs], [str(p) for p in paths])
+        # The clips carry random names: their bytes in the order of the answer.
+        clips = [(self.root / name / c["path"]).read_bytes() for c in result["clips"]]
+        return unnamed(result), rows, clips, asked
 
-    def test_three_half_hours_give_the_same_boxes_and_times(self) -> None:
-        result, rows, _ = self.search(None, "there")
-        self.assertEqual({row[0] for row in rows}, {0, 1, 2})
-        self.assertTrue(result["clips"])
-        for present in (0, 1):
-            later, seen, asked = self.search(present, f"later-{present}")
-            self.assertEqual(seen, rows)
-            self.assertEqual(unnamed(later), unnamed(result))
-            # After the first, each is asked for only once the one before it has been
-            # searched. The first also times the looks, before anything is searched.
-            self.assertEqual(len(asked), 3 - present)
-            self.assertTrue(all(asked[1:]), asked)
+    def test_one_two_and_three_half_hours_give_the_same_bytes(self) -> None:
+        for count in (1, 2, 3):
+            whole = self.search(count, None, f"there-{count}")
+            self.assertEqual({row[0] for row in whole[1]}, set(range(count)))
+            self.assertTrue(whole[2])
+            for present in range(min(count, 2)):
+                with self.subTest(count=count, present=present):
+                    later = self.search(count, present, f"later-{count}-{present}")
+                    self.assertEqual(later[:3], whole[:3])
+                    # After the first, each is asked for only once the one before it has been
+                    # searched. The first also times the looks, before anything is searched.
+                    self.assertEqual(len(later[3]), count - present)
+                    self.assertTrue(all(later[3][1:]), later[3])
 
     def test_a_half_hour_that_never_comes_ends_the_search(self) -> None:
         order = Arrivals(1)

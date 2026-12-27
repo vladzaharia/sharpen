@@ -139,7 +139,7 @@ class OwnArchive:
             if halves is None or halves.order is None:
                 ready(dict(index), downloads)
             else:
-                ready(dict(index), halves.bought, **halves.said())
+                ready(dict(index), halves.held, **halves.said())
 
     def _grow(
         self,
@@ -154,8 +154,8 @@ class OwnArchive:
         def published(index: Record) -> None:
             halves.listed(len(index["parts"]))
             # The finished one is published by the caller, once.
-            if ready and index.get("more"):
-                ready(index, halves.bought, **halves.said())
+            if ready and index.get("more") and halves.told():
+                ready(index, halves.held, **halves.said())
 
         return grow_replay(
             halves.records(inputs, deadline),
@@ -165,6 +165,7 @@ class OwnArchive:
             sources=self.sources,
             deadline=deadline,
             published=published,
+            handed=halves.handed,
         )
 
     def direct(self, pano: set[int], observations: list[Observation]) -> None:

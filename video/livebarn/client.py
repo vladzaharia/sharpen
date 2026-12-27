@@ -189,12 +189,14 @@ class LiveBarn:
         max_bytes: int | None = None,
         each: Callable[[Recording], None] | None = None,
         wanted: Callable[[], bool] | None = None,
+        skip: int = 0,
     ) -> tuple[Recording, ...]:
         """Spend a reserved allowance once. Return files only after the whole run verifies.
 
         `each` is told of every file as soon as it has verified, and must not block. A file
         it has had stays on the disk if a later one fails. Nothing more is bought once
-        `wanted` says no.
+        `wanted` says no. The first `skip` half hours of the quote are here already: they
+        are neither asked for nor paid, and not among the files returned.
         """
         with self._lock:
             self.charged_minutes = 0
@@ -203,10 +205,13 @@ class LiveBarn:
             if offer is None or quote is not offer.quote:
                 raise LiveBarnError("stale_quote")
             self._pending = None
+            if type(skip) is not int or not 0 <= skip < len(quote.blocks):
+                raise LiveBarnError("incomplete")
+            required = (len(quote.blocks) - skip) * 30
             if (
                 type(max_minutes) is not int
-                or quote.required_minutes > max_minutes
-                or not quote.affordable
+                or required > max_minutes
+                or required > quote.remaining_minutes
             ):
                 raise LiveBarnError("insufficient_allowance")
             if max_bytes is None:
@@ -221,7 +226,7 @@ class LiveBarn:
             media = self._media(offer.location, quote.view, offer.windows)
             if tuple(m.block for m in media) != quote.blocks:
                 raise LiveBarnError("stale_quote")
-            offer = replace(offer, media=media)
+            offer = replace(offer, media=media[skip:])
             if not isinstance(directory, (Path, str)) or not directory:
                 raise LiveBarnError("storage")
             try:
@@ -254,7 +259,7 @@ class LiveBarn:
         feed = FEEDS[offer.quote.view]
         files: list[Recording] = []
         try:
-            if self._remaining() < offer.quote.required_minutes:
+            if self._remaining() < len(offer.media) * 30:
                 raise LiveBarnError("insufficient_allowance")
             # Verify every download option first, before charging for the first
             # file. Watch renews its links once per minute while the dialog is open.
