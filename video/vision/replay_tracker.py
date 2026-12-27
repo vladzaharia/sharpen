@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import garment, joins, numbers, panorama, roles, sweater
+from . import fixed, garment, joins, numbers, panorama, roles, sweater
 from .contacts import Contact
 from .crossings import link
 from .detection import Box, Player
@@ -286,6 +286,7 @@ class Segment:
     numbers: dict[int, list[tuple[float, int, float]]] = field(default_factory=dict)
     worn: dict[int, list[tuple[float, int, sweater.Trunk]]] = field(default_factory=dict)
     settle: Callable[[], None] | None = None  # Reads that still wait are done first.
+    things: list[fixed.Spot] = field(default_factory=list)  # Of the rink, no persons.
 
     def _shades(self) -> None:
         # A five-second local ice baseline with no state across cuts.
@@ -368,6 +369,9 @@ class Segment:
         if self.settle:
             self.settle()
         self._shades()
+        self.things += fixed.things([r.points for r in self.frames], self.size[0])
+        for frame in self.frames:
+            frame.points = fixed.without(frame.points, self.things, self.size[0])
         rows = [r.points for r in self.frames]
         by_tick = _screen_paths(rows)
         found = joins.extend(by_tick, rows, self.size[0])
@@ -440,9 +444,7 @@ class Segment:
                 )
             # Only the next measured return can consume an outstanding link.
             if points:
-                self.waiting = {
-                    p: v for p, v in self.waiting.items() if p.tick > points[0].tick
-                }
+                self.waiting = {p: v for p, v in self.waiting.items() if p.tick > points[0].tick}
             self.pending.append(_Overlay(frame.at, frame.cut, row, proof))
         self._close(by_tick, found, self.frames[:stop], final)
         self._publish(final)
@@ -502,6 +504,7 @@ class Segment:
             self.frames.clear()
             self.waiting.clear()
             self.names.clear()
+            self.things.clear()
             self.first = 0
 
 
