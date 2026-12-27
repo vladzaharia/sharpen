@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
+import { FILM_KEPT } from "./admission";
 import type { Span } from "./film-standing";
 import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
@@ -328,8 +329,15 @@ export class HoneCoordinator extends DurableObject<Env> {
       const held = this.maySignIn() ? null : this.signInHold();
       if (!held)
         console.error(JSON.stringify({ event: "livebarn_sign_in_refused" }));
+      // Holds add up: an earlier one that a waiting game may have sat through
+      // moves the start back by as long as it lasted.
+      const last = this.signInHold();
+      const before =
+        last && now - last.until < FILM_KEPT * 1000
+          ? last.until - last.from
+          : 0;
       storage.kv.put("sign-in-held", {
-        from: held?.from ?? now,
+        from: held?.from ?? now - before,
         until: nextSignIn(now),
       });
     });

@@ -8660,6 +8660,24 @@ describe("a refused LiveBarn sign-in", () => {
     }
   });
 
+  it("adds up holds that follow one another", async () => {
+    expectLogs("livebarn_sign_in_refused");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const at = (when: string) => vi.setSystemTime(new Date(when));
+      // 6 AM in Los Angeles is 14:00 UTC.
+      at("2026-12-01T20:00:00Z");
+      await coordinator().refuseSignIn();
+      at("2026-12-02T15:00:00Z");
+      await coordinator().refuseSignIn();
+      const held = await coordinator().signInHold();
+      // 18 hours of the first and 23 of the second.
+      expect((held?.until ?? 0) - (held?.from ?? 0)).toBe(41 * 3_600_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("is over once a container has signed in", async () => {
     expectLogs("livebarn_sign_in_refused");
     await coordinator().refuseSignIn();

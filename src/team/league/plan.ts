@@ -134,16 +134,16 @@ function missingParts(
   return [...missing, ...stagedMissing(p.kv, link, source, game.game_ref)];
 }
 
-/** Was the sheet read an hour after the end, and never again after that? */
-const onlyFirstHour = (sql: Planner["sql"], gameId: string) =>
+/** Was the sheet read one or two hours after the end, and never after that? */
+const onlyEarly = (sql: Planner["sql"], gameId: string) =>
   sql
-    .exec<{ first: number | null; later: number | null }>(
-      "SELECT max(id GLOB ?) first,max(id GLOB ?) later FROM league_jobs WHERE kind='game-sheet'",
-      `game-sheet:${gameId}:h1:*`,
-      `game-sheet:${gameId}:h[23]:*`,
+    .exec<{ early: number | null; later: number | null }>(
+      "SELECT max(id GLOB ?) early,max(id GLOB ?) later FROM league_jobs WHERE kind='game-sheet'",
+      `game-sheet:${gameId}:h[12]:*`,
+      `game-sheet:${gameId}:h3:*`,
     )
     .toArray()
-    .some((read) => read.first === 1 && !read.later);
+    .some((read) => read.early === 1 && !read.later);
 
 /** The sheet pages a game's staged record still lacks, in the order they are asked for. */
 export function stagedMissing(
@@ -511,8 +511,8 @@ export function planLink(
     if (round === undefined || now > game.ends_at + last * HOUR_S + POST_GRACE)
       continue;
     const missing = missingParts(p, link, source, game, readSheet);
-    // A sheet that looked whole in the first hour may still have been corrected: read once more.
-    if (round === 12 && readSheet && onlyFirstHour(p.sql, game.id))
+    // A sheet that looked whole within two hours may still have been corrected: read once more.
+    if (round === 12 && readSheet && onlyEarly(p.sql, game.id))
       for (const page of ["summary", "scoresheet", "team-stats"] as const)
         if (!missing.includes(page)) missing.push(page);
     if (!missing.length) continue;

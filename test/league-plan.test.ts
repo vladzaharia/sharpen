@@ -2018,24 +2018,29 @@ describe("the Kraken Hockey League's jobs", () => {
         ]);
       }));
 
-    it("reads a sheet that was whole in the first hour once more at 12 hours", () =>
-      inServer((core, sql) => {
-        const game = ended(sql, 1);
-        sql.exec(
-          "UPDATE games SET status = 'final', goals_for = 1, goals_against = 0, result_source = 'league' WHERE id = ?",
-          game.id,
-        );
-        plan(core, game.ends + HOUR);
-        stage(core, refOf(game), ["summary", "scoresheet", "team-stats"]);
-        for (const hours of [2, 3]) plan(core, game.ends + hours * HOUR);
-        expect(ids(sql, `game-sheet:${game.id}:h12`)).toEqual([]);
-        plan(core, game.ends + 12 * HOUR);
-        expect(ids(sql, `game-sheet:${game.id}:h12`)).toEqual([
-          `game-sheet:${game.id}:h12:scoresheet | 4`,
-          `game-sheet:${game.id}:h12:summary | 4`,
-          `game-sheet:${game.id}:h12:team-stats | 4`,
-        ]);
-      }));
+    it.each([1, 2])(
+      "reads a sheet first whole at %i h once more at 12 hours",
+      (whole) =>
+        inServer((core, sql) => {
+          const game = ended(sql, 1);
+          sql.exec(
+            "UPDATE games SET status = 'final', goals_for = 1, goals_against = 0, result_source = 'league' WHERE id = ?",
+            game.id,
+          );
+          for (let hours = 1; hours <= whole; hours++)
+            plan(core, game.ends + hours * HOUR);
+          stage(core, refOf(game), ["summary", "scoresheet", "team-stats"]);
+          for (const hours of [whole + 1, 3])
+            plan(core, game.ends + hours * HOUR);
+          expect(ids(sql, `game-sheet:${game.id}:h12`)).toEqual([]);
+          plan(core, game.ends + 12 * HOUR);
+          expect(ids(sql, `game-sheet:${game.id}:h12`)).toEqual([
+            `game-sheet:${game.id}:h12:scoresheet | 4`,
+            `game-sheet:${game.id}:h12:summary | 4`,
+            `game-sheet:${game.id}:h12:team-stats | 4`,
+          ]);
+        }),
+    );
 
     it("reads the sheet pages for a Captain's score the league was asked about and the Captain kept, and only the pages missing", () =>
       inServer((core, sql) => {
