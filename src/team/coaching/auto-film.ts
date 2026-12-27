@@ -3,8 +3,9 @@
 import type { Core } from "../../core/module";
 import { admitGame, FILM_DELAY, FILM_KEPT, FILM_RETRY } from "./admission";
 import { rinkFilmMinutes } from "./budget-pricing";
-import { unbought } from "./film-standing";
+import { askAgain, recordedBy, unbought } from "./film-standing";
 import { lifecycle, runner } from "./jobs";
+import { maySignIn } from "./sign-in-hold";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -22,7 +23,8 @@ const open = (sql: Sql, now: number) =>
   sql
     .exec<{ teamId: string; gameId: string; due: number; ends: number }>(
       `SELECT g.team_id teamId,g.id gameId,g.ends_at ends,
-       max(g.ends_at+?1,coalesce(CASE WHEN a.reason IS NOT NULL THEN a.at+?2 END,0)) due
+       max(g.ends_at+?1,${recordedBy("g")},${askAgain("g")},
+         coalesce(CASE WHEN a.reason IS NOT NULL THEN a.at+?2 END,0)) due
        FROM games g JOIN team_hone h ON h.team_id=g.team_id
        JOIN teams t ON t.id=g.team_id AND t.archived_at IS NULL
        LEFT JOIN hone_film_auto a ON a.team_id=g.team_id AND a.game_id=g.id
@@ -86,6 +88,12 @@ export async function runAutoFilm(core: Core, now: number) {
         storage,
       ),
     );
+  // While sign-in is held nothing is ordered: no credits and no tries are used.
+  if (
+    open(storage.sql, now).some((g) => g.due <= now) &&
+    !(await maySignIn(env))
+  )
+    return;
   // Nothing is awaited from this check to the order, so two passes cannot both order.
   if (
     storage.sql

@@ -28,7 +28,13 @@ import {
 import { expectVideo } from "./evidence";
 import { gameFacts, type Missing, sheetJerseys } from "./film-facts";
 import { filmPlans } from "./film-limits";
-import { filmLimited, sheetReview, unbought } from "./film-standing";
+import {
+  askAgain,
+  filmLimited,
+  recordedBy,
+  sheetReview,
+  unbought,
+} from "./film-standing";
 import { checkForgotten } from "./forgotten";
 import { visiblePlayers } from "./game-jerseys";
 import { type Camera, cameraBudget, cameraRequest } from "./goalie-camera";
@@ -452,9 +458,11 @@ type AutoOrder =
   | { dispatch: VideoDispatch; reason?: never }
   | { reason: FilmSkip; dispatch?: never };
 const HOUR = 3600;
-/** A game is ordered this long after it ended, and no later than the second:
- * LiveBarn's own retention time is not known. A skipped one is asked again after the third. */
-export const FILM_DELAY = 2 * HOUR;
+/** A game is ordered this long after it ended. LiveBarn is asked again while it
+ * does not have the recording yet. */
+export const FILM_DELAY = 20 * 60;
+/** No order later than this: LiveBarn's own retention time is not known. A
+ * skipped game is asked again after `FILM_RETRY`. */
 export const FILM_KEPT = 48 * HOUR;
 export const FILM_RETRY = 6 * HOUR;
 /** Order a finished game's film by itself, at most once a game, from the team's
@@ -486,11 +494,14 @@ export function admitGame(
          JOIN teams t ON t.id=g.team_id AND t.archived_at IS NULL
          WHERE g.team_id=? AND g.id=? AND g.archived_at IS NULL AND g.status IN ('scheduled','final')
          AND g.kind IN ('game','playoff','scrimmage') AND g.ends_at>h.film_from
-         AND g.ends_at BETWEEN ? AND ?`,
+         AND g.ends_at BETWEEN ? AND ?
+         AND ${recordedBy("g")}<=? AND ${askAgain("g")}<=?`,
         teamId,
         gameId,
         now - FILM_KEPT,
         now - FILM_DELAY,
+        now,
+        now,
       )
       .toArray()[0];
     if (!game) return;

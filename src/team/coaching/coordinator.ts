@@ -4,6 +4,7 @@ import { sha256Hex } from "../../sha256";
 import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
 import { within } from "./record/store";
+import { nextSignIn, signInDay, unansweredLimit } from "./sign-in-hold";
 
 export const processorSlots = 2;
 /** How long a finished review has to be taken, past the job's time if need be. */
@@ -217,6 +218,9 @@ export class HoneCoordinator extends DurableObject<Env> {
       blocks.some((h) => !/^[a-f0-9]{64}$/.test(h))
     )
       return false;
+    // A container asks for its recording only after it has signed in.
+    this.ctx.storage.kv.delete("sign-in-held");
+    this.ctx.storage.kv.delete("sign-in-unanswered");
     if (slot.blocks)
       return JSON.stringify(slot.blocks) === JSON.stringify(blocks);
     const { storage } = this.ctx;
@@ -285,6 +289,33 @@ export class HoneCoordinator extends DurableObject<Env> {
       if (finished) delete leases[token];
       else slot.recording = false;
       storage.kv.put("leases", leases);
+    });
+  }
+  /** False while a refused sign-in still holds. */
+  maySignIn() {
+    const until = this.ctx.storage.kv.get<number>("sign-in-held") ?? 0;
+    return until <= Date.now();
+  }
+  /** LiveBarn refused our sign-in. The operator reads of it once, not per job. */
+  /** A password that got neither yes nor no. Each job counts once. */
+  unansweredSignIn(job: string) {
+    this.ctx.storage.transactionSync(() => {
+      const day = signInDay(Date.now());
+      const kept = this.ctx.storage.kv.get<{ day: string; jobs: string[] }>(
+        "sign-in-unanswered",
+      );
+      const jobs = new Set(kept?.day === day ? kept.jobs : []).add(job);
+      this.ctx.storage.kv.put("sign-in-unanswered", { day, jobs: [...jobs] });
+      if (jobs.size >= unansweredLimit) this.refuseSignIn();
+    });
+  }
+
+  refuseSignIn() {
+    const { storage } = this.ctx;
+    storage.transactionSync(() => {
+      if (this.maySignIn())
+        console.error(JSON.stringify({ event: "livebarn_sign_in_refused" }));
+      storage.kv.put("sign-in-held", nextSignIn(Date.now()));
     });
   }
 }

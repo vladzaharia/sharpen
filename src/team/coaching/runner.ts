@@ -79,6 +79,7 @@ import {
   validVersions,
 } from "./run-evidence";
 import { checkedScreening } from "./screening";
+import { maySignIn } from "./sign-in-hold";
 import {
   clipStillBytes,
   clipStillLimit,
@@ -604,6 +605,14 @@ export class HoneRunner extends DurableObject<Env> {
     // retry ever crosses the provider boundary.
     await this.next(run, 30000);
     await this.ctx.container?.destroy().catch(() => {});
+    // Before the place is given up, so that the next recording hears of it.
+    if (receipt.action === "failed" && receipt.error === "sign_in_refused")
+      await this.answered(this.coordinator().refuseSignIn(), callLimit(run));
+    if (receipt.action === "failed" && receipt.error === "sign_in_unanswered")
+      await this.answered(
+        this.coordinator().unansweredSignIn(this.ctx.id.toString()),
+        callLimit(run),
+      );
     if (placed(run)) {
       const debit =
         receipt.action === "complete"
@@ -1585,6 +1594,14 @@ export class HoneRunner extends DurableObject<Env> {
       );
     // Ensure the persisted watchdog survives an eviction during staging.
     await this.next(run, 30000);
+    // No container is started for a recording while sign-in is held.
+    if (
+      !container.running &&
+      !run.started &&
+      run.job.quote.downloads > 0 &&
+      !(await this.answered(maySignIn(this.env)))
+    )
+      return this.finish(run, preflight(run, "login_held"));
     const began = Date.now();
     try {
       if (!container.running) {

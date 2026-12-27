@@ -60,6 +60,8 @@ const server = createServer({ key, cert }, async (request, response) => {
   if (host === LOGIN && url.pathname === "/u/login/password") {
     if (request.method === "GET") return send(200, second);
     if (name === "refused") return send(400, second);
+    if (name === "blocked") return send(429, second);
+    if (name === "down") return send(503, second);
     // A page here hands out a token itself. It must not be taken.
     if (name === "own_token")
       return send(

@@ -498,6 +498,10 @@ const failures = new Map([
   ["login_failed", "Recording access failed."],
   ["unauthorized", "Recording access failed."],
   ["authentication", "Recording access failed."],
+  // LiveBarn refused our sign-in, or a refusal still holds.
+  ["sign_in_refused", "LiveBarn is unavailable."],
+  ["sign_in_unanswered", "LiveBarn is unavailable."],
+  ["login_held", "LiveBarn is unavailable."],
   ["input", "Check the recording and its duration."],
   ["invalid_media", "Check the recording and its duration."],
   ["duration", "Check the recording and its duration."],
@@ -757,7 +761,23 @@ export function lifecycle(
       );
     // Without a confirmed cost, the provider work may already be paid for.
     settle(false, !unfinishedSearch && (uncertain || paidWork(update.usage)));
-    const state = uncertain ? "uncertain" : "failed";
+    // LiveBarn does not have the whole recording yet, or will not let us sign
+    // in: the automatic order ends as if never made, without using one of its
+    // attempts, and asks again.
+    const early =
+      !uncertain &&
+      ["not_ready", "sign_in_refused", "login_held"].includes(
+        update.error ?? "",
+      ) &&
+      j.owner === "auto";
+    if (early)
+      sql.exec(
+        "UPDATE hone_film_auto SET job=NULL,at=? WHERE team_id=? AND job=?",
+        now,
+        t.teamId,
+        j.id,
+      );
+    const state = uncertain ? "uncertain" : early ? "cancelled" : "failed";
     // A valid team recording survives a missing coaching pass, separately
     // from its billing receipt. There is no completed analysis to score.
     const saved = allowed ? archivedCopy(j, update.archive) : undefined;
@@ -769,9 +789,11 @@ export function lifecycle(
       saved ? JSON.stringify(saved) : null,
       uncertain
         ? "Cost unconfirmed. Funds held."
-        : unfinishedSearch
-          ? unfinished(sessionId !== undefined)
-          : failure(update.error, !!recording),
+        : early
+          ? (update.error ?? null)
+          : unfinishedSearch
+            ? unfinished(sessionId !== undefined)
+            : failure(update.error, !!recording),
       now,
       j.id,
     );

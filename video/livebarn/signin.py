@@ -14,7 +14,9 @@ _CODE = re.compile(r"[!-~]{8,4096}")
 
 
 def _refused(step: Step) -> LiveBarnError:
-    error = LiveBarnError("unauthorized")
+    # Only at the step "password" did LiveBarn say no. The app then waits until the next day.
+    words = {"password": "sign_in_refused", "unanswered": "sign_in_unanswered"}
+    error = LiveBarnError(words.get(step, "unauthorized"))
     error.step = step
     return error
 
@@ -32,6 +34,9 @@ def _code(email: str, password: str, cookies: list[tuple[str, str]]) -> str:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
+    except subprocess.TimeoutExpired:
+        # The password may have gone out.
+        raise _refused("unanswered") from None
     except (OSError, subprocess.SubprocessError, UnicodeError):
         raise _refused("sign_in_page") from None
     # Only fixed words are read here; other output may name the account.
@@ -39,7 +44,12 @@ def _code(email: str, password: str, cookies: list[tuple[str, str]]) -> str:
     if "sign_in_browser_without_sandbox" in words:
         print("sign_in_browser_without_sandbox", file=sys.stderr)
     if login.returncode or not _CODE.fullmatch(login.stdout):
-        raise _refused("password" if "password" in words else "sign_in_page")
+        step: Step = "sign_in_page"
+        if "password" in words:
+            step = "password"
+        elif "unanswered" in words:
+            step = "unanswered"
+        raise _refused(step)
     return login.stdout
 
 

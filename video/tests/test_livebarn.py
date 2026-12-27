@@ -254,6 +254,15 @@ class LiveBarnTests(unittest.TestCase):
             self.quote()
         self.assertFalse(any("/download/" in path for _, path in self.log))
 
+    def test_a_recording_not_listed_yet_has_its_own_word(self) -> None:
+        del self.media[0]  # The last half hour of the game.
+        with self.assertRaisesRegex(LiveBarnError, "not_ready"):
+            self.quote()
+        self.media.clear()
+        with self.assertRaisesRegex(LiveBarnError, "not_ready"):
+            self.quote()
+        self.assertFalse(any("/download/" in path for _, path in self.log))
+
     def test_a_recording_has_another_name_in_every_answer(self) -> None:
         quote = self.quote()
         for row, key in zip(self.media, (13, 11, 17, 12)):

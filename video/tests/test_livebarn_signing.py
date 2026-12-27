@@ -249,6 +249,7 @@ class SignInTests(Offline):
             ([started()], browser(1, "", ""), "sign_in_page", 1, 1),
             ([started()], browser(1, "", "mock-account said no"), "sign_in_page", 1, 1),
             ([started()], browser(1, "", "password\n"), "password", 1, 1),
+            ([started()], browser(1, "", "unanswered\n"), "unanswered", 1, 1),
             ([started()], browser(0, "", ""), "sign_in_page", 1, 1),
             ([started()], browser(0, "two words", ""), "sign_in_page", 1, 1),
             ([started(), answer({}, 400)], good, "token", 2, 1),
@@ -256,18 +257,24 @@ class SignInTests(Offline):
             self.browser.reset_mock()
             self.browser.return_value = login
             self.answers(*replies)
-            error = self.refused(self.sign_in)
+            words = {"password": "sign_in_refused", "unanswered": "sign_in_unanswered"}
+            error = self.refused(self.sign_in, words.get(step, "unauthorized"))
             self.assertEqual(error.step, step)
             self.assertEqual((len(self.sent()), self.browser.call_count), (requests, runs))
 
     def test_a_browser_that_hangs_or_is_missing_ends_the_attempt(self) -> None:
-        for failure in (
-            subprocess.TimeoutExpired(["mock-password"], 115, "mock-account"),
-            FileNotFoundError("node"),
+        for failure, code, step in (
+            # The password may have gone out before the time ran out.
+            (
+                subprocess.TimeoutExpired(["mock-password"], 115, "mock-account"),
+                "sign_in_unanswered",
+                "unanswered",
+            ),
+            (FileNotFoundError("node"), "unauthorized", "sign_in_page"),
         ):
             self.browser.side_effect = failure
             self.answers(started())
-            self.assertEqual(self.refused(self.sign_in).step, "sign_in_page")
+            self.assertEqual(self.refused(self.sign_in, code).step, step)
 
     def test_only_the_known_word_reaches_the_log(self) -> None:
         self.browser.return_value = subprocess.CompletedProcess(
