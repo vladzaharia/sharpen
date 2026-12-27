@@ -18,6 +18,7 @@ from typing import Any, Self
 import reviewer
 import vision
 from livebarn import LiveBarnError
+from reviewer.advice import Spent
 from reviewer.contract import Record, Scope, topics
 from reviewer.evidence import batch_scope
 from reviewer.frames import eligible
@@ -30,7 +31,7 @@ from vision.record import build
 from vision.record.sightings import Sightings
 from vision.rinkmap import Rink
 
-from . import cache, evidence, game_record, pieces, stills, weights
+from . import cache, closeups, evidence, game_record, pieces, stills, weights
 from .citations import annotate
 from .contract import (
     EXTRA,
@@ -57,6 +58,8 @@ from .screening import (
 )
 
 _DELIVERY = 150
+# Kept from the record for the questions about its moments.
+_ADVICE = 480
 # The finders and the judge of the search.
 _PUCK = "puck-b", "puck-c", "puck-judge"
 # What the runner gives a job that names no window of its own.
@@ -518,7 +521,9 @@ def _run(
         seen.add(clip["id"])
 
     limit = job["maxClips"]
-    offered = candidates[:limit]
+    # An order for advice reads no clips: it asks about moments of the record.
+    advice = bool(job.get("advice"))
+    offered = [] if advice else candidates[:limit]
     options = {k: job[k] for k in REVIEW_FIELDS if k in job}
     options["keepAnswers"] = True
     if usage.passes.on:
@@ -565,6 +570,7 @@ def _run(
     made: dict[str, Record] = {}
     drawn: dict[str, list[list[Any]]] = {}
     drawing = stills.Allowance(deadline)
+    held = _AFTER_RECORD + (_ADVICE if advice else 0)
     originals = {clip["id"]: clip for clip in offered}
     if index := archive.index:
         batch, registry = batch_scope(scope, offered), topics()
@@ -582,7 +588,7 @@ def _run(
                     inputs,
                     pano,
                     deadline,
-                    _AFTER_RECORD,
+                    held,
                 )
             except Exception:  # noqa: BLE001 - the review is paid for, the replay stands
                 archive.record = {}
@@ -614,7 +620,7 @@ def _run(
     # A review that fails or runs to its limit keeps the record too.
     with _Beside(record, keep) as beside:
         options["kept"] = beside.kept
-        result = read()
+        result = {"clips": [], "reviewed": 0, "verificationMicros": 0} if advice else read()
     beside.result()
     # Those that the size limit left out were never offered.
     offered, candidates = ([c for c in rows if cutting.wait(c)] for rows in (offered, candidates))
@@ -648,7 +654,9 @@ def _run(
             archive.cloth,
         )
         if replay is not None:
-            _record(job, archive, replay, sources, inputs, pano, deadline)
+            _record(
+                job, archive, replay, sources, inputs, pano, deadline, held - _AFTER_RECORD
+            )
     moments: list[Record] = []
     paths: list[PuckPath] = []
     if replay is not None:
@@ -656,6 +664,29 @@ def _run(
         if archive.planes:
             paths = puck_paths(archive.transits, replay, sources, archive.planes, observations)
         annotate(clips, offered, scope, replay, sources, pano, out / "replay")
+    told: list[Record] = []
+    if advice and replay is not None:
+        spent = Spent()
+        usage.asking = True
+        try:
+            told = closeups.advise(
+                job,
+                archive.record,
+                archive.dest,
+                replay,
+                sources,
+                pano,
+                list(archive.rinks.values()),
+                ask,
+                usage.passes,
+                None if deadline is None else deadline - _DELIVERY,
+                spent,
+            )
+        except reviewer.ReviewError as exc:
+            usage.add_models(job, spent.micros, exc.uncertain)
+            raise
+        usage.add_models(job, spent.micros)
+        result["verificationMicros"], result["crossChecks"] = spent.check, spent.checks
     shutil.rmtree(raw)
     pending = (
         cache.retained_candidates(candidates[limit:], clips, offered, replay, sources=sources)
@@ -680,6 +711,7 @@ def _run(
         **({"highlights": moments} if moments else {}),
         **({"puckPaths": paths} if paths else {}),
         "reviewed": result["reviewed"],
+        **({"advice": told} if advice else {}),
         **({"offered": result["offered"]} if "offered" in result else {}),
         "verificationMicros": result["verificationMicros"],
         **({"crossChecks": result["crossChecks"]} if "crossChecks" in result else {}),
