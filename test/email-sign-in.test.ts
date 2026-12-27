@@ -154,6 +154,7 @@ describe("sign-in by email", () => {
     expect(unknown.response.status).toBe(known.response.status);
     const scrub = (html: string, address: string) =>
       html
+        .replaceAll("<wbr>", "")
         .replaceAll(address, "ADDRESS")
         .replace(/name="request" value="[^"]*"/g, 'name="request" value=""');
     expect(scrub(unknown.html, "unknown@example.com")).toBe(
