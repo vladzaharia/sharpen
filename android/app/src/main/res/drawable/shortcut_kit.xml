@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <background android:drawable="@color/widget_ground" />
+    <foreground>
+        <aapt:attr name="android:drawable">
+            <vector android:width="108dp" android:height="108dp" android:viewportWidth="68" android:viewportHeight="68">
+                <group android:translateX="22" android:translateY="22">
+                    <path android:strokeColor="@color/accent" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:pathData="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+                    <path android:strokeColor="@color/accent" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:pathData="M8 10h8" />
+                    <path android:strokeColor="@color/accent" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:pathData="M8 18h8" />
+                    <path android:strokeColor="@color/accent" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:pathData="M8 22v-6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v6" />
+                    <path android:strokeColor="@color/accent" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:pathData="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />
+                </group>
+            </vector>
+        </aapt:attr>
+    </foreground>
+</adaptive-icon>
