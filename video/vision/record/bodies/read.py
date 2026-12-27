@@ -1,6 +1,6 @@
 """The network that finds a body: from cut-outs to points, chances and ways.
 
-Where its form for Apple's chip opens, it runs there, on the graphics in 16 bit, and several
+Where its form for Apple's chip opens, it runs there, on the graphics in 32 bit, and several
 pieces of film are read at once. Everywhere else, and from the first look the chip fails at,
 it is the same file on processors.
 """
@@ -40,8 +40,8 @@ _AT_ONCE = 3  # Pieces of film read beside each other where the network runs on 
 _ROW = POINTS * 3  # The chip's form gives one row for a cut-out: its points, then its ways.
 # Its row in the chip's table, by the hash of the ONNX file it was made from.
 chip._FORMS["0c436d92373cbf13d14a1c3d003210f430e699a00266942f818a8b3c1a6ba19e"] = chip._Form(
-    "4f1a1a0019f53c23f1fa12fdd3ca0e9fb50a89cfc0699aa8e7f80404bc57ccdb",
-    9_915_850,
+    "0c127dcb25c99ae5de551203609cd4fc8e8cb866355000b0ad55fd44b6c77561",
+    19_657_299,
     chip._GRAPHICS,
     "cut",
     (_BATCH, 3, 256, 256),
