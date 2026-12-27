@@ -1037,6 +1037,7 @@
 }
 .auth .entry-footer nav {
   justify-content: flex-start;
+  margin-inline: -8px;
   gap: 0;
 }
 .auth .entry-footer nav a[href] {
@@ -1050,11 +1051,10 @@
 .auth .entry-footer nav a[href^="mailto:"] {
   font-size: min(var(--t-small, 0.875rem), 7.6vw);
 }
-.auth .entry-footer nav a:first-child {
-  margin-inline-start: -8px;
-}
-.auth .entry-footer nav a:last-child {
-  margin-inline: auto -8px;
+@media (width >= 820px) {
+  .auth .entry-footer nav a:last-child {
+    margin-inline-start: auto;
+  }
 }
 @media (hover: hover) {
   .auth .entry-footer nav a:hover {
