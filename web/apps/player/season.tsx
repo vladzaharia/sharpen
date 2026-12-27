@@ -24,6 +24,7 @@ import { SeasonNone } from "../../parts/season/season-none";
 import { CardWaits } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
 import { Failed, useFailedPaint, useNoSignal } from "../../shell/failed";
+import { useFrame } from "../../shell/frame";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { usePlayerIdentity } from "./identity";
 import { dayWord } from "./next/words";
@@ -102,6 +103,7 @@ function Ready({
   const { guild } = place;
   const lost = useFailedPaint();
   const silent = useNoSignal();
+  const { pane } = useFrame();
   const season = useMySeason(person, place);
   const suspension = useSuspension(person);
   const navigate = useNavigate();
@@ -222,7 +224,8 @@ function Ready({
         paint={teamLost ? lost : bare ? "steel" : look.hero}
         dress={bare}
         picked={season.team ?? (inTeam ? team.id : undefined)}
-        team={team}
+        // With all teams chosen the bar names no one of them.
+        team={inTeam || season.team || teams.length === 1 ? team : undefined}
         teamPicker={teamPicker(
           inTeam ? teams : [ALL_TEAMS, ...teams],
           inTeam ? "team" : undefined,
@@ -290,7 +293,8 @@ function Ready({
             {retry && !silent ? (
               <Failure what="your season" retry={retry} />
             ) : (
-              <SuspendedStrip mine={suspension} />
+              // Beside the page the ruling says it already.
+              !pane && <SuspendedStrip mine={suspension} />
             )}
             {none ? (
               <None
@@ -360,7 +364,7 @@ function Ready({
       )}
       {task === "share" && line && person.personId && (
         <ShareSeason
-          season={season.name}
+          season={season.ownName}
           numeral={numeral}
           person={{ ...person, personId: person.personId }}
           team={team}

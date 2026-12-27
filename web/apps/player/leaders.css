@@ -55,7 +55,8 @@
   .stride-leaders__figure > span:not(.sr-only) {
     inset-block-end: 1%;
     padding-block-end: 0.13em;
-    font-size: min(16cqi, 24cqh);
+    /* Its longest word ends before a sleeve beside it. */
+    font-size: min(13cqi, 24cqh);
   }
   .stride-leaders__figure > strong {
     position: relative;
@@ -191,22 +192,12 @@
       padding-block-end: 10px;
     }
   }
-  /* As long as every other bar. The rest of the row is a deeper tone, so that its words stay
-     readable past the bar. */
+  /* One tone from edge to edge: a second one would cut through its numbers. */
   .stride-leaders__skaters tr[data-mine] > th::before {
+    inline-size: 100%;
     background: var(--accent);
     opacity: 1;
-  }
-  .stride-leaders__skaters tr[data-mine] {
-    --rest: color-mix(in srgb, var(--accent) 82%, var(--black));
-  }
-  .stride-leaders__skaters tr[data-mine] > th::after {
-    content: "";
-    position: absolute;
-    z-index: -2;
-    inset: 0;
-    background: var(--rest);
-    clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+    clip-path: none;
   }
   .stride-leaders__skaters tr[data-mine] > :is(th, td) {
     color: var(--on-accent);
@@ -220,7 +211,6 @@
   }
   .stride-leaders__skaters tr[data-first][data-mine] > th::before {
     background: var(--accent);
-    opacity: 1;
   }
   .stride-leaders__skaters tr[data-first][data-mine] > :is(th, td) {
     color: var(--on-accent);
@@ -261,8 +251,7 @@
     }
   }
   @media (forced-colors: active) {
-    .stride-leaders__skaters tbody tr > th::before,
-    .stride-leaders__skaters tbody tr > th::after {
+    .stride-leaders__skaters tbody tr > th::before {
       display: none;
     }
     .stride-leaders__skaters tr > :is(th, td) {

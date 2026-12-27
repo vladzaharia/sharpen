@@ -113,18 +113,20 @@ function Night({
   });
   const own = me?.teams.find(({ id }) => id === game.teamId);
   // The header names the team of this game, not the one chosen elsewhere. A guest has none here.
-  useTell(
-    game.guest
-      ? {}
-      : {
-          themeTeamId: game.teamId,
-          team: {
-            name: game.teamName,
-            logo: game.teamLogo,
-            color: game.teamColor,
-          },
-        },
-  );
+  useTell({
+    // A finished game is one of the results, however it was opened.
+    ...((state === "final" || state === "forfeit") && {
+      marked: "games Results",
+    }),
+    ...(!game.guest && {
+      themeTeamId: game.teamId,
+      team: {
+        name: game.teamName,
+        logo: game.teamLogo,
+        color: game.teamColor,
+      },
+    }),
+  });
   const plus = team && !!own && levelOf(own) === "plus";
   const trip = useTripOf()(game);
   useMoved(data, state === "scheduled" || state === "started");

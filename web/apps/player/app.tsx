@@ -202,8 +202,15 @@ export function StrideFrame() {
       (themeTeamId ?? selected?.id ?? (onHone ? current.team : undefined)),
   );
   const preference = usePreferredTeam(header);
+  const seasonPage = page === playerPaths.profile || page === playerPaths.games;
+  // My season, Upcoming and Results start with all teams; Leaders and Team are of one.
+  const oneTeam =
+    header?.teams.length === 1 ||
+    current.segment === "leaders" ||
+    current.view === "team" ||
+    current.view === "goals";
   const preferred =
-    !onHone && !teamPicker && page !== playerPaths.game
+    !onHone && !teamPicker && !seasonPage && page !== playerPaths.game
       ? preference.preferred
       : undefined;
   const honeTeam =
@@ -212,12 +219,12 @@ export function StrideFrame() {
     (!onHone && header?.teams.length === 1 ? header.teams[0] : undefined);
   const memberships = header?.memberships ?? [];
   const ownTeam = preference.preferred ?? header?.teams[0];
-  // The season's tabs open under one team, which stands in the bar while they read. Across all
-  // teams there is no one team to name, and no one number to wear.
-  const barTeam =
-    page === playerPaths.profile || page === playerPaths.games
-      ? (header?.teams.find((t) => t.id === current.team) ?? ownTeam)
-      : undefined;
+  // Where the page shows one team, that one stands in the bar while it reads. Across all teams
+  // there is no one team to name, and no one number to wear.
+  const barTeam = seasonPage
+    ? (header?.teams.find((t) => t.id === current.team) ??
+      (oneTeam ? ownTeam : undefined))
+    : undefined;
   const number =
     memberships.find((team) => team.id === (honeTeam ?? barTeam)?.id)
       ?.numeral ||
@@ -392,6 +399,7 @@ export function StrideFrame() {
       app="player"
       level={level}
       entries={entries}
+      marked={facts.marked}
       answers={beyond}
       onSeek={onSeek}
       jobs={jobs}
