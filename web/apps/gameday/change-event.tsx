@@ -117,7 +117,7 @@ export function CancelIt({
       onClose={onClose}
     >
       <p>
-        {said === undefined ? "" : `${plural(said, "player")} said yes. `}
+        {said ? `${plural(said, "player")} said yes. ` : ""}
         {told}
       </p>
     </ConfirmDialog>

@@ -19,12 +19,11 @@ export async function run(h, size) {
     await t.page.getByRole("button", { name: /^Who played\?/ }).click();
     await h.sweater(t, "Kim Lee").waitFor();
     await t.context.setOffline(true);
-    await (await h.findPlayer(t, "Kim Lee"))
-      .getByRole("button", { name: "Here", exact: true })
-      .click();
+    await h.markAs(await h.findPlayer(t, "Kim Lee"), "Here");
     await t.page.keyboard.press("Escape");
+    // The app's one strip says what waits.
     await t.page
-      .getByText(/not saved/)
+      .getByText(/1 to send/)
       .first()
       .waitFor();
     await t.context.setOffline(false);
@@ -178,7 +177,7 @@ export async function run(h, size) {
       .waitFor();
     await h.closeList(t);
     await h.sweater(t, "Jo Park").click();
-    await t.page.getByRole("button", { name: "Discard" }).click();
+    await t.page.getByRole("button", { name: "Discard 2 marks" }).click();
     const jo = await t.written(
       () =>
         t.page.getByRole("button", { name: "Discard the held change" }).click(),

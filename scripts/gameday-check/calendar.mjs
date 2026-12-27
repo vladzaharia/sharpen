@@ -679,12 +679,9 @@ async function actions(h) {
     await sheet.locator("input[type=date]").first().inputValue(),
     day,
   );
-  // The other kind is a change of the sheet, so it asks before it goes.
+  await sheet.getByRole("button", { name: "Ends another day" }).waitFor();
+  // The other kind alone is nothing written, so it goes without a question.
   await page.keyboard.press("Escape");
-  await button(
-    page.getByRole("dialog", { name: /Discard/ }),
-    "Discard changes",
-  ).click();
   await sheet.waitFor({ state: "detached" });
   await openPlan(page, "game-g1");
   await edit.click();

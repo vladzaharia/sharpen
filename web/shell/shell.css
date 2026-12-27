@@ -395,6 +395,19 @@
       background: var(--ground);
       clip-path: polygon(var(--lean) 0, 100% 0, 100% 100%, 0 100%);
     }
+    /* Front Office's side comes in from its edge; the page has made room by then. */
+    @media (prefers-reduced-motion: no-preference) {
+      .shell-shell__page[data-volume="calm"]
+        .shell-shell:is([data-wing="beside"], [data-wing="over"])
+        > .shell-shell__side {
+        animation: shell-side-in 220ms cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
+      }
+    }
+    @keyframes shell-side-in {
+      from {
+        translate: 100% 0;
+      }
+    }
     /* The ice of a line fills the head of the pane, behind the bell and the number. */
     .shell-shell__side .ui-iced:first-child:not(.layer-fill > *) {
       margin: calc((var(--head) + var(--safe-top) + 8px) * -1)

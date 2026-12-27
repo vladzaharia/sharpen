@@ -7,6 +7,8 @@ import {
   MOMENT_MS,
   shortBy,
   suspendedOf,
+  TOLD_MS,
+  toldOf,
 } from "../web/apps/gameday/roll-bar";
 
 const kim = { id: "p1", issues: [] };
@@ -68,5 +70,16 @@ describe("a press just after somebody else's change", () => {
     const opened = changesSeen(null, [], "me", 5000);
     const own = changesSeen(opened, [row(1, "me")], "me", 6000);
     expect(justChanged(own, "p1", 6000)).toBe(false);
+  });
+
+  it("lets the next press through soon after the first one was told", () => {
+    const opened = changesSeen(null, [row(1)], "me", 5000);
+    const changed = changesSeen(opened, [row(2)], "me", 6000);
+    const told = toldOf(changed, "p1", 6100);
+    expect(justChanged(told, "p1", 6100)).toBe(true);
+    expect(justChanged(told, "p1", 6100 + TOLD_MS)).toBe(false);
+    // Telling again never holds a press longer than the change itself did.
+    expect(toldOf(changed, "p1", 6000 + MOMENT_MS)).toEqual(changed);
+    expect(toldOf(changed, "p9", 6100)).toBe(changed);
   });
 });

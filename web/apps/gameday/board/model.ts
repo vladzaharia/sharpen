@@ -106,8 +106,9 @@ export function moveFor(
     : null;
 }
 
-/** "Moe to Line 2", said once the move is made. */
-export function movedWords(name: string, to: string) {
+/** "Moe to Line 2", said once the move is made; somebody who stood there took the other place. */
+export function movedWords(name: string, to: string, other?: string | null) {
+  if (other) return `${name} and ${other} swapped`;
   if (to === "spare") return `${name} is a spare`;
   if (to === "scratch") return `${name} is scratched`;
   const kind = slotKind(to);
@@ -200,21 +201,31 @@ export function statusOf({
 }
 
 export type Next =
-  "build" | "publish" | "update" | "goalie" | "skater" | "lineups" | "roll";
+  | "build"
+  | "publish"
+  | "update"
+  | "goalie"
+  | "skater"
+  | "lineups"
+  | "roll"
+  | "after";
 /** The one thing the bar asks for. */
 export function nextOf(it: {
   enabled: boolean;
   beforeStart: boolean;
   roster: { state: string; staged: number } | null;
   board: Board;
+  /** Roll call is taken: what is left is Wrap-up. */
+  rolled?: boolean;
 }): Next {
-  if (!it.enabled) return it.beforeStart ? "lineups" : "roll";
-  if (!it.beforeStart) return "roll";
+  const on = it.rolled ? "after" : "roll";
+  if (!it.enabled) return it.beforeStart ? "lineups" : on;
+  if (!it.beforeStart) return on;
   if (!it.roster) return "build";
   if (it.roster.state !== "published") return "publish";
   if (it.roster.staged) return "update";
   if (it.board.goalies.some(({ personId }) => !personId)) return "goalie";
   if (it.board.lines.some(({ spots }) => spots.some((s) => !s.personId)))
     return "skater";
-  return "roll";
+  return on;
 }

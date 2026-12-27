@@ -307,7 +307,11 @@ export function JoinPane({
       )}
       {preview.isFetching && <LoadingRows what="both players" rows={3} />}
       {preview.isError && !preview.isFetching && (
-        <Failure error={preview.error} retry={() => void preview.refetch()} />
+        <Failure
+          error={preview.error}
+          fallback="Couldn’t check records"
+          retry={() => void preview.refetch()}
+        />
       )}
       {moved && !preview.isFetching && !preview.isError && (
         <>

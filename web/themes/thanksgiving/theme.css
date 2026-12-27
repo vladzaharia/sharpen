@@ -145,12 +145,12 @@
   overflow-x: clip;
 }
 [data-worn="thanksgiving"] .auth-emblem:has(.auth-back)::before {
-  --lock: min(100cqi, 100cqb - 42px);
+  --lock: var(--mark);
   --pie: calc(var(--lock) * 1.25);
 
   content: "";
   position: absolute;
-  inset-block-start: calc(50% - var(--pie) / 2);
+  inset-block-start: calc(var(--back-y) + (var(--lock) - var(--pie)) / 2);
   inset-inline-start: max(
     50% +
     var(--lock) /

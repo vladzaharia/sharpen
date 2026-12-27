@@ -148,7 +148,7 @@ export function LineupBody({
             <ListRow
               key={slot}
               item={slot}
-              lead={<Plate number={person.number} />}
+              lead={<Plate name={person.name} number={person.number} />}
               name={person.name}
               meta={slotTitle(slot)}
             />
@@ -171,7 +171,7 @@ export function WhoIsIn({ game }: Pick<ScreenProps, "game">) {
     <ul className="rally-game__in" data-plain="">
       {inside.map(({ id, name, number }) => (
         <li key={id} data-wear={wearOf(id)}>
-          <Plate number={number} />
+          <Plate name={name} number={number} />
           <span>{name}</span>
           {game.fallbackGoalies?.includes(id) && <small>Goalie</small>}
         </li>

@@ -504,8 +504,10 @@
   .shell-account__stripe[data-ghost] {
     cursor: default;
   }
-  .shell-account__stripe:hover:not([data-ghost]) {
-    background: var(--raised);
+  @media (hover: hover) {
+    .shell-account__stripe:hover:not([data-ghost]) {
+      background: var(--raised);
+    }
   }
   .shell-account__stripe:is([aria-pressed="true"], [data-on]) {
     background: var(--paint);
@@ -621,8 +623,10 @@
     height: 23px;
     stroke-width: 2.1;
   }
-  .shell-account__door:hover {
-    background: var(--raised);
+  @media (hover: hover) {
+    .shell-account__door:hover {
+      background: var(--raised);
+    }
   }
   .shell-account__door:active {
     transform: scale(0.94);
@@ -774,8 +778,10 @@
   .shell-account__hanger > .ui-sweater {
     position: relative;
   }
-  .shell-account__peg:hover .shell-account__hanger {
-    animation: account-sway 600ms var(--ease);
+  @media (hover: hover) {
+    .shell-account__peg:hover .shell-account__hanger {
+      animation: account-sway 600ms var(--ease);
+    }
   }
   .shell-account__tick {
     position: absolute;
@@ -906,8 +912,10 @@
     text-decoration: none;
     cursor: pointer;
   }
-  .shell-account__rows > :is(a, button):hover {
-    background: var(--raised);
+  @media (hover: hover) {
+    .shell-account__rows > :is(a, button):hover {
+      background: var(--raised);
+    }
   }
   .shell-account__rows > :last-child {
     border-bottom: 0;
@@ -936,8 +944,10 @@
     .shell-account__door:active {
       transform: none;
     }
-    .shell-account__peg:hover .shell-account__hanger {
-      animation: none;
+    @media (hover: hover) {
+      .shell-account__peg:hover .shell-account__hanger {
+        animation: none;
+      }
     }
   }
 }

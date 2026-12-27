@@ -26,7 +26,7 @@ export async function run(h, size) {
       const p = t.page;
       await p.goto(at("roll"));
       const board = p.locator(".rally-roll__page");
-      await board.getByText("0 of 6 here").waitFor();
+      await board.getByText("0 here", { exact: true }).waitFor();
       await p.evaluate(async () => {
         document.documentElement.style.fontSize = "200%";
         await document.fonts.ready;
@@ -141,11 +141,11 @@ export async function run(h, size) {
       .click();
     await p.waitForURL(/gameday\/g1\?.*tab=roll/);
     const board = p.locator(".rally-roll__page");
-    await board.getByText("0 of 6 here").waitFor();
-    // Lines and pairs stand beside roll call, or behind "Details".
+    await board.getByText("0 here", { exact: true }).waitFor();
+    // Lines and pairs stand beside roll call, or behind "List".
     const openPane = async () => {
       if (size[0] !== "desktop")
-        await p.getByRole("button", { name: "Details", exact: true }).click();
+        await p.getByRole("button", { name: "List", exact: true }).click();
     };
     const closePane = async () => {
       if (size[0] === "desktop") return;
@@ -195,7 +195,7 @@ export async function run(h, size) {
     await mark.focus();
     const send = t.answered((payload) => payload.action === "attendance-mark");
     await mark.press("Enter");
-    await board.getByText("1 of 6 here").waitFor();
+    await board.getByText("1 here", { exact: true }).waitFor();
     assert.ok(
       await board
         .getByRole("button", { name: "Park, 12, here" })
@@ -322,7 +322,7 @@ export async function run(h, size) {
           document.documentElement.style.fontSize = "200%";
         });
       const board = p.locator(".rally-roll__page");
-      await board.getByText("0 of 6 here").waitFor();
+      await board.getByText("0 here", { exact: true }).waitFor();
       await p.evaluate(() => document.fonts.ready);
       const header = p.locator(".rally-roll__count");
       const geometry = () =>
@@ -345,29 +345,30 @@ export async function run(h, size) {
         await p.getByText(asSaid("No signal.")).first().waitFor();
         assert.equal(await p.locator(".rally-roll__meanwhile").count(), 0);
         holds(await geometry(), "offline");
-        await header.getByText("0 of 6 here").waitFor();
+        await header.getByText("0 here", { exact: true }).waitFor();
       }
       await board.getByRole("button", { name: "Lee, 19, not marked" }).tap();
-      const line = state === "expired" ? "held" : state;
       // One mark somebody else got to first is answered on the line itself.
       const status =
-        state === "conflict"
-          ? p.locator(".rally-roll__meanwhile").filter({ visible: true })
-          : p.locator(`.gd-dock-line[data-line=${line}]`);
+        state === "offline"
+          ? p.locator(".rally-roll__board [data-waits]")
+          : p.locator(".rally-roll__meanwhile").filter({ visible: true });
       await status.waitFor();
       if (state === "offline")
-        await status.getByText("Offline · 1 not saved").waitFor();
+        await p.getByText("1 to send.").first().waitFor();
       if (state === "expired")
         await status.getByRole("link", { name: "Sign in" }).waitFor();
-      if (state === "held")
-        await status.getByRole("button", { name: "Discard" }).waitFor();
+      if (state === "held") {
+        await status.getByRole("button", { name: "Reload" }).waitFor();
+        await status.getByRole("button", { name: "Discard 1 mark" }).waitFor();
+      }
       if (state === "conflict") {
         await status.getByText(/^Sam: Kim is /).waitFor();
         await status.getByRole("button", { name: /^Keep / }).waitFor();
         await status.getByRole("button", { name: /^Use here$/ }).waitFor();
       }
       holds(await geometry(), state);
-      await header.getByText(/of 6 here/).waitFor();
+      await header.getByText(/^\d here/).waitFor();
       await shot(t, `board-${scenario}`);
       if (state === "offline") {
         assert.equal(t.writes.length, 0);

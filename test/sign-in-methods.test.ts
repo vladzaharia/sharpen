@@ -178,7 +178,7 @@ it("the code and password steps show the address once, with the full address in 
     env as Env,
   ).text();
   expect(code).toContain(
-    `<span class="address-line"><span>Sent to</span> <bdi title="${address}">${address}</bdi></span></p>`,
+    `<span class="address-line"><span>Sent to</span> <bdi title="${address}">${address.replace("@", "<wbr>@")}</bdi></span></p>`,
   );
   // The address line, and the empty hidden line that only speaks once a theme is saved.
   expect(code.match(/<p [^>]*role="status"[^>]*>/g)).toEqual([
@@ -201,7 +201,9 @@ it("the code and password steps show the address once, with the full address in 
     undefined,
     env as Env,
   ).text();
-  expect(password).toContain(`<bdi title="${address}">${address}</bdi>`);
+  expect(password).toContain(
+    `<bdi title="${address}">${address.replace("@", "<wbr>@")}</bdi>`,
+  );
   expect(password.match(/<p [^>]*role="status"[^>]*>/g)).toEqual([
     '<p class="auth-said" role="status">',
     '<p class="me-toast" role="status" hidden>',
