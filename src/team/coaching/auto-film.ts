@@ -3,6 +3,7 @@
 import type { Core } from "../../core/module";
 import { admitGame, FILM_DELAY, FILM_RETRY } from "./admission";
 import { rinkFilmMinutes } from "./budget-pricing";
+import { nameFilms, sheetNews } from "./film-names";
 import {
   askAgain,
   keptUntil,
@@ -62,6 +63,7 @@ export function autoFilmWake(
   held?: Span,
 ): number[] {
   if (!ready(sql)) return [];
+  if (sheetNews(sql)) return [Math.max(now, ran + 1) * 1000];
   const due = open(sql, now, held).map((g) => g.due);
   if (!due.length) return [];
   const next = Math.min(...due);
@@ -74,6 +76,7 @@ export async function runAutoFilm(core: Core, now: number) {
   // First, so that a wake never asks again at once.
   storage.kv.put("film-ran", now);
   if (!guildId || !env || !ready(storage.sql)) return;
+  nameFilms(storage, now);
   // A grant made outside the team's own switch starts from its first pass.
   storage.sql.exec(
     "UPDATE team_hone SET film_from=? WHERE film_from=0 AND plus_granted=1 AND plus_enabled=1",

@@ -3,10 +3,16 @@
 import { fixtureSide, storedJerseys } from "../../core/jerseys";
 import { filmPeople } from "../film";
 import type { GameRow } from "../games";
+import { hint } from "./film-hints";
 import { gameJerseys, jerseyRecords } from "./game-jerseys";
 import { gameRecording } from "./ice-rinks";
 import { resolvedOpponent } from "./identity";
-import type { Assignment, JerseyColors, Recording } from "./video-api";
+import type {
+  Assignment,
+  JerseyColors,
+  Recording,
+  VideoDispatch,
+} from "./video-api";
 
 type Sql = Pick<SqlStorage, "exec">;
 export type Missing = "side" | "opponent" | "rink" | "colors";
@@ -126,4 +132,32 @@ export function sheetJerseys(sql: Sql, g: GameRow) {
       });
   }
   return { listed: !!listed.length, numbers };
+}
+
+/** At the order: what the sheet named already, else our lineup's numbers as hints. */
+export function prepareNames(sql: Sql, game: GameRow, order: VideoDispatch) {
+  const job = order.id;
+  const { numbers } = sheetJerseys(sql, game);
+  const { assignment } = order.request;
+  for (const n of numbers)
+    if (assignment.numbers.some((a) => a.number === n.number))
+      sql.exec(
+        "INSERT OR IGNORE INTO hone_sheet_names(job,person_id,number) VALUES(?,?,?)",
+        job,
+        n.personId,
+        n.number,
+      );
+  if (sheetJerseys(sql, game).listed) return;
+  const lineup =
+    gameJerseys(sql, { teamId: game.team_id, userId: "auto" }, [game.id]).get(
+      game.id,
+    ) ?? [];
+  for (const { player } of lineup) {
+    const number = Number(player.number ?? Number.NaN);
+    if (!Number.isInteger(number) || number < 0) continue;
+    if (assignment.numbers.some((a) => a.number === number)) continue;
+    const goalie = player.role === "goalie";
+    hint(sql, job, number, goalie);
+    assignment.numbers = [...assignment.numbers, { number, goalie }];
+  }
 }
