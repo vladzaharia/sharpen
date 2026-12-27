@@ -482,7 +482,11 @@ def _run(
         # The puck is the first to give way: it is looked for only beside a whole search.
         if last - _record_room(job, puck) < monotonic() + job["endsAt"] - job["startsAt"]:
             puck = 0
-        room = _record_room(job, puck) + _advice_room(job, puck)
+        room = _record_room(job, puck)
+        # The questions take what is left over, never the search's time.
+        advice = _advice_room(job, puck)
+        if last - room - advice >= monotonic() + job["endsAt"] - job["startsAt"]:
+            room += advice
         # A window with little room: the record gives way, then the search, never
         # the review's pair, nor the ranking's room before it.
         latest = until - (MINIMUM_SECONDS + room if screened else STRONG_SECONDS)

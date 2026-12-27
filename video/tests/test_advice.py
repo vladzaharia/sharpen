@@ -75,6 +75,8 @@ class Choosing(unittest.TestCase):
         unnamed = [replace(moment(i, 99, i), player=("shift", i)) for i in range(100)]
         named = replace(moment(500, 60, 0), player=("a", 9))
         self.assertIn(500, [m.path for m in choose([*unnamed, named])])
+        stray = [replace(moment(i, 99, i), player=("path", i)) for i in range(100)]
+        self.assertIn(500, [m.path for m in choose([*stray, named])])
 
 
 class Asking(unittest.TestCase):

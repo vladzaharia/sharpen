@@ -104,7 +104,7 @@ def choose(moments: list[Moment], most: int = MOST) -> list[Moment]:
         if m.kind != "change":
             of[m.player].append(m)
     turns = [
-        (turn, player[0] == "shift", -m.sure, m.at, m.path, m.kind, m)
+        (turn, player[0] in ("shift", "path"), -m.sure, m.at, m.path, m.kind, m)
         for player, mine in of.items()
         for turn, m in enumerate(mine)
     ]

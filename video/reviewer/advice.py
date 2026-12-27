@@ -3,6 +3,7 @@ only what the record and both readers say alike."""
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -174,6 +175,8 @@ def ask_moments(
                     break
             return readers
         except Exception:  # noqa: BLE001 - no more is asked, and what was paid for stays
+            if not stopped.is_set():
+                print("advice_stopped", file=sys.stderr)
             stopped.set()
             return readers if any(readers) else None
 
