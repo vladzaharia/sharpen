@@ -217,6 +217,11 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 14px;
   }
+  @container (max-width: 15rem) {
+    .rally-game__facts .facts-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .rally-game__fact {
     min-block-size: 44px;
     padding: 0;

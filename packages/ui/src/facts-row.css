@@ -69,4 +69,10 @@
     display: flex;
     flex: none;
   }
+  /* Large text: two in a line would break a time inside its word. */
+  @container (max-width: 15rem) {
+    .facts-row.facts-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
 }
