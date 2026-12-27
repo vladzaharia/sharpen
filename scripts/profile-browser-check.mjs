@@ -1983,6 +1983,11 @@ try {
             );
             assert.equal(retried.action, "team-logo-retry");
             assert.equal(retried.teamId, team.id);
+            // A side stays open until its save is through.
+            await tileDialog
+              .getByRole("button", { name: "Retry", exact: true })
+              .and(page.locator(":enabled"))
+              .waitFor();
           }
         }
         const sourced = await written(() =>
@@ -2475,6 +2480,7 @@ try {
         await page.getByText("No suspensions", { exact: true }).waitFor();
         await page
           .getByRole("button", { name: "Add suspension", exact: true })
+          .and(page.locator(".office-discipline__wide"))
           .waitFor();
         // The pane says she sits out while games are owed, with the change to decide.
         await page.goto(suspensions("p4"));
