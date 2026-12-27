@@ -107,6 +107,18 @@ function onSignal(change: () => void) {
   };
 }
 
+/** A sentence written for a person: a fixed one, or what the server says of
+ * what it refuses. What the browser or a broken server says is not. */
+function wordsOf(error: unknown): string | undefined {
+  if (typeof error === "string") return error;
+  if (!(error instanceof Error)) return;
+  const { status, foreign } = error as { status?: number; foreign?: boolean };
+  if (status !== undefined)
+    return status > 0 && status < 500 && !foreign ? error.message : undefined;
+  // The app's own sentences are plain errors; the browser's have kinds of their own.
+  if (error.constructor === Error) return error.message;
+}
+
 /** One line above what is there, never in its place. Without a signal it says
  * that instead of the error. `poster` is for a page of which nothing could be
  * read: the words climb, with `art` beside them and one large way on. */
@@ -139,9 +151,7 @@ export function Failure({
   );
   const said = what
     ? `Couldn’t load ${what}`
-    : typeof error === "string"
-      ? error
-      : (error?.message ?? "Couldn’t load");
+    : (wordsOf(error) ?? "Couldn’t load");
   const message = online ? said : "No signal";
   useInlineFailure(said);
   const Sign = online ? TriangleAlert : WifiOff;
@@ -170,12 +180,7 @@ export function Failure({
             <span className="failure__since">Last updated {since}</span>
           )}
         </p>
-        {action ??
-          (retry && (
-            <Button variant="quiet" onClick={retry}>
-              Try again
-            </Button>
-          ))}
+        {action ?? (retry && <Button onClick={retry}>Try again</Button>)}
       </div>
     </div>
   );
