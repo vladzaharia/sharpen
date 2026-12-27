@@ -23,6 +23,7 @@ import {
   type Bar as Places,
   placeOf,
 } from "../../src/shell/places";
+import { BAR_TRAINING } from "../apps/device/privacy";
 import { PageBacks, usePageBacks } from "./back";
 import { Bar } from "./bar";
 import { Everything, placeAt, useEverything } from "./everything";
@@ -52,6 +53,8 @@ export type ShellProps = {
   entries: Entry[];
   /** What only a search finds. */
   answers?: Entry[];
+  /** The search is open or typed in: what only it answers with may be read. */
+  onSeek?: () => void;
   /** The entry that is marked, where the address alone does not tell; null marks none. */
   marked?: string | null;
   bar: Places;
@@ -89,6 +92,7 @@ export function Shell({
   level,
   entries,
   answers = NO_ANSWERS,
+  onSeek,
   marked,
   bar,
   jobs,
@@ -150,12 +154,23 @@ export function Shell({
         : { seen, left: told ?? 0, done: seen.length - (told ?? 0) },
     [seen, jobs, told],
   );
-  const known = !!jobs || told !== null;
   useLayoutEffect(() => {
     const ids = (list: Job[]) => list.map(({ id }) => id).join();
     if (ids(count.seen) !== ids(seen)) setSeen(count.seen);
     if (jobs && count.left !== told) setTold(count.left);
   }, [count, seen, setSeen, jobs, told, setTold]);
+
+  // The next first picture names the training place as this one does.
+  useLayoutEffect(() => {
+    if (!level || (app !== "player" && app !== "gameday")) return;
+    const kept = level === "plus" ? "plus" : "training";
+    document.documentElement.dataset.training = kept;
+    try {
+      localStorage.setItem(BAR_TRAINING, kept);
+    } catch {
+      // Without storage the place waits until the page knows.
+    }
+  }, [app, level]);
 
   useKeys(!side);
   useScenesReady();
@@ -214,6 +229,7 @@ export function Shell({
       volume,
       entries,
       answers,
+      onSeek,
       bar,
       here,
       pane: three ? aside : null,
@@ -227,6 +243,7 @@ export function Shell({
       volume,
       entries,
       answers,
+      onSeek,
       bar,
       here,
       three,
@@ -376,7 +393,6 @@ export function Shell({
                 level={level}
                 at={open ? "everything" : at}
                 count={count}
-                known={known}
                 hrefOf={hrefOf}
                 onGo={go}
                 onEverything={open ? close : show}

@@ -338,6 +338,12 @@ export function TeamForm({
               options={draft.emojis.map(({ id, name }) => ({
                 value: id,
                 label: name,
+                content: (
+                  <span className="office-team-form__emoji">
+                    <TeamLogo id={id} size={20} />
+                    {name}
+                  </span>
+                ),
               }))}
               value={activeLogo?.id ?? ""}
               empty="None"

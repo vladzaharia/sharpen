@@ -48,15 +48,18 @@ describe("a game's form while the game changes under it", () => {
     [{ status: "cancelled" }, "This game was cancelled."],
     [{ status: "postponed" }, "This game was postponed."],
     [{ status: "final" }, "The result is in."],
-  ])("stays, with Save off and the reason", (change, reason) => {
-    const game = { ...data, ...change } as OpenGame;
-    expect(closedReason(game)).toBe(reason);
-    const html = render(game);
-    expect(html).toContain('name="rink"');
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Save/);
-    expect(html).toContain(reason);
-    expect(html).not.toContain("Nobody is told");
-  });
+  ])(
+    "stays with the reason, and found so on opening has nothing to save",
+    (change, reason) => {
+      const game = { ...data, ...change } as OpenGame;
+      expect(closedReason(game)).toBe(reason);
+      const html = render(game);
+      expect(html).toContain('name="rink"');
+      expect(html).not.toMatch(/<button[^>]*type="submit"/);
+      expect(html).toContain(reason);
+      expect(html).not.toContain("Nobody is told");
+    },
+  );
 
   it("gives the reason once when the refused save said it too", () => {
     refused.error = new Error("This game was cancelled.");
@@ -67,6 +70,8 @@ describe("a game's form while the game changes under it", () => {
 
   it("saves while the game is still to be played", () => {
     expect(closedReason(data)).toBeUndefined();
-    expect(render(data)).not.toMatch(/<button[^>]*disabled[^>]*>Save/);
+    const html = render(data);
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Save/);
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Save/);
   });
 });

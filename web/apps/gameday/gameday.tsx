@@ -35,6 +35,7 @@ import { plural } from "../../team/format";
 import {
   Button,
   ConfirmDialog,
+  Crashed,
   clearToasts,
   Empty,
   Pending,
@@ -324,9 +325,10 @@ function TeamView({ view }: { view: string }) {
       <div className="gd-home">{children}</div>
     </RallyPage>
   );
+  // The view's code was not had, most likely without a signal. The page is there all the same.
+  if (loaded.isError) return <Crashed />;
   if (
     !load ||
-    loaded.isError ||
     (loaded.isSuccess && !View) ||
     (view === "hone" && team?.coaching === false)
   )

@@ -621,12 +621,15 @@ export function assignDuties(sql: Sql, gameId: string, now: number) {
   const rows = new Map(heldRows(sql, gameId).map((row) => [row.duty, row]));
   // A holder whose game date changed is still In and keeps the duty; only one who left it passes it on.
   const holding = seatHolders(sql, gameId);
+  const said = answered(sql, gameId);
   for (const duty of duties) {
     const row = rows.get(duty);
     if (!row) {
       give(sql, game, duty, nextHolder(sql, game, duty, []), ROTATION, now);
     } else if (row.person_id && !holding.has(row.person_id)) {
-      pass(sql, game, row, now, "left");
+      // Given by hand before they answered: theirs until they say they are not playing.
+      if (rotating(row) || said.has(row.person_id))
+        pass(sql, game, row, now, "left");
     } else if (!row.person_id && rotating(row)) {
       const next = nextHolder(sql, game, duty, passers(row.set_by));
       if (next) give(sql, game, duty, next, row.set_by, now);
@@ -741,6 +744,31 @@ export function skipDuty(
   );
 }
 
+/** Who has answered for a game, whatever the answer. */
+const answered = (sql: Sql, gameId: string) =>
+  new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM availability WHERE game_id = ?",
+        gameId,
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
+
+/** Who may be given a duty by hand: the players who are in; while nobody is, the team's players who have not answered. */
+export function mayHold(sql: Sql, gameId: string): Set<string> {
+  const seats = seated(sql, gameId);
+  if (seats.size) return seats;
+  const said = answered(sql, gameId);
+  return new Set(
+    teamMembership(sql, findGame(sql, gameId).team_id)
+      .filter((m) => m.discord || m.league || m.manual)
+      .map((m) => m.personId)
+      .filter((id) => !said.has(id)),
+  );
+}
+
 /** A Captain or Alternate sets who holds a duty for a game, or leaves it open with null. Either undoes a skip. */
 export function setDuty(
   sql: Sql,
@@ -751,7 +779,7 @@ export function setDuty(
   now: number,
 ) {
   const game = editable(sql, who, gameId, duty, now);
-  if (personId && !seated(sql, gameId).has(personId))
+  if (personId && !mayHold(sql, gameId).has(personId))
     throw new InputError("Only a player who is in can hold a duty.");
   const row = heldRows(sql, gameId).find((r) => r.duty === duty);
   if (

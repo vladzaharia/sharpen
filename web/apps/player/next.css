@@ -659,6 +659,46 @@
       min-block-size: 84px;
     }
   }
+  /* The ways are one row of whole words. They stand beside the button only where all of them
+     fit, else on a line of their own. */
+  .stride-next
+    .ui-foot:has(> .ui-actions-row:not(:only-child)):not(
+      :has(> .stride-next__leave)
+    ) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+  }
+  .stride-next
+    .ui-foot:has(> .ui-actions-row:not(:only-child)):not(
+      :has(> .stride-next__leave)
+    )
+    > * {
+    flex: 1.2 1 19rem;
+    min-inline-size: 0;
+  }
+  .stride-next
+    .ui-foot:has(> .ui-actions-row:not(:only-child)):not(
+      :has(> .stride-next__leave)
+    )
+    > .ui-actions-row {
+    flex: 1 1 max-content;
+    margin-block: -4px;
+  }
+  .stride-next .ui-foot > .ui-actions-row {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .stride-next .ui-foot > .ui-actions-row .ui-actions-row__item {
+    flex: 1 0 max-content;
+  }
+  /* Enlarged text on a phone: no word is cut. */
+  @container (width < 18rem) {
+    .stride-next .ui-foot > .ui-actions-row {
+      flex-wrap: wrap;
+    }
+  }
   /* A phone on its side: the time and the answer beside each other. */
   @media (orientation: landscape) and (max-height: 30em) {
     .stride-next

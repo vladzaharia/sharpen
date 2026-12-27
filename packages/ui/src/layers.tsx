@@ -310,6 +310,9 @@ const OUT = {
   middle: { translate: "0 36px", scale: 0.96 },
 } as const;
 
+/** So long a second tap is still meant for what the first one closed. */
+const SECOND_TAP = 350;
+
 /** Pixels before a pull can close, and how fast a flick has to be. */
 const PULL = { least: 12, flick: 0.5 };
 
@@ -513,19 +516,35 @@ function Panel({
     return () => {
       popup.current = null;
       for (const stop of stops) stop();
-      const viewport = node.parentElement;
-      if (!viewport) return;
-      const now = formOf(kind);
-      leave(veil ? [veil, viewport] : [viewport], () => [
-        move(
-          node,
-          now === "middle" ? { ...OUT.middle, opacity: 0 } : OUT[now],
-          { ms: durations.layerOut },
-        ),
-        ...(veil ? [move(veil, { opacity: 0 }, { ms: 160 })] : []),
-      ]);
     };
   });
+  // Asked for here and not as the popup goes: by then React has the portal out of the page, and
+  // there is no place left to play the way out in. Nothing under it takes a touch until it is gone.
+  useLayoutEffect(
+    () => () => {
+      const node = popup.current;
+      const viewport = node?.parentElement;
+      if (!node || !viewport) return;
+      const veil = scrim.current;
+      const now = formOf(kind);
+      leave(
+        veil ? [veil, viewport] : [viewport],
+        () => [
+          move(
+            node,
+            now === "middle" ? { ...OUT.middle, opacity: 0 } : OUT[now],
+            { ms: durations.layerOut },
+          ),
+          ...(veil ? [move(veil, { opacity: 0 }, { ms: 160 })] : []),
+        ],
+        Object.assign(document.createElement("div"), {
+          className: "layer-leaving",
+        }),
+        SECOND_TAP,
+      );
+    },
+    [kind],
+  );
 
   const confirm = kind === "confirm";
   const heading = (

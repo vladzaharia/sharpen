@@ -1344,7 +1344,7 @@ export class Workshop extends DurableObject<Env> {
     this.operator(actor);
     const details = this.reviewedLabel(code);
     if (details.label.revoked_at)
-      throw new InputError("This QR code was revoked.");
+      throw new InputError("This label was revoked.");
     return details;
   }
 
@@ -11033,7 +11033,7 @@ export class Workshop extends DurableObject<Env> {
       const access = computeAccess(actor, this.settings(), this.sharpeningOn());
       // Session posts is the one of these settings pages a sharpener opens.
       if (!access.manager && !(typed.kind === "session" && access.sharpener))
-        throw new InputError("Operator access required.");
+        throw new InputError("Staff access required.");
     };
     allowed();
     const enabled = this.enabledModules();
@@ -11066,7 +11066,7 @@ export class Workshop extends DurableObject<Env> {
     const settings = this.settings();
     const access = computeAccess(actor, settings, this.sharpeningOn());
     if (!access.manager && !access.sharpener)
-      throw new InputError("Operator access required.");
+      throw new InputError("Staff access required.");
     if (access.manager) {
       const storage = this.ctx.storage;
       const setup = readOnboarding(storage);

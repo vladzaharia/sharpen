@@ -268,6 +268,11 @@
   document.addEventListener("selectionchange", at);
   addEventListener("pageshow", draw);
 
+  // A code can be there before this file is: typed on a slow line, or filled in by the phone.
+  // A page the browser brings back has its old digits and sends nothing.
+  const early =
+    !!input.value &&
+    performance.getEntriesByType("navigation")[0]?.type === "navigate";
   // The digits that did not work come back hanging, all chosen: the next one typed replaces them.
   if (field.dataset.wrong && !input.value) {
     input.value = field.dataset.wrong;
@@ -284,4 +289,8 @@
       { duration: 380, easing: "linear" },
     );
   } else if (input.getAttribute("aria-describedby")) wrong = true;
+  if (early) {
+    write(input.value);
+    send();
+  }
 })();

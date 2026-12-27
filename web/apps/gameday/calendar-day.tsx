@@ -220,7 +220,23 @@ function GameDay({
                 ),
               },
             ]
-          : []
+          : standing && !off && now < startsAt
+            ? [
+                {
+                  icon: MapPin,
+                  text: (
+                    <button
+                      type="button"
+                      className="cal-place rink-place-link"
+                      disabled={!online}
+                      onClick={actions.change}
+                    >
+                      Add rink
+                    </button>
+                  ),
+                },
+              ]
+            : []
       }
       who={
         active

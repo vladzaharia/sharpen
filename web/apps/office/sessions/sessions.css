@@ -41,7 +41,7 @@
       minmax(0, 13rem) minmax(0, 9rem);
     align-items: center;
     column-gap: 12px;
-    min-block-size: 42px;
+    min-block-size: 56px;
     padding-inline: 12px;
     border-block-end: 1px solid var(--rule);
   }
@@ -232,10 +232,6 @@
     }
     .office-sessions__post {
       grid-area: post;
-    }
-    /* The row says the day it posts; the hour is on the session. */
-    .office-sessions__posts-at {
-      display: none;
     }
     .office-sessions__table
       tbody

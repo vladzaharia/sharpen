@@ -144,7 +144,9 @@
   .rally-duties__bar + .rally-duties__bar {
     inline-size: 64%;
   }
+  /* The field keeps room for the menu at the foot of a phone. A rail beside the page takes none. */
   .rally-duties__below {
+    margin-block-start: calc(min(var(--nav, 0px), 56px) * -1);
     padding: 8px var(--pad-r, 16px) calc(var(--nav) + var(--safe-bottom) + 20px)
       var(--pad, 16px);
   }
@@ -230,6 +232,12 @@
       text-underline-offset: 3px;
     }
   }
+  .rally-duties__no-turns {
+    margin: 0;
+    padding-block: 12px;
+    border-block-start: 1px solid var(--rule);
+    color: var(--muted);
+  }
   .rally-duties__all {
     margin-block-start: 12px;
   }
@@ -256,11 +264,6 @@
   .rally-duties__turns-count b {
     min-inline-size: 1ch;
     text-align: end;
-  }
-  @media (max-width: 47.99em) {
-    .rally-duties__below {
-      margin-block-start: -56px;
-    }
   }
   @media (max-width: 379px) {
     .rally-duties__table th:first-child {

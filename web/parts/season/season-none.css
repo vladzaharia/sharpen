@@ -31,6 +31,9 @@
     .parts-season-none:where(.stride-season__hero > *) {
       margin-block-start: -8px;
     }
+  }
+  /* Beside each other where it is wide: on a computer, and on a foldable open and turned. */
+  @media (min-width: 68.75em), (min-width: 48em) and (max-height: 48em) {
     .parts-season-none[data-art] {
       grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
       grid-template-rows: auto 1fr;

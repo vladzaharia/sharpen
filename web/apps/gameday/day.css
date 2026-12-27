@@ -160,6 +160,21 @@
   .rally-day__board--fill > .ui-board {
     align-content: space-evenly;
   }
+  /* What has no room in the row of ways goes behind More. */
+  .rally-day__spare {
+    display: contents;
+  }
+  .rally-day__more {
+    display: none;
+  }
+  @container (width < 20rem) {
+    .rally-day__foot--ways .rally-day__spare {
+      display: none;
+    }
+    .rally-day__foot--ways .rally-day__more {
+      display: contents;
+    }
+  }
   .rally-day__foot--stay {
     position: sticky;
     inset-block-end: 0;
@@ -662,17 +677,43 @@
   .rally-day__arm {
     stroke-width: 12;
   }
-  /* Its button and its actions stand side by side only where both fit. */
-  .rally-day:is(.shell-shell[data-wing="over"] *)
-    .rally-day__foot:has(> .ui-actions-row:not(:only-child)) {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-    row-gap: 22px;
+  /* The ways are one row of whole words. They stand beside the button only where all of them
+     fit, else on a line of their own. */
+  .rally-day .ui-foot:has(> .ui-actions-row:not(:only-child)) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+  }
+  .rally-day .ui-foot:has(> .ui-actions-row:not(:only-child)) > * {
+    flex: 1.2 1 19rem;
+    min-inline-size: 0;
+  }
+  .rally-day
+    .ui-foot:has(> .ui-actions-row:not(:only-child))
+    > .ui-actions-row {
+    flex: 1 1 max-content;
+    margin-block: -4px;
+  }
+  .rally-day .ui-foot > .ui-actions-row {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .rally-day .ui-foot > .ui-actions-row .ui-actions-row__item {
+    flex: 1 0 max-content;
+  }
+  /* Enlarged text on a phone: no word is cut. */
+  @container (width < 18rem) {
+    .rally-day .ui-foot:not(.rally-day__foot--ways) > .ui-actions-row {
+      flex-wrap: wrap;
+    }
+  }
+  @container (width < 14rem) {
+    .rally-day .rally-day__foot--ways > .ui-actions-row {
+      flex-wrap: wrap;
+    }
   }
   @media (min-width: 68.75em) {
-    /* The words of an action stand clear of its edge: the button sets the height. */
-    .rally-day .ui-foot > .ui-actions-row {
-      margin-block: -12px;
-    }
     .rally-day__first--net {
       margin-block-start: 0;
     }

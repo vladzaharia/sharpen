@@ -481,11 +481,11 @@ describe("Paused jersey inspection", () => {
       surface.frame(video, focus.seconds + 1 / 30, tick);
       expect(ctx.clearRect).toHaveBeenCalled();
       expect(draw.mock.calls.at(-1)?.[0]?.pose[2]).toBe(60);
-      expect(ctx.ellipse).toHaveBeenCalled();
-      expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual(["#0"]);
+      // Nobody is picked and the stop is over: every skater stays bare.
+      expect(ctx.lineTo).not.toHaveBeenCalled();
+      expect(ctx.ellipse).not.toHaveBeenCalled();
+      expect(ctx.fillText).not.toHaveBeenCalled();
 
-      ctx.lineTo.mockClear();
-      ctx.fillText.mockClear();
       Object.assign(video, { videoWidth: 1280, videoHeight: 720 });
       surface.frame(video, focus.seconds, null, true);
       expect(draw.mock.calls.at(-1)?.[0]).toBeNull();

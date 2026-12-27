@@ -16,8 +16,8 @@ export function dayLine(
   return /^To/.test(word) ? `${word}, ${day}` : day;
 }
 /** How long until the puck drops, or that it has. */
-export const untilLine = (startsAt: number, now: number) =>
-  now >= startsAt ? "On now" : `in ${leftWords(startsAt - now)}`;
+export const untilLine = (startsAt: number, now: number, zone: string) =>
+  now >= startsAt ? "On now" : `in ${leftWords(startsAt - now, now, zone)}`;
 
 /** "L2" is "Line 2", "D1" is "Pair 1". */
 export function unitName(label: string) {

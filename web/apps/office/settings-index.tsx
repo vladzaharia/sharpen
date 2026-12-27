@@ -95,8 +95,11 @@ export function settingsDetail(data: ManagerSettings) {
         return bookWords(rulebooks);
       return;
     }
-    if (section === "ice-times")
-      return part === "posts" ? schedule : (area?.name ?? "Choose area");
+    if (section === "ice-times") {
+      if (part === "rinks") return area?.name ?? "Choose area";
+      // Nothing goes out without one, so there is no day to name.
+      return ice && !area ? "No area" : schedule;
+    }
     if (section === "offers") return offerWords(settings.sharpening);
     if (section !== "sharpening") return;
     if (part === "booking") return `${settings.slotMinutes} min slots`;
@@ -194,15 +197,6 @@ export function SettingsIndex({
     const steps = data.setupLeft?.[id];
     return steps ? counted(steps, "step left", "steps left") : "";
   };
-  const setup = (label: string, quiet = false) => (
-    <Link
-      to="/setup"
-      search={scopedSearch(search, guild)}
-      className={buttonClass({ variant: quiet ? undefined : "primary" })}
-    >
-      {label}
-    </Link>
-  );
   const first = MODULE_IDS.find(modules.canChange);
   const block = (id: ModuleId | "server") => {
     const module = id === "server" ? undefined : id;
@@ -210,6 +204,8 @@ export function SettingsIndex({
     const entries: NavItem[] = groups
       .filter((group) => group.heading === heading)
       .flatMap((group) => group.entries);
+    // A heading with nothing under it is there for its switch alone.
+    if (module && !entries.length && !modules.canSwitch) return null;
     return (
       <section
         key={id}
@@ -236,14 +232,6 @@ export function SettingsIndex({
               />
             ))}
           </ul>
-        )}
-        {module && unfinished.length === 1 && unfinished[0] === module && (
-          <>
-            {left(module) && (
-              <p className="office-settings__left">{left(module)}</p>
-            )}
-            {setup(`Set up ${heading}`)}
-          </>
         )}
       </section>
     );
@@ -279,7 +267,7 @@ export function SettingsIndex({
     <div className="office-settings">
       {notice}
       {modules.broken && <TeamsUnavailable />}
-      {unfinished.length > 1 && (
+      {unfinished.length > 0 && (
         <ul className="office-settings__notices">
           <Fault
             sign={<TriangleAlert />}
@@ -291,7 +279,15 @@ export function SettingsIndex({
                   : MODULE_NAMES[id],
               )
               .join(", ")}
-            action={setup("Continue setup", true)}
+            action={
+              <Link
+                to="/setup"
+                search={scopedSearch(search, guild)}
+                className={buttonClass({})}
+              >
+                Continue setup
+              </Link>
+            }
           />
         </ul>
       )}
@@ -329,7 +325,10 @@ export function IndexLoading() {
                       className="office-settings__row"
                     >
                       <i />
-                      <i />
+                      <span className="office-settings__what">
+                        <i />
+                        <i />
+                      </span>
                     </li>
                   ))}
                 </ul>

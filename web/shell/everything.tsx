@@ -184,7 +184,8 @@ export function Everything({
   /** What stands above Next from 768 px, such as the lost signal. */
   head?: ReactNode;
 }) {
-  const { app, level, volume, entries, answers, here, bar } = useFrame();
+  const { app, level, volume, entries, answers, onSeek, here, bar } =
+    useFrame();
   const { open, show, close } = useEverything();
   const router = useRouter();
   const pathname = useLocation({ select: (location) => location.pathname });
@@ -208,6 +209,10 @@ export function Everything({
 
   const view = drawn ? (side ? "wide" : "page") : side ? "pane" : "away";
   const finding = query.trim() !== "";
+  const seeking = open || finding;
+  useEffect(() => {
+    if (seeking) onSeek?.();
+  }, [seeking, onSeek]);
   const groups = useMemo(
     () =>
       finding

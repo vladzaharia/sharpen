@@ -318,7 +318,6 @@ export function RuleEditor({
           title={`${RULES_RESTORE} ${rule.title}?`}
           confirm={RULES_RESTORE}
           cancel="Keep the change"
-          tone="danger"
           busy={busy}
           error={write.error}
           onConfirm={restore}

@@ -2,7 +2,9 @@ import { SkipBack, SkipForward } from "lucide-react";
 import { useMemo, useState } from "react";
 import { clockSlider } from "./clock-slider";
 import { atEvent, type Log } from "./game-log";
+import { reelHead, reelSeek, reelSlider, ShiftBlocks } from "./my-shifts";
 import type { Segment } from "./paired";
+import { type Reel, shiftAt } from "./reel";
 import { replayClock, type Window } from "./timeline";
 import { useDrag } from "./use-drag";
 import { gaps, isMoment, neighbor } from "./way";
@@ -33,6 +35,9 @@ export function GameLine({
   skip,
   open,
   disabled,
+  mine,
+  reel,
+  hop,
 }: {
   seconds: number;
   spans: Window[];
@@ -48,6 +53,11 @@ export function GameLine({
   /** The question standing open, as `stopKey` names it. */
   open?: string;
   disabled?: boolean;
+  /** My shifts by the record of the game. They stand for the listed ones. */
+  mine?: readonly Window[];
+  /** Nothing but my shifts is played: the line is about them alone. */
+  reel?: Reel;
+  hop?(to: number): void;
 }) {
   const [aim, setAim] = useState<number>();
   const total = seconds || 1;
@@ -55,9 +65,12 @@ export function GameLine({
   const drag = useDrag({
     disabled,
     hold,
-    seek: (p) => seek(p * total),
+    seek: reel && hop ? reelSeek(reel, hop) : (p) => seek(p * total),
   });
-  const at = drag.at ?? Math.max(0, Math.min(1, part(now)));
+  const at = reel
+    ? reelHead(reel, now)
+    : (drag.at ?? Math.max(0, Math.min(1, part(now))));
+  const shifts = reel?.shifts ?? mine;
   const missing = gaps(spans);
   const say = drag.at ?? aim;
   const nothing =
@@ -85,16 +98,19 @@ export function GameLine({
     <div
       ref={drag.ref}
       className="hone-game-line"
-      {...clockSlider({
-        name: "The whole game",
-        range: { start: 0, end: total },
-        now,
-        spans,
-        controls: log.controls,
-        seek,
-        disabled,
-      })}
+      {...(reel && hop
+        ? reelSlider(reel, hop)
+        : clockSlider({
+            name: "The whole game",
+            range: { start: 0, end: total },
+            now,
+            spans,
+            controls: log.controls,
+            seek,
+            disabled,
+          }))}
       data-of={of}
+      data-reel={reel ? "" : undefined}
       onPointerDown={drag.onPointerDown}
       onPointerMove={({ clientX, pointerType, currentTarget }) => {
         if (pointerType !== "mouse") return;
@@ -115,18 +131,22 @@ export function GameLine({
           }
         />
       ))}
-      {log.shifts.map((shift) => (
-        <i
-          key={shift.at}
-          className="hone-game-line__shift"
-          style={
-            {
-              "--p": part(shift.at),
-              "--w": part((shift.end ?? shift.at) - shift.at),
-            } as React.CSSProperties
-          }
-        />
-      ))}
+      {shifts?.length ? (
+        <ShiftBlocks shifts={shifts} total={total} reel={reel} />
+      ) : (
+        log.shifts.map((shift) => (
+          <i
+            key={shift.at}
+            className="hone-game-line__shift"
+            style={
+              {
+                "--p": part(shift.at),
+                "--w": part((shift.end ?? shift.at) - shift.at),
+              } as React.CSSProperties
+            }
+          />
+        ))
+      )}
       {missing.map(({ start }) => (
         <i
           key={start}
@@ -176,7 +196,11 @@ export function GameLine({
         style={{ "--aim": say ?? 0 } as React.CSSProperties}
         aria-hidden
       >
-        {nothing ? "No film" : replayClock((say ?? 0) * total)}
+        {reel
+          ? `Shift ${shiftAt(reel.shifts, say ?? 0) + 1}`
+          : nothing
+            ? "No film"
+            : replayClock((say ?? 0) * total)}
       </span>
     </div>
   );
@@ -187,9 +211,9 @@ export function GameLine({
     >
       <button
         type="button"
-        aria-label="Back to the last moment"
-        title="Last moment"
-        disabled={disabled || !neighbor(stops, now, -1)}
+        aria-label={reel ? "Shift before" : "Back to the last moment"}
+        title={reel ? "Shift before" : "Last moment"}
+        disabled={disabled || (reel ? !reel.at : !neighbor(stops, now, -1))}
         onClick={() => skip?.(-1)}
       >
         <SkipBack aria-hidden />
@@ -197,9 +221,14 @@ export function GameLine({
       {line}
       <button
         type="button"
-        aria-label="On to the next moment"
-        title="Next moment"
-        disabled={disabled || !neighbor(stops, now, 1, open)}
+        aria-label={reel ? "Next shift" : "On to the next moment"}
+        title={reel ? "Next shift" : "Next moment"}
+        disabled={
+          disabled ||
+          (reel
+            ? reel.at + 1 >= reel.shifts.length
+            : !neighbor(stops, now, 1, open))
+        }
         onClick={() => skip?.(1)}
       >
         <SkipForward aria-hidden />

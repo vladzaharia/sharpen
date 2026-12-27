@@ -185,8 +185,9 @@ function ProtectPlan({ block }: { block: Nested["protectPlan"] }) {
   return (
     answer && (
       <ConfirmDialog
-        title="Discard unsaved changes?"
-        confirm="Discard changes"
+        title="Discard changes?"
+        confirm="Discard"
+        cancel="Keep editing"
         tone="danger"
         onConfirm={() => answer.finish(false)}
         onClose={() => answer.finish(true)}

@@ -40,6 +40,7 @@ import { teamPlayerKinds } from "./positions";
 import { restorable } from "./restorable";
 import { resultSummary } from "./result";
 import { seasonKey } from "./rules/resolve";
+import { boundSets, ruleGroups, rulesReady } from "./rules/store";
 import type { GoalAgainst, GoalRow } from "./scoring";
 import { draftInsights } from "./smartmatch/insights";
 import {
@@ -1953,6 +1954,8 @@ export function gamedayToday(
     games,
     calledOff,
     canPlanTrips: teams.length > 0,
+    /** A rulebook is on, so Settings has one to open. */
+    rules: rulesReady(sql) && ruleGroups(boundSets(sql)).length > 0,
     teams: openable.map((id) => teamRef(sql, id, caller)),
   };
 }

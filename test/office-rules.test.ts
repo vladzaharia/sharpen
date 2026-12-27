@@ -42,19 +42,19 @@ describe("the books a team plays by", () => {
     expect(namesOf(books, [])).toEqual([]);
   });
 
-  it("says whether a team follows the server or has its own", () => {
+  it("says when a team follows the server", () => {
     const team = { id: "t", selected: ["usah"], inherited: true };
     expect(teamLine(books, team as never)).toBe(
       "Plays by: usah · As the server",
     );
     expect(teamLine(books, { ...team, inherited: false } as never)).toBe(
-      "Plays by: usah · Its own",
+      "Plays by: usah",
     );
     expect(teamLine(books, { ...team, id: "" } as never)).toBe(
       "Plays by: usah",
     );
     const own = { ...team, inherited: false, selected: [] };
-    expect(teamLine(books, own as never)).toBe("No rulebook · Its own");
+    expect(teamLine(books, own as never)).toBe("No rulebook");
     expect(teamLine(books, { ...own, inherited: true } as never)).toBe(
       "No rulebook · As the server",
     );

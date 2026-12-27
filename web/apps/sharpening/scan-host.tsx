@@ -35,7 +35,7 @@ import {
   faultOf,
   LARGEST_PHOTO,
   LOOKUP_ERROR,
-  OPERATOR_ERROR,
+  OTHER_CLUB_ERROR,
   parseCode,
 } from "./scan-code";
 import {
@@ -277,7 +277,7 @@ export function ScanHost({
       if (signal.aborted) return;
       if (owner.guildId !== guild) {
         const other = servers.find((entry) => entry.id === owner.guildId);
-        if (!other) throw new ApiError(OPERATOR_ERROR, 403);
+        if (!other) throw new ApiError(OTHER_CLUB_ERROR, 403);
         setLayer(undefined);
         setCam({ kind: "foreign", code, guild: other.id, name: other.name });
         return;

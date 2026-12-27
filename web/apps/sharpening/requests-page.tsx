@@ -294,9 +294,15 @@ function List({
                 </strong>
                 {request.note && <small>{request.note}</small>}
               </span>,
-              <span key="hollow" className="grind-requests-page__ringed">
-                <Drawn id={request.hollow_id} small />
-                <Cut id={request.hollow_id} />
+              <span key="hollow">
+                <span className="grind-requests-page__ringed">
+                  <Drawn id={request.hollow_id} small />
+                  <Cut id={request.hollow_id} />
+                </span>
+                {/* Where the table is narrow, the day stands under the hollow. */}
+                <small className="grind-requests-page__day">
+                  {day(request.created_at, zone)}
+                </small>
               </span>,
               request.note,
               day(request.created_at, zone),
@@ -341,17 +347,17 @@ function List({
   );
 }
 
-/** The number the player wears, beside their name, or their initials. */
+/** The number the player wears, beside their name. Without one there is no plate: an empty one
+ * reads as a box to tick. */
 function Worn({ request }: { request: HollowRequest }) {
+  if (!request.number) return null;
   return (
     <Plate
       number={request.number}
       name={request.name}
       letter={request.letter}
       size={28}
-      label={
-        request.number ? wornWords(request.number, request.letter) : undefined
-      }
+      label={wornWords(request.number, request.letter)}
     />
   );
 }

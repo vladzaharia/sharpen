@@ -1,23 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { Entry } from "../../../src/shell/directory";
 import type { GamedayHome } from "../../../src/team/gameday-home";
 import type { Search } from "../../router";
-import { playersQuery } from "./data";
+import { usePlayers } from "./players-read";
 import { subGame, useSubsRead } from "./sub-queue";
 
-/** The team's players and its sub list, for Find anything, by name or number.
- * Only what the app already holds: nothing is read for it. */
+/** The team's players and its sub list, for Find anything, by name or number. The players are
+ * read once the search is asked for, as their page reads them; the sub list only where held. */
 export function useFound(
   guild: string,
   team: string | undefined,
   home: GamedayHome | undefined,
   link: (path: string, values?: Search) => string,
+  sought: boolean,
 ): Entry[] {
-  const roster = useQuery({
-    ...playersQuery(guild, team ?? ""),
-    enabled: false,
-  }).data;
+  const roster = usePlayers(guild, team ?? "", sought && !!team).data;
   const subs = useSubsRead(
     guild,
     team ?? "",

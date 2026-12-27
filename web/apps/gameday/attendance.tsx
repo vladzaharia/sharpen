@@ -88,17 +88,10 @@ function useKeptPlace(open: boolean) {
       if (Math.abs(scrollY - top) > 1) scrollTo({ top, behavior: "instant" });
     };
     addEventListener("scroll", back);
-    // The second press of a double tap falls on the page: it is no press of its own.
+    // Where the last press fell: the next one in the same place is not yet elsewhere.
     let last = { x: -99, y: -99 };
     const press = (event: PointerEvent) => {
       last = { x: event.clientX, y: event.clientY };
-    };
-    const again = (event: MouseEvent) =>
-      Math.hypot(event.clientX - last.x, event.clientY - last.y) <= 32;
-    const second = (event: MouseEvent) => {
-      if (!again(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
     };
     addEventListener("pointerdown", press, true);
     return () => {
@@ -107,22 +100,19 @@ function useKeptPlace(open: boolean) {
       // The focus goes back to its button a moment later, and scrolls once more. Whoever
       // scrolls or presses elsewhere is let go at once.
       const free = () => {
-        clearTimeout(start);
         clearTimeout(end);
         removeEventListener("scroll", back);
         removeEventListener("wheel", free);
         removeEventListener("touchmove", free);
         removeEventListener("pointerdown", elsewhere, true);
-        removeEventListener("click", second, true);
       };
       const elsewhere = (event: PointerEvent) => {
-        if (!again(event)) free();
+        if (Math.hypot(event.clientX - last.x, event.clientY - last.y) > 32)
+          free();
       };
       addEventListener("wheel", free, { passive: true });
       addEventListener("touchmove", free, { passive: true });
       addEventListener("pointerdown", elsewhere, true);
-      // The press that closed it is still on its way.
-      const start = setTimeout(() => addEventListener("click", second, true));
       const end = setTimeout(free, 350);
     };
   }, [open]);

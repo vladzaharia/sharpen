@@ -26,8 +26,8 @@ export function Art({
   colors,
   named,
 }: {
-  /** Nothing while it loads. */
-  figure?: { number: string; of: string };
+  /** Nothing while it loads; no number where the sweater alone says it. */
+  figure?: { number?: string; of: string };
   person: { name: string; numeral: string };
   colors?: { primary: string; secondary: string };
   /** The name over the figure, on another player's card. */
@@ -40,13 +40,15 @@ export function Art({
       data-loading={!figure || undefined}
       style={
         figure &&
-        ({ "--run": Math.max(0.85, runOf(figure.number)) } as CSSProperties)
+        ({
+          "--run": Math.max(0.85, runOf(figure.number ?? "")),
+        } as CSSProperties)
       }
     >
       {named}
       {figure && (
         <p className="stride-season__card-figure">
-          <b>{figure.number}</b> <span>{figure.of}</span>
+          {figure.number && <b>{figure.number}</b>} <span>{figure.of}</span>
         </p>
       )}
       <Sweater

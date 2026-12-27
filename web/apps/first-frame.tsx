@@ -1,13 +1,17 @@
 import {
   CalendarCheck,
   CalendarDays,
-  CheckCheck,
   ContactRound,
+  ListTodo,
   ScanLine,
   Search,
 } from "lucide-react";
+import { HONE_PLUS, TRAINING } from "../../src/copy";
+import { recalledTraining } from "../shell/bar";
+import { Sign } from "../shell/sign";
 import { Pending, sideHere } from "../ui";
 import { Cloth } from "./home/cloth";
+import { HoneMark } from "./hone/mark";
 
 /** The frame before anybody knows what stands in it: the same as in `index.html`, so nothing moves
  * when the script takes over, nor when the app does. */
@@ -18,6 +22,7 @@ export function FirstFrame({
   name: string;
   sweater?: boolean;
 }) {
+  const plus = recalledTraining() === "plus";
   return (
     <main aria-label={name}>
       <div className="first-frame" data-beside={sideHere() ? "" : undefined}>
@@ -36,7 +41,7 @@ export function FirstFrame({
             data-for="player gameday sharpening"
           >
             <span className="shell-bar__sign">
-              <CheckCheck />
+              <ListTodo />
             </span>
             <span>Next</span>
           </span>
@@ -64,8 +69,17 @@ export function FirstFrame({
             </span>
             <span>Calendar</span>
           </span>
-          <span className="shell-bar__place" data-for="player gameday" />
           <span className="shell-bar__place" data-for="gameday" />
+          {/* `frame.css` shows Training only where that is what was here last. */}
+          <span
+            className={`shell-bar__place${plus ? "" : " first-frame__training"}`}
+            data-for="player gameday"
+          >
+            <span className="shell-bar__sign">
+              {plus ? <HoneMark plus size={24} /> : <Sign of="training" />}
+            </span>
+            <span>{plus ? HONE_PLUS : TRAINING}</span>
+          </span>
           <span className="shell-bar__place">
             <span className="shell-bar__sign">
               <Search />

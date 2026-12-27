@@ -7,6 +7,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
+  CalendarX2,
   Ellipsis,
   List,
   Megaphone,
@@ -359,6 +360,11 @@ function Directory({ data }: { data: Dashboard }) {
     </div>
   );
   const ready = sessionsAhead(data.sessions, now);
+  /** With one thing to do, the tile is that thing and not a menu. */
+  const onlyCancel =
+    !!next &&
+    sessionStatus(next, now) !== "scheduled" &&
+    cancellable(next, now);
   const foundAhead = sessionsAhead(found, now);
   const troubled = ahead.filter(
     (session) => pendingPost(session, now) === "failed",
@@ -370,6 +376,38 @@ function Directory({ data }: { data: Dashboard }) {
         <ul>{group.sessions.map((session) => row(session, isPast))}</ul>
       </section>
     ));
+  const faults = troubled.length > 0 && (
+    <ul className="grind-sessions__faults">
+      {troubled.map((session) => (
+        <Fault
+          key={session.id}
+          tone="error"
+          sign={<Megaphone size={20} />}
+          name={`${gameDay(session.startsAt, now, zone)} isn’t posted`}
+          since={refusal(session) || trouble(session)}
+          action={
+            <>
+              <Button
+                variant="primary"
+                disabled={write.isPending}
+                onClick={() => repostSession(session)}
+              >
+                Repost
+              </Button>
+              {movable(session) && (
+                <Button
+                  disabled={write.isPending}
+                  onClick={() => show({ kind: "channel", session })}
+                >
+                  Change channel
+                </Button>
+              )}
+            </>
+          }
+        />
+      ))}
+    </ul>
+  );
   const body = (
     <div className="grind-sessions__list" ref={root}>
       {refused && !data.sessions.some((item) => item.id === refused.id) && (
@@ -378,42 +416,15 @@ function Directory({ data }: { data: Dashboard }) {
       {search.session && !selected && (
         <Notice tone="warning">This session is no longer available.</Notice>
       )}
-      {troubled.length > 0 && (
-        <ul className="grind-sessions__faults">
-          {troubled.map((session) => (
-            <Fault
-              key={session.id}
-              tone="error"
-              sign={<Megaphone size={20} />}
-              name={`${gameDay(session.startsAt, now, zone)} isn’t posted`}
-              since={refusal(session) || trouble(session)}
-              action={
-                <>
-                  <Button
-                    variant="primary"
-                    disabled={write.isPending}
-                    onClick={() => repostSession(session)}
-                  >
-                    Repost
-                  </Button>
-                  {movable(session) && (
-                    <Button
-                      disabled={write.isPending}
-                      onClick={() => show({ kind: "channel", session })}
-                    >
-                      Change channel
-                    </Button>
-                  )}
-                </>
-              }
-            />
-          ))}
-        </ul>
-      )}
       {next && (
         <div className="grind-sessions__head">
           <h2>
-            Sessions <small>{ready} ahead</small>
+            Sessions{" "}
+            <small>
+              {range === "past"
+                ? `${listed.past.length} past`
+                : `${ready} ahead`}
+            </small>
           </h2>
           {tools}
         </div>
@@ -490,22 +501,30 @@ function Directory({ data }: { data: Dashboard }) {
         sign={<Sign of="calendar" />}
         fact={next && gameDay(next.startsAt, now, zone)}
         poster={
-          next ? (
-            <NextUp
-              next={next}
-              now={now}
-              zone={zone}
-              link={messageLink(next)}
-              menu={items(next)}
-              onDetails={() => open(next)}
-            />
-          ) : (
-            <NoneAhead
-              first={whole}
-              slots={Math.min(8, data.settings.maxSlots)}
-              action={schedule}
-            />
-          )
+          <>
+            {faults}
+            {next ? (
+              <NextUp
+                next={next}
+                now={now}
+                zone={zone}
+                link={messageLink(next)}
+                menu={onlyCancel ? undefined : items(next)}
+                onCancel={
+                  onlyCancel
+                    ? () => show({ kind: "cancel", session: next })
+                    : undefined
+                }
+                onDetails={() => open(next)}
+              />
+            ) : (
+              <NoneAhead
+                first={whole}
+                slots={Math.min(8, data.settings.maxSlots)}
+                action={schedule}
+              />
+            )}
+          </>
         }
       >
         {!whole && <div className="grind-sessions__under">{body}</div>}
@@ -518,6 +537,7 @@ function Directory({ data }: { data: Dashboard }) {
           now={now}
           busy={write.isPending}
           session={selected}
+          shown={selected === next}
           refusal={refusal(selected)}
           onChange={show}
           onRepost={repostSession}
@@ -621,6 +641,7 @@ function NextUp({
   zone,
   link,
   menu,
+  onCancel,
   onDetails,
 }: {
   next: Session;
@@ -628,6 +649,7 @@ function NextUp({
   zone: string;
   link?: string;
   menu: React.ReactNode;
+  onCancel?: () => void;
   onDetails: () => void;
 }) {
   const { guild } = useWorkspace();
@@ -694,6 +716,7 @@ function NextUp({
             <List aria-hidden /> Details
           </button>
           <Link
+            className="grind-sessions__scan"
             to={routePaths.scan}
             search={scopedSearch(search, guild, { event: next.id, scan: "1" })}
           >
@@ -703,6 +726,11 @@ function NextUp({
             <ExternalLink href={link} aria-label={OPEN_IN_DISCORD}>
               <SquareArrowOutUpRight aria-hidden /> Discord
             </ExternalLink>
+          )}
+          {onCancel && (
+            <button type="button" data-destructive onClick={onCancel}>
+              <CalendarX2 aria-hidden /> Cancel session
+            </button>
           )}
           {menu && (
             <Menu

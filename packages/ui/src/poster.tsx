@@ -80,7 +80,8 @@ export type PosterProps = {
 };
 
 /** The one thing to know, as large as its place allows. The size follows from
- * the words and the width by style alone, so nothing is measured on resize. */
+ * the words and the width by style alone: once measured, a resize measures
+ * nothing. */
 export function Poster({
   lines,
   as: Text = "p",
@@ -104,7 +105,12 @@ export function Poster({
       if (run) text.style.setProperty("--run", String(run));
       if (corner) drop(box);
     };
-    refit();
+    // A poster drawn where it is not shown has nothing to measure until the
+    // place has a size.
+    const release = onResize(box, () => {
+      if (!text.style.getPropertyValue("--run")) refit();
+      else if (corner) drop(box);
+    });
     // The face may arrive after the first measure. WebKit does not always say
     // so with `loadingdone`, so wait for the fonts themselves too.
     const { fonts } = document;
@@ -115,11 +121,10 @@ export function Poster({
     fonts?.addEventListener("loadingdone", again);
     if (fonts && !fonts.check(FACE)) void fonts.load(FACE).then(again, again);
     void fonts?.ready.then(again);
-    const release = corner ? onResize(box, () => drop(box)) : undefined;
     return () => {
       here = false;
       fonts?.removeEventListener("loadingdone", again);
-      release?.();
+      release();
     };
   }, [words, corner]);
 

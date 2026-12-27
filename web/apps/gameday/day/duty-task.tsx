@@ -38,6 +38,7 @@ export function DutyTask({
             </Button>
           ) : (
             <Button
+              variant={held.holder ? undefined : "quiet"}
               disabled={!held.holder || locked}
               onClick={() => void duties.send(held, null)}
             >

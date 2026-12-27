@@ -72,6 +72,7 @@
   .ui-band__way {
     display: flex;
     flex: none;
+    margin-inline-end: 6px;
   }
   .ui-band__action {
     display: flex;

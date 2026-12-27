@@ -48,18 +48,16 @@ export function useBackToSettings(name: PanelName) {
   };
 }
 
-/** One panel: Settings itself, or one of the things it lists. */
+/** One panel: Settings itself, or one of the things it lists. On a phone all are one height,
+ * so no choice in one moves the control under the thumb. */
 export function SettingsPanel({
   name,
   onBack,
-  tall = false,
   children,
   ...task
 }: {
   name: PanelName;
   onBack?: () => void;
-  /** Its content fills a phone: the sheet has its full height before it is read. */
-  tall?: boolean;
   children: ReactNode;
 } & Pick<TaskProps, "onClose" | "fact">) {
   const { title, sign } = PANELS[name];
@@ -79,7 +77,7 @@ export function SettingsPanel({
           },
         }
       }
-      className={`stride-settings__sheet ${tall ? "" : "stride-settings__sheet--short"}`}
+      className="stride-settings__sheet"
     >
       <link rel="stylesheet" href={styles} precedence="player" />
       {children}
@@ -87,18 +85,9 @@ export function SettingsPanel({
   );
 }
 
-/** What a panel holds, calm over a page that is loud. Until it is read, and when it could not
- * be read, a short sheet stands as high as `holds` is with its controls. */
-export const PanelBody = ({
-  holds,
-  ...props
-}: ComponentProps<"div"> & { holds?: PanelName }) => (
-  <div
-    {...props}
-    className="stride-settings"
-    data-volume="calm"
-    data-holds={holds}
-  />
+/** What a panel holds, calm over a page that is loud. */
+export const PanelBody = (props: ComponentProps<"div">) => (
+  <div {...props} className="stride-settings" data-volume="calm" />
 );
 
 /** The list, in short groups. Back from a panel or from the rulebook, its row has the focus. */

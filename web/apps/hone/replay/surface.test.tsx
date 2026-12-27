@@ -521,7 +521,6 @@ describe("Auto camera continuity on the mounted surface", () => {
           video.currentTime = t;
           surface.frame(video, t, t < 19.8 ? opening : changing);
         }
-        if (overlay) expect(ctx.fillText.mock.lastCall?.[0]).toBe("#0");
       }
       gpu.clear.mockClear();
       gpu.draw.mockClear();
@@ -555,7 +554,8 @@ describe("Auto camera continuity on the mounted surface", () => {
       surface.frame(decoder, 20, group(tight), false, join);
       if (path !== "fresh" && overlay)
         expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 1280, 720);
-      expect(ctx.ellipse).toHaveBeenCalledTimes(overlay ? 6 : 0);
+      // Nobody is asked for, so nobody is marked.
+      expect(ctx.ellipse).not.toHaveBeenCalled();
       expect(ctx.fillText).not.toHaveBeenCalled();
       expect(gpu.draw).toHaveBeenCalledTimes(1);
       if (path === "paths") {
@@ -686,7 +686,7 @@ describe("measured follow on the mounted surface", () => {
               ? [[true]]
               : [[true], [false]],
         );
-        expect(ctx.ellipse).toHaveBeenCalledTimes(keep ? 2 : 1);
+        expect(ctx.ellipse).toHaveBeenCalledTimes(keep ? 2 : 0);
       } finally {
         player.dispose();
         surface.dispose();
@@ -807,7 +807,7 @@ describe("measured follow on the mounted surface", () => {
           mode === "skipped blank" ? [[0, 18, 56, 0, null]] : undefined,
         );
         const resume = mode === "primed" || mode === "delayed";
-        expect(ctx.ellipse).toHaveBeenCalledTimes(resume ? 2 : 1);
+        expect(ctx.ellipse).toHaveBeenCalledTimes(resume ? 2 : 0);
         expect(onFollowChange.mock.calls).toEqual(
           mode === "delayed"
             ? [[true], [false], [true]]
@@ -872,7 +872,7 @@ describe("measured follow on the mounted surface", () => {
     expect(ctx.ellipse).not.toHaveBeenCalled();
     expect(ctx.fillText).not.toHaveBeenCalled();
     surface.frame(next, 20.1, linked(), false, true);
-    expect(ctx.ellipse).toHaveBeenCalledTimes(1);
+    expect(ctx.ellipse).not.toHaveBeenCalled();
     expect(onFollowChange.mock.calls).toEqual([[true], [false]]);
     expect(announce).not.toHaveBeenCalledWith("Following #85 · Color unclear");
     surface.dispose();
@@ -925,7 +925,7 @@ describe("measured follow on the mounted surface", () => {
       clearCalls();
       surface.frame(next, 20.01, linked(), false, true);
       expect(onFollowChange.mock.calls).toEqual([[true], [false]]);
-      expect(ctx.ellipse).toHaveBeenCalledTimes(1);
+      expect(ctx.ellipse).not.toHaveBeenCalled();
       surface.dispose();
     },
   );
@@ -986,11 +986,8 @@ describe("measured follow on the mounted surface", () => {
         expect(onFollowChange.mock.calls).toEqual(expected);
         if (delayed)
           expect(announce).toHaveBeenLastCalledWith("Following mark");
-        expect(ctx.ellipse).toHaveBeenCalledTimes(1);
-        expect(ctx.ellipse.mock.calls[0]?.[0]).toBeGreaterThan(640);
-        expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual([
-          "#22",
-        ]);
+        expect(ctx.ellipse).not.toHaveBeenCalled();
+        expect(ctx.fillText).not.toHaveBeenCalled();
       }
       clearCalls();
       surface.frame(next, 20.4, linked({ previous: 3, quality: 1 }));
@@ -1090,8 +1087,8 @@ describe("measured follow on the mounted surface", () => {
       clearCalls();
       surface.frame(next, 20.08, linked({ jersey: 85 }), false, true, skipped);
       expect(onFollowChange.mock.calls, reason).toEqual([[true], [false]]);
-      expect(ctx.ellipse, reason).toHaveBeenCalledTimes(1);
-      expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual(["#85"]);
+      expect(ctx.ellipse, reason).not.toHaveBeenCalled();
+      expect(ctx.fillText, reason).not.toHaveBeenCalled();
       surface.dispose();
     }
   });
@@ -1282,8 +1279,7 @@ describe("jersey selection on a paused picture", () => {
         revision: expect.any(Number),
         numbers: [0, 8, 85],
       });
-      if (!pano)
-        expect(ctx.fillText.mock.calls.map(([text]) => text)).toEqual(["#85"]);
+      expect(ctx.fillText).not.toHaveBeenCalled();
       expect(surface.selectJersey({ ...list }, 0)).toBe(false);
       expect(surface.selectJersey(list, 7)).toBe(false);
       expect(panel.onViewChange).not.toHaveBeenCalled();

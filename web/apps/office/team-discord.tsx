@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Lock } from "lucide-react";
 import { useState } from "react";
 import {
   CHECK_AGAIN,
@@ -174,6 +175,7 @@ export function TeamRoles({
   const move = taken.length > 1 ? `Move ${taken.length} roles` : "Move role";
   return (
     <OfficePane
+      className="office-team-discord"
       title={`${team.name} roles`}
       onClose={onClose}
       busy={busy}
@@ -451,6 +453,7 @@ export function TeamChannel({
   const theirs = holder(chosen)?.posts ?? 0;
   return (
     <OfficePane
+      className="office-team-discord"
       title={`${team.name} channel`}
       onClose={onClose}
       busy={busy}
@@ -526,6 +529,9 @@ export function TeamChannel({
                             : undefined
                         }
                       >
+                        {channel.state === "no-access" && (
+                          <Lock size={14} aria-hidden />
+                        )}
                         {channel.state === "public" ? "Public" : "No access"}
                       </small>
                     )}

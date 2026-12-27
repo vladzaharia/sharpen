@@ -234,10 +234,12 @@ export async function checkLeagueControls({
       await file.setInputFiles(picked);
       await seasons.click();
       const ask = page.getByRole("dialog", { name: "Discard changes?" });
-      await ask.getByRole("button", { name: "Cancel" }).click();
+      await ask
+        .getByRole("button", { name: /^(Cancel|Keep editing)$/ })
+        .click();
       await form.waitFor();
       await seasons.click();
-      await button("Discard changes", ask).click();
+      await button(/^Discard( changes)?$/, ask).click();
       await page.waitForURL(
         (url) => url.searchParams.get("part") === "seasons",
       );
@@ -274,10 +276,12 @@ export async function checkLeagueControls({
         await south.click();
       };
       await pick();
-      await ask.getByRole("button", { name: "Cancel" }).click();
+      await ask
+        .getByRole("button", { name: /^(Cancel|Keep editing)$/ })
+        .click();
       assert.equal(new URL(page.url()).searchParams.get("guild"), guildId);
       await pick();
-      await button("Discard changes", ask).click();
+      await button(/^Discard( changes)?$/, ask).click();
       await page.waitForURL((now) => now.searchParams.get("guild") === other);
       assert.equal(await ask.count(), 0);
       await page.unroute(lists, two);

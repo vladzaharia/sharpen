@@ -329,7 +329,7 @@ export const SECTIONS: readonly SectionDescriptor[] = [
     owner: "offers",
     fields: (
       [
-        ["offerHoldDays", 7, 28, "days after a sharpen"],
+        ["offerHoldDays", 7, 28, "days after sharpening"],
         ["offerExtra", 0, 3, undefined],
         ["offerSweepHours", 6, 72, "hours before"],
       ] as const

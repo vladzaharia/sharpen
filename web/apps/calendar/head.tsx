@@ -8,12 +8,12 @@ import {
   LocateFixed,
   SlidersHorizontal,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { Button, IconButton } from "../../../packages/ui/src";
 import { Task } from "../../shell/side";
 import type { CalendarItem, CalendarRange, CalendarView } from "./model";
-import { MonthPicker } from "./month";
-import { rangeWords } from "./words";
+import { CalendarMonth, MonthTurn } from "./month";
+import { monthWords, rangeWords } from "./words";
 
 /** The name of the days, the way to other days, and the ways to look at them. */
 export function CalendarHead({
@@ -62,6 +62,9 @@ export function CalendarHead({
       at.add(view === "month" ? { months: way } : { days: way * 7 }).toString(),
     );
   const words = rangeWords(range, beside);
+  const away = day !== today;
+  // The signs beside the name, so that its size leaves them their room.
+  const signs = 3 + (slab ? 0 : +!!hours + +!!onFilter);
   const tools = (
     <>
       {hours && (
@@ -92,7 +95,18 @@ export function CalendarHead({
   );
   return (
     <div className="calendar-schedule__head">
-      <div className="calendar-schedule__head-days">
+      <div
+        className="calendar-schedule__head-days"
+        data-act={action ? "" : undefined}
+        data-week={view === "month" || !away || beside ? undefined : "away"}
+        style={
+          {
+            "--signs": signs,
+            // "Dec 27 to Jan 2" and all shorter names have one size.
+            "--letters": Math.max(16, words.length),
+          } as CSSProperties
+        }
+      >
         {beside || view === "month" ? (
           <h2 className="calendar-schedule__head-name">{words}</h2>
         ) : (
@@ -107,7 +121,7 @@ export function CalendarHead({
             <ChevronDown size={18} aria-hidden />
           </button>
         )}
-        {day !== today && (
+        {away && (
           <Button
             variant="quiet"
             className="calendar-schedule__today"
@@ -134,6 +148,7 @@ export function CalendarHead({
         <IconButton
           label="Month"
           variant="quiet"
+          className="calendar-schedule__head-month"
           aria-pressed={view === "month"}
           onClick={() => show(view === "month" ? "agenda" : "month")}
         >
@@ -150,20 +165,32 @@ export function CalendarHead({
       )}
       {jumping && (
         <Task
-          title="Go to date"
+          title={monthWords(day, today)}
           paint="black"
           onClose={() => setJumping(false)}
+          footer={
+            <Button
+              onClick={() => {
+                setJumping(false);
+                show("month");
+              }}
+            >
+              <CalendarDays size={20} aria-hidden />
+              Month
+            </Button>
+          }
         >
-          <MonthPicker
-            range={range}
-            byDay={byDay}
-            every={every}
-            choose={choose}
-            go={(next) => {
-              setJumping(false);
-              choose(next);
-            }}
-          />
+          <div className="calendar-schedule__jump">
+            <MonthTurn {...{ range, choose }} />
+            <CalendarMonth
+              {...{ range, byDay, every, choose }}
+              go={(next) => {
+                setJumping(false);
+                choose(next);
+              }}
+              small
+            />
+          </div>
         </Task>
       )}
     </div>

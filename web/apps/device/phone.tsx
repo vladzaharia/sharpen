@@ -1,4 +1,4 @@
-import { MapPin, Radio } from "lucide-react";
+import { CalendarCog, MapPin, Radio } from "lucide-react";
 import {
   type ComponentProps,
   lazy,
@@ -249,7 +249,12 @@ export function PhoneButton({
         detail.open(page, { trip: plan.id });
       }}
     >
-      <MapPin size={16} aria-hidden /> {player ? "Trip" : "Team schedule"}
+      {player ? (
+        <MapPin size={16} aria-hidden />
+      ) : (
+        <CalendarCog size={16} aria-hidden />
+      )}{" "}
+      {player ? "Trip" : "Team schedule"}
     </Button>
   );
   return (

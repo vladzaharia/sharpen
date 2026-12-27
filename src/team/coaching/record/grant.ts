@@ -36,8 +36,15 @@ export type RecordGrant = {
   /** The sweaters of our own, the same for every viewer. */
   ours: Figures;
   figures: Figures;
+  /** The viewer's own sweater, apart from what they may see: a player's `figures`, for anybody. */
+  own: Figures;
   /** The heat map, the skate line and the time by zone. */
   today: "all" | Figures;
+  /**
+   * A player: the lines of everybody on our side are theirs to see, and nothing counted on them. That takes Hone+, without
+   * which no film is granted at all (`replayLocation`).
+   */
+  mates?: true;
 };
 
 /** Both teams' colors in a game as staff set them. */
@@ -197,7 +204,7 @@ export function grantStands(sql: Sql, viewer: Viewer, id: string) {
     hiddenIn(sql, viewer.teamId, film),
     isGame(sql, id),
     figures(sql, { ...viewer, staff: true }, id),
-    viewer.staff || figures(sql, viewer, id),
+    figures(sql, { ...viewer, staff: false }, id),
   ]);
 }
 
@@ -212,6 +219,7 @@ export function recordGrant(
   const numbers = numbersOf(sql, viewer.teamId, film);
   const game = isGame(sql, id);
   const ours = seal(figures(sql, { ...viewer, staff: true }, id));
+  const own = seal(figures(sql, { ...viewer, staff: false }, id));
   return {
     prefix: loc.prefix,
     seconds: loc.seconds,
@@ -219,7 +227,9 @@ export function recordGrant(
     marks: hiddenIn(sql, viewer.teamId, film),
     game,
     ours,
-    figures: viewer.staff ? ours : seal(figures(sql, viewer, id)),
+    figures: viewer.staff ? ours : own,
+    own,
+    ...(!viewer.staff && { mates: true as const }),
     // Without a record a chart follows the map's own digits: nothing else keeps a player from one opponent.
     today: game && !numbers && !viewer.staff ? ours : "all",
   };
@@ -297,6 +307,45 @@ export const ourRows = (
   sidedRows(grant, sides, paths).filter(([, number, color]) =>
     among(grant.ours, number, color),
   );
+
+/**
+ * `ourRows` as carried, from moment `first` to `last`: each stretch of a path over which a number of our own is said,
+ * also before and after where it was read. Rows [path, number, color, first, last, sure].
+ */
+export function carriedRows(
+  grant: Pick<RecordGrant, "game" | "ours" | "numbers">,
+  record: GameRecord,
+  shifts: readonly Shift[],
+  sides: Head["sides"],
+  paths: readonly PathRow[],
+  first: number,
+  last: number,
+) {
+  const { rows, fits } = sided(grant, sides, paths);
+  const said = carry(record, shifts, rows);
+  const out: number[][] = [];
+  for (const [path, , , , , from, to] of paths) {
+    let open: number[] | undefined;
+    for (let m = Math.max(from, first); m <= Math.min(to, last); m++) {
+      const { number, color, sure } = said.at(path, m / RATE);
+      if (
+        number === null ||
+        color === null ||
+        sure === null ||
+        !among(grant.ours, number, color) ||
+        !fits(path, color)
+      )
+        open = undefined;
+      else if (open?.[1] === number && open[2] === color && open[5] === sure)
+        open[4] = m;
+      else {
+        open = [path, number, color, m, m, sure];
+        out.push(open);
+      }
+    }
+  }
+  return out;
+}
 
 /** The same for the map, the jumps and one sweater's chart. Where the team plays itself they tell every number. */
 export const toldBy = (grant: RecordGrant): Told => ({
@@ -396,6 +445,35 @@ function twoAtOnce(all: Wearers[]) {
   return out;
 }
 
+/**
+ * The first moments from which a path is in other hands: of another shift, or of none. Nothing says whose.
+ */
+function cutsOf(
+  shifts: readonly Shift[],
+  paths: readonly PathRow[],
+  ours: (path: number) => boolean,
+): Readers["cuts"] {
+  const on = new Map<number, [first: number, last: number, shift: number][]>();
+  for (const { id, parts } of shifts)
+    for (const [path, first, last] of parts)
+      on.set(path, [...(on.get(path) ?? []), [first, last, id]]);
+  return paths.flatMap(([path, , , , , from, to]) => {
+    const some = (on.get(path) ?? []).sort((a, b) => a[0] - b[0]);
+    if (!some.length || !ours(path)) return [];
+    const cuts = new Set<number>();
+    let held: (typeof some)[number] | undefined;
+    for (const part of some) {
+      if (held?.[2] !== part[2]) {
+        if (held && held[1] + 1 < part[0]) cuts.add(held[1] + 1);
+        if (part[0] > from) cuts.add(part[0]);
+      }
+      held = part;
+    }
+    if (held && held[1] < to) cuts.add(held[1] + 1);
+    return [...cuts].map((moment): Readers["cuts"][number] => [path, moment]);
+  });
+}
+
 /** What the viewer of a grant may count, on the shifts of its record. */
 export type Readers = {
   /** Where this shift counts at this moment, if the viewer may see whose it is then. */
@@ -406,6 +484,14 @@ export type Readers = {
   theirs(path: number, at: number): boolean;
   /** The paths that are such a person's from end to end, for the page: one that changes hands is nobody's here. */
   paths: number[];
+  /** The same for the viewer's own sweater alone. */
+  own: number[];
+  /** The shifts that are the viewer's own, out of `players`. */
+  mine: Set<number>;
+  /** The sweaters of ours, color and number, that two wear at once. */
+  twice: [color: number, number: number][];
+  /** Where a path of ours passes into other hands, as `cutsOf`. */
+  cuts: [path: number, moment: number][];
   /** The same for the heat map, the skate line and the time by zone. */
   today: "all" | number[];
   /** The shifts of each such player whose number is carried from on to off. */
@@ -414,7 +500,10 @@ export type Readers = {
 
 /** The one way from a grant to somebody's figures. Throws on numbers that do not fit the record. */
 export function figuresOf(
-  grant: Pick<RecordGrant, "game" | "numbers" | "figures" | "today">,
+  grant: Pick<
+    RecordGrant,
+    "game" | "numbers" | "ours" | "figures" | "own" | "today"
+  >,
   record: GameRecord,
   shifts: readonly Shift[],
   sides: Head["sides"],
@@ -424,6 +513,11 @@ export function figuresOf(
   const said = carry(record, shifts, rows);
   const all = wearersOf(said, shifts, rows);
   const out = twoAtOnce(all);
+  const twice = all.flatMap(({ number, color, worn }): Readers["twice"] =>
+    worn.some((w) => out.has(w)) && among(grant.ours, number, color)
+      ? [[color, number]]
+      : [],
+  );
   const parts = new Map(shifts.map((s) => [s.id, s.parts]));
   const byPath = new Map<number, NumberRow[]>();
   for (const row of rows)
@@ -492,6 +586,14 @@ export function figuresOf(
       .sort((a, b) => a - b);
   }
 
+  const shiftsOf = (some: Figures) =>
+    all.flatMap(({ number, color, worn }) => {
+      const same = worn.flatMap((w) =>
+        w.path === null && w.shift !== null && !out.has(w) ? [w.shift] : [],
+      );
+      return same.length && among(some, number, color) ? [same] : [];
+    });
+
   return {
     figure(shift, at) {
       const path = said.path(shift, at);
@@ -500,13 +602,14 @@ export function figuresOf(
     who,
     theirs: seen,
     paths: paths(grant.figures),
+    own: paths(grant.own),
     today: grant.today === "all" ? "all" : paths(grant.today),
-    players: all.flatMap(({ number, color, worn }) => {
-      const same = worn.flatMap((w) =>
-        w.path === null && w.shift !== null && !out.has(w) ? [w.shift] : [],
-      );
-      return same.length && among(grant.figures, number, color) ? [same] : [];
-    }),
+    players: shiftsOf(grant.figures),
+    mine: new Set(shiftsOf(grant.own).flat()),
+    twice,
+    cuts: cutsOf(shifts, ends, (path) =>
+      open(grant.ours).some((s) => fits(path, s.color)),
+    ),
   };
 }
 

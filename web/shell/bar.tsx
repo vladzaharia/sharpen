@@ -1,4 +1,4 @@
-import { CheckCheck, ListTodo, Search } from "lucide-react";
+import { ListTodo, Search } from "lucide-react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import type { Entry } from "../../src/shell/directory";
 import type { Level } from "../../src/shell/level";
@@ -7,6 +7,15 @@ import type { Bar as Places } from "../../src/shell/places";
 import { HoneMark } from "../apps/hone/mark";
 import { PlaceSign } from "./sign";
 import type { Tally } from "./stage";
+
+/** What the training place showed here last, as `public/asset-guard.js` or this page noted it. */
+export function recalledTraining(): Level | undefined {
+  const kept =
+    typeof document === "undefined"
+      ? undefined
+      : document.documentElement.dataset.training;
+  return kept === "plus" ? "plus" : kept === "training" ? "basic" : undefined;
+}
 
 /** Above this number a count is easier to read than slats. */
 const MOST = 6;
@@ -36,7 +45,6 @@ export function Bar({
   level,
   at,
   count,
-  known = true,
   hrefOf,
   onGo,
   onEverything,
@@ -46,8 +54,6 @@ export function Bar({
   /** The one that is lit. */
   at: BarPlace | undefined;
   count: Tally;
-  /** Whether anyone has told what waits yet. */
-  known?: boolean;
   hrefOf(to: string): string;
   onGo(event: MouseEvent<HTMLAnchorElement>, to: string): void;
   onEverything(): void;
@@ -74,11 +80,11 @@ export function Bar({
   const all: BarPlace[] = [
     "next",
     "main",
-    // Its room is kept while nobody knows its name, so that the others do not move.
     ...(training ? (["training"] as const) : []),
     "everything",
   ];
   const index = at ? all.indexOf(at) : -1;
+  const drawn = level ?? recalledTraining();
   return (
     <nav
       className="shell-bar"
@@ -104,25 +110,24 @@ export function Bar({
               <span aria-hidden="true">
                 <Slats {...count} />
               </span>
-            ) : known ? (
-              <CheckCheck aria-hidden="true" />
             ) : (
               <ListTodo aria-hidden="true" />
             ),
             "Next",
           )}
       {main ? entry("main", main) : <span className="shell-bar__place" />}
+      {/* Until the team is known it is what was here last, as in the first frame. */}
       {training &&
-        (level ? (
+        (drawn ? (
           link(
             "training",
             training.to,
-            level === "plus" ? (
+            drawn === "plus" ? (
               <HoneMark plus size={24} />
             ) : (
               <PlaceSign sign={training.sign} name={training.name} />
             ),
-            trainingName(level),
+            trainingName(drawn),
           )
         ) : (
           <span className="shell-bar__place" />

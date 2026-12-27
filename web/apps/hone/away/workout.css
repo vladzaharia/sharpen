@@ -898,7 +898,7 @@
      the paint, the controls at the right of its slanted edge. */
   @media (min-width: 68.75em) {
     .hone-workout--done > .ui-band > .ui-band__field {
-      min-block-size: 100dvh;
+      min-block-size: var(--screen, 100dvh);
       padding-block-end: 28px;
     }
     .hone-workout--done .hone-workout__over {
@@ -941,7 +941,7 @@
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
-      min-block-size: 100dvh;
+      min-block-size: var(--screen, 100dvh);
       padding-block-end: 0;
       clip-path: none;
     }
@@ -1129,7 +1129,7 @@
       inset-block-start: 0;
     }
     .hone-workout--routine > .ui-band > .ui-band__field {
-      min-block-size: 100dvh;
+      min-block-size: var(--screen, 100dvh);
       padding-inline-end: calc(var(--slip) + 12px);
       clip-path: polygon(0 0, 100% 0, calc(100% - var(--slip)) 100%, 0 100%);
     }

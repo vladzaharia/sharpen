@@ -163,7 +163,7 @@ function page(way: Way, selection?: number | null) {
       bookmark={{
         game: "game-example",
         at: 2,
-        chart: { mode: "heat", selection, marks: false, trail: false },
+        chart: { mode: "heat", selection },
       }}
       index={{
         version: 1,
@@ -215,7 +215,7 @@ function chart(
   );
 }
 
-describe("Comparing jerseys in Player view", () => {
+describe("Comparing jerseys on the ice", () => {
   const empty = (
     catalog: Map<number, number[]>,
     extra: { hint?: number; shirt?: number; points?: [] } = {},

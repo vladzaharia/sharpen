@@ -265,40 +265,42 @@ export function SuspensionsPage() {
               Nobody is suspended
             </EmptyPage>
           ) : suspended.length ? (
-            <DataTable
-              label={SUSPENSIONS}
-              columns={[
-                { key: "player", label: "Player" },
-                { key: "team", label: "Team", extra: true },
-                { key: "kind", label: "What for", extra: true },
-                { key: "back", label: "Next game back", extra: true },
-                { key: "served", label: "Served", num: true },
-              ]}
-              rows={suspended.map((row) => ({
-                id: row.personId,
-                name: row.name,
-                current: row.personId === detail.value,
-                cells: [
-                  <Who
-                    key="player"
-                    row={row}
-                    more={awayFor(row)}
-                    onOpen={() => open(row.personId)}
-                  />,
-                  crest(row),
-                  orNone(row.kind),
-                  nextBack(row) ?? orNone(),
-                  <span key="served" className="office-discipline__danger">
-                    {row.openEnded
-                      ? gamesLeft(null)
-                      : row.games
-                        ? `${row.served} of ${counted(row.games, "game")}`
-                        : gamesLeft(row.remaining)}
-                  </span>,
-                ],
-              }))}
-              onOpen={(id) => open(String(id))}
-            />
+            <div className="office-discipline__list">
+              <DataTable
+                label={SUSPENSIONS}
+                columns={[
+                  { key: "player", label: "Player" },
+                  { key: "team", label: "Team", extra: true },
+                  { key: "kind", label: "What for", extra: true },
+                  { key: "back", label: "Next game back", extra: true },
+                  { key: "served", label: "Served", num: true },
+                ]}
+                rows={suspended.map((row) => ({
+                  id: row.personId,
+                  name: row.name,
+                  current: row.personId === detail.value,
+                  cells: [
+                    <Who
+                      key="player"
+                      row={row}
+                      more={awayFor(row)}
+                      onOpen={() => open(row.personId)}
+                    />,
+                    crest(row),
+                    orNone(row.kind),
+                    nextBack(row) ?? orNone(),
+                    <span key="served" className="office-discipline__danger">
+                      {row.openEnded
+                        ? gamesLeft(null)
+                        : row.games
+                          ? `${row.served} of ${counted(row.games, "game")}`
+                          : gamesLeft(row.remaining)}
+                    </span>,
+                  ],
+                }))}
+                onOpen={(id) => open(String(id))}
+              />
+            </div>
           ) : (
             <Empty>Nobody is suspended</Empty>
           )}

@@ -88,6 +88,13 @@
     inset: 0;
     border: 3px solid var(--focus);
   }
+  .hone-keys__tape-again {
+    position: absolute;
+    inset-block: 0;
+    border: solid var(--hone);
+    border-width: 4px 3px;
+    pointer-events: none;
+  }
   .hone-keys__tape-at {
     position: absolute;
     inset-block: 0;
@@ -118,6 +125,9 @@
     translate: none;
     pointer-events: auto;
     transition-timing-function: linear, var(--spring-settle);
+  }
+  .hone-keys__console:has(.hone-ice-row) {
+    --rows: 102px;
   }
   .hone-keys__console {
     --ink: var(--film-ink);
@@ -208,40 +218,40 @@
     font-stretch: 82%;
     color: var(--film-dim);
   }
+  .hone-keys__clock .hone-keys__pace {
+    font-weight: 800;
+    color: var(--hone);
+  }
   .hone-keys__room {
     flex: 1;
   }
-  /* A two-word angle gives way to its sign where the row would run over. */
-  .hone-keys {
-    container-type: inline-size;
-  }
-  .hone-keys__word [data-long] + svg {
-    display: none;
-  }
-  .hone-keys__word span + svg {
-    display: none;
-  }
-  @container (max-width: 27em) {
-    .hone-keys__word [data-long] {
-      display: none;
-    }
-    .hone-keys__word [data-long] + svg {
-      display: block;
-    }
-  }
-  .hone-keys__word:is(.hone-keys *):is(button) {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding: 0 9px;
+  .hone-keys .hone-keys__again {
+    position: relative;
+    width: auto;
+    padding: 0 8px;
     font: 800 1.0625rem / 1 var(--heading);
     font-stretch: 82%;
-    white-space: nowrap;
   }
-  .hone-keys__word > svg:last-child {
-    --icon-size: 15px;
-    --icon-stroke: 3.2;
+  .hone-keys .hone-keys__again[data-running] {
+    background: var(--film-key);
+    clip-path: polygon(
+      calc(8px * var(--lip)) 0,
+      100% 0,
+      calc(100% - 8px * var(--lip)) 100%,
+      0 100%
+    );
+  }
+  .hone-keys__again[data-running]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 5px;
+    background: var(--hone);
+    transform: scaleX(var(--left));
+    transform-origin: 0 50%;
+  }
+  .hone-keys {
+    container-type: inline-size;
   }
   .hone-keys button[aria-pressed="true"],
   .hone-keys button[aria-expanded="true"] {
@@ -264,10 +274,125 @@
       0 100%
     );
   }
+  .hone-keys__trails:is(.hone-keys *):is(button) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-keys__trails svg {
+    width: 30px;
+    height: 24px;
+  }
+  .hone-keys__trails span {
+    display: none;
+  }
+  .hone-keys__trails path {
+    fill: none;
+    stroke: var(--film-off);
+    stroke-width: 2;
+  }
+  .hone-keys__trails [data-on="true"] {
+    stroke: var(--film-ink);
+    stroke-width: 5;
+  }
+  .hone-keys__trails [data-on="true"][data-line="me"] {
+    stroke: var(--hone);
+  }
+  .hone-keys__trails[aria-expanded="true"] {
+    --pale: color-mix(in srgb, var(--film-ink) 48%, var(--film));
+    --deep: color-mix(in srgb, var(--hone) 52%, var(--film));
+  }
+  .hone-keys__trails[aria-expanded="true"] path {
+    stroke: var(--pale);
+  }
+  .hone-keys__trails[aria-expanded="true"] [data-on="true"] {
+    stroke: var(--film);
+  }
+  .hone-keys__trails[aria-expanded="true"] [data-on="true"][data-line="me"] {
+    stroke: var(--deep);
+  }
+  /* The two switches lie over the strip and the line of the game, never over
+     the film. */
+  .hone-keys__lines {
+    position: absolute;
+    z-index: 3;
+    inset-inline: var(--edge);
+    bottom: calc(54px + var(--rows, 0px));
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 4px;
+    padding: 6px;
+    border: 2px solid var(--film);
+    background: var(--film-key);
+  }
+  .hone-keys__lines button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 52px;
+    padding: 0 14px 0 16px;
+    background: var(--film);
+    color: var(--film-ink);
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 84%;
+    clip-path: polygon(
+      calc(9px * var(--lip)) 0,
+      100% 0,
+      calc(100% - 9px * var(--lip)) 100%,
+      0 100%
+    );
+  }
+  .hone-keys__lines b {
+    font-weight: 850;
+  }
+  .hone-keys__lines svg {
+    width: 60px;
+    height: 20px;
+    margin-left: auto;
+    overflow: visible;
+  }
+  .hone-keys__lines path {
+    fill: none;
+    stroke: var(--film-off);
+    stroke-width: 2;
+  }
+  .hone-keys__lines [data-edge] {
+    stroke: none;
+  }
+  .hone-keys__lines [aria-pressed="true"] {
+    background: var(--film-ink);
+    color: var(--film);
+    --focus: var(--film);
+  }
+  .hone-keys__lines [aria-pressed="true"] path {
+    stroke: var(--hone);
+    stroke-width: 6;
+  }
+  .hone-keys__lines [aria-pressed="true"][data-line="puck"] path {
+    stroke: var(--film);
+    stroke-width: 5;
+  }
+  .hone-keys__lines [aria-pressed="true"][data-line] [data-edge] {
+    stroke: var(--film-ice);
+    stroke-width: 9;
+  }
+  .hone-keys__lines [aria-pressed="true"][data-line="puck"] [data-edge] {
+    stroke: none;
+  }
   @media (hover: hover) {
     .hone-keys__play:hover::before {
       --over: color-mix(in srgb, var(--accent) 80%, var(--film-ink));
       background: var(--over);
+    }
+  }
+  /* One line only where the film itself has the room: the menu and the list take theirs. */
+  @container (min-width: 660px) {
+    .hone-keys__console:has(.hone-ice-row) {
+      --rows: 56px;
     }
   }
   @media (min-width: 48em) {
@@ -285,12 +410,20 @@
       margin-left: 14px;
       font-size: 1.5rem;
     }
-    .hone-keys__word:is(.hone-keys *):is(button) {
-      gap: 8px;
-      padding-inline: 13px;
+    .hone-keys__trails:is(.hone-keys *):is(button) {
+      padding-inline: 14px;
     }
-    .hone-keys__word > svg:first-child {
-      --icon-size: 21px;
+    .hone-keys .hone-keys__again {
+      padding: 0 14px;
+      margin-right: 4px;
+    }
+    .hone-keys__trails span {
+      display: block;
+    }
+    .hone-keys__lines {
+      inset-inline: auto var(--edge);
+      bottom: calc(62px + var(--rows, 0px));
+      width: 380px;
     }
   }
   .hone-keys__console:is(.hone-room[data-off] *) {
@@ -403,6 +536,9 @@
     .hone-keys__tape:is(.hone-room[data-full]:not([data-clip]) *) {
       display: none;
     }
+    .hone-keys__lines:is(.hone-room[data-full] *) button {
+      height: 44px;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .hone-keys__console:is(.hone-room[data-full] *) {
@@ -420,6 +556,10 @@
     .hone-keys {
       padding-right: calc(var(--from-cut) + 6px + var(--edge));
     }
+    .hone-keys__lines:is(.hone-room:not([data-full]) *) {
+      right: calc(var(--from-cut) + 6px + var(--edge));
+      max-width: calc(100% - var(--from-cut) - 6px - 2 * var(--edge));
+    }
     .hone-keys__tape:is(.hone-room[data-full] *),
     .hone-keys:is(.hone-room[data-full] *) {
       padding-right: var(--edge);
@@ -434,7 +574,7 @@
   /* Beside the pane at its narrowest, every key gives a little, so that the last
    * one keeps its distance from the slant. */
   @media (min-width: 68.75em) {
-    @container (max-width: 22em) {
+    @container (max-width: 27em) {
       .hone-keys button:is(.hone-keys *) {
         min-width: 38px;
       }
@@ -445,30 +585,20 @@
         margin-left: 4px;
         font-size: 1.125rem;
       }
-      .hone-keys__word:is(.hone-keys *):is(button)[data-angle] {
+      .hone-keys__again:is(.hone-keys *) {
+        padding: 0 4px;
+        margin-right: 0;
+      }
+      .hone-keys__trails:is(.hone-keys *):is(button) {
         padding-inline: 0;
       }
-      .hone-keys__word[data-angle] > :is(span, svg:last-child) {
+      .hone-keys__trails span:is(.hone-keys *) {
         display: none;
-      }
-      .hone-keys__word[data-angle] > span + svg {
-        display: block;
       }
     }
   }
   @container (max-width: 700px) {
-    .hone-keys__of:is(.hone-keys *),
-    .hone-keys [data-playerview] span {
-      display: none;
-    }
-  }
-  @container (max-width: 500px) {
-    .hone-keys__word:is(.hone-keys *):is(button)[data-playerview] {
-      display: none;
-    }
-  }
-  @media (min-width: 68.75em) and (max-width: 1259px) {
-    .hone-keys__word:is(.hone-keys *):is(button)[data-playerview] {
+    .hone-keys__of:is(.hone-keys *) {
       display: none;
     }
   }
@@ -479,11 +609,6 @@
     .hone-keys__play {
       width: 52px;
     }
-    .hone-keys__word:is(.hone-keys *):is(button) {
-      padding-inline: 3px;
-      gap: 1px;
-      font-size: 1rem;
-    }
     .hone-keys__clock {
       margin-left: 4px;
       font-size: 1.125rem;
@@ -492,18 +617,17 @@
   .hone-keys__clock {
     font-size: min(1.375rem, 25px);
   }
-  .hone-keys__word:is(.hone-keys *):is(button) {
-    font-size: min(1.0625rem, 20px);
-  }
   @media (max-width: 379px) {
     .hone-keys__clock {
       font-size: min(1.125rem, 18px);
     }
-    .hone-keys__word:is(.hone-keys *):is(button) {
-      font-size: min(1rem, 17px);
+    .hone-keys .hone-keys__again {
+      padding: 0 4px;
     }
-    .hone-keys__word:is(.hone-keys *):is(button) svg {
-      --icon-size: 13px;
+  }
+  @media (max-width: 349px) {
+    .hone-keys__clock {
+      display: none;
     }
   }
   @media (min-width: 48em) {
