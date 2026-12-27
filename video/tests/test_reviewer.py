@@ -7,17 +7,19 @@ import json
 import tempfile
 import unittest
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 from app import COUNT, OPENAI, SOL, TERRA, through
 from reviewer import ReviewError, review
+from reviewer.providers import Paid, Question, Step
 
 Record = dict[str, Any]
 # Keep these fixture costs independent of the production meter.
-PRIMARY_MICROS = 2 * 2431 + 10 * 300
-CHECK_MICROS = 2340 + 5 * 240
+PRIMARY_MICROS = 2431 + 5 * 300
+CHECK_MICROS = 2 * 2340 + 10 * 240
 PAIR_MICROS = PRIMARY_MICROS + CHECK_MICROS
 PAIR_LIMIT = 69_000
 
@@ -122,7 +124,7 @@ class ReviewerTests(unittest.TestCase):
         self.calls: list[tuple[str, dict[str, str], Record]] = []
         self.counts: dict[str, Record] = {}
         self.responses: dict[str, Record] = {}
-        for model, inputs, outputs in ((SOL, 2431, 300), (TERRA, 2340, 240)):
+        for model, inputs, outputs in ((TERRA, 2431, 300), (SOL, 2340, 240)):
             self.counts[model] = {"object": "response.input_tokens", "input_tokens": inputs}
             self.responses[model] = {
                 "model": model,
@@ -140,11 +142,11 @@ class ReviewerTests(unittest.TestCase):
             self.clip["frames"].append({"at": at, "path": name, "pts": 54321 + index})
 
     def answers(self, first: Record, second: Record | None = None) -> None:
-        for model, answer in ((SOL, first), (TERRA, first if second is None else second)):
+        for model, answer in ((TERRA, first), (SOL, first if second is None else second)):
             self.responses[model]["output"][0]["content"][0]["text"] = json.dumps(answer)
 
     def full_usage(self) -> None:
-        for model in (SOL, TERRA):
+        for model in (TERRA, SOL):
             self.counts[model]["input_tokens"] = 15_000
             self.responses[model]["usage"] = {"input_tokens": 15_000, "output_tokens": 1600}
 
@@ -177,7 +179,7 @@ class ReviewerTests(unittest.TestCase):
             vote(read(confidence=83, numberConfidence=92, unit=[14, 23]), relevance=75),
         )
         result = self.run_review()
-        self.assert_passes(SOL, TERRA)
+        self.assert_passes(TERRA, SOL)
         _, first, _, second = [body for _, _, body in self.calls]
         self.assertEqual(first["text"], second["text"])
         self.assertFalse(first["text"]["format"]["schema"]["additionalProperties"])
@@ -407,7 +409,7 @@ class ReviewerTests(unittest.TestCase):
                 self.assertEqual([c["id"] for c in result["clips"]], [self.clip["id"]])
                 self.assertEqual(result["reviewed"], 1)
                 self.assertEqual(result["openaiMicros"], PAIR_MICROS)
-                self.assert_passes(SOL, TERRA)
+                self.assert_passes(TERRA, SOL)
 
     def test_legacy_review_options_cannot_authorize_a_second_charge(self) -> None:
         self.answers(vote())
@@ -469,12 +471,55 @@ class ReviewerTests(unittest.TestCase):
         self.full_usage()
         result = review([self.clip, self.clip], self.root, self.options, ask=through(self.send))
         self.assertEqual(result["openaiMicros"], 69_000)
-        self.assertEqual(result["verificationMicros"], 23_000)
+        self.assertEqual(result["verificationMicros"], 46_000)
         self.assertEqual(result["reviewed"], 1)
-        self.assert_passes(SOL, TERRA)
+        self.assert_passes(TERRA, SOL)
+
+    def test_the_dear_reader_is_asked_only_where_the_cheap_one_found(self) -> None:
+        for first, second, models in (
+            (vote(), vote(read()), (TERRA,)),
+            (vote(read()), vote(), (TERRA, SOL)),
+        ):
+            self.calls.clear()
+            self.answers(first, second)
+            with self.subTest(models=models):
+                result = self.run_review()
+                self.assertFalse(result["clips"])
+                self.assert_passes(*models)
+                check = CHECK_MICROS if SOL in models else 0
+                self.assertEqual(result["openaiMicros"], PRIMARY_MICROS + check)
+                self.assertEqual(result["verificationMicros"], check)
+
+    def test_the_two_answers_publish_the_same_in_either_order(self) -> None:
+        rows = [read("support"), read("touch", confidence=83)]
+        sol, terra = vote(*rows, relevance=80), vote(*rows[::-1], relevance=90)
+        published = []
+        for first, second in ((terra, sol), (sol, terra)):
+            self.answers(first, second)
+            published.append(self.run_review()["clips"])
+        for clips in published:
+            clips[0]["reads"].sort(key=lambda r: r["metric"])
+        self.assertEqual(published[0], published[1])
+        # As before, the reads stand in the order of the dear reader's.
+        self.answers(terra, sol)
+        self.assertEqual([r["metric"] for r in self.reads()], ["support", "touch"])
+
+    def test_an_app_from_before_may_have_the_dear_reader_answer_first(self) -> None:
+        self.options.update(maxClips=2, openaiMicros=2 * PAIR_LIMIT)
+        app = through(self.send)
+
+        def ask(question: Question, step: Step, until: float | None) -> Paid:
+            paid = app(question, step, until)
+            if step == "count":
+                return paid
+            return replace(paid, micros=46_000 if question.name == "read" else 23_000)
+
+        clips = [self.clip, dict(self.clip, id="other")]
+        result = review(clips, self.root, self.options, ask=ask)
+        self.assertEqual((result["reviewed"], result["openaiMicros"]), (2, 2 * PAIR_LIMIT))
 
     def test_count_overflow_stops_before_generation(self) -> None:
-        self.counts[SOL]["input_tokens"] = 15001
+        self.counts[TERRA]["input_tokens"] = 15001
         with self.assertRaises(ReviewError) as caught:
             self.run_review()
         self.assertEqual(caught.exception.code, "packet_limit")
@@ -483,7 +528,7 @@ class ReviewerTests(unittest.TestCase):
 
     def test_timeout_keeps_hold_and_never_retries(self) -> None:
         for index, (url, model) in enumerate(
-            ((COUNT, SOL), (OPENAI, SOL), (COUNT, TERRA), (OPENAI, TERRA))
+            ((COUNT, TERRA), (OPENAI, TERRA), (COUNT, SOL), (OPENAI, SOL))
         ):
             self.calls.clear()
 
@@ -502,7 +547,7 @@ class ReviewerTests(unittest.TestCase):
             self.assertEqual(
                 error.code, "unknown_debit" if url == OPENAI else "preflight_failed"
             )
-            self.assertEqual(error.openaiMicros, PRIMARY_MICROS if model == TERRA else 0)
+            self.assertEqual(error.openaiMicros, PRIMARY_MICROS if model == SOL else 0)
             self.assertEqual(error.verificationMicros, 0)
             self.assertNotIn("private", str(error))
             self.assertEqual(len(self.calls), index + 1)
@@ -510,7 +555,7 @@ class ReviewerTests(unittest.TestCase):
 
     def test_an_answer_without_words_is_a_metered_abstention(self) -> None:
         change: Record
-        for model in (SOL, TERRA):
+        for model in (TERRA, SOL):
             for change in ({"status": "incomplete"},):
                 with (
                     self.subTest(model=model, change=change),
@@ -523,15 +568,15 @@ class ReviewerTests(unittest.TestCase):
                         {
                             "clips": [],
                             "reviewed": 1,
-                            **({"crossChecks": 0} if model == SOL else {}),
-                            "openaiMicros": PRIMARY_MICROS if model == SOL else PAIR_MICROS,
-                            "verificationMicros": 0 if model == SOL else CHECK_MICROS,
+                            **({"crossChecks": 0} if model == TERRA else {}),
+                            "openaiMicros": PRIMARY_MICROS if model == TERRA else PAIR_MICROS,
+                            "verificationMicros": 0 if model == TERRA else CHECK_MICROS,
                         },
                     )
-                    self.assert_passes(*((SOL,) if model == SOL else (SOL, TERRA)))
+                    self.assert_passes(*((TERRA,) if model == TERRA else (TERRA, SOL)))
 
     def test_malformed_result_with_verified_debits(self) -> None:
-        for model in (SOL, TERRA):
+        for model in (TERRA, SOL):
             for text in ('{"private-a":1,"private-a":2}', '{"quality":NaN}', "[]", "{", None):
                 block = self.responses[model]["output"][0]["content"][0]
                 with (
@@ -545,12 +590,12 @@ class ReviewerTests(unittest.TestCase):
                 self.assertFalse(caught.exception.uncertain)
                 self.assertEqual(
                     caught.exception.openaiMicros,
-                    PRIMARY_MICROS if model == SOL else PAIR_MICROS,
+                    PRIMARY_MICROS if model == TERRA else PAIR_MICROS,
                 )
                 self.assertEqual(
-                    caught.exception.verificationMicros, 0 if model == SOL else CHECK_MICROS
+                    caught.exception.verificationMicros, 0 if model == TERRA else CHECK_MICROS
                 )
-                self.assertEqual(len(self.calls), 2 if model == SOL else 4)
+                self.assertEqual(len(self.calls), 2 if model == TERRA else 4)
 
     def test_inconsistent_pressure_is_withheld(self) -> None:
         self.answers(vote(read("press1"), read("press2"), read("touch")))

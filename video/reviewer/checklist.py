@@ -1,4 +1,4 @@
-"""Second-reader checks from the same camera and the actual supplied views."""
+"""The first reader's checks from the same camera and the actual supplied views."""
 
 from __future__ import annotations
 

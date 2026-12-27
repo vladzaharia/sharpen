@@ -15,10 +15,13 @@ from .packet import INPUT_LIMIT, Packet, encode
 
 # The app's models and the most each question can cost there, in millionths of
 # a dollar. Both programs' tests read test/fixtures/asks/example.json.
-READER = "gpt-6.2-sol"
-CHECKER = "gpt-6.1-terra"
-OPENAI_LIMIT = 46_000
-VERIFICATION_LIMIT = 23_000
+# Every clip goes to the reader, only one where it found something to the checker.
+READER = "gpt-6.1-terra"
+CHECKER = "gpt-6.2-sol"
+OPENAI_LIMIT = 23_000
+VERIFICATION_LIMIT = 46_000
+# An app from before asks the dearer of the two first, so either may cost this.
+ANSWER_LIMIT = max(OPENAI_LIMIT, VERIFICATION_LIMIT)
 # The plays read at once, and the bytes of all their questions. The app has no
 # more questions in hand: one more would wait there while its time runs.
 TOGETHER = 6
@@ -102,27 +105,34 @@ class Meters:
         frames = [*packet.frames, *([packet.strip] if packet.strip else [])]
         pictures = [frame.jpeg for frame in frames]
 
-        def read(question: Question, seconds: int, limit: int) -> Record | None:
+        def read(question: Question, seconds: int) -> Paid:
             ask(question, "count")
             # A timeout before generation is a known partial charge.
             remaining(seconds)
             paid = ask(question, "answer")
             with self.lock:
-                self.held -= limit
                 self.openai += paid.micros
                 if question.name == "check":
                     self.verification += paid.micros
                     self.checks += 1
-            if paid.micros > limit:
+            if paid.micros > ANSWER_LIMIT:
                 raise ReviewError("usage_exceeded", uncertain=True)
-            return said(paid)
+            return paid
 
-        primary = read(Question("read", packet.form, packet.prompt, pictures), 162, OPENAI_LIMIT)
+        text = packet.prompt + packet.checks
+        paid = read(Question("read", packet.form, text, pictures), 162)
+        # What the check may still cost, the two never more than was held.
+        rest = min(VERIFICATION_LIMIT, most - paid.micros)
+        with self.lock:
+            self.held -= most - rest
+        primary = said(paid)
         # Neither reader sees routing votes or the other reader's answer.
         if primary is None or not candidate(primary):
             with self.lock:
-                self.held -= VERIFICATION_LIMIT
+                self.held -= rest
             return primary, None
         remaining(98)
-        second = Question("check", packet.form, packet.prompt + packet.checks, pictures)
-        return primary, read(second, 65, VERIFICATION_LIMIT)
+        paid = read(Question("check", packet.form, packet.prompt, pictures), 65)
+        with self.lock:
+            self.held -= rest
+        return primary, said(paid)

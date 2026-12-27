@@ -46,7 +46,7 @@ class SequenceDeliveryTests(unittest.TestCase):
         (clip,) = result["clips"]
         (row,) = clip["reads"]
         stops = [row["sequence"]["before"], row["at"], row["sequence"]["after"]]
-        video.assert_passes(SOL, TERRA)
+        video.assert_passes(TERRA, SOL)
         self.assertEqual(
             (result["openaiMicros"], result["verificationMicros"]), (PAIR_MICROS, CHECK_MICROS)
         )
@@ -102,7 +102,7 @@ class SequenceTests(unittest.TestCase):
             vote(read(side="session", before=decision - 1, decision=decision, after=len(sent)))
         )
         result = video.run_review()
-        video.assert_passes(SOL, TERRA)
+        video.assert_passes(TERRA, SOL)
         self.assertEqual(
             (result["openaiMicros"], result["verificationMicros"]), (PAIR_MICROS, CHECK_MICROS)
         )
@@ -113,7 +113,7 @@ class SequenceTests(unittest.TestCase):
 
     def test_own_decision_and_negative_opponent_read_use_their_own_citations(self) -> None:
         other = read("scout0", "away", before=2, decision=4, after=5, observed="no")
-        self.video.answers(vote(self.row, other), vote(other, self.row))
+        self.video.answers(vote(other, self.row), vote(self.row, other))
         own, opponent = self.published(self.video.run_review())
         self.assertIs(own["observed"], True)
         self.assertEqual(own["number"], 23)
