@@ -25,7 +25,9 @@ from vision.sweater import Worn
 
 from .director import Hints
 
-# Rink search and record together. At 75 minutes they take seconds.
+# Rink search and record together. At 75 minutes they take seconds. The puck takes minutes
+# more: a caller that hands sightings over adds vision.record.build.PUCK_SECONDS to this.
+# No runner does yet, and until then no review gives up time for it.
 SECONDS = 120
 # A longer film gets no record: the making takes 1 GB at 75 minutes of a full
 # rink and grows with the length, beside everything else the job holds.
@@ -162,6 +164,7 @@ def write(
             check=check,
             worn=worn,
             sightings=sightings,
+            until=until,
         )
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}

@@ -518,11 +518,11 @@ class LongGameTests(Offline):
             finder = Finder([(0, 12)], found)
             wrong = Finder([(0, 12)], [(1, -5, 0, 0.9)])
 
-            def made(sightings: Sightings | None) -> tuple[dict, str]:
+            def made(sightings: Sightings | None, left: float = 3600) -> tuple[dict, str]:
                 log = io.StringIO()
                 with redirect_stderr(log):
                     got = game_record.write(
-                        index, [0], folder, {0: _rink()}, {}, {}, {}, monotonic() + 60,
+                        index, [0], folder, {0: _rink()}, {}, {}, {}, monotonic() + left,
                         sightings=sightings,
                     )  # fmt: skip
                 return got["record"]["parts"], log.getvalue()
@@ -533,8 +533,24 @@ class LongGameTests(Offline):
             for short in (Sightings(finder, wrong, judge()), Sightings(finder, None, judge())):
                 self.assertEqual(made(short), (without, "record_no_puck\n"))
             self.assertEqual(made(Sightings(finder, finder)), (without, "record_no_puck\n"))
-            with patch("vision.record.build.PUCK_SECONDS", -1):
-                self.assertEqual(made(full), (without, "record_no_puck\n"))
+            # A slow search: it takes these seconds of the record's time, which has this much
+            # left. The puck gives up with time to write; the record stands.
+            for left, takes in ((3600, 300), (150, 121)):
+                late = [0.0]
+
+                def clock(late: list[float] = late) -> float:
+                    return monotonic() + late[0]
+
+                def slow(*args: object, takes: int = takes, late: list[float] = late) -> None:
+                    late[0] = takes
+                    args[-1]()  # The search's own look at the time.
+
+                with (
+                    patch("vision.record.build.find", slow),
+                    patch("vision.record.build.monotonic", clock),
+                    patch("processor.game_record.monotonic", clock),
+                ):
+                    self.assertEqual(made(full, left), (without, "record_no_puck\n"))
             parts, said = made(full)
             self.assertEqual(said, "")
             self.assertEqual({k: v for k, v in parts.items() if k != "puck"}, without)

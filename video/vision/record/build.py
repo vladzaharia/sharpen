@@ -6,7 +6,7 @@ import hashlib
 import json
 import sys
 from collections.abc import Callable, Collection, Sequence
-from math import ceil
+from math import ceil, inf
 from pathlib import Path
 from time import monotonic
 from typing import Any
@@ -114,8 +114,10 @@ def _looks_of(
     ]
 
 
-# Seconds the puck may take; then the record has none. 75 minutes take some 80 on one core.
-PUCK_SECONDS = 480
+# Seconds the puck may take; then the record has none. 90 minutes take some 90 on one core
+# of the Mac. It ends this long before the record's own end, which the files still need.
+PUCK_SECONDS = 240
+_AFTER_PUCK = 30
 
 
 def _puck(
@@ -126,14 +128,14 @@ def _puck(
     seconds: int,
     blind: Sequence[tuple[float, float]],
     judge: bytes,
-    check: Callable[[], None],
+    until: float,
 ) -> list[PuckMinute]:
-    """The finders' path, then one place for the puck at every moment of play."""
-    until = monotonic() + PUCK_SECONDS
+    """The finders' path, then one place for the puck at every moment of play. until: the
+    record's own end, which the puck never reaches."""
+    end = min(monotonic() + PUCK_SECONDS, until - _AFTER_PUCK)
 
     def in_time() -> None:
-        check()
-        if monotonic() > until:
+        if monotonic() > end:
             raise TimeoutError
 
     length, width = rink.sheet.length, rink.sheet.width
@@ -153,7 +155,7 @@ def _puck(
         people.append(People(ids.astype(np.int64), x, y, vx, vy))
     own, two = (_looks_of(finders[name], rink, moments, blind) for name in ("own", "two"))
     way, bends = find(own, two, people, judge, length, width, in_time)
-    every = everywhere(worth_showing(way), tracks, _rink(rink))
+    every = everywhere(worth_showing(way), tracks, _rink(rink), in_time)
     return minutes(every, bends, length, width)
 
 
@@ -169,6 +171,7 @@ def build(
     check: Callable[[], None] = lambda: None,
     worn: Worn | None = None,
     sightings: Sightings | None = None,
+    until: float = inf,
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
@@ -179,7 +182,8 @@ def build(
     are the paths of forgotten players: no number may reach them. blind are the
     spans of film with no places. check raises when the time is used up. worn is the
     skaters' trunk cloth, from which each side's color for drawing is taken.
-    sightings are what the puck finders saw; without any there is no puck.
+    sightings are what the puck finders saw; without any there is no puck. until is when
+    check will raise: the puck ends before it, so that a slow one costs only itself.
     """
     of = dict(of)
     read = {"read": of.pop("read")} if "read" in of else {}
@@ -249,29 +253,6 @@ def build(
         parts.pop("clock", None)
         packed.pop("clock", None)
         print("record_no_clock", file=sys.stderr)
-    finders = checked(sightings, index["seconds"], rink.picture)
-    judge = sightings.judge if sightings is not None else None
-    # Both lists and the judge, or no puck: one list alone was never tried.
-    if finders is None or len(finders) < 2 or judge is None:
-        if sightings is not None:
-            print("record_no_puck", file=sys.stderr)
-    else:
-        check()
-        try:
-            listed = hashlib.sha256(judge)
-            for name, one in finders.items():
-                listed.update(name.encode())
-                for table in one:
-                    listed.update(f"{len(table)}:".encode() + table.tobytes())
-            seen = listed.hexdigest()[:12]
-            puck = _puck(finders, places, rows, rink, seconds, blind, judge, check)
-            add("puck", puck, after | {"paths": parts["paths"]["make"]}, seen=seen)
-            files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
-            check_parts({"paths": written["paths"], "puck": files}, head)
-        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
-            parts.pop("puck", None)
-            packed.pop("puck", None)
-            print("record_no_puck", file=sys.stderr)
     try:
         record = open_record(head, {k: written[k] for k in ("places", "movement")})
         times = unpack("clock", packed["clock"][0], head) if "clock" in packed else None
@@ -283,6 +264,28 @@ def build(
         parts.pop("tally", None)
         packed.pop("tally", None)
         print("record_no_tally", file=sys.stderr)
+    finders = checked(sightings, index["seconds"], rink.picture)
+    judge = sightings.judge if sightings is not None else None
+    # Both lists and the judge, or no puck: one list alone was never tried.
+    if finders is None or len(finders) < 2 or judge is None:
+        if sightings is not None:
+            print("record_no_puck", file=sys.stderr)
+    else:
+        try:
+            listed = hashlib.sha256(judge)
+            for name, one in finders.items():
+                listed.update(name.encode())
+                for table in one:
+                    listed.update(f"{len(table)}:".encode() + table.tobytes())
+            seen = listed.hexdigest()[:12]
+            puck = _puck(finders, places, rows, rink, seconds, blind, judge, until)
+            add("puck", puck, after | {"paths": parts["paths"]["make"]}, seen=seen)
+            files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
+            check_parts({"paths": written["paths"], "puck": files}, head)
+        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+            parts.pop("puck", None)
+            packed.pop("puck", None)
+            print("record_no_puck", file=sys.stderr)
     for name, blobs in packed.items():
         for n, data in enumerate(blobs):
             check()
