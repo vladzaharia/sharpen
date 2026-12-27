@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import io
 import shutil
 import unittest
 from collections.abc import Callable
+from contextlib import redirect_stderr
 from os import stat_result
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -24,6 +26,7 @@ class ExportCapacityTests(unittest.TestCase):
     def setUp(self) -> None:
         self.enterContext(patch("socket.socket", side_effect=AssertionError("offline")))
         self.enterContext(patch.object(chip, "TOGETHER", 1))
+        self.log = self.enterContext(redirect_stderr(io.StringIO()))
         self.out = Path(self.enterContext(TemporaryDirectory()))
         self.previous = self.out / "vision-previous" / "clip.mp4"
         self.previous.parent.mkdir()
@@ -49,6 +52,13 @@ class ExportCapacityTests(unittest.TestCase):
         for i in range(1, len(pts) + 1):
             (folder / f"frame-{i}.jpg").write_bytes(b"x")
         return False
+
+    def left_out(self) -> list[str]:
+        """What the log says since it was last asked."""
+        lines = self.log.getvalue().splitlines()
+        self.log.seek(0)
+        self.log.truncate()
+        return lines
 
     def export(self, quota: int, **options: object) -> Record:
         self.rendered.clear()
@@ -87,8 +97,7 @@ class ExportCapacityTests(unittest.TestCase):
                 )
                 self.assertEqual([c["route"] for c in clips], ["audit", "audit"])
                 self.assertEqual(result["coverage"], coverage([(0, 64_000)], True, 320))
-                self.assertIn("export size limit", " ".join(result["limitations"]))
-                self.assertIn("this review", " ".join(result["limitations"]))
+                self.assertEqual(self.left_out(), ["clips_over_size_limit 6"])
                 previous.extend(clips)
                 self.check_files(previous)
 
@@ -115,12 +124,13 @@ class ExportCapacityTests(unittest.TestCase):
             use(cutting, result["clips"])
         self.assertIsNotNone(cutting._thread)
         self.assertFalse(cutting._thread.is_alive())
-        return [note for note in result["limitations"] if "export size limit" in note]
+        return self.left_out()
 
     def test_clips_cut_beside_their_reading_are_the_same_prefix(self) -> None:
         for together, quota in ((1, 25), (3, 25), (1, 20), (3, 1000)):
             with self.subTest(together=together, quota=quota):
                 expected = self.export(quota, maxClips=4)["clips"]
+                alone = self.left_out()
                 for folder in self.out.glob("vision-*"):
                     if folder != self.previous.parent:
                         shutil.rmtree(folder)
@@ -139,6 +149,7 @@ class ExportCapacityTests(unittest.TestCase):
 
                 with patch.object(chip, "TOGETHER", together):
                     notes = self.beside(quota, use)
+                self.assertEqual(notes, alone)
                 self.assertEqual(len(notes), len(expected) < 4)
                 shutil.rmtree(next(f for f in self.out.iterdir() if f != self.previous.parent))
 
@@ -211,8 +222,7 @@ class ExportCapacityTests(unittest.TestCase):
                         for p in extended[:kept]
                     ],
                 )
-                self.assertIn("export size limit", " ".join(result["limitations"]))
-                self.assertEqual("later review" in " ".join(result["limitations"]), kept >= 5)
+                self.assertEqual(self.left_out(), [f"clips_over_size_limit {8 - kept}"])
                 previous.extend(clips)
                 self.check_files(previous)
 
@@ -226,16 +236,13 @@ class ExportCapacityTests(unittest.TestCase):
         clips = result["clips"]
         self.assertEqual([c["tracks"][0]["number"] for c in clips], [None] * 5 + ["0"])
         self.assertEqual([c["tracks"][0]["side"] for c in clips], [None] * 5 + ["home"])
-        limits = " ".join(result["limitations"])
-        self.assertIn("later review", limits)
-        self.assertIn("No jersey number", limits)
-        self.assertIn("No uniform match", limits)
+        self.assertEqual(self.left_out(), ["clips_over_size_limit 2"])
         self.check_files(clips)
 
     def test_exact_fit_and_natural_shortfall_do_not_claim_truncation(self) -> None:
         result = self.export(80, level="own", maxClips=384)
         self.assertEqual(len(result["clips"]), 8)
-        self.assertNotIn("export size limit", " ".join(result["limitations"]))
+        self.assertEqual(self.left_out(), [])
         self.check_files(result["clips"])
 
     def test_first_pick_over_quota_keeps_no_partial_result(self) -> None:

@@ -381,7 +381,6 @@ class VisionTests(unittest.TestCase):
         make_video(path, still=True)
         result = process([{**self.source, "path": str(path)}], self.out, self.options)
         self.assertEqual(result["clips"], [])
-        self.assertTrue(result["limitations"])
         self.assertEqual(list(self.out.iterdir()), [path])
 
     def test_budget_and_failure_clean_up_only_current_job(self) -> None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -70,7 +71,7 @@ class Cutting:
         self._changed = threading.Condition()
         self._thread: threading.Thread | None = None
         self._ready: set[str] = set()
-        self._ended = self.stopped = False
+        self._ended = self._stopped = False
         self.failure: VisionError | None = None
 
     def __enter__(self) -> Self:
@@ -105,11 +106,11 @@ class Cutting:
         with self._changed:
             self._ready.add(clip["id"])
             self._changed.notify_all()
-            return not self.stopped
+            return not self._stopped
 
     def stop(self) -> None:
         with self._changed:
-            self.stopped = True
+            self._stopped = True
 
     def wait(self, clip: Record) -> bool:
         """Wait until this clip is cut. False: it is not one of the clips after all."""
@@ -217,10 +218,8 @@ def _export(
     expected: str | None,
     skaters_only: bool,
     cutting: Cutting | None = None,
-    told: Callable[[list[Record]], list[Record]] = lambda clips: clips,
 ) -> list[Record]:
-    """With `cutting` all planned clips, at once: it tells which are cut, or left out.
-    `told` is given the clips that are cut, once all are."""
+    """With `cutting` all planned clips, at once: it tells which are cut, or left out."""
     if not picks:
         return []
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -229,7 +228,7 @@ def _export(
     root = Path(tempfile.mkdtemp(dir=output, prefix="vision-"))
     if cutting is None:
         make = partial(_evidence, root=root, expected=expected, skaters_only=skaters_only)
-        return told(_cut(root, make, picks))
+        return _cut(root, make, picks)
     try:
         plans = [_plan(pick, root, expected, skaters_only) for pick in picks]
     except BaseException:
@@ -240,7 +239,7 @@ def _export(
         plan[1]()
         return plan[0]
 
-    cutting.begin(lambda: told(_cut(root, one, plans, cutting.ready)))
+    cutting.begin(lambda: _cut(root, one, plans, cutting.ready))
     return [clip for clip, _ in plans]
 
 
@@ -264,6 +263,8 @@ def _cut[Given](
                 clips.append(clip)
                 if not ready(clip) or size == MAX_OUTPUT_BYTES:
                     break
+        if size >= MAX_OUTPUT_BYTES and len(clips) < len(given):
+            print(f"clips_over_size_limit {len(given) - len(clips)}", file=sys.stderr)
         # The cut that did not fit, and those made beside it.
         for folder in {f.name for f in root.iterdir()} - {clip["id"] for clip in clips}:
             shutil.rmtree(root / folder)
@@ -359,19 +360,6 @@ def _validate(
     return maximum, kind, expected
 
 
-def _abstentions(
-    report: Record, clips: list[Record], limits: list[str], has_colors: bool
-) -> None:
-    if len(report["intervals"]) > 1:
-        limits.append("Recording gaps were excluded.")
-    if not clips:
-        limits.append("No sufficiently clear continuous window.")
-    elif not any(t["number"] for c in clips for t in c["tracks"]):
-        limits.append("No jersey number had two separated, agreeing readings.")
-    if clips and has_colors and not any(t["side"] for c in clips for t in c["tracks"]):
-        limits.append("No uniform match had two separated, agreeing views.")
-
-
 def process(
     inputs: list[Record],
     output_dir: str | os.PathLike[str],
@@ -428,16 +416,10 @@ def process(
         return {
             "coverage": coverage([], False, 0),
             "clips": [],
-            "limitations": ["No review budget."],
         }
     open_ice = options.get("openIce") is True
     skaters_only = kind == "scrimmage" or open_ice
     goalie_review = not skaters_only and options.get("level", "own") == "own"
-    limits = [
-        "Sampled footage only. Live time, possession and event totals are unknown.",
-        "Tracks, jersey readings and puck candidates require review. No identities are assigned.",
-        "Officials and bench traffic can appear in tracks. Dark objects can resemble the puck.",
-    ]
     try:
         numbers = _focus_numbers(
             options.get("numbers"), session=kind in ("scrimmage", "practice")
@@ -445,11 +427,6 @@ def process(
         colors = palette(options.get("jerseyColors"))
         if skaters_only or kind == "practice":
             expected, colors = None, None
-            limits.append(
-                f"Skater-only {kind}. No home or away labels or goalie review."
-                if skaters_only
-                else "No home or away labels in practice."
-            )
         panorama = options.get("panorama") is True
         first = options.get("providerStart", len(inputs))
         marked = [raw.get("panorama", panorama) for raw in inputs]
@@ -506,14 +483,6 @@ def process(
                     source.end_scan = EndScan()
         if not goalie_review:
             sources = [s for s in sources if s.angle == "rink"]
-        if colors is not None:
-            limits.append(
-                "Uniform colors are suggestions. A scheduled side cannot identify a team on film."
-            )
-        if any(s.angle == "goalie" for s in sources):
-            limits.append(
-                "Behind-net timing uses the supplied offset. Synchronization and ends are unverified."
-            )
         pace = None
         if export_in is not None:
             film = sum(s.duration_ms for s in sources) / 1000
@@ -526,7 +495,6 @@ def process(
                 sources,
                 colors,
                 options.get("coverage") == "full",
-                limits,
                 observe,
                 **({"ended": ended} if ended is not None else {}),
                 provider_start=options.get("providerStart"),
@@ -548,17 +516,6 @@ def process(
         if pace is not None:
             # Best first: what there is no time to render comes off the end.
             picks = picks[: pace.clips(len(picks))]
-        limits = list(dict.fromkeys(limits))
-
-        def told(clips: list[Record]) -> list[Record]:
-            if len(clips) < len(picks) and not (cutting and cutting.stopped):
-                limits.append(
-                    "The export size limit excluded only candidates for later review."
-                    if review_limit is not None and len(clips) >= review_limit
-                    else "The export size limit excluded some clips from this review."
-                )
-            return clips
-
         export = partial(
             _export,
             picks,
@@ -567,15 +524,12 @@ def process(
             # observations to distinguish an opponent reusing the same digits.
             None if inspect_prints and colors is not None else expected,
             skaters_only,
-            cutting,
-            told,
         )
-        clips = _timed(export) if cutting is None else export()
+        clips = _timed(export) if cutting is None else export(cutting)
     except cv.error:
         raise VisionError("vision_failed") from None
     except OSError:
         raise VisionError("media_io") from None
-    _abstentions(report, clips[:review_limit], limits, colors is not None)
     planes = [s.index for s in sources if s.replay_tracking and s.measured_plane]
     # Internal measurements only. Publication checks the chosen camera on
     # every retained frame and strips ranking, inputs and native metadata.
@@ -588,7 +542,6 @@ def process(
     return {
         "coverage": report,
         "clips": clips,
-        "limitations": limits,  # Clips still being cut may add one.
         **({"icePlanes": planes} if planes else {}),
         **({"transits": motion} if motion else {}),
     }

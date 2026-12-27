@@ -269,7 +269,7 @@ class Cameras(unittest.TestCase):
                 fields = (number, path, angle, 0, 10_000, 640, 360, Fraction(1, 1000), 30, 0)
                 sources.append(media.Source(*fields))
             with patch("vision.index._index", scanned), patch("vision.index.Detector"):
-                report, _ = index.collect(sources, None, True, [], pace=pace()[0])
+                report, _ = index.collect(sources, None, True, pace=pace()[0])
         self.assertEqual(report["intervals"], [{"start": 0, "end": 10}])
         self.assertEqual(report["cut"], 4)
 
@@ -291,7 +291,6 @@ class Cameras(unittest.TestCase):
                     [source],
                     None,
                     True,
-                    [],
                     pace=search,
                     recording=lambda made: order.append("recording"),
                 )
@@ -322,7 +321,7 @@ class Cameras(unittest.TestCase):
                 patch("vision.index.numbers.reader", return_value=reader),
             ):
                 index.collect(
-                    [media.Source(*fields)], None, True, [], pace=search, recording=told.append
+                    [media.Source(*fields)], None, True, pace=search, recording=told.append
                 )
         self.assertEqual(
             reader.searched.call_args_list,

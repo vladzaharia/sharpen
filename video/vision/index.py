@@ -157,7 +157,6 @@ def collect(
     sources: list[Source],
     colors: Palette | None,
     full: bool,
-    limits: list[str],
     observe: Observer | None = None,
     *,
     ended: Ended | None = None,
@@ -177,8 +176,6 @@ def collect(
 
     included: list[Source] = []
     detector = Detector()
-    if detector.net is None:
-        limits.append("Silhouette tracking can miss players or include rink markings.")
     spans: list[tuple[int, int]] = []
     proposals: list[Proposal] = []
     count = 0
@@ -205,7 +202,6 @@ def collect(
             # Conflicting clocks are not additional footage. Keep the first
             # clock with actual samples and never transplant observations.
             if digest in seen:
-                limits.append("A duplicate source was excluded.")
                 continue
             # A constant-rate transcode can pad the opening to cover an earlier
             # audio start. Align only a verified one-frame repeat. The marks
@@ -259,7 +255,6 @@ def collect(
         ):
             if "screen" in hook:
                 hook["screen"].discard()
-            limits.append("A duplicate source was excluded.")
             continue
         if "screen" in hook:
             hook["screen"].accept()
