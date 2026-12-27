@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import {
   issueWords,
   MARK_HERE_ANYWAY,
   rollSuspendedTitle,
 } from "../../../src/copy";
 import { Task } from "../../shell/side";
-import { plural, stamp } from "../../team/format";
+import { stamp } from "../../team/format";
 import { Button, ConfirmDialog } from "../../ui";
 import { ApprovedControl } from "./approval";
 import { paintOf } from "./bench";
@@ -18,7 +19,7 @@ import {
   lineupIds,
   MARK_WORDS,
   type Mark,
-  markWord,
+  markPhrase,
   type RollRow,
   rollGroups,
 } from "./ops";
@@ -40,6 +41,9 @@ type Receipt = {
   status: Mark;
   undo: Mark;
 };
+
+/** Everybody left is here, and the roll call is done with that. */
+export const allHereWords = (count: number) => `Mark ${count} here and finish`;
 
 /** Bulk attendance only covers the lineup. A person marked separately still counts in both views. */
 export function useRollRows({ game, ops, live }: ScreenProps) {
@@ -193,7 +197,10 @@ export function useAttendance(props: ScreenProps) {
     saved && person
       ? {
           now: true,
-          text: `${person.number ? `#${person.number} ` : ""}${person.name} · ${saved.status ? markWord(saved.status) : "Cleared"}`,
+          text: `${sweaterNameAmong(
+            person.name,
+            rows.map((row) => row.person.name),
+          )} ${saved.status ? markPhrase(saved.status) : "cleared"}`,
           action: (
             <Button
               variant="quiet"
@@ -295,15 +302,20 @@ export function useAttendance(props: ScreenProps) {
       )}
       {all && !confirmed && missing.length > 0 && (
         <ConfirmDialog
-          title="All showed"
-          confirm="All showed"
+          title={`${allHereWords(missing.length)}?`}
+          confirm={allHereWords(missing.length)}
           onClose={() => setAll(false)}
           onConfirm={() => {
             setAll(false);
             submit({ kind: "all" });
           }}
         >
-          <p>Mark {plural(missing.length, "player")} here and confirm.</p>
+          <p>
+            {missing
+              .map((id) => rowFor(id)?.person.name)
+              .filter(Boolean)
+              .join(", ")}
+          </p>
         </ConfirmDialog>
       )}
       {barred.length > 0 ? (

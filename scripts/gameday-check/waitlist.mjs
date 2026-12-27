@@ -87,7 +87,7 @@ export async function run(h, size) {
     assert.ok(["p1", "p3"].includes(back.personId));
     await t.page
       .locator(".ui-group__head")
-      .filter({ hasText: /^Skaters\s*1 of 1$/ })
+      .filter({ hasText: /^Skaters\s*1 of 1 in$/ })
       .waitFor();
     await names(t).nth(1).waitFor();
     assert.equal(await names(t).count(), 2);

@@ -221,7 +221,6 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
-    await block(t, /^Final(?! score).*4–3/).click();
     await wrap(t)
       .getByText(/Win 4–3/)
       .waitFor();
@@ -260,7 +259,6 @@ export async function run(h, size) {
       s.games = [game("g1", { status: "scheduled", startsAt: now + 3600 })];
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
-    await block(t, /Final score/).click();
     await wrap(t).getByText("No score yet").first().waitFor();
     assert.equal(await goals(t, "Wolves").count(), 0);
     assert.equal(

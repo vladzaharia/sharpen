@@ -544,6 +544,8 @@ function FinalBody({
     gameId: game.id,
     people: game.people,
   });
+  /** Over, and nobody said how it ended: that comes before the next game. */
+  const enter = !score && mayEnter(game, time.nowMs);
   const beer = duties?.find(({ duty }) => duty === "beer");
   const onward = next
     ? {
@@ -628,6 +630,14 @@ function FinalBody({
               mvp: mvp?.name,
             })}
           />
+        ) : enter ? (
+          <Button
+            variant="primary"
+            className="rally-roll__main"
+            onClick={() => open("result")}
+          >
+            {resultAction(false)}
+          </Button>
         ) : onward ? (
           <Link className="button button--primary rally-roll__main" {...onward}>
             Next game
@@ -641,17 +651,18 @@ function FinalBody({
           </Link>
         )}
         <Quiet props={props}>
-          {score && !practice && onward && (
+          {((score && !practice) || enter) && onward && (
             <Link className={ACTION} {...onward}>
               {inAction(<CalendarSync aria-hidden />, "Next game")}
             </Link>
           )}
-          {mayEnter(game, time.nowMs) && (
+          {score && mayEnter(game, time.nowMs) && (
             <Action sign={<Pencil />} onClick={() => open("result")}>
-              {resultAction(Boolean(score))}
+              {resultAction(true)}
             </Action>
           )}
-          {(next || (score && !practice)) && (
+          {/* The next game is a step nearer than the whole calendar: a row holds one of the two. */}
+          {(enter || (score && !practice) ? !onward : onward) && (
             <Link
               className={ACTION}
               {...calendarLink(scope, guild, game.teamId)}
@@ -670,8 +681,7 @@ export function WrapUp(props: ScreenProps) {
   const { game, guild, ops, send, online, time } = props;
   const roll = useAttendance(props);
   const colors = useKit(props);
-  /** The number a new penalty was started from, or none yet. */
-  const [adding, setAdding] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [passed, setPassed] = useState<Set<Job>>(new Set());
   const practice = isPractice(game);
   const { queued, saved } = shownResult(game, ops);
@@ -708,7 +718,10 @@ export function WrapUp(props: ScreenProps) {
   const first = (after: Set<Job>, just?: Job) =>
     jobs.find((job) => job !== just && !done[job] && !after.has(job)) ??
     "final";
-  const [open, setOpen] = useState<Job | null>(() => first(passed));
+  // A game opens on its score, or on the board that waits for it. A practice has none.
+  const [open, setOpen] = useState<Job | null>(() =>
+    practice ? first(passed) : score ? "final" : "result",
+  );
   const [unsaved, setUnsaved] = useState(false);
   const [turning, setTurning] = useState<{ job: Job | null }>();
   const turn = (job: Job | null) =>
@@ -779,31 +792,38 @@ export function WrapUp(props: ScreenProps) {
       Icon: Siren,
       name: "Goals",
       fact: naming && named < goals ? `${named} of ${goals}` : named,
-      opened: lineOf(props, { name: "Goals", fact: facts || undefined }),
+      opened: lineOf(props, { name: "Goals", fact: facts || playedOn(game) }),
     },
     mvp: {
       paint: team,
       Icon: Trophy,
       name: "MVP",
       fact: mvp && firstName(mvp.name),
-      opened: lineOf(props, { name: against(game), fact: facts || undefined }),
+      opened: lineOf(props, {
+        name: against(game),
+        fact: facts || playedOn(game),
+      }),
     },
     roll: {
-      paint: "snow",
+      // Roll call is the white page: what a practice opens on here is not.
+      paint: practice ? "steel" : "snow",
       Icon: ClipboardCheck,
       name: practice ? "Who came?" : "Who played?",
       fact: `${here} of ${roll.ids.length}`,
       opened: lineOf(props, { fact: playedOn(game) }),
     },
     penalties: {
-      paint: "accent",
+      paint: "steel",
       Icon: ShieldAlert,
       name: "Any penalties?",
       fact: penalties || undefined,
-      opened: lineOf(props, { name: "Penalties", fact: facts || undefined }),
+      opened: lineOf(props, {
+        name: "Penalties",
+        fact: facts || playedOn(game),
+      }),
     },
     final: {
-      paint: practice ? "steel" : team,
+      paint: practice ? "black" : team,
       Icon: Flag,
       name: practice ? "Practice" : "Final",
       fact: practice ? came : facts,
@@ -830,7 +850,9 @@ export function WrapUp(props: ScreenProps) {
               <ScoreEntry {...teamsOf(props)} value={score} readOnly />
             </div>
           ) : (
-            <Climb as="p">No score yet</Climb>
+            <div data-tour="gd-score-fields">
+              <Poster cap={0.1} lines={["No score yet"]} />
+            </div>
           )}
           <Quiet props={props} />
         </>
@@ -899,7 +921,7 @@ export function WrapUp(props: ScreenProps) {
             {canAddPenalty(game, ops) && (
               <Button
                 className="rally-roll__main"
-                onClick={() => setAdding("")}
+                onClick={() => setAdding(true)}
               >
                 Add penalty
               </Button>
@@ -918,8 +940,13 @@ export function WrapUp(props: ScreenProps) {
     ),
     final: () => <FinalBody props={props} came={came} open={turn} />,
   };
+  // The score is said once: while the final stands open, its own button leads to the board.
   const shown = jobs.filter(
-    (job) => job !== "result" || may || open === "result" || !score,
+    (job) =>
+      job !== "result" ||
+      open === "result" ||
+      !score ||
+      (may && open !== "final"),
   );
   // What is open stands first, then what is still to do, then what is done. The night's end lies under them.
   const waits = (job: Job) => (job === "final" ? 2 : done[job] ? 1 : 0);
