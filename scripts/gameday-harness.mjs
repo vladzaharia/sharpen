@@ -110,6 +110,7 @@ export async function open(
     // The teams the server lists; one means no team switch.
     teams: [{ id: "t1", name: "Blue Team", logo: logo("#2f6fed") }],
     canPlanTrips: true,
+    rules: true,
     action: null,
     attendance: new Map(),
     revision: 1,
@@ -201,6 +202,7 @@ export async function open(
           games: server.games.filter((item) => !calledOff(item)),
           calledOff: server.games.filter(calledOff),
           canPlanTrips: server.canPlanTrips,
+          rules: server.rules,
           teams: server.teams,
           timeZone: "America/Los_Angeles",
           csrf: server.csrf,

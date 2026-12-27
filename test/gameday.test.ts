@@ -880,6 +880,7 @@ describe("today", () => {
     const mine = await today(captain);
     expect(mine?.date).toBe("2030-01-01");
     expect(mine?.canPlanTrips).toBe(true);
+    expect(mine?.rules).toBe(false);
     expect((await today(alternate))?.canPlanTrips).toBe(true);
     expect(mine?.games.map((g) => [g.id, g.date])).toEqual([
       [tonight, "2030-01-01"],

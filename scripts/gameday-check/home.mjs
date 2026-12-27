@@ -550,9 +550,10 @@ async function today(h, size) {
   }
 
   // A player on the roll call board opens roll call at that player.
+  // Until the puck drops it stands first; then the score does.
   {
     const t = await open(size, (s) => {
-      s.games = [game("g1", { nudgeable: [], startsAt: now - 60 })];
+      s.games = [game("g1", { nudgeable: [], startsAt: now + 600 })];
     });
     await t.page.goto(url());
     const board = t.page.getByRole("group", { name: "Roll call" });

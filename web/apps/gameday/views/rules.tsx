@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { RULEBOOK } from "../../../../src/copy";
 import type { gamedayRules } from "../../../../src/team/rules/gameday";
@@ -9,6 +10,7 @@ import { get } from "../../../client";
 import { RulebookPage } from "../../../parts/rulebook/page";
 import { useTop } from "../../../shell/stage";
 import { useRuleLink } from "../../../team/rule-link";
+import { scopedSearch } from "../../../workspace";
 import { useRulebookBack } from "../../rulebook-link";
 import { retryRead } from "../data";
 import { todayKey } from "../game-actions";
@@ -48,6 +50,7 @@ export default function Rules({ team, guild }: ViewProps) {
       },
     [read.data],
   );
+  const search = useSearch({ strict: false });
   const from = useRulebookBack(true, team.id);
   return (
     <RulebookPage
@@ -57,6 +60,15 @@ export default function Rules({ team, guild }: ViewProps) {
       online={online}
       broken="broke"
       Frame={Frame}
+      onward={
+        <Link
+          className={buttonClass({ variant: "primary", size: "big" })}
+          to="/apps/gameday"
+          search={scopedSearch(search, guild, { team: team.id })}
+        >
+          Next
+        </Link>
+      }
       back={
         from?.label &&
         from.label !== "Settings" && (

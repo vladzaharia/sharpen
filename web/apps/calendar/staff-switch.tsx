@@ -56,25 +56,18 @@ export function viewFilters(
  * Public ice is chosen in the filter, and the first choice then says so. */
 export function StaffSwitch({
   filters,
-  inFilter,
   apply,
 }: {
-  /** Among the filter's choices, with public ice beside the plans when there is some. */
-  inFilter?: { ice: boolean };
   filters: CalendarFilters;
   apply(next: CalendarFilters): void;
 }) {
   const value = view(filters);
-  const first: View[] = inFilter?.ice
-    ? ["mine", "all"]
-    : [value === "all" ? "all" : "mine"];
+  const first: View = value === "all" ? "all" : "mine";
   return (
     <Slab
-      views={!inFilter}
-      label={inFilter ? "Whose" : "Show"}
-      options={[...first, "asks" as const, "events" as const].map(
-        (one) => OPTIONS[one],
-      )}
+      views
+      label="Show"
+      options={[OPTIONS[first], OPTIONS.asks, OPTIONS.events]}
       value={value}
       onChange={(next) => apply(viewFilters(filters, next))}
     />

@@ -15,10 +15,10 @@ import {
   dutiesOn,
   dutyTurns,
   gameDuties,
+  mayHold,
   skippedDuties,
 } from "../duties";
 import { applyDutyPick, dutyVersion } from "../duties-discord";
-import { seated } from "../waitlist";
 import {
   allowed,
   gid,
@@ -65,7 +65,7 @@ export function dutiesView(
     });
     const last = (id: string) => turns.get(id)?.last ?? 0;
     // Longest without it first.
-    const due = [...seated(sql, game.id)].sort(
+    const due = [...mayHold(sql, game.id)].sort(
       (a, b) => last(a) - last(b) || name(a).localeCompare(name(b)),
     );
     const options = [

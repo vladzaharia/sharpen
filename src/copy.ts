@@ -1643,6 +1643,8 @@ export const DUTY_OPEN = "Open";
 export const DUTY_SKIPPED = "Skipped";
 export const DUTY_UNSKIP = "Undo skip";
 export const DUTY_NOBODY = "Nobody";
+/** Under the name of whoever a duty is with now. */
+export const DUTY_HAS_IT = "Has it now";
 /** Whoever is given a duty hears of it: "Rae gets a message on Discord". */
 export const dutyTold = (who: string) =>
   `${who} ${who === "They" ? "get" : "gets"} a message on Discord`;
@@ -1653,7 +1655,7 @@ export const dutyTurnsOf = (turns: number, last?: string | 0 | null) =>
 export const dutyFewest = (who: string) => `${who} has had the fewest turns`;
 export const DUTY_SAVING = "Saving…";
 export const DUTY_FAILED = "Couldn't save the duty";
-export const DUTY_NO_ONE_IN = "No one is in yet.";
+export const DUTY_NO_ONE_IN = "No one is in yet";
 export const ANSWERED = "Answered";
 export const NO_SHOWS = "No-shows";
 export const gamesOf = (count: number, of: number) =>
