@@ -276,6 +276,9 @@ PLAYS: Mapping[str, Names] = {
         (*(f"off{n}" for n in range(1, 7)), *(f"on{n}" for n in range(1, 7))),
         ("off", "on", "cover", "attacked"),
     ),
+    "attack": Names(None, (), ("ended", "sure")),
+    "pressure": Names(None, ("carrier", "presser"), ("gap_ft", "sure")),
+    "race": Names(None, ("first", "second"), ("gap_ft", "sure")),
 }
 
 _REFUSED = "Not a game record"

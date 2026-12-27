@@ -292,6 +292,13 @@ export const PLAYS = {
     ],
     values: ["off", "on", "cover", "attacked"],
   },
+  attack: { about: null, who: [], values: ["ended", "sure"] },
+  pressure: {
+    about: null,
+    who: ["carrier", "presser"],
+    values: ["gap_ft", "sure"],
+  },
+  race: { about: null, who: ["first", "second"], values: ["gap_ft", "sure"] },
 } as const;
 
 type Row = Record<string, unknown>;
