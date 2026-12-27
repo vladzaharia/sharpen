@@ -18,6 +18,7 @@ import zipfile
 from collections import deque
 from collections.abc import Callable, Generator, Iterable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from ctypes import c_long, c_void_p
 from functools import cache, partial
 from hashlib import sha256
@@ -102,14 +103,14 @@ _FORMS = {
         76,
         False,
     ),
-    # Its answer is one row for a cut-out: the points, then the ways.
+    # Its answer is one row for a cut-out: the points, the ways, the stick's line.
     "0c436d92373cbf13d14a1c3d003210f430e699a00266942f818a8b3c1a6ba19e": _Form(
-        "0c127dcb25c99ae5de551203609cd4fc8e8cb866355000b0ad55fd44b6c77561",
-        19_657_299,
+        "8d7859be4754a059ad01bc8c205995a79bee2bb3317faa32c05f5c1e89885390",
+        19_739_095,
         _GRAPHICS,
         "cut",
         (8, 3, 256, 256),
-        24 * 3 + 4 * 36,
+        24 * 3 + 4 * 36 + 1,
         False,
     ),
 }
@@ -239,7 +240,7 @@ class _Model:
                     c_void_p(how),
                     c_void_p(),
                 )
-                # Kept for as long as this process, which has one job and opens each once.
+                # Kept for as long as this process, which has one job and opens few.
                 self._model = _made(model, "retain")
                 # Some files open and fail only at their first look. Let that one be blank.
                 self.read(np.zeros(form.shape, np.float32))
@@ -367,8 +368,8 @@ def each[Given, Made](make: Callable[[Given], Made], given: Iterable[Given]) -> 
 
 
 @cache
-def _model(sha: str, folder: str) -> _Model:
-    """The form of this ONNX file, opened once for everybody in this process."""
+def _model(sha: str, folder: str, _number: int = 0) -> _Model:
+    """The form of this ONNX file, each number opened once for everybody in this process."""
     form = _FORMS.get(sha)
     if form is None:
         raise _Failed
@@ -400,3 +401,17 @@ def net(sha: str, processors: Callable[[], Net]) -> Net:
         except (OSError, _Failed):  # A time-out is an OSError too.
             left([sha])
     return processors()
+
+
+def nets(sha: str, processors: Callable[[], Net], count: int) -> list[Net]:
+    """`net`, and on the chip opened up to so many times, for questions beside each other.
+
+    One that opens fewer times stays on the chip.
+    """
+    found = [net(sha, processors)]
+    if isinstance(found[0], _Chip):
+        with suppress(OSError, _Failed):
+            for number in range(1, count):
+                model = _model(sha, os.environ["HONE_MODELS"], number)
+                found.append(_Chip(sha, model, processors))
+    return found
