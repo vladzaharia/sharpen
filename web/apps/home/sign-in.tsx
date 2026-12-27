@@ -134,7 +134,8 @@ export function MySignInMethods() {
         />
       </section>
     );
-  if (read.isPending || !read.data.methods.length) return null;
+  if (read.isPending) return <HeldMethods />;
+  if (!read.data.methods.length) return null;
   return <Panel data={read.data} />;
 }
 

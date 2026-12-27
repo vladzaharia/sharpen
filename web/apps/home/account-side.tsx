@@ -4,6 +4,7 @@ import { Failure, ListRow, RowList } from "../../../packages/ui/src";
 import { REPORT_LABEL, SIGN_IN_METHODS_HEADING } from "../../../src/copy";
 import { DELETE_ACCOUNT, REPORT_ABUSE } from "../../../src/core/app-head";
 import { appHref } from "../../client";
+import methodsCss from "../../shell/account/methods.css?url";
 import { needsSignal } from "../../shell/account/phone";
 import type { SideProps } from "../../shell/area";
 import { Task } from "../../shell/side";
@@ -23,6 +24,7 @@ export function AccountSide({ onClose }: SideProps) {
     <Task title="Account" paint="snow" onClose={onClose}>
       <Styles href={staffCss} />
       <Styles href={signInCss} />
+      <Styles href={methodsCss} />
       {read.isPending && !lost ? (
         <HeldMethods />
       ) : lost ? (

@@ -38,6 +38,7 @@ import { GameDetailsLink } from "../game-link";
 import type { GameJob } from "../jobs";
 import {
   clock,
+  clothOf,
   clubSearch,
   NoShowBadge,
   opponentTeam,
@@ -49,9 +50,9 @@ import { ComingUp, LastGame, MyLine, NightPane } from "./night";
 import {
   ACTION,
   crestOf,
+  Face,
   gameLine,
   inAction,
-  kitOf,
   LaterAction,
   myPaint,
   numberOf,
@@ -65,6 +66,7 @@ import {
   finalWords,
   isPractice,
   opponentOf,
+  rinkClock,
   scoreOf,
   teamPaint,
   timeParts,
@@ -72,7 +74,7 @@ import {
 
 /* The puck has dropped. */
 
-export const liveLook = ({ game }: GameJob): Look => ({
+export const liveLook = ({ game }: GameJob, { data }: Home): Look => ({
   paint: "accent",
   shut: {
     sign: crestOf(game),
@@ -81,7 +83,8 @@ export const liveLook = ({ game }: GameJob): Look => ({
   },
   opened: gameLine(
     game,
-    `Started ${timeParts(game.startsAt, game.timeZone).time}`,
+    <Face at={game.startsAt} zone={game.timeZone} word="Started" />,
+    data.teams,
   ),
 });
 
@@ -154,7 +157,7 @@ export const finalLook = ({ game }: GameJob, { now, me }: Home): Look => {
       game.result?.unofficial ? (
         <span className="stride-next__stamp">{finalMark(game.result)}</span>
       ) : isPractice(game) ? (
-        `Ended ${timeParts(game.endsAt, game.timeZone).time}`
+        `Ended ${rinkClock(game.endsAt, game.timeZone)}`
       ) : scoreOf(game) ? (
         finalMark(game.result ?? {})
       ) : (
@@ -208,7 +211,7 @@ export function FinalBody({ job }: { job: GameJob }) {
                 side="back"
                 number={number}
                 name={me?.name}
-                colors={kitOf(game, me)}
+                colors={clothOf(game.teamColor)}
               />
             </span>
           ) : undefined

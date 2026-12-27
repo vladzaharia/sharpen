@@ -147,7 +147,7 @@ function Unregistered({
   return (
     <>
       <Poster
-        lines={given ? ["You’re", given] : ["Pick a", "number"]}
+        lines={given ? ["You’re", given] : ["Pick your", "number"]}
         cap={0.22}
       />
       {forWhom && <p className="stride-join__for">{forWhom}</p>}
@@ -220,7 +220,11 @@ function Teamless({
                   {team.name}
                   {mine && (
                     <small>
-                      {JOIN_ASKED} {askedWhen(asked.askedAt, data.timeZone)}
+                      {JOIN_ASKED}{" "}
+                      {askedWhen(asked.askedAt, data.timeZone).replace(
+                        /^To(day|night)/,
+                        "to$1",
+                      )}
                     </small>
                   )}
                   {refused && open?.team === team.id && (

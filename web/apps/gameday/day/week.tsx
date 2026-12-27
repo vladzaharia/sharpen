@@ -1,5 +1,5 @@
-import { Link, useLinkProps, useSearch } from "@tanstack/react-router";
-import { Bell, CalendarDays, CalendarX, MapPin, Rows3 } from "lucide-react";
+import { Link, useLinkProps } from "@tanstack/react-router";
+import { Bell, CalendarX, MapPin, Rows3 } from "lucide-react";
 import {
   Actions,
   Button,
@@ -14,19 +14,18 @@ import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { PlaceSign } from "../../../shell/sign";
-import { scopedSearch } from "../../../workspace";
 import { HoneFooter } from "../../hone/entry";
 import { gameOutcome, lineupWords } from "../game-facts";
 import { rallyPlaceLink } from "../game-links";
 import { useNudge } from "./chase";
 import { type Day, type JobOf, type Look, useDay } from "./context";
 import { GamesPane } from "./games";
+import { NetAheadBody, netAhead, netAheadLook } from "./net-ahead";
 import {
-  ACTION,
+  CalendarAction,
   Face,
   gameLine,
   gameTime,
-  inAction,
   LaterAction,
   ourPaint,
   TabAction,
@@ -37,42 +36,47 @@ import {
 import { against, dayWord, firstName, isPractice, teamPaint } from "./words";
 
 type Week = JobOf<"week">;
-export const weekLook = ({ game }: Week, { home, now }: Day): Look => {
-  const day = dayWord(game.startsAt, now, home.timeZone);
+export const weekLook = ({ game }: Week, day: Day): Look => {
+  if (netAhead(game)) return netAheadLook(game, day);
+  const { home, now } = day;
+  const word = dayWord(game.startsAt, now, home.timeZone);
   return {
     paint: isPractice(game) ? "steel" : teamPaint(game.opponentColor),
     shut: {
       sign: <TheirCrest game={game} />,
       name: isPractice(game) ? "Practice" : against(game),
-      fact: day,
+      fact: word,
     },
     opened: gameLine(game, home, {
       fact: gameTime(
-        <Face at={game.startsAt} zone={home.timeZone} word={day} />,
+        <Face at={game.startsAt} zone={home.timeZone} word={word} />,
       ),
     }),
   };
 };
 
-export function CalendarAction() {
-  const { guild, home } = useDay();
-  const search = useSearch({ strict: false });
+/** The next game, whatever it needs, with the team's games beside it. */
+export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
+  const { home, plus } = useDay();
+  const { game } = job;
   return (
-    <Link
-      className={ACTION}
-      to="/apps/gameday/team/$view"
-      params={{ view: "calendar" }}
-      search={scopedSearch(search, guild, { team: home.team.id })}
-    >
-      {inAction(<CalendarDays aria-hidden />, "Calendar")}
-    </Link>
+    <>
+      {netAhead(game) ? (
+        <NetAheadBody game={game} turn={turn} />
+      ) : (
+        <NextGame game={game} turn={turn} />
+      )}
+      <Touches of={job.id} title="Games" paint="steel">
+        {plus && <HoneFooter staff team={home.team.id} game={game.id} />}
+        <GamesPane nudged={game.id} />
+      </Touches>
+    </>
   );
 }
 
-/** The next game: how many are in, and a word to those who have not said. */
-export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
-  const { home, online, plus, now } = useDay();
-  const { game } = job;
+/** How many are in, and a word to those who have not said. */
+function NextGame({ game, turn }: { game: Week["game"]; turn: Turn }) {
+  const { online, now } = useDay();
   const { standing } = game;
   const { nudge, busy } = useNudge(game.id);
   const open = useGameLink(game);
@@ -136,7 +140,10 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
             disabled={!online || busy}
             onClick={() => void nudge()}
           >
-            Nudge {silent}
+            Nudge{" "}
+            {silent === 1 && standing.nudge.people[0]
+              ? firstName(standing.nudge.people[0].name)
+              : silent}
           </Button>
         ) : (
           <Link
@@ -163,10 +170,6 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
           <DetailsPlace />
         </Actions>
       </Foot>
-      <Touches of={job.id} title="Games" paint="steel">
-        {plus && <HoneFooter staff team={home.team.id} game={game.id} />}
-        <GamesPane />
-      </Touches>
     </>
   );
 }

@@ -151,11 +151,15 @@ export function Beside({
 }) {
   const plus = hasPlus(person);
   const night = best && <BestNight game={best} plain={plus} />;
+  // Without a number, finding the league's record of me comes before my best night.
+  const numbered =
+    !!person.registration.number || person.teams.some((team) => team.numeral);
+  const claims = <Claims person={person} />;
   return (
     <>
       <Suspended mine={suspension} person={person} />
-      {night}
-      <Claims person={person} />
+      {numbered ? night : claims}
+      {numbered ? claims : night}
       <Record person={person} onOpen={onRecord} />
       {film}
       <Teams person={person} />

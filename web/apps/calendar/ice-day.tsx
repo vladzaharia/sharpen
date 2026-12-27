@@ -139,6 +139,7 @@ export function IceDay({
       expired,
       went,
       offline,
+      timeZone,
       serverClock,
       // An answer stays on the open plan. A pick taken back leaves the list.
       onDone: found?.onDone ?? ((choice) => choice === "remove" && close()),

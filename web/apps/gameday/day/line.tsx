@@ -141,7 +141,7 @@ export function LinePicker({ drawn }: { drawn?: boolean }) {
   if (game.lineupEnabled === false) return null;
   const edit = (
     <Link className={buttonClass({}, "rally-day__edit")} {...open("lineup")}>
-      {places.length ? "Edit" : "Lineup"}
+      {places.length ? "Edit lineup" : "Lineup"}
     </Link>
   );
   if (!places.length) return <p className="rally-day__tools">{edit}</p>;

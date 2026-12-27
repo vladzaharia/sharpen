@@ -361,9 +361,12 @@ function PersonalAgenda({
         busy={(busy || ice.busy) && <PlayerLoading rows={3} hero={false} />}
         plans={
           visible.length ? (
-            <Stack label={UPCOMING} open={open} onOpen={setOpen} shuts>
-              {dayBlocks(visible, zone, range.today, open)}
-            </Stack>
+            // The rows are the calendar's, each on its two lines.
+            <div className="calendar-schedule__rows">
+              <Stack label={UPCOMING} open={open} onOpen={setOpen} shuts>
+                {dayBlocks(visible, zone, range.today, open)}
+              </Stack>
+            </div>
           ) : undefined
         }
         onFocus={(at) => {

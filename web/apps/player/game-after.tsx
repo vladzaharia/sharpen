@@ -25,7 +25,7 @@ import type { PlayerGame } from "./api";
 import { GameFace, ON_ICE, useTeamsTop } from "./game/face";
 import { Figures } from "./game/figures";
 import { beyond, finalMark, headWords, numeralOf } from "./game/final";
-import { Again, clothOf, Flow } from "./game/flow";
+import { Again, Flow } from "./game/flow";
 import { goalSteps, isNamed } from "./game/goals";
 import { isWhole } from "./game/lead";
 import { LineBody } from "./game/line";
@@ -38,6 +38,7 @@ import { ToCalendar, ToResults } from "./game-before";
 import before from "./game-before.css?url";
 import { noPoints, scoreOf, teamPaint } from "./next/words";
 import {
+  clothOf,
   clubSearch,
   dateShort,
   myLineWords,
@@ -166,7 +167,7 @@ function Score({ apart }: { apart: boolean }) {
           home={side(ownTeam(game))}
           away={side(opponentTeam(game))}
         />
-        {line && <p className="stride-game-after__line">{line}</p>}
+        {line && !apart && <p className="stride-game-after__line">{line}</p>}
       </div>
       {!apart && (
         <Flow steps={steps} whole={whole} replay={replay}>

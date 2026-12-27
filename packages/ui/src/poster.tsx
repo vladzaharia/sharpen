@@ -67,6 +67,8 @@ export function givePosters(item: Element, over: number, gave = false) {
 export type PosterProps = {
   /** One or two short lines. Each keeps to its own line. */
   lines: string[];
+  /** The half of the day of an hour, small at its foot. The poster is as tall as without it. */
+  unit?: string;
   as?: "h1" | "h2" | "h3" | "p";
   /** A word above that says what the poster is. */
   lede?: ReactNode;
@@ -84,6 +86,7 @@ export type PosterProps = {
  * nothing. */
 export function Poster({
   lines,
+  unit,
   as: Text = "p",
   lede,
   aside,
@@ -91,7 +94,7 @@ export function Poster({
   width = 1,
 }: PosterProps) {
   const root = useRef<HTMLDivElement>(null);
-  const words = lines.join("\n");
+  const words = [...lines, unit].join("\n");
   const shape = posterShape(lines);
 
   const corner = Boolean(aside);
@@ -152,7 +155,10 @@ export function Poster({
           {lines.map((line, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: a line has no other name
             <span className="ui-poster__line" key={index}>
-              {line}{" "}
+              {line}
+              {unit && index === lines.length - 1 && (
+                <small className="ui-poster__unit"> {unit}</small>
+              )}{" "}
             </span>
           ))}
         </Text>

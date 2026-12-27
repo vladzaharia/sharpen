@@ -102,6 +102,8 @@ export type ClockProps = {
   /** Local digits such as 9:30, or null before there is a time. */
   time: string | null;
   suffix?: "AM" | "PM";
+  /** "PT", where the reader's own clock says another hour. */
+  zone?: string | null;
   /** Counts down or up: its digits turn, and it is said in units. */
   running?: boolean;
   /** Shows the segments that are not lit as well. */
@@ -117,6 +119,7 @@ export type ClockProps = {
 export function Clock({
   time,
   suffix,
+  zone,
   running,
   unlit,
   dateTime,
@@ -133,7 +136,12 @@ export function Clock({
       {...{
         role: running ? "timer" : "img",
         "aria-label":
-          label ?? (time ? clockWords(time, suffix, running) : "No time"),
+          label ??
+          (time
+            ? [clockWords(time, suffix, running), zone]
+                .filter(Boolean)
+                .join(" ")
+            : "No time"),
       }}
     >
       <span
@@ -149,7 +157,9 @@ export function Clock({
           time
         )}
       </span>
-      {suffix && time !== null ? <small> {suffix}</small> : null}
+      {suffix && time !== null ? (
+        <small> {[suffix, zone].filter(Boolean).join(" ")}</small>
+      ) : null}
     </span>
   );
 }

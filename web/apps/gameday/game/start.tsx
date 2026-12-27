@@ -179,6 +179,14 @@ function PlaceFacts({
   );
 }
 
+/** The way to the lineup says what is done there: its slab has the name. */
+export const lineupWay = (game: ScreenProps["game"]) =>
+  game.lineupEnabled === false
+    ? "Replies"
+    : game.roster
+      ? "Edit lineup"
+      : "Lineup";
+
 const TABS: GameStep[] = ["lineup", "roll", "after"];
 /** The page a Captain needs next, from how far the game has come. */
 const NEXT = { ahead: "lineup", on: "roll", played: "after" } as const;
@@ -188,10 +196,13 @@ export function StartBody({
   props,
   stand,
   restore,
+  slabs,
 }: {
   props: ScreenProps;
   stand: Stand;
   restore: ReactNode;
+  /** The pages of the game that have a slab of their own under this. */
+  slabs: GameStep[];
 }) {
   const { game, guild } = props;
   const search = useSearch({ strict: false });
@@ -234,18 +245,16 @@ export function StartBody({
               ? "Roll call"
               : main === "after"
                 ? "Wrap-up"
-                : game.lineupEnabled === false
-                  ? "Replies"
-                  : "Lineup"}
+                : lineupWay(game)}
           </Link>
         ) : (
           restore
         )}
         <Actions>
           {main ? (
-            TABS.filter((tab) => tab !== main).map((tab) => (
-              <TabAction key={tab} game={game} tab={tab} />
-            ))
+            TABS.filter((tab) => tab !== main && !slabs.includes(tab)).map(
+              (tab) => <TabAction key={tab} game={game} tab={tab} />,
+            )
           ) : (
             <Link
               className={ACTION}

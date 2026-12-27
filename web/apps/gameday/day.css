@@ -243,9 +243,6 @@
     --crest: min(17cqi, 76px);
     --wide: min(17cqi, 84px);
   }
-  .rally-day__board .ui-score-entry__digits {
-    color: var(--snow);
-  }
   .rally-day__board [data-won] > .ui-score-entry__board {
     --split: 50%;
     --aside: 0cqi;
@@ -846,5 +843,51 @@
   .rally-day__own .list-row__last .icon-button {
     min-inline-size: 44px;
     min-block-size: 44px;
+  }
+  /* The strip of the lineup: each notice on its own, on the slope, with its sign on a tab. */
+  .rally-day__needs > li:nth-child(n) > .rally-alerts-sheet__row[class] {
+    --paint: var(--warning);
+    margin-block-end: 6px;
+    padding: 4px 12px 4px 0;
+    overflow: clip;
+    border: 0;
+    border-block-end: 4px solid var(--paint);
+    background: var(--waiting);
+    color: var(--snow);
+    transform: skewY(var(--cut));
+  }
+  .rally-day__needs
+    > li:nth-child(n)
+    > .rally-alerts-sheet__row[data-sign="failed"] {
+    --paint: var(--danger);
+  }
+  .rally-day__needs > li:nth-child(n) > .rally-alerts-sheet__row[data-dealt] {
+    --paint: var(--success);
+  }
+  .rally-day__needs
+    > li:nth-child(n)
+    > .rally-alerts-sheet__row
+    > .rally-alerts-sheet__sign {
+    align-self: stretch;
+    inline-size: 50px;
+    margin-block: -4px;
+    background: var(--paint);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 9px * var(--lip)) 100%, 0 100%);
+    color: var(--ground);
+  }
+  .rally-day__needs
+    > li:nth-child(n)
+    > .rally-alerts-sheet__row
+    .rally-alerts-sheet__words
+    small {
+    color: inherit;
+  }
+  .rally-day__needs
+    > li:nth-child(n)
+    > .rally-alerts-sheet__row
+    .rally-alerts-sheet__answers
+    > .button {
+    background: var(--steel);
+    color: var(--snow);
   }
 }

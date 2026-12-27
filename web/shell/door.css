@@ -93,68 +93,75 @@
     inline-size: 14px;
     block-size: 14px;
   }
-  .shell-door__name {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-    margin-inline-end: auto;
-    min-inline-size: 0;
-  }
   /* The bar keeps its height at any text size, so the name stops growing before it breaks. */
-  .shell-door__name > b {
+  .shell-door__name {
+    margin-inline-end: auto;
     font: 850 min(1.25rem, 26px) / 1 var(--heading);
     font-stretch: 84%;
     white-space: nowrap;
   }
-  /* One line high whatever it holds, so a crest does not move the name off centre. */
+  /* A phone has room for the mark alone. */
+  @media (max-width: 47.99em) {
+    .shell-door__name {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  /* Where the headers of the apps have their team: the name, then the crest. */
   .shell-door__server {
-    block-size: 1.2em;
-    overflow: hidden;
-    font: 700 min(var(--t-small), 17px) / 1.2 var(--body);
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  /* The switch of the server reads as one line under the name and presses as a full control,
-     reaching over the name. */
-  .shell-door__server:has(> button) {
-    overflow: visible;
-  }
-  .shell-door__server > button > span {
+    display: grid;
     min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    margin-inline-start: auto;
+    font: 750 min(var(--t-body), 20px) / 1 var(--heading);
+    font-stretch: 88%;
   }
-  .shell-door__server > button {
-    position: relative;
-    margin-block: calc(0.6em - 22px);
+  .shell-door__name + .shell-door__more {
+    margin-inline-start: auto;
+  }
+  .shell-door__server > :is(button, .server-current) {
     display: flex;
     align-items: center;
-    gap: 4px;
-    max-inline-size: 100%;
+    gap: 6px;
+    min-inline-size: 0;
     min-block-size: 44px;
-    padding: 0;
+    padding: 0 8px;
+  }
+  .shell-door__server > button {
     border: 0;
+    border-radius: var(--radius);
     background: none;
     color: inherit;
     font: inherit;
+    font-stretch: inherit;
     cursor: pointer;
   }
   .shell-door__server .server-current {
-    display: flex;
-    align-items: center;
-    gap: 5px;
+    flex-direction: row-reverse;
+    gap: 8px;
     min-inline-size: 0;
+    font-weight: inherit;
   }
-  /* The crest is no taller than the line it stands in. */
   .shell-door__server .server-current > :is(img, svg) {
     flex: none;
-    inline-size: 1.2em;
-    block-size: 1.2em;
+    inline-size: 28px;
+    block-size: 28px;
   }
+  /* A long name takes two lines before it is cut; the button keeps its height. */
   .shell-door__server .server-current > :last-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     min-inline-size: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.1;
+    text-align: end;
+    text-wrap: balance;
+  }
+  .shell-door__server > button > svg {
+    color: inherit;
   }
   .shell-door__more {
     flex: none;

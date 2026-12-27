@@ -14,6 +14,18 @@ export const BARE = lookOf(undefined, true).hero;
 export type Sewn = {
   cloth(waiting?: boolean): ReactNode;
   back(who?: { name?: string; number?: string }): ReactNode;
+  /** Home's own form of a person who could not be read. */
+  failed?(stop: Stop): ReactNode;
+};
+
+/** Why nobody is shown, and the way to ask again. */
+export type Stop = {
+  lost: boolean;
+  error: Error | null;
+  /** The server's words about a refusal. */
+  said?: string;
+  busy: boolean;
+  again(): void;
 };
 
 type Answer = {
@@ -62,6 +74,16 @@ export function Unread({
     !read.error.foreign
       ? read.error.message
       : undefined;
+  const busy = read.isFetching && !read.isPaused;
+  const again = () => void read.refetch();
+  if (state && sewn?.failed)
+    return sewn.failed({
+      lost: state === "lost",
+      error: read.error,
+      said: refused,
+      busy,
+      again,
+    });
   let words: ReactNode = (
     // The room of a name in two lines, so that nothing under it moves.
     <div className="stride-me__held" aria-hidden="true">
@@ -108,8 +130,8 @@ export function Unread({
             variant="primary"
             size="big"
             wide
-            disabled={read.isFetching && !read.isPaused}
-            onClick={() => void read.refetch()}
+            disabled={busy}
+            onClick={again}
           >
             Try again
           </Button>

@@ -246,7 +246,16 @@ function useReader(): Reader | null {
         );
         if (!plan?.game) return;
         const { day, ...look } = asked(plan.game);
-        const { room } = plan.game;
+        // The next game may have only the schedule's room: the guide marks it
+        // the same, and it never stands in an address.
+        const hero = home.data?.hero;
+        const room = displayRoom({
+          room: plan.game.room,
+          scheduleRoom:
+            !plan.game.guest && hero?.game.id === plan.game.id
+              ? (hero.lockerRoom ?? undefined)
+              : undefined,
+        });
         return {
           ...look,
           title: plan.game.teamName,
@@ -254,7 +263,7 @@ function useReader(): Reader | null {
             ", ",
           ),
           sheet: plan.sheet,
-          room: room && displayRoom({ room }),
+          room,
         } satisfies GuideGame;
       },
       own: (id) => (
@@ -273,7 +282,7 @@ function useReader(): Reader | null {
         />
       ),
     };
-  }, [held, sessions, iceZone, reading, icy, now, me]);
+  }, [held, sessions, iceZone, reading, icy, now, me, home.data]);
 }
 
 type Session = PlayerIce["sessions"][number];

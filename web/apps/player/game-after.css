@@ -45,10 +45,16 @@
   }
   .stride-game-after__board {
     --tall: 100px;
-    margin: 0 calc(var(--gutter, 16px) * -1);
   }
-  .stride-game-after__score {
+  /* The board runs from edge to edge. A wide page's gutter is a part of the
+     width, so it cannot be taken back with a negative margin. */
+  .stride-game-after > .stride-game-after__score {
     container-type: inline-size;
+    padding-inline: 0;
+  }
+  .stride-game-after__score
+    > :not(.stride-game-after__when, .stride-game-after__board) {
+    margin-inline: var(--gutter, 16px);
   }
   .stride-game-after__board {
     position: relative;

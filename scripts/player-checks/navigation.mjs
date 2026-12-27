@@ -191,10 +191,10 @@ async function switchClub(browser, origin, output) {
   await trigger.focus();
   await page.keyboard.press("Enter");
   const panel = page.getByRole("dialog", { name: "My account" });
-  const server = panel.getByRole("button", { name: "Switch club, Ice Owls" });
+  const server = panel.getByRole("button", { name: "Switch server, Ice Owls" });
   await panel.locator(":focus").waitFor();
   await server.press("Enter");
-  const picker = page.getByRole("region", { name: "Switch club" });
+  const picker = page.getByRole("region", { name: "Switch server" });
   await picker.waitFor();
   await picker
     .getByRole("button", { name: /Ice Owls.*Kim Lee.*#19/, pressed: true })

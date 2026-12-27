@@ -14,13 +14,13 @@ import { useWorkspace } from "../../workspace";
 import { gameQuery, type PlayerMe } from "./api";
 import { iceColors } from "./game/card-parts";
 import { beyond } from "./game/final";
-import { clothOf, Periods } from "./game/flow";
+import { Periods } from "./game/flow";
 import flow from "./game/flow.css?url";
 import { type GoalStep, goalSteps, isTimed } from "./game/goals";
 import { isWhole, leadOf } from "./game/lead";
 import { GameDetailsLink } from "./game-link";
 import { scoreOf } from "./next/words";
-import { dateShort } from "./shared";
+import { clothOf, dateShort } from "./shared";
 
 const words = (game: SeasonGame) =>
   [game.mvp && "MVP", lineWords(game)].filter(Boolean).join(", ");

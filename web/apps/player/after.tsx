@@ -15,9 +15,9 @@ export function AfterEvent({
   zone: string;
   now: number;
 }) {
-  const { value, busy, answer } = useEventAnswerer(event);
-  const noSignal = useNeedsSignal("Your answer needs a signal");
   const zone = event.timeZone ?? own;
+  const { value, busy, answer } = useEventAnswerer(event, zone);
+  const noSignal = useNeedsSignal("Your answer needs a signal");
   return (
     <div className="stride-after">
       <RowList label={event.title} cells={TIMED}>

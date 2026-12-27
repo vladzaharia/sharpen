@@ -38,7 +38,7 @@ export const again = (request: Request, route: string) =>
     "Check your sign-in",
     link(
       publicUrl(route, new URL(request.url).origin),
-      `${sign("refresh-cw", "")}Try again`,
+      `${sign("refresh-cw", "")}Sign in again`,
       "primary",
     ),
     403,

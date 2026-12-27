@@ -392,6 +392,11 @@
     .choice-dialog[data-align="end"] {
       inset-inline: auto 0;
     }
+    /* Under its own button, and never past the other edge. */
+    .choice-dialog[data-hung] {
+      inset-inline: auto
+        clamp(0px, 100dvw - var(--trigger-end), 100dvw - var(--size));
+    }
     /* The cut and its line stay on the lower edge while the rows scroll. */
     .choice-dialog::after {
       position: sticky;

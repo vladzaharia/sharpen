@@ -175,38 +175,35 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
     chosen
       ? mark(chosen.id, status)
       : setAsked(asked === status ? undefined : status);
-  const { target, gone } = nudgeAim(people, count, picked);
-  /** Who can still be called or marked. */
-  const chosen = gone ? undefined : target;
-  // A pick that is gone keeps the board up, so that another can be made.
-  const alone1 = picked ? undefined : one;
-  const asks = asked && !alone1 ? `Who is ${asked}?` : NO_REPLY;
+  /** Who is called, marked and nudged. */
+  const chosen = nudgeAim(people, count, picked);
+  const asks = asked && !one ? `Who is ${asked}?` : NO_REPLY;
   return (
     <>
       <div className="rally-day__first" data-tour="gd-who">
         <div data-tour="gd-reply-counts">
           <Poster
             lede={asks}
-            lines={[alone1 ? firstName(alone1.name) : plural(count, "player")]}
+            lines={[one ? firstName(one.name) : plural(count, "player")]}
           />
         </div>
       </div>
-      {!alone1 && <GameFacts game={game} />}
-      {alone1 ? (
+      {!one && <GameFacts game={game} />}
+      {one ? (
         <div className="rally-day__beside">
           <Facts
             items={replyFacts(
               game,
-              game.people.find(({ id }) => id === alone1.id),
+              game.people.find(({ id }) => id === one.id),
               day,
             )}
           />
           <Sweater
             side="back"
-            number={alone1.number}
-            name={alone1.name}
+            number={one.number}
+            name={one.name}
             letter={markLetter(
-              game.people.find(({ id }) => id === alone1.id)?.mark,
+              game.people.find(({ id }) => id === one.id)?.mark,
             )}
             colors={home.team.jerseyColors?.home}
           />
@@ -251,18 +248,18 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           variant="primary"
           size="big"
           wide
-          disabled={!online || busy || gone}
+          disabled={!online || busy}
           onClick={() =>
-            void nudge(target?.id).then((sent) => {
+            void nudge(chosen?.id).then((sent) => {
               if (!sent) return;
-              if (afterNudge(target, count) === "later") turn.later?.();
+              if (afterNudge(chosen, count) === "later") turn.later?.();
               else setPicked(undefined);
             })
           }
         >
           <Bell aria-hidden />
-          {target
-            ? `Nudge ${firstName(target.name)}`
+          {chosen
+            ? `Nudge ${firstName(chosen.name)}`
             : `Nudge ${plural(count, "player")}`}
         </Button>
         <Actions>
@@ -270,21 +267,19 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
             <CallAction
               key={chosen.id}
               person={chosen.id}
-              name={alone1 ? undefined : chosen.name}
+              name={one ? undefined : chosen.name}
             />
           )}
           <Action
             sign={<Check aria-hidden />}
-            disabled={gone}
-            aria-pressed={alone1 || chosen ? undefined : asked === "in"}
+            aria-pressed={one || chosen ? undefined : asked === "in"}
             onClick={() => answer("in")}
           >
             Mark in
           </Action>
           <Action
             sign={<X aria-hidden />}
-            disabled={gone}
-            aria-pressed={alone1 || chosen ? undefined : asked === "out"}
+            aria-pressed={one || chosen ? undefined : asked === "out"}
             onClick={() => answer("out")}
           >
             Mark out
@@ -313,7 +308,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           </span>
         </Actions>
       </Foot>
-      <Tonight of={job.id} first="contact" person={chosen?.id} />
+      <Tonight of={job.id} first="contact" person={chosen?.id} nudged />
     </>
   );
 }

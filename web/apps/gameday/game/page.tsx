@@ -32,7 +32,6 @@ import {
   homeOf,
   paintOf,
   playedOn,
-  rollCallBy,
   useTabLink,
   Ways,
 } from "../bench";
@@ -48,12 +47,13 @@ import { useGameActions } from "../game-actions";
 import { GameExtras, GameNoticeFor } from "../game-extras";
 import { heroMatchup } from "../hero";
 import type { DayGame } from "../jobs";
-import { CameBody, hasNight, NightBody } from "./after";
+import type { GameStep } from "../steps";
+import { CameBody, hasNight, NightBody, nightWords } from "./after";
 import { Face, ON_ICE } from "./face";
 import styles from "./game.css?url";
 import { LineupBody, WhoIsIn } from "./lineup";
 import { announced, skatersOf } from "./places";
-import { StartBody } from "./start";
+import { lineupWay, StartBody } from "./start";
 import { LastTime, Leaders } from "./them";
 import { lineupTitle, standOf } from "./words";
 
@@ -131,6 +131,31 @@ export function GameDetails(props: ScreenProps) {
 
   const paint = paintOf(props);
   const word = stand.kind === "off" || stand.kind === "played" ? stand : null;
+  const title = lineupTitle({
+    enabled: own.lineupEnabled !== false,
+    roster: own.roster,
+    over,
+    off,
+  });
+  const inside = !own.roster && !over;
+  // A game that was called off still says who had said yes.
+  const lined =
+    title &&
+    (own.roster || (inside && (!off || Boolean(own.fallbackLineup?.length))));
+  /** How many came: before anybody is marked or the call is closed it has nothing to say here. */
+  const came =
+    over &&
+    roll.ids.length > 0 &&
+    (own.rollCall.at || roll.ids.some((id) => roll.statusOf(id))) &&
+    String(
+      roll.ids.filter((id) =>
+        ["here", "late"].includes(roll.statusOf(id) ?? ""),
+      ).length,
+    );
+  const slabs: GameStep[] = [
+    ...(lined ? ["lineup" as const] : []),
+    ...(came ? ["roll" as const] : []),
+  ];
   const parts: Part[] = [
     {
       id: "game",
@@ -168,7 +193,14 @@ export function GameDetails(props: ScreenProps) {
             ? "On now"
             : untilLine(own.startsAt, now, own.timeZone),
       },
-      children: <StartBody props={props} stand={stand} restore={restore} />,
+      children: (
+        <StartBody
+          props={props}
+          stand={stand}
+          restore={restore}
+          slabs={slabs}
+        />
+      ),
     },
   ];
   if (over && hasNight(props))
@@ -177,10 +209,7 @@ export function GameDetails(props: ScreenProps) {
       paint: "black",
       shut: {
         sign: <NotebookPen aria-hidden />,
-        name: "Wrap-up",
-        fact: own.goalRows?.length
-          ? plural(own.goalRows.length, "goal")
-          : undefined,
+        ...nightWords(props),
       },
       children: (
         <>
@@ -189,7 +218,7 @@ export function GameDetails(props: ScreenProps) {
         </>
       ),
     });
-  if (over && roll.ids.length > 0) {
+  if (came) {
     const { rollCall } = own;
     parts.push({
       id: "came",
@@ -197,28 +226,19 @@ export function GameDetails(props: ScreenProps) {
       shut: {
         sign: <UserCheck aria-hidden />,
         name: "Roll call",
-        fact: rollCall.at ? rollCallBy(rollCall.by) : undefined,
+        fact: [`${came} of ${roll.ids.length}`, rollCall.at && rollCall.by]
+          .filter(Boolean)
+          .join(", "),
       },
       children: (
         <>
           <CameBody props={props} />
-          <Way to={to("roll")} name="Roll call" />
+          <Way to={to("roll")} name="Edit roll call" />
         </>
       ),
     });
   }
-  const title = lineupTitle({
-    enabled: own.lineupEnabled !== false,
-    roster: own.roster,
-    over,
-    off,
-  });
-  const inside = !own.roster && !over;
-  // A game that was called off still says who had said yes.
-  if (
-    title &&
-    (own.roster || (inside && (!off || own.fallbackLineup?.length)))
-  ) {
+  if (title && lined) {
     const { forwards, defenders } = skatersOf(places, own.answers);
     const line = {
       sign: (<Users aria-hidden />) as ReactElement,
@@ -244,12 +264,9 @@ export function GameDetails(props: ScreenProps) {
           <LineupBody props={props} places={places} over={over} />
           {inside && <WhoIsIn game={own} />}
           {time.beforeStart ? (
-            <Way
-              to={to("lineup")}
-              name={own.lineupEnabled === false ? "Replies" : "Edit lineup"}
-            />
+            <Way to={to("lineup")} name={lineupWay(own)} />
           ) : (
-            !off && <Way to={to("roll")} name="Roll call" />
+            !off && <Way to={to("lineup")} name="Open lineup" />
           )}
         </>
       ),
@@ -281,10 +298,7 @@ export function GameDetails(props: ScreenProps) {
             color={own.opponentColor as string | null}
           />
           <LastTime rows={meetings} crest={<TheirCrest game={game} />} />
-          <Way
-            to={to("lineup")}
-            name={own.lineupEnabled === false ? "Replies" : "Lineup"}
-          />
+          <Way to={to("lineup")} name={lineupWay(own)} />
         </>
       ),
     });
@@ -307,7 +321,14 @@ export function GameDetails(props: ScreenProps) {
             <PhoneButton game={own} returning={over} />
             {!off && <Duties />}
             <GameExtras props={props} />
-            {off && <Ways props={props} tabs={["lineup", "roll", "after"]} />}
+            {off && (
+              <Ways
+                props={props}
+                tabs={(["lineup", "roll", "after"] as const).filter(
+                  (tab) => !slabs.includes(tab),
+                )}
+              />
+            )}
           </>
         }
         menu={

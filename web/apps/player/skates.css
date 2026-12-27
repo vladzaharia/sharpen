@@ -195,6 +195,7 @@
   .stride-skates__ice {
     position: relative;
     display: flex;
+    /* Where the two have no room side by side, the date goes under the name. */
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;

@@ -591,7 +591,7 @@ export default async function check({ browser, origin, output }) {
     game.state = "postponed";
     gathering.game.status = "postponed";
     await refresh();
-    await page.getByText(asSaid("Postponed. No ice that night.")).waitFor();
+    await page.getByText("Postponed", { exact: true }).first().waitFor();
     await openDetails();
     await pressed("In");
     await news.close();
@@ -664,7 +664,7 @@ export default async function check({ browser, origin, output }) {
     game.result = null;
     await news.close();
     await refresh();
-    await page.getByText(asSaid("Cancelled. No ice that night.")).waitFor();
+    await page.getByText(asSaid("Cancelled"), { exact: true }).waitFor();
     assert.equal(await lineup.count(), 0);
     await openDetails();
     denied = true;

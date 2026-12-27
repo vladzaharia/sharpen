@@ -271,7 +271,7 @@ export async function checkLeagueControls({
         const south = page.getByRole("button", { name: /South Bay/ });
         if (!(await south.isVisible())) {
           await button("My account").click();
-          await page.getByRole("button", { name: /^Switch club/ }).click();
+          await page.getByRole("button", { name: /^Switch server/ }).click();
         }
         await south.click();
       };

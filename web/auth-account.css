@@ -766,6 +766,64 @@ li.me-row {
   --c3: #ffe033;
   --c4: #31e278;
 }
+/* What a worn page hands down is dropped here, so that each tile wears only its own sheet. The
+   sheets are in no layer and go over this. */
+.look-cloth[data-special] {
+  --th-field: initial;
+  --th-edge: initial;
+  --th-day: initial;
+}
+/* The colors the page sends, then the sheet's own field and drawing where it has them, then the bands. */
+.look-cloth > svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.look-cloth[data-special]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    var(--th-day, none) calc(100% - 8px) 100% / auto calc(100% - 6px) no-repeat,
+    var(--th-field, none);
+}
+.look-cloth[data-special] i {
+  position: absolute;
+  inset: auto -6px 8px;
+  z-index: 2;
+  block-size: 24%;
+  margin: 0;
+  background: var(--th-edge, none);
+}
+/* Pride is drawn by its rainbow, on the cloth itself. */
+.look-cloth[data-look="pride"] i {
+  background: var(--th-edge, linear-gradient(var(--c1) 50%, var(--c2) 0));
+}
+.look-cloth[data-special]::after {
+  inset: 4px auto auto 4px;
+}
+/* In the panel the choice is kept as it is made, and the sheet closes with a cross, as Home's does. */
+.me-theme .me-close {
+  position: absolute;
+  inset: 0 0 auto auto;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--snow);
+  cursor: pointer;
+}
+.me-theme .me-form:has(.me-close) {
+  position: relative;
+}
+.me-theme .me-acts:not(:has(button:not([command]))) {
+  display: none;
+}
 .look-cloth::after {
   content: "";
   position: absolute;
@@ -914,6 +972,10 @@ li.me-row {
   (560px <= width < 768px) and (height <= 420px) {
   .auth-stage[data-step="account"] > .auth-plane > .auth-poster {
     padding: 112px calc(var(--lean) * 0.7) 40px 40px;
+  }
+  /* The usual margin past the slanted cloth. */
+  .auth-panel:has(> .me[data-part="account"]) {
+    padding-inline-start: 60px;
   }
   .auth .site-top:has(.auth-me) {
     padding-inline-end: 58px;

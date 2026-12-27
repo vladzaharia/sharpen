@@ -1,9 +1,9 @@
 import { Sweater } from "../../../../packages/ui/src";
 import { rinkInks } from "../../../shell/inks";
 import type { PlayerGameRow } from "../api";
-import { ordinal } from "../shared";
+import { clothOf, ordinal } from "../shared";
 import { useHome } from "./context";
-import { kitOf, numberOf } from "./parts";
+import { numberOf } from "./parts";
 
 /** The door in the boards, who goes through it right before me, and I. */
 export function Gate({ game, place }: { game: PlayerGameRow; place: number }) {
@@ -26,7 +26,7 @@ export function Gate({ game, place }: { game: PlayerGameRow; place: number }) {
             <Sweater
               side="back"
               number={mine ? numberOf(game, me) : undefined}
-              colors={kitOf(game, me)}
+              colors={clothOf(game.teamColor)}
             />
             <i data-me={mine || undefined}>{mine ? "You" : ordinal(at)}</i>
           </span>

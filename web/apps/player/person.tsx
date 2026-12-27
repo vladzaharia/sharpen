@@ -200,7 +200,9 @@ function Ready({
                   <ChevronDown data-chevron aria-hidden />
                 </button>
               ) : (
-                <p>{mates.season}</p>
+                <p>
+                  <span>{mates.season}</span>
+                </p>
               )}
             </>
           )
@@ -215,7 +217,7 @@ function Ready({
               })}
             >
               <Shirt aria-hidden />
-              {mates.mates.length ? "Played this season" : "Team"}
+              Team
             </Link>
           )
         }

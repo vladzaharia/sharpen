@@ -235,7 +235,7 @@ export function Calendar({
         ? {
             subject: nextIce.key,
             steps: [
-              ...(showAll ? ["player-ice-all"] : []),
+              ...(showAll && finder?.can ? ["player-ice-all"] : []),
               "player-ice-filter",
               "player-ice-time",
               "player-ice-going",
@@ -361,9 +361,7 @@ export function Calendar({
               onFilter={hasOptions ? () => setFiltering(true) : undefined}
               tour={
                 nextIce
-                  ? showAll
-                    ? "player-ice-all"
-                    : "player-ice-filter"
+                  ? "player-ice-filter"
                   : otherIce
                     ? "player-ice-filtered"
                     : undefined
@@ -382,7 +380,19 @@ export function Calendar({
                       { value: "mine", label: "My plans" },
                       { value: "all", label: "All events" },
                       ...(finder?.can || finds
-                        ? [{ value: "ice" as const, label: menu.ice }]
+                        ? [
+                            {
+                              value: "ice" as const,
+                              label:
+                                nextIce && showAll ? (
+                                  <span data-tour="player-ice-all">
+                                    {menu.ice}
+                                  </span>
+                                ) : (
+                                  menu.ice
+                                ),
+                            },
+                          ]
                         : []),
                     ]}
                     value={finds ? "ice" : ownView(filters.mode)}
@@ -433,7 +443,7 @@ export function Calendar({
           {/* biome-ignore lint/a11y/noStaticElementInteractions: the strips in it have the keys */}
           <div
             ref={list}
-            className="calendar-schedule__days"
+            className="calendar-schedule__days calendar-schedule__rows"
             onKeyDown={(event) => dayKey(event, turn)}
           >
             <SideUnder value={monthBeside || beside ? under : null}>
