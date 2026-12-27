@@ -1,5 +1,0 @@
-@layer features {
-  .calendar-names .player-ahead-sign .crest {
-    margin-inline: 0 var(--space-xs);
-  }
-}

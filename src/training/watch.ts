@@ -20,6 +20,8 @@ export type WatchCard = {
   setup: string;
   cue: string;
   steps: string[];
+  /** Where the steps after the setup begin, then where the finish does. */
+  starts?: number[];
   map?: RinkMap;
   eachSide?: boolean;
 };

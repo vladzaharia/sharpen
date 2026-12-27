@@ -29,6 +29,7 @@ export const playerSides = [
   "credits",
   "account",
   "blocked",
+  "hone-privacy",
   "messages",
   "kit",
   "rink",

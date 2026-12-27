@@ -1,8 +1,9 @@
 import type { ReactElement, ReactNode } from "react";
-import { cloneElement } from "react";
-import { dayLabel, gameDateTime } from "../../../src/core/game-clock";
+import { RowList } from "../../../packages/ui/src";
 import { Crest, type CrestTeam } from "../../brand";
-import { CalendarRow } from "../calendar/row";
+import { calendarDay } from "../calendar/dates";
+import { DayRow } from "../calendar/day-row";
+import { Cone } from "../calendar/signs";
 
 export type AheadRowProps = {
   /** The id of the game or date. */
@@ -19,46 +20,30 @@ export type AheadRowProps = {
   open: ReactElement<{ children?: ReactNode }>;
 };
 
-/** A game or a date ahead, as the calendar's row, narrow. The crest leads the
- * name on every row that has an opponent, with a logo or without. A day in
- * another month says the month, which the day block leaves out. */
+/** A game or a date ahead, as the calendar's short rows read. */
 export function AheadRow({
-  line,
   bar,
-  open,
   now,
   title,
   marker,
+  timeZone,
   ...row
 }: AheadRowProps & { now: number }) {
-  const day = gameDateTime(row.startsAt, row.timeZone);
-  const today = gameDateTime(now, row.timeZone);
   return (
-    <CalendarRow
+    <DayRow
       {...row}
-      title={
+      name={title}
+      sign={
         marker ? (
-          <>
-            <span className="player-ahead-sign">
-              <Crest team={marker} size={22} decorative />
-            </span>
-            {title}
-          </>
+          <Crest team={marker} size={32} decorative />
         ) : (
-          title
+          <Cone size={32} />
         )
       }
-      now={now}
       bar={bar || undefined}
-      link={(contents) => cloneElement(open, undefined, contents)}
-    >
-      {(day.month !== today.month || day.year !== today.year) && (
-        <span className="calendar-line">
-          {dayLabel(row.startsAt, row.startsAt, row.timeZone)}
-        </span>
-      )}
-      {line && <span className="calendar-line">{line}</span>}
-    </CalendarRow>
+      zone={timeZone}
+      on={calendarDay(now, timeZone)}
+    />
   );
 }
 
@@ -70,8 +55,8 @@ export function AheadList({
   children: ReactNode;
 }) {
   return (
-    <ul className="calendar-list calendar-list--press" aria-label={label}>
+    <RowList label={label} cells={{ lead: true, fact: true }}>
       {children}
-    </ul>
+    </RowList>
   );
 }

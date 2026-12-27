@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import {
-  ArrowUpDown,
   CalendarClock,
+  CircleDot,
   Compass,
   Map as MapIcon,
   Plus,
@@ -28,6 +28,7 @@ import { hollowWords } from "./blade";
 import { firstSlot, nextOpening, sessionName, useSkates } from "./context";
 import { Elsewhere } from "./deck-parts";
 import { Laps } from "./laps";
+import { requestable } from "./request";
 
 function FindIce() {
   const { guild } = useWorkspace();
@@ -134,6 +135,7 @@ export function HomeDeck() {
   const skates = useSkates();
   const { data, now, zone, booked, sessions, want, log } = skates;
   const { go, open } = skates;
+  const noSignal = useNeedsSignal("Requesting needs a signal");
   if (!data.registered)
     return (
       <div className="stride-skates__deck is-home">
@@ -191,7 +193,7 @@ export function HomeDeck() {
             )}
             {known && (
               <Action
-                sign={<ArrowUpDown aria-hidden />}
+                sign={<CircleDot aria-hidden />}
                 onClick={() =>
                   go({ is: "change", sessionId: opening.id, slot: null })
                 }
@@ -212,13 +214,13 @@ export function HomeDeck() {
     <div className={`stride-skates__deck is-home${noPair ? " is-first" : ""}`}>
       <Laps />
       {!noPair && (
-        <Climb>
+        <p className="stride-skates__none">
           {later?.opensAt
             ? `More slots ${dateShort(later.opensAt, zone)}, ${clock(later.opensAt, zone)}`
             : skates.available.length
               ? "No sessions open"
               : "No hollows"}
-        </Climb>
+        </p>
       )}
       {noPair && (
         <Button
@@ -231,6 +233,15 @@ export function HomeDeck() {
         </Button>
       )}
       <Actions>
+        {!noPair && requestable(skates).length > 0 && (
+          <Action
+            sign={<CircleDot aria-hidden />}
+            blocked={noSignal}
+            onClick={() => go({ is: "request" })}
+          >
+            Request hollow
+          </Action>
+        )}
         <FindIce />
       </Actions>
     </div>

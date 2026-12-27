@@ -492,7 +492,7 @@
     justify-items: center;
     align-content: start;
     gap: 6px;
-    min-height: 96px;
+    min-height: 108px;
     padding: 14px 2px 0;
     overflow: clip;
     border: 0;
@@ -512,6 +512,7 @@
   .stride-skates__curves button > svg {
     position: absolute;
     inset: auto 0 0;
+    inset-block-end: 10px;
     width: 100%;
     height: 34px;
   }
@@ -530,11 +531,23 @@
     cursor: default;
   }
 
+  /* Nothing to reserve: said once, over what can be done instead. */
+  .stride-skates__none {
+    margin: 0;
+    font: 850 var(--t-title) / 1.1 var(--heading);
+    font-stretch: 76%;
+    letter-spacing: -0.02em;
+  }
+  .stride-skates__when:not(:has(.stride-skates-rest__sign > *))
+    .stride-skates-rest__sign {
+    display: none;
+  }
+
   /* What a choice comes to, on one line. */
   .stride-skates__sum {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 6px 16px;
     margin: 0;
@@ -543,7 +556,7 @@
     font-stretch: 82%;
   }
   .stride-skates__sum > .button {
-    margin-right: -18px;
+    margin-inline-end: calc(var(--button-pad, 16px) * -1);
   }
   .stride-skates__sum > small {
     flex: 1 0 100%;
@@ -630,6 +643,8 @@
     color: inherit;
   }
   .stride-skates__when button[aria-pressed="true"] {
+    /* What the letters of a crest without a picture are cut out to. */
+    --block: var(--accent);
     background: var(--accent);
     color: var(--on-accent);
     --focus: var(--on-accent);
@@ -812,7 +827,7 @@
       min-height: 86px;
     }
     .stride-skates__curves button {
-      min-height: 116px;
+      min-height: 124px;
     }
     .stride-skates__curves button > svg {
       height: 40px;
@@ -904,6 +919,9 @@
     }
     .stride-skates__steel.is-reserve.is-refused {
       --steel-h: 88px;
+    }
+    .stride-skates__steel.is-reserve.is-both {
+      --steel-h: 124px;
     }
     .stride-skates__steel.is-change {
       --steel-h: 196px;

@@ -20,6 +20,12 @@ struct DrillMap: View {
             let ink = Color(red: 0.04, green: 0.1, blue: 0.13)
             let path = Color(red: 0, green: 0.41, blue: 0.53)
             let partner = Color(red: 0.16, green: 0.42, blue: 0.6)
+            let positions = RinkPlacement(map, at: moment, size: size)
+            // A dot under a sweater would look out from behind it.
+            func covered(_ x: Double, _ y: Double) -> Bool {
+                let dot = point(x, y)
+                return positions.players.contains { abs($0.sweater.x - dot.x) < 14 + scale && abs($0.sweater.y - dot.y) < 11 + scale }
+            }
             let rink = Path(roundedRect: rect(0, 0, 200, 85), cornerRadius: 28 * scale)
             context.stroke(rink, with: .color(Color(red: 0.55, green: 0.65, blue: 0.7)), lineWidth: 2)
             context.drawLayer { ice in
@@ -33,7 +39,7 @@ struct DrillMap: View {
                 }
                 ice.stroke(Path(ellipseIn: rect(85, 27.5, 30, 30)), with: .color(blue), lineWidth: 1)
                 for x in [80.0, 120] {
-                    for y in [20.5, 64.5] {
+                    for y in [20.5, 64.5] where !covered(x, y) {
                         ice.fill(Path(ellipseIn: rect(x - 1, y - 1, 2, 2)), with: .color(red.opacity(0.75)))
                     }
                 }
@@ -42,7 +48,9 @@ struct DrillMap: View {
                         let center = x == 11 ? 31.0 : 169.0
                         ice.stroke(Path(ellipseIn: rect(center - 15, y - 15, 30, 30)),
                                    with: .color(red.opacity(0.52)), lineWidth: 1)
-                        ice.fill(Path(ellipseIn: rect(center - 1, y - 1, 2, 2)), with: .color(red))
+                        if !covered(center, y) {
+                            ice.fill(Path(ellipseIn: rect(center - 1, y - 1, 2, 2)), with: .color(red))
+                        }
                     }
                     let crease = Path(roundedRect: rect(x == 11 ? x : x - 6, 38.5, 6, 8), cornerRadius: 2)
                     ice.fill(crease, with: .color(blue.opacity(0.35)))
@@ -73,7 +81,6 @@ struct DrillMap: View {
                 arrow.closeSubpath()
                 context.fill(arrow, with: .color(color))
             }
-            let positions = RinkPlacement(map, at: moment, size: size)
             for player in positions.players {
                 let origin = player.skate
                 let center = player.sweater

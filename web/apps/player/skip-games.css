@@ -16,11 +16,12 @@
   }
   .stride-skip-games__games label {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: max(52px, 3.4rem) 36px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 14px;
+    gap: 4px 10px;
     min-block-size: 64px;
-    border-block-end: 1px solid var(--line);
+    padding-block: 8px;
+    border-block-end: 1px solid var(--rule, var(--line));
     cursor: pointer;
   }
   .stride-skip-games__games label[data-away] {
@@ -29,20 +30,34 @@
   .stride-skip-games__games span {
     display: grid;
     gap: 2px;
-    grid-column: 2;
     min-inline-size: 0;
   }
   .stride-skip-games__games b {
-    font: 650 var(--t-body) / 1.25 var(--body);
+    font: 750 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 84%;
     overflow-wrap: anywhere;
   }
   .stride-skip-games__games small {
     color: var(--muted);
-    font: 450 var(--t-small) / 1.3 var(--body);
+    font: 550 var(--t-small) / 1.3 var(--body);
+  }
+  .stride-skip-games__games time {
+    font: 850 var(--t-title) / 0.95 var(--heading);
+    font-stretch: 76%;
+    white-space: nowrap;
+  }
+  .stride-skip-games__games time small {
+    display: block;
+    margin-block-start: 3px;
+    color: inherit;
+    font: 700 var(--t-small) / 1.1 var(--heading);
+    font-stretch: 84%;
+    white-space: nowrap;
   }
   .stride-skip-games__games input {
     inline-size: 24px;
     block-size: 24px;
+    transform: skewX(var(--slant));
   }
   .stride-skip-games__none {
     margin: 0;

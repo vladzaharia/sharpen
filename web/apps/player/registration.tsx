@@ -1,18 +1,26 @@
+import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Button,
   Crest,
   Form,
   Refusal,
   SelectField,
+  Sweater,
   Switch,
   TextField,
 } from "../../../packages/ui/src";
-import { DISCORD_MESSAGES, DISCORD_MESSAGES_SEEN } from "../../../src/copy";
+import {
+  DISCORD_MESSAGES,
+  DISCORD_MESSAGES_SEEN,
+  JOIN_ASK_TEAM,
+} from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
+import { playerPaths } from "../../../src/core/player-paths";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { clubCrest } from "../../brand";
+import { lookOf } from "../../parts/season/look";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { RingImage } from "../../ui";
@@ -20,13 +28,17 @@ import { useWorkspace } from "../../workspace";
 import type { PlayerMe } from "./api";
 import { useNeedsSignal } from "./next/signal";
 import registerCss from "./register.css?url";
-import { useProfileWrite } from "./shared";
+import { clubSearch, useProfileWrite } from "./shared";
 import { profileTeams } from "./teams";
+import { useJoin } from "./use-join";
 
 const CUSTOM = "custom";
 const NONE = "none";
 export const FORM = "player-register";
 const listOf = new Intl.ListFormat("en", { type: "conjunction" });
+/** The fields that can be refused, by this page or by the server. */
+type Fault = "number" | "name" | "customTeam";
+const FAULTS: string[] = ["number", "name", "customTeam"] satisfies Fault[];
 
 /** Locked numbers are checked against the current roster by the same transaction as the save. */
 export function useRegistration(
@@ -57,12 +69,22 @@ export function useRegistration(
   const needsNumber = needsTeam || !!unnumbered.length;
   const [name, setName] = useState(saved.name);
   const [number, setNumber] = useState(saved.number);
-  const [team, setTeam] = useState(saved.teamId ?? CUSTOM);
+  // A club with teams of its own asks for one of them first.
+  const [first] = useState(
+    () =>
+      saved.teamId ??
+      (me.registered || saved.customTeam || !saved.teams.length
+        ? CUSTOM
+        : saved.teams.length === 1 && saved.teams[0]
+          ? saved.teams[0].id
+          : ""),
+  );
+  const [team, setTeam] = useState(first);
   const missing =
     team !== CUSTOM && !saved.teams.some((row) => row.id === team);
   // A team that is gone leaves the choice empty rather than turning into Other. Without the
   // team module nothing is chosen: what is saved goes along, and a team that is gone is dropped.
-  const gone = needsTeam && teamOn && missing;
+  const gone = needsTeam && teamOn && missing && !!team;
   const selected = gone ? "" : !teamOn && missing ? CUSTOM : team;
   const [custom, setCustom] = useState(saved.customTeam);
   const [hollow, setHollow] = useState(saved.hollow ?? NONE);
@@ -71,6 +93,9 @@ export function useRegistration(
   /* Teammates are the Team module's; only Edit profile asks. */
   const asksMessages = part === "identity" && teamOn;
   const [failure, setFailure] = useState<string>();
+  const [faults, setFaults] = useState<Partial<Record<Fault, string>>>({});
+  const clear = (field: Fault) =>
+    setFaults((was) => (was[field] ? { ...was, [field]: undefined } : was));
   const nameField = useRef<HTMLInputElement>(null);
   const numberField = useRef<HTMLInputElement>(null);
   const working = busy !== null || refreshing;
@@ -88,9 +113,19 @@ export function useRegistration(
     setFailure(undefined);
     (numberField.current ?? nameField.current)?.focus();
   };
+  const asksTeamName = needsTeam && teamOn && selected === CUSTOM;
+  const wrong = () => ({
+    ...(asksIdentity && !name.trim() ? { name: "Enter a name" } : {}),
+    ...(asksIdentity && needsNumber && !/^\d{1,2}$/.test(number.trim())
+      ? { number: "Enter 0–99" }
+      : {}),
+    ...(asksIdentity && asksTeamName && !me.registered && !custom.trim()
+      ? { customTeam: "Enter a team name" }
+      : {}),
+  });
   /** Sends what was typed. What says so, when it took. */
   const save = async () => {
-    if (working || stale || gone) return;
+    if (working || stale || gone || Object.keys(wrong()).length) return;
     setFailure(undefined);
     setSent(true);
     const outcome = await write(
@@ -121,7 +156,13 @@ export function useRegistration(
     if (!outcome.ok) setSent(false);
     if (outcome.ok)
       return () =>
-        outcome.notify(me.registered ? "Profile saved." : "Registered.");
+        outcome.notify(
+          !me.registered
+            ? "Registered"
+            : part === "hollow"
+              ? "Hollow saved"
+              : "Name saved",
+        );
     if (outcome.kind === "failed" && outcome.field === "expectedMemberships") {
       setReviewed("");
       setRefreshing(true);
@@ -130,7 +171,13 @@ export function useRegistration(
       } finally {
         setRefreshing(false);
       }
-    } else setFailure(outcome.message);
+    } else if (
+      outcome.kind === "failed" &&
+      outcome.field &&
+      FAULTS.includes(outcome.field)
+    )
+      setFaults({ [outcome.field]: outcome.message });
+    else setFailure(outcome.message);
   };
 
   const readers = teamOn ? "Teammates" : sharpening ? "Sharpeners" : "Managers";
@@ -146,12 +193,14 @@ export function useRegistration(
         name="number"
         inputMode="numeric"
         maxLength={2}
-        pattern="\d{1,2}"
-        data-invalid="Enter 0–99 or 00."
-        required
+        aria-required
+        error={faults.number}
         disabled={working}
         value={number}
-        onChange={(event) => setNumber(event.target.value)}
+        onChange={(event) => {
+          clear("number");
+          setNumber(event.target.value);
+        }}
       />
     </div>
   );
@@ -209,12 +258,14 @@ export function useRegistration(
         name="name"
         autoComplete="name"
         maxLength={80}
-        required
-        pattern=".*\S.*"
-        data-invalid="Enter your name."
+        aria-required
+        error={faults.name}
         disabled={working}
         value={name}
-        onChange={(event) => setName(event.target.value)}
+        onChange={(event) => {
+          clear("name");
+          setName(event.target.value);
+        }}
       />
       {gone && (
         <p className="field-error" role="alert">
@@ -222,14 +273,19 @@ export function useRegistration(
           Choose a team again.
         </p>
       )}
-      {needsTeam && teamOn && selected === CUSTOM && (
+      {asksTeamName && (
         <TextField
           label="Team name"
           name="customTeam"
           maxLength={80}
+          aria-required={!me.registered}
+          error={faults.customTeam}
           value={custom}
           disabled={working}
-          onChange={(event) => setCustom(event.target.value)}
+          onChange={(event) => {
+            clear("customTeam");
+            setCustom(event.target.value);
+          }}
         />
       )}
     </>
@@ -277,7 +333,7 @@ export function useRegistration(
     unsaved:
       name !== saved.name ||
       number !== saved.number ||
-      team !== (saved.teamId ?? CUSTOM) ||
+      team !== first ||
       custom !== saved.customTeam ||
       hollow !== (saved.hollow ?? NONE) ||
       (asksMessages && messages !== savedMessages),
@@ -296,6 +352,8 @@ export function useRegistration(
     stale,
     noSignal,
     review,
+    /** Marks every field that lacks something, before the form is sent. */
+    check: () => setFaults(wrong()),
     save,
   };
 }
@@ -344,7 +402,8 @@ export function RegistrationFoot({
   );
 }
 
-/** What somebody who is not registered yet gets. */
+/** What somebody who is not registered yet gets. It ends with the sweater that took the name
+ * and the number, and with what comes next. */
 export function RegisterTask({
   me,
   onClose,
@@ -353,35 +412,101 @@ export function RegisterTask({
   onClose: () => void;
 }) {
   const form = useRegistration(me);
+  const [worn, setWorn] = useState(false);
   return (
     <Task
-      title="Register"
+      title={worn ? "Registered" : "Register"}
       paint="accent"
-      className={`stride-register ${form.stale ? "stride-register--stale" : ""}`}
+      className={`stride-register ${form.stale && !worn ? "stride-register--stale" : ""}`}
       onClose={onClose}
       busy={form.working}
-      unsaved={form.unsaved}
-      footer={<RegistrationFoot form={form} label="Register" />}
+      unsaved={!worn && form.unsaved}
+      footer={
+        worn ? (
+          <Onward onClose={onClose} />
+        ) : (
+          <RegistrationFoot form={form} label="Register" />
+        )
+      }
     >
       <Styles href={registerCss} />
-      <Form
-        id={FORM}
-        className="stride-register__form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void form.save().then((said) => {
-            if (!said) return;
-            said();
-            onClose();
-          });
-        }}
-      >
-        {form.identity}
-        <div>
-          {form.hollow}
-          <p className="field-hint">{form.seen}</p>
-        </div>
-      </Form>
+      {worn ? (
+        <Worn me={me} name={form.name.trim()} typed={form.number.trim()} />
+      ) : (
+        <Form
+          id={FORM}
+          className="stride-register__form"
+          onSubmitCapture={form.check}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void form.save().then((said) => {
+              if (said) setWorn(true);
+            });
+          }}
+        >
+          {form.identity}
+          <div>
+            {form.hollow}
+            <p className="field-hint">{form.seen}</p>
+          </div>
+        </Form>
+      )}
     </Task>
+  );
+}
+
+/** The blank sweater of the first page takes the name and the number. */
+function Worn({
+  me,
+  name,
+  typed,
+}: {
+  me: PlayerMe;
+  name: string;
+  typed: string;
+}) {
+  const [team] = profileTeams(me);
+  const colors = lookOf(team, true).dark;
+  const number = team?.numeral || typed;
+  return (
+    <div className="stride-register__worn">
+      <Sweater colors={colors} />
+      <Sweater
+        number={number}
+        name={name}
+        colors={colors}
+        label={`${name}, ${number}`}
+      />
+      <span className="sr-only" role="status">
+        Registered
+      </span>
+    </div>
+  );
+}
+
+/** What comes after registering: a team to ask, where there is one, else the page beneath. */
+function Onward({ onClose }: { onClose: () => void }) {
+  const join = useJoin();
+  const navigate = useNavigate();
+  const { guild } = useWorkspace();
+  const button = useRef<HTMLButtonElement>(null);
+  const asks = join.view?.teams.some((team) => team.canAsk);
+  useEffect(() => button.current?.focus({ preventScroll: true }), []);
+  return (
+    <Button
+      key="onward"
+      ref={button}
+      variant="primary"
+      size="big"
+      wide
+      working={join.loading}
+      onClick={() => {
+        onClose();
+        if (asks)
+          void navigate({ to: playerPaths.home, search: clubSearch(guild) });
+      }}
+    >
+      {asks ? JOIN_ASK_TEAM : "Done"}
+    </Button>
   );
 }

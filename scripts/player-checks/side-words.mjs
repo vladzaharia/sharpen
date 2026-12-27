@@ -121,7 +121,9 @@ async function groups(browser, origin, width) {
         await question.waitFor({ timeout: 8000 }).catch(() => {
           throw new Error(`${said}: no question at ${page.url()}`);
         });
-        await question.getByRole("button", { name: "Cancel" }).click();
+        await question
+          .getByRole("button", { name: /^(Cancel|Keep editing)$/ })
+          .click();
         await question.waitFor({ state: "detached" });
         assert.deepEqual(await at(page), [me, null], `${said}: kept`);
         assert.equal(await input.inputValue(), typed, `${said}: words`);
@@ -246,7 +248,9 @@ export default async function ({ browser, origin, output }) {
                 await page.screenshot({ path: `${output}/side-words.png` });
               throw new Error(`${said}: no question at ${page.url()}`);
             });
-            await question.getByRole("button", { name: "Cancel" }).click();
+            await question
+              .getByRole("button", { name: /^(Cancel|Keep editing)$/ })
+              .click();
             await question.waitFor({ state: "detached" });
             assert.deepEqual(await at(page), [path, opened], `${said}: kept`);
             assert.equal(await input.inputValue(), typed, `${said}: words`);

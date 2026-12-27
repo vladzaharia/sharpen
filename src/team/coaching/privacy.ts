@@ -7,7 +7,7 @@ import { hasRecording, withdrawnFilm } from "./storage";
 
 /** The Hone+ addendum to the privacy policy. Only a team with Hone+ is sent it; a new text takes a new version. */
 export const HONE_PRIVACY = {
-  version: 3,
+  version: 4,
   parts: [
     {
       title: "Game film",
@@ -19,6 +19,7 @@ export const HONE_PRIVACY = {
       title: "What we keep",
       lines: [
         "From your team’s recordings we keep a replay of the whole rink, with where skaters are on the ice and the sweater numbers we can read. We match those numbers to your team’s roster. Replays stay until we are asked to delete them. Clips from an opponent’s games open for 30 days.",
+        "With each replay we keep how everyone on the ice, both teams, stood and moved, so the game can be shown in 3D. Everyone is kept at the same size. Everyone who can open the replay sees it. We never use it to recognize or compare anyone. If you ask to be left out, it is taken out too, and all of it goes when the replay goes.",
       ],
     },
     {

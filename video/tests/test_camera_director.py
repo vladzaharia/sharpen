@@ -59,7 +59,7 @@ class CameraDirector(unittest.TestCase):
                 self.assertTrue(-90 <= yaw <= 90 and -10 <= pitch <= 75 and 23 <= field <= 94)
                 self.assertTrue(0 <= support <= 100)
                 if spots is not None:
-                    self.assertLessEqual(len(spots), 24)
+                    self.assertLessEqual(len(spots), 32)
                     self.assertEqual(len({p[0] for p in spots}), len(spots))
             parts.append(ticks)
         return parts
@@ -230,10 +230,10 @@ class CameraDirector(unittest.TestCase):
         self.assertNotIn(b"90001000", (self.root / "0.json").read_bytes())
 
     def test_maximum_part_and_track_count(self) -> None:
-        frames = [(7, i / 5, group(1000, 1320, 26), True) for i in range(101)]
+        frames = [(7, i / 5, group(1000, 1320, 34), True) for i in range(101)]
         ticks = self.maps(manifest((0, 20.1)), frames)[0]
         self.assertEqual(len(ticks), 101)
-        self.assertTrue(all(len(t[4]) == 24 for t in ticks))
+        self.assertTrue(all(len(t[4]) == 32 for t in ticks))
 
     def test_invalid_inputs_fail_before_any_publication(self) -> None:
         for index in (

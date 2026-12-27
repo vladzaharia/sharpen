@@ -64,7 +64,7 @@ export function PairForm({
             </Button>
             {pair && (
               <Button
-                variant="danger"
+                variant="quiet"
                 wide
                 disabled={busy}
                 onClick={() => setRemoving(true)}

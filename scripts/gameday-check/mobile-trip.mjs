@@ -413,7 +413,7 @@ export async function run(h, size) {
         { times: 1 },
       );
       await page.reload();
-      const failure = page.getByText(asSaid("Couldn’t refresh schedule."));
+      const failure = page.getByText(asSaid("Couldn’t refresh the schedule"));
       await failure.waitFor();
       await button(page, "Try again").click();
       await button(page, "Calendar sync").waitFor();

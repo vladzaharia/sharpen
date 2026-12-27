@@ -8,6 +8,7 @@ import {
   replaceReleased,
 } from "./people";
 import { leaveSkates } from "./practice";
+import { outdateBodies } from "./record/numbers";
 import { printKey } from "./replay-print";
 import { forgetRuns } from "./run-evidence";
 import type { ControlSample } from "./video-api";
@@ -262,6 +263,8 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
         );
   }
   for (const team of teams) refreshHone(sql, now, team);
+  // The removal waits until their files are gone.
+  outdateBodies(sql, now);
 }
 
 /** Links nobody disputed that still count for nothing, because another record disagrees. */

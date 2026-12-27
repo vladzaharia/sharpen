@@ -1,7 +1,7 @@
 import {
   AlarmClock,
+  Car,
   Info,
-  List,
   Map as MapIcon,
   Navigation,
   Package,
@@ -9,10 +9,9 @@ import {
   Timer,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { Action, Actions, Foot } from "../../../packages/ui/src";
+import { Action, Actions, Foot, toast } from "../../../packages/ui/src";
 import { Button, buttonClass } from "../../../packages/ui/src/buttons";
 import type { Paint } from "../../../packages/ui/src/paint";
-import { RUNNING_LATE, runningLateWords } from "../../../src/copy";
 import { rinkGuideFor } from "../../../src/core/rink-guides";
 import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
 import { sideOfRink } from "../../rinks/browse";
@@ -21,7 +20,7 @@ import { SideLink } from "../../shell/area";
 import { DetailsPlace } from "../../shell/place";
 import type { PlayerGameRow } from "../player/api";
 import { GameDetailsLink } from "../player/game-link";
-import { lateNow } from "../player/late";
+import { LateSign, lateSign } from "../player/late";
 import { ACTION, inAction } from "../player/next/parts";
 import { useAnswerer } from "../player/shared";
 import type { Phone } from "./context";
@@ -64,7 +63,7 @@ export const OpenGame = ({ id }: { id: string }) => (
   </GameDetailsLink>
 );
 export const OtherTrips = ({ open }: { open: () => void }) => (
-  <Action sign={<List aria-hidden />} onClick={open}>
+  <Action sign={<Car aria-hidden />} onClick={open}>
     Trips
   </Action>
 );
@@ -108,7 +107,12 @@ export function Tools({
   const { run, pending } = command;
   const follows = phone.status?.following === plan.id;
   const mayFollow = canFollow(plan, snapshot, phone);
-  const follow = () => void run("follow", { plan: plan.id, enabled: !follows });
+  const follow = async () => {
+    const result = await run("follow", { plan: plan.id, enabled: !follows });
+    if (result?.ok)
+      toast(follows ? "Stopped following this trip" : "Following this trip");
+  };
+  const stops = mayFollow && follows;
   const rink = rinkGuideFor(plan.place);
   const guide = sideOfRink(plan.place);
   const ways = !!plan.place && phone.supports("directions");
@@ -173,7 +177,7 @@ export function Tools({
       size="big"
       wide
       disabled={blocked}
-      onClick={follow}
+      onClick={() => void follow()}
     >
       {followLabel(phone, plan)}
     </Button>
@@ -214,19 +218,36 @@ export function Tools({
       ? !answered?.waitlist
       : isLive && (part === "drive" || part === "arrive")) &&
     answered?.mine?.status === "in";
+  const drives =
+    (part === "night" || part === "drive") && canEstimate(plan, now);
+  const way = part === "night" && wayAct("Directions");
+  // Four signs at most: the other trips stand under Details too.
+  const room = [mayBeLate, drives, way].filter(Boolean).length < 3;
   return (
     <Foot>
       {kept}
-      {main}
+      {stops ? (
+        <div className="device-trip__main">
+          {main}
+          <Button
+            size="big"
+            aria-label="Stop following"
+            disabled={blocked}
+            onClick={() => void follow()}
+          >
+            Stop
+          </Button>
+        </div>
+      ) : (
+        main
+      )}
       <Actions>
         {mayBeLate && answered && (
           <Action sign={<AlarmClock aria-hidden />} onClick={late}>
-            {lateNow(answered)
-              ? runningLateWords(answered.mine?.runningLate?.minutes ?? null)
-              : RUNNING_LATE}
+            <LateSign words={lateSign(answered)} />
           </Action>
         )}
-        {(part === "night" || part === "drive") && canEstimate(plan, now) && (
+        {drives && (
           <Action
             sign={<Timer aria-hidden />}
             disabled={!!pending}
@@ -235,7 +256,7 @@ export function Tools({
             Drive time
           </Action>
         )}
-        {part === "night" && wayAct("Directions")}
+        {way}
         {part === "arrive" && row && guide && <OpenGame id={row.id} />}
         {part === "arrive" &&
           bag(ACTION, inAction(<Package aria-hidden />, "My bag"))}
@@ -244,16 +265,16 @@ export function Tools({
             {inAction(<MapIcon aria-hidden />, "Rink guide")}
           </SideLink>
         )}
-        {mayFollow && !followMain && (part !== "arrive" || follows) && (
+        {mayFollow && !follows && !followMain && part !== "arrive" && (
           <Action
             sign={<Smartphone aria-hidden />}
             disabled={blocked}
-            onClick={follow}
+            onClick={() => void follow()}
           >
-            {follows ? "Stop following" : followLabel(phone, plan)}
+            {followLabel(phone, plan)}
           </Action>
         )}
-        {part === "night" && options.length > 1 && (
+        {part === "night" && room && options.length > 1 && (
           <OtherTrips open={() => open("list")} />
         )}
         <DetailsPlace />

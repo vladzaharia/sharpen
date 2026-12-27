@@ -95,6 +95,8 @@ export default async function deepLinks({ browser, origin }) {
         if (!search.includes("kit="))
           await page
             .locator(".calendar-schedule :is([data-job], [data-day])")
+            // A week that folds for the open day keeps its rows, unseen.
+            .filter({ visible: true })
             .first()
             .waitFor();
         await page.waitForLoadState("networkidle");

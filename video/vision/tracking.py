@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Generator
-from contextlib import closing
+from collections.abc import Callable, Generator, Iterator
+from contextlib import ExitStack, closing
 from dataclasses import dataclass, field
 
 import cv2 as cv
 import numpy as np
 
-from . import contacts, impressions, numbers, panorama, sweater
+from . import contacts, crew, impressions, numbers, panorama, sweater
 from .detection import Ahead, Detector, Player, Point, dark_points, motion
 from .digits import Reader
 from .jersey import Palette
 from .joins import End
-from .media import Image, Source, decode
+from .media import Image, Room, Source, decode
 from .replay_tracker import MODEL_SHA256, ReplayTracker
 from .screen import Capture
 from .uprights import Uprights
@@ -247,21 +247,24 @@ def scan(
     top = panorama.Top()
     w, h = source.width, source.height
     pace = source.pace
-    with closing(decode(source)) as film, Ahead(
-        pace.looks(film, float(source.time_base), pace.rates(source.fps)) if pace else film,
-        detector,
-    ) as frames:
+    # A post is told by the looks before it, so such a film is measured in its order.
+    helpers = crew.size() if replay is not None and posts is None else 1
+
+    def looks(room: Room | None) -> Iterator[tuple[int, Image]]:
+        film = stack.enter_context(closing(decode(source, room) if room else decode(source)))
+        return pace.looks(film, float(source.time_base), pace.rates(source.fps)) if pace else film
+
+    with (
+        ExitStack() as stack,
+        crew.Crew(
+            looks, (w, h), colors, helpers, detector, reading, pace.up if pace else None
+        ) as measured,
+        Ahead(iter(measured), detector) as frames,
+    ):
         for pts, native in frames:
+            told = measured.told
             ms = source.at(pts)
-            image = (
-                np.asarray(
-                    cv.resize(native, (w, h), interpolation=cv.INTER_AREA),
-                    dtype=np.uint8,
-                )
-                if source.panorama and native.shape[:2] != (h, w)
-                else native
-            )
-            gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), dtype=np.uint8)
+            image, gray = crew.shrunk(native, w, h)
             small = np.asarray(
                 cv.resize(gray, (w // 4, h // 4), interpolation=cv.INTER_AREA),
                 dtype=np.uint8,
@@ -284,16 +287,25 @@ def scan(
             if due:
                 read_at = source.observed_at(pts)
             if replay is not None:
-                players, candidates, marks = contacts.collect(
-                    detector, native, image, colors, posts, ms, top, seen
-                )
+                if told is not None:
+                    players, candidates, marks = told.players, told.candidates, told.marks
+                    seen = told.seen
+                else:
+                    players, candidates, marks = contacts.collect(
+                        detector, native, image, colors, posts, ms, top, seen
+                    )
                 replay.beyond = seen.clipped
-                raw = replay.add(native, gray, marks, candidates, source.observed_at(pts), cut)
+                raw = replay.add(
+                    native, gray, marks, candidates, source.observed_at(pts), cut, told
+                )
                 if direct:
                     single = [p for p in candidates if not p.shared]
                     boxes = {p.native_box for p in candidates if p.native_box is not None}
                     boxes.update(c.box for c in marks)
                     impressions.attach(native, single, raw, list(boxes), due, seen.clipped)
+                replay.prepare(
+                    ((source.observed_at(at), look) for at, look in measured.coming()), read_at
+                )
             else:
                 players = (
                     panorama.players(detector, native, image, colors, top, proposals=seen)
@@ -332,7 +344,7 @@ def scan(
                 observe(source.index, source.observed_at(pts), rows, cut)
             # A rejected post is still a dark obstruction. Never turn its
             # removal from the skater list into a new puck candidate.
-            points = dark_points(gray, [p.box for p in players])
+            points = told.dark if told else dark_points(gray, [p.box for p in players])
             pucks = puck.update(points, camera, w)
             signature = cv.resize(image, (24, 14), interpolation=cv.INTER_AREA).tobytes()
             sample = Sample(pts, ms, linked, movement, pucks, signature, cut, seen.goalies)

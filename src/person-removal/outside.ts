@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { type Deletion, poolsOf } from "../server-deletion";
 import { type NotedClaim, releaseNoted } from "../team/ask-claims";
+import { holdsStale } from "../team/coaching/record/bodies";
 import type { Removal } from "./api";
 import type { KindCount } from "./look";
 import { clearAgain, Left } from "./store";
@@ -64,7 +65,11 @@ const RUN: Record<
       records: count,
       at: at * 1000,
     }),
-  proof: ({ storage }, _, ids) => clearAgain(storage, ids),
+  proof({ storage }, _, ids) {
+    clearAgain(storage, ids);
+    // The files are not in the store: the server's alarm takes them away.
+    if (holdsStale(storage.sql)) throw new Left(["hone_bodies"]);
+  },
 };
 
 /** A store without the team part has no table for removals. */

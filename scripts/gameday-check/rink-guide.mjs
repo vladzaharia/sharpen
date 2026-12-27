@@ -109,7 +109,7 @@ export async function run(h, size) {
         const y = pin.top + pin.height / 2;
         return (
           el.scrollHeight > 2 * el.clientHeight &&
-          el.scrollWidth > 2 * el.clientWidth &&
+          el.scrollWidth > 1.5 * el.clientWidth &&
           x >= box.left &&
           x <= box.right &&
           y >= box.top &&

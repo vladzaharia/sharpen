@@ -403,7 +403,7 @@ async function trip(t, platform) {
   });
   await backToTrip(page);
   assert.equal(
-    await page.getByText(asSaid("Couldn’t refresh trips.")).count(),
+    await page.getByText(asSaid("Couldn’t refresh your plans")).count(),
     0,
   );
   await settingsPage(page);
@@ -627,8 +627,8 @@ async function recovery(t) {
     await page
       .getByText(
         accepted
-          ? "Another app or device updates this calendar."
-          : "Plans changed. Refresh and try again.",
+          ? "Another phone keeps this calendar. Turn it off there first"
+          : "Plans changed. Try again",
       )
       .first()
       .waitFor();
@@ -728,7 +728,11 @@ async function bagAndRink(t) {
   await task(page, "Bag and rink tags")
     .getByRole("link", { name: "See the rink" })
     .click();
-  await page.getByText("Line 2, left wing", { exact: true }).waitFor();
+  // The page behind it says the same of the game.
+  await page
+    .getByRole("region", { name: "At the rink" })
+    .getByText("Line 2, left wing", { exact: true })
+    .waitFor();
   await page.getByText("Pucks", { exact: true }).waitFor();
   await page.getByText("Locker room", { exact: true }).waitFor();
   await page.getByText("Dark jersey", { exact: true }).first().waitFor();
@@ -780,7 +784,8 @@ async function bagAndRink(t) {
     (url) => url.searchParams.get("side") === `kit/bag/${base.id}`,
   );
   const first = page.url();
-  await button(page, "Trips").click();
+  // The line of the game changes the game.
+  await beside.getByRole("button", { expanded: true }).first().click();
   await beside.getByRole("button", { name: /Purple Team practice/ }).click();
   const goalie = item("Mask, throat guard");
   await goalie.waitFor();
