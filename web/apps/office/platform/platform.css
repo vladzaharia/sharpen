@@ -559,7 +559,12 @@
 
 /* On the light ground a secondary plate needs an edge to be seen. */
 @layer screens {
-  [data-scheme="light"] .office-platform :is(.button:not(.button--primary, .button--danger, .button--quiet), .ui-chips button):not(:focus-visible) {
+  [data-scheme="light"]
+    .office-platform
+    :is(
+      .button:not(.button--primary, .button--danger, .button--quiet),
+      .ui-chips button
+    ):not(:focus-visible) {
     outline: 1px solid var(--line-strong);
     outline-offset: -1px;
   }
