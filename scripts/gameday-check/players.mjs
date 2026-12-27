@@ -138,10 +138,26 @@ export async function run(h, size) {
     .getByRole("link", { name: "Jo" })
     .click();
   await named("Jo").waitFor();
+  // A touch while the card is going reaches nothing under it: asked as it starts to go.
+  if (size[1] < 1100)
+    await t.page.evaluate(() => {
+      new MutationObserver((_, observer) => {
+        if (!document.querySelector(".layer-leaving")) return;
+        window.under = document.elementFromPoint(
+          40,
+          innerHeight / 2,
+        )?.className;
+        observer.disconnect();
+      }).observe(document.body, { childList: true, subtree: true });
+    });
   await t.page.getByRole("button", { name: "Close", exact: true }).click();
   await named("Jo").waitFor({ state: "detached" });
   assert.equal(await scroll(), kept, "closing moved the list");
   assert.equal(new URL(t.page.url()).searchParams.get("side"), null);
+  if (size[1] < 1100)
+    assert.equal(await t.page.evaluate(() => window.under), "layer-leaving");
+  // The list takes a touch again once nothing of the card is left.
+  await t.page.locator(".layer-leaving").waitFor({ state: "detached" });
 
   const low = await scroll();
   await t.page.getByRole("link", { name: /Wes/ }).click();
