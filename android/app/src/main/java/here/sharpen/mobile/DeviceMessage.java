@@ -1,5 +1,6 @@
 package here.sharpen.mobile;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -27,6 +28,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
     static final int MAX_BYTES = 1 << 20;
     private static final Pattern REQUEST = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     private static final Pattern PLAN = Pattern.compile("[A-Za-z0-9_-]{1,100}");
+    private static final Pattern WORDLESS = Pattern.compile("[A-Za-z0-9_,:.-]{0,100}");
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{32}");
     private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}\\u202a-\\u202e\\u2066-\\u2069]");
 
@@ -144,6 +146,26 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
             if (number(object, "v") != 1 || !"feel".equals(object.opt("action"))) return null;
             requestId(object);
             return object.getString("kind");
+        } catch (JSONException | IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
+    /** The one address the share sheet may be given: a page of this app, never typed words. */
+    static String share(String input, Routes routes) {
+        if (input.length() > 1000) return null;
+        try {
+            JSONObject object = read(input);
+            if (number(object, "v") != 1 || !"share".equals(object.opt("action")) || object.length() != 4) return null;
+            requestId(object);
+            String link = object.getString("url");
+            URI page = link.length() > 500 ? null : Routes.https(link);
+            if (!routes.app(page) || page.getRawFragment() != null) return null;
+            for (Map.Entry<String, String> field : Routes.query(page).entrySet()) {
+                if (field.getKey().equals("q") || field.getKey().equals("sig") || !WORDLESS.matcher(field.getKey()).matches()
+                        || !WORDLESS.matcher(field.getValue()).matches()) return null;
+            }
+            return link;
         } catch (JSONException | IllegalArgumentException invalid) {
             return null;
         }
