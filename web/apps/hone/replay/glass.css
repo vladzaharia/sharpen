@@ -22,18 +22,18 @@
     font: 750 var(--t-lead) / 1.2 var(--heading);
     font-stretch: 82%;
   }
-  .hone-glass__face:is(.hone-room__view:has([data-awake]) *) {
+  .hone-glass__face:is(.hone-room__view[data-awake] *) {
     opacity: 1;
     translate: none;
     pointer-events: auto;
     transition-duration: 120ms, 260ms;
     transition-timing-function: linear, var(--spring-settle);
   }
-  .hone-glass__face:is(.hone-room__view:has([data-awake]) *):focus-visible,
-  .hone-glass__face:is(.hone-room__view:has([data-awake]) *) :focus-visible {
+  .hone-glass__face:is(.hone-room__view[data-awake] *):focus-visible,
+  .hone-glass__face:is(.hone-room__view[data-awake] *) :focus-visible {
     transition: none;
   }
-  .hone-glass__bug:is(.hone-room__view:has([data-awake]) *) {
+  .hone-glass__bug:is(.hone-room__view[data-awake] *) {
     pointer-events: none;
   }
   .hone-glass__stage {
@@ -95,7 +95,7 @@
       translate 220ms var(--ease);
   }
   /* The score belongs to the film: the drawn play would cut it. */
-  .hone-glass__stage:has(.hone-answer__picture) .hone-glass__bug {
+  .hone-glass__bug:is(.hone-room__picture:has(.hone-answer__picture) *) {
     display: none;
   }
   .hone-glass__bug {
@@ -197,7 +197,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .hone-glass__face,
-    .hone-glass__face:is(.hone-room__view:has([data-awake]) *) {
+    .hone-glass__face:is(.hone-room__view[data-awake] *) {
       transition: none;
     }
     .hone-glass__bug {
@@ -292,5 +292,22 @@
   }
   .hone-glass__foot:is(.hone-room[data-full] *) {
     bottom: calc(var(--under) + 14px);
+  }
+  /* Another picture covers the film, and with it the score. */
+  .hone-glass:is(.hone-room__over + *) {
+    display: none;
+  }
+  @media (orientation: landscape) {
+    /* On its side every picture leaves the score its corner. */
+    .hone-glass:is(.hone-room[data-full] *) {
+      --gutter: 8px;
+      display: block;
+    }
+    .hone-glass__bug:is(.hone-room[data-full] *) {
+      height: 44px;
+    }
+    .hone-glass__foot:is(.hone-room[data-full] *) {
+      bottom: calc(var(--under) + var(--safe-bottom) + 8px);
+    }
   }
 }

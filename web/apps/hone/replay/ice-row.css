@@ -187,4 +187,39 @@
       bottom: calc(62px + var(--rows));
     }
   }
+  /* On its side in full screen the six, the line of the game and My shifts
+     share one row. */
+  @media (orientation: landscape) {
+    .hone-ice-row:is(.hone-room[data-full] *),
+    .hone-ice-row__line:is(.hone-room[data-full] *) {
+      display: contents;
+    }
+    .hone-ice-row__six:is(.hone-room[data-full] *) {
+      grid-area: 3 / 1;
+      width: 372px;
+      height: 48px;
+      margin: 0 8px 0 -4px;
+      padding: 2px 0;
+    }
+    .hone-ice-row__who:is(.hone-room[data-full] *) {
+      display: none;
+    }
+    .hone-ice-row__team[data-over]:is(.hone-room[data-full] *) {
+      left: var(--pad);
+      bottom: calc(var(--under) + var(--safe-bottom));
+      max-height: min(
+        420px,
+        100dvh -
+        var(--under) -
+        var(--safe-bottom) -
+        var(--safe-top) -
+        60px
+      );
+    }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .hone-ice-row__six:is(.hone-room[data-full] *) {
+      width: 284px;
+    }
+  }
 }

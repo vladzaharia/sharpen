@@ -618,7 +618,7 @@ export function Above(props: AboveProps) {
           h: aim.h / k,
         };
       }
-      if (disc && !thin) {
+      if (disc && !thin && measured) {
         const reach = closeness(aim);
         /** As near the wish as leaves the puck clear of the page's edges. */
         const towardsPuck = (
@@ -748,7 +748,10 @@ export function Above(props: AboveProps) {
         const on = film && !measured ? onIce(film, head.rink) : undefined;
         aim = fitted(aim, on ? [on[0], width - on[1]] : [aim.x, aim.y]);
       }
-      const lost = !holds(kept(aim)) || !shows(kept(aim));
+      // On a wide, low stage the nearer view would gain a hand's breadth and
+      // cut the boards off.
+      const lost =
+        (!thin && !measured) || !holds(kept(aim)) || !shows(kept(aim));
       const step = had ? Math.abs(now - had.now) : 0;
       const going = !!had && playing && step < 2;
       // Playing, the view does not come back the moment it can.

@@ -251,10 +251,7 @@
   .hone-room__view {
     --at: 50;
   }
-  .hone-room[data-full]
-    .hone-room__view:not(:has([data-awake]))
-    .hone-glass__film
-    * {
+  .hone-room[data-full] .hone-room__view:not([data-awake]) .hone-glass__film * {
     cursor: none;
   }
   @media (min-width: 68.75em) {
@@ -442,11 +439,6 @@
         > *
     ) {
       --pic: calc(54dvh - var(--under) - var(--safe-bottom));
-    }
-  }
-  @media (max-height: 500px) {
-    .hone-room[data-full] {
-      --under: 152px;
     }
   }
   @media (min-width: 48em) {
@@ -785,18 +777,10 @@
   .hone-room__over .hone-space__home {
     bottom: calc(var(--r) + 8px);
   }
-  /* In full screen it covers the film whole; the controls lie over it, as
-     they lie over the film. */
+  /* Upright in full screen the keys stand below: it covers the film whole. */
   .hone-room__over:is(.hone-room[data-full] *) {
     bottom: 0;
     clip-path: none;
-  }
-  /* Over a rink the controls stay, so that nobody stands behind them: the
-     rink ends above them. Upright they stand below already. */
-  @media (orientation: landscape) {
-    .hone-room__over:is(.hone-room[data-full] *) {
-      bottom: calc(var(--under) + var(--safe-bottom));
-    }
   }
   .hone-room__over:is(.hone-room[data-full] *) {
     --safe-y: 0px;
@@ -934,7 +918,7 @@
     scale: 0.93;
   }
   .hone-room__pictures button:disabled {
-    color: var(--film-off);
+    opacity: 0.45;
     scale: none;
     cursor: default;
   }
@@ -1006,6 +990,88 @@
   @media (max-width: 47.99em) {
     .hone-room:not([data-full]) .hone-room__view .hone-glass__stage {
       height: calc(var(--pic) - 48px);
+    }
+  }
+  .hone-room__wake {
+    display: none;
+  }
+  /* Full screen on its side. */
+  @media (orientation: landscape) {
+    .hone-room[data-full]:not([data-drawn]) {
+      --under: 106px;
+    }
+    .hone-room__view:is(.hone-room[data-full] > *) {
+      --notch: max(
+        env(safe-area-inset-left, 0px),
+        env(safe-area-inset-right, 0px)
+      );
+      --pad: max(28px, 10px + var(--notch));
+    }
+    /* A rink ends above the keys, so that nobody stands behind them. */
+    .hone-room__over:is(.hone-room[data-full] *) {
+      bottom: calc(var(--under) + var(--safe-bottom));
+    }
+    .hone-room__over:is(.hone-room[data-full] *)
+      :is(.hone-world__all, .hone-world__hidden, .hone-space__hidden) {
+      top: calc(60px + var(--safe-top));
+    }
+    .hone-room__over:is(.hone-room[data-full] *)
+      :is(.hone-world__all, .hone-space__home) {
+      left: var(--pad);
+    }
+    .hone-room__over:is(.hone-room[data-full] *)
+      :is(.hone-world__hidden, .hone-space__hidden) {
+      right: var(--pad);
+    }
+    .hone-room__panel--moment:is(.hone-room[data-full] *) {
+      max-height: calc(
+        100dvh -
+        var(--under) -
+        var(--safe-bottom) -
+        var(--safe-top) -
+        60px
+      );
+    }
+    .hone-room__pictures:is(.hone-room[data-full] *) {
+      --veil: color-mix(in srgb, var(--film) 82%, transparent);
+      position: static;
+      grid-area: 1 / 2 / 2 / 4;
+      justify-self: end;
+      height: 44px;
+      padding: 0;
+      background: var(--veil);
+    }
+    .hone-room__pictures
+      button.hone-room__pictures-full:is(.hone-room[data-full] *) {
+      position: absolute;
+      right: calc(var(--pad) - 10px);
+      bottom: calc(6px + var(--safe-bottom));
+    }
+    .hone-room__pictures-said:is(.hone-room[data-full] *) {
+      position: absolute;
+      inset: calc(60px + var(--safe-top)) var(--pad) auto auto;
+      background: var(--film-key);
+    }
+    .hone-room__missed:is(.hone-room[data-full] *) {
+      grid-area: 2 / 1 / 3 / 4;
+      align-self: end;
+      justify-self: start;
+      margin-bottom: 12px;
+      background: var(--film-key);
+    }
+    /* While the keys are away the first press is for them. */
+    .hone-room__wake:is(.hone-room[data-full] *) {
+      position: absolute;
+      z-index: 9;
+      inset: 0;
+      display: block;
+      touch-action: none;
+      cursor: none;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .hone-room__view:is(.hone-room[data-full] > *) {
+      --pad: max(16px, 10px + var(--notch));
     }
   }
 }

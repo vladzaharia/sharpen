@@ -31,6 +31,7 @@ import anglesStyles from "./angles.css?url";
 import answerStyles from "./answer.css?url";
 import type { AnswerSide } from "./answer-paint";
 import { useAsked } from "./asked";
+import { useAwake } from "./awake";
 import { chaseOf, pressed } from "./chase";
 import { ClipsList } from "./clips-list";
 import { marked } from "./event-filter";
@@ -40,7 +41,7 @@ import figuresStyles from "./figures.css?url";
 import { AllFiguresSide, FilmNumbers, useFilmNumbers } from "./film-numbers";
 import { GameLine } from "./game-line";
 import gameLineStyles from "./game-line.css?url";
-import { Stage } from "./glass";
+import { Score, Stage } from "./glass";
 import glassStyles from "./glass.css?url";
 import { IceMap, Missed } from "./ice-map";
 import {
@@ -476,6 +477,7 @@ export function Room({
     if (desk.following) desk.image.current?.reset();
   };
   const [open, set] = useState<Opened>();
+  const glass = useAwake(state.playing, !!open);
   // Whatever opens a question, a row, the line or another page, shows it.
   const stop = desk.moment ?? desk.study?.play ?? desk.highlight;
   const key = stopKey(desk.moment, desk.study?.play, desk.highlight);
@@ -640,6 +642,7 @@ export function Room({
     const action = does[pressed];
     if (!action) return;
     event.preventDefault();
+    glass.stir();
     if (!heldSwitch(event)) action();
   }
   // Nothing on the page has to hold the focus for its keys to work. Safari hands it
@@ -883,12 +886,13 @@ export function Room({
       side={asked.side}
       onKeyDown={press}
     >
-      <div className="hone-room__view">
+      <div className="hone-room__view" {...glass.view}>
         <div className="hone-room__picture">
           <div inert={pictures.covered}>
             <Stage
               desk={desk}
               recenter={open === "settings"}
+              awake={glass.awake}
               kits={pictures.kits}
               puck={pictures.puck}
               trails={pictures.lines}
@@ -907,6 +911,7 @@ export function Room({
               )}
             </div>
           )}
+          <Score desk={desk} />
           {reel && (
             <ShiftsOver
               reel={reel}
@@ -1064,6 +1069,17 @@ export function Room({
         )}
         {aside && mapped && (
           <div className="hone-rink__stage" data-mode={way} ref={setStage} />
+        )}
+        {desk.wide && !glass.awake && (
+          <button
+            type="button"
+            className="hone-room__wake"
+            aria-label="Show the keys"
+            tabIndex={-1}
+            // What follows a lifted finger must still find it here: a drag and a
+            // long press end without a click.
+            onPointerUp={() => setTimeout(glass.stir, 300)}
+          />
         )}
       </div>
       <div className="hone-room__block-body">

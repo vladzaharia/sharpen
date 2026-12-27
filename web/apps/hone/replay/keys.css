@@ -116,16 +116,6 @@
     font: 800 var(--t-small) / 1 var(--heading);
     font-variant-numeric: tabular-nums;
   }
-  .hone-keys__console:is(
-    .hone-room[data-full] .hone-room__view:has([data-awake]) *
-  ),
-  .hone-keys__console:is(.hone-room[data-full] *):has(:focus-visible),
-  .hone-keys__console:is(.hone-room[data-full]:has(.hone-room__over) *) {
-    opacity: 1;
-    translate: none;
-    pointer-events: auto;
-    transition-timing-function: linear, var(--spring-settle);
-  }
   .hone-keys__console:has(.hone-ice-row) {
     --rows: 102px;
   }
@@ -507,43 +497,6 @@
     position: absolute;
     inset: auto 0 0;
     padding-bottom: var(--safe-bottom);
-    opacity: 0;
-    pointer-events: none;
-    translate: 0 28px;
-    transition:
-      opacity 180ms,
-      translate 240ms var(--ease);
-  }
-  .hone-keys__console:is(
-    .hone-room[data-full]:is([data-view="moment"], [data-view="answer"]):not(
-        [data-playing]
-      )
-      *
-  ) {
-    opacity: 1;
-    translate: none;
-    pointer-events: auto;
-  }
-  @media (orientation: portrait) {
-    .hone-keys__console:is(.hone-room[data-full] *) {
-      opacity: 1;
-      translate: none;
-      pointer-events: auto;
-    }
-  }
-  @media (max-height: 500px) {
-    .hone-keys__tape:is(.hone-room[data-full]:not([data-clip]) *) {
-      display: none;
-    }
-    .hone-keys__lines:is(.hone-room[data-full] *) button {
-      height: 44px;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .hone-keys__console:is(.hone-room[data-full] *) {
-      translate: none;
-      transition: none;
-    }
   }
   /* Beside the column at its narrowest, every key gives a little. */
   @media (min-width: 68.75em) {
@@ -620,5 +573,101 @@
   }
   .hone-keys__console:is(.hone-room[data-drawn] *) {
     visibility: hidden;
+  }
+  /* On its side the whole screen is the film. The keys lie over it in the
+     corners the thumbs reach, on two rows of 48 px, and go while it plays. */
+  @media (orientation: landscape) {
+    .hone-keys__console:is(.hone-room[data-full] *) {
+      --rows: 48px;
+      inset: 0;
+      display: grid;
+      grid-template: 44px minmax(0, 1fr) 48px 48px / auto minmax(0, 1fr) auto;
+      padding: calc(8px + var(--safe-top)) var(--pad)
+        calc(4px + var(--safe-bottom));
+      background: none;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms;
+    }
+    .hone-keys__console:is(.hone-room[data-full] *)::before {
+      --veil: color-mix(in srgb, var(--film) 90%, transparent);
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: auto 0 0;
+      height: calc(var(--under) + var(--safe-bottom));
+      background: var(--veil);
+    }
+    /* A row that moved would hold the way out, which the row of pictures lends
+       to the lower edge. */
+    .hone-keys__console:is(.hone-room[data-full] *)
+      > :not(.hone-room__pictures) {
+      translate: 0 20px;
+      transition: translate 240ms var(--ease);
+    }
+    .hone-keys__console:is(
+      .hone-room[data-full] .hone-room__view[data-awake] *
+    ) {
+      opacity: 1;
+    }
+    .hone-keys__console:is(.hone-room[data-full] .hone-room__view[data-awake] *)
+      > :not(.hone-room__pictures),
+    .hone-keys__console:is(
+      .hone-room[data-full] .hone-room__view[data-awake] *
+    )::before {
+      translate: none;
+      transition-timing-function: var(--spring-settle);
+    }
+    .hone-keys__console:is(.hone-room[data-full] .hone-room__view[data-awake] *)
+      > *,
+    .hone-keys__console:is(
+      .hone-room[data-full] .hone-room__view[data-awake] *
+    )::before {
+      pointer-events: auto;
+    }
+    /* The way out stands at the end of this row, out of the row of pictures. */
+    .hone-keys:is(.hone-room[data-full] *) {
+      grid-area: 4 / 1 / 5 / 4;
+      gap: 4px;
+      height: 48px;
+      margin-inline: -10px;
+      padding: 0 48px 0 0;
+    }
+    .hone-keys .hone-keys__again:is(.hone-room[data-full] *) {
+      margin-right: 0;
+    }
+    .hone-keys__tape:is(.hone-room[data-full] *) {
+      display: none;
+    }
+    /* A clip by itself has no other line to move on. */
+    .hone-keys__tape:is(.hone-room[data-full][data-clip] *) {
+      --k-play-strip: 40px;
+      display: block;
+      grid-area: 3 / 1 / 4 / 4;
+      align-self: center;
+    }
+    .hone-keys__lines:is(.hone-room[data-full] *) {
+      inset: auto var(--pad) calc(var(--under) + var(--safe-bottom)) auto;
+      width: 340px;
+    }
+    .hone-keys__lines:is(.hone-room[data-full] *) button {
+      height: 44px;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .hone-keys__trails:is(.hone-room[data-full] *) span {
+      display: none;
+    }
+    .hone-keys__trails:is(.hone-room[data-full] *):is(button) {
+      padding-inline: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-keys__console:is(.hone-room[data-full] *),
+    .hone-keys__console:is(.hone-room[data-full] *)
+      > :not(.hone-room__pictures) {
+      translate: none;
+      transition: none;
+    }
   }
 }

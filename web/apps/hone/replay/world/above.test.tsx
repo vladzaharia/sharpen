@@ -64,8 +64,7 @@ describe("the view from above", () => {
     expect(page).toContain(">18</text>");
     // Read, but not surely: still in full colour.
     expect(page).toContain('fill="#0b1013">44</text>');
-    // The official stands outside the part opened on: no button for him there.
-    expect(count(page, /data-id="/)).toBe(record.present(20).ids.length - 1);
+    expect(count(page, /data-id="/)).toBe(record.present(20).ids.length);
   });
 
   it("draws the lines, dots and nets where the game's own rink has them", () => {
@@ -142,11 +141,19 @@ describe("the view from above", () => {
   });
 
   it("opens on the play, and names the stage", () => {
-    const page = draw();
+    const size = { w: 800, h: 450 };
+    const page = draw({ size });
     const scale = Number(page.match(/scale\(([\d.]+)\)/)?.[1]);
-    expect(scale).toBeGreaterThan(wide.h / 89);
+    expect(scale).toBeGreaterThan(size.h / 89 - 0.01);
     expect(page).toContain('aria-label="The rink from above"');
     expect(page).toMatch(/data-quiet="true".*Whole rink<\/button>/);
+  });
+
+  it("shows the whole rink where a low, wide stage nearly holds it", () => {
+    const page = draw({ size: { w: 844, h: 284 } });
+    const scale = Number(page.match(/scale\(([\d.]+)\)/)?.[1]);
+    expect(scale * 85).toBeLessThan(284);
+    expect(page).not.toContain("Whole rink");
   });
 
   it("draws a player hollow who was not seen", () => {
