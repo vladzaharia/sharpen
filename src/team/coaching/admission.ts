@@ -51,7 +51,9 @@ import {
   mediaPermission,
   type Runtime,
 } from "./resources";
+import type { ScoutGame } from "./scout-games";
 import { chartAssignments } from "./scrimmage-conflicts";
+import { recordOnly } from "./storage";
 import type { Side } from "./topics";
 import { checkedBytes, SOURCE_LIMIT } from "./uploads";
 import type {
@@ -340,6 +342,7 @@ function fixtureId(sql: Sql, a: CoachingActor, g: Fixture) {
       .exec<{ fixture: string }>(
         `SELECT fixture FROM hone_jobs WHERE team_id=?1 AND game_id IS NULL
       AND level IN('medium','deep') AND state IN('complete','reserved','running','uncertain')
+      AND NOT ${recordOnly("hone_jobs")}
       AND ((?2 IS NOT NULL AND json_extract(request,'$.fixture.key')=?2)
         OR (starts_at=?3 AND ((home_ref=?4 AND away_ref=?5) OR (home_ref=?5 AND away_ref=?4))))
       ORDER BY (state='uncertain') DESC,created DESC LIMIT 1`,
@@ -641,6 +644,101 @@ export function admitGame(
       now,
     );
     return dispatch && { dispatch };
+  });
+}
+
+/** Order the reading of another team's game for its record alone: no plays, no
+ * credits and nothing for OpenAI. The caller has chosen the game and kept within
+ * its limits. Undefined when nothing is ordered: it cannot be now, or this game
+ * was bought already. */
+export function orderRecord(
+  storage: DurableObjectStorage,
+  env: Runtime,
+  { guildId, teamId }: Record<"guildId" | "teamId", string>,
+  game: ScoutGame,
+  now: number,
+): VideoDispatch | undefined {
+  const { sql } = storage;
+  const { venue, surface, startsAt } = game;
+  const sheet = venue && surface ? iceRink({ venue, surface }) : undefined;
+  const endsAt = startsAt + game.minutes * 60;
+  return storage.transactionSync(() => {
+    if (
+      !sheet ||
+      endsAt > now ||
+      !int(game.minutes, 1, 180) ||
+      isReviewGuild(guildId) ||
+      halted(storage.kv) ||
+      !teamOn({ storage }) ||
+      teamBroken({ storage }) ||
+      !lineupSettings(sql, teamId).honePlusEnabled ||
+      !liveBarnAccess(env) ||
+      !filmReady(env)
+    )
+      return;
+    const id = crypto.randomUUID();
+    // Its own fixture, so that a review a person orders never joins it.
+    const fixture = JSON.stringify(["record", game.key]);
+    const quote = holdBudget(
+      sql,
+      {
+        teamId,
+        jobId: id,
+        fixtureId: fixture,
+        level: "medium",
+        minutes: game.minutes,
+        feeds: 1,
+        downloads: blocks(startsAt, endsAt),
+        rankedClips: 0,
+      },
+      now,
+      true,
+    );
+    if (quote.duplicate) return;
+    const request: VideoDispatch["request"] = {
+      id,
+      level: "medium",
+      recordOnly: true,
+      feeds: [],
+      recording: { venue: sheet.venue, surface: sheet.surface, view: "pano" },
+      assignment: { expectedSide: "home", numbers: [] },
+      fixture: {
+        key: game.key,
+        home: game.home,
+        away: game.away,
+        startsAt,
+        minutes: game.minutes,
+      },
+    };
+    sql.exec(
+      `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,
+      home_ref,away_ref,home_name,away_name,our_side,request,quote)
+      VALUES(?,?,NULL,?,'medium','game','auto','reserved',?,?,?,?,?,?,?,?,NULL,?,?)`,
+      id,
+      teamId,
+      fixture,
+      now,
+      now,
+      startsAt,
+      endsAt,
+      game.home,
+      game.away,
+      game.homeName,
+      game.awayName,
+      JSON.stringify(request),
+      JSON.stringify(quote),
+    );
+    return {
+      guildId,
+      teamId,
+      id,
+      kind: "game",
+      startsAt,
+      endsAt,
+      level: "medium",
+      request,
+      quote,
+    };
   });
 }
 

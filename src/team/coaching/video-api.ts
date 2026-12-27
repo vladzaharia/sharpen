@@ -278,6 +278,8 @@ export type VideoDispatch = {
     /** Private net feed. No provider recording, Going choice or skater match. */
     cameraSession?: CameraSession;
     cameraSyncMs?: number;
+    /** Another team's game, read for its record alone. */
+    recordOnly?: true;
     assignment: Omit<Assignment, "numbers"> & { numbers: NumberHint[] };
   };
   quote: BudgetQuote;

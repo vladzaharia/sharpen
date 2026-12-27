@@ -107,6 +107,10 @@ const enqueueJob = `INSERT INTO hone_replay_cleanup(team_id,kind,target)
 const enqueueHistory = `INSERT INTO hone_replay_cleanup(team_id,kind,target)
     VALUES (OLD.team_id,'history',${recording("OLD")}) ${requeue};`;
 
+/** Another team's game, read for its record alone: it is on no list. */
+export const recordOnly = (row: "j" | "hone_jobs") =>
+  `${row}.request->>'$.recordOnly' IS NOT NULL`;
+
 // Withdrawing a replay-only result preserves its independent billing state.
 export const withdrawnFilm = (row: "OLD" | "NEW" | "j") =>
   `(${row}.state='withdrawn' OR (${row}.state IN ('failed','uncertain')

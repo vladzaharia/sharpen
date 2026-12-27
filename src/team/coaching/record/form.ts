@@ -1075,8 +1075,13 @@ export async function unpackPart(
   return v;
 }
 
+// A film's own replay folder, or the one among a job's clips.
 const folder = (prefix: string) => {
-  if (!/^replays\/[\w-]{1,128}\/[\w-]{1,128}\/$/.test(prefix))
+  if (
+    !/^(replays\/[\w-]{1,128}\/[\w-]{1,128}|clips\/[\w-]{1,128}\/[\w-]{1,128}\/replay)\/$/.test(
+      prefix,
+    )
+  )
     throw new Error("Not a replay's folder");
   return `${prefix}record/`;
 };

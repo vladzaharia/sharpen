@@ -17,7 +17,7 @@ import {
 import type { Env } from "../src/env";
 import { replayResponse } from "../src/replay-route";
 import { sha256Hex } from "../src/sha256";
-import { admit } from "../src/team/coaching/admission";
+import { admit, orderRecord } from "../src/team/coaching/admission";
 import {
   type BudgetQuote,
   type BudgetRequest,
@@ -10286,5 +10286,142 @@ describe("a refused LiveBarn sign-in", () => {
     await coordinator().enter(token, true, Date.now() + 60_000);
     await coordinator().authorize(token, ["a".repeat(64)]);
     expect(await coordinator().maySignIn()).toBe(true);
+  });
+});
+
+describe("a reading of another team's game for its record alone", () => {
+  const head = madeUp.head as unknown as Head;
+  const sent = Object.entries(madeUp.files).flatMap(([part, minutes]) =>
+    Object.entries(minutes).map(
+      ([n, text]) =>
+        [
+          `/record/${part}/${n}`,
+          Uint8Array.from(atob(text as string), (c) => c.charCodeAt(0)),
+        ] as const,
+    ),
+  );
+  const game = {
+    key: "league-game-7",
+    home: "p:one",
+    away: "p:two",
+    homeName: "One",
+    awayName: "Two",
+    startsAt: now - 86400,
+    minutes: 20,
+    rink: "Sno-King Renton Large Ice",
+    venue: "Sno-King Renton",
+    surface: "Large Ice",
+  };
+  const order = () =>
+    runInDurableObject(workshop(), (_, { storage }) =>
+      orderRecord(storage, runtime, { guildId, teamId }, game, now),
+    );
+  const row = (id: string) =>
+    db((sql) =>
+      sql
+        .exec<{
+          state: string;
+          active: number;
+          coverage: string | null;
+        }>("SELECT state,active,coverage FROM hone_jobs WHERE id=?", id)
+        .toArray()
+        .at(0),
+    );
+  const drain = () =>
+    runInDurableObject(workshop(), (_, { storage }) =>
+      drainReplayCleanup(storage, film, guildId),
+    );
+  /** Every table with a row that names the job. */
+  const holding = (id: string) =>
+    db((sql) =>
+      sql
+        .exec<{ name: string }>(
+          "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'",
+        )
+        .toArray()
+        .filter(({ name }) =>
+          JSON.stringify(
+            sql.exec(`SELECT * FROM "${name}"`).toArray(),
+          ).includes(id),
+        )
+        .map(({ name }) => name)
+        .sort(),
+    );
+
+  it("buys it once, without OpenAI, shows it nowhere and removes it after 30 days", async () => {
+    const dispatch = await order();
+    if (!dispatch) throw new Error("Expected an order");
+    expect(dispatch.quote).toMatchObject({ clips: 0, openaiMicros: 0 });
+    expect(await order()).toBeUndefined();
+    const { id } = dispatch;
+    const h = runnerDriver(
+      { guildId, teamId, id },
+      dispatch.quote as BudgetQuote,
+      runtime,
+    );
+    await launch(h);
+    expect(h.posts()[0]).toMatchObject({
+      recordOnly: true,
+      level: "medium",
+      maxClips: 0,
+      openaiMicros: 0,
+      feeds: [],
+    });
+    h.host.status = {
+      ...unscreened(0, dispatch.quote.downloads),
+      cache: false,
+      verificationMicros: 0,
+      openaiMicros: 0,
+      record: head,
+      numbers: [[1, 18, 9, 3, 95, 50, 690]],
+    };
+    for (const [path, data] of sent)
+      h.host.responses.set(
+        path,
+        () =>
+          new Response(data, {
+            headers: { "Content-Length": String(data.byteLength) },
+          }),
+      );
+    for (let i = 0; i < 4 && (await row(id))?.state === "running"; i++)
+      await h.step();
+
+    const kept = await row(id);
+    expect(kept).toMatchObject({ state: "complete", active: 0 });
+    expect(JSON.parse(kept?.coverage ?? "null")).toEqual({
+      replay: { record: true },
+    });
+    const prefix = archivePrefix(guildId, teamId, id, false);
+    expect((await replayKeys(prefix)).length).toBeGreaterThan(sent.length - 1);
+    expect(replayRequests(h)).toEqual([]);
+    expect((await billing(h)).actual).toMatchObject({ openaiMicros: 0 });
+    expect(await balance()).toMatchObject({ heldMicros: 0, spentMicros: 0 });
+
+    // Neither its list, its film nor its record is anyone's to open.
+    expect(await db((sql) => videoJobs(sql, teamId))).toEqual([]);
+    expect(
+      await db((sql) =>
+        replayLocation(sql, actor, `game-${id}`, () => undefined),
+      ),
+    ).toBeUndefined();
+    // What is stored of it is the order and its bill: no evidence, play,
+    // number, path or message that anything could be made from.
+    expect(await holding(id)).toEqual([
+      "hone_budget_aliases",
+      "hone_budget_jobs",
+      "hone_jobs",
+    ]);
+
+    vi.setSystemTime((now + 29 * 86400) * 1000);
+    await drain();
+    expect(await row(id)).toBeDefined();
+    for (let day = 31; day < 45; day++) {
+      vi.setSystemTime((now + day * 86400) * 1000);
+      await drain();
+    }
+    expect(await row(id)).toBeUndefined();
+    expect(await replayKeys(prefix)).toEqual([]);
+    // Its bill stays, so it is not bought again.
+    expect(await order()).toBeUndefined();
   });
 });
