@@ -367,13 +367,26 @@ const barMark = (app: Product) =>
 const stageLock = barMark("auth");
 const homeMark = barMark("launcher");
 
+/** A special edition's field and two bands, in the colors Home's picker gives it. Attributes, as these
+ * pages carry no inline style. */
+function editionCloth(value: Theme) {
+  if (!(value in EDITIONS) || value === "pride") return "";
+  const { background, primary, ink } = EDITIONS[value as keyof typeof EDITIONS];
+  return `<svg viewBox="0 0 100 72" preserveAspectRatio="none" aria-hidden="true"><path fill="${background}" d="M0 0H100V72H0z"/><path fill="${primary}" d="M0 55 100 46v9L0 64z"/><path fill="${ink}" d="M0 64 100 55v9L0 73z"/></svg>`;
+}
+
 /** The themes as pieces of striped cloth. A script opens them in the panel and tries each one on
  * the page; without it they stand in a dialog and Done keeps the choice. */
 function themePicker(theme: Theme, action?: string, back = "") {
   const look = (value: Theme) => {
     const scheme = pageLook("auth", "loud", value).attributes["data-scheme"];
     const sheet = themeSheet(value);
-    return `<label class="look"><input type="radio" name="theme" value="${value}"${scheme ? ` data-scheme="${scheme}"` : ""}${sheet ? ` data-sheet="${sheet}"` : ""}${value === theme ? " checked autofocus" : ""}><span class="look-cloth" data-look="${value}">${"<i></i>".repeat(4)}</span><b>${THEMES[value]}</b></label>`;
+    // A special edition shows its own field, pattern and drawing, as in Home's picker: its sheet
+    // dresses whatever carries its name.
+    const own = sheet
+      ? ` data-special data-worn="${value}" data-worn-scheme="${theme === "team-light" ? "light" : "dark"}"`
+      : "";
+    return `<label class="look"><input type="radio" name="theme" value="${value}"${scheme ? ` data-scheme="${scheme}"` : ""}${sheet ? ` data-sheet="${sheet}"` : ""}${value === theme ? " checked autofocus" : ""}><span class="look-cloth" data-look="${value}"${own}>${sheet ? `${editionCloth(value)}<i></i>` : "<i></i>".repeat(4)}</span><b>${THEMES[value]}</b></label>`;
   };
   return `<dialog id="theme-picker" class="me-theme" aria-labelledby="theme-title" closedby="any">
     <form class="me-form" method="post"${action ? ` action="${escapeHtml(action)}"` : ""}>
