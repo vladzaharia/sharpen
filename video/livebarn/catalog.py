@@ -12,6 +12,7 @@ from .planning import (
     EPOCH,
     HALF_HOUR,
     MAX_BLOCKS,
+    OVERRUN,
     Block,
     LiveBarnError,
     milliseconds,
@@ -144,7 +145,7 @@ def _media_id(row: Row) -> str:
         leaf = urlsplit(url).path.rsplit("/", 1)[-1]
     except ValueError:
         raise LiveBarnError("invalid_response") from None
-    match = re.fullmatch(r"amlst:([A-Za-z0-9_-]{1,200})", leaf)
+    match = re.fullmatch(r"amlst:([A-Za-z0-9_-]{1,512})", leaf)
     if not match:
         raise LiveBarnError("unsupported")
     return match[1]
@@ -172,7 +173,7 @@ def select(
             raise LiveBarnError("invalid_location")
         start = _start(row.get("beginDate"), location.time_zone)
         duration = row.get("duration")
-        if type(duration) is not int or not 0 < duration <= HALF_HOUR:
+        if type(duration) is not int or not 0 < duration <= HALF_HOUR + OVERRUN:
             raise LiveBarnError("unsupported")
         end = start + duration
         if start >= finish or end <= begin:

@@ -5,7 +5,10 @@ import {
   sightingsOf,
   toldRows,
 } from "./team/coaching/record/feet";
-import type { FiguresAnswer } from "./team/coaching/record/figures";
+import type {
+  FiguresAnswer,
+  SeasonAnswer,
+} from "./team/coaching/record/figures";
 import {
   chartColor,
   type RecordGrant,
@@ -43,6 +46,13 @@ export const missing = () =>
     { status: 404, headers: privateHeaders },
   );
 
+/** No room to work figures out just now: the page then shows none. */
+const busy = () =>
+  Response.json(
+    { error: "Replay unavailable." },
+    { status: 503, headers: { ...privateHeaders, "Retry-After": "10" } },
+  );
+
 /**
  * A film's counted numbers: with `number` and `color` that player's where the viewer may see them, else the team's.
  * `ask` answers nothing for a film that is not the viewer's.
@@ -52,7 +62,7 @@ export async function figuresResponse(
   ask: (sweater?: {
     number: number;
     color: number;
-  }) => Promise<FiguresAnswer | undefined>,
+  }) => Promise<FiguresAnswer | "busy" | undefined>,
 ): Promise<Response> {
   const number = query.get("number"),
     color = query.get("color");
@@ -68,6 +78,27 @@ export async function figuresResponse(
       ? undefined
       : { number: Number(number), color: Number(color) },
   );
+  if (answer === "busy") return busy();
+  return answer
+    ? Response.json(answer, { headers: privateHeaders })
+    : missing();
+}
+
+/** A season's figures. A `person` that is nobody's is for the reader's rank to answer, not an error. */
+export async function seasonResponse(
+  query: URLSearchParams,
+  ask: (of: {
+    season?: string;
+    person?: string;
+  }) => Promise<SeasonAnswer | "busy" | undefined>,
+): Promise<Response> {
+  if (["team", "season"].some((k) => query.getAll(k).length > 1))
+    return missing();
+  const answer = await ask({
+    season: query.get("season") ?? undefined,
+    person: query.get("person") ?? undefined,
+  });
+  if (answer === "busy") return busy();
   return answer
     ? Response.json(answer, { headers: privateHeaders })
     : missing();

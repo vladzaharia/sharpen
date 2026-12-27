@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from pathlib import Path
 from threading import Lock
@@ -112,14 +112,8 @@ def _verify(probe: str, path: Path, block: Block) -> None:
 class LiveBarn:
     """Use one client per authorized job. The caller owns the cross-job reservation."""
 
-    def __init__(
-        self,
-        session: Session,
-        *,
-        download_hosts: tuple[str, ...] = (),
-        limits: Limits = Limits(),
-    ):
-        self._http = Transport(session, download_hosts)
+    def __init__(self, session: Session, *, limits: Limits = Limits()):
+        self._http = Transport(session)
         self._limits = limits
         # The last download's debit, also after a stop that is no LiveBarnError.
         self.charged_minutes = 0
@@ -215,8 +209,12 @@ class LiveBarn:
             probe = shutil.which("ffprobe")
             if not probe:
                 raise LiveBarnError("unsupported")
-            if self._media(offer.location, quote.view, offer.windows) != offer.media:
+            # LiveBarn names a recording anew in every answer. The same half hours are the same
+            # recordings, and the names of this answer are the ones to ask with.
+            media = self._media(offer.location, quote.view, offer.windows)
+            if tuple(m.block for m in media) != quote.blocks:
                 raise LiveBarnError("stale_quote")
+            offer = replace(offer, media=media)
             if not isinstance(directory, (Path, str)) or not directory:
                 raise LiveBarnError("storage")
             try:
@@ -269,7 +267,9 @@ class LiveBarn:
                     self._http.api(path, charge=True)
                     debit = remaining - self._patiently(self._remaining)
                     duration = item.block.end_ms - item.block.start_ms
-                    if debit != (duration + MINUTE - 1) // MINUTE:
+                    # A listed half hour is 29.99 or 30.01 minutes long, and LiveBarn may round
+                    # either way.
+                    if not duration // MINUTE <= debit <= (duration + MINUTE - 1) // MINUTE:
                         raise LiveBarnError("charge_unconfirmed")
                     self.charged_minutes += debit
                     self.uncertain = False

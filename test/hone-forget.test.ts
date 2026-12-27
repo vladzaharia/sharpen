@@ -296,7 +296,7 @@ async function seed() {
     );
     // They said by hand who 71 is.
     sql.exec(
-      "UPDATE hone_paths SET corrected_by=?,corrected_at=1 WHERE film='game-first' AND path=2",
+      "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) SELECT 't',film,path,first,first,number,?,1 FROM hone_paths WHERE film='game-first' AND path=2",
       userId,
     );
   });
@@ -407,15 +407,16 @@ it("takes a player out of the film and leaves the team's clips and everybody els
 
   // The sweater is off its path in this film, and stays on the one in the other.
   expect(
-    await all(
-      'SELECT film,path,number,corrected_by "by",corrected_at at FROM hone_paths ORDER BY film,path',
-    ),
+    await all("SELECT film,path,number FROM hone_paths ORDER BY film,path"),
   ).toEqual([
-    { film: "game-first", path: 1, number: null, by: null, at: null },
-    // It stays corrected, and no longer says by whom.
-    { film: "game-first", path: 2, number: 71, by: "gone", at: 1 },
-    { film: "game-second", path: 1, number: 85, by: null, at: null },
-    { film: "game-second", path: 2, number: 71, by: null, at: null },
+    { film: "game-first", path: 1, number: null },
+    { film: "game-first", path: 2, number: 71 },
+    { film: "game-second", path: 1, number: 85 },
+    { film: "game-second", path: 2, number: 71 },
+  ]);
+  // It stays corrected, and no longer says by whom.
+  expect(await all("SELECT by,at FROM hone_number_fixes")).toEqual([
+    { by: "gone", at: 1 },
   ]);
 
   // The sweater they gave up stays given up, by nobody.
@@ -470,14 +471,15 @@ it("takes them off the numbers of every film when an operator removes the person
     ).toEqual([]);
   });
   expect(
-    await all(
-      'SELECT film,path,number,corrected_by "by",corrected_at at FROM hone_paths ORDER BY film,path',
-    ),
+    await all("SELECT film,path,number FROM hone_paths ORDER BY film,path"),
   ).toEqual([
-    { film: "game-first", path: 1, number: null, by: null, at: null },
-    { film: "game-first", path: 2, number: 71, by: "gone", at: 1 },
-    { film: "game-second", path: 1, number: 85, by: null, at: null },
-    { film: "game-second", path: 2, number: 71, by: null, at: null },
+    { film: "game-first", path: 1, number: null },
+    { film: "game-first", path: 2, number: 71 },
+    { film: "game-second", path: 1, number: 85 },
+    { film: "game-second", path: 2, number: 71 },
+  ]);
+  expect(await all("SELECT by,at FROM hone_number_fixes")).toEqual([
+    { by: "gone", at: 1 },
   ]);
 });
 
@@ -577,6 +579,7 @@ const besides = [
   "games",
   "hone_clips",
   "hone_forgotten",
+  "hone_number_fixes",
   "hone_paths",
   "hone_reads",
   "hone_replay_cleanup",
@@ -708,9 +711,7 @@ it.each(["join", "link"])(
       ),
     );
     const mine = async () => [
-      ...(await all(
-        "SELECT corrected_by who FROM hone_paths WHERE corrected_by IS NOT NULL",
-      )),
+      ...(await all("SELECT by who FROM hone_number_fixes")),
       ...(await all(
         "SELECT value->>'$.released' who FROM hone_jobs,json_each(request,'$.assignment.numbers') WHERE hone_jobs.id='second' AND value->>'$.at'=1",
       )),

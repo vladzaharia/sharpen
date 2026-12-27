@@ -16,6 +16,8 @@ PACIFIC = "America/Los_Angeles"
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 MINUTE = 60_000
 HALF_HOUR = 30 * MINUTE
+# Every second half hour LiveBarn lists is 1,800,543 ms long, the others 1,799,476.
+OVERRUN = 1_000
 MAX_BLOCKS = 12
 
 ErrorCode = Literal[

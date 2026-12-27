@@ -323,7 +323,7 @@ export function withoutForgotten(marks: Mark[], study: Study): Study {
  * Takes what a team's marks cover out of what is stored: its studies, which the season is told from, and its record's
  * numbers. Maps, jumps and later readings ask the marks themselves.
  */
-export function clearMarked(sql: Sql, team: string) {
+export function clearMarked(sql: Sql, team: string, now: number) {
   for (const { id, film } of sql
     .exec<{ id: number; film: string }>(
       "SELECT id,source film FROM hone_studies WHERE team_id=? AND source LIKE 'game-%'",
@@ -343,7 +343,7 @@ export function clearMarked(sql: Sql, team: string) {
       id,
       forgottenIn(sql, team, recordingFolder(team, report), true),
     );
-  closeForgotten(sql, team);
+  closeForgotten(sql, team, now);
 }
 
 function clearStudy(sql: Sql, id: number, marks: Mark[]) {
