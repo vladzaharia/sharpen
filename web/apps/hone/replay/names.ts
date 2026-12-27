@@ -75,3 +75,38 @@ export function useNames(id: string, offered: boolean) {
   return { ask, names: found?.id === id ? found.names : none };
 }
 const none: Name[] = [];
+
+/** When a teammate was on the ice, seconds of the film. */
+export type Spans = { shift: number; from: number; to: number }[];
+
+/** Out of form: none. */
+export const spansIn = (v: unknown): Spans =>
+  Array.isArray(v) &&
+  v.every(
+    (one) =>
+      Number.isInteger(one?.shift) &&
+      Number.isFinite(one.from) &&
+      Number.isFinite(one.to),
+  )
+    ? (v as Spans)
+    : [];
+
+/** A teammate's shifts: nothing is read before they are asked for. An empty
+ * answer is held, a failure is not. */
+export function useMates(
+  ask: ReturnType<typeof answers> | undefined,
+  id: string,
+) {
+  const [found, set] = useState<Record<string, Spans>>({});
+  return {
+    of: (side: Side, number: number): Spans | undefined =>
+      found[`${id} ${side} ${number}`],
+    fetch(side: Side, number: number) {
+      ask?.(id, { record: "mate", side, number }).then(
+        (v) =>
+          set((all) => ({ ...all, [`${id} ${side} ${number}`]: spansIn(v) })),
+        () => {},
+      );
+    },
+  };
+}

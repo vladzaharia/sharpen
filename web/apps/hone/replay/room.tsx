@@ -62,7 +62,7 @@ import { Knobs } from "./knobs";
 import knobsStyles from "./knobs.css?url";
 import { reelSaid, ShiftsKey, ShiftsOver } from "./my-shifts";
 import shiftsStyles from "./my-shifts.css?url";
-import { rowOf, useNames } from "./names";
+import { rowOf, useMates, useNames } from "./names";
 import type { Chosen } from "./on-ice";
 import { Overview } from "./overview";
 import { angleName, PictureRow } from "./picture-row";
@@ -420,7 +420,7 @@ export function Room({
     toggle: desk.toggle,
     film: () => desk.image.current?.shown?.(),
   });
-  const { names: ours } = useNames(desk.id, pictures.offered);
+  const { ask, names: ours } = useNames(desk.id, pictures.offered);
   const nameOf = (one: Pick<Chosen, "side" | "number">) =>
     rowOf(ours, one)?.[2];
   const trails = pictures.trails && {
@@ -441,8 +441,38 @@ export function Room({
   const me = played
     ? { number: desk.skater?.number ?? desk.report?.number ?? null }
     : undefined;
+  // A teammate who is followed: the key is about their shifts, not mine.
+  const mates = useMates(ask, desk.id);
+  const theirSide =
+    who && (who.side ?? rowOf(ours, who)?.[0] ?? ice.list[0]?.side);
+  const mate =
+    who && !who.mine && who.number !== null && theirSide
+      ? { side: theirSide, number: who.number }
+      : undefined;
+  const theirs = mate && mates.of(mate.side, mate.number);
+  const sweater = mate && `${mate.side} ${mate.number}`;
+  /** Pressed, and their shifts not here yet. */
+  const [wanted, want] = useState<string>();
+  /** Whose shifts the reel was started for; nobody: mine. */
+  const [started, start] = useState<typeof mate>();
+  const owner = reel ? started : mate;
+  const ownerName = owner && nameOf(owner);
+  const shiftsName = !owner
+    ? "My shifts"
+    : ownerName
+      ? `${ownerName}’s shifts`
+      : "Shifts";
+  // An empty answer: no key, and no word about it.
+  const shiftsKey =
+    !desk.clip &&
+    (!!reel ||
+      (who && !who.mine ? !!mate && theirs?.length !== 0 : !!mine.length));
   /** The picture goes with them. Nobody: back to the play, and the line to me. */
   function follow(next?: Chosen) {
+    want(undefined);
+    // A teammate's shifts end with following them: mine again.
+    if (reel && started && !(next && next.number === started.number))
+      desk.leaveShifts();
     choose(next);
     if (!next) return;
     net?.choose("rink");
@@ -465,17 +495,37 @@ export function Room({
     if (reel) {
       desk.leaveShifts();
       choose(before);
-      return;
+    } else if (!mate) play(mine);
+    else if (theirs) play(shiftFilm(theirs, index.seconds), mate);
+    else {
+      mates.fetch(mate.side, mate.number);
+      want(sweater);
     }
-    remember(who);
-    desk.playShifts(mine);
-    follow({
-      key: "me",
-      kind: "skater",
-      number: me?.number ?? null,
-      mine: true,
-    });
   }
+  function play(shifts: typeof mine, of?: typeof mate) {
+    if (!shifts.length) return;
+    start(of);
+    remember(who);
+    desk.playShifts(shifts);
+    follow(
+      of
+        ? who
+        : {
+            key: "me",
+            kind: "skater",
+            number: me?.number ?? null,
+            mine: true,
+          },
+    );
+  }
+  const arrived = useEffectEvent(() => {
+    want(undefined);
+    if (wanted === sweater && theirs && !reel)
+      play(shiftFilm(theirs, index.seconds), mate);
+  });
+  useEffect(() => {
+    if (wanted && theirs) arrived();
+  }, [wanted, theirs]);
   const letGo = () => {
     follow();
     if (desk.following) desk.image.current?.reset();
@@ -631,7 +681,7 @@ export function Room({
           ),
           r: desk.playAgain,
           t: pictures.trails?.mine && (() => pictures.trails?.turn("me")),
-          h: played && !desk.clip && turnShifts,
+          h: shiftsKey && turnShifts,
           p: pictures.trails && (() => pictures.trails?.turn("puck")),
           f: desk.fullscreen,
           Escape: open
@@ -1002,6 +1052,7 @@ export function Room({
               open={key}
               mine={mine}
               reel={reel}
+              reelName={reel && started ? shiftsName : undefined}
               hop={desk.hopShift}
             />
           )}
@@ -1053,8 +1104,8 @@ export function Room({
                   open={open === "follow"}
                   press={() => set(open === "follow" ? undefined : "follow")}
                 />
-                {played && !desk.clip && (
-                  <ShiftsKey on={!!reel} press={turnShifts} />
+                {shiftsKey && (
+                  <ShiftsKey name={shiftsName} on={!!reel} press={turnShifts} />
                 )}
               </div>
             </div>

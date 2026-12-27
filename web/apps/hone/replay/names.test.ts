@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ReadReplay } from "./context";
-import { answers, namesIn, rowOf } from "./names";
+import { answers, namesIn, rowOf, spansIn } from "./names";
 
 const names = namesIn([
   ["a", 3, "Dolo"],
@@ -42,5 +42,25 @@ describe("Names of our own people", () => {
     expect(rowOf(namesIn([]), { side: "a", number: 3 })).toBeUndefined();
     expect(namesIn([["c", 3, "Dolo"]])).toEqual([]);
     expect(namesIn({ error: "Unavailable." })).toEqual([]);
+  });
+});
+
+describe("A teammate's shifts", () => {
+  const query = { record: "mate", side: "a", number: 9 };
+
+  it("are asked for once, an empty answer too", async () => {
+    const read = reader([]);
+    const ask = answers(read);
+    expect(spansIn(await ask("g", query))).toEqual([]);
+    expect(spansIn(await ask("g", query))).toEqual([]);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read.mock.calls[0]?.[1]).toEqual(query);
+  });
+
+  it("are none when the answer is out of form", () => {
+    const span = { shift: 1, from: 2, to: 9 };
+    expect(spansIn([span])).toEqual([span]);
+    expect(spansIn([{ shift: 1, from: "2", to: 9 }])).toEqual([]);
+    expect(spansIn({ error: "Unavailable." })).toEqual([]);
   });
 });
