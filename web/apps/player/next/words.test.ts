@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { daysAway } from "../../../../src/core/game-clock";
 import type { PlayerGameRow } from "../api";
 import {
   apart,
@@ -42,7 +43,19 @@ it.each([
   [30, "1 min"],
   [3 * 86400, "3 days"],
 ])("counts %i seconds down as %s", (seconds, words) => {
-  expect(leftWords(seconds)).toBe(words);
+  expect(leftWords(seconds, NOW, zone)).toBe(words);
+});
+
+it("counts days by the calendar of the rink", () => {
+  // Tuesday at 7:45 PM seen on Saturday at 10 PM: 69 hours, three days.
+  const saturday = at("22:00:00") + 2 * 86400;
+  expect(leftWords(at("19:45:00") + 5 * 86400 - saturday, saturday, zone)).toBe(
+    "3 days",
+  );
+  // A game at 1 AM tomorrow, seen at 11 PM, is one day away and two hours off.
+  const late = at("23:00:00");
+  expect(daysAway(late + 7200, late, zone)).toBe(1);
+  expect(leftWords(7200, late, zone)).toBe("2 h");
 });
 
 describe("the end of a game", () => {
@@ -91,6 +104,6 @@ it("parts two blocks of one paint", () => {
 });
 
 it("says when to set off, and now once it is time", () => {
-  expect(leaveWords(3600, 600)).toBe(`Leave in ${leftWords(3000)}`);
-  expect(leaveWords(600, 600)).toBe("Leave now");
+  expect(leaveWords(3600, 600, zone)).toBe("Leave in 50 min");
+  expect(leaveWords(600, 600, zone)).toBe("Leave now");
 });

@@ -123,7 +123,7 @@ function replyFacts(game: Reply["game"], person: Person | undefined, day: Day) {
         ...known,
         {
           icon: Clock3,
-          text: `In ${leftWords(game.startsAt - now)}`,
+          text: `In ${leftWords(game.startsAt - now, now, zone)}`,
         },
       ];
 }

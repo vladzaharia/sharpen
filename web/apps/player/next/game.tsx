@@ -173,7 +173,7 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
       // The hour under it has already moved by what I said.
       lede: lateBy(row)
         ? `Leave, ${shortLateWords(lateBy(row))}`
-        : leaveWords(trip.leave, home.now),
+        : leaveWords(trip.leave, home.now, game.timeZone),
       lines: [timeParts(trip.leave, timeZone).time],
     };
   return {
@@ -181,7 +181,7 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
       <>
         <span>
           {isPractice(game) ? "On the ice" : "Puck drop"} in{" "}
-          {leftWords(startsAt - home.now)}
+          {leftWords(startsAt - home.now, home.now, timeZone)}
         </span>
         {game.guest?.state === "accepted" && (
           <small>Subbing, {subSeat(game.guest).toLowerCase()}</small>
