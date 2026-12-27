@@ -42,6 +42,8 @@ function recordShifts(c: Training, s: Scrimmage) {
   const shifts = shiftFilm(own, s.endsAt - s.startsAt);
   return shifts.length ? shifts : undefined;
 }
+const ownIce = (shifts: { start: number; end: number }[]) =>
+  `${filmClock(iceTime(shifts))} on the ice · ${counted(shifts.length, "shift")}`;
 const menus = {
   date: ["Pick a scrimmage", "Newer dates", "Older dates"],
   compare: ["Compare dates", "Newer dates", "Older dates"],
@@ -92,13 +94,15 @@ const ice = (p: ScrimmageSkater) =>
   `${filmClock(p.seconds)} on ice · ${counted(p.shifts, "shift")}`;
 
 function jerseys(c: Training, s: Scrimmage, selected?: ScrimmageSkater) {
+  const recorded = recordShifts(c, s);
   return menu(
     c,
     "jersey",
     s.date,
     skaterChoices(s).map((p) => ({
       label: `Skater #${p.number}${s.myNumber === p.number ? " · you" : ""}`,
-      description: ice(p),
+      description:
+        recorded && s.myNumber === p.number ? ownIce(recorded) : ice(p),
       value: String(p.number),
       default: p === selected,
     })),
@@ -193,9 +197,13 @@ function resources(
     recorded?.findIndex(
       ({ start, end }) => start <= jump.at && jump.at < end,
     ) ?? -1;
+  // Where the record could not be read, no shift is named: the report's may not be the web's.
   const during = recorded
     ? on >= 0 && `During your shift ${on + 1} of ${recorded.length}`
-    : own && shift !== undefined && `During your reported shift ${shift}`;
+    : own &&
+      c.context.core.honeTaps?.own !== "failed" &&
+      shift !== undefined &&
+      `During your reported shift ${shift}`;
   const panel = c.page(
     `Team resources · ${day(s)}`,
     [
@@ -391,9 +399,7 @@ function skater(
             {
               label: mine ? `${day(session)} · #${match.number}` : day(session),
               description:
-                recorded && session === s
-                  ? `${filmClock(iceTime(recorded))} on the ice · ${counted(recorded.length, "shift")}`
-                  : ice(match),
+                recorded && session === s ? ownIce(recorded) : ice(match),
               value: session.date,
               default: session === s,
             },

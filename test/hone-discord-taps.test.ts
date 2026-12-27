@@ -13,7 +13,7 @@ import {
 import { counted } from "../src/copy";
 import type { Env } from "../src/env";
 import type { Interaction, Message } from "../src/protocol";
-import { headKey } from "../src/team/coaching/record/form";
+import { headKey, maxId, RATE } from "../src/team/coaching/record/form";
 import {
   filmOf,
   putTap,
@@ -125,6 +125,7 @@ type Page = {
   text: string;
   labels: string[];
   id: (label: string) => string;
+  options: (label: string) => { label: string; description?: string }[];
   url: (label: string) => URL;
   click: (label: string, value?: string) => Promise<Page>;
 };
@@ -154,6 +155,7 @@ async function send(request: Interaction, type = 7): Promise<Page> {
     labels: controls.map((c) => String(c.label ?? c.placeholder)),
     id: (label) => String(get(label).custom_id),
     url: (label) => new URL(String(get(label).url)),
+    options: (label) => get(label).options as ReturnType<Page["options"]>,
     click: (label, value) =>
       send(press(user, String(get(label).custom_id), value)),
   };
@@ -198,7 +200,7 @@ describe("Is this you? in Discord", () => {
     expect(done.text).toContain("Added to My shifts");
     expect(done.text).toContain("Nothing left to check");
     const undo = done.labels.find((l) => l.startsWith("Take back"));
-    expect(undo).toMatch(/^Take back \d+:\d\d$/);
+    expect(undo).toMatch(/^Take back me, \d+:\d\d$/);
     expect(await taps()).toMatchObject([{ person_id: "t-a", answer: "me" }]);
 
     const back = await done.click(undo as string);
@@ -264,7 +266,7 @@ describe("Is this you? in Discord", () => {
 
   it("asks what is open now when the pressed shift is no longer there", async () => {
     const asked = await question();
-    const stale = asked.id("Me").replace(/\d+_\d+$/, "99_0");
+    const stale = asked.id("Me").replace(/[0-9a-z]+_[0-9a-z]+$/, "99_0");
     const now = await send(press(userId, stale));
     expect(now.text).toContain("Film changed");
     expect(now.labels).toContain("Me");
@@ -385,6 +387,118 @@ describe("Is this you? in Discord", () => {
     const page = await myShifts();
     expect(page.text).toContain("Couldn't load shifts");
     expect((await page.click("Try again")).labels).toContain("Not my number");
+  });
+
+  it("takes a press with the longest ids there can be, after two skips", async () => {
+    const ask = [0, 1, 2].map((i) => ({
+      shift: `${maxId - i}.${240 * 60 * RATE - 1 - i}`,
+      ...{ number: i + 1, of: 3, from: 1, to: 20, path: 1, with: [] },
+      clip: { from: 2, to: 8 },
+    }));
+    let spy!: ReturnType<typeof vi.fn>;
+    await instance((object) => {
+      spy = vi.spyOn(object, "honeTaps").mockResolvedValue({
+        result: { questions: 3, ask, answered: [], mine: [] },
+      }) as unknown as typeof spy;
+    });
+    let page = await question();
+    page = await (await page.click("Skip")).click("Skip");
+    await page.click("Me");
+    expect(spy.mock.calls.at(-1)?.[4]).toEqual({
+      shift: ask[2]?.shift,
+      answer: "me",
+    });
+  });
+
+  it("names what to take back by the moment that was asked about", async () => {
+    const asked = await question();
+    const moment = asked.url("Watch it").searchParams.get("replay");
+    const label = `Take back me, ${filmClock(Number(moment))}`;
+    expect((await asked.click("Me")).labels).toContain(label);
+  });
+
+  it.each(["refused", "saved"])(
+    "keeps what came of a press where only skipped questions are left: %s",
+    async (came) => {
+      const told = await spyTaps();
+      const second = await (await question()).click("Skip");
+      const read = await told();
+      const [first, other] = read.ask;
+      expect.assert(first && other);
+      const left = {
+        ...read,
+        ask: [first],
+        answered: came === "saved" ? [{ ...other, answer: "me" as const }] : [],
+      };
+      await instance((object) => {
+        const spy = vi.spyOn(object, "honeTaps");
+        if (came === "refused")
+          spy.mockResolvedValueOnce({
+            error: "Another number was read there",
+            denied: false,
+          });
+        spy.mockResolvedValueOnce({ result: left });
+      });
+      const page = await second.click("Me");
+      expect(page.text).toContain(
+        came === "refused" ? "Another number was read there" : "Answer saved",
+      );
+      expect(page.labels).toContain("My shifts");
+      expect(page.labels).not.toContain("Me");
+    },
+  );
+
+  it("counts the player's own number alike on the page and in the jersey menu", async () => {
+    const page = await (await (await question()).click("Me")).click(
+      "My shifts",
+    );
+    const ice = /(\d+:\d\d on the ice · \d+ shifts?)/.exec(page.text)?.[1];
+    expect.assert(ice);
+    expect(page.options("Pick a jersey")[0]?.description).toBe(ice);
+  });
+
+  it("reads the film for the player's own pages alone", async () => {
+    const mine = await myShifts();
+    let taps!: ReturnType<typeof vi.fn>;
+    await instance((object) => {
+      taps = vi.spyOn(object, "honeTaps") as unknown as typeof taps;
+    });
+    const theirs = await mine.click("Pick a jersey", "17");
+    expect(theirs.text).toContain("Skater #17");
+    expect(taps).not.toHaveBeenCalled();
+    await theirs.click("Pick a jersey", "9");
+    expect(taps).toHaveBeenCalled();
+  });
+
+  it("answers before Discord gives up on a slow film, and saves nothing after", async () => {
+    const asked = await question();
+    // The two seconds a press waits pass for real.
+    const now = new Date();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    let release = () => {};
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    const held = await instance((object) => {
+      const film = (object as unknown as { env: Env }).env.HONE_FILM;
+      const get = film.get.bind(film);
+      return vi.spyOn(film, "get").mockImplementation((async (key: string) => {
+        await gate;
+        return get(key);
+      }) as typeof film.get);
+    });
+    const slow = await asked.click("Me");
+    expect(slow.text).toContain("Couldn't save");
+    expect(slow.labels).toContain("Try again");
+    const load = await myShifts();
+    expect(load.text).toContain("Couldn't load shifts");
+    expect(load.labels).toContain("Try again");
+    release();
+    held.mockRestore();
+    // Read behind the abandoned press, which has had its turn by now.
+    await question();
+    expect(await taps()).toEqual([]);
   });
 
   it("keeps My shifts without the button when there is nothing to ask", async () => {

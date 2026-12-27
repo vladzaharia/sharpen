@@ -20,16 +20,30 @@ export type TapsRead = (
   | { none: true }
 ) & { own?: { from: number; to: number }[] | "failed" };
 
-// A shift's name has a dot, which parts a custom id's argument.
-const written = (shift: string) => shift.replace(".", "_");
-const shiftOf = (word = "") => word.replace("_", ".");
+// A shift's name is two numbers with a dot, which parts a custom id's argument. In base 36 to fit its 40 characters.
+const numbers = (shift: string) => shift.split(".").map(Number);
+const written = (shift: string) =>
+  numbers(shift)
+    .map((n) => n.toString(36))
+    .join("_");
+const shiftOf = (word = "") =>
+  word
+    .split("_")
+    .map((n) => Number.parseInt(n, 36))
+    .join(".");
+// A skipped one is carried shorter still: three names in full would not fit. It only has to differ from the others
+// that are asked.
+const skipped = (shift: string) => {
+  const [path = 0, first = 0] = numbers(shift);
+  return ((path * 144_000 + first) % 36 ** 4).toString(36);
+};
 const dated = /^\d{4}-\d\d-\d\d$/;
 
 /** The film a press is about, and the answer it gives. Nothing: a press that shows none of the player's shifts. */
 export function tapsPress(custom: string, values: string[] = []) {
   const target = parseTeamId(custom);
   const verb =
-    /^train-scrim-(you|me|not|untap|compare|date|jersey|shift|study|ice)$/.exec(
+    /^train-scrim-(you|me|not|untap|compare|date|jersey|shift|study)$/.exec(
       target?.action ?? "",
     )?.[1];
   if (target?.scope !== "me" || !verb) return;
@@ -44,8 +58,22 @@ export function tapsPress(custom: string, values: string[] = []) {
         : undefined;
   const press: TapPress | undefined =
     answer === undefined ? undefined : { shift: shiftOf(path[1]), answer };
-  return { team: target.subject, film: `scrimmage-${date}`, press };
+  // The number whose page the press opens. Nothing: the page is the player's own whatever it is.
+  const number =
+    ["compare", "jersey", "shift", "study"].includes(verb) && path[0] !== "mine"
+      ? path[verb === "compare" ? 0 : 1]
+      : undefined;
+  return {
+    team: target.subject,
+    film: `scrimmage-${date}`,
+    press,
+    sweater: number === "t" ? undefined : number,
+  };
 }
+
+/** An answer and the moment that was asked about, as it was said then. */
+const named = ({ answer, clip }: Taps["answered"][number]) =>
+  `${answer === "me" ? "Me" : "Not me"}, ${filmClock(Math.floor(clip.from))}`;
 
 const myShifts = (c: Training, date: string) =>
   c.button("scrim-compare", "My shifts", `mine.${date}`);
@@ -91,12 +119,13 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
   }
 
   const { taps, refused } = read;
-  // "1_50-2_0": the shifts skipped in this visit.
+  // The shifts skipped in this visit, those that are still asked.
   const skips = (verb === "you" ? (pressed ?? "") : carried)
     .split("-")
-    .filter(Boolean);
-  const question = taps.ask.find((q) => !skips.includes(written(q.shift)));
-  if (!question && taps.ask.length) return;
+    .filter((word) => taps.ask.some((q) => skipped(q.shift) === word));
+  const question = taps.ask.find((q) => !skips.includes(skipped(q.shift)));
+  // After an answer the page stays, to say what came of it.
+  if (!question && taps.ask.length && verb === "you") return;
 
   const given = taps.answered.find((a) => a.shift === shift);
   const status =
@@ -129,7 +158,7 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
         c.button(
           "scrim-you",
           "Skip",
-          `${s.date}.${[...skips, written(question.shift)].join("-")}`,
+          `${s.date}.${[...skips, skipped(question.shift)].join("-")}`,
         ),
       ),
     );
@@ -141,7 +170,7 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
         "scrim-untap",
         "Take back",
         takes.map((a) => ({
-          label: `${a.answer === "me" ? "Me" : "Not me"}, ${filmClock(a.from)}`,
+          label: named(a),
           value: written(a.shift),
         })),
         s.date,
@@ -163,7 +192,7 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
         : takes.map((a) =>
             c.button(
               "scrim-untap",
-              `Take back ${filmClock(a.from)}`,
+              `Take back ${named(a).toLowerCase()}`,
               `${s.date}.${written(a.shift)}`,
             ),
           )),
@@ -172,7 +201,7 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
   );
 
   return page(
-    question ? "Is this you?" : "Nothing left to check",
+    taps.ask.length ? "Is this you?" : "Nothing left to check",
     [
       question
         ? `Shift ${question.number} of ${question.of}, ${filmClock(Math.floor(question.clip.from))} into the film. Question ${taps.answered.length + 1} of ${taps.questions}.`

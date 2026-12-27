@@ -1621,12 +1621,6 @@ describe("Focus examples", () => {
 
 describe("The clip screen", () => {
   const screen = () => click(`${personal}-review`);
-  const stills = () =>
-    db((sql) => {
-      sql.exec(
-        "UPDATE hone_clips SET stills=json_array(json_array(at,'l',0,10)) WHERE job='job-past'",
-      );
-    });
   const laterGame = () =>
     db((sql) => {
       seedGame(sql, "t", "early", 3, {});
@@ -1679,7 +1673,6 @@ describe("The clip screen", () => {
   });
 
   it("keeps its headline and shows no picture for a clip without a still", async () => {
-    const page = await screen();
     const reply = JSON.stringify(
       await shown(await workshop().handle(press(`${personal}-review`))),
     );
