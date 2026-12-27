@@ -2,7 +2,9 @@
 
 Each answer is yes, no or not told, about one player on one path. Only in play by the
 record's clock, and only where the puck and the places are sure enough: in doubt, not told.
-No person has checked these answers on film. A first pass out hangs on who has the puck, a
+No person has checked these answers on film. They name a path and a shift, never a sweater: who
+that is is read through the film's numbers when it is shown, so that somebody forgotten, left out
+or corrected is right everywhere. A first pass out hangs on who has the puck, a
 guess: it is weak, kept for a second opinion and is never an answer by itself.
 """
 
@@ -14,9 +16,7 @@ from itertools import accumulate
 from math import hypot
 from typing import Any
 
-from .carry import NumberRow, carry
 from .form import MAX_ANSWERS, MINUTE, Answer, Head, PathRow, Shift
-from .judge import open_record
 
 SURE = 60  # The puck's own sureness, of 100, below which nothing hangs on it.
 _SIDE = 80  # How sure a path's side is before it counts.
@@ -246,15 +246,21 @@ def _changes(game: _Game, shifts: Iterable[Shift]) -> Iterator[_Found]:
         if not gone or game.side(path) != side:
             continue
         took = {"took": t - min(gone, key=lambda o: abs(o["off"] - t))["off"]}
+        # Where the play was: the puck, when it is seen. Otherwise the skater of the other side
+        # who is nearest this side's net.
         u = next((u for u in range(t, t + 15) if u in game.left and game.sure(u) >= SURE), None)
-        if u is None:
+        seen, u = u is not None, t if u is None else u
+        up = game.up(side, u)
+        theirs = [v[0] for v in game.ice(u, "b" if side == "a" else "a").values()]
+        if not seen and not theirs:
             yield t, path, None, 0, took
             continue
-        up, x = game.up(side, u), game.puck[u][0]
+        x = game.puck[u][0] if seen else min(theirs, key=lambda x: up * x)
         back = sum(p != path and up * (v[0] - x) <= -3 for p, v in game.ice(u, side).items())
         deep = up * (x - game.length / 2) > 0
         says = 1 if back >= 2 or deep else 0 if back == 0 else None
-        yield t, path, says, game.sure(u) if says is not None else 0, took | {"back": back}
+        sure = 0 if says is None else game.sure(u) if seen else SURE
+        yield t, path, says, sure, took | {"back": back}
 
 
 def _passes(game: _Game) -> Iterator[_Found]:
@@ -284,12 +290,13 @@ def _passes(game: _Game) -> Iterator[_Found]:
         yield last, path, int(game.side(next_[0]) == side), sure, {"took": last - first}
 
 
-def answers(
-    head: Head, parts: dict[str, Any], shifts: list[Shift], numbers: Iterable[NumberRow]
-) -> list[Answer]:
+def answers(head: Head, parts: dict[str, Any], shifts: list[Shift]) -> list[Answer]:
     """parts are the record's places, paths, clock and puck, checked and unpacked."""
     game = _Game(head, parts)
-    carried = carry(open_record(head, {"places": parts["places"]}), shifts, numbers)
+    of: dict[int, list[tuple[int, int, int]]] = defaultdict(list)  # Path to first, last, shift.
+    for shift in shifts:
+        for path, first, last in shift["parts"]:
+            of[path].append((first, last, shift["id"]))
     out: list[Answer] = []
     for kind, found in (
         ("onTime", _entries(game)),
@@ -298,15 +305,12 @@ def answers(
         ("pass", _passes(game)),
     ):
         for t, path, says, sure, facts in found:
-            who = carried.at(path, t / head["rate"])
             out.append(
                 {
                     "kind": kind,
                     "at": t,
                     "path": path,
-                    "shift": who.shift,
-                    "number": who.number,
-                    "numberSure": 0 if who.number is None else who.sure or 0,
+                    "shift": next((i for first, last, i in of[path] if first <= t <= last), None),
                     "says": says,
                     "sure": sure,
                     "weak": kind == "pass",

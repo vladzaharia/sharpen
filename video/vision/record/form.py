@@ -222,8 +222,6 @@ class Answer(TypedDict):
     at: int  # Moment of the game.
     path: int
     shift: int | None
-    number: int | None
-    numberSure: int
     says: int | None
     sure: int
     weak: bool
@@ -739,8 +737,6 @@ def _answer(v: object, head: Head) -> bool:
         and _int(v["at"], 0, _moments(head))
         and _int(v["path"], 1, MAX_ID)
         and (v["shift"] is None or _int(v["shift"], 1, MAX_ID))
-        and (v["number"] is None or _int(v["number"], 0, 99))
-        and _int(v["numberSure"], 0, 100 if v["number"] is not None else 0)
         and (v["says"] is None or _int(v["says"], 0, 1))
         and _int(v["sure"], 0, 100)
         and v["weak"] is (v["kind"] == "pass")

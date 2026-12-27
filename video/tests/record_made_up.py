@@ -316,12 +316,12 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
     rest = {"paths": {0: paths}, "shifts": {0: shifts}, "clock": {0: clock}, "plays": {0: plays}}
     rest["tally"] = {0: tally}
     rest["puck"] = the_puck()
-    one = {"kind": "onTime", "at": 100, "path": 1, "shift": 1, "number": 9, "numberSure": 92}
+    one = {"kind": "onTime", "at": 100, "path": 1, "shift": 1}
     rest["answers"] = {
         0: [
             one | {"says": 1, "sure": 80, "weak": False, "facts": {"feet": 8}},
             one
-            | {"kind": "pass", "shift": None, "number": None, "numberSure": 0}
+            | {"kind": "pass", "shift": None}
             | {"says": None, "sure": 0, "weak": True, "facts": {"took": 12}},
         ]
     }

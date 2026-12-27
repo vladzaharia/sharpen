@@ -342,7 +342,7 @@ def build(
                 "clock": {0: unpack("clock", packed["clock"][0], head)},
                 "puck": {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])},
             }
-            said = answers(head, of_moments, whole, numbers)
+            said = answers(head, of_moments, whole)
             made_from = {k: parts[k]["make"] for k in ("paths", "shifts", "clock", "puck")}
             add("answers", [said], after | made_from, told=told)
             unpack("answers", packed["answers"][0], head)

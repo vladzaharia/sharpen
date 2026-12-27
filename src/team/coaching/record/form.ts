@@ -221,8 +221,6 @@ export type Answer = {
   at: number;
   path: number;
   shift: number | null;
-  number: number | null;
-  numberSure: number;
   says: 0 | 1 | null;
   sure: number;
   weak: boolean;
@@ -837,15 +835,12 @@ function answer(v: unknown, head: AnyHead) {
   return (
     fields(
       v,
-      ...["kind", "at", "path", "shift", "number"],
-      ...["numberSure", "says", "sure", "weak", "facts"],
+      ...["kind", "at", "path", "shift", "says", "sure", "weak", "facts"],
     ) &&
     oneOf(v.kind, ANSWERS) &&
     int(v.at, 0, moments(head)) &&
     int(v.path, 1, maxId) &&
     (v.shift === null || int(v.shift, 1, maxId)) &&
-    (v.number === null || int(v.number, 0, 99)) &&
-    int(v.numberSure, 0, v.number === null ? 0 : 100) &&
     (v.says === null || int(v.says, 0, 1)) &&
     int(v.sure, 0, 100) &&
     v.weak === (v.kind === "pass") &&
