@@ -70,7 +70,7 @@ import {
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, loggedLines, outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
@@ -736,6 +736,86 @@ describe("Hone+ video admission", () => {
         update(q.jobId, { action: "complete", result, cache: false }),
       ).toEqual({ state: "complete" });
       expect(budget().heldMicros).toBe(0);
+    }));
+
+  const advice = [
+    {
+      ...{
+        kind: "onTime" as const,
+        at: 100,
+        path: 1,
+        shift: 1,
+        says: 1 as const,
+      },
+      ...{ question: true, readers: null, published: true },
+      clip: { from: 9, to: 11 },
+    },
+  ];
+  const advised = (
+    reviews: ReturnType<typeof harness>,
+    order: ReturnType<typeof recorded>,
+    spent = pair,
+  ) => {
+    const q = reviews.reserve(order).quote;
+    expect(q.advice).toBe(true);
+    reviews.begin(q.jobId);
+    const result = {
+      ...report(q, undefined, 0),
+      advice,
+    };
+    result.usage.openaiMicros = spent;
+    const replay = { parts: 1, mapped: true };
+    return { jobId: q.jobId, result: { ...result }, replay };
+  };
+
+  it("completes a paid review whose advice cannot be kept, and says so", () =>
+    run((reviews) => {
+      expectLogs("film_advice_dropped");
+      const { jobId, result, replay } = advised(reviews, recorded());
+      reviews.sql.exec(
+        "CREATE TRIGGER full BEFORE INSERT ON hone_advice BEGIN SELECT RAISE(ABORT,'full'); END",
+      );
+      expect(
+        reviews.update(jobId, {
+          ...{ action: "complete", result, cache: false, replay },
+          numbers: {
+            ...{ rows: [], paths: [], shifts: [] },
+            sides: { a: 1, b: 6 },
+          },
+        }),
+      ).toMatchObject({ state: "complete" });
+    }));
+
+  it("says one word when advice comes without its record", () =>
+    run((reviews) => {
+      expectLogs("film_advice_dropped");
+      const { jobId, result, replay } = advised(reviews, recorded());
+      reviews.update(jobId, {
+        ...{ action: "complete", result, cache: false, replay },
+        numbers: { rows: [] },
+      });
+      expect(
+        loggedLines().filter((l) => l.includes("film_advice_dropped")),
+      ).toHaveLength(1);
+    }));
+
+  it("keeps no advice from a review that did not order it", () =>
+    run((reviews) => {
+      const q = reviews.reserve(own()).quote;
+      reviews.begin(q.jobId);
+      expect(q.advice).toBeUndefined();
+      reviews.update(q.jobId, {
+        ...{ action: "complete", cache: false },
+        replay: { parts: 1, mapped: true },
+        result: { ...report(q), advice },
+        numbers: {
+          ...{ rows: [], paths: [], shifts: [] },
+          sides: { a: 1, b: 6 },
+        },
+      });
+      expect(reviews.sql.exec("SELECT job FROM hone_advice").toArray()).toEqual(
+        [],
+      );
     }));
 
   it("accepts the whole rink up to its limit and refuses more before anything is held", () =>

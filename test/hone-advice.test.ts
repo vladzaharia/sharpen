@@ -4,7 +4,12 @@ import { type AdviceMoment, saveAdvice } from "../src/team/coaching/advice";
 import { clipLocation, reviewEvidence } from "../src/team/coaching/evidence";
 import { forgetFilm } from "../src/team/coaching/forget";
 import type { NumberRow } from "../src/team/coaching/record/carry";
-import { type Shift, unpackPart } from "../src/team/coaching/record/form";
+import {
+  type PathRow,
+  type Shift,
+  unpackPart,
+} from "../src/team/coaching/record/form";
+import { ownColor } from "../src/team/coaching/record/grant";
 import {
   checkLate,
   putFix,
@@ -43,7 +48,7 @@ async function drawn() {
       madeUp.head as never,
     )) as never;
   return {
-    paths: await loaded("paths"),
+    paths: (await loaded("paths")) as PathRow[],
     shifts: (await loaded("shifts")) as Shift[],
   };
 }
@@ -124,7 +129,14 @@ async function reviewed(
     expect(writeNumbers(sql, "t", "game-first", read, { paths, shifts })).toBe(
       true,
     );
-    saveAdvice(sql, "first", given, shifts, 3600, now);
+    saveAdvice(
+      sql,
+      "first",
+      given,
+      { sides: madeUp.head.sides, paths, shifts },
+      3600,
+      now,
+    );
     check(sql);
   });
 }
@@ -317,6 +329,98 @@ describe("advice from the tracking", () => {
       const before = found(sql, "t-a").personal;
       sheet(sql, ours, theirs);
       expect(found(sql, "t-a").personal).toEqual(before);
+    });
+  });
+
+  // A moment of a path at a time, shown to whoever the old decision took it for.
+  const seen = (path: number, shift: number, at: number) =>
+    moment("onTime", at, 1, { path, shift });
+  const wears = (sql: SqlStorage, person: string, number: number) =>
+    sql.exec(
+      "UPDATE hone_numbers SET number=? WHERE person_id=?",
+      number,
+      person,
+    );
+  const row = (sql: SqlStorage, ...cells: NumberRow) =>
+    sql.exec(
+      "INSERT INTO hone_paths(team_id,film,path,number,color,reads,sure,first,last) VALUES ('t','game-first',?,?,?,?,?,?,?)",
+      ...cells,
+    );
+
+  it("says nothing of a sweater that two wear at once, as the figures do", async () => {
+    await reviewed(
+      (sql) => {
+        wears(sql, "t-b", 10);
+        nothing(sql);
+        expect(found(sql, "t-b").personal).toEqual([]);
+      },
+      [seen(2, 2, 140)],
+    );
+  });
+
+  it("does not read an opponent's path as our player's", async () => {
+    await reviewed(
+      (sql) => {
+        row(sql, 3, 17, 1, 30, 94, 100, 400);
+        expect(found(sql, "t-b").personal).toEqual([]);
+      },
+      [seen(3, 3, 200)],
+    );
+  });
+
+  it("leaves our color open when the color left over has none of our own numbers", async () => {
+    await reviewed((sql) => {
+      unset(sql);
+      sql.exec("DELETE FROM hone_paths");
+      const read = (color: number, numbers: number[]) => {
+        for (const n of numbers)
+          row(sql, color * 100 + n, n, color, 3, 94, 0, 9);
+      };
+      // Theirs read as two colors, and two of ours in the third.
+      read(6, [4, 41, 42, 43, 44, 45, 46, 47, 48, 49]);
+      read(7, [50, 51, 52, 53]);
+      read(1, [17, 22]);
+      sheet(sql, ours, [...theirs, 9, 45, 46, 47, 48, 49, 50, 51, 52, 53]);
+      expect(ownColor(sql, "first")).toBeUndefined();
+    });
+  });
+
+  it("keeps of a record only what says who it was", async () => {
+    const { paths, shifts } = await drawn();
+    // A game's worth of shifts, sure in a new way at every other moment.
+    const many = Array.from({ length: 600 }, (_, i) => ({
+      ...(shifts[0] as Shift),
+      id: i + 100,
+      parts: [] as Shift["parts"],
+      sure: Array.from({ length: 300 }, (_, k) => [
+        90 + (k % 2),
+        2,
+      ]) as Shift["sure"],
+    }));
+    await reviewed((sql) => {
+      saveAdvice(
+        sql,
+        "first",
+        moments,
+        { sides: madeUp.head.sides, paths, shifts: [...shifts, ...many] },
+        3600,
+        now,
+      );
+      const cursor = sql.exec<{ bytes: number }>(
+        "SELECT length(record)+length(moments) bytes FROM hone_advice",
+      );
+      const rows = cursor.toArray();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.bytes).toBeLessThan(60_000);
+      expect(JSON.stringify(many).length).toBeGreaterThan(600_000);
+      expect(own(sql, "t-a")).toEqual(mine);
+    });
+  });
+
+  it("goes with a film that is withdrawn", async () => {
+    await reviewed((sql) => {
+      sql.exec("UPDATE hone_jobs SET state='withdrawn' WHERE id='first'");
+      expect(sql.exec("SELECT job FROM hone_advice").toArray()).toEqual([]);
     });
   });
 

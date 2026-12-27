@@ -680,18 +680,18 @@ function facts(
     )
     .toArray();
   const advised = sql
-    .exec<ClipRow & { shifts: string }>(
+    .exec<ClipRow & { record: string }>(
       `WITH ${recent} SELECT ${gameOf} game,j.direct_game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,
         j.home_name,j.away_name,coalesce(j.our_side,'home') our_side,j.kind,j.ends_at-j.starts_at seconds,
-        j.replay,j.inherited,a.shifts
+        j.replay,j.inherited,a.record
       FROM recent j JOIN hone_advice a ON a.job=j.id WHERE j.replay=1`,
       team,
       now - 180 * 86400,
       now,
     )
     .toArray()
-    .flatMap(({ shifts, ...job }) =>
-      adviceReads(sql, team, job.job, shifts).map(
+    .flatMap(({ record, ...job }) =>
+      adviceReads(sql, team, job.job, record).map(
         (read): ClipRow => ({
           ...job,
           ...read,

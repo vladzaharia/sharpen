@@ -4,11 +4,11 @@
  * is right everywhere.
  */
 import { teamMemberIds } from "../whos-in";
-import { carry, him } from "./record/carry";
-import type { Shift } from "./record/form";
-import { isGame, wornIn } from "./record/grant";
+import type { Head, PathRow, Shift } from "./record/form";
+import { isGame, whoWears, wornIn } from "./record/grant";
 import { numbersOf } from "./record/numbers";
 import { printKey } from "./replay-print";
+import { withdrawnFilm } from "./storage";
 import type { Metric } from "./topics";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -33,11 +33,77 @@ export type AdviceMoment = {
   clip: { from: number; to: number };
 };
 
+/** What of a game's record tells whose moment it was. */
+export type AdviceRecord = {
+  sides: Head["sides"];
+  paths: readonly PathRow[];
+  shifts: readonly Shift[];
+};
+
+/**
+ * Only what deciding reads, small enough to read with every game: the sides, which side each path is on, and every
+ * shift with how sure it is at its moments alone.
+ */
+function compact(
+  { sides, paths, shifts }: AdviceRecord,
+  moments: readonly AdviceMoment[],
+) {
+  const sure = ({ on, off, sure: runs }: Shift) => {
+    const all = runs.flatMap(([s, n]) => new Array<number>(n).fill(s));
+    const out: Shift["sure"] = [];
+    let done = 0;
+    for (const k of [...new Set(moments.map((m) => m.at - on))].sort(
+      (a, b) => a - b,
+    )) {
+      const value = k <= off - on ? all[k] : undefined;
+      if (k < 0 || value === undefined) continue;
+      out.push([0, k - done], [value, 1]);
+      done = k + 1;
+    }
+    return out;
+  };
+  return JSON.stringify({
+    sides,
+    paths: paths.flatMap(([path, , , side]) => (side ? [[path, side]] : [])),
+    shifts: shifts.map((s) => [s.id, s.side, s.on, s.off, s.parts, sure(s)]),
+  });
+}
+
+function expand(stored: string) {
+  const { sides, paths, shifts } = JSON.parse(stored) as {
+    sides: Head["sides"];
+    paths: [number, PathRow[3]][];
+    shifts: [
+      number,
+      Shift["side"],
+      number,
+      number,
+      Shift["parts"],
+      Shift["sure"],
+    ][];
+  };
+  return {
+    sides,
+    paths: paths.map(
+      ([path, side]) => [path, "", 0, side, 0, 0, 0] as unknown as PathRow,
+    ),
+    shifts: shifts.map(
+      ([id, side, on, off, parts, sure]) =>
+        ({ id, side, on, off, parts, sure, fill: [] }) as unknown as Shift,
+    ),
+  };
+}
+
 export function initAdvice(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_advice (
     job TEXT PRIMARY KEY REFERENCES hone_jobs(id) ON DELETE CASCADE,
-    shifts TEXT NOT NULL, moments TEXT NOT NULL
+    record TEXT NOT NULL, moments TEXT NOT NULL
   )`);
+  // A film that is withdrawn takes its advice along.
+  sql.exec(`CREATE TRIGGER IF NOT EXISTS hone_advice_withdrawn AFTER UPDATE OF state,coverage,request ON hone_jobs
+    WHEN ${withdrawnFilm("NEW")} AND NOT ${withdrawnFilm("OLD")} BEGIN
+      DELETE FROM hone_advice WHERE job=OLD.id;
+    END`);
 }
 
 const whole = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
@@ -59,20 +125,19 @@ export function saveAdvice(
   sql: Sql,
   job: string,
   moments: readonly AdviceMoment[] | undefined,
-  shifts: readonly Shift[] | undefined,
+  record: AdviceRecord,
   seconds: number,
   now: number,
 ) {
-  if (!Array.isArray(moments) || !shifts) return;
+  if (!Array.isArray(moments)) return;
   const kept = (moments as readonly AdviceMoment[])
     .filter((m) => fits(m, seconds))
     .slice(0, 600);
   if (!kept.length) return;
   sql.exec(
-    "INSERT OR REPLACE INTO hone_advice(job,shifts,moments) VALUES(?,?,?)",
+    "INSERT OR REPLACE INTO hone_advice(job,record,moments) VALUES(?,?,?)",
     job,
-    // Where players were filled in is for drawing, not for saying who.
-    JSON.stringify(shifts.map((s) => ({ ...s, fill: [], mine: undefined }))),
+    compact(record, kept),
     JSON.stringify(
       kept.map(({ kind, at, path, shift, says, readers }) => ({
         kind,
@@ -104,7 +169,7 @@ export function adviceReads(
   sql: Sql,
   team: string,
   job: string,
-  shifts: string,
+  record: string,
 ) {
   const film = `game-${job}`;
   const numbers = numbersOf(sql, team, film);
@@ -112,12 +177,14 @@ export function adviceReads(
   const worn = wornIn(sql, team, film, teamMemberIds(sql, team));
   if (!worn.length) return [];
   const game = isGame(sql, film);
-  // Only showing a player asks the record.
-  const said = carry(
-    undefined as never,
-    JSON.parse(shifts) as Shift[],
-    numbers,
-  );
+  const { sides, paths, shifts } = expand(record);
+  let who: ReturnType<typeof whoWears>;
+  try {
+    who = whoWears({ game, numbers }, worn, shifts, sides, paths);
+  } catch {
+    // Numbers that do not fit the record tell nobody.
+    return [];
+  }
   return sql
     .exec<{
       clip: string;
@@ -138,13 +205,9 @@ export function adviceReads(
         AdviceMoment,
         "kind" | "path" | "shift" | "says"
       > & { sure: number };
-      const who =
-        m.shift === null ? said.at(m.path, clip.at) : said.of(m.shift, clip.at);
-      if (who.number === null || who.sure === null || who.sure < him) return [];
-      const person = worn.find(
-        (w) => w.number === who.number && w.color === who.color,
-      )?.person_id;
-      if (!person) return [];
+      const said = who(m.path, clip.at);
+      const sweater = worn.find((w) => `${w.number}/${w.color}` === said);
+      if (!sweater) return [];
       return [
         {
           ...clip,
@@ -152,8 +215,10 @@ export function adviceReads(
           observed: m.says,
           // A change is read off the record alone and has no answer to be sure of.
           confidence: m.sure ? m.sure / 100 : 0.9,
-          person,
-          jersey: game ? who.number : printKey(who.number, who.color as number),
+          person: sweater.person_id,
+          jersey: game
+            ? sweater.number
+            : printKey(sweater.number, sweater.color),
         },
       ];
     });

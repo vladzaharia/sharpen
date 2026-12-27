@@ -100,8 +100,16 @@ function filmColor(sql: Sql, job: string) {
   );
   if (b === null) return;
   const sides = { a, b };
-  const side = scoutSide(rows, sides, ...teamSheets(sql, game.team, game.game));
-  return side ? (sides[side] ?? undefined) : undefined;
+  const sheets = teamSheets(sql, game.team, game.game);
+  const side = scoutSide(rows, sides, ...sheets);
+  const color = side && sides[side];
+  if (!color) return;
+  // Their color read as two leaves ours out of the two most read: what is chosen has to hold numbers only we dressed.
+  const [ours, theirs] = sheets.map((s) => [...s.skaters, ...s.goalies]);
+  const alone = [...(read.get(color) ?? [])].filter(
+    (n) => ours?.includes(n) && !theirs?.includes(n),
+  );
+  return alone.length >= 3 ? color : undefined;
 }
 
 /** Whether a game's film is sure of another color for us than staff's word allows. Staff's stays. */
@@ -758,6 +766,25 @@ export function figuresOf(
       open(grant.ours).some((s) => fits(path, s.color)),
     ),
   };
+}
+
+/** `who` of the figures for everybody in these sweaters of ours, for what is kept of a game without its record. */
+export function whoWears(
+  film: Pick<RecordGrant, "game" | "numbers">,
+  sweaters: Sweater[],
+  shifts: readonly Shift[],
+  sides: Head["sides"],
+  ends: readonly PathRow[],
+): Readers["who"] {
+  const all = seal(sweaters);
+  return figuresOf(
+    { ...film, ours: all, figures: all, own: all, today: "all" },
+    // Only showing a player asks the record.
+    undefined as never,
+    shifts,
+    sides,
+    ends,
+  ).who;
 }
 
 /** Whether today's heat map, skate line and time by zone of one sweater are open to the viewer. */

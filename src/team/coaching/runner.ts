@@ -965,6 +965,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       return {
         ...found,
         ...(await storedPaths(this.env.HONE_FILM, prefix, head)),
+        sides: head.sides,
       };
     } catch {
       // Without its paths the Workshop takes the numbers and drops the record.

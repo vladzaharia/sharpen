@@ -2576,7 +2576,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   },
   {
     // Advice from the tracking: moments that name a path and a shift.
-    name: "team-0108-hone-advice",
+    name: "team-0111-hone-advice",
     run: initAdvice,
   },
 ];

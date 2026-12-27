@@ -5445,6 +5445,10 @@ describe("Hone+ replay transfer", () => {
       expect(await replayOf(h)).toMatchObject({ record: true });
       expect(await recordKeys(h)).toHaveLength(files);
       expect(await kept()).toEqual([[1, 18]]);
+      // Which color is which side goes with the paths, for what is kept without the record.
+      expect(h.updates.at(-1)).toMatchObject({
+        numbers: { sides: head.sides },
+      });
       await done(h);
     });
 

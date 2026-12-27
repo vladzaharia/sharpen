@@ -27,7 +27,7 @@ import { settleIcePrints } from "./ice-prints";
 import { iceRink } from "./ice-rinks";
 import { assignedNumbers, linked } from "./identity";
 import type { NumberRow } from "./record/carry";
-import type { PathRow, Shift } from "./record/form";
+import type { Head, PathRow, Shift } from "./record/form";
 import { isGame, ownColor } from "./record/grant";
 import { filmRevision, writeNumbers } from "./record/numbers";
 import {
@@ -122,6 +122,7 @@ export type FilmNumbers = {
   rows: NumberRow[];
   paths?: PathRow[];
   shifts?: Shift[];
+  sides?: Head["sides"];
 };
 export type Reply = {
   state: RunStatus | "missing";
@@ -180,6 +181,31 @@ function keepNumbers(
     );
   return written ? recorded(sql, { ...j, coverage: stored(sql, j.id) }) : {};
 }
+/** Advice never holds a paid review up: what cannot be kept is dropped, and said. */
+function keepAdvice(
+  sql: Sql,
+  j: Job,
+  advice: AnalysisResult["advice"],
+  { paths, shifts, sides }: Partial<FilmNumbers>,
+  now: number,
+) {
+  if (!advice?.length) return;
+  try {
+    if (paths && shifts && sides && j.ends_at !== null)
+      return saveAdvice(
+        sql,
+        j.id,
+        advice,
+        { paths, shifts, sides },
+        j.ends_at - j.starts_at,
+        now,
+      );
+  } catch {
+    // Said below.
+  }
+  console.warn(JSON.stringify({ event: "film_advice_dropped" }));
+}
+
 const stored = (sql: Sql, id: string) =>
   sql
     .exec<{ coverage: string | null }>(
@@ -940,18 +966,15 @@ export function lifecycle(
     j.id,
   );
   // Only now is the film there for its numbers.
-  if (usable && update.replay) {
-    keepNumbers(sql, j, update.numbers, moved);
-    if (j.ends_at !== null)
-      saveAdvice(
-        sql,
-        j.id,
-        result.advice,
-        update.numbers?.shifts,
-        j.ends_at - j.starts_at,
-        now,
-      );
-  }
+  if (usable && update.replay) keepNumbers(sql, j, update.numbers, moved);
+  if (usable && quote.advice)
+    keepAdvice(
+      sql,
+      j,
+      result.advice,
+      (update.replay && update.numbers) || {},
+      now,
+    );
   if (usable) {
     if (quote.upgrade) {
       retainParent(sql, t.teamId, j.id, now);
