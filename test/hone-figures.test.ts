@@ -558,6 +558,15 @@ describe("A season that changes while it is read", () => {
       5,
     ],
     ["the person gone", (sql: SqlStorage) => leave(sql, "p"), 0],
+    [
+      "a number changed by hand",
+      (sql: SqlStorage) =>
+        sql.exec(
+          "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) VALUES ('t',?,1,50,60,77,'1',1)",
+          gameOf(1),
+        ),
+      5,
+    ],
   ])(
     "asks again at the end and drops a film for %s",
     async (_, change, games) => {

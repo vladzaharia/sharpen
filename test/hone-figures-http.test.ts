@@ -223,9 +223,24 @@ async function setup() {
     expect(reply.status, path).toBe(200);
     return (await reply.json()) as T;
   };
+  const post = (body: object, token = session.csrf, id = full) =>
+    SELF.fetch(
+      `https://sharpen.example/api/gameday/hone/number?guild=${guildId}&team=t&id=${id}`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: session.cookie,
+          Origin: "https://sharpen.example",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": token,
+        },
+        body: JSON.stringify(body),
+      },
+    );
   return {
     get,
     read,
+    post,
     as: (...next: string[]) => {
       roles = next;
     },
@@ -696,4 +711,79 @@ describe("The games on film a page holds a place for", () => {
     expect(await results()).toBeUndefined();
     expect(await side("p")).toBeUndefined();
   });
+});
+
+it("takes a Captain's change of a number on Rally alone, and tells a player nothing", async () => {
+  const { get, post, as } = await setup();
+  const listed = (app = "gameday") => get("", { app, path: "number" });
+  const body = { path: 2, at: 10, was: 10, number: 44 };
+  // A player is answered as for a film that is not there, also about his own number.
+  for (const reply of [await listed(), await post(body)])
+    expect(reply.status).toBe(404);
+  as(member, captain);
+  expect((await listed("player")).status).toBe(404);
+  expect((await post(body, "x".repeat(64))).status).toBe(403);
+  const refused = await post({ ...body, number: 100 });
+  expect(refused.status).toBe(400);
+  expect(await refused.text()).toContain("That number can't be changed here.");
+  expect(JSON.parse(await text(post(body)))).toMatchObject({ ok: true });
+  expect(JSON.parse(await text(listed()))).toMatchObject([
+    { at: 10, path: 2, was: 10, number: 44 },
+  ]);
+  expect(await text(listed())).not.toContain(userId);
+  expect(
+    JSON.parse(await text(post({ path: 2, at: 10, undo: true }))),
+  ).toMatchObject({ ok: true });
+  expect(await text(listed())).not.toContain('"was"');
+});
+
+it("moves a season's ice time to the changed number at once, and back", async () => {
+  const { get, post, as } = await setup();
+  await another();
+  as(member, captain);
+  await db((sql) => {
+    sql.exec("INSERT INTO people(id,name) VALUES ('r','Third')");
+    sql.exec(
+      "INSERT INTO profiles(discord_id,person_id,roles) VALUES ('200000000000000003','r',?)",
+      JSON.stringify([member]),
+    );
+    sql.exec(
+      "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES (?1,33,'r',0),(?2,33,'r',0)",
+      job,
+      job2,
+    );
+  });
+  const season = (person: string) =>
+    text(get(`&person=${person}`, { app: "gameday", path: "figures/season" }));
+  const change = async (more: object) => {
+    for (const id of [full, `game-${job2}`])
+      await text(post({ path: 1, at: 10, ...more }, undefined, id));
+  };
+  const none = { about: "player", games: 0, figures: [] };
+  const before = await season("p");
+  const had = JSON.parse(before) as SeasonAnswer;
+  expect(had.games).toBe(2);
+  expect(one(had, "ice")?.value).toBeGreaterThan(0);
+  expect(JSON.parse(await season("r"))).toEqual(none);
+
+  await change({ was: 22, number: 33 });
+  expect(JSON.parse(await season("p"))).toEqual(none);
+  expect(await season("r")).toBe(before);
+  const mate = JSON.parse(await season("q")) as SeasonAnswer;
+  expect(rowsOf(mate, "together")).toMatchObject([{ with: 33, mate: "Third" }]);
+  expect(
+    rowsOf(await answer(get(jersey(10), { app: "gameday" })), "together"),
+  ).toEqual([withHim(33, "Third")]);
+
+  await change({ undo: true });
+  expect(await season("p")).toBe(before);
+  expect(JSON.parse(await season("r"))).toEqual(none);
+
+  // Left out: what was read as theirs is not told under the number it was changed to.
+  await change({ was: 22, number: 33 });
+  await db((sql) =>
+    sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('p',1)"),
+  );
+  for (const person of ["p", "r"])
+    expect(JSON.parse(await season(person)), person).toEqual(none);
 });

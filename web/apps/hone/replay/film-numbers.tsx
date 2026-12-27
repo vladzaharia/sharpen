@@ -20,7 +20,12 @@ import { ReadContext } from "./context";
 import type { Desk } from "./use-desk";
 
 /** The numbers for whoever is picked, or the team's. Nothing is kept. */
-function useAnswer(id: string, key: number | undefined, active: boolean) {
+function useAnswer(
+  id: string,
+  key: number | undefined,
+  active: boolean,
+  revision: number,
+) {
   const read = useContext(ReadContext)?.figures;
   const [held, hold] = useState<{
     read: typeof read;
@@ -28,6 +33,7 @@ function useAnswer(id: string, key: number | undefined, active: boolean) {
     key?: number;
     answer?: FiguresAnswer;
   }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `revision` asks again
   useEffect(() => {
     if (!read || !active) return;
     const stop = new AbortController();
@@ -52,7 +58,7 @@ function useAnswer(id: string, key: number | undefined, active: boolean) {
       )
       .catch(() => done());
     return () => stop.abort();
-  }, [read, id, key, active]);
+  }, [read, id, key, active, revision]);
   // The last answer stays up while the next is read, so nothing jumps.
   if (!active || !held || held.id !== id || held.read !== read) return;
   return (
@@ -66,6 +72,7 @@ export function useFilmNumbers(desk: Desk, way: string, studying: unknown) {
     desk.id,
     key,
     !studying && (way === "film" || way === "line" || way === "heat"),
+    desk.revision,
   );
   const [chosen, choose] = useState<{
     owner: string;

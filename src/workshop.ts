@@ -582,6 +582,7 @@ import {
   filmFigures,
   gamesOnFilm,
 } from "./team/coaching/record/figures";
+import { changeNumber, numberFixes } from "./team/coaching/record/fixes";
 import { recordGrant } from "./team/coaching/record/grant";
 import { Busy, Places } from "./team/coaching/record/places";
 import {
@@ -3557,6 +3558,43 @@ export class Workshop extends DurableObject<Env> {
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  /**
+   * A Captain's or Alternate's change of a number of a film, or with no body the list of them. Nothing: not theirs to
+   * see, the same for everybody who may not.
+   */
+  async honeNumber(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    id: string,
+    body?: Record<string, unknown>,
+  ) {
+    let denied = true;
+    try {
+      // Asked again after storage was read, as `honeMedia` does.
+      const access = () => {
+        denied = true;
+        this.pauseRefusal();
+        const who = this.honeActor(actor, surface, team);
+        denied = false;
+        return who;
+      };
+      access();
+      const { storage } = this.ctx;
+      const bucket = this.env.HONE_FILM;
+      if (!body)
+        return {
+          result: await numberFixes(storage.sql, bucket, access, id),
+        };
+      const result = await changeNumber(storage, bucket, access, id, body);
+      // The study of the film is due again.
+      if (result) await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message, denied };
       throw error;
     }
   }

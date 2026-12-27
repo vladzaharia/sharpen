@@ -78,6 +78,12 @@ import { Ways } from "./ways";
 import { putBack, usePictures } from "./world/pictures";
 import spaceStyles from "./world/space.css?url";
 import worldStyles from "./world/world.css?url";
+import {
+  useWrongNumber,
+  WrongNumberRows,
+  WrongNumberSides,
+} from "./wrong-number";
+import wrongNumberStyles from "./wrong-number.css?url";
 
 /** What stands over the film: which game it is, and the way to the others. */
 export type Heading = {
@@ -104,6 +110,7 @@ const sheets = [
   roomStyles,
   figuresStyles,
   listStyles,
+  wrongNumberStyles,
   glassStyles,
   keysStyles,
   gameLineStyles,
@@ -421,6 +428,7 @@ export function Room({
     if (jump.moment || jump.play || jump.highlight) setWay("question");
   };
   const figures = useFilmNumbers(desk, way, studying);
+  const numbers = useWrongNumber(desk);
   const charts = own && !!index.lens;
   const study = nearestStudy(log.entries, now);
   function go(next: Way) {
@@ -793,6 +801,7 @@ export function Room({
         </section>
       )}
       <AllFiguresSide figures={figures} />
+      <WrongNumberSides numbers={numbers} />
       {way === "events" && (
         <section aria-label="Events">
           <EventsPanel desk={{ ...desk, pick }} />
@@ -823,6 +832,7 @@ export function Room({
           )}
         </div>
       )}
+      <WrongNumberRows desk={desk} numbers={numbers} figures={way === "film"} />
     </div>
   );
   return (

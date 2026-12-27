@@ -1303,6 +1303,33 @@ it("rechecks the team grant, session and signed-in profile at each decision", ()
     expect(() => change(guest, fresh)).toThrow(InputError);
   }));
 
+// A changed number can hold them under another one, which nothing that leaves them out covers.
+it.each([
+  ["a left-out player", true, "queued"],
+  ["anybody else", false, "ready"],
+])("studies changed films again when %s takes a sweater", (_, out, status) =>
+  inside(({ begin, finish, sql, change, link }) => {
+    finish(begin());
+    sql.exec(
+      "INSERT INTO hone_path_films(team_id,film,job,parts) VALUES('t','game-x',?,'[]')",
+      id,
+    );
+    sql.exec(
+      "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) VALUES('t','game-x',1,0,0,22,'x',0)",
+    );
+    sql.exec(
+      "INSERT OR REPLACE INTO hone_studies(team_id,source,status) VALUES('t','game-x','ready')",
+    );
+    if (out)
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-b',1)");
+    change(guest, link(guest));
+    expect(
+      sql.exec("SELECT status FROM hone_studies WHERE source='game-x'").one()
+        .status,
+    ).toBe(status);
+  }),
+);
+
 it("releases only the session claimed under a temporary roster identity on unlink", () =>
   inside(({ sql, begin, finish, link, change, list, report }) => {
     sql.exec("DELETE FROM profiles WHERE person_id='t-d'");
