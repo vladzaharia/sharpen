@@ -16,7 +16,7 @@
     "preparts": "node scripts/build-tokens.mjs",
     "parts": "vite --config web/parts/vite.config.ts",
     "parts:shots": "node scripts/parts-shots.mjs",
-    "build": "HONE_PACKAGE=$(bash scripts/ci/film-package.sh public/film) && export HONE_PACKAGE && cf build",
+    "build": "HONE_PACKAGE=$(bash scripts/ci/film-package.sh public/film) || { echo '::warning::No film package. Our own place gets no job from this release.'; HONE_PACKAGE=; }; export HONE_PACKAGE && cf build",
     "build:ui": "node scripts/build-ui.mjs",
     "check:ui": "node scripts/build-client.mjs --check-ui",
     "build:label-digits": "uv run scripts/build-label-digits.py",

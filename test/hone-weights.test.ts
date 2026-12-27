@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type Ask,
   opened,
@@ -190,6 +190,7 @@ describe("handing model files to the container", () => {
       { ...weight("numbers", "one", 5), chip: { sha256: "shape", bytes: 4 } },
       { ...weight("finder", "absent", 5), chip: { sha256: "none", bytes: 4 } },
     ];
+    const said = vi.spyOn(console, "log");
     const container_ = container();
     const there = run();
     while (await handWeights(bucket(), container_.fetch, there, saved, list));
@@ -218,6 +219,23 @@ describe("handing model files to the container", () => {
     // Every opening reads the store again.
     for (let n = 0; n < 2; n++)
       expect(await new Response(await put?.open()).text()).toBe("chip");
+    // Here each file has its own time, as long as the job has some to spare.
+    const none = handover(-1);
+    expect(await handWeights(bucket(), place, none, saved, list, true)).toBe(
+      false,
+    );
+    const late = { ...handover(3_600_000), until: 0 };
+    while (await handWeights(bucket(), place, late, saved, list, true));
+    expect(late.tried).toEqual([
+      "numbers",
+      "finder",
+      "numbers.coreml",
+      "finder.coreml",
+    ]);
+    // One that is missing is said in fixed words.
+    expect(said.mock.calls).toContainEqual([
+      "A form for the chip did not arrive.",
+    ]);
     // What the job may hand lists a form wherever weights.json does.
     const listed = liveWeights("review").filter((w) => w.chip);
     expect(listed.map((w) => w.part)).toEqual(["numbers-first", "numbers"]);

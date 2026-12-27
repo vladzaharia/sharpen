@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The film program as one archive for a place of our own: the files the container's
-# image takes from this repository, and needs.txt. The same code gives the same bytes.
+# image takes from this repository, and needs.txt, all as the commit holds them. The same
+# commit gives the same bytes on one machine; another zlib may pack them otherwise, so
+# the package that counts is the one CI builds beside its release.
 # Writes FOLDER/<sha256>.tar.gz, removes any other package there, prints the hash.
 set -euo pipefail
 
@@ -14,30 +16,36 @@ import gzip, hashlib, io, re, subprocess, sys, tarfile
 from pathlib import Path
 
 folder = Path(sys.argv[1])
+def git(*words):
+    return subprocess.run(["git", *words], check=True, capture_output=True).stdout
+
 # What the image copies from the repository, so that the two cannot differ.
 sources = [
     source
-    for line in Path("video/Dockerfile").read_text().splitlines()
+    for line in git("show", "HEAD:video/Dockerfile").decode().splitlines()
     if line.startswith("COPY ") and not line.startswith("COPY --")
     for source in line.split()[1:-1]
     if not source.startswith("video/browser/")
 ]
-listed = subprocess.run(
-    ["git", "ls-files", "-z", "--", *sources], check=True, capture_output=True
-).stdout.decode()
-files = {name: Path(name) for name in listed.split("\0") if name}
-files["needs.txt"] = Path("video/places/own/requirements.txt")
+needs = "video/places/own/requirements.txt"
+files = {}
+with tarfile.open(fileobj=io.BytesIO(git("archive", "HEAD", "--", *sources, needs))) as tar:
+    for member in tar:
+        if member.issym() or member.islnk():
+            sys.exit(f"A link in the film program: {member.name}")
+        if member.isfile():
+            files[member.name] = tar.extractfile(member).read()
+files["needs.txt"] = files.pop(needs)
 
 packed = io.BytesIO()
-with gzip.GzipFile(filename="", mode="wb", fileobj=packed, mtime=0) as zipped:
+with gzip.GzipFile(
+    filename="", mode="wb", compresslevel=9, fileobj=packed, mtime=0
+) as zipped:
     with tarfile.open(fileobj=zipped, mode="w", format=tarfile.USTAR_FORMAT) as tar:
         for name in sorted(files):
-            if files[name].is_symlink():
-                sys.exit(f"A link in the film program: {name}")
-            data = files[name].read_bytes()
             member = tarfile.TarInfo(name)  # Owner 0 and time 0.
-            member.size, member.mode = len(data), 0o644
-            tar.addfile(member, io.BytesIO(data))
+            member.size, member.mode = len(files[name]), 0o644
+            tar.addfile(member, io.BytesIO(files[name]))
 data = packed.getvalue()
 # The most one static file of a release may be.
 if len(data) > 25 * 1024**2:

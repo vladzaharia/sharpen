@@ -17,9 +17,12 @@ export type Weight = {
   file: string;
   chip?: Form;
 };
-// The longest all the files together may take.
+// The longest all the networks together may take to the container.
 const patience = 30_000;
-export type Handover = { until: number; tried: string[] };
+// To a place of our own each file has its own time: its size at 40 Mbit/s, and a start.
+const perMs = 5_000;
+const start = 5_000;
+export type Handover = { until: number; spent: number; tried: string[] };
 
 export function liveWeights(
   of: Job,
@@ -39,7 +42,8 @@ export function liveWeights(
  */
 export function handover(spare: number): Handover {
   const allowed = Math.max(0, Math.min(patience, spare / 2));
-  return { until: Date.now() + allowed, tried: [] };
+  const now = Date.now();
+  return { until: now + allowed, spent: now + Math.max(0, spare), tried: [] };
 }
 
 async function send(
@@ -47,7 +51,7 @@ async function send(
   fetch: (path: string, init: Ask) => Promise<Response>,
   { part, sha256, bytes, file }: Weight,
   signal: AbortSignal,
-) {
+): Promise<boolean> {
   const found = bucket.get(sha256);
   const late = new Promise<null>((resolve) =>
     signal.addEventListener("abort", () => resolve(null)),
@@ -56,9 +60,12 @@ async function send(
   if (!object) {
     // Let go of one that arrives after all.
     void found.then((o) => o?.body.cancel()).catch(() => {});
-    return;
+    return false;
   }
-  if (object.size !== bytes) return object.body.cancel();
+  if (object.size !== bytes) {
+    await object.body.cancel();
+    return false;
+  }
   const reply = await fetch(`/weights/${sha256}`, {
     method: "PUT",
     headers: {
@@ -71,6 +78,7 @@ async function send(
     signal,
   });
   await reply.body?.cancel();
+  return reply.ok;
 }
 
 /** The networks' forms for the chip, each under its part. */
@@ -78,9 +86,9 @@ const forms = (list: Weight[]): Weight[] =>
   list.flatMap(({ part, chip }) =>
     chip ? [{ part, ...chip, file: `${chip.sha256}.coreml` }] : [],
   );
+const isForm = ({ file }: Weight) => file.endsWith(".coreml");
 // What `tried` keeps: a part's network and its form are sent once each.
-const sent = ({ part, file }: Weight) =>
-  file.endsWith(".coreml") ? `${part}.coreml` : part;
+const sent = (w: Weight) => (isForm(w) ? `${w.part}.coreml` : w.part);
 
 /**
  * Hands the film program one more model file, and says whether to come back for
@@ -97,16 +105,27 @@ export async function handWeights(
   list: Weight[],
   own = false,
 ): Promise<boolean> {
-  const left = state.until - Date.now();
+  // On the way to a place of our own the files may take what the job has to spare.
+  const left = (own ? state.spent : state.until) - Date.now();
   const all = own ? [...list, ...forms(list)] : list;
   const next = all.find((w) => !state.tried.includes(sent(w)));
   if (!bucket || !next || left <= 0) return false;
   state.tried.push(sent(next));
   await save();
+  const time = own
+    ? Math.min(left, start + Math.ceil(next.bytes / perMs))
+    : left;
+  let arrived = false;
   try {
-    await send(bucket, fetch, next, AbortSignal.timeout(left));
+    arrived = await send(bucket, fetch, next, AbortSignal.timeout(time));
   } catch {
     // The film program checks what it was given. Nothing here depends on it.
   }
+  if (!arrived)
+    console.log(
+      isForm(next)
+        ? "A form for the chip did not arrive."
+        : "A network did not arrive.",
+    );
   return true;
 }
