@@ -2477,6 +2477,36 @@ html:has(.site) {
   justify-content: flex-end;
   margin-top: 10px;
 }
+/* The board's own corner is free, so the buttons stand in it and take no row. */
+.h-moved > .h-pic > .moves {
+  position: absolute;
+  inset: 0 0 auto auto;
+  margin: 0;
+}
+/* On a phone the chart gives them its corner, and the steps their last one. */
+@media (max-width: 767px) {
+  .h-pic--days {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  /* Large text takes the whole width for the days, and the buttons go under. */
+  .h-pic--days > .days {
+    flex: 1 1 17rem;
+    min-width: 0;
+  }
+  .h-pic--days > .moves {
+    margin: 0 0 0 auto;
+  }
+}
+@media (max-width: 1099px) {
+  .h-pic--four > .moves {
+    position: absolute;
+    right: 0;
+    bottom: calc(100cqi * var(--tan) + 6px);
+  }
+}
 .h-last {
   display: flex;
   flex-wrap: wrap;
@@ -5666,5 +5696,34 @@ html:has(.site) {
     textarea
   ):not(#_) {
     border: 1px solid ButtonBorder;
+  }
+}
+
+/* A phone on its side: smaller sweaters, and the words stand beside their button. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 600px) {
+  .hero {
+    --pitch: calc(100cqi / 14);
+  }
+  .hero .h-hook:nth-child(n) {
+    display: block;
+    --mid: 6.5;
+  }
+  .hero .h-hook--lu.h-hook--lu {
+    display: grid;
+  }
+  .hero__say {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+  }
+  .hero__say .h-lead {
+    margin-top: 0;
+  }
+  .hero__go {
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: start;
+    justify-items: start;
+    gap: 12px;
   }
 }
