@@ -375,13 +375,16 @@ game_being_read() {
     NOTE="update refused, nothing changed; other processes of the courier then: $(ps -o comm= -U hone-courier | sed 's|.*/||' | paste -sd ' ' -)"
 }
 
+# Owners, modes and contents. Not the times: the set-up writes its own rule anew before it gets there.
+rules() { sudo sh -c 'cd /etc/sudoers.d && stat -f "%N %u %g %Sp" . ./* && cat ./*'; }
+
 folder_as_link() {
     local before
-    before=$(sudo ls -laT /etc/sudoers.d)
+    before=$(rules)
     as_courier rm -rf "$SHARED/packages"
     as_courier ln -s /etc/sudoers.d "$SHARED/packages"
     refuses "packages is a link" install "$TWO"
-    [ "$(sudo ls -laT /etc/sudoers.d)" = "$before" ]
+    [ "$(rules)" = "$before" ]
     as_courier rm "$SHARED/packages"
     setup install "$TWO"
     said "installed $TWO"
