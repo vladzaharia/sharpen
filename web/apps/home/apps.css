@@ -1071,6 +1071,12 @@
     .home-apps__you .home-apps__empty {
       display: none;
     }
+    /* One app fills half the page with its name alone: the places hold the other half. */
+    .home-apps__plane:has(.home-apps__hem[data-count="1"])
+      .home-apps__you
+      .home-apps__empty {
+      display: inline;
+    }
     /* Nothing to open: the words, what to do about it, and the bare hem, one under the other. */
     .home-apps__plane:has(> .home-apps__says) {
       grid-template-rows: minmax(0, 1fr);
