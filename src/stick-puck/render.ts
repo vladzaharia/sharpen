@@ -178,14 +178,23 @@ const wentButton = (week: ArenaWeek, times: IceTime[]): Button[] => {
     : [];
 };
 /** What stands under words alone once times have begun: "I went", the list and the arena's page. */
-const wentButtons = (week: ArenaWeek, times: IceTime[]) =>
-  [
-    ...wentButton(week, times),
+const wentButtons = (week: ArenaWeek, times: IceTime[]) => {
+  const went = wentButton(week, times);
+  return [
+    ...went,
     ...(times.some(({ started }) => started)
-      ? [press("another", goingButtonId(week.monday, week.rink.id, week.kind))]
+      ? [
+          press(
+            "another",
+            goingButtonId(week.monday, week.rink.id, week.kind),
+            // Nothing is ahead: the list only asks which one it was.
+            went.length ? undefined : { label: "I went" },
+          ),
+        ]
       : []),
     press("site", siteOf(week)),
   ] as unknown as Buttons;
+};
 /** The one value of all, or nothing when they differ. */
 const same = <T>(values: readonly T[]) =>
   new Set(values).size === 1 ? values[0] : undefined;
