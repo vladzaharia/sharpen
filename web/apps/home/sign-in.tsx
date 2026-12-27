@@ -613,6 +613,7 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 pattern="[0-9]{8}"
+                data-invalid="Enter all 8 digits."
                 maxLength={20}
                 required
                 value={code}

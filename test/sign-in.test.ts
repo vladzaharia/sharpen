@@ -637,6 +637,12 @@ describe("sign-in screen", () => {
       ["support@sharpen.here", "mailto:support@sharpen.here"],
     ]);
   });
+  it("leaves Get the app out inside the app", async () => {
+    const response = await visit(`${origin}/signin`, {
+      headers: { "User-Agent": "Mozilla/5.0 SharpenNative/1 iOS Stride" },
+    });
+    expect(await response.text()).not.toContain("/docs/start/apps");
+  });
   it("is not stored or framed", async () => {
     const response = await visit(`${origin}/signin`);
     expect(response.headers.get("Cache-Control")).toBe("no-store");

@@ -1,4 +1,5 @@
 import type { CSSProperties, Ref } from "react";
+import { initialsOf } from "./initials.js";
 import { type Paint, paintColors } from "./paint.js";
 
 export type PlateState =
@@ -6,6 +7,8 @@ export type PlateState =
 export type PlateProps = {
   /** A string, so that "0" and "00" stay apart. Letters fit as well. */
   number?: string | null;
+  /** Whose it is. Somebody without a number wears their initials. */
+  name?: string | null;
   /** Captain, Alternate or goalie, on a tab at the corner. */
   letter?: "C" | "A" | "G";
   state?: PlateState;
@@ -72,6 +75,7 @@ function face(tab: boolean, mark: boolean) {
  * it to color it, otherwise it follows the ground or the paint. */
 export function Plate({
   number,
+  name,
   letter,
   state,
   me,
@@ -83,11 +87,12 @@ export function Plate({
   ref,
 }: PlateProps) {
   const open = state === "open";
-  const text = open ? (position ?? "") : (number ?? "").trim();
+  const worn = (number ?? "").trim();
+  const text = open ? (position ?? "") : worn || initialsOf(name ?? "");
   const mark = state && state in signs ? (state as keyof typeof signs) : null;
   const tab = !open && !!letter;
   const long = text.length > 2;
-  const full = open ? (long ? 11 : 15.5) : long ? 18.5 : 25;
+  const full = open ? (long ? 11 : 15.5) : long || !worn ? 18.5 : 25;
   const font = !open && (tab || mark) ? full - 2 : full;
   const middle = mark ? 17.1 : tab ? 18.6 : 20;
   // The numerals are 0.7 of their size tall.

@@ -43,6 +43,9 @@ const clockOf = (typed: string) => {
   return `${digits.slice(0, -2)}:${digits.slice(-2)}`;
 };
 
+const TIME = "[0-9]{1,2}:[0-5][0-9]";
+const whole = (clock: string) => !clock || new RegExp(`^${TIME}$`).test(clock);
+
 const STEPS = ["when", "who", "what", "long"] as const;
 type Step = (typeof STEPS)[number];
 const ASKS: Record<Step, string> = {
@@ -172,7 +175,12 @@ export function AddPenalty({
                 aria-current={one === step ? "step" : undefined}
                 aria-label={[NAMES[one], said[one]].filter(Boolean).join(", ")}
                 data-said={said[one] ? "" : undefined}
-                onClick={() => setStep(one)}
+                onClick={(event) =>
+                  // Half a time is asked about here, before its field goes away.
+                  step === "when" && !whole(clock)
+                    ? event.currentTarget.form?.requestSubmit()
+                    : setStep(one)
+                }
               >
                 {one === "who" && person ? (
                   <Plate
@@ -226,7 +234,8 @@ export function AddPenalty({
                   inputMode="numeric"
                   enterKeyHint="next"
                   autoComplete="off"
-                  pattern="[0-9]{1,2}:[0-5][0-9]"
+                  pattern={TIME}
+                  data-invalid="Use minutes and seconds, like 5:18."
                   value={clock}
                   onChange={(event) => setClock(clockOf(event.target.value))}
                 />

@@ -346,7 +346,13 @@ export async function grind({
 
   const pairPage = async (name) => {
     await target(page, "grind-more").click();
-    await page.getByRole("menuitem", { name: `${name}’s pair` }).click();
+    // A sheet on a phone, a menu elsewhere.
+    const pair = { name: `${name}’s pair` };
+    await page
+      .getByRole("menuitem", pair)
+      .or(page.getByRole("button", pair))
+      .first()
+      .click();
     await work.waitFor();
   };
   const cameraCount = () => page.evaluate(() => window.cameraRequests);
@@ -544,7 +550,7 @@ export async function grind({
       true,
     );
     await show("", event);
-    await page.getByText("No longer available").waitFor();
+    await page.getByText("Cancelled", { exact: true }).waitFor();
     await noHelp();
     assert.equal(await target(page, "grind-scan").count(), 0);
     server.cancelled = false;
@@ -587,8 +593,7 @@ export async function grind({
       await chooseTour(page, "Find a pair");
       if (later) await step("upcoming", "1 of 5", null);
       await step("walk", later ? "2 of 5" : "1 of 4", later ? "Next" : null);
-      await button(cue, "Focus").click();
-      await page.keyboard.press("Enter");
+      await cue.locator(".tour-card__act--go").click();
       await step("target", later ? "3 of 5" : "2 of 4", null);
       assert.equal(new URL(page.url()).searchParams.has("event"), false);
       await page.keyboard.press("Escape");
@@ -711,7 +716,8 @@ export async function grind({
 
     await chooseTour(page, "Review a receipt");
     await step("done", "1 of 4", null);
-    await target(page, "grind-done").click();
+    // The card presses the strip for them, though the step stands on its words.
+    await cue.locator(".tour-card__act--go").click();
     await step("open-receipt", "2 of 4", null);
     await target(page, "grind-open-receipt").click();
     await step("receipt", "3 of 4", null);

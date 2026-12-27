@@ -27,11 +27,6 @@
       min-block-size: 54px;
       padding-block: 6px;
       border-block-end: 1px solid var(--rule);
-      @media (hover: hover) {
-        &:hover {
-          background: var(--surface);
-        }
-      }
       &[data-chosen] {
         background: var(--raised);
         box-shadow: inset 3px 0 var(--accent);

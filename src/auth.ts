@@ -792,6 +792,7 @@ export async function accessPage(
     new URL(request.url).origin,
     readAppearance(request),
     method,
+    request.headers.get("User-Agent") ?? "",
   );
 }
 export function validJsonWrite(request: Request, env: Env, csrf: string) {

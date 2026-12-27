@@ -316,6 +316,7 @@ function linePart(
       sign: mine ? (
         <Plate
           number={mine.seat.numeral || null}
+          name={mine.seat.name}
           state={me?.late ? "late" : undefined}
           me
         />

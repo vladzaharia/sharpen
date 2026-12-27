@@ -84,6 +84,20 @@ try {
                 },
               ],
             },
+            // One app has no menu, and the tours are asked for in the menu.
+            {
+              id: "player",
+              route: "/apps/player",
+              embedded: "browser",
+              servers: [
+                {
+                  guildId: "100000000000000009",
+                  name: "Harbor Hockey",
+                  icon: serverIcon,
+                  context: "",
+                },
+              ],
+            },
           ],
         },
       }),
