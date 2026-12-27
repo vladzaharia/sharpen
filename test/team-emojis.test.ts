@@ -6,9 +6,6 @@ import {
   lineEmoji,
   pairEmoji,
   positionEmoji,
-  rankEmoji,
-  resultEmoji,
-  rollEmoji,
 } from "../src/emojis";
 
 const keys = Object.keys(
@@ -115,9 +112,6 @@ describe("team emoji set", () => {
     expect(lineEmoji(4)).toBe("line_4");
     expect(pairEmoji(2)).toBe("pair_2");
     expect(answerEmoji("maybe")).toBe("answer_maybe");
-    expect(rollEmoji("noshow")).toBe("roll_noshow");
-    expect(resultEmoji("otl")).toBe("result_otl");
-    expect(rankEmoji("a")).toBe("rank_a");
   });
 });
 

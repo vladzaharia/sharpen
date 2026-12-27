@@ -7,7 +7,6 @@ import {
 import { expect, it } from "vitest";
 import { accountsContext } from "../src/accounts";
 import {
-  methodById,
   SIGN_IN_METHODS,
   signInStarts,
   socialProvidersFor,
@@ -67,7 +66,6 @@ it("the sign-in page, the library and the app sheet read the same method list", 
   // Apple and Google have no credentials here, so only Discord starts.
   expect([...signInStarts(env as Env)]).toEqual(["/auth/discord"]);
   expect(Object.keys(socialProvidersFor(env as Env))).toEqual(["discord"]);
-  expect(methodById("github")).toBeUndefined();
   const page = await (
     await SELF.fetch(`${origin}/signin?next=/apps/player`)
   ).text();

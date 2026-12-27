@@ -22,6 +22,17 @@ export function benchWords(counts: Bench | null | undefined, net = false) {
     .join(", ");
 }
 
+/** The same for someone who is asked to skate: how many are in, never that it is full. */
+export const askedBench = (
+  counts: Bench | null | undefined,
+  seat: "skater" | "goalie",
+) =>
+  benchWords(
+    counts && seat === "skater"
+      ? { ...counts, skaters: { ...counts.skaters, max: null } }
+      : counts,
+  );
+
 /** The open net, and who might still take it. */
 export const goalieWords = (maybe?: string | null) =>
   `${NO_GOALIE} yet${maybe ? `, maybe ${maybe}` : ""}`;

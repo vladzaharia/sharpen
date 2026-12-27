@@ -1,18 +1,12 @@
-import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
 import { PART_DOWN, SCENES } from "../src/copy";
-import {
-  ApiError,
-  type Dashboard,
-  dashboardQuery,
-  type SettingsData,
-  settingsQuery,
-} from "./client";
+import { ApiError } from "./client";
 import { Onward } from "./onward";
 import { accessRefused } from "./query-client";
 import { Scene } from "./shell/scene";
 import { Failure, Pending, useRecoveryFocus } from "./ui";
-import { SignIn, useWorkspace } from "./workspace";
+import { SignIn } from "./workspace";
 
 export function QueryFailure({
   error,
@@ -116,32 +110,6 @@ export function QueryContent<T>({
       {failure}
       {children(query.data as T)}
     </>
-  );
-}
-
-export function DashboardContent({
-  children,
-}: {
-  children: (data: Dashboard) => ReactNode;
-}) {
-  const { guild } = useWorkspace();
-  return (
-    <QueryContent query={useQuery(dashboardQuery(guild))}>
-      {children}
-    </QueryContent>
-  );
-}
-
-export function SettingsReadContent({
-  children,
-}: {
-  children: (data: SettingsData) => ReactNode;
-}) {
-  const { guild } = useWorkspace();
-  return (
-    <QueryContent query={useQuery(settingsQuery(guild))}>
-      {children}
-    </QueryContent>
   );
 }
 

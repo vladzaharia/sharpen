@@ -10,12 +10,13 @@ from fractions import Fraction
 from pathlib import Path
 from unittest.mock import patch
 
+from app import OPENAI, SOL, TERRA, bodies
 from processor.report import timed_evidence
 from reviewer.contract import Record, Scope, topics
 from reviewer.evidence import Track, tracks
 from reviewer.frames import _jpeg
 from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, Packet, packet
-from reviewer.providers import OPENAI, OPENAI_LIMIT, SOL, TERRA, VERIFICATION_LIMIT, _requests
+from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT
 from test_anonymous_anchors import COLORS, shirt
 from test_control import fixture
 from test_end_detail import eight
@@ -156,8 +157,8 @@ class ScreenFocusTests(unittest.TestCase):
                 self.assertLessEqual({0, 4, 6, 7}, {f.at for f in result.frames})
                 self.assertEqual(result.frames, [f for f in self.frames if f in result.frames])
                 plain = packet(scope, self.clip, result.frames, self.registry, actors)
-                first, check = _requests(result)
-                self.assertEqual((first, check), _requests(plain))
+                first, check = bodies(result)
+                self.assertEqual((first, check), bodies(plain))
                 self.assertEqual((first["model"], check["model"]), (SOL, TERRA))
                 first_views = first["input"][0]["content"]
                 check_views = check["input"][0]["content"]

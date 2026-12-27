@@ -15,12 +15,13 @@ from typing import Any
 from unittest import TestCase
 from unittest.mock import patch
 
+from app import EXAMPLE, LUNA, OPENAI, SOL, TERRA, asking
 from processor.contract import JobError, validate
 from processor.media import Usage
 from processor.screening import Screening, _schedule, measured, review_order
 from reviewer import review
 from reviewer.contract import Record, ReviewError
-from reviewer.providers import LUNA, OPENAI, SOL, TERRA
+from reviewer.providers import Ask, unasked
 from reviewer.routing import route
 from reviewer.screen_providers import ScreenGate, screening_pair
 from test_processor import FEED, START, Offline, answer, request
@@ -69,8 +70,8 @@ class RoutingTests(TestCase):
         crop = replace(w, stills=tuple(replace(s, action=b"close" + s.jpeg) for s in w.stills))
         batch = (picture(0), crop, picture(2))
         with patch("reviewer.routing.screening_pair", return_value=(None, None, 9, 8)) as ask:
-            route(batch, {})
-        images, prompts, _, _ = ask.call_args.args
+            route(batch, {}, ask=unasked)
+        images, prompts, _ = ask.call_args.args
         self.assertEqual(images, [s.jpeg for view in batch for s in view.stills])
         self.assertEqual(
             ask.call_args.kwargs["action"],
@@ -115,7 +116,7 @@ class RoutingTests(TestCase):
         usage = Usage()
         group = tuple((picture(i),) for i in range(3))
         with TemporaryDirectory() as folder, ThreadPoolExecutor(1) as pool:
-            screen = Screening(Path(folder), order(), usage, None, lambda: None)
+            screen = Screening(Path(folder), order(), usage, None, lambda: None, ask=unasked)
             self.addCleanup(screen.frames.close)
             submit = pool.submit
 
@@ -150,7 +151,7 @@ class RoutingTests(TestCase):
         }
         with TemporaryDirectory() as folder:
             job = order(screenWindows=1, endsAt=START + 8)
-            screen = Screening(Path(folder), job, usage, None, lambda: 1_000.0)
+            screen = Screening(Path(folder), job, usage, None, lambda: 1_000.0, ask=unasked)
             self.addCleanup(screen.frames.close)
             times = tuple(s.at_us for s in batch[0].stills)
             with (
@@ -173,7 +174,7 @@ class RoutingTests(TestCase):
         with patch(
             "reviewer.routing.screening_pair", return_value=(first, second, 9, 8)
         ) as ask:
-            hints, a, b = route(batch, {})
+            hints, a, b = route(batch, {}, ask=unasked)
         self.assertEqual((a, b), (9, 8))
         self.assertEqual(
             hints,
@@ -184,19 +185,16 @@ class RoutingTests(TestCase):
                 8: ScreenHint(3, 70450000, 0, "rink", off_puck=True),
             },
         )
-        images, prompt, schema, options = ask.call_args.args
+        images, prompt, options = ask.call_args.args
         self.assertEqual(images, [s.jpeg for w in batch for s in w.stills])
         for role in prompt:
             self.assertIn("Window 3 images 17-24 R2@24450", role)
         self.assertIn("main play", prompt[0])
         self.assertIn("AWAY", prompt[1])
-        self.assertEqual(schema["required"], ["windows"])
         self.assertEqual(options, {})
 
     def test_only_short_frame_pairs_can_be_requested(self) -> None:
-        with patch("reviewer.routing.screening_pair", return_value=(None, None, 1, 1)) as ask:
-            route((picture(0),), {})
-        item = ask.call_args.args[2]["properties"]["windows"]["items"]
+        item = json.loads(EXAMPLE["screen"])["properties"]["windows"]["items"]
         spans = item["properties"]["frames"]["enum"]
         self.assertCountEqual(
             spans,
@@ -217,7 +215,7 @@ class RoutingTests(TestCase):
                 self.subTest(code=code, cue=cue),
                 patch("reviewer.routing.screening_pair", return_value=(result, result, 1, 1)),
             ):
-                self.assertEqual(route((short,), {})[0][0].priority, priority)
+                self.assertEqual(route((short,), {}, ask=unasked)[0][0].priority, priority)
 
     def test_nonanswers_missing_positions_and_untrusted_values_never_suppress(self) -> None:
         good = outcome(("reset", 1), ("reset", 2))
@@ -232,7 +230,7 @@ class RoutingTests(TestCase):
             {**good, "name": "untrusted"},
         ):
             with patch("reviewer.routing.screening_pair", return_value=(good, missing, 1, 1)):
-                hints = route((picture(0), picture(1)), {})[0]
+                hints = route((picture(0), picture(1)), {}, ask=unasked)[0]
                 self.assertEqual([h.priority for h in hints.values()], [2, 2])
         for key, value in (
             ("window", True),
@@ -256,7 +254,7 @@ class RoutingTests(TestCase):
             bad = deepcopy(good)
             bad["windows"][0][key] = value
             with patch("reviewer.routing.screening_pair", return_value=(bad, good, 1, 1)):
-                hints = route((picture(0), picture(1)), {})[0]
+                hints = route((picture(0), picture(1)), {}, ask=unasked)[0]
                 self.assertEqual(hints[0].priority, 2)
                 self.assertEqual(hints[1].priority, 0 if key in ("frames", "cue") else 2)
 
@@ -273,13 +271,13 @@ class RoutingTests(TestCase):
             sight = outcome(("shot_or_save", 3))
             sight["windows"][0]["frames"] = "1-3"
             with patch("reviewer.routing.screening_pair", return_value=(sight, None, 1, 1)):
-                self.assertEqual(route((broken,), {})[0][0].priority, 2)
-                self.assertEqual(route((original,), {})[0][0].priority, 4)
+                self.assertEqual(route((broken,), {}, ask=unasked)[0][0].priority, 2)
+                self.assertEqual(route((original,), {}, ask=unasked)[0][0].priority, 4)
         for prior in (0, 1, 6, 7, 10):
             sight = outcome(("backcheck", 6))
             sight["windows"][0]["frames"] = f"{prior}-6"
             with patch("reviewer.routing.screening_pair", return_value=(sight, None, 1, 1)):
-                self.assertEqual(route((original,), {})[0][0].priority, 2)
+                self.assertEqual(route((original,), {}, ask=unasked)[0][0].priority, 2)
 
     def test_one_clear_sequence_outranks_abstentions_and_ordinary_disagreement(self) -> None:
         first = outcome(("obstructed", 2), ("reset", 3), ("pressure", 7), ("shot_or_save", 4))
@@ -287,7 +285,7 @@ class RoutingTests(TestCase):
             ("backcheck", 6), ("steady", 2), ("coverage_switch", 3), ("obstructed", 5)
         )
         with patch("reviewer.routing.screening_pair", return_value=(first, second, 1, 1)):
-            hints = route(tuple(picture(i) for i in range(4)), {})[0]
+            hints = route(tuple(picture(i) for i in range(4)), {}, ask=unasked)[0]
         self.assertEqual([h.priority for h in hints.values()], [3, 2, 3, 4])
         self.assertTrue(hints[0].off_puck and hints[2].off_puck)
         self.assertFalse(any(h.paired for h in hints.values()))
@@ -431,13 +429,14 @@ class RoutingTests(TestCase):
                 batch: tuple[Window, ...],
                 options: Record,
                 *,
+                ask: Ask,
                 gate: ScreenGate,
                 barrier: Barrier = barrier,
                 uncertain: bool = uncertain,
             ) -> tuple[dict[int, ScreenHint], int, int]:
                 self.assertEqual(
                     options,
-                    {"openaiMicros": 3000, "openaiKey": "mock-first", "profile": "focused"},
+                    {"openaiMicros": 3000, "profile": "focused"},
                 )
                 barrier.wait()
                 if batch[0].index == 4:
@@ -461,6 +460,7 @@ class RoutingTests(TestCase):
                     usage,
                     None,
                     lambda: None,
+                    ask=unasked,
                 )
                 self.addCleanup(screen.frames.close)
                 batch = [picture(i) for i in range(13)]
@@ -498,15 +498,12 @@ class ScreenedHTTPTests(Offline):
         self.ask = self.enterContext(
             patch(
                 "reviewer.routing.screening_pair",
-                wraps=partial(screening_pair, transport=self.transport),
+                wraps=asking(screening_pair, self.transport),
             )
         )
 
     def transport(self, url: str, headers: dict[str, str], body: Record) -> Record:
-        self.assertEqual(headers["Authorization"], "Bearer mock-first")
         self.assertNotRegex(json.dumps(body), "private-input|mock-|profile")
-        self.assertEqual(body["text"]["format"]["name"], "screen")
-        self.assertEqual(body["reasoning"], {"effort": "none"})
         content = body["input"][0]["content"]
         self.assertEqual(len(content), 5)
         prompt = content[0]["text"]
@@ -521,7 +518,6 @@ class ScreenedHTTPTests(Offline):
         if url == COUNT:
             return {"input_tokens": tokens}
         self.assertEqual(url, OPENAI)
-        self.assertEqual(body["max_output_tokens"], 600)
         text = json.dumps(outcome(("rush_to_net", 2)))
         return {
             "usage": {"input_tokens": tokens, "output_tokens": 41 if wide else 40},
@@ -532,7 +528,7 @@ class ScreenedHTTPTests(Offline):
 
     def run_job(self, **fields: Any) -> Record:
         with self.service() as api:
-            self.assertEqual(api.status(), {"state": "empty", "protocol": 3})
+            self.assertEqual(api.status(), {"state": "empty", "protocol": 3, "asks": 1})
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
             job = order(**fields)
             self.assertEqual(api.run(job), 202)
@@ -566,7 +562,7 @@ class ScreenedHTTPTests(Offline):
             block["text"] = json.dumps(vote)
             return result
 
-        self.review.side_effect = partial(review, transport=goalie)
+        self.review.side_effect = asking(review, goalie)
         result = self.run_job(
             feeds=[{"offset": 33, "angle": "goalie", "seconds": 4}],
             numbers=[{"number": 35, "goalie": True}],
@@ -619,14 +615,10 @@ class ScreenedHTTPTests(Offline):
             self.assertEqual(self.paths, expected)
             self.assertNotIn("rush_to_net", json.dumps(body))
             self.assertEqual([m["role"] for m in body["input"]], ["user"])
-            self.assertEqual(body["text"]["format"]["name"], "hockey")
-            self.assertEqual(body["reasoning"], {"effort": "low"})
-            if url == OPENAI:
-                self.assertEqual(body["max_output_tokens"], 1600)
             detail.append((url, body["model"]))
             return answer(url, headers, body)
 
-        self.review.side_effect = partial(review, transport=fresh)
+        self.review.side_effect = asking(review, fresh)
         options = {} if profile is None else {"profile": profile}
         budget = 69_000 + 2 * reserve
         result = self.run_job(openaiMicros=budget, **options)
@@ -653,9 +645,8 @@ class ScreenedHTTPTests(Offline):
         self.assertEqual(self.paths, expected)
         self.assertEqual(self.ask.call_count, 1)
         self.assertEqual(
-            self.ask.call_args.args[3],
+            self.ask.call_args.args[2],
             {
-                "openaiKey": "mock-first",
                 "openaiMicros": reserve,
                 "profile": profile or "focused",
             },
@@ -704,7 +695,7 @@ class ScreenedHTTPTests(Offline):
                 reply["status"] = "incomplete"
             return reply
 
-        self.review.side_effect = partial(review, transport=abstain)
+        self.review.side_effect = asking(review, abstain)
         result = self.run_job(profile="detailed", openaiMicros=129_000)
         self.assertEqual(result["state"], "complete", result)
         self.assertEqual(calls, [(COUNT, SOL), (OPENAI, SOL)])
@@ -726,9 +717,7 @@ class ScreenedHTTPTests(Offline):
             with self.subTest(lost=lost):
                 self.paths.clear()
                 self.ask.reset_mock()
-                self.ask.side_effect = partial(
-                    screening_pair, transport=partial(lose, lost=lost)
-                )
+                self.ask.side_effect = asking(screening_pair, partial(lose, lost=lost))
                 result = self.run_job(profile="balanced", openaiMicros=102_000)
                 self.assertEqual(
                     (result["state"], result["error"]), ("failed", "unknown_debit")

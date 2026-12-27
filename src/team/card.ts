@@ -378,10 +378,6 @@ export const myGamesRow = (): MessageRows[number] => ({
   ],
 });
 
-/** The word for a game the league or a person called off. */
-export const calledOffWord = (game: Pick<CardGame, "status">) =>
-  game.status === "postponed" ? "Postponed" : "Cancelled";
-
 /** The status of a called-off game: Cancelled carries its emoji, Postponed has none of its own. */
 export const calledOffStatus = (game: Pick<CardGame, "status">) =>
   game.status === "postponed"

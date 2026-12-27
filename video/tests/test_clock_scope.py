@@ -8,7 +8,6 @@ import subprocess
 import tempfile
 import unittest
 from fractions import Fraction
-from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -17,6 +16,7 @@ import cv2 as cv
 import numpy as np
 import reviewer
 import vision
+from app import asking
 from processor.director import direct_replay
 from processor.job import execute
 from reviewer.contract import Record
@@ -140,7 +140,7 @@ class ClockScopeTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, HONE_YOLOX_PATH=""))
         self.enterContext(patch("socket.socket", side_effect=AssertionError("network")))
         self.review = self.enterContext(
-            patch("reviewer.review", wraps=partial(reviewer.review, transport=answer))
+            patch("reviewer.review", wraps=asking(reviewer.review, answer))
         )
         self.packet = self.enterContext(patch("reviewer.packet", wraps=packet))
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()

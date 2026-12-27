@@ -126,6 +126,7 @@ export function AccountTable({
               <b>{account.name}</b>
             </span>,
             <span key="id" className="platform-id">
+              <span className="platform-phone">Discord ID </span>
               {account.discordId}
             </span>,
           ],

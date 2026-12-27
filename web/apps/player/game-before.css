@@ -1,4 +1,13 @@
 @layer screens {
+  /* A block is named at the left, what is in it at the right edge. */
+  .stride-game-before .ui-strip[data-form="shut"] .ui-strip__name {
+    flex: 1 1 5em;
+  }
+  .stride-game-before .ui-strip[data-form="shut"] .ui-strip__fact {
+    margin-inline-start: auto;
+    color: inherit;
+    text-align: end;
+  }
   .stride-game-before__clock {
     display: grid;
     justify-items: center;
@@ -97,12 +106,18 @@
   }
   .stride-game-before__tonight .facts-row {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 0 14px;
+    /* Large text has one fact a line; the left column holds the longer facts. */
+    @container (min-width: 18rem) {
+      grid-template-columns: minmax(0, 1fr) fit-content(48%);
+    }
   }
-  /* Room for two lines, so "10 minutes late" moves nothing. */
-  .stride-game-before__tonight [data-tour="player-late"] {
-    min-block-size: calc(37px + 2.2em);
+  /* An ask counts both sides, which is the longest of its facts. */
+  .stride-game-before__sub .stride-game-before__tonight-in .facts-row {
+    @container (min-width: 18rem) {
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    }
   }
   .stride-game-before__fact {
     min-height: 44px;
@@ -156,6 +171,10 @@
   }
   .stride-game-before__shift {
     display: contents;
+  }
+  /* A line of five that knows no pair has the row to itself. */
+  .stride-game-before__units section:has(li:nth-child(4)) {
+    grid-column: 1 / -1;
   }
   .stride-game-before__units h3 {
     min-height: 28px;
@@ -301,14 +320,69 @@
       }
     }
   }
-  /* Five words need the whole width, under the answer. */
-  .stride-game-before__foot[data-late] {
+  /* The signs stand under the answer on every night, however many there are. Each is
+     as wide as its words, so five of them keep to one line. */
+  .stride-game-before__foot {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* How late takes two lines at most, and they are kept: the row stays as high as it is. */
-  .stride-game-before__foot[data-late] > .ui-actions-row > :first-child {
-    flex: 0 0 max(7.1em, calc(20% - 4px));
-    min-block-size: calc(37px + 2.2em);
+  .stride-game-before__foot .ui-actions-row {
+    column-gap: 0;
+  }
+  .stride-game-before__foot .ui-actions-row__item {
+    flex: 1 1 auto;
+    padding-inline: 2px;
+  }
+  /* A short phone: smaller crests, so that the answer and its signs stand whole. */
+  @media (orientation: portrait) and (max-width: 47.99em) and (max-height: 43em) {
+    .stride-game-before__face > .ui-face-off {
+      --crest: min(25cqi, 100px);
+      --tall: 290px;
+      flex-basis: 280px;
+    }
+  }
+  /* A phone on its side: a low picture, and the facts beside the answer. */
+  @media (orientation: landscape) and (max-height: 30em) {
+    .stride-game-before__face > .ui-face-off {
+      --crest: 72px;
+      --tall: 170px;
+      --drop: 48px;
+      flex-basis: 170px;
+    }
+    .stride-game-before__face .ui-face-off__foot {
+      font-size: 1.25rem;
+    }
+    .stride-game-before__face .ui-face-off__drop {
+      padding: 8px 14px 7px;
+      font-size: 2.25rem;
+    }
+    .stride-game-before__tonight:has(> .stride-game-before__foot) {
+      grid-template-columns: minmax(0, 11.25rem) minmax(0, 1fr);
+      gap: 0 16px;
+    }
+    .stride-game-before__tonight > :not(.stride-game-before__foot) {
+      grid-column: 1;
+    }
+    .stride-game-before__tonight > .stride-game-before__foot {
+      grid-row: 1 / span 6;
+      grid-column: 2;
+    }
+    .stride-game-before__tonight-in .facts-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    /* Five signs share one row, so a long one takes two lines. */
+    .stride-game-before__foot .ui-actions-row {
+      flex-wrap: nowrap;
+      gap: 0;
+    }
+    .stride-game-before__foot .ui-actions-row__item {
+      min-inline-size: 0;
+      padding-inline: 1px;
+      font-family: var(--heading);
+      font-stretch: 78%;
+    }
+    .stride-game-before__foot .ui-actions-row__item > span {
+      white-space: normal;
+    }
   }
   /* The page's own width: an open side takes some of the window. */
   @container shell-main (min-width: 50em) {

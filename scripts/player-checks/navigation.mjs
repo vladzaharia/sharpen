@@ -628,7 +628,7 @@ export default async function ({ browser, origin, output }) {
       return link.first();
     };
     const main = page.getByRole("main");
-    const ice = main.getByRole("region", { name: /^vs Ice Hogs/ });
+    const ice = main.getByRole("region", { name: /vs Ice Hogs/ });
     const late = ice.getByRole("button", { name: "Running late", exact: true });
     await late.waitFor();
     await accountTrigger(page)
@@ -801,9 +801,9 @@ export default async function ({ browser, origin, output }) {
       );
       await late.focus();
       await page.keyboard.press("Enter");
-      // The minutes stand in the page, in the place of the answer, until Done.
-      const done = ice.getByRole("button", { name: "Done", exact: true });
-      await done.focus();
+      // The minutes stand in the page, in the place of the answer. A press saves and closes.
+      const onTime = ice.getByRole("button", { name: "On time", exact: true });
+      await onTime.focus();
       await page.keyboard.press("Enter");
       await late.and(page.locator(":focus")).waitFor();
       await launch.focus();

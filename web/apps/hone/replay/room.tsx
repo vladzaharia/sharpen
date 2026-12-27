@@ -846,7 +846,11 @@ export function Room({
       <div className="hone-room__view">
         <div className="hone-room__picture">
           <div inert={pictures.covered}>
-            <Stage desk={desk} recenter={open === "settings"} />
+            <Stage
+              desk={desk}
+              recenter={open === "settings"}
+              kits={pictures.kits}
+            />
           </div>
           {pictures.over && (
             <div className="hone-room__over">

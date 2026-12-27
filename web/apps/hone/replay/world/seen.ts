@@ -1,6 +1,7 @@
 // What the view from above shows at one moment, worked out from the record
 // alone: no element, no pixel. The page only paints it.
 
+import { ICE } from "../../../../../packages/ui/src/ice.js";
 import type {
   SentHead,
   XY,
@@ -36,6 +37,12 @@ const fabric = [
 ];
 export const cloth = (color: number | null) => fabric[color ?? 0] || "#9ba2ac";
 
+/** The film's true color of the side that wears a code, where there is one. */
+export const kitOf = (
+  kits: Partial<Record<number, string>>,
+  color: number | null,
+) => (color ? kits[color] : undefined);
+
 /** Black or white, whichever reads on the shirt. */
 export function inkOn(hex: string) {
   const [r, g, b] = [1, 3, 5].map((i) =>
@@ -43,6 +50,26 @@ export function inkOn(hex: string) {
   ) as [number, number, number];
   return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? "#0b1013" : "#ffffff";
 }
+
+function luminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Of the same two inks, the one with the higher contrast on a film's true color. */
+export function inkOnKit(hex: string) {
+  const cloth = luminance(hex) + 0.05;
+  return cloth / (luminance("#0b1013") + 0.05) > 1.05 / cloth
+    ? "#0b1013"
+    : "#ffffff";
+}
+
+/** A film's color too pale to be seen as a line on the ice. */
+export const paleOnIce = (hex: string) =>
+  (luminance(ICE.sheet) + 0.05) / (luminance(hex) + 0.05) < 2;
 
 export type Skater = {
   id: number;

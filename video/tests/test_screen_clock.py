@@ -11,12 +11,12 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 import reviewer
+from app import OPENAI, SOL, TERRA, asking, through
 from processor import job
 from processor.contract import JobError
 from processor.replay_delivery import OwnArchive
 from processor.screening import Screening
 from reviewer.contract import Record, ReviewError
-from reviewer.providers import OPENAI, SOL, TERRA
 from test_processor import FEED, START, answer, request
 from test_replay_encoder import clip
 from test_reviewer import jpeg
@@ -154,14 +154,14 @@ class ScreenClockTests(TestCase):
             patch("reviewer.monotonic", return_value=last + 0.000001),
             self.assertRaisesRegex(ReviewError, "timeout"),
         ):
-            reviewer.review([proposal], self.root, options, transport=transport)
+            reviewer.review([proposal], self.root, options, ask=through(transport))
         transport.assert_not_called()
         # A longer, ineligible context must not consume time or stop the eligible pair.
         skipped = {**candidate(self.root, 400), "tracks": []}
         # With exactly 195, 162, 98 and 65 seconds left, each request may start.
         with patch("reviewer.monotonic", side_effect=[last, last + 33, last + 97, last + 130]):
             result = reviewer.review(
-                [skipped, proposal], self.root, options, transport=transport
+                [skipped, proposal], self.root, options, ask=through(transport)
             )
         self.assertEqual(result["reviewed"], 1)
         self.assertEqual(
@@ -235,7 +235,7 @@ class ScreenClockTests(TestCase):
             root = Path(folder).resolve()
             (root / "raw").mkdir()
             job.execute(root, {**screened("own", 40, seconds=28 * 60), "archiveFirst": True})
-        export_by, overtime = run.call_args.args[-2:]
+        export_by, overtime = run.call_args.args[-3:-1]
         # The record, a pair and ten seconds follow the clips.
         self.assertEqual(export_by + overtime, ORIGIN + 10800 - 150 - 120 - 205)
         self.assertEqual(overtime, 320)
@@ -310,7 +310,7 @@ class ScreenClockTests(TestCase):
                 patch("vision.process", side_effect=scan),
                 patch("reviewer.routing.screening_pair", return_value=(None, None, 1, 1)),
                 patch(
-                    "reviewer.review", wraps=partial(reviewer.review, transport=send)
+                    "reviewer.review", wraps=asking(reviewer.review, send)
                 ) as review,
                 patch("processor.report.check_clip"),
                 patch("processor.job.deliver", return_value=(None, [])),

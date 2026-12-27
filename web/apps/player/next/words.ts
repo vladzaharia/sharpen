@@ -2,21 +2,21 @@ import type { Paint } from "../../../../packages/ui/src/paint";
 import { OPPONENT_FALLBACK } from "../../../../src/copy";
 import { dayWord } from "../../../../src/core/game-clock";
 import type { Hero, PlayerGameRow } from "../api";
-import { clock, dayKey, myLineWords, plural, weekdayLong } from "../shared";
+import {
+  clock,
+  dayInWords,
+  dayKey,
+  myLineWords,
+  plural,
+  weekdayLong,
+} from "../shared";
 
-export { dayWord };
+export { dayInWords, dayWord };
 
 /** The digits and the half of the day, for the clock face. */
 export function timeParts(seconds: number, zone: string) {
   const [time = "", suffix] = clock(seconds, zone).split(/\s+/u);
   return { time, suffix: suffix as "AM" | "PM" | undefined };
-}
-
-/** The day inside a sentence: "tonight", "Wednesday", then the date. */
-export function dayInWords(seconds: number, now: number, zone: string) {
-  const word = dayWord(seconds, now, zone);
-  if (/^To/.test(word)) return word.toLowerCase();
-  return /\d/.test(word) ? word : weekdayLong(seconds, zone);
 }
 
 /** "2 h 45 min", "12 min", "3 days". Rounded up, so it never says 0. */

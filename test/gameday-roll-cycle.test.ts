@@ -14,14 +14,12 @@ import { gamedayGame } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
 import {
   type AttendanceRow,
-  CYCLE,
   classifyGameday,
   createSettle,
   effectiveMarks,
   gamedayWiring,
   type Mark,
   type MarkPayload,
-  nextMark,
   type Payload,
   SETTLE_MS,
   standsAsMade,
@@ -253,23 +251,6 @@ function device(
 }
 
 const bodies = (ops: Op[]) => ops.map((op) => op.payload as MarkPayload);
-
-describe("the disc's cycle", () => {
-  it("goes Not marked, Here, Late, No-show, Excused, Not marked", () => {
-    const seen: Mark[] = [null];
-    for (let i = 0; i < 5; i++) seen.push(nextMark(seen[i] ?? null));
-    expect(seen).toEqual([null, "here", "late", "no_show", "excused", null]);
-    expect(CYCLE).toEqual([null, "here", "late", "no_show", "excused"]);
-  });
-
-  it("starts a running-late player at Late, then carries on", () => {
-    expect(nextMark(null, true)).toBe("late");
-    expect(nextMark("late", true)).toBe("no_show");
-    // Running late changes nothing once the player is marked.
-    expect(nextMark("here", true)).toBe("late");
-    expect(nextMark("excused", true)).toBeNull();
-  });
-});
 
 describe("rapid taps on a row", () => {
   it("are one queued op carrying the latest value", async () => {

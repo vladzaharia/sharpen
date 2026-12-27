@@ -27,8 +27,6 @@ export function accounts(env: Env, origin: string): Instance {
   return instance;
 }
 
-export type Accounts = Instance;
-
 /** The library context, for `internalAdapter` access. */
 export async function accountsContext(env: Env, origin: string) {
   return await accounts(env, origin).$context;

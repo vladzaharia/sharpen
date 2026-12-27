@@ -235,28 +235,3 @@ export const NoPlayers = ({
     </div>
   </div>
 );
-
-/** The rail while nobody can be hung on it. */
-export function BareRail() {
-  const many = useFrame().pane ? 7 : 4;
-  return (
-    <div className="stride-season__rail" aria-hidden>
-      {[0, 1].map((row) => (
-        <div
-          key={row}
-          className="stride-season__rail-rack rally-roster__bare"
-          data-plain=""
-          style={{ "--n": many } as CSSProperties}
-        >
-          {Array.from({ length: many }, (_, column) => (
-            <i
-              // biome-ignore lint/suspicious/noArrayIndexKey: a hook is its place
-              key={column}
-              style={{ "--i": column } as CSSProperties}
-            />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}

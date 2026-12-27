@@ -658,10 +658,13 @@ describe("The counted numbers of a season", () => {
     const full = () => Promise.reject(new Busy());
     vi.spyOn(Places.prototype, "film").mockImplementation(full);
     vi.spyOn(Places.prototype, "season").mockImplementation(full);
-    for (const of of ["figures", path]) {
+    for (const [of, status, wait] of [
+      ["figures", 429, "2"],
+      [path, 503, "10"],
+    ] as const) {
       const answer = await get("", { path: of });
-      expect(answer.status, of).toBe(503);
-      expect(answer.headers.get("retry-after"), of).toBe("10");
+      expect(answer.status, of).toBe(status);
+      expect(answer.headers.get("retry-after"), of).toBe(wait);
       expect(answer.headers.get("cache-control"), of).toContain("no-store");
     }
   });

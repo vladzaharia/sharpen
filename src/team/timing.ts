@@ -13,8 +13,6 @@ const NOTICE_LEAD_SECONDS = 30 * 60;
 export const ASK_STOP_BEFORE = 30 * 60;
 /** The earliest attendance can be recorded, before the scheduled start. */
 export const ROLL_CALL_BEFORE = 18 * 3600;
-/** An essential notice still goes inside quiet hours when the game starts sooner than this after they end. */
-export const QUIET_ESSENTIAL_BEFORE = 60 * 60;
 /** A sub ask still runs inside quiet hours when the game starts sooner than this after they end. */
 export const QUIET_ASK_BEFORE = 3 * 60 * 60;
 

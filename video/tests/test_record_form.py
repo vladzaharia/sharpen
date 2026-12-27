@@ -76,6 +76,17 @@ class FormTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         as_it_lies(case["text"].encode())
 
+    def test_a_sides_true_color_is_a_hex_beside_a_known_code(self):
+        head = {**self.head, "sides": {"a": 14, "b": 11}}
+        for kits in ({}, {"a": "#72b2d5", "b": "#6a4d99"}):
+            self.assertEqual(check_head({**head, "kits": kits})["kits"], kits)
+        wrong = [None, {"c": "#72b2d5"}, {"a": "#72B2D5"}, {"a": "#72b2d"}, {"a": 14}]
+        for kits in wrong:
+            with self.assertRaises(ValueError):
+                check_head({**head, "kits": kits})
+        with self.assertRaises(ValueError):
+            check_head({**head, "sides": {"a": None, "b": None}, "kits": {"a": "#72b2d5"}})
+
     def test_files(self):
         for case in self.cases["files"]:
             with self.subTest(f"{case['part']}: {case['name']}"):

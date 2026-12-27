@@ -160,6 +160,12 @@ struct HockeyAccessory: View {
                 // A one-line prompt must not leave a stale goalie or lineup claim behind.
                 if inline || circle, board.stamp != nil {
                     check(day?.phase)
+                } else if circle, let state = coming(game.state, day?.phase) {
+                    round("\(state.event) \(state.widgetDate(state.start)) \(state.time(state.start))") {
+                        small(state.localized(.dateTime.weekday(.abbreviated)))
+                    } bottom: {
+                        Lettering(Phrase(state, state.start, period: false), size: 27)
+                    }
                 } else {
                     shortcut(task, short: Self.short(day?.phase), symbol(day?.phase), detail: board.stamp ?? board.schedule)
                 }
@@ -201,6 +207,14 @@ struct HockeyAccessory: View {
             case .replies: "bell"
             case .bench: "list.bullet"
             default: "checklist"
+            }
+        }
+
+        /// The game itself, while it asks for nothing.
+        private func coming(_ state: GameActivity.Trip, _ phase: TeamDay.Phase?) -> GameActivity.Trip? {
+            switch phase {
+            case .replies, .roll, .after: nil
+            default: entry.displayDate < state.start ? state : nil
             }
         }
 
