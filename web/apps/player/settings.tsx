@@ -85,7 +85,7 @@ function Rows({ me }: { me: Read<PlayerMe> }) {
             <SettingsRow
               panel="credits"
               value={credits.left !== undefined && `${credits.left} left`}
-              open={<SideLink side={`credits/${credits.team.id}`} replace />}
+              open={<SideLink side={`credits/${credits.team.id}`} />}
             />
           )}
         </SettingsGroup>
