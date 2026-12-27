@@ -408,9 +408,4 @@
       animation: player-sharp-cut var(--motion-enter) var(--motion-ease);
     }
   }
-  @media (hover: hover) {
-    .player-ask__game:hover b {
-      text-decoration: underline;
-    }
-  }
 }

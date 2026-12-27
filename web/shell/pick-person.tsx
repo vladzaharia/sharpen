@@ -80,7 +80,7 @@ export function PeopleList({
             <ListRow
               key={person.id}
               item={person.id}
-              lead={<Plate number={numeral(person)} />}
+              lead={<Plate number={numeral(person)} name={person.name} />}
               name={person.name}
               meta={person.meta}
               fact={
@@ -139,7 +139,11 @@ export function PersonField({
         label={label}
         hideLabel={hideLabel}
         value={person?.name ?? empty}
-        lead={person && <Plate number={numeral(person)} size={32} />}
+        lead={
+          person && (
+            <Plate number={numeral(person)} name={person.name} size={32} />
+          )
+        }
         error={error}
         disabled={disabled}
         onClick={() => setOpen(true)}

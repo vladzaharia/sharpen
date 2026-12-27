@@ -53,6 +53,12 @@ export async function stride({
         route: "/apps/player",
         servers: [{ guildId, name: "Ice Owls", icon: null, context: "" }],
       },
+      // One app has no menu, and the tours are asked for in the menu.
+      {
+        id: "gameday",
+        route: "/apps/gameday",
+        servers: [{ guildId, name: "Ice Owls", icon: null, context: "" }],
+      },
     ],
   });
   const state = await mockTours(page, origin, [

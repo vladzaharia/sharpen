@@ -66,7 +66,12 @@ function Who({
   const today = useRinkDay(undefined, useWorkspace().serverClock);
   return (
     <span className="office-person__who office-discipline__who">
-      <Plate number={row.number} size={32} label={row.number} />
+      <Plate
+        number={row.number}
+        name={row.name}
+        size={32}
+        label={row.number || undefined}
+      />
       <NameCell
         name={row.name}
         under={

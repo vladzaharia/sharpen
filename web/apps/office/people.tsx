@@ -407,6 +407,7 @@ export function PeoplePage() {
       <span key="number" className="office-players__plate">
         <Plate
           number={person.number}
+          name={person.name}
           size={36}
           label={
             person.number ? `${person.name}, ${person.number}` : person.name

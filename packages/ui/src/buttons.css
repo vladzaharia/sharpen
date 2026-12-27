@@ -62,13 +62,20 @@
   }
   .button.button--ink {
     --button: var(--ink);
-    --button-ink: var(--block);
+    --button-ink: var(--words-on-ink, var(--block));
     --button-line: transparent;
   }
   .button.button--quiet {
     --button: transparent;
     --button-ink: var(--ink);
     --button-line: transparent;
+  }
+  /* A team's color is no color for words on black: there they are white. */
+  [data-paint] {
+    --words-on-ink: var(--block);
+  }
+  [data-paint="team"] {
+    --words-on-ink: var(--on-ink);
   }
   .button--big {
     min-block-size: var(--thumb);
@@ -97,12 +104,36 @@
     .button:not(:disabled, [aria-disabled="true"]):hover {
       background: var(--button-hover);
     }
+    /* One step lighter in every app. What is all but white has none left above
+       it and goes one down. */
     .button:is(.button--primary, .button--ink, .button--danger):not(
       :disabled,
       [aria-disabled="true"]
     ):hover {
-      background: var(--button);
-      opacity: 0.86;
+      background: color-mix(in oklab, var(--button) 84%, var(--snow));
+    }
+  }
+  @supports (color: oklch(from red l c h)) {
+    @media (hover: hover) {
+      .button:is(.button--primary, .button--ink, .button--danger):not(
+        :disabled,
+        [aria-disabled="true"]
+      ):hover {
+        --high: clamp(0, (l - 0.88) * 999, 1);
+        --vivid: clamp(0, (c - 0.05) * 999, 1);
+        background: oklch(
+          from var(--button)
+            max(
+              0.27,
+              l +
+              0.07 *
+              (1 - var(--high)) +
+              var(--high) *
+              (0.09 * var(--vivid) - 0.07)
+            )
+            calc(c * (1 - 0.35 * var(--high))) h
+        );
+      }
     }
   }
   .button:not(:disabled, [aria-disabled="true"]):active {

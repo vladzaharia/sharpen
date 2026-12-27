@@ -80,9 +80,6 @@
     cursor: default;
     opacity: 0.5;
   }
-  .stride-duties button.stride-duties__crate:enabled:hover > span {
-    text-decoration: underline;
-  }
   .stride-duties button.stride-duties__crate:focus-visible {
     outline: 3px solid var(--ink);
     outline-offset: 3px;

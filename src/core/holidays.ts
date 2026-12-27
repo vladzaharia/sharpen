@@ -156,17 +156,28 @@ function saidOf(window: Window, mark: string | null) {
 const shown = (date: Temporal.PlainDate, mark: string | null) =>
   running(date).find((window) => saidOf(window, mark) !== "skip");
 
-/** The mark with one thing said about each window that runs. */
-const written = (
+/** The mark with one thing said about each window that runs. What was said of
+ * one that ended yesterday or begins tomorrow is kept: the server and the
+ * device may stand on two sides of midnight. */
+function written(
   date: Temporal.PlainDate,
+  mark: string | null,
   said: (window: Window, index: number) => Said | undefined,
-) =>
-  running(date)
-    .flatMap((window, index) => {
-      const value = said(window, index);
-      return value ? [`${holidayKey(window)}.${value}`] : [];
-    })
+) {
+  const on = running(date);
+  const runs = new Set(on.map(holidayKey));
+  const beside = [-1, 1]
+    .flatMap((days) => running(date.add({ days })))
+    .filter((window) => !runs.has(holidayKey(window)));
+  return [
+    ...on.map((window, index) => [window, said(window, index)] as const),
+    ...beside.map((window) => [window, saidOf(window, mark)] as const),
+  ]
+    .flatMap(([window, value]) =>
+      value ? [`${holidayKey(window)}.${value}`] : [],
+    )
     .join("~");
+}
 
 /** The mark once something is said about the holiday that is on. What was said
  * about the others is kept; windows that are over are dropped. */
@@ -176,7 +187,7 @@ export function marked(
   said: Said,
 ) {
   const on = shown(date, mark);
-  return written(date, (window) =>
+  return written(date, mark, (window) =>
     window.id === on?.id ? said : saidOf(window, mark),
   );
 }
@@ -235,7 +246,7 @@ export function chosen({
   const at = windows.findIndex(({ id }) => id === theme);
   if (at < 0) return { theme, mark: marked(mark, date, "off") };
   return {
-    mark: written(date, (window, index) => {
+    mark: written(date, mark, (window, index) => {
       if (index < at) return "skip";
       if (index > at) return saidOf(window, mark);
       return date.equals(window.last) ? "last" : "seen";

@@ -346,7 +346,13 @@ export async function grind({
 
   const pairPage = async (name) => {
     await target(page, "grind-more").click();
-    await page.getByRole("menuitem", { name: `${name}’s pair` }).click();
+    // A sheet on a phone, a menu elsewhere.
+    const pair = { name: `${name}’s pair` };
+    await page
+      .getByRole("menuitem", pair)
+      .or(page.getByRole("button", pair))
+      .first()
+      .click();
     await work.waitFor();
   };
   const cameraCount = () => page.evaluate(() => window.cameraRequests);
@@ -544,7 +550,7 @@ export async function grind({
       true,
     );
     await show("", event);
-    await page.getByText("No longer available").waitFor();
+    await page.getByText("Cancelled", { exact: true }).waitFor();
     await noHelp();
     assert.equal(await target(page, "grind-scan").count(), 0);
     server.cancelled = false;

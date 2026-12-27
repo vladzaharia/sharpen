@@ -9,7 +9,7 @@ import {
 } from "react";
 import { move, SweaterNumber } from "../../../packages/ui/src";
 import { type SweaterColors, sweaterKit } from "../../../packages/ui/src/ice";
-import { PLACE } from "../../../packages/ui/src/numerals";
+import { initialsOf } from "../../../packages/ui/src/initials";
 import { contrastingInk, mix } from "../../../packages/ui/src/palette";
 import { sweaterName } from "../../../packages/ui/src/sweater-name";
 import { AccountTheme, useRoom } from "./context";
@@ -87,15 +87,16 @@ function Cloth() {
   );
 }
 
-/** The place of a number nobody has given out yet. */
+/** Until a number is given out, the back carries the initials. */
 function NoNumber({ name }: { name?: string }) {
   return (
     <span className="shell-account__blank">
-      {name && <b>{name}</b>}
-      <svg viewBox="-3 -3 200 152" focusable="false" aria-hidden="true">
-        <path d={PLACE} />
-        <path d={PLACE} transform="translate(104 0)" />
-      </svg>
+      {name && (
+        <>
+          <b>{sweaterName(name)}</b>
+          <i aria-hidden="true">{initialsOf(name)}</i>
+        </>
+      )}
     </span>
   );
 }
@@ -177,7 +178,7 @@ export function SweaterHead({
               label={[name, `number ${number}`].filter(Boolean).join(", ")}
             />
           ) : (
-            <NoNumber name={name && sweaterName(name)} />
+            <NoNumber name={name} />
           )}
         </div>
         <div className="shell-account__where">{children}</div>

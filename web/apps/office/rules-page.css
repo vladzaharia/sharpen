@@ -181,9 +181,6 @@
     text-align: start;
     cursor: pointer;
   }
-  .office-rules-page__versions button:hover b {
-    text-decoration: underline;
-  }
   .office-rules-page__versions [aria-current] {
     color: var(--accent);
   }

@@ -89,10 +89,6 @@
     text-align: start;
     cursor: pointer;
   }
-  .office-pane__press:hover:not(:disabled) .office-pane__who > b {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
   .office-pane__press:disabled {
     cursor: default;
   }
