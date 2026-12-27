@@ -450,10 +450,13 @@ describe("Private sighting format", () => {
       [180, 45],
       [180, 72],
       [120, 90],
+      [30, 15],
     ])
       expect(validReplayManifest({ ...index, view })).toBe(true);
     for (const view of [
       [0, 45],
+      [29.9, 45],
+      [180, 14.9],
       [181, 45],
       [180, 0],
       [180, 91],

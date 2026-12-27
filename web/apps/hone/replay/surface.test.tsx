@@ -69,16 +69,17 @@ function frame(overrides: Partial<HTMLVideoElement> = {}) {
 }
 
 describe("decoded frames", () => {
-  it("takes a calibrated frame in the shape of its span", () => {
-    for (const [videoHeight, high] of [
-      [960, 45],
-      [1536, 72],
+  it("takes a calibrated frame of its own span in the film's shape", () => {
+    for (const [videoWidth, videoHeight, wide, high] of [
+      [3840, 960, 180, 45],
+      [3840, 1536, 180, 72],
+      [1920, 1080, 106, 56],
     ] as const) {
-      const spanned: Lens = [...lens, 180, high];
-      const video = frame({ videoHeight });
+      const spanned: Lens = [...lens, wide, high];
+      const video = frame({ videoWidth, videoHeight });
       expect(replayFrameAllowed(video, 0, spanned, tick)).toBe(true);
       expect(replayFrameAllowed(video, 0, lens, tick)).toBe(false);
-      expect(replayFrameAllowed(frame(), 0, spanned, tick)).toBe(false);
+      expect(replayFrameAllowed(video, 0, spanned, null)).toBe(false);
     }
   });
 

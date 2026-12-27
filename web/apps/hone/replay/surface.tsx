@@ -60,7 +60,7 @@ import {
   type Pose,
   videoMesh,
 } from "./lens";
-import { share, spanOf, stretchOf } from "./picture";
+import { share, stretchOf } from "./picture";
 import { measuredPuck } from "./puck-layer";
 import { type OpeningPath, routeTarget } from "./route-open";
 import { onlyPrint, paintShirt } from "./shirts";
@@ -166,10 +166,10 @@ export function replayFrameAllowed(
   lens: Lens | undefined,
   tick: ReplayTick | null,
 ) {
-  // The film's picture has the shape of its span. A scaled film's sides are
-  // rounded to whole pixels, so a named span has that much room.
-  const [wide, high] = spanOf(lens);
-  const room = lens && lens.length > 3 ? 2 : 0;
+  // A half turn by a quarter is a 2:1 picture. A film that names its own span
+  // has whatever shape it has: its pixels need not be square in degrees.
+  const shaped =
+    (lens?.length ?? 0) > 3 || video.videoWidth === video.videoHeight * 2;
   return (
     Number.isFinite(seconds) &&
     seconds >= 0 &&
@@ -180,9 +180,7 @@ export function replayFrameAllowed(
     video.src === video.currentSrc &&
     video.videoWidth > 0 &&
     video.videoHeight > 0 &&
-    (!lens ||
-      (!!tick &&
-        Math.abs((video.videoWidth * high) / wide - video.videoHeight) <= room))
+    (!lens || (!!tick && shaped))
   );
 }
 
@@ -1014,7 +1012,9 @@ export function mountSurface(
         // The measurement chain already passed. Limit the camera motion
         // for a late picture independently of the observation clock.
         const nextFollow =
-          track && replayFrameAllowed(video, seconds, settings.lens, tick)
+          track &&
+          !plain &&
+          replayFrameAllowed(video, seconds, settings.lens, tick)
             ? followCamera(
                 active.view,
                 track,

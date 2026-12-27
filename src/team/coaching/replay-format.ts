@@ -108,8 +108,8 @@ export function validReplayManifest(v: unknown): v is ReplayManifest {
     (lens === undefined ||
       !Array.isArray(view) ||
       view.length !== 2 ||
-      !inside(view[0], Number.MIN_VALUE, 180) ||
-      !inside(view[1], Number.MIN_VALUE, 90))
+      !inside(view[0], 30, 180) ||
+      !inside(view[1], 15, 90))
   )
     return false;
   if (

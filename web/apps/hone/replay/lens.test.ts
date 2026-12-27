@@ -373,6 +373,14 @@ describe.each([
   });
 });
 
+it("narrows the zoom, not the turn, when zooming out on a 4:1 film", () => {
+  const film: Lens = [-1.099375, 19.887729, 0.726473, 180, 45];
+  const [yaw, , fov] = shot([40, 16, 94], film).pose;
+  expect(yaw).toBeCloseTo(40, 3);
+  expect(fov).toBeGreaterThan(30);
+  expect(fov).toBeLessThan(72);
+});
+
 it("narrows a view too wide for a low picture", () => {
   const [, , fov] = shot([0, 0, 94], [0, 0, 0, 180, 45]).pose;
   expect(fov).toBeGreaterThan(65);

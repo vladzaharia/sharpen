@@ -303,20 +303,30 @@ export function camera(lens: Lens, requested: Pose): Camera | null {
     }
     return view;
   }
-  let axis = at(lens[0], lens[1]);
-  if (!axis && spanned) {
-    let low = 0,
-      high = fov;
-    for (let i = 0; i < 16; i++) {
-      fov = (low + high) / 2;
-      a = Math.tan((fov * rad) / 2);
-      b = a / aspect;
-      if (at(lens[0], lens[1])) low = fov;
-      else high = fov;
-    }
-    fov = low;
+  function zoom(to: number) {
+    fov = to;
     a = Math.tan((fov * rad) / 2);
     b = a / aspect;
+  }
+  /** Zooms in from here, no further than `floor`, until a view fits. */
+  function narrow(floor: number, y: number, p: number) {
+    let low = floor,
+      high = fov;
+    for (let i = 0; i < 16; i++) {
+      zoom((low + high) / 2);
+      if (at(y, p)) low = fov;
+      else high = fov;
+    }
+    zoom(low);
+  }
+  /** The tilt that stays on the picture's middle line at a turn. */
+  const middle = (y: number) =>
+    Math.atan(Math.tan(lens[1] * rad) * Math.cos((y - lens[0]) * rad)) / rad;
+  // On a picture with its own span the zoom gives way before the turn does.
+  if (spanned && !at(yaw, middle(yaw))) narrow(23, yaw, middle(yaw));
+  let axis = at(lens[0], lens[1]);
+  if (!axis && spanned) {
+    narrow(0, lens[0], lens[1]);
     axis = at(lens[0], lens[1]);
   }
   let view = at(yaw, pitch);
@@ -324,9 +334,6 @@ export function camera(lens: Lens, requested: Pose): Camera | null {
     if (!axis) return null;
     if (spanned) {
       // Keep the turn before the tilt: go along the picture's middle first.
-      const middle = (y: number) =>
-        Math.atan(Math.tan(lens[1] * rad) * Math.cos((y - lens[0]) * rad)) /
-        rad;
       let low = 0,
         high = 1,
         along = axis;

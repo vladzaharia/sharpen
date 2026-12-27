@@ -174,7 +174,7 @@ export function usePictures({
     refused,
     waiting,
     retry,
-  } = useRecord(id, now, playing);
+  } = useRecord(id, now, playing, span);
   const kits = useMemo(() => head && kitsOf(head), [head]);
   const puck = useMemo(
     () => (record && head ? filmPuck(record, head, span) : undefined),
