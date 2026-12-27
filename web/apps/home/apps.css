@@ -627,6 +627,13 @@
     white-space: nowrap;
     transition: translate 200ms var(--ease);
   }
+  /* Words on two lines: the name stays in line with its sign, and they keep off the edges. */
+  .home-apps__in:has(.home-apps__words:not(:empty)) > b {
+    align-self: center;
+  }
+  .home-apps__in {
+    padding-block: 3px;
+  }
   .home-apps__words,
   .home-apps__fact > small {
     display: -webkit-box;
