@@ -309,7 +309,7 @@
   }
   .hone-library__ses > em {
     align-self: center;
-    font: 900 2.25rem / 0.8 var(--heading);
+    font: 900 calc(2.25 * var(--display-rem)) / 0.8 var(--heading);
     font-stretch: 64%;
   }
   .hone-library__ses > em small {
@@ -726,7 +726,7 @@
     }
   }
   .hone-library__tag > b {
-    font: 900 2.25rem / 0.8 var(--heading);
+    font: 900 calc(2.25 * var(--display-rem)) / 0.8 var(--heading);
     font-stretch: 64%;
     white-space: nowrap;
   }
@@ -849,7 +849,7 @@
       font-size: 1rem;
     }
     .hone-library__tag > b {
-      font-size: 3rem;
+      font-size: calc(3 * var(--display-rem));
     }
   }
   @media (min-width: 68.75em) {

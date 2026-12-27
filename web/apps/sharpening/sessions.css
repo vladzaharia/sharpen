@@ -37,7 +37,7 @@
   .grind-sessions__rack b {
     min-block-size: 18px;
     margin-block-end: 3px;
-    font: 800 1rem / 1.1 var(--heading);
+    font: 800 min(1rem, max(16px, 30cqi)) / 1.1 var(--heading);
     font-stretch: 78%;
   }
   /* Neighbouring hollow sizes keep apart on the narrowest slots. */
@@ -101,7 +101,7 @@
     border-radius: 6px;
     background: var(--ink, var(--snow));
     color: var(--block, var(--surface));
-    font: 850 1.125rem / 0.95 var(--heading);
+    font: 850 min(1.125rem, var(--plate) * 0.52) / 0.95 var(--heading);
     font-stretch: 74%;
   }
   .grind-sessions__cut small {
@@ -244,8 +244,8 @@
     cursor: pointer;
   }
   .grind-sessions__acts svg {
-    inline-size: 24px;
-    block-size: 24px;
+    inline-size: calc(24 * var(--icon));
+    block-size: calc(24 * var(--icon));
   }
   /* The list under the head */
   .grind-sessions__head,
@@ -383,6 +383,25 @@
     font-size: var(--t-lead);
     font-stretch: 74%;
   }
+  /* Large text: the heading, its tools and each row's session get a line of their own. */
+  @container (max-width: 15rem) {
+    .grind-sessions__head,
+    .grind-sessions__row {
+      flex-wrap: wrap;
+    }
+    .grind-sessions__list .grind-sessions__head h2 {
+      overflow-wrap: break-word;
+    }
+    .grind-sessions__row > time {
+      flex: 1 0 auto;
+      padding-block-start: 10px;
+    }
+    .grind-sessions__row > button {
+      order: 1;
+      flex: 0 0 100%;
+      padding-inline: 0;
+    }
+  }
   .grind-sessions__more {
     flex: none;
     inline-size: 44px;
@@ -430,7 +449,7 @@
   }
   .grind-sessions__when .ui-segment {
     --reading: 3.5rem;
-    font-size: 3.5rem;
+    font-size: calc(3.5 * var(--display-rem));
   }
   .grind-sessions__when b {
     display: block;
@@ -566,7 +585,7 @@
       font-size: min(calc(60cqi / var(--em)), 18svh);
     }
     .grind-sessions__time b {
-      font-size: 2.75rem;
+      font-size: calc(2.75 * var(--display-rem));
     }
   }
   @container (width >= 860px) {
@@ -590,7 +609,7 @@
       gap: 12px;
     }
     .grind-sessions__time b {
-      font-size: 2rem;
+      font-size: calc(2 * var(--display-rem));
     }
     .grind-sessions__wants {
       display: flex;

@@ -88,38 +88,16 @@ function followDraft({ target }: FocusEvent) {
   target.addEventListener("blur", () => left.abort(), { once: true });
 }
 
-/** Measure Dynamic Type independently of rem so updating the root never
- * changes the measurement. The default iOS body is 17 points. */
-function followDynamicType() {
-  const probe = document.createElement("span");
-  probe.className = "ios-body-size";
-  Object.assign(probe.style, {
-    position: "fixed",
-    inset: "0 auto auto 0",
-    visibility: "hidden",
-    inlineSize: "1em",
-    font: CSS.supports("font", "-apple-system-body")
-      ? "-apple-system-body"
-      : "17px system-ui",
-  });
-  document.body.appendChild(probe);
-  let previous = 17;
-  const update = () => {
-    const points = parseFloat(getComputedStyle(probe).fontSize);
-    if (points === previous) return;
-    previous = points;
-    document.documentElement.style.fontSize = `${(points / 17) * 100}%`;
-    // A live change can move the field being edited below the new footer.
-    const active = document.activeElement;
-    if (
-      active?.matches(
-        '.layer-body :is(textarea, input, select, [role="combobox"])',
-      )
+/** A new text size on the phone (`public/text-size.js`) can move the field
+ * being edited below the new footer. */
+function followTextSize() {
+  const active = document.activeElement;
+  if (
+    active?.matches(
+      '.layer-body :is(textarea, input, select, [role="combobox"])',
     )
-      requestAnimationFrame(() => revealEditingField(active));
-  };
-  update();
-  new ResizeObserver(update).observe(probe);
+  )
+    requestAnimationFrame(() => revealEditingField(active));
 }
 
 const RinkPage = lazy(() => import("./rinks/public"));
@@ -160,7 +138,7 @@ if (root) {
   const native = nativeClient(navigator.userAgent);
   if (native) document.documentElement.dataset.native = native.platform;
   if (native?.platform === "iOS") {
-    followDynamicType();
+    addEventListener("text-size", followTextSize);
     document.addEventListener("focusin", followDraft);
   }
   // React inserts the first route sheet at the start of <head> unless it finds a precedence group.

@@ -79,8 +79,8 @@
     font-stretch: 84%;
   }
   .calendar-results__season svg {
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
   }
   .calendar-results__failed {
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);

@@ -51,8 +51,8 @@
   }
   .office-post-example__channel svg {
     flex: none;
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
     color: var(--quiet);
   }
   .office-post-example__message {
@@ -260,8 +260,8 @@
   }
   .office-post-example__buttons svg {
     flex: none;
-    inline-size: 16px;
-    block-size: 16px;
+    inline-size: calc(16 * var(--icon));
+    block-size: calc(16 * var(--icon));
   }
   .office-post-example__select {
     display: flex;
@@ -280,8 +280,8 @@
   }
   .office-post-example__select svg {
     flex: none;
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
   }
   @container office-post (min-width: 480px) {
     .office-post-example__message {

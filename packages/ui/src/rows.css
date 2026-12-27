@@ -152,16 +152,16 @@
   .list-row__sign {
     display: grid;
     place-items: center;
-    inline-size: 32px;
+    inline-size: max(32px, 22 * var(--icon));
   }
   .list-row__sign > svg {
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
   }
   .list-row__lead > svg {
     flex: none;
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
   }
   .list-row__fact {
     min-inline-size: 0;

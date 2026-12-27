@@ -48,6 +48,9 @@ export const climb = (value: number) =>
 const bezier = (curve: readonly number[]) =>
   `cubic-bezier(${curve.join(", ")})`;
 
+/** Every size a page gives an icon. */
+const iconSizes = Array.from({ length: 17 }, (_, step) => step + 12);
+
 const STEPS = 24;
 /** At rest within half a percent of the way, where a step can no longer be seen. */
 const REST = 0.005;
@@ -350,6 +353,13 @@ export function tokenStyles() {
           palette(accent.paint)["--selected"],
         ),
         "--t-title": rem(text.title),
+        // Large text. Words to read grow whole, in rem. Display type grows as far as its place
+        // lets it: calc(2 * var(--display-rem)) is 2rem with a ceiling of its container's width.
+        // An icon beside a word grows with it to one and a half times: calc(22 * var(--icon)).
+        // A row of words turns into two under @container (max-width: 15rem): no phone gets there
+        // at the usual size, every phone at twice of it.
+        "--display-rem": "min(1rem, max(16px, 5.5cqi))",
+        "--icon": "calc(min(1rem, 24px) / 16)",
         ...layout(base),
         "--pad-r": "var(--pad)",
         "--stuck": "0px",
@@ -368,6 +378,13 @@ export function tokenStyles() {
           ]),
         ),
       }),
+      // The icons no sheet has sized: each at the size its page asked for.
+      ...iconSizes.map((size) =>
+        rule(`:where(svg.lucide[width="${size}"])`, {
+          "inline-size": `calc(${size} * var(--icon))`,
+          "block-size": `calc(${size} * var(--icon))`,
+        }),
+      ),
       // A custom property keeps whatever it is given, so an unknown
       // function cannot fall back to the curve declared before it.
       block(

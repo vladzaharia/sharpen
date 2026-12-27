@@ -74,7 +74,7 @@
 /* ================= Desktop: guides at the left, this page at the right ================= */
 @media (min-width: 1100px) {
   .foot-bar { display: none !important; }
-  .cols { display: grid; grid-template-columns: minmax(0, 44rem) 260px; justify-content: start; gap: 96px; align-items: start; } .cols--plain { grid-template-columns: minmax(0, 54rem) 260px; justify-content: space-between; } .cols--plain > .prose { max-width: none; } .cols--guide { grid-template-columns: 264px minmax(0, 1fr); gap: 80px; } .prose { margin: 0; }
+  .cols { display: grid; grid-template-columns: minmax(0, 44rem) 260px; justify-content: start; gap: 96px; align-items: start; } .cols--plain { grid-template-columns: minmax(0, 54rem) 260px; justify-content: space-between; } .cols--plain > .prose { max-width: none; } .cols--guide { grid-template-columns: max(264px, 10.5rem) minmax(0, 1fr); gap: 80px; } .prose { margin: 0; }
   .rail38, .here { position: sticky; top: calc(var(--bar) + 18px); display: block; max-height: calc(100dvh - var(--bar) - 36px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #45525a transparent; padding: 3px; } .here h2 { font-size: 1.125rem; font-weight: 850; font-stretch: 80%; margin-bottom: 4px; } .rail38 .seek38 { position: sticky; z-index: 2; top: -3px; margin: -3px -3px 0; padding: 3px 3px 0; background: #000; } .rail38 .hits a { display: block; } .rail38 .hits span { display: block; text-align: left; font-size: 0.9375rem; } .rail38 .hits b { font-size: 1.0625rem; } .rail38 .tree a, .here .toc a { min-height: 36px; padding-block: 5px; font-size: 0.9375rem; }
   .role { padding-inline: var(--side) 64px; } .role h2 { font-size: 3rem; } .role ul { columns: 2; column-gap: 40px; margin-top: 18px; } .role li { break-inside: avoid; } .role li + li { border-top: 0; } .role li { border-bottom: 1px solid color-mix(in srgb, currentColor 24%, transparent); } .others { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: 48px 72px; }
   .top38 .big { padding-top: calc(100cqi * var(--tan) * 0.5); } .top38--page .big { padding-top: calc(100cqi * var(--tan) * 0.28); }
@@ -229,9 +229,11 @@ html:not([data-live]) :is(.seek38, .cp, .code38__copy, .h-bar__more) { display: 
   .prose .part .steps > li { min-height: 5.6rem; padding-left: 92px; } .prose .part .steps > li::before { font-size: 5.25rem; }
   .prose .part .steps h3 { font-size: 1.625rem; font-weight: 900; font-stretch: 72%; }
   .beside { grid-template-columns: minmax(0, 1fr) 340px; gap: 16px 56px; }
-  .side38 { position: sticky; top: calc(var(--bar) + 18px); display: flex; flex-direction: column; gap: 22px; height: calc(100dvh - var(--bar) - 36px); }
+  .side38 { position: sticky; top: calc(var(--bar) + 18px); display: flex; flex-direction: column; gap: 22px; height: calc(100dvh - var(--bar) - 36px); container: side / size; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #45525a transparent; }
   .side38 > .rail38, .side38 > .here { position: relative; top: auto; max-height: none; min-height: 0; }
   .side38 > .rail38 { flex: 1 1 44%; } .side38 > .here { flex: 0 1 auto; max-height: 52%; padding-top: 14px; border-top: 1px solid var(--rule); }
+  /* Large text or a low window: the two lists are one, and it scrolls as one. */
+  @container side (max-height: 30rem) { .side38 > .rail38, .side38 > .here { flex: none; max-height: none; overflow: visible; } }
   .who { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0 48px; } .who > h3 { grid-column: 1 / -1; } .who > p + p { margin-top: 18px; }
 }
 

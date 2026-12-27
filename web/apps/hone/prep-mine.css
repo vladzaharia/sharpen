@@ -169,8 +169,8 @@
   }
   .hone-prep-mine__where > svg {
     flex: none;
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
   }
   .hone-prep-mine__aside {
     display: grid;

@@ -367,7 +367,7 @@
     }
     .rally-suspensions__length {
       margin-block-start: 18px;
-      font-size: 2.25rem;
+      font-size: calc(2.25 * var(--display-rem));
     }
     .rally-suspensions__ticks > i {
       inline-size: 40px;
