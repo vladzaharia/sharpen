@@ -263,7 +263,7 @@ export function ChangeList({
         <ConfirmDialog
           title={questions.asks.title}
           confirm={questions.apply}
-          cancel={asked.kind === "roster_removed" ? "Keep player" : "Keep game"}
+          cancel={asked.kind === "roster_removed" ? "Cancel" : "Keep game"}
           tone="danger"
           busy={write.isPending}
           disabled={locked(asked)}
