@@ -25,6 +25,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 export { messageExamples } from "./message";
 export { faceoff } from "./rink.ts";
+export { rinkGuides } from "./rinks";
 
 // The bot in the Discord examples keeps the same artwork as the bot itself.
 export function symbols(markup: string) {

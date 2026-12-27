@@ -29,7 +29,8 @@
   ];
 
   // Every guide is already a link in the list. A search shows the same links flat,
-  // each with its group. A result can also be an API, a link into its guide.
+  // each with its group and the heading that answers. A result can also be a rink
+  // or an API, a link into its guide.
   function searching() {
     const form = $(".seek38");
     const lists = $("[data-guides]");
@@ -86,12 +87,23 @@
       ).map(({ name, guide }) => ({
         href: `${guide.href}#${name}`,
         title: name,
-        group: guide.title,
+        of: guide.title,
       }));
       // An API's own name finds only the API, unless it is also an everyday word.
       if (exact.length && !guides.some(({ words }) => words.includes(query)))
         return apis;
-      return [...ranked(guides, query), ...apis];
+      return [
+        ...ranked(guides, query).map((guide) => {
+          const part = partAt(guide, query);
+          return {
+            href: guide.href + (part?.at ?? ""),
+            title: guide.title,
+            heading: part?.title,
+            of: guide.group,
+          };
+        }),
+        ...apis,
+      ];
     };
     let applied = "";
     const wipe = $(".find38__x", form);
@@ -102,15 +114,25 @@
       applied = query;
       const found = query ? find(query) : [];
       hits.replaceChildren(
-        ...found.map(({ href, title, group }) => {
+        ...found.map(({ href, title, heading, of }) => {
           const item = document.createElement("li");
           const link = document.createElement("a");
+          const what = document.createElement("span");
           const name = document.createElement("b");
-          const of = document.createElement("span");
+          const group = document.createElement("span");
           link.href = href;
+          what.className = "hit";
+          group.className = "hit__of";
           name.textContent = title;
-          of.textContent = group;
-          link.append(name, " ", of);
+          group.textContent = of;
+          what.append(name);
+          if (heading) {
+            const part = document.createElement("span");
+            part.className = "hit__at";
+            part.textContent = heading;
+            what.append(" ", part);
+          }
+          link.append(what, " ", group);
           item.append(link);
           return item;
         }),
@@ -127,6 +149,45 @@
       const scroller = form.closest(".over38__body, .rail38");
       if (scroller) scroller.scrollTop = 0;
     };
+    // The headings come with the first search. Without them the titles still answer.
+    const source = $('link[rel="alternate"][type="application/json"]');
+    let asked = false;
+    const headings = () => {
+      if (asked) return;
+      asked = true;
+      fetch(source.href)
+        .then((response) => (response.ok ? response.json() : []))
+        .then((all) => {
+          for (const { href, title, words, parts } of all) {
+            const url = new URL(href, location).href;
+            const named = parts.map(([name, at, other]) => ({
+              title: name,
+              at,
+              name: normalize(name),
+              words: other.split(",").map(normalize).filter(Boolean),
+            }));
+            const guide = guides.find((one) => one.href === url);
+            if (guide) guide.parts = named;
+            else if (title)
+              guides.push({
+                href: url,
+                title,
+                group: RINKS,
+                name: normalize(title),
+                words: [],
+                text: normalize(`${title}, ${words}`),
+                parts: named,
+              });
+          }
+          applied = "";
+          filter();
+        })
+        .catch(() => {
+          asked = false;
+        });
+    };
+    input.addEventListener("focus", headings);
+    input.addEventListener("input", headings);
     const clear = () => {
       input.value = "";
       filter();
@@ -145,7 +206,10 @@
     for (const button of [wipe, $("button", none)])
       button.addEventListener("click", clear);
     // Back and Forward can restore the field after the page is ready, without an input event.
-    addEventListener("pageshow", filter);
+    addEventListener("pageshow", () => {
+      filter();
+      if (input.value) headings();
+    });
     filter();
   }
 

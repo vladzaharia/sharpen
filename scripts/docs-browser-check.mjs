@@ -69,17 +69,37 @@ const onThisPage = (page) => page.locator(".foot-bar > :nth-child(2)");
 async function checkGuideSearch(drawer) {
   const search = drawer.getByRole("searchbox");
   const results = drawer.locator(".hits a:visible");
+  // The rinks and the headings come with the first search.
+  await search.fill("locker room");
+  await results.filter({ hasText: "Kraken Community Iceplex" }).waitFor();
+  for (const [query, ...ends] of [
+    ["locker room", "/docs/player/games#locker-room", "/docs/player/app#kit"],
+    ["running late", "/docs/player/games#running-late"],
+    ["blocked", "/docs/player/app", "/docs/captain/game-day#blocked-people"],
+    ["locker room 7", "/rinks/iceplex?room=7", "/rinks/snoqualmie?room=7"],
+    ["kraken", "/rinks/iceplex"],
+  ]) {
+    await search.fill(query);
+    const hrefs = await results.evaluateAll((all) =>
+      all.map((link) => link.href),
+    );
+    for (const end of ends)
+      assert.ok(
+        hrefs.some((href) => href.startsWith(guideUrl(end))),
+        `${query}: ${end}`,
+      );
+  }
   for (const [query, ...paths] of [
     ["Grind", "/docs/sharpeners"],
     ["download Stride", "/docs/player/app"],
     ["install Rally", "/docs/captain/game-day"],
     ["For Sharpeners", "/docs/sharpeners"],
-    ["  front   OFFICE ", "/docs/admin"],
+    ["  front   OFFICE ", "/docs/admin", "/docs/start/roles"],
     ["Managers and administrators", "/docs/admin"],
-    ["setup", "/docs/start"],
-    ["sign in", "/docs/start/sign-in"],
-    ["sign-in", "/docs/start/sign-in"],
-    ["Sign‑in", "/docs/start/sign-in"],
+    ["setup", "/docs/start", "/docs/start/requirements"],
+    ["sign in", "/docs/start/sign-in", "/docs/start", "/docs/start/apps"],
+    ["sign-in", "/docs/start/sign-in", "/docs/start", "/docs/start/apps"],
+    ["Sign‑in", "/docs/start/sign-in", "/docs/start", "/docs/start/apps"],
     ["signin", "/docs/start/sign-in"],
     ["magic link", "/docs/start/sign-in"],
     [
@@ -90,7 +110,7 @@ async function checkGuideSearch(drawer) {
     ],
     ["delete account", "/docs/start/account"],
     ["check a request", "/docs/start/account"],
-    ["app icon", "/docs/start/apps"],
+    ["app icon", "/docs/start/apps", "/docs/start/shortcuts"],
     ["live activities", "/docs/start/game-day"],
     ["dynamic island", "/docs/start/game-day"],
     [
@@ -100,6 +120,7 @@ async function checkGuideSearch(drawer) {
       "/docs/captain/subs",
       "/docs/captain/discord",
       "/docs/start/game-day",
+      "/docs/discord/players",
       "/docs/discord/captains",
       "/docs/discord/ice-times",
     ],
@@ -126,7 +147,7 @@ async function checkGuideSearch(drawer) {
     ["goalie drills", "/docs/player/goalies"],
     ["my plan", "/docs/player/ice-plan"],
     ["shared practice", "/docs/player/ice-plan"],
-    ["workout log", "/docs/player/ice-plan"],
+    ["workout log", "/docs/player/app", "/docs/player/ice-plan"],
     ["group ice", "/docs/captain/practice"],
     ["switch roles", "/docs/captain/practice"],
     ["Training widget", "/docs/start/shortcuts"],
@@ -145,8 +166,8 @@ async function checkGuideSearch(drawer) {
     ["Download MP4", "/docs/admin"],
     ["share equipment", "/docs/admin/settings"],
     ["Test DM", "/docs/discord/players"],
-    ["who's in", "/docs/discord"],
-    ["Who’s in", "/docs/discord"],
+    ["who's in", "/docs/player/games", "/docs/discord"],
+    ["Who’s in", "/docs/player/games", "/docs/discord"],
     ["Answer a sub request", "/docs/player/team"],
     ["Find a sub", "/docs/captain/subs"],
     ["Modal", "/docs/development/sharpen-ui/overlays#Modal"],
@@ -158,7 +179,12 @@ async function checkGuideSearch(drawer) {
     ["file picker"],
     ["drawer"],
     ["shot clock"],
-    ["walk in", "/docs/sharpeners", "/docs/admin/sharpening"],
+    [
+      "walk in",
+      "/docs/player/sharpening",
+      "/docs/sharpeners",
+      "/docs/admin/sharpening",
+    ],
     [
       "announcements",
       "/docs/player/games",
@@ -170,7 +196,14 @@ async function checkGuideSearch(drawer) {
   ]) {
     await search.fill(query);
     assert.deepEqual(
-      await results.evaluateAll((links) => links.map((link) => link.href)),
+      await results.evaluateAll((links) =>
+        links.map((link) =>
+          // The code's own parts are asked for whole, a guide by its page.
+          link.pathname.includes("/development")
+            ? link.href
+            : link.href.replace(/[?#].*/, ""),
+        ),
+      ),
       paths.map(guideUrl),
       query,
     );

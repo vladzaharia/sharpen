@@ -40,6 +40,7 @@ import { emojiDefs } from "../site/emoji.mjs";
 import { icon as lineIcon } from "../site/home/parts.mjs";
 import { buildDevelopment } from "./development/build.mjs";
 import { frame, guideCard, marks, paint, plain, start } from "./frame.mjs";
+import { headings } from "./headings.mjs";
 import { homeStyles, prune } from "./look.mjs";
 import { PLUS_MARK } from "./plus-mark.mjs";
 
@@ -347,7 +348,7 @@ async function renderer() {
     rmSync(stage, { recursive: true, force: true });
   }
 }
-const { faceoff, symbols, messageExamples } = await renderer();
+const { faceoff, rinkGuides, symbols, messageExamples } = await renderer();
 const {
   pages: examples,
   files,
@@ -362,7 +363,10 @@ const tags = {
     .update(readFileSync(join(PUBLIC, "assets", "stride-tags.pdf")))
     .digest("base64"),
 };
+/** Where the search finds the headings. */
+const SEARCH = "/docs/search.json";
 const resources = new Set([
+  SEARCH,
   archive.path,
   starter.path,
   tags.path,
@@ -756,6 +760,8 @@ const MAX_KIT = 200_000;
 const built = {};
 const index = [];
 const csp = {};
+// What the search reads beside the links: each listed guide's headings, then the rinks.
+const sought = [];
 for (const page of pages) {
   const dev = page.group === "development",
     home = page.group === "home";
@@ -787,6 +793,11 @@ for (const page of pages) {
     body = sections(besidePhones(text), paint(page.group, page.path));
   }
   const hidden = page.group === UNLISTED;
+  if (!dev && !home && !hidden && page.group !== "none")
+    sought.push({
+      path: page.path,
+      parts: headings(body, [page.aliases, page.words].join()),
+    });
   const order = hidden ? unlisted : sequence;
   const at = order.indexOf(page);
   const shell = (
@@ -821,9 +832,13 @@ for (const page of pages) {
           : guideCard(page.path),
       CANONICAL_ORIGIN,
     ),
-    alternate: page.markdown
-      ? `<link rel="alternate" type="text/markdown" href="${esc(page.markdown)}">`
-      : "",
+    alternate:
+      (page.markdown
+        ? `<link rel="alternate" type="text/markdown" href="${esc(page.markdown)}">`
+        : "") +
+      (hidden
+        ? ""
+        : `<link rel="alternate" type="application/json" href="${SEARCH}">`),
     robots:
       page.group === "none" || hidden
         ? '<meta name="robots" content="noindex">\n'
@@ -1026,6 +1041,7 @@ save(
       ),
     ),
     files,
+    search: { path: SEARCH, guides: [...sought, ...rinkGuides()] },
     archive,
     starter,
     tags,
