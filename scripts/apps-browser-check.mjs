@@ -787,6 +787,9 @@ async function checkSaved() {
       // What was answered is on the phone once a page of an app has confirmed its person.
       await page.goto(`${origin}/sessions?guild=${first}`);
       await page.waitForFunction(() => localStorage["sharpen-holder"]);
+      // The old address goes on to My profile by itself, and has to be done with that.
+      await page.waitForURL(({ pathname }) => pathname === "/apps/me");
+      await page.waitForLoadState("networkidle");
       await open();
       assert.equal(await strip.count(), 0, `${name} ${size} fresh`);
       // A slow answer is a wait, not a lost signal: the saved list stands in for it and nobody hears
