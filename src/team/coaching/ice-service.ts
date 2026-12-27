@@ -5,7 +5,6 @@ import { iceEvents } from "../../stick-puck/film-calendar";
 import { personOf } from "../positions";
 import { rinkFilmMinutes } from "./budget-pricing";
 import { expectVideo } from "./evidence";
-import { leftOut } from "./forget";
 import { checkForgotten } from "./forgotten";
 import {
   type IceAction,
@@ -23,7 +22,6 @@ import { iceAccess, iceRequest } from "./ice-source";
 import { iceCameraSql, iceFixtureSql, iceReviewSql } from "./ice-sql";
 import { assignIceJersey, claimIceJersey, releaseIceJersey } from "./people";
 import { available } from "./practice";
-import { readFixedAgain } from "./record/numbers";
 import { publishedReplay } from "./replay-parent";
 import { printKey, validColor } from "./replay-print";
 import { allowances } from "./resources";
@@ -390,8 +388,6 @@ function match(
       id: a.userId,
       at: a.now,
     });
-    // Who is left out of film can take a sweater only for themself, and what was changed to another number must go.
-    if (person !== null && leftOut(sql, person)) readFixedAgain(sql, a.now);
     return;
   }
   expectVideo(!print.taken, changed);
@@ -401,7 +397,6 @@ function match(
       "Remove your current match first.",
     );
     claimIceJersey(sql, a.personId, job, number, color);
-    if (leftOut(sql, a.personId)) readFixedAgain(sql, a.now);
   } else {
     expectVideo(print.mine, changed);
     releaseIceJersey(sql, a.personId, job, number, color);

@@ -2,8 +2,8 @@ import type { Env } from "../env";
 import { EMAIL_REQUEST_KEEP_MS } from "./email";
 import { purgeStatements } from "./unconfirmed.ts";
 
-/** The longest rate-limit window in `options.ts`, with room to spare: a row older than this no longer counts for anything. */
-const RATE_LIMIT_KEEP_MS = 600_000;
+/** The longest rate-limit window, the hour of the record's answers: a row this old no longer counts for anything. */
+const RATE_LIMIT_KEEP_MS = 3_600_000;
 const EVERY_MS = 3_600_000;
 
 let lastRun = 0;
@@ -19,7 +19,7 @@ export async function clearEnded(env: Env, now = Date.now()): Promise<void> {
       'DELETE FROM "verification" WHERE "expiresAt" < ?',
     ).bind(iso),
     env.ACCOUNTS.prepare(
-      'DELETE FROM "rateLimit" WHERE "lastRequest" < ?',
+      'DELETE FROM "rateLimit" WHERE "lastRequest" <= ?',
     ).bind(now - RATE_LIMIT_KEEP_MS),
     env.ACCOUNTS.prepare(
       'DELETE FROM "email_requests" WHERE "createdAt" < ?',
