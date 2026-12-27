@@ -385,7 +385,7 @@ async function checks(name) {
       await choose();
       await saved;
       assert.equal((await dress(page)).worn, "pride");
-      await page.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("button", { name: "Close" }).click();
       await page.reload();
       assert.equal((await dress(page)).worn, "pride");
       assert.equal(await sheet.count(), 1);

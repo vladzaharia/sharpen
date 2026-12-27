@@ -29,6 +29,10 @@ export async function run(h, size) {
       .waitFor();
     await t.context.setOffline(false);
     await t.page.locator(".toast").waitFor();
+    // The page is held in its place while the sheet goes.
+    await t.page.waitForFunction(
+      () => !document.querySelector(".layer-leaving"),
+    );
     await assertToastClear(t.page, `after ${size[0]}`);
     await t.context.close();
   }
