@@ -117,7 +117,7 @@ type Complete = Debits & {
   numbers?: unknown;
 };
 type Status =
-  | { state: "empty"; protocol?: number; asks?: number }
+  | { state: "empty"; protocol?: number; asks?: number; cheapFirst?: boolean }
   | { state: "running"; downloads?: number; master?: ReplayManifest }
   | RecordingQuote
   | Complete
@@ -989,7 +989,7 @@ export class HoneRunner extends DurableObject<Env> {
       if (remaining < minimumRunSeconds(job.quote))
         return this.finish(run, preflight(run, "expired"));
       run.launched = true;
-      openAsks(this.ctx.storage);
+      openAsks(this.ctx.storage, result.cheapFirst === true);
       await this.next(run, 15000);
       const accepted = await fetch("/run", {
         method: "POST",

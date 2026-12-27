@@ -1626,7 +1626,8 @@ describe("Workshop timeline screening", () => {
         const wide = batches * (edge === "maximum" ? prices[profile].wide : 1);
         const main =
           batches * (edge === "maximum" ? prices[profile].action : 1);
-        const primary = 2 * (edge === "maximum" ? openaiPacket : 1);
+        // A film program from before read with the dearer one.
+        const primary = 2 * (edge === "maximum" ? verificationPacket : 1);
         const blind = 2 * (edge === "maximum" ? verificationPacket : 1);
         const shift = edge === "maximum" ? 1 : -1;
         const send = (a: number, b: number, c: number, d: number) => {
@@ -1886,7 +1887,8 @@ describe("Scouting one fixture", () => {
           [36_000, 1],
           [36_000, 2 * verificationPacket + 1],
           [2, 2_400],
-          [3 * openaiPacket + 1, 2_400],
+          // A film program from before read with the dearer one.
+          [3 * verificationPacket + 1, 2_400],
         ] as const) {
           const split = detail(result, primary, verification);
           expect(split.usage.openaiMicros).toBeLessThan(q.openaiMicros);
@@ -2004,7 +2006,8 @@ describe("Scouting one fixture", () => {
         expect(result).not.toHaveProperty("screening");
         // One pair may use both full packets. Two pairs need at least two
         // independently rounded charges in each part of the same meter.
-        const primary = reviewed === 1 ? openaiPacket : 2;
+        // A film program from before read with the dearer one.
+        const primary = reviewed === 1 ? verificationPacket : 2;
         const blind = reviewed === 1 ? verificationPacket : 2;
         const change = reviewed === 1 ? 1 : -1;
         Object.assign(result, detail(result, primary, blind));

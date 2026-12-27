@@ -1,4 +1,4 @@
-"""Both readers receive the same ordered views. Only the second gets checks."""
+"""Both readers receive the same ordered views. Only the first gets checks."""
 
 from __future__ import annotations
 
@@ -382,7 +382,7 @@ def packet(
             if amended.input_bound() <= INPUT_LIMIT:
                 result = amended
         if motion and {f.at for f in result.frames}.issuperset(motion):
-            # Both reviewers see identical pixels. Only the second gets a place
+            # Both reviewers see identical pixels. Only the first gets a place
             # to inspect. Coordinates refer to the rink above the black strip.
             cue = clip["motionCue"]
             index = next(i for i, f in enumerate(result.frames, 1) if f.at == motion[1])

@@ -24,11 +24,11 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(report["reviewed"], 1)
         self.assertEqual(len(report["clips"][0]["samples"]), 2)
         self.assertEqual(
-            (report["openaiMicros"], report["verificationMicros"]), (69_000, 23_000)
+            (report["openaiMicros"], report["verificationMicros"]), (69_000, 46_000)
         )
         self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 1600))
-        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (46_000, 23_000))
-        video.assert_passes(SOL, TERRA)
+        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (23_000, 46_000))
+        video.assert_passes(TERRA, SOL)
         _, primary, _, check = [c[2] for c in video.calls]
         self.assertEqual(primary["input"], check["input"])
         self.assertEqual(primary["text"], check["text"])
@@ -111,7 +111,7 @@ class ProtocolTests(unittest.TestCase):
                 (row,) = v.reads()
                 self.assertEqual("number" in row, color == 9)
                 self.assertEqual(row.get("sweater"), 9 if color == 9 else None)
-                v.assert_passes(SOL, TERRA)
+                v.assert_passes(TERRA, SOL)
                 count, primary, preflight, check = [call[2] for call in v.calls]
                 self.assertEqual(primary["text"], check["text"])
                 self.assertEqual(primary["input"], check["input"])
@@ -147,7 +147,7 @@ class ProtocolTests(unittest.TestCase):
         ]
         video.answers(vote(*rows, control=calls("home", 98, 8, visible=[unit] * 8)))
         (clip,) = video.run_review()["clips"]
-        video.assert_passes(SOL, TERRA)
+        video.assert_passes(TERRA, SOL)
         self.assertEqual(len(video.calls[1][2]["input"][0]["content"]), 9)
         self.assertEqual(len(clip["reads"]), 3)
         self.assertEqual(len(clip["samples"]), 7)

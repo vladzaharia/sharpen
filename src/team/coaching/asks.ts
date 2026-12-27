@@ -78,6 +78,9 @@ type Ledger = {
   paid: number;
   /** Sent without a receipt, at the most it can cost. */
   held: number;
+  /** The film program asks the cheaper reader first. One from before asks the
+   * dearer one as `read`, and its job ends as it began. */
+  cheapFirst?: boolean;
 };
 type Allowance = Pick<
   BudgetQuote,
@@ -85,8 +88,8 @@ type Allowance = Pick<
 >;
 
 export function askModel(question: Question, profile?: FilmProfile) {
-  if (question === "read") return sol;
-  if (question === "check") return terra;
+  if (question === "read") return terra;
+  if (question === "check") return sol;
   if (question === "action") return profile ? terra : luna;
   return profile === "detailed" ? terra : luna;
 }
@@ -423,8 +426,9 @@ type Storage = Pick<DurableObjectStorage, "kv" | "sync">;
 const rowKey = (id: number) => `ask:${id}`;
 
 /** Before a job starts. A job without one was started by an older app and paid its own way. */
-export function openAsks({ kv }: Storage) {
+export function openAsks({ kv }: Storage, cheapFirst = true) {
   kv.put<Ledger>("asks", {
+    cheapFirst,
     asked: { action: 0, wide: 0, read: 0, check: 0 },
     bytes: 0,
     paid: 0,
@@ -521,7 +525,14 @@ async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
   const batches = Math.ceil((quote.screenWindows ?? 0) / 4);
   const most =
     question === "read" || question === "check" ? quote.clips : batches;
-  const limit = askLimit(question, quote.profile);
+  // Whose model and limit: from a film program of before, `read` is the check.
+  const role =
+    ledger.cheapFirst || (question !== "read" && question !== "check")
+      ? question
+      : question === "read"
+        ? "check"
+        : "read";
+  const limit = askLimit(role, quote.profile);
   const allBytes = 2 * (batches + quote.clips) * averageBytes;
   if (
     ledger.bytes + ask.bytes > allBytes ||
@@ -536,7 +547,7 @@ async function reply(work: Work, ask: Ask, since: number): Promise<Reply> {
   save(counting ? "counting" : "answering");
   await storage.sync();
   signal.throwIfAborted();
-  const model = askModel(question, quote.profile);
+  const model = askModel(role, quote.profile);
   // The waits are part of the question's own time.
   const until = AbortSignal.any([signal, AbortSignal.timeout(time)]);
   const book = (held: number, micros = 0) => {

@@ -84,6 +84,7 @@ import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { liveWeights } from "../src/team/coaching/weights";
 import { teamModule } from "../src/team/module";
 import { forget as forgetLineupRows } from "../src/team/smartmatch/store";
+import questions from "./fixtures/asks/example.json" with { type: "json" };
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, userId, workshop } from "./helpers";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
@@ -2548,7 +2549,8 @@ describe("Hone+ timeline screening", () => {
       { openaiMicros: 2_200, verificationMicros: 2_001 },
     ],
     ["primary under minimum", reviewCost(1, 1, 200)],
-    ["primary over maximum", reviewCost(2 * openaiPacket + 1, 1, 200)],
+    // A film program from before read with the dearer one.
+    ["primary over maximum", reviewCost(2 * verificationPacket + 1, 1, 200)],
     ["verification under minimum", reviewCost(2, 0, 200)],
     ["verification over maximum", reviewCost(2, verificationPacket + 1, 200)],
     ["verification charge at zero", { crossChecks: 0, verificationMicros: 1 }],
@@ -2625,6 +2627,60 @@ describe("Hone+ timeline screening", () => {
     },
   );
 
+  // One question of a stand-in film program, written as the real one writes it.
+  const counting = (id: number, question: "read" | "check") => {
+    const { header, bytes } = questions.question;
+    const whole = Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0));
+    const rest = whole.subarray(4 + new DataView(whole.buffer).getUint32(0));
+    const head = new TextEncoder().encode(
+      JSON.stringify({ ...header, id, step: "count", question }),
+    );
+    const data = new Uint8Array(4 + head.length + rest.length);
+    new DataView(data.buffer).setUint32(0, head.length);
+    data.set(head, 4);
+    data.set(rest, 4 + head.length);
+    return data;
+  };
+
+  it.each([
+    [{ cheapFirst: true }, "gpt-6.1-terra", "gpt-6.2-sol"],
+    // A film program from before does not say it.
+    [{}, "gpt-6.2-sol", "gpt-6.1-terra"],
+  ])(
+    "asks the readers in the film program's order: %o",
+    async (word, read, check) => {
+      const h = await setup();
+      Object.assign(h.host.status, word);
+      const list = [counting(1, "read"), counting(2, "check")];
+      h.host.ask = async () => {
+        const next = list.shift();
+        return new Response(next ?? null, { status: next ? 200 : 409 });
+      };
+      // The count names the model that was asked.
+      const models = ["gpt-6.1-terra", "gpt-6.2-sol"];
+      outbound.mockImplementation(async (_, init) => {
+        const { model } = JSON.parse(String(init?.body));
+        return Response.json({ input_tokens: 1 + models.indexOf(model) });
+      });
+      h.host.responses.set(
+        "/answer",
+        () => new Response(null, { status: 204 }),
+      );
+      await launch(h);
+      // Until every question has its answer.
+      await runInDurableObject(h.stub, async (instance) => {
+        await (instance as unknown as { asking?: Promise<void> }).asking;
+      });
+      outbound.mockReset();
+      const asked = h.traffic
+        .filter((t) => t.path === "/answer")
+        .map((t) => JSON.parse(t.body))
+        .sort((a, b) => a.id - b.id)
+        .map(({ tokens }) => models[tokens - 1]);
+      expect(asked).toEqual([read, check]);
+    },
+  );
+
   it("lets no question leave once the job ends", async () => {
     const h = await setup();
     let ended: AbortSignal | undefined;
@@ -2674,7 +2730,8 @@ describe("Hone+ timeline screening", () => {
   it.each([
     [2, 1, 2],
     [2, 2, 1],
-    [1, openaiPacket + 1, 1],
+    // A film program from before read with the dearer one.
+    [1, verificationPacket + 1, 1],
     [1, 1, verificationPacket + 1],
     [0, -1, 0],
     [0, 0, -1],
@@ -2925,7 +2982,8 @@ describe("Hone+ timeline screening", () => {
         ...unscreened(1, 0),
         crossChecks: 0,
         clips: [],
-        ...reviewCost(openaiPacket + 1, 0),
+        // A film program from before read with the dearer one.
+        ...reviewCost(verificationPacket + 1, 0),
       },
     ],
   ] as const)(

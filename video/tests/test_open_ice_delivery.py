@@ -183,10 +183,10 @@ class DeliveryTests(Offline):
         self.assertEqual(result["screening"]["frames"], 4)
         self.assertEqual(result["screening"]["openaiMicros"], 285)
         self.assertEqual(result["openaiMicros"], 285 + 5700)
-        self.assertEqual(result["verificationMicros"], 1900)
+        self.assertEqual(result["verificationMicros"], 3800)
         self.assertEqual(
             [(c.args[0], c.args[2]["model"]) for c in sent.call_args_list],
-            [(COUNT, SOL), (OPENAI, SOL), (COUNT, TERRA), (OPENAI, TERRA)],
+            [(COUNT, TERRA), (OPENAI, TERRA), (COUNT, SOL), (OPENAI, SOL)],
         )
         self.assertEqual(
             sent.call_args_list[1].args[2]["input"],

@@ -42,8 +42,9 @@ export function checkNumber(value: number, max: number) {
 const blockMinutes = 30;
 // Protocol 3. Both passes use the same provider. Include reasoning
 // in the output limits and reserve a blind check for every selected cut.
-export const openaiPacket = 46_000;
-export const verificationPacket = 23_000;
+// The read of every clip, and the dearer check of one where it found something.
+export const openaiPacket = 23_000;
+export const verificationPacket = 46_000;
 export const screeningBatch = 1_500;
 export const wideBatch = 1_500;
 export const filmProtocol = 3;
