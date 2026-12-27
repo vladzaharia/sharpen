@@ -213,7 +213,7 @@ describe("the arena message of a listing horizon", () => {
     const message = whole(week);
     rules(message);
     expect(text(message)).toContain(
-      "**Stick and Puck is not listed for Dec 14 to 20 yet**\\nKraken Community Iceplex",
+      "**Stick and Puck, Dec 14 to 20**\\n-# Not listed yet: Kraken Community Iceplex",
     );
     expect(text(message)).toContain('"style":5');
     expect(text(message)).not.toContain('"custom_id"');
@@ -248,15 +248,15 @@ describe("the arena message of a listing horizon", () => {
       };
       // The rest of the week may still come, so it never says there are none.
       expect(text(whole(week))).not.toContain(none);
-      expect(text(whole(week))).toContain("is listed through Wed Dec 16");
+      expect(text(whole(week))).toContain("Listed through Wed Dec 16");
     }
   });
 
   it("a failed source says the times can't be read, not that none are listed", () => {
     const week = withHorizon(arenaWeek("kraken", 0, 0, EARLY), "2026-12-13");
     const failed = { ...week, status: { ...week.status, fetchedAt: null } };
-    expect(text(whole(failed))).toContain("can't be read right now");
-    expect(text(whole(failed))).not.toContain("has not listed");
+    expect(text(whole(failed))).toContain("Couldn't be read: Kraken");
+    expect(text(whole(failed))).not.toContain("Not listed yet");
   });
 
   it("the post is edited as what it shows changes, and only then", () => {
@@ -299,7 +299,7 @@ describe("the arena message of a listing horizon", () => {
     const stale = { ...base.status, listedTo: "2026-12-15" };
     const healthy = { ...base, status: stale };
     const shown = text(whole(healthy));
-    expect(shown).not.toContain("not listed");
+    expect(shown).not.toContain("Not listed yet");
     expect(shown).not.toContain("Listed through");
     expect(timesOf(healthy).map(({ date }) => date)).toContain("2026-12-16");
     for (const status of [
@@ -307,7 +307,7 @@ describe("the arena message of a listing horizon", () => {
       { ...stale, stale: true },
     ])
       expect(text(whole({ ...base, status }))).toContain(
-        "can't be read right now",
+        "Couldn't be read: Kraken",
       );
     expect(arenaHash(healthy)).toBe(arenaHash(base));
   });
