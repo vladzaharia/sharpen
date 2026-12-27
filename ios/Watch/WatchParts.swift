@@ -16,8 +16,10 @@ extension Color {
 enum Wrist {
     /// Every measure is drawn for a face 198 points wide.
     static let unit = WKInterfaceDevice.current().screenBounds.width / 198
-    private static let words = max(0.92, unit)
+    private static let scale = max(0.92, unit)
     private static let normal: CGFloat = WKInterfaceDevice.current().screenBounds.width >= 184 ? 17 : 16
+    /// The room between the field and the buttons of a set and its rest. It never changes.
+    static let slot = 36 * unit
     static let quiet = Color(red: 195/255, green: 205/255, blue: 210/255)
     static let button = Color(red: 34/255, green: 41/255, blue: 46/255)
     static let row = Color(red: 23/255, green: 29/255, blue: 33/255)
@@ -26,7 +28,7 @@ enum Wrist {
     /// A size from the drawing, larger for someone who reads larger text.
     static func text(_ size: CGFloat, _ type: DynamicTypeSize) -> CGFloat {
         let body = UIFont.preferredFont(forTextStyle: .body).pointSize
-        return size * words * max(0.9, body / normal)
+        return size * scale * max(0.9, body / normal)
     }
 
     nonisolated static func clock(_ seconds: Int) -> String {
@@ -36,6 +38,22 @@ enum Wrist {
     /// With the wrist down the time is drawn once a minute, so no seconds.
     nonisolated static func minutes(_ seconds: Int) -> String {
         seconds < 60 ? "<1 min" : "\((seconds + 59) / 60) min"
+    }
+
+    /// How wide one line of words is before anything is cut.
+    static func width(_ text: String, _ size: CGFloat, _ weight: UIFont.Weight, tracking: CGFloat) -> CGFloat {
+        words(text, size, weight, tracking).size().width
+    }
+
+    /// How many lines the words take in this room.
+    static func lines(_ text: String, _ size: CGFloat, _ weight: UIFont.Weight, tracking: CGFloat, in room: CGFloat) -> Int {
+        let box = words(text, size, weight, tracking).boundingRect(
+            with: CGSize(width: room, height: .infinity), options: .usesLineFragmentOrigin, context: nil)
+        return Int((box.height / UIFont.systemFont(ofSize: size, weight: weight).lineHeight).rounded())
+    }
+
+    private static func words(_ text: String, _ size: CGFloat, _ weight: UIFont.Weight, _ tracking: CGFloat) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: size, weight: weight), .kern: tracking])
     }
 
     nonisolated static func count(_ n: Int, _ one: String) -> String { "\(n) \(one)\(n == 1 ? "" : "s")" }
@@ -69,6 +87,25 @@ struct WristFace: Equatable {
     var lede: String
     var word: String
     var fact: String?
+    /// The time has run out, and the paint with it.
+    var spent = false
+    /// An outcome stands taller, and its number climbs to what was done.
+    var tally: Tally?
+
+    struct Tally: Equatable {
+        let count: Int
+        let one: String
+    }
+
+    var height: CGFloat { tally == nil ? 90 : 110 }
+    var size: CGFloat { tally == nil ? 56 : 72 }
+
+    func counted(_ part: Double) -> WristFace {
+        guard let tally, part < 1 else { return self }
+        var face = self
+        face.word = Wrist.count(max(1, Int((Double(tally.count) * part).rounded())), tally.one)
+        return face
+    }
 }
 
 struct ClimbingField: View {
@@ -81,12 +118,13 @@ struct ClimbingField: View {
         var away: CGFloat = 1
         var drop: CGFloat = 0
         var clear: Double = 1
+        var part: Double = 1
     }
 
     var body: some View {
         KeyframeAnimator(initialValue: Motion(), trigger: still || dim ? "" : face.step) { motion in
             ZStack(alignment: .topLeading) {
-                WristField(face: face, drop: motion.drop, clear: motion.clear)
+                WristField(face: face.counted(motion.part), drop: motion.drop, clear: motion.clear)
                 if let leaving, motion.away < 1 {
                     GeometryReader { room in
                         WristField(face: leaving)
@@ -116,6 +154,11 @@ struct ClimbingField: View {
                 LinearKeyframe(0, duration: 0.08)
                 LinearKeyframe(1, duration: 0.26)
             }
+            KeyframeTrack(\.part) {
+                MoveKeyframe(0)
+                LinearKeyframe(0, duration: 0.3)
+                LinearKeyframe(1, duration: 0.7, timingCurve: .easeOut)
+            }
         }
         .onChange(of: face) { old, new in
             if old.step != new.step { leaving = old }
@@ -134,10 +177,11 @@ private struct WristField: View {
     var body: some View {
         let unit = Wrist.unit
         let lede = Wrist.text(15, type)
-        let word = 56 * unit
-        let height = 96 * unit + (lede - 15 * unit) * 0.72
+        let height = face.height * unit + (lede - 15 * unit) * 0.72
+        let hollow = dim || face.spent
         ZStack(alignment: .topLeading) {
-            if dim {
+            if hollow {
+                Color.black
                 Cut(edge: true).stroke(face.paint.bright, style: StrokeStyle(lineWidth: 4 * unit))
                     .padding(.bottom, 2 * unit)
             } else {
@@ -145,31 +189,31 @@ private struct WristField: View {
             }
             VStack(alignment: .leading, spacing: 7 * unit) {
                 Spacer(minLength: 0)
-                Lettering(face.lede, size: lede, weight: 800, width: 82)
-                Lettering(face.word, size: word)
+                HStack(spacing: 0) {
+                    if !face.lede.isEmpty { Lettering(face.lede, size: lede, weight: 800, width: 82).layoutPriority(2) }
+                    if let fact = face.fact {
+                        if !face.lede.isEmpty { Spacer(minLength: 10 * unit) }
+                        Lettering(fact, size: lede, weight: 800, width: 82).layoutPriority(1)
+                    }
+                }
+                Lettering(face.word, size: face.size * unit)
             }
             .padding(.leading, 14 * unit)
-            .padding(.trailing, (face.fact == nil ? 10 : 98) * unit)
+            .padding(.trailing, 12 * unit)
             .padding(.bottom, 15 * unit)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .offset(y: drop * height)
             .opacity(clear)
             .sloped()
-            if let fact = face.fact {
-                HStack(spacing: 4 * unit) {
-                    Image(systemName: "repeat")
-                    Text(fact)
-                }
-                .font(.system(size: 13.5 * unit, weight: .semibold))
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.top, 8 * unit)
-                .padding(.trailing, 10 * unit)
-            }
         }
-        .foregroundStyle(dim || face.paint == .steel ? FaceStyle.words : .black)
+        .foregroundStyle(ink)
         .frame(height: height)
         .accessibilityElement(children: .combine)
+    }
+
+    private var ink: Color {
+        if dim || face.paint == .steel { return FaceStyle.words }
+        return face.spent ? face.paint.color : .black
     }
 }
 
@@ -194,6 +238,8 @@ struct WristButton: ButtonStyle {
         let side = 46 * Wrist.unit
         let shape = Capsule()
         configuration.label
+            // New words stand there at once, also while the press fades.
+            .transaction { $0.animation = nil }
             .wrist(16)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -230,22 +276,36 @@ struct RoundButton: View {
 
 // MARK: - Rows and words
 
+/// The number or sign at the start of a row, so that all the words begin on one line.
+@MainActor
+enum WristRowSign { static let width = 21 * Wrist.unit }
+
 struct WristRow<Label: View>: View {
+    /// Turned over while the row is open. A row that opens nothing has no arrow.
+    var open: Bool?
     var perform: () -> Void
     @ViewBuilder var label: () -> Label
     @Environment(\.isLuminanceReduced) private var dim
 
     var body: some View {
         Button(action: perform) {
-            HStack(spacing: 9 * Wrist.unit) { label() }
-                .wrist(15)
-                .foregroundStyle(FaceStyle.words)
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal, 12 * Wrist.unit)
-                .padding(.vertical, 6 * Wrist.unit)
-                .frame(maxWidth: .infinity, minHeight: 44 * Wrist.unit, alignment: .leading)
-                .background(dim ? .black : Wrist.row, in: .rect(cornerRadius: 16 * Wrist.unit))
-                .contentShape(Rectangle())
+            HStack(spacing: 4 * Wrist.unit) {
+                HStack(spacing: 8 * Wrist.unit) { label() }.frame(maxWidth: .infinity, alignment: .leading)
+                if let open {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 12 * Wrist.unit, weight: .bold))
+                        .foregroundStyle(Wrist.quiet)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                }
+            }
+            .wrist(15)
+            .foregroundStyle(FaceStyle.words)
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 10 * Wrist.unit)
+            .padding(.vertical, 6 * Wrist.unit)
+            .frame(maxWidth: .infinity, minHeight: 44 * Wrist.unit, alignment: .leading)
+            .background(dim ? .black : Wrist.row, in: .rect(cornerRadius: 16 * Wrist.unit))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -254,12 +314,19 @@ struct WristRow<Label: View>: View {
 /// One short line that climbs along the field above it.
 struct CueLine: View {
     let text: String
+    private static let size: CGFloat = 14
+
+    /// A cue that would be cut has no place here.
+    static func fits(_ text: String, _ type: DynamicTypeSize) -> Bool {
+        Wrist.lines(text, Wrist.text(size, type), .bold, tracking: -0.02 * size, in: 154 * Wrist.unit) <= 2
+    }
 
     var body: some View {
         Text(text)
-            .wrist(14, .bold)
+            .wrist(Self.size, .bold)
             .foregroundStyle(FaceStyle.words)
             .lineLimit(2)
+            .minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8 * Wrist.unit)
             .sloped()
@@ -286,6 +353,15 @@ struct WristParagraph: View {
 struct WristTitle: View {
     let name: String
     var plus = false
+    private static let size = 15 * Wrist.unit
+    /// What the time leaves free.
+    private static let room = 120 * Wrist.unit
+    private static let least: CGFloat = 0.85
+
+    /// Whether the whole name stands there.
+    static func fits(_ name: String, plus: Bool) -> Bool {
+        Wrist.width(name, size, .semibold, tracking: -0.3) * least <= room - (plus ? 26 * Wrist.unit : 0) - 1
+    }
 
     var body: some View {
         HStack(spacing: 5 * Wrist.unit) {
@@ -296,12 +372,28 @@ struct WristTitle: View {
                     .accessibilityLabel("Hone+")
             }
             Text(name)
-                .font(.system(size: 15 * Wrist.unit, weight: .semibold))
+                .font(.system(size: Self.size, weight: .semibold))
                 .tracking(-0.3)
                 .foregroundStyle(FaceStyle.words)
                 .lineLimit(1)
+                .minimumScaleFactor(Self.least)
         }
+        .frame(maxWidth: Self.room, alignment: .leading)
         // The bar is as high as its round button; the time stands at its top.
         .frame(height: 36, alignment: .top)
+    }
+}
+
+/// A small head over a part of the instructions.
+struct WristHead: View {
+    let name: String
+    let kind: TrainingRecipe.Kind
+
+    var body: some View {
+        Lettering(name, size: 21 * Wrist.unit, width: 66)
+            .foregroundStyle(kind == .hockey ? Color.team : FacePaint.workout.color)
+            .padding(.horizontal, 8 * Wrist.unit)
+            .padding(.top, 6 * Wrist.unit)
+            .accessibilityAddTraits(.isHeader)
     }
 }
