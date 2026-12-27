@@ -118,11 +118,10 @@
     display: none;
   }
   .rally-board > .ui-board:has(> [data-off]) {
-    flex: 1 0 auto;
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    display: contents;
   }
   .rally-board__all[data-off] {
+    flex: 1 0 auto;
     display: grid;
     grid-template: 1fr / minmax(0, 1fr);
   }
@@ -605,8 +604,14 @@
     inline-size: 56px;
     padding: 0;
   }
-  .rally-board__inbar + .rally-board__to {
-    margin-inline-end: 8px;
+  /* Where it will be posted stands at the start of the receipt's row. */
+  .rally-board__bar > .rally-board__to {
+    order: -3;
+    margin: 8px auto 6px 0;
+    font: 700 0.9375rem / 1.1 var(--heading);
+    font-stretch: 88%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
   }
   .rally-board__bar:has(> .rally-board__inbar) > .button--primary {
     flex: none;
@@ -833,6 +838,11 @@
     .rally-board__bar > .icon-button {
       inline-size: 48px;
     }
+    .rally-board__bar > .button--primary {
+      flex: 1 1 0;
+      min-inline-size: 0;
+      padding-inline: 4px;
+    }
     .rally-board__bench {
       column-gap: 2px;
     }
@@ -876,8 +886,21 @@
   }
   /* Desktop: the long cut leans over the right side, so the ice stands clear of it. */
   @media (min-width: 68.75em) {
+    .rally-board {
+      min-block-size: var(--screen, 100dvh);
+    }
     .rally-board__rink {
-      --rest: calc(372px + var(--more, 0) * 54px + var(--told, 0px));
+      /* The cuts grow with the width and the title with the height. */
+      --rest: calc(
+        144px +
+        var(--rise) *
+        2 +
+        var(--screen, 100dvh) *
+        0.12 +
+        var(--more, 0) *
+        54px +
+        var(--told, 0px)
+      );
       --inset: 0px;
       --w: max(
         300px,
@@ -937,11 +960,10 @@
     }
     /* What the ice leaves over is the club's field, never black. */
     .rally-board > .ui-board {
-      flex: 1 0 auto;
-      display: grid;
-      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+      display: contents;
     }
     .rally-board__all {
+      flex: 1 0 auto;
       display: grid;
       grid-template: 1fr / minmax(0, 1fr);
       grid-auto-rows: auto;
@@ -997,6 +1019,7 @@
       grid-area: 1 / 1 / 2 / -1;
     }
     .rally-board__all {
+      grid-area: 1 / 1 / 2 / -1;
       display: grid;
       grid-template-columns: minmax(0, 1fr) var(--side);
       grid-template-rows:
@@ -1027,6 +1050,9 @@
     }
     .rally-board__say .ui-poster {
       --tall: 0.1;
+    }
+    .rally-board__all[data-off] .ui-poster {
+      --tall: 0.075;
     }
     .rally-board__say .ui-poster .ui-poster__text {
       padding: 0;
@@ -1068,6 +1094,9 @@
     }
     .rally-board__bench {
       padding-inline: 6px 0;
+    }
+    .rally-board__bench--rest {
+      padding-inline-end: 10px;
     }
     .rally-board__bench::before {
       inset-block-end: auto;
@@ -1122,51 +1151,85 @@
     .rally-board__rink .rally-board__say {
       padding-inline-start: 62px;
     }
+    /* The way back stands before the sign. */
+    .shell-shell:has(.shell-header__back) .rally-board__rink .rally-board__say {
+      padding-inline-start: 92px;
+    }
+    .shell-shell:has(.shell-header__back)
+      :is(.rally-board__say .ui-poster__field, .rally-board__when) {
+      gap: 6px;
+    }
+    .rally-board__all[data-off] .ui-poster {
+      --tall: 0.054;
+    }
     .toast-viewport:where(:root:has(.rally-board__bar) *) {
       --app-nav-clearance: 0px;
       margin-inline-end: 228px;
     }
   }
-  /* A small phone: the head in one line gives the whole rink and the next line their room. */
+  /* A small phone: the head in one line gives the whole rink and the next line their room.
+     With lineups off the title keeps its size, and the game stands in one line under it. */
   @media (max-width: 37.49em) and (max-height: 43.75em) {
-    .rally-board__rink {
+    .rally-board__all[data-off] .ui-poster {
+      --tall: 0.1;
+    }
+    .rally-board__all[data-off] .rally-board__when,
+    .rally-board__all[data-off] .rally-board__game {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      inline-size: auto;
+    }
+    .rally-board__all[data-off] .rally-board__game > b {
+      inline-size: auto;
+      max-inline-size: 9rem;
+      overflow-wrap: normal;
+      text-align: start;
+    }
+    .rally-board__all:not([data-off]) > .rally-board__rink {
       padding-block-start: calc(var(--head) + var(--safe-top) + 14px);
     }
-    .rally-board__rink .rally-board__say {
+    .rally-board__all:not([data-off]) .rally-board__say {
       margin-block-end: 4px;
     }
-    .rally-board__say .ui-poster {
+    .rally-board__all:not([data-off]) .rally-board__say .ui-poster {
       --tall: 0.07;
     }
-    .rally-board__say .ui-poster .ui-poster__text {
+    .rally-board__all:not([data-off])
+      .rally-board__say
+      .ui-poster
+      .ui-poster__text {
       padding: 0;
       min-block-size: 0;
       white-space: nowrap;
     }
-    .rally-board__say .ui-poster__field {
+    .rally-board__all:not([data-off]) .rally-board__say .ui-poster__field {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 14px;
     }
-    .rally-board__say .ui-poster .ui-poster__aside {
+    .rally-board__all:not([data-off])
+      .rally-board__say
+      .ui-poster
+      .ui-poster__aside {
       position: static;
       margin: 0;
     }
-    .rally-board__when {
+    .rally-board__all:not([data-off]) .rally-board__when {
       --crest: 28px;
       display: flex;
       align-items: center;
       gap: 10px;
       font-size: min(1.375rem, 24px);
     }
-    .rally-board__game {
+    .rally-board__all:not([data-off]) .rally-board__game {
       display: flex;
       align-items: center;
       gap: 7px;
       inline-size: auto;
     }
-    .rally-board__game > b {
+    .rally-board__all:not([data-off]) .rally-board__game > b {
       inline-size: auto;
       min-inline-size: 0;
       max-inline-size: 7rem;
