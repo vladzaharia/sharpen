@@ -8,7 +8,6 @@ import {
   checkId,
   checkNumber,
   emptyUsage,
-  openaiPacket,
   originalPacket,
   priceBudget,
   totalCost,
@@ -578,7 +577,8 @@ export function settleBudget(
     const checked = crossChecks ?? clips;
     if (
       usage.openaiMicros < clips + checked ||
-      usage.openaiMicros > clips * openaiPacket + checked * verificationPacket
+      // Either may be the dearer: a film program from before read with it.
+      usage.openaiMicros > (clips + checked) * verificationPacket
     )
       throw new BudgetError("invalid");
   }

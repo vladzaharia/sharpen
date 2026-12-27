@@ -574,7 +574,7 @@ class ScreenedHTTPTests(Offline):
         self.assertEqual(result["reviewed"], 1)
         self.assertEqual(result["screening"]["windows"], 1)
         self.assertEqual(result["openaiMicros"], 2845 + 5700)
-        self.assertEqual(result["verificationMicros"], 1900)
+        self.assertEqual(result["verificationMicros"], 3800)
         self.assertEqual(result["screening"]["wideMicros"], 1445)
         self.assertNotIn("replay", result)
         self.assertFalse(result["cache"])
@@ -623,7 +623,7 @@ class ScreenedHTTPTests(Offline):
         budget = 69_000 + 2 * reserve
         result = self.run_job(openaiMicros=budget, **options)
         self.assertEqual(result["state"], "complete", result)
-        self.assertEqual(detail, [(COUNT, SOL), (OPENAI, SOL), (COUNT, TERRA), (OPENAI, TERRA)])
+        self.assertEqual(detail, [(COUNT, TERRA), (OPENAI, TERRA), (COUNT, SOL), (OPENAI, SOL)])
         self.assertEqual(result["reviewed"], 1)
         self.assertNotIn("crossChecks", result)
         receipt = result["screening"]
@@ -640,7 +640,7 @@ class ScreenedHTTPTests(Offline):
             },
         )
         self.assertEqual(result["openaiMicros"], action + wide + 5700)
-        self.assertEqual(result["verificationMicros"], 1900)
+        self.assertEqual(result["verificationMicros"], 3800)
         self.assertNotIn("wideMicros", result)
         self.assertEqual(self.paths, expected)
         self.assertEqual(self.ask.call_count, 1)
@@ -698,13 +698,13 @@ class ScreenedHTTPTests(Offline):
         self.review.side_effect = asking(review, abstain)
         result = self.run_job(profile="detailed", openaiMicros=129_000)
         self.assertEqual(result["state"], "complete", result)
-        self.assertEqual(calls, [(COUNT, SOL), (OPENAI, SOL)])
+        self.assertEqual(calls, [(COUNT, TERRA), (OPENAI, TERRA)])
         self.assertEqual((result["reviewed"], result["crossChecks"]), (1, 0))
         self.assertEqual(result["clips"], [])
         self.assertNotIn("highlights", result)
         self.assertEqual(result["screening"]["wideMicros"], 1445)
         self.assertEqual(result["verificationMicros"], 0)
-        self.assertEqual(result["openaiMicros"], 1400 + 1445 + 3800)
+        self.assertEqual(result["openaiMicros"], 1400 + 1445 + 1900)
 
     def test_screening_failure_never_starts_strong_calls(self) -> None:
         def lose(url: str, headers: dict[str, str], body: Record, *, lost: str) -> Record:

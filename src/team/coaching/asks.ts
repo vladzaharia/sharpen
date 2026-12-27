@@ -90,6 +90,9 @@ type Ledger = {
   paid: number;
   /** Sent without a receipt, at the most it can cost. */
   held: number;
+  /** The film program asks the cheaper reader first. One from before asks the
+   * dearer one as `read`, and its job ends as it began. */
+  cheapFirst?: boolean;
 };
 type Allowance = Pick<
   BudgetQuote,
@@ -97,8 +100,8 @@ type Allowance = Pick<
 >;
 
 export function askModel(question: Question, profile?: FilmProfile) {
-  if (question === "read") return sol;
-  if (question === "check") return terra;
+  if (question === "read") return terra;
+  if (question === "check") return sol;
   if (question === "action") return profile ? terra : luna;
   return profile === "detailed" ? terra : luna;
 }
@@ -448,11 +451,12 @@ function drop({ kv }: Storage, prefix: string) {
  * program numbers its questions from the beginning. What is still held stays
  * counted as spent, and no longer keeps this program's bill from being believed:
  * an answer under way turns it into what was paid, a lost one never does. */
-export function openAsks(storage: Storage) {
+export function openAsks(storage: Storage, cheapFirst = true) {
   const before = storage.kv.get<Ledger>("asks");
   drop(storage, "ask:");
   storage.kv.put<Ledger>("asks", {
     start: (before?.start ?? 0) + 1,
+    cheapFirst,
     asked: { action: 0, wide: 0, read: 0, check: 0 },
     bytes: 0,
     paid: before?.paid ?? 0,
@@ -482,6 +486,13 @@ export function askedFor({ kv }: Storage, openaiMicros: number) {
     (ledger.held === (ledger.before ?? 0) &&
       openaiMicros <= ledger.paid + (ledger.again ?? 0))
   );
+}
+
+/** Whose model and limit: from a film program of before, `read` is the check. */
+function askRole(ledger: Ledger | undefined, question: Question): Question {
+  if (ledger?.cheapFirst || (question !== "read" && question !== "check"))
+    return question;
+  return question === "read" ? "check" : "read";
 }
 
 /** All that is sent but the words and pictures, which the digest has. */
@@ -583,7 +594,8 @@ async function reply(
   const batches = Math.ceil((quote.screenWindows ?? 0) / 4);
   const most =
     question === "read" || question === "check" ? quote.clips : batches;
-  const limit = askLimit(question, quote.profile);
+  const role = askRole(ledger, question);
+  const limit = askLimit(role, quote.profile);
   const allBytes = 2 * (batches + quote.clips) * averageBytes;
   const kept = kv.get<Kept>(name);
   if (
@@ -615,7 +627,7 @@ async function reply(
   save(counting ? "counting" : "answering");
   await storage.sync();
   signal.throwIfAborted();
-  const model = askModel(question, quote.profile);
+  const model = askModel(role, quote.profile);
   // The waits are part of the question's own time.
   const until = AbortSignal.any([signal, AbortSignal.timeout(time)]);
   const book = (held: number, micros = 0) => {
@@ -731,7 +743,9 @@ export async function answerAsks(work: Work) {
   const { kv } = storage;
   const inHand = new Map<string, Promise<void>>();
   const once = async (ask: Ask, mine: InHand) => {
-    const model = askModel(ask.question, work.quote.profile);
+    // The model that is asked, not the word: a new film program can use the other order.
+    const role = askRole(kv.get<Ledger>("asks"), ask.question);
+    const model = askModel(role, work.quote.profile);
     const name = await keptKey(ask, model);
     const first = out.get(name);
     const answer = (async () => {

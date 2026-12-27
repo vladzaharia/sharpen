@@ -74,6 +74,8 @@ export function RinkFacts({
   arrival,
   onPanel,
   onArrive,
+  entrance,
+  once,
   onScreens,
   onAll,
   children,
@@ -83,6 +85,10 @@ export function RinkFacts({
   arrival: boolean;
   onPanel: (panel: Panel) => void;
   onArrive: () => void;
+  /** The door to come in by, said beside the address. */
+  entrance?: string;
+  /** "Parking and directions" already stands elsewhere on the screen. */
+  once?: boolean;
   onScreens: () => void;
   onAll: () => void;
   children?: ReactNode;
@@ -107,7 +113,7 @@ export function RinkFacts({
           <RinkSign name="pin" />
           <span>
             <b>{street}</b>
-            <small>{town}</small>
+            <small>{entrance ? `${town} · ${entrance}` : town}</small>
           </span>
           <IconButton label="Copy address" onClick={() => copyAddress(guide)}>
             <Copy aria-hidden="true" />
@@ -122,14 +128,16 @@ export function RinkFacts({
         {holidayHours(now) && <HolidayHours id={guide.id} />}
       </ul>
       <div className="rinks-panels__ways">
-        <Button
-          variant={arrival ? "primary" : "secondary"}
-          aria-pressed={arrival}
-          onClick={onArrive}
-        >
-          <RinkSign name="directions" />
-          Parking and directions
-        </Button>
+        {!once && (
+          <Button
+            variant={arrival ? "primary" : "secondary"}
+            aria-pressed={arrival}
+            onClick={onArrive}
+          >
+            <RinkSign name="directions" />
+            Parking and directions
+          </Button>
+        )}
         <ActionLink variant="secondary" href={`tel:${guide.phone}`}>
           <RinkSign name="phone" />
           Call

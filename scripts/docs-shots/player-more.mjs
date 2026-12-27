@@ -75,7 +75,7 @@ export async function run(browser, kinds) {
     scene(browser, "phone", names, path, options, visit);
   await open(["register"], "/profile", { me: player }, async (page, shot) => {
     await button(page, "Register").click();
-    await page.getByLabel("Number", { exact: true }).fill("9");
+    await page.getByLabel("Number", { exact: true }).fill("00");
     await page.getByRole("combobox", { name: "Team", exact: true }).click();
     await page.getByRole("option", { name: "Ice Owls" }).click();
     await shot("register");

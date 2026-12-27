@@ -132,7 +132,13 @@ type Complete = Debits & {
 };
 type Status =
   /** With `fetch` it knows that field of `/run`, and `film`. */
-  | { state: "empty"; protocol?: number; asks?: number; fetch?: number }
+  | {
+      state: "empty";
+      protocol?: number;
+      asks?: number;
+      fetch?: number;
+      cheapFirst?: boolean;
+    }
   | {
       state: "running";
       downloads?: number;
@@ -1249,6 +1255,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
             } else {
               // It stands by and is told to read, or was lost and begins again.
               run.launched = true;
+              // An image that can stand by asks the cheaper reader first.
               openAsks(storage);
             }
             storage.kv.put("run", run);
@@ -1523,7 +1530,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       run.launched = true;
       // A job stopped meanwhile keeps its ledger cleared.
       this.open();
-      openAsks(this.ctx.storage);
+      openAsks(this.ctx.storage, result.cheapFirst === true);
       await this.next(run, 15000);
       const accepted = await fetch("/run", {
         method: "POST",

@@ -21,9 +21,11 @@ import { markLetter } from "../day/words";
 import type { ScreenProps } from "../frame";
 import { ListNudge, nudgeTargets } from "../game-actions";
 import { answerWord, type LineupRow, slotTitle } from "../lineup-model";
-import { arrival, type Person } from "../ops";
+import { arrival, MARK_BADGE, type Person } from "../ops";
+import { rollCount, rollWords } from "../roll-bar";
 import { useWaitlist, waitingCount } from "../waitlist";
 import { boardOf, spotName } from "./model";
+import { standOf } from "./stand";
 import type { LineupState } from "./state";
 
 export const CHIPS = [
@@ -62,6 +64,8 @@ export function LineupPeople({
     game.answers.filter((answer) => answer.waiting).length;
   const query = text.trim().toLowerCase().replace("#", "");
   const statusOf = (id: string) => answers.get(id)?.status ?? null;
+  const markOf = (id: string) =>
+    game.attendance.find(({ personId }) => personId === id)?.status ?? null;
   const warns = (person: Person) =>
     person.issues.some((issue) => issueTag(issue)?.tone === "warning");
   const fits = (person: Person, value?: Chip) => {
@@ -104,6 +108,12 @@ export function LineupPeople({
   const row = (person: Person, at?: LineupRow, index?: number) => {
     const saved = game.answers.find((one) => one.personId === person.id);
     const status = statusOf(person.id);
+    const mark = markOf(person.id);
+    const said =
+      !mark &&
+      (status === "maybe" ||
+        (at && (status === "out" || status === "scratch")));
+    const missed = mark && mark !== "here" ? MARK_BADGE[mark] : null;
     const before = was.get(person.id);
     const moved =
       it.roster?.published &&
@@ -127,11 +137,11 @@ export function LineupPeople({
               !!person.discordId && person.discordId === game.viewer.discordId
             }
             state={
-              status === "out" || status === "scratch"
-                ? "out"
-                : saved?.runningLateAt
-                  ? "late"
-                  : undefined
+              mark
+                ? standOf(game, person.id).state
+                : status === "out" || status === "scratch"
+                  ? "out"
+                  : standOf(game, person.id).state
             }
           />
         }
@@ -156,14 +166,10 @@ export function LineupPeople({
             .join(", ") || undefined
         }
         badge={
-          status === "maybe" ||
-          (at && (status === "out" || status === "scratch")) ||
-          tags.length ? (
+          said || missed || tags.length ? (
             <>
-              {(status === "maybe" ||
-                (at && (status === "out" || status === "scratch"))) && (
-                <Badge tone="warning">{answerWord(status)}</Badge>
-              )}
+              {said && <Badge tone="warning">{answerWord(status)}</Badge>}
+              {missed && <Badge tone={missed[1]}>{missed[0]}</Badge>}
               {tags.map((tag) => (
                 <Badge key={tag.text} tone={tag.tone}>
                   {tag.text}
@@ -244,20 +250,25 @@ export function LineupPeople({
   const quiet = free.filter((one) => fits(one, "none"));
   const early = it.roster ? [] : free.filter((one) => fits(one, "in"));
   const shown = [...quiet, ...early, ...flat];
+  // Once roll call has begun the head counts who is here, in the words of Next and Roll call.
+  const marks = game.attendance.map(({ status }) => status).filter(Boolean);
+  const here = rollCount(marks);
+  const lit = marks.length ? here.here + here.late : coming;
   const cells = {
     lead: true,
     fact: true,
     badge: game.people.some(
       (person) =>
         statusOf(person.id) === "maybe" ||
+        (markOf(person.id) ?? "here") !== "here" ||
         person.issues.some((issue) => issueTag(issue)),
     ),
   };
   return (
     <Group
       className="rally-board__list"
-      name="In"
-      fact={`${coming} of ${game.people.length}`}
+      name={marks.length ? rollWords(here) : "In"}
+      fact={marks.length ? undefined : `${coming} of ${game.people.length}`}
       action={
         time.beforeStart && nudgeTargets(game).length > 0 ? (
           <ListNudge
@@ -272,7 +283,7 @@ export function LineupPeople({
     >
       <div className="rally-board__ticks" aria-hidden>
         {game.people.map(({ id }, at) => (
-          <i key={id} data-on={at < coming ? "" : undefined} />
+          <i key={id} data-on={at < lit ? "" : undefined} />
         ))}
       </div>
       <SearchField
@@ -291,7 +302,8 @@ export function LineupPeople({
               // With lines on, nothing chosen is everybody, as in Roll call.
               ...(enabled ? [["all", "All"]] : []),
               ["in", "In"],
-              enabled ? ["short", "Open"] : ["maybe", "Maybe"],
+              ...(enabled ? [["short", "Open"]] : []),
+              ["maybe", "Maybe"],
               ["none", NO_REPLY],
               ["out", "Out"],
               ["waitlist", "Waitlist"],

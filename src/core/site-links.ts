@@ -28,3 +28,11 @@ export const footLinks = (to: (path: string) => string = (path) => path) => [
   })),
   { href: `mailto:${SUPPORT_MAIL}`, label: SUPPORT_MAIL },
 ];
+
+/** Home's foot, as web/apps/home/apps.tsx shows it. */
+export const homeLinks: typeof footLinks = (to = (path) => path) => [
+  { href: to("/docs/start/apps"), label: "Guides" },
+  ...footLinks(to).filter(
+    ({ label }) => !PLACES.some((place) => place.label === label),
+  ),
+];

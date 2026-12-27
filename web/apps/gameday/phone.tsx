@@ -159,7 +159,7 @@ export function PhoneRow({
               "Edit"
             ) : (
               <>
-                <Plus aria-hidden /> Add number
+                <Plus aria-hidden /> Add phone
               </>
             )}
           </Button>
@@ -192,7 +192,7 @@ export function PhoneRow({
       <div className="rally-contact" data-ready="" data-none="">
         <Styles href={styles} />
         <Button size="big" wide onClick={() => setEditing(true)}>
-          <Plus aria-hidden /> Add number
+          <Plus aria-hidden /> Add phone
         </Button>
       </div>
     );

@@ -47,6 +47,8 @@ export async function run(h, size) {
   for (const tab of ["roll", "after"]) {
     // No global suspended flag can substitute for this game's issues.
     const g = game("g1", {
+      // Wrap-up opens with the puck drop.
+      ...(tab === "after" && { startsAt: now - 600 }),
       people: people.map((p) => ({ ...p, suspended: p.id === "p1" })),
     });
     const t = await open(size, (s) => (s.games = [g]));
@@ -115,6 +117,8 @@ export async function run(h, size) {
   {
     // Recovery without a draft: two waitlisted people are not expected. A mark outside the seats is counted.
     const g = game("g1", {
+      // Wrap-up opens with the puck drop.
+      startsAt: now - 600,
       roster: null,
       answers: ["p1", "p2", "p3"].map((personId) => ({
         personId,
@@ -148,7 +152,12 @@ export async function run(h, size) {
       size,
       (s) =>
         (s.games = [
-          game("g1", { roster: null, answers: [], fallbackLineup: [] }),
+          game("g1", {
+            startsAt: now - 600,
+            roster: null,
+            answers: [],
+            fallbackLineup: [],
+          }),
         ]),
     );
     const p = t.page;
@@ -176,6 +185,7 @@ export async function run(h, size) {
       release = resolve;
     });
     const t = await open(size, (s) => {
+      if (tab === "after") s.games[0].startsAt = now - 600;
       s.action = async (route, payload) => {
         if (payload.action !== "attendance-mark") return;
         await gate;

@@ -8,6 +8,7 @@ import {
   RowList,
 } from "../../../packages/ui/src";
 import { wearOf } from "../../../packages/ui/src/wear";
+import { roomName } from "../../../src/core/rink-words";
 import type { WhosIn } from "../../../src/team/whos-in";
 import { sideOfRink } from "../../rinks/browse";
 import { placeWords } from "../../rinks/short";
@@ -49,7 +50,7 @@ export function CalendarGamePane({
   const { startsAt, timeZone } = row;
   const day = dayWord(startsAt, now, timeZone);
   const over = isOver(row, now);
-  const room = row.room ? row.room.label : hero?.lockerRoom;
+  const room = roomName((row.room ? row.room.label : hero?.lockerRoom) ?? "");
   const practice = isPractice(row);
   const guide = sideOfRink(row.rink);
   return (

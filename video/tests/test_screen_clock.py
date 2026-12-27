@@ -26,7 +26,7 @@ from vision.screen import Still, Window
 ORIGIN = 1_000
 DEADLINE = ORIGIN + 10_800
 SCOUTS = (("medium", 80), ("deep", 120))
-PAIR = [(url, model) for model in (SOL, TERRA) for url in (OPENAI + "/input_tokens", OPENAI)]
+PAIR = [(url, model) for model in (TERRA, SOL) for url in (OPENAI + "/input_tokens", OPENAI)]
 
 
 def screened(level: str, count: int, seconds: int = 5400) -> Record:
@@ -168,7 +168,7 @@ class ScreenClockTests(TestCase):
         self.assertEqual(
             [(c.args[0], c.args[2]["model"]) for c in transport.call_args_list], PAIR
         )
-        self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (5700, 1900))
+        self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (5700, 3800))
 
     def searched_beside(
         self, order: Record, released: str
@@ -236,7 +236,7 @@ class ScreenClockTests(TestCase):
             root = Path(folder).resolve()
             (root / "raw").mkdir()
             job.execute(root, {**screened("own", 40, seconds=28 * 60), "archiveFirst": True})
-        export_by, overtime = run.call_args.args[-3:-1]
+        export_by, overtime = run.call_args.args[-4:-2]
         # The record, a pair and ten seconds follow the clips.
         self.assertEqual(export_by + overtime, ORIGIN + 10800 - 150 - 120 - 205)
         self.assertEqual(overtime, 320)
@@ -254,7 +254,7 @@ class ScreenClockTests(TestCase):
                 (root / "raw").mkdir()
                 order = {**screened("own", 40, seconds=28 * 60), "archiveFirst": True}
                 job.execute(root, {**order, "windowSeconds": seconds})
-            puck, export_by, overtime = run.call_args.args[-4:-1]
+            puck, export_by, overtime = run.call_args.args[-5:-2]
             return puck, export_by + overtime
 
         _, without = room(False, 10800)
@@ -309,7 +309,7 @@ class ScreenClockTests(TestCase):
         def send(url: str, headers: dict[str, str], body: Record) -> Record:
             calls.append((url, body["model"]))
             reply = answer(url, headers, body)
-            if calls[-1] == (OPENAI, TERRA) and calls.count((OPENAI, TERRA)) == 2:
+            if calls[-1] == (OPENAI, SOL) and calls.count((OPENAI, SOL)) == 2:
                 reply["status"] = "incomplete"  # paid abstention at 300
             return reply
 
@@ -355,4 +355,4 @@ class ScreenClockTests(TestCase):
                 self.assertEqual(receipt["openaiMicros"], 2 * 169)
                 self.assertEqual(receipt["wideMicros"], 169)
                 self.assertEqual(result["openaiMicros"], 2 * 169 + 3 * 5700)
-                self.assertEqual(result["verificationMicros"], 3 * 1900)
+                self.assertEqual(result["verificationMicros"], 3 * 3800)

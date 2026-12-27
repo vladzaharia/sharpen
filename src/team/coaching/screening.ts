@@ -2,7 +2,6 @@ import type { BudgetQuote, BudgetUsage } from "./budget";
 import {
   anthropicPacket,
   filmProtocol,
-  openaiPacket,
   originalBatch,
   originalPacket,
   screenRates,
@@ -208,7 +207,8 @@ export function checkedScreening(
         Array.isArray(result.clips) &&
         result.clips.length <= crossChecks &&
         count(check, crossChecks, verificationPacket * crossChecks) &&
-        count(billed - screen - check, reviewed, openaiPacket * reviewed),
+        // A film program from before read with the dearer one.
+        count(billed - screen - check, reviewed, verificationPacket * reviewed),
     );
   } else {
     expectVideo(

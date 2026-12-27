@@ -137,7 +137,7 @@ class ScreenFocusTests(unittest.TestCase):
 
     def test_all_levels_prioritize_only_existing_views_without_marking_requests(self) -> None:
         self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 1600))
-        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (46_000, 23_000))
+        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (23_000, 46_000))
         actors = [Track({0, 7}, {0, 7}, None, set())]
         for level, kind, legacy_times in (
             ("own", "game", [0, 1, 2, 4, 7]),
@@ -159,7 +159,7 @@ class ScreenFocusTests(unittest.TestCase):
                 plain = packet(scope, self.clip, result.frames, self.registry, actors)
                 first, check = bodies(result)
                 self.assertEqual((first, check), bodies(plain))
-                self.assertEqual((first["model"], check["model"]), (SOL, TERRA))
+                self.assertEqual((first["model"], check["model"]), (TERRA, SOL))
                 first_views = first["input"][0]["content"]
                 check_views = check["input"][0]["content"]
                 self.assertEqual(first_views[1:], check_views[1:])
@@ -271,8 +271,8 @@ class ScreenFocusTests(unittest.TestCase):
         self.assertEqual(result["clips"], [])
         self.assertNotIn("highlights", result)
         self.assertEqual(result["crossChecks"], 0)
-        self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (7862, 0))
+        self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (3931, 0))
         self.assertEqual(
             [(c[0], c[2]["model"]) for c in v.calls],
-            [(OPENAI + "/input_tokens", SOL), (OPENAI, SOL)],
+            [(OPENAI + "/input_tokens", TERRA), (OPENAI, TERRA)],
         )

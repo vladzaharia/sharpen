@@ -13,7 +13,7 @@ from app import asking
 from processor import evidence
 from reviewer import review
 from reviewer.contract import REGISTRY, Record
-from test_processor import TERRA, Offline, answer, request
+from test_processor import SOL, Offline, answer, request
 
 
 def table(body: bytes) -> list[Record]:
@@ -63,7 +63,7 @@ class ReviewTests(Offline):
     def test_a_rejected_answer_is_kept(self) -> None:
         def split(url: str, headers: dict[str, str], body: Record) -> Record:
             reply = answer(url, headers, body)
-            if "output" in reply and body["model"] == TERRA:
+            if "output" in reply and body["model"] == SOL:
                 content = reply["output"][0]["content"][0]
                 content["text"] = content["text"].replace(
                     '"decision": 2', '"decision": 1'

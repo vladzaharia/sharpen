@@ -26,7 +26,7 @@ import { GameFace, ON_ICE, useTeamsTop } from "./game/face";
 import { Figures } from "./game/figures";
 import { beyond, finalMark, headWords, numeralOf } from "./game/final";
 import { Again, clothOf, Flow } from "./game/flow";
-import { goalSteps } from "./game/goals";
+import { goalSteps, isNamed } from "./game/goals";
 import { isWhole } from "./game/lead";
 import { LineBody } from "./game/line";
 import { useReplay } from "./game/replay";
@@ -36,7 +36,7 @@ import { useView } from "./game/view";
 import styles from "./game-after.css?url";
 import { ToCalendar, ToResults } from "./game-before";
 import before from "./game-before.css?url";
-import { scoreOf, teamPaint } from "./next/words";
+import { noPoints, scoreOf, teamPaint } from "./next/words";
 import {
   clubSearch,
   dateShort,
@@ -53,7 +53,7 @@ export function After() {
   const { data, team, me, wrong } = useView();
   const { game, played } = data;
   useTop("steel");
-  const mine = team && hasNight(game, me);
+  const mine = team && hasNight(data, me);
   const steps = team && !!played && goalSteps(played).length > 0;
   // Without the goals, what can be done with the score stands on my own field.
   const apart = mine && !steps && !!scoreOf(game);
@@ -109,7 +109,7 @@ function Score({ apart }: { apart: boolean }) {
   const board = useRef<HTMLDivElement>(null);
   const [cheered, setCheered] = useRemembered("game.cheered", NONE);
   const { decidedIn, unofficial } = game.result ?? {};
-  const line = team && myLineWords(game.myLine);
+  const line = team && lineOf(data);
   const steps = team && played ? goalSteps(played) : [];
   const whole = !!score && isWhole(steps, score, !!beyond(decidedIn));
   const first = team && !!score && !cheered.includes(game.id);
@@ -219,8 +219,21 @@ function Doing() {
 type View = ReturnType<typeof useView>;
 const isMvp = ({ result }: View["data"]["game"], me: View["me"]) =>
   !!me?.personId && result?.mvpPersonId === me.personId;
-const hasNight = (game: View["data"]["game"], me: View["me"]) =>
-  isMvp(game, me) || !!myLineWords(game.myLine) || !!game.mark;
+/** My line, and "No points" only once every goal of ours has its name. */
+function lineOf({ game, played }: View["data"]) {
+  if (noPoints(game.myLine)) {
+    const score = scoreOf(game);
+    const steps = played ? goalSteps(played) : [];
+    const known =
+      !!score &&
+      isWhole(steps, score, !!beyond(game.result?.decidedIn)) &&
+      steps.every(({ ours }) => !ours || isNamed(ours.scorer));
+    if (!known) return null;
+  }
+  return myLineWords(game.myLine);
+}
+const hasNight = (data: View["data"], me: View["me"]) =>
+  isMvp(data.game, me) || !!lineOf(data) || !!data.game.mark;
 
 /** What I did, in my team's color. */
 function Mine({ children }: { children?: ReactNode }) {
@@ -228,7 +241,7 @@ function Mine({ children }: { children?: ReactNode }) {
   const { game, played } = data;
   const { myLine } = game;
   const mvp = isMvp(game, me);
-  const line = myLineWords(myLine);
+  const line = lineOf(data);
   const missed = !!game.mark;
   const numeral = numeralOf(played, me, game.teamId);
   const paint: Paint = missed ? "steel" : "accent";

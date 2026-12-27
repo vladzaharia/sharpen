@@ -80,6 +80,6 @@ def asking(function: Callable[..., Any], transport: Transport) -> Callable[..., 
 def bodies(packet: Packet) -> tuple[Record, Record]:
     pictures = [f.jpeg for f in (*packet.frames, *([packet.strip] if packet.strip else []))]
     return (
-        request(Question("read", packet.form, packet.prompt, pictures)),
-        request(Question("check", packet.form, packet.prompt + packet.checks, pictures)),
+        request(Question("read", packet.form, packet.prompt + packet.checks, pictures)),
+        request(Question("check", packet.form, packet.prompt, pictures)),
     )

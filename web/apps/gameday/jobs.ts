@@ -192,19 +192,24 @@ export type DayRead = {
   /** What Hone+ gives the bench for this game. Undefined until it is read, null without it. */
   cues?: Finding[] | null;
   roll: Roll;
+  /** Whether this device knows how today's game ended, sent or still waiting. */
+  scored?: boolean;
   /** Answers that still wait to be sent: these people have replied. */
   replied: ReadonlySet<string>;
 };
 
 /** Good to know, and nobody waits for it. */
 const IDLE = new Set<RallyJob["kind"]>(["ready", "watch", "brief"]);
+/** A game that is wrapped up is still told, and asks for nothing. */
+const idle = (job: RallyJob) =>
+  IDLE.has(job.kind) || (job.kind === "wrap" && !job.game.wrapUp);
 
 /** What a Captain has to do now, in the order it comes up. */
 export function rallyJobs(read: DayRead): RallyJob[] {
   const { now, today, upcoming } = read;
   const jobs = today ? gameJobs(read, today) : [];
   // The next game waits until this one asks for nothing more.
-  if (!jobs.every(({ kind }) => IDLE.has(kind))) return jobs;
+  if (!jobs.every(idle)) return jobs;
   const next = upcoming.find(
     ({ id, startsAt }) => id !== today?.id && startsAt > now,
   );
@@ -221,7 +226,7 @@ export function rallyJobs(read: DayRead): RallyJob[] {
 }
 
 function gameJobs(read: DayRead, game: DayGame): RallyJob[] {
-  const { now, step, minDressed, duties, cues, roll, replied } = read;
+  const { now, step, minDressed, duties, cues, roll, replied, scored } = read;
   const base = <Kind extends RallyJob["kind"]>(kind: Kind, of = game.id) => ({
     kind,
     id: `${kind}:${of}`,
@@ -229,8 +234,10 @@ function gameJobs(read: DayRead, game: DayGame): RallyJob[] {
     rank: rank(kind),
   });
   const jobs: RallyJob[] = [];
-  if (step === "after") {
-    if (game.wrapUp) jobs.push({ ...base("wrap"), game });
+  // The score is known, so the game is over, whatever the clock says.
+  const told = scored && now >= game.startsAt;
+  if (told || step === "after") {
+    if (told || game.wrapUp) jobs.push({ ...base("wrap"), game });
     return jobs;
   }
   const until = game.startsAt * 1000;
@@ -276,12 +283,12 @@ function gameJobs(read: DayRead, game: DayGame): RallyJob[] {
     else if (player && cues !== undefined)
       jobs.push({ ...base("watch"), until, game, player });
   }
-  if (step === "roll" && roll.total > 0 && roll.missing > 0)
-    jobs.push({ ...base("roll"), game, roll });
-  else if (now >= game.startsAt)
-    // Under way: the roll call, lineup and announcements stay one press away.
-    jobs.push({ ...base("ready"), game, roll });
-  else if (!goalieMissing(game))
+  const marking = step === "roll" && roll.total > 0 && roll.missing > 0;
+  // Under way the score comes first. The roll call, lineup and announcements stay one press away.
+  if (now >= game.startsAt)
+    jobs.push({ ...base("ready"), rank: rank("roll") - 1, game, roll });
+  if (marking) jobs.push({ ...base("roll"), game, roll });
+  else if (now < game.startsAt && !goalieMissing(game))
     jobs.push({ ...base("ready"), until, game, roll });
   return jobs;
 }

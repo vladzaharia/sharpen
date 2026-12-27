@@ -42,6 +42,15 @@ export function shortRink(
   return [SHORT[guide.id], sheet].filter(Boolean).join(", ");
 }
 
+/** A locker room beside its rink or alone: "3", "LR3" and "Locker room 3" read "Room 3". */
+export function roomName(raw: string) {
+  const value = raw.trim();
+  const match =
+    /^(?:lr|(?:locker\s*)?room)\s*[-#:.]?\s*(\d{1,2}|[a-z])$/i.exec(value) ??
+    /^(\d{1,2})$/.exec(value);
+  return match ? `Room ${(match[1] ?? "").toUpperCase()}` : value;
+}
+
 /** A sheet that a schedule wrote behind the name of its rink. */
 const SHEET = /[\s,]+(?=(?:rink|sheet|pad) (?:\d+|[a-d])$)/i;
 
