@@ -132,6 +132,13 @@ export function useDesk({
   const picker = useRef<HTMLSelectElement>(null);
   const focusPicker = useRef(false);
   const [manual, aim] = useState(false);
+  // A framing kept from an older visit holds until the next play.
+  const older = useRef(false);
+  const unhold = () => {
+    if (!older.current) return;
+    older.current = false;
+    image.current?.reset();
+  };
   const [following, follow] = useState(false);
   const [followed, followPath] = useState<Followed>();
   // Numbers put right by hand are read again, with everything open left as it is.
@@ -678,7 +685,10 @@ export function useDesk({
     else if (resume)
       d.cue(resume.start, resume.end, fromStart ? resume.start : at);
     else d.seek(seekable(ranges(index), at));
-    if (!from && bookmark?.zoom) image.current?.hold?.(bookmark.zoom);
+    if (!from && bookmark?.zoom) {
+      image.current?.hold?.(bookmark.zoom);
+      older.current = true;
+    }
     if ((from?.playing ?? autoplay) && !document.hidden) d.play();
     const suspend = () => {
       if (document.hidden) d.pause();
@@ -778,6 +788,7 @@ export function useDesk({
     if (study?.step !== undefined) open({ play: study.play });
   }
   function go(t: number, pause = false) {
+    unhold();
     mark(undefined);
     mapSeek.current = undefined;
     target.current = undefined;
@@ -994,6 +1005,7 @@ export function useDesk({
   }
   /** To any place of the recording, out of a clip or a shift too. */
   function leave(t: number) {
+    unhold();
     if (!clip && range) {
       select(undefined);
       showPiece(undefined);

@@ -1652,6 +1652,32 @@ describe("follow on the displayed texture", () => {
     surface.dispose();
   });
 
+  it("leaves one finger to the page until two have taken hold of the picture", () => {
+    const { surface, onManualChange, pointer } = controls();
+    const finger = (type: string, x: number, id = 1) =>
+      ({ ...pointer(type, x, id), pointerType: "touch" }) as PointerEvent;
+    surface.down(finger("pointerdown", 100));
+    surface.move(finger("pointermove", 40));
+    surface.up(finger("pointerup", 40));
+    surface.down(finger("pointerdown", 100));
+    surface.up(finger("pointerup", 100));
+    expect(onManualChange).not.toHaveBeenCalled();
+    surface.down(finger("pointerdown", 280));
+    surface.down(finger("pointerdown", 360, 2));
+    surface.move(finger("pointermove", 440, 2));
+    surface.up(finger("pointerup", 280));
+    surface.up(finger("pointerup", 440, 2));
+    expect(onManualChange.mock.calls).toEqual([[true]]);
+    const held = surface.held();
+    surface.down(finger("pointerdown", 320));
+    surface.move(finger("pointermove", 235));
+    surface.up(finger("pointerup", 235));
+    expect(surface.held()).not.toEqual(held);
+    surface.reset();
+    expect(surface.held()).toBeUndefined();
+    surface.dispose();
+  });
+
   it.each([1, -1])(
     "retains side %i across neutral marks and stops on the first contradiction",
     (side) => {

@@ -1,6 +1,7 @@
 import { ZoomIn } from "lucide-react";
 import {
   type Ref,
+  useCallback,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -1467,6 +1468,19 @@ export function mountSurface(
       pointers.set(event.pointerId, point(event));
       const { start, distance } = position();
       const [x, y] = gesture.start;
+      // At the play's own framing one finger belongs to the page.
+      if (event.pointerType === "touch" && pointers.size === 1 && !manual) {
+        if (
+          Math.hypot(
+            (start[0] - gesture.start[0]) * layer.clientWidth,
+            (start[1] - gesture.start[1]) * layer.clientHeight,
+          ) >= 4
+        ) {
+          gesture.dragging = true;
+          gesture.hit = undefined;
+        }
+        return;
+      }
       if (
         !gesture.dragging &&
         Math.hypot(
@@ -1488,7 +1502,11 @@ export function mountSurface(
     up(event: PointerEvent) {
       if (!gesture || !pointers.delete(event.pointerId)) return;
       if (event.type === "pointerup" && !gesture.dragging) {
-        if (gesture.hit === undefined)
+        // A finger's tap never moves a picture the viewer has not taken hold of.
+        if (
+          gesture.hit === undefined &&
+          (event.pointerType !== "touch" || manual)
+        )
           choose(gesture.view.reframe(gesture.start, center));
         else if (gesture.hit && hit(point(event))?.spot === gesture.hit.spot)
           select(gesture.hit);
@@ -1532,6 +1550,14 @@ export function ReplaySurface({
   const base = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLCanvasElement>(null);
   const [status, announce] = useState("");
+  const [held, setHeld] = useState(false);
+  const manualChange = useCallback(
+    (manual: boolean) => {
+      setHeld(manual);
+      onManualChange?.(manual);
+    },
+    [onManualChange],
+  );
   const [choices, present] = useState<TargetList>();
   const pan = useRef<HTMLButtonElement>(null);
   const handoff = useRef(false);
@@ -1560,7 +1586,7 @@ export function ReplaySurface({
       showPuck,
       puckFocus,
       focus,
-      onManualChange,
+      onManualChange: manualChange,
       onFollowChange,
       onFollowed,
       onSearching,
@@ -1580,7 +1606,7 @@ export function ReplaySurface({
     showPuck,
     puckFocus,
     focus,
-    onManualChange,
+    manualChange,
     onFollowChange,
     onFollowed,
     onSearching,
@@ -1609,6 +1635,18 @@ export function ReplaySurface({
     }),
     [],
   );
+  // WebKit would pan the page with two fingers unless the move is refused.
+  const attach = useCallback((button: HTMLButtonElement | null) => {
+    pan.current = button;
+    const pinch = (event: TouchEvent) => {
+      if (event.touches.length > 1) event.preventDefault();
+    };
+    button?.addEventListener("touchmove", pinch, { passive: false });
+    return () => {
+      button?.removeEventListener("touchmove", pinch);
+      pan.current = null;
+    };
+  }, []);
   const canFollow = overlay && !focus?.marks.length;
   return (
     <div
@@ -1646,7 +1684,8 @@ export function ReplaySurface({
       )}
       {lens && !pano && !still && (
         <button
-          ref={pan}
+          ref={attach}
+          data-held={held || undefined}
           type="button"
           aria-label="Pan and zoom video"
           aria-keyshortcuts={`ArrowLeft ArrowRight ArrowUp ArrowDown + - Home${canFollow ? " F" : ""}`}
