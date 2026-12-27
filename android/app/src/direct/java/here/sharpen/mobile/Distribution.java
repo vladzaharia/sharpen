@@ -49,7 +49,7 @@ final class Distribution implements Updates {
 
     static Updates attach(MainActivity activity) {
         Distribution updates = new Distribution(activity);
-        ViewGroup actions = activity.findViewById(R.id.recovery_actions);
+        ViewGroup actions = activity.findViewById(R.id.recovery_more);
         View action = activity.getLayoutInflater().inflate(R.layout.update_action, actions, false);
         action.setOnClickListener(ignored -> updates.check());
         actions.addView(action);
