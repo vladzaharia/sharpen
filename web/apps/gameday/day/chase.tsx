@@ -11,6 +11,7 @@ import {
   Action,
   Actions,
   Board,
+  type BoardPlace,
   Button,
   Facts,
   Foot,
@@ -39,8 +40,10 @@ import { useListSend } from "../game-actions";
 import { afterNudge, nudgeAim, type Unanswered } from "../jobs";
 import { nudgeSent, nudgeWords } from "../nudge-words";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
+import { FewBoard } from "./few";
 import {
   CallAction,
+  GameFacts,
   gameLine,
   LaterAction,
   ourDeepPaint,
@@ -178,6 +181,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           />
         </div>
       </div>
+      {!alone1 && <GameFacts game={game} />}
       {alone1 ? (
         <div className="rally-day__beside">
           <Facts
@@ -191,6 +195,9 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
             side="back"
             number={alone1.number}
             name={alone1.name}
+            letter={markLetter(
+              game.people.find(({ id }) => id === alone1.id)?.mark,
+            )}
             colors={home.team.jerseyColors?.home}
           />
         </div>
@@ -200,22 +207,20 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           className="rally-day__pick"
           data-asked={asked || undefined}
         >
-          <Board
-            size="big"
+          <FewBoard
             label={asks}
-            lines={[
-              {
-                places: people.map(({ id, name, number }) => ({
-                  id,
-                  name: sweaterNameAmong(
-                    name,
-                    people.map((one) => one.name),
-                  ),
-                  number,
-                  pressed: id === picked?.id,
-                })),
-              },
-            ]}
+            places={people.map(({ id, name, number }) => ({
+              id,
+              name: sweaterNameAmong(
+                name,
+                people.map((one) => one.name),
+              ),
+              number,
+              letter: markLetter(
+                game.people.find((person) => person.id === id)?.mark,
+              ),
+              pressed: id === picked?.id,
+            }))}
             onPress={(id) => {
               if (asked) {
                 mark(id, asked);
@@ -301,37 +306,36 @@ export function DutyBoard({ duty, big }: { duty: string; big?: boolean }) {
   const people = new Map(game.people.map((person) => [person.id, person]));
   const locked = !held?.mayEdit || now >= game.startsAt;
   if (!duties.eligible.length) return <p>{DUTY_NO_ONE_IN}</p>;
+  const label = `Give ${dutyName(duty).toLowerCase()} to`;
+  const places = duties.eligible.map(
+    ({ personId, name }): BoardPlace => ({
+      id: personId,
+      name: sweaterNameAmong(
+        name,
+        duties.eligible.map((one) => one.name),
+      ),
+      number: people.get(personId)?.number,
+      letter: markLetter(people.get(personId)?.mark),
+      pressed: held?.holder === personId || undefined,
+      blocked: locked ? "locked" : undefined,
+    }),
+  );
+  const give = (person: string) =>
+    !locked && held.holder !== person && void duties.send(held, person);
   return (
     <>
-      <Board
-        size={big ? "big" : undefined}
-        label={`Give ${dutyName(duty).toLowerCase()} to`}
-        lines={[
-          {
-            places: duties.eligible.map(({ personId, name }) => ({
-              id: personId,
-              name: sweaterNameAmong(
-                name,
-                duties.eligible.map((one) => one.name),
-              ),
-              number: people.get(personId)?.number,
-              letter: markLetter(people.get(personId)?.mark),
-              pressed: held?.holder === personId || undefined,
-              blocked: locked ? "locked" : undefined,
-            })),
-          },
-        ]}
-        onPress={(person) =>
-          !locked && held.holder !== person && void duties.send(held, person)
-        }
-      />
+      {big ? (
+        <FewBoard label={label} places={places} onPress={give} />
+      ) : (
+        <Board label={label} lines={[{ places }]} onPress={give} />
+      )}
       {!locked && <p>{DUTY_TOLD}</p>}
     </>
   );
 }
 /** A press on a player gives it to him. */
 export function DutyBody({ job, turn }: { job: Duty; turn: Turn }) {
-  const { duties } = useNight();
+  const { duties, game } = useNight();
   const held = duties.duties?.find(({ duty }) => duty === job.duty);
   const name = dutyName(job.duty);
   return (
@@ -342,6 +346,7 @@ export function DutyBody({ job, turn }: { job: Duty; turn: Turn }) {
           lines={[dutyQuestion(job.duty).split(" ").slice(2).join(" ")]}
         />
       </div>
+      <GameFacts game={game} />
       <div className="rally-day__board">
         <DutyBoard duty={job.duty} big />
       </div>
@@ -421,6 +426,7 @@ export function WatchBody({ job, turn }: { job: Watch; turn: Turn }) {
           }
         />
       </div>
+      <GameFacts game={game} />
       <div className="rally-day__beside rally-day__star">
         <div>
           <p className="rally-day__climb">{plural(player.goals, "goal")}</p>

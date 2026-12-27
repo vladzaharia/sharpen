@@ -62,7 +62,11 @@ export async function run(h, size) {
     });
     await t.page.goto(url());
     await details(t.page);
-    await t.page.getByRole("link", { name: "Roll call" }).first().waitFor();
+    await t.page
+      .locator(".rally-day__pane")
+      .getByText(/^Puck drop/)
+      .first()
+      .waitFor();
     assert.equal(await t.page.getByText(heading).count(), 0);
     await noOverflow(t, "watch none");
     await shot(t, "watch-none");

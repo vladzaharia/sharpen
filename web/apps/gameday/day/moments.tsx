@@ -205,7 +205,7 @@ export function TroubleBody({ job, turn }: { job: Troubled; turn: Turn }) {
           <DetailsPlace />
         </Actions>
       </Foot>
-      <Tonight of={job.id} />
+      <Tonight of={job.id} drawn />
     </>
   );
 }
@@ -274,7 +274,7 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
           <DetailsPlace />
         </Actions>
       </Foot>
-      <Tonight of={job.id} />
+      <Tonight of={job.id} drawn />
     </>
   );
 }
