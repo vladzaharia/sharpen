@@ -185,8 +185,19 @@ struct ScheduleList: View {
     var rows: Int?
     var first = true
     var most: CGFloat = 64
+    @Environment(\.redactionReasons) private var redaction
 
     private var unit: CGFloat { layout.unit }
+
+    /// A row's words in one breath. Hidden on a locked phone, they are not read out either.
+    static func spoken(_ game: GlanceGame, hidden: Bool) -> String {
+        let state = game.state
+        let words = [
+            game.team, game.opponent.map { "vs \($0)" } ?? state.event, state.widgetDate(state.start),
+            state.time(state.start),
+        ]
+        return Lettering.label(words.compactMap { $0 }.joined(separator: ", "), hidden: hidden)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -210,8 +221,7 @@ struct ScheduleList: View {
                         }
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel([game.team, game.opponent.map { "vs \($0)" } ?? state.event, state.widgetDate(state.start), state.time(state.start)]
-                        .compactMap { $0 }.joined(separator: ", "))
+                    .accessibilityLabel(Self.spoken(game, hidden: !redaction.isEmpty))
                 }
             }
         }

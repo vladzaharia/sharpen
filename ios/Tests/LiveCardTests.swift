@@ -307,6 +307,11 @@ final class LiveCardTests: XCTestCase {
     func testHiddenWordsAreNotReadOut() {
         XCTAssertEqual(Lettering.label("9:20", hidden: false), "9:20")
         XCTAssertEqual(Lettering.label("9:20", hidden: true), "")
+        var game = GlanceGame(key: "", state: night(at: time(20, 20)), teamID: nil, team: "North")
+        game.opponent = "Bears"
+        let row = ScheduleList.spoken(game, hidden: false)
+        XCTAssertTrue(row.hasPrefix("North, vs Bears, "), row)
+        XCTAssertEqual(ScheduleList.spoken(game, hidden: true), "")
     }
 
     /// A push from an older server has no facts, and an older app ignores them.
