@@ -312,7 +312,7 @@ export function Unread({
   );
 }
 
-export const reserved = (count: number) => `${count} reserved`;
+export const reserved = (count: number) => `${counted(count, "pair")} reserved`;
 export const pairsLeft = (count: number) => counted(count, "pair");
 
 /** A number plate read aloud. */

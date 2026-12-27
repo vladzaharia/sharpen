@@ -767,7 +767,6 @@ function Replace({
   return (
     <ConfirmDialog
       title="Replace this ring?"
-      tone="danger"
       confirm={stale ? "Refresh" : "Replace ring"}
       cancel="Keep ring"
       busy={busy}

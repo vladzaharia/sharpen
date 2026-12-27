@@ -294,9 +294,15 @@ function List({
                 </strong>
                 {request.note && <small>{request.note}</small>}
               </span>,
-              <span key="hollow" className="grind-requests-page__ringed">
-                <Drawn id={request.hollow_id} small />
-                <Cut id={request.hollow_id} />
+              <span key="hollow">
+                <span className="grind-requests-page__ringed">
+                  <Drawn id={request.hollow_id} small />
+                  <Cut id={request.hollow_id} />
+                </span>
+                {/* Where the table is narrow, the day stands under the hollow. */}
+                <small className="grind-requests-page__day">
+                  {day(request.created_at, zone)}
+                </small>
               </span>,
               request.note,
               day(request.created_at, zone),
