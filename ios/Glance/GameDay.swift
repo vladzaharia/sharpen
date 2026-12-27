@@ -20,16 +20,16 @@ struct GameDay: Equatable, Sendable {
             }
         }
 
-        func label(practice: Bool, short: Bool = false) -> String {
+        func label(practice: Bool) -> String {
             switch self {
-            case .pack: short ? "Pack" : "Pack at"
-            case .leave: short ? "Leave" : "Leave by"
-            case .arrive: short ? "Arrive" : "Arrive by"
-            case .dress: short ? "Dressed" : "Dressed by"
+            case .pack: "Pack"
+            case .leave: "Leave"
+            case .arrive: "Arrive"
+            case .dress: "Dressed"
             case .start: practice ? "Practice" : "Puck drop"
-            case .end: "Scheduled end"
+            case .end: "Ends"
             case .headHome: "Head home"
-            case .home: "Home around"
+            case .home: "Home"
             }
         }
     }

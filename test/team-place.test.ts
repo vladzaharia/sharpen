@@ -1,6 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { lockerRoomName, placeWords } from "../src/copy";
+import { lockerRoomName } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { textEmoji } from "../src/emojis";
@@ -13,7 +13,7 @@ import { placeLine } from "../src/team/place";
 import { gameTicket } from "../src/team/posts";
 import type { TeamRoom } from "../src/team/rink/room";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
-import { guildId, namespace } from "./helpers";
+import { namespace } from "./helpers";
 
 const text = (value: unknown) => JSON.stringify(value);
 const NOW = Date.UTC(2026, 11, 9, 12) / 1000;
@@ -72,16 +72,6 @@ describe("locker room names", () => {
     expect(lockerRoomName(typed)).toBe(shown),
   );
 
-  it("joins the rink and the locker room, and leaves out what is empty", () => {
-    expect(placeWords("Kraken Iceplex", "LR5")).toBe(
-      "Kraken Iceplex · Locker room 5",
-    );
-    expect(placeWords("Kraken Iceplex", "")).toBe("Kraken Iceplex");
-    expect(placeWords("", "")).toBe("");
-    expect(placeWords("Kraken Iceplex", null)).toBe("Kraken Iceplex");
-    expect(placeWords(undefined, undefined)).toBe("");
-  });
-
   it("puts each emoji beside its words, and nothing when unknown", () => {
     expect(placeLine({ rink: "Kraken Iceplex", locker_room: "LR5" })).toBe(
       `${textEmoji("rink")} Kraken Iceplex · ${textEmoji("locker")} Locker room 5`,
@@ -94,8 +84,6 @@ describe("locker room names", () => {
 });
 
 describe("rink and locker room on Discord surfaces", () => {
-  const both = (game: DmGame) => ({ ...game, locker_room: "LR5" });
-
   it("shows both on the team card, and no locker room when empty", () =>
     inServer(({ core, sql, game }) => {
       const bare = text(gameTicket(core, game, NOW));

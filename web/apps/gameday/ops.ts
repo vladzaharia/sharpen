@@ -384,18 +384,6 @@ export function classifyTeamWrite(error: unknown) {
   return classifyGameday(error);
 }
 
-/** The disc's cycle: each tap moves a row to the next, and the last goes back to not marked. */
-export const CYCLE: Mark[] = [null, "here", "late", "no_show", "excused"];
-
-/**
- * Where a tap on the disc goes. A player who said they are running late starts at Late
- * (the disc shows it as a suggestion until it is saved), then the cycle carries on.
- */
-export function nextMark(status: Mark, runningLate = false): Mark {
-  if (status === null && runningLate) return "late";
-  return CYCLE[(CYCLE.indexOf(status) + 1) % CYCLE.length] ?? null;
-}
-
 /** A cycled mark is sent once its row has stayed unchanged this long. */
 export const SETTLE_MS = 1200;
 

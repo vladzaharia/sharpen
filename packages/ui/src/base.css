@@ -98,7 +98,6 @@
     [data-dress]:not(.ui-stack__block) {
     --block: var(--field);
     --ink: var(--words);
-    --ink-dim: var(--paint-dim);
     background-color: var(--field);
     color: var(--words);
   }

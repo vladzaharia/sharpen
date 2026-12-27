@@ -78,8 +78,14 @@ export function Versions({ csrf, apps }: Read) {
               <span key="app">
                 <b>{item.app}</b> {systemLabel(item.system)}
               </span>,
-              minimumWords(item.minimum),
-              newestWords(item),
+              <span key="allowed">
+                <span className="platform-phone">Allowed: </span>
+                {minimumWords(item.minimum)}
+              </span>,
+              <span key="newest">
+                <span className="platform-phone">Newest: </span>
+                {newestWords(item)}
+              </span>,
             ],
           }))}
           onOpen={(chosen) => setOpen(String(chosen))}

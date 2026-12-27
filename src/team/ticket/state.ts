@@ -76,9 +76,6 @@ const night = (facts: TicketFacts) =>
 /** The night's ticket, in every state from there to the end. */
 export const isNight = (facts: TicketFacts, now: number) => now >= night(facts);
 
-export const ticketMoved = (state: TicketState) =>
-  state === "moved_time" || state === "new_date";
-
 /** Every spot for a skater is taken. Without a maximum a game is never full. */
 export const isFull = ({ skaters }: Pick<TicketFacts, "skaters">) =>
   skaters.max !== null && skaters.in >= skaters.max;

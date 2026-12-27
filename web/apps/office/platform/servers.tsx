@@ -38,6 +38,7 @@ import { Crest } from "../../../brand";
 import { appHref, get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { accessRefused } from "../../../query-client";
+import { useOnline } from "../../../shell/online";
 import { Task } from "../../../shell/side";
 import { Sign } from "../../../shell/sign";
 import { STATUS } from "../../../ui";
@@ -268,7 +269,7 @@ function Confirmation({
     <ConfirmDialog
       title={`${text.title} ${server.name ?? "this server"}?`}
       confirm={text.confirm}
-      tone={action === "remove" ? "danger" : "primary"}
+      tone={action === "resume" ? "primary" : "danger"}
       busy={busy}
       disabled={!matches}
       error={error}
@@ -338,6 +339,8 @@ function Problem({
     setAsked(false),
   );
   const paused = server.suspendedAt !== null;
+  // Without a signal nothing here can be sent, so nothing looks as if it could.
+  const online = useOnline();
   const summary = server.summary;
   if (server.deletedAt) return <span>{deletedOn(server.deletedAt)}</span>;
   const retry: Retry | undefined = summary?.failedPosts
@@ -351,6 +354,8 @@ function Problem({
   ];
   if (!said.length)
     return teams ? <span className="platform-phone">{teams}</span> : null;
+  // Beside an open side a row is one line: the name and one problem.
+  if (short) return <span className="platform-problem">{said[0]}</span>;
   return (
     // The row opens the server; nothing pressed here, or in the dialog, does.
     // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps presses in
@@ -362,14 +367,12 @@ function Problem({
       <span className="platform-problem">
         {write.error && write.variables?.action.startsWith("retry/")
           ? write.error.message
-          : short && said.length > 1
-            ? `${said[0]}, ${said.length - 1} more`
-            : said.join(". ")}
+          : said.join(". ")}
       </span>
       {paused ? (
         <Button
           variant={first ? "primary" : "secondary"}
-          disabled={write.isPending}
+          disabled={!online || write.isPending}
           onClick={() => {
             clear();
             setAsked(true);
@@ -381,7 +384,7 @@ function Problem({
         retry && (
           <Button
             variant={first ? "primary" : "secondary"}
-            disabled={write.isPending}
+            disabled={!online || write.isPending}
             onClick={() => submit({ action: retry })}
           >
             {write.isSuccess
@@ -440,6 +443,7 @@ function Missing({
       return client.invalidateQueries({ queryKey: ["platform"] });
     },
   });
+  const online = useOnline();
   const count = counted(held.missing.length, "server");
   return (
     <>
@@ -449,7 +453,10 @@ function Missing({
           name={`${count} missing from Discord`}
           since={named.format(held.missing)}
           action={
-            <Button disabled={confirm.isPending} onClick={() => setAsked(true)}>
+            <Button
+              disabled={!online || confirm.isPending}
+              onClick={() => setAsked(true)}
+            >
               Count as gone
             </Button>
           }
@@ -580,7 +587,7 @@ function Directory({
               { key: "teams", label: "Teams", num: true },
               { key: "sessions", label: "Sessions", num: true, extra: true },
               { key: "active", label: "Last active", extra: true },
-            ]}
+            ].slice(0, opened ? 2 : undefined)}
             onOpen={(id) => open(String(id))}
             rows={listed.map((server) => {
               const summary = server.summary;
@@ -633,7 +640,7 @@ function Directory({
                   summary?.lastInteractionAt
                     ? lately(summary.lastInteractionAt)
                     : "",
-                ],
+                ].slice(0, opened ? 2 : undefined),
               };
             })}
           />
@@ -749,6 +756,7 @@ function Server({
     setHoneOff(false);
   });
   const summary = live ?? server.summary;
+  const online = useOnline();
   const paused = live ? live.suspended : server.suspendedAt !== null;
   const gone = server.removedAt !== null;
   const stale =
@@ -765,7 +773,9 @@ function Server({
     : undefined;
   const retryButton = (action: Retry, label: string) => (
     <Button
-      disabled={write.isPending || (write.isSuccess && retried === action)}
+      disabled={
+        !online || write.isPending || (write.isSuccess && retried === action)
+      }
       onClick={() => submit({ action })}
     >
       {write.isSuccess && retried === action ? "Retry requested" : label}
@@ -845,7 +855,10 @@ function Server({
               label={ALLOW_HONE}
               checked={live.honeEnabled}
               pending={write.isPending && write.variables.action === "hone"}
-              disabled={write.isPending && write.variables.action !== "hone"}
+              disabled={
+                !online ||
+                (write.isPending && write.variables.action !== "hone")
+              }
               onCheckedChange={(enabled) => {
                 if (enabled) submit({ action: "hone", enabled });
                 else {
@@ -917,14 +930,14 @@ function Server({
           {paused ? (
             <Button
               variant="primary"
-              disabled={write.isPending}
+              disabled={!online || write.isPending}
               onClick={() => choose("resume")}
             >
               Resume
             </Button>
           ) : (
             <Button
-              disabled={write.isPending}
+              disabled={!online || write.isPending}
               onClick={() => choose("suspend")}
             >
               Pause
@@ -933,7 +946,7 @@ function Server({
           {!gone && (
             <Button
               variant="danger"
-              disabled={write.isPending}
+              disabled={!online || write.isPending}
               onClick={() => choose("remove")}
             >
               Remove Sharpen

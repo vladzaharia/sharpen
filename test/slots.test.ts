@@ -38,7 +38,7 @@ import {
 } from "../src/core/slots";
 import { validateSettings } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
-import { kindChannel, spChannel } from "../src/stick-puck/settings";
+import { kindChannel } from "../src/stick-puck/settings";
 import { createAlert } from "../src/team/league/alerts";
 import { teamModule } from "../src/team/module";
 import { candidates as gameCandidates } from "../src/team/posts";
@@ -605,9 +605,9 @@ describe("candidates", () => {
         games,
       );
       recordVerified(core.storage, [games]);
-      expect(spChannel(core)).toBe(games);
+      expect(kindChannel(core, "stick-puck")).toBe(games);
       setModule(core.storage, "stick-puck", false, "test", 0);
-      expect(spChannel(core)).toBeNull();
+      expect(kindChannel(core, "stick-puck")).toBeNull();
     });
   });
 });
@@ -619,7 +619,7 @@ describe("Ice times slots", () => {
       expect(resolveChannel(core, "stick-puck.schedule")).toEqual({
         none: true,
       });
-      expect(spChannel(core)).toBeNull();
+      expect(kindChannel(core, "stick-puck")).toBeNull();
       core.storage.sql.exec(
         "INSERT OR REPLACE INTO sp_settings (id, channel_id, post_day, post_hour) VALUES (1, ?, 7, 18)",
         games,
@@ -629,11 +629,11 @@ describe("Ice times slots", () => {
         channelId: games,
         via: "stick-puck.schedule",
       });
-      expect(spChannel(core)).toBe(games);
+      expect(kindChannel(core, "stick-puck")).toBe(games);
     });
     await within({}, (core) => {
       core.storage.sql.exec("DELETE FROM sp_settings");
-      expect(spChannel(core)).toBeNull();
+      expect(kindChannel(core, "stick-puck")).toBeNull();
     });
   });
 

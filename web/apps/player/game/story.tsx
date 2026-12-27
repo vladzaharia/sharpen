@@ -35,7 +35,7 @@ const EDGE = 24;
 export function StoryButton() {
   const detail = usePageDetail("detail");
   return (
-    <Button size="big" onClick={() => detail.open("story")}>
+    <Button variant="primary" size="big" onClick={() => detail.open("story")}>
       <Play aria-hidden /> Story
     </Button>
   );

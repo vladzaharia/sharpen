@@ -86,6 +86,7 @@ const SIGNS: Record<string, Meaning> = {
   "both players": "people",
   credits: "credits",
   games: "games",
+  labels: "labels",
   leagues: "league",
   messages: "messages",
   people: "members",
@@ -114,6 +115,7 @@ const SIGNS: Record<string, Meaning> = {
   "the session": "calendar",
   "the team": "teams",
   "this person": "profile",
+  "this player": "profile",
   "this week": "week",
 };
 

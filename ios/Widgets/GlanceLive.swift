@@ -20,6 +20,8 @@ struct LiveMoment {
     let source: Source
     /// A locked phone that hides notification content keeps the facts to itself.
     var hidden = false
+    /// The puck drop is another one than when the card began, and this is the first step since.
+    var moved = false
 
     init(state: GameActivity.Trip, source: Source) {
         self.state = state
@@ -62,7 +64,7 @@ struct LiveMoment {
             if let newRink { return Phrase(newRink) }
             if let room { return Phrase("Room \(room)") }
             // "Rink changed" takes the lede's place, so the word carries what the time is.
-            return changed ? Phrase("\(Self.lede(day, state)) \(clock(day.next.time))") : word
+            return changed || moved ? Phrase("\(Self.lede(day, state)) \(clock(day.next.time))") : word
         case .team(let team):
             if let newRink, team.phase != .after { return Phrase(newRink) }
             return Phrase(hidden ? Self.name(team.phase) : captainWord(team))
@@ -86,7 +88,7 @@ struct LiveMoment {
 
     var lede: String {
         switch source {
-        case .night(let day): changed ? "Rink changed" : Self.lede(day, state)
+        case .night(let day): changed ? "Rink changed" : moved ? "Moved" : Self.lede(day, state)
         case .team(let team): hidden ? team.schedule : captainLede(team)
         case .oldRoll: "Roll call"
         case .stale: "As of \(state.time(state.checked))"
@@ -94,12 +96,7 @@ struct LiveMoment {
     }
 
     private static func lede(_ day: GameDay, _ state: GameActivity.Trip) -> String {
-        switch day.next.target {
-        case .dress: "Dressed by"
-        case .end: "Ends"
-        case .home: "Home around"
-        default: day.next.target.label(practice: state.practice, short: true)
-        }
+        day.next.target.label(practice: state.practice)
     }
 
     private static func name(_ phase: TeamDay.Phase) -> String {
@@ -116,7 +113,7 @@ struct LiveMoment {
     var paint: Paint {
         switch source {
         case .night(let day):
-            if changed { return .warning }
+            if changed || moved { return .warning }
             // White while in the room, the app's color the rest of the night.
             return day.next.target == .dress || day.next.target == .start ? .snow : .accent
         case .team(let team):
@@ -255,7 +252,7 @@ struct LiveMoment {
     private var staleStep: (label: String, time: Date)? {
         if state.captain == true || state.isLegacyRoll { return (state.title, state.start) }
         return GameDay(state, at: state.checked).map {
-            (Self.name($0.next.target, practice: state.practice), $0.next.time)
+            ($0.next.target.label(practice: state.practice), $0.next.time)
         }
     }
 
@@ -277,7 +274,10 @@ struct LiveMoment {
                 (state.title, state.start),
                 ("Ends", state.end),
             ]
+            let said = lede
             return times.compactMap { label, time in
+                // The line over the large word has said this one already.
+                guard !said.hasPrefix("\(label) ") else { return nil }
                 // A time that passes while this stage shows would read as still to come.
                 guard let time, time >= team.until else { return nil }
                 return (label, Phrase(state, time, period: false))
@@ -289,7 +289,7 @@ struct LiveMoment {
                 let times = [day.next] + GameDay.remaining(state, at: day.counter.lowerBound)
                     .filter { $0.target != day.next.target && $0.time >= day.next.time }.prefix(1)
                 return times.map {
-                    (Self.name($0.target, practice: state.practice), Phrase(state, $0.time, period: false))
+                    ($0.target.label(practice: state.practice), Phrase(state, $0.time, period: false))
                 }
             }
             // Home has no later time of its own, so it names the next game's day.
@@ -301,15 +301,7 @@ struct LiveMoment {
             return GameDay.remaining(state, at: day.counter.lowerBound)
                 .filter { $0.target != day.next.target && $0.time >= day.next.time }
                 .prefix(2)
-                .map { (Self.name($0.target, practice: state.practice), Phrase(state, $0.time, period: false)) }
-        }
-    }
-
-    private static func name(_ target: GameDay.Target, practice: Bool) -> String {
-        switch target {
-        case .end: "Ends"
-        case .home: "Home"
-        default: target.label(practice: practice, short: true)
+                .map { ($0.target.label(practice: state.practice), Phrase(state, $0.time, period: false)) }
         }
     }
 
@@ -335,6 +327,33 @@ struct LiveMoment {
             }
         case .oldRoll: GameDay.Shortcut.roll.label
         case .stale: GameDay.Shortcut.game.label
+        }
+    }
+
+    /// Where to be, for the open Island: the room once it is near, the rink before that.
+    var place: LiveFact? {
+        guard !hidden else { return nil }
+        let rink = (newRink ?? state.facts?.rink).map { LiveFact.rink(LiveFact.short($0)) }
+        switch source {
+        case .stale, .oldRoll: return nil
+        case .team(let team): return team.phase == .after ? nil : rink
+        case .night(let day):
+            switch day.next.target {
+            case .arrive, .dress, .start: return state.facts?.room.map(LiveFact.room) ?? rink
+            case .pack, .leave, .end: return rink
+            case .headHome, .home: return nil
+            }
+        }
+    }
+
+    /// What the round button at a place does, counted from the card's right edge.
+    func label(place: Int) -> String? {
+        let shown = Array(signs.reversed())
+        guard shown.indices.contains(place) else { return nil }
+        return switch shown[place] {
+        case .game: "Open the game"
+        case .team: "Lineup"
+        case let other: other.label
         }
     }
 
@@ -452,13 +471,15 @@ struct LiveSign: View {
 
     var body: some View {
         Group {
-            if shortcut == .skates {
+            if shortcut == .game, !stale {
+                SignView(sign: .puck, side: 24)
+            } else if shortcut == .skates {
                 Skate().stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                     .frame(width: 22, height: 22)
             } else {
                 Image(systemName: symbol)
                     .font(.system(size: 19, weight: .semibold))
-                    .rotationEffect(shortcut == .team || shortcut == .game && !stale ? .degrees(90) : .zero)
+                    .rotationEffect(shortcut == .team ? .degrees(90) : .zero)
             }
         }
         .foregroundStyle(FaceStyle.words)
@@ -471,7 +492,7 @@ struct LiveSign: View {
         switch shortcut {
         case .directions: "location"
         case .rink: "map"
-        case .game: stale ? "chevron.right" : "rectangle.split.3x1"
+        case .game: "chevron.right"
         case .team: "rectangle.split.3x1"
         case .roll: "checklist"
         case .wrap: trophy ? "trophy" : "list.clipboard"
@@ -567,12 +588,12 @@ struct LiveCard: View {
                     LiveFactIcon(fact: fact).frame(width: 20)
                     Text(fact.text).font(scale.body(15))
                         .strikethrough(fact.spoken != fact.text)
-                        .truncationMode(.middle).minimumScaleFactor(0.85)
+                        .truncationMode(.tail).minimumScaleFactor(0.85)
                 }
             }
         }
         // The facts are read whole: a long word beside them stands smaller, and only a long name is cut.
-        .frame(maxWidth: 170, alignment: .leading)
+        .frame(maxWidth: 204, alignment: .leading)
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(2)
         .padding(.top, 14).padding(.trailing, 14)
@@ -598,6 +619,7 @@ struct LiveCard: View {
                     LiveWord(moment: shown, size: headlineSize)
                 }
                 .padding(.leading, Self.inset)
+                .padding(.trailing, shown.facts.count > 1 ? 0 : 14)
                 // A letter that hangs below the line stays clear of trouble's edge.
                 .frame(height: Self.field - (shown.paint == .trouble ? 20 : 14), alignment: .bottomLeading)
                 .sloped()
@@ -694,7 +716,7 @@ struct LiveSmall: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Lettering(shown.heading, size: 15, weight: 800, width: 82).unredacted()
-            LiveWord(moment: shown, size: 40)
+            LiveWord(moment: shown, size: 40).padding(.bottom, 40 * LiveWord.feet)
             if let fact = shown.one {
                 HStack(spacing: 5) {
                     Spacer(minLength: 0)
@@ -720,6 +742,9 @@ private struct LiveWord: View {
     let moment: LiveMoment
     let size: CGFloat
 
+    /// The room a letter takes below the line, which a clipped or masked word has to be given.
+    static let feet: CGFloat = 0.2
+
     var body: some View {
         if let rink = moment.newRink, moment.headline.spoken == rink, let comma = rink.range(of: ", ") {
             VStack(alignment: .leading, spacing: 6) {
@@ -737,13 +762,22 @@ struct LiveHead: View {
     let moment: LiveMoment
     @Environment(\.redactionReasons) private var redaction
 
+    private static let size: CGFloat = 34
+
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Image(.mark).renderingMode(.original).resizable().scaledToFit()
-                .frame(width: 30, height: 30).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(moment.redacted(redaction).heading).font(.caption.weight(.semibold)).opacity(0.85)
-                LiveWord(moment: moment.redacted(redaction), size: 28)
+                .frame(width: 34, height: 34).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                // The Island asks for the least width first, which would shrink words that have room.
+                ViewThatFits(in: .horizontal) {
+                    Text(moment.redacted(redaction).heading).fixedSize()
+                    Text(moment.redacted(redaction).heading)
+                }
+                .font(.caption.weight(.semibold)).opacity(0.85)
+                LiveWord(moment: moment.redacted(redaction), size: Self.size)
+                    .foregroundStyle(moment.paint == .warning ? moment.paint.color : FaceStyle.words)
+                    .padding(.bottom, Self.size * LiveWord.feet)
             }
         }
         .lineLimit(1).minimumScaleFactor(0.7)
@@ -756,12 +790,31 @@ struct LiveNext: View {
 
     var body: some View {
         if let step = moment.next.first {
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: 5) {
                 Text(step.label).font(.caption.weight(.semibold)).opacity(0.85)
                     .privacySensitive(moment.namesNext)
-                Lettering(step.time, size: 22, width: 66).foregroundStyle(FaceStyle.accent).unredacted()
+                Lettering(step.time, size: 34, width: 66).foregroundStyle(FaceStyle.accent).unredacted()
+                    .padding(.bottom, 34 * LiveWord.feet)
             }
             .lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+}
+
+/// The rink or the room on the open Island. A phone that hides notification content keeps it.
+struct LivePlace: View {
+    let moment: LiveMoment
+    @Environment(\.redactionReasons) private var redaction
+
+    var body: some View {
+        if let place = moment.redacted(redaction).place {
+            HStack(spacing: 7) {
+                LiveFactIcon(fact: place)
+                Text(place.text).font(.subheadline.weight(.semibold)).minimumScaleFactor(0.85)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .privacySensitive()
         }
     }
 }

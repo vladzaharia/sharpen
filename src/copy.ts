@@ -72,8 +72,6 @@ export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
 
-/** The hollow-change rule, as a badge and a sentence. */
-export const HOLLOW_CHANGE_BADGE = `${HOLLOW_CHANGE_PASSES} ${PASSES}`;
 export const HOLLOW_CHANGE_ORDER = "takes longer · sharpened last";
 export const HOLLOW_CHANGE_NEEDS = `Hollow change needs ${HOLLOW_CHANGE_PASSES} ${PASSES} per blade.`;
 
@@ -128,24 +126,17 @@ export const THIS_WEEK = "This week";
 export const HOLLOW_REQUESTS = "Hollow requests";
 /** What people report to the operator. "Reports" are the sharpening numbers. */
 export const COMPLAINTS = "Complaints";
-export const ONICE_TRAINING = "OnIce Training";
-export const TRAINAWAY_TRAINING = "TrainAway Training";
 export const DRILLS = "Drills";
 /** The way to the whole list, beside the finder called `DRILLS`. */
 export const ALL_DRILLS = "All drills";
 /** The reader's own purse, beside "Team credits". */
 export const YOUR_CREDITS = "Your credits";
-export const WORKOUTS = "Workouts";
 /** Inside the training pages. A menu names the two apart. */
 export const LOG = "Log";
 export const TRAINING_LOG = "Training log";
 export const WORKOUT_LOG = "Workout log";
-/** One piece of a game, and the whole of it. */
-export const WATCH_CLIP = "Watch clip";
 export const WATCH_REPLAY = "Watch replay";
-export const ANOTHER_DRILL = "Another drill";
 export const START_SESSION = "Start session";
-export const TEAM_FILM = "Team film";
 export const TEAM_FINDINGS = "Team findings";
 /** The one word that keeps what was typed, in a pane and in the bar of a page. */
 export const SAVE = "Save";
@@ -154,8 +145,6 @@ export const MANAGERS_ONLY = "Managers only";
 export const WALK_IN = "Walk-in";
 /** Every way to the bench of an open session. */
 export const GO_TO_BENCH = "Go to bench";
-/** What a sharpener writes on a pair, and who reads it. */
-export const SHARPENER_NOTE = "Note for sharpeners";
 /** A rostered player taken out of tonight's lineup, on Discord and the web. */
 export const SCRATCH = "Scratch";
 
@@ -395,11 +384,6 @@ export const SLOT_CHANNEL_INVALID = "Choose a channel.";
 export const SLOT_CHANNEL_REFUSED = "Choose a text channel in this server.";
 /** A slot's role that is not one of this server's roles members can hold. */
 export const SLOT_ROLE_REFUSED = "Choose a role in this server.";
-/** The badge of a slot that is set but not working; a working or unset slot gets none. */
-export const SLOT_BADGE = {
-  missing: "Missing",
-  "cant-post": "Can't post",
-} as const;
 export const TEAMS_OFF = `${MODULE_NAMES.team} are off`;
 /** Rulebook names, one per book (`src/team/rules/books/books.ts`). */
 export const RULEBOOK_NAMES: Record<BookId, string> = {
@@ -408,8 +392,6 @@ export const RULEBOOK_NAMES: Record<BookId, string> = {
   "bc-hockey": "BC Hockey",
   khl: "Kraken Hockey League",
 };
-/** What a skate sticker says to somebody who is not there to sharpen. */
-export const SKATE_LABEL = "Skate label";
 export const SCAN_STICKER_OTHER = "Not yours. Sharpeners scan it.";
 /** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
 export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
@@ -536,17 +518,14 @@ export const PLAYER_NAME_MAX = 60;
 export const MANUAL_PLAYERS_MAX = 60;
 export const MANUAL_PLAYERS_FULL =
   "This team has the most players it can add by hand.";
-export const PLAYER_ADDED = "Player added";
 export const playerAdded = (name: string) => `${name} added`;
 /** Add and remove a player by hand: one name per word, on Discord and the web. */
 export const PLAYER_ADD = "Add player";
 export const PLAYER_NAME_LABEL = "Name";
 export const PLAYER_JERSEY_LABEL = "Jersey number";
 export const PICK_JERSEY = "Pick a jersey";
-export const PLAYER_KIND_LABEL = "Position";
 export const ADD_ANYWAY = "Add anyway";
 export const PLAYER_REMOVE = "Remove from team";
-export const PLAYER_REMOVED = "Player removed";
 export const JOIN_RECORDS = "Same person";
 export const DIFFERENT_PEOPLE = "Different people";
 export const JOIN_CHOOSE = "Choose two different players.";
@@ -568,37 +547,6 @@ export const joinOption = (name: string, account: boolean, games: number) =>
   [name, account && "Discord account", games > 0 && counted(games, "game")]
     .filter(Boolean)
     .join(" · ");
-const andList = (parts: string[]) =>
-  parts.length > 1
-    ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
-    : (parts[0] ?? "");
-/** What a join moves, in one line, ending with the fact that it cannot be undone. */
-export const joinBody = (
-  keep: string,
-  moved: {
-    teams: number;
-    answers: number;
-    stats: number;
-    penalties: number;
-    suspensions: number;
-    phone: boolean;
-    leagueLink: boolean;
-    lineupSpots: number;
-  },
-) => {
-  const parts = [
-    moved.teams && counted(moved.teams, "team"),
-    moved.answers && counted(moved.answers, "answer"),
-    moved.stats && counted(moved.stats, "game record"),
-    moved.penalties && counted(moved.penalties, "penalty", "penalties"),
-    moved.suspensions && counted(moved.suspensions, "suspension"),
-    moved.lineupSpots && counted(moved.lineupSpots, "lineup spot"),
-    moved.leagueLink && "the league link",
-    moved.phone && "the phone number",
-  ].filter(Boolean) as string[];
-  if (!parts.length) return "Nothing else to move. This cannot be undone.";
-  return `Moves ${andList(parts)} to ${keep}. This cannot be undone.`;
-};
 export const joinReplaced = (keep: string, replaced: number) =>
   `${counted(replaced, "record")} for a game both have: ${keep}'s stays, except a served suspension game or an accepted sub request.`;
 export const playerRemoved = (name: string) => `${name} removed`;
@@ -683,10 +631,6 @@ export const undoMergeBody = (account: string) =>
 export const linkAccountTitle = (account: string, player: string) =>
   `Link ${account} to ${player}?`;
 export const linkAccountReplaces = (player: string) => `Replaces ${player}.`;
-
-/** The modules, as the menu groups name them. */
-export const TEAM_MANAGEMENT = "Teams";
-export const SHARPENING_MODULE = "Sharpening";
 
 /** The tour coach card's controls (settings design 7.3). Step words live in each tour's descriptor. */
 export const TOUR_COPY = {
@@ -879,7 +823,6 @@ export const goalieSpotsLeft = (count: number) =>
   `${counted(count, "goalie spot")} left`;
 export const SKATERS_FULL = "Skaters full";
 export const GOALIES_FULL = "Goalies full";
-export const ARENA_SITE = "Arena site";
 
 /** Why league games cannot be read today. */
 export const LEAGUE_UNREADABLE =
@@ -898,7 +841,6 @@ export const LEAGUE_SOURCE_NAMES = {
 } as const;
 /** A team's league choice on the settings and setup pages. */
 export const LEAGUE_NONE = "None";
-export const LEAGUE_PANEL = "Leagues";
 export const LEAGUE_FIELD = "League";
 export const LEAGUE_TEAM_LINK = "Team link";
 export const LEAGUE_STOP = "Stop syncing";
@@ -932,7 +874,6 @@ export const CAL_LINK_FAILED = {
     "The calendar did not load. Replace the link if it keeps failing.",
 } as const;
 export const CAL_LINK = "Calendar link";
-export const CAL_CANCEL = "Cancel";
 export const CAL_REPLACE = "Replace";
 export const CAL_ZONE = "Time zone";
 export const CAL_LINK_SEEN = "Only administrators see the host";
@@ -964,7 +905,6 @@ export const OPEN_IN_DISCORD = "Open in Discord";
 export const POST_FAILED_LABEL = "Post failed";
 
 export const LEAGUE_UPDATE_ALL = "Sync all";
-export const LEAGUE_UPDATED = "Updated";
 export const LEAGUE_CHECK_AGAIN = "Check again";
 export const LEAGUE_SCORE = "Score from the league";
 export const LEAGUE_CHECKING_AGAIN = "Checking again";
@@ -1050,15 +990,6 @@ export const lockerRoomName = (raw: string) => {
   return match ? `Locker room ${(match[1] ?? "").toUpperCase()}` : value;
 };
 
-/** Where a game is played, in words: the rink, then the locker room when it is known. */
-/** Either part may be missing: a game kept on a phone from before locker rooms has none. */
-export const placeWords = (
-  rink: string | null | undefined,
-  lockerRoom: string | null | undefined,
-) =>
-  [(rink ?? "").trim(), lockerRoomName(lockerRoom ?? "")]
-    .filter(Boolean)
-    .join(" · ");
 /** The toast for a nudge that quiet hours left no time to send. */
 export const NUDGE_QUIET = "Too late to nudge";
 
@@ -1379,8 +1310,6 @@ export const noteWords = (note: string | null | undefined) =>
 export const WAITLIST_MOVE_IN = "Move in";
 export const WAITLIST_MOVE_IN_ANYWAY = "Move in anyway";
 export const WAITLIST_TO_WAITLIST = "To waitlist";
-export const WAITLIST_UP = "Up";
-export const WAITLIST_DOWN = "Down";
 export const WAITLIST_LATEST_IN = "Latest in";
 export const WAITLIST_EMPTY = "Nobody waiting";
 /** A waitlist move that someone else changed first: the list shows what stands. */
@@ -1410,7 +1339,6 @@ export const CLAIM_CONTESTED = "A Captain or manager will sort it out";
 export const CLAIM_LINKED = "Linked";
 export const REVIEW_ROSTER_MATCH = "Review my roster match";
 export const CLAIM_PROMPT = "Is this you?";
-export const NO_ACCESS = "No access";
 export const CLAIM_TAKEN = "Linked to someone else";
 /** A sharpening offer's decline, as Discord's offer DM and the Player app word it. */
 export const NO_THANKS = "No thanks";
@@ -1428,11 +1356,7 @@ export const testDmWait = (seconds: number) =>
 export const EVENT_ENDED = "This event has ended";
 export const EVENT_CANCELLED = "This event is cancelled";
 
-/** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
-export const PUBLISH_ANYWAY = "Publish anyway";
 export const PUBLISH_ANYWAY_ASK = "Publish anyway?";
-export const ANSWER_IN_ANYWAY = "In anyway";
-export const ANSWER_IN_ANYWAY_ASK = "Answer in anyway?";
 export const ISSUES_CHANGED = "Issues changed";
 export const APPLY_ANYWAY = "Move in anyway";
 
@@ -1588,16 +1512,6 @@ export const LINEUP_METHODS = [
   { value: "smart", label: "Hone" },
   { value: "traditional", label: "Traditional" },
 ] as const;
-/** The accessible description of the selected lineup method. */
-export const lineupMethodLine = (
-  method: "smart" | "traditional",
-  leagueLinked: boolean,
-) =>
-  method === "smart"
-    ? leagueLinked
-      ? "Learns from previous games and league records."
-      : "Learns from previous games."
-    : "Puts the strongest line first.";
 export const LINEUP_METHOD_HELD_SAVING =
   "Your last change is still being saved.";
 export const LINEUP_METHOD_HELD_CLOSED =
@@ -1628,8 +1542,6 @@ export const ASK_CLASH = "Clash";
 export const SUB_NOT_SAVED = "Not saved yet";
 export const SUB_HELD = "Not saved. Your changes are waiting.";
 export const SUB_DISCARD = "Discard";
-export const SUB_UP = "Up";
-export const SUB_DOWN = "Down";
 export const SUB_ADD = "Add sub";
 export const SUB_REMOVE = "Remove";
 export const SUB_ACCEPTED = "Accepted";
@@ -1680,16 +1592,6 @@ export const subMoved = (name: string, place: number) =>
 export const subRemove = (name: string) => `Remove ${name}`;
 export const subAddAs = (name: string, position: string) =>
   `Add ${name} as ${position}`;
-export const askOrderGets = (step: string, stops: string) =>
-  `One at a time, ${step} each. Stops ${stops}.`;
-/** How long one person has to answer: "20 minutes", "1 hour". */
-export const askStepWords = (seconds: number) => {
-  const hours = seconds / 3600;
-  if (Number.isInteger(hours))
-    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
-  const minutes = Math.round(seconds / 60);
-  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
-};
 export const askingWho = (name: string, until: string) =>
   `Asking ${name} until ${until}`;
 export const ASKING_EVERYONE = "Asking everyone";
@@ -1755,9 +1657,6 @@ export const LEAGUE_DECIDED = "Decided.";
 /** A queued answer while there is no connection; the dock says the same: not saved. */
 export const ALERT_NOT_SAVED = "Not saved";
 export const LEAGUE_DECIDING = "Deciding";
-/** The top-bar count of alerts that need a Captain. */
-export const alertsLabel = (count: number) =>
-  `${count} ${count === 1 ? "alert" : "alerts"}`;
 /** The line under a league change: its value and ours. */
 export const leagueChangeNote = (league: string | null, ours: string | null) =>
   league && ours ? `League ${league} · Ours ${ours}` : null;
@@ -1815,7 +1714,6 @@ export const rulesCopyLabel = (revision: string) => `${revision} (copy)`;
 /** Team events in Game Day: the form, the row, the cancel dialog and what each save says. */
 export const EVENT_ADD = "Add event";
 export const EVENT_EDIT = "Edit event";
-export const EVENT_EDIT_ROW = "Edit";
 export const EVENT_SAVE = SAVE;
 export const EVENT_KIND = "Event";
 export const EVENT_TITLE_LABEL = "Title";
@@ -1831,7 +1729,6 @@ export const EVENT_TIME_MISSING = "Enter a time.";
 export const EVENT_END_AFTER = "The end must be after the start.";
 export const EVENT_BAD_DATE = "That date doesn’t exist.";
 export const EVENT_CANCEL = "Cancel event";
-export const EVENT_CANCEL_TITLE = "Cancel this event?";
 export const EVENT_KEEP = "Keep event";
 export const EVENT_NO_MESSAGE = "No one is messaged.";
 export const EVENT_CANCELLED_BADGE = "Cancelled";
@@ -1894,21 +1791,10 @@ export const DISC_APPEAL_LATE = "The appeal deadline has passed";
 export const DISC_ADDED = "Suspension added";
 export const DISC_DISMISSED = "Dismissed";
 export const DISC_EXPIRED = "This control expired";
-export const DISC_LIFTED = "Suspension lifted";
-export const DISC_LIFTED_LINE = "You can answer In again";
-export const DISC_SERVED = "Suspension served";
 export const DISC_LIKELY = "Suspension likely";
-export const DISC_UNLINKED = "Unlinked penalty";
-export const DISC_CHECK = "Penalty to check";
-export const DISC_LEAGUE_POSTED = "League posted";
-export const DISC_ADDED_BY = "Added by a Captain";
-export const DISC_ADDED_ON = "Added";
-export const DISC_LEAGUE_DECIDES = "League decides";
-export const DISC_UNTIL_LEAGUE = "until the league decides";
 export const DISC_UNTIL_LEAGUE_UP = "Until the league decides";
 export const DISC_LENGTH = "Length";
 export const DISC_GAMES = "Games";
-export const DISC_DATE = "Date";
 export const DISC_REASON = "Reason";
 export const DISC_TODAY = "Today";
 export const DISC_YESTERDAY = "Yesterday";
@@ -1917,25 +1803,17 @@ export const DISC_REASONS = [
   ["sheet-wrong", "Sheet is wrong"],
   ["other", "Other"],
 ] as const;
-export const discSuspended = (length: string) => `Suspended ${length}`;
-export const discSuspendedShort = (length: string) => `suspended ${length}`;
-export const discAppealBy = (date: string) => `Appeal by ${date}`;
-export const discAppealDue = (name: string) => `Appeal due · ${name}`;
-export const discBackFor = (game: string) => `Back for ${game}`;
 export const discLikelyGames = (n: number, more: boolean) =>
   `likely ${n}${more ? "+" : ""} ${n === 1 && !more ? "game" : "games"}`;
 export const DISC_OVERTIME = "Overtime";
 export const DISC_PENALTY = "Penalty";
-export const DISC_PLAYER = "Player";
 export const DISC_GAME = "Game";
 /** Enter result and Edit result: the fields, the refusals and what each answer says; the same in Discord, the dashboard and Game Day. */
 export const RESULT_SCORE_RANGE = "Enter a number from 0 to 99.";
 export const RESULT_ENDED_IN = "Ended in";
 export const RESULT_SAVED = "Result saved.";
-export const RESULT_SAVING = "Saving…";
 /** The page with what film showed of one player. */
 export const REVIEWS = "Reviews";
-export const RESULT_REVIEW = "Review result";
 export const RESULT_SAVE = "Save";
 export const OPPONENT_FALLBACK = "Opponent";
 export const matchupName = (
@@ -1969,8 +1847,6 @@ export type ScheduleSource = "league" | "rink";
 export const scheduleTitle = (field: ScheduleField) =>
   `Game ${SCHEDULE_WHAT[field]} differs`;
 const SCHEDULE_SOURCE = { league: "League", rink: "Rink schedule" } as const;
-export const scheduleSourceName = (source: ScheduleSource) =>
-  SCHEDULE_SOURCE[source];
 export const scheduleOurs = (text: string) => `Game has ${text}`;
 export const scheduleSays = (source: ScheduleSource, text: string) =>
   `${SCHEDULE_SOURCE[source]} says ${text}`;
@@ -2052,8 +1928,6 @@ export const CODE_LABEL = "Code";
 /** The sentence around the address, so a long address can shorten without breaking the sentence. */
 export const CODE_SENT_BEFORE = "Check ";
 export const CODE_SENT_AFTER = " for a code.";
-export const codeSentTo = (address: string) =>
-  `${CODE_SENT_BEFORE}${address}${CODE_SENT_AFTER}`;
 /** Before the address on the sign-in page itself. */
 export const CODE_SENT_TO = "Sent to";
 /** The same line after Send again, for every address alike. */

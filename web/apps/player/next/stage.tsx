@@ -58,35 +58,49 @@ export function StrideNext({ last }: { last?: LastOf }) {
     return last.draw(job, turn);
   };
   return (
-    <Next
-      jobs={jobs}
-      beside={(job) => (
-        <>
-          <OpenTour job={job} />
-          <HoldOffer job={job} hold={setHeld} />
-        </>
-      )}
-      rest={<Clear />}
-      render={{
-        game,
-        moved: game,
-        waitlist: game,
-        live: (job) =>
-          block(job, liveLook(job), <LiveBody job={job} />, job.pinned),
-        final: (job) =>
-          block(job, finalLook(job, home), <FinalBody job={job} />),
-        clash: (job, turn) =>
-          block(job, clashLook(job, home), <ClashBody job={job} turn={turn} />),
-        sub: (job, turn) =>
-          block(job, subLook(job, home), <SubBody job={job} turn={turn} />),
-        offer: (job, turn) =>
-          block(job, offerLook(job, home), <OfferBody job={job} turn={turn} />),
-        event: (job, turn) =>
-          block(job, eventLook(job, home), <EventBody job={job} turn={turn} />),
-        film: drawn,
-        drill: drawn,
-      }}
-    />
+    <div className="stride-next">
+      <Next
+        jobs={jobs}
+        beside={(job) => (
+          <>
+            <OpenTour job={job} />
+            <HoldOffer job={job} hold={setHeld} />
+          </>
+        )}
+        rest={<Clear />}
+        render={{
+          game,
+          moved: game,
+          waitlist: game,
+          live: (job) =>
+            block(job, liveLook(job), <LiveBody job={job} />, job.pinned),
+          final: (job) =>
+            block(job, finalLook(job, home), <FinalBody job={job} />),
+          clash: (job, turn) =>
+            block(
+              job,
+              clashLook(job, home),
+              <ClashBody job={job} turn={turn} />,
+            ),
+          sub: (job, turn) =>
+            block(job, subLook(job, home), <SubBody job={job} turn={turn} />),
+          offer: (job, turn) =>
+            block(
+              job,
+              offerLook(job, home),
+              <OfferBody job={job} turn={turn} />,
+            ),
+          event: (job, turn) =>
+            block(
+              job,
+              eventLook(job, home),
+              <EventBody job={job} turn={turn} />,
+            ),
+          film: drawn,
+          drill: drawn,
+        }}
+      />
+    </div>
   );
 }
 

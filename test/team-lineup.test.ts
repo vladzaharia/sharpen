@@ -1,7 +1,7 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
-import { jerseyEmoji, scoreEmoji, textEmoji } from "../src/emojis";
+import { jerseyEmoji, textEmoji } from "../src/emojis";
 import { linesPicture } from "../src/pictures/team";
 import {
   answer,
@@ -393,7 +393,7 @@ describe("lineup draft", () => {
     );
     expect(published).toContain(`Player ${number}`);
     expect(published).not.toContain(jerseyEmoji(number));
-    expect(published).not.toContain(scoreEmoji(Number(number)));
+    expect(published).not.toContain(textEmoji(`number_${Number(number)}`));
   });
 
   it("rebuilds an unlocked draft on an answer or a ranking change, and never undoes a move", async () => {
