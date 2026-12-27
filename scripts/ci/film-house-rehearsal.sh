@@ -125,6 +125,8 @@ ready() {
     sudo mkdir -p /usr/local/bin
     sudo chown root:wheel /usr/local/bin
     sudo chmod 755 /usr/local/bin
+    # A sleep time that the set-up has to change and `remove` has to put back.
+    sudo pmset -c sleep 10
     pmset -g custom >"$TMP/power.before"
     backups >"$TMP/backups.before"
 
@@ -151,6 +153,21 @@ look() {
     NOTE="$(grep -E '^(macOS|starts after|somebody|Time Machine is|snapshots)' "$SAID" | paste -sd ';' -)"
 }
 
+# A virtual Mac has no setting to start again after a power cut, and the set-up stops there. The
+# one line that sets it is left out of this job's copy, once the stop has taken all back.
+power_cut() {
+    if grep -qw autorestart "$TMP/power.before"; then
+        NOTE="this machine has the setting: nothing left out"
+        return 0
+    fi
+    refuses "pmset does not say: autorestart." install "$ONE"
+    nothing_left
+    grep -vx '    power_setting autorestart 1' "$TMP/setup.sh" >"$TMP/setup.virtual"
+    [ "$(diff "$TMP/setup.virtual" "$TMP/setup.sh" | grep -c '^>')" = 1 ]
+    mv "$TMP/setup.virtual" "$TMP/setup.sh"
+    NOTE="the set-up stopped and left nothing; LEFT OUT from here on: starting after a power cut"
+}
+
 first_install() {
     if ! setup install "$ONE"; then
         # A virtual Mac may have no neural engine. Only that one check of the trial is left out,
@@ -172,6 +189,7 @@ first_install() {
     not sudo launchctl print "system/$LABEL" >/dev/null 2>&1
     (cd / && sudo -u hone-film test ! -w "$LIVE")
     sudo visudo -c -q
+    [ "$(pmset -g custom | awk '$1 == "sleep" { print $2; exit }')" = 0 ]
     NOTE="$(grep -E '^(exam|the chip answered|somebody signed in)' "$SAID" | paste -sd ';' -)"
 }
 
@@ -301,6 +319,7 @@ gone() {
 
 step "a machine ready, and a repository of its own" ready
 step "look" look
+step "starting after a power cut" power_cut
 step "install" first_install
 step "trial" trial
 step "install again" second_install
