@@ -180,7 +180,7 @@ export function frame({
       look,
       group: page.group,
       after: sign,
-    })}<div class="cols cols--guide"><div class="side38">${rail(groups, page.path)}${contents(toc)}</div>${article}</div>${ending({ page, prev, next, app })}</main>${foot}${thumb(toc)}${sheets(look)}${hasShots ? viewer : ""}`,
+    })}<div class="cols cols--guide"><div class="side38" tabindex="-1">${rail(groups, page.path)}${contents(toc)}</div>${article}</div>${ending({ page, prev, next, app })}</main>${foot}${thumb(toc)}${sheets(look)}${hasShots ? viewer : ""}`,
     ROLES[page.group] ? ` data-app="${ROLES[page.group][0]}"` : "",
   );
 }
