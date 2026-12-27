@@ -99,7 +99,7 @@ type Candidate = {
   goalie: number;
 };
 
-function roleFor(c: Candidate, rows: RecordRow[]) {
+function roleFor(c: Candidate, rows: RecordRow[], usual: boolean) {
   const scrimmage = c.kind === "scrimmage";
   let role: GameJersey["role"] | undefined;
   if (c.seat !== null) {
@@ -120,7 +120,8 @@ function roleFor(c: Candidate, rows: RecordRow[]) {
     if (role && role !== r.role) return;
     role = r.role;
   }
-  if (!scrimmage) return role;
+  if (!scrimmage)
+    return role ?? (usual ? (c.goalie ? "goalie" : "skater") : undefined);
   if (role === "goalie") return;
   if (role || (c.present && !c.goalie)) return "skater";
 }
@@ -132,6 +133,8 @@ export function gameJerseys(
   sql: Sql,
   who: Pick<CoachingActor, "teamId" | "userId">,
   gameIds: string[],
+  /** Also those no lineup or sheet places, at their usual position: for hints, which name nobody. */
+  usual = false,
 ) {
   const result = new Map<string, Proposal[]>();
   if (
@@ -169,7 +172,7 @@ export function gameJerseys(
       CASE WHEN g.kind='scrimmage' THEN j.goalie OR EXISTS (
         SELECT 1 FROM sub_asks k JOIN sub_ask_people h ON h.ask_id=k.id
         WHERE k.game_id=g.id AND h.person_id=j.person AND h.state='accepted' AND k.kind='goalie'
-      ) ELSE 0 END goalie
+      ) ELSE j.goalie END goalie
     FROM fixtures g CROSS JOIN jerseys j
     LEFT JOIN seats s ON s.game=g.id AND s.person=j.person
     LEFT JOIN attendance a ON a.game_id=g.id AND a.person_id=j.person
@@ -188,7 +191,7 @@ export function gameJerseys(
   const byGame = jerseyRecords(sql, who.teamId, games);
   for (const row of rows) {
     if (!visible.has(row.person)) continue;
-    const role = roleFor(row, byGame.get(row.game) ?? []);
+    const role = roleFor(row, byGame.get(row.game) ?? [], usual);
     if (!role) continue;
     const proposals = result.get(row.game) ?? [];
     if (proposals.length < 50) {

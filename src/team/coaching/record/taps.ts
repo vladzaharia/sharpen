@@ -205,18 +205,18 @@ function answerFor(sql: SqlStorage, id: string, read: Files, seen: Seen): Taps {
         ? [name]
         : [],
     );
-  const question = (s: Shift): TapQuestion => {
+  /** What is played of a shift: the middle of its longest stretch. */
+  const played = (s: Shift) => {
     const [path, first, last] = s.parts.reduce((a, b) =>
       b[2] - b[1] > a[2] - a[1] ? b : a,
     );
     const from = Math.max(first, Math.floor((first + last - clip) / 2));
     const to = Math.min(last, from + clip);
-    return {
-      ...shiftSent(s),
-      clip: { from: from / RATE, to: to / RATE },
-      path,
-      with: mates(s, from, to),
-    };
+    return { path, from, to, clip: { from: from / RATE, to: to / RATE } };
+  };
+  const question = (s: Shift): TapQuestion => {
+    const { path, from, to, clip } = played(s);
+    return { ...shiftSent(s), clip, path, with: mates(s, from, to) };
   };
   const given = [...taps.given]
     .flatMap(([n, answer]) => {
@@ -228,7 +228,11 @@ function answerFor(sql: SqlStorage, id: string, read: Files, seen: Seen): Taps {
   return {
     questions: Math.min(most, given.length + candidates.length),
     ask: open.map(question),
-    answered: given.map(({ s, answer }) => ({ ...shiftSent(s), answer })),
+    answered: given.map(({ s, answer }) => ({
+      ...shiftSent(s),
+      answer,
+      clip: played(s).clip,
+    })),
     mine: mine.map((s) => s.on / RATE).sort((a, b) => a - b),
   };
 }

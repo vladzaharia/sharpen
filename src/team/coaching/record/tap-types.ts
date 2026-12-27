@@ -29,7 +29,11 @@ export type TapQuestion = TapShift & {
   with: string[];
 };
 
-export type TapAnswered = TapShift & { answer: TapAnswer };
+export type TapAnswered = TapShift & {
+  answer: TapAnswer;
+  /** The `clip` of its question, so that a take back names the moment that was seen. */
+  clip: TapQuestion["clip"];
+};
 
 export type Taps = {
   /** "Question 1 of 3": `answered.length + 1` of `questions`. */

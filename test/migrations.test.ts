@@ -120,6 +120,20 @@ describe("migrations", () => {
       // The league link table outlives the chart snapshot in this fixture.
       sql.exec("DROP TRIGGER IF EXISTS hone_chart_unlink");
       sql.exec("DROP TRIGGER IF EXISTS hone_chart_relink");
+      // Film names watch sheets and links, which outlive the reviews.
+      for (const trigger of [
+        "stat_INSERT",
+        "stat_UPDATE",
+        "stat_DELETE",
+        "recount_INSERT",
+        "recount_UPDATE",
+        "recount_DELETE",
+        "review",
+        "link_INSERT",
+        "link_UPDATE",
+        "link_DELETE",
+      ])
+        sql.exec(`DROP TRIGGER IF EXISTS hone_sheet_${trigger}`);
       // Time away watches games and reads teams; it is younger than profiles.
       sql.exec("DROP TRIGGER IF EXISTS time_away_game_made");
       sql.exec("DROP TRIGGER IF EXISTS time_away_game_moved");
