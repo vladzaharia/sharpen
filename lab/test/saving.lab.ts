@@ -141,6 +141,57 @@ const films = () =>
   );
 const text = async (body: ReadableStream) => new Response(body).text();
 
+/** One request of the program on the Mac, at the public address. */
+async function call(action: string, body: unknown = {}) {
+  const sent = JSON.stringify(body);
+  const response = await SELF.fetch(`https://lab.test/${action}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${KEY}`,
+      "Content-Length": String(new TextEncoder().encode(sent).length),
+    },
+    body: sent,
+  });
+  // biome-ignore lint/suspicious/noExplicitAny: answers are read field by field.
+  return { status: response.status, ...(await response.json<any>()) };
+}
+
+/** A listed film, saved as the program on the Mac saves it: one file from its kept start. */
+async function savedOnTheMac(listed: (typeof list.scouting)[number]) {
+  const { game, type, sheet, start, end, home, away } = listed;
+  const { film } = await call("begin", {
+    game: {
+      calendar: "kraken",
+      game,
+      type,
+      sheet,
+      start,
+      end,
+      home,
+      away,
+      purpose: "scouting",
+    },
+  });
+  const { bytes, piece } = await pieceOf({ at: game, offset: 0, length: 0 });
+  const { file } = await call("file", {
+    film,
+    kind: "film",
+    place: "bucket",
+    bytes: piece.bytes,
+    sha256: piece.sha256,
+  });
+  const part = await SELF.fetch(`https://lab.test/part/${film}/${file}/1`, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${KEY}`,
+      "Content-Length": String(bytes.length),
+    },
+    body: bytes,
+  });
+  await call("finish", { film, file, parts: [await part.json()] });
+  return { bytes, piece };
+}
+
 describe("saving a film in pieces", () => {
   it("opens it from its own look at the calendar, and saves it once every half hour is stored", async () => {
     const film = filmOf(GAME);
@@ -168,9 +219,10 @@ describe("saving a film in pieces", () => {
     expect(await saving().finish(one.token ?? "", [one.etag ?? ""])).toEqual({
       state: "have",
     });
+    // A half hour bought again cuts to other bytes. It is there already.
     expect(
       await saving().piece(film, { ...one.piece, sha256: "0".repeat(64) }),
-    ).toEqual({ state: "refused", why: "differs" });
+    ).toEqual({ state: "have" });
     await expect(
       (async () =>
         await saving().part(one.token ?? "", 1, stream(new Uint8Array(1))))(),
@@ -269,20 +321,19 @@ describe("saving a film in pieces", () => {
     expect(await saving().begin(early)).toEqual({ state: "open" });
     expect(await films()).toMatchObject([{ home: "Blue", away: "Purple" }]);
     const at = instantOf("2027-01-10T16:00:00") / 1000;
-    const { piece } = await pieceOf({ at, offset: 0, length: 601 + 1 });
+    const { piece } = await pieceOf({ at, offset: 0, length: 600 });
     for (const wrong of [
-      piece,
-      { ...piece, length: 600, at: at - 1800 },
+      // Six seconds into the next half hour.
+      { ...piece, length: 606 },
+      { ...piece, at: at - 1800 },
       // 16:30's half hour with film from before it.
-      { ...piece, length: 600, at: at + 1800 },
+      { ...piece, at: at + 1800 },
     ])
       expect(await saving().piece(early, wrong)).toEqual({
         state: "refused",
         why: "outside",
       });
-    expect((await saving().piece(early, { ...piece, length: 600 })).state).toBe(
-      "upload",
-    );
+    expect((await saving().piece(early, piece)).state).toBe("upload");
   });
 
   it("believes nothing the caller says about the sheet", async () => {
@@ -312,6 +363,215 @@ describe("saving a film in pieces", () => {
     expect(await inBucket()).toEqual([]);
     expect(await films()).toEqual([]);
     expect(await saving().begin(film)).toEqual({ state: "open" });
+  });
+
+  it("reads each listed session of the Mac from the calendar's start", async () => {
+    const sessions = list.scouting.filter((one) => one.type === "c");
+    expect(sessions).toHaveLength(6);
+    for (const listed of sessions) {
+      const { bytes, piece } = await savedOnTheMac(listed);
+      const at = {
+        sheet: listed.sheet,
+        start: instantOf(listed.listed?.start ?? "") / 1000,
+      };
+      expect(await saving().begin(at)).toEqual({ state: "saved" });
+      expect(await saving().look(at)).toEqual({
+        state: "saved",
+        pieces: [
+          {
+            at: at.start,
+            offset: 0,
+            length: (instantOf(listed.end) - instantOf(listed.start)) / 1000,
+            bytes: piece.bytes,
+            sha256: piece.sha256,
+          },
+        ],
+      });
+      expect(await text(await saving().read(at, at.start))).toBe(
+        new TextDecoder().decode(bytes),
+      );
+    }
+    expect(asked).toBe(0);
+  });
+
+  it("is not dropped by the program on the Mac at its start", async () => {
+    const film = filmOf(GAME);
+    await saving().begin(film);
+    await upload(film, GAME_HALVES[0] as (typeof GAME_HALVES)[number]);
+    const status = await call("status");
+    expect(status.films).toMatchObject([{ state: "saving" }]);
+    expect(await call("drop", { film: status.films[0].id })).toMatchObject({
+      status: 409,
+      error: "wrong_state",
+    });
+    expect((await saving().look(film)).pieces).toHaveLength(1);
+    expect(await inBucket()).toHaveLength(1);
+  });
+});
+
+function gate() {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** An upload of the first half hour whose parts are in, not finished. */
+async function sent(film: FilmAt, content?: Uint8Array) {
+  const [cut] = GAME_HALVES as [(typeof GAME_HALVES)[number]];
+  const made = await pieceOf(cut);
+  const bytes = content ?? made.bytes;
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const piece = {
+    ...made.piece,
+    bytes: bytes.length,
+    sha256: [...new Uint8Array(digest)]
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join(""),
+  };
+  const answer = await saving().piece(film, piece);
+  if (answer.state !== "upload") throw new Error(answer.state);
+  const etag = await saving().part(answer.token, 1, stream(bytes));
+  return { piece, token: answer.token, etags: [etag] };
+}
+
+const sql = (query: string, ...values: (string | number)[]) =>
+  runInDurableObject(env.HONE_LAB.getByName("lab"), (_, state) =>
+    state.storage.sql.exec(query, ...values).toArray(),
+  );
+
+describe("two uploads of one half hour", () => {
+  it("does not call a piece stored while its upload is being discarded", async () => {
+    const film = filmOf(GAME);
+    await saving().begin(film);
+    const first = await sent(film);
+    const answers = await runInDurableObject(
+      env.HONE_LAB.getByName("lab"),
+      async (lab) => {
+        // The read back waits for the discard, and the discard's delete for the answer.
+        const reading = gate();
+        const discarding = gate();
+        const answered = gate();
+        let deletes = 0;
+        const films = new Proxy(env.FILMS, {
+          get(bucket, name) {
+            const found = Reflect.get(bucket, name);
+            if (name === "get")
+              return async (key: string) => {
+                reading.resolve();
+                await discarding.promise;
+                return bucket.get(key);
+              };
+            if (name === "delete")
+              return async (key: string) => {
+                if (deletes++ === 0) {
+                  discarding.resolve();
+                  await answered.promise;
+                }
+                return bucket.delete(key);
+              };
+            return typeof found === "function" ? found.bind(bucket) : found;
+          },
+        });
+        const { env: known } = lab as unknown as { env: Env };
+        Object.defineProperty(lab, "env", {
+          value: { ...known, FILMS: films },
+          configurable: true,
+        });
+        const finish = lab.finishPiece(first.token, first.etags);
+        await reading.promise;
+        const offer = lab.piece(film, first.piece);
+        const finished = await finish;
+        answered.resolve();
+        const offered = await offer;
+        Object.defineProperty(lab, "env", { value: known, configurable: true });
+        return [finished.state, offered.state];
+      },
+    );
+    expect(answers).toEqual(["again", "upload"]);
+    expect(await inBucket()).toEqual([]);
+  });
+
+  it.each([
+    ["the same bytes", undefined, { state: "have" }],
+    ["other bytes", "other ice", { state: "have" }],
+  ])("answers the second with %s by what is stored", async (_, other, said) => {
+    const film = filmOf(GAME);
+    await saving().begin(film);
+    const second = await sent(
+      film,
+      other === undefined ? undefined : new TextEncoder().encode(other),
+    );
+    // Both were under way: the first is out of sight while the other one begins.
+    await sql(`UPDATE files SET piece_at = 1 WHERE id = ?`, second.token);
+    const first = await sent(film);
+    await sql(
+      `UPDATE files SET piece_at = ? WHERE id = ?`,
+      first.piece.at,
+      second.token,
+    );
+    expect(await saving().finish(first.token, first.etags)).toEqual({
+      state: "have",
+    });
+    expect(await saving().finish(second.token, second.etags)).toEqual(said);
+    expect(await inBucket()).toHaveLength(1);
+  });
+});
+
+describe("when a film is begun and done", () => {
+  it("is not begun before its kept time has ended", async () => {
+    const end = instantOf("2027-01-03T23:30:00");
+    vi.setSystemTime(end - 1000);
+    expect(await saving().begin(filmOf(GAME))).toEqual({
+      state: "refused",
+      why: "time",
+    });
+    expect(await films()).toEqual([]);
+    vi.setSystemTime(end);
+    expect(await saving().begin(filmOf(GAME))).toEqual({ state: "open" });
+  });
+
+  // Offsets count from 22:30; the second half hour is 1800 to 3600.
+  it.each([
+    [
+      "whole pictures, late at the start and early at the end",
+      1801.07,
+      1796.93,
+    ],
+    ["the rink's clock 2 s early", 1798, 1801],
+    ["the rink's clock 2 s late, and 1 s over", 1802, 1799],
+  ])("takes a piece cut from real film: %s", async (_, offset, length) => {
+    const film = filmOf(GAME);
+    await saving().begin(film);
+    const [first, second] = GAME_HALVES as [
+      (typeof GAME_HALVES)[number],
+      (typeof GAME_HALVES)[number],
+    ];
+    expect((await upload(film, first)).answer).toEqual({ state: "have" });
+    expect((await upload(film, { ...second, offset, length })).answer).toEqual({
+      state: "have",
+    });
+    expect(await saving().done(film)).toEqual({ state: "saved" });
+  });
+
+  it("refuses a piece that misses 6 s, and stores nothing", async () => {
+    const film = filmOf(GAME);
+    await saving().begin(film);
+    const [first, second] = GAME_HALVES as [
+      (typeof GAME_HALVES)[number],
+      (typeof GAME_HALVES)[number],
+    ];
+    for (const cut of [
+      { ...first, length: 1794 },
+      { ...second, offset: 1806, length: 1794 },
+    ])
+      expect((await upload(film, cut)).answer).toEqual({
+        state: "refused",
+        why: "short",
+      });
+    expect(await inBucket()).toEqual([]);
+    expect(await sql(`SELECT * FROM files`)).toEqual([]);
   });
 });
 
@@ -344,49 +604,8 @@ describe("what the binding can do", () => {
   it("reads a film of the program on the Mac as one piece", async () => {
     const listed = list.scouting.find((one) => one.type === "g");
     if (!listed) throw new Error("nothing listed");
-    const { game, type, sheet, start, end, home, away } = listed;
-    const call = async (action: string, body: unknown) => {
-      const text = JSON.stringify(body);
-      const response = await SELF.fetch(`https://lab.test/${action}`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${KEY}`,
-          "Content-Length": String(new TextEncoder().encode(text).length),
-        },
-        body: text,
-      });
-      return response.json<Record<string, string>>();
-    };
-    const { film } = await call("begin", {
-      game: {
-        calendar: "kraken",
-        game,
-        type,
-        sheet,
-        start,
-        end,
-        home,
-        away,
-        purpose: "scouting",
-      },
-    });
-    const { bytes, piece } = await pieceOf({ at: 0, offset: 0, length: 0 });
-    const { file } = await call("file", {
-      film,
-      kind: "film",
-      place: "bucket",
-      bytes: piece.bytes,
-      sha256: piece.sha256,
-    });
-    const part = await SELF.fetch(`https://lab.test/part/${film}/${file}/1`, {
-      method: "PUT",
-      headers: {
-        Authorization: `Bearer ${KEY}`,
-        "Content-Length": String(bytes.length),
-      },
-      body: bytes,
-    });
-    await call("finish", { film, file, parts: [await part.json()] });
+    const { sheet, start, end } = listed;
+    const { piece } = await savedOnTheMac(listed);
     const at = { sheet, start: instantOf(start) / 1000 };
     expect(await saving().begin(at)).toEqual({ state: "saved" });
     expect(await saving().look(at)).toEqual({
@@ -402,7 +621,7 @@ describe("what the binding can do", () => {
       ],
     });
     expect(await text(await saving().read(at, at.start))).toBe(
-      "drawn ice at 0",
+      `drawn ice at ${listed.game}`,
     );
     expect(asked).toBe(0);
   });
