@@ -144,6 +144,15 @@ export async function run(browser) {
       await above(page);
       await page.locator(".hone-world__grab").first().waitFor();
     });
+    await player(kind, "passing", async (page) => {
+      await page
+        .getByRole("group", { name: "Picture" })
+        .getByRole("button", { name: "3D" })
+        .click();
+      await page.locator('.hone-space__grab[data-id="1"]').press("Enter");
+      await button(page, "Passing").click();
+      await page.locator(".hone-passing__lanes button").first().click();
+    });
   }
   await player("phone", "follow", async (page) => {
     await page.getByRole("button", { name: /^Follow, / }).click();
