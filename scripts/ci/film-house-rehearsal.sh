@@ -33,8 +33,6 @@ report() {
         echo "--- $log.log"
         sudo cat "/var/log/hone-courier/$log.log"
     done
-    echo "--- diag"
-    sudo cat /tmp/walls-diag
     echo "::endgroup::"
 }
 trap report EXIT
@@ -144,20 +142,6 @@ ready() {
         video/reviewer video/tests/test_walls.py src/team/coaching/topics.json | tar -x -C "$WORK"
     git -C "$WORK" init -q -b main
     git -C "$WORK" add -A
-    sed -i '' 's/        wrong = \["trial"\]$/&\n        __import__("traceback").print_exc(file=open("\/tmp\/walls-diag", "a"))/' "$WORK/video/places/walls.py"
-    grep -n walls-diag "$WORK/video/places/walls.py"
-    python3 - "$WORK/video/places/walls.py" <<'PY'
-import sys
-path = sys.argv[1]
-text = open(path).read()
-line = '            raise RuntimeError("not_taken_over")\n'
-look = "/bin/ps -axo pid,ppid,uid,ruid,command | grep -E 'hone|sudo' >>/tmp/walls-diag; /usr/bin/sudo -V | head -1 >>/tmp/walls-diag; echo waited for %d >>/tmp/walls-diag"
-assert line in text
-open(path, "w").write(text.replace(line, f'            __import__("os").system({look!r} % process.pid)\n' + line))
-PY
-    python3 -m py_compile "$WORK/video/places/walls.py"
-    rm -rf "$WORK/video/places/__pycache__"
-    git -C "$WORK" add -A
     commit -m one
     ONE=$(git -C "$WORK" rev-parse HEAD)
     sudo git init -q --bare -b main "$BARE"
@@ -226,6 +210,89 @@ second_install() {
 trial() {
     sudo grep -qx walls_held /var/log/hone-courier/trial.log
     NOTE="run by launchd as hone-courier: walls_held"
+}
+
+# What the courier watches and stops must be the program itself, with no sudo above it. The walls'
+# trial checks the first (`_taken_over`); here a program with a child is also paused and ended.
+sudo_becomes_the_program() {
+    cat >"$TMP/probe.py" <<'PY'
+import os, shutil, socket, subprocess, tempfile, time
+from pathlib import Path
+
+from places import film, walls
+
+MAIN = """import subprocess, sys, time
+subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+time.sleep(600)
+"""
+
+
+def rows():
+    said = subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,uid=,stat=,command="], capture_output=True, text=True, check=True)
+    return {int(row.split()[0]): row.split(None, 4) for row in said.stdout.splitlines()}
+
+
+def of_the_film():
+    found = rows()
+    return [found[pid] for pid in sorted(film.listed(user)) if pid in found]
+
+
+def show(when):
+    print(when)
+    for row in of_the_film():
+        print("   pid %s ppid %s uid %s %s %s" % tuple(row))
+
+
+os.umask(0o022)
+user = walls.pwd.getpwnam(film.FILM_USER).pw_uid
+package = Path(tempfile.mkdtemp(dir=film.SHARED / "packages"))
+package.chmod(0o755)
+(package / "video/processor").mkdir(parents=True)
+(package / "video/processor/__main__.py").write_text(MAIN)
+job = Path(tempfile.mkdtemp(dir=walls.JOBS))
+try:
+    with socket.socket() as listening:
+        listening.bind(("127.0.0.1", 0))
+        started = walls.start(package, job, listening)
+    watched = started.process.pid
+    deadline = time.monotonic() + 30
+    while len(of_the_film()) < 2 and time.monotonic() < deadline:
+        time.sleep(0.2)
+    print("this probe is pid", os.getpid(), "and watches pid", watched)
+    show("running")
+    about = walls._about(watched)
+    assert {about[9], about[11], about[13]} == {user}, "the watched pid is not the film's user's"
+    found = rows()
+    assert int(found[watched][1]) == os.getpid(), "something stands between the courier and the program"
+    assert "sudo" not in found[watched][4], "the watched pid is sudo"
+    family = {int(row[0]) for row in of_the_film()}
+    assert len(family) >= 2 and watched in family, "the program or its child is missing"
+    assert any(int(row[1]) == watched for row in of_the_film()), "no child of the watched pid"
+    walls.pause(True)
+    show("paused")
+    assert {int(row[0]) for row in of_the_film()} >= family, "a process went away on a pause"
+    assert all(row[3].startswith("T") for row in of_the_film()), "a process was not stopped"
+    walls.pause(False)
+    time.sleep(1)
+    show("going on")
+    assert not any(row[3].startswith("T") for row in of_the_film()), "a process stayed stopped"
+    assert walls.sweep(), "not ended"
+    started.process.wait(timeout=10)
+    assert not of_the_film(), "a process is left"
+    print("ended")
+finally:
+    walls.sweep()
+    shutil.rmtree(job, ignore_errors=True)
+    shutil.rmtree(package, ignore_errors=True)
+PY
+    # shellcheck disable=SC2024 # The script is read by the runner's own user.
+    (cd "$LIVE/video" && sudo -n -u hone-courier env HONE_YOLOX_PATH="$LIVE/weights/yolox.onnx" \
+        PYTHONDONTWRITEBYTECODE=1 "$LIVE/python/bin/python3" - <"$TMP/probe.py") >"$SAID" 2>&1
+    echo "::group::the program under the courier"
+    cat "$SAID"
+    echo "::endgroup::"
+    said ended
+    NOTE="watched pid is the program, the film's user's; no sudo between; pause, go on and end reached it and its child"
 }
 
 key() {
@@ -383,6 +450,7 @@ step "look" look
 step "starting after a power cut" power_cut
 step "install" first_install
 step "trial" trial
+step "sudo becomes the program" sudo_becomes_the_program
 step "install again" second_install
 step "key" key
 step "update" update
