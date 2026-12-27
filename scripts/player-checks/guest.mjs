@@ -343,10 +343,16 @@ export default async function ({ browser, origin, output }) {
             .waitFor();
         } else
           for (const words of [
-            // Next reads at my clock, with the rink's time once; the calendar
-            // writes the puck drop its way, as it does for any game.
+            // Next reads at my clock, with the rink's time once: the day goes
+            // along until midnight. The calendar writes the puck drop its way,
+            // as it does for any game.
             ...(path === ""
-              ? [/^Answer by 12:03\sAM$/, /^9:33\sPM\sPT at the rink$/]
+              ? [
+                  elapsed
+                    ? /^Answer by 12:03\sAM$/
+                    : /^Answer by Fri 12:03\sAM$/,
+                  /^9:33\sPM\sPT at the rink$/,
+                ]
               : [
                   /^Answer by 9:03\sPM\sPT$/,
                   /^Answer by Fri 12:03\sAM\sEST$/,
