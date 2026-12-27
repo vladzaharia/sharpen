@@ -374,7 +374,7 @@
     min-height: 34px;
     padding: 0 12px 1px 10px;
     background: var(--ground);
-    font-size: min(1rem, 17px);
+    font-size: min(1rem, 16px);
     font-weight: 800;
     font-stretch: 80%;
     clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
@@ -618,7 +618,7 @@
   @media (max-width: 22.4em) {
     .rinks-plan__view[data-kind="region"] .rinks-plan__pin[data-kind="town"] {
       padding-inline: 6px;
-      font-size: 0.75rem;
+      font-size: min(0.75rem, 12px);
     }
   }
 }

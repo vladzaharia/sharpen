@@ -6,7 +6,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Choice, ConfirmDialog, toast } from "../../../packages/ui/src";
-import { clearToasts } from "../../../packages/ui/src/toast";
+import { clearToasts, hear } from "../../../packages/ui/src/toast";
 import { useCurrentPage } from "../../use-current-page";
 import { useWorkspace } from "../../workspace";
 import {
@@ -22,7 +22,6 @@ import { useGameBack } from "./game-link";
 import { useNeedsSignal } from "./next/signal";
 import { subDeadline } from "./next/sub-words";
 import { dayInWords } from "./next/words";
-import { dateShort, weekdayLong } from "./shared";
 
 /** A refusal keeps its words. What never got an answer says that it did not go. */
 const notSent = (answer: { message: string; status?: number }) =>
@@ -151,13 +150,9 @@ export function SubAnswer({
           end.current(null);
           await joined?.();
         }
-        toast(
-          state === "subbing"
-            ? `You’re in for ${day}.`
-            : `You’re out for ${day}.`,
-          "success",
-          scope,
-        );
+        // After a yes the joined control stands there with its tick.
+        if (state === "subbing") hear(`In for ${day}`, scope);
+        else toast(`Out for ${day}`, "success", scope);
         if (state === "passed" && (await left?.())) return;
       }
       if (open && state === "passed" && isCurrent()) {
@@ -248,11 +243,7 @@ export function SubSeatAnswer({
         toast("Spot given back", "success", scope);
         if (await left()) return;
       } else if (state === "subbing")
-        toast(
-          `You’re in for ${dayInWords(game.startsAt, now, game.timeZone)}.`,
-          "success",
-          scope,
-        );
+        hear(`In for ${dayInWords(game.startsAt, now, game.timeZone)}`, scope);
       await client.invalidateQueries({ queryKey: playerKey(guild) });
     },
   });

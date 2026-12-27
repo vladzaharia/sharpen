@@ -18,7 +18,7 @@ import { type Draft, Groups, Register } from "./me-groups";
 import { type Sewn, Unread } from "./me-unread";
 import { roleName } from "./shared";
 import { profileTeams } from "./teams";
-import { TrainingLink } from "./training-link";
+import { TeamLink } from "./training-link";
 
 /** Who has no number yet picks it on Stride's own field. */
 const PICK: Paint = { team: APP_DEFAULT_ACCENTS.player };
@@ -154,10 +154,8 @@ function Card({
   const { guild } = useWorkspace();
   const { registration } = person;
   const name = (draft?.name ?? registration.name).trim() || person.name;
-  const number =
-    draft?.number ||
-    (person.registered ? team?.numeral || registration.number : "") ||
-    "";
+  const known = team?.numeral || registration.number;
+  const number = draft?.number || known || "";
   const plays = positionWords(person);
   const custom = teams.length ? "" : registration.customTeam;
   return (
@@ -171,11 +169,11 @@ function Card({
         <div className="stride-season__none stride-me__card">
           <Sweater
             number={number}
-            name={person.registered || draft?.name ? name : undefined}
+            name={person.registered || known || draft?.name ? name : undefined}
             label={[name, number].filter(Boolean).join(", ") || "Your sweater"}
             colors={look.dark}
           />
-          {person.registered && name ? (
+          {(person.registered || known) && name ? (
             <Poster as="h2" lines={posterName(name)} />
           ) : (
             <Poster as="h2" lines={["Pick your", "number"]} />
@@ -197,17 +195,9 @@ function Card({
               const role = roleName(row.role);
               return (
                 <li key={row.id}>
-                  <TrainingLink team={row.id} guild={guild} season={season}>
+                  <TeamLink team={row.id} guild={guild} season={season}>
                     <Crest team={clubCrest(row)} size={36} decorative />
-                    <b>
-                      {row.name}
-                      <small>
-                        {person.teams.find(({ id }) => id === row.id)?.hone ===
-                        "plus"
-                          ? "Personal coaching"
-                          : "Training"}
-                      </small>
-                    </b>
+                    <b>{row.name}</b>
                     {role && (
                       <abbr title={role}>
                         <span aria-hidden>{role[0]}</span>
@@ -221,7 +211,7 @@ function Card({
                       </strong>
                     )}
                     <ChevronRight aria-hidden />
-                  </TrainingLink>
+                  </TeamLink>
                 </li>
               );
             })}

@@ -22,6 +22,8 @@ export default async function feedback({ browser, origin }) {
     });
     const open = (path) =>
       page.goto(playerUrl(origin, path), { waitUntil: "domcontentloaded" });
+    const heard = (words) =>
+      page.getByRole("status").getByText(words).waitFor({ state: "attached" });
     const failure = page.locator(".toast--error:visible .toast-title");
     const reject = async (target) => {
       state.refuse = "fail";
@@ -67,11 +69,10 @@ export default async function feedback({ browser, origin }) {
     await reject(await choose("Team dinner"));
     await (await choose("Skills night")).tap();
     await answered("Skills night");
-    // Receipts share one visible slot. When the newer success expires,
-    // dinner's unresolved failure returns until this event gets a reply.
-    await page
-      .locator(".toast--success:visible", { hasText: "Skills night" })
-      .waitFor();
+    // The pressed control shows it: only a screen reader hears the words, and
+    // dinner's unresolved failure stays until this event gets a reply.
+    await heard(/^Maybe for/);
+    assert.equal(await page.locator(".toast--success:visible").count(), 0);
     await page.clock.fastForward(6000);
     assert.equal(await failure.textContent(), "Couldn’t save that");
     await (await choose("Team dinner")).tap();
@@ -101,10 +102,8 @@ export default async function feedback({ browser, origin }) {
     await out.tap();
     await leave.tap();
     await ice.getByRole("button", { name: "Out", pressed: true }).waitFor();
-    // The press shows at once; the receipt is the server's reply.
-    await page
-      .locator(".toast--success:visible", { hasText: /^Out for/ })
-      .waitFor();
+    // The press shows at once; the words are the server's reply.
+    await heard(/^Out for/);
     await settled();
 
     await open("/sharpening");

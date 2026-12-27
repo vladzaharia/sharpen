@@ -52,9 +52,10 @@
     overscroll-behavior-x: contain;
     scroll-padding-inline: 70px;
   }
+  /* As wide as its name, so the row can be scrolled to every whole one. */
   .stride-person__crew li {
-    flex: 0 0 max(54px, 3.375rem);
-    min-inline-size: 0;
+    flex: none;
+    min-inline-size: max(54px, 3.375rem);
   }
   .stride-person__crew a {
     position: relative;

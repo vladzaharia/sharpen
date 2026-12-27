@@ -24,7 +24,7 @@
 .er[data-scene="down"] { --field: #cfe2ec; --ink: #04182e; }
 .er[data-scene="limited"] { --accent: #4d8dff; --field: #4d8dff; }
 .er[data-scene="update"] { --accent: #24fa94; --field: #24fa94; }
-.er[data-scene="offline"] { --field: #0b0e10; --ink: #f3f7f8; --go: #c9fa3d; }
+.er[data-scene="offline"] { --field: #0b0e10; --ink: #f3f7f8; --go: var(--theme-paint, #c9fa3d); --on-go: var(--theme-paint-ink, #000); }
 .er[data-scene="denied"] { --accent: #14d6ff; --field: #14d6ff; }
 .er[data-scene="unread"] { --accent: #14d6ff; --field: #14d6ff; }
 .er[data-scene="label"] { --accent: #ffd31a; --field: #ffd31a; }
@@ -238,7 +238,12 @@ body.er-body .er__foot { padding-bottom: 12px; }
 .er-legal { min-height: var(--legal); box-sizing: border-box; background: #000; font: 600 .875rem/1.2 "Scene Text", sans-serif; }
 .er-legal nav { display: flex; flex-wrap: wrap; padding: 0 8px env(safe-area-inset-bottom); }
 .er-legal a { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding-inline: 8px; box-sizing: border-box; color: #b9c3c9; text-decoration: none; }
-.er-legal a:last-child { margin-inline-start: auto; font-size: min(.875rem, 7.6vw); }
+.er-legal a:last-child { font-size: min(.875rem, 7.6vw); }
+/* The words stand in the page's own margin; the address takes the far side only where there is room. */
+@media (width >= 820px) {
+  .er-legal nav { padding-inline: calc(clamp(24px, 2.6vw, 64px) - 8px); }
+  .er-legal a:last-child { margin-inline-start: auto; }
+}
 .er-legal a:focus-visible { outline: 3px solid #f3f7f8; outline-offset: -3px; border-radius: 6px; }
 @media (hover: hover) { .er-legal a:hover { color: #f3f7f8; } }
 /* A lost page of the website, the guides or the rinks: the home page's bar over it and its foot under it

@@ -184,7 +184,7 @@ function Cases<Name extends Inbox["name"], Row extends { id: unknown }>({
 }
 
 const kindOf = (report: PlatformReport) =>
-  report.kind === "user" ? "User" : "Team content";
+  report.kind === "user" ? "Person" : "Team content";
 const beside = (id: string) => `report/${id}`;
 
 function ReportRows({ rows }: { rows: PlatformReport[] }) {

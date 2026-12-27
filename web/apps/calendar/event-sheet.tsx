@@ -100,9 +100,9 @@ export function EventDay({
   now: number;
   timeZone: string;
 }) {
-  const { value, counts, busy, answer } = useEventAnswerer(event);
-  const noSignal = useNeedsSignal("Your answer needs a signal");
   const zone = event.timeZone ?? timeZone;
+  const { value, counts, busy, answer } = useEventAnswerer(event, zone);
+  const noSignal = useNeedsSignal("Your answer needs a signal");
   const day = dayWord(event.startsAt, now, zone);
   const canReply = event.canAnswer && !event.cancelled && now < event.endsAt;
   const who = eventCountsWords(counts);

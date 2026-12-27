@@ -109,7 +109,7 @@ describe("a move", () => {
   it("says where they went", () => {
     expect(movedWords("Moe", "L2W1")).toBe("Moe to Line 2");
     expect(movedWords("Moe", "L2W1", "Lee")).toBe("Moe and Lee swapped");
-    expect(movedWords("Moe", "G1")).toBe("Moe is in goal");
+    expect(movedWords("Moe", "G1")).toBe("Moe to goal");
     expect(movedWords("Moe", "spare")).toBe("Moe is a spare");
   });
 });

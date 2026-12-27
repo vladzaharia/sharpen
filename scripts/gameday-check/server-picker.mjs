@@ -130,9 +130,9 @@ export async function run(h, size) {
       .waitFor();
     await h.shot(t, "rally-account-servers");
     await center
-      .getByRole("button", { name: "Switch club, Pacific Hockey" })
+      .getByRole("button", { name: "Switch server, Pacific Hockey" })
       .click();
-    await dialog.getByRole("heading", { name: "Switch club" }).waitFor();
+    await dialog.getByRole("heading", { name: "Switch server" }).waitFor();
     assert.equal(await dialog.getByText("Player only").count(), 0);
     assert.equal(await dialog.getByRole("radio").count(), 0);
     await h.shot(t, "rally-servers");
@@ -161,17 +161,17 @@ export async function run(h, size) {
       await setTextScale(page, 200);
       await team("Timber Wolves").scrollIntoViewIfNeeded();
       await h.noOverflow(t, "Large team picker");
-      const back = await button("Back to Switch club").boundingBox();
+      const back = await button("Back to Switch server").boundingBox();
       const panel = await dialog.boundingBox();
       assert.ok(back.y >= panel.y, "Keep Back in reach when the list scrolls");
       await setTextScale(page, null);
       await page.setViewportSize(viewport);
     }
-    await button("Back to Switch club").click();
+    await button("Back to Switch server").click();
     await awayButton.and(page.locator(":focus")).waitFor();
     // Escape steps out a level, then closes the account.
     await page.keyboard.press("Escape");
-    await button(/Switch club, Pacific Hockey/)
+    await button(/Switch server, Pacific Hockey/)
       .and(page.locator(":focus"))
       .waitFor();
     await page.keyboard.press("Escape");
@@ -184,7 +184,7 @@ export async function run(h, size) {
     await awayButton.click();
     await dialog.getByText("No teams").waitFor();
     assert.equal(await team("Cedar Rapids").count(), 0);
-    await button("Back to Switch club").click();
+    await button("Back to Switch server").click();
     failure = 503;
     await awayButton.click();
     await button("Try again").waitFor();
@@ -202,7 +202,7 @@ export async function run(h, size) {
     assert.deepEqual([...new Set(destinations)], ["t1"]);
     await page.getByRole("banner").getByText("Cedar Rapids").waitFor();
     await openAccount(page);
-    await button(/Switch club, Cedar Club/).waitFor();
+    await button(/Switch server, Cedar Club/).waitFor();
     await teamChoice(page, /Cedar Rapids/)
       .and(dialog.locator('[aria-pressed="true"]'))
       .waitFor();

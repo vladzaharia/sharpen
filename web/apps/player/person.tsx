@@ -20,6 +20,7 @@ import {
   togetherWords,
   useArrival,
 } from "../../parts/season/person";
+import { CardWaits } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
 import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
 import { Failed, useFailedPaint } from "../../shell/failed";
@@ -95,15 +96,7 @@ export function PersonPage({ id }: { id: string }) {
           retry={() => void person.refetch()}
         />
       ) : (
-        <div className="stride-season__card" aria-busy="true">
-          <div className="stride-season__card-side" data-side>
-            <span className="sr-only">Loading</span>
-            <Art person={{ name: "", numeral: "" }} colors={look.light} />
-            <Foot look={look}>
-              <ScrubWaits sums />
-            </Foot>
-          </div>
-        </div>
+        <CardWaits look={look} colors={look.light} />
       )}
     </SeasonFrame>
   );
@@ -188,22 +181,21 @@ function Ready({
         picked={club?.id}
         team={kit}
         line={
-          (line || clubs.length > 1) && (
-            <>
-              {clubs.length > 1 ? (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={() => setPicking(true)}
-                >
-                  {team ? club?.name : "All teams"}
-                  <ChevronDown data-chevron aria-hidden />
-                </button>
-              ) : (
-                <p>{mates.season}</p>
-              )}
-            </>
-          )
+          (line || clubs.length > 1) &&
+          (clubs.length > 1 ? (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setPicking(true)}
+            >
+              {team ? club?.name : "All teams"}
+              <ChevronDown data-chevron aria-hidden />
+            </button>
+          ) : (
+            <p>
+              <span>{mates.season}</span>
+            </p>
+          ))
         }
         action={
           (line || clubs.length > 1) && (
@@ -215,7 +207,7 @@ function Ready({
               })}
             >
               <Shirt aria-hidden />
-              {mates.mates.length ? "Played this season" : "Team"}
+              Team
             </Link>
           )
         }

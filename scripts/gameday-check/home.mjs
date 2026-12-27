@@ -46,7 +46,7 @@ export async function run(h, size) {
     await t.page.getByRole("heading", { name: "No upcoming games" }).waitFor();
     await t.page.getByRole("button", { name: "Add game" }).click();
     const dialog = h.layer(t, "Add game");
-    await dialog.getByLabel("Team name").waitFor();
+    await dialog.getByLabel("Opponent", { exact: true }).waitFor();
     assert.equal(
       await dialog.getByLabel("Team", { exact: true }).count(),
       0,
@@ -54,7 +54,7 @@ export async function run(h, size) {
     );
     await noOverflow(t, "add game");
     await shot(t, "add-game-empty");
-    await dialog.getByLabel("Team name").fill("Hawks");
+    await dialog.getByLabel("Opponent", { exact: true }).fill("Hawks");
     await dialog.getByLabel("Date").fill("2027-03-14");
     await dialog.getByLabel("Time").fill("02:30");
     await dialog.getByLabel("Rink").fill("Rink 1");
@@ -107,7 +107,7 @@ export async function run(h, size) {
     await dialog
       .getByRole("radio", { name: "Scrimmage" })
       .check({ force: true });
-    await dialog.getByLabel("Team name").fill("Hawks");
+    await dialog.getByLabel("Opponent", { exact: true }).fill("Hawks");
     await dialog.getByLabel("Date").fill("2027-03-21");
     await dialog.getByLabel("Time").fill("19:00");
     await dialog.getByLabel("Rink").fill("Rink 1");
@@ -433,7 +433,7 @@ async function today(h, size) {
     await t.context.close();
   }
 
-  // A pick who answers while the button is in view: it keeps his name and sends nothing.
+  // A pick who answers while the button is in view: the button turns to who is left.
   {
     let server;
     const t = await open(size, (s) => {
@@ -461,19 +461,13 @@ async function today(h, size) {
       .getByRole("group", { name: "No reply" })
       .getByRole("button", { name: "Wu, 88" })
       .waitFor({ state: "detached" });
-    assert.equal(await nudge.isDisabled(), true);
-    assert.equal(
-      await t.page.getByRole("button", { name: /^Nudge all/ }).count(),
-      0,
-    );
-    await nudge.click({ force: true });
+    await nudge.waitFor({ state: "detached" });
     // The player leaves the board in motion; the picture is of the rest.
     await t.page.waitForTimeout(1500);
     await shot(t, "nudge-gone");
-    assert.equal(
-      t.writes.filter(({ action }) => action === "game-nudge").length,
-      0,
-    );
+    const rest = t.page.getByRole("button", { name: /^Nudge / });
+    assert.equal(await rest.count(), 1, "one Nudge on the screen");
+    assert.equal(await rest.isDisabled(), false);
     await t.context.close();
   }
 

@@ -65,7 +65,7 @@ type Who = Game["people"][number] & {
   rank: number;
 };
 /** Who is in, and each one who is not simply in: out first, then the ones to ask. */
-export function Who() {
+export function Who({ nudged }: { nudged?: boolean }) {
   const { guild, online, home, zone } = useDay();
   const { game, props } = useNight();
   const search = useSearch({ strict: false });
@@ -74,7 +74,7 @@ export function Who() {
   const answers = effectiveAnswers(game, props.ops);
   const { beforeStart } = props.time;
   const silent = new Set(standing.nudge.people.map(({ id }) => id));
-  const mayNudge = beforeStart && standing.nudge.count > 0;
+  const mayNudge = !nudged && beforeStart && standing.nudge.count > 0;
   const goalie = goneGoalie(game);
   const rows = game.people
     .flatMap((person): Who[] => {
@@ -119,58 +119,60 @@ export function Who() {
   const { skaters, skatersOf: total } = standing;
   const toList = scopedSearch(search, guild, { team: home.team.id });
   return (
-    <Group
-      name="Who’s in"
-      fact={
-        <span data-tour="gd-reply-counts">
-          {total > skaters ? `${skaters} of ${total}` : skaters}
-        </span>
-      }
-      data-tour="gd-who"
-    >
-      {total > 0 && (
-        <Ticks on={Array.from({ length: total }, (_, at) => at < skaters)} />
-      )}
-      <ul className="gd-need-rows">
+    <>
+      <ul className="gd-need-rows rally-day__needs">
         <NeedRows game={game} guild={guild} online={online} />
       </ul>
-      <RowList label="Who’s in" cells={{ lead: true, action: true }}>
-        {rows.map(({ id, name, number, meta, fact, state, suspended }) => (
+      <Group
+        name="Who’s in"
+        fact={
+          <span data-tour="gd-reply-counts">
+            {total > skaters ? `${skaters} of ${total}` : skaters}
+          </span>
+        }
+        data-tour="gd-who"
+      >
+        {total > 0 && (
+          <Ticks on={Array.from({ length: total }, (_, at) => at < skaters)} />
+        )}
+        <RowList label="Who’s in" cells={{ lead: true, action: true }}>
+          {rows.map(({ id, name, number, meta, fact, state, suspended }) => (
+            <ListRow
+              key={id}
+              item={id}
+              lead={<Plate name={name} number={number} state={state} />}
+              name={name}
+              meta={meta}
+              action={
+                one && one.id === id && mayNudge ? (
+                  button("Nudge", id)
+                ) : fact ? (
+                  <span className="rally-day__small">{fact}</span>
+                ) : undefined
+              }
+              open={
+                suspended ? (
+                  <Link
+                    to="/apps/gameday/team/$view"
+                    params={{ view: "discipline" }}
+                    search={toList}
+                  />
+                ) : undefined
+              }
+            />
+          ))}
           <ListRow
-            key={id}
-            item={id}
-            lead={<Plate name={name} number={number} state={state} />}
-            name={name}
-            meta={meta}
-            action={
-              one && one.id === id && mayNudge ? (
-                button("Nudge", id)
-              ) : fact ? (
-                <span className="rally-day__small">{fact}</span>
-              ) : undefined
-            }
-            open={
-              suspended ? (
-                <Link
-                  to="/apps/gameday/team/$view"
-                  params={{ view: "discipline" }}
-                  search={toList}
-                />
-              ) : undefined
-            }
+            lead={<UserPlus aria-hidden />}
+            name={SUBS}
+            action={<ChevronRight aria-hidden />}
+            open={<SideLink side="subs" />}
           />
-        ))}
-        <ListRow
-          lead={<UserPlus aria-hidden />}
-          name={SUBS}
-          action={<ChevronRight aria-hidden />}
-          open={<SideLink side="subs" />}
-        />
-      </RowList>
-      {mayNudge &&
-        !one &&
-        button(`Nudge ${plural(standing.nudge.count, "player")}`)}
-    </Group>
+        </RowList>
+        {mayNudge &&
+          !one &&
+          button(`Nudge ${plural(standing.nudge.count, "player")}`)}
+      </Group>
+    </>
   );
 }
 

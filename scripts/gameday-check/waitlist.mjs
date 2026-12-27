@@ -64,7 +64,10 @@ export async function run(h, size) {
       (p) => p.action === "move-in",
     );
     assert.equal(asked.anyway, undefined);
-    await t.page.getByRole("dialog").getByText("Skaters 2 of 1").waitFor();
+    await t.page
+      .getByRole("dialog")
+      .getByText("That makes 2 skaters for 1 place")
+      .waitFor();
     await shot(t, "waitlist-anyway");
     const quiet = t.benchWrites.length;
     await t.page.getByRole("button", { name: "Cancel" }).click();

@@ -7,6 +7,7 @@ import styles from "../../apps/calendar/results.css?url";
 import strips from "../../apps/calendar/schedule.css?url";
 import type { PlayerGames } from "../../apps/player/api";
 import { PlayerLoading } from "../../apps/player/shared";
+import { useNoSignal } from "../../shell/failed";
 import { usePane } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -15,6 +16,7 @@ import { Cup, Lamp, Whistle } from "./pictures";
 import { ComingGames, ResultList, SeasonRecord } from "./results";
 import { SeasonNone } from "./season-none";
 import { SeasonSwitch, type SeasonTabsProps } from "./season-switch";
+import { RecordWaits } from "./waits";
 
 /** A read as far as the season shows it. */
 export type SeasonRead = {
@@ -54,6 +56,7 @@ function usePaneStood() {
 export function SeasonGames<V extends string>({
   segment,
   field,
+  holds,
   tabs,
   line,
   action,
@@ -76,6 +79,8 @@ export function SeasonGames<V extends string>({
   segment: Segment;
   /** None until the results say whose color it is. */
   field?: Paint;
+  /** What is read has its place before it is in, also on a ground not yet known. */
+  holds?: boolean;
   tabs: SeasonTabsProps<V>;
   /** Under the tabs: the season, and how many. */
   line?: ReactNode;
@@ -115,7 +120,8 @@ export function SeasonGames<V extends string>({
   // Nothing older stands in it: the leaders are of one read.
   const lost =
     !!failed && !!read.error && !waiting && (leaders || !(shown || read.data));
-  const failure = read.error && (
+  const silent = useNoSignal();
+  const failure = read.error && !(silent && (shown || read.data)) && (
     <Failure error={read.error} retry={read.retry} />
   );
   return (
@@ -132,6 +138,7 @@ export function SeasonGames<V extends string>({
           data-none={bare || undefined}
           data-failed={lost || undefined}
           data-lead={(!!lead && !bare) || undefined}
+          aria-busy={(waiting && !shown) || undefined}
           {...(field && paintProps(field))}
           data-dress={
             bare || lead || (results && shown && !recordOf(shown.games))
@@ -147,6 +154,7 @@ export function SeasonGames<V extends string>({
                 <div className="calendar-results__failed">{failure}</div>
               )}
           {!bare && lead}
+          {results && !shown && waiting && holds && <RecordWaits />}
           {(bare || (results && shown)) && (
             <div
               className="calendar-results__kept"
@@ -189,7 +197,8 @@ export function SeasonGames<V extends string>({
           <Leaders
             hold={hold}
             field={field}
-            data={waiting || read.error ? undefined : read.data}
+            holds={holds}
+            data={waiting || failure ? undefined : read.data}
             colors={colors}
             failed={!waiting && failure}
           />
@@ -216,7 +225,9 @@ export function NextPane({
   waiting?: boolean;
   children?: ReactNode;
 }) {
-  if (!read.data && !read.error && !hold) return null;
+  const silent = useNoSignal();
+  const error = silent ? undefined : read.error;
+  if (!read.data && !error && !hold) return null;
   return (
     <Touches of="results" title="Games" paint="black" waiting={waiting}>
       {read.data ? (
@@ -228,11 +239,11 @@ export function NextPane({
           {children}
         </ComingGames>
       ) : (
-        read.error && (
+        error && (
           // The way to the calendar stays when the games cannot be read.
           <div className="calendar-results__pane">
             <Group name="Next" action={action}>
-              <Failure error={read.error} retry={read.retry} />
+              <Failure error={error} retry={read.retry} />
             </Group>
           </div>
         )

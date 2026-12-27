@@ -33,7 +33,7 @@ type Receipt = {
   resolved_at: number | null;
 };
 const kindLabel = (kind: Receipt["kind"]) =>
-  kind === "user" ? "User" : "Team content";
+  kind === "user" ? "Person" : "Team content";
 
 async function history(env: Env, accountId: string): Promise<PastReport[]> {
   const { results } = await env.ACCOUNTS.prepare(`

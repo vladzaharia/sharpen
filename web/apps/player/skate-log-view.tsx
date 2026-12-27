@@ -94,6 +94,7 @@ function LogList({
   return (
     <Task
       title="Skate log"
+      paint="snow"
       fact={plural(skated, "skate")}
       onClose={onClose}
       footer={

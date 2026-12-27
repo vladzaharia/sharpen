@@ -323,7 +323,9 @@ export default async function ({ browser, origin, output }) {
   await page.keyboard.press("Enter");
   await page
     .getByRole("region", { name: "Plan" })
-    .locator('.rinks-plan__view:not([data-old]) [data-pin="r2"][data-lit]')
+    .locator(
+      '.rinks-plan__view:not([data-old]) [data-pin="r2"]:is([data-lit], [data-ours])',
+    )
     .waitFor();
   assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
     ...Object.fromEntries(new URL(teamList).searchParams),

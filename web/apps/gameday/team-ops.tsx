@@ -81,15 +81,14 @@ function useTeamOp(
   };
 }
 
-/** What a waiting action says: sending, or not saved while there is no connection. */
+/** What a waiting action says while it is sent. */
 function Waiting({ online, saving }: { online: boolean; saving: string }) {
+  // Without a signal the app's own strip says it.
   return online ? (
     <InFlight>
       <span className="sr-only">{saving}</span>
     </InFlight>
-  ) : (
-    <small>{ALERT_NOT_SAVED}</small>
-  );
+  ) : null;
 }
 
 /** Removes a player from the team. The name is for the screen only; the queued change holds ids. */

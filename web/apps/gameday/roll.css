@@ -10,46 +10,10 @@
       scroll-padding-block-end: var(--nav, 0px);
     }
   }
-  /* One place for what was just done, under the head of the app: over the line that names
-     the game, never over a number, the marks or the way on. */
-  @media (max-width: 47.99em) {
-    :root:has(.rally-roll__foot--marks) .toast-viewport {
-      inset-block: calc(var(--safe-top, 0px) + var(--head-own, 52px)) auto;
-    }
-    /* The head goes with the page, and the message up with it. */
-    @supports (animation-timeline: scroll()) {
-      :root:has(.rally-roll__foot--marks) .toast-viewport {
-        animation: rally-roll-up linear both;
-        animation-timeline: scroll(root block);
-        animation-range: 0 52px;
-      }
-    }
-    :root:has(.rally-roll__foot--marks) .toast::before {
-      clip-path: polygon(
-        0 calc(var(--rise) + 5px),
-        100% 5px,
-        100% calc(100% - var(--rise) - 5px),
-        0 calc(100% - 5px)
-      );
-    }
-    :root:has(.rally-roll__foot--marks) .toast {
-      padding-block-end: 5px;
-      clip-path: polygon(
-        0 var(--rise),
-        100% 0,
-        100% calc(100% - var(--rise)),
-        0 100%
-      );
-    }
-  }
 }
 @layer screens {
   .rally-roll__page {
     display: contents;
-  }
-  /* A receipt is given its room: the bar at the end of the page stays clear of it. */
-  .rally-roll.rally-day {
-    padding-block-end: var(--toast, 0px);
   }
   /* What somebody else did meanwhile: black across the block, with its two answers. */
   .rally-roll__meanwhile {
@@ -86,12 +50,45 @@
     flex: 1 1 auto;
     min-inline-size: 0;
   }
+  /* A score never parts at its dash. */
+  .rally-roll__meanwhile > span > span {
+    white-space: nowrap;
+  }
   .rally-roll__meanwhile .button {
     min-block-size: 48px;
     padding-inline: 4px;
     color: inherit;
     text-decoration: underline;
     text-underline-offset: 3px;
+    white-space: nowrap;
+  }
+  /* The two answers never part: the sentence gives way, and enlarged ones take the row under it. */
+  .rally-roll__meanwhile:has(> .button + .button) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .rally-roll__meanwhile:has(> svg + span + .button + .button) {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+  @container shell-main (max-width: 17rem) {
+    .rally-roll__meanwhile:has(> .button + .button) {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .rally-roll__meanwhile > span {
+      grid-column: 1 / -1;
+    }
+    .rally-roll__meanwhile > svg {
+      display: none;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .rally-roll__meanwhile:has(> .button + .button),
+    .rally-roll__meanwhile:has(> svg + span + .button + .button) {
+      justify-content: start;
+      grid-auto-flow: column;
+      grid-template-columns: none;
+      grid-auto-columns: auto;
+    }
   }
   /* The answers follow their sentence: the header's buttons float over the far corner. */
   @media (min-width: 68.75em) {
@@ -117,6 +114,10 @@
        them ever pushes the board. */
     --says: max(min(var(--t-title), 4.7cqi), 0.9rem);
     min-block-size: max(56px, calc(2.24 * var(--says)));
+  }
+  .rally-roll__undo {
+    flex: none;
+    margin-inline-start: auto;
   }
   .rally-roll__left > .rally-day__rest {
     min-inline-size: 0;
@@ -151,6 +152,19 @@
       outline-offset: 3px;
       border-radius: 9px;
     }
+  }
+  /* A long name shrinks to its place and breaks between its words alone. */
+  .rally-roll__board .ui-board__slot {
+    container-type: inline-size;
+  }
+  .rally-roll__board .ui-board__name.ui-board__name {
+    overflow-wrap: break-word;
+    hyphens: manual;
+  }
+  .rally-roll__board .ui-board__name[data-long] {
+    font-family: var(--heading);
+    font-size: clamp(9px, 100cqi / (var(--long) * 0.44), 1em);
+    font-stretch: 70%;
   }
   /* On the way: a clock in the plate's own ink, opposite the letter. The colors of
      the marks stay free for the marks. */
@@ -240,6 +254,14 @@
     inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
     padding-block-end: 8px;
     z-index: 1;
+  }
+  /* Enlarged text at a desk: the buttons end the list, no row lies under them. */
+  @media (min-width: 68.75em) {
+    @container shell-main (max-width: 40rem) {
+      .rally-roll__foot--choose {
+        position: static;
+      }
+    }
   }
   /* On a short screen the marks end the page, so a whole sweater can be seen. */
   @media (max-height: 30em) {
@@ -611,6 +633,12 @@
   @media (prefers-reduced-motion: reduce) {
     .rally-roll__rail > span > * {
       animation: none;
+    }
+  }
+  /* The last column stays clear of the page's slanted end. */
+  @media (min-width: 68.75em) {
+    .rally-roll__board {
+      padding-inline-end: 1.25rem;
     }
   }
   @media (min-width: 48em) {

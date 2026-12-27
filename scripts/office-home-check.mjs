@@ -279,7 +279,7 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     await failed.waitFor();
     await openClubs(page, "North Shore");
     await page
-      .getByRole("region", { name: "Switch club" })
+      .getByRole("region", { name: "Switch server" })
       .getByRole("button", { name: "Harbor Hockey" })
       .click();
     await page.waitForURL((url) => url.searchParams.get("guild") === harbor);

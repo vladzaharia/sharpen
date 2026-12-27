@@ -2,7 +2,7 @@
  * The frame around it is the season's (web/apps/player/season.css). */
 @layer screens {
   .parts-rulebook.stride-season {
-    background: var(--black);
+    background: var(--ground);
   }
   /* Rally's page stands under its header already. */
   .parts-rulebook.stride-season:is(.rally-page *) {
@@ -560,6 +560,10 @@
   }
   .parts-rulebook__rule[data-signalled] {
     padding-block-start: 20px;
+  }
+  /* A book's count stays beside its title, which wraps instead. */
+  .parts-rulebook__found .ui-climb__words {
+    flex-wrap: nowrap;
   }
   .parts-rulebook__rule[data-played] {
     padding-block-start: 34px;

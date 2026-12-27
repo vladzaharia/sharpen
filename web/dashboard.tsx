@@ -55,8 +55,9 @@ function ReadFailure({
         <Onward className="er__btn" />
       </Scene>
     );
-  if (status !== 408 && status < 500) return children;
-  const offline = status === 408 && !navigator.onLine;
+  const unanswered = error instanceof TypeError;
+  if (!unanswered && status !== 408 && status < 500) return children;
+  const offline = unanswered || (status === 408 && !navigator.onLine);
   const words = offline ? SCENES.offline : card ? PART_DOWN : SCENES.down;
   return (
     <Scene

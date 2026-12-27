@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
   Outlet,
@@ -21,10 +21,12 @@ import {
   lazy,
   type ReactElement,
   Suspense,
+  useCallback,
   useEffect,
   useMemo,
+  useState,
 } from "react";
-import { POSITION_NAMES } from "../../../src/copy";
+import { OPPONENT_FALLBACK, POSITION_NAMES } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { clock } from "../../../src/core/game-clock";
 import { moduleOn } from "../../../src/core/module-registry";
@@ -54,6 +56,7 @@ import { playerPlan } from "./ahead";
 import { AnswersContext, useAnswers } from "./answers";
 import { HeldAnswers } from "./answers-held";
 import { homeQuery, meQuery, type PlayerMe, savedHeaderQuery } from "./api";
+import { alreadyRead } from "./found";
 import { headerOf } from "./header";
 import { PlayerIdentity, usePlayerIdentity } from "./identity";
 import { strideJobs } from "./jobs";
@@ -64,7 +67,7 @@ import { useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
 import { usePreferredTeam } from "./preferred-team";
-import { opponentTeam } from "./shared";
+import { dateShort, opponentTeam } from "./shared";
 import { keepBag, strideSides } from "./sides";
 
 const TripPage = lazy(() => import("../device/trip"));
@@ -208,22 +211,29 @@ export function StrideFrame() {
     preferred ??
     (!onHone && header?.teams.length === 1 ? header.teams[0] : undefined);
   const memberships = header?.memberships ?? [];
+  const ownTeam = preference.preferred ?? header?.teams[0];
+  // Where no team is picked the person's own stands in the bar. A game names its own team.
+  const barTeam =
+    onHone || page === playerPaths.game
+      ? undefined
+      : (header?.teams.find((t) => t.id === current.team) ?? ownTeam);
   const number =
-    memberships.find((team) => team.id === honeTeam?.id)?.numeral ||
+    memberships.find((team) => team.id === (honeTeam ?? barTeam)?.id)
+      ?.numeral ||
     (header?.numeral &&
     !memberships.some((team) => team.numeral && team.numeral !== header.numeral)
       ? header.numeral
       : undefined);
   // Without a choice, training opens for the team that its page would take.
-  const training = honeTeam ?? preference.preferred ?? header?.teams[0];
+  const training = honeTeam ?? ownTeam;
   // Without a team its page is still a place of the menu, by its plain name.
   const level =
     levelOf(training) ??
     (onHone && header && !header.teams.length ? "basic" : undefined);
-  const shown = selected ?? preferred;
+  const shown = selected ?? preferred ?? barTeam;
   // The slot stays empty while registration decides between the team and its club.
   const named =
-    teamLoading || (identity.isLoading && !header)
+    (teamLoading && !barTeam) || (identity.isLoading && !header)
       ? undefined
       : (memberships.find((entry) => entry.id === shown?.id) ??
         shown ??
@@ -256,7 +266,18 @@ export function StrideFrame() {
   const count = useNoticeCount(guild, read);
   const place = me?.kind === "goalie" ? "G" : me?.positions[0];
   const position = place && POSITION_NAMES[place];
-  const crests = useMemo(() => crestsOf(games, opponentTeam), [games]);
+  // What the search finds beyond the menu, as far as it has been read when it opens.
+  const client = useQueryClient();
+  const [seek, setSeek] = useState(0);
+  const onSeek = useCallback(() => setSeek((times) => times + 1), []);
+  const found = useMemo(
+    () => (seek ? alreadyRead(client, guild) : { games: [], mates: [] }),
+    [client, guild, seek],
+  );
+  const crests = useMemo(
+    () => crestsOf([...games, ...found.games], opponentTeam),
+    [games, found],
+  );
   const sharpening = moduleOn(scope, "sharpening");
   const ice = moduleOn(scope, "stick-puck");
   const registered = !!header?.personId;
@@ -312,6 +333,34 @@ export function StrideFrame() {
       level,
     ],
   );
+  const beyond = useMemo(() => {
+    const listed = new Set(games.map((row) => row.id));
+    return [
+      ...found.mates.map(({ entry, team }) => ({
+        ...entry,
+        to: link(
+          playerPaths.person.replace("$personId", encodeURIComponent(entry.to)),
+          team ? { team } : {},
+        ),
+      })),
+      ...found.games
+        .filter((row) => row.kind !== "practice" && !listed.has(row.id))
+        .sort((a, b) => b.startsAt - a.startsAt)
+        .map((row) => ({
+          id: `game ${row.id}`,
+          group: "games" as const,
+          sign: `crest:${row.id}` as const,
+          name: row.opponent || OPPONENT_FALLBACK,
+          to: link(
+            playerPaths.game.replace("$gameId", encodeURIComponent(row.id)),
+          ),
+          words: "game",
+          fact: {
+            text: `${dateShort(row.startsAt, row.timeZone)}, ${clock(row.startsAt, row.timeZone)}`,
+          },
+        })),
+    ];
+  }, [found, games, link]);
   const bar = useMemo(
     () => strideBar({ link, team: teamOn && (!header || rostered) }, entries),
     [link, teamOn, header, rostered, entries],
@@ -321,6 +370,8 @@ export function StrideFrame() {
       data: me,
       isLoading: identity.isLoading,
       preferredTeamId: preferred?.id,
+      ownTeam,
+      teams: header?.teams,
       failed: teamOn ? (identity.error ?? undefined) : undefined,
       retry: () => void identity.refetch(),
     }),
@@ -328,6 +379,8 @@ export function StrideFrame() {
       me,
       identity.isLoading,
       preferred?.id,
+      ownTeam,
+      header?.teams,
       teamOn,
       identity.error,
       identity.refetch,
@@ -338,6 +391,8 @@ export function StrideFrame() {
       app="player"
       level={level}
       entries={entries}
+      answers={beyond}
+      onSeek={onSeek}
       jobs={jobs}
       bar={bar}
       teams={crests}

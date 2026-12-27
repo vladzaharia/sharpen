@@ -526,4 +526,78 @@
       padding-inline-end: 4%;
     }
   }
+  /* A phone on its side: the teams and the time on the left, what is known and the way
+     on beside them. */
+  @media (orientation: landscape) and (max-width: 68.74em) and (
+      max-height: 30em
+    ) {
+    /* Enlarged text keeps the upright page, one under the other. */
+    @container shell-main (min-width: 34rem) {
+      .rally-game
+        .ui-stack__block[data-cover]
+        .ui-stack__inside:has(> .ui-stack__cover) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+      .rally-game .ui-stack__cover {
+        container-type: inline-size;
+        align-self: start;
+      }
+      .rally-game .ui-stack__cover + .ui-stack__body .facts-row {
+        column-gap: 8px;
+        font-size: 0.875rem;
+      }
+      .rally-game .ui-face-off {
+        --tall: 330px;
+        --crest: min(30cqi, 104px);
+        --drop: 60px;
+        flex-basis: calc(100dvh - 26px);
+        background: none;
+        clip-path: none;
+      }
+      .rally-game .ui-face-off__drop {
+        padding: 9px 16px 8px;
+        font-size: min(2.25rem, 11cqi);
+      }
+      .rally-game .ui-face-off__foot {
+        padding-inline-end: 12px;
+        font-size: min(1.25rem, 6.6cqi);
+      }
+      .rally-game .ui-stack__cover + .ui-stack__body {
+        padding-block-start: calc(var(--over) + 46px);
+      }
+      .rally-game__foot {
+        position: sticky;
+        inset-block-end: 0;
+        padding-block: 8px;
+        background: var(--block);
+      }
+      /* Beside the menu the head of the app is empty: the day stands in its line. */
+      @media (min-width: 48em) {
+        /* The picture is narrow here, and a short name keeps to one line. */
+        .rally-game .ui-face-off__drop {
+          padding: 9px 12px 8px;
+          font-size: 8cqi;
+        }
+        .rally-game .ui-face-off__foot {
+          font-size: 5.8cqi;
+        }
+        .rally-game .ui-stack__block[data-cover][data-first] {
+          --over: 8px;
+        }
+        .rally-game
+          .ui-stack__block[data-cover][data-first]
+          .ui-stack__cover
+          + .ui-stack__body {
+          padding-block-start: 70px;
+        }
+        .rally-game
+          .ui-stack__block[data-cover][data-first]
+          .ui-strip:first-child
+          .ui-strip__line {
+          padding-inline-end: 56px;
+        }
+      }
+    }
+  }
 }

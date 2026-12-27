@@ -360,7 +360,9 @@ export async function run(h, size) {
         await status.getByRole("link", { name: "Sign in" }).waitFor();
       if (state === "held") {
         await status.getByRole("button", { name: "Reload" }).waitFor();
-        await status.getByRole("button", { name: "Discard 1 mark" }).waitFor();
+        await status
+          .getByRole("button", { name: "Discard 1 change" })
+          .waitFor();
       }
       if (state === "conflict") {
         await status.getByText(/^Sam: Kim is /).waitFor();

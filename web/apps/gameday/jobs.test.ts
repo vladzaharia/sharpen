@@ -301,14 +301,14 @@ describe("whom the nudge button names", () => {
   const dee = person("dee", "Dee");
 
   it("is everybody, one by choice, or the only one", () => {
-    expect(nudgeAim([moe, dee], 2)).toEqual({ target: undefined, gone: false });
-    expect(nudgeAim([moe, dee], 2, moe)).toEqual({ target: moe, gone: false });
-    expect(nudgeAim([moe], 1)).toEqual({ target: moe, gone: false });
+    expect(nudgeAim([moe, dee], 2)).toBeUndefined();
+    expect(nudgeAim([moe, dee], 2, moe)).toEqual(moe);
+    expect(nudgeAim([moe], 1)).toEqual(moe);
   });
 
-  it("stays on a pick who has answered, and is off", () => {
-    expect(nudgeAim([dee, moe], 2, person("pat", "Pat")).gone).toBe(true);
-    expect(nudgeAim([dee], 1, moe)).toEqual({ target: moe, gone: true });
+  it("turns to who is left once the pick has answered", () => {
+    expect(nudgeAim([dee, moe], 2, person("pat", "Pat"))).toBeUndefined();
+    expect(nudgeAim([dee], 1, moe)).toEqual(dee);
   });
 
   it("puts the strip off only after all or the only one", () => {

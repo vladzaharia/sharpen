@@ -218,7 +218,7 @@ function ResultBody({
     if (sent === "waits")
       toast(ALERT_NOT_SAVED, "neutral", { scope: "result" });
     if (sent === "saved")
-      toast(words(score, ended), "success", { scope: "result" });
+      toast(words(score, ended), "success", { scope: "result", heard: true });
     if (sent === "saved" && winner(score) === "home" && board.current)
       await outcome(board.current, { kind: "win", hold: 1200 });
     else feel("light");
@@ -463,6 +463,13 @@ function useKit({ game, guild }: ScreenProps) {
   return home.data?.team.jerseyColors?.home;
 }
 
+/** "Win 4–3" with the score first, as it is said. */
+const asSaid = (words: string) =>
+  words.replace(
+    /^(Win|Loss|Tie) (.+)$/,
+    (_, how: string, score: string) => `${score} ${how.toLowerCase()}`,
+  );
+
 /** The league names another score than the bench: which one stands. */
 function LeagueSays({ props }: { props: ScreenProps }) {
   const { game, ops, send } = props;
@@ -488,9 +495,13 @@ function LeagueSays({ props }: { props: ScreenProps }) {
           },
         }))}
       >
-        {league
-          ? `League has ${league}.`
-          : [need.title, need.note].filter(Boolean).join(". ")}
+        {league ? (
+          <>
+            League: <span>{asSaid(league)}</span>
+          </>
+        ) : (
+          [need.title, need.note].filter(Boolean).join(". ")
+        )}
       </Meanwhile>
     );
   });

@@ -361,7 +361,12 @@ async function checkStock({
   }
   await replace.getByText("thrown away").waitFor();
   await replace.getByText("7", { exact: true }).waitFor();
+  // This question leaves no mark in the history for closeTask to wait for.
+  const sent = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/action",
+  );
   await button("Replace ring", replace).tap();
+  await sent;
   await closeTask();
   assert.equal(writes.length, before + 1);
   const replacement = writes.at(-1);

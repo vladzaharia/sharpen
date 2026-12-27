@@ -5,6 +5,7 @@ import { type ServerClock, serverNowMs } from "../../server-clock";
 import { toast } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { type IceSession, playerKey, useAct } from "../player/api";
+import { dayInWords } from "../player/shared";
 import { iceRole } from "./ice-listings";
 
 export type IceChoice = "goalie" | "skater" | "going" | "remove";
@@ -44,6 +45,7 @@ export function useIceChoice(
     expired,
     went = false,
     offline,
+    timeZone,
     serverClock,
     onDone,
   }: {
@@ -51,6 +53,7 @@ export function useIceChoice(
     /** It has begun, and one may still say that one went. */
     went?: boolean;
     offline: boolean;
+    timeZone: string;
     serverClock?: ServerClock;
     onDone(choice: IceChoice): void;
   },
@@ -118,17 +121,16 @@ export function useIceChoice(
       onDone(choice);
       const reminder =
         !went && result.data.mine && result.data.jersey
-          ? ` · ${ICE_JERSEY}`
+          ? `. ${ICE_JERSEY}`
           : "";
+      const day = dayInWords(startsAt, Math.floor(Date.now() / 1000), timeZone);
       toast(
         result.data.mine
-          ? result.data.as
-            ? `${goingWord(went)} · ${iceRole(result.data.as)}${reminder}`
-            : `${goingWord(went)}${reminder}`
+          ? `${goingWord(went)} ${day}${result.data.as ? `, ${iceRole(result.data.as).toLowerCase()}` : ""}${reminder}`
           : went
             ? DIDNT_GO
             : "Pick removed",
-        "neutral",
+        "success",
         scope,
       );
     } else setFailed({ choice, message: result.message });

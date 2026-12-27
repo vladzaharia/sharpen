@@ -226,7 +226,10 @@ export async function assertToastClear(page, label) {
         rect.left + rect.width / 2,
         rect.top + rect.height / 2,
       );
-      if (hit && toast.contains(hit)) hidden.push(named(control));
+      // On a phone page with a dock the strip lies over the head of the page, and only there.
+      const head =
+        toast.closest("[data-head]") && control.closest(".shell-header");
+      if (hit && toast.contains(hit) && !head) hidden.push(named(control));
     }
     for (const [node, left, top] of places)
       node.scrollTo({ left, top, behavior: "instant" });

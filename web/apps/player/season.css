@@ -453,9 +453,10 @@
     padding-block-start: 10px;
   }
   .stride-season__card-log {
-    flex: 1 1 auto;
+    /* A few games keep their own height; the rest of the card stands empty. */
+    flex: none;
+    margin-block-end: auto;
     inline-size: 100%;
-    max-block-size: 760px;
     border-collapse: collapse;
     font-variant-numeric: tabular-nums;
   }
@@ -520,19 +521,6 @@
   .stride-season__card-log [data-zero] {
     opacity: 0.55;
   }
-  .stride-season__card-log tr[data-best] {
-    background: var(--best, var(--accent));
-    color: var(--best-ink, var(--on-accent));
-  }
-  .stride-season__card-log [data-best] th {
-    box-shadow: -28px 0 0 var(--best, var(--accent));
-  }
-  .stride-season__card-log [data-best] td:last-child {
-    box-shadow:
-      28px 0 0 var(--best, var(--accent)),
-      56px 0 0 var(--best, var(--accent)),
-      84px 0 0 var(--best, var(--accent));
-  }
   .stride-season__card-log tfoot :is(th, td) {
     block-size: 42px;
     border: 0;
@@ -578,7 +566,7 @@
     flex-direction: column;
     padding: 4px 0 calc(var(--rise) + 20px);
   }
-  .stride-season__rail > .ui-poster {
+  .stride-season__rail > :is(.ui-poster, .parts-waits) {
     margin-inline: var(--pad) var(--pad-r);
   }
   .stride-season__rail-rack {
@@ -602,7 +590,7 @@
   .stride-season__rail-rack li {
     margin-block-start: calc(var(--rise) * (1 - (var(--i) + 0.5) / var(--n)));
   }
-  .stride-season__rail-rack a {
+  .stride-season__rail-rack :is(a, li > div) {
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -617,7 +605,7 @@
     font-stretch: 80%;
     text-decoration: none;
   }
-  .stride-season__rail-rack a::before {
+  .stride-season__rail-rack :is(a, li > div)::before {
     content: "";
     position: absolute;
     inset-block-start: -5px;
@@ -660,76 +648,51 @@
     margin-block-start: 26px;
     margin-inline-start: -12px;
   }
-  .stride-season__record {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    inline-size: 100%;
-    min-block-size: 60px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    text-align: start;
-    cursor: pointer;
-  }
-  .stride-season__record > svg {
-    flex: none;
-    inline-size: calc(22 * var(--icon));
-    block-size: calc(22 * var(--icon));
-  }
-  .stride-season__facts {
-    margin: 0;
-  }
-  .stride-season__facts > div {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    min-block-size: 76px;
-  }
-  .stride-season__facts > div + div {
-    border-block-start: 1px solid var(--rule);
-  }
-  .stride-season__facts dt {
-    min-inline-size: 0;
-    font: 800 var(--t-lead) / 1.1 var(--heading);
-    font-stretch: 80%;
-  }
-  .stride-season__facts dd {
-    flex: none;
-    margin: 0;
-    font: 900 calc(4 * var(--display-rem)) / 1 var(--heading);
-    font-stretch: 72%;
-    font-variant-numeric: tabular-nums;
-  }
-  .stride-season__facts small {
-    font-size: 1.75rem;
-  }
   .stride-season__figures {
     display: grid;
-    flex: 1;
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
     grid-template-rows: auto auto;
     gap: 5px 12px;
     margin: 0;
+    padding-block: 10px;
   }
-  .stride-season__figures > span {
+  .stride-season__figures > :is(div, span) {
     display: grid;
     grid-row: span 2;
     grid-template-rows: subgrid;
   }
-  .stride-season__figures small {
+  .stride-season__figures :is(dt, small) {
     align-self: end;
+    font: 600 var(--t-small) / 1.15 var(--body);
   }
-  .stride-season__figures b {
+  .stride-season__figures :is(dd, b) {
+    margin: 0;
     font: 850 1.5rem / 1 var(--heading);
     font-stretch: 74%;
     font-variant-numeric: tabular-nums;
   }
-  .stride-season__figures small {
-    font: 600 var(--t-small) / 1.15 var(--body);
+  .stride-season__held {
+    margin: 0;
+  }
+  .stride-season__held > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-block-size: 44px;
+    border-block-start: 1px solid var(--rule);
+  }
+  .stride-season__held dt {
+    min-inline-size: 0;
+    font: 600 var(--t-small) / 1.25 var(--body);
+  }
+  .stride-season__held dd {
+    flex: none;
+    margin: 0;
+    font: 850 1.25rem / 1 var(--heading);
+    font-stretch: 74%;
+    font-variant-numeric: tabular-nums;
   }
   .stride-season__best {
     display: block;

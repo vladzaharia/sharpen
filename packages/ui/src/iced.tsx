@@ -124,6 +124,16 @@ function Ends({ boards }: { boards?: boolean }) {
   );
 }
 
+/** Beside a name where the ice turns into a list. */
+const SHORT: Record<RinkPosition, string> = {
+  LW: "Left wing",
+  C: "Center",
+  RW: "Right wing",
+  LD: "Left D",
+  RD: "Right D",
+  G: "Goalie",
+};
+
 function Spot({
   place,
   colors: team,
@@ -217,6 +227,7 @@ function Spot({
     className: `ui-iced__spot${also("rink-slot")}`,
     "data-state": open ? "open" : state,
     "data-me": me || undefined,
+    "data-at": SHORT[position],
   };
   return (
     <li

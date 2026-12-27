@@ -82,7 +82,14 @@ const CELLS = {
 };
 /** The team's games: coming up, called off and played, with what a Captain does about each. */
 /** `step`: the list stands in a side of its own, so Add game is one step in it. */
-export function GamesPane({ step = false }: { step?: boolean }) {
+export function GamesPane({
+  step = false,
+  nudged,
+}: {
+  step?: boolean;
+  /** The game whose nudge is on the page beside this. */
+  nudged?: string;
+}) {
   const { home, guild, online, zone } = useDay();
   const team = home.team.id;
   const sync = useSyncNow(guild, team);
@@ -216,13 +223,15 @@ export function GamesPane({ step = false }: { step?: boolean }) {
             name={titleOf(game)}
             fact={noReplyCount(count)}
             action={
-              <ListNudge
-                gameId={game.id}
-                count={count}
-                guild={guild}
-                timeZone={zone}
-                online={online}
-              />
+              game.id !== nudged && (
+                <ListNudge
+                  gameId={game.id}
+                  count={count}
+                  guild={guild}
+                  timeZone={zone}
+                  online={online}
+                />
+              )
             }
           >
             <RowList

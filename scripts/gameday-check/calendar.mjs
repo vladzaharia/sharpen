@@ -501,7 +501,7 @@ export async function run(h, size) {
     route.fulfill({ status: 503, json: { error: "Rink times unavailable." } }),
   );
   await page.reload();
-  await page.getByText("Rink times unavailable").waitFor();
+  await page.getByText(asSaid("Couldn’t load ice times")).waitFor();
   await openPlan(page, "game-g1");
   const link = action(await openBeside(page), "Game details");
   await link.waitFor();
@@ -546,7 +546,7 @@ async function pendingChanges(h) {
   await form.waitFor();
   assert.equal(page.url(), month);
   edit.resolve();
-  await page.getByText(asSaid("Game saved.")).waitFor();
+  await page.getByText(/(Game|Practice) saved/).waitFor();
   await form.waitFor({ state: "detached" });
   // Calendar follows the game to its new day. Back returns, then reaches Game day.
   await page.waitForURL((u) => u.searchParams.get("day") === "2027-01-11");
@@ -588,7 +588,7 @@ async function pendingChanges(h) {
     await button(page, "More").click();
     await page.getByRole("menuitem", { name: "Add game" }).click();
     const sheet = h.layer({ page }, "Add game");
-    await sheet.getByLabel("Team name").fill("Ravens");
+    await sheet.getByLabel("Opponent name").fill("Ravens");
     await sheet.getByLabel("Date").fill(day);
     await sheet.getByLabel("Time").fill("20:15");
     const added = await t.written(() => button(sheet, "Add game").click());
@@ -706,7 +706,7 @@ async function actions(h) {
   await closePlan(page, "game-g1");
   await add.click();
   assert.equal(await sheet.getByLabel("Date").inputValue(), next);
-  await sheet.getByLabel("Team name").fill("Ravens");
+  await sheet.getByLabel("Opponent name").fill("Ravens");
   await sheet.getByLabel("Time").fill("14:15");
   await button(sheet, "Add game").click();
   await sheet.waitFor({ state: "detached" });

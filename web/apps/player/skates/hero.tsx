@@ -154,14 +154,14 @@ export function Hero({ asking }: { asking: string }) {
     aria = `${hollowWords(to)} hollow, not on offer yet`;
   } else if (!data.registered) {
     mode = "is-empty";
-    blades = [{ hollow: FLAT, word: "New here", kind: "ask" }];
+    blades = [{ hollow: FLAT, word: "No pair", kind: "ask" }];
     ice = { say: "Register to reserve a slot" };
   } else if (noPair && !shown && !reserving) {
     mode = "is-empty";
     blades = [{ hollow: FLAT, word: "No pair", kind: "ask" }];
     ice = {
       say: sessions.length
-        ? "No pair in the log"
+        ? ""
         : available.length
           ? "No sessions open"
           : "No hollows",
@@ -199,16 +199,45 @@ export function Hero({ asking }: { asking: string }) {
           label={aria}
           blades={blades}
         />
-        <p
-          {...paintProps(
-            due && !both && (atHome || reserving) ? "warning" : "snow",
-          )}
-          className={`stride-skates__ice${both ? " is-two is-chosen" : ""}`}
-        >
-          <span>{ice.say}</span>
-          {ice.by && (both ? <span>{ice.by}</span> : <small>{ice.by}</small>)}
-        </p>
+        {ice.say && (
+          <p
+            {...paintProps(
+              due && !both && (atHome || reserving) ? "warning" : "snow",
+            )}
+            className={`stride-skates__ice${both ? " is-two is-chosen" : ""}`}
+          >
+            <span>{ice.say}</span>
+            {ice.by && (both ? <span>{ice.by}</span> : <small>{ice.by}</small>)}
+          </p>
+        )}
       </div>
     </div>
   );
 }
+
+/** The holder and the bare ice, while the pair is read. */
+export const HeroWaits = () => (
+  <div
+    {...paintProps("accent")}
+    data-dress="flush"
+    className="stride-skates__hero"
+    aria-busy="true"
+  >
+    <div className="stride-skates__slope">
+      <div {...paintProps("black")} className="stride-skates__holder">
+        <button type="button" disabled>
+          <IceSkate aria-hidden />
+          <span>My skates</span>
+        </button>
+      </div>
+      <Blade
+        className=""
+        label=""
+        blades={[{ hollow: FLAT, word: "\u00a0" }]}
+      />
+      <p {...paintProps("snow")} className="stride-skates__ice">
+        <span>{"\u00a0"}</span>
+      </p>
+    </div>
+  </div>
+);

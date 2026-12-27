@@ -208,7 +208,8 @@
     clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
   }
   /* What it comes to, under the numeral. */
-  .stride-next__say > .ui-climb {
+  .stride-next__say > .ui-climb,
+  .stride-next__time > .ui-climb {
     font: 800 var(--t-lead) / 1.1 var(--heading);
     font-stretch: 82%;
   }

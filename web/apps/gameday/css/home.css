@@ -85,6 +85,9 @@
     margin: 0;
     padding: 0;
   }
+  .gd-need-rows:not(:has(li)) {
+    display: none;
+  }
   /* Cancel game: what is being called off, and who hears about it. */
   .gd-cancel-game {
     display: flex;

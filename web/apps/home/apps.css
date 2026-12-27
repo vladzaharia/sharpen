@@ -40,8 +40,116 @@
     box-sizing: border-box;
     padding-block-end: var(--toast, 0px);
   }
-  .home-apps:has(.shell-door[data-strip]) {
-    --room: 54px;
+  /* The strip lies over the cloth, between the header and the name that is sewn on: nothing of the
+     page moves for it. */
+  .home-apps .shell-door[data-strip] {
+    --head: var(--head-own);
+  }
+  .home-apps .shell-signal[data-where="head"] {
+    min-block-size: 30px;
+  }
+  .home-apps .shell-signal > button {
+    margin-block: -7px;
+  }
+  /* On a phone the name on the back is near the header: the strip hangs a little higher and stays
+     clear of its seam. */
+  @media (max-width: 47.99em) and (min-height: 481px) {
+    .home-apps .shell-signal[data-where="head"] {
+      min-block-size: 26px;
+      inset-block-start: calc(
+        var(--safe-top) +
+        var(--head-own) +
+        100vw *
+        var(--tan) -
+        12px
+      );
+    }
+    .home-apps .shell-signal > button {
+      margin-block: -9px;
+    }
+  }
+  /* On a wider page it passes between the controls of the bar and the name patch. */
+  @media (min-width: 48em) and (min-height: 481px) {
+    .home-apps .shell-signal[data-where="head"] {
+      min-block-size: 24px;
+      inset-block-start: calc(
+        var(--safe-top) +
+        var(--head-own) +
+        100vw *
+        var(--tan) -
+        22px
+      );
+    }
+    .home-apps .shell-signal > button {
+      margin-block: -10px;
+    }
+  }
+  /* Beside the rows of My profile it ends before the bar's controls come so low. */
+  @media (min-width: 1100px) and (min-height: 481px) {
+    .home-apps:has(.home-me) .shell-signal[data-where="head"] {
+      inset-block-start: calc(
+        var(--safe-top) +
+        var(--head-own) +
+        min(100vw, 1440px) *
+        var(--tan) -
+        34px
+      );
+    }
+  }
+  /* A tablet on its side: the sweater's name is in the middle, and the strip ends before it. */
+  @media (min-width: 48em) and (max-width: 1099.98px) and (
+      min-height: 481px
+    ) and (max-height: 899.98px) {
+    .home-apps:not(:has(.home-me)) .shell-signal[data-where="head"] {
+      inset-inline-end: 66%;
+    }
+  }
+  /* On a large screen the name patch reaches the bar, so the strip of My apps runs along the
+     cloth's lower edge, as on a turned phone. */
+  @media (min-width: 1500px) and (min-height: 481px) {
+    .home-apps[data-state="apps"]:not(:has(.home-me, .home-stop))
+      .shell-signal[data-where="head"] {
+      inset-block: auto 40px;
+    }
+  }
+  /* On a turned phone it passes between the page's name and its first row. */
+  @media (orientation: landscape) and (max-height: 480px) {
+    .home-apps:has(.home-me) .shell-signal[data-where="head"] {
+      min-block-size: 26px;
+      inset-block-start: calc(
+        var(--safe-top) +
+        var(--head-own) +
+        100vw *
+        var(--tan) -
+        18px
+      );
+    }
+    .home-apps .shell-signal > button {
+      margin-block: -9px;
+    }
+    /* My apps has no room for it up there: it runs along the cloth's lower edge. */
+    .home-apps:is([data-state="apps"], [data-state="loading"]):not(
+        :has(.home-me, .home-stop)
+      )
+      .shell-signal[data-where="head"] {
+      inset-block: auto 36px;
+      min-block-size: 26px;
+    }
+    .home-apps .home-stop .stride-season__over {
+      margin-block-start: -12px;
+    }
+  }
+  /* The name of My profile stands there first. */
+  @media (max-width: 47.99em) and (min-height: 481px) {
+    .home-apps:has(.home-me) .shell-signal[data-where="head"] {
+      inset-block-start: calc(
+        var(--safe-top) +
+        var(--head-own) +
+        100vw *
+        var(--tan) +
+        2rem
+      );
+    }
   }
   /* Until the sweater is known the name takes the ink that was kept with its yoke. */
   .home-apps:not([data-look]) .shell-door__head {
@@ -61,7 +169,7 @@
   }
   /* On a phone the way back stands in the bar. */
   @media (max-width: 47.99em) {
-    .home-apps .home-me h1 > a {
+    .home-apps :is(.home-me, .home-stop) h1 > a {
       display: none;
     }
   }
@@ -76,30 +184,36 @@
     /* The sweater hangs on the page's axis. */
     --sewn: 50cqi;
   }
+  /* What of it could not be read stands as Home's own failures do, under the page's name. */
+  .home-apps .home-stop {
+    --head: max(62px, 3rem);
+    display: grid;
+    min-inline-size: 0;
+    color: var(--plate-ink, var(--snow));
+  }
+  .home-apps .home-stop > .stride-season {
+    display: grid;
+    margin-block-start: 0;
+  }
+  .home-apps[data-look="light"] .home-stop {
+    --ink: var(--plate-ink);
+  }
   /* Under the sweater the rows lie on the rack's black, in every theme. */
   @media (max-width: 1099.98px) {
-    .home-apps .home-me .stride-me__row small {
+    .home-apps
+      .home-me
+      :is(.stride-me__row small, .stride-register .field-hint) {
       color: var(--soft);
+    }
+    .home-apps:where(:root[data-scheme="light"] *)
+      .home-me
+      .stride-register
+      .field-error {
+      color: var(--ice-red);
     }
   }
   .home-apps .home-me .stride-season {
     margin-block-start: 0;
-  }
-  /* The strip hangs by the header's slant: what is written here starts under it. */
-  .home-apps .shell-door[data-strip] .home-me {
-    --head: calc(var(--head-own) + var(--strip, 44px) + 100vw * var(--tan));
-  }
-  /* On a phone the yoke's stitching dips below the strip: the way back clears it. */
-  @media (max-width: 47.99em) {
-    .home-apps .shell-door[data-strip] .home-me {
-      --head: calc(
-        var(--head-own) +
-        var(--strip, 44px) +
-        100vw *
-        var(--tan) +
-        2rem
-      );
-    }
   }
   /* The page is as long as it is: the footer stays under it. */
   .home-apps:has(.home-me) .shell-door {
@@ -123,6 +237,13 @@
     :is(.shell-door__head, .stride-me__line) {
     --ink: var(--th-ink);
   }
+  /* The light look's Register lies on the paint as well, not on a yoke. */
+  .home-apps[data-look="light"]:where(:root:not([data-worn]) *):has(
+      .stride-me__hero[data-dress]
+    )
+    .shell-door__head {
+    --ink: var(--black);
+  }
   .home-apps:where(:root[data-worn] *) .stride-me__line {
     color: var(--ink);
   }
@@ -137,6 +258,10 @@
   }
   .home-apps h1:focus {
     outline: none;
+  }
+  /* Register's button stands on the page's own black in every theme. */
+  .home-apps .home-me .stride-register__foot {
+    background: var(--black);
   }
   /* What stands in it is measured by its width, not the window's: a pane can stand beside it. */
   .home-apps__page {
@@ -217,71 +342,30 @@
   .home-apps[data-look="light"] .home-apps__me .ui-plate__text {
     fill: var(--yoke);
   }
-  /* The name ends before the collar. */
-  .home-apps .shell-door__name {
-    max-inline-size: calc(
-      (100vw - clamp(76px, 100vw - 19.6rem, 124px)) /
-      2 -
-      55px
-    );
-  }
-  .home-apps .shell-door__server .server-current > :is(img, svg) {
-    display: none;
-  }
-  @media (max-width: 22.4em) {
-    .home-apps .shell-door__name {
-      max-inline-size: none;
-    }
-  }
-  @media (min-width: 768px) {
-    .home-apps .shell-door__name {
-      max-inline-size: calc(50vw - 163px);
+  /* The server ends before the collar. */
+  @media (min-width: 768px) and (max-width: 1099.98px) {
+    .home-apps:not([data-long]) .shell-door__server {
+      max-inline-size: calc(50vw - 231px);
     }
   }
   @media (min-width: 1100px) {
-    .home-apps .shell-door__name {
-      max-inline-size: 100px;
+    .home-apps .shell-door__server {
+      max-inline-size: 17rem;
     }
   }
-  /* A wide bar is empty before the collar: the name runs on. Beside a pane the collar stands nearer. */
-  @media (min-width: 1280px) {
-    .home-apps .shell-door__name {
-      max-inline-size: 136px;
+  /* The narrowest phone has the way back, two buttons and the number beside it. */
+  @media (max-width: 22.4em) {
+    .home-apps:has(.shell-door__back)
+      .shell-door__server
+      .server-current
+      > :is(img, svg) {
+      display: none;
     }
-    @container home-page (width < 1099.98px) {
-      .home-apps .shell-door__name {
-        max-inline-size: 108px;
-      }
+    .home-apps .shell-door__head {
+      gap: 4px;
     }
-  }
-  /* A long name has all the room up to the menu, and on a phone a second line. */
-  .home-apps.home-apps[data-long] .shell-door__name {
-    max-inline-size: none;
-  }
-  @media (max-width: 47.99em) {
-    /* As tall as the name, one line or two; the button's room to press lies over it. */
-    .home-apps[data-long="two"] .shell-door__server {
-      block-size: auto;
-    }
-    .home-apps[data-long="two"] .shell-door__server > button {
-      position: relative;
-      block-size: auto;
-      min-block-size: 0;
-      margin-block: 0;
-    }
-    .home-apps[data-long="two"] .shell-door__server > button::before {
-      content: "";
-      position: absolute;
-      inset: -14px 0;
-    }
-    .home-apps[data-long="two"] .server-current > :last-child {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      white-space: normal;
-      text-wrap: pretty;
-      text-align: start;
-      line-height: 1.12;
+    .home-apps .shell-door__server > :is(button, .server-current) {
+      padding-inline: 4px;
     }
   }
   .home-apps:has(.home-apps__me) .shell-door__head {
@@ -310,6 +394,12 @@
     block-size: 100%;
     padding: 4px 16px 20px;
     overflow: visible;
+  }
+  /* On a tablet the name hangs clear of the bar, and leaves the signal strip its way through. */
+  @media (min-width: 48em) and (max-width: 1099.98px) and (min-height: 900px) {
+    .home-apps__plane .home-apps__back {
+      padding-block-start: 46px;
+    }
   }
   /* The two places hang under the yoke, where a name would push them. */
   .home-apps__back:not(:has(.home-apps__plate-in)) {
@@ -370,12 +460,9 @@
   }
 
   /* ---------- Nothing to open ---------- */
-  /* The number that is not there, over the words and only as tall as they leave it. */
-  .home-apps__plane:has(> .home-apps__blank) {
-    grid-template-rows: minmax(0, 1fr) auto auto;
-  }
-  .home-apps__blank {
-    opacity: 0.6;
+  /* The words keep their room: where they and the stitching do not fit, the page scrolls. */
+  .home-apps__plane:has(> .home-apps__says) {
+    grid-template-rows: minmax(max-content, 1fr) auto;
   }
   .home-apps__says {
     position: relative;
@@ -386,6 +473,15 @@
     padding: 0 var(--pad) 18px;
     color: var(--thread-ink);
     pointer-events: none;
+  }
+  /* Smaller words on the smallest phone: they stay under the hem. */
+  @media (max-width: 22.4em) {
+    .home-apps__says {
+      padding: 68px calc(var(--pad) + 20%) 12px var(--pad);
+    }
+    .home-apps__hem[data-bare] {
+      --h: 19px;
+    }
   }
   .home-apps__big {
     margin: 0;
@@ -788,9 +884,6 @@
     .home-apps__says {
       padding-block-end: 56px;
     }
-    .home-apps:has(.shell-door[data-strip]) {
-      --room: 88px;
-    }
     .home-apps__plane {
       padding-block-start: calc(
         var(--safe-top) +
@@ -886,7 +979,7 @@
       grid-template-columns: minmax(0, 1fr) var(--wing);
     }
     /* The header lies over the page here as well, so its name stays under it. */
-    .home-apps .home-me .stride-season__over {
+    .home-apps :is(.home-me, .home-stop) .stride-season__over {
       inset-block-start: calc(var(--head) + var(--safe-top));
     }
     .home-apps .home-me .stride-me__hero {
@@ -895,18 +988,6 @@
     .home-apps[data-pane-held] .shell-door > .shell-door__foot {
       inset-inline-end: var(--wing);
       padding-inline-end: var(--pad-r);
-    }
-    .home-apps:has(.shell-door[data-strip]) {
-      --room: 0px;
-    }
-    /* The strip crosses the yoke, so what is sewn on moves down from under it. */
-    .home-apps:has(.shell-door[data-strip])
-      :is(.home-apps__you, .home-apps__hem:not([data-bare]), .home-apps__join) {
-      translate: 0 48px;
-    }
-    .home-apps:has(.shell-door[data-strip])
-      :is(.home-apps__big, .home-apps__foot) {
-      translate: 0 30px;
     }
     .home-apps__plane {
       grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -987,12 +1068,11 @@
       opacity: 1;
     }
     /* Two empty places over the stripes say nothing. */
-    .home-apps__you .home-apps__empty,
-    .home-apps__blank {
+    .home-apps__you .home-apps__empty {
       display: none;
     }
     /* Nothing to open: the words, what to do about it, and the bare hem, one under the other. */
-    .home-apps__plane:has(> .home-apps__blank) {
+    .home-apps__plane:has(> .home-apps__says) {
       grid-template-rows: minmax(0, 1fr);
     }
     .home-apps__says {
@@ -1134,13 +1214,13 @@
       );
     }
     /* Nothing to open: the words and what to do about it are the whole view. */
-    .home-apps :is(.home-apps__blank, .home-apps__hem[data-bare]) {
+    .home-apps .home-apps__hem[data-bare] {
       display: none;
     }
-    .home-apps:has(.home-apps__blank) .shell-door {
+    .home-apps:has(.home-apps__says) .shell-door {
       min-block-size: 100dvh;
     }
-    .home-apps .home-apps__plane:has(> .home-apps__blank) {
+    .home-apps .home-apps__plane:has(> .home-apps__says) {
       grid-template-rows: auto auto;
     }
     .home-apps .home-apps__says {
@@ -1184,19 +1264,40 @@
       grid-area: 1 / 2;
       margin-block-start: calc(100cqi * var(--tan));
     }
-    /* The signal strip hangs by the same fall, over both halves. */
-    .home-apps:has(.shell-door[data-strip]) {
+    /* With nothing to open the signal strip has its own room, by the same fall. */
+    .home-apps:not([data-state="apps"], [data-state="loading"]):not(
+      :has(.home-me, .home-stop)
+    ):has(.shell-door[data-strip]) {
       --room: calc(100vw * var(--tan) + 48px);
-    }
-    .home-apps:is([data-state="apps"], [data-state="loading"]):has(
-        .shell-door[data-strip]
-      )
-      .home-apps__hem {
-      margin-block-start: 0;
     }
     .home-apps:is([data-state="apps"], [data-state="loading"])
       .home-apps__join {
       grid-area: 2 / 2;
+    }
+
+    /* Register: the field is as high as the header and its cut, so the form begins in view. */
+    .home-apps .home-me .stride-me__hero[data-dress] {
+      > .stride-me__card {
+        display: block;
+        margin-block-start: -26px;
+        padding-block-end: calc(var(--rise) * 0.4);
+      }
+      > .stride-me__card > .ui-sweater {
+        position: absolute;
+        inset: calc(var(--safe-top) + 8px) auto auto 50%;
+        inline-size: auto;
+        block-size: 108px;
+        translate: -50%;
+      }
+      > .stride-me__card .ui-poster__text {
+        display: block;
+        min-block-size: 0;
+        padding: 0;
+        font-size: 2.25rem;
+      }
+      > .stride-me__card .ui-poster__text > span {
+        display: inline;
+      }
     }
 
     /* My profile: the number stands beside the rows, and stays while they pass. */

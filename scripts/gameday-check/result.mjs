@@ -157,9 +157,7 @@ export async function run(h, size) {
     await goals(t, "Wolves").waitFor();
     await t.context.setOffline(true);
     await enter(t, "1", "0");
-    await wrap(t)
-      .getByText(/1 not saved/)
-      .waitFor();
+    await t.page.getByText(/1 to send/).waitFor();
     const row = block(t, /Final score.*1–0/);
     await row.waitFor();
     // The page moves on after the win; measure the row once it lies still.
@@ -174,9 +172,7 @@ export async function run(h, size) {
     const acknowledgement = await replay;
     assert.equal(acknowledgement.status(), 200);
     assert.equal((await acknowledgement.json()).saved, true);
-    await wrap(t)
-      .getByText(/not saved/)
-      .waitFor({ state: "detached" });
+    await t.page.getByText(/to send/).waitFor({ state: "detached" });
     await settled(t);
     assert.equal(
       (await row.boundingBox()).height,
@@ -211,7 +207,7 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
     await wrap(t)
-      .getByText(/Win 4–3/)
+      .getByText(/4–3 win/)
       .waitFor();
     assert.equal(
       await block(t, /Edit result/).count(),

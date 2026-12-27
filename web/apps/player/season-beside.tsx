@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Button,
@@ -11,7 +11,7 @@ import {
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { ASK_FOR_ACCESS, ROLE_REQUESTED } from "../../../src/copy";
 import { clubCrest } from "../../brand";
-import { keptOf, type SeasonGame } from "../../parts/season/log";
+import type { SeasonGame } from "../../parts/season/log";
 import { positionWords } from "../../parts/season/person";
 import { playerPaths } from "../../routes";
 import { SideLink } from "../../shell/area";
@@ -20,48 +20,19 @@ import type { PlayerMe, Read } from "./api";
 import { Claims } from "./claim";
 import { useNeedsSignal } from "./next/signal";
 import { BestNight, hasPlus } from "./season-best";
+import { hasRecord, RecordFacts } from "./season-record";
 import { clubSearch, roleName, useProfileWrite } from "./shared";
 import { Suspended, type useSuspension } from "./suspension";
 import { profileTeams } from "./teams";
 
 const ROW = { lead: true, fact: true, badge: true, last: true };
 
-function Record({ person, onOpen }: { person: PlayerMe; onOpen: () => void }) {
-  const kept = keptOf(person.stats);
-  const {
-    threePenalty = 0,
-    majors = 0,
-    suspensions = [],
-  } = person.discipline ?? {};
-  if (!kept && !threePenalty && !majors && !suspensions.length) return null;
-  return (
+const Record = ({ person }: { person: PlayerMe }) =>
+  hasRecord(person) && (
     <Group name="Record">
-      <button type="button" className="stride-season__record" onClick={onOpen}>
-        <span className="stride-season__figures">
-          {!!kept?.of && (
-            <span>
-              <small>Answered</small>
-              <b>
-                {kept.answered} of {kept.of}
-              </b>
-            </span>
-          )}
-          {(!!kept?.played || !!kept?.noShows) && (
-            <span>
-              <small>No-shows</small>
-              <b>{kept.noShows}</b>
-            </span>
-          )}
-          <span>
-            <small>Penalty min</small>
-            <b>{kept?.pim ?? 0}</b>
-          </span>
-        </span>
-        <ChevronRight aria-hidden />
-      </button>
+      <RecordFacts person={person} />
     </Group>
   );
-}
 
 function Teams({ person }: { person: PlayerMe }) {
   const { guild } = useWorkspace();
@@ -137,26 +108,28 @@ export function Beside({
   person,
   suspension,
   best,
-  onRecord,
   film,
   children,
 }: {
   person: Read<PlayerMe>;
   suspension: ReturnType<typeof useSuspension>;
   best?: SeasonGame;
-  onRecord: () => void;
   /** The season's figures from film, between the record and the teams. */
   film?: ReactNode;
   children?: ReactNode;
 }) {
   const plus = hasPlus(person);
   const night = best && <BestNight game={best} plain={plus} />;
+  // Without a number, finding the league's record of me comes before my best night.
+  const numbered =
+    !!person.registration.number || person.teams.some((team) => team.numeral);
+  const claims = <Claims person={person} />;
   return (
     <>
       <Suspended mine={suspension} person={person} />
-      {night}
-      <Claims person={person} />
-      <Record person={person} onOpen={onRecord} />
+      {numbered ? night : claims}
+      {numbered ? claims : night}
+      <Record person={person} />
       {film}
       <Teams person={person} />
       {children}

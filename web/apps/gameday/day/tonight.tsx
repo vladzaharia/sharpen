@@ -29,6 +29,7 @@ export function Tonight({
   person,
   above,
   drawn,
+  nudged,
 }: {
   of: string;
   first?: First;
@@ -37,6 +38,8 @@ export function Tonight({
   above?: ReactNode;
   /** The open job draws the line itself: the side only changes it. */
   drawn?: boolean;
+  /** The open job is the nudge: the side has no second one. */
+  nudged?: boolean;
 }) {
   const { zone, online, guild } = useDay();
   const { game, props } = useNight();
@@ -69,7 +72,7 @@ export function Tonight({
           <RallyActions game={props.game} rollCall={props.step === "roll"} />
         )}
         <GameExtras props={props} said={<Said events={events} />} />
-        <Who />
+        <Who nudged={nudged} />
         {first !== "duties" && <Duties />}
         {first !== "watch" && <Watch />}
         <TheGame>
@@ -112,7 +115,7 @@ function TheGame({ children }: { children: ReactNode }) {
         {children}
         <DirectionsAction rink={String(game.rink ?? "")} />
       </Actions>
-      <div className="rally-day__menu">{acts.menu(() => {})}</div>
+      {acts.menu}
     </Group>
   );
 }

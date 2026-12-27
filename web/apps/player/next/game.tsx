@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlarmClock, SquarePen, Users } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Action,
   Actions,
@@ -12,6 +12,7 @@ import {
   Poster,
   WasNow,
 } from "../../../../packages/ui/src";
+import { posterShape } from "../../../../packages/ui/src/poster-shape";
 import { shortLateWords, waitlistLine } from "../../../../src/copy";
 import { dutySign } from "../../../duty-sign";
 import type { Turn } from "../../../shell/next";
@@ -36,6 +37,7 @@ import {
   useAnswerer,
   waitlistPromise,
 } from "../shared";
+import { SubSeatAnswer } from "../sub-answer";
 import { lateBy } from "../trip";
 import { type Home, type Look, useHome } from "./context";
 import { MyCrease } from "./crease";
@@ -44,6 +46,7 @@ import { NightPane } from "./night";
 import { NoGoalie } from "./no-goalie";
 import {
   ACTION,
+  Away,
   crestOf,
   DirectionsAction,
   gameLine,
@@ -65,12 +68,23 @@ import {
   leftWords,
   nameOf,
   openNet,
+  rinkParts,
   teamPaint,
   there,
   timeParts,
 } from "./words";
 
 const tonight = ({ hero }: GameJob) => !!hero && hero.stage === "day";
+
+/** Whether the hour at poster size is the puck drop, which then needs no clock above it. */
+function hourLeads(job: GameJob, row: PlayerGameRow, home: Home) {
+  if (!tonight(job) || row.mine?.status === "out") return false;
+  if (job.kind === "moved" || (job.kind === "waitlist" && job.game.waitlist))
+    return false;
+  if (!row.mine && !row.guest) return true;
+  const trip = home.tripOf(row);
+  return !trip || (there(row, trip.arrive, home.now) && !roomOf(job));
+}
 
 /** The lines of a game that is ahead, in each of its moments. */
 export function gameLook(job: GameJob, home: Home): Look {
@@ -93,7 +107,9 @@ export function gameLook(job: GameJob, home: Home): Look {
   // The tour's "Game time" is the puck drop, not the hour to leave under it.
   const opened = {
     ...line,
-    fact: <span data-tour="player-game-time">{line.fact}</span>,
+    fact: hourLeads(job, game, home) ? undefined : (
+      <span data-tour="player-game-time">{line.fact}</span>
+    ),
   };
   // My own game stands under my own crest once it is answered.
   const sign =
@@ -145,8 +161,24 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
   const { game } = job;
   const { startsAt, timeZone } = game;
   const day = dayWord(startsAt, home.now, timeZone);
-  const { time } = timeParts(startsAt, timeZone);
-  if (row.mine?.status === "out") return { lede: day, lines: ["Out"] };
+  const { time, suffix, zone } = rinkParts(startsAt, timeZone);
+  const away = zone ?? undefined;
+  const half = [suffix, zone].filter(Boolean).join(" ");
+  if (row.mine?.status === "out") {
+    // As tall as the hour it stands for, so the answer under it keeps its place.
+    const lines = ["Out"];
+    const hour = posterShape([
+      tonight(job)
+        ? timeParts(home.tripOf(job.game)?.leave ?? startsAt, timeZone).time
+        : day,
+    ]);
+    return {
+      lede: day,
+      lines,
+      // Its letters stand a hair closer than they add up.
+      width: Math.min(1, (0.978 * posterShape(lines).run) / hour.run),
+    };
+  }
   if (job.kind === "waitlist" && game.waitlist)
     return {
       lede: game.waitlist.seat === "goalie" ? "Goalie waitlist" : "Waitlist",
@@ -161,10 +193,11 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
       ),
       // A moved time says which half of the day it is.
       lines: [clock(startsAt, timeZone)],
+      unit: away,
     };
   if (!row.mine && !game.guest)
     return tonight(job)
-      ? { lede: "In or out?", lines: [time] }
+      ? { lede: "In or out?", lines: [time], unit: half }
       : { lede: "In or out?", lines: [day] };
   const trip = home.tripOf(row);
   const arrived = !!trip && there(row, trip.arrive, home.now);
@@ -175,6 +208,7 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
         ? `Leave, ${shortLateWords(lateBy(row))}`
         : leaveWords(trip.leave, home.now, game.timeZone),
       lines: [timeParts(trip.leave, timeZone).time],
+      unit: away,
     };
   return {
     lede: (
@@ -190,12 +224,13 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
     ),
     // Once I am there, the room is where to go.
     lines: [(arrived && roomOf(job)) || (tonight(job) ? time : day)],
+    unit: hourLeads(job, row, home) ? half : undefined,
   };
 }
 
 /** The share of the screen that the numeral may take, where more than the facts stands under it. */
 function lowered(job: GameJob, row: PlayerGameRow) {
-  if (row.mine?.status === "out") return 0.24;
+  if (row.mine?.status === "out") return undefined;
   if (job.kind === "waitlist") return 0.15;
   if (job.kind === "moved") return 0.22;
   if (job.hero?.lineup?.label.startsWith("G")) return 0.15;
@@ -251,7 +286,7 @@ function MovedUp({ mark }: { mark: string }) {
 export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
   const home = useHome();
   const { game, hero } = job;
-  const answerer = useAnswerer(game);
+  const answerer = useAnswerer(game, "heard");
   const { row } = answerer;
   const [panel, setPanel] = useState<"late" | "note" | null>(null);
   const back = useReturnFocus();
@@ -263,32 +298,38 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
     home.me?.kind === "goalie" ? hero?.counts?.goalies : hero?.counts?.skaters;
   const noGoalie = !!hero && !out && !isPractice(game) && openNet(hero);
   const full = !!seat?.max && seat.in >= seat.max && answer !== "in";
-  const duties = out
-    ? []
-    : row.duties.map((duty) => ({
-        sign: dutySign(duty),
-        text: dutyWords(duty),
-      }));
-  const spot = out || goalie ? [] : spotFact(row);
-  const shown = sixFacts(
-    [
-      ...(goalie ? netFacts(job) : []),
-      ...placeFacts(job, {
-        arrive:
-          out || !trip || there(row, trip.arrive, home.now)
-            ? undefined
-            : trip.arrive,
-        jersey: !out,
-        // At poster size already.
-        room: !(trip && there(row, trip.arrive, home.now)),
-      }),
-    ],
-    spot,
-    duties,
-    row.waitlist && seat?.max
-      ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
-      : whoFact(job),
-  );
+  const factsOf = (out: boolean) =>
+    sixFacts(
+      [
+        ...(goalie ? netFacts(job) : []),
+        ...placeFacts(job, {
+          arrive:
+            out || !trip || there(row, trip.arrive, home.now)
+              ? undefined
+              : trip.arrive,
+          jersey: !out,
+          // At poster size already.
+          room: !(trip && there(row, trip.arrive, home.now)),
+        }),
+      ],
+      out || goalie ? [] : spotFact(row),
+      out
+        ? []
+        : row.duties.map((duty) => ({
+            sign: dutySign(duty),
+            text: dutyWords(duty),
+          })),
+      row.waitlist && seat?.max
+        ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
+        : whoFact(job),
+    );
+  const shown = factsOf(out);
+  // What an Out takes away leaves its lines free: the answer keeps its place.
+  const most = useRef(0);
+  most.current = Math.max(most.current, factsOf(false).length);
+  const free = Array.from({ length: most.current - shown.length }, () => ({
+    text: <span />,
+  }));
   return (
     <>
       {noGoalie && <NoGoalie />}
@@ -298,6 +339,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
         data-tour="player-game-time"
       >
         <Poster cap={lowered(job, row)} {...lead(job, row, home)} />
+        <Away game={game} />
       </div>
       {row.waitlist && !out && <Waiting game={game} waitlist={row.waitlist} />}
       {!!row.mine?.movedUpAt && game.state === "scheduled" && (
@@ -306,7 +348,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
           mark={`sharpen:moved-up:${game.id}:${row.mine.movedUpAt}`}
         />
       )}
-      <Facts items={paired(shown)} />
+      <Facts items={[...paired(shown), ...free]} />
       {goalie && <MyCrease job={job} />}
       {row.waitlist && !out && <Gate game={game} place={row.waitlist.place} />}
       {panel === "late" ? (
@@ -321,6 +363,14 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
         />
       ) : (
         <Foot className="stride-next__foot">
+          {game.guest?.state === "accepted" && (
+            <SubSeatAnswer
+              seat={game.guest}
+              game={game}
+              now={home.now}
+              left={async () => false}
+            />
+          )}
           {!game.guest && (
             <GameAnswer
               row={game}
