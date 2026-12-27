@@ -24,9 +24,11 @@
   }
 }
 @layer screens {
-  @media (width < 48em) {
+  /* What stands behind the bar's slope at the end of the page can be scrolled clear of it. */
+  @media (width < 68.75em) {
     .rally-board > .rally-board__people {
-      padding-block-end: calc(40px + var(--toast, 0px));
+      padding-block: calc(var(--push, 0px) + 18px)
+        calc(var(--rise) + 24px + var(--toast, 0px));
     }
   }
   .rally-board {
@@ -143,17 +145,54 @@
     block-size: 1.9cqi;
     background: var(--ice-line);
   }
-  .rally-board__numbers {
+  /* A line without positions: the same sweaters on the same ice, in rows. */
+  .rally-board__rows {
+    --ice: var(--sheet);
+    --ink: var(--on-sheet);
+    --focus: var(--ice-line);
+    --plate-edge: var(--on-sheet);
     display: flex;
     flex-wrap: wrap;
+    align-content: space-evenly;
     justify-content: center;
-    gap: 14px 18px;
-    padding: 20px var(--pad);
-    border-block-start: 5px solid var(--ice-line);
-    --ice-line: var(--steel);
-    background: var(--surface);
-    color: var(--snow);
-    --plate: 4rem;
+    min-block-size: calc(100cqi * 75.5 / 85);
+    margin: 0;
+    padding: calc(1.9cqi + 8px) 3cqi 12px;
+    border: solid var(--boards);
+    border-width: 0 1.2cqi 1.2cqi;
+    border-radius: 0 0 9cqi 9cqi;
+    background: var(--sheet);
+    list-style: none;
+  }
+  .rally-board__rows > li {
+    flex: 0 0 calc(100% / 3);
+    min-inline-size: 0;
+    padding-inline: 1cqi;
+  }
+  .rally-board__rows .ui-iced__spot {
+    --sweater-size: 20cqi;
+  }
+  /* A narrow ice is a list of places; without any the rows stay rows. */
+  @container rally-board (inline-size >= 20rem) {
+    .rally-board__rows .ui-iced__spot {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      gap: 0;
+      text-align: center;
+    }
+    .rally-board__rows .ui-iced__spot .ui-iced__face {
+      grid-row: auto;
+      inline-size: var(--sweater-size);
+    }
+    .rally-board__rows .ui-iced__note {
+      grid-column: 1;
+    }
+  }
+  @container rally-board (inline-size < 20rem) {
+    .rally-board__rows {
+      display: grid;
+      min-block-size: 0;
+    }
   }
 
   /* Who scored together, tied by a rope with the count on it. */
@@ -590,6 +629,23 @@
     background: var(--ground);
     clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
     pointer-events: none;
+  }
+  .rally-board__edge {
+    position: absolute;
+    inset: calc(var(--rise) * -1) 0 0;
+    background: var(--steel);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% 3px,
+      0 calc(var(--rise) + 3px)
+    );
+    pointer-events: none;
+  }
+  @media (min-width: 68.75em) {
+    .rally-board__edge {
+      display: none;
+    }
   }
   /* The ways share the row with the main action: the ice gives up no height. */
   .rally-board__bar > .rally-ways {
