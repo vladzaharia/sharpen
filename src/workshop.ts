@@ -3833,7 +3833,10 @@ export class Workshop extends DurableObject<Env> {
       slow,
     ]);
     // After the press, so that the shifts include its answer.
-    const own = await Promise.race([this.discordShifts(actor, tapped), slow]);
+    const own =
+      taps === "slow"
+        ? taps
+        : await Promise.race([this.discordShifts(actor, tapped), slow]);
     clearTimeout(timer);
     return {
       ...(taps === "slow" ? { failed: true as const } : taps),

@@ -465,6 +465,11 @@ describe("Is this you? in Discord", () => {
     });
     const theirs = await mine.click("Pick a jersey", "17");
     expect(theirs.text).toContain("Skater #17");
+    // Not read here, so the report's count is not given as the player's own.
+    expect(theirs.options("Pick a jersey")[0]).toMatchObject({
+      label: "Skater #9 · you",
+    });
+    expect(theirs.options("Pick a jersey")[0]?.description).toBeUndefined();
     expect(taps).not.toHaveBeenCalled();
     await theirs.click("Pick a jersey", "9");
     expect(taps).toHaveBeenCalled();

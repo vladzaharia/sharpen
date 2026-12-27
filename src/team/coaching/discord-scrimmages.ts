@@ -95,6 +95,9 @@ const ice = (p: ScrimmageSkater) =>
 
 function jerseys(c: Training, s: Scrimmage, selected?: ScrimmageSkater) {
   const recorded = recordShifts(c, s);
+  const read = c.context.core.honeTaps;
+  // The report's count of the player's own shifts stands only where the record was read and has none.
+  const report = read && read.own !== "failed" ? ice : () => undefined;
   return menu(
     c,
     "jersey",
@@ -102,7 +105,11 @@ function jerseys(c: Training, s: Scrimmage, selected?: ScrimmageSkater) {
     skaterChoices(s).map((p) => ({
       label: `Skater #${p.number}${s.myNumber === p.number ? " · you" : ""}`,
       description:
-        recorded && s.myNumber === p.number ? ownIce(recorded) : ice(p),
+        s.myNumber !== p.number
+          ? ice(p)
+          : recorded
+            ? ownIce(recorded)
+            : report(p),
       value: String(p.number),
       default: p === selected,
     })),
