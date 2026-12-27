@@ -5,7 +5,7 @@ const button = (page, name) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 const FINISH = /^Mark \d+ here and finish$/;
 const dialog = (page, name) => page.getByRole("dialog", { name });
-/** The mark for everybody left stands under the list of players. */
+/** The mark for everybody left stands under the list of players, but at a desk only on the page. */
 const confirmAll = async (h, t) => {
   await h.openList(t);
   await button(t.page, FINISH).click();
@@ -91,6 +91,13 @@ export async function run(h, size) {
     await button(warning, "Cancel").click();
     await warning.waitFor({ state: "detached" });
     assert.equal(t.writes.length, 1);
+    if (size[0] === "desktop") {
+      await h.openList(t);
+      assert.equal(await button(p, FINISH).count(), 0);
+      assert.deepEqual(t.errors, []);
+      await t.context.close();
+      continue;
+    }
     await confirmAll(h, t);
     await warning.getByText(/Game 1 of 3/i).waitFor();
     await shot(t, `attendance-${tab}-warning`);
@@ -131,10 +138,12 @@ export async function run(h, size) {
     const p = t.page;
     await p.goto(url("/g1"));
     await filters(h, t, "All 2", "Here 1", "Not marked 1");
-    await button(p, FINISH).click();
-    const all = dialog(p, /here and finish\?$/);
-    await all.getByText("Kim Lee").waitFor();
-    await button(all, "Cancel").click();
+    if (size[0] !== "desktop") {
+      await button(p, FINISH).click();
+      const all = dialog(p, /here and finish\?$/);
+      await all.getByText("Kim Lee").waitFor();
+      await button(all, "Cancel").click();
+    }
     await h.closeList(t);
     await shot(t, "attendance-recovered");
     await button(p, "Wrap-up").click();

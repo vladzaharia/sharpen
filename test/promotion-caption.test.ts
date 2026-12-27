@@ -40,7 +40,7 @@ describe("Social captions", () => {
       ["story", "player", "When do I leave?", "Follow trip"],
       ["square", "player", "Dark or light?", "jersey and locker room"],
       ["story", "gameday", "Who’s in?", "Follow team"],
-      ["square", "gameday", "Need a goalie?", "Start asking"],
+      ["square", "gameday", "Need a goalie?", "Tap Find goalie"],
       ["story", "sharpen", "Playing and captaining?", "Follow team in Rally"],
       ["square", "sharpen", "When’s puck drop?", "time, rink and jersey"],
     ] as const) {

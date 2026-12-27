@@ -417,7 +417,8 @@ function Problem({
   // No answer, a failing server and a refused page have their scenes. A check
   // that could not be made keeps its own words.
   const gone =
-    status === 408 && !navigator.onLine
+    // What fetch throws without an answer has only the browser's own words.
+    error instanceof TypeError || (status === 408 && !navigator.onLine)
       ? "offline"
       : status === 408 || status >= 500
         ? "down"

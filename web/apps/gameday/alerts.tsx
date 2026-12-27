@@ -2,7 +2,6 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { wearOf } from "../../../packages/ui/src/wear";
 import {
-  ALERT_NOT_SAVED,
   findWho,
   isOnIt,
   LEAGUE_DECIDING,
@@ -149,13 +148,12 @@ export function useGameAlerts({
             {...(done === null
               ? {
                   title: need.title,
-                  note: !pending
+                  // Without a signal the app's own strip says it.
+                  note: !(pending && online)
                     ? need.note
-                    : !online
-                      ? ALERT_NOT_SAVED
-                      : need.error
-                        ? POST_RETRYING
-                        : LEAGUE_DECIDING,
+                    : need.error
+                      ? POST_RETRYING
+                      : LEAGUE_DECIDING,
                 }
               : settledWords(need, done))}
             dealt={done !== null}

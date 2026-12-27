@@ -133,7 +133,7 @@ export async function run(h, size) {
     const post = item(t, "Post failed");
     const before = await height(post);
     const retried = await t.written(
-      () => post.getByRole("button", { name: "Retry" }).click(),
+      () => post.getByRole("button", { name: "Try again" }).click(),
       (p) => p.action === "post-retry",
     );
     assert.equal(retried.gameId, "g1");
@@ -142,7 +142,7 @@ export async function run(h, size) {
     await sent.waitFor();
     assert.equal(await post.count(), 0);
     assert.equal(
-      await sent.getByRole("button", { name: "Retry" }).isVisible(),
+      await sent.getByRole("button", { name: "Try again" }).isVisible(),
       false,
     );
     assert.equal(await height(sent), before, "post alert jumped");
@@ -157,7 +157,7 @@ export async function run(h, size) {
       [decided.id, decided.decision, decided.gameId],
       ["r1", "apply", "g1"],
     );
-    await change.getByText(asSaid("Decided.")).waitFor();
+    await change.getByText(asSaid("Decided")).waitFor();
     assert.equal(await height(change), heightBefore, "change jumped");
     const kept = await t.written(
       () =>
@@ -229,7 +229,7 @@ export async function run(h, size) {
     await bell(t).click();
     await item(t, "Post failed").waitFor();
     assert.equal(
-      await t.page.getByRole("button", { name: "Retry" }).count(),
+      await t.page.getByRole("button", { name: "Try again" }).count(),
       0,
     );
     await t.context.close();
@@ -246,21 +246,21 @@ export async function run(h, size) {
     await post.waitFor();
     const before = await height(post);
     await t.context.setOffline(true);
-    await post.getByRole("button", { name: "Retry" }).click();
-    await post.getByText("Not saved").waitFor();
+    await post.getByRole("button", { name: "Try again" }).click();
+    await t.page.getByText(/to send/).waitFor();
     assert.equal(
       await post.getByText("Retrying").count(),
       0,
       "no connection, so not retrying",
     );
     await league.getByRole("button", { name: "Keep ours" }).click();
-    await league.getByText("Not saved").waitFor();
+    await t.page.getByText("No signal. 2 to send.").waitFor();
     assert.equal(await league.getByText("Deciding").count(), 0);
     assert.equal(
       await league.getByRole("button", { name: "Keep ours" }).isDisabled(),
       true,
     );
-    const retry = post.getByRole("button", { name: "Retry" });
+    const retry = post.getByRole("button", { name: "Try again" });
     assert.equal(await retry.isDisabled(), true);
     assert.equal(await height(post), before, "pending row jumped");
     await shot(t, "alerts-offline-pending");
@@ -288,7 +288,7 @@ export async function run(h, size) {
       .click();
     await t.page.locator(".toast", { hasText: "Already decided" }).waitFor();
     await item(t, "League result")
-      .getByText(asSaid("Decided."))
+      .getByText(asSaid("Decided"))
       .waitFor({ timeout: 20_000 });
     assert.equal(
       await item(t, "League result")
@@ -323,7 +323,7 @@ export async function run(h, size) {
     });
     const before = await height(row);
     const retried = await t.written(
-      () => row.getByRole("button", { name: "Retry" }).click(),
+      () => row.getByRole("button", { name: "Try again" }).click(),
       (p) => p.action === "post-retry",
     );
     assert.equal(retried.gameId, "g1");

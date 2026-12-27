@@ -69,7 +69,7 @@ export function Scene({
   // The app's own bar and places stay and work around a scene that stands in its frame.
   const part = card || under;
   const framed = useContext(FrameContext) !== null && !part;
-  useSaysNoSignal(scene === "offline" && !part);
+  useSaysNoSignal(scene === "offline" && !card);
   const { n, m } = sceneMeasure(words.title);
   const heading = words.title.join(" ");
   useEffect(() => {
