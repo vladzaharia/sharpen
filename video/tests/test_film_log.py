@@ -23,6 +23,7 @@ LINES = (
     r"record_no_rink",
     r"record_no_clock",
     r"record_no_tally",
+    r"record_no_puck",
     r"record_no_time",
     r"record_failed",
     r"record_paths_over_limit \d+",
@@ -45,6 +46,7 @@ WRITES = Counter(
         ("vision/record/build.py", 'print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_clock", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_tally", file=sys.stderr)'): 1,
+        ("vision/record/build.py", 'print("record_no_puck", file=sys.stderr)'): 2,
         ("vision/times.py", "print(job.line(), file=sys.stderr, flush=True)"): 1,
     }
 )  # fmt: skip
@@ -78,7 +80,7 @@ class Deaf:
         pass
 
 
-def work(root, request, usage, gate, archive):
+def work(root, request, usage, gate, archive, ask):
     with patch.object(game_record, "_one_camera", fail):
         game_record.write({}, [], root, {0: None}, {}, None, None, float("inf"))
     fail()

@@ -97,6 +97,7 @@ describe("the form of a record", () => {
       shifts: { files: 1 },
       clock: { files: 1 },
       plays: { files: 1 },
+      puck: { files: 2 },
     });
     expect(JSON.stringify(sent)).not.toMatch(/make|prior|facing/);
     for (const wrong of [

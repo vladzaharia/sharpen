@@ -27,7 +27,7 @@ import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
 
-from .form import RATE
+from .form import MINUTE, RATE, PuckMinute, PuckRun
 
 Floats = NDArray[np.float64]
 Ints = NDArray[np.int64]
@@ -1107,4 +1107,65 @@ def worth_showing(way: Sequence[Moment | None]) -> list[Moment | None]:
             if t - start < _SHORT:
                 out[start:t] = [None] * (t - start)
             start = t + 1
+    return out
+
+
+def minutes(
+    way: Sequence[Moment | None], bends: Sequence[Bend], length: float = 200.0, width: float = 85.0
+) -> list[PuckMinute]:
+    """As the record stores it: whole numbers, tenths of a foot from the left end and the near
+    boards, never off the sheet, places as steps from the one before."""
+
+    def tenths(v: float, size: float) -> int:
+        return min(max(round(10 * (v + size / 2)), 0), int(10 * size))
+
+    def steps(values: list[int]) -> list[int]:
+        return [b - a for a, b in zip([0, *values], values, strict=False)]
+
+    out: list[PuckMinute] = []
+    for first in range(0, len(way), MINUTE):
+        part = way[first : first + MINUTE]
+        runs: list[PuckRun] = []
+        who: list[list[float]] = []
+        t = 0
+        while t < len(part):
+            run: list[Moment] = []
+            begin = t
+            while t < len(part) and (m := part[t]) is not None:
+                run.append(m)
+                for i, p in m.who:
+                    if p < 0.2:
+                        continue
+                    last = next((w for w in reversed(who) if w[2] == i and w[1] == t - 1), None)
+                    if last is not None and abs(last[3] - p) < 0.15:
+                        last[1] = t
+                    else:
+                        who.append([t, t, i, p])
+                t += 1
+            if run:
+                runs.append(
+                    {
+                        "from": begin,
+                        "x": steps([tenths(m.x, length) for m in run]),
+                        "y": steps([tenths(m.y, width) for m in run]),
+                        "how": "".join("s" if m.how == "s" else "w" for m in run),
+                        "sure": [round(100 * m.sure) for m in run],
+                        "speed": [
+                            None
+                            if m.how != "s" or m.speed is None
+                            else min(round(10 * m.speed), 1600)
+                            for m in run
+                        ],
+                        "free": [round(100 * m.free) for m in run],
+                    }
+                )
+            t += 1
+        # A touch or a board is told only where the puck was seen there.
+        turns = [
+            (b.at - first, tenths(b.x, length), tenths(b.y, width), b.why, b.who)
+            for b in bends
+            if first <= b.at < first + len(part) and (m := way[b.at]) is not None and m.how == "s"
+        ]
+        rows = [(int(a), int(b), int(i), round(100 * p)) for a, b, i, p in who]
+        out.append({"runs": runs, "who": rows, "bends": turns})
     return out

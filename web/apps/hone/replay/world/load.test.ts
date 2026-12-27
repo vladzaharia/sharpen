@@ -452,6 +452,7 @@ describe("a minute that fails", () => {
     sent.seconds = 5400;
     sent.parts.places.files = 90;
     if (sent.parts.movement) sent.parts.movement.files = 90;
+    if (sent.parts.puck) sent.parts.puck.files = 90;
     const made = route({
       head: JSON.stringify({ ...sent, figures: [1], today: "all" }),
     });

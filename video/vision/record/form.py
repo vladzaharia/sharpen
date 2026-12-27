@@ -190,6 +190,30 @@ class StatList(TypedDict):
     stats: list[Stat]
 
 
+# One value a moment. Tenths of a foot: the first whole, then steps. How: s seen, w worked
+# out. Sure is 0 to 100, speed tenths of a foot a second, free the chance nobody has it.
+PuckRun = TypedDict(
+    "PuckRun",
+    {
+        "from": int,
+        "x": list[int],
+        "y": list[int],
+        "how": str,
+        "sure": list[int],
+        "speed": list[int | None],
+        "free": list[int],
+    },
+)
+
+
+class PuckMinute(TypedDict):
+    """A moment in no run has no place."""
+
+    runs: list[PuckRun]
+    who: list[tuple[int, int, int, int]]  # First and last moment, path, chance.
+    bends: list[tuple[int, int, int, str, int | None]]  # Moment, x, y, why, path.
+
+
 RATE = 10
 MINUTE = 60 * RATE
 HEAD_BYTES = 16 * 1024
@@ -212,11 +236,16 @@ MAX_ROWS = 40_000
 MAX_BINS = 6_000
 BINS = 16  # Counts of a middle, and its steps.
 MAX_SUM = 10_000_000
+# Of the puck in a minute: no more than its moments can make.
+MAX_RUNS = MINUTE // 2
+MAX_WHO = 4 * MINUTE
+MAX_BENDS = MINUTE
 MAX_ID = 2**31 - 1
 
 KINDS = ("skater", "goalie", "official", "other", "unknown")
 WHY = ("goal", "offside", "icing", "frozen", "period", "other")
 YES_NO = ("open", "net_side", "attacked")
+BENDS = ("touch", "board", "net")
 
 
 class Names(NamedTuple):
@@ -681,6 +710,87 @@ def _tally(v: object, head: Head) -> bool:
     )
 
 
+def _on_ice(v: object, size: int, feet: float) -> bool:
+    """As _steps, and never off the sheet: there is no puck out there."""
+    if not _line(v, size, -MAX_ID, MAX_ID):
+        return False
+    at = list(accumulate(v))  # type: ignore[arg-type]
+    return min(at) >= 0 and max(at) <= feet * 10
+
+
+def _puck_run(v: object, head: Head) -> bool:
+    if (
+        not _fields(v, "from", "x", "y", "how", "sure", "speed", "free")
+        or not _int(v["from"], 0, MINUTE - 1)
+        or not _rows(v["x"], MINUTE - v["from"])
+        or not v["x"]
+    ):
+        return False
+    size = len(v["x"])
+    return (
+        _on_ice(v["x"], size, head["rink"]["length"])
+        and _on_ice(v["y"], size, head["rink"]["width"])
+        and type(v["how"]) is str
+        and len(v["how"]) == size
+        and set(v["how"]) <= set("sw")
+        and _line(v["sure"], size, 0, 100)
+        and _line(v["free"], size, 0, 100)
+        and _rows(v["speed"], size)
+        and len(v["speed"]) == size
+        # A speed is a number of the game: only what is seen has one.
+        and all(
+            speed is None or (how == "s" and _int(speed, 0, 1600))
+            for how, speed in zip(v["how"], v["speed"], strict=True)
+        )
+    )
+
+
+def _puck(v: object, head: Head) -> bool:
+    if (
+        not _fields(v, "runs", "who", "bends")
+        or not _rows(v["runs"], MAX_RUNS)
+        or not _rows(v["who"], MAX_WHO)
+        or not _rows(v["bends"], MAX_BENDS)
+        or not all(_puck_run(run, head) for run in v["runs"])
+    ):
+        return False
+    length, width = head["rink"]["length"], head["rink"]["width"]
+    return (
+        # One puck: a run starts after the one before.
+        all(a["from"] + len(a["x"]) <= b["from"] for a, b in pairwise(v["runs"]))
+        and all(
+            _rows(row, 4)
+            and len(row) == 4
+            and _int(row[1], 0, MINUTE - 1)
+            and _int(row[0], 0, row[1])
+            and _int(row[2], 1, MAX_ID)
+            and _int(row[3], 20, 100)
+            for row in v["who"]
+        )
+        and all(
+            _rows(row, 5)
+            and len(row) == 5
+            and _int(row[0], 0, MINUTE - 1)
+            and _int(row[1], 0, math.floor(length * 10))
+            and _int(row[2], 0, math.floor(width * 10))
+            and _one_of(row[3], BENDS)
+            and (row[4] is None or (row[3] == "touch" and _int(row[4], 1, MAX_ID)))
+            for row in v["bends"]
+        )
+    )
+
+
+def _puck_fits(files: Mapping[int, Any], parts: Loaded) -> bool:
+    """Whoever could have it is a path there is: nobody who was left out."""
+    rows: Any = parts.get("paths", {}).get(0, [])
+    ids = {row[0] for row in rows}
+    return all(
+        {row[2] for row in minute["who"]} <= ids
+        and {row[4] for row in minute["bends"]} - {None} <= ids
+        for minute in files.values()
+    )
+
+
 class Part(NamedTuple):
     minutes: bool  # One file a minute, or one for the game.
     good: Callable[[object, Head], bool]
@@ -705,6 +815,7 @@ PARTS: Mapping[PartName, Part] = {
     "clock": Part(False, _clock),
     "plays": Part(False, _plays),
     "tally": Part(False, _tally),
+    "puck": Part(True, _puck, _puck_fits),
 }
 
 

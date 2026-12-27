@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import shutil
@@ -34,6 +35,7 @@ from vision.record import form as record_form
 from vision.record import make as record_make
 from vision.record.form import check_head, unpack
 from vision.record.make import solve
+from vision.record.sightings import Finder, Sightings
 from vision.rinkmap import Rink, survey
 from vision.rinks import find
 from vision.shape import CANVAS
@@ -239,6 +241,7 @@ class JobRecordTests(Offline):
                     options: Record,
                     left: list[float] = left,
                     passed: list[float] = passed,
+                    **___: object,
                 ) -> object:
                     left.append(options["reviewUntil"] - monotonic() - passed[0])
                     return DEFAULT
@@ -270,7 +273,7 @@ class JobRecordTests(Offline):
         now = monotonic()  # The replay beside it keeps the real clock.
         left: list[float] = []
 
-        def look(*given: Any) -> None:
+        def look(*given: Any, **_: object) -> None:
             left.append(given[4]())
             raise RuntimeError
 
@@ -501,6 +504,41 @@ class LongGameTests(Offline):
             self.assertIn("places", made["record"]["parts"])
             self.assertNotIn("clock", made["record"]["parts"])
             self.assertFalse((folder / "record" / "clock").exists())
+
+    def test_the_puck_is_in_the_record_only_with_sightings_that_hold(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(12))
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            ticks = [[0, 0, 0, 0, spots] for _, spots in looks]
+            (folder / "0.json").write_text(json.dumps(ticks))
+            index = {"version": 1, "seconds": 12, "parts": [{"start": 0, "seconds": 12}]}
+            # At the feet of the one skater, in every look.
+            # A puck sliding past the one skater, seen ten times a second.
+            _, u, v = looks[0][1][0][:3]
+            found = [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(120)]
+            finder = Finder([(0, 12)], found)
+            wrong = Finder([(0, 12)], [(1, -5, 0, 0.9)])
+
+            def made(sightings: Sightings | None) -> tuple[dict, str]:
+                log = io.StringIO()
+                with redirect_stderr(log):
+                    got = game_record.write(
+                        index, [0], folder, {0: _rink()}, {}, {}, {}, monotonic() + 60,
+                        sightings=sightings,
+                    )  # fmt: skip
+                return got["record"]["parts"], log.getvalue()
+
+            without, said = made(None)
+            self.assertEqual((("puck" in without), said), (False, ""))
+            broken, said = made(Sightings(finder, wrong))
+            self.assertEqual((broken, said), (without, "record_no_puck\n"))
+            parts, said = made(Sightings(finder, finder))
+            self.assertEqual(said, "")
+            self.assertEqual({k: v for k, v in parts.items() if k != "puck"}, without)
+            file = folder / "record" / record_form.record_file("puck", parts["puck"]["make"], 0, 1)
+            minute = json.loads(gzip.decompress(file.read_bytes()))
+            self.assertIn("s", "".join(run["how"] for run in minute["runs"]))
+            self.assertEqual({row[2] for row in minute["who"]}, {1})
 
     def test_15_minutes_stay_under_800_kb(self) -> None:
         looks = _draw({i: _skater(i, x) for i, x in enumerate(range(-66, 67, 12), 1)}, _times(900))
