@@ -498,6 +498,7 @@
   --plate: max(34px, 1.9rem);
   /* The name has a row of its own: neither the app's mark nor the crest lies on it. */
   grid-template-rows: auto minmax(min-content, 1fr);
+  row-gap: 10px;
 }
 .auth-poster:has(> .entry-server) > .auth-emblem:has(> .auth-back) {
   --back-y: max(
