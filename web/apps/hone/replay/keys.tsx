@@ -46,12 +46,15 @@ export function Keys({
   open,
   set,
   trails,
+  held,
 }: {
   desk: Desk;
   open?: Opened;
   set(open?: Opened): void;
   /** Only where there is a record of the game. */
   trails?: TrailsChoice;
+  /** The record is on the way: its key stands in its place. */
+  held?: boolean;
 }) {
   const { state, first, last, go, rate, again, playAgain } = desk;
   const pace = again ? `${againSpeed}` : rate;
@@ -105,7 +108,7 @@ export function Keys({
       >
         Again
       </button>
-      {trails && (
+      {(trails || held) && (
         <TrailsKey
           trails={trails}
           open={open === "trails"}

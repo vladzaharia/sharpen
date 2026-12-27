@@ -1856,6 +1856,31 @@ describe("Replay highlights", () => {
     await denied(replay(past, query, rally));
   });
 
+  it("opens a film whose record cannot be read, or not in time, and speaks of none", async () => {
+    await setup();
+    const { prefix } = await archive();
+    await put(prefix);
+    const wait = vi.spyOn(scheduler, "wait").mockResolvedValue();
+    for (const head of [
+      () => Promise.reject(new Error("storage")),
+      () => new Promise<never>(() => {}),
+    ]) {
+      const bucket = {
+        get: (key: string) =>
+          key.endsWith("/head.json") ? head() : film().get(key),
+      } as unknown as R2Bucket;
+      const answer = await replayResponse(
+        bucket,
+        { prefix, seconds: manifest.seconds, fullGame: true },
+        new URLSearchParams(`id=${full}`),
+      );
+      expect(answer.status).toBe(200);
+      expect(answer.headers.has("X-Replay-Record")).toBe(false);
+      await answer.body?.cancel();
+    }
+    expect(wait).toHaveBeenCalledTimes(2);
+  });
+
   it("reads only the index until explicitly requested and checks the grant before opening R2", async () => {
     await setup();
     const { prefix } = await archive();
@@ -1874,7 +1899,11 @@ describe("Replay highlights", () => {
         new URLSearchParams(`id=${full}${selector}`),
       );
     await read(load(grant, ""), true);
-    expect(get.mock.calls).toEqual([[`${prefix}index.json`]]);
+    // And whether it has a record, which the page keeps room for.
+    expect(get.mock.calls).toEqual([
+      [`${prefix}index.json`],
+      [`${prefix}record/head.json`],
+    ]);
     get.mockClear();
     const reply = load(grant);
     expect((await reply).headers.get("Cache-Control")).toBe(

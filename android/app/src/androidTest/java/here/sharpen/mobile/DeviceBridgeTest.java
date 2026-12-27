@@ -298,11 +298,11 @@ public class DeviceBridgeTest {
         assertTrue(rendered.await(15, TimeUnit.SECONDS));
         scenario.onActivity(activity -> {
             assertTrue(activity.findViewById(R.id.offline_game).isShown());
-            assertFalse(activity.findViewById(R.id.problem).isShown());
+            assertTrue(activity.findViewById(R.id.problem).isShown());
             TextView title = activity.findViewById(R.id.game_title);
             TextView details = activity.findViewById(R.id.game_details);
             assertEquals("Owls at Blue", title.getText().toString());
-            String rows = details.getText().toString();
+            String rows = GameSurfacesTest.trip(activity.findViewById(R.id.recovery));
             assertTrue(rows.contains("Locker room 3"));
             assertTrue(rows.contains("Dressed by "));
             assertEquals(elapsed, cache.getLong("elapsed", -1));
@@ -311,7 +311,7 @@ public class DeviceBridgeTest {
                 assertTrue(rows.startsWith("Pack "));
                 assertTrue(rows.indexOf("\nLeave ") > 0);
                 assertTrue(rows.contains("Dark jersey"));
-                assertTrue(rows.contains("Duty · Pucks"));
+                assertTrue(rows.contains("Duty: Pucks"));
             } else {
                 assertFalse(rows.contains("Pack "));
                 assertFalse(rows.contains("Leave "));
@@ -321,8 +321,8 @@ public class DeviceBridgeTest {
             View retry = activity.findViewById(R.id.retry);
             assertTrue(retry.isShown());
             retry.performClick();
-            assertFalse(activity.findViewById(R.id.offline_game).isShown());
-            assertEquals("", details.getText().toString());
+            assertTrue(activity.findViewById(R.id.offline_game).isShown());
+            assertFalse(retry.isEnabled());
         });
         assertEquals(routes.home, shell.loaded.poll(15, TimeUnit.SECONDS));
     }

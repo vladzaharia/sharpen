@@ -385,7 +385,7 @@ export function note(found: Scene, until?: number) {
       ? undefined
       : `Only film until ${replayClock(until)}`;
   if (found.skaters.some((one) => one.known === "hollow"))
-    return "Hollow: not seen";
+    return "Outline: not seen";
 }
 
 /** A part of the rink to show: its middle and how much it holds, in feet. */
