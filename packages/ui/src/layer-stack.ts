@@ -156,6 +156,7 @@ export function leave(
   const still = unseen();
   if (!parent || (still && !holds)) return;
   const next = first.nextSibling;
+  const had = new Set(parent.children);
   const scrolled = nodes
     .flatMap((node) => [node, ...node.querySelectorAll("*")])
     .filter((node) => node.scrollTop || node.scrollLeft)
@@ -174,7 +175,14 @@ export function leave(
       }
     for (const node of ghost.querySelectorAll("[role]"))
       node.removeAttribute("role");
-    parent.insertBefore(ghost, next?.parentNode === parent ? next : null);
+    // What took its place in the same turn stays above it.
+    const came = [...parent.children].find(
+      (child) => !had.has(child) && !child.hasAttribute("data-leaving"),
+    );
+    parent.insertBefore(
+      ghost,
+      next?.parentNode === parent ? next : (came ?? null),
+    );
     for (const [node, top, left] of scrolled) {
       node.scrollTop = top;
       node.scrollLeft = left;
