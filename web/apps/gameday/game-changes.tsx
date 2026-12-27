@@ -1,6 +1,16 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowRight, Goal, TriangleAlert } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { Goal } from "lucide-react";
+import {
+  createContext,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useState,
+} from "react";
+import { Poster } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
+import { paintProps } from "../../../packages/ui/src/paint";
 import { findWho, NO_GOALIE } from "../../../src/copy";
 import { slotTitle } from "../../../src/team/lineup-slots";
 import { useChangeMotion } from "../../brand";
@@ -23,6 +33,9 @@ const FindSubPanel = lazy(() =>
   })),
 );
 
+/** On a side it is a strip in its own paint; on the game's cover it lies on the block itself. */
+const StripContext = createContext(false);
+
 function Decision({
   title,
   eligible,
@@ -38,18 +51,25 @@ function Decision({
   children: ReactNode;
 }) {
   const change = useChangeMotion<HTMLDivElement>(title, "receipt");
-  const Icon = accepted ? Goal : TriangleAlert;
+  const strip = useContext(StripContext);
   return (
-    <div className="gd-decision">
-      <Icon aria-hidden size={26} />
+    <div
+      className="gd-decision"
+      {...(strip && paintProps(accepted ? "snow" : "trouble"))}
+    >
       <div ref={change}>
-        <div className="gd-decision-title">
-          <h2>{title}</h2>
-          {eligible !== undefined && (
-            <span>{eligible !== null && `${eligible} eligible`}</span>
-          )}
-        </div>
-        {note && <span>{note}</span>}
+        <Poster as="h2" lines={[title]} cap={0.112} />
+        {(note || eligible !== undefined) && (
+          <p>
+            {note && <span>{note}</span>}
+            {typeof eligible === "number" && (
+              <span>
+                {note && " · "}
+                {eligible} eligible
+              </span>
+            )}
+          </p>
+        )}
       </div>
       {children}
     </div>
@@ -60,11 +80,10 @@ function Review({ game }: { game: Game }) {
   const search = useSearch({ strict: false });
   return (
     <Link
-      className="button button--secondary"
+      className={buttonClass({ variant: "secondary", size: "big", wide: true })}
       {...gameLink(search, game.guildId, game, "lineup")}
     >
-      {game.lineupEnabled === false ? "Replies" : "Review lineup"}{" "}
-      <ArrowRight size={18} aria-hidden />
+      {game.lineupEnabled === false ? "Replies" : "Review lineup"}
     </Link>
   );
 }
@@ -128,7 +147,11 @@ function GoalieChange({
         <Review game={game} />
       ) : (
         <SideLink
-          className="button button--primary"
+          className={buttonClass({
+            variant: "primary",
+            size: "big",
+            wide: true,
+          })}
           side={findSubSide(game.id, "goalie")}
           aria-haspopup="dialog"
           onClick={(event) => {
@@ -144,8 +167,7 @@ function GoalieChange({
             onOpen();
           }}
         >
-          {live ? "View ask" : findWho("goalie", null)}{" "}
-          <ArrowRight size={18} aria-hidden />
+          {live ? "View ask" : findWho("goalie", null)}
         </SideLink>
       )}
     </Decision>
@@ -154,7 +176,13 @@ function GoalieChange({
 
 /** The window can close while the captain is reviewing an ask. Keep the sheet
  * open to show its outcome, and only offer a move from an actual unplaced seat. */
-export function GameChanges({ props }: { props: ScreenProps }) {
+export function GameChanges({
+  props,
+  strip = false,
+}: {
+  props: ScreenProps;
+  strip?: boolean;
+}) {
   const { game, guild, online, ops, conflicts, send } = props;
   const { beforeStart, lineupOpen } = props.time;
   const [asking, setAsking] = useState(false);
@@ -180,7 +208,7 @@ export function GameChanges({ props }: { props: ScreenProps }) {
     beforeStart &&
     (needsGoalie || scratches.length > 0 || placements.length > 0);
   return (
-    <>
+    <StripContext value={strip}>
       {show && (
         <div className="gd-decisions" aria-live="polite">
           {needsGoalie && (
@@ -208,6 +236,8 @@ export function GameChanges({ props }: { props: ScreenProps }) {
                 {place && from && open ? (
                   <Button
                     variant="primary"
+                    size="big"
+                    wide
                     disabled={blocked}
                     aria-label={`Place in goal, ${sub.name}`}
                     onClick={() => {
@@ -215,7 +245,7 @@ export function GameChanges({ props }: { props: ScreenProps }) {
                         void send(moveOp(game, from, open.slot));
                     }}
                   >
-                    Place in goal <ArrowRight size={18} aria-hidden />
+                    Place in goal
                   </Button>
                 ) : (
                   <Review game={game} />
@@ -262,6 +292,6 @@ export function GameChanges({ props }: { props: ScreenProps }) {
           />
         </Suspense>
       )}
-    </>
+    </StripContext>
   );
 }
