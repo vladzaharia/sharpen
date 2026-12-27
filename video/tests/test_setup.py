@@ -334,6 +334,16 @@ class InstallTests(MadeUpMac):
         self.assertEqual(self.done("remove"), "left: nothing\n")
         self.assertEqual(self.machine(), before)
 
+    def test_sudo_becomes_the_film_program_and_does_not_stay_above_it(self) -> None:
+        self.done("install", ONE)
+        (rule,) = (self.root / "etc/sudoers.d").iterdir()
+        checked = subprocess.run(
+            ["/usr/sbin/visudo", "-c", "-f", str(rule)], capture_output=True, text=True, check=False
+        )
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        words = "Defaults!/opt/hone/live/video/places/film !pam_session, !pam_setcred, !use_pty\n"
+        self.assertIn(words, rule.read_text())
+
     def test_each_step_that_fails_takes_back_all_of_the_run(self) -> None:
         before = self.machine()
         for fail in (
