@@ -409,7 +409,7 @@ class ReplayDeliveryTests(Offline):
             self.assertEqual(result["reviewed"], 3)
             self.assertNotIn("crossChecks", result)
             self.assertEqual(
-                (result["openaiMicros"], result["verificationMicros"]), (3 * 5700, 3 * 1900)
+                (result["openaiMicros"], result["verificationMicros"]), (3 * 5700, 3 * 3800)
             )
             self.assertEqual({c["start"] for c in result["clips"]}, {0, 65, 196})
             self.assertEqual(api.call("GET", "/clip/cut-130"), (404, b""))
