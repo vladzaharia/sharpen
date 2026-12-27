@@ -44,9 +44,17 @@
   (literal (param "FFPROBE")))
 (allow signal (target same-sandbox))
 (allow syscall*)
+; Memory, queues and locks of the old kind: they would outlive the program and the sweep.
+(deny syscall-unix
+  (syscall-number SYS_shmget) (syscall-number SYS_shmsys)
+  (syscall-number SYS_msgget) (syscall-number SYS_msgsys)
+  (syscall-number SYS_semget) (syscall-number SYS_semsys))
 (allow system-fcntl)
 (allow process-info* (target self))
-(allow sysctl-read (require-not (sysctl-name-prefix "kern.proc")))
+; Not what other processes run, nor the machine's connections. Its name stays readable: `uname`
+; gives it with the system's version, and Python does not start its libraries without that.
+(allow sysctl-read)
+(deny sysctl-read (sysctl-name-prefix "kern.proc") (sysctl-name-prefix "net."))
 
 ; The network stays refused. The socket that was handed over answers calls without a rule;
 ; Python only has to ask what kind it is.

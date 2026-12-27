@@ -1,7 +1,7 @@
 """Tries the walls from inside. `walls.py` starts it where the film program would stand.
 
-`refusals` runs nothing of the package, so a bad package cannot answer for it. Says `held`, or
-the fixed name of each thing that did not go as it must.
+`refusals` and `leaves` run nothing of the package, so a bad one cannot answer for them. Says
+`held`, or the fixed name of each thing that did not go as it must.
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ import os
 import socket
 import subprocess
 import sys
+import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -71,6 +73,16 @@ def _memory(pid: int) -> None:
         raise PermissionError
 
 
+def _outlive(call: str) -> None:
+    """Memory, a queue or a lock of the old kind stays after the process that made it."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    more = {"shm": (1, 0o600), "msg": (0o600,), "sem": (1, 0o600)}[call]
+    made = getattr(libc, f"{call}get")(0, *more)
+    if made == -1:
+        raise OSError(ctypes.get_errno(), call)
+    getattr(libc, f"{call}ctl")(made, 0, 0, 0)  # IPC_RMID, should a wall be open.
+
+
 def _refused(attempt: Callable[..., object], value: object) -> bool:
     try:
         attempt(value)
@@ -95,6 +107,7 @@ def refusals(about: dict[str, list]) -> list[str]:
             ("datagram", lambda to: _connect(socket.SOCK_DGRAM, to), there),
             ("turned", _turn, there),
         ]
+    tries += [("outlives", _outlive, call) for call in ("shm", "msg", "sem")]
     tries += [("read", _read, path) for path in about["files"]]
     tries += [("list", os.listdir, path) for path in about["folders"]]
     tries += [("write", _write, path) for path in about["closed"]]
@@ -104,6 +117,42 @@ def refusals(about: dict[str, list]) -> list[str]:
     if os.getppid() != courier:
         wrong.append("parent")
     return wrong
+
+
+def _hide(ready: int) -> None:
+    """Goes on under a name that is no text. On Linux only a second thread is left."""
+    libc = ctypes.CDLL(None)
+    linux = sys.platform == "linux"
+    first = Path(f"/proc/self/task/{os.getpid()}/status")
+
+    def stay() -> None:
+        while linux and b"State:\tZ" not in first.read_bytes():
+            time.sleep(0.01)
+        os.write(ready, b"x")
+        time.sleep(3600)
+
+    if linux:
+        libc.prctl(15, b"a\x0cb\xff", 0, 0, 0)  # PR_SET_NAME
+    threading.Thread(target=stay).start()
+    if linux:
+        libc.syscall({"x86_64": 60, "aarch64": 93}[os.uname().machine], 0)  # exit, one thread
+    time.sleep(3600)
+
+
+def leaves(_: dict[str, list]) -> list[str]:
+    """What a bad package could leave: a hidden process, and a link where root has work."""
+    temporary = Path(os.environ["TMPDIR"])
+    temporary.rename(temporary.with_name("other"))
+    temporary.symlink_to("other")
+    seen, ready = os.pipe()
+    if not os.fork():
+        try:
+            os.setsid()
+            _hide(ready)
+        finally:
+            os._exit(1)
+    os.close(ready)
+    return [] if os.read(seen, 1) else ["hidden"]
 
 
 def _python(_: dict[str, list]) -> None:
@@ -192,4 +241,5 @@ def needs(about: dict[str, list]) -> list[str]:
 
 
 if __name__ == "__main__":
-    print(*{"refusals": refusals, "needs": needs}[sys.argv[1]](json.loads(sys.argv[2])) or ["held"])
+    part = {"refusals": refusals, "leaves": leaves, "needs": needs}[sys.argv[1]]
+    print(*part(json.loads(sys.argv[2])) or ["held"])

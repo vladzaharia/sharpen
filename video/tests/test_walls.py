@@ -2,6 +2,7 @@ import http.client
 import os
 import pwd
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -9,11 +10,12 @@ import sys
 import tempfile
 import time
 import unittest
+from contextlib import suppress
 from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
-from places import walls
+from places import film, walls
 from vision.confine import confined, enclosed
 
 VIDEO = Path(__file__).parents[1]
@@ -38,6 +40,21 @@ def listening() -> socket.socket:
     one.bind(("127.0.0.1", 0))
     one.listen()
     return one
+
+
+def as_film(shared: Path, command: list[str], walled: bool = True) -> list[str]:
+    """What sudo would start on macOS, as this user and at another place. Never a signal."""
+    if len(command) < 5 or not command[3].endswith("film.py"):
+        return command
+    if command[4] in film.SIGNALS:
+        raise AssertionError("A test would signal every process of this user")
+    code = (
+        "import sys; from pathlib import Path; sys.path.insert(0, sys.argv.pop(1)); import film;"
+        "film.SHARED = Path(sys.argv.pop(1));"
+        + ("" if walled else "film.walled = lambda inner, *_: inner;")
+        + "film.main(sys.argv[1:])"
+    )
+    return [*command[:3], "-c", code, str(walls.HERE), str(shared), *command[4:]]
 
 
 @unittest.skipUnless(sys.platform == "linux", "The filter is Linux's own")
@@ -100,7 +117,8 @@ class WholeTests(unittest.TestCase):
         folder = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, folder)
         folder.chmod(0o711)
-        self.program = folder / "package"
+        self.folder, self.walled = folder, True
+        self.program = folder / "packages/one"
         topics = self.program / "src/team/coaching/topics.json"
         topics.parent.mkdir(parents=True)
         shutil.copy(VIDEO.parent / "src/team/coaching/topics.json", topics)
@@ -138,14 +156,27 @@ class WholeTests(unittest.TestCase):
         return Path(tempfile.mkdtemp(dir=self.jobs))
 
     def open(self, command: list[str], **how: object) -> subprocess.Popen[bytes]:
-        self.started.append(subprocess.Popen(command, **how))  # type: ignore[call-overload]
+        command = as_film(self.folder, command, self.walled)
+        self.started.append(
+            subprocess.Popen(command, start_new_session=True, **how)  # type: ignore[call-overload]
+        )
         return self.started[-1]
 
     def end(self) -> bool:
-        for process in self.started:
-            process.kill()
+        if CARD:
+            return walls.sweep()
+        while self.started:
+            process = self.started.pop()
+            with suppress(ProcessLookupError, PermissionError):
+                os.killpg(process.pid, signal.SIGKILL)
             process.wait(timeout=10)
-        return walls.sweep() if CARD else True
+        # What the trial leaves has left its group. Only from this folder, by its own words.
+        if MAC:
+            shown = subprocess.check_output(["/bin/ps", "-axo", "pid=,command="], text=True)
+            for line in shown.splitlines():
+                if line.endswith(f"-I -S {walls.HERE}/trial.py leaves {{}}"):
+                    os.kill(int(line.split()[0]), signal.SIGKILL)
+        return True
 
     @TRIAL
     def test_every_wall_holds_and_the_program_works(self) -> None:
@@ -166,9 +197,11 @@ class WholeTests(unittest.TestCase):
                 "programs": [sys.executable],
             }
             walls._give(self.job)
-            with patch.object(walls, "_inside", lambda command, *_: command):
+            self.walled = False
+            with patch.object(walls, "enclosed", lambda command: command):
                 wrong = walls._asked("refusals", about, self.program, self.job, handed)
         expected = {"signal", "network", "datagram", "turned", "read", "list", "write", "program"}
+        expected.add("outlives")
         # Another user is a wall of its own on a card.
         self.assertEqual(expected - set(wrong), {"signal"} if CARD else set())
 
@@ -180,6 +213,25 @@ class WholeTests(unittest.TestCase):
         with patch.object(walls, "sweep", return_value=False):
             self.assertFalse(walls.tried(self.program, self.new_job(), self.key))
         self.end()
+
+    def test_a_package_that_is_a_link_starts_nothing(self) -> None:
+        (self.program / "video").rename(self.program / "other")
+        (self.program / "video").symlink_to(self.weights.parent)
+        with self.assertRaises(ValueError), listening() as handed:
+            walls.start(self.program, self.job, handed)
+
+    @TRIAL
+    def test_a_folder_that_was_used_is_never_given_away_again(self) -> None:
+        outside = self.folder / "outside"
+        outside.mkdir()
+        (self.job / "tmp").symlink_to(outside)
+        joined = self.jobs / "joined"
+        joined.symlink_to(outside)
+        for job in (self.job, joined):
+            with self.assertRaises(ValueError), listening() as handed:
+                walls.start(self.program, job, handed)
+        self.assertEqual(outside.stat().st_uid, os.getuid())
+        self.assertEqual(list(outside.iterdir()), [])
 
     @TRIAL
     def test_a_program_that_does_not_serve_fails(self) -> None:
@@ -216,8 +268,9 @@ class LeftBehindTests(unittest.TestCase):
 
     @TRIAL
     def test_closed_folders_and_locked_files_can_be_deleted_after_a_sweep(self) -> None:
-        with tempfile.TemporaryDirectory() as top:
-            jobs, outside = Path(top) / "jobs", Path(top) / "outside"
+        with tempfile.TemporaryDirectory() as made:
+            top = Path(made).resolve()
+            jobs, outside = top / "jobs", top / "outside"
             inner = jobs / "one/closed/inner"
             inner.mkdir(parents=True)
             outside.write_text("kept")
@@ -241,7 +294,12 @@ class LeftBehindTests(unittest.TestCase):
             with (
                 patch.object(walls, "JOBS", jobs),
                 patch.object(walls, "_alive", return_value=False),
-                patch.object(walls, "_open", subprocess.Popen),
+                patch.object(walls, "_signal"),
+                patch.object(
+                    walls,
+                    "_open",
+                    lambda command, **how: subprocess.Popen(as_film(top, command), **how),
+                ),
             ):
                 self.assertTrue(walls.sweep())
             shutil.rmtree(jobs / "one")
@@ -249,6 +307,114 @@ class LeftBehindTests(unittest.TestCase):
             if MAC:
                 self.assertEqual(outside.stat().st_flags, stat.UF_IMMUTABLE)
                 os.chflags(outside, 0)
+
+
+HIDDEN = """
+import ctypes, os, sys, threading, time
+from pathlib import Path
+libc = ctypes.CDLL(None)
+libc.prctl(15, sys.argv[1].encode("latin-1"), 0, 0, 0)
+def stay():
+    while b"State:\\tZ" not in Path(f"/proc/self/task/{os.getpid()}/status").read_bytes():
+        time.sleep(0.01)
+    os.write(1, b"x")
+    time.sleep(3600)
+threading.Thread(target=stay).start()
+libc.syscall({"x86_64": 60, "aarch64": 93}[os.uname().machine], 0)
+"""
+
+
+@unittest.skipUnless(CARD, "Needs root and the film's user, as on a card")
+class SweepTests(unittest.TestCase):
+    def left(self, code: str, *words: str) -> subprocess.Popen[bytes]:
+        process = walls._open(
+            [sys.executable, "-I", "-c", code, *words], stdout=subprocess.PIPE, cwd="/"
+        )
+        self.assertEqual(process.stdout.read(1), b"x")
+        return process
+
+    def test_no_name_and_no_ended_thread_hides_a_process(self) -> None:
+        for name in ("\xff", "a\x0cb", "a\nUid:\t0\t0", "a\rb", "State:\tZ"):
+            with self.subTest(name=name):
+                process = self.left(HIDDEN, name)
+                self.assertTrue(walls._alive())
+                self.assertTrue(walls.sweep())
+                self.assertFalse(walls._alive())
+                self.assertEqual(process.wait(timeout=10), -signal.SIGKILL)
+                process.stdout.close()
+
+    def test_one_that_was_stopped_or_starts_others_ends_too(self) -> None:
+        chain = "import os\nos.write(1, b'x')\nwhile os.fork() == 0 or os._exit(0): pass"
+        stopped = "import os, signal; os.write(1, b'x'); os.kill(0, signal.SIGSTOP)"
+        for code in (chain, stopped):
+            with self.subTest(code=code):
+                process = self.left(code)
+                self.assertTrue(walls.sweep())
+                # The end of what they all hold open is the end of them all.
+                self.assertEqual(process.communicate(timeout=10)[0].strip(b"x"), b"")
+
+    def test_the_one_that_ends_them_cannot_be_signalled_or_opened(self) -> None:
+        user = pwd.getpwnam(walls.FILM_USER)
+        code = (
+            f"import os, time; os.setresgid(*[{user.pw_gid}] * 3);"
+            f"os.setresuid({walls.SPARE}, {user.pw_uid}, {walls.SPARE});"
+            "os.write(1, b'x'); time.sleep(3600)"
+        )
+        ending = subprocess.Popen([sys.executable, "-I", "-c", code], stdout=subprocess.PIPE)
+        self.addCleanup(ending.stdout.close)
+        self.addCleanup(ending.wait)
+        self.addCleanup(ending.kill)
+        self.assertEqual(ending.stdout.read(1), b"x")
+        for attempt in ("os.kill({}, 19)", "open('/proc/{}/mem', 'r+b')"):
+            tries = subprocess.run(
+                [sys.executable, "-I", "-c", f"import os; {attempt.format(ending.pid)}"],
+                user=user.pw_uid,
+                group=user.pw_gid,
+                extra_groups=[],
+                capture_output=True,
+                check=False,
+            )
+            self.assertIn(b"PermissionError", tries.stderr)
+
+
+class ReachTests(unittest.TestCase):
+    @unittest.skipUnless(MAC, "How macOS lists processes")
+    def test_a_process_is_listed_until_its_parent_has_seen_its_end(self) -> None:
+        process = subprocess.Popen(["/bin/sleep", "60"])
+        self.assertIn(process.pid, film.listed(os.getuid()))
+        self.assertFalse(walls._ended(process.pid))
+        process.kill()
+        os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT)
+        self.assertIn(process.pid, film.listed(os.getuid()))
+        self.assertTrue(walls._ended(process.pid))
+        process.wait()
+        self.assertFalse(walls._ended(process.pid))
+
+    def test_a_signal_goes_to_all_that_appear_and_never_to_its_sender(self) -> None:
+        own, sent = os.getpid(), []
+        with (
+            patch.object(film, "listed", side_effect=[{own, -7}, {own, -7, -8}, {own, -7, -8}]),
+            patch.object(film.os, "kill", lambda *what: sent.append(what)),
+        ):
+            film.reach(signal.SIGSTOP)
+        self.assertEqual(sent, [(-7, signal.SIGSTOP), (-8, signal.SIGSTOP)])
+
+    def test_the_one_command_takes_only_its_words_and_places(self) -> None:
+        with tempfile.TemporaryDirectory() as made:
+            shared = Path(made).resolve()
+            (shared / "packages/one").mkdir(parents=True)
+            (shared / "jobs").mkdir()
+            (shared / "jobs/joined").symlink_to(shared / "packages")
+            with patch.object(film, "SHARED", shared):
+                self.assertEqual(
+                    film.placed(f"{shared}/packages/one", "packages"), shared / "packages/one"
+                )
+                for value in ("/etc", f"{shared}/jobs/..", f"{shared}/jobs/joined", "one"):
+                    with self.subTest(value=value), self.assertRaises(ValueError):
+                        film.placed(value, "jobs")
+            for words in (["sh"], ["stop"], ["end"]):
+                with self.assertRaises(SystemExit), patch.object(film, "FILM_USER", "nobody"):
+                    film.main(words)
 
 
 class HandedSocketTests(unittest.TestCase):
