@@ -2075,6 +2075,8 @@ export type SceneName =
   | "denied"
   | "label"
   | "expired"
+  | "again"
+  | "link"
   | "old";
 export type SceneWords = {
   title: readonly [string, string];
@@ -2145,12 +2147,12 @@ export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
     press: "Sound the horn",
   },
 };
-/** Each failed sign-in step has its own drawing: the door, the old film and the label that fell off. */
+/** Each failed sign-in step has its own drawing: the lock, the old film and the seam that tears. */
 export const SIGN_IN_AGAIN_SCENE: SceneWords = {
   title: ["Sign in", "again"],
   line: "",
   action: SIGN_IN,
-  press: SCENES.denied.press,
+  press: "Try the key",
 };
 export const OUT_OF_DATE_SCENE: SceneWords = {
   title: ["This page is", "out of date"],
@@ -2162,7 +2164,7 @@ export const linkFailedScene = (label: string): SceneWords => ({
   title: ["Couldn’t", `link ${label}`],
   line: "",
   action: BACK_TO_ACCOUNT,
-  press: SCENES.label.press,
+  press: "Sew it again",
 });
 // A part of a page that the server did not answer, on its card.
 export const PART_DOWN: SceneWords = {

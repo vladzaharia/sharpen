@@ -761,7 +761,7 @@ export function emailLinkPage(
   ) {
     const { scene, words } = {
       expired: { scene: "expired", words: SCENES.expired },
-      "sign-in-again": { scene: "denied", words: SIGN_IN_AGAIN_SCENE },
+      "sign-in-again": { scene: "again", words: SIGN_IN_AGAIN_SCENE },
       "out-of-date": { scene: "old", words: OUT_OF_DATE_SCENE },
     }[page.kind] as Pick<ScenePage, "scene" | "words">;
     const next = page.kind === "out-of-date" ? page.next : undefined;
@@ -1113,8 +1113,8 @@ export function accessError(
         words: { ...SCENES.missing, title: ["Rink not", "found"] },
       },
       guide: { scene: "missing", words: SCENES.missing },
-      expired: { scene: "denied", words: SIGN_IN_AGAIN_SCENE },
-      link: { scene: "label", words: linkFailedScene(method.label) },
+      expired: { scene: "again", words: SIGN_IN_AGAIN_SCENE },
+      link: { scene: "link", words: linkFailedScene(method.label) },
     }[kind] as Pick<ScenePage, "scene" | "words">;
     const [front, other] = lostWays(
       origin,

@@ -222,4 +222,28 @@ export const SCENE_ART: Record<SceneName, string> = {
 <path data-l="flap" fill="#c4d0d6" stroke="#000" stroke-width="2.500" stroke-linejoin="round" d="M0 0"/>
 </g>
 </svg>`,
+  again: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
+<g data-p="lock" data-o="140 0">
+<g data-p="shackle"><path class="post-w" style="stroke-width:44" d="M88 -118V-172L116 -202H164L192 -172V-118"/><path class="lk" style="stroke-width:26" d="M88 -118V-172L116 -202H164L192 -172V-118"/></g>
+<path class="k" d="M48 -112L70 -134H232V-22L210 0H48z"/>
+<path class="a" d="M140 -98L160 -88V-70L149 -58L156 -30H124L131 -58L120 -70V-88z"/>
+<path class="ln w4" d="M62 -104L76 -118H112" opacity=".55"/>
+</g>
+<g data-p="snap" data-o="140 -210" class="off"><path class="lk" d="M96 -226L80 -240M140 -236V-256M184 -226L200 -240"/></g>
+<g data-p="key" data-o="0 0">
+<path fill="none" stroke="#f3f7f8" stroke-width="30" stroke-linejoin="round" d="M16 0H82M16 0V14M38 0V14"/><circle cx="104" cy="0" r="22" fill="none" stroke="#f3f7f8" stroke-width="30"/>
+<path fill="none" stroke="#000" stroke-width="13" d="M9 0H84M16 0V20M38 0V20"/><circle cx="104" cy="0" r="22" fill="none" stroke="#000" stroke-width="13"/>
+</g>
+</svg>`,
+  link: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
+<g data-p="mine" data-o="4 0"><path class="k" d="M4 -100L26 -122H126V-22L104 0H4z"/>
+<g transform="translate(24 -102) scale(5.400)"><path fill="#f3f7f8" d="M3.900 0H15V3H1.500ZM0 4H4L7 7H0ZM15 11H11L8 8H15Z"/><path fill="#c9fa3d" d="M11 15H0V12H14Z"/></g>
+<path class="ln w4" d="M14 -92L30 -110H46" opacity=".55"/></g>
+<g data-p="other" data-o="312 0"><path class="k" d="M190 -122H290L312 -100V0H212L190 -22z"/>
+<g fill="none" stroke="#f3f7f8" stroke-width="12"><circle cx="234" cy="-76" r="17"/><path d="M246 -64L284 -26M264 -46L277 -59M277 -33L290 -46"/></g>
+<path class="lk w5" data-l="end" d="M0 0"/></g>
+<path class="lk w5" data-l="thread" d="M0 0"/>
+<g data-p="needle" data-o="0 0" class="off"><path fill="#f3f7f8" stroke="#000" stroke-width="3" stroke-linejoin="round" d="M-6 -5H14L44 0L14 5H-6z"/></g>
+<g data-p="snap" data-o="0 0" class="off"><path class="lk" d="M-16 -18L-26 -34M0 -22V-42M16 -18L26 -34M-16 18L-26 34M0 22V42M16 18L26 34"/></g>
+</svg>`,
 };
