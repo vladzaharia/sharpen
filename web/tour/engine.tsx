@@ -291,14 +291,17 @@ const actName = (control: HTMLElement | null | undefined) => {
 
 const HEADLINE = ".ui-poster";
 /** A headline's words; anything else as it stands. */
-// A headline fills its box from top to bottom but seldom from side to side.
-const wordsOf = (node: Element) => {
+// A headline fills its box from top to bottom but seldom from side to side. Where the box climbs,
+// its edges are followed from its own corners to the words' ends.
+const wordsOf = (node: Element, climb = 0) => {
   const own = node.getBoundingClientRect();
   if (!node.matches(".ui-poster__text")) return own;
   const words = document.createRange();
   words.selectNodeContents(node);
   const said = words.getBoundingClientRect();
-  return new DOMRect(said.left, own.top, said.width, own.height);
+  const top = own.top + (own.right - said.right) * climb;
+  const bottom = own.bottom - (said.left - own.left) * climb;
+  return new DOMRect(said.left, top, said.width, bottom - top);
 };
 const around = (boxes: readonly DOMRect[]) => {
   const left = Math.min(...boxes.map((box) => box.left));
@@ -324,20 +327,28 @@ const litBox = (anchor: Element, tan: number) => {
     anchor.matches(HEADLINE) ||
     (anchor.childElementCount === 1 &&
       !!anchor.firstElementChild?.matches(HEADLINE));
+  // More than the headline is lit whole: as it stands, or up the slope with all it holds.
+  const climb = alone || climbs(anchor) ? tan : 0;
   const boxes = [
     ...anchor.querySelectorAll(".ui-poster__lede, .ui-poster__text"),
   ].flatMap((line) => {
+    if (climb && line.matches(".ui-poster__text"))
+      return line.textContent ? [wordsOf(line, climb)] : [];
     const words = document.createRange();
     words.selectNodeContents(line);
     const box = words.getBoundingClientRect();
     return box.width && box.height ? [box] : [];
   });
   if (!boxes.length) return own;
-  if (!alone) boxes.push(own);
+  if (!alone)
+    boxes.push(
+      own,
+      ...[...anchor.children]
+        .map((node) => node.getBoundingClientRect())
+        .filter((box) => climb && box.width && box.height),
+    );
   const left = Math.min(...boxes.map((box) => box.left));
   const width = Math.max(...boxes.map((box) => box.right)) - left;
-  // More than the headline is lit whole, as it stands.
-  const climb = alone ? tan : 0;
   const top =
     Math.min(...boxes.map((box) => box.top + (box.right - left) * climb)) -
     width * climb;

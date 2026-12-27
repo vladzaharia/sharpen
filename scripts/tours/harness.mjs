@@ -135,8 +135,17 @@ export async function checkCue(page, name, progress, marker = name) {
         marker.childElementCount === 1 &&
         marker.querySelector(":scope > .ui-poster .ui-poster__text");
       if (said) words.selectNodeContents(said);
+      // The words' own rectangle is a font's height, far taller than what is drawn.
+      const [across, line] = said
+        ? [words.getBoundingClientRect(), said.getBoundingClientRect()]
+        : [];
       const control = said
-        ? words.getBoundingClientRect()
+        ? {
+            left: across.left,
+            right: across.right,
+            top: line.top,
+            bottom: line.bottom,
+          }
         : boxes.length
           ? {
               left: Math.min(...boxes.map((box) => box.left)),
