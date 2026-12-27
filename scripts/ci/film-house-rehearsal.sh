@@ -358,7 +358,8 @@ stop_and_go() {
 game_being_read() {
     local reader left=40
     sudo launchctl bootout "system/$LABEL"
-    while pgrep -u hone-courier >/dev/null; do
+    # The program only: macOS keeps helpers of its own running for a user that has run.
+    while pgrep -f places.courier >/dev/null; do
         [ "$left" -gt 0 ]
         sleep 1
         left=$((left - 1))
@@ -371,7 +372,7 @@ game_being_read() {
     [ "$(installed)" = "$TWO" ]
     wait "$reader"
     as_courier rmdir "$SHARED/jobs/one"
-    NOTE="update refused, nothing changed"
+    NOTE="update refused, nothing changed; other processes of the courier then: $(ps -o comm= -U hone-courier | sed 's|.*/||' | paste -sd ' ' -)"
 }
 
 folder_as_link() {
