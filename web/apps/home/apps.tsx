@@ -19,7 +19,6 @@ import {
 } from "lucide-react";
 import {
   type CSSProperties,
-  type ReactNode,
   type RefObject,
   useEffect,
   useLayoutEffect,
@@ -43,13 +42,16 @@ import { isSnowflake } from "../../../src/protocol";
 import {
   ApiError,
   appHref,
+  appsQuery,
   embedded,
+  profileQuery,
   rememberedServer,
   rememberServer,
 } from "../../client";
 import { accountHref } from "../../hosts";
 import { offlineOf } from "../../offline/attached";
 import { useSignal } from "../../offline/signal";
+import { accessRefused } from "../../query-client";
 import type { Search } from "../../router";
 import account from "../../shell/account/account.css?url";
 import accountBlock from "../../shell/account/block.css?url";
@@ -86,6 +88,7 @@ import { factOf } from "./facts";
 import { backKit, keepCloth } from "./kit";
 import { HomeProfile, HomeProfileWait } from "./me";
 import { homeSide, homeSides, noSides, preloadAccount } from "./sides";
+import { Poster, Sign, Stitching } from "./stop";
 import { Back } from "./sweater";
 
 type State =
@@ -146,9 +149,37 @@ export function MyApps() {
     leave(signInUrl(path + location.search), "replace");
   }, [signedOut]);
 
-  const selected = pickServer(clubs, rememberedServer(), requested);
+  const chosen = pickServer(clubs, rememberedServer(), requested);
+  const client = useQueryClient();
+  // A refused profile takes the list along, which was read with the old rights. My profile then
+  // stays with its server, says so there, and the list is asked for anew.
+  const [unread, setUnread] = useState(false);
+  const [kept, setKept] = useState<{
+    list: typeof list;
+    club: typeof chosen;
+  }>();
+  if (chosen && (kept?.list !== list || kept?.club?.guildId !== chosen.guildId))
+    setKept({ list, club: chosen });
+  const before = kept?.club;
+  const stayed =
+    mine &&
+    !chosen &&
+    before &&
+    (unread ||
+      accessRefused(
+        client.getQueryState(profileQuery(before.guildId).queryKey)?.error,
+      ))
+      ? before
+      : undefined;
+  const selected = chosen ?? stayed;
   const guild = selected?.guildId;
   const refresh = useMembershipRefresh("apps", !!list && !guild);
+  const asking = useIsFetching({ queryKey: ["apps"] }) > 0;
+  const gone = mine && !!before && !list && !error && !asking;
+  useEffect(() => {
+    if (gone && client.getQueryData(appsQuery().queryKey) === undefined)
+      refresh();
+  }, [gone, client, refresh]);
   const signal = useSignal();
   const strip = useKeptStrip(signal);
   const outline =
@@ -169,9 +200,9 @@ export function MyApps() {
     ? online
       ? "error"
       : "lost"
-    : target || signedOut || (!list && !error)
+    : target || signedOut || (!list && !error && !stayed)
       ? "loading"
-      : error
+      : error && !stayed
         ? status === 429
           ? "wait"
           : "error"
@@ -213,7 +244,6 @@ export function MyApps() {
   const sides = state === "apps" || state === "loading" ? homeSides : noSides;
   // My profile always holds the room beside it: whether this server has a team module is read after
   // the header is drawn, and releasing the room then would move the header.
-  const [unread, setUnread] = useState(false);
   const beside = mine
     ? (state === "loading" || state === "apps") && !unread
     : Object.hasOwn(sides, side) && sided;
@@ -226,7 +256,6 @@ export function MyApps() {
       resetScroll: false,
     });
   };
-  const client = useQueryClient();
   const guest = selected && homeProfile(selected) === "register";
   const handoff = useHandoff();
   const sharing = useSharePage();
@@ -236,11 +265,12 @@ export function MyApps() {
       data-no-bar=""
       // Until somebody knows the sweater it is the one the page arrived with (`cloth.css`).
       data-look={sewn ? kit.look : undefined}
-      data-state={state}
+      // What of My profile could not be read has the frame of what did not load.
+      data-state={mine && unread && state === "apps" ? "error" : state}
       // The pane's room is held while the list loads, so nothing moves when the side arrives.
       data-pane-held={beside ? "" : undefined}
       style={sewn ? kit.style : undefined}
-      data-long={long > 14 ? (long > 24 ? "two" : "") : undefined}
+      data-long={long > 22 ? "" : undefined}
     >
       <Styles href={signalStyle} />
       <Styles href={place} />
@@ -361,6 +391,7 @@ export function MyApps() {
             guild={guild ?? ""}
             saved={() => void client.invalidateQueries({ queryKey: ["apps"] })}
             onUnread={setUnread}
+            guest={!!guest}
           />
         ) : mine && state === "loading" ? (
           <HomeProfileWait guild={guild ?? ""} />
@@ -491,14 +522,9 @@ function Page({
             <Back />
           </div>
         ) : poster ? (
-          <>
-            <div className="home-apps__you home-apps__blank">
-              <Back />
-            </div>
-            <div className="home-apps__says">
-              <Poster {...poster} />
-            </div>
-          </>
+          <div className="home-apps__says">
+            <Poster {...poster} />
+          </div>
         ) : (
           <>
             <h1 className="sr-only" tabIndex={-1}>
@@ -548,70 +574,6 @@ function Page({
           again={again}
         />
       )}
-    </div>
-  );
-}
-
-/** The biggest words that fit: as wide as the page, never taller than their share of the screen. */
-function Poster({ lines, cap }: { lines: [string, string]; cap: number }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useLayoutEffect(() => {
-    const big = heading.current;
-    const box = big?.parentElement;
-    if (!big || !box) return;
-    const size = () => {
-      const pad = getComputedStyle(box);
-      const room =
-        box.clientWidth -
-        Number.parseFloat(pad.paddingLeft) -
-        Number.parseFloat(pad.paddingRight);
-      big.style.fontSize = "100px";
-      const widest = Math.max(
-        ...[...big.children].map((line) => (line as HTMLElement).offsetWidth),
-      );
-      // At a desk the collar rises to the right: a long line stays under it. On a turned phone
-      // the button has to stand in the same view.
-      const share =
-        innerHeight <= 480 && innerWidth > innerHeight
-          ? 0.24
-          : (innerWidth >= 1100 ? Math.min(cap, 0.235) : cap) *
-            (innerWidth >= 768 ? 1.3 : 1);
-      const tallest = (innerHeight * share) / (0.8 * lines.length);
-      big.style.fontSize = `${Math.floor(Math.min((room / widest) * 100, tallest) * 10) / 10}px`;
-    };
-    size();
-    void document.fonts?.ready.then(size);
-    addEventListener("resize", size);
-    return () => removeEventListener("resize", size);
-  }, [lines, cap]);
-  return (
-    <h1 ref={heading} className="home-apps__big" tabIndex={-1}>
-      {/* One heading in two lines: the space between them is for those who hear it. */}
-      <span>{lines[0]} </span>
-      <span>{lines[1]}</span>
-    </h1>
-  );
-}
-
-const STITCHED = ["player", "gameday", "sharpening", "dashboard"] as const;
-
-/** Where four apps would run round the sweater: only their stitching. `bare` is the page that has
- * none, where it lies low under the words; while it loads it stands where the apps will. */
-function Stitching({ bare }: { bare?: boolean }) {
-  return (
-    <div
-      className="home-apps__hem"
-      data-stitched=""
-      data-bare={bare ? "" : undefined}
-      aria-hidden="true"
-    >
-      {STITCHED.map((app) => (
-        <span
-          key={app}
-          className="home-apps__stripe"
-          style={{ "--own": APP_DEFAULT_ACCENTS[app] } as CSSProperties}
-        />
-      ))}
     </div>
   );
 }
@@ -772,7 +734,8 @@ function Foot({
   const waiting = useMinute(state === "wait" && !busy);
   const lost = state === "unavailable";
   const pick = lost && choice;
-  const add = !pick && (state === "none" || lost);
+  // Nobody has an app here, or not in this server.
+  const bare = state === "none" || lost;
   const install = !embedded && installUrl ? new URL(installUrl) : undefined;
   if (install && requested && isSnowflake(requested)) {
     install.searchParams.set("guild_id", requested);
@@ -811,19 +774,6 @@ function Foot({
           Choose a server
           <ChevronDown aria-hidden />
         </Button>
-      ) : install && add ? (
-        <ExternalLink
-          className={buttonClass({
-            variant: "primary",
-            size: "big",
-            wide: true,
-          })}
-          href={install.href}
-          onClick={needsSignal(ADDING)}
-        >
-          <Plus aria-hidden />
-          Add Sharpen
-        </ExternalLink>
       ) : (
         <Button
           variant="primary"
@@ -837,7 +787,7 @@ function Foot({
         </Button>
       )}
       <div className="home-apps__acts">
-        {install && pick && (
+        {install && bare && (
           <ExternalLink href={install.href} onClick={needsSignal(ADDING)}>
             <Sign>
               <Plus />
@@ -845,7 +795,7 @@ function Foot({
             Add Sharpen
           </ExternalLink>
         )}
-        {(pick || (install && add)) && (
+        {pick && (
           <button type="button" disabled={busy} onClick={again}>
             <Sign>
               <RefreshCw />
@@ -853,7 +803,7 @@ function Foot({
             Try again
           </button>
         )}
-        {(state === "none" || lost) && (
+        {bare && (
           <ExternalLink href={appHref("/docs/start/apps")}>
             <Sign>
               <BookOpen />
@@ -862,7 +812,7 @@ function Foot({
           </ExternalLink>
         )}
         {!embedded &&
-          (state === "none" || lost ? (
+          (bare ? (
             <Link {...homeSide("account", requested ?? "")} {...preloadAccount}>
               <Sign>
                 <KeyRound />
@@ -884,10 +834,6 @@ function Foot({
     </div>
   );
 }
-
-const Sign = ({ children }: { children: ReactNode }) => (
-  <span aria-hidden="true">{children}</span>
-);
 
 /** True for a minute from the moment it begins. */
 function useMinute(on: boolean) {

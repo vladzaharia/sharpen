@@ -124,9 +124,9 @@ export async function run(h, size) {
     // The page of the game offers all three of its steps.
     await t.page.goto(`${url("/g1")}&team=t1&tab=game`);
     const ways = t.page.locator(".rally-game__foot");
-    for (const name of ["Lineup", "Roll call", "Wrap-up"])
+    for (const name of ["Edit lineup", "Roll call", "Wrap-up"])
       await ways.getByRole("link", { name, exact: true }).waitFor();
-    await ways.getByRole("link", { name: "Lineup", exact: true }).click();
+    await ways.getByRole("link", { name: "Edit lineup", exact: true }).click();
     await t.page.waitForURL(/tab=lineup/);
     await t.page
       .getByRole("heading", { name: "Lineup", exact: true })

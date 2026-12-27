@@ -275,9 +275,10 @@ describe("MySignInMethods", () => {
     expect(out).not.toContain(`<button type="button" aria-label="${ADD}`);
   });
 
-  it("renders nothing while pending and for a demo session", () => {
+  it("holds its place while pending and renders nothing for a demo session", () => {
     read = { ...data([]), isPending: true, data: undefined };
-    expect(html()).toBe("");
+    expect(html()).toContain('aria-busy="true"');
+    expect(html()).not.toContain("<button");
     read = data([], false);
     expect(html()).toBe("");
   });

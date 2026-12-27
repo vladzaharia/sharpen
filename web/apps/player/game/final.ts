@@ -1,7 +1,7 @@
 import type { Score } from "../../../../packages/ui/src";
 import { winner } from "../../../../packages/ui/src/score-entry";
 import { OUTCOME_WORDS } from "../../../../src/copy";
-import { lateMark, resultWords } from "../../../../src/core/results";
+import { resultWords } from "../../../../src/core/results";
 import { internalPath, publicUrl } from "../../../../src/hosts";
 import { CANONICAL_ORIGIN } from "../../../../src/origin";
 import type { PlayerGame, PlayerMe } from "../api";
@@ -53,7 +53,8 @@ export function forfeitWords(
 ) {
   const { goalsFor: ours, goalsAgainst: theirs } = result ?? {};
   if (ours == null || theirs == null || ours === theirs) return "By forfeit";
-  return resultWords(ours, theirs, { status: "forfeit" });
+  // "Forfeit" stands over it already.
+  return resultWords(ours, theirs);
 }
 
 /** What heads a report that has no score to show. */

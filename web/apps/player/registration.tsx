@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Button,
   Crest,
@@ -15,6 +15,7 @@ import {
   DISCORD_MESSAGES,
   DISCORD_MESSAGES_SEEN,
   JOIN_ASK_TEAM,
+  PICK_TEAM,
 } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { playerPaths } from "../../../src/core/player-paths";
@@ -37,8 +38,8 @@ const NONE = "none";
 export const FORM = "player-register";
 const listOf = new Intl.ListFormat("en", { type: "conjunction" });
 /** The fields that can be refused, by this page or by the server. */
-type Fault = "name" | "number" | "customTeam" | "hollow";
-const FAULTS: Fault[] = ["name", "number", "customTeam", "hollow"];
+type Fault = "name" | "number" | "teamId" | "customTeam" | "hollow";
+const FAULTS: Fault[] = ["name", "number", "teamId", "customTeam", "hollow"];
 
 /** Locked numbers are checked against the current roster by the same transaction as the save. */
 export function useRegistration(
@@ -99,27 +100,24 @@ export function useRegistration(
   const nameField = useRef<HTMLInputElement>(null);
   const numberField = useRef<HTMLInputElement>(null);
   const teamField = useRef<HTMLInputElement>(null);
-  const line = useId();
-  /** The first field that lacks something: its words stand in the line under the fields. */
+  /** The first field that lacks something: it is asked for. */
   const fault = FAULTS.find((field) => faults[field]);
   // The field is asked for once per press, never while somebody types in another.
   const [pressed, setPressed] = useState(0);
   const at = useRef(fault);
   at.current = fault;
   useEffect(() => {
-    if (!pressed || !at.current || at.current === "hollow") return;
+    const field = at.current;
+    // The team's choice has no ref: the form itself takes the person to it.
+    if (!pressed || !field || field === "hollow" || field === "teamId") return;
     ({ name: nameField, number: numberField, customTeam: teamField })[
-      at.current
+      field
     ].current?.focus();
   }, [pressed]);
   const refuse = (next: typeof faults) => {
     setFaults(next);
     setPressed((n) => n + 1);
   };
-  const wrongAt = (field: Fault) =>
-    faults[field]
-      ? { "aria-invalid": true, "aria-describedby": line }
-      : undefined;
   const working = busy !== null || refreshing;
   const teams = profileTeams(me);
   // A hollow is saved with the name and number, so what they still lack is asked for with it.
@@ -139,7 +137,10 @@ export function useRegistration(
   const wrong = () => ({
     ...(asksIdentity && !name.trim() ? { name: "Enter a name" } : {}),
     ...(asksIdentity && needsNumber && !/^\d{1,2}$/.test(number.trim())
-      ? { number: "Enter 0–99" }
+      ? { number: "Enter a number" }
+      : {}),
+    ...(asksIdentity && needsTeam && teamOn && !selected && !gone
+      ? { teamId: PICK_TEAM }
       : {}),
     ...(asksIdentity && asksTeamName && !me.registered && !custom.trim()
       ? { customTeam: "Enter a team name" }
@@ -237,7 +238,7 @@ export function useRegistration(
         inputMode="numeric"
         maxLength={2}
         aria-required
-        {...wrongAt("number")}
+        error={faults.number}
         disabled={working}
         value={number}
         onChange={(event) => {
@@ -256,7 +257,7 @@ export function useRegistration(
         autoComplete="name"
         maxLength={80}
         aria-required
-        {...wrongAt("name")}
+        error={faults.name}
         disabled={working}
         value={name}
         onChange={(event) => {
@@ -281,7 +282,11 @@ export function useRegistration(
               ]}
               value={selected}
               disabled={working}
-              onValueChange={setTeam}
+              onValueChange={(next) => {
+                clear("teamId");
+                setTeam(next);
+              }}
+              error={faults.teamId}
               required
               empty="Choose"
             />
@@ -323,7 +328,7 @@ export function useRegistration(
           maxLength={80}
           aria-required={!me.registered}
           ref={teamField}
-          {...wrongAt("customTeam")}
+          error={faults.customTeam}
           value={custom}
           disabled={working}
           onChange={(event) => {
@@ -360,7 +365,7 @@ export function useRegistration(
           }),
         ]}
         value={hollow}
-        error={part === "hollow" ? faults.hollow : undefined}
+        error={faults.hollow}
         disabled={working}
         onValueChange={(next) => {
           clear("hollow");
@@ -377,14 +382,13 @@ export function useRegistration(
       : teamOn
         ? "Teammates see your name and number. Sharpeners see your hollow."
         : "Sharpeners see your name, number and hollow.",
-    /** The line under the fields: who sees them, or in its place what is wrong, so nothing moves. */
+    /** The line under the fields: who sees them, or in its place a refusal of the whole save.
+     * What a field lacks is said under that field. */
     line: (seen: string) => {
-      const said = (fault && faults[fault]) || failure;
-      if (part === "hollow" && faults.hollow) return null;
-      return said ? (
-        <p key="wrong" id={line} className="field-error" role="alert">
+      return failure ? (
+        <p key="wrong" className="field-error" role="alert">
           <CircleAlert size={15} aria-hidden />
-          {said}
+          {failure}
         </p>
       ) : (
         <p key="seen" className="field-hint">

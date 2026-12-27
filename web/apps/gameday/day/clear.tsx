@@ -9,8 +9,13 @@ import { AddGameSheet } from "../game-actions";
 import { gameOutcome } from "../game-facts";
 import { useDay } from "./context";
 import { GamesPane } from "./games";
-import { ACTION, inAction, TheirCrest, useGameLink } from "./parts";
-import { CalendarAction } from "./week";
+import {
+  ACTION,
+  CalendarAction,
+  inAction,
+  TheirCrest,
+  useGameLink,
+} from "./parts";
 
 /** Nothing needs the Captain: the last game, and the way to the next one. */
 export function Clear() {

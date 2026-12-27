@@ -135,7 +135,7 @@ export async function run(h, size) {
       .getByRole("link", { name: /Kraken Community Iceplex/ })
       .waitFor();
     await page(p).getByText("Meet at the east entrance").waitFor();
-    for (const name of ["Lineup", "Roll call", "Wrap-up"])
+    for (const name of ["Edit lineup", "Roll call", "Wrap-up"])
       await page(p).getByRole("link", { name, exact: true }).waitFor();
     // Squeezed to its narrowest, a way still keeps its word whole.
     assert.equal(
@@ -298,7 +298,7 @@ export async function run(h, size) {
       ),
     );
     const marks = await openBlock(p, /^Roll call/);
-    await heading(p, /Roll call by Sam/).waitFor();
+    await heading(p, /^Roll call 1 of 6, Sam/).waitFor();
     assert.deepEqual(await counts(marks), [
       "Here 0",
       "Late 1",
@@ -309,7 +309,7 @@ export async function run(h, size) {
       .getByRole("listitem")
       .filter({ hasText: /Jo Park.*Late/ })
       .waitFor();
-    const night = await openBlock(p, /^Wrap-up/);
+    const night = await openBlock(p, /^Our goals/);
     await night.getByText("Kim Lee").first().waitFor();
     await night.getByText("MVP", { exact: true }).waitFor();
     const goals = night.getByRole("list", { name: "Our goals" });
@@ -342,7 +342,10 @@ export async function run(h, size) {
     await focused.waitFor();
     assert.deepEqual(params(p), opened);
     await openGame();
-    await page(p).getByRole("link", { name: "Lineup", exact: true }).click();
+    await openBlock(p, /lineup/i);
+    await page(p)
+      .getByRole("link", { name: "Open lineup", exact: true })
+      .click();
     await openPlace(t, "lineup").waitFor();
     assert.deepEqual(params(p), {
       ...selection,

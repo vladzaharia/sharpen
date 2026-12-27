@@ -1898,6 +1898,7 @@ export const answeredBy = (role: unknown) =>
       : "Someone on the team";
 
 export const SIGN_IN_METHODS_HEADING = "Sign-in methods";
+export const SWITCH_SERVER = "Switch server";
 export const SIGN_OUT_EVERYWHERE = "Sign out everywhere";
 export const signOutEverywhereTitle = (name: string) =>
   `Sign ${name} out everywhere?`;

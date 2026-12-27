@@ -2,8 +2,9 @@ import { Sweater, type SweaterColors } from "../../../../packages/ui/src";
 import { sweaterName } from "../../../../packages/ui/src/sweater-name";
 import { rinkInks } from "../../../shell/inks";
 import type { Night } from "../jobs";
+import { clothOf } from "../shared";
 import { useHome } from "./context";
-import { kitOf, numberOf } from "./parts";
+import { numberOf } from "./parts";
 
 const MESH =
   "M136 236l14 48h100l14-48M150 236l8 48M168 236l5 48M186 236l2 48M200 236v48M214 236l-2 48M232 236l-5 48M250 236l-8 48M139 248h122M143 260h114M147 272h106";
@@ -73,7 +74,7 @@ export function MyCrease({ job: { game, hero } }: { job: Night }) {
       starter={
         starter ? { name: starter.name, number: starter.numeral } : undefined
       }
-      colors={kitOf(game, me)}
+      colors={clothOf(game.teamColor)}
     />
   );
 }

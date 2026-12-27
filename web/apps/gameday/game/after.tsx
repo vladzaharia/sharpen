@@ -9,6 +9,7 @@ import { goalieLine, skaterLine } from "../../../brand/game-figures";
 import { Badge } from "../../../ui";
 import { useRollRows } from "../attendance";
 import { useTabLink } from "../bench";
+import { firstName } from "../day/words";
 import type { ScreenProps } from "../frame";
 import { countedRows } from "../night-goals";
 import { effectiveMvp, MARK_BADGE, MARK_WORDS, type Mark } from "../ops";
@@ -42,6 +43,16 @@ export const hasNight = ({ game, ops }: ScreenProps) =>
       // "None" is said too.
       game.penalties,
   );
+
+/** What the slab of the night says of it: the goals, else the first thing it has. */
+export function nightWords({ game, ops }: ScreenProps) {
+  const mvp = effectiveMvp(game, ops);
+  if (game.goalRows?.length)
+    return { name: "Our goals", fact: game.goalRows.length };
+  if (mvp) return { name: "MVP", fact: firstName(mvp.name) };
+  if (game.myLine) return { name: "Your game" };
+  return { name: "Penalties", fact: game.penalties?.rows.length || "None" };
+}
 
 /** The MVP, our goals, the reader's own line and the penalties. */
 export function NightBody({

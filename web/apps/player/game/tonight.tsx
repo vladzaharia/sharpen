@@ -8,10 +8,8 @@ import {
   type Fact,
   Facts,
   Foot,
-  Notice,
   WasNow,
 } from "../../../../packages/ui/src";
-import { RUNNING_LATE } from "../../../../src/copy";
 import { roomName } from "../../../../src/core/rink-words";
 import { dutySign } from "../../../duty-sign";
 import { sideOfRink } from "../../../rinks/browse";
@@ -24,6 +22,7 @@ import { AlertReply, useAlerted } from "../../device/reply";
 import { useDropOut } from "../drop-out";
 import { GameAnswer } from "../game-answer";
 import { Late, LateSign, lateSign, useReturnFocus } from "../late";
+import { NoGoalie } from "../next/no-goalie";
 import { Away, DirectionsAction, gameFacts } from "../next/parts";
 import { isPractice, leaveWords, there } from "../next/words";
 import {
@@ -40,7 +39,7 @@ import { SubSeatAnswer } from "../sub-answer";
 import { useNews } from "./news";
 import { roomOf } from "./room";
 import { useView } from "./view";
-import { benchWords, goalieWords } from "./who-words";
+import { benchWords } from "./who-words";
 
 /** The rink, the room and what to bring. What opens something is underlined. Of a night
  * that is off only the rink is left. */
@@ -123,7 +122,7 @@ export function TonightBody() {
   const view = useView();
   const { data, state, team, full } = view;
   const { game } = data;
-  const answerer = useAnswerer(game);
+  const answerer = useAnswerer(game, "heard");
   const { row } = answerer;
   const detail = usePageDetail("detail");
   const [late, setLate] = useState(false);
@@ -141,16 +140,15 @@ export function TonightBody() {
   const answer = answerer.value;
   const gap = team && !isPractice(game) ? data.whoIsIn.gap : null;
   const asks = team && !started;
-  // It keeps its place whatever I answer, so nothing moves when I do.
-  const lateTonight = asks && !!answer && data.hero.stage === "day";
-  const canBeLate = data.runningLate && answer === "in";
+  const canBeLate =
+    asks && data.runningLate && answer === "in" && data.hero.stage === "day";
   const answers = (
     <GameAnswer row={game} now={view.now} answerer={answerer} full={full} />
   );
   return (
     <div className="stride-game-before__tonight">
       {view.wrong}
-      {gap && <Notice tone="error">{goalieWords(gap.maybeName)}</Notice>}
+      {gap && <NoGoalie maybe={gap.maybeName} />}
       {row.reconfirm && !started && (
         <Climb>
           The time moved{" "}
@@ -184,10 +182,7 @@ export function TonightBody() {
           }}
         />
       ) : (
-        <Foot
-          className="stride-game-before__foot"
-          data-late={lateTonight || undefined}
-        >
+        <Foot className="stride-game-before__foot">
           {asks && (
             <>
               <AlertReply
@@ -203,20 +198,16 @@ export function TonightBody() {
             <SubSeatAnswer seat={seat} game={game} now={view.now} left={left} />
           )}
           <Actions>
-            {lateTonight && (
+            {canBeLate && (
               <Action
-                data-tour={canBeLate ? "player-late" : undefined}
-                disabled={!canBeLate}
+                data-tour="player-late"
                 ref={back.opener}
                 sign={<AlarmClock aria-hidden />}
                 onClick={() => setLate(true)}
               >
-                <LateSign
-                  words={answer === "in" ? lateSign(row) : RUNNING_LATE}
-                />
+                <LateSign words={lateSign(row)} />
               </Action>
             )}
-            <DirectionsAction rink={data.rink} />
             {asks && answer && (
               <Action
                 sign={<SquarePen aria-hidden />}
@@ -226,6 +217,7 @@ export function TonightBody() {
                 {row.mine?.note ? "Edit note" : "Add note"}
               </Action>
             )}
+            <DirectionsAction rink={data.rink} />
             {team && (
               <Action
                 data-tour="player-game-replies"

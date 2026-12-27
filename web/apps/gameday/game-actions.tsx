@@ -1,9 +1,15 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ellipsis, Users } from "lucide-react";
+import { BookOpen, Ellipsis, Pencil, Undo2, Users } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { Menu, MenuItem, Refusal } from "../../../packages/ui/src";
-import { SAVE } from "../../../src/copy";
+import {
+  Action,
+  Actions,
+  Menu,
+  MenuItem,
+  Refusal,
+} from "../../../packages/ui/src";
+import { RULEBOOK, SAVE } from "../../../src/copy";
 import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { accessRefused } from "../../query-client";
@@ -16,9 +22,11 @@ import {
   type ScheduleError,
 } from "../../team/game-form";
 import { Button, ConfirmDialog, Failure, Pending, toast } from "../../ui";
+import { RulebookLink } from "../rulebook-link";
 import { useAddGame } from "./add-game";
 import { wholeSides } from "./change-event";
 import { gameKey, readFailure, retryRead, todayKey } from "./data";
+import { ACTION, inAction } from "./day/parts";
 import { gameTitle } from "./gameday";
 import { nudgeSent, nudgeWords } from "./nudge-words";
 import { type Game, type GamePayload, sendFresh, type Today } from "./ops";
@@ -400,56 +408,59 @@ export function useGameActions({
   const close = () => setLayer(undefined);
   const op = useGameOp(sendInOrder);
   const closed = calledOff(game);
-  const open = (next: NonNullable<typeof layer>, hide: () => void) => () => {
+  const open = (next: NonNullable<typeof layer>) => () => {
     op.reset();
-    hide();
     setLayer(next);
   };
   // The screen shows the new state, so no toast repeats it.
   const act = (action: "game-cancel" | "game-restore") =>
     void op.run({ action, gameId: game.id }, close);
-  const menu = (hide: () => void): ReactNode => (
-    <>
-      {!closed && (
-        <Button disabled={!online} onClick={open("edit", hide)}>
-          Edit game
-        </Button>
-      )}
+  const menu = (
+    <Actions>
+      <RulebookLink game team={game.teamId} className={ACTION}>
+        {inAction(<BookOpen aria-hidden />, RULEBOOK)}
+      </RulebookLink>
       {closed ? (
         game.restorable && (
-          <Button disabled={!online} onClick={open("restore", hide)}>
+          <Action
+            sign={<Undo2 aria-hidden />}
+            disabled={!online}
+            aria-haspopup="dialog"
+            onClick={open("restore")}
+          >
             Restore game
-          </Button>
+          </Action>
         )
       ) : (
-        <Button
-          variant="danger"
+        <Action
+          sign={<Pencil aria-hidden />}
           disabled={!online}
-          onClick={open("cancel", hide)}
+          aria-haspopup="dialog"
+          onClick={open("edit")}
         >
-          Cancel game
-        </Button>
+          Edit game
+        </Action>
       )}
       <Menu
         label="More"
-        trigger={
-          <Button>
-            <Ellipsis aria-hidden />
-            More
-          </Button>
-        }
+        trigger={<Action sign={<Ellipsis aria-hidden />}>More</Action>}
       >
-        <MenuItem disabled={!online} onClick={open("add", hide)}>
+        <MenuItem disabled={!online} onClick={open("add")}>
           Add game
         </MenuItem>
+        {!closed && (
+          <MenuItem destructive disabled={!online} onClick={open("cancel")}>
+            Cancel game
+          </MenuItem>
+        )}
       </Menu>
-    </>
+    </Actions>
   );
   const restore = game.restorable ? (
     <Button
       variant="primary"
       disabled={!online || op.pending}
-      onClick={open("restore", () => {})}
+      onClick={open("restore")}
     >
       Restore game
     </Button>

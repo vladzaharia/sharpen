@@ -40,7 +40,7 @@ async function assertDiscordAccount(panel) {
     await panel.getByRole("link", { name: "My profile", exact: true }).count(),
     1,
   );
-  for (const name of [/^Switch club/, "Sign out", /^This (phone|tablet)/])
+  for (const name of [/^Switch server/, "Sign out", /^This (phone|tablet)/])
     assert.equal(
       await panel.getByRole("button", { name }).count(),
       0,
@@ -599,7 +599,7 @@ window.addEventListener('message', (event) => {
       0,
     );
     // Discord owns the session, the server and the device: the page has no account card.
-    for (const name of [/^My account/, /^Switch club/, "Sign out"])
+    for (const name of [/^My account/, /^Switch server/, "Sign out"])
       assert.equal(
         await frame.getByRole("button", { name }).count(),
         0,
@@ -614,7 +614,7 @@ window.addEventListener('message', (event) => {
       personal.href,
     );
     assert.equal(
-      await chooser.getByRole("button", { name: /^Switch club/ }).count(),
+      await chooser.getByRole("button", { name: /^Switch server/ }).count(),
       0,
     );
     const themeTrigger = chooser.getByRole("button", { name: "Theme picker" });

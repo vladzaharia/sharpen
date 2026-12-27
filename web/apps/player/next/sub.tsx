@@ -39,7 +39,13 @@ import {
   placeFacts,
   RinkDoor,
 } from "./parts";
-import { hereTimes, SUB_ASKED, SUB_ENDED, subDeadline } from "./sub-words";
+import {
+  hereTimes,
+  SUB_ASKED,
+  SUB_ENDED,
+  subBy,
+  subDeadline,
+} from "./sub-words";
 import { askWords, teamPaint } from "./words";
 
 /** A guest is asked by the other team, so it is that team's block. */
@@ -54,7 +60,7 @@ export function subLook({ ask, ended }: JobOf<"sub">, { now }: Home): Look {
       name:
         ended === "taken" ? "Spot taken" : ended ? "Invite closed" : asked.name,
       // Until when it waits: the day and the time stand on the open one.
-      fact: ended ? asked.fact : subDeadline(ask, now, zone),
+      fact: ended ? asked.fact : `By ${subBy(ask, now, zone)}`,
     },
     opened: gameLine(
       game,

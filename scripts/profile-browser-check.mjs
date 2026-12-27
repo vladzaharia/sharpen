@@ -1697,7 +1697,9 @@ try {
         await own.getByRole("button", { name: "Close" }).click();
         const controls = await openAccount(page);
         assert.equal(
-          await controls.getByRole("button", { name: /^Switch club/ }).count(),
+          await controls
+            .getByRole("button", { name: /^Switch server/ })
+            .count(),
           0,
         );
         await page.keyboard.press("Escape");

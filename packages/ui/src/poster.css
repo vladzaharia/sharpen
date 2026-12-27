@@ -74,6 +74,15 @@
     margin-inline-start: calc(-0.02em * var(--lip));
     margin-inline-end: -0.03em;
   }
+  .ui-poster__line:has(> .ui-poster__unit) {
+    white-space: nowrap;
+  }
+  .ui-poster__unit {
+    font-size: max(0.17em, 0.875rem);
+    line-height: 0;
+    letter-spacing: 0;
+    word-spacing: 0;
+  }
   /* The calm title of an empty screen is one sentence, however the poster
      broke it. */
   .ui-poster__text:where(.empty--poster[data-volume="calm"] *),

@@ -40,9 +40,7 @@ export function useCalendarIce(
     query.isPaused ||
     data.status === "unavailable"
   ) {
-    const message = query.isPaused
-      ? "Rink times unavailable offline"
-      : "Rink times unavailable";
+    const message = query.isPaused ? "No signal" : "Couldn’t load ice times";
     const retry = () => void query.refetch();
     return {
       ...empty,

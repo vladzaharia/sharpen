@@ -20,6 +20,7 @@ export function ChoiceDialog({
   paint,
   anchor,
   end,
+  hung,
   onClose,
   children,
   focusKey,
@@ -30,6 +31,8 @@ export function ChoiceDialog({
   paint?: Paint;
   anchor: RefObject<HTMLElement | null>;
   end?: boolean;
+  /** Under its button, which has more beside it, and not at the edge of the window. */
+  hung?: boolean;
   /** `false` says that the dialog is busy and stays. */
   onClose: () => unknown;
   children: ReactNode;
@@ -59,9 +62,11 @@ export function ChoiceDialog({
     const away = () =>
       !matchMedia("(min-width: 44rem) and (height > 29rem)").matches
         ? "0 100%"
-        : panel.dataset.align === "end"
-          ? "100% 0"
-          : "-100% 0";
+        : panel.dataset.hung === ""
+          ? "0 -100%"
+          : panel.dataset.align === "end"
+            ? "100% 0"
+            : "-100% 0";
     move(panel, { translate: "0 0" }, { from: { translate: away() }, ms: 280 });
     // Older WebKit lacks closedby. Neither the panel padding nor a drag ending outside dismisses.
     const outside = (event: PointerEvent) => {
@@ -140,6 +145,7 @@ export function ChoiceDialog({
       ref={dialog}
       className="choice-dialog"
       data-align={end ? "end" : "start"}
+      data-hung={hung ? "" : undefined}
       aria-label={title}
       closedby="any"
       onCancel={(event) => {

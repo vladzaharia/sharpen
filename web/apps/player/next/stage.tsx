@@ -73,7 +73,7 @@ export function StrideNext({ last }: { last?: LastOf }) {
           moved: game,
           waitlist: game,
           live: (job) =>
-            block(job, liveLook(job), <LiveBody job={job} />, job.pinned),
+            block(job, liveLook(job, home), <LiveBody job={job} />, job.pinned),
           final: (job) =>
             block(job, finalLook(job, home), <FinalBody job={job} />),
           clash: (job, turn) =>

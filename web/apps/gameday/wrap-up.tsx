@@ -218,7 +218,7 @@ function ResultBody({
     if (sent === "waits")
       toast(ALERT_NOT_SAVED, "neutral", { scope: "result" });
     if (sent === "saved")
-      toast(words(score, ended), "success", { scope: "result" });
+      toast(words(score, ended), "success", { scope: "result", heard: true });
     if (sent === "saved" && winner(score) === "home" && board.current)
       await outcome(board.current, { kind: "win", hold: 1200 });
     else feel("light");

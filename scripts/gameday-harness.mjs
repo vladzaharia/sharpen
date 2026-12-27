@@ -255,7 +255,8 @@ export async function open(
         lineup: item.roster?.state ?? null,
         lineupEnabled: item.lineupEnabled,
         duties: item.duties ?? 4,
-        hasGoalie: true,
+        hasGoalie: item.hasGoalie ?? true,
+        ...(item.hasGoalie === false && { goalie: null }),
         nudge: {
           count: item.nudgeable?.length ?? 2,
           people: (item.nudgeable ?? ["p1", "p2"]).slice(0, 4).map((id) => {

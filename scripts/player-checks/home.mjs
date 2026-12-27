@@ -586,7 +586,8 @@ async function movedAndWaiting(browser, origin) {
   const moved = states.find(([name]) => name === "moved")[1];
   const late = await open(browser, origin, 390, moved);
   await late.main.getByRole("group", { name: /^Your answer for/ }).waitFor();
-  const bare = /\b\d{1,2}:\d{2}\b(?!\s?[AP]M)/g;
+  // A stretch says it once: "3:45–4:45 PM".
+  const bare = /\b\d{1,2}:\d{2}\b(?!\s?[AP]M|–)/g;
   const words = await late.main.innerText();
   assert.deepEqual(words.match(bare), null, "a time without AM or PM");
   await late.context.close();
@@ -868,7 +869,7 @@ async function accountHeader(browser, origin) {
     assert.equal(url.searchParams.get("guild"), guildId);
     if (switches)
       await controls
-        .getByRole("button", { name: "Switch club, Ice Owls" })
+        .getByRole("button", { name: "Switch server, Ice Owls" })
         .waitFor();
     await page.keyboard.press("Escape");
     await controls.waitFor({ state: "hidden" });

@@ -259,7 +259,7 @@ export async function run(h, size) {
   const other = alternate.page;
   const account = await openAccount(other);
   await (multipleServers
-    ? account.getByRole("button", { name: /^Switch club/ })
+    ? account.getByRole("button", { name: /^Switch server/ })
     : account.getByRole("group", { name: "Team", exact: true })
   ).waitFor();
   await other.keyboard.press("Escape");

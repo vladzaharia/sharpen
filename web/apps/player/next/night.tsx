@@ -49,6 +49,7 @@ import { ROW, TIMED } from "../rows";
 import {
   ANSWER_WORDS,
   clock,
+  clothOf,
   clubSearch,
   dateShort,
   finalScore,
@@ -62,7 +63,7 @@ import { MyCrease } from "./crease";
 import { Gate } from "./gate";
 import { IceNear } from "./ice-near";
 import { News, useHomeNews } from "./news";
-import { crestOf, kitOf, numberOf } from "./parts";
+import { crestOf, numberOf } from "./parts";
 import { dayWord, isPractice, nameOf, opponentOf } from "./words";
 
 /** Everything the open game touches: my line, the news, the night, the bench, the duties, what
@@ -184,7 +185,7 @@ export function MyLine({ hero }: { hero: Hero }) {
           ...place,
           name: place.name && sweaterNameAmong(place.name, names),
         }))}
-        colors={kitOf(game, me)}
+        colors={clothOf(game.teamColor)}
         label={game.spot ?? "Your line"}
       />
     </div>

@@ -134,18 +134,17 @@ export function inGoal(game: Pick<Game, "roster" | "answers" | "people">) {
 
 /**
  * Whom the nudge button names: the player picked, else the only one, else (no target)
- * everybody. A pick that is gone stays named, so the button never turns to somebody else.
+ * everybody. A pick that is gone no longer counts.
  */
 export function nudgeAim(
   people: Unanswered[],
   count: number,
   picked?: Unanswered,
 ) {
-  const target = picked ?? (count === 1 ? people[0] : undefined);
-  return {
-    target,
-    gone: !!picked && !people.some(({ id }) => id === picked.id),
-  };
+  return (
+    people.find(({ id }) => id === picked?.id) ??
+    (count === 1 ? people[0] : undefined)
+  );
 }
 
 /** After one of several, the others still wait. */

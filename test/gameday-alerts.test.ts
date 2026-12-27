@@ -8,6 +8,7 @@ import {
   needsOf,
   pendingKeys,
   receipt,
+  settledWords,
 } from "../web/apps/gameday/alerts-model";
 
 const change = {
@@ -71,6 +72,15 @@ describe("alert model", () => {
     expect(receipt(league, league.answers[1]?.payload as never, false)).toBe(
       LEAGUE_DECIDED,
     );
+  });
+
+  it("says what the answer to a league change came to", () => {
+    const [need] = needsOf(snap({ leagueChanges: [change] })) as [Need];
+    expect(settledWords(need, "Use league.").title).toMatch(
+      /^League \w+ used$/,
+    );
+    expect(settledWords(need, "Keep ours.").title).toMatch(/^Our \w+ kept$/);
+    expect(settledWords(need, LEAGUE_DECIDED).note).toBe(LEAGUE_DECIDED);
   });
 
   it("marks the answers waiting in the queue as pending", () => {

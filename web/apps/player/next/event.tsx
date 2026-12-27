@@ -51,10 +51,10 @@ export function eventLook(job: JobOf<"event">, home: Home): Look {
 export function EventBody({ job, turn }: { job: JobOf<"event">; turn: Turn }) {
   const home = useHome();
   const { event } = job;
-  const { value, counts, busy, answer } = useEventAnswerer(event);
+  const zone = zoneOf(job, home);
+  const { value, counts, busy, answer } = useEventAnswerer(event, zone);
   const noSignal = useNeedsSignal("Your answer needs a signal");
   const who = eventCountsWords(counts);
-  const zone = zoneOf(job, home);
   const { start, rest } = startAndEnd(event.startsAt, event.endsAt, zone);
   const game = event.game?.id === event.gameId ? event.game : null;
   // The club of the game, with its logo when the home page has read that game.

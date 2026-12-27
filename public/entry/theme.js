@@ -82,6 +82,20 @@
       for (const node of held) node.inert = false;
       held = [];
     };
+    // Home's sheet closes with a cross in its corner; this one does the same.
+    const done = choices.querySelector('[type="submit"]');
+    done.className = "me-close";
+    done.setAttribute("aria-label", "Close");
+    done.innerHTML =
+      '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+    choices.prepend(done);
+    // Each special edition's tile wears its own sheet, asked for only where the sheet of choices opens.
+    for (const { dataset } of choices.querySelectorAll("input[data-sheet]")) {
+      const sheet = document.createElement("link");
+      sheet.rel = "stylesheet";
+      sheet.href = dataset.sheet;
+      picker.append(sheet);
+    }
     const leave = () =>
       change(() => {
         release();

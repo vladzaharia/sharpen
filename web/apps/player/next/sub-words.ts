@@ -24,9 +24,13 @@ export function hereTimes(
   };
 }
 
+/** "Answer by Fri 8:00 PM". */
+export const subDeadline = (...ask: Parameters<typeof subBy>) =>
+  `Answer by ${subBy(...ask)}`;
+
 /** Until when an answer counts: the end of my turn, else of the invitation,
  * with the rink's zone when it is not the reader's. */
-export function subDeadline(
+export function subBy(
   ask: { until: number; closesAt: number },
   now: number,
   zone: string,
@@ -36,5 +40,5 @@ export function subDeadline(
   const day =
     dayKey(until, zone) === dayKey(now, zone) ? "" : `${weekday(until, zone)} `;
   const away = awayZone(until, zone, reader);
-  return `Answer by ${day}${clock(until, zone)}${away ? ` ${away}` : ""}`;
+  return `${day}${clock(until, zone)}${away ? ` ${away}` : ""}`;
 }

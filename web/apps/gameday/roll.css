@@ -10,46 +10,10 @@
       scroll-padding-block-end: var(--nav, 0px);
     }
   }
-  /* One place for what was just done, under the head of the app: over the line that names
-     the game, never over a number, the marks or the way on. */
-  @media (max-width: 47.99em) {
-    :root:has(.rally-roll__foot--marks) .toast-viewport {
-      inset-block: calc(var(--safe-top, 0px) + var(--head-own, 52px)) auto;
-    }
-    /* The head goes with the page, and the message up with it. */
-    @supports (animation-timeline: scroll()) {
-      :root:has(.rally-roll__foot--marks) .toast-viewport {
-        animation: rally-roll-up linear both;
-        animation-timeline: scroll(root block);
-        animation-range: 0 52px;
-      }
-    }
-    :root:has(.rally-roll__foot--marks) .toast::before {
-      clip-path: polygon(
-        0 calc(var(--rise) + 5px),
-        100% 5px,
-        100% calc(100% - var(--rise) - 5px),
-        0 calc(100% - 5px)
-      );
-    }
-    :root:has(.rally-roll__foot--marks) .toast {
-      padding-block-end: 5px;
-      clip-path: polygon(
-        0 var(--rise),
-        100% 0,
-        100% calc(100% - var(--rise)),
-        0 100%
-      );
-    }
-  }
 }
 @layer screens {
   .rally-roll__page {
     display: contents;
-  }
-  /* A receipt is given its room: the bar at the end of the page stays clear of it. */
-  .rally-roll.rally-day {
-    padding-block-end: var(--toast, 0px);
   }
   /* What somebody else did meanwhile: black across the block, with its two answers. */
   .rally-roll__meanwhile {
@@ -117,6 +81,10 @@
        them ever pushes the board. */
     --says: max(min(var(--t-title), 4.7cqi), 0.9rem);
     min-block-size: max(56px, calc(2.24 * var(--says)));
+  }
+  .rally-roll__undo {
+    flex: none;
+    margin-inline-start: auto;
   }
   .rally-roll__left > .rally-day__rest {
     min-inline-size: 0;

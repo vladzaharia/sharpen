@@ -445,6 +445,45 @@
       text-decoration: underline;
       text-underline-offset: 4px;
     }
+    /* What is pointed at is cut as the chosen one is, inside the rim. */
+    .ui-slab:not([data-off], [data-tall], :where(:root[data-volume="calm"] *))
+      > .ui-slab__option:not([data-on]):hover {
+      box-shadow: none;
+    }
+    .ui-slab:not([data-off], [data-tall], :where(:root[data-volume="calm"] *))
+      > .ui-slab__option:not([data-on], [data-closed]):hover::after {
+      --lean: calc(var(--slab-height) * var(--tan) / 2);
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: 2px calc(var(--lean) * -1);
+      background: currentcolor;
+      opacity: 0.12;
+      clip-path: polygon(
+        calc(var(--lean) * 2) 0,
+        100% 0,
+        calc(100% - var(--lean) * 2) 100%,
+        0 100%
+      );
+      pointer-events: none;
+    }
+    .ui-slab:not([data-off], [data-tall])
+      > .ui-slab__option:first-of-type:hover::after {
+      inset-inline-start: 2px;
+      border-radius: 6px 0 0 6px;
+      clip-path: polygon(
+        0 0,
+        100% 0,
+        calc(100% - var(--lean) * 2) 100%,
+        0 100%
+      );
+    }
+    .ui-slab:not([data-off], [data-tall])
+      > .ui-slab__option:last-of-type:hover::after {
+      inset-inline-end: 2px;
+      border-radius: 0 6px 6px 0;
+      clip-path: polygon(calc(var(--lean) * 2) 0, 100% 0, 100% 100%, 0 100%);
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .ui-slab__thumb,

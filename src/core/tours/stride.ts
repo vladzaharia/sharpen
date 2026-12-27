@@ -169,8 +169,8 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
         route: "/apps/player/schedule",
         anchor: "player-ice-all",
         kind: "point",
-        title: "Public ice",
-        body: "Show all events for public ice.",
+        title: "Find ice",
+        body: "Public ice near you is here.",
       },
       {
         route: "/apps/player/schedule",

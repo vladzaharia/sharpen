@@ -16,15 +16,12 @@ import {
   Stack,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { paintProps } from "../../../packages/ui/src/paint";
-import { media } from "../../../packages/ui/src/tokens";
 import { rinkPositionForSlot } from "../../brand";
 import { rinkPositionName } from "../../brand/rink";
 import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
 import { Failed } from "../../shell/failed";
 import { useStage, useTop } from "../../shell/stage";
-import { useMedia } from "../../shell/standing";
 import { Styles } from "../../shell/styles";
 import { Pending } from "../../ui";
 import { usePageChange, usePageDetail } from "../../use-page-search";
@@ -262,7 +259,8 @@ function tonightPart(view: GameView): Part {
   const { game } = data;
   return {
     id: "tonight",
-    paint: "accent",
+    // Gray as on Next once I am out. A sub's yes is no answer of mine.
+    paint: game.mine?.status === "out" && !game.guest ? "steel" : "accent",
     cover: (
       <GameFace game={game}>
         <SeamClock game={game} />
@@ -416,7 +414,9 @@ function calledOff(view: GameView): Part {
         {view.wrong}
         <Climb>
           {off
-            ? `${state === "postponed" ? "Postponed" : "Cancelled"}. No ice that night.`
+            ? state === "postponed"
+              ? "Postponed"
+              : "Cancelled"
             : forfeit
               ? forfeitWords(game.result)
               : practice

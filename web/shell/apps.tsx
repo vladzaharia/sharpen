@@ -89,6 +89,7 @@ export function ServerChoice({
           paint="snow"
           anchor={chooser?.anchor ?? button}
           end={!chooser}
+          hung={!chooser}
           onClose={close}
         >
           <ServerChoices

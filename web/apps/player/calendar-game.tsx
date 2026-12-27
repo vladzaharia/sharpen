@@ -6,7 +6,6 @@ import {
   Compass,
   Globe,
   Hourglass,
-  Info,
   ListOrdered,
   SquarePen,
   Trophy,
@@ -323,7 +322,7 @@ function Ahead({ row: game, now, near }: Props) {
   const more = useQuery(gameQuery(guild, game.id));
   useHoldReturn(more.isLoading);
   const hero = more.data?.hero;
-  const answerer = useAnswerer(game);
+  const answerer = useAnswerer(game, "heard");
   const { row, isBusy, runningLate, onTime } = answerer;
   const [panel, setPanel] = useState<"late" | "note" | null>(null);
   const [minutes, setMinutes] = useState<LateMinutes | null>(null);
@@ -416,6 +415,14 @@ function Ahead({ row: game, now, near }: Props) {
       }
       actions={
         <>
+          {lateOpen && panel !== "late" && (
+            <Action
+              sign={<AlarmClock aria-hidden />}
+              onClick={() => setPanel("late")}
+            >
+              {late ? runningLateWords(late.minutes) : RUNNING_LATE}
+            </Action>
+          )}
           {open && status && (
             <Action
               sign={<SquarePen aria-hidden />}
@@ -426,14 +433,6 @@ function Ahead({ row: game, now, near }: Props) {
             </Action>
           )}
           <DirectionsAction rink={row.rink} />
-          {lateOpen && panel !== "late" && (
-            <Action
-              sign={<AlarmClock aria-hidden />}
-              onClick={() => setPanel("late")}
-            >
-              {late ? runningLateWords(late.minutes) : RUNNING_LATE}
-            </Action>
-          )}
           <DetailsPlace />
         </>
       }

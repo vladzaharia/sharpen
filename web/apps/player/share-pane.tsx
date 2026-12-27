@@ -141,7 +141,7 @@ export function SharePane({
   return (
     <Task
       title="Share"
-      paint="snow"
+      paint="accent"
       className="stride-share"
       onClose={onClose}
       footer={

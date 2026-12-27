@@ -1,0 +1,8 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  /* Only the row with a long address grows; the others keep one height. */
+  :root .list-rows .my-methods {
+    grid-auto-rows: auto;
+  }
+}

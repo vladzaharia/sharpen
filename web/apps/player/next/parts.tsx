@@ -44,8 +44,8 @@ import { clock, opponentTeam, ownTeam } from "../shared";
 import {
   isPractice,
   opponentOf,
+  rinkParts,
   teamPaint,
-  timeParts,
   whoWords,
 } from "./words";
 
@@ -85,11 +85,6 @@ export function myPaint(game: PlayerGameRow, me?: PlayerMe): Paint {
   return { ...paint, second };
 }
 
-/** What my team wears in this game. A team without a kit gets plain cloth. */
-export const kitOf = (game: PlayerGameRow, me?: PlayerMe) =>
-  me?.teams.find(({ id }) => id === game.teamId)?.jerseyColors?.[
-    game.home === false ? "away" : "home"
-  ];
 export const numberOf = (game: PlayerGameRow, me?: PlayerMe) =>
   me?.teams.find(({ id }) => id === game.teamId)?.numeral ||
   me?.numeral ||
@@ -107,7 +102,7 @@ export function Face({
 }) {
   return (
     <>
-      <Clock {...timeParts(at, zone)} dateTime={iso(at)} />
+      <Clock {...rinkParts(at, zone)} dateTime={iso(at)} />
       {word && <small>{word}</small>}
     </>
   );

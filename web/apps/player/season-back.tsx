@@ -1,6 +1,6 @@
 import { Crest } from "../../../packages/ui/src";
 import { wearOf } from "../../../packages/ui/src/wear";
-import { bestAt, type SeasonGame } from "../../parts/season/log";
+import type { SeasonGame } from "../../parts/season/log";
 import { outcomeOf, recordOf } from "../calendar/record";
 import type { StatsLine } from "./api";
 import { GameDetailsLink } from "./game-link";
@@ -26,7 +26,6 @@ export function SeasonBack({
   line: StatsLine;
   goalie: boolean;
 }) {
-  const best = games[bestAt(games)];
   const rows = games.flatMap(({ row }) => (row ? [row] : []));
   const columns = goalie
     ? ([
@@ -57,7 +56,6 @@ export function SeasonBack({
           <tr
             key={game.id}
             data-wear={wearOf(game.id)}
-            data-best={game === best || undefined}
             data-lost={/^Lost/.test(game.score ?? "") || undefined}
           >
             <th scope="row">
