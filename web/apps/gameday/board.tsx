@@ -359,6 +359,7 @@ export function Lineup(props: ScreenProps) {
                 }
                 guild={game.guildId}
                 team={game.teamId}
+                dress={game.team ?? undefined}
                 gameId={game.id}
                 startsAt={game.startsAt}
                 serverClock={game.serverClock}

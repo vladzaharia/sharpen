@@ -29,10 +29,10 @@ export function TeamField({
 }) {
   const look = lookOf(team, true);
   return (
-    <div className="rally-field" data-page={page || undefined}>
+    <div className="rally-team-field" data-page={page || undefined}>
       <Styles href={styles} />
       <div
-        className="rally-field__ground"
+        className="rally-team-field__ground"
         {...paintProps(look.hero)}
         data-dress=""
       >
@@ -43,7 +43,7 @@ export function TeamField({
           name={who?.name}
           colors={look.dark}
         />
-        {children && <div className="rally-field__stand">{children}</div>}
+        {children && <div className="rally-team-field__stand">{children}</div>}
       </div>
     </div>
   );
