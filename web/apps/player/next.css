@@ -40,8 +40,12 @@
     order: 2;
     margin-block-start: 0;
   }
-  /* A tablet: the question, its facts and the answer stand together at the foot of the block. */
+  /* A tablet: question, facts and answer stand together, and the answer at one height from
+     job to job: a shorter question leaves its room above it. */
   @media (min-width: 48em) and (max-width: 68.74em) and (min-height: 48em) {
+    .stride-next .ui-stack__body:has(> .stride-next__foot:last-child) {
+      flex: 0 1 calc(30.6svh + 240px);
+    }
     .stride-next
       .ui-stack__body:has(> .stride-next__foot:last-child)
       > :first-child {
@@ -696,7 +700,8 @@
       :has(> .stride-next__leave)
     )
     > .ui-actions-row {
-    flex: 1 1 max-content;
+    /* Not by its words: they change with the answer, and the answer keeps its width. */
+    flex: 1 1 14rem;
     margin-block: -4px;
   }
   /* A tablet: the answer stands at one height, with three ways under it or four. */
