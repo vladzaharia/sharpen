@@ -7,13 +7,14 @@ from bisect import bisect_left
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from . import garment, joins, numbers, panorama, roles, sweater
 from .contacts import Contact
 from .crossings import link
-from .detection import Box, Player
+from .detection import Box, Player, Point
 from .digits import Reader
 from .iceplane import Survey
 from .intermediate import reconnect
@@ -27,6 +28,9 @@ from .shirt import Key, Vote, vote
 from .transits import TransitScan
 from .visibility import Mark as _Mark
 from .visibility import screen
+
+if TYPE_CHECKING:
+    from .crew import Look
 
 Observer = Callable[[int, float, list[list[int]], bool], None]
 # Small, local two-digit reader trained on synthetic lettering only.
@@ -436,9 +440,7 @@ class Segment:
                 )
             # Only the next measured return can consume an outstanding link.
             if points:
-                self.waiting = {
-                    p: v for p, v in self.waiting.items() if p.tick > points[0].tick
-                }
+                self.waiting = {p: v for p, v in self.waiting.items() if p.tick > points[0].tick}
             self.pending.append(_Overlay(frame.at, frame.cut, row, proof))
         self._close(by_tick, found, self.frames[:stop], final)
         self._publish(final)
@@ -500,6 +502,48 @@ class Segment:
             self.first = 0
 
 
+class Sight:
+    """What one picture on its own says of everybody in it."""
+
+    def __init__(self) -> None:
+        self.reader: Reader | None = None
+        try:
+            self.reader = Reader(MODEL_SHA256)
+        except ValueError:
+            # A missing or incompatible network must not discard the game.
+            pass
+
+    def points(
+        self, native: Image, contacts: list[Contact]
+    ) -> tuple[list[ContactPoint], list[Image]]:
+        """Everybody, at tick 0, and the cloth each of them wears."""
+        boxes = [p.box for p in contacts]
+        fabrics: list[Image] = []
+        colors = garment.describe(native, boxes, fabrics=fabrics)
+        guesses = None
+        if self.reader:
+            try:
+                guesses = self.reader.predict(native, boxes)
+            except ValueError:
+                self.reader = None
+        kinds = [c.kind for c in contacts if c.kind is not None]
+        hints = roles.hint(
+            native,
+            np.array(boxes, np.int64).reshape(-1, 4),
+            kinds if len(kinds) == len(contacts) else None,
+        )
+        points = []
+        for i, (c, (shirt, gear)) in enumerate(zip(contacts, colors, strict=True)):
+            evidence = None
+            if not c.shared:
+                mark = read_box(native, c.box) if c.primary else None
+                evidence = vote(native, c.box, mark, guesses[i] if guesses else None)
+            point = ContactPoint(0, c.box, c.score, c.ice, shirt, gear, evidence)
+            point.hint = hints[i]
+            points.append(point)
+        return points, fabrics
+
+
 class ReplayTracker:
     def __init__(self, source: Source, observe: Observer):
         if not source.panorama:
@@ -524,17 +568,13 @@ class ReplayTracker:
         self.gray: Image | None = None
         self.last: list[ContactPoint] = []
         self.at = 0.0
-        self.reader: Reader | None = None
+        self.forward: list[Point | None] | None = None
+        self.sight = Sight()
         self.numbers = numbers.reader()
         self.pace = numbers.Pace()
         self.beyond: list[Box] = []  # Cut off by the lower edge, yet in front of others.
         if self.numbers:
             self.segment.settle = self.numbers.flush
-        try:
-            self.reader = Reader(MODEL_SHA256)
-        except ValueError:
-            # A missing or incompatible network must not discard the game.
-            pass
 
     def add(
         self,
@@ -544,6 +584,7 @@ class ReplayTracker:
         players: list[Player],
         at: float,
         cut: bool,
+        told: Look | None = None,
     ) -> dict[Box, Vote]:
         # Only original single-exposure readings can go to review. No
         # trajectory, identities, derived colors, or carried numbers.
@@ -555,31 +596,13 @@ class ReplayTracker:
         boxes = [p.box for p in contacts]
         if self.motion:
             self.motion.add(native, boxes, round(at * US), cut)
-        fabrics: list[Image] = []
-        colors = garment.describe(native, boxes, fabrics=fabrics)
-        guesses = None
-        if self.reader:
-            try:
-                guesses = self.reader.predict(native, boxes)
-            except ValueError:
-                self.reader = None
-        kinds = [c.kind for c in contacts if c.kind is not None]
-        hints = roles.hint(
-            native,
-            np.array(boxes, np.int64).reshape(-1, 4),
-            kinds if len(kinds) == len(contacts) else None,
+        points, fabrics = (
+            (told.points, told.fabrics) if told else self.sight.points(native, contacts)
         )
-        points = []
-        for i, (c, (shirt, gear)) in enumerate(zip(contacts, colors, strict=True)):
-            evidence = None
-            if not c.shared:
-                mark = read_box(native, c.box) if c.primary else None
-                evidence = vote(native, c.box, mark, guesses[i] if guesses else None)
-            if self.direct and c.primary and c.ice and c.score > 0.30 and evidence:
-                immediate[c.box] = evidence
-            point = ContactPoint(self.tick, c.box, c.score, c.ice, shirt, gear, evidence)
-            point.hint = hints[i]
-            points.append(point)
+        for c, point in zip(contacts, points, strict=True):
+            point.tick = self.tick
+            if self.direct and c.primary and c.ice and c.score > 0.30 and point.vote:
+                immediate[c.box] = point.vote
         if self.numbers:
             clear = {
                 p.box: p
@@ -592,14 +615,19 @@ class ReplayTracker:
 
             self.pace.look(self.numbers, native, at, list(clear), boxes + self.beyond, cut, heard)
         if self.gray is not None and not cut and self.last and points:
-            forward = garment.flow(self.gray, gray, [p.box for p in self.last], self.size)
-            backward = garment.flow(gray, self.gray, boxes, self.size)
+            forward = self.forward
+            if forward is None:
+                forward = garment.flow(self.gray, gray, [p.box for p in self.last], self.size)
+            backward = told.backward if told else None
+            if backward is None:
+                backward = garment.flow(gray, self.gray, boxes, self.size)
             for p, move in zip(self.last, forward, strict=True):
                 p.forward = move
             for p, move in zip(points, backward, strict=True):
                 p.backward = move
         self.segment.add(at, cut, points, fabrics)
         self.gray, self.last, self.at = gray, points, at
+        self.forward = told.forward if told else None
         self.tick += 1
         return immediate
 

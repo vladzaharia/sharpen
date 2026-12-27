@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from vision import contacts, garment, impressions, joins, panorama, tracking
+from vision import contacts, crew, garment, impressions, joins, panorama, tracking
 from vision import replay_tracker as replay
 from vision.contacts import Contact
 from vision.detection import Player
@@ -499,6 +499,7 @@ class TrackerTests(ReplayTests):
         with (
             patch.object(replay, "Reader", side_effect=ValueError),
             patch.object(tracking, "decode", return_value=(frame for frame in film)),
+            patch.object(crew, "size", return_value=1),
             patch.object(contacts, "collect", return_value=([], [], [self.contact])),
         ):
             for _ in tracking.scan(
