@@ -283,21 +283,28 @@ export function Workouts(room: Browse) {
           open={<button type="button" onClick={() => open("generate")} />}
           lead={<Shuffle aria-hidden />}
           name="Build one"
-          meta="By time and equipment"
           fact={<ChevronRight aria-hidden />}
         />
         <ListRow
           open={<button type="button" onClick={() => open("routines")} />}
           lead={<Repeat aria-hidden />}
           name="Routines"
-          meta="Workouts you saved"
+          meta={
+            state.routines?.length
+              ? `${state.routines.length} saved`
+              : undefined
+          }
           fact={<ChevronRight aria-hidden />}
         />
         <ListRow
           open={<button type="button" onClick={() => open("plan")} />}
           lead={<ListChecks aria-hidden />}
           name="Workout plan"
-          meta="Exercises you picked"
+          meta={
+            state.plan?.length
+              ? plural(state.plan.length, "exercise")
+              : undefined
+          }
           fact={<ChevronRight aria-hidden />}
         />
         {!state.active && (
@@ -314,7 +321,6 @@ export function Workouts(room: Browse) {
             }
             lead={<Plus aria-hidden />}
             name="Start empty"
-            meta="Add exercises as you go"
             fact={<ChevronRight aria-hidden />}
           />
         )}
