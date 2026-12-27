@@ -441,13 +441,14 @@ try {
           await page.getByRole("link", { name: "Front Office" }).waitFor();
         }
       }
-      // Beside the apps, two empty places would say nothing: the cloth is plain.
+      // One app without a number has the places at every width; beside more apps a wide cloth is plain.
       if (name !== "none")
         await page.waitForFunction(
           (drawn) =>
             document.querySelector("svg.home-apps__back")?.getBBox().width >
               0 ===
-            drawn,
+            (drawn ||
+              !!document.querySelector('.home-apps__hem[data-count="1"]')),
           name === "several" || size !== "desktop",
         );
       const overflow = await page.evaluate(
